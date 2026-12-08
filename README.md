@@ -303,7 +303,7 @@ belong in my Bento”. Guide: [Bento in the terminal](docs/user/en/cli.md).
 - What you choose to share through Telegram leaves unencrypted, and Bento tells you first.
 
 More: [Privacy and security](docs/user/en/privacy-and-security.md) · [Privacy policy](docs/legal/en/privacy.md) ·
-[Terms of use](https://bentocloud.app/en/terms/) · [Security policy](SECURITY.md).
+[Terms of use](https://bentocloud.app/en/terms/) · [Security policy](SECURITY.md) · [Threat model](docs/security/threat-model.md).
 
 ## Limits, no fine print
 

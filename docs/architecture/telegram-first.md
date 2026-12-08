@@ -8,7 +8,7 @@ Status: binding contract for the Telegram-first storage and sync design. It supe
 - Bento ships its own `api_id`/`api_hash` as build configuration (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`). Users never see them. Dev builds read the same environment variables.
 - A **vault** is a set of private channels created and owned by the user's account. Every device is an independent Telegram authorization plus a local SQLite replica.
 - Telegram is the blob store **and** the replication transport. Local SQLite remains the per-device source of truth for reads; the encrypted Sync channel is the replication log.
-- Everything that leaves the device is encrypted. Telegram learns ciphertext sizes and timing only. Filenames, folder names, MIME types, metadata, OCR text, and embeddings never leave in plaintext.
+- Everything that leaves the device is encrypted. Telegram learns ciphertext sizes and timing only; sizes are not padded, so they reveal plaintext sizes ([threat model](../security/threat-model.md)). Filenames, folder names, MIME types, metadata, OCR text, and embeddings never leave in plaintext.
 - Device pairing uses an end-to-end encrypted handshake (SPAKE2 + AES-GCM) through a stateless **pairing relay** (Cloudflare Worker + Durable Object, `apps/relay`) or, as fallback, through the Sync channel itself.
 - No backend database is hosted. The relay keeps only ephemeral in-memory/DO room state for at most 10 minutes.
 - Storage backends: `local` (device only, no sync) and `telegram` (MTProto vault). `fake` is a filesystem-backed Telegram simulator for development, demos, and multi-process tests; it is never selectable in packaged release builds.

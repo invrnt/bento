@@ -43,7 +43,7 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
   - [`readme.md`](design/readme.md): the generated README, its scenes and GitHub constraints.
 - [`testing/`](testing/): test layers, TDD method, merge gates, and the critical and Android journeys.
 - [`research/`](research/): source-cited technology research ([`embedding-models-2026.md`](research/embedding-models-2026.md)) and dated measurement reports in [`research/measurements/`](research/measurements/).
-- [`security/`](security/): security audit reports ([`android-security-review-2026-11.md`](security/android-security-review-2026-11.md)).
+- [`security/`](security/): the [threat model](security/threat-model.md) and security audit reports ([`android-security-review-2026-11.md`](security/android-security-review-2026-11.md)).
 
 ## Principles
 

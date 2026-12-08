@@ -59,7 +59,7 @@ Para que dos equipos se encuentren al emparejarlos, Bento usa un relay: un peque
 
 - **Ve** las direcciones IP de los dos equipos (Cloudflare las procesa para entregar la conexión), los cuatro primeros caracteres del código, que nombran la «sala», la hora, y cuántos mensajes cifrados pasan y de qué tamaño.
 - **No ve** los otros ocho caracteres del código, que nunca salen de tus equipos, ni el contenido de los mensajes, cifrados de extremo a extremo. Tampoco puede hacerse pasar por uno de tus equipos: sin esos ocho caracteres cualquier intento falla y el código se anula.
-- **No guarda** nada: cada sala dura como máximo 10 minutos y después se borra. Sus registros solo contienen nombres de eventos, cantidades y códigos de error. Para frenar abusos usa una huella de tu IP, nunca la IP tal cual.
+- **No guarda** nada: cada sala dura como máximo 10 minutos y después se borra. Sus registros solo contienen nombres de eventos, cantidades y códigos de error. Para frenar abusos cuenta los intentos por un hash de tu dirección IP, y nunca escribe la IP ni su hash en un registro.
 
 ## Emparejar equipos con seguridad
 
@@ -76,7 +76,7 @@ Un código de emparejamiento como `K7Q2-MXR9-T4WA` tiene dos partes: los cuatro 
 - Es un código de 36 caracteres en 9 grupos, con 160 bits aleatorios y una suma de control que detecta errores al escribirlo.
 - Tu nube en Telegram guarda una copia de tus llaves cifrada con ese código. Sin el código, esa copia no sirve: es imposible de adivinar.
 - Con tu cuenta de Telegram y el código, cualquiera puede abrir tu nube. Guárdalo fuera de tus equipos: impreso o en un gestor de contraseñas.
-- Tus equipos no guardan el código. Si lo pierdes, genera uno nuevo desde cualquier equipo con Bento; el anterior deja de funcionar.
+- Tus equipos no guardan el código. Si lo pierdes, genera uno nuevo desde cualquier equipo con Bento; Bento borra la copia de tus llaves que abría el anterior, así que deja de funcionar.
 - Bento no puede recuperarlo ni restablecerlo por ti.
 
 ## Quitar un equipo
@@ -87,7 +87,7 @@ Cuando quitas un equipo desde Ajustes › Dispositivos:
 2. Crea llaves nuevas para tu nube y se las da solo a los equipos que siguen.
 3. Te muestra un kit de recuperación nuevo; el anterior deja de servir.
 
-Lo que el equipo quitado ya había descargado sigue en ese equipo: no se puede borrar a distancia.
+Lo que el equipo quitado ya había descargado sigue en ese equipo: no se puede borrar a distancia. Las llaves nuevas protegen lo que añadas desde entonces; lo que ya estaba en tu nube no se vuelve a cifrar, así que un equipo quitado que todavía entre a tu Telegram podría leerlo. Revisa Telegram › Ajustes › Dispositivos y cierra cualquier sesión que no reconozcas. Detalles en el [modelo de amenazas](../../security/threat-model.md) (en inglés).
 
 ## Tus equipos
 

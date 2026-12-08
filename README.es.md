@@ -306,7 +306,7 @@ en su sitio en mi Bento». Guía: [Bento en la terminal](docs/user/es/cli.md).
 
 Más: [Privacidad y seguridad](docs/user/es/privacidad-y-seguridad.md) ·
 [Política de privacidad](docs/legal/es/privacidad.md) · [Términos de uso](docs/legal/es/terminos.md) ·
-[Avisos de terceros](docs/legal/es/avisos-de-terceros.md).
+[Avisos de terceros](docs/legal/es/avisos-de-terceros.md) · [Modelo de amenazas](docs/security/threat-model.md) (en inglés).
 
 ## Límites, sin letra pequeña
 

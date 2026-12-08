@@ -134,7 +134,7 @@
       <ul>
         <li><strong>It sees</strong> the IP addresses of both devices (Cloudflare processes them to deliver the connection), the first four characters of the code, which name the “room”, the time, and how many encrypted messages pass and how large they are.</li>
         <li><strong>It does not see</strong> the other eight characters of the code, which never leave your devices, or the contents of the messages, which are end-to-end encrypted. Nor can it impersonate one of your devices: without those eight characters every attempt fails and the code is cancelled.</li>
-        <li><strong>It keeps nothing</strong>: each room lasts at most 10 minutes and is then erased. Its logs contain only event names, counts and error codes. To prevent abuse it uses a fingerprint of your IP, never the IP itself.</li>
+        <li><strong>It keeps nothing</strong>: each room lasts at most 10 minutes and is then erased. Its logs contain only event names, counts and error codes. To limit abuse it counts attempts per hashed IP address and never writes the IP or its hash to a log.</li>
       </ul>
 
       <h2 id="pairing">Pairing devices safely</h2>
@@ -152,7 +152,7 @@
         <li>It is a 36-character code in 9 groups, with 160 random bits and a checksum that catches typing mistakes.</li>
         <li>Your cloud in Telegram keeps a copy of your keys encrypted with that code. Without the code, that copy is useless: it cannot be guessed.</li>
         <li>With your Telegram account and the code, anyone can open your cloud. Keep it away from your computers: printed or in a password manager.</li>
-        <li>Your devices do not store the code. If you lose it, create a new one from any computer with Bento; the old one stops working.</li>
+        <li>Your devices do not store the code. If you lose it, create a new one from any computer with Bento; Bento deletes the copy of your keys that the old one opened, so it stops working.</li>
         <li>Bento cannot recover or reset it for you.</li>
       </ul>
 
@@ -163,7 +163,7 @@
         <li>It creates new keys for your cloud and gives them only to the remaining devices.</li>
         <li>It shows you a new recovery kit; the old one stops working.</li>
       </ol>
-      <p>Whatever the removed device had already downloaded stays on that device: it cannot be erased remotely.</p>
+      <p>Whatever the removed device had already downloaded stays on that device: it cannot be erased remotely. The new keys protect what you add from then on; what was already in your cloud is not encrypted again, so a removed device that still reaches your Telegram could read it. Check Telegram › Settings › Devices and end any session you don’t recognise. Details in the <a href="https://github.com/invrnt/bento/blob/main/docs/security/threat-model.md">threat model</a>.</p>
 
       <h2 id="your-devices">Your devices</h2>
       <p>Bento does not ask for a password when it opens. On each computer your library (names, thumbnails and downloaded files) is available to your system user: protect it with a sign-in password and, if you can, disk encryption.</p>
