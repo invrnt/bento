@@ -1,0 +1,38 @@
+package dev.bento.feature.settings
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.bento.designsystem.component.Callout
+import dev.bento.designsystem.component.CalloutTone
+import dev.bento.designsystem.component.SwitchRow
+import dev.bento.designsystem.generated.BentoIcons
+import dev.bento.strings.R as StringsR
+
+// Búsqueda -----------------------------------------------------------------------------------------------------
+
+@Composable
+fun SearchPage(state: SettingsUiState, actions: SettingsActions, onBack: (() -> Unit)?) {
+    SettingsPage(stringResource(StringsR.string.settings_section_search), onBack) {
+        SettingsGroup {
+            SwitchRow(
+                stringResource(StringsR.string.settings_ocr),
+                checked = state.phone?.ocrEnabled ?: true,
+                onCheckedChange = actions.onOcr,
+                summary = stringResource(StringsR.string.settings_ocr_summary),
+                icon = BentoIcons.TextSearch,
+                enabled = state.phone != null
+            )
+        }
+        SettingsNote(stringResource(StringsR.string.settings_ocr_explain))
+        if (state.failed) {
+            Callout(
+                Modifier.padding(horizontal = 16.dp),
+                tone = CalloutTone.Danger,
+                body = stringResource(StringsR.string.common_error_generic)
+            )
+        }
+    }
+}
