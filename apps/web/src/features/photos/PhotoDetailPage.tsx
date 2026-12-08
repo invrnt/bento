@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
-import type { Asset, PhotosApi } from "../../api/photos";
+import type { PhotosApi } from "../../api/photos";
 import { photosApi } from "../../api/photos";
 import { ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { PhotoLightbox } from "./PhotoLightbox";
-
-type LoadState = "loading" | "ready" | "error";
+import { usePhoto } from "./usePhoto";
 
 export type PhotoDetailPageProps = {
   api?: PhotosApi;
@@ -13,38 +11,7 @@ export type PhotoDetailPageProps = {
 };
 
 export function PhotoDetailPage({ api = photosApi, assetId }: PhotoDetailPageProps) {
-  const [asset, setAsset] = useState<Asset | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>("loading");
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadPhoto() {
-      setLoadState("loading");
-      try {
-        const response = await api.getPhoto(assetId);
-        if (active) {
-          setAsset(response);
-          setLoadState("ready");
-        }
-      } catch {
-        if (active) {
-          setLoadState("error");
-        }
-      }
-    }
-
-    void loadPhoto();
-
-    return () => {
-      active = false;
-    };
-  }, [api, assetId]);
-
-  async function toggleFavorite(current: Asset) {
-    const updated = await api.toggleFavorite(current.id, !current.favorite);
-    setAsset(updated);
-  }
+  const { asset, loadState, setAsset, toggleFavorite } = usePhoto(api, assetId);
 
   if (loadState === "loading") {
     return <LoadingState label={t("photos.loading")} />;

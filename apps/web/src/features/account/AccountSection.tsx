@@ -1,7 +1,6 @@
 import { LogOut, Send } from "lucide-react";
 import { useState } from "react";
 import type { AccountStatus } from "../../api/account";
-import { logout } from "../../api/account";
 import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
 import type { VaultStatus } from "../../api/vault";
@@ -13,9 +12,9 @@ import { Card } from "../../components/Card";
 import { Dialog } from "../../components/Dialog";
 import { t } from "../../i18n/dictionary";
 import { formatBytes, formatCount } from "../onboarding/format";
-import { rememberLocalMode } from "../onboarding/localMode";
 import { RecoverySection } from "../recovery/RecoverySection";
 import { AccountAvatar } from "./AccountAvatar";
+import { useSignOut } from "./useSignOut";
 
 export type AccountSectionProps = {
   account: AccountStatus | null;
@@ -28,26 +27,13 @@ export type AccountSectionProps = {
 /** Ajustes › Cuenta y nube: Telegram account, usage, sign out and recovery kit. */
 export function AccountSection({ account, client = apiClient, onChanged, onConnect, vault }: AccountSectionProps) {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutFailed, setSignOutFailed] = useState(false);
+  const { signOut, signOutFailed, signingOut } = useSignOut(client, () => {
+    setConfirmSignOut(false);
+    onChanged();
+  });
   const profile = account?.step === "authorized" ? account.account : null;
   const hasCloud = vault?.state === "ready" || vault?.state === "bootstrapping";
   const removed = isRemovedDevice(vault);
-
-  async function signOut() {
-    setSigningOut(true);
-    setSignOutFailed(false);
-    try {
-      await logout(client);
-      rememberLocalMode();
-      setConfirmSignOut(false);
-      onChanged();
-    } catch {
-      setSignOutFailed(true);
-    } finally {
-      setSigningOut(false);
-    }
-  }
 
   return (
     <div className="grid gap-4">

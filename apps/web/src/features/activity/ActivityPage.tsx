@@ -24,32 +24,24 @@ import {
   Upload,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import type { AttentionItem, TransferStats } from "../../api/activity";
-import type { BackupPolicy } from "../../api/backup";
-import { getBackupPolicy, updateBackupPolicy } from "../../api/backup";
-import { retryJob } from "../../api/jobs";
-import { requestSyncNow } from "../../api/sync";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { PageHeader } from "../../components/PageHeader";
 import { ProgressBar } from "../../components/ProgressBar";
 import { ErrorState, LoadingState } from "../../components/States";
-import { showToast } from "../../components/Toast";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDuration, formatMessage, formatNumber } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
-import { usePolledResource } from "../../lib/usePolledResource";
 import type { ActivityStatusKind } from "./activityModel";
 import {
   actionableAttention,
   appRoutes,
   attentionBody,
-  attentionHref,
-  attentionJobId,
   attentionTitle,
   describeActivity,
   isStaleKitItem,
@@ -58,20 +50,10 @@ import {
 } from "./activityModel";
 import type { ActivityStore } from "./activityStore";
 import { activityStore, useActivity } from "./activityStore";
+import type { ActivityPageApi } from "./useActivityActions";
+import { defaultActivityPageApi, isBatteryPause, useActivityActions } from "./useActivityActions";
 
-export type ActivityPageApi = {
-  getBackupPolicy: () => Promise<BackupPolicy>;
-  retryJob: (jobId: string) => Promise<unknown>;
-  syncNow: () => Promise<unknown>;
-  updateBackupPolicy: (patch: { paused: boolean }) => Promise<BackupPolicy>;
-};
-
-const defaultApi: ActivityPageApi = {
-  getBackupPolicy: () => getBackupPolicy(),
-  retryJob: (jobId) => retryJob(jobId),
-  syncNow: () => requestSyncNow(),
-  updateBackupPolicy: (patch) => updateBackupPolicy(patch),
-};
+export type { ActivityPageApi } from "./useActivityActions";
 
 export type ActivityPageProps = {
   api?: ActivityPageApi;
@@ -97,64 +79,21 @@ const heroStyles: Record<ActivityStatusKind, { icon: ReactNode; tile: string }> 
 
 /** The Activity page: transfers, queue, backup pause and attention items with one action each. */
 export function ActivityPage({
-  api = defaultApi,
+  api = defaultActivityPageApi,
   focusAttentionId = null,
   onNavigate = navigateTo,
   store = activityStore,
 }: ActivityPageProps) {
   const { activity, error, isLoading, refresh } = useActivity(store);
-  const policyResource = usePolledResource(api.getBackupPolicy, null);
-  const [policyOverride, setPolicyOverride] = useState<BackupPolicy | null>(null);
-  const [savingPolicy, setSavingPolicy] = useState(false);
-  const [pendingItemId, setPendingItemId] = useState<string | null>(null);
-  const policy = policyOverride ?? policyResource.data;
+  const { pendingItemId, policy, runAttention, savingPolicy, togglePaused } = useActivityActions(
+    api,
+    refresh,
+    onNavigate,
+  );
   const status = describeActivity(activity, error);
   const hero = heroStyles[status.kind];
   const attention = activity ? actionableAttention(activity) : [];
-  const batteryPause = Boolean(policy && !policy.paused && policy.effective_paused && policy.on_battery);
-
-  async function togglePaused() {
-    if (!policy) {
-      return;
-    }
-
-    setSavingPolicy(true);
-    try {
-      setPolicyOverride(await api.updateBackupPolicy({ paused: !policy.paused }));
-      await refresh();
-    } catch {
-      showToast({ message: t("activity.policyError"), tone: "danger" });
-    } finally {
-      setSavingPolicy(false);
-    }
-  }
-
-  async function runAttention(item: AttentionItem) {
-    const href = attentionHref(item);
-    if (href) {
-      onNavigate(href);
-      return;
-    }
-
-    if (item.action !== "retry") {
-      return;
-    }
-
-    setPendingItemId(item.id);
-    try {
-      if (item.kind === "sync_error") {
-        await api.syncNow();
-      } else {
-        await api.retryJob(attentionJobId(item));
-      }
-      showToast({ message: t("activity.action.retried"), tone: "success" });
-      await refresh();
-    } catch {
-      showToast({ message: t("activity.action.failed"), tone: "danger" });
-    } finally {
-      setPendingItemId(null);
-    }
-  }
+  const batteryPause = isBatteryPause(policy);
 
   const pauseButton = policy ? (
     <Button

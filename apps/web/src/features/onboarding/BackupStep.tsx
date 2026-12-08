@@ -1,30 +1,19 @@
 import { ArrowLeft, CircleCheck, FolderPlus, Star } from "lucide-react";
 import type { FormEvent } from "react";
-import { useEffect, useId, useState } from "react";
-import type { BackupSuggestion } from "../../api/backup";
-import { addBackupSource, listBackupSources, listBackupSuggestions } from "../../api/backup";
+import { useId, useState } from "react";
 import type { ApiClient } from "../../api/client";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
 import { Input } from "../../components/Input";
 import { LoadingState } from "../../components/States";
-import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { backupErrorKey, backupKindIcon, backupSuggestionLabel, folderLabel } from "./backupSources";
+import { backupKindIcon } from "./backupSources";
 import { canPickDirectory, pickDirectory } from "./desktopHost";
 import { SetupFrame } from "./SetupFrame";
-
-type Choice = {
-  added: boolean;
-  error: MessageKey | null;
-  kind: BackupSuggestion["kind"] | null;
-  label: string;
-  path: string;
-  recommended: boolean;
-  selected: boolean;
-};
+import type { BackupChoice as Choice } from "./useBackupChoices";
+import { useBackupChoices } from "./useBackupChoices";
 
 export type BackupStepProps = {
   client: ApiClient;
@@ -35,74 +24,10 @@ export type BackupStepProps = {
 
 /** "Elige qué respaldar": only recommended folders preselected, plus "Añadir carpeta…". */
 export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
-  const [choices, setChoices] = useState<Choice[] | null>(null);
+  const { addPath, choices, save: saveChoices, saving, setSelected } = useBackupChoices(client);
   const [typing, setTyping] = useState(false);
   const [typedPath, setTypedPath] = useState("");
-  const [saving, setSaving] = useState(false);
   const desktopPicker = canPickDirectory();
-
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all([
-      listBackupSuggestions(client).catch(() => ({ items: [] as BackupSuggestion[] })),
-      listBackupSources(client).catch(() => ({ items: [] })),
-    ]).then(([suggestions, sources]) => {
-      if (cancelled) return;
-      const existing = new Set((sources.items ?? []).map((source) => source.path));
-      setChoices([
-        ...(sources.items ?? []).map((source) => ({
-          added: true,
-          error: null,
-          kind: null,
-          label: source.label,
-          path: source.path,
-          recommended: false,
-          selected: true,
-        })),
-        ...(suggestions.items ?? [])
-          .filter((suggestion) => !existing.has(suggestion.path))
-          .sort((a, b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended)))
-          .map((suggestion) => {
-            const recommended = Boolean(suggestion.recommended);
-            return {
-              added: false,
-              error: null,
-              kind: suggestion.kind,
-              label: backupSuggestionLabel(suggestion),
-              path: suggestion.path,
-              recommended,
-              selected: recommended,
-            };
-          }),
-      ]);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
-
-  function addPath(path: string) {
-    const trimmed = path.trim();
-    if (!trimmed) return;
-    setChoices((current) => {
-      const list = current ?? [];
-      if (list.some((choice) => choice.path === trimmed)) {
-        return list.map((choice) => (choice.path === trimmed ? { ...choice, selected: true } : choice));
-      }
-      return [
-        ...list,
-        {
-          added: false,
-          error: null,
-          kind: null,
-          label: folderLabel(trimmed),
-          path: trimmed,
-          recommended: false,
-          selected: true,
-        },
-      ];
-    });
-  }
 
   async function pick() {
     if (desktopPicker) {
@@ -121,22 +46,7 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
   }
 
   async function save() {
-    if (!choices) return;
-    setSaving(true);
-    const next = await Promise.all(
-      choices.map(async (choice) => {
-        if (!choice.selected || choice.added) return choice;
-        try {
-          await addBackupSource(choice.path, choice.label, client);
-          return { ...choice, added: true, error: null };
-        } catch (caught) {
-          return { ...choice, error: backupErrorKey(caught) };
-        }
-      }),
-    );
-    setChoices(next);
-    setSaving(false);
-    if (next.every((choice) => !choice.selected || choice.added)) onNext();
+    if (await saveChoices()) onNext();
   }
 
   const selectedCount = choices?.filter((choice) => choice.selected).length ?? 0;
@@ -181,17 +91,7 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
             <ul aria-label={t("firstRun.backup.listLabel")} className="grid gap-2">
               {choices.map((choice) => (
                 <li key={choice.path}>
-                  <FolderChoice
-                    choice={choice}
-                    onToggle={(selected) =>
-                      setChoices(
-                        (current) =>
-                          current?.map((item) =>
-                            item.path === choice.path ? { ...item, error: null, selected } : item,
-                          ) ?? current,
-                      )
-                    }
-                  />
+                  <FolderChoice choice={choice} onToggle={(selected) => setSelected(choice.path, selected)} />
                 </li>
               ))}
             </ul>
