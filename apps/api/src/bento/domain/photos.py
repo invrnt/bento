@@ -5,6 +5,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from bento.domain.errors import ValidationFailedError
+from bento.domain.spaces import PERSONAL_SPACE_ID
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +18,8 @@ class Album:
     deleted_at: datetime | None = None
     cover_asset_id: str | None = None
     """Chosen on this device (not synced); always a member, `None` lets clients pick one."""
+    space_id: str = PERSONAL_SPACE_ID
+    """Library space of the item (`domain/spaces.py`); local, never synced."""
 
     def __post_init__(self) -> None:
         if not self.id.strip():

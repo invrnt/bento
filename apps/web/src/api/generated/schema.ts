@@ -29,6 +29,7 @@ export type AddonStatusResponse = {
 };
 
 export type AlbumCreateRequest = {
+  space_id?: string | null;
   title: string;
 };
 
@@ -47,6 +48,7 @@ export type AlbumResponse = {
   created_at: string;
   deleted_at: string | null;
   id: string;
+  space_id: string;
   title: string;
   updated_at: string;
 };
@@ -96,6 +98,7 @@ export type AssetResponse = {
   sha256: string;
   size_bytes: number;
   sources: AssetSourceResponse[];
+  space_id: string;
   taken_at: string | null;
   taken_local: string | null;
   taken_offset_min: number | null;
@@ -158,12 +161,14 @@ export type BackupSourceCreateRequest = {
   one_shot?: boolean;
   path?: string | null;
   since_ms?: number | null;
+  space_id?: string | null;
 };
 
 export type BackupSourcePatchRequest = {
   enabled?: boolean | null;
   label?: string | null;
   since_ms?: number | null;
+  space_id?: string | null;
 };
 
 export type BackupSourceResponse = {
@@ -182,6 +187,7 @@ export type BackupSourceResponse = {
   one_shot: boolean;
   path: string;
   since_ms: number | null;
+  space_id: string;
   state: string;
 };
 
@@ -322,6 +328,7 @@ export type FavoriteRequest = {
 export type FolderCreateRequest = {
   name: string;
   parent_id?: string | null;
+  space_id?: string | null;
 };
 
 export type FolderPatchRequest = {
@@ -335,6 +342,7 @@ export type FolderResponse = {
   id: string;
   name: string;
   parent_id: string | null;
+  space_id: string;
   updated_at: string;
 };
 
@@ -590,6 +598,7 @@ export type SearchItemResponse = {
   reason: string;
   score: number;
   snippet: SearchSnippetResponse | null;
+  space_id: string;
   subtitle: string | null;
   thumbnail_url: string | null;
   title: string;
@@ -749,12 +758,22 @@ export type SyncNowResponse = {
   accepted: boolean;
 };
 
+export type SyncSpaceStatusResponse = {
+  bootstrap: SyncBootstrapResponse | null;
+  error: SyncErrorResponse | null;
+  last_pull_at: string | null;
+  pending_ops: number;
+  space_id: string;
+  state: string;
+};
+
 export type SyncStatusResponse = {
   bootstrap: SyncBootstrapResponse | null;
   error: SyncErrorResponse | null;
   last_pull_at: string | null;
   last_push_at: string | null;
   pending_ops: number;
+  spaces: SyncSpaceStatusResponse[];
   state: string;
   waiting: Record<string, number>;
   waiting_until: string | null;
@@ -846,10 +865,12 @@ export type bento__interfaces__http__routes_android__ImportRequest = {
   album_id?: string | null;
   folder_id?: string | null;
   items: ImportItemRequest[];
+  space_id?: string | null;
 };
 
 export type bento__interfaces__http__routes_telegram__ImportRequest = {
   all?: boolean;
   chat_id: number;
   message_ids?: number[] | null;
+  space_id?: string | null;
 };

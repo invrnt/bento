@@ -25,7 +25,7 @@ Use consistent JSON errors:
 
 - `400`: validation or unsupported operation.
 - `401/403`: reserved for future local auth.
-- `404`: missing asset, folder, album, job.
+- `404`: missing asset, folder, album, job, space.
 - `409`: duplicate conflict, invalid move cycle, state conflict.
 - `413`: upload too large.
 - `415`: unsupported media type for preview/OCR path.
@@ -40,6 +40,8 @@ Use consistent JSON errors:
 - `folder_not_found`
 - `album_not_found`
 - `job_not_found`
+- `space_not_found` (`404`, `details: {space_id}`): a `space`/`space_id` that is not mounted on this device; until shared spaces ship, anything other than `personal` (and `all` where a route allows it). See [`shared-spaces-contract.md`](shared-spaces-contract.md) § 3.
+- `space_mismatch` (`400`): a request mixes items of two spaces (for example a new folder whose parent is in another space).
 - `duplicate_asset`
 - `invalid_folder_move`
 - `unsupported_media_type`

@@ -172,6 +172,18 @@
       },
       "AlbumCreateRequest": {
         "properties": {
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -263,6 +275,11 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "space_id": {
+            "default": "personal",
+            "title": "Space Id",
             "type": "string"
           },
           "title": {
@@ -536,6 +553,11 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "space_id": {
+            "default": "personal",
+            "title": "Space Id",
+            "type": "string"
           },
           "taken_at": {
             "anyOf": [
@@ -935,6 +957,18 @@
               }
             ],
             "title": "Since Ms"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "title": "BackupSourceCreateRequest",
@@ -977,6 +1011,18 @@
               }
             ],
             "title": "Since Ms"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "title": "BackupSourcePatchRequest",
@@ -1079,6 +1125,11 @@
               }
             ],
             "title": "Since Ms"
+          },
+          "space_id": {
+            "default": "personal",
+            "title": "Space Id",
+            "type": "string"
           },
           "state": {
             "title": "State",
@@ -1813,6 +1864,18 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "required": [
@@ -1884,6 +1947,11 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "space_id": {
+            "default": "personal",
+            "title": "Space Id",
+            "type": "string"
           },
           "updated_at": {
             "title": "Updated At",
@@ -3130,6 +3198,11 @@
               }
             ]
           },
+          "space_id": {
+            "default": "personal",
+            "title": "Space Id",
+            "type": "string"
+          },
           "subtitle": {
             "anyOf": [
               {
@@ -3886,6 +3959,63 @@
         "title": "SyncNowResponse",
         "type": "object"
       },
+      "SyncSpaceStatusResponse": {
+        "properties": {
+          "bootstrap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncBootstrapResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncErrorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_pull_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Pull At"
+          },
+          "pending_ops": {
+            "title": "Pending Ops",
+            "type": "integer"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "space_id",
+          "state",
+          "pending_ops",
+          "last_pull_at",
+          "bootstrap",
+          "error"
+        ],
+        "title": "SyncSpaceStatusResponse",
+        "type": "object"
+      },
       "SyncStatusResponse": {
         "properties": {
           "bootstrap": {
@@ -3933,6 +4063,14 @@
           "pending_ops": {
             "title": "Pending Ops",
             "type": "integer"
+          },
+          "spaces": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SyncSpaceStatusResponse"
+            },
+            "title": "Spaces",
+            "type": "array"
           },
           "state": {
             "title": "State",
@@ -4398,6 +4536,18 @@
             "minItems": 1,
             "title": "Items",
             "type": "array"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "required": [
@@ -4431,6 +4581,18 @@
               }
             ],
             "title": "Message Ids"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "required": [
@@ -4633,7 +4795,26 @@
     },
     "/api/activity": {
       "get": {
+        "description": "`space`: a space id or `all` (default); with only the personal space mounted every value means the same.",
         "operationId": "get_activity_api_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4642,6 +4823,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Activity"
@@ -4923,7 +5114,7 @@
     },
     "/api/assets/upload": {
       "post": {
-        "description": "Multipart `file`, optional `folder_id`, `mode`, `file_mtime_ms` (epoch ms of the picked file) and\n`source_kind` (`upload` | `share`). A live duplicate is returned as is (`X-Bento-Duplicate: true`).",
+        "description": "Multipart `file`, optional `folder_id`, `space_id` (the folder's space, else `personal`), `mode`,\n`file_mtime_ms` (epoch ms of the picked file) and `source_kind` (`upload` | `share`). A live duplicate is\nreturned as is (`X-Bento-Duplicate: true`).",
         "operationId": "upload_asset_api_assets_upload_post",
         "responses": {
           "200": {
@@ -6288,6 +6479,22 @@
               ],
               "title": "Order"
             }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
           }
         ],
         "responses": {
@@ -6529,6 +6736,22 @@
               "default": 2000,
               "title": "Max Nodes",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
             }
           }
         ],
@@ -7259,6 +7482,22 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
           }
         ],
         "responses": {
@@ -7597,6 +7836,22 @@
               "title": "Today",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
           }
         ],
         "responses": {
@@ -7709,6 +7964,22 @@
               ],
               "title": "Filter"
             }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
           }
         ],
         "responses": {
@@ -7755,6 +8026,22 @@
                 }
               ],
               "title": "Filter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
             }
           }
         ],
@@ -7974,7 +8261,7 @@
     },
     "/api/search": {
       "get": {
-        "description": "`origin` keeps assets this device got a given way (`device`, `peer`, `telegram`, `telegram_inbox`,\n`telegram_import`); `device_id` keeps assets added from that device (`devices` lists the choices). Folders and\nalbums are left out while either is set.",
+        "description": "`origin` keeps assets this device got a given way (`device`, `peer`, `telegram`, `telegram_inbox`,\n`telegram_import`); `device_id` keeps assets added from that device (`devices` lists the choices). Folders and\nalbums are left out while either is set. `space`: a space id, `personal` (default) or `all`.",
         "operationId": "search_api_search_get",
         "parameters": [
           {
@@ -8112,6 +8399,23 @@
                 }
               ],
               "title": "Device Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
             }
           }
         ],
@@ -8781,6 +9085,22 @@
               "default": 50,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
             }
           }
         ],

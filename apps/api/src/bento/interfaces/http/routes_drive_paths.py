@@ -19,6 +19,7 @@ from bento.application.drive_paths import (
 )
 from bento.domain.drive_paths import ROOT_PATH, DriveNodeKind, parse_drive_ref
 from bento.domain.errors import DomainError
+from bento.domain.spaces import resolve_space
 
 router = APIRouter()
 
@@ -63,8 +64,10 @@ async def drive_tree(
     depth: int = DEFAULT_TREE_DEPTH,
     include_assets: bool = True,
     max_nodes: int = DEFAULT_TREE_NODES,
+    space: str | None = None,
 ) -> dict[str, Any] | JSONResponse:
     async def run(use_cases: DrivePathUseCases) -> dict[str, Any]:
+        resolve_space(space)
         result = await use_cases.tree(
             parse_drive_ref(path), depth=depth, include_assets=include_assets, max_nodes=max_nodes
         )

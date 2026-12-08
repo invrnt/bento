@@ -10,6 +10,9 @@ when a resumed session is about to send a part again, a part store that can look
 first checks whether the earlier attempt's message reached the channel (answer lost, or the process died before
 the part was recorded) and adopts it when name and size match, instead of posting a duplicate.
 
+Every blob belongs to one space (`BlobRef.space_id`, `upload_sessions.space_id`): its parts go to that space's Files
+channel, sealed with that space's keyring (`SpaceSessionPort`).
+
 Works with any `RemotePartStorePort` (MTProto or the fake cloud).
 """
 
@@ -36,14 +39,15 @@ from bento.adapters.repositories.mappers import aware, require_aware
 from bento.domain.assets import AssetMetadata
 from bento.domain.errors import IntegrityError, StorageUnavailableError, ValidationFailedError
 from bento.domain.security import BlobCipherParams, EncryptionMetadata, EncryptionMode, VaultKeyring
+from bento.domain.spaces import PERSONAL_SPACE_ID, SpaceNotFoundError
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.domain.telegram import ALBUM_MAX_DOCUMENTS, RemotePart
 from bento.domain.vault import VaultLayout
 from bento.ports.blob_store import RemoteBlobUpload
 from bento.ports.repositories import ClockPort
 from bento.ports.security import BlobCipherPort
+from bento.ports.spaces import SpaceContext, SpaceSessionPort
 from bento.ports.telegram import RemotePartStorePort
-from bento.ports.vault import VaultContext, VaultSessionPort
 
 MIB = 1024 * 1024
 MAX_PART_BYTES = 1950 * MIB
@@ -75,6 +79,7 @@ class UploadSession:
     state: str
     created_at: datetime
     updated_at: datetime
+    space_id: str = PERSONAL_SPACE_ID
     resumed: bool = field(default=False, compare=False)
     """Loaded from the store, not created by this attempt: an earlier attempt may have sent the next part."""
 
@@ -171,12 +176,12 @@ def map_ciphertext_range(parts: Sequence[BlobPart], offset: int, length: int) ->
 
 
 class TelegramVaultBlobStore:
-    """`RemoteBlobStorePort` over a part store, the v2 cipher, and the unlocked vault."""
+    """`RemoteBlobStorePort` over a part store, the v2 cipher, and the unlocked spaces."""
 
     def __init__(
         self,
         *,
-        vault: VaultSessionPort,
+        spaces: SpaceSessionPort,
         parts: RemotePartStorePort,
         cipher: BlobCipherPort,
         sessions: UploadSessionStorePort,
@@ -188,7 +193,7 @@ class TelegramVaultBlobStore:
     ) -> None:
         if part_size_bytes <= 0:
             raise ValidationFailedError("Part size must be positive")
-        self._vault = vault
+        self._spaces = spaces
         self._parts = parts
         self._cipher = cipher
         self._sessions = sessions
@@ -199,7 +204,7 @@ class TelegramVaultBlobStore:
         self._small_blob_bytes = small_blob_bytes
 
     async def probe(self) -> bool:
-        return await self._vault.current() is not None
+        return await self._spaces.current(PERSONAL_SPACE_ID) is not None
 
     async def store(
         self,
@@ -209,18 +214,32 @@ class TelegramVaultBlobStore:
         kind: BlobKind,
         metadata: AssetMetadata,
         encryption: EncryptionMetadata | None = None,
+        space_id: str = PERSONAL_SPACE_ID,
     ) -> BlobRef:
-        """Encrypt with the current epoch and upload every missing part; resumes an interrupted upload."""
+        """Encrypt with the space's current epoch and upload every missing part; resumes an interrupted upload."""
         del encryption  # Remote blobs are always v2 streaming AEAD.
-        context = await self._vault.require()
+        context = await self._spaces.require(space_id)
         await self._sessions.purge_completed(before=self._clock.now() - COMPLETED_SESSION_TTL)
         session = await self._session_for(context, Path(source_ref), asset_id, kind, metadata)
         return await self._store_session(context, session, Path(source_ref), metadata)
 
     async def store_many(self, uploads: Sequence[RemoteBlobUpload]) -> tuple[BlobRef, ...]:
-        """Like `store` for each item, but small single-part blobs (thumbnails, previews) go up in albums of 10."""
-        context = await self._vault.require()
+        """Like `store` for each item, but small single-part blobs (thumbnails, previews) go up in albums of 10.
+
+        Albums never mix spaces: the uploads of each space (usually just one) go up as their own batch.
+        """
+        by_space: dict[str, list[int]] = {}
+        for index, upload in enumerate(uploads):
+            by_space.setdefault(upload.space_id, []).append(index)
+        contexts = {space_id: await self._spaces.require(space_id) for space_id in by_space}
         await self._sessions.purge_completed(before=self._clock.now() - COMPLETED_SESSION_TTL)
+        results: dict[int, BlobRef] = {}
+        for space_id, indexes in by_space.items():
+            refs = await self._store_batch(contexts[space_id], [uploads[index] for index in indexes])
+            results.update(zip(indexes, refs, strict=True))
+        return tuple(results[index] for index in range(len(uploads)))
+
+    async def _store_batch(self, context: SpaceContext, uploads: Sequence[RemoteBlobUpload]) -> tuple[BlobRef, ...]:
         results: dict[int, BlobRef] = {}
         small: list[tuple[int, UploadSession, Path, RemoteBlobUpload]] = []
         repeats: dict[int, int] = {}
@@ -274,7 +293,7 @@ class TelegramVaultBlobStore:
     async def download(self, blob_ref: BlobRef, destination_path: Path | str) -> Path:
         """Fetch every part, decrypt (each segment authenticated), and verify the plaintext sha256."""
         _require_remote(blob_ref)
-        context = await self._vault.require()
+        context = await self._spaces.require(blob_ref.space_id)
         destination = Path(destination_path)
         destination.parent.mkdir(parents=True, exist_ok=True)
         fast_lane = blob_ref.kind in {BlobKind.THUMBNAIL, BlobKind.THUMBNAIL_PACK}
@@ -312,7 +331,7 @@ class TelegramVaultBlobStore:
         if length == 0 or start >= blob_ref.size_bytes:
             return b""
         length = min(length, blob_ref.size_bytes - start)
-        context = await self._vault.require()
+        context = await self._spaces.require(blob_ref.space_id)
         parts = blob_ref.parts
 
         async def read(offset: int, size: int) -> bytes:
@@ -337,7 +356,13 @@ class TelegramVaultBlobStore:
             await self.delete_ref(blob_ref)
 
     async def delete_ref(self, blob_ref: BlobRef) -> None:
-        """Delete every part message of the blob (missing messages are ignored) and its upload session."""
+        """Delete every part message of the blob (missing messages are ignored) and its upload session.
+
+        Parts name their channel and deleting needs no key, so a locked space can still be cleaned up; the space
+        must be mounted, though.
+        """
+        if not any(space.space_id == blob_ref.space_id for space in await self._spaces.spaces()):
+            raise SpaceNotFoundError(blob_ref.space_id)
         if blob_ref.parts:
             await self._parts.delete_parts(tuple(part.remote() for part in blob_ref.parts))
         await self._sessions.delete_for_blob(blob_ref.id)
@@ -357,7 +382,7 @@ class TelegramVaultBlobStore:
         return await self._parts.download_part(part, destination)
 
     async def _store_session(
-        self, context: VaultContext, session: UploadSession, source: Path, metadata: AssetMetadata
+        self, context: SpaceContext, session: UploadSession, source: Path, metadata: AssetMetadata
     ) -> BlobRef:
         if session.state != UploadState.COMPLETED:
             with self._temp_file(".bcipher") as ciphertext:
@@ -366,15 +391,17 @@ class TelegramVaultBlobStore:
         return self._blob_ref(session, metadata.sha256)
 
     async def _session_for(
-        self, context: VaultContext, source: Path, asset_id: str | None, kind: BlobKind, metadata: AssetMetadata
+        self, context: SpaceContext, source: Path, asset_id: str | None, kind: BlobKind, metadata: AssetMetadata
     ) -> UploadSession:
         size, digest = await asyncio.to_thread(_size_and_sha256, source)
         # Resume safety (GCM nonce reuse): saved salts are only reused for the very same content.
         if digest != metadata.sha256 or size != metadata.size_bytes:
             raise ValidationFailedError("Blob sha256 does not match metadata")
-        session_id = _session_id(asset_id, kind, digest, size)
+        session_id = _session_id(asset_id, kind, digest, size, context.space_id)
         session = await self._sessions.get(session_id)
         keyring = context.keyring
+        if session is not None and session.space_id != context.space_id:
+            session = None  # never resume (or delete the parts of) another space's upload
         if session is not None:
             if session.state == UploadState.COMPLETED and session.params.epoch in keyring.keys:
                 return session
@@ -399,6 +426,7 @@ class TelegramVaultBlobStore:
             state=UploadState.UPLOADING,
             created_at=now,
             updated_at=now,
+            space_id=context.space_id,
         )
         await self._sessions.save(session)
         return session
@@ -411,7 +439,7 @@ class TelegramVaultBlobStore:
             raise ValidationFailedError("Blob changed while it was being encrypted")
 
     async def _upload_missing_parts(
-        self, context: VaultContext, session: UploadSession, ciphertext: Path
+        self, context: SpaceContext, session: UploadSession, ciphertext: Path
     ) -> UploadSession:
         total = session.ciphertext_size
         completed = list(session.completed_parts)
@@ -440,7 +468,7 @@ class TelegramVaultBlobStore:
         return session
 
     async def _adopt_sent_part(
-        self, context: VaultContext, session: UploadSession, index: int, length: int
+        self, context: SpaceContext, session: UploadSession, index: int, length: int
     ) -> RemotePart | None:
         """Part `index` of a resumed session already in the channel (sent, never recorded), or `None`."""
         if not session.resumed or not isinstance(self._parts, PartLocator):
@@ -453,7 +481,7 @@ class TelegramVaultBlobStore:
     def _complete(self, session: UploadSession) -> UploadSession:
         return replace(session, state=UploadState.COMPLETED, updated_at=self._clock.now())
 
-    def _effective_part_size(self, context: VaultContext) -> int:
+    def _effective_part_size(self, context: SpaceContext) -> int:
         return min(self._part_size, part_size_limit(premium=context.account.premium))
 
     def _new_temp_dir(self) -> Path:
@@ -502,6 +530,7 @@ class SQLiteUploadSessionStore:
                     error_code=None,
                     created_at=upload.created_at,
                     updated_at=upload.updated_at,
+                    space_id=upload.space_id,
                 )
             )
 
@@ -550,6 +579,7 @@ def _session_from_model(model: UploadSessionModel) -> UploadSession:
         state=model.state,
         created_at=require_aware(model.created_at),
         updated_at=aware(model.updated_at) or require_aware(model.created_at),
+        space_id=model.space_id or PERSONAL_SPACE_ID,
     )
 
 
@@ -573,6 +603,7 @@ def _blob_ref(session: UploadSession, sha256: str, *, cipher_header_sha256: str)
             cipher_header_sha256=cipher_header_sha256,
         ),
         parts=tuple(BlobPart.from_remote(index, part) for index, part in enumerate(session.completed_parts)),
+        space_id=session.space_id,
     )
 
 
@@ -598,8 +629,10 @@ def _part_filename(session: UploadSession, index: int) -> str:
     return f"{digest[:24]}{PART_SUFFIX}"
 
 
-def _session_id(asset_id: str | None, kind: BlobKind, sha256: str, size: int) -> str:
-    digest = hashlib.sha256(f"{asset_id or ''}:{kind.value}:{sha256}:{size}".encode()).hexdigest()
+def _session_id(asset_id: str | None, kind: BlobKind, sha256: str, size: int, space_id: str = PERSONAL_SPACE_ID) -> str:
+    # Personal ids keep their pre-spaces form so interrupted uploads still resume after the upgrade.
+    scope = "" if space_id == PERSONAL_SPACE_ID else f"{space_id}:"
+    digest = hashlib.sha256(f"{scope}{asset_id or ''}:{kind.value}:{sha256}:{size}".encode()).hexdigest()
     return f"up_{digest[:32]}"
 
 

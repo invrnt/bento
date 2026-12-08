@@ -26,6 +26,7 @@ from bento.domain.photo_layout import Placement
 from bento.domain.photo_time import CaptureSource
 from bento.domain.photos import Album
 from bento.domain.security import EncryptionMetadata, EncryptionMode
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 
 
@@ -80,6 +81,7 @@ def asset_from_model(model: AssetModel) -> Asset:
         placement=_enum_or_none(Placement, model.placement) or Placement.AUTO,
         rotation=model.rotation if model.rotation in {0, 90, 180, 270} else 0,
         replaced_by=model.replaced_by,
+        space_id=model.space_id or PERSONAL_SPACE_ID,
     )
 
 
@@ -136,6 +138,7 @@ def asset_to_model(asset: Asset) -> AssetModel:
         placement=asset.placement.value,
         rotation=asset.rotation,
         replaced_by=asset.replaced_by,
+        space_id=asset.space_id,
     )
 
 
@@ -177,6 +180,7 @@ def folder_from_model(model: FolderModel) -> Folder:
         created_at=require_aware(model.created_at),
         updated_at=require_aware(model.updated_at),
         deleted_at=aware(model.deleted_at),
+        space_id=model.space_id or PERSONAL_SPACE_ID,
     )
 
 
@@ -188,6 +192,7 @@ def folder_to_model(folder: Folder) -> FolderModel:
         created_at=folder.created_at,
         updated_at=folder.updated_at,
         deleted_at=folder.deleted_at,
+        space_id=folder.space_id,
     )
 
 
@@ -201,6 +206,7 @@ def album_from_model(model: AlbumModel, asset_ids: frozenset[str]) -> Album:
         deleted_at=aware(model.deleted_at),
         # A cover whose photo left the album (e.g. through sync) no longer counts.
         cover_asset_id=model.cover_asset_id if model.cover_asset_id in asset_ids else None,
+        space_id=model.space_id or PERSONAL_SPACE_ID,
     )
 
 
@@ -212,6 +218,7 @@ def album_to_model(album: Album) -> AlbumModel:
         updated_at=album.updated_at,
         deleted_at=album.deleted_at,
         cover_asset_id=album.cover_asset_id,
+        space_id=album.space_id,
     )
 
 
@@ -299,6 +306,7 @@ def blob_ref_from_model(model: BlobRefModel) -> BlobRef:
             )
             for part in sorted(model.parts, key=lambda item: item.part_index)
         ),
+        space_id=model.space_id or PERSONAL_SPACE_ID,
     )
 
 
@@ -322,6 +330,7 @@ def blob_ref_to_model(blob_ref: BlobRef, *, created_at: datetime) -> BlobRefMode
         key_epoch=blob_ref.encryption.key_epoch,
         format_version=blob_ref.encryption.format_version,
         cipher_header_sha256=blob_ref.encryption.cipher_header_sha256,
+        space_id=blob_ref.space_id,
         created_at=created_at,
         parts=[
             BlobPartModel(

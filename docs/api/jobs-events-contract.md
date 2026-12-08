@@ -27,6 +27,10 @@
 the worker died, so it was failed instead of requeued. Clients show a localized message for that code
 (`jobs.error.abandonedRepeatedly`).
 
+Job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge` and `backup_upload` carry
+`space_id` (the library space they act in, [`shared-spaces-contract.md`](shared-spaces-contract.md) § 2). A payload
+without it (queued before migration 0015) belongs to the personal space.
+
 `POST /api/jobs/{job_id}/retry` requeues retryable failed jobs (a job failed as `job_abandoned_repeatedly` spent no
 attempt, so it stays retryable).
 

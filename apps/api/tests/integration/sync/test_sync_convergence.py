@@ -190,7 +190,7 @@ def test_delete_versus_rename_restore_after_delete_and_terminal_purge(pair: tupl
             assert "asset_old" not in state["assets"]
             assert "asset_old" not in state["blobs"] and "blob_asset_old" in state["blobs"]
             with session_scope(device.factory) as session:
-                assert session.get(SyncPurgedModel, ("asset", "asset_old")) is not None
+                assert session.get(SyncPurgedModel, ("personal", "asset", "asset_old")) is not None
         assert synced_state(first.factory) == synced_state(second.factory)
 
     asyncio.run(scenario())
@@ -375,7 +375,7 @@ def test_snapshot_bootstrap_of_a_third_device_equals_the_others(tmp_path: Path) 
         assert synced_state(third.factory) == synced_state(first.factory) == synced_state(second.factory)
         assert synced_state(third.factory)["folders"][docs.id][0] == "Docs 2026"
         with session_scope(third.factory) as session:
-            assert session.get(SyncPurgedModel, ("asset", "asset_gone")) is not None
+            assert session.get(SyncPurgedModel, ("personal", "asset", "asset_gone")) is not None
 
         clock.advance()
         await third.drive.rename_asset(UpdateAssetCommand(asset_id="asset_two", filename="desde-tablet.jpg"))

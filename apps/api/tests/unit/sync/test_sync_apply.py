@@ -172,7 +172,7 @@ def test_purge_is_terminal_and_cascades_like_the_schema(factory: sessionmaker[Se
         assert list(session.scalars(select(AlbumAssetModel))) == []
         blob = session.get(BlobRefModel, "blob_1")
         assert blob is not None and blob.asset_id is None and len(blob.parts) == 1
-        assert session.get(SyncPurgedModel, ("asset", "asset_1")).hlc == hlc(50)  # type: ignore[union-attr]
+        assert session.get(SyncPurgedModel, ("personal", "asset", "asset_1")).hlc == hlc(50)  # type: ignore[union-attr]
 
 
 def test_applied_ops_are_never_captured_but_advance_the_local_hlc(factory: sessionmaker[Session]) -> None:

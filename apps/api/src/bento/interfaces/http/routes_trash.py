@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from bento.application.trash import TrashEntry
 from bento.domain.errors import DomainError
+from bento.domain.spaces import resolve_space
 from bento.interfaces.http.routes_content import error_response, pipeline
 
 router = APIRouter()
@@ -18,8 +19,11 @@ class TrashIdsRequest(BaseModel):
 
 
 @router.get("/trash", response_model=None)
-async def list_trash(request: Request, cursor: str | None = None, limit: int = 50) -> dict[str, Any] | JSONResponse:
+async def list_trash(
+    request: Request, cursor: str | None = None, limit: int = 50, space: str | None = None
+) -> dict[str, Any] | JSONResponse:
     try:
+        resolve_space(space)
         entries, next_cursor = await pipeline(request).trash.list(cursor=cursor, limit=max(1, min(limit, 200)))
         return {"items": [_entry(entry) for entry in entries], "next_cursor": next_cursor}
     except DomainError as exc:

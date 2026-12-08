@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.sync import SyncStatus
 from bento.infrastructure.services import get_sync_status_provider
 from bento.infrastructure.settings import Settings
@@ -37,6 +38,15 @@ class SyncErrorResponse(BaseModel):
     details: dict[str, object] = {}
 
 
+class SyncSpaceStatusResponse(BaseModel):
+    space_id: str
+    state: str
+    pending_ops: int
+    last_pull_at: str | None
+    bootstrap: SyncBootstrapResponse | None
+    error: SyncErrorResponse | None
+
+
 class SyncStatusResponse(BaseModel):
     state: str
     pending_ops: int
@@ -47,6 +57,8 @@ class SyncStatusResponse(BaseModel):
     error: SyncErrorResponse | None
     # Jobs held back by device conditions, by reason (`offline|thermal|battery|charging|wifi`); empty off Android.
     waiting: dict[str, int] = {}
+    spaces: list[SyncSpaceStatusResponse] = []
+    """Per mounted space; the top-level fields keep describing the personal space."""
 
 
 class SyncNowResponse(BaseModel):
@@ -88,22 +100,37 @@ def _settings(request: Request) -> Settings:
 
 
 def _status_response(status: SyncStatus) -> SyncStatusResponse:
-    return SyncStatusResponse(
-        state=status.state.value,
-        pending_ops=status.pending_ops,
-        last_push_at=_iso(status.last_push_at),
-        last_pull_at=_iso(status.last_pull_at),
-        bootstrap=None
+    bootstrap = (
+        None
         if status.bootstrap is None
-        else SyncBootstrapResponse(done=status.bootstrap.done, total=status.bootstrap.total),
-        waiting_until=_iso(status.waiting_until),
-        error=None
+        else SyncBootstrapResponse(done=status.bootstrap.done, total=status.bootstrap.total)
+    )
+    error = (
+        None
         if status.error_code is None
         else SyncErrorResponse(
             code=status.error_code,
             message=_ERROR_MESSAGES.get(status.error_code, "Sync failed; it will retry"),
             details=_error_details(status),
-        ),
+        )
+    )
+    personal = SyncSpaceStatusResponse(
+        space_id=PERSONAL_SPACE_ID,
+        state=status.state.value,
+        pending_ops=status.pending_ops,
+        last_pull_at=_iso(status.last_pull_at),
+        bootstrap=bootstrap,
+        error=error,
+    )
+    return SyncStatusResponse(
+        state=status.state.value,
+        pending_ops=status.pending_ops,
+        last_push_at=_iso(status.last_push_at),
+        last_pull_at=_iso(status.last_pull_at),
+        bootstrap=bootstrap,
+        waiting_until=_iso(status.waiting_until),
+        error=error,
+        spaces=[personal],
     )
 
 

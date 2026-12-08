@@ -1,4 +1,8 @@
-"""SQLite adapters for sync state, the HLC source, the outbox, and the hold-rule asset lookup."""
+"""SQLite adapters for sync state, the HLC source, the outbox, and the hold-rule asset lookup.
+
+State, applied batches and the outbox are per space (`space_id`, default the personal space); the HLC and the
+hold-rule lookup are device-wide.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,6 @@ from bento.adapters.db.models import (
     BlobRefModel,
     SyncAppliedBatchModel,
     SyncOutboxModel,
-    SyncStateModel,
 )
 from bento.adapters.sync.mapping import TELEGRAM_BACKEND
 from bento.adapters.sync.records import (
@@ -22,12 +25,16 @@ from bento.adapters.sync.records import (
     Now,
     NowMs,
     OpWriter,
+    asset_space,
+    delete_state,
+    get_state,
     load_capture_config,
     put_state,
     system_now,
     system_now_ms,
 )
 from bento.domain.errors import ValidationFailedError
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobKind
 from bento.domain.sync import Hlc, SyncEntity, SyncOperation, SyncOpKind
 from bento.ports.sync import AssetHoldState, OutboxBacklog, OutboxEntry
@@ -36,28 +43,35 @@ _CHUNK = 500
 
 
 class SQLiteSyncStateStore:
-    """`SyncStateStorePort` over `sync_state` and `sync_applied_batches`."""
+    """`SyncStateStorePort` of one space: space-scoped keys (`domain.sync_state.is_space_scoped`) in
+    `space_sync_state`, device-wide keys in `sync_state`, and that space's `sync_applied_batches`."""
 
-    def __init__(self, session_factory: sessionmaker[Session], *, now: Now = system_now) -> None:
+    def __init__(
+        self, session_factory: sessionmaker[Session], *, space_id: str = PERSONAL_SPACE_ID, now: Now = system_now
+    ) -> None:
         self._session_factory = session_factory
+        self._space_id = space_id
         self._now = now
+
+    @property
+    def space_id(self) -> str:
+        return self._space_id
 
     async def get_value(self, key: str) -> str | None:
         with session_scope(self._session_factory) as session:
-            row = session.get(SyncStateModel, key)
-            return row.value if row is not None else None
+            return get_state(session, key, space_id=self._space_id)
 
     async def set_value(self, key: str, value: str) -> None:
         with session_scope(self._session_factory) as session:
-            put_state(session, key, value, self._now())
+            put_state(session, key, value, self._now(), space_id=self._space_id)
 
     async def delete_value(self, key: str) -> None:
         with session_scope(self._session_factory) as session:
-            session.execute(delete(SyncStateModel).where(SyncStateModel.key == key))
+            delete_state(session, key, space_id=self._space_id)
 
     async def is_batch_applied(self, batch_id: str) -> bool:
         with session_scope(self._session_factory) as session:
-            return session.get(SyncAppliedBatchModel, batch_id) is not None
+            return session.get(SyncAppliedBatchModel, (self._space_id, batch_id)) is not None
 
 
 class SQLiteHlcSource:
@@ -87,12 +101,18 @@ class SQLiteHlcSource:
 
 
 class SQLiteSyncOutbox:
-    """`SyncOutboxStorePort` over `sync_outbox`."""
+    """`SyncOutboxStorePort` over the `sync_outbox` rows of one space."""
 
     def __init__(
-        self, session_factory: sessionmaker[Session], *, now_ms: NowMs = system_now_ms, now: Now = system_now
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        space_id: str = PERSONAL_SPACE_ID,
+        now_ms: NowMs = system_now_ms,
+        now: Now = system_now,
     ) -> None:
         self._session_factory = session_factory
+        self._space_id = space_id
         self._now_ms = now_ms
         self._now = now
 
@@ -102,7 +122,7 @@ class SQLiteSyncOutbox:
     async def page(self, *, after_seq: int = 0, limit: int = 500) -> tuple[OutboxEntry, ...]:
         statement = (
             select(SyncOutboxModel)
-            .where(SyncOutboxModel.seq > after_seq)
+            .where(SyncOutboxModel.space_id == self._space_id, SyncOutboxModel.seq > after_seq)
             .order_by(SyncOutboxModel.seq)
             .limit(max(1, limit))
         )
@@ -114,7 +134,12 @@ class SQLiteSyncOutbox:
             return
         with session_scope(self._session_factory) as session:
             for start in range(0, len(seqs), _CHUNK):
-                session.execute(delete(SyncOutboxModel).where(SyncOutboxModel.seq.in_(seqs[start : start + _CHUNK])))
+                session.execute(
+                    delete(SyncOutboxModel).where(
+                        SyncOutboxModel.space_id == self._space_id,
+                        SyncOutboxModel.seq.in_(seqs[start : start + _CHUNK]),
+                    )
+                )
 
     async def stats(self) -> tuple[int, int]:
         backlog = await self.backlog()
@@ -126,7 +151,7 @@ class SQLiteSyncOutbox:
             func.min(SyncOutboxModel.created_at),
             func.coalesce(func.sum(SyncOutboxModel.size_bytes), 0),
             func.coalesce(func.max(SyncOutboxModel.seq), 0),
-        ).where(SyncOutboxModel.seq > after_seq)
+        ).where(SyncOutboxModel.space_id == self._space_id, SyncOutboxModel.seq > after_seq)
         with session_scope(self._session_factory) as session:
             count, oldest, total, max_seq = session.execute(statement).one()
         age = 0
@@ -144,11 +169,20 @@ class SQLiteSyncOutbox:
                 return
             writer = OpWriter(session, config, now_ms=self._now_ms, now=self._now)
             writer.hlc.observe(operation.hlc)
-            writer.write(operation)
+            writer.write(operation, space_id=self._op_space(session, operation))
+
+    def _op_space(self, session: Session, operation: SyncOperation) -> str:
+        """Explicit ops go to their entity's space: `asset_index` to its asset's, `device` to the personal one."""
+        if operation.entity == SyncEntity.ASSET_INDEX:
+            return asset_space(session, operation.entity_id)
+        if operation.entity == SyncEntity.DEVICE:
+            return PERSONAL_SPACE_ID
+        return self._space_id
 
     async def clear(self) -> None:
+        """Drop this space's pending ops (never another space's)."""
         with session_scope(self._session_factory) as session:
-            session.execute(delete(SyncOutboxModel))
+            session.execute(delete(SyncOutboxModel).where(SyncOutboxModel.space_id == self._space_id))
 
 
 class SQLiteHoldState:

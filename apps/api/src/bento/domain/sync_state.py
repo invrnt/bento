@@ -63,3 +63,20 @@ VAULT_SCOPED_KEYS = (
     OWN_BATCHES,
 )
 """Keys reset when this device is attached to a different vault."""
+
+SPACE_SCOPED_KEYS = frozenset((*VAULT_SCOPED_KEYS, LOOP))
+"""Keys stored per space in `space_sync_state` (migration 0015): the vault-scoped engine keys and the loop state
+(one sync loop per mounted space)."""
+SPACE_SCOPED_PREFIXES = ("vault.", "inbox.cursor.")
+"""Vault session keys (`vault.layout`, `vault.created_at`, `vault.keyring_revision`, the recovery kit marks,
+`vault.header_cleanup_after.<vault_id>`, ...) and the per-vault Inbox cursors belong to the personal space."""
+
+
+def is_space_scoped(key: str) -> bool:
+    """Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
+
+    Device-wide keys stay in `sync_state`: the device HLC, `capture` (the personal space's attach marker), the
+    removed-device mark, clock skew, merge notices, the "sync now" marker, pending index journals, and the backup,
+    flood wait, worker failure and activity keys of other modules.
+    """
+    return key in SPACE_SCOPED_KEYS or key.startswith(SPACE_SCOPED_PREFIXES)

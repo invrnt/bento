@@ -48,6 +48,7 @@ from bento.domain.exif import summarize_exif
 from bento.domain.jobs import Job, JobType
 from bento.domain.photo_layout import Placement
 from bento.domain.photos import Album, MemoryDay, TimelineFilterSpec, TimelineGroup
+from bento.domain.spaces import PERSONAL_SPACE_ID, SpaceMismatchError, resolve_space
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.routes_account import router as account_router
@@ -164,6 +165,7 @@ class AssetSourceResponse(BaseModel):
 
 class AssetResponse(BaseModel):
     id: str
+    space_id: str = PERSONAL_SPACE_ID
     kind: str
     mode: str
     folder_id: str | None
@@ -211,6 +213,7 @@ class AssetResponse(BaseModel):
 
 class FolderResponse(BaseModel):
     id: str
+    space_id: str = PERSONAL_SPACE_ID
     name: str
     parent_id: str | None
     created_at: str
@@ -243,6 +246,8 @@ class DriveItemsResponse(BaseModel):
 class FolderCreateRequest(BaseModel):
     name: str
     parent_id: str | None = None
+    space_id: str | None = Field(default=None, max_length=64)
+    """Defaults to the parent's space (or `personal`); a different one is `space_mismatch`."""
 
 
 class FolderPatchRequest(BaseModel):
@@ -349,6 +354,7 @@ class FavoriteRequest(BaseModel):
 
 class AlbumResponse(BaseModel):
     id: str
+    space_id: str = PERSONAL_SPACE_ID
     title: str
     asset_ids: list[str]
     created_at: str
@@ -360,6 +366,7 @@ class AlbumResponse(BaseModel):
 
 class AlbumCreateRequest(BaseModel):
     title: str
+    space_id: str | None = Field(default=None, max_length=64)
 
 
 class AlbumPatchRequest(BaseModel):
@@ -504,10 +511,12 @@ async def drive_items(
     limit: int = 50,
     sort: DriveSort | None = None,
     order: SortOrder | None = None,
+    space: str | None = None,
 ) -> DriveItemsResponse | JSONResponse:
     """`sort` (`name|modified|size|kind`) puts folders first; without it the listing is newest first, mixed.
     `order` defaults to `asc` (`desc` for `modified`). Keep the same `sort`/`order` across a cursor's pages."""
     try:
+        resolve_space(space)
         dependencies = _product_dependencies(request)
         result = await dependencies.drive.list_items(
             ListDriveItemsQuery(folder_id=folder_id, cursor=cursor, limit=_safe_limit(limit), sort=sort, order=order)
@@ -526,9 +535,11 @@ async def drive_items(
 @router.post("/drive/folders", response_model=FolderResponse)
 async def create_folder(request: Request, body: FolderCreateRequest) -> FolderResponse | JSONResponse:
     try:
-        folder = await _product_dependencies(request).drive.create_folder(
-            CreateFolderCommand(name=body.name, parent_id=body.parent_id)
-        )
+        dependencies = _product_dependencies(request)
+        space_id = resolve_space(body.space_id)
+        if body.space_id is not None:
+            await _check_parent_space(dependencies, space_id, folder_id=body.parent_id)
+        folder = await dependencies.drive.create_folder(CreateFolderCommand(name=body.name, parent_id=body.parent_id))
         return _folder_response(folder)
     except DomainError as exc:
         return _domain_error_response(request, exc)
@@ -587,11 +598,13 @@ async def photos_timeline(
     cursor: str | None = None,
     limit: int = 50,
     filter: str | None = None,
+    space: str | None = None,
 ) -> PhotoTimelineResponse | JSONResponse:
     """Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,
     `screenshots`, `motion`, `album:<id>`, `device:<id>`. Keep the same `filter` across a cursor's pages; adjacent
     groups of consecutive pages may share a day."""
     try:
+        resolve_space(space)
         dependencies = _product_dependencies(request)
         result = await dependencies.photos.timeline(
             TimelineQuery(cursor=cursor, limit=_safe_limit(limit), filter=TimelineFilterSpec.parse(filter))
@@ -608,11 +621,12 @@ async def photos_timeline(
 
 @router.get("/photos/timeline/index", response_model=PhotoTimelineIndexResponse)
 async def photos_timeline_index(
-    request: Request, filter: str | None = None
+    request: Request, filter: str | None = None, space: str | None = None
 ) -> PhotoTimelineIndexResponse | JSONResponse:
     """Local months with counts and a cursor to jump to each (fast scroller), for the same `filter` values as the
     timeline: one grouped query."""
     try:
+        resolve_space(space)
         months = await _product_dependencies(request).photos.month_index(TimelineFilterSpec.parse(filter))
         return PhotoTimelineIndexResponse(
             months=[
@@ -666,10 +680,13 @@ async def bulk_photo_action(request: Request, body: PhotoBulkRequest) -> PhotoBu
 
 
 @router.get("/photos/memories", response_model=PhotoMemoriesResponse)
-async def photo_memories(request: Request, today: date) -> PhotoMemoriesResponse | JSONResponse:
+async def photo_memories(
+    request: Request, today: date, space: str | None = None
+) -> PhotoMemoriesResponse | JSONResponse:
     """ "Hace N años": days of earlier years with the same local day as `today` (the viewer's date), one per year,
     at least 3 items, newest year first, at most 10."""
     try:
+        resolve_space(space)
         days = await _product_dependencies(request).photos.memories(today)
         return PhotoMemoriesResponse(items=[_memory_response(day) for day in days])
     except DomainError as exc:
@@ -681,8 +698,10 @@ async def list_albums(
     request: Request,
     cursor: str | None = None,
     limit: int = 50,
+    space: str | None = None,
 ) -> AlbumsResponse | JSONResponse:
     try:
+        resolve_space(space)
         albums, next_cursor = await _product_dependencies(request).photos.list_albums(
             cursor=cursor,
             limit=_safe_limit(limit),
@@ -695,6 +714,7 @@ async def list_albums(
 @router.post("/photos/albums", response_model=AlbumResponse)
 async def create_album(request: Request, body: AlbumCreateRequest) -> AlbumResponse | JSONResponse:
     try:
+        resolve_space(body.space_id)
         album = await _product_dependencies(request).photos.create_album(CreateAlbumCommand(title=body.title))
         return _album_response(album)
     except DomainError as exc:
@@ -861,14 +881,19 @@ async def enqueue_reindex(request: Request) -> ReindexResponse | JSONResponse:
 
 @router.post("/assets/upload", response_model=AssetResponse)
 async def upload_asset(request: Request, response: Response) -> AssetResponse | JSONResponse:
-    """Multipart `file`, optional `folder_id`, `mode`, `file_mtime_ms` (epoch ms of the picked file) and
-    `source_kind` (`upload` | `share`). A live duplicate is returned as is (`X-Bento-Duplicate: true`)."""
+    """Multipart `file`, optional `folder_id`, `space_id` (the folder's space, else `personal`), `mode`,
+    `file_mtime_ms` (epoch ms of the picked file) and `source_kind` (`upload` | `share`). A live duplicate is
+    returned as is (`X-Bento-Duplicate: true`)."""
     try:
         form = await request.form()
         upload = form.get("file")
         if not isinstance(upload, UploadFile):
             raise ValidationFailedError("Multipart field 'file' is required")
         folder_id = _optional_form_value(form.get("folder_id"))
+        requested_space = _optional_form_value(form.get("space_id"))
+        space_id = resolve_space(requested_space)
+        if requested_space is not None and folder_id is not None:
+            await _check_parent_space(_product_dependencies(request), space_id, folder_id=folder_id)
         mode = _optional_asset_mode(form.get("mode"))
         file_mtime = _optional_epoch_ms(form.get("file_mtime_ms"))
         source = _upload_source(request, form.get("source_kind"))
@@ -1028,6 +1053,28 @@ async def delete_asset(asset_id: str, request: Request) -> AssetResponse | JSONR
 
 THUMBNAIL_SIZES = (256, 512, 1024)
 DEFAULT_THUMBNAIL_SIZE = 256
+
+
+async def _check_parent_space(
+    dependencies: ProductRouteDependencies,
+    space_id: str,
+    *,
+    folder_id: str | None = None,
+    album_id: str | None = None,
+) -> None:
+    """A creating request names `space_id` and a parent: they must agree (contract § 3). A missing parent is left
+    to the use case, which reports it with its own error."""
+    if folder_id is not None:
+        folder = await dependencies.folders.get(folder_id)
+        if folder is not None and folder.space_id != space_id:
+            raise SpaceMismatchError(space_id, folder.space_id)
+    if album_id is not None:
+        try:
+            album = await dependencies.photos.get_album(album_id)
+        except DomainError:
+            return
+        if album.space_id != space_id:
+            raise SpaceMismatchError(space_id, album.space_id)
 
 
 def _wait_reasons(request: Request, jobs: tuple[Job, ...]) -> dict[str, str]:
@@ -1276,6 +1323,7 @@ def _asset_response(asset: Asset, *, duplicate: bool = False) -> AssetResponse:
     metadata = asset.metadata
     return AssetResponse(
         id=asset.id,
+        space_id=asset.space_id,
         kind=asset.kind.value,
         mode=asset.mode.value,
         folder_id=asset.folder_id,
@@ -1344,6 +1392,7 @@ def _apply_local_states(request: Request, responses: list[AssetResponse]) -> lis
 def _folder_response(folder: Folder) -> FolderResponse:
     return FolderResponse(
         id=folder.id,
+        space_id=folder.space_id,
         name=folder.name,
         parent_id=folder.parent_id,
         created_at=folder.created_at.isoformat(),
@@ -1395,6 +1444,7 @@ def _memory_response(day: MemoryDay) -> PhotoMemoryResponse:
 def _album_response(album: Album) -> AlbumResponse:
     return AlbumResponse(
         id=album.id,
+        space_id=album.space_id,
         title=album.title,
         asset_ids=sorted(album.asset_ids),
         created_at=album.created_at.isoformat(),
@@ -1469,6 +1519,7 @@ def _status_code(error: DomainError) -> int:
         "job_not_found",
         "path_not_found",
         "selection_not_found",
+        "space_not_found",
     }:
         return 404
     if error.code in {"duplicate_asset", "invalid_folder_move", "job_not_retryable", "path_ambiguous"}:

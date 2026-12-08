@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobRef
 from bento.domain.thumbnail_pack import PackFormat, PackIndexEntry
 
@@ -43,7 +44,9 @@ class PackPrefetchCandidate:
 class ThumbnailPackCatalogPort(Protocol):
     async def lookup_for_asset(self, asset_id: str) -> PackLookup | None: ...
 
-    async def unpacked_candidates(self, *, limit: int = 500) -> tuple[UnpackedThumbnailCandidate, ...]: ...
+    async def unpacked_candidates(
+        self, *, limit: int = 500, space_id: str = PERSONAL_SPACE_ID
+    ) -> tuple[UnpackedThumbnailCandidate, ...]: ...
 
     async def has_any_pack(self) -> bool: ...
 

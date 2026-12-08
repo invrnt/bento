@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from bento.application.backup import MEDIA_SYNC_SOURCE_ID, ScanDebouncer
 from bento.domain.errors import StorageUnavailableError
 from bento.domain.jobs import Job, JobType
+from bento.domain.spaces import job_space_id, with_space
 from bento.domain.storage import StorageBackend
 from bento.infrastructure.storage_pipeline import StoragePipelineComponents
 from bento.ports.backup import FolderWatcherPort
@@ -64,7 +65,9 @@ class StoragePipelineJobHandler:
             low_storage = bool(job.payload.get("low_storage"))
             await self.components.cache.evict(max_bytes=0 if low_storage else self.components.cache_max_bytes)
         elif job.type == JobType.PACK_THUMBNAILS:
-            await self.components.pack_builder.pack_pending(force=bool(job.payload.get("force")))
+            await self.components.pack_builder.pack_pending(
+                force=bool(job.payload.get("force")), space_id=job_space_id(job.payload)
+            )
         else:
             raise RuntimeError(f"No storage pipeline handler for {job.type.value}")
 
@@ -212,7 +215,7 @@ class StoragePipelineLoop:
             and self._due("pack_thumbnails", self.pack_interval)
             and not await self.components.backup_jobs.has_waiting(JobType.PACK_THUMBNAILS)
         ):
-            await self.components.jobs.enqueue(type=JobType.PACK_THUMBNAILS, priority=1, payload={})
+            await self.components.jobs.enqueue(type=JobType.PACK_THUMBNAILS, priority=1, payload=with_space({}))
         if became_ready or (ready and self._due("pack_prefetch", self.prefetch_interval)):
             if became_ready:
                 self._last["pack_prefetch"] = self.clock()
@@ -229,7 +232,9 @@ class StoragePipelineLoop:
         if self._due("retention", self.retention_interval) and not await self.components.backup_jobs.has_waiting(
             JobType.TRASH_PURGE
         ):
-            await self.components.jobs.enqueue(type=JobType.TRASH_PURGE, priority=7, payload={"expired": True})
+            await self.components.jobs.enqueue(
+                type=JobType.TRASH_PURGE, priority=7, payload=with_space({"expired": True})
+            )
         if self._due("cache", self.cache_interval):
             await self.components.request_cache_eviction()
 

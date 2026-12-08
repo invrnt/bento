@@ -28,6 +28,7 @@ from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, Backu
 from bento.domain.errors import SettingsRevisionConflictError, SettingsSourceLockedError
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.media_buckets import BucketKind
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.ports.backup import MediaReconcileState
 from bento.ports.repositories import ClockPort
 
@@ -495,6 +496,7 @@ def _source_from_model(model: BackupSourceModel) -> BackupSource:
         since_ms=model.since_ms,
         bucket_kind=BucketKind(model.bucket_kind) if model.bucket_kind else None,
         one_shot=bool(model.one_shot),
+        space_id=model.space_id or PERSONAL_SPACE_ID,
     )
 
 

@@ -94,7 +94,7 @@ def test_asset_sources_follow_their_asset_and_disappear_with_its_purge(pair: tup
         for device in (first, second):
             assert sources(device.factory) == []
             with session_scope(device.factory) as session:
-                assert session.get(SyncPurgedModel, ("asset", "asset_photo")) is not None
+                assert session.get(SyncPurgedModel, ("personal", "asset", "asset_photo")) is not None
 
     asyncio.run(scenario())
 

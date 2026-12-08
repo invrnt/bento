@@ -18,6 +18,7 @@ from bento.adapters.db.models import (
     DeviceModel,
     FolderModel,
     JobModel,
+    SpaceSyncStateModel,
     SyncStateModel,
     ThumbnailModel,
 )
@@ -59,6 +60,7 @@ def _signature(session: Session, topic: ChangeTopic) -> str:
     else:
         parts = [
             *_row(session, SyncStateModel.updated_at),
+            *_row(session, SpaceSyncStateModel.updated_at),
             *_row(session, DeviceModel.added_at),
             session.scalar(select(func.max(DeviceModel.removed_at))),
             session.scalar(select(func.max(DeviceModel.reviewed_at))),

@@ -16,6 +16,7 @@ from bento.application.content import AssetContentService, ContentCachePort
 from bento.application.storage_pipeline import RemoteStoreProvider
 from bento.domain.assets import AssetMetadata
 from bento.domain.errors import DomainError, IntegrityError
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobKind, StorageBackend
 from bento.domain.thumbnail_pack import (
     MAX_PACK_ENTRY_BYTES,
@@ -163,12 +164,13 @@ class ThumbnailPackBuilder:
         self._clock = clock
         self._transcoder = transcoder
 
-    async def pack_pending(self, *, force: bool = False) -> int:
-        """Build and upload `.tpack` bundles for unpacked local/cached micro-thumbnails. Returns packs created."""
+    async def pack_pending(self, *, force: bool = False, space_id: str = PERSONAL_SPACE_ID) -> int:
+        """Build and upload `.tpack` bundles for the unpacked local/cached micro-thumbnails of one space (packs live
+        in that space). Returns packs created."""
         store = self._remote()
         if store is None:
             return 0
-        candidates = await self._catalog.unpacked_candidates(limit=500)
+        candidates = await self._catalog.unpacked_candidates(limit=500, space_id=space_id)
         if not candidates:
             return 0
 
@@ -233,7 +235,11 @@ class ThumbnailPackBuilder:
                     sha256=digest,
                 )
                 remote_ref = await store.store(
-                    str(temp_path), asset_id=None, kind=BlobKind.THUMBNAIL_PACK, metadata=metadata
+                    str(temp_path),
+                    asset_id=None,
+                    kind=BlobKind.THUMBNAIL_PACK,
+                    metadata=metadata,
+                    space_id=space_id,
                 )
                 if remote_ref.backend != StorageBackend.TELEGRAM or not remote_ref.parts:
                     raise IntegrityError("thumbnail_pack")

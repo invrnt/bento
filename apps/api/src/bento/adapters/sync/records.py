@@ -11,12 +11,20 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import delete, inspect, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from bento.adapters.db.models import SyncFieldClockModel, SyncOutboxModel, SyncPurgedModel, SyncStateModel
+from bento.adapters.db.models import (
+    AssetModel,
+    SpaceSyncStateModel,
+    SyncFieldClockModel,
+    SyncOutboxModel,
+    SyncPurgedModel,
+    SyncStateModel,
+)
 from bento.domain.errors import ValidationFailedError
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.sync import (
     MAX_CLOCK_SKEW_MS,
     Hlc,
@@ -27,7 +35,7 @@ from bento.domain.sync import (
     hlc_tick,
     hlc_within,
 )
-from bento.domain.sync_state import CAPTURE, LAST_HLC
+from bento.domain.sync_state import CAPTURE, LAST_HLC, is_space_scoped
 from bento.domain.vault import canonical_json
 
 LOGGER = logging.getLogger("bento.sync.records")
@@ -88,16 +96,52 @@ def begin_write(session: Session) -> None:
     session.execute(_TAKE_WRITE_LOCK)
 
 
-def put_state(session: Session, key: str, value: str, now: datetime) -> SyncStateModel:
+StateRow = SyncStateModel | SpaceSyncStateModel
+
+
+def state_row(session: Session, key: str, *, space_id: str = PERSONAL_SPACE_ID) -> StateRow | None:
+    """The row holding `key`: `space_sync_state` of `space_id` for space-scoped keys, else `sync_state`."""
+    if is_space_scoped(key):
+        return session.get(SpaceSyncStateModel, (space_id, key))
+    return session.get(SyncStateModel, key)
+
+
+def get_state(session: Session, key: str, *, space_id: str = PERSONAL_SPACE_ID) -> str | None:
+    row = state_row(session, key, space_id=space_id)
+    return row.value if row is not None else None
+
+
+def put_state(session: Session, key: str, value: str, now: datetime, *, space_id: str = PERSONAL_SPACE_ID) -> StateRow:
     begin_write(session)
-    row = session.get(SyncStateModel, key)
+    row = state_row(session, key, space_id=space_id)
     if row is None:
-        row = SyncStateModel(key=key, value=value, updated_at=now)
+        if is_space_scoped(key):
+            row = SpaceSyncStateModel(space_id=space_id, key=key, value=value, updated_at=now)
+        else:
+            row = SyncStateModel(key=key, value=value, updated_at=now)
         session.add(row)
     else:
         row.value = value
         row.updated_at = now
     return row
+
+
+def delete_state(session: Session, key: str, *, space_id: str = PERSONAL_SPACE_ID) -> None:
+    if is_space_scoped(key):
+        session.execute(
+            delete(SpaceSyncStateModel).where(SpaceSyncStateModel.space_id == space_id, SpaceSyncStateModel.key == key)
+        )
+    else:
+        session.execute(delete(SyncStateModel).where(SyncStateModel.key == key))
+
+
+def asset_space(session: Session, asset_id: str | None) -> str:
+    """Space of an asset (and of its child rows); the personal space when the asset is unknown here."""
+    if not asset_id:
+        return PERSONAL_SPACE_ID
+    with session.no_autoflush:
+        space_id = session.scalar(select(AssetModel.space_id).where(AssetModel.id == asset_id))
+    return space_id or PERSONAL_SPACE_ID
 
 
 def op_size(operation: SyncOperation) -> int:
@@ -126,7 +170,7 @@ class HlcCursor:
         self._now_ms = now_ms
         self._now = now
         self._last: Hlc | None = None
-        self._row: SyncStateModel | None = None
+        self._row: StateRow | None = None
 
     def current(self, now_ms: int | None = None) -> Hlc:
         if self._last is None:
@@ -173,7 +217,10 @@ class HlcCursor:
 
 
 class OpWriter:
-    """Adds outbox rows and local field clocks/tombstones for local ops, in the caller's transaction."""
+    """Adds outbox rows and local field clocks/tombstones for local ops, in the caller's transaction.
+
+    Every op belongs to one space (`space_id`): its outbox row, field clocks and purge tombstone are that space's.
+    """
 
     def __init__(
         self, session: Session, config: CaptureConfig, *, now_ms: NowMs = system_now_ms, now: Now = system_now
@@ -183,12 +230,20 @@ class OpWriter:
         self._now = now
         self._now_ms = now_ms
         self.hlc = HlcCursor(session, config.device_id, now_ms=now_ms, now=now)
-        self._clocks: dict[tuple[str, str], dict[str, SyncFieldClockModel]] = {}
-        self._purged: set[tuple[str, str]] = set()
+        self._clocks: dict[tuple[str, str, str], dict[str, SyncFieldClockModel]] = {}
+        self._purged: set[tuple[str, str, str]] = set()
         self.count = 0
 
-    def emit(self, entity: SyncEntity, entity_id: str, kind: SyncOpKind, fields: dict[str, Any]) -> SyncOperation:
-        clocks = self._clock_rows(entity, entity_id)
+    def emit(
+        self,
+        entity: SyncEntity,
+        entity_id: str,
+        kind: SyncOpKind,
+        fields: dict[str, Any],
+        *,
+        space_id: str = PERSONAL_SPACE_ID,
+    ) -> SyncOperation:
+        clocks = self._clock_rows(space_id, entity, entity_id)
         now_ms = self._now_ms()
         newest = max((row.hlc for row in clocks.values() if trusted_clock(row.hlc, now_ms)), default="")
         operation = SyncOperation(
@@ -200,10 +255,10 @@ class OpWriter:
             kind=kind,
             fields=fields,
         )
-        self.write(operation)
+        self.write(operation, space_id=space_id)
         return operation
 
-    def write(self, operation: SyncOperation) -> None:
+    def write(self, operation: SyncOperation, *, space_id: str = PERSONAL_SPACE_ID) -> None:
         now = self._now()
         with self._session.no_autoflush:
             self._session.add(
@@ -216,16 +271,21 @@ class OpWriter:
                     fields_json=operation.fields,
                     size_bytes=op_size(operation),
                     created_at=now,
+                    space_id=space_id,
                 )
             )
-            clocks = self._clock_rows(operation.entity, operation.entity_id)
+            clocks = self._clock_rows(space_id, operation.entity, operation.entity_id)
             now_ms = self._now_ms()
             if operation.kind == SyncOpKind.UPSERT:
                 for name in operation.fields:
                     row = clocks.get(name)
                     if row is None:
                         row = SyncFieldClockModel(
-                            entity=operation.entity.value, entity_id=operation.entity_id, field=name, hlc=operation.hlc
+                            space_id=space_id,
+                            entity=operation.entity.value,
+                            entity_id=operation.entity_id,
+                            field=name,
+                            hlc=operation.hlc,
                         )
                         self._session.add(row)
                         clocks[name] = row
@@ -238,11 +298,12 @@ class OpWriter:
                     else:
                         self._session.delete(row)
                 clocks.clear()
-                key = (operation.entity.value, operation.entity_id)
+                key = (space_id, operation.entity.value, operation.entity_id)
                 if key not in self._purged and self._session.get(SyncPurgedModel, key) is None:
                     self._purged.add(key)
                     self._session.add(
                         SyncPurgedModel(
+                            space_id=space_id,
                             entity=operation.entity.value,
                             entity_id=operation.entity_id,
                             hlc=operation.hlc,
@@ -251,8 +312,8 @@ class OpWriter:
                     )
         self.count += 1
 
-    def _clock_rows(self, entity: SyncEntity, entity_id: str) -> dict[str, SyncFieldClockModel]:
-        key = (entity.value, entity_id)
+    def _clock_rows(self, space_id: str, entity: SyncEntity, entity_id: str) -> dict[str, SyncFieldClockModel]:
+        key = (space_id, entity.value, entity_id)
         cached = self._clocks.get(key)
         if cached is None:
             with self._session.no_autoflush:
@@ -262,7 +323,9 @@ class OpWriter:
                     row.field: row
                     for row in self._session.scalars(
                         select(SyncFieldClockModel).where(
-                            SyncFieldClockModel.entity == entity.value, SyncFieldClockModel.entity_id == entity_id
+                            SyncFieldClockModel.space_id == space_id,
+                            SyncFieldClockModel.entity == entity.value,
+                            SyncFieldClockModel.entity_id == entity_id,
                         )
                     )
                 }

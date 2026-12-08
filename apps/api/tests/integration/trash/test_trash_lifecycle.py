@@ -98,7 +98,7 @@ def test_purge_is_deferred_while_the_vault_is_unavailable(tmp_path: Path) -> Non
         assert [entry.item.id for entry in (await components.trash.list())[0]] == [asset.id]
         with session_scope(components.session_factory) as session:
             [job] = session.scalars(select(JobModel).where(JobModel.type == JobType.TRASH_PURGE.value)).all()
-            assert job.payload_json == {"ids": [asset.id]}
+            assert job.payload_json == {"ids": [asset.id], "space_id": "personal"}
 
         switch.store = store
         store.delete_failures.append(TelegramFloodWaitError(30))

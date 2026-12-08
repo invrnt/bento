@@ -33,6 +33,7 @@ from bento.domain.errors import BackupSourceInvalidError, DomainError, Validatio
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.media_buckets import BucketKind, classify_bucket
 from bento.domain.photo_layout import Placement
+from bento.domain.spaces import with_space
 from bento.ports.backup import (
     BackupPolicyRepositoryPort,
     BackupSeenBucketsPort,
@@ -765,7 +766,7 @@ class BackupService:
         if await self._job_state.has_waiting(JobType.BACKUP_UPLOAD):
             return False
         job = await self._jobs.enqueue(
-            type=JobType.BACKUP_UPLOAD, priority=BACKUP_UPLOAD_PRIORITY, payload={}, max_attempts=5
+            type=JobType.BACKUP_UPLOAD, priority=BACKUP_UPLOAD_PRIORITY, payload=with_space({}), max_attempts=5
         )
         if delay_seconds > 0:
             await self._jobs.save(replace(job, run_after=self._clock.now() + timedelta(seconds=delay_seconds)))

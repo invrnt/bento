@@ -12,13 +12,16 @@ from bento.adapters.sync.index_data import ActiveSpaceResolver, AssetIndexData
 from bento.adapters.sync.records import Now, NowMs, system_now, system_now_ms
 from bento.adapters.sync.snapshot_source import SQLiteFullStatePublisher, SQLiteSnapshotSource
 from bento.adapters.sync.store import SQLiteHlcSource, SQLiteHoldState, SQLiteSyncOutbox, SQLiteSyncStateStore
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.ports.indexing import SyncIndexTriggerPort
 from bento.ports.repositories import ClockPort
 
 
 @dataclass(frozen=True, slots=True)
 class SQLiteSyncAdapters:
-    """Every SQLite-side sync adapter over one session factory."""
+    """Every SQLite-side sync adapter over one session factory, for one space (`space_id`).
+
+    State, outbox, applier, snapshots and publisher are that space's; the HLC, holds and index are device-wide."""
 
     state: SQLiteSyncStateStore
     outbox: SQLiteSyncOutbox
@@ -28,6 +31,7 @@ class SQLiteSyncAdapters:
     snapshots: SQLiteSnapshotSource
     publisher: SQLiteFullStatePublisher
     index: AssetIndexData
+    space_id: str = PERSONAL_SPACE_ID
 
     @classmethod
     def create(
@@ -35,6 +39,7 @@ class SQLiteSyncAdapters:
         session_factory: sessionmaker[Session],
         clock: ClockPort,
         *,
+        space_id: str = PERSONAL_SPACE_ID,
         vector_dimensions: int | None = None,
         legacy_provider: str | None = None,
         active_space: ActiveSpaceResolver | None = None,
@@ -52,14 +57,17 @@ class SQLiteSyncAdapters:
             active_space=active_space,
         )
         return cls(
-            state=SQLiteSyncStateStore(session_factory, now=now),
-            outbox=SQLiteSyncOutbox(session_factory, now_ms=now_ms, now=now),
+            state=SQLiteSyncStateStore(session_factory, space_id=space_id, now=now),
+            outbox=SQLiteSyncOutbox(session_factory, space_id=space_id, now_ms=now_ms, now=now),
             hlc=SQLiteHlcSource(session_factory, now_ms=now_ms, now=now),
             holds=SQLiteHoldState(session_factory),
-            applier=SQLiteSyncApplier(session_factory, index=index, on_applied=on_applied, now_ms=now_ms, now=now),
-            snapshots=SQLiteSnapshotSource(session_factory, index=index),
-            publisher=SQLiteFullStatePublisher(session_factory, index=index, now_ms=now_ms, now=now),
+            applier=SQLiteSyncApplier(
+                session_factory, space_id=space_id, index=index, on_applied=on_applied, now_ms=now_ms, now=now
+            ),
+            snapshots=SQLiteSnapshotSource(session_factory, index=index, space_id=space_id),
+            publisher=SQLiteFullStatePublisher(session_factory, index=index, space_id=space_id, now_ms=now_ms, now=now),
             index=index,
+            space_id=space_id,
         )
 
 

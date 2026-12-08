@@ -6,6 +6,7 @@ from enum import StrEnum
 
 from bento.domain.assets import Asset
 from bento.domain.errors import InvalidFolderMoveError, ValidationFailedError
+from bento.domain.spaces import PERSONAL_SPACE_ID
 
 
 class DriveItemType(StrEnum):
@@ -21,6 +22,8 @@ class Folder:
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
+    space_id: str = PERSONAL_SPACE_ID
+    """Library space of the item (`domain/spaces.py`); local, never synced."""
 
     def __post_init__(self) -> None:
         if not self.id.strip():

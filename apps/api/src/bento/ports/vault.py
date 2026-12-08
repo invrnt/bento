@@ -1,20 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from bento.domain.account import TelegramAccount
 from bento.domain.security import DeviceIdentity, RecoveryWrap, VaultKeyring
 from bento.domain.vault import VaultHeader, VaultLayout, VaultStatus
+from bento.ports.spaces import SpaceContext
 
-
-@dataclass(frozen=True, slots=True)
-class VaultContext:
-    layout: VaultLayout
-    keyring: VaultKeyring
-    device: DeviceIdentity
-    account: TelegramAccount
+VaultContext = SpaceContext
+"""The personal space's context; kept so callers migrate to `SpaceContext` one at a time."""
 
 
 class VaultSessionPort(Protocol):

@@ -27,6 +27,7 @@ from bento.domain.assets import Asset, AssetMetadata
 from bento.domain.errors import ValidationFailedError
 from bento.domain.jobs import JobType
 from bento.domain.security import EncryptionMetadata, EncryptionMode
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.domain.telegram import RemotePart
 from bento.infrastructure.settings import Settings
@@ -77,6 +78,7 @@ class VaultRemoteBlobStore:
         kind: BlobKind,
         metadata: AssetMetadata,
         encryption: EncryptionMetadata | None = None,
+        space_id: str = PERSONAL_SPACE_ID,
     ) -> BlobRef:
         del encryption
         if self.failures:
@@ -110,6 +112,7 @@ class VaultRemoteBlobStore:
             sha256=result.plaintext_sha256,
             encryption=EncryptionMetadata(mode=EncryptionMode.AES_GCM_STREAM, key_epoch=params.epoch, format_version=2),
             parts=tuple(remote_parts),
+            space_id=space_id,
         )
         self.stored.append(ref)
         return ref
@@ -125,7 +128,11 @@ class VaultRemoteBlobStore:
             refs.extend(
                 [
                     await self.store(
-                        upload.source_ref, asset_id=upload.asset_id, kind=upload.kind, metadata=upload.metadata
+                        upload.source_ref,
+                        asset_id=upload.asset_id,
+                        kind=upload.kind,
+                        metadata=upload.metadata,
+                        space_id=upload.space_id,
                     )
                     for upload in chunk
                 ]

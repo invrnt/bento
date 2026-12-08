@@ -41,6 +41,7 @@ _STATUS_CODES = {
     "vault_not_found": 404,
     "asset_not_found": 404,
     "avatar_not_found": 404,
+    "space_not_found": 404,
 }
 
 
