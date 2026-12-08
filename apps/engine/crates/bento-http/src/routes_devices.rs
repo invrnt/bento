@@ -95,7 +95,7 @@ pub async fn list_devices(State(state): State<AppState>, query: QueryParams, hea
         Ok(value) => value,
         Err(issue) => return request_validation_response(&[issue]),
     };
-    match get_device_service(&state).list(include_removed).await {
+    match async { get_device_service(&state)?.list(include_removed).await }.await {
         Ok(devices) => ok_json(&DevicesResponse { items: devices.iter().map(device_response).collect() }),
         Err(error) => domain_error_response(&headers, &error),
     }
@@ -107,7 +107,7 @@ pub async fn rename_device(
     headers: HeaderMap,
     ValidJson(body): ValidJson<DeviceRenameRequest>,
 ) -> Response {
-    match get_device_service(&state).rename(&device_id, &body.name).await {
+    match async { get_device_service(&state)?.rename(&device_id, &body.name).await }.await {
         Ok(device) => ok_json(&device_response(&device)),
         Err(error) => domain_error_response(&headers, &error),
     }
@@ -118,7 +118,7 @@ pub async fn preview_device_removal(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
-    match get_device_service(&state).removal_preview(&device_id).await {
+    match async { get_device_service(&state)?.removal_preview(&device_id).await }.await {
         Ok(recipients) => {
             ok_json(&DeviceRemovalPreviewResponse { recipients: recipients.iter().map(device_response).collect() })
         }
@@ -131,7 +131,7 @@ pub async fn acknowledge_device(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
-    match get_device_service(&state).acknowledge(&device_id).await {
+    match async { get_device_service(&state)?.acknowledge(&device_id).await }.await {
         Ok(device) => ok_json(&device_response(&device)),
         Err(error) => domain_error_response(&headers, &error),
     }
@@ -144,7 +144,7 @@ pub async fn remove_device(
     OptionalValidJson(body): OptionalValidJson<DeviceRemovalRequest>,
 ) -> Response {
     let exclude = body.map(|body| body.exclude_device_ids).unwrap_or_default();
-    match get_device_service(&state).remove(&device_id, &exclude).await {
+    match async { get_device_service(&state)?.remove(&device_id, &exclude).await }.await {
         Ok(removal) => {
             let mut removed_device_ids = vec![removal.device.id.clone()];
             removed_device_ids.extend(removal.excluded.iter().map(|device| device.id.clone()));

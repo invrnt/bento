@@ -103,9 +103,10 @@ pub fn inline_disposition(filename: &str) -> String {
 }
 
 /// The storage pipeline of this app: the test/embedder override, else the process-wide one for the settings.
-pub fn pipeline(state: &AppState) -> Arc<StoragePipelineComponents> {
+/// Fails (a `500` at the route) only when the storage backend cannot be built.
+pub fn pipeline(state: &AppState) -> Result<Arc<StoragePipelineComponents>, DomainError> {
     if let Some(components) = state.cache.storage_pipeline.get() {
-        return components.clone();
+        return Ok(components.clone());
     }
     get_storage_pipeline(&state.settings)
 }
@@ -143,7 +144,10 @@ pub async fn asset_content(
     method: Method,
     headers: HeaderMap,
 ) -> Response {
-    let content = pipeline(&state).content.clone();
+    let content = match pipeline(&state) {
+        Ok(components) => components.content.clone(),
+        Err(error) => return error_response(&headers, &error),
+    };
     let source = match content.open_original(&asset_id).await {
         Ok(source) => source,
         Err(error) => return error_response(&headers, &error),
@@ -161,7 +165,10 @@ pub async fn asset_motion_video(
     method: Method,
     headers: HeaderMap,
 ) -> Response {
-    let content = pipeline(&state).content.clone();
+    let content = match pipeline(&state) {
+        Ok(components) => components.content.clone(),
+        Err(error) => return error_response(&headers, &error),
+    };
     let source = match content.open_original(&asset_id).await {
         Ok(source) => source,
         Err(error) => return error_response(&headers, &error),

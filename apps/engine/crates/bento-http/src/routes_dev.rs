@@ -15,7 +15,7 @@ use bento_infrastructure::runtime::approve_fake_telegram_logins;
 use bento_infrastructure::settings::Settings;
 
 use crate::main_module::AppState;
-use crate::routes_common::{json_response, ok_json};
+use crate::routes_common::{internal_server_error, json_response, ok_json};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApproveLoginResponse {
@@ -37,10 +37,8 @@ pub async fn approve_login(State(state): State<AppState>) -> Response {
     }
     let settings = state.settings.clone();
     match tokio::task::spawn_blocking(move || approve_fake_telegram_logins(&settings)).await {
-        Ok(approved) => ok_json(&ApproveLoginResponse { approved: approved as i64 }),
-        Err(error) => {
-            tracing::error!("fake login approval failed: {error}");
-            json_response(StatusCode::INTERNAL_SERVER_ERROR, &json!({"detail": "Internal Server Error"}))
-        }
+        Ok(Ok(approved)) => ok_json(&ApproveLoginResponse { approved }),
+        Ok(Err(error)) => internal_server_error(&error),
+        Err(error) => internal_server_error(&error),
     }
 }

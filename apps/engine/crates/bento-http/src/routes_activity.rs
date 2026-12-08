@@ -23,7 +23,7 @@ pub async fn get_activity(State(state): State<AppState>, query: QueryParams, hea
     let space = query.string("space").filter(|space| !space.is_empty()).unwrap_or_else(|| ALL_SPACES.to_string());
     let result = async {
         resolve_space(Some(&space), true)?;
-        pipeline(&state).activity.current().await
+        pipeline(&state)?.activity.current().await
     }
     .await;
     match result {

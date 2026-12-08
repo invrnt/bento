@@ -15,11 +15,12 @@ use serde_json::Value;
 use bento_adapters::db::clock::SystemClock;
 use bento_adapters::device_state::SQLiteRunNowState;
 use bento_domain::backup::{BackupPolicy, BackupSource, BackupSuggestion};
-use bento_domain::device::WaitReason;
+use bento_domain::device::{JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
 use bento_domain::spaces::resolve_space;
-use bento_infrastructure::db::engine::create_app_session_factory;
+use bento_infrastructure::mtproto::wiring::try_session_factory;
+use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
 use bento_infrastructure::services;
 
 use crate::main_module::AppState;
@@ -306,7 +307,7 @@ fn invalid_source(reason: &str) -> DomainError {
 }
 
 pub async fn list_backup_sources(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let result = pipeline(&state).backup.list_sources().await;
+    let result = async { pipeline(&state)?.backup.list_sources().await }.await;
     reply(&headers, result.map(|sources| BackupSourcesResponse { items: sources.iter().map(_source).collect() }))
 }
 
@@ -317,17 +318,17 @@ pub async fn add_backup_source(
 ) -> Response {
     let result = async {
         resolve_space(body.space_id.as_deref(), false)?;
-        let backup = pipeline(&state).backup.clone();
+        let backup = pipeline(&state)?.backup.clone();
         if body.kind == "media_store" {
             let Some(bucket_id) = body.bucket_id.as_deref().filter(|bucket| !bucket.is_empty()) else {
                 return Err(invalid_source("invalid_bucket"));
             };
-            return backup.add_media_source(bucket_id, body.label.clone(), body.since_ms).await;
+            return backup.add_media_source(bucket_id, body.label.as_deref(), body.since_ms).await;
         }
         let Some(path) = body.path.as_deref().filter(|path| !path.is_empty()) else {
             return Err(invalid_source("invalid_path"));
         };
-        backup.add_source(path, body.label.clone(), body.since_ms, body.one_shot).await
+        backup.add_source(path, body.label.as_deref(), body.since_ms, body.one_shot).await
     }
     .await;
     reply(&headers, result.map(|source| _source(&source)))
@@ -339,7 +340,7 @@ pub async fn import_folder_once(
     headers: HeaderMap,
     ValidJson(body): ValidJson<BackupImportOnceRequest>,
 ) -> Response {
-    let result = pipeline(&state).backup.import_once(&body.path, body.label.clone()).await;
+    let result = async { pipeline(&state)?.backup.import_once(&body.path, body.label.as_deref()).await }.await;
     reply(&headers, result.map(|source| _source(&source)))
 }
 
@@ -352,7 +353,7 @@ pub async fn update_backup_source(
     let result = async {
         resolve_space(body.space_id.as_deref(), false)?;
         // `since_ms`: None = UNSET (unchanged), Some(None) = back up everything again.
-        pipeline(&state).backup.update_source(&source_id, body.enabled, body.label.clone(), body.since_ms).await
+        pipeline(&state)?.backup.update_source(&source_id, body.enabled, body.label.as_deref(), body.since_ms).await
     }
     .await;
     reply(&headers, result.map(|source| _source(&source)))
@@ -363,7 +364,7 @@ pub async fn remove_backup_source(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
-    let result = pipeline(&state).backup.remove_source(&source_id).await;
+    let result = async { pipeline(&state)?.backup.remove_source(&source_id).await }.await;
     reply(&headers, result.map(|()| BackupRemovedResponse { removed: true }))
 }
 
@@ -372,23 +373,23 @@ pub async fn scan_backup_source(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
-    let result = pipeline(&state).backup.request_scan(&source_id).await;
+    let result = async { pipeline(&state)?.backup.request_scan(&source_id).await }.await;
     reply(&headers, result.map(|source| _source(&source)))
 }
 
 pub async fn backup_suggestions(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let result = pipeline(&state).backup.suggestions().await;
+    let result = async { pipeline(&state)?.backup.suggestions().await }.await;
     reply(&headers, result.map(|items| BackupSuggestionsResponse { items: items.iter().map(_suggestion).collect() }))
 }
 
 /// "Revisar": every folder listed so far stops being new.
 pub async fn acknowledge_backup_suggestions(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let result = pipeline(&state).backup.acknowledge_suggestions().await;
+    let result = async { pipeline(&state)?.backup.acknowledge_suggestions().await }.await;
     reply(&headers, result.map(|acknowledged| BackupSuggestionsAckResponse { acknowledged: acknowledged as i64 }))
 }
 
 pub async fn get_backup_policy(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let result = pipeline(&state).backup.get_policy().await;
+    let result = async { pipeline(&state)?.backup.get_policy().await }.await;
     reply(&headers, result.map(|policy| _policy(&policy)))
 }
 
@@ -397,16 +398,19 @@ pub async fn update_backup_policy(
     headers: HeaderMap,
     ValidJson(body): ValidJson<BackupPolicyPatchRequest>,
 ) -> Response {
-    let result = pipeline(&state)
-        .backup
-        .update_policy(bento_application::backup::UpdatePolicyOptions {
-            paused: body.paused,
-            pause_on_battery: body.pause_on_battery,
-            bandwidth_limit_kbps: body.bandwidth_limit_kbps,
-            camera_auto: body.camera_auto,
-            include_videos: body.include_videos,
-        })
-        .await;
+    let result = async {
+        pipeline(&state)?
+            .backup
+            .update_policy(bento_application::backup::UpdatePolicyOptions {
+                paused: body.paused,
+                pause_on_battery: body.pause_on_battery,
+                bandwidth_limit_kbps: body.bandwidth_limit_kbps,
+                camera_auto: body.camera_auto,
+                include_videos: body.include_videos,
+            })
+            .await
+    }
+    .await;
     reply(&headers, result.map(|policy| _policy(&policy)))
 }
 
@@ -415,16 +419,16 @@ pub async fn report_power(
     headers: HeaderMap,
     ValidJson(body): ValidJson<BackupPowerRequest>,
 ) -> Response {
-    let result = pipeline(&state).backup.set_power(body.on_battery).await;
+    let result = async { pipeline(&state)?.backup.set_power(body.on_battery).await }.await;
     reply(&headers, result.map(|policy| _policy(&policy)))
 }
 
 /// Phone-backup header: pending work, what it waits for, today's progress, and media access.
 pub async fn backup_status(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
-        let components = pipeline(&state);
-        let deferral = services::get_job_eligibility(&state.settings).current();
-        let backlog = components.jobs.backlog(Some(&_BACKUP_JOB_TYPES[..]), Some(deferral)).await?;
+        let components = pipeline(&state)?;
+        let deferral = services::get_job_eligibility(&state.settings)?.current();
+        let backlog = components.jobs.backlog(backup_claim_options(Some(deferral))).await?;
         let summary = components.backup.media_summary().await?;
         let pending = components.backup.pending_files().await? + backlog.remaining();
         let mut waiting = serde_json::Map::new();
@@ -435,43 +439,29 @@ pub async fn backup_status(State(state): State<AppState>, headers: HeaderMap) ->
         Ok::<_, DomainError>(BackupStatusResponse {
             pending,
             waiting,
-            uploaded_today: summary.get("uploaded_today").and_then(Value::as_i64).unwrap_or(0),
-            last_backup_at: summary.get("last_backup_at").and_then(parse_summary_datetime),
-            partial_access: summary.get("partial_access").is_some_and(truthy),
-            location_access: summary.get("location_access").is_some_and(truthy),
+            uploaded_today: summary.uploaded_today,
+            last_backup_at: summary.last_backup_at,
+            partial_access: summary.partial_access,
+            location_access: summary.location_access,
         })
     }
     .await;
     reply(&headers, result)
 }
 
-/// `media_summary()["last_backup_at"]`: a datetime (serialized as an ISO string in the summary map) or null.
-fn parse_summary_datetime(value: &Value) -> Option<DateTime<Utc>> {
-    let text = value.as_str()?;
-    DateTime::parse_from_rfc3339(text).ok().map(|moment| moment.with_timezone(&Utc))
-}
-
-/// Python `bool(value)` of a JSON value.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(map) => !map.is_empty(),
-    }
+fn backup_claim_options(deferral: Option<JobDeferral>) -> ClaimOptions {
+    ClaimOptions { types: Some(_BACKUP_JOB_TYPES.iter().copied().collect()), deferral }
 }
 
 /// "Respaldar ahora": lifts the Wi-Fi rule for the current backlog (battery and thermal rules still apply).
 pub async fn backup_run_now(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
-        let components = pipeline(&state);
-        SQLiteRunNowState::new(create_app_session_factory(&state.settings), std::sync::Arc::new(SystemClock::new()))
+        let components = pipeline(&state)?;
+        SQLiteRunNowState::new(try_session_factory(&state.settings)?, std::sync::Arc::new(SystemClock::default()))
             .request()?;
         components.backup.enqueue_scans_for_all(None, false).await?;
         components.backup.ensure_upload_job(0.0).await?;
-        let backlog = components.jobs.backlog(Some(&_BACKUP_JOB_TYPES[..]), None).await?;
+        let backlog = components.jobs.backlog(backup_claim_options(None)).await?;
         let pending = components.backup.pending_files().await? + backlog.remaining();
         Ok::<_, DomainError>(BackupRunNowResponse { accepted: true, pending })
     }
@@ -484,7 +474,7 @@ pub async fn backup_run_now(State(state): State<AppState>, headers: HeaderMap) -
 
 pub async fn free_up_space_preview(State(state): State<AppState>, query: QueryParams, headers: HeaderMap) -> Response {
     let source_id = query.string("source_id");
-    let result = pipeline(&state).backup.free_up_space_preview(source_id.as_deref()).await;
+    let result = async { pipeline(&state)?.backup.free_up_space_preview(source_id.as_deref()).await }.await;
     reply(
         &headers,
         result.map(|preview| FreeUpSpacePreviewResponse {
@@ -514,7 +504,7 @@ pub async fn free_up_space_confirm(
         .filter_map(Value::as_str)
         .map(|item| item.chars().take(64).collect())
         .collect();
-    let result = pipeline(&state).backup.free_up_space_confirm(&media_ids).await;
+    let result = async { pipeline(&state)?.backup.free_up_space_confirm(&media_ids).await }.await;
     reply(&headers, result.map(|freed| FreeUpSpaceConfirmResponse { freed: freed as i64 }))
 }
 
@@ -617,13 +607,6 @@ mod tests {
         assert_eq!(issues[0].type_, "string_type");
         let ids = format!("{{\"media_ids\": [{}]}}", vec!["\"m\""; 10_001].join(","));
         assert_eq!(parse::<FreeUpSpaceConfirmRequest>(&ids).unwrap_err()[0].type_, "too_long");
-    }
-
-    #[test]
-    fn summary_values_follow_python_truthiness() {
-        assert!(truthy(&Value::from(1)) && !truthy(&Value::from(0)) && !truthy(&Value::Null));
-        let moment = parse_summary_datetime(&Value::from("2024-05-01T10:20:30+00:00")).unwrap();
-        assert_eq!(render_datetime(Some(&moment)), Value::from("2024-05-01T10:20:30Z"));
     }
 
     #[test]

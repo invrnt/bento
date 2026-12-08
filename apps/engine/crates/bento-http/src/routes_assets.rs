@@ -185,11 +185,9 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
     let file_mtime = _optional_epoch_ms(field("file_mtime_ms"))?;
     let source = _upload_source(state, field("source_kind"))?;
     let placement = folder_id.as_ref().map(|_| Placement::Manual);
-    let result = _asset_dependencies(state)
+    let result = _asset_dependencies(state)?
         .ingestion
         .upload_file(UploadedAssetFile {
-            source_path: file.temp_path.clone(),
-            original_filename: file.filename.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| "upload".into()),
             declared_mime_type: file.content_type.clone(),
             folder_id,
             mode,
@@ -197,7 +195,10 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
             source,
             // A folder chosen by the person is MANUAL; without one the layout rule decides (photo mode: AUTO).
             placement,
-            ..Default::default()
+            ..UploadedAssetFile::new(
+                file.temp_path.clone(),
+                file.filename.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| "upload".into()),
+            )
         })
         .await?;
     let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate))?;
@@ -219,7 +220,7 @@ fn io_error(code: &str, error: &std::io::Error) -> DomainError {
 
 pub async fn asset_detail(Path(asset_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
-        let asset = _asset_dependencies(&state).files.get_asset(&asset_id).await?;
+        let asset = _asset_dependencies(&state)?.files.get_asset(&asset_id).await?;
         _apply_local_state(&state, _asset_response(&asset, false))
     }
     .await;
@@ -236,7 +237,7 @@ pub async fn download_asset(
     headers: HeaderMap,
 ) -> Response {
     let result = async {
-        let asset_file = _asset_dependencies(&state).files.original_file(&asset_id).await?;
+        let asset_file = _asset_dependencies(&state)?.files.original_file(&asset_id).await?;
         _file_response(
             &state,
             &method,
@@ -283,7 +284,7 @@ pub async fn asset_thumbnail(
             .map(|value| value.trim().to_string())
             .collect();
         if effective_size == DEFAULT_THUMBNAIL_SIZE
-            && let Some(packed) = storage_pipeline(&state).pack_reader.read_thumbnail(&asset_id).await?
+            && let Some(packed) = storage_pipeline(&state)?.pack_reader.read_thumbnail(&asset_id).await?
         {
             let etag = format!("\"{}\"", packed.etag);
             if if_none_match.contains(&etag) {
@@ -296,9 +297,9 @@ pub async fn asset_thumbnail(
             apply_file_hardening_headers(response.headers_mut());
             return Ok(response);
         }
-        let mut blob_ref = _photo_details(&state).thumbnail_for_size(&asset_id, effective_size)?;
+        let mut blob_ref = _photo_details(&state)?.thumbnail_for_size(&asset_id, effective_size)?;
         if blob_ref.is_none() {
-            blob_ref = storage_pipeline(&state).blob_refs.latest_for_asset(&asset_id, BlobKind::Thumbnail).await?;
+            blob_ref = storage_pipeline(&state)?.blob_refs.latest_for_asset(&asset_id, BlobKind::Thumbnail).await?;
         }
         let Some(blob_ref) = blob_ref else {
             return Err(DomainError::asset_not_found(&asset_id));
@@ -332,8 +333,8 @@ pub async fn pin_asset_offline(
     headers: HeaderMap,
 ) -> Response {
     let result = async {
-        let components = storage_pipeline(&state);
-        let asset_file = _asset_dependencies(&state).files.original_file(&asset_id).await?;
+        let components = storage_pipeline(&state)?;
+        let asset_file = _asset_dependencies(&state)?.files.original_file(&asset_id).await?;
         let blob_ref = asset_file.blob_ref;
         if blob_ref.backend == StorageBackend::Local {
             // Never uploaded: already local, never evicted.
@@ -358,8 +359,8 @@ pub async fn unpin_asset_offline(
     headers: HeaderMap,
 ) -> Response {
     let result = async {
-        let asset_file = _asset_dependencies(&state).files.original_file(&asset_id).await?;
-        storage_pipeline(&state).cache.set_pinned(&asset_file.blob_ref.id, false).await?;
+        let asset_file = _asset_dependencies(&state)?.files.original_file(&asset_id).await?;
+        storage_pipeline(&state)?.cache.set_pinned(&asset_file.blob_ref.id, false).await?;
         Ok::<_, DomainError>(OfflinePinResponse { asset_id: asset_id.clone(), pinned: false, downloading: false })
     }
     .await;
@@ -371,7 +372,7 @@ pub async fn unpin_asset_offline(
 
 pub async fn local_storage(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
-        let components = storage_pipeline(&state);
+        let components = storage_pipeline(&state)?;
         let cached = components.cache.evictable_usage().await?;
         let pinned = components.cache.pinned_usage().await?;
         Ok::<_, DomainError>(LocalStorageResponse {
@@ -380,7 +381,7 @@ pub async fn local_storage(State(state): State<AppState>, headers: HeaderMap) ->
             pinned_bytes: pinned.bytes,
             pinned_count: pinned.files,
             cache_limit_bytes: components.cache_max_bytes,
-            thumbs_bytes: _photo_details(&state).thumbnail_bytes()?,
+            thumbs_bytes: _photo_details(&state)?.thumbnail_bytes()?,
         })
     }
     .await;
@@ -397,7 +398,7 @@ pub async fn asset_preview(
     headers: HeaderMap,
 ) -> Response {
     let result = async {
-        let asset_file = _asset_dependencies(&state).files.preview_file(&asset_id).await?;
+        let asset_file = _asset_dependencies(&state)?.files.preview_file(&asset_id).await?;
         let media_type = _blob_media_type(&asset_file.blob_ref);
         _file_response(&state, &method, &headers, &asset_file.blob_ref, &media_type, None).await
     }
@@ -406,7 +407,11 @@ pub async fn asset_preview(
 }
 
 pub async fn delete_asset(Path(asset_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
-    match _asset_dependencies(&state).files.delete_asset(&asset_id).await {
+    let dependencies = match _asset_dependencies(&state) {
+        Ok(dependencies) => dependencies,
+        Err(error) => return _domain_error_response(&headers, &error),
+    };
+    match dependencies.files.delete_asset(&asset_id).await {
         Ok(asset) => ok_json(&_asset_response(&asset, false)),
         Err(error) => _domain_error_response(&headers, &error),
     }
@@ -414,7 +419,9 @@ pub async fn delete_asset(Path(asset_id): Path<String>, State(state): State<AppS
 
 /// Fetch the original into the cache in the background, then pin it (202 semantics).
 pub fn _start_pinned_download(state: &AppState, blob_ref: BlobRef) {
-    let components = storage_pipeline(state);
+    let Ok(components) = storage_pipeline(state) else {
+        return;
+    };
     tokio::spawn(async move {
         // The next PUT retries; nothing to report to a finished request.
         if components.content.blob_path(&blob_ref).await.is_ok() {
@@ -434,7 +441,7 @@ pub async fn _file_response(
     media_type: &str,
     filename: Option<&str>,
 ) -> Result<Response, DomainError> {
-    let path = storage_pipeline(state).content.blob_path(blob_ref).await?;
+    let path = storage_pipeline(state)?.content.blob_path(blob_ref).await?;
     let is_derivative = matches!(blob_ref.kind, BlobKind::Thumbnail | BlobKind::Preview);
     let resolved_media_type =
         if is_derivative { _sniff_image_media_type(&path, media_type).await } else { media_type.to_string() };
@@ -569,7 +576,7 @@ pub fn _upload_source(state: &AppState, value: Option<&str>) -> Result<Option<As
             return Err(DomainError::validation_failed("Invalid source_kind", details));
         }
     };
-    let Some(device_id) = _photo_details(state).current_device_id()? else {
+    let Some(device_id) = _photo_details(state)?.current_device_id()? else {
         return Ok(None);
     };
     Ok(Some(AssetSource {

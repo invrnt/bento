@@ -131,17 +131,21 @@ pub enum CreateAppError {
     Guard(#[from] RequestGuardConfigError),
     #[error("desktop mode needs the desktop security gate (DesktopIntegration)")]
     DesktopIntegrationMissing,
+    #[error(transparent)]
+    Settings(#[from] bento_infrastructure::settings::SettingsError),
+    #[error("{0}")]
+    Services(bento_domain::errors::DomainError),
 }
 
 /// Builds the application (`Router` with its state applied).
 pub fn create_app(settings: Option<Arc<Settings>>, options: CreateAppOptions) -> Result<Router, CreateAppError> {
     let settings: Arc<Settings> = match settings {
         Some(settings) => settings,
-        None => bento_infrastructure::settings::get_settings().into(),
+        None => bento_infrastructure::settings::get_settings()?,
     };
     let services: Arc<Services> = match options.services {
         Some(services) => services,
-        None => Services::new(settings.clone()).into(),
+        None => Arc::new(Services::new((*settings).clone()).map_err(CreateAppError::Services)?),
     };
     let (state, origins) = build_state(services, settings, options.guard_environ, options.desktop)?;
     Ok(create_app_with_state(state, origins, options.desktop_router, options.openapi))
@@ -359,7 +363,7 @@ async fn bind(host: &str, port: u16) -> Result<tokio::net::TcpListener, ServeErr
 /// `python -m bento.interfaces.http.main`: the desktop launcher's `api` command lives in `bento-cli`
 /// (`bento-sidecar api`); this entry serves the headless API on an ephemeral loopback port.
 pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let settings: Arc<Settings> = bento_infrastructure::settings::get_settings().into();
+    let settings: Arc<Settings> = bento_infrastructure::settings::get_settings()?;
     let host = settings.host.clone();
     let app = create_app(Some(settings), CreateAppOptions::default())?;
     serve_ephemeral(app, &host, async {

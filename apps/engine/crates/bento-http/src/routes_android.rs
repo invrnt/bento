@@ -2,6 +2,7 @@
 //!
 //! Android-only HTTP surface: imports of content handed over as file descriptors (`api/android-endpoints.md` §4).
 
+use std::io::Read;
 use std::sync::Arc;
 
 use axum::Router;
@@ -118,7 +119,7 @@ pub async fn start_import(
                 size_bytes: item.size_bytes,
             })
             .collect();
-        _service(&state).start(items, body.folder_id.clone(), body.album_id.clone()).await
+        _service(&state)?.start(items, body.folder_id.clone(), body.album_id.clone()).await
     }
     .await;
     match result {
@@ -128,7 +129,7 @@ pub async fn start_import(
 }
 
 pub async fn get_import(Path(import_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
-    match _service(&state).get(&import_id).await {
+    match async { _service(&state)?.get(&import_id).await }.await {
         Ok(Some(job)) => json_response(StatusCode::OK, &_import(&job)),
         Ok(None) => error_response(&headers, &import_not_found(&import_id)),
         Err(error) => error_response(&headers, &error),
@@ -141,7 +142,7 @@ pub async fn dismiss_import(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
-    match _service(&state).dismiss(&import_id).await {
+    match async { _service(&state)?.dismiss(&import_id).await }.await {
         Ok(true) => {
             let mut response = Response::new(axum::body::Body::empty());
             *response.status_mut() = StatusCode::NO_CONTENT;
@@ -168,13 +169,17 @@ pub fn _import(job: &ContentImport) -> Value {
     })
 }
 
-pub fn _service(state: &AppState) -> Arc<ContentImportService> {
-    state.cache.content_imports.get_or_init(|| Arc::new(build_service(state))).clone()
+pub fn _service(state: &AppState) -> Result<Arc<ContentImportService>, DomainError> {
+    if let Some(service) = state.cache.content_imports.get() {
+        return Ok(service.clone());
+    }
+    let service = Arc::new(build_service(state)?);
+    Ok(state.cache.content_imports.get_or_init(|| service).clone())
 }
 
-fn build_service(state: &AppState) -> ContentImportService {
+fn build_service(state: &AppState) -> Result<ContentImportService, DomainError> {
     let settings = &state.settings;
-    let components = pipeline(state);
+    let components = pipeline(state)?;
     let album_state = state.clone();
     let add_to_album: Arc<dyn Fn(String, String) -> BoxFuture<'static, Result<(), DomainError>> + Send + Sync> =
         Arc::new(move |album_id: String, asset_id: String| {
@@ -182,21 +187,22 @@ fn build_service(state: &AppState) -> ContentImportService {
             async move {
                 _product_dependencies(&state)
                     .photos
-                    .add_asset_to_album(AddAlbumAssetCommand { album_id, asset_id })
+                    .add_asset_to_album(&AddAlbumAssetCommand { album_id, asset_id })
                     .await
                     .map(|_| ())
             }
             .boxed()
         });
-    ContentImportService::new(
+    let staging = LocalMediaStaging::new(components.data_dir.join("uploads").join("imports"));
+    Ok(ContentImportService::new(
         services::get_content_imports(settings),
         components.ingestion.clone(),
-        Arc::new(LocalMediaStaging::new(components.data_dir.join("uploads").join("imports"))),
+        Arc::new(move |stream: &mut dyn Read, filename: &str| staging.stage(stream, filename)),
         services::get_notifier(settings),
         Arc::new(SQLiteContentImportStore::new(components.session_factory.clone())),
-        Arc::new(SystemClock::new()),
+        Arc::new(SystemClock::default()),
         Some(add_to_album),
-    )
+    ))
 }
 
 #[cfg(test)]

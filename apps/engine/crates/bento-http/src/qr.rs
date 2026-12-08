@@ -31,10 +31,10 @@ pub struct QrMatrix {
 pub fn qr_matrix(data: &str, logo: bool) -> QrMatrix {
     let code = encode(data, logo);
     let width = code.width();
-    let modules = code.to_vec();
+    let modules = code.to_colors();
     let rows: Vec<String> = modules
         .chunks(width.max(1))
-        .map(|row| row.iter().map(|dark| if *dark { '1' } else { '0' }).collect())
+        .map(|row| row.iter().map(|color| if *color == qrcode::Color::Dark { '1' } else { '0' }).collect())
         .collect();
     let size = rows.len() as i64;
     QrMatrix { size, rows, logo_modules: if logo { logo_side(size) } else { 0 } }

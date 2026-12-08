@@ -13,10 +13,10 @@ use axum::routing::{delete, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use bento_adapters::runtime::addon_manager::{AddonStatus, RuntimeAddonManager, VALID_ADDONS};
+use bento_adapters::runtime::addon_manager::{AddonError, AddonStatus, RuntimeAddonManager, RuntimeAddonManagerOptions, VALID_ADDONS};
 
 use crate::main_module::AppState;
-use crate::routes_common::{json_response, ok_json};
+use crate::routes_common::{internal_server_error, json_response, ok_json};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AddonStatusResponse {
@@ -68,8 +68,11 @@ pub fn addon_manager(state: &AppState) -> Arc<RuntimeAddonManager> {
         .get_or_init(|| {
             let settings = &state.settings;
             Arc::new(RuntimeAddonManager::new(
-                PathBuf::from(&settings.data_dir),
-                Some(settings.app_version.to_string()),
+                &PathBuf::from(&settings.data_dir),
+                RuntimeAddonManagerOptions {
+                    app_version: Some(settings.app_version.to_string()),
+                    ..Default::default()
+                },
             ))
         })
         .clone()
@@ -87,20 +90,26 @@ fn addon_not_found(addon_id: &str) -> Response {
     )
 }
 
+fn status_response(addon_id: &str, result: Result<AddonStatus, AddonError>) -> Response {
+    match result {
+        Ok(status) => ok_json(&AddonStatusResponse::from_status(&status)),
+        Err(AddonError::UnknownAddon(_)) => addon_not_found(addon_id),
+        Err(error) => internal_server_error(&error),
+    }
+}
+
 pub async fn install_addon(Path(addon_id): Path<String>, State(state): State<AppState>) -> Response {
     if !VALID_ADDONS.contains(&addon_id.as_str()) {
         return addon_not_found(&addon_id);
     }
-    let status = addon_manager(&state).start_install(&addon_id, None);
-    ok_json(&AddonStatusResponse::from_status(&status))
+    status_response(&addon_id, addon_manager(&state).start_install(&addon_id, None))
 }
 
 pub async fn remove_addon(Path(addon_id): Path<String>, State(state): State<AppState>) -> Response {
     if !VALID_ADDONS.contains(&addon_id.as_str()) {
         return addon_not_found(&addon_id);
     }
-    let status = addon_manager(&state).remove(&addon_id);
-    ok_json(&AddonStatusResponse::from_status(&status))
+    status_response(&addon_id, addon_manager(&state).remove(&addon_id))
 }
 
 #[cfg(test)]

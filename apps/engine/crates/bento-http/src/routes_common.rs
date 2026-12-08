@@ -5,7 +5,6 @@
 //! plumbing every route module shares in Rust (FastAPI did it implicitly): the error-model JSON (`error_json`),
 //! request ids, Python/Pydantic datetime rendering, the FastAPI-compatible `422` (`ValidJson`, `QueryParams`).
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -20,25 +19,21 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
-use bento_adapters::db::clock::SystemClock;
 use bento_adapters::jobs::SQLiteJobQueue;
-use bento_adapters::manifest::SQLiteManifestJournal;
 use bento_adapters::repositories::photo_details::SQLitePhotoDetails;
-use bento_adapters::repositories::{SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository};
+use bento_adapters::repositories::{SQLiteAssetRepository, SQLiteFolderRepository};
 use bento_adapters::media::LocalBlobPathResolver;
 use bento_adapters::storage::local_blob_store::LocalBlobStoreAdapter;
 use bento_application::drive::DriveUseCases;
 use bento_application::ingestion::{AssetFileQueryService, AssetIngestionService};
 use bento_application::jobs::JobsUseCases;
-use bento_application::photo_placement::PhotoPlacementService;
-use bento_application::photo_selection::PhotoSelectionStore;
 use bento_application::photos::PhotosUseCases;
 use bento_domain::assets::{Asset, AssetKind, MediaSubtype};
 use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::exif::summarize_exif;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
-use bento_infrastructure::db::engine::create_app_session_factory;
+use bento_ports::repositories::FolderRepositoryPort;
 use bento_infrastructure::settings::Settings;
 
 use crate::main_module::AppState;
@@ -125,6 +120,12 @@ pub fn json_response<T: Serialize + ?Sized>(status: StatusCode, value: &T) -> Re
 /// `200` JSON of a response model.
 pub fn ok_json<T: Serialize + ?Sized>(value: &T) -> Response {
     json_response(StatusCode::OK, value)
+}
+
+/// FastAPI's response to an unhandled exception: a plain-text `500 Internal Server Error` (the error is logged).
+pub fn internal_server_error(error: &dyn std::fmt::Display) -> Response {
+    tracing::error!(target: "bento.http", "Unhandled route error: {error}");
+    (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }
 
 /// Product routes (`routes_common._domain_error_response`): Drive, Photos, assets, jobs.
@@ -661,64 +662,44 @@ pub async fn _check_parent_space(
     Ok(())
 }
 
-pub fn _photo_details(state: &AppState) -> SQLitePhotoDetails {
-    SQLitePhotoDetails::new(storage_pipeline(state).session_factory.clone())
+pub fn _photo_details(state: &AppState) -> Result<SQLitePhotoDetails, DomainError> {
+    Ok(SQLitePhotoDetails::new(storage_pipeline(state)?.session_factory.clone()))
 }
 
-pub fn _asset_dependencies(state: &AppState) -> Arc<AssetRouteDependencies> {
+pub fn _asset_dependencies(state: &AppState) -> Result<Arc<AssetRouteDependencies>, DomainError> {
+    if let Some(dependencies) = state.cache.asset_route_dependencies.get() {
+        return Ok(dependencies.clone());
+    }
+    let components = storage_pipeline(state)?;
+    let dependencies = Arc::new(AssetRouteDependencies {
+        ingestion: components.ingestion.clone(),
+        files: components.files.clone(),
+        blob_store: components.local_store.clone(),
+        data_dir: components.data_dir.clone(),
+        resolver: components.local_resolver.clone(),
+    });
+    Ok(state.cache.asset_route_dependencies.get_or_init(|| dependencies).clone())
+}
+
+/// The product route dependencies. Python built them from `create_app_session_factory(settings)`; the Rust
+/// [`Services`](bento_infrastructure::services::Services) already holds the same repositories and use cases over that
+/// cached database, so they are shared rather than rebuilt.
+pub fn _product_dependencies(state: &AppState) -> Arc<ProductRouteDependencies> {
     state
         .cache
-        .asset_route_dependencies
+        .product_route_dependencies
         .get_or_init(|| {
-            let components = storage_pipeline(state);
-            Arc::new(AssetRouteDependencies {
-                ingestion: components.ingestion.clone(),
-                files: components.files.clone(),
-                blob_store: components.local_store.clone(),
-                data_dir: components.data_dir.clone(),
-                resolver: components.local_resolver.clone(),
+            let services = &state.services;
+            Arc::new(ProductRouteDependencies {
+                assets: services.assets.clone(),
+                folders: services.folders.clone(),
+                drive: services.drive.clone(),
+                photos: services.photos.clone(),
+                jobs: services.jobs.clone(),
+                jobs_queue: services.jobs_queue.clone(),
             })
         })
         .clone()
-}
-
-pub fn _product_dependencies(state: &AppState) -> Arc<ProductRouteDependencies> {
-    state.cache.product_route_dependencies.get_or_init(|| Arc::new(build_product_dependencies(&state.settings))).clone()
-}
-
-fn build_product_dependencies(settings: &Settings) -> ProductRouteDependencies {
-    let data_dir = _data_dir(settings);
-    let clock = Arc::new(SystemClock::new());
-    let database = create_app_session_factory(settings);
-    let assets = Arc::new(SQLiteAssetRepository::new(database.clone()));
-    let folders = Arc::new(SQLiteFolderRepository::new(database.clone()));
-    let albums = Arc::new(SQLiteAlbumRepository::new(database.clone()));
-    let manifest = Arc::new(SQLiteManifestJournal::new(database.clone(), clock.clone(), data_dir.join("journal")));
-    let jobs_queue = Arc::new(SQLiteJobQueue::new(database, clock.clone()));
-    let drive = Arc::new(DriveUseCases::new(assets.clone(), folders.clone(), manifest.clone(), clock.clone()));
-    let placement = Arc::new(PhotoPlacementService::new(
-        folders.clone(),
-        assets.clone(),
-        manifest.clone(),
-        clock.clone(),
-    ));
-    let photos = Arc::new(PhotosUseCases::new(
-        assets.clone(),
-        albums,
-        clock.clone(),
-        manifest,
-        drive.clone(),
-        placement,
-        Arc::new(PhotoSelectionStore::new(clock.clone())),
-    ));
-    ProductRouteDependencies {
-        assets,
-        folders,
-        drive,
-        photos,
-        jobs: Arc::new(JobsUseCases::new(jobs_queue.clone(), clock)),
-        jobs_queue,
-    }
 }
 
 // Response builders -----------------------------------------------------------------------------------------
@@ -792,7 +773,7 @@ pub fn _apply_grid_details(
     mut responses: Vec<AssetResponse>,
 ) -> Result<Vec<AssetResponse>, DomainError> {
     let ids: Vec<String> = responses.iter().map(|response| response.id.clone()).collect();
-    let details = _photo_details(state).details(&ids)?;
+    let details = _photo_details(state)?.details(&ids)?;
     for response in &mut responses {
         let Some(item) = details.get(&response.id) else {
             continue;
@@ -818,7 +799,7 @@ pub fn _apply_local_states(
     mut responses: Vec<AssetResponse>,
 ) -> Result<Vec<AssetResponse>, DomainError> {
     let ids: Vec<String> = responses.iter().map(|response| response.id.clone()).collect();
-    let states = _photo_details(state).local_states(&ids)?;
+    let states = _photo_details(state)?.local_states(&ids)?;
     for response in &mut responses {
         if let Some(local) = states.get(&response.id) {
             response.offline_pinned = local.offline_pinned;
