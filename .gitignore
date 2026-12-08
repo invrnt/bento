@@ -24,3 +24,6 @@ dist/cli-release/
 .claude/worktrees/
 /dist/release/
 node_modules/
+
+# Personal Claude Code settings
+.claude/settings.local.json

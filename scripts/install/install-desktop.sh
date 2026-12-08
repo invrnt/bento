@@ -15,6 +15,10 @@
 #   BENTO_DESKTOP_BASE_URL  custom release mirror URL
 #   BENTO_DESKTOP_DIR       same as --dir
 #   BENTO_BIN_DIR           default: $HOME/.local/bin
+#   BENTO_ALLOWED_SIGNERS   allowed_signers file used instead of the built-in release key
+#
+# Downloads are checked before installing: SHA256SUMS.sig against the Bento release key (when ssh-keygen
+# 8.1+ is available) and the archive against SHA256SUMS. --local installs are not checked.
 set -eu
 
 REPOSITORY="invrnt/bento"
@@ -38,7 +42,7 @@ while [ "$#" -gt 0 ]; do
     --local) LOCAL_SOURCE="${2:?--local requires a path}"; shift 2 ;;
     --dir) INSTALL_DIR="${2:?--dir requires a path}"; shift 2 ;;
     --uninstall) UNINSTALL=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) fail "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -99,6 +103,40 @@ sha256_of() {
     openssl dgst -sha256 "$1" | awk '{print $NF}'
   else
     fail "sha256sum or openssl is required to verify the download"
+  fi
+}
+
+# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (scripts/release/tests keeps them equal).
+RELEASE_ALLOWED_SIGNERS='bento-release namespaces="bento-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFwT4ABdIP8Z/c0yscumdxT8wh2DI9i4YUgpYXf8UJyp'
+
+ssh_keygen_verifies() {
+  # OpenSSH 8.1+ knows `-Y verify` (this probe only complains about missing arguments); older ones reject -Y.
+  command -v ssh-keygen >/dev/null 2>&1 || return 1
+  probe="$(ssh-keygen -Y verify </dev/null 2>&1 || true)"
+  case "$probe" in
+    *option*|*usage:*|*Usage:*) return 1 ;;
+  esac
+  return 0
+}
+
+verify_signature() {
+  # verify_signature DIR: DIR/SHA256SUMS must carry a good release signature before any checksum in it is trusted.
+  if ! ssh_keygen_verifies; then
+    say "Note: ssh-keygen with -Y verify (OpenSSH 8.1+) is not available, so the release signature was not checked."
+    return 0
+  fi
+  fetch_from_base "$BASE_URL/SHA256SUMS.sig" "$1/SHA256SUMS.sig" \
+    || fail "could not download $BASE_URL/SHA256SUMS.sig; nothing was installed"
+  if [ -n "${BENTO_ALLOWED_SIGNERS:-}" ]; then
+    signers="$BENTO_ALLOWED_SIGNERS"
+    [ -f "$signers" ] || fail "BENTO_ALLOWED_SIGNERS file not found: $signers"
+  else
+    signers="$1/allowed_signers"
+    printf '%s\n' "$RELEASE_ALLOWED_SIGNERS" > "$signers"
+  fi
+  if ! ssh-keygen -Y verify -f "$signers" -I bento-release -n bento-release -s "$1/SHA256SUMS.sig" \
+    < "$1/SHA256SUMS" >"$1/verify.log" 2>&1; then
+    fail "SHA256SUMS is not signed by the Bento release key ($(tail -n 1 "$1/verify.log")); nothing was installed"
   fi
 }
 
@@ -186,6 +224,7 @@ else
   esac
 
   fetch_from_base "$BASE_URL/SHA256SUMS" "$WORK/SHA256SUMS" || fail "could not download SHA256SUMS"
+  verify_signature "$WORK"
   # Prefer compact .tar.xz if present in the release, otherwise fall back to .zip.
   ASSET=""
   for candidate in "Bento-linux-$ARCH-$VERSION.tar.xz" "Bento-linux-$ARCH-$VERSION.zip"; do

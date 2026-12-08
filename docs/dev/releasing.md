@@ -105,7 +105,9 @@ git config --global gpg.ssh.allowedSignersFile "$PWD/scripts/release/allowed_sig
 ```
 
 Rotation: add the new key line, sign the next release with it, and keep the old line with
-`valid-before="YYYYMMDD"` while older releases are still offered. If the key leaks, remove its line, publish a
+`valid-before="YYYYMMDD"` while older releases are still offered. The installers (`install.sh`,
+`install-desktop.sh`, `install.ps1`) embed the same lines to check `SHA256SUMS.sig` before installing; update
+them in the same commit (`scripts/release/tests/test_installers.py` fails until they match). If the key leaks, remove its line, publish a
 release signed with a new key, and say so in the changelog's Security section.
 
 ### Release environment
@@ -380,6 +382,10 @@ it is wrong, and run `publish` again; the tag stays.
    `Bento-linux-x64-X.Y.Z.zip`) and `android.release` to the APK names, their SHA-256 values and
    `SHA256SUMS-android-X.Y.Z.txt` ([site](site.md#download-links)). Run `npm test` in `apps/site`, commit and
    deploy. Without this the buttons open the latest release page, which always works.
+4. Point the Arch recipe at the release: `packaging/arch/update-pkgbuild.sh X.Y.Z` downloads the release's
+   `SHA256SUMS` and `SHA256SUMS.sig`, verifies the signature against `allowed_signers` and writes `pkgver` and the
+   real SHA-256 of `Bento-linux-x64-X.Y.Z.tar.xz` into `packaging/arch/PKGBUILD` (pass the local release folder
+   as a second argument to skip the download). Commit it, then copy it to the AUR `bento-desktop-bin` package.
 
 ### Smart search model mirror
 

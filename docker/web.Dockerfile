@@ -1,8 +1,8 @@
 FROM node:22-alpine AS deps
 
 WORKDIR /app/apps/web
-COPY apps/web/package*.json ./
-RUN npm install
+COPY apps/web/package.json apps/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
 FROM node:22-alpine AS runtime
 

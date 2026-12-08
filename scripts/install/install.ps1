@@ -7,8 +7,12 @@
 #   BENTO_CLI_BASE_URL  where the release assets live; default:
 #                       https://github.com/invrnt/bento/releases/download/v<version>
 #   BENTO_INSTALL_DIR   default: %LOCALAPPDATA%\Bento CLI
+#   BENTO_ALLOWED_SIGNERS  an allowed_signers file to check SHA256SUMS.sig against instead of the
+#                       built-in release key (for signed dry-run builds)
 #
-# The archive's SHA-256 is verified before anything is installed. No administrator rights needed.
+# Before anything is installed, SHA256SUMS.sig is checked against the Bento release key (with the OpenSSH
+# ssh-keygen that Windows 10 and 11 ship; skipped with a note when it is missing or older than 8.1) and the
+# archive's SHA-256 against SHA256SUMS. No administrator rights needed.
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -22,6 +26,56 @@ function Fail([string] $Message) {
 
 function Get-Download([string] $Url, [string] $Destination) {
   Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination
+}
+
+# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (scripts/release/tests keeps them equal).
+$ReleaseAllowedSigners = 'bento-release namespaces="bento-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFwT4ABdIP8Z/c0yscumdxT8wh2DI9i4YUgpYXf8UJyp'
+
+function Invoke-SshKeygen([string] $Exe, [string[]] $Arguments, [string] $StdIn, [string] $Work) {
+  # Start-Process is the only built-in way to feed a file to stdin; it joins arguments unquoted, so quote them.
+  $quoted = $Arguments | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_ + '"' } else { $_ } }
+  $out = Join-Path $Work "ssh-keygen.out"
+  $err = Join-Path $Work "ssh-keygen.err"
+  $process = Start-Process -FilePath $Exe -ArgumentList $quoted -RedirectStandardInput $StdIn `
+    -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -Wait -PassThru
+  $text = ((Get-Content -Raw $out -ErrorAction SilentlyContinue) + (Get-Content -Raw $err -ErrorAction SilentlyContinue))
+  return @{ ExitCode = $process.ExitCode; Output = "$text".Trim() }
+}
+
+function Find-SshKeygen([string] $Work) {
+  # OpenSSH 8.1+ knows `-Y verify` (this probe only complains about missing arguments); older ones reject -Y.
+  $command = Get-Command ssh-keygen -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $command) { return $null }
+  $empty = Join-Path $Work "empty"
+  [IO.File]::WriteAllText($empty, "")
+  $probe = Invoke-SshKeygen $command.Source @("-Y", "verify") $empty $Work
+  if ($probe.Output -match 'option|usage:') { return $null }
+  return $command.Source
+}
+
+function Confirm-Signature([string] $BaseUrl, [string] $Sums, [string] $Work) {
+  $sshKeygen = Find-SshKeygen $Work
+  if (-not $sshKeygen) {
+    Write-Host "Note: ssh-keygen with -Y verify (OpenSSH 8.1+) is not available, so the release signature was not checked."
+    return
+  }
+  $signature = Join-Path $Work "SHA256SUMS.sig"
+  try { Get-Download "$BaseUrl/SHA256SUMS.sig" $signature } catch {
+    Fail "could not download $BaseUrl/SHA256SUMS.sig; nothing was installed"
+  }
+  if ($env:BENTO_ALLOWED_SIGNERS) {
+    $signers = $env:BENTO_ALLOWED_SIGNERS
+    if (-not (Test-Path -PathType Leaf $signers)) { Fail "BENTO_ALLOWED_SIGNERS file not found: $signers" }
+  } else {
+    $signers = Join-Path $Work "allowed_signers"
+    [IO.File]::WriteAllText($signers, $ReleaseAllowedSigners + "`n", [Text.Encoding]::ASCII)
+  }
+  $result = Invoke-SshKeygen $sshKeygen @(
+    "-Y", "verify", "-f", $signers, "-I", "bento-release", "-n", "bento-release", "-s", $signature
+  ) $Sums $Work
+  if ($result.ExitCode -ne 0) {
+    Fail "SHA256SUMS is not signed by the Bento release key ($($result.Output)); nothing was installed"
+  }
 }
 
 $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
@@ -60,6 +114,7 @@ try {
   $sums = Join-Path $work "SHA256SUMS"
   Get-Download "$baseUrl/$asset" $archive
   Get-Download "$baseUrl/SHA256SUMS" $sums
+  Confirm-Signature $baseUrl $sums $work
 
   $expected = $null
   foreach ($line in Get-Content $sums) {

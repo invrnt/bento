@@ -12,7 +12,7 @@ provides=('bento-desktop')
 conflicts=('bento-desktop')
 options=('!strip' '!debug')
 source=("Bento-linux-x64-${pkgver}.tar.xz::https://github.com/invrnt/bento/releases/download/v${pkgver}/Bento-linux-x64-${pkgver}.tar.xz")
-sha256sums=('SKIP')
+sha256sums=('45b6fb4926cb9ce5c3538ec4d91618d83837ca1daeb6a39186fb973863702a84')
 
 package() {
   install -dm755 "$pkgdir/opt/bento" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" "$pkgdir/usr/share/icons/hicolor/512x512/apps"

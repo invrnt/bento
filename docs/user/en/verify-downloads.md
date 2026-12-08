@@ -96,7 +96,10 @@ it with a browser instead, remove the quarantine attribute the same way (`xattr 
 file) before running it.
 
 Where Bento updates itself, it does these checks for you: it verifies a signature of its own before downloading
-anything.
+anything. The `curl … | sh` and `irm … | iex` installers (`install.sh`, `install-desktop.sh`, `install.ps1`) also
+do steps 2 and 3 for you: they carry the release key, check `SHA256SUMS.sig` and stop without installing anything
+if it is missing or doesn't verify. Only where `ssh-keygen` is missing or older than OpenSSH 8.1 do they skip the
+signature, say so in one line and check just the SHA-256.
 
 ## If something doesn't match
 

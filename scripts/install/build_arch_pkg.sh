@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds a native Arch Linux / Omarchy package (`bento-desktop-<version>-1-x86_64.pkg.tar.zst`)
-# from an unpacked Electron Forge Linux bundle directory.
+# from an unpacked Electron Forge Linux bundle directory. The AUR recipe for published releases is
+# packaging/arch/PKGBUILD (`packaging/arch/update-pkgbuild.sh` fills its checksum).
 #
 #   scripts/install/build_arch_pkg.sh <Bento-linux-x64-dir> <version> <output-dir>
 set -euo pipefail
@@ -55,5 +56,7 @@ DESKTOP
 }
 EOF
 
-(cd "$WORK" && PKGDEST="$OUTPUT" makepkg -f --noconfirm --nodeps --skipinteg >/dev/null)
+# No --skipinteg: this PKGBUILD packages the local bundle and downloads nothing (no source array), so makepkg's
+# integrity check has nothing to verify; any source added later must carry its real checksum.
+(cd "$WORK" && PKGDEST="$OUTPUT" makepkg -f --noconfirm --nodeps >/dev/null)
 ls -lh "$OUTPUT"/bento-desktop-"${VERSION}"-*.pkg.tar.*
