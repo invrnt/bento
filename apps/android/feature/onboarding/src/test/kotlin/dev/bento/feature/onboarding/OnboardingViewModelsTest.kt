@@ -5,6 +5,8 @@ import dev.bento.api.BentoHttp
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.AppGateResolver
+import dev.bento.trust.Gate
 import dev.bento.trust.GateStore
 import dev.bento.trust.LoginRepository
 import dev.bento.trust.VaultRepository

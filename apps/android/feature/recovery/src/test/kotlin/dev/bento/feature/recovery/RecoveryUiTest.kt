@@ -18,8 +18,10 @@ import androidx.test.core.app.ApplicationProvider
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.CameraAccess
 import dev.bento.trust.KitOccasion
 import dev.bento.trust.ObscuredTouchGuard
+import dev.bento.trust.QrScannerPanel
 import dev.bento.trust.SecureWindow
 import dev.bento.trust.SensitiveClipboard
 import dev.bento.trust.VaultRepository

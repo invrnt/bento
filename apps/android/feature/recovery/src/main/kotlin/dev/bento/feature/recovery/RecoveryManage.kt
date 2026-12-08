@@ -48,6 +48,7 @@ import dev.bento.trust.Hero
 import dev.bento.trust.KitOccasion
 import dev.bento.trust.SetupScaffold
 import dev.bento.trust.VaultRepository
+import dev.bento.trust.toMatrix
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

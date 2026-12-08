@@ -2,7 +2,9 @@ package dev.bento.feature.recovery
 
 import dev.bento.api.ApiErrors
 import dev.bento.api.ApiException
+import dev.bento.data.ApiProblem
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.TrustDates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

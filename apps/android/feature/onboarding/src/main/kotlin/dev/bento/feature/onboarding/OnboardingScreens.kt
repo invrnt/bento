@@ -66,6 +66,7 @@ import dev.bento.trust.KitOccasion
 import dev.bento.trust.RecoveryKitRequest
 import dev.bento.trust.RecoveryKitSlot
 import dev.bento.trust.SetupScaffold
+import dev.bento.trust.SignInCopy
 
 /**
  * The first-run flow (product/android.md §4.1) as one destination. [reconnect] starts on "Bento se desconectó de
