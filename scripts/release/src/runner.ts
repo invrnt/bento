@@ -98,7 +98,10 @@ export class Runner implements StepRunner {
     say(`${step}: ${[basename(first), ...command.slice(1)].join(" ")}`);
     const started = performance.now();
     mkdirp(this.logDir); // a rebuild may have discarded logs/ after the constructor
-    writeFileSync(log, `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`);
+    writeFileSync(
+      log,
+      `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`,
+    );
     // Streamed so a long step can be followed with `tail -f`; secret values are redacted below.
     const fd = openSync(log, "a");
     let result: ReturnType<typeof spawnSync>;
