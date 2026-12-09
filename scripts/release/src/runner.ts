@@ -54,6 +54,17 @@ export function envWithPathFirst(directory: string | null, source: Env = process
   return env;
 }
 
+/**
+ * How to start `executable`. Windows refuses to spawn a `.cmd` or `.bat` file (npm, npx) directly (EINVAL since Node
+ * 20.12.2), so those go through `cmd.exe /d /s /c` with each argument quoted.
+ */
+export function spawnTarget(executable: string, args: string[], env: Env = process.env): [string, string[], boolean] {
+  if (host.platform !== "win32" || !/\.(cmd|bat)$/i.test(executable)) return [executable, args, false];
+  const quote = (value: string) => (/^[\w.:\\/=+@-]+$/.test(value) ? value : `"${value.replace(/"/g, '""')}"`);
+  const line = [executable, ...args].map(quote).join(" ");
+  return [env.ComSpec ?? env.COMSPEC ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true];
+}
+
 export function say(message: string): void {
   process.stderr.write(`[bento-release] ${message}\n`);
 }
@@ -108,7 +119,9 @@ export class Runner implements StepRunner {
     );
     let result: ReturnType<typeof spawnSync>;
     try {
-      result = spawnSync(executable, command.slice(1), {
+      const [file, args, verbatim] = spawnTarget(executable, command.slice(1), merged);
+      result = spawnSync(file, args, {
+        windowsVerbatimArguments: verbatim,
         cwd: options.cwd ?? this.root,
         env: merged as NodeJS.ProcessEnv,
         stdio: ["inherit", fd, fd],

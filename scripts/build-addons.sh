@@ -110,8 +110,9 @@ archive_dir() {
   local parent="$1" name="$2" archive="$3"
   rm -f "$archive"
   if [ "$WINDOWS" = 1 ]; then
-    powershell -NoProfile -Command \
-      "Compress-Archive -Path '$(cygpath -w "$parent/$name")' -DestinationPath '$(cygpath -w "$archive")'" \
+    # Windows' own bsdtar writes standard `/` entry names (Windows PowerShell's Compress-Archive wrote
+    # `bento-ocr\bento-ocr.exe`, which the release check and strict unzippers do not see as a folder).
+    "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" \
       || die "could not write $archive"
   else
     tar -czf "$archive" -C "$parent" "$name"
