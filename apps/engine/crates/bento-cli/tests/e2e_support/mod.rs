@@ -24,7 +24,12 @@ use serde_json::Value;
 
 pub const SIDECAR: &str = env!("CARGO_BIN_EXE_bento-sidecar");
 /// Variables the dynamic loader reads; kept through `env_clear` so a libheif outside the system paths still loads.
-const LOADER_ENV: &[&str] = &["LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "SYSTEMROOT"];
+const LOADER_ENV: &[&str] = &[
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+    "SYSTEMROOT",
+];
 
 pub const TERMINAL_PAIRING_STATES: &[&str] = &["completed", "rejected", "failed", "expired", "cancelled"];
 
