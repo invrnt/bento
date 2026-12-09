@@ -1,0 +1,43 @@
+{
+  "directory_mode": "0700",
+  "entries": [
+    {
+      "file": "424b455901f362ea0785bf39511181c2240a68c2cc58142c71d57d2c888c29fd5618d4f21982277e0ee5d9c85caa54e487",
+      "name": "vault.keyring",
+      "seed": "keystore-vault.keyring",
+      "value": "6b65792073746f726520736563726574"
+    },
+    {
+      "file": "424b455901badb0be566e97a06339b42f1df1bfb7378757041f0246f4426b442553153acb40dbf67565418767fe9dc2e831cae2e999c48f812196094896fc24f7b866cd8952cc3d77475ae3926f5234ea671524a158b0ae7849827767e2c885d625601c31438cbe6a872eb098a0c882dd4869089b8be5ad857bb4b675ec52c54adf1279eb898518c5d3231d9141aea47f74d45d0f1ba7c11fa2a41731f63f14e48de2da854a99890b291efb66356f6c68d643db8b031e29d6fefd7fa6a225641f3c637e7501847e43f8e121f04d0a42e21035578098558bd64eb1f1a21d40276aaea4320c6e5b25699cf4ad6812e1ecacab2307ea87d0a417fb0355190c5924bdbbafc7ef4ff44c24e72149ccb2996beb176b57da9c19df82d40fe5ace9a6db687",
+      "name": "telegram.session",
+      "seed": "keystore-telegram.session",
+      "value": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+    },
+    {
+      "file": "424b455901a84d0b8c8c5759c1378879fdf0532eae82836aabba75e771814c9638",
+      "name": "a",
+      "seed": "keystore-a",
+      "value": ""
+    }
+  ],
+  "file_mode": "0600",
+  "invalid_names": [
+    "",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "UPPER",
+    "a/b",
+    "../x",
+    "a b",
+    "é",
+    "a\\b"
+  ],
+  "valid_names": [
+    "a",
+    "vault.keyring",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "a-b_c.d",
+    "0"
+  ],
+  "wrapping_key": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+  "wrapping_key_file": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\n"
+}

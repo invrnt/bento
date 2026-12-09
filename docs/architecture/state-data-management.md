@@ -2,7 +2,7 @@
 
 ## SQLite Source Of Truth
 
-Core tables (the full schema is in `apps/api/migrations`):
+Core tables (the full schema at head is `apps/engine/crates/bento-adapters/src/db/schema.sql`):
 
 - `assets`
 - `folders`
@@ -21,7 +21,12 @@ Core tables (the full schema is in `apps/api/migrations`):
   [`telegram-first.md`](telegram-first.md))
 - `blob_parts`, `upload_sessions`, `thumbnail_packs`, `thumbnail_pack_entries`
 
-Use SQLAlchemy 2 models and Alembic migrations. Keep DB models in adapters/infrastructure; do not expose them as domain entities.
+SQLite is accessed through `rusqlite` (bundled, FTS5, `sqlite-vec`); `bento_adapters::db` owns the `Database` handle, the
+row models and the schema. A new catalog is created from `schema.sql`; an existing one is upgraded in place by the
+ordered steps in `db/migrations.rs` (SQL in `db/migrations/<revision>.sql`), which still record the revision in the
+`alembic_version` table so catalogs from the legacy Alembic revisions (`0001` onward) keep upgrading. A schema change
+adds a step and updates `schema.sql` in the same change. Keep DB row models in adapters/infrastructure; do not expose
+them as domain entities.
 
 ## Processing States
 

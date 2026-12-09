@@ -1,9 +1,20 @@
 # Smart search spike
 
-A one-off measurement of the pinned embedding models on a real `llama-server`. Results are in `docs/research/embedding-models-2026.md` §Measured, and the raw numbers are in `results-2026-11-26.json`. This is not part of any test suite or local CI.
+A one-off measurement of the pinned embedding models on a real `llama-server`. Results are in
+`docs/research/embedding-models-2026.md` §Measured, and the raw numbers are in `results-2026-11-26.json`. This is not
+part of any test suite or local CI.
+
+The scripts were Python and imported the old backend (`bento.domain.smart_search`), so they were removed in the Rust
+migration. They are recoverable from git history (`scripts/spikes/smart-search/` before the Rust migration merge):
 
 - `dataset.py`: 200 synthetic Bento-like documents and 42 labelled queries (es, en, es→en, en→es).
-- `bench.py`: cold/warm start, RSS, query p50/p95, chunk throughput, token-estimator check, and recall@5/MRR per model and Matryoshka dims. It imports the pure chunker and truncation from `bento.domain.smart_search`.
+- `bench.py`: cold/warm start, RSS, query p50/p95, chunk throughput, token-estimator check, and recall@5/MRR per model
+  and Matryoshka dims. It used the pure chunker and truncation, which now live in `bento-domain` (`smart_search.rs`).
+
+For quick timing against the current chunker and templates, use `scripts/benchmark/embedding_timing.ts`
+(`--provider llama-cpp`).
+
+## Method
 
 Model files and the llama.cpp release stay outside the repo:
 
@@ -20,12 +31,14 @@ curl -L -o ~/.cache/bento-spike/models/Qwen3-Embedding-0.6B-Q8_0.gguf \
   https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf
 sha256sum ~/.cache/bento-spike/models/*.gguf
 
-uv run --project apps/api python scripts/spikes/smart-search/bench.py \
+bun scripts/benchmark/embedding_timing.ts --provider llama-cpp \
   --server ~/.cache/bento-spike/llama/llama-b12777/llama-server \
-  --models ~/.cache/bento-spike/models --out /tmp/bench.json
+  --model-path ~/.cache/bento-spike/models/embeddinggemma-2-Q8_0.gguf
 rm -rf ~/.cache/bento-spike   # about 1 GB
 ```
 
-The servers bind to `127.0.0.1` on a random port with a per-run API key file. They are stopped at the end of each model's run.
+The spike's servers bound to `127.0.0.1` on a random port with a per-run API key file, and were stopped at the end of
+each model's run.
 
-The recorded run passed `--no-webui`, the deprecated alias. The script now passes `--no-ui`, which was checked to start the same way.
+The recorded run passed `--no-webui`, the deprecated alias. The engine passes `--no-ui`, which was checked to start the
+same way.

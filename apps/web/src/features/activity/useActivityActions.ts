@@ -1,71 +1,92 @@
 import { useState } from "react";
 import type { AttentionItem } from "../../api/activity";
-import type { BackupPolicy } from "../../api/backup";
-import { getBackupPolicy, updateBackupPolicy } from "../../api/backup";
-import { retryJob } from "../../api/jobs";
+import type { JobsListResponse, ListJobsParams } from "../../api/jobs";
+import { listJobs, retryJob } from "../../api/jobs";
 import { requestSyncNow } from "../../api/sync";
+import type { WorkAttentionItem } from "../../api/work";
+import { pauseWork, resumeWork } from "../../api/work";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
-import { usePolledResource } from "../../lib/usePolledResource";
 import { attentionHref, attentionJobId } from "./activityModel";
 
 export type ActivityPageApi = {
-  getBackupPolicy: () => Promise<BackupPolicy>;
+  listJobs: (params: ListJobsParams) => Promise<JobsListResponse>;
+  pauseWork: () => Promise<unknown>;
+  resumeWork: () => Promise<unknown>;
   retryJob: (jobId: string) => Promise<unknown>;
   syncNow: () => Promise<unknown>;
-  updateBackupPolicy: (patch: { paused: boolean }) => Promise<BackupPolicy>;
 };
 
 export const defaultActivityPageApi: ActivityPageApi = {
-  getBackupPolicy: () => getBackupPolicy(),
+  listJobs: (params) => listJobs(params),
+  pauseWork: () => pauseWork(),
+  resumeWork: () => resumeWork(),
   retryJob: (jobId) => retryJob(jobId),
   syncNow: () => requestSyncNow(),
-  updateBackupPolicy: (patch) => updateBackupPolicy(patch),
 };
 
-/** Backups paused by the battery saver rather than by the user. */
-export function isBatteryPause(policy: BackupPolicy | null): boolean {
-  return Boolean(policy && !policy.paused && policy.effective_paused && policy.on_battery);
-}
+export type ActivityRefreshers = {
+  /** Reloads `/activity` (cloud and account notices). */
+  refreshActivity: () => Promise<unknown>;
+  /** Reloads the work summary. */
+  refreshWork: () => Promise<unknown>;
+  /** Shows the summary that pause/resume returned. */
+  replaceWork: (summary: unknown) => void;
+};
 
 export type ActivityActions = {
-  /** Item whose retry is in flight. */
+  /** Key of the item whose action is in flight: a notice id or a failed job's id (never shown). */
   pendingItemId: string | null;
-  policy: BackupPolicy | null;
+  retryFailure: (item: WorkAttentionItem) => Promise<void>;
   runAttention: (item: AttentionItem) => Promise<void>;
-  savingPolicy: boolean;
-  togglePaused: () => Promise<void>;
+  savingPause: boolean;
+  /** Pauses everything when `paused` is false, resumes when it is true. */
+  togglePaused: (paused: boolean) => Promise<void>;
 };
 
 /**
- * The Activity page's actions: backup pause/resume and the one action of each attention item
- * (open its route, or retry the job / sync). `refresh` reloads the activity snapshot afterwards.
+ * The Activity page's actions: the global pause/resume, retrying a failed file, and the one action of each cloud
+ * notice (open its route, or retry the job / sync).
  */
 export function useActivityActions(
   api: ActivityPageApi,
-  refresh: () => Promise<unknown>,
+  refreshers: ActivityRefreshers,
   onNavigate: (href: string) => void,
 ): ActivityActions {
-  const policyResource = usePolledResource(api.getBackupPolicy, null);
-  const [policyOverride, setPolicyOverride] = useState<BackupPolicy | null>(null);
-  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [savingPause, setSavingPause] = useState(false);
   const [pendingItemId, setPendingItemId] = useState<string | null>(null);
-  const policy = policyOverride ?? policyResource.data;
 
-  async function togglePaused() {
-    if (!policy) {
-      return;
-    }
-
-    setSavingPolicy(true);
+  async function togglePaused(paused: boolean) {
+    setSavingPause(true);
     try {
-      setPolicyOverride(await api.updateBackupPolicy({ paused: !policy.paused }));
-      await refresh();
+      const next = paused ? await api.resumeWork() : await api.pauseWork();
+      if (next && typeof next === "object") {
+        refreshers.replaceWork(next);
+      } else {
+        await refreshers.refreshWork();
+      }
     } catch {
-      showToast({ message: t("activity.policyError"), tone: "danger" });
+      showToast({ message: t(paused ? "work.resumeError" : "work.pauseError"), tone: "danger" });
     } finally {
-      setSavingPolicy(false);
+      setSavingPause(false);
     }
+  }
+
+  async function retry(key: string, run: () => Promise<unknown>) {
+    setPendingItemId(key);
+    try {
+      await run();
+      showToast({ message: t("activity.action.retried"), tone: "success" });
+      await Promise.all([refreshers.refreshWork(), refreshers.refreshActivity()]);
+    } catch {
+      showToast({ message: t("activity.action.failed"), tone: "danger" });
+    } finally {
+      setPendingItemId(null);
+    }
+  }
+
+  async function retryFailure(item: WorkAttentionItem) {
+    await retry(item.job_id, () => api.retryJob(item.job_id));
   }
 
   async function runAttention(item: AttentionItem) {
@@ -79,21 +100,8 @@ export function useActivityActions(
       return;
     }
 
-    setPendingItemId(item.id);
-    try {
-      if (item.kind === "sync_error") {
-        await api.syncNow();
-      } else {
-        await api.retryJob(attentionJobId(item));
-      }
-      showToast({ message: t("activity.action.retried"), tone: "success" });
-      await refresh();
-    } catch {
-      showToast({ message: t("activity.action.failed"), tone: "danger" });
-    } finally {
-      setPendingItemId(null);
-    }
+    await retry(item.id, () => (item.kind === "sync_error" ? api.syncNow() : api.retryJob(attentionJobId(item))));
   }
 
-  return { pendingItemId, policy, runAttention, savingPolicy, togglePaused };
+  return { pendingItemId, retryFailure, runAttention, savingPause, togglePaused };
 }

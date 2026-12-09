@@ -6,7 +6,7 @@ These journeys must be covered before release.
 2. Local mode upload: upload file, see it in Drive, download it.
 3. Photo upload: upload image, thumbnail appears, timeline groups by date, lightbox opens.
 4. Folder operations: create, rename, move, list, logical delete.
-5. Jobs visibility: thumbnail/text extraction/OCR/embedding jobs appear, complete or fail visibly, retry works.
+5. Activity visibility: thumbnail/text extraction/OCR/embedding work shows in its group with progress, completes or fails visibly by file name, retry works.
 6. Search by filename: result appears without OCR/embeddings.
 7. Search by OCR: image/PDF text appears after indexing.
 7a. Search by document text with OCR disabled: words inside a `.txt` and inside a PDF's text layer find them (FTS, and search by meaning when embeddings are on).

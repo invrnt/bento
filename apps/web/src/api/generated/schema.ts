@@ -224,6 +224,10 @@ export type BackupSuggestionsResponse = {
   items: BackupSuggestionResponse[];
 };
 
+export type CancelRepairResponse = {
+  cancelled_jobs: number;
+};
+
 export type CodeRequest = {
   code: string;
 };
@@ -587,10 +591,24 @@ export type RecoveryCodeResponse = {
   recovery_qr: QrMatrix;
 };
 
+export type ReindexEstimateResponse = {
+  estimated_seconds: number | null;
+  files: number;
+  scope: RepairScope;
+};
+
+export type ReindexRequest = {
+  scope?: RepairScope | null;
+};
+
 export type ReindexResponse = {
+  created: boolean;
   enqueued: number;
   job_ids: string[];
+  repair_id: string;
 };
+
+export type RepairScope = "missing_only" | "all";
 
 export type SearchDeviceFacetResponse = {
   id: string;
@@ -695,6 +713,15 @@ export type SmartSearchDownloadResponse = {
   bytes_total: number;
 };
 
+export type SmartSearchImagesResponse = {
+  bytes_done: number;
+  bytes_total: number;
+  download_host: string;
+  error_code: string | null;
+  size_bytes: number;
+  state: string;
+};
+
 export type SmartSearchIndexingResponse = {
   done: number;
   total: number;
@@ -716,6 +743,7 @@ export type SmartSearchStatusResponse = {
   error_code: string | null;
   failed_step: string | null;
   free_bytes: number;
+  images: SmartSearchImagesResponse | null;
   indexing: SmartSearchIndexingResponse;
   locked: boolean;
   model: SmartSearchModelResponse;
@@ -875,6 +903,55 @@ export type VersionResponse = {
   environment: string;
   name: string;
   version: string;
+};
+
+export type WorkAttentionItem = {
+  asset_id: string | null;
+  can_retry: boolean;
+  error_code: string;
+  failed_at: string;
+  file_name: string | null;
+  group: WorkGroupId;
+  job_id: string;
+  message: string;
+  next_retry_at: string | null;
+};
+
+export type WorkGroupId = "smart_search" | "uploads" | "downloads" | "text_extraction" | "thumbnails" | "sync" | "trash";
+
+export type WorkGroupSummary = {
+  bytes_done: number | null;
+  bytes_total: number | null;
+  current_item: string | null;
+  done: number;
+  eta_seconds: number | null;
+  id: WorkGroupId;
+  rate_per_min: number | null;
+  state: "active" | "idle" | "paused";
+  total: number;
+};
+
+export type WorkHeadline = {
+  eta_seconds: number | null;
+  group: WorkGroupId | null;
+  state: "idle" | "working" | "paused" | "attention";
+};
+
+export type WorkRepair = {
+  done: number;
+  id: string;
+  scope: RepairScope;
+  state: "queued" | "running";
+  total: number;
+};
+
+export type WorkSummaryResponse = {
+  attention: WorkAttentionItem[];
+  groups: WorkGroupSummary[];
+  headline: WorkHeadline;
+  paused: boolean;
+  repair: WorkRepair | null;
+  up_to_date: WorkGroupId[];
 };
 
 export type bento__interfaces__http__routes_android__ImportRequest = {

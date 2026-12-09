@@ -517,6 +517,16 @@ export const esOnboarding = {
   "smartSearch.semantic.label": "Buscar por significado",
   "smartSearch.semantic.body":
     "Encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Funciona en este equipo, sin internet.",
+  "smartSearch.images.label": "Buscar fotos por lo que muestran",
+  "smartSearch.images.body":
+    "Encuentra fotos por su contenido visual aunque no tengan texto, como «perro» o «playa». Descarga adicional de {size}.",
+  "smartSearch.images.ready": "Activada · {size} adicionales en este equipo",
+  "smartSearch.images.activate.title": "Activar búsqueda visual en fotos",
+  "smartSearch.images.activate.body":
+    "Bento descargará un complemento visual de {size} desde {host} y analizará las vistas previas de tus fotos poco a poco en este equipo. Usa ~550 MB extra de RAM mientras el motor está activo.",
+  "smartSearch.images.remove.title": "Quitar búsqueda visual y liberar {size}",
+  "smartSearch.images.remove.confirm":
+    "La búsqueda por significado en texto, documentos y OCR seguirá funcionando. Puedes volver a activarla cuando quieras.",
   "smartSearch.peerIndexing.label": "Indexar archivos de otros dispositivos",
   "smartSearch.peerIndexing.body":
     "Usa las vistas previas de tu bóveda (nunca descarga los archivos originales). Los archivos traídos desde Telegram no se indexan.",

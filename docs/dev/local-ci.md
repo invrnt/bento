@@ -9,19 +9,18 @@ GitHub Actions runs the merge checks on every pull request and push to `main` ([
 
 The result is a markdown summary and, with `--record`, an entry in a local evidence log. Contributors do not need to paste the summary into pull requests; maintainers ask for it on Android changes that the emulator journeys should cover, and record it for release commits.
 
-Linting is part of CI too: run `make lint` (Ruff for Python, Biome for TypeScript/JavaScript/CSS) before the script; the pre-commit hooks (`make pre-commit-install`) run the same tools on every commit.
+Linting is part of CI too: run `make lint` (`cargo fmt --check` for the engine, Biome for TypeScript/JavaScript/CSS) before the script; the pre-commit hooks (`make pre-commit-install`) run the same tools on every commit.
 
 | `scripts/local-ci.sh` component          | GitHub Actions job (`ci.yml` unless noted)                                        |
 | ---------------------------------------- | --------------------------------------------------------------------------------- |
-| `make lint`                              | `Lint`                                                                            |
-| `--backend`                              | `Backend`                                                                         |
+| `make lint`                              | `Lint` (Biome; fmt and clippy run in `Engine (Rust)`)                             |
 | `--web`                                  | `Web`                                                                             |
 | `--desktop`                              | `Desktop`                                                                         |
 | `--relay`                                | `Relay`                                                                           |
+| `--engine`                               | `Engine (Rust)`, the backend (only when `apps/engine` changes; always on `main`)  |
 | `--site`                                 | `Site and docs`                                                                   |
-| `--release`                              | `Release tool`                                                                    |
-| `uv run scripts/readme/build.py --check` | `README`                                                                          |
-| `--android-fast`                         | `Android` (only when Android, backend or design tokens change; always on `main`)  |
+| `--release`                              | `Tooling (Bun)`                                                                   |
+| `--android-fast`                         | `Android` (only when Android, the engine or design tokens change)                 |
 | `--android-full`                         | `android.yml` (Android lint, build-logic tests, both ABIs, instrumented-test APK) |
 | `--desktop-native`                       | `desktop-native.yml` (also Windows and macOS)                                     |
 | `--journeys`                             | `android-journeys.yml` (6 parallel KVM emulator jobs on `ubuntu-24.04`)           |
@@ -36,29 +35,33 @@ Git LFS is required: the Android Roborazzi screenshot goldens are LFS files, and
 
 | Flag               | Commands                                                                                                                                                                                                                                                       | Mem cap           | Approx. time                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------- |
-| `--backend`        | `uv sync --project apps/api --frozen --extra dev --extra desktop`; `cd apps/api && uv run --frozen pytest` (pytest-xdist, `--basetemp` in `$TMPDIR`, per-worker SQLite migration template)                                                                     | 4G                | ~0.5–1 min                                  |
-| `--backend-smoke`  | `pytest tests/smoke tests/api/android`                                                                                                                                                                                                                         | 4G                | seconds                                     |
 | `--web`            | cached/clean `node_modules`; `npm run check:api`; `npm test` + `npm run build` in parallel                                                                                                                                                                                          | 2G                | ~15–20 s                                    |
 | `--desktop`        | cached/clean `node_modules`; `npm test` + `npm run build:main` in parallel                                                                                                                                                                                     | 2G                | ~5–10 s                                     |
-| `--desktop-native` | `write-build-config.mjs`; `npm --prefix apps/desktop run make`; `smoke:packaged`; `verify:artifacts` (linux-x64 unsigned package)                                                                                                                              | 4G                | ~10–20 min                                  |
+| `--desktop-native` | `write-build-config.mjs`; `npm --prefix apps/desktop run make` (builds `bento-sidecar` through `scripts/build-engine.sh`); `smoke:packaged`; `verify:artifacts` (linux-x64 unsigned package)                                                                                                                              | 4G                | ~10–20 min                                  |
 | `--site`           | `node scripts/build.mjs && node --test test/*.test.mjs` (includes the docs link checker)                                                                                                                                                                       | 2G                | seconds                                     |
 | `--relay`          | cached/clean `node_modules`; `npm run typecheck` + `npm test` in parallel                                                                                                                                                                                      | 2G                | ~8–15 s                                     |
-| `--release`        | release tool: unittest suite, version and CHANGELOG checks (`scripts/release`)                                                                                                                                                                                 | -                 | seconds                                     |
+| `--engine`         | `cargo fmt --all --check`; `cargo check --workspace --all-targets --locked`; `cargo clippy` (reported, never fails the step until the engine is clean); `cargo test --workspace --locked` in `apps/engine`, with a persistent target dir (`~/.cache/bento-local-ci/cargo-target/engine`, `BENTO_CI_CARGO_TARGET_DIR`) and `BENTO_CI_CARGO_JOBS` jobs (CPUs/4, 2 to 4) | 6G | minutes cold, ~1 min warm |
+| `--release`        | repo tooling: `bun install --frozen-lockfile` in `scripts/readme`; `bun test` in `scripts/`; release version and CHANGELOG checks; `bun scripts/readme/build.ts --check`                                                                                       | 2G                | seconds                                     |
 | `--android-affected` | fast branch check: drift checks, ktlint/detekt/unit/Roborazzi only for changed modules + `:app:assembleDebug` (falls back to `--android-fast` when core/build files change)                                                                                  | 5.5G              | ~30–90 s warm                               |
 | `--android-fast`   | generators; `:core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug`                                                                                                 | 5.5G              | ~1.5–3 min warm                             |
 | `--android-full`   | generators; `-p build-logic :convention:test`; combined `check :core:designsystem-lint:test :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest -PbentoAbis=arm64-v8a,x86_64`                                                               | 5.5G              | ~6–10 min                                   |
 | `--journeys`       | under the emulator flock: boot the AVD if none is attached, `:app:connectedDebugAndroidTest` (without the journey classes) and then, in a separate Gradle run so the two never share the device, `:smoke:connectedCheck` (without `StartupBenchmark`); then each feature's `e2e/run_journeys.sh` (backup, photo backup, trust, files), which clears the app and starts its host harness per journey and boots its own AVD; outputs in `<run>/journeys-*` | 7G (AVD included) | ~40–60 min + lock wait |
 | `--benchmarks`     | `:smoke:connectedCheck` with `StartupBenchmark`; `:feature:photos-benchmark:connectedCheck`                                                                                                                                                                    | 7G                | ~15–25 min                                  |
 
-Every step also has a timeout (`--step-timeout`, default 45 min; 2 h for Android, emulator and desktop-native steps). Under memory pressure vitest/workerd can report errors and then hang instead of exiting, and a hung step must not hold the emulator lock forever.
+Every step also has a timeout (`--step-timeout`, default 45 min; 2 h for Android, emulator, desktop-native and engine steps). Under memory pressure vitest/workerd can report errors and then hang instead of exiting, and a hung step must not hold the emulator lock forever.
 
 Toolchain the script pins:
 
 - Node 24 (default `~/.local/share/mise/installs/node/24`, override with `BENTO_CI_NODE_DIR`). Desktop's `engines` is `<26`.
-- `uv` with `--frozen`.
-- JDK 17 temurin (`BENTO_JAVA17`) and `-PbentoBuildPython` = uv's CPython 3.13 (`BENTO_BUILD_PYTHON`).
+- For `--engine`: a Rust toolchain on `PATH` (rustup stable; CI pins the version in `ci.yml`) and libheif >= 1.17 with
+  its headers found by pkg-config (Debian/Ubuntu: `pkg-config libheif-dev`; Arch: `libheif`; macOS: `brew install libheif`).
+- For `--release`: Bun on `PATH` (CI pins the version as `BUN_VERSION` in `ci.yml`).
+- For Android: cargo-ndk 4.1.2, the `aarch64-linux-android`/`x86_64-linux-android` Rust targets and the `ndk` NDK from
+  `apps/android/gradle/libs.versions.toml`; the engine and Android share one Cargo target dir
+  (`BENTO_CI_CARGO_TARGET_DIR`) and cargo is capped at 2 jobs inside the Gradle step.
+- JDK 17 temurin (`BENTO_JAVA17`).
 - Gradle with `--no-daemon` inside the systemd memory scope (so no idle daemon holds RAM or keeps the scope open; set `BENTO_CI_GRADLE_DAEMON=1` only when running without scopes), `--max-workers` scaled to host CPUs (up to 6 in Wave 2, 3 when overlapping), `-XX:+UseParallelGC` (`-Xmx3g` on >=14 GB hosts, `-Xmx2g` below), and `-Pkotlin.compiler.execution.strategy=in-process`.
-- The Android cp313 wheels are not in git. They are symlinked from the main checkout's `apps/android/python-wheels/dist` (`BENTO_ANDROID_WHEELS`). `local.properties` is written with `sdk.dir`.
+- `local.properties` is written with `sdk.dir`.
 
 What the script does not cover, and where it is covered instead:
 
@@ -70,28 +73,27 @@ What the script does not cover, and where it is covered instead:
 
 By default (`--parallel`, turn off with `--serial`), `local-ci.sh` uses a **2-wave adaptive scheduler**:
 
-- **Wave 1 (fast lanes, CPU-budgeted):** `backend` (`pytest -n min(8, max(2, CPUs/2)) --dist worksteal`) and `release` run in parallel with the TS lane (`web`, `desktop`, `site`, `relay`, each running tests with capped Vitest workers alongside build/typecheck so total threads stay within the CPU core budget with zero starvation).
-- **Wave 2 (heavy lanes):** Android (`android-affected` / `android-fast` / `android-full` / `journeys` / `benchmarks`) and `desktop-native` run once Wave 1 finishes so Gradle/PyInstaller get the full RAM and CPU budget without swap thrashing. If `MemAvailable >= BENTO_CI_OVERLAP_MIN_MB` (default `12000` MB), Wave 1 and Wave 2 overlap automatically.
+- **Wave 1 (fast lanes, CPU-budgeted):** `release` (Bun tooling) runs in parallel with the TS lane (`web`, `desktop`, `site`, `relay`, each running tests with capped Vitest workers alongside build/typecheck so total threads stay within the CPU core budget with zero starvation).
+- **Wave 2 (heavy lanes):** Android (`android-affected` / `android-fast` / `android-full` / `journeys` / `benchmarks`) and `desktop-native` and `engine` run once Wave 1 finishes so Gradle and Cargo get the full RAM and CPU budget without swap thrashing. If `MemAvailable >= BENTO_CI_OVERLAP_MIN_MB` (default `12000` MB), Wave 1 and Wave 2 overlap automatically.
 - **Cross-run coordination:** Wave 2 holds `~/.cache/bento-local-ci/heavy.lock` so concurrent agents or worktrees queue cleanly instead of OOMing each other. Every step closes the script's lock file descriptors (`6`–`9`: `node_modules` cache, heavy lane, Android slot, emulator) before spawning children so background daemons (`adb`, Gradle, `emulator`, `aapt2`) cannot inherit locks, and waiting runs log the PID and command holding the lock.
 
 Caching (bypass both with `--no-cache`):
 
 - **Subtree PASS cache (`~/.cache/bento-local-ci/pass-cache/`):** each component is fingerprinted by its relevant git tree/blob hashes, toolchain versions, and the script hash. Unchanged components report `PASS (0s) cached from <sha>` instead of re-running. `--full` disables this cache by default so release gates always run fresh (pass `--cache` to opt in).
 - **`node_modules` reflink cache (`~/.cache/bento-local-ci/nm/`):** keyed by `package-lock.json` SHA-256 and Node version, cloned into the throwaway worktree with `cp -a --reflink=auto` (instant zero-copy on Btrfs/APFS/XFS; clean copy elsewhere).
-- **Throwaway worktree without LFS smudge:** non-Android worktrees are checked out with `GIT_LFS_SKIP_SMUDGE=1` so `--light` and `--backend` do not materialize the ~1,290 Android Roborazzi PNGs.
+- **Throwaway worktree without LFS smudge:** non-Android worktrees are checked out with `GIT_LFS_SKIP_SMUDGE=1` so `--light` and `--engine` do not materialize the ~1,290 Android Roborazzi PNGs.
 - **Reusable Android slot (`~/.cache/bento-local-ci/android-slot`):** held under `android-slot.lock`, preserving Gradle/Kotlin build outputs across runs (`--fresh-android` forces a cold build).
 
 ### Machine-local tuning (keep hardware-specific settings out of git)
 
-Because Bento is open source, hardware-specific knobs (GPU backend for the emulator, AVD Quick Boot snapshot, custom Gradle heap/forks, PyInstaller work cache) belong in `~/.config/bento/local-ci.env` (override path with `BENTO_CI_ENV`, ignore with `--no-local-env`), which `scripts/local-ci.sh` sources automatically if present:
+Because Bento is open source, hardware-specific knobs (GPU backend for the emulator, AVD Quick Boot snapshot, custom Gradle heap/forks, Cargo jobs) belong in `~/.config/bento/local-ci.env` (override path with `BENTO_CI_ENV`, ignore with `--no-local-env`), which `scripts/local-ci.sh` sources automatically if present:
 
 ```sh
 # Example ~/.config/bento/local-ci.env (use := so explicit CLI/env overrides still win)
-: "${BENTO_CI_PYTEST_WORKERS:=6}"
 : "${BENTO_CI_GRADLE_WORKERS:=6}"
 : "${BENTO_CI_GRADLE_TEST_FORKS:=2}"
 : "${BENTO_EMULATOR_GPU:=host}"
-: "${BENTO_PYINSTALLER_WORK_DIR:=$HOME/.cache/bento-local-ci/pyinstaller-work}"
+: "${BENTO_CI_CARGO_JOBS:=3}"
 ```
 
 Rules of thumb on a machine with 16 GB RAM:
@@ -100,18 +102,18 @@ Rules of thumb on a machine with 16 GB RAM:
 - Journeys and benchmarks take the emulator lock (`BENTO_EMULATOR_LOCK`, default `~/.cache/bento-android-emulator.lock`). If another process holds it, the step waits up to `BENTO_EMULATOR_LOCK_WAIT` (3600 s) rather than failing.
 - Do not run `gradle --stop` on a shared machine: other builds' daemons may be live.
 - Disk: caches live under `~/.cache/bento-local-ci/` (`android-slot`, `nm`, `pass-cache`, `runs`). Prune `runs` or `nm` when they grow, or delete `android-slot` (followed by `git worktree prune`) to reclaim build outputs.
-- Memory ceilings can be tuned with `BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE}` (systemd `MemoryMax` values such as `4G`).
+- Memory ceilings can be tuned with `BENTO_CI_MEM_{TS,GRADLE,EMULATOR,DESKTOP_NATIVE,ENGINE}` (systemd `MemoryMax` values such as `4G`).
 
 ## 3. What runs when
 
-Presets: `--light` (backend web desktop site relay release), `--merge` (light + android-fast), `--full` (light + android-full + journeys). `--auto <base>` picks components from the paths changed in `<base>...<ref>`; a backend source change also selects android-fast, because of OpenAPI drift and the embedded engine. With no component flags the script runs `--auto origin/main`. `--dry-run` prints the plan without running anything.
+Presets: `--light` (web desktop site relay release, plus engine), `--merge` (light + android-fast), `--full` (light + android-full + journeys). Every preset adds `engine`, the backend, when `apps/engine` or `ci.yml` changed since `origin/main` (the path filter of the `Engine (Rust)` job); pass `--engine` to run it anyway. `--auto <base>` picks components from the paths changed in `<base>...<ref>`; an engine change also selects android-fast, because Android embeds the engine (`bento-ffi`) and checks OpenAPI drift. With no component flags the script runs `--auto origin/main`. `--dry-run` prints the plan without running anything.
 
 | Moment                          | Check                                                                                        | Command                                           |
 | ------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | Before every push               | `make lint`, plus the pre-commit/pre-push hooks                                              | `make lint`                                       |
 | While iterating on a branch     | Only what your change touches                                                                | `scripts/local-ci.sh --auto origin/main`          |
 | Docs-only change                | Site lane (runs the docs link checker)                                                       | `scripts/local-ci.sh --site`                      |
-| Before opening a PR (optional)  | `--light` for web/backend/desktop/relay changes; `--merge` when Android or `apps/api` changed | `scripts/local-ci.sh --merge`                     |
+| Before opening a PR (optional)  | `--light` for web/engine/desktop/relay changes; `--merge` when Android or `apps/engine` changed | `scripts/local-ci.sh --merge`                     |
 | Android change with UI journeys | Emulator journeys (also run on `main` and via `workflow_dispatch` in `android-journeys.yml`) | `scripts/local-ci.sh --android-fast --journeys`   |
 | Release candidate               | Full run with journeys (and `--desktop-native` / `--benchmarks` when relevant), recorded      | `scripts/local-ci.sh --full --record …`           |
 
@@ -127,7 +129,7 @@ scripts/local-ci.sh --full --record ~/.local/state/bento/local-ci.md
 
 - Each entry has the commit SHA, the tree SHA, the date, the toolchain, the per-step result with counts, the script blob hash and failure tails.
 - The release tool reads `~/.local/state/bento/local-ci.md` by default (`$XDG_STATE_HOME/bento/local-ci.md` if set); override with `BENTO_LOCAL_CI_LOG`. It accepts a `PASS` entry for `HEAD` or for another commit with the same tree, which is what a squash merge produces.
-- Full step logs stay in `~/.cache/bento-local-ci/runs/<sha>-<ts>/`. They are redacted by the backend's own rules, but check them before attaching anything to a public issue or PR.
+- Full step logs stay in `~/.cache/bento-local-ci/runs/<sha>-<ts>/`. They are redacted by the engine's own rules, but check them before attaching anything to a public issue or PR.
 
 ## 5. Reaching `main`
 
@@ -152,7 +154,7 @@ scripts/local-ci.sh --android-affected --fail-fast
 scripts/local-ci.sh --full --desktop-native --benchmarks
 ```
 
-The exit code is 0 when every step passes, 1 when any step fails, and 2 for a usage error. When a step fails, the later steps of that component are recorded as `SKIP` (or all remaining steps with `--fail-fast`), and the other components still run. Environment overrides: `BENTO_CI_ENV`, `BENTO_JAVA17`, `BENTO_BUILD_PYTHON`, `BENTO_ANDROID_WHEELS`, `BENTO_CI_NODE_DIR`, `ANDROID_HOME`, `ANDROID_AVD_HOME`, `BENTO_AVD`, `BENTO_EMULATOR_GPU`, `BENTO_EMULATOR_SNAPSHOT`, `BENTO_EMULATOR_LOCK`, `BENTO_EMULATOR_LOCK_WAIT`, `BENTO_CI_ROOT`, `BENTO_CI_OVERLAP_MIN_MB`, `BENTO_CI_MEM_*`, `BENTO_CI_PYTEST_WORKERS`, `BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}`, `BENTO_PYINSTALLER_WORK_DIR`.
+The exit code is 0 when every step passes, 1 when any step fails, and 2 for a usage error. When a step fails, the later steps of that component are recorded as `SKIP` (or all remaining steps with `--fail-fast`), and the other components still run. Environment overrides: `BENTO_CI_ENV`, `BENTO_JAVA17`, `BENTO_CI_NODE_DIR`, `ANDROID_HOME`, `ANDROID_AVD_HOME`, `BENTO_AVD`, `BENTO_EMULATOR_GPU`, `BENTO_EMULATOR_SNAPSHOT`, `BENTO_EMULATOR_LOCK`, `BENTO_EMULATOR_LOCK_WAIT`, `BENTO_CI_ROOT`, `BENTO_CI_OVERLAP_MIN_MB`, `BENTO_CI_MEM_*`, `BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}`, `BENTO_CI_CARGO_TARGET_DIR`, `BENTO_CI_CARGO_JOBS`.
 
 ## 8. Releases
 

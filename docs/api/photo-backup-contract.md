@@ -3,7 +3,9 @@
 Contract for the photo backup and gallery designed in `design/photo-backup.md`. Names, fields and signatures here are
 binding; change them in the same pull request as the code. Section numbers are referenced from code comments.
 
-Paths: `PY` = `apps/api/src/bento`, `TESTS` = `apps/api/tests`, `AND` = `apps/android`, `WEB` = `apps/web/src`.
+Paths: backend modules are named by crate under `apps/engine/crates` (e.g. `bento-domain/src/photo_time.rs`),
+`AND` = `apps/android`, `WEB` = `apps/web/src`. Code blocks keep the original Python notation of the contract; the
+Rust names mirror it (`docs/architecture/rust-migration.md`, porting conventions).
 
 ## 0. Product decisions
 
@@ -14,9 +16,9 @@ Paths: `PY` = `apps/api/src/bento`, `TESTS` = `apps/api/tests`, `AND` = `apps/an
 - **D5** No place names; coordinates + `Abrir en Mapas` only.
 - **D6** One compact Recuerdos card ("Hace N años"), minimalist, dismissible, with an off switch.
 
-## 1. Domain (pure, `PY/domain`)
+## 1. Domain (pure, `bento-domain`)
 
-### 1.1 `domain/photo_time.py`
+### 1.1 `bento-domain/src/photo_time.rs`
 
 ```python
 class CaptureSource(StrEnum):
@@ -75,7 +77,7 @@ class FilenameDate:
 
 Resolution order and rules: `design/photo-backup.md` §4 table (priorities 2-10; priority 1 is `user_capture_time`). Patterns: `IMG_YYYYMMDD_HHMMSS`, `VID_YYYYMMDD_HHMMSS`, `PXL_YYYYMMDD_HHMMSSmmm` (UTC), `YYYYMMDD_HHMMSS` (Samsung), `Screenshot_YYYYMMDD-HHMMSS` and `Screenshot_YYYY-MM-DD-HH-MM-SS`, `IMG-YYYYMMDD-WAnnnn`/`VID-YYYYMMDD-WAnnnn` (date only), `signal-YYYY-MM-DD-HHMMSS`, `PANO_`/`BURST`/`MVIMG_` prefixes with the IMG layout, optional suffixes (`~2`, `(1)`, `.MP`, `_edited`). Sentinels discarded: year < 1990, `0000:00:00`, dates later than `uploaded_at + 1 day`. Offsets accepted only within ±14 h and rounded to 15 min when derived. Zone offsets are computed with `zoneinfo` at the photo's own date (DST-aware). `UPLOAD` uses `uploaded_at` and the zone's offset.
 
-### 1.2 `domain/media_buckets.py`
+### 1.2 `bento-domain/src/media_buckets.rs`
 
 ```python
 class BucketKind(StrEnum):
@@ -90,7 +92,7 @@ def classify_folder_sample(camera_exif_files: int, sampled_files: int) -> bool: 
 
 Table-driven (a module-level tuple of `(BucketKind, compiled regex on the normalised relative path)`), case-insensitive, `relative_path` like `DCIM/Camera/` (trailing slash optional). Camera: `^DCIM/(Camera|100ANDRO|100MEDIA|\d{3}[A-Z_]{5})/?$` plus `^DCIM/?$`; OEM screenshot folders under `DCIM/Screenshots` are SCREENSHOTS. Messaging: paths containing `WhatsApp`, `com.whatsapp`, `Telegram`, `org.telegram`, `Signal`, `Messenger`, `com.facebook.orca`, `Viber`. Downloads: `^Download/`. Screen recordings: `Movies/ScreenRecord`, `DCIM/ScreenRecorder`, `Movies/Screen ?recordings?`. APPS: other `^(Pictures|Movies)/.+`. Everything else OTHER.
 
-### 1.3 `domain/photo_layout.py`
+### 1.3 `bento-domain/src/photo_layout.rs`
 
 ```python
 PHOTOS_ROOT_NAME = "Fotos"
@@ -107,7 +109,7 @@ class Placement(StrEnum):
 
 Deterministic folder ids so two devices creating the same month converge through sync: `"folder_" + sha256(f"bento/photo-layout/v1/{key}").hexdigest()[:32]` (same shape as `new_id("folder")`) with `key` = `root`, `YYYY`, `YYYY-MM`. The folder id prefix is `folder_`, the same prefix `new_id("folder")` produces.
 
-### 1.4 `domain/assets.py`
+### 1.4 `bento-domain/src/assets.rs`
 
 ```python
 class MediaSubtype(StrEnum):
@@ -152,7 +154,7 @@ class Asset:
 
 `AssetKind` stays; `media_subtype` refines it. HEIC/HEIF are `AssetKind.IMAGE`.
 
-### 1.5 `domain/backup.py`
+### 1.5 `bento-domain/src/backup.rs`
 
 - `BackupSource` has `since_ms: int | None = None` (skip items whose capture/added time is older), `bucket_kind: BucketKind | None = None`, `one_shot: bool = False` (desktop "Importar una carpeta una vez": scanned once, then removed, files kept).
 - `BackupSuggestion` has `bucket_kind: BucketKind | None`, `recommended: bool`, `size_bytes: int | None`, `is_new: bool` (bucket first seen after the last acknowledgement).
@@ -160,7 +162,7 @@ class Asset:
 - `BackupPolicy` has `camera_auto: bool = True` (auto-enable future camera buckets), `include_videos: bool = True`.
 - `MediaItem.generation` is used for the incremental diff (§3.3).
 
-### 1.6 `domain/asset_sources.py`
+### 1.6 `bento-domain/src/asset_sources.rs`
 
 ```python
 class AssetSourceKind(StrEnum):
@@ -181,25 +183,25 @@ One row per (asset, device, kind, label). Synced, so every device can show "Aña
 
 ## 2. Persistence
 
-### 2.1 Schema (migration `apps/api/migrations/versions/0011_photo_backup.py`)
+### 2.1 Schema (migration `0011_photo_backup`, `apply_0011` in `bento-adapters/src/db/migrations.rs`)
 
 `assets` columns: `taken_offset_min INTEGER`, `taken_local VARCHAR(26)`, `taken_source VARCHAR(24)`, `width INTEGER`, `height INTEGER`, `duration_ms INTEGER`, `gps_lat FLOAT`, `gps_lon FLOAT`, `camera_make VARCHAR(128)`, `camera_model VARCHAR(128)`, `media_subtype VARCHAR(24)`, `motion_video_bytes BIGINT`, `thumbhash VARCHAR(64)`, `placement VARCHAR(8) NOT NULL DEFAULT 'auto'`, `rotation INTEGER NOT NULL DEFAULT 0`, `replaced_by VARCHAR(64)`. Indexes: `ix_assets_timeline (mode, deleted_at, taken_local, id)`, `ix_assets_subtype (media_subtype)`.
 
 Table `asset_sources`: `asset_id VARCHAR(64) FK assets ON DELETE CASCADE`, `device_id VARCHAR(64)`, `kind VARCHAR(24)`, `label VARCHAR(255) NOT NULL DEFAULT ''` (empty = none), `bucket_kind VARCHAR(24)`, `added_at DATETIME`; PK `(asset_id, device_id, kind, label)`; index `(device_id)`.
 
-`backup_sources` columns: `since_ms BIGINT`, `bucket_kind VARCHAR(24)`, `one_shot BOOLEAN NOT NULL DEFAULT 0`. Table `backup_seen_buckets(bucket_id VARCHAR(64) PK, first_seen_at DATETIME, acknowledged BOOLEAN NOT NULL DEFAULT 0)`. Table `media_store_cursor(volume VARCHAR(64) PK, generation BIGINT NOT NULL, updated_at DATETIME)`. Policy flags live with the rest of the backup policy (`adapters/backup/**` and the settings code).
+`backup_sources` columns: `since_ms BIGINT`, `bucket_kind VARCHAR(24)`, `one_shot BOOLEAN NOT NULL DEFAULT 0`. Table `backup_seen_buckets(bucket_id VARCHAR(64) PK, first_seen_at DATETIME, acknowledged BOOLEAN NOT NULL DEFAULT 0)`. Table `media_store_cursor(volume VARCHAR(64) PK, generation BIGINT NOT NULL, updated_at DATETIME)`. Policy flags live with the rest of the backup policy (`bento-adapters/src/backup/**` and the settings code).
 
 ### 2.2 Models, mappers, sync
 
-- `adapters/db/models.py`: the columns above plus `AssetSourceModel`, `BackupSeenBucketModel`, `MediaStoreCursorModel`.
-- `adapters/repositories/mappers.py`: `asset_from_model`/`asset_to_model` carry every field.
-- `adapters/sync/mapping.py`: `ASSET` syncs all the asset columns above (none is device-local). `ASSET_SOURCE` TrackedModel (`SyncEntity.ASSET_SOURCE = "asset_source"` in `domain/sync.py`), identity fields `asset_id, device_id, kind, label`.
-- `adapters/repositories/asset_sources.py`: `SqlAssetSourceRepository` implementing `AssetSourceRepositoryPort`.
+- `bento-adapters/src/db/models.rs`: the columns above plus `AssetSourceModel`, `BackupSeenBucketModel`, `MediaStoreCursorModel`.
+- `bento-adapters/src/repositories/mappers.rs`: `asset_from_model`/`asset_to_model` carry every field.
+- `bento-adapters/src/sync/mapping.rs`: `ASSET` syncs all the asset columns above (none is device-local). `ASSET_SOURCE` TrackedModel (`SyncEntity.ASSET_SOURCE = "asset_source"` in `bento-domain/src/sync.rs`), identity fields `asset_id, device_id, kind, label`.
+- `bento-adapters/src/repositories/asset_sources.rs`: `SqlAssetSourceRepository` implementing `AssetSourceRepositoryPort`.
 
-### 2.3 Ports (`PY/ports/repositories.py`)
+### 2.3 Ports (`bento-ports/src/repositories.rs`)
 
 ```python
-class TimelineFilter(StrEnum) lives in domain/photos.py (see 4.1)
+class TimelineFilter(StrEnum) lives in bento-domain/src/photos.rs (see 4.1)
 
 class AssetRepositoryPort(Protocol):
     async def list_photos_timeline(self, *, filter: TimelineFilterSpec, cursor: str | None, limit: int
@@ -217,24 +219,24 @@ class AssetSourceRepositoryPort(Protocol):
     async def for_asset(self, asset_id: str) -> tuple[AssetSource, ...]: ...
     async def copy(self, from_asset_id: str, to_asset_id: str) -> None: ... # D4
 
-class TimeZonePort(Protocol):  # PY/ports/device.py
+class TimeZonePort(Protocol):  # bento-ports/src/device.rs
     def current_zone(self) -> str | None: ...   # IANA id
 ```
 
 ## 3. Backend application and adapters
 
-### 3.1 Metadata extraction (`PY/adapters/media/**`, `PY/application/ingestion/**`)
+### 3.1 Metadata extraction (`bento-adapters/src/media/**`, `bento-application/src/ingestion/**`)
 
-- `ExtractedUploadMetadata` (in `domain/filenames.py`) has `evidence: CaptureEvidence` (without `uploaded_at`/`zone`, filled by the ingestion service), `width`, `height`, `duration_ms`, `orientation`, `gps_lat`, `gps_lon`, `camera_make`, `camera_model`, `media_subtype`, `motion_video_bytes`. It has no `taken_at`: the ingestion service calls `resolve_capture_time` and stores `AssetMetadata.with_capture(...)`.
+- `ExtractedUploadMetadata` (in `bento-domain/src/filenames.rs`) has `evidence: CaptureEvidence` (without `uploaded_at`/`zone`, filled by the ingestion service), `width`, `height`, `duration_ms`, `orientation`, `gps_lat`, `gps_lon`, `camera_make`, `camera_model`, `media_subtype`, `motion_video_bytes`. It has no `taken_at`: the ingestion service calls `resolve_capture_time` and stores `AssetMetadata.with_capture(...)`.
 - `UploadedAssetFile` has `mediastore_taken_ms: int | None`, `file_mtime: datetime | None`, `width/height/duration_ms: int | None` (phone values win when the file has none), `source: AssetSource | None` (written after ingest), `placement: Placement | None` (`None` = decide by rule: folder given → MANUAL, photo mode without folder → AUTO layout).
 - Sniffing: `ftyp` brands per `design/photo-backup.md` §4; `image/heic`, `image/heif`, `video/quicktime`.
-- `pillow-heif` registered once (`register_heif_opener()`) when importable; it is in the `desktop` and `docker` extras (not `android`).
+- HEIF/HEIC decoding through libheif (`libheif-rs`, the `heif` feature of `bento-adapters`, `media/image_formats.rs`): on for desktop, CLI and Docker builds, off for Android (which decodes through the `MediaTools` bridge).
 - Video: ffprobe `format.tags` `com.apple.quicktime.creationdate` (ISO with offset), `creation_time` (UTC), `stream.duration`, rotation side data, width/height. On Android, `BridgeMediaMetadataReader` provides the same through the bridge.
 - Motion Photo detection from XMP (`GCamera:MotionPhoto`, `GCamera:MicroVideo` + `MicroVideoOffset`, `Container:Directory` item `Length`, Samsung `MotionPhoto_Data` marker) → `MOTION_PHOTO` + `motion_video_bytes`.
 - Screenshot subtype: bucket kind SCREENSHOTS, or filename `Screenshot`/`Captura`, or PNG without camera EXIF matching a screen-size ratio.
-- ThumbHash: `adapters/media/thumbhash.py` pure-Python encoder (`rgba_to_thumbhash(w, h, rgba: bytes) -> bytes`, reference algorithm by Evan Wallace, MIT), run on the ≤ 100 px downscale of the 256 thumbnail right after the thumbnail is stored; saved on the asset (`thumbhash`, base64) with a manifest event. Clients implement `thumbHashToRGBA`/`thumbHashToApproximateAspectRatio` from the same reference.
+- ThumbHash: `bento-adapters/src/media/thumbhash.rs` encoder (`rgba_to_thumbhash(w, h, rgba: &[u8]) -> Vec<u8>`, reference algorithm by Evan Wallace, MIT), run on the ≤ 100 px downscale of the 256 thumbnail right after the thumbnail is stored; saved on the asset (`thumbhash`, base64) with a manifest event. Clients implement `thumbHashToRGBA`/`thumbHashToApproximateAspectRatio` from the same reference.
 
-### 3.2 Placement (`PY/application/photo_placement.py`)
+### 3.2 Placement (`bento-application/src/photo_placement.rs`)
 
 ```python
 class PhotoPlacementService:
@@ -246,7 +248,7 @@ class PhotoPlacementService:
 
 Used by: HTTP upload (no `folder_id` + photo mode), share target, phone backup, folder backup (photo mode; drive-mode files keep `Respaldo/<source>/<relative dirs>`), Telegram inbox/import media.
 
-### 3.3 Backup (`PY/application/backup/**`, `PY/adapters/android/media_store.py`, `PY/adapters/backup/**`, `PY/interfaces/http/routes_backup.py`)
+### 3.3 Backup (`bento-application/src/backup.rs`, `bento-adapters/src/android/media_store.rs`, `bento-adapters/src/backup/**`, `bento-http/src/routes_backup.rs`)
 
 - Suggestions classify with `classify_bucket`; `recommended = kind in RECOMMENDED_BUCKET_KINDS`; empty buckets are kept when they are camera (count 0); `size_bytes` from the bridge; `is_new` from `backup_seen_buckets`. `POST /backup/suggestions/ack` marks all as acknowledged.
 - Camera auto: on every scan, if `policy.camera_auto` and a CAMERA bucket has no source yet, create and enable it.
@@ -258,11 +260,11 @@ Used by: HTTP upload (no `folder_id` + photo mode), share target, phone backup, 
 - D4 edits: same `source_key`, new bytes → ingest new asset, `AssetSourceRepository.copy`, copy favorite/albums/folder/placement/capture time, set old `replaced_by`, move old to trash.
 - Folder backup passes `file_mtime`; desktop suggestions add `recommended` via `classify_folder_sample` over ≤ 200 sampled images.
 - `POST /backup/import-once {path}` → creates a `one_shot` source.
-- Every `routes_backup.py` route declares a Pydantic `response_model` (so Android DTOs are generated): `BackupSourceResponse`, `BackupSourcesResponse`, `BackupSuggestionResponse`, `BackupSuggestionsResponse`, `BackupPolicyResponse`, `BackupStatusResponse`, `FreeUpSpacePreviewResponse`; request bodies `BackupSourceCreateRequest` (`kind`, `path`, `bucket_id`, `label`, `since_ms`, `one_shot`), `BackupSourcePatchRequest` (`enabled`, `label`, `since_ms`), `BackupPolicyPatchRequest` (`paused`, `pause_on_battery`, `bandwidth_limit_kbps`, `camera_auto`, `include_videos`). Field names snake_case matching the domain.
+- Every `routes_backup.rs` route has a named response schema in `apps/engine/contracts/openapi.json` (so Android DTOs are generated): `BackupSourceResponse`, `BackupSourcesResponse`, `BackupSuggestionResponse`, `BackupSuggestionsResponse`, `BackupPolicyResponse`, `BackupStatusResponse`, `FreeUpSpacePreviewResponse`; request bodies `BackupSourceCreateRequest` (`kind`, `path`, `bucket_id`, `label`, `since_ms`, `one_shot`), `BackupSourcePatchRequest` (`enabled`, `label`, `since_ms`), `BackupPolicyPatchRequest` (`paused`, `pause_on_battery`, `bandwidth_limit_kbps`, `camera_auto`, `include_videos`). Field names snake_case matching the domain.
 
-### 3.4 Timeline, selection, edits (`PY/application/photos.py`, `PY/adapters/repositories/assets.py`, `PY/interfaces/http/routes_photos.py`, `PY/domain/photos.py`)
+### 3.4 Timeline, selection, edits (`bento-application/src/photos.rs`, `bento-adapters/src/repositories/assets.rs`, `bento-http/src/routes_photos.rs`, `bento-domain/src/photos.rs`)
 
-`domain/photos.py`:
+`bento-domain/src/photos.rs`:
 
 ```python
 class TimelineFilter(StrEnum):
@@ -284,7 +286,7 @@ class MemoryDay: years_ago: int; day: str; count: int; cover_asset_id: str; curs
 
 `TimelineGroup.day` is the local date (`taken_local[:10]`). Order `taken_local DESC, id DESC`; cursor `k.<b64 json [taken_local, id]>` only. Groups from consecutive pages may share a day; clients merge adjacent equal days.
 
-HTTP (all under `/api`, Pydantic names fixed; FastAPI function names fixed because Android generates method names from them):
+HTTP (all under `/api`; schema names and operation ids in `apps/engine/contracts/openapi.json` fixed because Android generates DTO and method names from them):
 
 | Method + path | Function | Request | Response |
 |---|---|---|---|
@@ -300,25 +302,25 @@ HTTP (all under `/api`, Pydantic names fixed; FastAPI function names fixed becau
 
 `AssetResponse` photo fields: `taken_offset_min: int|None`, `taken_local: str|None`, `taken_source: str|None`, `date_estimated: bool=False`, `media_subtype: str|None`, `thumbhash: str|None`, `rotation: int=0`, `placement: str="auto"`, `replaced_by: str|None`, `motion: bool=False`, `sources: list[AssetSourceResponse]=[]` (detail only), `previous_version_id: str|None` (detail only: id of a trashed asset whose `replaced_by` is this one). `AssetSourceResponse {device_id, device_name: str|None, kind, label: str|None, added_at}`. `width/height` come from the asset columns (fall back to the thumbnail); `duration_ms` from the column. `ExifSummaryResponse` unchanged.
 
-Search: `GET /search` takes `device_id: str|None` (joins `asset_sources`); the response lists the choices as `devices: [{id, name}]` (`routes_search.py`).
+Search: `GET /search` takes `device_id: str|None` (joins `asset_sources`); the response lists the choices as `devices: [{id, name}]` (`bento-http/src/routes_search.rs`).
 
 Uploads: `POST /assets/upload` multipart takes optional `file_mtime_ms`, `source_kind` (`upload`|`share`); with no `folder_id` and photo mode → AUTO placement; with `folder_id` → MANUAL. Duplicate upload: live duplicate is returned as is (`X-Bento-Duplicate`), a trashed duplicate is restored and returned.
 
 ### 3.5 Device zone
 
-`PY/adapters/device_zone.py`: `SystemTimeZone` (desktop/Docker: `TZ` env, then the `/etc/localtime` symlink target under `zoneinfo`, else `None`; Windows has no registry lookup and reads as unknown). Android: `BridgeTimeZone` calling `conditions` bridge method `time_zone_id()` (Kotlin returns `TimeZone.getDefault().id`). Wired in `infrastructure/services.py` and `interfaces/android/**`.
+`bento-adapters/src/device_zone.rs`: `SystemTimeZone` (desktop/Docker: `TZ` env, then the `/etc/localtime` symlink target under `zoneinfo`, else `None`; Windows has no registry lookup and reads as unknown). Android: `BridgeTimeZone` calling `conditions` bridge method `time_zone_id()` (Kotlin returns `TimeZone.getDefault().id`). Wired in `bento-infrastructure/src/services.rs` and `bento-ffi/src`.
 
 ## 4. Android (`AND`)
 
 ### 4.1 Bridge methods (`core/engine`)
 
-Method names are literally snake_case on the Kotlin side (Chaquopy calls them by name).
+Method names are literally snake_case on the Kotlin side (the uniffi foreign traits in `bento-ffi/src/engine/bridges.rs` keep them).
 
 - `media_store.media_changes(since_generation: Long): String` → `{"generation": Long, "volume_version": String, "items": [...MediaItem wire...], "deleted_ids": []}`. Pages hold ≤ 500 items and never split a generation (a page ends on a generation boundary). `deleted_ids` is always empty: deletions are only found on a full reconcile. A `volume_version` change ⇒ full rescan.
 - `media_store.buckets()` items carry `size_bytes`.
-- `conditions.time_zone_id(): String` (on the `DeviceConditions` bridge, not `media_store`) → IANA zone id (`TimeZone.getDefault().id`); Python treats blank/invalid as `None`.
+- `conditions.time_zone_id(): String` (on the `DeviceConditions` bridge, not `media_store`) → IANA zone id (`TimeZone.getDefault().id`); the engine treats blank/invalid as `None`.
 
-Python adapters: `adapters/android/media_store.py`, `adapters/android/bridge.py` (`time_zone_id`), `adapters/android/time_zone.py`.
+Engine adapters: `bento-adapters/src/android/media_store.rs`, `bento-adapters/src/android/bridge.rs` (`time_zone_id`), `bento-adapters/src/android/time_zone.rs`.
 
 ### 4.2 Background (`core/background`)
 

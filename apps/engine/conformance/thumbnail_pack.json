@@ -1,0 +1,180 @@
+{
+  "encode_errors": [
+    {
+      "error": "validation_failed",
+      "inputs": []
+    },
+    {
+      "error": "validation_failed",
+      "inputs": [
+        {
+          "asset_id": "",
+          "data": "78",
+          "fmt": 2,
+          "height": 1,
+          "width": 1
+        }
+      ]
+    },
+    {
+      "error": "validation_failed",
+      "inputs": [
+        {
+          "asset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "data": "78",
+          "fmt": 2,
+          "height": 1,
+          "width": 1
+        }
+      ]
+    },
+    {
+      "error": "validation_failed",
+      "inputs": [
+        {
+          "asset_id": "a",
+          "data": "78",
+          "fmt": 2,
+          "height": 1,
+          "width": 1
+        },
+        {
+          "asset_id": "a",
+          "data": "79",
+          "fmt": 2,
+          "height": 1,
+          "width": 1
+        }
+      ]
+    },
+    {
+      "error": "validation_failed",
+      "inputs": [
+        {
+          "asset_id": "a",
+          "data": "",
+          "fmt": 2,
+          "height": 1,
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "index": {
+    "entries": [
+      {
+        "asset_id": "ast_a",
+        "data": "ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd9",
+        "fmt": 2,
+        "height": 0,
+        "length": 26,
+        "offset": 0,
+        "width": 65535
+      },
+      {
+        "asset_id": "ast_b",
+        "data": "524946461000000057454250565038200001020304050607",
+        "fmt": 1,
+        "height": 192,
+        "length": 24,
+        "offset": 26,
+        "width": 256
+      },
+      {
+        "asset_id": "ast_ñ",
+        "data": "01",
+        "fmt": 2,
+        "height": 1,
+        "length": 1,
+        "offset": 50,
+        "width": 1
+      }
+    ],
+    "payload_offset": 77,
+    "total_bytes": 128
+  },
+  "inputs": [
+    {
+      "asset_id": "ast_b",
+      "data": "524946461000000057454250565038200001020304050607",
+      "fmt": 1,
+      "height": 192,
+      "width": 256
+    },
+    {
+      "asset_id": "ast_a",
+      "data": "ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd9",
+      "fmt": 2,
+      "height": -5,
+      "width": 70000
+    },
+    {
+      "asset_id": "ast_ñ",
+      "data": "01",
+      "fmt": 2,
+      "height": 1,
+      "width": 1
+    }
+  ],
+  "invalid_packs": [
+    {
+      "error": "integrity_failed",
+      "pack": "",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545031010000030000003d000000",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545032010000030000003d00000000056173745f61ffff00000200000000000000001a056173745f62010000c001000000001a00000018066173745fc3b10001000102000000003200000001ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd952494646100000005745425056503820000102030405060701",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545031020000030000003d00000000056173745f61ffff00000200000000000000001a056173745f62010000c001000000001a00000018066173745fc3b10001000102000000003200000001ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd952494646100000005745425056503820000102030405060701",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545031010100030000003d00000000056173745f61ffff00000200000000000000001a056173745f62010000c001000000001a00000018066173745fc3b10001000102000000003200000001ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd952494646100000005745425056503820000102030405060701",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545031010000030000003d00000001056173745f61ffff00000200000000000000001a056173745f62010000c001000000001a00000018066173745fc3b10001000102000000003200000001ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd952494646100000005745425056503820000102030405060701",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545031010000030000003d00000000056173745f61ffff00000200000000000000001a056173745f62010000c001000000001a00000018066173745fc3b10001000102000000003200000001ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd9524946461000000057454250565038200001020304050607",
+      "what": "thumbnail_pack"
+    },
+    {
+      "error": "integrity_failed",
+      "pack": "42545031010000000000000000000000",
+      "what": "thumbnail_pack"
+    }
+  ],
+  "pack": "42545031010000030000003d00000000056173745f61ffff00000200000000000000001a056173745f62010000c001000000001a00000018066173745fc3b10001000102000000003200000001ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd952494646100000005745425056503820000102030405060701",
+  "sniff": [
+    {
+      "data": "524946461000000057454250565038200001020304050607",
+      "fmt": 1
+    },
+    {
+      "data": "ffd8ffe0000102030405060708090a0b0c0d0e0f10111213ffd9",
+      "fmt": 2
+    },
+    {
+      "data": "52494646",
+      "fmt": 2
+    },
+    {
+      "data": "",
+      "fmt": 2
+    }
+  ]
+}

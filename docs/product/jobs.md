@@ -12,10 +12,10 @@ Jobs run progressive background work without blocking the UI.
 - Complete job.
 - Fail job with error.
 - Retry with backoff.
-- List jobs in UI/API.
+- List jobs in the API and in Activity › Technical details (`design/activity.md`).
 - Retry failed job through API.
-- Admin reindex endpoint.
-- Visible status/job indicator in UI.
+- Admin reindex endpoint; the UI only runs the missing-only repair (Ajustes › Búsqueda), `--all` is CLI-only.
+- Visible status indicator in UI, driven by the work summary headline.
 
 ## Job Types
 
@@ -46,4 +46,4 @@ Jobs run progressive background work without blocking the UI.
 
 Backend queue maintainer: SQLite data.
 Worker dispatch maintainer: ingestion and media for media handlers; OCR and indexing, and embeddings, for their handlers.
-Frontend maintainer: jobs and settings UI.
+Frontend maintainer: Activity and settings UI.

@@ -1,4 +1,4 @@
-# Installs the standalone `bento` CLI for the current Windows user.
+# Installs the standalone `bento` CLI (the Rust `bento.exe` and the DLLs it bundles) for the current Windows user.
 #
 #   irm https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install.ps1 | iex
 #
@@ -28,7 +28,8 @@ function Get-Download([string] $Url, [string] $Destination) {
   Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination
 }
 
-# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (scripts/release/tests keeps them equal).
+# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (kept equal by
+# scripts/release/test/installers.test.ts).
 $ReleaseAllowedSigners = 'bento-release namespaces="bento-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFwT4ABdIP8Z/c0yscumdxT8wh2DI9i4YUgpYXf8UJyp'
 
 function Invoke-SshKeygen([string] $Exe, [string[]] $Arguments, [string] $StdIn, [string] $Work) {

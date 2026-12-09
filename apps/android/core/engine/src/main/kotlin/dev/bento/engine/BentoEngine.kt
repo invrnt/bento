@@ -101,7 +101,7 @@ class BentoEngine(
         return withContext(blockingDispatcher) { runtime.runWorkerUntil(deadlineEpochMs, kinds) }
     }
 
-    /** Kotlin → Python notification (`media_changed`, `conditions`, `access_changed`, `low_memory`). */
+    /** Kotlin → engine notification (`media_changed`, `conditions`, `access_changed`, `low_memory`). */
     fun onEvent(kind: String, payloadJson: String) {
         if (!running) return
         runCatching { runtime.onEvent(kind, payloadJson) }.onFailure { log.warn("on_event($kind) failed", it) }

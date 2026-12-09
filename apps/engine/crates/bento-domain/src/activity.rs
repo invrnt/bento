@@ -1,0 +1,134 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+crate::str_enum! {
+    pub enum ActivitySummary {
+        UpToDate = "up_to_date",
+        Uploading = "uploading",
+        Downloading = "downloading",
+        Syncing = "syncing",
+        Paused = "paused",
+        Offline = "offline",
+        Attention = "attention",
+    }
+}
+
+crate::str_enum! {
+    pub enum AttentionKind {
+        UploadFailed = "upload_failed",
+        SyncError = "sync_error",
+        FloodWait = "flood_wait",
+        RecoveryKit = "recovery_kit",
+        InboxFailed = "inbox_failed",
+        NewDevice = "new_device",
+        DeviceRemoved = "device_removed",
+        ClockSkew = "clock_skew",
+        ImportFailed = "import_failed",
+        WorkerFailed = "worker_failed",
+    }
+}
+
+crate::str_enum! {
+    pub enum AttentionAction {
+        Retry = "retry",
+        OpenSettings = "open_settings",
+        SaveRecoveryKit = "save_recovery_kit",
+        OpenDevices = "open_devices",
+        /// `POST /android/imports/{import_id}/dismiss` (the app may offer to share the files again).
+        Dismiss = "dismiss",
+        None = "none",
+    }
+}
+
+impl Default for AttentionAction {
+    fn default() -> Self {
+        AttentionAction::None
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransferStats {
+    #[serde(default)]
+    pub active: i64,
+    #[serde(default)]
+    pub queued: i64,
+    #[serde(default)]
+    pub bytes_total: i64,
+    #[serde(default)]
+    pub bytes_done: i64,
+    #[serde(default)]
+    pub eta_seconds: Option<i64>,
+    #[serde(default)]
+    pub files_done: i64,
+    #[serde(default)]
+    pub files_total: i64,
+    /// Live upload speed in this process (`upload_meter`); `None` when unknown (desktop API, downloads).
+    #[serde(default)]
+    pub bytes_per_second: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttentionItem {
+    pub id: String,
+    pub kind: AttentionKind,
+    pub title_key: String,
+    #[serde(default)]
+    pub action: AttentionAction,
+    #[serde(default)]
+    pub params: Map<String, Value>,
+}
+
+impl AttentionItem {
+    pub fn new(id: impl Into<String>, kind: AttentionKind, title_key: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind,
+            title_key: title_key.into(),
+            action: AttentionAction::None,
+            params: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Activity {
+    pub summary: ActivitySummary,
+    #[serde(default)]
+    pub uploads: TransferStats,
+    #[serde(default)]
+    pub downloads: TransferStats,
+    #[serde(default)]
+    pub attention: Vec<AttentionItem>,
+}
+
+impl Activity {
+    pub fn new(summary: ActivitySummary) -> Self {
+        Self {
+            summary,
+            uploads: TransferStats::default(),
+            downloads: TransferStats::default(),
+            attention: Vec::new(),
+        }
+    }
+}
+
+/// `sync_state` key: JSON `{"at": iso, "error": exception class}` of the last worker crash; removed once it runs.
+pub const WORKER_FAILURE_KEY: &str = "worker.failure";
+pub const MAX_ATTENTION_PER_KIND: i64 = 20;
+pub const THROUGHPUT_WINDOW_SECONDS: i64 = 600;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_keep_their_values() {
+        let item = AttentionItem::new("a", AttentionKind::FloodWait, "attention.flood_wait");
+        assert_eq!(item.action, AttentionAction::None);
+        assert!(item.params.is_empty());
+        let activity = Activity::new(ActivitySummary::UpToDate);
+        assert_eq!(activity.uploads, TransferStats::default());
+        assert_eq!(activity.uploads.eta_seconds, None);
+        assert_eq!(AttentionAction::None.as_str(), "none");
+    }
+}

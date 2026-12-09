@@ -1,1 +1,0 @@
-"""Pure domain layer placeholder."""

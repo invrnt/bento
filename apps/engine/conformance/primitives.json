@@ -1,0 +1,436 @@
+{
+  "b64url_decode": [
+    {
+      "ok": "",
+      "text": ""
+    },
+    {
+      "ok": "00",
+      "text": "AA"
+    },
+    {
+      "ok": "0000",
+      "text": "AAA"
+    },
+    {
+      "ok": "000000",
+      "text": "AAAA"
+    },
+    {
+      "ok": "00",
+      "text": "AA=="
+    },
+    {
+      "ok": "00",
+      "text": "AA="
+    },
+    {
+      "ok": "0000",
+      "text": "AAA="
+    },
+    {
+      "error": "validation_failed",
+      "text": "AA==="
+    },
+    {
+      "error": "validation_failed",
+      "text": "A"
+    },
+    {
+      "error": "validation_failed",
+      "text": "A="
+    },
+    {
+      "ok": "00",
+      "text": "AB"
+    },
+    {
+      "ok": "00",
+      "text": "AB=="
+    },
+    {
+      "ok": "ffeffe",
+      "text": "_-_-"
+    },
+    {
+      "error": "validation_failed",
+      "text": "+/+/"
+    },
+    {
+      "error": "validation_failed",
+      "text": "AAAA===="
+    },
+    {
+      "error": "validation_failed",
+      "text": " AA"
+    },
+    {
+      "error": "validation_failed",
+      "text": "AA "
+    },
+    {
+      "error": "validation_failed",
+      "text": "ñ"
+    },
+    {
+      "ok": "414243",
+      "text": "QUJD"
+    },
+    {
+      "ok": "41424344",
+      "text": "QUJDRA"
+    },
+    {
+      "ok": "41424344",
+      "text": "QUJDRA=="
+    },
+    {
+      "ok": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "text": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+    }
+  ],
+  "b64url_encode": [
+    {
+      "data": "",
+      "text": ""
+    },
+    {
+      "data": "00",
+      "text": "AA"
+    },
+    {
+      "data": "fffe",
+      "text": "__4"
+    },
+    {
+      "data": "616263",
+      "text": "YWJj"
+    },
+    {
+      "data": "61626364",
+      "text": "YWJjZA"
+    },
+    {
+      "data": "fbffbf",
+      "text": "-_-_"
+    },
+    {
+      "data": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "text": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+    }
+  ],
+  "constants": {
+    "KEY_BYTES": 32,
+    "NONCE_BYTES": 12,
+    "TAG_BYTES": 16,
+    "U32_MAX": 4294967295
+  },
+  "hkdf_sha256": [
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "62656e746f2f76312f73796e63",
+      "length": 32,
+      "okm": "7873cc91a5994f0ca606b928bd2d727808854ea9193faa2604f02b914e000b4b",
+      "salt": null
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "62656e746f2f76312f626c6f62",
+      "length": 32,
+      "okm": "39a34ea1d43c68dc30b6e3f347bc47acced63e91ea72eef88ab9d37eb14a7b68",
+      "salt": ""
+    },
+    {
+      "ikm": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "info": "f0f1f2f3f4f5f6f7f8f9",
+      "length": 42,
+      "okm": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+      "salt": "000102030405060708090a0b0c"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+      "info": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "length": 82,
+      "okm": "b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71cc30c58179ec3e87c14c01d5c1f3434f1d87",
+      "salt": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+    },
+    {
+      "ikm": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "info": "",
+      "length": 42,
+      "okm": "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8",
+      "salt": null
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f10111213",
+      "info": "62656e746f2f76312f70616972696e672f736173",
+      "length": 3,
+      "okm": "46ad1e",
+      "salt": "7661756c74"
+    },
+    {
+      "ikm": "",
+      "info": "",
+      "length": 32,
+      "okm": "eb70f01dede9afafa449eee1b1286504e1f62388b3f7dd4f956697b0e828fe18",
+      "salt": null
+    }
+  ],
+  "hmac_sha256": [
+    {
+      "key": "",
+      "mac": "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad",
+      "message": ""
+    },
+    {
+      "key": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mac": "0b013cc47353792227a2b9fa2565380e775e8400f10c06b586c3a7a50282b5f6",
+      "message": "686f73742d636f6e6669726d"
+    },
+    {
+      "key": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "mac": "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+      "message": "4869205468657265"
+    },
+    {
+      "key": "4a656665",
+      "mac": "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+      "message": "7768617420646f2079612077616e7420666f72206e6f7468696e673f"
+    },
+    {
+      "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mac": "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+      "message": "54657374205573696e67204c6172676572205468616e20426c6f636b2d53697a65204b6579202d2048617368204b6579204669727374"
+    }
+  ],
+  "vault_subkey": [
+    {
+      "epoch": 1,
+      "key": "98a7b33bbca3c9852c56052e970d22391d598806ace2a047c2c48795ab31f0df",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "blob"
+    },
+    {
+      "epoch": 2,
+      "key": "c71b12ad9edafb66628600532db24131d85f9806c7d6136760b4510aaa498009",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "blob"
+    },
+    {
+      "epoch": 1,
+      "key": "2e0c00154dcf13af45028a69d5accaf613e60ac11a1bfdb37acf89b2319da921",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "sync"
+    },
+    {
+      "epoch": 2,
+      "key": "4c2aaa86abf9bfb9902753ae42f54a7373c21ff3222c7122d7104e3aac00b4f0",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "sync"
+    },
+    {
+      "epoch": 1,
+      "key": "a3ab17834233f4002900204a502551271e18024f2966cc20b76c3acb75970b5b",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "snapshot"
+    },
+    {
+      "epoch": 2,
+      "key": "e2fb48e9432762ca4554fcab9c4fbfd8f6e3fb82c2f1406dd4b02854850deec8",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "snapshot"
+    },
+    {
+      "epoch": 1,
+      "key": "a3da44b53f7e02a370827fc312a9cef6558f7f9d523c93871dbd8c8aecb35316",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "header-mac"
+    },
+    {
+      "epoch": 2,
+      "key": "117cbc4f697f4decaf228a84679041dac1ff848f14b65451460ff2c66f89235a",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "header-mac"
+    },
+    {
+      "epoch": 1,
+      "key": "c5ca5b4d577894029649a407b62cc976bcf03cb4c86faeacd767f43adcd09c77",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "device-record"
+    },
+    {
+      "epoch": 2,
+      "key": "a89d4d2a229373c15c0edef475fbbd99401ebfbe8bbdc9597151b608925ddfea",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "device-record"
+    },
+    {
+      "epoch": 1,
+      "key": "5d10f19b52221b6ea1ce0a342cb87579bdf13f0d5d646867584b5d717c95f797",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "pairing"
+    },
+    {
+      "epoch": 2,
+      "key": "2a1d7df29f4e9aaf7b5a6b2d5eefd8d0a7397943e4cbec03a2f899c97849c857",
+      "keyring": {
+        "current_epoch": 2,
+        "keys": {
+          "1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+          "2": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        },
+        "vault_id": "vlt_kat"
+      },
+      "label": "pairing"
+    },
+    {
+      "epoch": 1,
+      "key": "7bbcb6afcc9964d1d2621413eeb70c28d7489fab39d97fb0394b61a9c2cb80f9",
+      "keyring": {
+        "current_epoch": 1,
+        "keys": {
+          "1": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "vault_id": "vlt_ñandú"
+      },
+      "label": "blob"
+    },
+    {
+      "epoch": 1,
+      "key": "c32981c55eaf2f41527b7908f73bbb1b2dc64f8604a55f323a060bf837af691d",
+      "keyring": {
+        "current_epoch": 1,
+        "keys": {
+          "1": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "vault_id": "vlt_ñandú"
+      },
+      "label": "sync"
+    },
+    {
+      "epoch": 1,
+      "key": "a9f14089aa3b4284944ba1d9d7b89f8cee19659de07d1a193ccfc91327164646",
+      "keyring": {
+        "current_epoch": 1,
+        "keys": {
+          "1": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "vault_id": "vlt_ñandú"
+      },
+      "label": "snapshot"
+    },
+    {
+      "epoch": 1,
+      "key": "2f9e98769bc3e011a8571c24f814645b7458812a0a4fc6be31a6c23f2fce6358",
+      "keyring": {
+        "current_epoch": 1,
+        "keys": {
+          "1": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "vault_id": "vlt_ñandú"
+      },
+      "label": "header-mac"
+    },
+    {
+      "epoch": 1,
+      "key": "02b1b423a32b3998e385e4b01d6311a960c55f35e027e6c52f980757a9b894b7",
+      "keyring": {
+        "current_epoch": 1,
+        "keys": {
+          "1": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "vault_id": "vlt_ñandú"
+      },
+      "label": "device-record"
+    },
+    {
+      "epoch": 1,
+      "key": "a7c6adde620b857c1f0b3808c3c953216facc334a58091c5f324b65f1f66510d",
+      "keyring": {
+        "current_epoch": 1,
+        "keys": {
+          "1": "0707070707070707070707070707070707070707070707070707070707070707"
+        },
+        "vault_id": "vlt_ñandú"
+      },
+      "label": "pairing"
+    }
+  ]
+}

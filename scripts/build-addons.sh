@@ -1,19 +1,52 @@
 #!/usr/bin/env bash
-# Builds the downloadable optional runtime addon archives for this machine (Linux and macOS), with the
-# exact names the addon manager downloads (apps/api/src/bento/adapters/runtime/addon_manager.py):
+# Builds the downloadable optional runtime addon archives for this machine (Linux, macOS, and Windows under Git
+# Bash), with the exact names the addon manager downloads (apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs):
 #
-#   bento-ocr-<os>-<arch>.tar.gz            PyInstaller onedir of apps/api/packaging/bento-ocr.spec
+#   bento-ocr-<os>-<arch>.tar.gz            Rust `bento-ocr` (apps/engine/crates/bento-ocr) + ONNX Runtime + models
 #   bento-llama-server-<os>-<arch>.tar.gz   scripts/build-llama-server.sh output (pinned llama.cpp)
 #
-# <os>-<arch> are Node's names (linux|darwin, x64|arm64). Each executable is smoke-tested before it is
-# archived. `bento-release build` runs this as its `addons` component; Windows is built there in Python.
+# <os>-<arch> are Node's names (linux|darwin|win32, x64|arm64); Windows archives are .zip. Each executable is
+# smoke-tested before it is archived. `bento-release build` runs this as its `addons` component.
 #
 #   scripts/build-addons.sh [--out dist/addons] [--only ocr|llama-server|all]
+#
+# OCR archive layout (one top-level folder; the addon manager installs the folder holding the executable):
+#   bento-ocr/bento-ocr[.exe]            release build of the bento-ocr crate (libheif not linked)
+#   bento-ocr/<ONNX Runtime library>     libonnxruntime.so | libonnxruntime.dylib | onnxruntime.dll, loaded at run time
+#   bento-ocr/models/*.onnx              RapidOCR 3.9.0 default models (PP-OCRv6 small det/rec, mobile v2.0 cls)
+#   bento-ocr/licenses/                  ONNX Runtime license and notices, model notice
+#   bento-ocr/bento-ocr.json             pins of the bundled runtime and models
+# Downloads (the RapidOCR wheel the models come from, ONNX Runtime) are pinned by SHA-256 and cached in
+# BENTO_OCR_CACHE (default ~/.cache/bento/ocr).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$REPO_ROOT/dist/addons"
 ONLY="all"
+CACHE="${BENTO_OCR_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/bento/ocr}"
+
+# RapidOCR 3.9.0 (the version the Python helper used): its wheel ships the default models.
+RAPIDOCR_WHEEL_URL="https://files.pythonhosted.org/packages/b6/e0/3d3c394448c3527aa99b858647b5404110c5e30a5549f9e2bc4c645bb6b8/rapidocr-3.9.0-py3-none-any.whl"
+RAPIDOCR_WHEEL_SHA256="f9e624d11315aa1ffe8ecf486a9ae7c2f7bef741d25a1e508fc5e25cb75dfed5"
+# name sha256 (also published at modelscope.cn/models/RapidAI/RapidOCR, revision v3.9.0, onnx/PP-OCRv6 and PP-OCRv4/cls)
+OCR_MODELS=(
+  "PP-OCRv6_det_small.onnx 090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+  "PP-OCRv6_rec_small.onnx 6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+  "ch_ppocr_mobile_v2.0_cls_mobile.onnx e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+)
+# ONNX Runtime (microsoft/onnxruntime GitHub release CPU builds). ort 2.0.0-rc.15 is built with api-23, so 1.23+
+# loads; Intel macOS stays on 1.23.2, the last release with an x86_64 macOS build.
+ort_pin() {
+  case "$1" in
+    linux-x64) echo "1.31.1 onnxruntime-linux-x64-1.31.1.tgz c849e36a1ef3e22d4ff217b9d1ce4a3cf5b9467b975610913ae959ad5b16bdc9" ;;
+    linux-arm64) echo "1.31.1 onnxruntime-linux-aarch64-1.31.1.tgz 5317505e2da99be65f8e2775ba3c2afd6d2961fd78aba1bd8f56159f48820c78" ;;
+    darwin-arm64) echo "1.31.1 onnxruntime-osx-arm64-1.31.1.tgz 2e1344a1926ee50eb25b38153cb6992c3567515aef0e677a1a520a1798896d6f" ;;
+    darwin-x64) echo "1.23.2 onnxruntime-osx-x86_64-1.23.2.tgz d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6" ;;
+    win32-x64) echo "1.31.1 onnxruntime-win-x64-1.31.1.zip 5869e26bb25314375f2d5ef1877e3ea06b1543d6c710e6e4a1ec2f7177ab4b2c" ;;
+    win32-arm64) echo "1.31.1 onnxruntime-win-arm64-1.31.1.zip 817f4129073f84f81cde3ff92b1a4e06d007691e7208deed08a8b6d6df143f7f" ;;
+    *) return 1 ;;
+  esac
+}
 
 die() { echo "build-addons: $*" >&2; exit 1; }
 
@@ -21,7 +54,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="${2:?--out needs a directory}"; shift 2 ;;
     --only) ONLY="${2:?--only needs ocr|llama-server|all}"; shift 2 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1" ;;
   esac
 done
@@ -30,53 +63,24 @@ case "$ONLY" in
   *) die "--only must be ocr, llama-server, or all" ;;
 esac
 
-TARGET="$(bash "$REPO_ROOT/scripts/build-llama-server.sh" --print-target)"
-[ -n "$TARGET" ] || die "could not determine the build target"
+WINDOWS=0
+case "$(uname -s)" in
+  Linux) OS_NAME="linux" ;;
+  Darwin) OS_NAME="darwin" ;;
+  MINGW*|MSYS*|CYGWIN*) OS_NAME="win32"; WINDOWS=1 ;;
+  *) die "unsupported OS: $(uname -s)" ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) ARCH_NAME="x64" ;;
+  aarch64|arm64) ARCH_NAME="arm64" ;;
+  *) die "unsupported architecture: $(uname -m)" ;;
+esac
+TARGET="${OS_NAME}-${ARCH_NAME}"
+if [ "$WINDOWS" = 1 ]; then EXE=".exe"; EXT="zip"; else EXE=""; EXT="tar.gz"; fi
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 # macOS tar would otherwise add AppleDouble `._*` entries for extended attributes.
 export COPYFILE_DISABLE=1
-
-build_ocr() {
-  local work="$OUT/.work-ocr"
-  rm -rf "$work"
-  mkdir -p "$work"
-  uv run --project "$REPO_ROOT/apps/api" --frozen --extra ocr --extra desktop \
-    pyinstaller "$REPO_ROOT/apps/api/packaging/bento-ocr.spec" \
-    --noconfirm --clean --distpath "$work/dist" --workpath "$work/build"
-  local exe="$work/dist/bento-ocr/bento-ocr"
-  [ -x "$exe" ] || die "PyInstaller did not produce $exe"
-  # Real OCR on a known image: `--help` alone missed a stripped, unloadable OpenBLAS in 0.1.0.
-  local smoke
-  smoke="$("$exe" "$REPO_ROOT/scripts/fixtures/ocr-smoke.png" 2>/dev/null)" || die "smoke test failed: bento-ocr exited non-zero"
-  case "$smoke" in
-    *"BENTO OCR"*) ;;
-    *) die "smoke test failed: bento-ocr did not read scripts/fixtures/ocr-smoke.png" ;;
-  esac
-  local archive="$OUT/bento-ocr-${TARGET}.tar.gz"
-  rm -f "$archive"
-  tar -czf "$archive" -C "$work/dist" bento-ocr
-  rm -rf "$work"
-  echo "build-addons: wrote $archive"
-}
-
-build_llama() {
-  local llama_dir="$REPO_ROOT/dist/llama-server/$TARGET"
-  # A no-op when the folder already matches the pinned llama.cpp build.
-  bash "$REPO_ROOT/scripts/build-llama-server.sh" --out "$llama_dir" >/dev/null
-  [ -x "$llama_dir/llama-server" ] || die "build-llama-server.sh did not produce $llama_dir/llama-server"
-  "$llama_dir/llama-server" --version >/dev/null 2>&1 || die "smoke test failed: llama-server --version"
-  local archive="$OUT/bento-llama-server-${TARGET}.tar.gz"
-  rm -f "$archive"
-  tar -czf "$archive" -C "$(dirname "$llama_dir")" "$(basename "$llama_dir")"
-  echo "build-addons: wrote $archive"
-}
-
-case "$ONLY" in
-  all) build_ocr; build_llama ;;
-  ocr) build_ocr ;;
-  llama-server) build_llama ;;
-esac
 
 if command -v sha256sum >/dev/null 2>&1; then
   SHA256=(sha256sum)
@@ -85,10 +89,129 @@ elif command -v shasum >/dev/null 2>&1; then
 else
   die "neither sha256sum nor shasum is installed"
 fi
+sha256_of() { "${SHA256[@]}" "$1" | awk '{print $1}'; }
+
+# fetch URL SHA256 DEST: downloads into the cache once; the digest is checked on every use.
+fetch() {
+  local url="$1" digest="$2" dest="$3"
+  if [ ! -f "$dest" ] || [ "$(sha256_of "$dest")" != "$digest" ]; then
+    mkdir -p "$(dirname "$dest")"
+    curl -fsSL --retry 3 -o "$dest.part" "$url" || die "download failed: $url"
+    mv "$dest.part" "$dest"
+  fi
+  [ "$(sha256_of "$dest")" = "$digest" ] || die "checksum mismatch for $url"
+}
+
+# archive_dir PARENT NAME ARCHIVE: NAME/ under PARENT as a .tar.gz, or a .zip on Windows.
+archive_dir() {
+  local parent="$1" name="$2" archive="$3"
+  rm -f "$archive"
+  if [ "$WINDOWS" = 1 ]; then
+    powershell -NoProfile -Command \
+      "Compress-Archive -Path '$(cygpath -w "$parent/$name")' -DestinationPath '$(cygpath -w "$archive")'" \
+      || die "could not write $archive"
+  else
+    tar -czf "$archive" -C "$parent" "$name"
+  fi
+}
+
+build_ocr() {
+  local pin ort_version ort_asset ort_sha
+  pin="$(ort_pin "$TARGET")" || die "no ONNX Runtime build pinned for $TARGET"
+  read -r ort_version ort_asset ort_sha <<<"$pin"
+
+  local work="$OUT/.work-ocr"
+  local stage="$work/bento-ocr"
+  rm -rf "$work"
+  mkdir -p "$stage/models" "$stage/licenses" "$work/ort"
+
+  # 1. The binary. Only this package is built, so bento-adapters' default `heif` feature (libheif) stays off.
+  (cd "$REPO_ROOT/apps/engine" && cargo build --release --locked -p bento-ocr)
+  cp "$REPO_ROOT/apps/engine/target/release/bento-ocr$EXE" "$stage/"
+
+  # 2. Models, from the pinned RapidOCR wheel.
+  local wheel="$CACHE/rapidocr-3.9.0-py3-none-any.whl"
+  fetch "$RAPIDOCR_WHEEL_URL" "$RAPIDOCR_WHEEL_SHA256" "$wheel"
+  local entry name digest
+  for entry in "${OCR_MODELS[@]}"; do
+    read -r name digest <<<"$entry"
+    unzip -q -o -j "$wheel" "rapidocr/models/$name" -d "$stage/models"
+    [ "$(sha256_of "$stage/models/$name")" = "$digest" ] || die "checksum mismatch for model $name"
+  done
+
+  # 3. ONNX Runtime.
+  local ort_archive="$CACHE/$ort_asset"
+  fetch "https://github.com/microsoft/onnxruntime/releases/download/v${ort_version}/${ort_asset}" "$ort_sha" "$ort_archive"
+  local ort_root="$work/ort/${ort_asset%.*}"
+  case "$ort_asset" in
+    *.zip) unzip -q "$ort_archive" -d "$work/ort" ;;
+    *) tar -xzf "$ort_archive" -C "$work/ort"; ort_root="$work/ort/${ort_asset%.tgz}" ;;
+  esac
+  [ -d "$ort_root" ] || die "unexpected ONNX Runtime archive layout in $ort_asset"
+  case "$OS_NAME" in
+    linux) cp -L "$ort_root/lib/libonnxruntime.so" "$stage/libonnxruntime.so" ;;
+    darwin) cp -L "$ort_root/lib/libonnxruntime.dylib" "$stage/libonnxruntime.dylib" ;;
+    win32) cp "$ort_root/lib/onnxruntime.dll" "$stage/onnxruntime.dll" ;;
+  esac
+  cp "$ort_root/LICENSE" "$stage/licenses/onnxruntime-LICENSE.txt"
+  cp "$ort_root/ThirdPartyNotices.txt" "$stage/licenses/onnxruntime-ThirdPartyNotices.txt"
+  cat >"$stage/licenses/MODELS.txt" <<'EOF'
+models/*.onnx: PaddleOCR PP-OCRv6 small text detection and recognition and PP-OCR mobile v2.0 text direction
+classification models (PaddlePaddle authors, Apache-2.0, https://github.com/PaddlePaddle/PaddleOCR), as converted
+to ONNX and distributed by RapidOCR 3.9.0 (RapidAI, Apache-2.0, https://github.com/RapidAI/RapidOCR).
+EOF
+  cat >"$stage/bento-ocr.json" <<EOF
+{
+  "target": "$TARGET",
+  "onnxruntime": {"version": "$ort_version", "asset": "$ort_asset", "sha256": "$ort_sha"},
+  "models": {"source": "rapidocr 3.9.0", "wheel_sha256": "$RAPIDOCR_WHEEL_SHA256"}
+}
+EOF
+
+  # 4. Smoke: real OCR on a known image with the environment the engine gives the helper (no BENTO_OCR_*),
+  # so the binary must find the runtime and the models next to itself.
+  local smoke
+  smoke="$(env -u BENTO_OCR_MODELS_DIR -u BENTO_OCR_ONNXRUNTIME -u ORT_DYLIB_PATH \
+    "$stage/bento-ocr$EXE" "$REPO_ROOT/scripts/fixtures/ocr-smoke.png")" \
+    || die "smoke test failed: bento-ocr exited non-zero"
+  case "$smoke" in
+    *"BENTO OCR"*) echo "build-addons: bento-ocr read: $smoke" ;;
+    *) die "smoke test failed: bento-ocr did not read scripts/fixtures/ocr-smoke.png ($smoke)" ;;
+  esac
+  if [ "$OS_NAME" = linux ] && command -v ldd >/dev/null 2>&1 && ldd "$stage/bento-ocr" | grep -q libheif; then
+    die "bento-ocr links libheif; build it alone (-p bento-ocr) so bento-adapters' heif feature stays off"
+  fi
+
+  archive_dir "$work" bento-ocr "$OUT/bento-ocr-${TARGET}.${EXT}"
+  rm -rf "$work"
+  echo "build-addons: wrote $OUT/bento-ocr-${TARGET}.${EXT}"
+}
+
+build_llama() {
+  local llama_dir="$REPO_ROOT/dist/llama-server/$TARGET"
+  # A no-op when the folder already matches the pinned llama.cpp build.
+  if [ "$WINDOWS" = 1 ]; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$REPO_ROOT/scripts/build-llama-server.ps1")" \
+      -Out "$(cygpath -w "$llama_dir")" >/dev/null
+  else
+    bash "$REPO_ROOT/scripts/build-llama-server.sh" --out "$llama_dir" >/dev/null
+  fi
+  [ -f "$llama_dir/llama-server$EXE" ] || die "the llama-server build did not produce $llama_dir/llama-server$EXE"
+  "$llama_dir/llama-server$EXE" --version >/dev/null 2>&1 || die "smoke test failed: llama-server --version"
+  archive_dir "$(dirname "$llama_dir")" "$(basename "$llama_dir")" "$OUT/bento-llama-server-${TARGET}.${EXT}"
+  echo "build-addons: wrote $OUT/bento-llama-server-${TARGET}.${EXT}"
+}
+
+case "$ONLY" in
+  all) build_ocr; build_llama ;;
+  ocr) build_ocr ;;
+  llama-server) build_llama ;;
+esac
+
 (
   cd "$OUT"
   shopt -s nullglob
-  archives=(bento-*.tar.gz)
+  archives=(bento-*.tar.gz bento-*.zip)
   [ ${#archives[@]} -gt 0 ] || die "no archives in $OUT"
   "${SHA256[@]}" "${archives[@]}" > SHA256SUMS
 )

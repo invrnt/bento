@@ -2,7 +2,7 @@
 
 Releases are signed and published on the maintainer's machines with `scripts/release/bento-release`. GitHub Actions
 checks every change ([continuous integration](ci.md)) and builds every unsigned release component in parallel
-(desktop, CLI, runtime addons, SBOMs, backend and unsigned Android APKs), stages the product assets onto a **Draft**
+(desktop, CLI, runtime addons, SBOMs and unsigned Android APKs), stages the product assets onto a **Draft**
 GitHub Release `vX.Y.Z`, and uploads `release-metadata` and `android-unsigned-apks` (see
 [GitHub Actions](#github-actions)). It never holds signing keys and never publishes: signing and publishing happen
 only when you run them explicitly on your machine.
@@ -19,14 +19,15 @@ document the migration in the changelog.
 
 | Thing | Version | Tag / identity |
 |---|---|---|
-| Desktop app, `bento` CLI, backend (`bento-api` wheel/sdist) | the product version | `vX.Y.Z`, the GitHub release marked **latest** |
+| Desktop app, `bento` CLI | the product version | `vX.Y.Z`, the GitHub release marked **latest** |
 | Android app | the product version (`versionName`; `versionCode = X·10⁶ + Y·10³ + Z`) | `android-vX.Y.Z`, a separate release with `--latest=false` |
 | Pairing relay (`apps/relay`), public site (`apps/site`) | none: they deploy, they do not release | the deployed commit SHA ([relay](relay.md), [site](site.md)) |
 
 - **Single source of truth:** the [`VERSION`](../../VERSION) file. `bento-release version check` proves that
-  every manifest agrees: `apps/desktop` and `apps/web` `package.json` and `package-lock.json`,
-  `apps/api/pyproject.toml`, the `bento-api` entry of `uv.lock`, `bento.__version__`, the settings default
-  and registry. Android reads `VERSION` itself (`apps/android/app/build.gradle.kts`, after `-PbentoVersion` and
+  every manifest agrees: `apps/desktop` and `apps/web` `package.json` and `package-lock.json`. The Rust engine
+  (`APP_VERSION` in `apps/engine/crates/bento-domain/src/lib.rs`) compiles `VERSION` in with `include_str!`, and the
+  check fails if that line stops reading it; the Cargo workspace version is independent and is not bumped (the
+  Cargo SBOM reports the product version). Android reads `VERSION` itself (`apps/android/app/build.gradle.kts`, after `-PbentoVersion` and
   an exact `android-v*` tag). The check runs in `scripts/local-ci.sh --light`.
 - **One version line, two GitHub releases.** Android ships in its own release because the desktop updater
   reads `releases/latest`, and Android's in-app updater reads `android-v*` releases. Normally both tags point
@@ -107,7 +108,7 @@ git config --global gpg.ssh.allowedSignersFile "$PWD/scripts/release/allowed_sig
 Rotation: add the new key line, sign the next release with it, and keep the old line with
 `valid-before="YYYYMMDD"` while older releases are still offered. The installers (`install.sh`,
 `install-desktop.sh`, `install.ps1`) embed the same lines to check `SHA256SUMS.sig` before installing; update
-them in the same commit (`scripts/release/tests/test_installers.py` fails until they match). If the key leaks, remove its line, publish a
+them in the same commit (`scripts/release/test/installers.test.ts` fails until they match). If the key leaks, remove its line, publish a
 release signed with a new key, and say so in the changelog's Security section.
 
 ### Release environment
@@ -125,9 +126,11 @@ export BENTO_ANDROID_CERT_SHA256=…  BENTO_SITE_HOST=…
 
 ### Tools on the Linux machine
 
-Python 3.11+, uv, Node.js 24 (`mise install node@24`; desktop packaging refuses Node 26), `ssh-keygen`, `gh`,
-JDK 17 and the Android SDK for Android, and `dpkg-deb` + `fakeroot` for the `.deb` packages (Arch:
-`sudo pacman -S dpkg fakeroot`). The `addons` component (and a desktop or CLI build with
+Bun 1.4.5 (`mise install bun`; it runs the release tool, see [The tool](#the-tool)), the Rust toolchain
+(`rustup`; the desktop engine, the CLI and the OCR addon), Node.js 24 (`mise install node@24`; desktop packaging
+refuses Node 26), `ssh-keygen`, `gh`, JDK 17, the Android SDK and `cargo-ndk` for Android, and `dpkg-deb` +
+`fakeroot` for the `.deb` packages (Arch: `sudo pacman -S dpkg fakeroot`). The engine links libheif: see
+[CI](ci.md#desktop-builds) for `scripts/build-libheif.sh` and `BENTO_LIBHEIF_PREFIX`. The `addons` component (and a desktop or CLI build with
 `BENTO_BUNDLE_LLAMA_SERVER=1`) compiles `llama-server` for smart search, so it also needs CMake and a C/C++
 toolchain ([smart search](smart-search.md#llama-server)). `npx` downloads `@cyclonedx/cyclonedx-npm@6.0.1` on first use; Gradle
 downloads the CycloneDX plugin 3.6.1.
@@ -136,22 +139,21 @@ downloads the CycloneDX plugin 3.6.1.
 
 | Component | `--only` name | Output |
 |---|---|---|
-| CycloneDX SBOMs: Python (`uv export --format cyclonedx1.5`, desktop extra), npm (`@cyclonedx/cyclonedx-npm` 6.0.1 on the web and desktop lock files) | `sbom` | `bento-X.Y.Z-python.cdx.json`, `bento-X.Y.Z-npm-{web,desktop}.cdx.json` |
-| Backend wheel and sdist (`uv build`) | `backend` | `bento_api-X.Y.Z-py3-none-any.whl`, `bento_api-X.Y.Z.tar.gz` |
-| CLI (PyInstaller), smoke-tested (`--version`, daemon start/status/stop), `.deb`, installers | `cli` | `bento-cli-X.Y.Z-linux-x64.tar.gz`, `bento-cli_X.Y.Z_amd64.deb`, `install.sh`, `install.ps1` |
+| CycloneDX 1.5 SBOMs: Cargo (the crates `bento-cli` links, read from `apps/engine/Cargo.lock` with the same `pkg:cargo` purls as the desktop app's embedded SBOM), npm (`@cyclonedx/cyclonedx-npm` 6.0.1 on the web and desktop lock files) | `sbom` | `bento-X.Y.Z-cargo.cdx.json`, `bento-X.Y.Z-npm-{web,desktop}.cdx.json` |
+| CLI: the Rust `bento` binary from [`scripts/build-engine.sh`](../../scripts/build-engine.sh) with its libheif libraries and a `build-config.json` of the public build values, smoke-tested (`--version`, daemon start/status/stop), `.deb`, installers | `cli` | `bento-cli-X.Y.Z-linux-x64.tar.gz`, `bento-cli_X.Y.Z_amd64.deb`, `install.sh`, `install.ps1` |
 | Runtime addons the slim desktop and CLI download on demand (see [Runtime addons](#runtime-addons)) | `addons` | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
 | Desktop Linux x64 (Electron Forge), smoke-tested, verified | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package), `Bento-linux-x64-X.Y.Z.zip`, `Bento-linux-x64-X.Y.Z.tar.xz`, `bento-update-linux-x64.json`, `SHA256SUMS-linux-x64` |
 | Android APKs via [`apps/android/scripts/release.sh`](android-release.md) | `android` | `bento-android-X.Y.Z-{arm64-v8a,universal}.apk`, `bento-update-android-*.json(.sig)`, `SHA256SUMS-android-X.Y.Z.txt` |
-| Android SBOMs: Gradle (CycloneDX plugin 3.6.1 through an init script, `releaseRuntimeClasspath`) and the Android Python profile | `android-sbom` | `bento-X.Y.Z-android-{gradle,python}.cdx.json` |
+| Android SBOMs: Gradle (CycloneDX plugin 3.6.1 through an init script, `releaseRuntimeClasspath`) and Cargo (the crates `bento-ffi` links, from `Cargo.lock`) | `android-sbom` | `bento-X.Y.Z-android-{gradle,cargo}.cdx.json` |
 
 On macOS and Windows the default is `desktop,cli,addons`; on Linux arm64 it is `cli,addons`.
 
 ### Runtime addons
 
-The base desktop app and CLI ship without RapidOCR and without `llama-server`. When a user turns on OCR or smart
+The base desktop app and CLI ship without the OCR addon (`bento-ocr`) and without `llama-server`. When a user turns on OCR or smart
 search, the app downloads `https://github.com/invrnt/bento/releases/latest/download/<archive>` and refuses to
 install it unless the release's `SHA256SUMS` lists that exact file name
-([`addon_manager.py`](../../apps/api/src/bento/adapters/runtime/addon_manager.py)). So every host that builds the
+([`addon_manager.rs`](../../apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs)). So every host that builds the
 desktop app or the CLI also builds `addons`, and **a release without them is incomplete**: `REPORT.md` lists the
 `addons-<host>` targets as missing and `publish` refuses until they are present (or knowingly allowed with
 `--allow-missing addons-<host>`, which leaves OCR and smart search uninstallable on that platform).
@@ -167,18 +169,14 @@ desktop app or the CLI also builds `addons`, and **a release without them is inc
 The names use Node's platform names (`linux`, `darwin`, `win32`), unlike the CLI archives (`macos`, `windows`),
 because the addon manager builds them that way. What goes in each archive:
 
-- **`bento-ocr`**: the PyInstaller onedir of [`apps/api/packaging/bento-ocr.spec`](../../apps/api/packaging/bento-ocr.spec)
-  (`uv run --frozen --extra ocr --extra desktop pyinstaller …`). Before it is archived, the smoke test runs real OCR
-  on [`scripts/fixtures/ocr-smoke.png`](../../scripts/fixtures/ocr-smoke.png) and requires the text `BENTO OCR` in the
-  output; the RapidOCR models ship inside the bundle, so this needs no network. The spec never strips binaries:
-  stripping corrupted numpy's OpenBLAS and broke every OCR job in 0.1.0.
+- **`bento-ocr`**: the Rust OCR helper (`apps/engine/crates/bento-ocr`) with its models, built and smoke-tested by
+  [`scripts/build-addons.sh`](../../scripts/build-addons.sh).
 - **`llama-server`**: the pinned build of [`scripts/build-llama-server.sh`](../../scripts/build-llama-server.sh)
   (`.ps1` on Windows) with its libraries and licenses, smoke-tested with `llama-server --version`. It reuses
   `dist/llama-server/<platform>-<arch>/` when it already matches the pin.
 
-On Linux and macOS the component runs [`scripts/build-addons.sh`](../../scripts/build-addons.sh) `--out <work dir>`
-(also usable by hand; it writes its own `SHA256SUMS` with `sha256sum` or `shasum -a 256`). On Windows the tool
-does the same steps in Python and writes `.zip` files. Afterwards it checks that each archive contains its
+On every system the component runs [`scripts/build-addons.sh`](../../scripts/build-addons.sh) `--out <work dir>`
+(Git Bash on Windows, where it writes `.zip` files; also usable by hand). Afterwards it checks that each archive contains its
 executable (`bento-ocr`/`llama-server`, `.exe` on Windows; the installer picks the shallowest match) and copies
 the archives into `vX.Y.Z/`, where they are listed in the signed `SHA256SUMS` like every other asset.
 `BENTO_SKIP_LLAMA_SERVER=1` builds only the OCR addon in a dry run; a release build refuses it.
@@ -186,10 +184,9 @@ the archives into `vX.Y.Z/`, where they are listed in the signed `SHA256SUMS` li
 Without `dpkg-deb` and `fakeroot` a dry run builds the desktop `.zip` only (no `.deb`, so no Linux update
 manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses.
 
-**Windows and macOS are not cross-built.** The desktop app embeds a PyInstaller sidecar, and PyInstaller
-only builds for the system it runs on; Squirrel.Windows also needs Windows (or Wine and Mono), and macOS
-signing and notarization need macOS. The packaging uses Electron Forge, not electron-builder, and switching
-would not remove the PyInstaller limit. So Windows and macOS artifacts are built on those systems with the same
+**Windows and macOS are not cross-built.** The desktop app embeds the Rust engine with native libraries (libheif,
+libde265) built for the host; Squirrel.Windows needs Windows (or Wine and Mono), and macOS signing and notarization
+need macOS. So Windows and macOS artifacts are built on those systems with the same
 tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machines, and imported (below).
 
 ## Releasing, step by step
@@ -229,7 +226,7 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
 
    ```sh
    source ~/secure/release.env
-   scripts/release/bento-release build --release --only sbom,backend,android,android-sbom
+   scripts/release/bento-release build --release --only sbom,android,android-sbom
    ```
 
    With `release-build.yml` (step 6) the Linux x64 desktop app, CLI and addons come from an Ubuntu 22.04 runner,
@@ -259,8 +256,7 @@ parallel on GitHub-hosted runners:
   CLI on Linux arm64 (`--only desktop,cli` / `--only cli`, artifact `release-desktop-cli-<id>`).
 - `addons`: `bento-ocr` and `llama-server` on all five platforms (`--only addons`, artifact `release-addons-<id>`),
   caching `dist/llama-server` per target and pinned build script.
-- `sbom-backend`: Python/npm CycloneDX SBOMs and the `bento-api` wheel/sdist (`--only sbom,backend`, artifact
-  `release-sbom-backend`).
+- `sbom`: Cargo and npm CycloneDX SBOMs (`--only sbom`, artifact `release-sbom`).
 - `android`: unsigned, zipaligned release APKs (`arm64-v8a` + `universal`) and R8 mappings via
   `apps/android/scripts/release.sh --unsigned`, plus Android SBOMs via `bento-release build --for-import --only android-sbom`,
   uploaded together as `android-unsigned-apks`.
@@ -293,7 +289,7 @@ You can also still download all `release-*` artifacts and merge them locally wit
 ```sh
 gh run download <run-id> -p 'release-*' -D ~/incoming/<run-id>
 scripts/release/bento-release import ~/incoming/<run-id>/release-desktop-cli-* \
-  ~/incoming/<run-id>/release-addons-* ~/incoming/<run-id>/release-sbom-backend
+  ~/incoming/<run-id>/release-addons-* ~/incoming/<run-id>/release-sbom
 ```
 
 The workflow receives only the public build values and the Telegram
@@ -309,7 +305,7 @@ environment (no Telegram values, no attestations, no `stage-draft` job), and its
 dry run.
 
 **On your own machines.** On each machine, with the repository at the release commit
-(`git fetch --tags && git checkout vX.Y.Z`), Python 3.11+, uv, Node 24, CMake and a C/C++ toolchain (the
+(`git fetch --tags && git checkout vX.Y.Z`), Bun, the Rust toolchain and libheif (see below), Node 24, CMake and a C/C++ toolchain (the
 `llama-server` addon; Visual Studio Build Tools on Windows), and the signing environment of [desktop signing](../desktop/releasing.md):
 
 ```sh
@@ -323,7 +319,7 @@ scripts/release/bento-release build --release --for-import
 # Windows x64 (PowerShell)
 $env:BENTO_WINDOWS_SIGNING = "1"; $env:WINDOWS_CERTIFICATE_FILE = "C:\secure\bento.pfx"; $env:WINDOWS_CERTIFICATE_PASSWORD = "…"
 $env:BENTO_TELEGRAM_API_ID = "…"; $env:BENTO_TELEGRAM_API_HASH = "…"; $env:BENTO_RELAY_URL = "…"; $env:BENTO_PUBLIC_SITE_URL = "…"; $env:BENTO_UPDATE_PUBLIC_KEY = "…"
-py scripts\release\bento-release build --release --for-import
+bun scripts\release\src\main.ts build --release --for-import   # or scripts/release/bento-release from Git Bash
 ```
 
 On those machines the tool builds `desktop,cli,addons`, checks the clean tree and the signed tag at HEAD and the
@@ -349,6 +345,24 @@ scripts/release/bento-release import ~/incoming/mac-arm64/0.2.0 ~/incoming/mac-x
 of the release, or a file that would replace a different one (`--replace` to accept). It then signs the new
 desktop update manifests with `BENTO_UPDATE_SIGNING_KEY_FILE`, rewrites `SHA256SUMS` over every asset and signs
 it again, so the merged release has one signed checksum list. `bento-release sign` repeats that last step.
+
+### Native libraries for the Rust engine
+
+The desktop app (`bento-sidecar`) and the CLI (`bento`) are the Rust engine (`apps/engine`), built by
+[`scripts/build-engine.sh`](../../scripts/build-engine.sh) with libheif and libde265 next to the binary. How the native
+libraries are built and pinned is in [CI](ci.md#desktop-builds). On your own machines, point
+`BENTO_LIBHEIF_PREFIX` at a libheif build before `bento-release build`:
+
+```sh
+scripts/build-libheif.sh --prefix ~/.cache/bento/libheif               # Linux and macOS; once per pin change
+export BENTO_LIBHEIF_PREFIX=~/.cache/bento/libheif
+# Windows: vcpkg install libheif[core]:x64-windows, then BENTO_LIBHEIF_PREFIX=<vcpkg>/installed/x64-windows
+scripts/release/bento-release build --release --for-import
+```
+
+On macOS also export `MACOSX_DEPLOYMENT_TARGET=12.0`. PDFium is not bundled yet, so the desktop app skips PDF
+previews and PDF text extraction. Signed local builds have not been tried with the Rust engine yet: before shipping
+one, check that the bundled dylibs (macOS) and DLLs (Windows) come out signed.
 
 ### Publishing
 
@@ -410,7 +424,7 @@ The repository is public, so GitHub Actions runs; every workflow is described in
 - `ci.yml` must be green on the release commit of `main`. The local `--full` run is still required, because it
   adds the emulator journeys and records the evidence `build --release` checks.
 - `release-build.yml` (manual, dispatched on a `v*` tag) builds every unsigned release component in parallel
-  (`desktop-cli`, `addons`, `sbom-backend`, `android`) and stages the product assets to a Draft GitHub Release via
+  (`desktop-cli`, `addons`, `sbom`, `android`) and stages the product assets to a Draft GitHub Release via
   `stage-draft` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and
   smoke-tests unsigned packages on every platform, but its output is never released.
 - **Signing keys never go into GitHub Actions of this public repository.** The release SSH key, the
@@ -434,11 +448,18 @@ It verifies `SHA256SUMS.sig` against `scripts/release/allowed_signers` and every
 `SHA256SUMS`. The user-facing steps are in [verify downloads](../user/en/verify-downloads.md)
 ([español](../user/es/verificar-descargas.md)).
 
+## The tool
+
+`scripts/release/bento-release` is a small shell wrapper that runs the TypeScript in `scripts/release/src/` with Bun
+(it looks for `bun` on `PATH`, then in the mise and bun.sh install folders; `BENTO_BUN` overrides). It has no
+dependencies and no `package.json`. On Windows run it from Git Bash, or call `bun scripts\release\src\main.ts`
+directly.
+
 ## Tests
 
-`scripts/release/tests` (stdlib `unittest`, throwaway keys, a fake `gh` and a local bare remote; nothing reaches
-GitHub) runs in `scripts/local-ci.sh --light` together with `version check` and `changelog check`:
+`scripts/release/test` (`bun test`; throwaway keys, a fake `gh` and a local bare remote; nothing reaches GitHub)
+runs in `scripts/local-ci.sh --light` together with `version check` and `changelog check`:
 
 ```sh
-cd scripts/release/tests && python3 -m unittest
+cd scripts/release && bun test
 ```

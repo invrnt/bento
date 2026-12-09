@@ -2,6 +2,9 @@
 
 Internal review, 2026-11.
 
+Note (2026-12): the code paths and the Kotlin↔Python bridge below refer to the former Python backend (Chaquopy), now
+ported to Rust (`apps/engine`, embedded on Android as `libbento_ffi.so` through uniffi/JNA). The findings are unchanged.
+
 Scope: the Android-specific surface of `feature/android` at `0b611cf`: the embedded engine and loopback API, the
 Keystore wrapping key, data at rest, FileProvider, exported components and intents, pairing links, FLAG_SECURE,
 logging and redaction, release-build exclusions, the Kotlin↔Python bridges, and pinned dependencies. The review was

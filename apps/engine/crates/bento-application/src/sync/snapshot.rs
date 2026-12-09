@@ -1,0 +1,300 @@
+//! Snapshot payload (sealed with `SealPurpose::Snapshot`, uploaded as `<uuid4>.bsnap`).
+//!
+//! ```json
+//! {"bento": "sync-snapshot", "v": 1, "snapshot": "<uuid4>", "device": "dev_…", "vault_id": "vlt_…",
+//!  "covers_through_message_id": 456, "created_at": "ISO-8601",
+//!  "states": [{"entity": "asset", "id": "asset_…", "fields": {…}, "clocks": {"filename": "<hlc>"}}],
+//!  "purged": [["asset", "asset_…", "<hlc>"]]}
+//! ```
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use serde_json::{Map, Value, json};
+
+use bento_domain::errors::DomainError;
+use bento_domain::sync::{SyncEntity, hlc_within, synced_fields};
+use bento_ports::sync::{EntityState, PurgedEntry};
+
+use crate::sync::state::format_timestamp;
+use crate::sync::status::json_int;
+
+pub const SNAPSHOT_MARKER: &str = "sync-snapshot";
+pub const SNAPSHOT_VERSION: i64 = 1;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedSnapshot {
+    pub snapshot_id: String,
+    pub vault_id: String,
+    pub device_id: Option<String>,
+    pub covers_through_message_id: i64,
+    pub states: Vec<EntityState>,
+    pub purged: Vec<PurgedEntry>,
+}
+
+/// Keyword arguments of [`snapshot_payload`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnapshotPayloadInput<'a> {
+    pub snapshot_id: &'a str,
+    pub device_id: &'a str,
+    pub vault_id: &'a str,
+    pub covers_through_message_id: i64,
+    pub created_at: DateTime<Utc>,
+    pub states: &'a [EntityState],
+    pub purged: &'a [PurgedEntry],
+}
+
+pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
+    let states: Vec<Value> = input
+        .states
+        .iter()
+        .map(|state| {
+            json!({
+                "entity": state.entity.as_str(),
+                "id": state.entity_id,
+                "fields": Value::Object(state.fields.clone()),
+                "clocks": state.clocks,
+            })
+        })
+        .collect();
+    let purged: Vec<Value> = input
+        .purged
+        .iter()
+        .map(|(entity, entity_id, hlc)| json!([entity, entity_id, hlc]))
+        .collect();
+    json!({
+        "bento": SNAPSHOT_MARKER,
+        "v": SNAPSHOT_VERSION,
+        "snapshot": input.snapshot_id,
+        "device": input.device_id,
+        "vault_id": input.vault_id,
+        "covers_through_message_id": input.covers_through_message_id,
+        "created_at": format_timestamp(input.created_at),
+        "states": states,
+        "purged": purged,
+    })
+}
+
+fn invalid() -> DomainError {
+    DomainError::invalid("Invalid sync snapshot")
+}
+
+/// Display text of the scalar values a snapshot carries.
+fn display_str(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Null => "None".to_string(),
+        Value::Bool(true) => "True".to_string(),
+        Value::Bool(false) => "False".to_string(),
+        other => other.to_string(),
+    }
+}
+
+pub fn parse_snapshot(payload: &Value) -> Result<ParsedSnapshot, DomainError> {
+    let Some(map) = payload.as_object() else {
+        return Err(invalid());
+    };
+    if map.get("bento").and_then(Value::as_str) != Some(SNAPSHOT_MARKER)
+        || map.get("v").and_then(Value::as_i64) != Some(SNAPSHOT_VERSION)
+        || map.get("v").is_some_and(Value::is_boolean)
+    {
+        return Err(invalid());
+    }
+    parse_body(map).ok_or_else(invalid)
+}
+
+fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
+    let states = map
+        .get("states")?
+        .as_array()?
+        .iter()
+        .map(parse_state)
+        .collect::<Option<Vec<_>>>()?;
+    let purged = map
+        .get("purged")?
+        .as_array()?
+        .iter()
+        .map(parse_purged)
+        .collect::<Option<Vec<_>>>()?;
+    let device_id = map
+        .get("device")
+        .and_then(Value::as_str)
+        .filter(|device| device.starts_with("dev_"))
+        .map(str::to_string);
+    Some(ParsedSnapshot {
+        snapshot_id: display_str(map.get("snapshot")?),
+        vault_id: display_str(map.get("vault_id")?),
+        device_id,
+        covers_through_message_id: json_int(map.get("covers_through_message_id")?)?,
+        states,
+        purged,
+    })
+}
+
+/// Snapshot contents without clocks that are malformed or later than `limit_ms` (field and clock dropped).
+///
+/// Returns the kept states, the kept purge records, and how many clocks were dropped.
+pub fn trusted_states(
+    states: Vec<EntityState>,
+    purged: Vec<PurgedEntry>,
+    limit_ms: i64,
+) -> (Vec<EntityState>, Vec<PurgedEntry>, i64) {
+    let mut kept = Vec::with_capacity(states.len());
+    let mut dropped: i64 = 0;
+    for mut state in states {
+        let bad: Vec<String> = state
+            .clocks
+            .iter()
+            .filter(|(_, clock)| !hlc_within(clock, limit_ms))
+            .map(|(name, _)| name.clone())
+            .collect();
+        if !bad.is_empty() {
+            dropped += bad.len() as i64;
+            for name in &bad {
+                state.fields.remove(name);
+                state.clocks.remove(name);
+            }
+        }
+        kept.push(state);
+    }
+    let total = purged.len() as i64;
+    let kept_purged: Vec<PurgedEntry> = purged
+        .into_iter()
+        .filter(|item| hlc_within(&item.2, limit_ms))
+        .collect();
+    let purged_dropped = total - kept_purged.len() as i64;
+    (kept, kept_purged, dropped + purged_dropped)
+}
+
+fn is_synced(entity: SyncEntity, name: &str) -> bool {
+    synced_fields(entity).iter().any(|allowed| *allowed == name)
+}
+
+fn parse_state(item: &Value) -> Option<EntityState> {
+    let item = item.as_object()?;
+    let entity: SyncEntity = item.get("entity")?.as_str()?.parse().ok()?;
+    // Fields a newer peer added are dropped with their clocks, not rejected (forward compatibility).
+    let fields: Map<String, Value> = item
+        .get("fields")?
+        .as_object()?
+        .iter()
+        .filter(|(name, _)| is_synced(entity, name))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    let clocks: BTreeMap<String, String> = item
+        .get("clocks")?
+        .as_object()?
+        .iter()
+        .filter(|(name, _)| is_synced(entity, name))
+        .map(|(name, value)| (name.clone(), display_str(value)))
+        .collect();
+    let entity_id = display_str(item.get("id")?);
+    if entity_id.is_empty() {
+        return None;
+    }
+    Some(EntityState {
+        entity,
+        entity_id,
+        fields,
+        clocks,
+    })
+}
+
+fn parse_purged(item: &Value) -> Option<PurgedEntry> {
+    let item = item.as_array()?;
+    let [entity, entity_id, hlc] = item.as_slice() else {
+        return None;
+    };
+    let entity: SyncEntity = entity.as_str()?.parse().ok()?;
+    Some((entity.as_str().to_string(), display_str(entity_id), display_str(hlc)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn folder_state() -> EntityState {
+        EntityState {
+            entity: SyncEntity::Folder,
+            entity_id: "folder_1".into(),
+            fields: serde_json::from_value(json!({"name": "A"})).unwrap(),
+            clocks: [("name".to_string(), "0001-000000-dev_a".to_string())]
+                .into_iter()
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn snapshot_payload_round_trips_and_drops_fields_this_release_does_not_know() {
+        let state = folder_state();
+        let purged = vec![(
+            "asset".to_string(),
+            "asset_9".to_string(),
+            "0002-000000-dev_a".to_string(),
+        )];
+        let states = vec![state.clone()];
+        let mut payload = snapshot_payload(&SnapshotPayloadInput {
+            snapshot_id: "s1",
+            device_id: "dev_a",
+            vault_id: "vlt_1",
+            covers_through_message_id: 9,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            states: &states,
+            purged: &purged,
+        });
+        let reparsed: Value = serde_json::from_str(&payload.to_string()).unwrap();
+        let parsed = parse_snapshot(&reparsed).unwrap();
+        assert_eq!(parsed.states, vec![state]);
+        assert_eq!(parsed.purged, purged);
+        assert_eq!(parsed.covers_through_message_id, 9);
+        assert_eq!(parsed.device_id.as_deref(), Some("dev_a"));
+        assert_eq!(payload["created_at"], json!("2026-01-01T00:00:00+00:00"));
+
+        // A newer peer's field (and its clock) is dropped; the rest of the state still applies.
+        payload["states"][0]["fields"]["future_field"] = json!("x");
+        payload["states"][0]["clocks"]["future_field"] = json!("0001-000000-dev_a");
+        assert_eq!(parse_snapshot(&payload).unwrap().states, vec![folder_state()]);
+    }
+
+    #[test]
+    fn other_payloads_are_not_snapshots() {
+        for payload in [
+            json!([]),
+            json!({"bento": "sync-batch", "v": 1}),
+            json!({"bento": SNAPSHOT_MARKER, "v": 2}),
+        ] {
+            assert!(parse_snapshot(&payload).is_err());
+        }
+        let missing = json!({"bento": SNAPSHOT_MARKER, "v": 1, "snapshot": "s", "vault_id": "v"});
+        assert!(parse_snapshot(&missing).is_err());
+    }
+
+    #[test]
+    fn snapshot_states_lose_fields_whose_clocks_run_ahead() {
+        let limit = 5_000;
+        let ok = format!("{:016}-000000-dev_peer", 4_000);
+        let ahead = format!("{:016}-000000-dev_peer", 6_000);
+        let state = EntityState {
+            entity: SyncEntity::Folder,
+            entity_id: "fld_1".into(),
+            fields: serde_json::from_value(json!({"name": "A", "parent_id": null})).unwrap(),
+            clocks: [
+                ("name".to_string(), ok.clone()),
+                ("parent_id".to_string(), ahead.clone()),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let purged = vec![
+            ("asset".to_string(), "asset_old".to_string(), ok.clone()),
+            ("asset".to_string(), "asset_future".to_string(), ahead),
+            ("asset".to_string(), "asset_bad".to_string(), "not-a-clock".to_string()),
+        ];
+        let (states, purged, dropped) = trusted_states(vec![state], purged, limit);
+        assert_eq!(dropped, 3);
+        assert_eq!(Value::Object(states[0].fields.clone()), json!({"name": "A"}));
+        assert_eq!(states[0].clocks.keys().collect::<Vec<_>>(), vec!["name"]);
+        assert_eq!(purged, vec![("asset".to_string(), "asset_old".to_string(), ok)]);
+    }
+}

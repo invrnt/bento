@@ -17,8 +17,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  UV_VERSION: "0.12.5" # apps/api/pyproject.toml: required-version = ">=0.11,<0.13"
   NODE_VERSION: "24"
+  BUN_VERSION: "1.4.5"
+  RUST_TOOLCHAIN: "1.98.0" # keep in sync with the rust-toolchain inputs of .github/actions/*
   FORCE_COLOR: "1"
 
 jobs:
@@ -31,8 +32,7 @@ jobs:
       pull-requests: read
     outputs:
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
-      api: ${{ steps.filter.outputs.api == 'true' }}
-      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+      engine: ${{ github.event_name != 'pull_request' || steps.filter.outputs.engine == 'true' }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,16 +45,13 @@ jobs:
           filters: |
             android:
               - 'apps/android/**'
+              - 'apps/engine/**'
+              - 'scripts/build-android-engine.sh'
               - 'apps/web/src/styles/tokens.css'
               - '.github/actions/android-setup/**'
               - '.github/workflows/ci.yml'
-            api:
-              - 'apps/api/src/**'
-              - 'apps/api/pyproject.toml'
-              - 'apps/api/uv.lock'
-            backend:
-              - 'apps/api/**'
-              - 'apps/android/python-wheels/requirements-android.txt'
+            engine:
+              - 'apps/engine/**'
               - '.github/workflows/ci.yml'
 
   lint:
@@ -65,69 +62,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: apps/api/uv.lock
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: uv sync --project apps/api --frozen --extra dev
       - run: npm ci --no-audit --no-fund
-      - name: Ruff
-        run: uv run --project apps/api --frozen ruff check --output-format=github .
-      - name: Ruff format
-        run: uv run --project apps/api --frozen ruff format --check .
-      - name: Import contracts (import-linter)
-        working-directory: apps/api
-        run: uv run --frozen lint-imports
       - name: Biome
         run: npx --no-install biome ci --reporter=github .
-
-  backend:
-    name: Backend
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: apps/api/uv.lock
-      - run: uv sync --project apps/api --frozen --extra dev --extra desktop
-      - name: pytest
-        working-directory: apps/api
-        run: uv run --frozen pytest -p no:cacheprovider -n 4 --dist worksteal
-
-  # Android embeds the backend on CPython 3.13 (Chaquopy); the job above runs the runner's default 3.12.
-  # Same suite, no lint; path-scoped on pull requests, always on pushes to main and manual runs.
-  backend-py313:
-    name: Backend (Python 3.13)
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      UV_PYTHON: "3.13" # keep in sync with `python` in apps/android/gradle/libs.versions.toml
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: apps/api/uv.lock
-      - run: uv sync --project apps/api --frozen --extra dev --extra desktop
-      - name: pytest
-        working-directory: apps/api
-        run: uv run --frozen pytest -p no:cacheprovider -n 4 --dist worksteal
 
   web:
     name: Web
@@ -172,6 +114,49 @@ jobs:
       - name: Main process (tsc)
         run: npm --prefix apps/desktop run build:main
 
+  # The backend: the Rust engine (apps/engine). Path-scoped on pull requests, always on pushes to main and manual runs.
+  engine:
+    name: Engine (Rust)
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+          rustup default "$RUST_TOOLCHAIN"
+      # libheif-rs is pinned to the libheif 1.17 API (`v1_17`), so Ubuntu 24.04's libheif works; no bindgen.
+      - name: Native build dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends pkg-config libheif-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/engine -> target
+          # Pull requests restore the cache that main saves; they never write their own.
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: cargo fmt
+        working-directory: apps/engine
+        run: cargo fmt --all --check
+      - name: cargo check
+        working-directory: apps/engine
+        run: cargo check --workspace --all-targets --locked
+      # Not a gate yet: 329 warnings on 2026-12-08 (docs/dev/ci.md). Drop continue-on-error once it is clean.
+      - name: cargo clippy (non-blocking)
+        continue-on-error: true
+        working-directory: apps/engine
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: cargo test
+        working-directory: apps/engine
+        run: cargo test --workspace --locked
+
   relay:
     name: Relay
     runs-on: ubuntu-24.04
@@ -207,41 +192,33 @@ jobs:
         working-directory: apps/site
         run: npm test
 
-  release-tool:
-    name: Release tool
+  # Repository tooling is TypeScript run by Bun: release tool, README generator, setup, seed, doctor, smoke helpers.
+  tooling:
+    name: Tooling (Bun)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.12"
-      - name: Unit tests
-        working-directory: scripts/release/tests
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: README generator dependencies
+        working-directory: scripts/readme
+        run: bun install --frozen-lockfile
+      - name: bun test (scripts/)
+        working-directory: scripts
         run: |
           git config --global user.name "Bento CI"
           git config --global user.email "ci@bento.example"
-          python -m unittest discover -s . -p "test_*.py"
+          bun test
       - name: Versions agree and the changelog is valid
         run: |
           scripts/release/bento-release version check
           scripts/release/bento-release changelog check
-
-  readme:
-    name: README
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
       - name: Generated README is up to date
-        run: uv run scripts/readme/build.py --check
+        run: bun scripts/readme/build.ts --check
 
   android:
     name: Android
@@ -251,42 +228,28 @@ jobs:
     if: >-
       github.event_name != 'push' &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
-      (needs.changes.outputs.android == 'true' || needs.changes.outputs.api == 'true')
+      needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: setup
-        uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/android-setup
         with:
-          uv-version: ${{ env.UV_VERSION }}
-          lfs: ${{ needs.changes.outputs.android == 'true' && 'true' || 'false' }}
+          lfs: "true"
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Generator tests
-        if: needs.changes.outputs.android == 'true'
         run: npm test --prefix apps/android/scripts
       - name: Drift, ktlint, detekt, unit and screenshot tests, debug build
-        if: needs.changes.outputs.android == 'true'
         working-directory: apps/android
-        env:
-          BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
         run: >-
           ./gradlew --console=plain
           :core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift
           ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug
-          -PbentoBuildPython="$BUILD_PYTHON"
-      - name: API-coupled Android checks (OpenAPI drift, api/engine unit tests, debug build)
-        if: needs.changes.outputs.android != 'true'
-        working-directory: apps/android
-        env:
-          BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
-        run: >-
-          ./gradlew --console=plain
-          :core:api:checkOpenApiDrift :core:api:testDebugUnitTest :core:engine:testDebugUnitTest :app:assembleDebug
-          -PbentoBuildPython="$BUILD_PYTHON"
+          -PbentoCargoJobs=2
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -329,7 +292,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [lint, backend, backend-py313, web, desktop, relay, site, release-tool, readme, android, dco]
+    needs: [lint, web, desktop, engine, relay, site, tooling, android, dco]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

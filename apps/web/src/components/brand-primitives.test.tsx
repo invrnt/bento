@@ -116,15 +116,15 @@ describe("brand primitives", () => {
     expect(field).toHaveFocus();
   });
 
-  it("links the status pill to the jobs route", () => {
+  it("links the status pill to its route", () => {
     const onNavigate = vi.fn();
 
     render(
-      <StatusIndicator detail="Activos: 0" href="/jobs" label="Sin trabajos pendientes" onNavigate={onNavigate} />,
+      <StatusIndicator detail="Activos: 0" href="/activity" label="Sin trabajos pendientes" onNavigate={onNavigate} />,
     );
     fireEvent.click(screen.getByRole("link", { name: /Sin trabajos pendientes/ }));
 
-    expect(onNavigate).toHaveBeenCalledWith("/jobs");
+    expect(onNavigate).toHaveBeenCalledWith("/activity");
     expect(screen.getByRole("complementary", { name: "Estado del sistema" })).toHaveTextContent("Activos: 0");
   });
 

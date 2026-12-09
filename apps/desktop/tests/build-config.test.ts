@@ -211,3 +211,27 @@ describe("update public key", () => {
     expect(packaged.updatePublicKey).toBeUndefined();
   });
 });
+
+describe("older build-config files", () => {
+  it("ignores a leftover engine field and still applies every other value", async () => {
+    const packaged = await loadBuildConfig({
+      packaged: true,
+      resourcesPath: await resources(JSON.stringify({ ...VALID, engine: "python" })),
+      environment: {},
+    });
+    expect(packaged.config).toEqual(VALID);
+    expect(packaged).not.toHaveProperty("engine");
+    const runtime = sidecarRuntimeEnvironment({ packaged: true, buildConfig: packaged.config, environment: {} });
+    expect(runtime.set).not.toHaveProperty("engine");
+    expect(Object.values(runtime.set)).not.toContain("python");
+  });
+
+  it("ignores BENTO_ENGINE in development", async () => {
+    const development = await loadBuildConfig({
+      packaged: false,
+      resourcesPath: "/nonexistent",
+      environment: { BENTO_ENGINE: "rust" },
+    });
+    expect(development).toEqual({ config: {}, rejected: [], source: "environment" });
+  });
+});

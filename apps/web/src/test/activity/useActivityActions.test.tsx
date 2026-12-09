@@ -1,59 +1,66 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AttentionItem } from "../../api/activity";
-import type { BackupPolicy } from "../../api/backup";
+import type { WorkAttentionItem } from "../../api/work";
 import { clearToasts } from "../../components/Toast";
-import type { ActivityPageApi } from "../../features/activity/useActivityActions";
-import { isBatteryPause, useActivityActions } from "../../features/activity/useActivityActions";
+import type { ActivityPageApi, ActivityRefreshers } from "../../features/activity/useActivityActions";
+import { useActivityActions } from "../../features/activity/useActivityActions";
 
-function policy(overrides: Partial<BackupPolicy> = {}): BackupPolicy {
+const pausedSummary = { headline: { eta_seconds: null, group: null, state: "paused" }, paused: true };
+
+function api(overrides: Partial<ActivityPageApi> = {}): ActivityPageApi {
   return {
-    bandwidth_limit_kbps: 0,
-    effective_paused: false,
-    on_battery: false,
-    pause_on_battery: false,
-    paused: false,
+    listJobs: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    pauseWork: vi.fn().mockResolvedValue(pausedSummary),
+    resumeWork: vi.fn().mockResolvedValue({ paused: false }),
+    retryJob: vi.fn().mockResolvedValue(undefined),
+    syncNow: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
 
-function api(overrides: Partial<ActivityPageApi> = {}): ActivityPageApi {
+function refreshers(): ActivityRefreshers {
   return {
-    getBackupPolicy: vi.fn().mockResolvedValue(policy()),
-    retryJob: vi.fn().mockResolvedValue(undefined),
-    syncNow: vi.fn().mockResolvedValue(undefined),
-    updateBackupPolicy: vi.fn().mockResolvedValue(policy({ paused: true })),
-    ...overrides,
+    refreshActivity: vi.fn().mockResolvedValue(undefined),
+    refreshWork: vi.fn().mockResolvedValue(undefined),
+    replaceWork: vi.fn(),
   };
 }
 
 describe("useActivityActions", () => {
   afterEach(() => act(() => clearToasts()));
 
-  it("only calls it a battery pause when the user did not pause", () => {
-    expect(isBatteryPause(policy({ effective_paused: true, on_battery: true }))).toBe(true);
-    expect(isBatteryPause(policy({ effective_paused: true, on_battery: true, paused: true }))).toBe(false);
-    expect(isBatteryPause(policy({ effective_paused: false, on_battery: true }))).toBe(false);
-    expect(isBatteryPause(null)).toBe(false);
-  });
-
-  it("pauses backups and refreshes the activity", async () => {
+  it("pauses and resumes all work and shows the summary the API returns", async () => {
     const client = api();
-    const refresh = vi.fn().mockResolvedValue(undefined);
+    const refresh = refreshers();
     const { result } = renderHook(() => useActivityActions(client, refresh, vi.fn()));
 
-    await waitFor(() => expect(result.current.policy?.paused).toBe(false));
-    await act(() => result.current.togglePaused());
+    await act(() => result.current.togglePaused(false));
+    expect(client.pauseWork).toHaveBeenCalledOnce();
+    expect(refresh.replaceWork).toHaveBeenCalledWith(pausedSummary);
 
-    expect(client.updateBackupPolicy).toHaveBeenCalledWith({ paused: true });
-    expect(result.current.policy?.paused).toBe(true);
-    expect(refresh).toHaveBeenCalled();
-    expect(result.current.savingPolicy).toBe(false);
+    await act(() => result.current.togglePaused(true));
+    expect(client.resumeWork).toHaveBeenCalledOnce();
+    expect(result.current.savingPause).toBe(false);
   });
 
-  it("opens the route of an item that has one, and retries the rest", async () => {
+  it("retries a failed file by its job and refreshes both sources", async () => {
     const client = api();
-    const refresh = vi.fn().mockResolvedValue(undefined);
+    const refresh = refreshers();
+    const { result } = renderHook(() => useActivityActions(client, refresh, vi.fn()));
+    const failure = { can_retry: true, group: "thumbnails", job_id: "job_9" } as WorkAttentionItem;
+
+    await act(() => result.current.retryFailure(failure));
+
+    expect(client.retryJob).toHaveBeenCalledWith("job_9");
+    expect(refresh.refreshWork).toHaveBeenCalled();
+    expect(refresh.refreshActivity).toHaveBeenCalled();
+    expect(result.current.pendingItemId).toBeNull();
+  });
+
+  it("opens the route of a notice that has one, and retries the rest", async () => {
+    const client = api();
+    const refresh = refreshers();
     const onNavigate = vi.fn();
     const { result } = renderHook(() => useActivityActions(client, refresh, onNavigate));
 
@@ -64,10 +71,9 @@ describe("useActivityActions", () => {
     await act(() => result.current.runAttention(item({ action: "retry", kind: "sync_error" })));
     expect(client.syncNow).toHaveBeenCalledTimes(1);
 
-    await act(() => result.current.runAttention(item({ action: "retry", id: "job_7", kind: "upload_failed" })));
+    await act(() => result.current.runAttention(item({ action: "retry", id: "job_7", kind: "worker_failed" })));
     expect(client.retryJob).toHaveBeenCalledWith("job_7");
-    expect(refresh).toHaveBeenCalledTimes(2);
-    expect(result.current.pendingItemId).toBeNull();
+    expect(refresh.refreshActivity).toHaveBeenCalledTimes(2);
   });
 });
 

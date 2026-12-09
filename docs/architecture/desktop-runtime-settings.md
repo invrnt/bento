@@ -2,27 +2,35 @@
 
 ## Decision
 
-Use Electron as the desktop host because the existing React/Vite renderer can be reused and the main process can supervise the Python API and worker without moving business rules into JavaScript. Package Windows, macOS, and Linux artifacts with Electron Forge (`apps/desktop/forge.config.cjs`). Bundle the Python backend as platform-specific sidecars from the existing `bento` package.
+Use Electron as the desktop host because the existing React/Vite renderer can be reused and the main process can supervise the backend without moving business rules into JavaScript. Package Windows, macOS, and Linux artifacts with Electron Forge (`apps/desktop/forge.config.cjs`). Bundle the Rust engine (`apps/engine`, `bento-sidecar` from the `bento-cli` crate) as a platform-specific sidecar binary.
 
-Docker Compose remains supported for development and headless installs. A desktop user must not need Docker, Python, Node, or a manually edited `.env` file.
+Headless installs run the same engine as `bento daemon run`. A desktop user must not need Docker, a toolchain, Node, or a manually edited `.env` file.
 
 ## Process Topology
 
 ```txt
 Electron main
   -> BrowserWindow (compiled React renderer)
-  -> FastAPI sidecar on 127.0.0.1:<ephemeral>
-  -> worker sidecar using the same data directory and settings snapshot
+  -> bento-sidecar api --migrate on 127.0.0.1:<ephemeral>
+       (HTTP API plus the worker loops as tokio tasks in the same process)
 ```
 
-Electron main is an interface/infrastructure host, not a domain layer. It may manage windows, native dialogs, secure storage, child processes, logs, restarts, and desktop updates. Product rules remain in Python application/domain modules and React renders state returned by typed contracts.
+Main supervises exactly one sidecar process. `bento-sidecar` also offers `migrate` and `probe` (one-shot; main uses
+`probe` for setting probes). A settings change whose restart plan names `api`, `worker` or `desktop` restarts that
+process; crash recovery watches only it. A `build-config.json` left by an older build may still carry an `engine`
+field; it is ignored like any other unknown key. In development the sidecar is the newest local Cargo build
+(`apps/engine/target/release/bento-sidecar`, then `target/debug/`); main never compiles it, so build it first
+(`cargo build -p bento-cli` in `apps/engine`, or `scripts/build-engine.sh`). `BENTO_SIDECAR_PATH` overrides the
+executable in development only.
+
+Electron main is an interface/infrastructure host, not a domain layer. It may manage windows, native dialogs, secure storage, child processes, logs, restarts, and desktop updates. Product rules remain in the engine's application/domain crates and React renders state returned by typed contracts.
 
 ## Startup And Shutdown
 
 1. Acquire a single-instance lock and route subsequent launches to the existing window.
 2. Resolve the platform user-data directory and read only minimal bootstrap metadata: schema version, active data directory, and last-known-good settings revision.
 3. Create an unguessable per-launch API token (a fresh one for every API process) and spawn API first, passing the token only in that process's environment. The API binds `127.0.0.1:0` itself and reports the OS-assigned port with one stdout line, `BENTO_API_READY {"port":N}`, once it accepts connections. Main never reserves a port, never passes `--port` or the token in argv, and never sends the token anywhere before that line arrives (or after that API exits).
-4. Wait for a bounded authenticated readiness check against the announced port; then spawn the worker.
+4. Wait for a bounded authenticated readiness check against the announced port. The same process runs the worker; there is no second process to spawn.
 5. Load the bundled renderer only after API readiness. Show a native recovery window with safe diagnostics if startup fails.
 6. On quit, stop accepting work, terminate sidecars gracefully with a timeout, and only then force-kill owned child processes if required.
 
@@ -45,7 +53,7 @@ API, worker, doctor, `.env.example`, desktop forms, and documentation must consu
 
 Desktop mode:
 
-1. security/packaging policy and bootstrap arguments, including the non-secret build configuration that desktop main forwards from `resources/build-config.json` (`BENTO_RELAY_URL` → `relay_url`, `BENTO_PUBLIC_SITE_URL` → `public_site_url`; read-only, `bento.infrastructure.settings.desktop_build_policy`);
+1. security/packaging policy and bootstrap arguments, including the non-secret build configuration that desktop main forwards from `resources/build-config.json` (`BENTO_RELAY_URL` → `relay_url`, `BENTO_PUBLIC_SITE_URL` → `public_site_url`; read-only, `bento_infrastructure::settings::desktop_build_policy`);
 2. persisted user setting or secure-secret reference;
 3. one-time imported legacy `.env` value;
 4. safe default.
@@ -88,7 +96,7 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 - Validate every IPC payload on both sides; never expose generic filesystem, shell, process, or arbitrary IPC methods.
 - Block new-window creation, external navigation, remote code, and unapproved protocols. Use a strict CSP and only bundled renderer assets.
 - Sidecars bind to loopback on ephemeral ports and require the per-launch bearer token plus an expected desktop origin. Do not expose it in logs or persistent browser storage.
-- At sidecar start the backend moves `BENTO_DESKTOP_API_TOKEN` and `BENTO_DEVICE_WRAPPING_KEY` out of `os.environ` into a process-private holder (`bento/adapters/process_secrets.py`); every external tool (ffmpeg, ffprobe) runs with an allowlisted environment (`PATH`, `HOME`, `LANG`, `LC_*`, `TMPDIR`/`TEMP`/`TMP`, plus `SYSTEMROOT`/`WINDIR` on Windows), from an absolute path resolved outside the current directory, in a Bento-owned working directory.
+- At sidecar start the backend moves `BENTO_DESKTOP_API_TOKEN` and `BENTO_DEVICE_WRAPPING_KEY` out of `os.environ` into a process-private holder (`bento-adapters/src/process_secrets.rs`); every external tool (ffmpeg, ffprobe) runs with an allowlisted environment (`PATH`, `HOME`, `LANG`, `LC_*`, `TMPDIR`/`TEMP`/`TMP`, plus `SYSTEMROOT`/`WINDIR` on Windows), from an absolute path resolved outside the current directory, in a Bento-owned working directory.
 - Main redacts the per-launch tokens from its log and redacts sidecar output per complete line (overlong lines are dropped, never truncated).
 - Packaged builds ignore `BENTO_SIDECAR_PATH`, reject `--remote-debugging-port`/`--remote-debugging-pipe`/`--inspect*` switches, disable DevTools, and install an application menu without reload or developer tools.
 - App pages get a CSP whose `script-src` is only `bento://app/assets/` (the Vite bundle) and `worker-src 'none'`: the
@@ -101,7 +109,31 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 ## Packaging
 
 - Build renderer once and consume the same typed API client in web and desktop modes.
-- Build platform-specific Python sidecars in CI; never cross-compile them from another OS.
+- Build the platform-specific sidecar on its native OS; never cross-compile it from another OS.
+- `npm --prefix apps/desktop run build:sidecar` runs `scripts/build-engine.sh --sidecar-only`
+  (`cargo build --release -p bento-cli --locked` for the host) and copies the binary to
+  `resources/sidecars/<platform>-<arch>/bento-sidecar/bento-sidecar[.exe]`. Native libraries of the engine: libheif is linked at build time
+  (bento-adapters' default `heif` feature; `libheif-rs` is pinned to the libheif 1.17 API, so libheif >= 1.17 through
+  pkg-config, or vcpkg on Windows). Release bundles carry their own: `scripts/build-libheif.sh --prefix DIR` builds
+  pinned, checksum-verified libheif and libde265 (the only codec; no encoders, no plugins) on Linux and macOS, and
+  Windows uses vcpkg's `libheif[core]:x64-windows`. `build-engine.sh --libheif-prefix DIR` (or `BENTO_LIBHEIF_PREFIX`)
+  links against that prefix and copies both libraries next to the binary (`$ORIGIN`/`@loader_path` rpath, DLLs beside
+  the `.exe`), then checks that nothing loads from the prefix or a package manager. Without it the binary needs a
+  system libheif >= 1.17 (fine for local builds; Ubuntu 22.04 ships 1.12). PDFium is optional at run time:
+  `pdfium-render` loads `libpdfium.so`/`libpdfium.dylib`/`pdfium.dll` from the executable's directory, then the
+  system library path (`--pdfium FILE` or `BENTO_PDFIUM_LIBRARY` bundles one); without it PDF previews and PDF text
+  extraction are skipped. pdfium-render 0.9.7 binds the PDFium 8179 API, so older builds such as chromium/6462 fail to
+  bind (logged as "incompatible PDFium version"). Desktop packaging (`build-sidecar.mjs`) bundles
+  the pinned, checksum-verified bblanchon/pdfium-binaries chromium/8179 build (`--pdfium download`, the default unless
+  `BENTO_PDFIUM_LIBRARY` names a file).
+  `verify-artifacts.mjs` checks the layout: a valid `build-config.json` and libheif plus libde265 next to
+  `bento-sidecar` (`BENTO_ENGINE_SYSTEM_LIBHEIF=1` waives that). The SBOM lists the npm and `apps/engine/Cargo.lock`
+  dependencies.
+- OCR is not in the installer: the `ocr` runtime addon (`bento-ocr`, a Rust binary from
+  `apps/engine/crates/bento-ocr` with its ONNX Runtime library and PaddleOCR models) is downloaded on
+  demand into `<data_dir>/runtimes/ocr/` (`docs/api/addons-contract.md`). `scripts/build-addons.sh` builds it with
+  `cargo build --release --locked -p bento-ocr` alone, so bento-adapters' `heif` feature (libheif) stays off, and
+  smoke-tests it on `scripts/fixtures/ocr-smoke.png`.
 - Artifacts: Windows Squirrel installer, macOS DMG and zip, Linux `.deb` and zip.
 - Bundle or verify ffmpeg and required native libraries per platform. Large embedding models remain optional downloads with checksum, progress, cancellation, and resumability.
 - Publish signed checksums, SBOM, provenance, and one immutable updater manifest per supported platform/architecture. macOS and Windows code signing is not in place yet ([#67](https://github.com/invrnt/bento/issues/67)). A remote update check reads metadata only; main downloads and verifies exact HTTPS assets by hash/size before serving any Squirrel feed from loopback. Installation is explicit and fails closed on signature, schema, target, hash, size, or feed mismatch.
@@ -113,4 +145,4 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 - Settings can replace normal `.env` editing, with clear source and restart behavior.
 - Secrets stay outside SQLite, renderer storage, diagnostics, and logs.
 - Bad settings cannot strand the user; last-known-good rollback and recovery mode work.
-- The same core API/worker package and web UI continue to run through Docker Compose.
+- The same engine and web UI also run headless (`bento daemon run`).

@@ -35,7 +35,7 @@ sealed interface EngineEvent {
     data class Unknown(val event: String) : EngineEvent
 
     companion object {
-        /** Parses a bridge call; malformed payloads map to [Unknown] (never throw back into Python). */
+        /** Parses a bridge call; malformed payloads map to [Unknown] (never throw back into the engine). */
         fun parse(event: String, payloadJson: String): EngineEvent {
             val payload =
                 runCatching { BridgeJson.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
@@ -79,7 +79,7 @@ sealed interface EngineEvent {
     }
 }
 
-/** [Notifier] that republishes events as a hot flow; non-blocking for the Python caller. */
+/** [Notifier] that republishes events as a hot flow; non-blocking for the engine caller. */
 class NotifierHub : Notifier {
     private val _events =
         MutableSharedFlow<EngineEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)

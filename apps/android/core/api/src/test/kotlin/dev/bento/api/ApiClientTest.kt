@@ -149,7 +149,7 @@ class BentoHttpTest {
 
     @Test
     fun `SEC-01 server proof matches the backend test vector`() {
-        // Same vector as tests/unit/android/test_security_review_findings.py (Python).
+        // Same vector as apps/engine/crates/bento-ffi/src/server_proof.rs.
         assertEquals(
             "gUIkCMgwLLTTAlQIPwi9Rt5QVQlaB93G7MgR42IWw8g",
             ServerProof.proof("server-key-0123456789abcdef0123456789", 41000, "nonce-0123456789ab")

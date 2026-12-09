@@ -1,30 +1,26 @@
 # Repo Structure
 
-Bento is a monorepo. One backend Python package serves the HTTP API, the worker, the CLI and the Android and desktop hosts; there is no second backend implementation.
+Bento is a monorepo. One backend, the Rust engine in `apps/engine`, serves the HTTP API, the worker, the CLI and the Android and desktop hosts; there is no second backend implementation.
 
 ```txt
 apps/
-  api/            Backend package (Python): FastAPI, worker, CLI, desktop and Android entrypoints
-    pyproject.toml, alembic.ini, uv.lock
-    migrations/   Alembic migrations
-    packaging/    Sidecar packaging
-    scripts/
-    src/bento/
-      domain/ ports/ application/ adapters/ infrastructure/
-      interfaces/
-        http/ worker/ cli/ desktop/ android/ ocr_helper/
-    tests/
-      unit/ integration/ api/ cli/ e2e/ smoke/ fakes/ fixtures/
+  engine/         Backend (Rust, Cargo workspace): HTTP API, worker, CLI, desktop sidecar and Android engine
+    Cargo.toml, Cargo.lock, rustfmt.toml
+    contracts/    openapi.json (the HTTP contract the engine serves)
+    conformance/  wire-format and crypto test vectors
+    crates/
+      bento-domain/ bento-ports/ bento-application/ bento-adapters/ bento-infrastructure/
+      bento-http/ bento-worker/ bento-cli/ bento-ffi/ bento-ocr/
   web/            React + Vite + TypeScript frontend
     src/
       app/ api/ components/ features/ i18n/ lib/ routes/ styles/ test/
-  desktop/        Electron host (main, preload, shared) that supervises the backend sidecar
+  desktop/        Electron host (main, preload, shared) that supervises the engine sidecar (bento-sidecar)
     forge.config.cjs
     src/{main,preload,shared}
     resources/ scripts/ tests/
-  android/        Kotlin + Compose app embedding the backend via Chaquopy
+  android/        Kotlin + Compose app embedding the Rust engine (bento-ffi) via uniffi
     app/ core/ feature/ baselineprofile/ benchmark/ smoke/
-    build-logic/ config/ python-wheels/ scripts/
+    build-logic/ config/ scripts/
     core/{api,background,data,designsystem,engine,strings,testing,update}
     feature/{activity,collections,devices,files,onboarding,pairing,photos,recovery,search,settings,share,viewer}
   relay/          Stateless pairing relay (Cloudflare Worker + Durable Object)
@@ -44,41 +40,44 @@ docs/
   security/       Security reviews
 scripts/
   local-ci.sh     Local CI gate (see testing/merge-gates.md)
-  doctor/ setup/ seed/ smoke/ install/ release/ benchmark/ spikes/ pre_commit/ fixtures/ readme/
-  build-addons.sh, build-llama-server.{sh,ps1}
+  doctor/ setup/ seed/ smoke/ install/ release/ benchmark/ spikes/ fixtures/ readme/ lib/   (TypeScript, run by Bun)
+  build-engine.sh, build-android-engine.sh, build-libheif.sh, build-addons.sh, build-llama-server.{sh,ps1}
 docker/
-  api.Dockerfile
+  engine.Dockerfile
   web.Dockerfile
 packaging/
   arch/PKGBUILD
 docker-compose.yml
 Makefile
 .env.example
-ruff.toml                 Python lint and format (Ruff)
 biome.json                TypeScript/JSON lint and format (Biome)
 package.json              Root tooling only (Biome); not an application workspace
 .gitattributes            Git LFS rules for Android screenshot goldens
-.pre-commit-config.yaml   Ruff, Biome and backend test hooks
+.pre-commit-config.yaml   rustfmt and Biome hooks; engine, tooling and web tests on push
 README.md  CONTRIBUTING.md  SECURITY.md  CODE_OF_CONDUCT.md  CHANGELOG.md  VERSION  LICENSE
 ```
 
-Desktop packaging output goes under the ignored `dist/desktop/`. Packaged Python sidecars are built from the `apps/api/src/bento` package.
+Desktop packaging output goes under the ignored `dist/desktop/`. The packaged `bento-sidecar` is built from `apps/engine` (`bento-cli` crate); Cargo output goes under the ignored `apps/engine/target/`.
 
 Roborazzi screenshot goldens (`apps/android/**/screenshots/**/*.png`) are stored in Git LFS; run `git lfs install` before cloning. `make doctor` and `scripts/local-ci.sh` check for it.
 
-## Backend Package
+## Engine Crates
 
-- `domain/`: pure entities, value objects, enums, domain errors.
-- `ports/`: protocols/interfaces for repositories, blob stores, OCR, embeddings, thumbnails, jobs, encryption, manifest journal.
-- `application/`: use cases and coordination services.
-- `adapters/`: concrete adapters that implement ports.
-- `infrastructure/`: DB sessions, migrations, config loading, logging, dependency wiring.
-- `interfaces/http/`: FastAPI routers, request/response schemas, dependency overrides.
-- `interfaces/worker/`: worker entrypoint, job dispatch loop, handler registration.
-- `interfaces/cli/`: the `bento` CLI and its profile daemon.
-- `interfaces/desktop/`: sidecar launcher and desktop-mode security middleware.
-- `interfaces/android/`: engine entrypoints embedded by the Android app (Chaquopy).
-- `interfaces/ocr_helper/`: OCR helper process.
+- `bento-domain`: pure entities, value objects, enums, domain errors, codecs. No IO, no other Bento crate.
+- `bento-ports`: traits for repositories, blob stores, OCR, embeddings, thumbnails, jobs, encryption, manifest journal,
+  Telegram, sync.
+- `bento-application`: use cases and coordination services.
+- `bento-adapters`: concrete adapters that implement ports; `db/` owns the SQLite `Database`, `schema.sql` and the
+  embedded catalog migrations.
+- `bento-infrastructure`: composition root (`services.rs`), settings, runtime, model manifest, storage pipeline wiring.
+- `bento-http`: axum routers (`routes_*.rs`), request guard, OpenAPI export.
+- `bento-worker`: job dispatch loops and handlers, run as tokio tasks in the engine process.
+- `bento-cli`: the `bento` CLI and its profile daemon, and `bento-sidecar` (the desktop launcher: `api`, `worker`,
+  `migrate`, `probe`) with the desktop-mode security middleware.
+- `bento-ffi`: the Android engine (uniffi `cdylib`).
+- `bento-ocr`: the desktop OCR addon binary (ONNX Runtime with the PaddleOCR models).
+
+Tests live next to the code (`#[cfg(test)]` modules) and in each crate's `tests/` directory.
 
 ## Frontend App
 
@@ -93,7 +92,7 @@ Roborazzi screenshot goldens (`apps/android/**/screenshots/**/*.png`) are stored
 ## Root Files
 
 - `docker-compose.yml`: service graph and volumes.
-- `Makefile`: `dev`, `up`, `down`, `logs`, `doctor`, `seed`, `test`, `lint` (check only), `format` (fix), plus desktop, smoke and release targets.
+- `Makefile`: `dev`, `up`, `down`, `logs`, `doctor`, `seed`, `test`, `lint` (check only), `format` (fix), `clippy`, `engine-build`, `engine-test`, plus desktop, smoke and release targets.
 - `.env.example`: safe defaults with `STORAGE_BACKEND=local`.
 - Root `README.md`: user setup, commands, architecture summary, limitations.
-- `ruff.toml`, `biome.json`, root `package.json`: lint/format tooling (line width 120). `make lint` runs Ruff and Biome; `make format` applies fixes.
+- `apps/engine/rustfmt.toml`, `biome.json`, root `package.json`: lint/format tooling (line width 120). `make lint` runs `cargo fmt --check` and Biome; `make format` applies fixes; `make clippy` lints the engine.

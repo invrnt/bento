@@ -1,0 +1,286 @@
+{
+  "bad_spake2_frames": [
+    {
+      "error": "integrity_failed",
+      "frame": "",
+      "what": "pairing"
+    },
+    {
+      "error": "integrity_failed",
+      "frame": "01",
+      "what": "pairing"
+    },
+    {
+      "error": "integrity_failed",
+      "frame": "02000000000000000000000000000000000000000000000000000000000000000000",
+      "what": "pairing"
+    },
+    {
+      "error": "integrity_failed",
+      "frame": "01000000000000000000000000000000000000000000000000000000000000000000",
+      "what": "pairing"
+    },
+    {
+      "error": "integrity_failed",
+      "frame": "0167617262616765",
+      "what": "pairing"
+    },
+    {
+      "error": "integrity_failed",
+      "frame": "0141ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "what": "pairing"
+    },
+    {
+      "error": "integrity_failed",
+      "frame": "0141",
+      "what": "pairing"
+    }
+  ],
+  "commitments": [
+    {
+      "commitment": "gm8yWrXBwOVupZhKfQ1GkE_Rf6idP5t3WQqAwn31qAg",
+      "device_public_key": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "eph_pub": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "request_id": "req_7f3a"
+    },
+    {
+      "commitment": "fKlnD0o8OkJZygfbbTslPG3V97_kjH9zcOLHkoCfcUQ",
+      "device_public_key": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "eph_pub": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "request_id": "req_kat_ñ"
+    }
+  ],
+  "exchange": {
+    "direction_keys": {
+      "g2h": "005be51310bb546f3f68443cd538d2f6c752c4797467109397645ca3ca7a914e",
+      "h2g": "894646c5671820fdca4acc48a01132306af44aec3d94f3459b81659570c05a27"
+    },
+    "g2h": [
+      {
+        "canonical": "{\"device_name\":\"Portátil · Linux\",\"n\":0,\"type\":\"join_request\"}",
+        "frame": "032593091bb059061a3c75eaf2c4bb088903052633b62195e48b6439a22ce15fc4da17bc5e69e7c1465230b68f56a5ecb71de2cf0de84758656d3884bae46a62002218247f48fcc734bdc95c88126badca",
+        "message": {
+          "device_name": "Portátil · Linux",
+          "n": 0,
+          "type": "join_request"
+        }
+      },
+      {
+        "canonical": "{\"device_name\":\"Portátil · Linux\",\"n\":1,\"type\":\"join_request\"}",
+        "frame": "03384321837922e2b560c2d08c0df0f203f1f6844fbcf680b8bdba8b5e95af971a66a705832534f27d6d66da46d0f533cac19239984e253191ed6e62d78fca209285217ce33ce72de98eaaa5cd1236fbda",
+        "message": {
+          "device_name": "Portátil · Linux",
+          "n": 1,
+          "type": "join_request"
+        }
+      },
+      {
+        "canonical": "{\"device_name\":\"Portátil · Linux\",\"n\":2,\"type\":\"join_request\"}",
+        "frame": "034bd819509a57f781683507a0bbb4de62ed1e7c5f9a963bde67db36245c427a2b3355fb471858e4b5b82b0146168f6eca8b61d1a32864ed12f2a22c1b5e71eb247d639e9e081036d71febcc248c4b7917",
+        "message": {
+          "device_name": "Portátil · Linux",
+          "n": 2,
+          "type": "join_request"
+        }
+      }
+    ],
+    "guest_confirmation": "02408bb31c202f2b5f1ebf310ecaa81adb481fadfe4bd489175a5cc6b94d4a2680",
+    "guest_entropy": "32fcf3434021493b877ce2014684d5993d0b61ebf01befe8c5891638a25f5b47d4c28d69371bb36975bb5539a48f3fd9f6120f72720365f7cf5f57dfb2a6a079",
+    "guest_hello": "014262db0d627516d68d5c2b7e94f6d96efe560495e05c2b402999336e93be5e5265",
+    "guest_key": "2ec4e788bfc70de8d59a6f747a6e09456d9a60d2c6b37f0595433456902b3026",
+    "guest_password": "MXR9T4WA",
+    "guest_sas": [
+      "🐼",
+      "📌",
+      "🍩",
+      "🚗"
+    ],
+    "guest_seed": "spake2-guest",
+    "h2g": [
+      {
+        "canonical": "{\"n\":0,\"ok\":true,\"type\":\"vault_grant\",\"vault_id\":\"vlt_1\"}",
+        "frame": "0329e54eb01590c6c4a5e91a815603419412a58bf901a0d014e8e1716a387163b45deea5c547b5e921ab913dac025d0e2d75ca5449039f803b4b34c9cb5ece2e86e3a0da886611b5c27d",
+        "message": {
+          "n": 0,
+          "ok": true,
+          "type": "vault_grant",
+          "vault_id": "vlt_1"
+        }
+      },
+      {
+        "canonical": "{\"n\":1,\"ok\":true,\"type\":\"vault_grant\",\"vault_id\":\"vlt_1\"}",
+        "frame": "031f1566853dd4badd42d0088c654209a2e2c2c294f83ad7e6755b9033a36e99fbe840d2617a6af745a46c30fa1b4c954a2a34f97022abd3137a8071055d51031ea3fca65ca62ca5907c",
+        "message": {
+          "n": 1,
+          "ok": true,
+          "type": "vault_grant",
+          "vault_id": "vlt_1"
+        }
+      }
+    ],
+    "host_confirmation": "023ac5dfa7303369c63d901e93011f83d4e6bac2c48c2742e9bbb0bde0ae1040b1",
+    "host_entropy": "f833c32282068f16cc1b3ba83d044db140328f464162d10a981da15aca71074f02bcee457bf6a87861dd0b7c00d1c65fc5569a8fd6dc708f3cd9d65843b78e02",
+    "host_hello": "0141140d366b9c14a95bc7a81dd7c9636574bf1f0f3b635cc82492653cddd822fe41",
+    "host_key": "2ec4e788bfc70de8d59a6f747a6e09456d9a60d2c6b37f0595433456902b3026",
+    "host_password": "MXR9T4WA",
+    "host_sas": [
+      "🐼",
+      "📌",
+      "🍩",
+      "🚗"
+    ],
+    "host_seed": "spake2-host",
+    "sas_bits": "23f775"
+  },
+  "fallback": {
+    "commitment": "SxRXHsV_fiztH1eFazzh22JvKRwyIsGuJyHJODMs--8",
+    "grant": "a30acb614ebf4daa00e39afd4cd4ea0095bbf31723a6bd0403167126ac5d686df7602263e41a03343b5b",
+    "grant_key": "2d194eb3d6955999f113758f3dba72510c9f0aa67e5569723b1a22663e3a16fb",
+    "guest_device_public_key": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "public_keys": [
+      "267345859a1cc0ff10c3c4f779f76ab8ccb98fa0fdaee039a2d8e2f0ff49f073",
+      "c6fd6ec85d67e67a8ddb11ba90da145457585d80701398ef1a6a254f7e157c1f"
+    ],
+    "request_id": "req_kat_ñ",
+    "sas": [
+      "⭐",
+      "📁",
+      "👓",
+      "🔑"
+    ],
+    "sealed_keyring": "7365616c6564206b657972696e67",
+    "seed": "fallback"
+  },
+  "guest_id": "bento-guest",
+  "host_id": "bento-host",
+  "mismatch": {
+    "guest_confirmation": "0221f7ab54af11d6516b24ef4a29e20a1dd150aa155cf38d32868d6ec376776701",
+    "guest_entropy": "5be3da84c4e1e998510fc9ee3afd4551607cdc83a9367b6146cb2c04584bf037c96533923ac4fc091948dbde41ecfe8124bbd37f1c2a47a6f38a2cc238fa9f9f",
+    "guest_hello": "0142cd89a9b66840e5d6f77f0d5a6eb76095d7e6a99c4c8ed40f7255d8686bd63b7f",
+    "guest_key": "511150f24acf30055d0e35f3821a8facef521c2d4b83469b60d1d1f9e01fe943",
+    "guest_password": "MXR9T4WB",
+    "guest_sas": [
+      "🍇",
+      "🍎",
+      "🦋",
+      "⌛"
+    ],
+    "guest_seed": "spake2-mismatch-guest",
+    "host_confirmation": "023fcaafc324996d184ed55381393ea868c4e84502e3e01558d2546b2669c8f21f",
+    "host_entropy": "0fcc4da9ab1b8f47fcea9353e3769b68c233c43729f53eaa291fee963f8979b78776716bc727069fbfd3cb22cbb641208f38f649860b37f0178ddc76abda748d",
+    "host_hello": "014173d3477cddef56f99db5d89ddf935ef24640459c4c273dd59f81296159503e33",
+    "host_key": "333ea0d9366bbd501e6ac2d60422f10abaf0a9f3735016c61f46b29e76207f06",
+    "host_password": "MXR9T4WA",
+    "host_sas": [
+      "🐢",
+      "📌",
+      "📎",
+      "🍄"
+    ],
+    "host_seed": "spake2-mismatch-host"
+  },
+  "sas_emojis": [
+    "🐶",
+    "🐱",
+    "🦁",
+    "🐴",
+    "🦄",
+    "🐷",
+    "🐘",
+    "🐰",
+    "🐼",
+    "🐓",
+    "🐧",
+    "🐢",
+    "🐟",
+    "🐙",
+    "🦋",
+    "🌷",
+    "🌳",
+    "🌵",
+    "🍄",
+    "🌍",
+    "🌙",
+    "🌈",
+    "🔥",
+    "🍌",
+    "🍎",
+    "🍓",
+    "🌽",
+    "🍕",
+    "🎂",
+    "🍩",
+    "🐝",
+    "🤖",
+    "🎩",
+    "👓",
+    "🔧",
+    "🌻",
+    "🐸",
+    "🌂",
+    "⌛",
+    "⏰",
+    "🎁",
+    "💡",
+    "📕",
+    "🍇",
+    "📎",
+    "⭐",
+    "🔒",
+    "🔑",
+    "🔨",
+    "📞",
+    "⛵",
+    "🚂",
+    "🚲",
+    "🚗",
+    "🚀",
+    "🏆",
+    "⚽",
+    "🎸",
+    "🎺",
+    "🔔",
+    "⚓",
+    "🎧",
+    "📁",
+    "📌"
+  ],
+  "sas_from_bits": [
+    {
+      "bits": "000000",
+      "sas": [
+        "🐶",
+        "🐶",
+        "🐶",
+        "🐶"
+      ]
+    },
+    {
+      "bits": "ffffff",
+      "sas": [
+        "📌",
+        "📌",
+        "📌",
+        "📌"
+      ]
+    },
+    {
+      "bits": "0420c4",
+      "sas": [
+        "🐱",
+        "🦁",
+        "🐴",
+        "🦄"
+      ]
+    },
+    {
+      "bits": "123456",
+      "sas": [
+        "🦄",
+        "🌻",
+        "🌵",
+        "🔥"
+      ]
+    }
+  ]
+}

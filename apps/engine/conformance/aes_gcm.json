@@ -1,0 +1,143 @@
+{
+  "decode_encryption_key": [
+    {
+      "ok": "",
+      "text": ""
+    },
+    {
+      "ok": "000000",
+      "text": "AAAA"
+    },
+    {
+      "ok": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "text": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+    },
+    {
+      "ok": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "text": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=="
+    },
+    {
+      "ok": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "text": "  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\n"
+    },
+    {
+      "error": "validation_failed",
+      "text": "A"
+    }
+  ],
+  "envelopes": [
+    {
+      "ciphertext": "42454e544f454e4301077072696d617279974a9653740899983cdb1f1199fb86f3a710f31e206c9e4c6964081a",
+      "ciphertext_sha256": "ff4480a1064d2f284dee0d42be514d7188b68d4b9fbd0f17a59025ae36be0088",
+      "ciphertext_size": 45,
+      "header": "42454e544f454e4301077072696d617279974a9653740899983cdb1f11",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "l0qWU3QImZg82x8R",
+        "tag": "mfuG86cQ8x4gbJ5MaWQIGg"
+      },
+      "nonce": "974a9653740899983cdb1f11",
+      "plaintext_size": 0
+    },
+    {
+      "ciphertext": "42454e544f454e4301077072696d61727924bf3a4dc5639f361aafd8d7e5c9e84d42987bab7ff2f4d3e350a6401b",
+      "ciphertext_sha256": "8e6bc9a06f79699128453c377a8b08353bc2df8d5d1e04387838a4b5807395e4",
+      "ciphertext_size": 46,
+      "header": "42454e544f454e4301077072696d61727924bf3a4dc5639f361aafd8d7",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "JL86TcVjnzYar9jX",
+        "tag": "yehNQph7q3_y9NPjUKZAGw"
+      },
+      "nonce": "24bf3a4dc5639f361aafd8d7",
+      "plaintext_size": 1
+    },
+    {
+      "ciphertext": "42454e544f454e4301077072696d61727962339b7359fb495d819b1780a0527c72ae719844291af888cdf45c1a05ffcd7c27b6cee821dcabee3f15aa",
+      "ciphertext_sha256": "53b33d19bb56353e82338503778b102bf4e868e40f6288567858e3f6a04b671d",
+      "ciphertext_size": 60,
+      "header": "42454e544f454e4301077072696d61727962339b7359fb495d819b1780",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "YjObc1n7SV2BmxeA",
+        "tag": "GgX_zXwnts7oIdyr7j8Vqg"
+      },
+      "nonce": "62339b7359fb495d819b1780",
+      "plaintext_size": 15
+    },
+    {
+      "ciphertext": "42454e544f454e4301077072696d617279ee68e17a5a9e98319526b4f2b53f46e631d867ee8995db0a7326debeb76403b2352b9cb145ebef37afbc2ef1",
+      "ciphertext_sha256": "10e5170c3ff2f6ffb77a9854471cdb2a1f7b1bc8b355009e3748b9f7d1b91731",
+      "ciphertext_size": 61,
+      "header": "42454e544f454e4301077072696d617279ee68e17a5a9e98319526b4f2",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "7mjhelqemDGVJrTy",
+        "tag": "t2QDsjUrnLFF6-83r7wu8Q"
+      },
+      "nonce": "ee68e17a5a9e98319526b4f2",
+      "plaintext_size": 16
+    },
+    {
+      "ciphertext": "42454e544f454e4301077072696d617279325f387b3be7ce337f4919adeb3ba4b70f3c6205d4cdec4a67e133047909a7a670b31ac5b6904c4dcfa30e0afa",
+      "ciphertext_sha256": "a5e7bbbf3fa85db90ab0655dc1073ecacad2f88e3cb7bc538ce6a526402a4e0f",
+      "ciphertext_size": 62,
+      "header": "42454e544f454e4301077072696d617279325f387b3be7ce337f4919ad",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "Ml84ezvnzjN_SRmt",
+        "tag": "CaemcLMaxbaQTE3Pow4K-g"
+      },
+      "nonce": "325f387b3be7ce337f4919ad",
+      "plaintext_size": 17
+    },
+    {
+      "ciphertext": "42454e544f454e4301077072696d617279928b85c2381484a90544e1495f2cd5b83cbfa603f3d168288ede8e33c4aebb51a62891288ddc4a3e1ab54abf38da66f9d634f0cf26fb32c89d0e059b2a6a558c6f5f98dc50a620300729e8dff4ebba3559936ceb67930a2dc023cce3949ae39414d2859c3525fdfed1bad8f1d3803ac3774dd751e635ca722366f2e9c8ecc85a15f266afa86b2aa96b29e25c1f9a310162ff354debf5c76cc4448388fe2fab3b8a560c7b25c881e3afafcc55ab430031bf18e0e75f229d52b2b87b27e744e43b36fddb7901a8b785fa9306f15764099de222bda15f4a12dfc8bbf6f2ef2fc40a9bd9d205e9bc8fd6b7885d79a72547f91be336292212ac2e523a1f79a7f6fc557c637ceec73d43b6290df927570cba8f9d032c364d2528b94bd42e33645b00c7b9ce1f77e29c2882ac00f7d0eac344988a0830528e6da86d13d8b17eb5f2db4598a408c1da2046b5d586b9bccef8dd401cb492984a0552ac7ae398761137627ddde731920d32f7eea6f18121070bfe3eeeaa5a4f2c21fb8c397d9b3b43aee9b493d83643d91094a86ae0fd113e73fed525e1839ded72403255419461743f1a2adf93ae6e19c71eed4815a16623fc6815120aad4b308e7f173795a29d32591c9112968a4816a7f8793265e37153db95f9892575204def5889c433793f91d66d405f15bb8250fcc38da266d46570a38f23d3ed89ab9ae2e4340abe69fc2afe2b833ebb8e0a12f3a263d422039b7fb2b6ac637d7e9ca3e369707ea0bd8320fe72dc15aaa94e240e24a5c8a200580323787d2766c8dd1bad2e0185409a5171714237ead53f663638277fd93614faaea2ec99233d8854572617cc13fbd2e264661f7b8b2a9191be158ed288463c679926590dec38d36d46bff9692279c6f0832bb330b3197a37b7653b779dcedd8b7dcab54a4457950e5a54218c30adf205b9749c4592d8a819428556a7a60690b3a6e42ef2686a14e4d5ac48dd8cb5a1b91b514d512515e17105102a3919fbf27f2c09bc60e5c2f0420d4989d3ae22af419f825d22faf521e551ce350e801e7bb5da8dbf1c4b0b8bde6e70ce42d239d3790cfb39568cf6ac907c4ddb4fe963c1a6c64ad6a8aa6617df27d2e369dc355908c99c1ccb391cb54dc6bdc8587b48cf9c309bb367db64e48c1c273506dcec20f421209bc2e92f216e978a048b6920588c1c358a374901279d4a4ce5fbecfd74580bc973d6ab4dd8074cff66690de8ba088d3788700f7afd6778a7294d20ca1c5ce0f0faed4b130dc30abf81812796ac44672ec46681e04bf5badc847a4a2c7d3874d84c5ec8c88e112701320db64bde4f0d3eb6c98ad8cad55eb17343db949d9db52fe14dbf2ae3b6e76d59b5e0ee177315deeee7ee91733dfa68a6c5b9600d6dce99736c7b79b049e4bd83932470fa98ff8e268c265b74890c6eb1008ccb1abc9032334d610b25a9",
+      "ciphertext_sha256": "5cf5064c8fb938cf8bbcaa9153fb1232a745d879e4d4e9bc0207616237110106",
+      "ciphertext_size": 1045,
+      "header": "42454e544f454e4301077072696d617279928b85c2381484a90544e149",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "kouFwjgUhKkFROFJ",
+        "tag": "DG6xAIzLGryQMjNNYQslqQ"
+      },
+      "nonce": "928b85c2381484a90544e149",
+      "plaintext_size": 1000
+    },
+    {
+      "ciphertext_sha256": "b8326dac9a776dfb68b50d040f4ac121f5aaee93dc1201feddba430460406a2c",
+      "ciphertext_size": 1048621,
+      "header": "42454e544f454e4301077072696d617279e91da880fba364c28985993f",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "6R2ogPujZMKJhZk_",
+        "tag": "qDMrNbHus4akaHt2lQua2Q"
+      },
+      "nonce": "e91da880fba364c28985993f",
+      "plaintext_size": 1048576
+    },
+    {
+      "ciphertext_sha256": "6341a00010db958be96d740aa65dab5c5a2cdc9bd37eda23b9c9c2aecd1313c5",
+      "ciphertext_size": 1048626,
+      "header": "42454e544f454e4301077072696d617279f877a6d10460b53a0d818e5a",
+      "metadata": {
+        "key_id": "primary",
+        "mode": "aes_gcm",
+        "nonce": "-Hem0QRgtToNgY5a",
+        "tag": "fVrM8xRywBwuDiylEKm4Ww"
+      },
+      "nonce": "f877a6d10460b53a0d818e5a",
+      "plaintext_size": 1048581
+    }
+  ],
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "key_id": "primary",
+  "magic": "42454e544f454e4301"
+}

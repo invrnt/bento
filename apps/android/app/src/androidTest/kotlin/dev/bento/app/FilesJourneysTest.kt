@@ -51,7 +51,7 @@ import org.junit.runner.RunWith
 
 /**
  * Archivos, Buscar and Compartir journeys (testing/android-journeys.md 6, 8, 9) on the emulator with the real
- * embedded engine and the remote fake cloud shared with `feature/files/e2e/files_host.py` (one headless desktop).
+ * embedded engine and the remote fake cloud shared with `feature/files/e2e/files_host.ts` (one headless desktop).
  * Each journey expects a freshly cleared app (`feature/files/e2e/run_journeys.sh` runs one per `am instrument`).
  */
 @RunWith(AndroidJUnit4::class)
@@ -250,7 +250,7 @@ class FilesJourneysTest {
 
     private fun joinHostCloud(english: Boolean = false) {
         val desktop = HostDevice.desktop
-        assumeTrue("files_host.py is not running", desktop.reachable())
+        assumeTrue("files_host.ts is not running", desktop.reachable())
         desktop.ensureVault()
         val code = desktop.call("POST", "/vault/recovery-code").getString("recovery_code")
         journey.clipboard(code)

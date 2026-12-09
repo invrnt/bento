@@ -34,7 +34,78 @@ without it (queued before migration 0015) belongs to the personal space.
 `POST /api/jobs/{job_id}/retry` requeues retryable failed jobs (a job failed as `job_abandoned_repeatedly` spent no
 attempt, so it stays retryable).
 
-`POST /api/admin/reindex` enqueues indexing work for existing assets.
+`POST /api/admin/reindex` enqueues indexing work for existing assets (a repair). Rust engine: see §Repairs.
+
+## Activity (Rust engine only)
+
+The Activity screen (replaces "Jobs"; mock `docs/design/mocks/activity.html`) reads real server-side totals, never
+the page `GET /api/jobs` returns. The former Python backend did not serve these endpoints.
+
+`GET /api/work/summary`, and `POST /api/work/pause` / `POST /api/work/resume` (which return the summary):
+
+```json
+{
+  "paused": false,
+  "headline": {"state": "working", "group": "smart_search", "eta_seconds": 3300},
+  "groups": [
+    {"id": "smart_search", "state": "active", "done": 412, "total": 2000, "rate_per_min": 30.0,
+     "eta_seconds": 3300, "current_item": "IMG_2041.HEIC", "bytes_done": null, "bytes_total": null},
+    {"id": "uploads", "state": "active", "done": 0, "total": 3, "rate_per_min": null, "eta_seconds": null,
+     "current_item": "video.mp4", "bytes_done": 84000000, "bytes_total": 210000000}
+  ],
+  "up_to_date": ["downloads", "text_extraction", "thumbnails", "sync", "trash"],
+  "attention": [
+    {"job_id": "job_…", "group": "thumbnails", "file_name": "IMG_2041.HEIC", "asset_id": "asset_…",
+     "error_code": "file_corrupt", "message": "cannot decode <path> bad header",
+     "failed_at": "2026-12-08T23:30:00+00:00", "can_retry": false, "next_retry_at": null}
+  ],
+  "repair": {"id": "job_…", "scope": "missing_only", "state": "running", "done": 120, "total": 480}
+}
+```
+
+- Groups (always all seven, in this order) map job types by purpose: `smart_search` (embedding, model_download),
+  `uploads` (remote_upload, backup_upload, backup_scan), `downloads` (telegram_import, inbox_import),
+  `text_extraction` (ocr, text_extract), `thumbnails` (thumbnail, pdf_thumbnail, video_thumbnail, pack_thumbnails,
+  metadata), `sync` (sync_snapshot, journal_export, account_reload), `trash` (trash_purge, cache_evict). `reindex`
+  and `reembed` only queue other jobs and count in no group.
+- `total` = jobs still queued/running/retrying + jobs finished since the oldest of those was queued (at most 24 h
+  back); `done` = the finished ones. For `smart_search` while the status is `indexing`, `done/total` is the smart
+  search `indexing.done/total` (files with vectors in the space vs indexable files). Idle groups report `0/0` and are
+  listed in `up_to_date`.
+- `state`: `idle` (nothing outstanding), `paused` (global pause, except `sync` and `downloads`; or the smart search
+  download paused), else `active`. `rate_per_min` counts successes over the last 10 minutes (from the oldest one in
+  the window, at least one minute; `null` with fewer than 2); `eta_seconds` = (total − done) / rate.
+- `current_item` and `file_name` are the asset's display file name, never a job id or a path. `bytes_done` /
+  `bytes_total` come from the transfer meter (`GET /api/activity`) for `uploads`/`downloads`, else `null`.
+- `headline.state`: `paused` when paused; else `working` with the active group that has the longest ETA; else
+  `attention` when there are failures; else `idle`.
+- `attention`: newest first (at most 50), jobs that failed for good or wait for an automatic retry after an error
+  (`next_retry_at`), skipping ones superseded by a later job of the same type for the same file and files that are
+  gone or in the trash. `can_retry` says whether `POST /api/jobs/{job_id}/retry` accepts it. `error_code` is one of
+  `file_missing` (the file or its stored copy is gone), `file_corrupt` (it could not be decoded), `job_abandoned_repeatedly`,
+  or `<group>_failed` (`smart_search_failed`, `uploads_failed`, `downloads_failed`, `text_extraction_failed`,
+  `thumbnails_failed`, `sync_failed`, `trash_failed`); `message` is readable English with paths replaced by `<path>`.
+- Pause is global and persisted on the device (`sync_state` key `work.paused`, survives restarts): the worker stops
+  claiming every job except sync, downloads and the smart search model download (which has its own pause,
+  `POST /api/smart-search/pause`). Running jobs finish. The low-battery deferral of indexing stays as it is.
+
+### Repairs
+
+- `POST /api/admin/reindex` with an optional body `{"scope": "missing_only" | "all"}` (no body: `all`, as before).
+  Idempotent: when a repair with the same scope is queued or running (its `reindex` job, or jobs it queued), that one
+  is returned with `created: false` and nothing is queued. Response
+  `{"enqueued": 1|0, "job_ids": [repair_id], "repair_id": "job_…", "created": true|false}`. Every job a repair queues
+  carries `payload.repair_id`. `missing_only` queues embeddings for files without vectors in the active space and OCR
+  for files whose OCR has not completed (PDFs with a text layer count as completed); `all` queues text extraction, OCR
+  and embeddings again.
+- `GET /api/admin/reindex/estimate?scope=missing_only|all` (default `missing_only`) →
+  `{"scope", "files", "estimated_seconds"}`: the files the repair would give work to now (with `missing_only`, the
+  files missing a derived artifact) and its CPU time from the last hour's indexing throughput (2 s per job without
+  data).
+- `POST /api/admin/reindex/{repair_id}/cancel` → `{"cancelled_jobs": n}`: removes the repair's queued work (its
+  `reindex` job if not started, and the queued/retrying jobs it queued); running jobs finish. `404 job_not_found` for
+  an unknown id.
+- CLI: `bento index repair [--all] [--yes]`, `bento index cancel` ([`docs/product/cli.md`](../product/cli.md)).
 
 ## Manifest Events
 

@@ -2,7 +2,7 @@ default_install_hook_types: [pre-commit, pre-push]
 
 exclude: >-
   (?x)^(
-    apps/api/\.venv/|
+    apps/engine/target/|
     node_modules/|
     apps/web/node_modules/|
     apps/web/dist/|
@@ -14,6 +14,7 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^apps/engine/.*\.sql$
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-toml
@@ -23,26 +24,17 @@ repos:
       - id: check-case-conflict
       - id: check-merge-conflict
       - id: detect-private-key
-      - id: debug-statements
-        files: ^(apps/api|scripts)/.*\.py$
       - id: mixed-line-ending
         args: [--fix=lf]
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
-    hooks:
-      - id: ruff-check
-        args: [--fix]
-      - id: ruff-format
-
   - repo: local
     hooks:
-      - id: import-linter
-        name: Backend architecture contracts (import-linter)
-        entry: bash -c 'cd apps/api && uv run lint-imports'
+      - id: rustfmt
+        name: rustfmt (engine)
+        entry: cargo fmt --manifest-path apps/engine/Cargo.toml --all
         language: system
         pass_filenames: false
-        files: ^apps/api/(src/.*\.py|pyproject\.toml)$
+        files: ^apps/engine/.*\.rs$
 
       - id: biome
         name: Biome (format, lint, imports)
@@ -50,12 +42,20 @@ repos:
         language: system
         types_or: [javascript, jsx, ts, tsx, css, json, html]
 
-      - id: backend-tests
-        name: Backend pytest
-        entry: python scripts/pre_commit/run_backend_tests.py
+      - id: engine-tests
+        name: Engine cargo test
+        entry: cargo test --manifest-path apps/engine/Cargo.toml --workspace --locked
         language: system
         pass_filenames: false
-        files: ^(apps/api|scripts)/.*(\.py|\.toml|\.ini)$|^apps/api/uv\.lock$
+        files: ^apps/engine/
+        stages: [pre-push]
+
+      - id: tooling-tests
+        name: Repo tooling bun test
+        entry: bash -c 'cd scripts && bun test'
+        language: system
+        pass_filenames: false
+        files: ^scripts/.*\.ts$
         stages: [pre-push]
 
       - id: frontend-tests

@@ -1,8 +1,8 @@
 package dev.bento.engine
 
 /**
- * The embedded backend as seen from Kotlin: the `bento.interfaces.android.engine` entrypoints of
- * `api/android-endpoints.md` §1. [ChaquopyEngineRuntime] is the real implementation; JVM tests use a fake.
+ * The embedded backend as seen from Kotlin: the engine entrypoints of `api/android-endpoints.md` §1.
+ * [RustEngineRuntime] (`bento-ffi` through uniffi) is the real implementation; JVM tests use a fake.
  *
  * Every method blocks and is called from the engine's single background thread.
  */
@@ -45,8 +45,6 @@ data class EngineConfig(
     val siteUrl: String?,
     val appVersion: String,
     val deviceNameDefault: String,
-    /** Extracted `apps/api/migrations` (see [MigrationAssets]); null uses the backend's default location. */
-    val migrationsDir: String? = null,
     /** Debug builds only: fake cloud directory, part size, manual login (see `DebugOptions`). */
     val debugOptions: Map<String, String> = emptyMap()
 )

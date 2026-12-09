@@ -1,1 +1,0 @@
-"""Bento local release tool."""

@@ -1,0 +1,105 @@
+name: Rust engine desktop setup
+description: >-
+  Everything `npm --prefix apps/desktop run make` (and the CLI build) needs on a GitHub-hosted runner: the pinned Rust
+  toolchain and cargo cache (as in ci.yml's `Engine (Rust)` job) and a libheif >= 1.17 with libde265 to bundle next
+  to bento-sidecar. Linux and macOS build it with scripts/build-libheif.sh (cached); Windows installs
+  `libheif[core]:x64-windows` from a pinned vcpkg commit. Exports BENTO_LIBHEIF_PREFIX (read by
+  scripts/build-engine.sh) and, on Windows, VCPKG_ROOT; on macOS MACOSX_DEPLOYMENT_TARGET=12.0. Expects the
+  repository checked out.
+
+inputs:
+  cache-key:
+    description: Per-target cache key part (the matrix id).
+    required: true
+  rust-toolchain:
+    description: Rust toolchain; keep it equal to RUST_TOOLCHAIN in ci.yml's `Engine (Rust)` job.
+    default: "1.98.0"
+  save-cache:
+    description: Save the cargo cache at the end of the job.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Rust toolchain
+      shell: bash
+      env:
+        RUST_TOOLCHAIN: ${{ inputs.rust-toolchain }}
+      run: |
+        rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+        rustup default "$RUST_TOOLCHAIN"
+        {
+          echo "CARGO_TERM_COLOR=always"
+          echo "CARGO_INCREMENTAL=0"
+        } >> "$GITHUB_ENV"
+    - name: macOS deployment target
+      if: runner.os == 'macOS'
+      shell: bash
+      # Electron 43's minimum; libheif, libde265 and the engine's C dependencies are compiled for it.
+      run: echo "MACOSX_DEPLOYMENT_TARGET=12.0" >> "$GITHUB_ENV"
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: apps/engine -> target
+        key: desktop-${{ inputs.cache-key }}
+        save-if: ${{ inputs.save-cache }}
+
+    - name: libheif build tools (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends cmake ninja-build pkg-config build-essential
+    - name: libheif build tools (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        command -v cmake >/dev/null || brew install cmake
+        command -v pkg-config >/dev/null || brew install pkgconf
+    - name: Cache libheif (Linux, macOS)
+      if: runner.os != 'Windows'
+      id: libheif-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/libheif
+        key: libheif-${{ inputs.cache-key }}-${{ hashFiles('scripts/build-libheif.sh') }}
+    - name: Build libheif and libde265 (Linux, macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      # A no-op on a cache hit: the script checks the prefix's stamp against its pins.
+      run: |
+        bash scripts/build-libheif.sh --prefix "$RUNNER_TEMP/libheif"
+        echo "BENTO_LIBHEIF_PREFIX=$RUNNER_TEMP/libheif" >> "$GITHUB_ENV"
+
+    - name: Cache vcpkg binaries (Windows)
+      if: runner.os == 'Windows'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/vcpkg-cache
+        key: vcpkg-libheif-${{ inputs.cache-key }}-9eec002df1cd109f8f104cd966a763daf9751489
+    - name: libheif from vcpkg (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        # microsoft/vcpkg tag 2026.10.16 (libheif 1.23.5, libde265 1.1.3), the release libheif-sys 5.3 targets.
+        VCPKG_COMMIT: 9eec002df1cd109f8f104cd966a763daf9751489
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $temp = $env:RUNNER_TEMP -replace '\\', '/'
+        $root = "$temp/vcpkg"
+        git init -q $root
+        git -C $root fetch -q --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        git -C $root checkout -q FETCH_HEAD
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        & "$root/bootstrap-vcpkg.bat" -disableMetrics
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        $env:VCPKG_DEFAULT_BINARY_CACHE = "$temp/vcpkg-cache"
+        New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+        # `core` drops the default `hevc` feature (the GPL x265 encoder): the bundle is libheif + libde265 only.
+        Push-Location $root
+        & "$root/vcpkg.exe" install 'libheif[core]:x64-windows' --clean-after-build
+        $code = $LASTEXITCODE
+        Pop-Location
+        if ($code) { exit $code }
+        "VCPKG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "BENTO_LIBHEIF_PREFIX=$root/installed/x64-windows" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

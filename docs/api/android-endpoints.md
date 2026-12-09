@@ -1,28 +1,28 @@
 # Android Backend Contract
 
-Backend additions for the Android app (`product/android.md`, `architecture/android-runtime.md`). All additive; existing routes and the error model (`api/error-model.md`) are unchanged. Business rules live in `application/` and `domain/`; routers only translate.
+Backend additions for the Android app (`product/android.md`, `architecture/android-runtime.md`). All additive; existing routes and the error model (`api/error-model.md`) are unchanged. Business rules live in `bento-application` and `bento-domain` (`apps/engine/crates/`); routers only translate.
 
-## 1. Engine entrypoints (`bento.interfaces.android.engine`)
+## 1. Engine entrypoints (`bento-ffi`, `apps/engine/crates/bento-ffi/src/engine.rs`)
 
-Called from Kotlin through Chaquopy. Plain Python functions with JSON-serializable arguments; no FastAPI types cross the boundary.
+Called from Kotlin through the uniffi bindings (JNA) of `libbento_ffi.so`. Plain functions with uniffi records (`EngineConfig`, `MigrationReport`, `WorkerStartReport`, `WorkerRunReport`, `StopReport`, `EngineStatus`) or JSON strings; failures are `EngineError`. No HTTP types cross the boundary. The signatures below keep the original notation; the Rust names match.
 
 | Function | Arguments | Returns / behavior |
 |---|---|---|
-| `warm_up() -> str` | — | Imports the heavy modules in a fixed order on a background thread before `configure`; logs are buffered and redacted. |
-| `configure(config: dict)` | `{data_dir, no_backup_dir, cache_dir, platform: "android", environment, storage_backend, wrapping_key: bytes, telegram_api_id, telegram_api_hash, relay_url, site_url, app_version, device_name_default, migrations_dir, bridges: {…Java objects}}` (debug builds also `settings`, `fake_telegram_dir`, `fake_telegram_url`, `openapi`) | Builds `Settings` without reading env or `.env` (the wrapping key is passed in memory), installs bridge adapters. Idempotent for identical config; raises `EngineConfigError` otherwise. |
-| `migrate() -> dict` | — | `alembic upgrade head`; `{from, to, ran: bool, ms}`. Fast no-op at head (≤ 50 ms). |
-| `start_api(api_token: str, server_key: str) -> int` | fresh credentials per start (`architecture/android-runtime.md` §2.1) | Starts uvicorn on a loopback ephemeral port in its own thread/loop; returns the port once accepting. Same credentials return the running port; new ones replace the server. Request guard requires the bearer token (`BENTO_API_TOKEN` semantics from `cli-endpoints.md`); every answer carries the `X-Bento-Proof` server proof. |
-| `start_worker(mode: "full" \| "drain")` | — | `full`: normal job loop with Telethon update handlers. `drain`: no update handlers; used by background runs. |
+| `warm_up() -> str` | — | Compiles the redaction patterns and starts the tokio runtime before `configure`; idempotent, returns `{stages_ms, engine, version, real_engine}` as JSON. |
+| `configure(config: dict)` | `{data_dir, no_backup_dir, cache_dir, platform: "android", environment, storage_backend, wrapping_key: bytes, telegram_api_id, telegram_api_hash, relay_url, site_url, app_version, device_name_default, migrations_dir, bridges: {…Java objects}}` (debug builds also `settings`, `fake_telegram_dir`, `fake_telegram_url`, `openapi`); in Rust `configure(config, wrapping_key, bridges)` | Builds `Settings` without reading env or `.env` (the wrapping key is passed in memory), installs bridge adapters. Idempotent for identical config; fails with `EngineError::Config` otherwise. `migrations_dir` is ignored (the engine embeds its schema). |
+| `migrate() -> dict` | — | Upgrades the catalog to head with the engine's embedded migrations (same SQL as the legacy Alembic revisions); `{from, to, ran: bool, ms}`. Fast no-op at head (≤ 50 ms). |
+| `start_api(api_token: str, server_key: str) -> int` | fresh credentials per start (`architecture/android-runtime.md` §2.1) | Starts the axum server on a loopback ephemeral port in the engine's tokio runtime; returns the port once accepting. Same credentials return the running port; new ones replace the server. Request guard requires the bearer token (`BENTO_API_TOKEN` semantics from `cli-endpoints.md`); every answer carries the `X-Bento-Proof` server proof. |
+| `start_worker(mode: "full" \| "drain")` | — | `full`: normal job loop with Telegram update handlers. `drain`: no update handlers; used by background runs. |
 | `run_worker_until(deadline_epoch_ms: int, kinds: list[str] \| None) -> dict` | job kinds filter (`None` = all eligible) | Runs eligible jobs until the deadline or no eligible job; stops at the next safe step boundary. Returns `{ran, remaining, next_eligible_at, stopped_reason: "idle\|deadline\|conditions\|error"}`. |
-| `stop(timeout_ms: int)` | — | Graceful stop of API, worker, Telethon clients. |
+| `stop(timeout_ms: int)` | — | Graceful stop of API, worker, Telegram clients. |
 | `on_event(kind: str, payload_json: str)` | `media_changed`, `conditions`, `access_changed`, `low_memory` | Thread-safe hand-off from Kotlin into the worker loop; never blocks the caller. |
 | `status() -> dict` | — | `{api_port, worker: "stopped\|full\|drain", telegram: "disconnected\|connected\|signed_out", last_error}` (no secrets). |
 
 ## 2. Device conditions
 
-`ports/device.py` adds `DeviceConditionsPort.snapshot() -> DeviceConditions` and `subscribe(callback)`. `DeviceConditions = {online, metered, unmetered, charging, battery_pct, power_save, data_saver, storage_free_bytes, thermal: "none|light|moderate|severe"}`. Desktop/headless adapters return permissive defaults (`online=True, metered=False, charging=True`), so existing behavior is unchanged.
+`bento-ports/src/device.rs` adds `DeviceConditionsPort.snapshot() -> DeviceConditions` and `subscribe(callback)`. `DeviceConditions = {online, metered, unmetered, charging, battery_pct, power_save, data_saver, storage_free_bytes, thermal: "none|light|moderate|severe"}`. Desktop/headless adapters return permissive defaults (`online=True, metered=False, charging=True`), so existing behavior is unchanged.
 
-Policy (application layer, `application/storage_pipeline.py` + job scheduler):
+Policy (application layer, `bento-application/src/storage_pipeline.rs` + job scheduler):
 
 - `remote_upload`/`backup_upload` of originals: require `unmetered` when `backup_wifi_only` (new setting, default `true` on Android, `false` elsewhere); videos require `unmetered` unless `backup_videos_on_metered`. Thumbnails/previews and sync batches may use metered networks.
 - `backup_only_charging` (default `false`): backup uploads wait for `charging`.
@@ -50,7 +50,7 @@ Ingestion of a MediaStore item: hash while streaming from the fd → `assets/loo
 
 ## 4. Imports from content URIs
 
-`POST /api/android/imports` `{items: [{fd_handle, display_name, mime_type, size_bytes?}], folder_id?, album_id?}` → `202 {import_id, items: [{client_index, asset_id?, status}]}`. `fd_handle` is an integer registered by Kotlin through the `ContentImports` bridge (Kotlin opens the URI, detaches the fd, registers it with a one-time handle; Python adopts and closes it). Used for share-to-Bento and SAF uploads above 50 MB so bytes are not copied through HTTP. Small items may use the existing multipart upload. `GET /api/android/imports/{id}` reports progress; events are published on the jobs stream. Display names are sanitized with the existing upload rules (path traversal, control chars, at most 255 UTF-8 bytes keeping the extension).
+`POST /api/android/imports` `{items: [{fd_handle, display_name, mime_type, size_bytes?}], folder_id?, album_id?}` → `202 {import_id, items: [{client_index, asset_id?, status}]}`. `fd_handle` is an integer registered by Kotlin through the `ContentImports` bridge (Kotlin opens the URI, detaches the fd, registers it with a one-time handle; the engine adopts and closes it). Used for share-to-Bento and SAF uploads above 50 MB so bytes are not copied through HTTP. Small items may use the existing multipart upload. `GET /api/android/imports/{id}` reports progress; events are published on the jobs stream. Display names are sanitized with the existing upload rules (path traversal, control chars, at most 255 UTF-8 bytes keeping the extension).
 
 ## 5. Thumbnails and previews
 
@@ -78,7 +78,7 @@ When `site_url` is configured, pairing sessions return `link = "<site_url>/join#
 
 ## 10. OpenAPI export
 
-`uv run python -m bento.interfaces.http.export_openapi > apps/android/core/api/openapi.json` (deterministic ordering). The Android build generates DTOs from it; CI fails when the snapshot is stale.
+The contract is `apps/engine/contracts/openapi.json` (deterministic ordering, re-rendered by `bento-http/src/export_openapi.rs`). `./gradlew :core:api:updateOpenApiSnapshot` copies it to `apps/android/core/api/openapi.json`; the Android build generates DTOs from it, and CI fails when the snapshot is stale.
 
 ## 11. Android backend additions
 
@@ -90,7 +90,7 @@ Uploads (`POST /assets/upload`, Android imports, folder/MediaStore backup) queue
 
 ### Telegram sign-in and vault creation
 
-- `GET/POST /account…` (`AccountStatusResponse`) add `code_length: int | null` and `code_delivery: "app"|"sms"|"call"|"flash_call"|"missed_call"|"email"|"fragment_sms"|"firebase_sms"|null` on `code_required` (from Telethon's `auth.SentCode.type`).
+- `GET/POST /account…` (`AccountStatusResponse`) add `code_length: int | null` and `code_delivery: "app"|"sms"|"call"|"flash_call"|"missed_call"|"email"|"fragment_sms"|"firebase_sms"|null` on `code_required` (from Telegram's `auth.SentCode.type`).
 - `GET /vault` (`VaultStatusResponse`) adds `creation: {state: "running"|"done"|"failed", steps: [{step: "files"|"sync"|"inbox"|"header"|"device", state: "pending"|"running"|"done"|"failed"}], error_code}` for the last `POST /vault` of this process. While it runs, `GET /vault` answers from memory with `state: "no_vault"` and `creation.state: "running"`; poll it during the (blocking) `POST /vault`. A second concurrent `POST /vault` fails `409 vault_creation_in_progress`.
 
 ### Pairing while signing in
@@ -149,7 +149,7 @@ How the app consumes the additions above.
 
 ### Known gaps
 
-- **SEC-06 live-code redaction.** `bento.interfaces.android.redaction.register/unregister` exists in Python, but only the API credentials are registered; there is no engine entrypoint or route for other secrets. The codes are typed on the phone and only travel to the backend over loopback. The fix is backend-side: `application/pairing/` should register the pairing code from `POST /pairing/join` (and the host code it creates) for the session's lifetime, and the Telegram login adapter should register the login code and 2FA password while `code_required`/`password_required` is live. The Kotlin code never logs these values.
+- **SEC-06 live-code redaction.** `register`/`unregister` exist in `bento-ffi/src/redaction.rs`, but only the API credentials are registered; there is no engine entrypoint or route for other secrets. The codes are typed on the phone and only travel to the backend over loopback. The fix is backend-side: `bento-application/src/pairing/` should register the pairing code from `POST /pairing/join` (and the host code it creates) for the session's lifetime, and the Telegram login adapter should register the login code and 2FA password while `code_required`/`password_required` is live. The Kotlin code never logs these values.
 - `DevicesViewModel` polls pairing requests every 5 s, and the import progress in `core/data` `upload/Uploads.kt` polls `GET /android/imports/{id}` while an import runs. Both could follow the `sync`/`imports` event topics.
 - Clearing an album cover (`cover_asset_id: null`) is not offered. The generated client omits nulls (`explicitNulls = false`), so it would need a raw request like `FilesRepository.moveFolder`.
 - `locally_available` is not shown on photo tiles, because nearly every camera-roll photo is still in its backup source and the badge would be noise. It is shown in Files and in the viewer.

@@ -1,4 +1,4 @@
-import { FastForward, Pause, Play, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { Download, FastForward, Image as ImageIcon, Pause, Play, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import type { RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ApiClient } from "../../../api/client";
@@ -44,13 +44,17 @@ export function SemanticSearchPanel({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [imagesActivateOpen, setImagesActivateOpen] = useState(false);
+  const [imagesRemoveOpen, setImagesRemoveOpen] = useState(false);
   const [focusAfter, setFocusAfter] = useState<RefObject<HTMLElement | null> | null>(null);
   const switchRef = useRef<HTMLInputElement | null>(null);
+  const imagesSwitchRef = useRef<HTMLInputElement | null>(null);
   const primaryRef = useRef<HTMLButtonElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const removeRef = useRef<HTMLButtonElement | null>(null);
   const switchNowRef = useRef<HTMLButtonElement | null>(null);
   const descriptionId = useId();
+  const imagesDescriptionId = useId();
 
   const status = live.status;
   const state = status?.state ?? "off";
@@ -60,6 +64,13 @@ export function SemanticSearchPanel({
   const modelSize = formatBytes(status?.model?.size_bytes);
   const updating = status ? describeUpdate(status) !== null : false;
   const canSwitchNow = Boolean(status?.can_use_now) && !locked;
+  const images = status?.images ?? null;
+  const imagesAvailable = Boolean(images) && (state === "starting" || state === "indexing" || state === "ready");
+  const imagesState = images?.state ?? "off";
+  const imagesSize = formatBytes(images?.size_bytes);
+  const imagesFree = status?.free_bytes;
+  const imagesShortOnSpace =
+    images != null && typeof imagesFree === "number" && imagesFree < Math.ceil(images.size_bytes * 1.1);
 
   // An action can remove its own button (cancel → off, remove → off). Once the answer is on screen,
   // keep keyboard focus on the trigger when it survived, or move it to the switch.
@@ -103,6 +114,28 @@ export function SemanticSearchPanel({
   function confirmRemove() {
     setRemoveOpen(false);
     run(actions.remove, removeRef);
+  }
+
+  function onImagesSwitch(checked: boolean) {
+    if (locked || busy || !images) return;
+    if (checked && (imagesState === "off" || imagesState === "error")) {
+      actions.clearError();
+      setImagesActivateOpen(true);
+      return;
+    }
+    if (checked) return;
+    if (imagesState === "ready") setImagesRemoveOpen(true);
+    else run(actions.removeImages, imagesSwitchRef);
+  }
+
+  async function confirmActivateImages() {
+    const next = await actions.activateImages();
+    if (next) setImagesActivateOpen(false);
+  }
+
+  function confirmRemoveImages() {
+    setImagesRemoveOpen(false);
+    run(actions.removeImages, imagesSwitchRef);
   }
 
   const primary =
@@ -244,6 +277,111 @@ export function SemanticSearchPanel({
         </div>
       ) : null}
 
+      {imagesAvailable && images ? (
+        <div className="mt-1 grid gap-2.5 border-t border-line/70 pt-3" data-testid="semantic-search-images">
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input */}
+          <label className={cx("flex items-start gap-4", locked ? "cursor-not-allowed" : "cursor-pointer")}>
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                <ImageIcon aria-hidden="true" className="h-4 w-4 text-ink-muted" />
+                {t("smartSearch.images.label")}
+                {imagesState === "ready" ? (
+                  <Badge dot tone="success">
+                    {t("smartSearch.state.ready")}
+                  </Badge>
+                ) : imagesState === "downloading" || imagesState === "verifying" ? (
+                  <Badge dot pulse tone="warning">
+                    {t("smartSearch.badge.working")}
+                  </Badge>
+                ) : imagesState === "error" ? (
+                  <Badge dot tone="danger">
+                    {t("smartSearch.badge.error")}
+                  </Badge>
+                ) : null}
+              </span>
+              <span className="text-sm text-ink-muted" id={imagesDescriptionId}>
+                {imagesState === "ready"
+                  ? formatMessage("smartSearch.images.ready", { size: imagesSize })
+                  : formatMessage("smartSearch.images.body", { size: imagesSize })}
+              </span>
+            </span>
+            <CheckboxBox
+              aria-busy={actions.pending === "activateImages" || actions.pending === "removeImages" || undefined}
+              aria-describedby={imagesDescriptionId}
+              aria-label={t("smartSearch.images.label")}
+              boxClassName="mt-0.5"
+              checked={imagesState !== "off"}
+              disabled={locked || busy}
+              onChange={(event) => onImagesSwitch(event.target.checked)}
+              ref={imagesSwitchRef}
+            />
+          </label>
+
+          {imagesState === "downloading" || imagesState === "verifying" ? (
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                <span>
+                  {imagesState === "verifying"
+                    ? t("smartSearch.state.verifying")
+                    : formatMessage("smartSearch.state.downloading", {
+                        done: formatBytes(images.bytes_done),
+                        total: formatBytes(images.bytes_total),
+                      })}
+                </span>
+                {imagesState === "downloading" && images.bytes_total > 0 ? (
+                  <span>
+                    {formatMessage("smartSearch.progress.percent", {
+                      percent: Math.min(100, Math.round((images.bytes_done * 100) / images.bytes_total)),
+                    })}
+                  </span>
+                ) : null}
+              </div>
+              <div
+                aria-label={t("smartSearch.progress.download")}
+                aria-valuemax={images.bytes_total > 0 ? images.bytes_total : undefined}
+                aria-valuemin={0}
+                aria-valuenow={imagesState === "verifying" ? images.bytes_total : images.bytes_done}
+                className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
+                role="progressbar"
+              >
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-200"
+                  style={{
+                    width:
+                      imagesState === "verifying"
+                        ? "100%"
+                        : images.bytes_total > 0
+                          ? `${Math.min(100, Math.round((images.bytes_done * 100) / images.bytes_total))}%`
+                          : "15%",
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {imagesState === "error" && !locked ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-danger">
+                {images.error_code === "checksum"
+                  ? t("smartSearch.state.error.checksum")
+                  : images.error_code === "space"
+                    ? t("smartSearch.state.error.space")
+                    : t("smartSearch.state.error.download")}
+              </span>
+              <Button
+                aria-busy={actions.pending === "activateImages" || undefined}
+                leadingIcon={<RotateCcw />}
+                onClick={() => run(actions.activateImages, imagesSwitchRef)}
+                size="sm"
+                variant="secondary"
+              >
+                {t("smartSearch.action.retry")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {actionError ? (
         <Callout role="alert" tone="danger">
           {actionErrorMessage(actionError)}
@@ -317,6 +455,71 @@ export function SemanticSearchPanel({
         tone="danger"
       >
         <p>{t("smartSearch.remove.confirm")}</p>
+      </Dialog>
+
+      <Dialog
+        actions={
+          <>
+            <Button data-autofocus onClick={() => setImagesActivateOpen(false)} variant="ghost">
+              {t("smartSearch.activate.cancel")}
+            </Button>
+            <Button
+              aria-busy={actions.pending === "activateImages" || undefined}
+              disabled={imagesShortOnSpace || actions.pending === "activateImages"}
+              leadingIcon={<Download />}
+              onClick={() => void confirmActivateImages()}
+              variant="primary"
+            >
+              {t("smartSearch.activate.confirm")}
+            </Button>
+          </>
+        }
+        icon={<ImageIcon />}
+        onOpenChange={(open) => {
+          setImagesActivateOpen(open);
+          if (!open) actions.clearError();
+        }}
+        open={imagesActivateOpen && Boolean(images)}
+        title={t("smartSearch.images.activate.title")}
+      >
+        {images ? (
+          <div className="grid gap-3">
+            <p>
+              {formatMessage("smartSearch.images.activate.body", {
+                host: images.download_host || status?.model?.download_host || "huggingface.co",
+                size: imagesSize,
+              })}
+            </p>
+            {imagesShortOnSpace && typeof imagesFree === "number" ? (
+              <Callout role="alert" tone="danger">
+                {formatMessage("smartSearch.activate.space", {
+                  free: formatBytes(imagesFree),
+                  size: imagesSize,
+                })}
+              </Callout>
+            ) : null}
+          </div>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        actions={
+          <>
+            <Button data-autofocus onClick={() => setImagesRemoveOpen(false)} variant="ghost">
+              {t("smartSearch.remove.keep")}
+            </Button>
+            <Button leadingIcon={<Trash2 />} onClick={confirmRemoveImages} variant="danger">
+              {t("smartSearch.remove.action")}
+            </Button>
+          </>
+        }
+        icon={<Trash2 />}
+        onOpenChange={setImagesRemoveOpen}
+        open={imagesRemoveOpen && Boolean(images)}
+        title={formatMessage("smartSearch.images.remove.title", { size: imagesSize })}
+        tone="danger"
+      >
+        <p>{t("smartSearch.images.remove.confirm")}</p>
       </Dialog>
     </div>
   );

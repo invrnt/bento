@@ -1,5 +1,10 @@
 # Android engine spike
 
+> **Historical record.** This spike validated the first Android runtime: the Python backend embedded with Chaquopy.
+> That runtime, its wheels and the Chaquopy plugin were removed in Wave 5 of the Rust migration; the app now embeds
+> the Rust engine (`architecture/android-runtime.md` §4, `architecture/rust-migration-android.md`). Commands and
+> paths below refer to files that no longer exist.
+
 Question: can the unchanged `apps/api/src/bento` package run embedded in an Android APK through Chaquopy within
 the budgets of `docs/product/android.md` §13? Gate: `docs/architecture/android-runtime.md` §12.
 

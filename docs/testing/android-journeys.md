@@ -4,12 +4,12 @@
 
 | Layer                           | Tooling                                                                                                                    | Runs                                                |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Backend android adapters/engine | pytest with fake bridges (`tests/unit/android`, `tests/api/android`)                                                       | every backend CI run, no Chaquopy                   |
+| Backend android adapters/engine | `cargo test` with fake bridges (`bento-adapters/src/android`, `bento-ffi/tests`, `bento-http/tests/api_android.rs`)       | every backend CI run, no device                     |
 | Kotlin unit                     | JUnit + Turbine + coroutines-test, fakes from `core/testing`                                                               | JVM, every PR                                       |
 | Compose UI                      | Compose UI test (Robolectric) per feature: states, semantics, actions                                                      | JVM, every PR                                       |
 | Screenshots                     | Roborazzi: light/dark, 200 % font, compact/expanded                                                                        | JVM, every PR; diffs reviewed in the pull request            |
 | Instrumented                    | AndroidX Test on the API 35 emulator, real embedded engine with `STORAGE_BACKEND=fake`                                     | `android-journeys.yml` on pushes to `main`; `scripts/local-ci.sh --journeys` |
-| Multi-device e2e                | emulator app + host backend processes sharing the remote fake cloud (`api/android-endpoints.md` §9) + the Python relay double | `android-journeys.yml` on pushes to `main`; before release |
+| Multi-device e2e                | emulator app + host backend processes sharing the remote fake cloud (`api/android-endpoints.md` §9) + the TypeScript relay double (`scripts/lib/relay-double.ts`) | `android-journeys.yml` on pushes to `main`; before release |
 | Performance                     | Macrobenchmark + Baseline Profile generator (`dev/android-performance.md`)                                                 | locally on the emulator; physical matrix before release |
 | Accessibility                   | Compose a11y checks (ATF) in UI tests + manual TalkBack/Switch Access pass                                                 | PR checks + release                                 |
 

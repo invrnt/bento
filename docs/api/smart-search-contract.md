@@ -2,10 +2,10 @@
 
 Contract between the backend and the web and desktop clients for "Buscar por significado". Design: `design/smart-search.md`. Research and measurements: `research/embedding-models-2026.md`.
 
-The pure rules live in `apps/api/src/bento/domain/smart_search.py`, the outbound ports in `ports/models.py` and `ports/providers.py`, and the tests in `apps/api/tests/unit/smart_search/`. The code is the source of truth when this page and the code disagree. A change to either needs a contract change agreed with the maintainers first.
+Paths below are under `apps/engine/crates/`. The pure rules live in `bento-domain/src/smart_search.rs`, the outbound ports in `bento-ports/src/models.rs` and `bento-ports/src/providers.rs`, and the tests in the `mod tests` of those files and in `bento-infrastructure/tests/models_activation_journey.rs`. The code is the source of truth when this page and the code disagree. A change to either needs a contract change agreed with the maintainers first.
 
-The routes live in `apps/api/src/bento/interfaces/http/routes_smart_search.py` and are part of the exported OpenAPI
-snapshot (`apps/android/core/api/openapi.json`).
+The routes live in `bento-http/src/routes_smart_search.rs` and are part of the HTTP contract
+(`apps/engine/contracts/openapi.json`, copied to the Android snapshot `apps/android/core/api/openapi.json`).
 
 ## Endpoints
 
@@ -22,6 +22,8 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 | `POST /api/smart-search/update` | Starts downloading the manifest's newer revision as a new space. The old space keeps serving search until the flip (§Re-indexing) | `ready` with `update_available` | `409` |
 | `POST /api/smart-search/use-now` | "Usar ya": flips search to the space being re-embedded before it reaches 100 % (`ReembedService.use_now()`). The queued embedding jobs keep filling it; the status moves to the new space and the old model's files are deleted | `can_use_now` is `true` | `409` (no re-embed pending, `event: "use_now"`) |
 | `DELETE /api/smart-search/model` | Stops the runtime, deletes the model files and the space's vectors, returns to `off` | any state except `off` | `409` |
+| `POST /api/smart-search/images/activate` | Starts downloading the active model's optional visual projector (`mmproj`) and queues an `images_only` reindex once verified | `starting`, `indexing`, `ready` (model has `mmproj`) | `409 smart_search_state_conflict`, `409 smart_search_no_space`, `409 settings_source_locked` |
+| `DELETE /api/smart-search/images` | Cancels an in-flight `mmproj` download or deletes the `mmproj` file and restarts `llama-server` without `--mmproj` | any (when unlocked) | `409 settings_source_locked` |
 
 `409` uses code `smart_search_state_conflict` with `details: {state, event}`. This maps `IllegalSmartSearchTransitionError` (code `illegal_smart_search_transition` in the domain). The codes are listed in `error-model.md`.
 
@@ -50,7 +52,15 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
   "locked": false,
   "search_available": false,
   "can_use_now": false,
-  "suggest_in_onboarding": false
+  "suggest_in_onboarding": false,
+  "images": {
+    "state": "off",
+    "bytes_done": 0,
+    "bytes_total": 554821056,
+    "size_bytes": 554821056,
+    "error_code": null,
+    "download_host": "huggingface.co"
+  }
 }
 ```
 
@@ -62,10 +72,11 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 - `can_use_now` is `true` while search is available (`ready`/`indexing`) and a `building` space is pending: a verified update's space, or the status's own space while an older one still serves search. It is `false` when this process has no re-embed owner wired.
 - `suggest_in_onboarding` (D8) is `true` when `state` is `off`, the feature is not `locked`, the platform is not Android, and `suggest_in_onboarding(cores, ram)` holds for this machine (≥ 4 cores and ≥ 8 GiB, read by the API with the standard library: `os.cpu_count()`, `sysconf(SC_PHYS_PAGES × SC_PAGE_SIZE)`, `GlobalMemoryStatusEx` on Windows). The UI only offers the confirmation sheet; nothing downloads without "Descargar y activar".
 - `locked` is `true` when `BENTO_EMBEDDINGS_PROVIDER` or another env override controls the feature. The UI shows the switch read-only.
+- `images` is `null` when the active/default model has no `mmproj` file, else `{"state", "bytes_done", "bytes_total", "size_bytes", "error_code", "download_host"}` with `state` one of `off | downloading | verifying | ready | error`. The UI shows the optional "Buscar fotos por lo que muestran" sub-switch only while text smart search is active (`starting | indexing | ready`).
 - `GET /api/settings` keeps `embeddings_state` and `model_available` for old clients. With `embeddings_provider = managed`: `embeddings_state` = `SmartSearchStatus.legacy_embeddings_state()` (`off → disabled`, `ready → ready`, `error → failed`, otherwise `pending`), and `model_available` = the status's weights file is installed and its verification marker matches. With `custom`, `model_available` is whether `custom_model_path` exists.
 - Progress fields never carry paths, URLs with tokens, or request bodies.
 
-`GET /api/smart-search/license` returns the Apache-2.0 text shipped in `infrastructure/models/licenses/` as `text/plain`.
+`GET /api/smart-search/license` returns the Apache-2.0 text shipped in `bento-infrastructure/src/models/licenses/` as `text/plain`.
 
 ## State machine
 
@@ -92,9 +103,9 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 
 Per-asset embedding failures are not smart search errors. They keep the existing partial-failure asset states.
 
-## Model manifest (`infrastructure/models/manifest.json`, schema 1)
+## Model manifest (`bento-infrastructure/src/models/manifest.json`, schema 1)
 
-`parse_manifest()` validates the file. The shipped manifest has exactly these two entries; the canonical copy is `apps/api/tests/unit/smart_search/manifest_v1.json`. A file may list more than one URL (tried in order, same hash), but today both models list only the pinned Hugging Face URL (D3). Rules:
+`parse_manifest()` validates the file. The shipped manifest has exactly these two entries; the canonical test copy is `MANIFEST_V1` in `bento-domain/src/smart_search.rs` (`tests_support`). A file may list more than one URL (tried in order, same hash), but today both models list only the pinned Hugging Face URL (D3). Rules:
 
 - `revision` is a hex commit id. Every URL is `https`, and Hugging Face URLs use `/resolve/<revision>/`.
 - `sha256` is 64 lowercase hex characters (the HF LFS object id at pin time).
@@ -102,19 +113,19 @@ Per-asset embedding failures are not smart search errors. They keep the existing
 - `matryoshka_dims` includes `native_dims`, and `default_dims` is one of them.
 - `0 < chunk_tokens ≤ ubatch_tokens ≤ context_tokens`.
 - `query_template` contains `{q}`; `document_template` contains `{text}` and may contain `{title}`, which is filled with the file name or `none`.
-- `min_similarity` (optional) maps Matryoshka dims, as strings, to the cosine below which a vector hit is not a match. Values are in `[0, 1)`, and keys must be `matryoshka_dims`. Dims without a value use `DEFAULT_MIN_SIMILARITY` (0.30, `domain/smart_search.py`). `similarity_margin` (optional, in `(0, 1]`) also drops hits more than that far below the query's best hit. Both are measured with `tests/integration/embeddings/test_real_model_calibration.py` (§Similarity floor). Older parsers ignore unknown keys, so the fields do not change `schema_version`.
+- `min_similarity` (optional) maps Matryoshka dims, as strings, to the cosine below which a vector hit is not a match. Values are in `[0, 1)`, and keys must be `matryoshka_dims`. Dims without a value use `DEFAULT_MIN_SIMILARITY` (0.30, `bento-domain/src/smart_search.rs`). `similarity_margin` (optional, in `(0, 1]`) also drops hits more than that far below the query's best hit. Both were measured with the real-model calibration test of the former Python backend (§Similarity floor). Older parsers ignore unknown keys, so the fields do not change `schema_version`.
 
 | Field | EmbeddingGemma 2 (default, D1) | Qwen3-Embedding-0.6B (fallback) |
 |---|---|---|
 | `model_id` | `embeddinggemma-2-q8_0` | `qwen3-embedding-0.6b-q8_0` |
 | `revision` | `6ea3e3a309d12a4779cfda98b8c19800d2d5da71` | `370f27d7550e0def9b39c1f16d3fbaa13aa67728` |
-| weights | `embeddinggemma-2-Q8_0.gguf`, 309,855,456 B, `2188ac1d…40b09135` | `Qwen3-Embedding-0.6B-Q8_0.gguf`, 639,150,592 B, `06507c7b…49c3e439` |
+| weights | `embeddinggemma-2-Q8_0.gguf`, 309,855,456 B, `2188ac1d…40b09135` (optional `mmproj-embeddinggemma-2-Q8_0.gguf`, 554,821,056 B, `05313094…0cef6dd8`) | `Qwen3-Embedding-0.6B-Q8_0.gguf`, 639,150,592 B, `06507c7b…49c3e439` |
 | dims | native 768, MRL `[768, 512, 256, 128]`, **default 768** (D9, 2026-11-27; was 512) | native 1024, `[1024, 768, 512, 256]`, default 1024 |
 | pooling | `mean` | `last` (the server appends EOS itself, verified in the spike) |
 | context / ubatch / chunk | 2048 / 2048 / 512 | 2048 / 2048 / 512 |
 | query | `task: search result \| query: {q}` | `Instruct: Given a search query, retrieve relevant files\nQuery:{q}` |
 | document | `title: {title} \| text: {text}` | `{text}` |
-| `min_similarity` / `similarity_margin` | `{"768": 0.6, "512": 0.61, "256": 0.61, "128": 0.7}` / `0.15` (2026-11-27) | not calibrated (fallback 0.30, no margin) |
+| `min_similarity` / `similarity_margin` | `{"768": 0.66, "512": 0.66, "256": 0.66, "128": 0.72}` / `0.08` (recalibrated 2026-12-08 for text + visual) | not calibrated (fallback 0.30, no margin) |
 | URLs | HF pinned (no mirror yet, D3) | HF pinned |
 
 Both SHA-256 values were re-checked against downloaded files on 2026-11-26.
@@ -132,9 +143,9 @@ Both SHA-256 values were re-checked against downloaded files on 2026-11-26.
 
 ## Document text (no OCR)
 
-The embedding text of an asset is its document text when it has some, else its OCR text, plus its metadata row (`SQLiteEmbeddingTextCatalog`); with neither, the file name and MIME type. Document text comes from the `text_extract` job (`application/indexing/text.py`, `TextExtractorPort`), stored as `asset_text` rows with `source = "document"`, one per PDF page (ids `doc_<sha1(asset_id)[:24]>_<page:05d>`, so id order is page order) or one for a text file.
+The embedding text of an asset is its document text when it has some, else its OCR text, plus its metadata row (`SQLiteEmbeddingTextCatalog`); with neither, the file name and MIME type. Document text comes from the `text_extract` job (`bento-application/src/indexing/text.rs`, `TextExtractorPort`), stored as `asset_text` rows with `source = "document"`, one per PDF page (ids `doc_<sha1(asset_id)[:24]>_<page:05d>`, so id order is page order) or one for a text file.
 
-- Types: `text/plain`, `text/markdown`, `text/csv` (`PlainTextExtractor`) and `application/pdf` (`Pypdfium2TextLayerExtractor`); MIME parameters are ignored. Limits in `domain/indexing.py`: 4 MiB read per text file, 500 PDF pages, 2,000,000 characters per document.
+- Types: `text/plain`, `text/markdown`, `text/csv` (`PlainTextExtractor`) and `application/pdf` (`PdfiumTextLayerExtractor`, `bento-adapters/src/text/pdf.rs`); MIME parameters are ignored. Limits in `bento-domain/src/indexing.rs`: 4 MiB read per text file, 500 PDF pages, 2,000,000 characters per document.
 - Queued at upload for this device's own files of those types, whatever OCR says, with priority `TEXT_EXTRACT_PRIORITY` (2), and by every `reindex` (`text_only: true` queues nothing else; `missing_only` skips it).
 - FTS indexes it (`asset_fts.text`) and search reports a match in it as `indexed_text`, with a snippet. When an asset has document text, its OCR rows are left out of FTS, of the embedding text and of sync snapshots.
 - When the extraction stores text and embeddings are on, it queues the asset's `embedding` job unless one is already waiting (new uploads have one; the 0010 backfill relies on this to refresh vectors computed from file names).
@@ -151,11 +162,11 @@ The embedding text of an asset is its document text when it has some, else its O
 
 | Port                               | Methods                                                                                                                                                                                       | Implemented by                             |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `ModelCatalogPort`                 | `default()`, `get(model_id, revision?)`, `all()`                                                                                                                                              | `adapters/models/manifest_catalog.py`      |
-| `ModelDownloaderPort`              | `download(file, dest_part, on_progress, should_stop) -> DownloadOutcome` (`completed \| stopped \| network \| failed \| checksum \| no_space`)                                                | `adapters/models/http_downloader.py`       |
-| `ModelStorePort`                   | `installed()`, `path_for()`, `part_path_for()`, `free_bytes()`, `remove() -> bytes freed`, `verify()`                                                                                         | `adapters/models/filesystem_store.py`      |
-| `EmbeddingRuntimePort`             | `ensure(spec, space, weights) -> EndpointInfo`, `stop()`, `health()`, `endpoint()`                                                                                                            | `adapters/runtime/llama_server_process.py` |
-| `EmbeddingProviderPort` (additive) | `space`, `embed_query(text)`, `embed_documents(texts, title=)`, `embed_image(path)` (raises `UnsupportedModalityError` on text-only spaces); the existing `is_enabled()`/`embed_asset()` stay | `adapters/embeddings/llama_cpp.py`         |
+| `ModelCatalogPort`                 | `default()`, `get(model_id, revision?)`, `all()`                                                                                                                                              | `bento-adapters/src/models/manifest_catalog.rs`      |
+| `ModelDownloaderPort`              | `download(file, dest_part, on_progress, should_stop) -> DownloadOutcome` (`completed \| stopped \| network \| failed \| checksum \| no_space`)                                                | `bento-adapters/src/models/http_downloader.rs`       |
+| `ModelStorePort`                   | `installed()`, `path_for()`, `part_path_for()`, `free_bytes()`, `remove() -> bytes freed`, `verify()`                                                                                         | `bento-adapters/src/models/filesystem_store.rs`      |
+| `EmbeddingRuntimePort`             | `ensure(spec, space, weights) -> EndpointInfo`, `stop()`, `health()`, `endpoint()`                                                                                                            | `bento-adapters/src/runtime/llama_server_process.rs` |
+| `EmbeddingProviderPort` (additive) | `space`, `embed_query(text)`, `embed_documents(texts, title=)`, `embed_image(path)` (raises `UnsupportedModalityError` on text-only spaces); the existing `is_enabled()`/`embed_asset()` stay | `bento-adapters/src/embeddings/llama_cpp.rs`         |
 
 `EndpointInfo` is what the worker writes to `<data_dir>/run/embedder.json` (mode 0600): `{space_id, base_url, api_key_file, pid, started_at}`. `base_url` is `http://127.0.0.1:<port>` or `http+unix://<socket>`. The key itself never appears in the file or in logs; only the 0600 key file path does.
 
@@ -200,7 +211,7 @@ Activating a different space (a new model, revision or dims) creates an `embeddi
 
 For a model update the activation service does the glue: once the newer revision is verified it registers the space (`register_space`) and starts `reembed`, when its process has the space registry and re-embed owner wired. After the flip, `SmartSearchActivationService.space_activated()` (reached from `ReembedService` through `ActivationReembedObserver`) moves the status's `space_id` to the new space without changing its state, so the runtime supervisor serves the new model, and deletes the old revision's files and `model_installs` rows.
 
-Progress is live. Each `reembed` scan remembers which of this device's assets still wait for their embedding job, and the worker reports every embedding job that ends for good (done, or failed on its last attempt) to `ReembedService.embedding_finished(asset_id)`. That moves `indexing.done` forward by one per asset (a retried attempt or a duplicate job never counts twice), and the last one runs the final check at once: the flip when needed, then `indexed` → `ready`. The `wait` check job, due 60 s later, stays as the fallback for work this process did not scan (for example after a worker restart); once live progress completed the space it is closed without running.
+Progress comes from the database (Rust engine). A `reembed` scan counts the indexable assets and the ones still waiting for an embedding job (no vectors in the space and a queued/running job); `indexing.done` = total − waiting. The worker reports every embedding job that ends for good (done, or failed on its last attempt) with the job's `payload.space_id` to `ReembedService.embedding_job_finished(asset_id, space_id)`. Between scans that moves `indexing.done` forward by one per asset (a retried attempt or a duplicate job never counts twice); a new scan runs at least every 10 s, when the last waiting asset finished (the final check: the flip when needed, then `indexed` → `ready`), and for a space this process has not scanned yet, so a worker restart does not freeze the count. The `wait` check job (due 60 s later, but with a lower priority than the embedding jobs, so it only runs once they drained) stays as the fallback; once live progress completed the space it is closed without running. A status read that fails (for example `database is locked`) is an error for the runtime supervisor, which keeps the embedding server running, not a reason to stop it.
 
 ## Activation and removal while the processes run
 

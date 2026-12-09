@@ -40,9 +40,10 @@ const updatePublicKey = process.env[UPDATE_PUBLIC_KEY_ENV]?.trim();
 if (updatePublicKey) candidate[UPDATE_PUBLIC_KEY_FIELD] = updatePublicKey;
 const parsed = parseBuildConfig(candidate, { allowLoopbackInsecure: false });
 const { rejected } = parsed;
-const config = parsed.updatePublicKey
-  ? { ...parsed.config, [UPDATE_PUBLIC_KEY_FIELD]: parsed.updatePublicKey }
-  : parsed.config;
+const config = {
+  ...parsed.config,
+  ...(parsed.updatePublicKey ? { [UPDATE_PUBLIC_KEY_FIELD]: parsed.updatePublicKey } : {}),
+};
 if (rejected.length) {
   console.error(`build-config: invalid values for ${rejected.join(", ")}`);
   process.exit(1);

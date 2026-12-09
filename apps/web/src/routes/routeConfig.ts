@@ -1,4 +1,4 @@
-import { Activity, FileText, FolderClosed, Heart, Images, Settings2, SquareLibrary, Trash2 } from "lucide-react";
+import { FileText, FolderClosed, Heart, Images, Settings2, SquareLibrary, Trash2 } from "lucide-react";
 import type { SidebarItem } from "../components/Sidebar";
 import type { MessageKey } from "../i18n/dictionary";
 import { t } from "../i18n/dictionary";
@@ -15,7 +15,6 @@ export const navItems: SidebarItem[] = [
   { group: t("nav.group.library"), href: "/favorites", icon: Heart, label: t("nav.favorites") },
   { group: t("nav.group.files"), href: "/drive", icon: FolderClosed, label: t("nav.drive") },
   { group: t("nav.group.files"), href: "/documents", icon: FileText, label: t("nav.documents") },
-  { group: t("nav.group.system"), href: "/jobs", icon: Activity, label: t("nav.jobs") },
   { group: t("nav.group.system"), href: "/trash", icon: Trash2, label: t("nav.trash") },
   { group: t("nav.group.system"), href: "/settings", icon: Settings2, label: t("nav.settings") },
 ];
@@ -34,12 +33,21 @@ export const routeDefinitions: RouteDefinition[] = [
     titleKey: "route.driveFolder.title",
   },
   { bodyKey: "route.documents.body", pattern: /^\/documents\/?$/, titleKey: "route.documents.title" },
-  { bodyKey: "route.jobs.body", pattern: /^\/jobs\/?$/, titleKey: "route.jobs.title" },
   { bodyKey: "route.settings.body", pattern: /^\/settings(?:\/[a-z-]+)?\/?$/, titleKey: "route.settings.title" },
   { bodyKey: "route.join.body", pattern: /^\/join\/?$/, titleKey: "route.join.title" },
   { bodyKey: "route.activity.body", pattern: /^\/activity\/?$/, titleKey: "route.activity.title" },
   { bodyKey: "route.trash.body", pattern: /^\/trash\/?$/, titleKey: "route.trash.title" },
 ];
+
+/** Retired paths and where they live now; the old URL is replaced, so Back does not bounce. */
+export const routeRedirects: Record<string, string> = {
+  "/jobs": "/activity",
+};
+
+export function redirectFor(pathname: string): string | null {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return Object.hasOwn(routeRedirects, normalized) ? routeRedirects[normalized] : null;
+}
 
 export function resolveRoute(pathname: string): RouteDefinition {
   return (

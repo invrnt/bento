@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  .wrap { display: flex; flex-direction: column; gap: 14px; font-family: var(--font-sans); color: var(--foreground); }
+  .box { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted-foreground); font-size: 13px; margin: 0; }
+  .hero { display: flex; gap: 14px; align-items: center; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 4px color-mix(in srgb, var(--info) 25%, transparent); flex: none; }
+  .hero b { font-size: 15px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .btn { font: inherit; font-size: 12px; padding: 6px 10px; border-radius: calc(var(--radius) - 2px); border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); cursor: pointer; white-space: nowrap; }
+  .btn.ghost { background: transparent; }
+  .btn.danger { color: var(--destructive); }
+  .task { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--border); }
+  .task:first-of-type { border-top: 0; padding-top: 4px; }
+  .icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--secondary); font-size: 15px; flex: none; }
+  .title { font-weight: 600; font-size: 14px; }
+  .meta { color: var(--muted-foreground); font-size: 12px; }
+  .bar { height: 6px; border-radius: 99px; background: var(--secondary); overflow: hidden; margin-left: 40px; }
+  .bar i { display: block; height: 100%; background: var(--primary); border-radius: 99px; }
+  .bar.paused i { background: var(--muted-foreground); }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--secondary); color: var(--muted-foreground); }
+  .pill.ok { color: var(--success); }
+  .pill.warn { color: var(--warning); background: var(--warning-surface, var(--secondary)); }
+  .section { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground); margin: 0 0 6px; }
+  .done { display: flex; flex-wrap: wrap; gap: 8px; }
+  .prob { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .prob:first-of-type { border-top: 0; }
+  .thumb { width: 34px; height: 34px; border-radius: 6px; background: linear-gradient(135deg, var(--chart-2), var(--chart-4)); flex: none; }
+  details summary { cursor: pointer; font-size: 13px; color: var(--muted-foreground); }
+  .note { font-size: 11px; color: var(--muted-foreground); border: 1px dashed var(--border); border-radius: var(--radius); padding: 8px 10px; }
+  .modal { border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .opt { border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); padding: 10px 12px; display: flex; gap: 10px; }
+  .opt.sel { border-color: var(--ring); }
+  .radio { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted-foreground); margin-top: 2px; flex: none; }
+  .opt.sel .radio { border-color: var(--primary); background: radial-gradient(var(--primary) 40%, transparent 45%); }
+  .label { font-size: 11px; font-weight: 600; color: var(--muted-foreground); margin: 6px 0 -4px; }
+</style></head><body>
+<div class="wrap">
+
+  <div class="label">① PANTALLA «ACTIVIDAD» (reemplaza «Jobs»)</div>
+  <div>
+    <h1>Actividad</h1>
+    <p class="sub">Lo que Bento está haciendo por ti en segundo plano. Puedes seguir usándolo mientras tanto.</p>
+  </div>
+
+  <div class="box hero">
+    <span class="dot"></span>
+    <div class="grow">
+      <b>Preparando la búsqueda por significado</b>
+      <div class="meta">Quedan unos 55 min · usa la CPU de este equipo, sin internet</div>
+    </div>
+    <button type="button" class="btn">Pausar todo</button>
+  </div>
+
+  <div class="box">
+    <p class="section">En curso</p>
+
+    <div class="task">
+      <div class="row">
+        <div class="icon">✨</div>
+        <div class="grow"><div class="title">Búsqueda por significado</div>
+          <div class="meta">412 de 2.000 archivos · ~30 por minuto · quedan ~55 min</div></div>
+        <button type="button" class="btn ghost">Pausar</button>
+      </div>
+      <div class="bar"><i style="width:20.6%"></i></div>
+    </div>
+
+    <div class="task">
+      <div class="row">
+        <div class="icon">☁️</div>
+        <div class="grow"><div class="title">Subiendo a tu nube</div>
+          <div class="meta">3 archivos · 84 MB de 210 MB</div></div>
+        <button type="button" class="btn ghost">Pausar</button>
+      </div>
+      <div class="bar"><i style="width:40%"></i></div>
+    </div>
+
+    <div class="task">
+      <div class="row">
+        <div class="icon">🔤</div>
+        <div class="grow"><div class="title">Leyendo texto en fotos y PDFs</div>
+          <div class="meta">En pausa: se reanuda cuando el equipo esté enchufado</div></div>
+        <span class="pill warn">En pausa</span>
+      </div>
+      <div class="bar paused"><i style="width:72%"></i></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <p class="section">Al día</p>
+    <div class="done">
+      <span class="pill ok">✓ Miniaturas</span>
+      <span class="pill ok">✓ Sincronización con tus dispositivos</span>
+      <span class="pill ok">✓ Papelera</span>
+    </div>
+  </div>
+
+  <div class="box">
+    <p class="section">Necesitan atención · 2</p>
+    <div class="prob">
+      <div class="thumb"></div>
+      <div class="grow"><div class="title">IMG_2041.HEIC</div>
+        <div class="meta">No se pudo crear la vista previa: el archivo parece dañado.</div></div>
+      <button type="button" class="btn">Reintentar</button>
+    </div>
+    <div class="prob">
+      <div class="thumb" style="background:linear-gradient(135deg,var(--chart-1),var(--chart-3))"></div>
+      <div class="grow"><div class="title">Contrato 2025.pdf</div>
+        <div class="meta">No se pudo leer el texto. Reintentaremos solos en 10 min.</div></div>
+      <button type="button" class="btn">Reintentar</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <details>
+      <summary>Detalles técnicos (para soporte)</summary>
+    </details>
+    <div class="meta" style="margin-top:6px">Lista paginada de tareas con tipo, intentos y error; contadores reales del servidor. Botón «Copiar diagnóstico».</div>
+  </div>
+
+  <div class="note">Sin botón «Reindex» aquí. Contadores = totales reales (no «los últimos 50»). Todo se agrupa por propósito y con nombres de archivo, nunca IDs de trabajo.</div>
+
+  <div class="label">② AJUSTES › BÚSQUEDA › «REPARAR ÍNDICE» (único lugar para rehacer)</div>
+  <div class="modal">
+    <div class="title" style="font-size:15px">Reparar el índice de búsqueda</div>
+    <div class="opt sel"><span class="radio"></span><div>
+      <div class="title">Completar lo que falta <span class="pill">Recomendado</span></div>
+      <div class="meta">Procesa solo archivos sin indexar. Ahora: 0 archivos · instantáneo.</div></div></div>
+    <div class="opt"><span class="radio"></span><div>
+      <div class="title">Rehacer todo desde cero</div>
+      <div class="meta">Vuelve a analizar 2.000 archivos (22 GB). Estimado: ~1 h 10 min de CPU. Solo útil si la búsqueda da resultados raros.</div></div></div>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" class="btn ghost">Cancelar</button><button type="button" class="btn">Reparar</button>
+    </div>
+    <div class="meta">Si ya hay una reparación en curso, el botón dice «Reparación en curso · Detener» en vez de encolar otra.</div>
+  </div>
+
+</div>
+</body></html>

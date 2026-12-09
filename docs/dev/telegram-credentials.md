@@ -1,6 +1,6 @@
 # Telegram API credentials
 
-Bento signs users in to their own Telegram accounts through MTProto (Telethon). Every MTProto client needs an application identity: an `api_id` and `api_hash` registered by the developer. Bento ships its **own** pair as build configuration; users never see or enter them.
+Bento signs users in to their own Telegram accounts through MTProto (the engine uses grammers). Every MTProto client needs an application identity: an `api_id` and `api_hash` registered by the developer. Bento ships its **own** pair as build configuration; users never see or enter them.
 
 ## Register Bento’s application
 

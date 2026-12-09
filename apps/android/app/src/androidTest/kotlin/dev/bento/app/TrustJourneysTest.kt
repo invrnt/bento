@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 /**
  * Trust journeys of testing/android-journeys.md on the emulator with the real embedded engine and the fake cloud.
  * Each test expects a freshly cleared app (`feature/pairing/e2e/run_journeys.sh` runs one per `am instrument`).
- * The multi-device ones need `trust_host.py` (remote fake cloud, relay double, two headless desktops) behind
+ * The multi-device ones need `trust_host.ts` (remote fake cloud, relay double, two headless desktops) behind
  * `adb reverse`; without it they are skipped.
  */
 @RunWith(AndroidJUnit4::class)
@@ -60,7 +60,7 @@ class TrustJourneysTest {
         journey.capture("en-3-join")
     }
 
-    private fun requireHost() = assumeTrue("trust_host.py is not running", HostDevice.desktop.reachable())
+    private fun requireHost() = assumeTrue("trust_host.ts is not running", HostDevice.desktop.reachable())
 
     /** 1. First run, new vault (sign-in, cloud creation, backup hand-off, kit confirmed by its last group). */
     @Test

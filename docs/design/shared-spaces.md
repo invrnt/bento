@@ -66,7 +66,7 @@ Stages 31–41. `main` stays green and releasable after each one; the contracts 
 
 ### Stage 31. Real-Telegram spike (gate)
 
-Two real accounts (the maintainer's secondary plus one more), a throwaway script in `scripts/spikes/spaces_telegram.py`, and a dated report in `docs/research/measurements/`. Nothing else starts on Telegram-facing code until these are answered:
+Two real accounts (the maintainer's secondary plus one more), a throwaway program in `scripts/spikes/` on the engine's MTProto adapter, and a dated report in `docs/research/measurements/`. Nothing else starts on Telegram-facing code until these are answered:
 
 | # | Assumption | If false |
 |---|---|---|
@@ -89,7 +89,7 @@ A refactor with no new behaviour: the personal space becomes "a space".
 - Migration `0015_spaces` (contract § 2), tested on a copy of a real 0.1.0 library and on empty, local-only and removed-device states.
 - `SpaceContext`, `SpaceSessionPort` (personal only), per-space outbox, clocks, purge list, applied batches and state; change capture routed by `space_id`; one sync loop per space in the worker; blob store and upload sessions resolve keys by space; job payloads carry `space_id`.
 - `space` parameter accepted everywhere with the single value `personal`.
-- Gate: the whole existing suite, `make e2e`, `scripts/local-ci.sh --merge`, and an upgrade journey (0.1.0 data → this build → two devices still converge).
+- Gate: the whole existing suite, the multi-process e2e journeys (`bento-cli/tests/e2e_*.rs`, `--ignored`), `scripts/local-ci.sh --merge`, and an upgrade journey (0.1.0 data → this build → two devices still converge).
 
 This is the riskiest stage for existing users and goes in alone.
 
@@ -103,7 +103,7 @@ Pure and adapter-level, no HTTP: member keys and signed payloads, safety emojis,
 
 ### Stage 35. Lifecycle and API
 
-Create, mount, unmount; invitations and joins end to end; member removal, leave, delete, repair; re-key after a device removal; MTProto adapter for `SpaceTransportPort`; `routes_spaces.py`, the flag, Activity kinds, the `spaces` event topic, OpenAPI snapshot for Android. Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
+Create, mount, unmount; invitations and joins end to end; member removal, leave, delete, repair; re-key after a device removal; MTProto adapter for `SpaceTransportPort`; `bento-http/src/routes_spaces.rs`, the flag, Activity kinds, the `spaces` event topic, the OpenAPI contract (`apps/engine/contracts/openapi.json`) and its Android snapshot. Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
 
 ### Stage 36. The library inside a space
 
@@ -115,7 +115,7 @@ Scoping of every listing, search and creating route; `space_mismatch`; photo pla
 - **38 Android**: space chip and sheet, the same flows in Compose, backup destination, share-sheet destination, notifications, App Link `/invite`, Roborazzi goldens, emulator journeys.
 - **39 CLI, site, user docs**: `bento spaces …` and `--space`, `/invite` page, guides in `docs/user/{es,en}/`.
 
-Suggested split for the wave (each writer owns its files, nobody else edits them): web shell and routing · web spaces feature (create, Personas, invites) · web join and deep link · web library surfaces (menus, trash, info panel, uploads) · web i18n and tests · desktop main and Send-to · Android navigation and data · Android spaces feature · Android library surfaces and backup · Android strings and screenshots · CLI · site. Shared files (`routeConfig.ts`, `dictionary.ts`, `Routes.kt`, `commands/__init__.py`) get stubs from the orchestrator beforehand.
+Suggested split for the wave (each writer owns its files, nobody else edits them): web shell and routing · web spaces feature (create, Personas, invites) · web join and deep link · web library surfaces (menus, trash, info panel, uploads) · web i18n and tests · desktop main and Send-to · Android navigation and data · Android spaces feature · Android library surfaces and backup · Android strings and screenshots · CLI · site. Shared files (`routeConfig.ts`, `dictionary.ts`, `Routes.kt`, `bento-cli/src/commands/mod.rs`) get stubs from the orchestrator beforehand.
 
 ### Stage 40. Integration gate
 

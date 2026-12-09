@@ -67,8 +67,8 @@ git push origin android-v1.2.3
 `release.sh` (JDK 17, `--max-workers=2`, `-Xmx2g`):
 
 1. builds `:app:assembleRelease` twice: `-PbentoAbis=arm64-v8a` → `bento-android-X.Y.Z-arm64-v8a.apk` and
-   `-PbentoAbis=arm64-v8a,x86_64` → `bento-android-X.Y.Z-universal.apk` (Chaquopy needs `ndk.abiFilters` and
-   refuses AGP ABI splits, so each APK is its own build), embedding `BENTO_UPDATE_PUBLIC_KEY`;
+   `-PbentoAbis=arm64-v8a,x86_64` → `bento-android-X.Y.Z-universal.apk` (each APK is its own build with
+   `ndk.abiFilters`, which also selects the `libbento_ffi.so` ABIs cargo-ndk builds), embedding `BENTO_UPDATE_PUBLIC_KEY`;
 2. verifies each APK: `apksigner verify --print-certs` (v2/v3, one signer, optional pinned cert), `aapt2 dump badging`
    (package, versionCode/Name, native code, not debuggable) and the absence of debug-only code (kitchen sink,
    specimens, media samples, debug shortcuts, Compose test/tooling activities); it also reports the runtime-gated
@@ -91,7 +91,7 @@ emulator:
 ```sh
 scripts/release.sh --dry-run --abi universal --version 0.1.0
 scripts/release.sh --dry-run --abi universal --version 0.1.1
-python3 -m http.server 8799 --bind 127.0.0.1 --directory build/release-dry-run/feed &
+bunx serve --listen tcp://127.0.0.1:8799 build/release-dry-run/feed &
 adb install build/release-dry-run/feed/download/android-v0.1.0/bento-android-0.1.0-universal.apk
 adb reverse tcp:8799 tcp:8799      # the app's 127.0.0.1:8799 reaches the host feed
 # open Ajustes › Acerca de › Actualizaciones → Descargar → Instalar → system confirmation
@@ -160,6 +160,6 @@ signatures during a key rotation).
 
 Compiled out (checked by `release.sh`): debug source sets (kitchen sink, specimens, media samples, debug launcher
 shortcuts), Compose test/tooling manifests, `debuggable`. Still present but runtime-gated: `DebugOptions` (dev endpoint
-file, only written when `EngineBuildInfo.debugTools`, which is `BuildConfig.DEBUG`) and the Python `fake_telegram`
-adapter (imported by `infrastructure/runtime.py`; `interfaces/android/engine.py` refuses the fake backend in
-production).
+file, only written when `EngineBuildInfo.debugTools`, which is `BuildConfig.DEBUG`) and the engine's fake
+Telegram backend (part of `libbento_ffi.so`; `bento-ffi`'s `configure` refuses it when the environment is
+`production`). `release.sh` also checks that every APK carries `lib/<abi>/libbento_ffi.so` for its ABIs.

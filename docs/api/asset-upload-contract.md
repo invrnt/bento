@@ -32,8 +32,8 @@ Multipart fields:
 }
 ```
 
-The body is the full `AssetResponse` (`interfaces/http/routes.py`); optional fields such as `thumbnail_url`, `width`,
-`height`, `remote_state` and `taken_local` are omitted above.
+The body is the full `AssetResponse` (`apps/engine/crates/bento-http/src/routes_common.rs`); optional fields such as
+`thumbnail_url`, `width`, `height`, `remote_state` and `taken_local` are omitted above.
 
 ## Backend Requirements
 

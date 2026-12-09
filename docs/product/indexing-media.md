@@ -24,14 +24,14 @@ PDFs:
 
 ## Document text (no OCR)
 
-- A `text_extract` job reads the text a file already contains: plain text files (`text/plain`, `text/markdown`, `text/csv`; encoding detected safely, at most 4 MiB read) and the text layer of PDFs (pypdfium2, per page, at most 500 pages, never rendered). It runs after thumbnails and before OCR and embeddings, whether OCR is enabled or not, so text files and PDFs with text are searchable by content with OCR off (the desktop default).
+- A `text_extract` job reads the text a file already contains: plain text files (`text/plain`, `text/markdown`, `text/csv`; encoding detected safely, at most 4 MiB read) and the text layer of PDFs (PDFium, per page, at most 500 pages, never rendered). It runs after thumbnails and before OCR and embeddings, whether OCR is enabled or not, so text files and PDFs with text are searchable by content with OCR off (the desktop default).
 - The text goes to `asset_text` (`source = "document"`) and the FTS index, and is the embedding text when present. A PDF whose text layer is near-empty (a scan) is left to OCR when OCR is enabled; when both exist the text layer wins.
-- Unreadable PDFs fail the job cleanly; binary content in a "text" file yields no text. Only this device's own files are read (as OCR). Android reads plain text files only (no pypdfium2 there).
+- Unreadable PDFs fail the job cleanly; binary content in a "text" file yields no text. Only this device's own files are read (as OCR). Android reads plain text files only (no PDFium there).
 - Migration `0010` backfills libraries indexed before text extraction existed, then refreshes their embeddings.
 
 ## OCR
 
-- RapidOCR adapter extracts text from images and PDF page renders (PDFs with a usable text layer skip OCR).
+- The RapidOCR adapter runs the `bento-ocr` addon (a Rust port of RapidOCR's pipeline on ONNX Runtime) on images and PDF page renders (PDFs with a usable text layer skip OCR).
 - On desktop with `index_peer_assets` enabled, RapidOCR also processes eligible peer-device images (proven via non-Telegram `asset_sources`) that do not yet have completed OCR, reading exclusively from `BlobKind.PREVIEW` (never downloading originals) and publishing `asset_index.ocr_text` to peers.
 - OCR writes `asset_text`, `ocr_blocks`, and FTS index records.
 - Disabled OCR adapter is valid and must not break search by filename/metadata.
@@ -45,7 +45,7 @@ PDFs:
 - Every vector carries its embedding space id (`<model_id>@<revision>/<dims>`). A model or dims change re-embeds into a new space and flips atomically when it reaches 100 %. Peer vectors from another space are stored but not indexed.
 - Measured indexing cost (EG2, 4 threads, Ryzen 7 5800H): about 0.75 s per full 512-token chunk and about 13 short items per second; about 530 MiB RSS for the server.
 - Mock and disabled providers are required for tests and fallback.
-- Embeddings write `asset_embeddings` (with `space_id`), `asset_embedding_chunks` and per-space sqlite-vec records. `sqlite-vec` is bundled on desktop (D7), with the Python fallback elsewhere.
+- Embeddings write `asset_embeddings` (with `space_id`), `asset_embedding_chunks` and per-space sqlite-vec records. `sqlite-vec` is linked into the engine on every platform (D7), with an exact-scan fallback when it cannot load.
 - Embeddings are optional; the app must still work without them.
 
 ## Constraints

@@ -17,6 +17,7 @@ import { SettingsDirtyBar } from "./SettingsDirtyBar";
 import { SmartSearchSection } from "./SmartSearchSection";
 import type { SettingsSection } from "./sections";
 import { settingsPath, settingsSections } from "./sections";
+import { RepairIndexCard } from "./smart-search/RepairIndexCard";
 import { useSettingsCloud } from "./useSettingsCloud";
 import type { SettingsController } from "./useSettingsController";
 
@@ -131,6 +132,7 @@ export function SettingsPage({
           {section === "smart-search" ? (
             <SmartSearchSection client={client} controller={controller} pollIntervalMs={pollIntervalMs} />
           ) : null}
+          {section === "smart-search" ? <RepairIndexCard client={client} /> : null}
           {section === "advanced" ? <AdvancedSection controller={controller} /> : null}
           {section === "about" ? <AboutSection controller={controller} /> : null}
           {section === "smart-search" || section === "advanced" ? (

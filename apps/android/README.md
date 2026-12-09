@@ -1,17 +1,18 @@
 # Bento for Android
 
-Kotlin + Compose UI over the embedded Python backend (Chaquopy). Binding docs:
+Kotlin + Compose UI over the embedded Rust engine (`apps/engine/crates/bento-ffi` through uniffi + JNA). Binding docs:
 `docs/architecture/android-runtime.md`, `docs/api/android-endpoints.md`.
 
 ## Build
 
 ```sh
 export JAVA_HOME=<JDK 17>                      # AGP 9.5 does not run on newer JDKs here
-python-wheels/build_all.sh                     # once: Android cp313 wheels into python-wheels/dist
-./gradlew :app:assembleDebug -PbentoBuildPython=$(uv python find 3.13)   # -PbentoAbis=arm64-v8a,x86_64 for both ABIs
-./gradlew testDebugUnitTest ktlintCheck detekt lintDebug -PbentoBuildPython=…
-./gradlew :app:connectedDebugAndroidTest :smoke:connectedCheck -PbentoBuildPython=…   # emulator
-./gradlew :core:api:checkOpenApiDrift          # needs uv; :core:api:updateOpenApiSnapshot rewrites core/api/openapi.json
+# once: rustup target add aarch64-linux-android x86_64-linux-android; cargo install cargo-ndk --version 4.1.2 --locked;
+#       sdkmanager "ndk;<ndk from gradle/libs.versions.toml>"
+./gradlew :app:assembleDebug -PbentoCargoJobs=2   # -PbentoAbis=arm64-v8a,x86_64 for both ABIs
+./gradlew testDebugUnitTest ktlintCheck detekt lintDebug
+./gradlew :app:connectedDebugAndroidTest :smoke:connectedCheck   # emulator
+./gradlew :core:api:checkOpenApiDrift          # vs apps/engine/contracts/openapi.json; :core:api:updateOpenApiSnapshot copies it
 ```
 
 ## Modules
@@ -19,7 +20,7 @@ python-wheels/build_all.sh                     # once: Android cp313 wheels into
 | Module | What |
 |---|---|
 | `app` | Application (engine warm-up), `MainActivity`, `ShareActivity` shell, navigation, Hilt graph, manifest |
-| `core/engine` | `BentoEngine` (holders, `StateFlow<EngineState>`), Chaquopy runtime, `EngineService`, host bridges |
+| `core/engine` | `BentoEngine` (holders, `StateFlow<EngineState>`), Rust runtime (`RustEngineRuntime`), `EngineService`, host bridges |
 | `core/api` | Generated DTOs + `BentoEndpoints`, loopback OkHttp client, errors, events, Coil and Media3 |
 | `core/data` | Repositories, Paging sources, optimistic mutations with undo, UI cache, `attempt`/`Outcome` |
 | `core/trust` | Shared trust-flow pieces (vault, pairing, login, start gate, setup scaffold, QR scanner, screen slots) |

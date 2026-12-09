@@ -14,7 +14,7 @@ Status: binding contract for shared spaces ("espacios compartidos", the family c
 - Shared spaces need a personal vault in state `ready`. Local-only mode has none.
 - Out of scope in v1: transferring ownership, co-organizers, read-only members, a shared Inbox channel, per-folder permissions, public links.
 
-Limits (constants in `domain/spaces.py`): 4 shared spaces per account (owned or joined), 10 members per space including the owner, 20 open invites per space, invite lifetime 7 days, space name 1–40 characters.
+Limits (constants in `bento_domain::spaces`): 4 shared spaces per account (owned or joined), 10 members per space including the owner, 20 open invites per space, invite lifetime 7 days, space name 1–40 characters.
 
 ## Telegram layout
 
@@ -232,7 +232,7 @@ Steps 3–5 need no interaction. When both people are in the app they take secon
 - Every piece of sync state is keyed by space: the outbox, field clocks, purge list, applied batches, and the state keys (cursor, epoch floor, HLC stays per device). Change capture routes each changed row to its space's outbox through the row's `space_id` (or its parent's).
 - `space_id` is a local routing column. It is never a synced field: an op belongs to the log it arrives in.
 - Cross-space references are invalid: a folder's parent, an asset's folder and an album's items are in the same space. An op that points elsewhere is applied with the existing "missing reference" rule (treated as root or ignored until it resolves in that space).
-- Deterministic photo folder ids (`domain/photo_layout.py`) include the space id for shared spaces, so the same month in two spaces is two folders.
+- Deterministic photo folder ids (`bento_domain::photo_layout`) include the space id for shared spaces, so the same month in two spaces is two folders.
 - Peer indexing (`index_peer_assets`) and the Telegram-origin rule apply per asset exactly as today; other members' assets are peer assets.
 
 ## Moving between spaces
@@ -245,8 +245,10 @@ The simulator gains what shared spaces need, and only that: several accounts (ea
 
 ## Module ownership (backend)
 
-- `domain/spaces.py` (ids, limits, roles, states, invite link codec, authorization rules as pure functions), `domain/space_crypto.py` (signed payload framing, safety emojis); crypto primitives stay in `domain/security.py` / `adapters/security/`.
-- `ports/spaces.py` (`SpaceSessionPort`, `SpaceRegistryPort`, `SpaceTransportPort`), `ports/telegram.py` gains the membership calls.
-- `application/spaces/` (`service.py` create/leave/delete, `members.py`, `invites.py`, `joins.py`, `rekey.py`, `transfer.py`, `events.py`), `application/sync/` (signature and authorization checks in `apply`, space keys in `keys.py`).
-- `adapters/spaces/` (repositories), `adapters/telegram_mtproto/spaces.py`, `adapters/fake_telegram/` (accounts and membership).
-- `interfaces/http/routes_spaces.py`, `interfaces/cli/commands/spaces.py`, worker wiring in `interfaces/worker/`.
+Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
+
+- `bento_domain::spaces` (ids, limits, roles, states, invite link codec, authorization rules as pure functions), `bento_domain::space_crypto` (signed payload framing, safety emojis); crypto primitives stay in `bento_domain::security` / `bento_adapters::security`.
+- `bento_ports::spaces` (`SpaceSessionPort`, `SpaceRegistryPort`, `SpaceTransportPort`), `bento_ports::telegram` gains the membership calls.
+- `bento_application::spaces` (`service` create/leave/delete, `members`, `invites`, `joins`, `rekey`, `transfer`, `events`), `bento_application::sync` (signature and authorization checks in `apply`, space keys in `keys`).
+- `bento_adapters::spaces` (repositories), `bento_adapters::telegram_mtproto::spaces`, `bento_adapters::fake_telegram` (accounts and membership).
+- `bento_http::routes_spaces`, `bento_cli::commands::spaces`, worker wiring in `bento-worker`.

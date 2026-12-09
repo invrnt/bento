@@ -71,11 +71,10 @@ BUILD_TOOLS="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/nu
 APKSIGNER="$BUILD_TOOLS/apksigner"
 AAPT2="$BUILD_TOOLS/aapt2"
 ZIPALIGN="$BUILD_TOOLS/zipalign"
-BUILD_PYTHON=""
 if [ "$SKIP_BUILD" = 0 ] && [ "$SIGN_ONLY" = 0 ]; then
-  BUILD_PYTHON="${BENTO_BUILD_PYTHON:-$HOME/.local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13}"
-  [ -x "$BUILD_PYTHON" ] || BUILD_PYTHON="$(command -v python3.13 || true)"
-  [ -n "$BUILD_PYTHON" ] || die "Python 3.13 not found (set BENTO_BUILD_PYTHON)"
+  # The Rust engine (libbento_ffi.so) is built by :core:engine through scripts/build-android-engine.sh.
+  export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+  cargo ndk --version >/dev/null 2>&1 || die "cargo and cargo-ndk are required: cargo install cargo-ndk --version 4.1.2 --locked"
 fi
 if [ "$UNSIGNED" = 0 ]; then
   command -v node >/dev/null || die "node is required (manifest signing reuses apps/desktop's format code)"
@@ -234,7 +233,7 @@ build() {
   fi
   step "Building $name (ABIs $(abis_for "$label"), versionCode $VERSION_CODE)"
   local args=(":app:assembleRelease" "-PbentoAbis=$(abis_for "$label")" "-PbentoVersion=$VERSION"
-    "-PbentoBuildPython=$BUILD_PYTHON" "-PbentoUpdatePublicKey=$BENTO_UPDATE_PUBLIC_KEY"
+    "-PbentoUpdatePublicKey=$BENTO_UPDATE_PUBLIC_KEY"
     "-PbentoSiteHost=$BENTO_SITE_HOST" "-PbentoSiteUrl=$BENTO_SITE_URL")
   [ -n "$FEED_URL" ] && args+=("-PbentoUpdateFeedUrl=$FEED_URL")
   [ "$UNSIGNED" = 1 ] && args+=("-PbentoReleaseStoreFile=")
@@ -312,16 +311,12 @@ verify() {
   [ ${#leaks[@]} -eq 0 ] || die "$name contains debug-only code: ${leaks[*]}"
 
   # Informational: runtime-gated (not compiled-out) debug paths, for the security pass.
-  local dev_options python_fake tmp
+  local dev_options abi
   dev_options="absent"
   grep -q '^dev\.bento\.engine\.DebugOptions ->' "$mapping" && dev_options="present (gated by EngineBuildInfo.debugTools=false)"
-  tmp="$(mktemp -d)"
-  python_fake="absent"
-  if unzip -q -o "$apk" 'assets/chaquopy/app.imy' -d "$tmp" 2>/dev/null &&
-    grep -q '^bento/adapters/fake_telegram/' <<<"$(unzip -Z1 "$tmp/assets/chaquopy/app.imy")"; then
-    python_fake="present (refused when BENTO_ENVIRONMENT=production, interfaces/android/engine.py)"
-  fi
-  rm -rf "$tmp"
+  for abi in $expected; do
+    grep -qx "lib/$abi/libbento_ffi.so" <<<"$entries" || die "$name: lib/$abi/libbento_ffi.so (Rust engine) is missing"
+  done
 
   local sha size
   sha="$(sha256sum "$apk" | cut -d' ' -f1)"
@@ -342,7 +337,7 @@ verify() {
     echo "r8 mapping: mapping/${name%.apk}-mapping.txt ($(wc -l < "$mapping") lines)"
     echo "debug-only code (kitchen sink, specimens, media samples, debug shortcuts, debuggable): absent"
     echo "dev.bento.engine.DebugOptions (dev endpoint file): $dev_options"
-    echo "python fake_telegram adapter: $python_fake"
+    echo "rust engine: libbento_ffi.so for $expected (fake Telegram refused when environment=production)"
   } > "$report"
   chmod 644 "$report"
   sed 's/^/    /' "$report"
@@ -404,7 +399,7 @@ if [ "$DRY_RUN" = 1 ]; then
   node_quiet "$MANIFEST_TOOL" feed --root "$FEED" --origin "$FEED_ORIGIN" >/dev/null
   step "Dry run complete: $OUT"
   echo "    Local feed (every dry-run version built so far): $FEED"
-  echo "    Serve it:  python3 -m http.server $FEED_PORT --bind 127.0.0.1 --directory '$FEED'"
+  echo "    Serve it:  bunx serve --listen tcp://127.0.0.1:$FEED_PORT '$FEED'"
   echo "    Device:    adb reverse tcp:$FEED_PORT tcp:$FEED_PORT   (the dry-run APKs read $FEED_URL)"
   echo "    The keystore and update key in $KEYS are throwaway test keys; never publish dry-run APKs."
 else

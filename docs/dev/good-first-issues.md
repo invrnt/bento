@@ -26,9 +26,9 @@ first, and run `scripts/local-ci.sh --auto main` before asking for review ([loca
 - **Why:** `bento completion bash|zsh|fish|powershell` exists and is specified in `docs/product/cli.md`, but the user
   guides never mention it, so nobody knows Tab completion is available.
 - **Files:** `docs/user/en/cli.md`, `docs/user/es/cli.md`; the install hints are at the top of each script in
-  `apps/api/src/bento/interfaces/cli/completion.py`.
+  `apps/engine/crates/bento-cli/src/completion.rs`.
 - **Done when:** both guides have a short section (for example under "Everyday commands" / "Órdenes del día a día")
-  with one install line per shell that matches `completion.py`; the zsh line is tried on a real zsh (the script starts
+  with one install line per shell that matches `completion.rs`; the zsh line is tried on a real zsh (the script starts
   with `#compdef bento`); English and Spanish match.
 - **Difficulty:** easy.
 
@@ -87,13 +87,13 @@ first, and run `scripts/local-ci.sh --auto main` before asking for review ([loca
 - **Issue:** [#62](https://github.com/invrnt/bento/issues/62)
 - **Labels:** `area: backend`
 - **Why:** `sanitize_filename` cleans every uploaded, backed-up and imported file name (path traversal, control
-  characters, Windows reserved names, length). It has a single test with four cases, inside an ingestion test file.
-- **Files:** `apps/api/src/bento/domain/filenames.py`; new `apps/api/tests/unit/domain/test_filenames.py`; the
-  existing case is in `apps/api/tests/unit/ingestion/test_metadata.py`.
-- **Done when:** parametrized pure-domain tests cover Windows paths (`C:\Users\ana\foto.jpg` → `foto.jpg`),
+  characters, Windows reserved names, length). Its tests cover length limits well but only a few of the cleaning
+  rules.
+- **Files:** `apps/engine/crates/bento-domain/src/filenames.rs` (the `#[cfg(test)] mod tests` at the bottom).
+- **Done when:** pure-domain tests cover Windows paths (`C:\Users\ana\foto.jpg` → `foto.jpg`),
   lower-case and multi-suffix reserved names (`con.txt`, `CON.tar.gz`, `LPT1`, but not `COM10.txt`), leading and
   trailing dots and spaces, `DEL` (`\x7f`), the empty name, and names over 255 UTF-8 bytes keeping their suffix
-  (`.tar.gz`); `uv run --project apps/api pytest apps/api/tests/unit/domain/test_filenames.py` passes. Test the current
+  (`.tar.gz`); `cargo test --manifest-path apps/engine/Cargo.toml -p bento-domain filenames` passes. Test the current
   behaviour; if a result looks wrong, open a separate issue instead of changing it here.
 - **Difficulty:** easy.
 

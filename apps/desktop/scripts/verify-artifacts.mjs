@@ -39,12 +39,13 @@ if (relative.some((filename) => /(^|\/)\.env(?:\.|$)/u.test(filename))) {
   throw new Error("A plaintext .env file was included in the packaged release");
 }
 if (!relative.some((filename) => /resources\/bento-sidecar\/bento-sidecar(?:\.exe)?$/iu.test(filename))) {
-  throw new Error("The platform-native Python sidecar is missing from the package");
+  throw new Error("The platform-native backend sidecar is missing from the package");
 }
 await verifyLlamaServer();
 if (!relative.some((filename) => /resources\/build-config\.json$/iu.test(filename))) {
   throw new Error("The desktop build configuration resource is missing from the package");
 }
+await verifySidecar();
 for (const state of ["idle", "syncing", "paused", "attention"]) {
   if (
     !relative.some((filename) =>
@@ -69,6 +70,50 @@ await access(
     process.platform === "darwin" ? "bento.icns" : process.platform === "win32" ? "bento.ico" : "bento.png",
   ),
 );
+
+/**
+ * resources/bento-sidecar is the Rust engine: one self-contained binary plus the libheif and libde265 shared libraries
+ * it links (scripts/build-engine.sh --libheif-prefix; BENTO_ENGINE_SYSTEM_LIBHEIF=1 accepts a build against a system
+ * libheif). The packaged build-config.json must be valid JSON.
+ */
+async function verifySidecar() {
+  const inPackage = (name) => name.startsWith(`${packageDirectory.name}/`);
+  const configName = relative.find((name) => inPackage(name) && /resources\/build-config\.json$/iu.test(name));
+  if (!configName) throw new Error("The native package has no resources/build-config.json");
+  try {
+    JSON.parse(await readFile(path.join(releaseRoot, configName), "utf8"));
+  } catch (error) {
+    throw new Error(`The packaged build-config.json is not valid JSON (${error.message})`);
+  }
+
+  const executable = relative.find(
+    (name) => inPackage(name) && /resources\/bento-sidecar\/bento-sidecar(?:\.exe)?$/iu.test(name),
+  );
+  if (!executable) throw new Error("The native package has no resources/bento-sidecar executable");
+  const sidecarDirectory = executable.slice(0, executable.lastIndexOf("/") + 1);
+  const bundled = relative
+    .filter((name) => name.startsWith(sidecarDirectory))
+    .map((name) => name.slice(sidecarDirectory.length));
+  const libraries = {
+    linux: { libheif: /^libheif\.so\.\d+$/u, libde265: /^libde265\.so\.\d+$/u },
+    darwin: { libheif: /^libheif\.\d+\.dylib$/u, libde265: /^libde265\.\d+\.dylib$/u },
+    win32: { libheif: /^(?:lib)?heif\.dll$/iu, libde265: /^libde265\.dll$/iu },
+  }[process.platform];
+  const systemLibheif = process.env.BENTO_ENGINE_SYSTEM_LIBHEIF === "1";
+  const found = [];
+  for (const [library, pattern] of Object.entries(libraries ?? {})) {
+    const match = bundled.find((name) => !name.includes("/") && pattern.test(name));
+    if (match) found.push(match);
+    else if (!systemLibheif)
+      throw new Error(`The sidecar is missing ${library} next to bento-sidecar (--libheif-prefix)`);
+  }
+  const pdfium = bundled.find((name) => /^(?:lib)?pdfium\.(?:so|dylib|dll)$/iu.test(name));
+  if (pdfium) found.push(pdfium);
+  console.log(
+    `Sidecar: bento-sidecar sha256 ${await sha256(path.join(releaseRoot, executable))}` +
+      (found.length ? `, bundled ${found.join(", ")}` : ", system libheif"),
+  );
+}
 
 /**
  * llama-server (smart search, D4): present for this platform/arch, built from the pinned source, every

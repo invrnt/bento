@@ -1,12 +1,11 @@
 # Architecture overview
 
-Bento is a modular monolith with separate runtime processes. The user’s own Telegram account (MTProto) is both the encrypted blob store and the replication log between devices; each device keeps a local SQLite replica as its source of truth for reads. The only hosted component is a stateless pairing relay.
+Bento is a modular monolith: one Rust engine process serves the HTTP API and runs the worker loops. The user’s own Telegram account (MTProto) is both the encrypted blob store and the replication log between devices; each device keeps a local SQLite replica as its source of truth for reads. The only hosted component is a stateless pairing relay.
 
 ```txt
-Electron main ──► API sidecar (FastAPI) ─┐
-              └─► worker sidecar          ├─► Telethon client (one per process, same session)
-                                          └─► local SQLite + data dir
-API/worker ──► pairing relay (wss, optional, only during pairing)
+Electron main ──► engine sidecar (bento-sidecar: axum API + worker tasks) ─┬─► MTProto client (grammers)
+                                                                          └─► local SQLite + data dir
+engine ──► pairing relay (wss, optional, only during pairing)
 Browser ──► public site (static, /join hands codes to bento://)
 ```
 
@@ -14,9 +13,10 @@ Browser ──► public site (static, /join hands codes to bento://)
 
 | Path | What it is |
 |---|---|
-| `apps/api/src/bento` | One Python package for the API and the worker: `domain → application → ports ← adapters ← infrastructure`, with `interfaces/` for HTTP, worker and desktop entry points. |
+| `apps/engine` | The Rust engine, one Cargo workspace for the API, the worker and the CLI: `bento-domain ← bento-ports ← bento-application`, `bento-ports ← bento-adapters`, `bento-infrastructure` (composition root), and the entry crates `bento-http` (axum), `bento-worker`, `bento-cli` (`bento`, `bento-sidecar`) and `bento-ffi` (Android, uniffi). `bento-ocr` is the desktop OCR addon. |
+| `apps/android` | Kotlin + Compose app embedding the engine through `bento-ffi` ([Android](android.md)). |
 | `apps/web` | React + Vite renderer used by the browser mode and packaged into the desktop app. |
-| `apps/desktop` | Electron host: secure window, sidecar supervision, tray, deep links, updates, key provisioning. |
+| `apps/desktop` | Electron host: secure window, engine sidecar supervision, tray, deep links, updates, key provisioning. |
 | `apps/relay` | Cloudflare Worker + SQLite-backed Durable Object that relays opaque pairing frames. |
 | `apps/site` | Static public website on Cloudflare Pages, including the `/join` handoff page. |
 | `docs/` | Binding contracts (architecture, API, product, testing), design records, user guides, legal and desktop docs, and these developer docs. |
@@ -33,7 +33,7 @@ Browser ──► public site (static, /join hands codes to bento://)
 
 - **Everything that leaves a device is encrypted.** Blobs use a streaming AES-256-GCM format (1 MiB segments) keyed from a per-vault keyring; sync batches, snapshots and device records are sealed envelopes. Telegram learns sizes and timing only.
 - **Secrets never cross the renderer or HTTP.** The Telegram session, keyring and device identity live in a key store wrapped by a device key (Electron `safeStorage` on desktop, `BENTO_DEVICE_WRAPPING_KEY` or a `0600` file headless).
-- **The local API needs a bearer token, except in plain headless runs.** Desktop, the CLI daemon and Android bind loopback with a per-run bearer token. Plain headless runs (`make up`, `uvicorn`) have no authentication unless `BENTO_API_TOKEN` is set; see the [threat model](../security/threat-model.md), adversary 9.
+- **The local API needs a bearer token, except in plain headless runs.** Desktop, the CLI daemon and Android bind loopback with a per-run bearer token. Plain headless runs (`make up`, `bento-sidecar api`) have no authentication unless `BENTO_API_TOKEN` is set; see the [threat model](../security/threat-model.md), adversary 9.
 - **The library is not encrypted by Bento at rest.** SQLite and the local blob cache rely on OS permissions and disk encryption; only the key store is wrapped.
 - **Sync** is last-writer-wins per field with hybrid logical clocks, batched to the Sync channel, with periodic encrypted snapshots for bootstrapping new devices.
 - **Pairing** uses SPAKE2 over the relay (or the Sync channel as fallback), a 4-emoji SAS, and seals the keyring to the new device’s X25519 key. Removing a device rotates keys and issues a new recovery code.

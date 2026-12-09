@@ -1,57 +1,29 @@
-import {
-  Activity as ActivityIcon,
-  ArrowRight,
-  BellRing,
-  CircleCheck,
-  CirclePause,
-  Clock,
-  CloudAlert,
-  CloudDownload,
-  CloudOff,
-  CloudUpload,
-  Download,
-  Hourglass,
-  Inbox,
-  KeyRound,
-  MonitorSmartphone,
-  Pause,
-  Play,
-  RefreshCw,
-  RotateCw,
-  Settings2,
-  TriangleAlert,
-  Unplug,
-  Upload,
-} from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
 
-import type { AttentionItem, TransferStats } from "../../api/activity";
+import type { Activity } from "../../api/activity";
+import { StatusDot } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { PageHeader } from "../../components/PageHeader";
-import { ProgressBar } from "../../components/ProgressBar";
 import { ErrorState, LoadingState } from "../../components/States";
-import type { MessageKey } from "../../i18n/dictionary";
+import type { StatusTone } from "../../components/StatusIndicator";
+import { statusToneMap } from "../../components/StatusIndicator";
 import { t } from "../../i18n/dictionary";
-import { cx } from "../../lib/cx";
-import { formatBytes, formatDuration, formatMessage, formatNumber } from "../../lib/format";
+import { formatMessage, formatNumber } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
-import type { ActivityStatusKind } from "./activityModel";
-import {
-  actionableAttention,
-  appRoutes,
-  attentionBody,
-  attentionTitle,
-  describeActivity,
-  isStaleKitItem,
-  transferCount,
-  transferPercent,
-} from "./activityModel";
+import { actionableAttention, describeActivity } from "./activityModel";
 import type { ActivityStore } from "./activityStore";
 import { activityStore, useActivity } from "./activityStore";
+import { NoticeList } from "./NoticeList";
+import { TechnicalDetails } from "./TechnicalDetails";
 import type { ActivityPageApi } from "./useActivityActions";
-import { defaultActivityPageApi, isBatteryPause, useActivityActions } from "./useActivityActions";
+import { defaultActivityPageApi, useActivityActions } from "./useActivityActions";
+import { FailureList, InProgressSection, SectionTitle, UpToDateSection } from "./WorkSections";
+import type { WorkHeadlineText } from "./workModel";
+import { describeWorkHeadline, upToDateGroups, visibleGroups } from "./workModel";
+import type { WorkSummaryStore } from "./workStore";
+import { useWorkSummary, workSummaryStore } from "./workStore";
 
 export type { ActivityPageApi } from "./useActivityActions";
 
@@ -59,286 +31,135 @@ export type ActivityPageProps = {
   api?: ActivityPageApi;
   /** Attention item to highlight and focus, from `/activity?attention=<id>` (desktop notifications). */
   focusAttentionId?: string | null;
+  /** Polling interval for the job list in "Technical details"; `null` loads each page once. */
+  jobsPollMs?: number | null;
   onNavigate?: (href: string) => void;
   store?: ActivityStore;
+  workStore?: WorkSummaryStore;
 };
 
-const heroStyles: Record<ActivityStatusKind, { icon: ReactNode; tile: string }> = {
-  attention: { icon: <BellRing />, tile: "bg-warning-soft text-warning-ink" },
-  downloading: { icon: <CloudDownload />, tile: "bg-accent-soft text-accent-ink" },
-  loading: { icon: <RefreshCw />, tile: "bg-sunken text-ink-muted" },
-  offline: { icon: <CloudOff />, tile: "bg-warning-soft text-warning-ink" },
-  paused: { icon: <CirclePause />, tile: "bg-sunken text-ink-muted" },
-  removed: { icon: <Unplug />, tile: "bg-warning-soft text-warning-ink" },
-  syncing: { icon: <RefreshCw />, tile: "bg-accent-soft text-accent-ink" },
-  unavailable: { icon: <CloudAlert />, tile: "bg-sunken text-ink-muted" },
-  up_to_date: { icon: <CircleCheck />, tile: "bg-success-soft text-success-ink" },
-  uploading: { icon: <CloudUpload />, tile: "bg-accent-soft text-accent-ink" },
-  waiting: { icon: <Hourglass />, tile: "bg-warning-soft text-warning-ink" },
+const headlineTones: Record<WorkHeadlineText["state"], StatusTone> = {
+  attention: "warning",
+  idle: "success",
+  paused: "idle",
+  working: "active",
 };
 
-/** The Activity page: transfers, queue, backup pause and attention items with one action each. */
+/**
+ * Actividad: what Bento does in the background, grouped by purpose. A headline with the main task and time left,
+ * one global pause, the groups in progress, the idle ones as pills, what needs attention (files by name, never job
+ * ids) and, collapsed, the raw job list for support. There is no reindex here: repairs live in Ajustes › Búsqueda.
+ */
 export function ActivityPage({
   api = defaultActivityPageApi,
   focusAttentionId = null,
+  jobsPollMs,
   onNavigate = navigateTo,
   store = activityStore,
+  workStore = workSummaryStore,
 }: ActivityPageProps) {
-  const { activity, error, isLoading, refresh } = useActivity(store);
-  const { pendingItemId, policy, runAttention, savingPolicy, togglePaused } = useActivityActions(
+  const cloud = useActivity(store);
+  const work = useWorkSummary(workStore);
+  const { pendingItemId, retryFailure, runAttention, savingPause, togglePaused } = useActivityActions(
     api,
-    refresh,
+    { refreshActivity: cloud.refresh, refreshWork: work.refresh, replaceWork: work.replace },
     onNavigate,
   );
-  const status = describeActivity(activity, error);
-  const hero = heroStyles[status.kind];
-  const attention = activity ? actionableAttention(activity) : [];
-  const batteryPause = isBatteryPause(policy);
+  const summary = work.summary;
+  // Upload failures now arrive per file in the work summary; the rest are cloud and account notices.
+  const notices = cloud.activity
+    ? actionableAttention(cloud.activity).filter((item) => item.kind !== "upload_failed")
+    : [];
+  const failures = summary?.attention ?? [];
+  const attentionCount = failures.length + notices.length;
 
-  const pauseButton = policy ? (
+  const pauseButton = summary ? (
     <Button
-      leadingIcon={policy.paused ? <Play /> : <Pause />}
-      loading={savingPolicy}
-      onClick={() => void togglePaused()}
-      variant={policy.paused ? "primary" : "secondary"}
+      leadingIcon={summary.paused ? <Play /> : <Pause />}
+      loading={savingPause}
+      onClick={() => void togglePaused(summary.paused)}
+      variant={summary.paused ? "primary" : "secondary"}
     >
-      {policy.paused ? t("activity.resume") : t("activity.pause")}
+      {summary.paused ? t("work.resume") : t("work.pauseAll")}
     </Button>
   ) : null;
 
   return (
-    <div className="grid w-full max-w-4xl content-start gap-6">
-      <PageHeader actions={pauseButton} description={t("activity.subtitle")} title={t("activity.title")} />
+    <div className="grid w-full max-w-4xl content-start gap-4">
+      <PageHeader className="mb-2" description={t("activity.subtitle")} title={t("activity.title")} />
 
-      {isLoading && !activity ? <LoadingState label={t("activity.loading")} /> : null}
-      {!activity && error ? <ErrorState body={t("activity.error")} onRetry={() => void refresh()} /> : null}
+      {work.isLoading && !summary ? <LoadingState label={t("activity.loading")} /> : null}
+      {!summary && work.error ? <ErrorState body={t("activity.error")} onRetry={() => void work.refresh()} /> : null}
 
-      {activity ? (
+      {summary ? (
         <>
-          <Card as="section" aria-labelledby="activity-status-title" className="flex items-start gap-4" padding="lg">
-            <span
-              aria-hidden="true"
-              className={cx("grid size-11 shrink-0 place-items-center rounded-lg [&_svg]:size-5", hero.tile)}
-            >
-              {hero.icon}
-            </span>
-            <div className="min-w-0 pt-0.5">
-              <h2 className="text-lg font-semibold text-ink" id="activity-status-title">
-                {status.label}
-              </h2>
-              <p className="mt-0.5 text-base text-ink-muted">{status.detail}</p>
-              {batteryPause ? <p className="mt-1 text-sm text-ink-muted">{t("activity.pausedOnBattery")}</p> : null}
-            </div>
-          </Card>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TransferCard
-              icon={<Upload />}
-              idleKey="activity.uploads.idle"
-              progressKey="activity.uploads.progressLabel"
-              stats={activity.uploads}
-              titleKey="activity.uploads.title"
-            />
-            <TransferCard
-              icon={<Download />}
-              idleKey="activity.downloads.idle"
-              progressKey="activity.downloads.progressLabel"
-              stats={activity.downloads}
-              titleKey="activity.downloads.title"
-            />
-          </div>
-
-          {attention.length > 0 ? (
-            <section aria-labelledby="activity-attention-title" className="grid gap-3">
-              <h2 className="text-base font-semibold text-ink" id="activity-attention-title">
-                {t("activity.attention.title")}
-              </h2>
-              <Card as="div" className="overflow-hidden" padding="none">
-                <ul aria-label={t("activity.attention.label")} className="divide-y divide-line">
-                  {attention.map((item) => (
-                    <AttentionRow
-                      focused={item.id === focusAttentionId}
-                      item={item}
-                      key={item.id}
-                      onRun={() => void runAttention(item)}
-                      pending={pendingItemId === item.id}
-                    />
-                  ))}
-                </ul>
-              </Card>
-            </section>
-          ) : null}
+          <Headline action={pauseButton} cloud={cloud.activity} headline={describeWorkHeadline(summary)} />
+          <InProgressSection allPaused={summary.paused} groups={visibleGroups(summary)} />
+          <UpToDateSection groups={upToDateGroups(summary)} />
         </>
       ) : null}
 
-      <section
-        aria-labelledby="activity-advanced-title"
-        className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div className="flex min-w-0 gap-3">
-          <ActivityIcon
-            aria-hidden="true"
-            className="mt-0.5 size-[1.125rem] shrink-0 text-ink-subtle"
-            strokeWidth={1.75}
-          />
-          <div className="min-w-0">
-            <h2 className="text-sm font-medium text-ink" id="activity-advanced-title">
-              {t("activity.advanced.title")}
-            </h2>
-            <p className="text-sm text-ink-muted">{t("activity.advanced.body")}</p>
+      {attentionCount > 0 ? (
+        <Card aria-labelledby="work-attention-title" as="section" className="overflow-hidden" padding="none">
+          <div className="px-5 pt-4">
+            <SectionTitle id="work-attention-title">
+              {formatMessage("work.section.attention", { count: formatNumber(attentionCount) })}
+            </SectionTitle>
           </div>
-        </div>
-        <a
-          className="focus-ring inline-flex shrink-0 items-center gap-1.5 self-start rounded-sm text-sm font-medium text-accent-ink hover:underline sm:self-center"
-          href={appRoutes.jobs}
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate(appRoutes.jobs);
-          }}
-        >
-          {t("activity.advanced.link")}
-          <ArrowRight aria-hidden="true" className="size-3.5" />
-        </a>
-      </section>
+          {failures.length > 0 ? (
+            <FailureList items={failures} onRetry={(item) => void retryFailure(item)} pendingId={pendingItemId} />
+          ) : null}
+          {notices.length > 0 ? (
+            <div className={failures.length > 0 ? "border-t border-line" : undefined}>
+              <NoticeList
+                focusId={focusAttentionId}
+                items={notices}
+                onRun={(item) => void runAttention(item)}
+                pendingId={pendingItemId}
+              />
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
+      <TechnicalDetails api={api} pollMs={jobsPollMs} summary={summary} />
     </div>
   );
 }
 
-function TransferCard({
-  icon,
-  idleKey,
-  progressKey,
-  stats,
-  titleKey,
+function Headline({
+  action,
+  cloud,
+  headline,
 }: {
-  icon: ReactNode;
-  idleKey: MessageKey;
-  progressKey: MessageKey;
-  stats: TransferStats;
-  titleKey: MessageKey;
+  action: ReactNode;
+  cloud: Activity | null;
+  headline: WorkHeadlineText;
 }) {
-  const count = transferCount(stats);
-  const percent = transferPercent(stats);
-  const eta = formatDuration(stats.eta_seconds);
+  // A removed device or a lost connection stops everything, so it takes the headline.
+  const blocking = cloud ? describeActivity(cloud) : null;
+  const override = blocking && (blocking.kind === "removed" || blocking.kind === "offline") ? blocking : null;
+  const title = override?.label ?? headline.title;
+  const detail = override?.detail ?? headline.detail;
+  const tone = override?.tone ?? headlineTones[headline.state];
 
   return (
-    <Card as="section" aria-label={t(titleKey)} className="grid content-start gap-3">
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden="true" className="flex text-ink-subtle [&_svg]:size-4">
-          {icon}
-        </span>
-        <h2 className="text-base font-semibold text-ink">{t(titleKey)}</h2>
-        {count > 0 ? (
-          <span className="ml-auto text-sm tabular-nums text-ink-muted">
-            {formatMessage("activity.transfer.counts", {
-              active: formatNumber(stats.active),
-              queued: formatNumber(stats.queued),
-            })}
-          </span>
-        ) : null}
-      </div>
-      {count > 0 ? (
-        <>
-          <ProgressBar label={t(progressKey)} value={percent ?? 0} />
-          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm tabular-nums text-ink-muted">
-            {stats.bytes_total > 0 ? (
-              <span>
-                {formatMessage("activity.transfer.progress", {
-                  done: formatBytes(stats.bytes_done),
-                  total: formatBytes(stats.bytes_total),
-                })}
-              </span>
-            ) : null}
-            {eta ? <span>{formatMessage("activity.transfer.eta", { eta })}</span> : null}
-          </div>
-        </>
-      ) : (
-        <p className="text-sm text-ink-muted">{t(idleKey)}</p>
-      )}
-    </Card>
-  );
-}
-
-const attentionIcons: Record<string, ReactNode> = {
-  clock_skew: <Clock />,
-  device_removed: <Unplug />,
-  inbox_failed: <Inbox />,
-  new_device: <MonitorSmartphone />,
-  recovery_kit: <KeyRound />,
-  sync_error: <RefreshCw />,
-  upload_failed: <CloudUpload />,
-  worker_failed: <TriangleAlert />,
-};
-
-const actionContent: Record<Exclude<AttentionItem["action"], "none">, { icon: ReactNode; key: MessageKey }> = {
-  open_devices: { icon: <MonitorSmartphone />, key: "activity.action.openDevices" },
-  open_settings: { icon: <Settings2 />, key: "activity.action.openSettings" },
-  retry: { icon: <RotateCw />, key: "activity.action.retry" },
-  save_recovery_kit: { icon: <KeyRound />, key: "activity.action.saveKit" },
-};
-
-function AttentionRow({
-  focused,
-  item,
-  onRun,
-  pending,
-}: {
-  focused: boolean;
-  item: AttentionItem;
-  onRun: () => void;
-  pending: boolean;
-}) {
-  const action = item.action === "none" ? null : actionContent[item.action];
-  const actionKey: MessageKey | null = isStaleKitItem(item) ? "activity.action.renewKit" : (action?.key ?? null);
-  // A kit to save is routine; a stale kit, a new device or a removal deserve a closer look.
-  const isKit = item.kind === "recovery_kit" && !isStaleKitItem(item);
-  const rowRef = useRef<HTMLLIElement | null>(null);
-
-  // Arriving from a desktop notification: bring that item into view and move focus to it once.
-  useEffect(() => {
-    if (focused) {
-      rowRef.current?.scrollIntoView?.({ block: "center" });
-      rowRef.current?.focus();
-    }
-  }, [focused]);
-
-  return (
-    <li
-      aria-current={focused || undefined}
-      className={cx(
-        "flex flex-col gap-3 p-4 outline-none transition-colors duration-200 sm:flex-row sm:items-center",
-        focused && "bg-accent-soft/60 shadow-[inset_3px_0_0_var(--color-accent)]",
-      )}
-      data-attention-id={item.id}
-      ref={rowRef}
-      tabIndex={focused ? -1 : undefined}
+    <Card
+      aria-labelledby="activity-status-title"
+      as="section"
+      className="flex flex-col gap-4 sm:flex-row sm:items-center"
+      padding="md"
     >
-      <div className="flex min-w-0 flex-1 gap-3">
-        <span
-          aria-hidden="true"
-          className={cx(
-            "grid size-9 shrink-0 place-items-center rounded-md [&_svg]:size-[1.125rem]",
-            isKit ? "bg-accent-soft text-accent-ink" : "bg-warning-soft text-warning-ink",
-          )}
-        >
-          {attentionIcons[item.kind] ?? <TriangleAlert />}
-        </span>
+      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+        <StatusDot className="size-2.5" pulse={tone === "active"} tone={statusToneMap[tone]} />
         <div className="min-w-0">
-          <p className="font-medium text-ink">{attentionTitle(item)}</p>
-          <p className="text-sm text-ink-muted">{attentionBody(item)}</p>
+          <h2 className="text-md font-semibold text-ink" id="activity-status-title">
+            {title}
+          </h2>
+          <p className="text-sm text-ink-muted">{detail}</p>
         </div>
       </div>
-      {action && actionKey ? (
-        <Button
-          className="self-start sm:self-center"
-          leadingIcon={action.icon}
-          loading={pending}
-          onClick={onRun}
-          size="sm"
-        >
-          {t(actionKey)}
-        </Button>
-      ) : null}
-    </li>
+      {action ? <div className="shrink-0 self-start sm:self-center">{action}</div> : null}
+    </Card>
   );
 }

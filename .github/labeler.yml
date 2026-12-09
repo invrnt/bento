@@ -1,10 +1,9 @@
 "area: backend":
   - changed-files:
-      - any-glob-to-any-file: ["apps/api/**", "!apps/api/src/bento/interfaces/cli/**"]
+      - any-glob-to-any-file: ["apps/engine/**", "!apps/engine/crates/bento-cli/**"]
 "area: cli":
   - changed-files:
-      - any-glob-to-any-file:
-          ["apps/api/src/bento/interfaces/cli/**", "apps/api/packaging/bento-cli.spec", "scripts/install/**"]
+      - any-glob-to-any-file: ["apps/engine/crates/bento-cli/**", "scripts/install/**"]
 "area: web":
   - changed-files:
       - any-glob-to-any-file: ["apps/web/**"]

@@ -1,4 +1,6 @@
-.PHONY: lint format tooling-install dev up watch down logs doctor seed test setup backend-install frontend-install desktop-install backend-test frontend-test desktop-test desktop-build desktop-package desktop-make desktop-smoke desktop-verify desktop-release-artifacts smoke e2e two-devices two-people pre-commit-install pre-commit pre-push release-check release-dry-run
+.PHONY: lint clippy format tooling-install dev up watch down logs doctor seed test setup engine-build frontend-install desktop-install engine-test tooling-test frontend-test desktop-test relay-test desktop-build desktop-package desktop-make desktop-smoke desktop-verify desktop-release-artifacts two-devices two-people pre-commit-install pre-commit pre-push release-check release-dry-run
+
+ENGINE := apps/engine
 
 dev: up
 
@@ -14,45 +16,41 @@ down:
 logs:
 	docker compose logs -f
 
-setup: backend-install frontend-install
-	uv run --project apps/api python scripts/setup/main.py
+setup: frontend-install
+	bun scripts/setup/main.ts
 
 doctor:
-	uv run --project apps/api python scripts/doctor/main.py
+	bun scripts/doctor/main.ts
 
-seed: backend-install
-	uv run --project apps/api python scripts/seed/main.py
+seed:
+	bun scripts/seed/main.ts
 
-test: backend-test frontend-test desktop-test
+test: engine-test frontend-test desktop-test relay-test tooling-test
 
 tooling-install:
 	npm ci --no-audit --no-fund
 	@touch node_modules/.bento-tooling-stamp
 
-apps/api/.venv/.bento-dev-stamp: apps/api/uv.lock apps/api/pyproject.toml
-	uv sync --project apps/api --extra dev --inexact
-	@touch $@
-
 node_modules/.bento-tooling-stamp: package-lock.json package.json
 	npm ci --no-audit --no-fund
 	@touch $@
 
-lint: apps/api/.venv/.bento-dev-stamp node_modules/.bento-tooling-stamp
+lint: node_modules/.bento-tooling-stamp
 	@set -e; \
-	uv run --project apps/api ruff check . & p1=$$!; \
-	uv run --project apps/api ruff format --check . & p2=$$!; \
-	(cd apps/api && uv run lint-imports) & p3=$$!; \
-	npx --no-install biome ci . & p4=$$!; \
-	rc=0; for p in $$p1 $$p2 $$p3 $$p4; do wait $$p || rc=1; done; exit $$rc
+	cargo fmt --manifest-path $(ENGINE)/Cargo.toml --all --check & p1=$$!; \
+	npx --no-install biome ci . & p2=$$!; \
+	rc=0; for p in $$p1 $$p2; do wait $$p || rc=1; done; exit $$rc
 
-format: apps/api/.venv/.bento-dev-stamp node_modules/.bento-tooling-stamp
-	uv run --project apps/api ruff check --fix .
-	uv run --project apps/api ruff format .
+# Not part of `lint` until the engine is clippy-clean (docs/dev/ci.md).
+clippy:
+	cargo clippy --manifest-path $(ENGINE)/Cargo.toml --workspace --all-targets --locked -- -D warnings
+
+format: node_modules/.bento-tooling-stamp
+	cargo fmt --manifest-path $(ENGINE)/Cargo.toml --all
 	npx --no-install biome check --write .
 
-backend-install:
-	uv sync --project apps/api --extra dev
-	@touch apps/api/.venv/.bento-dev-stamp
+engine-build:
+	cargo build --manifest-path $(ENGINE)/Cargo.toml --locked -p bento-cli --bins
 
 frontend-install:
 	npm --prefix apps/web ci
@@ -60,10 +58,12 @@ frontend-install:
 desktop-install:
 	npm --prefix apps/desktop ci
 
-backend-test: apps/api/.venv/.bento-dev-stamp
-	@N=$${BENTO_PYTEST_WORKERS:-$$(( $$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4) / 2 ))}; \
-	[ "$$N" -gt 8 ] && N=8; [ "$$N" -lt 2 ] && N=2; \
-	cd apps/api && uv run pytest -n "$$N" --dist worksteal
+engine-test:
+	cargo test --manifest-path $(ENGINE)/Cargo.toml --workspace --locked
+
+tooling-test:
+	cd scripts/readme && bun install --frozen-lockfile
+	cd scripts && bun test
 
 frontend-test: frontend-install
 	npm --prefix apps/web test
@@ -71,13 +71,18 @@ frontend-test: frontend-install
 desktop-test: desktop-install
 	npm --prefix apps/desktop test
 
+relay-test:
+	npm --prefix apps/relay ci
+	npm --prefix apps/relay run typecheck
+	npm --prefix apps/relay test
+
 desktop-build: desktop-install frontend-install
 	npm --prefix apps/desktop run build
 
-desktop-package: desktop-install frontend-install backend-install
+desktop-package: desktop-install frontend-install
 	npm --prefix apps/desktop run package
 
-desktop-make: desktop-install frontend-install backend-install
+desktop-make: desktop-install frontend-install
 	npm --prefix apps/desktop run make
 
 desktop-smoke: desktop-package
@@ -93,31 +98,26 @@ desktop-release-artifacts: desktop-make
 	npm --prefix apps/desktop run release:stage
 	npm --prefix apps/desktop run checksums
 
-smoke: backend-install
-	cd apps/api && uv run pytest tests/smoke
+two-devices: engine-build
+	bun scripts/smoke/two_devices.ts
 
-e2e: backend-install
-	cd apps/api && uv run pytest -m e2e
+two-people: engine-build
+	bun scripts/smoke/two_people.ts
 
-two-devices: backend-install
-	uv run --project apps/api python scripts/smoke/two_devices.py
+# pre-commit is a standalone tool (https://pre-commit.com): install it with your package manager, pipx or brew.
+pre-commit-install:
+	pre-commit install --install-hooks
 
-two-people: backend-install
-	uv run --project apps/api python scripts/smoke/two_people.py
+pre-commit:
+	pre-commit run --all-files
 
-pre-commit-install: backend-install
-	uv run --project apps/api pre-commit install --install-hooks
-
-pre-commit: backend-install
-	uv run --project apps/api pre-commit run --all-files
-
-pre-push: backend-install frontend-install
-	uv run --project apps/api pre-commit run --all-files --hook-stage pre-push
+pre-push: frontend-install
+	pre-commit run --all-files --hook-stage pre-push
 
 release-check:
 	scripts/release/bento-release version check
 	scripts/release/bento-release changelog check
-	cd scripts/release/tests && python3 -m unittest -q
+	cd scripts/release && bun test
 
 release-dry-run:
 	scripts/release/bento-release build

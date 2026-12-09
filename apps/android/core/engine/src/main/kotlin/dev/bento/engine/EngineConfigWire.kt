@@ -2,7 +2,7 @@ package dev.bento.engine
 
 /**
  * The non-secret part of `bento.interfaces.android.engine.configure(config)` (api/android-endpoints.md §1).
- * Pure so it is JVM tested; the API token, wrapping key and bridges are added by [ChaquopyEngineRuntime].
+ * Pure so it is JVM tested; the API token, wrapping key and bridges are added by the runtime.
  * Debug options become the engine's own keys: `fake_telegram_dir`/`fake_telegram_url` and the debug-only
  * `settings` overrides it accepts.
  */
@@ -24,7 +24,6 @@ object EngineConfigWire {
             "site_url" to config.siteUrl,
             "app_version" to config.appVersion,
             "device_name_default" to config.deviceNameDefault,
-            "migrations_dir" to config.migrationsDir,
             "fake_telegram_dir" to debug["fake_cloud_dir"]?.takeIf { it.isNotBlank() },
             "fake_telegram_url" to debug["fake_telegram_url"]?.takeIf { it.isNotBlank() }
         )

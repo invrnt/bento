@@ -47,8 +47,8 @@ own accounts and devices, do not access or modify other people's data, avoid deg
 
 In scope, in this repository:
 
-- The desktop app (`apps/desktop`, `apps/web`) and its local backend and worker (`apps/api`): for example a way
-  for another local user, a web page or a file to reach the API, bypass the per-start credentials, or read
+- The desktop app (`apps/desktop`, `apps/web`) and its local engine, API and worker (`apps/engine`): for example a
+  way for another local user, a web page or a file to reach the API, bypass the per-start credentials, or read
   decrypted data.
 - End-to-end encryption, vault keys, recovery kits and multi-device sync: anything that lets Telegram, the
   relay, or someone with access to the user's Telegram account read or alter files or metadata.

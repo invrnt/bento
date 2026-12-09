@@ -25,7 +25,7 @@ interface DescriptorOpener {
 
 /**
  * [ContentImports]: Kotlin registers a content URI (share sheet, SAF) and passes the returned handle to
- * `POST /api/android/imports`; Python adopts each handle exactly once and closes the descriptor.
+ * `POST /api/android/imports`; the engine adopts each handle exactly once and closes the descriptor.
  * Unclaimed handles are closed after [ttlMs].
  */
 class ContentImportRegistry(

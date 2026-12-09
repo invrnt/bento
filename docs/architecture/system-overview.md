@@ -4,13 +4,14 @@ Bento is a local-first private cloud that uses the user's own Telegram account (
 
 ## Runtime Processes
 
-- `desktop`: Electron main/preload process; owns the native window, lifecycle, secure desktop secrets, file pickers, updates, and supervision of local sidecars.
+- `desktop`: Electron main/preload process; owns the native window, lifecycle, secure desktop secrets, file pickers, updates, and supervision of the local engine sidecar.
 - `web`: React + Vite UI served locally.
-- `api`: FastAPI HTTP interface, local settings, upload orchestration, use-case boundary.
-- `worker`: Python background process using the same backend package as `api`.
+- `engine`: the Rust engine (`apps/engine`), one process with two roles:
+  - `api`: axum HTTP interface (`bento-http`), local settings, upload orchestration, use-case boundary.
+  - `worker`: background job loops (`bento-worker`) running as tokio tasks in the same process.
 - `relay` (hosted, optional): stateless Cloudflare Worker that relays encrypted pairing frames for a few minutes (`apps/relay`).
 
-In packaged desktop builds, Electron loads the compiled React renderer and supervises packaged `api` and `worker` sidecars on loopback-only ephemeral ports. Docker Compose remains a supported development and headless deployment path; it is not a runtime dependency for desktop users. Telegram access is an in-process Telethon client in the API and worker; no extra local server is needed.
+In packaged desktop builds, Electron loads the compiled React renderer and supervises the packaged `bento-sidecar` (API and worker in one process) on a loopback-only ephemeral port. Docker Compose remains a supported development and headless deployment path; it is not a runtime dependency for desktop users. Telegram access is an in-process MTProto client (grammers) in the engine; no extra local server is needed.
 
 See `architecture/desktop-runtime-settings.md` for lifecycle, configuration precedence, IPC, secrets, and packaging rules.
 
@@ -19,7 +20,7 @@ See `architecture/desktop-runtime-settings.md` for lifecycle, configuration prec
 - SQLite is the source of truth.
 - Local filesystem volumes store DB, cache, uploads, models, journals, and config.
 - `LocalBlobStoreAdapter` must be fully functional without Telegram.
-- `TelegramVaultBlobStore` (`adapters/storage/telegram_vault_blob_store.py`) encrypts each blob on the device and uploads it as `.bpart` documents to the vault Files channel through `MtprotoRemotePartStore` (Telethon, the user's own account); part message identifiers are stored in SQLite. There is no Bot API server.
+- `TelegramVaultBlobStore` (`bento_adapters::storage::telegram_vault_blob_store`) encrypts each blob on the device and uploads it as `.bpart` documents to the vault Files channel through `MtprotoRemotePartStore` (MTProto, the user's own account); part message identifiers are stored in SQLite. There is no Bot API server.
 
 ## Core Flow
 
@@ -41,7 +42,7 @@ See `architecture/desktop-runtime-settings.md` for lifecycle, configuration prec
 ## Replaceable Adapters
 
 - Blob storage: local, Telegram (vault), development fake cloud.
-- OCR: RapidOCR, mock, disabled.
+- OCR: the `bento-ocr` addon (ONNX Runtime, PaddleOCR models), ML Kit on Android, mock, disabled.
 - Embeddings: managed GGUF model (EmbeddingGemma 2, pinned and SHA-256 verified) on a worker-supervised local llama.cpp server bound to a Unix socket or loopback with a per-launch key, custom GGUF (advanced), mock, disabled. Vectors are tagged by embedding space (`api/smart-search-contract.md`, `design/smart-search.md`).
 - Vector DB: sqlite-vec.
 - Jobs: SQLite queue.

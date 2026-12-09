@@ -6,7 +6,7 @@ Use Tailwind v4 with brand tokens declared in `@theme` (`apps/web/src/styles/tok
 
 - Tray + compartments: the sidebar sits on the `tray` background; content lives in one raised, rounded main compartment.
 - Persistent sidebar grouped as Biblioteca / Archivos / Sistema, with the theme switcher at its foot; it becomes a drawer below `768px`.
-- Persistent top bar inside the compartment with global search and the job status pill (always visible, links to Jobs).
+- Persistent top bar inside the compartment with global search and the status pill (always visible, opens Activity; `design/activity.md`).
 - Main content region with route-specific content, each page starting with `PageHeader`.
 - Settings reachable from sidebar.
 - Light, dark and system themes.
@@ -20,7 +20,7 @@ This is a private local productivity app, not a marketing site. Use calm, scan-f
 - Drive: breadcrumb, grid/list toggle, folder cards, file cards, drag/drop upload, context menu, rename, move, delete, download, preview.
 - Photos: virtualized timeline, date grouping, grid, lightbox, video basic viewer, favorite toggle, album assignment.
 - Search: grouped results, filters, match explanation, thumbnails, indexing state.
-- Jobs: status, retry action, visible failures.
+- Activity: work grouped by purpose with progress and ETA, one global pause, failures by file name with retry (`design/activity.md`).
 
 ## Component Rules
 

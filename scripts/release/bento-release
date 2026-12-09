@@ -1,19 +1,21 @@
-#!/usr/bin/env python3
-"""Bento local release tool (stdlib only, Python 3.11+). Runbook: docs/dev/releasing.md.
-
-    scripts/release/bento-release                      dry-run build into dist/release/<version>/
-    scripts/release/bento-release build --release      strict release build
-    scripts/release/bento-release publish              push signed tags, create the GitHub releases
-    scripts/release/bento-release --help               every command
-"""
-
-import sys
-from pathlib import Path
-
-if sys.version_info < (3, 11):
-    sys.exit("bento-release needs Python 3.11 or later")
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from bento_release.cli import main  # noqa: E402
-
-sys.exit(main())
+#!/bin/sh
+# Bento local release tool (TypeScript, run by Bun). Runbook: docs/dev/releasing.md.
+#
+#   scripts/release/bento-release                      dry-run build into dist/release/<version>/
+#   scripts/release/bento-release build --release      strict release build
+#   scripts/release/bento-release publish              push signed tags, create the GitHub releases
+#   scripts/release/bento-release --help               every command
+#
+# Bun is looked up on PATH, then in the mise and bun.sh install locations (BENTO_BUN overrides).
+set -eu
+# Git Bash on Windows: `pwd -W` gives a D:/... path that a native bun.exe understands.
+HERE="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })"
+BUN="${BENTO_BUN:-}"
+if [ -z "$BUN" ]; then
+  for candidate in "$(command -v bun 2>/dev/null || true)" \
+    "$HOME/.local/share/mise/installs/bun/latest/bin/bun" "$HOME/.bun/bin/bun"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then BUN="$candidate"; break; fi
+  done
+fi
+[ -n "$BUN" ] || { echo "bento-release needs Bun (https://bun.sh; mise install bun)" >&2; exit 1; }
+exec "$BUN" "$HERE/src/main.ts" "$@"

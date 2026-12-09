@@ -2,7 +2,7 @@
 
 Audience: AI agents (Claude Code, Codex, etc.) acting for a person, power users, and headless machines (Debian/Ubuntu servers, Raspberry Pi, macOS, Windows). Typical request: "here are 40 photos and 3 PDFs, put them where they belong in my Bento". Whatever the CLI changes reaches every device of the person within seconds, because the vault and the sync log live in their Telegram account.
 
-The CLI is a thin client of the local Bento API (`bento` executable, `bento.interfaces.cli`). It contains no business rules: every rule stays in `application/` and is reached over HTTP. Runtime (profiles, daemon, discovery, auth, packaging) is in `architecture/cli-runtime.md`; CLI-specific endpoints are in `api/cli-endpoints.md`.
+The CLI is a thin client of the local Bento API (`bento` executable, the `bento-cli` crate in `apps/engine`). It contains no business rules: every rule stays in the application layer and is reached over HTTP. Runtime (profiles, daemon, discovery, auth, packaging) is in `architecture/cli-runtime.md`; CLI-specific endpoints are in `api/cli-endpoints.md`.
 
 ## Principles
 
@@ -99,7 +99,7 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 ### Sync, activity, jobs
 
-`bento sync [status]` · `sync now` · `bento activity [--watch]` (`--watch` streams NDJSON snapshots in JSON mode) · `bento jobs [ls] [--state S]` · `jobs retry ID` · `bento reindex`.
+`bento sync [status]` · `sync now` · `bento activity [--watch]` (`--watch` streams NDJSON snapshots in JSON mode) · `bento jobs [ls] [--state S]` · `jobs retry ID` · `bento reindex`. `bento index repair [--all] [--yes]` queues a search index repair (default: only what is missing; `--all` prints the estimate of files and CPU time and asks first unless `--yes`; a repair of the same scope already in progress is reported instead of queuing another). `bento index cancel` removes the queued work of the repair in progress (Rust engine only).
 
 ### Telegram
 

@@ -2,6 +2,7 @@ import type { ApiClient } from "./client";
 import { apiClient } from "./client";
 import type { Loose, Narrow, Override } from "./derive";
 import type * as Api from "./generated/schema";
+import type { IndexRepairScope } from "./work";
 
 /** `JobStatus` (backend `StrEnum`, serialized as `str`). */
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "retrying";
@@ -39,7 +40,19 @@ export type ListJobsParams = {
   limit?: number;
 };
 
-export type ReindexResponse = Loose<Api.ReindexResponse, "enqueued" | "job_ids">;
+// `repair_id` and `created` come with the Rust engine's idempotent repair and are not in the OpenAPI snapshot yet.
+export type ReindexResponse = Override<
+  Loose<Api.ReindexResponse, "enqueued" | "job_ids">,
+  { created?: boolean; repair_id?: string | null }
+>;
+
+export type ReindexEstimate = {
+  estimated_seconds: number | null;
+  files: number;
+  scope: IndexRepairScope;
+};
+
+export type CancelRepairResponse = { cancelled_jobs: number };
 
 export function listJobs(params: ListJobsParams = {}, client: ApiClient = apiClient): Promise<JobsListResponse> {
   return client.request<JobsListResponse>("/jobs", { query: params });
@@ -49,6 +62,17 @@ export function retryJob(jobId: string, client: ApiClient = apiClient): Promise<
   return client.request<JobRecord>(`/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST" });
 }
 
-export function enqueueReindex(client: ApiClient = apiClient): Promise<ReindexResponse> {
-  return client.request<ReindexResponse>("/admin/reindex", { method: "POST" });
+/** Starts (or joins) an index repair. Idempotent: a repair already running is returned with `created: false`. */
+export function startIndexRepair(scope: IndexRepairScope, client: ApiClient = apiClient): Promise<ReindexResponse> {
+  return client.request<ReindexResponse>("/admin/reindex", { body: { scope }, method: "POST" });
+}
+
+export function getReindexEstimate(scope: IndexRepairScope, client: ApiClient = apiClient): Promise<ReindexEstimate> {
+  return client.request<ReindexEstimate>("/admin/reindex/estimate", { query: { scope } });
+}
+
+export function cancelIndexRepair(repairId: string, client: ApiClient = apiClient): Promise<CancelRepairResponse> {
+  return client.request<CancelRepairResponse>(`/admin/reindex/${encodeURIComponent(repairId)}/cancel`, {
+    method: "POST",
+  });
 }

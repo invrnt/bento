@@ -64,7 +64,7 @@ export function parseBuildConfig(value: unknown, options: ParseOptions): Omit<Bu
     if (validBuildValue(typedKey, candidate, options)) config[typedKey] = candidate;
     else rejected.push(typedKey);
   }
-  return updatePublicKey ? { config, rejected, updatePublicKey } : { config, rejected };
+  return { config, rejected, ...(updatePublicKey ? { updatePublicKey } : {}) };
 }
 
 export function validBuildValue(key: BuildConfigKey, value: string, options: ParseOptions): boolean {

@@ -14,6 +14,7 @@ import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
+import { enWork } from "./en/work";
 import { esDriveFilters } from "./es/driveFilters";
 import { esDriveNav } from "./es/driveNav";
 import { esDrivePane } from "./es/drivePane";
@@ -29,6 +30,7 @@ import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
+import { esWork } from "./es/work";
 import { detectLocale } from "./locale";
 
 export const esBase = {
@@ -164,7 +166,6 @@ export const esBase = {
   "nav.group.files": "Archivos",
   "nav.group.library": "Biblioteca",
   "nav.group.system": "Sistema",
-  "nav.jobs": "Trabajos",
   "nav.label": "Navegación principal",
   "nav.photos": "Fotos",
   "nav.search": "Búsqueda",
@@ -251,8 +252,6 @@ export const esBase = {
   "route.driveFolder.title": "Carpeta",
   "route.favorites.body": "Los favoritos se conectarán cuando Fotos publique sus acciones.",
   "route.favorites.title": "Favoritos",
-  "route.jobs.body": "La cola, errores y reintentos se integrarán en la etapa de Jobs.",
-  "route.jobs.title": "Trabajos",
   "route.notFound.action": "Volver a Fotos",
   "route.notFound.body": "Esta dirección no corresponde a ningún compartimento de Bento.",
   "route.notFound.title": "Página no encontrada",
@@ -326,10 +325,6 @@ export const esBase = {
   "status.pending": "trabajos pendientes",
   "status.summary": "Activos: {active} / Pendientes: {pending} / Fallidos: {failed}",
   "status.openJobs": "Ver trabajos en segundo plano",
-  "jobs.admin.reindex": "Reindexar",
-  "jobs.admin.reindexing": "Reindexando",
-  "jobs.empty.body": "La cola local está vacía. Las nuevas cargas aparecerán aquí mientras se procesan.",
-  "jobs.empty.title": "Todo al día",
   "jobs.error.body": "No se pudo cargar la cola de trabajos.",
   "jobs.error.abandonedRepeatedly":
     "Bento se cerró varias veces mientras procesaba este archivo, así que se detuvo para no bloquear el resto.",
@@ -339,8 +334,6 @@ export const esBase = {
   "jobs.field.status": "Estado",
   "jobs.field.type": "Tipo",
   "jobs.field.updated": "Actualizado",
-  "jobs.header.body": "Miniaturas, texto en imágenes e índices se procesan en segundo plano sin bloquear Bento.",
-  "jobs.header.title": "Trabajos",
   "jobs.retry.aria": "Reintentar trabajo {id}",
   "jobs.retry.pending": "Reintentando",
   "jobs.status.failed": "Fallido",
@@ -348,11 +341,6 @@ export const esBase = {
   "jobs.status.retrying": "Reintentando",
   "jobs.status.running": "En ejecución",
   "jobs.status.succeeded": "Completado",
-  "jobs.stats.label": "Resumen de la cola",
-  "jobs.stats.failed": "Fallidos",
-  "jobs.stats.pending": "Pendientes",
-  "jobs.stats.running": "Activos",
-  "jobs.stats.succeeded": "Completados",
   "jobs.table.caption": "Trabajos de fondo recientes",
   "jobs.type.embedding": "Embedding",
   "jobs.type.journal_export": "Exportar diario",
@@ -703,6 +691,7 @@ export const es = {
   ...esDriveQuick,
   ...esDriveRename,
   ...esShortcuts,
+  ...esWork,
 } as const;
 
 export type MessageKey = keyof typeof es;
@@ -726,6 +715,7 @@ export const en: Record<MessageKey, string> = {
   ...enDriveQuick,
   ...enDriveRename,
   ...enShortcuts,
+  ...enWork,
 };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {

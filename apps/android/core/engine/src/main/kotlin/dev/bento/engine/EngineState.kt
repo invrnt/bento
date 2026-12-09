@@ -41,7 +41,7 @@ enum class DegradedReason {
 }
 
 enum class WorkerMode(val wire: String) {
-    /** Normal job loop with Telethon update handlers (a `ui` holder is active). */
+    /** Normal job loop with Telegram update handlers (a `ui` holder is active). */
     FULL("full"),
 
     /** No update handlers; background runs drive it with `run_worker_until`. */

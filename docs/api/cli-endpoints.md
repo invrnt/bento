@@ -1,6 +1,6 @@
 # CLI-Support HTTP Contract
 
-Endpoints and authentication used by the CLI (`product/cli.md`). All under `/api`, standard error model (`api/error-model.md`). Business rules live in `application/drive_paths.py` (use cases) and `domain/drive_paths.py` (pure path parsing/normalization); the router is `interfaces/http/routes_drive_paths.py`.
+Endpoints and authentication used by the CLI (`product/cli.md`). All under `/api`, standard error model (`api/error-model.md`). Business rules live in `bento-application/src/drive_paths.rs` (use cases) and `bento-domain/src/drive_paths.rs` (pure path parsing/normalization); the router is `bento-http/src/routes_drive_paths.rs` (all under `apps/engine/crates/`).
 
 ## Path model (domain)
 

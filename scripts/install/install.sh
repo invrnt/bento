@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs the standalone `bento` CLI for the current user (Linux, macOS).
+# Installs the standalone `bento` CLI (the Rust binary, with the native libraries it bundles) for the current user
+# (Linux, macOS).
 #
 #   curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install.sh | sh
 #
@@ -66,7 +67,8 @@ sha256_of() {
   fi
 }
 
-# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (scripts/release/tests keeps them equal).
+# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (kept equal by
+# scripts/release/test/installers.test.ts).
 RELEASE_ALLOWED_SIGNERS='bento-release namespaces="bento-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFwT4ABdIP8Z/c0yscumdxT8wh2DI9i4YUgpYXf8UJyp'
 
 ssh_keygen_verifies() {

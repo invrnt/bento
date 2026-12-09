@@ -6,7 +6,7 @@ import type { JobRecord } from "../../api/jobs";
 import type { SettingDefinition } from "../../api/settings";
 import type { SmartSearchStatus } from "../../api/smartSearch";
 import { smartSearchUpdateProgress } from "../../api/smartSearch";
-import { JobsPage } from "../../features/jobs/JobsPage";
+import { JobsTable } from "../../features/activity/JobsTable";
 import { AdvancedSection } from "../../features/settings/AdvancedSection";
 import {
   actionErrorMessage,
@@ -211,7 +211,7 @@ describe("Avanzado › Modelo propio", () => {
   });
 });
 
-describe("Trabajos", () => {
+describe("Detalles técnicos", () => {
   it("labels the model download and re-embedding jobs", () => {
     const job = (id: string, type: JobRecord["type"]): JobRecord => ({
       attempts: 0,
@@ -223,13 +223,7 @@ describe("Trabajos", () => {
       type,
       updated_at: "2026-11-26T10:01:00Z",
     });
-    render(
-      <JobsPage
-        jobs={[job("job-1", "model_download"), job("job-2", "reembed")]}
-        onReindex={vi.fn()}
-        onRetry={vi.fn()}
-      />,
-    );
+    render(<JobsTable jobs={[job("job-1", "model_download"), job("job-2", "reembed")]} onRetry={vi.fn()} />);
     expect(screen.getByText("Descarga del modelo")).toBeInTheDocument();
     expect(screen.getByText("Revisión por significado")).toBeInTheDocument();
   });

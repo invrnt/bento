@@ -81,7 +81,7 @@ The spike measured them; see §Measured below. The opt-in `real_model` test reco
 
 ## Measured on a Ryzen 7 5800H laptop (spike, 2026-11-26)
 
-This replaces the estimates above for this class of machine. The script and fixture are in `scripts/spikes/smart-search/` (`bench.py`, `dataset.py`), and the raw output is in `results-2026-11-26.json`.
+This replaces the estimates above for this class of machine. The raw output is in `scripts/spikes/smart-search/results-2026-11-26.json`. The Python script and fixture (`bench.py`, `dataset.py`) were removed in the Rust migration and are recoverable from git history; `scripts/benchmark/embedding_timing.ts` times the current engine chunker and templates.
 
 **Setup**
 - Machine: AMD Ryzen 7 5800H (8 cores / 16 threads, Zen 3), 16 GB RAM, NVMe, Linux 7.2 (Arch-based), Python 3.13.15.

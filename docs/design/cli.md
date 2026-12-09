@@ -8,11 +8,11 @@ A complete, agent-first `bento` CLI for every OS that can run the backend (Debia
 
 ## Key decisions
 
-- The CLI (`interfaces/cli`) talks to the local API over HTTP; headless use is authorized by `BENTO_API_TOKEN`, and the desktop app publishes a per-launch token (`BENTO_DESKTOP_CLI_TOKEN`) in `<userData>/bento-desktop/cli-endpoint.json` so the CLI can discover it.
+- The CLI (`bento-cli` crate, binary `bento`) talks to the local API over HTTP; headless use is authorized by `BENTO_API_TOKEN`, and the desktop app publishes a per-launch token (`BENTO_DESKTOP_CLI_TOKEN`) in `<userData>/bento-desktop/cli-endpoint.json` so the CLI can discover it.
 - Path-addressed drive access through `/drive/resolve|tree|paths`, `/drive/folders/ensure` and `/assets/lookup` (also used by the Android app); `bento-sidecar api --ephemeral` for throwaway runs.
 - `--json` everywhere, with NDJSON progress events on stderr for `login`, `pair --wait` and `join`; stable exit codes; `commands --json`, `guide` and `api` for agents; es/en.
 - Resumable folder uploads with content-hash dedupe, recursive downloads, terminal QR, setup wizard, per-profile daemon supervisor and service files.
-- Distribution: PyInstaller onedir (`apps/api/packaging/bento-cli.spec`, `apps/api/scripts/build_cli.py`), `scripts/install/{install.sh,install.ps1,build_deb.sh}`; release archives and `.deb` packages are built by `.github/workflows/release-build.yml` with the desktop app (`v*` tags). User docs in `docs/user/{es,en}/cli.md`, developer notes in [`dev/cli.md`](../dev/cli.md).
+- Distribution: the Rust `bento` binary built by `scripts/build-engine.sh` (`apps/engine/crates/bento-cli`), `scripts/install/{install.sh,install.ps1,build_deb.sh}`; release archives and `.deb` packages are built by `.github/workflows/release-build.yml` with the desktop app (`v*` tags). User docs in `docs/user/{es,en}/cli.md`, developer notes in [`dev/cli.md`](../dev/cli.md).
 
 ## Not verified
 

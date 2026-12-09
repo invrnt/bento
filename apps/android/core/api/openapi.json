@@ -1328,6 +1328,19 @@
         "title": "BackupSuggestionsResponse",
         "type": "object"
       },
+      "CancelRepairResponse": {
+        "properties": {
+          "cancelled_jobs": {
+            "title": "Cancelled Jobs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cancelled_jobs"
+        ],
+        "title": "CancelRepairResponse",
+        "type": "object"
+      },
       "CodeRequest": {
         "properties": {
           "code": {
@@ -3114,8 +3127,56 @@
         "title": "RecoveryCodeResponse",
         "type": "object"
       },
+      "ReindexEstimateResponse": {
+        "properties": {
+          "estimated_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RepairScope"
+          }
+        },
+        "required": [
+          "scope",
+          "files",
+          "estimated_seconds"
+        ],
+        "title": "ReindexEstimateResponse",
+        "type": "object"
+      },
+      "ReindexRequest": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepairScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ReindexRequest",
+        "type": "object"
+      },
       "ReindexResponse": {
         "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
           "enqueued": {
             "title": "Enqueued",
             "type": "integer"
@@ -3126,14 +3187,28 @@
             },
             "title": "Job Ids",
             "type": "array"
+          },
+          "repair_id": {
+            "title": "Repair Id",
+            "type": "string"
           }
         },
         "required": [
           "enqueued",
-          "job_ids"
+          "job_ids",
+          "repair_id",
+          "created"
         ],
         "title": "ReindexResponse",
         "type": "object"
+      },
+      "RepairScope": {
+        "enum": [
+          "missing_only",
+          "all"
+        ],
+        "title": "RepairScope",
+        "type": "string"
       },
       "SearchDeviceFacetResponse": {
         "properties": {
@@ -3682,6 +3757,51 @@
         "title": "SmartSearchDownloadResponse",
         "type": "object"
       },
+      "SmartSearchImagesResponse": {
+        "properties": {
+          "bytes_done": {
+            "title": "Bytes Done",
+            "type": "integer"
+          },
+          "bytes_total": {
+            "title": "Bytes Total",
+            "type": "integer"
+          },
+          "download_host": {
+            "title": "Download Host",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "bytes_done",
+          "bytes_total",
+          "size_bytes",
+          "error_code",
+          "download_host"
+        ],
+        "title": "SmartSearchImagesResponse",
+        "type": "object"
+      },
       "SmartSearchIndexingResponse": {
         "properties": {
           "done": {
@@ -3778,6 +3898,16 @@
             "title": "Free Bytes",
             "type": "integer"
           },
+          "images": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmartSearchImagesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "indexing": {
             "$ref": "#/components/schemas/SmartSearchIndexingResponse"
           },
@@ -3840,7 +3970,8 @@
           "locked",
           "search_available",
           "can_use_now",
-          "suggest_in_onboarding"
+          "suggest_in_onboarding",
+          "images"
         ],
         "title": "SmartSearchStatusResponse",
         "type": "object"
@@ -4579,6 +4710,307 @@
         "title": "VersionResponse",
         "type": "object"
       },
+      "WorkAttentionItem": {
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "title": "Failed At",
+            "type": "string"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/WorkGroupId"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "next_retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "job_id",
+          "group",
+          "file_name",
+          "asset_id",
+          "error_code",
+          "message",
+          "failed_at",
+          "can_retry",
+          "next_retry_at"
+        ],
+        "title": "WorkAttentionItem",
+        "type": "object"
+      },
+      "WorkGroupId": {
+        "enum": [
+          "smart_search",
+          "uploads",
+          "downloads",
+          "text_extraction",
+          "thumbnails",
+          "sync",
+          "trash"
+        ],
+        "title": "WorkGroupId",
+        "type": "string"
+      },
+      "WorkGroupSummary": {
+        "properties": {
+          "bytes_done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_item": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/WorkGroupId"
+          },
+          "rate_per_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "active",
+              "idle",
+              "paused"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "done",
+          "total",
+          "rate_per_min",
+          "eta_seconds",
+          "current_item",
+          "bytes_done",
+          "bytes_total"
+        ],
+        "title": "WorkGroupSummary",
+        "type": "object"
+      },
+      "WorkHeadline": {
+        "properties": {
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkGroupId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "working",
+              "paused",
+              "attention"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "group",
+          "eta_seconds"
+        ],
+        "title": "WorkHeadline",
+        "type": "object"
+      },
+      "WorkRepair": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RepairScope"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "state",
+          "done",
+          "total"
+        ],
+        "title": "WorkRepair",
+        "type": "object"
+      },
+      "WorkSummaryResponse": {
+        "properties": {
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/WorkAttentionItem"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/WorkGroupSummary"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "headline": {
+            "$ref": "#/components/schemas/WorkHeadline"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "repair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkRepair"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "up_to_date": {
+            "items": {
+              "$ref": "#/components/schemas/WorkGroupId"
+            },
+            "title": "Up To Date",
+            "type": "array"
+          }
+        },
+        "required": [
+          "paused",
+          "headline",
+          "groups",
+          "up_to_date",
+          "attention",
+          "repair"
+        ],
+        "title": "WorkSummaryResponse",
+        "type": "object"
+      },
       "bento__interfaces__http__routes_android__ImportRequest": {
         "properties": {
           "album_id": {
@@ -5014,6 +5446,23 @@
     "/api/admin/reindex": {
       "post": {
         "operationId": "enqueue_reindex_api_admin_reindex_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReindexRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {
@@ -5024,9 +5473,97 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Enqueue Reindex"
+      }
+    },
+    "/api/admin/reindex/estimate": {
+      "get": {
+        "operationId": "estimate_reindex_api_admin_reindex_estimate_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RepairScope",
+              "default": "missing_only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexEstimateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate Reindex"
+      }
+    },
+    "/api/admin/reindex/{repair_id}/cancel": {
+      "post": {
+        "operationId": "cancel_reindex_api_admin_reindex__repair_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repair_id",
+            "required": true,
+            "schema": {
+              "title": "Repair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelRepairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Reindex"
       }
     },
     "/api/admin/storage/reclaim": {
@@ -8955,6 +9492,42 @@
         "summary": "Cancel Smart Search"
       }
     },
+    "/api/smart-search/images": {
+      "delete": {
+        "operationId": "remove_smart_search_images_api_smart_search_images_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartSearchStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Remove Smart Search Images"
+      }
+    },
+    "/api/smart-search/images/activate": {
+      "post": {
+        "operationId": "activate_smart_search_images_api_smart_search_images_activate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartSearchStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Activate Smart Search Images"
+      }
+    },
     "/api/smart-search/license": {
       "get": {
         "operationId": "smart_search_license_api_smart_search_license_get",
@@ -9635,6 +10208,60 @@
           }
         },
         "summary": "Version"
+      }
+    },
+    "/api/work/pause": {
+      "post": {
+        "operationId": "pause_work_api_work_pause_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pause Work"
+      }
+    },
+    "/api/work/resume": {
+      "post": {
+        "operationId": "resume_work_api_work_resume_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Resume Work"
+      }
+    },
+    "/api/work/summary": {
+      "get": {
+        "operationId": "work_summary_api_work_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Work Summary"
       }
     }
   }

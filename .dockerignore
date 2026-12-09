@@ -4,11 +4,7 @@
 !.env.example
 
 data/
-apps/api/.venv/
+apps/engine/target/
 apps/web/node_modules/
 apps/web/dist/
 
-**/__pycache__/
-**/*.py[cod]
-**/.pytest_cache/
-**/.ruff_cache/

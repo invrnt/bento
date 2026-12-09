@@ -47,6 +47,7 @@ describe("App in English", () => {
       App: (await import("../../app/App")).App,
       ActivityPage: (await import("../../features/activity/ActivityPage")).ActivityPage,
       createActivityStore: (await import("../../features/activity/activityStore")).createActivityStore,
+      createWorkSummaryStore: (await import("../../features/activity/workStore")).createWorkSummaryStore,
       TrashPage: (await import("../../features/trash/TrashPage")).TrashPage,
     };
   }
@@ -59,7 +60,7 @@ describe("App in English", () => {
 
     expect(await screen.findByRole("heading", { name: "Drive" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    for (const label of ["Photos", "Albums", "Favorites", "Documents", "Jobs", "Trash", "Settings"]) {
+    for (const label of ["Photos", "Albums", "Favorites", "Documents", "Trash", "Settings"]) {
       expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
     }
     expect(screen.getByRole("searchbox", { name: "Global search" })).toHaveAttribute(
@@ -76,7 +77,7 @@ describe("App in English", () => {
   }, 15_000);
 
   it("renders Activity and Trash in English", async () => {
-    const { ActivityPage, createActivityStore, TrashPage } = await loadEnglish();
+    const { ActivityPage, createActivityStore, createWorkSummaryStore, TrashPage } = await loadEnglish();
     const store = createActivityStore(async () => ({
       attention: [{ action: "save_recovery_kit", id: "kit", kind: "recovery_kit", params: {}, title_key: "" }],
       downloads: { active: 0, bytes_done: 0, bytes_total: 0, eta_seconds: null, queued: 0 },
@@ -87,22 +88,38 @@ describe("App in English", () => {
     const activity = render(
       <ActivityPage
         api={{
-          getBackupPolicy: async () => ({
-            bandwidth_limit_kbps: 0,
-            effective_paused: false,
-            on_battery: false,
-            pause_on_battery: true,
-            paused: false,
-          }),
+          listJobs: async () => ({ items: [], next_cursor: null }),
+          pauseWork: vi.fn(),
+          resumeWork: vi.fn(),
           retryJob: vi.fn(),
           syncNow: vi.fn(),
-          updateBackupPolicy: vi.fn(),
         }}
+        workStore={createWorkSummaryStore(
+          async () => ({
+            attention: [],
+            groups: [
+              {
+                current_item: null,
+                done: 3,
+                eta_seconds: 180,
+                id: "uploads",
+                rate_per_min: 2,
+                state: "active",
+                total: 12,
+              },
+            ],
+            headline: { eta_seconds: 180, group: "uploads", state: "working" },
+            paused: false,
+            repair: null,
+            up_to_date: ["smart_search", "downloads", "text_extraction", "thumbnails", "sync", "trash"],
+          }),
+          { activeMs: 60_000, idleMs: 60_000 },
+          null,
+        )}
         store={store}
       />,
     );
-    expect(await screen.findByRole("heading", { name: "Uploading 12 files · 3 min" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Pause backup" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Pause all" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save kit" })).toBeInTheDocument();
     expectNoSpanishCopy();
     activity.unmount();

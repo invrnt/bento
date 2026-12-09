@@ -8,7 +8,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.BuildConfig
-import dev.bento.engine.ChaquopyEngineRuntime
 import dev.bento.engine.DebugOptions
 import dev.bento.engine.DeviceReset
 import dev.bento.engine.EngineBuildInfo
@@ -18,6 +17,7 @@ import dev.bento.engine.EngineLog
 import dev.bento.engine.EngineRuntime
 import dev.bento.engine.EngineState
 import dev.bento.engine.PlatformObservers
+import dev.bento.engine.RustEngineRuntime
 import dev.bento.engine.ServiceProcessKeeper
 import dev.bento.engine.bridge.AndroidDeviceConditions
 import dev.bento.engine.bridge.AndroidKeystoreKeySource
@@ -105,10 +105,7 @@ object EngineModule {
 
     @Provides
     @Singleton
-    fun runtime(
-        @ApplicationContext context: Context,
-        bridges: BridgeSet
-    ): EngineRuntime = ChaquopyEngineRuntime(context, bridges)
+    fun runtime(bridges: BridgeSet): EngineRuntime = RustEngineRuntime(bridges)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides

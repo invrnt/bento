@@ -1,11 +1,14 @@
 # Builds every Bento release component in parallel on clean GitHub-hosted machines:
 # - desktop-cli: Windows x64, macOS Intel/Apple silicon, Linux x64 (desktop + CLI) and Linux arm64 (CLI)
-# - addons:      bento-ocr and cached llama-server archives on all 5 platforms
-# - sbom-backend: Python/npm CycloneDX SBOMs and bento-api wheel/sdist
+# - addons:      bento-ocr (Rust) and cached llama-server archives on all 5 platforms
+# - sbom:        Cargo/npm CycloneDX SBOMs
 # - android:     unsigned, zipaligned release APKs (arm64-v8a + universal), R8 mappings and Android SBOMs
 # - stage-draft: (release mode only) verifies and merges all product assets, attaches build-provenance
 #                attestations, stages them onto a Draft GitHub Release vX.Y.Z at datacenter speed, and
 #                uploads only the tiny `release-metadata` artifact (~50 KB).
+#
+# The desktop sidecar and the CLI are the Rust engine (apps/engine), built with libheif + libde265 bundled.
+# The release tool (scripts/release/bento-release) is TypeScript run by Bun.
 #
 # Everything built here is unsigned and NO signing key ever reaches GitHub Actions. A maintainer downloads
 # `release-metadata` and `android-unsigned-apks`, signs locally, and publishes explicitly.
@@ -32,8 +35,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  UV_VERSION: "0.12.5"
-  UV_PYTHON: "3.12"
+  BUN_VERSION: "1.4.5"
+  RUST_TOOLCHAIN: "1.98.0" # keep equal to RUST_TOOLCHAIN in ci.yml
 
 jobs:
   desktop-cli:
@@ -89,19 +92,19 @@ jobs:
           cache-dependency-path: |
             apps/web/package-lock.json
             apps/desktop/package-lock.json
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: apps/api/uv.lock
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Linux packaging tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q fakeroot dpkg-dev xvfb
+      - name: Rust engine toolchain and libheif
+        uses: ./.github/actions/rust-engine-setup
+        with:
+          cache-key: release-${{ matrix.id }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: bento-release build --for-import
         shell: bash
         env:
@@ -112,7 +115,7 @@ jobs:
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
           MODE: ${{ inputs.release && '--release' || '' }}
           ONLY: ${{ matrix.only }}
-        run: python scripts/release/bento-release build $MODE --for-import $ONLY
+        run: scripts/release/bento-release build $MODE --for-import $ONLY
       - name: Locate the release folder
         if: always()
         id: out
@@ -168,14 +171,19 @@ jobs:
         env:
           REF: ${{ github.ref }}
         run: git fetch --force --no-tags origin "$REF:$REF"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Rust toolchain (bento-ocr)
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: apps/api/uv.lock
+          workspaces: apps/engine -> target
+          key: addons-${{ matrix.id }}
       - name: Linux build tools
         if: runner.os == 'Linux'
         env:
@@ -194,7 +202,7 @@ jobs:
           MODE: ${{ inputs.release && '--release' || '' }}
           BENTO_LLAMA_CC: ${{ matrix.llama-cc }}
           BENTO_LLAMA_CXX: ${{ matrix.llama-cxx }}
-        run: python scripts/release/bento-release build $MODE --for-import --only addons
+        run: scripts/release/bento-release build $MODE --for-import --only addons
       - name: Locate the release folder
         if: always()
         id: out
@@ -209,8 +217,8 @@ jobs:
           include-hidden-files: true
           path: ${{ steps.out.outputs.dir }}
 
-  sbom-backend:
-    name: sbom-backend${{ !inputs.release && ' (dry run)' || '' }}
+  sbom:
+    name: sbom${{ !inputs.release && ' (dry run)' || '' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -236,19 +244,19 @@ jobs:
           cache-dependency-path: |
             apps/web/package-lock.json
             apps/desktop/package-lock.json
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: apps/api/uv.lock
-      - name: bento-release build --for-import --only sbom,backend
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Rust toolchain (Cargo SBOM)
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: bento-release build --for-import --only sbom
         shell: bash
         env:
           MODE: ${{ inputs.release && '--release' || '' }}
-        run: python scripts/release/bento-release build $MODE --for-import --only sbom,backend
+        run: scripts/release/bento-release build $MODE --for-import --only sbom
       - name: Locate the release folder
         if: always()
         id: out
@@ -257,7 +265,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: release-sbom-backend
+          name: release-sbom
           retention-days: 14
           if-no-files-found: warn
           include-hidden-files: true
@@ -285,19 +293,17 @@ jobs:
           REF: ${{ github.ref }}
         run: git fetch --force --no-tags origin "$REF:$REF"
       - name: Android build setup
-        id: setup
         uses: ./.github/actions/android-setup
         with:
-          uv-version: ${{ env.UV_VERSION }}
           lfs: "false"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.12"
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Build unsigned Android APKs (release)
         if: inputs.release
         shell: bash
         env:
-          BENTO_BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
           BENTO_TELEGRAM_API_ID: ${{ secrets.BENTO_TELEGRAM_API_ID }}
           BENTO_TELEGRAM_API_HASH: ${{ secrets.BENTO_TELEGRAM_API_HASH }}
           BENTO_RELAY_URL: ${{ vars.BENTO_RELAY_URL }}
@@ -312,7 +318,6 @@ jobs:
         if: "!inputs.release"
         shell: bash
         env:
-          BENTO_BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
           BENTO_TELEGRAM_API_ID: "12345"
           BENTO_TELEGRAM_API_HASH: "0123456789abcdef0123456789abcdef"
           BENTO_RELAY_URL: "https://relay.bento-dry-run.test"
@@ -326,9 +331,8 @@ jobs:
       - name: Build Android SBOMs
         shell: bash
         env:
-          BENTO_BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
           MODE: ${{ inputs.release && '--release' || '' }}
-        run: python scripts/release/bento-release build $MODE --for-import --only android-sbom
+        run: scripts/release/bento-release build $MODE --for-import --only android-sbom
       - name: Stage unsigned APKs and SBOMs
         id: stage
         shell: bash
@@ -355,7 +359,7 @@ jobs:
   stage-draft:
     name: stage-draft
     if: inputs.release
-    needs: [desktop-cli, addons, sbom-backend, android]
+    needs: [desktop-cli, addons, sbom, android]
     runs-on: ubuntu-24.04
     environment: release-build
     timeout-minutes: 60
@@ -377,9 +381,9 @@ jobs:
         env:
           REF: ${{ github.ref }}
         run: git fetch --force --no-tags origin "$REF:$REF"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          python-version: "3.12"
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Download desktop and CLI artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -390,16 +394,16 @@ jobs:
         with:
           pattern: release-addons-*
           path: incoming
-      - name: Download SBOM and backend artifacts
+      - name: Download SBOM artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-sbom-backend
-          path: incoming/release-sbom-backend
+          name: release-sbom
+          path: incoming/release-sbom
       - name: Verify and merge product assets
         shell: bash
         run: |
           set -euo pipefail
-          python scripts/release/bento-release stage-ci --out staged incoming/release-*
+          scripts/release/bento-release stage-ci --out staged incoming/release-*
           rm -rf incoming
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -430,22 +434,21 @@ jobs:
             --title "Bento $VERSION" \
             --notes-file "staged/metadata/notes/$TAG.md" \
             staged/v"$VERSION"/*
-          python3 - "$TAG" "staged/v$VERSION" "$GITHUB_REPOSITORY" <<'PY'
-          import json, subprocess, sys
-          from pathlib import Path
-
-          tag, staged_dir, repo = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
-          listed = json.loads(
-              subprocess.check_output(["gh", "release", "view", tag, "--repo", repo, "--json", "isDraft,assets"], text=True)
-          )
-          if listed.get("isDraft") is not True:
-              raise SystemExit(f"Expected {tag} to be a draft release, got isDraft={listed.get('isDraft')}")
-          remote = {asset["name"]: asset["size"] for asset in listed.get("assets", [])}
-          local = {path.name.replace(" ", "."): path.stat().st_size for path in staged_dir.iterdir() if path.is_file()}
-          if remote != local:
-              raise SystemExit(f"Draft asset mismatch for {tag}: remote={len(remote)} local={len(local)}")
-          print(f"Verified draft release {tag}: {len(remote)} assets match staged sizes.")
-          PY
+          LISTED="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)"
+          [ "$(jq -r .isDraft <<<"$LISTED")" = true ] || { echo "::error::Expected $TAG to be a draft release"; exit 1; }
+          remote="$(jq -r '.assets[] | "\(.name)\t\(.size)"' <<<"$LISTED" | LC_ALL=C sort)"
+          local_list="$(
+            for path in staged/v"$VERSION"/*; do
+              [ -f "$path" ] || continue
+              name="$(basename "$path")"
+              printf '%s\t%s\n' "${name// /.}" "$(wc -c < "$path" | tr -d '[:space:]')"
+            done | LC_ALL=C sort
+          )"
+          if [ "$remote" != "$local_list" ]; then
+            echo "::error::Draft asset mismatch for $TAG: remote=$(grep -c . <<<"$remote") local=$(grep -c . <<<"$local_list")"
+            exit 1
+          fi
+          echo "Verified draft release $TAG: $(grep -c . <<<"$remote") assets match staged sizes."
       - name: Upload release metadata artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

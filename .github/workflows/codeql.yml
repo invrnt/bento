@@ -1,4 +1,4 @@
-# Static analysis for the Python backend, the TypeScript apps and the workflows themselves. Kotlin is left out:
+# Static analysis for the Rust engine, the TypeScript apps and the workflows themselves. Kotlin is left out:
 # CodeQL needs a full Gradle build for it, which the Android workflows already cover with Android lint and detekt.
 name: CodeQL
 
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [python, javascript-typescript, actions]
+        language: [rust, javascript-typescript, actions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +44,7 @@ jobs:
               - "**/build"
               - "**/tests/**"
               - "**/test/**"
-              - "apps/api/src/bento/interfaces/http/static"
+              - "apps/engine/target"
               - "docs/assets"
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:

@@ -1,21 +1,17 @@
 name: Android build setup
 description: >-
-  JDK 17, uv and its CPython 3.13 (Chaquopy's build Python), Gradle caching, Node for the design-system generators,
-  the Roborazzi goldens from Git LFS (cached) and the Android cp313 wheels (cached; built with the NDK on a miss).
-  Outputs build-python. Expects the repository checked out without LFS objects.
+  JDK 17, Gradle caching, Node for the design-system generators, the Roborazzi goldens from Git LFS (cached), and the
+  Rust engine build: the Rust toolchain with the Android targets, cargo-ndk (cached), the engine's Cargo cache and the
+  NDK pinned as `ndk` in apps/android/gradle/libs.versions.toml. Expects the repository checked out without LFS
+  objects.
 
 inputs:
-  uv-version:
-    description: uv version (apps/api/pyproject.toml pins `required-version`).
-    required: true
   lfs:
     description: Pull the Git LFS screenshot goldens.
     default: "true"
-
-outputs:
-  build-python:
-    description: CPython 3.13 for -PbentoBuildPython.
-    value: ${{ steps.python.outputs.path }}
+  rust-toolchain:
+    description: Rust toolchain for the engine (keep in sync with ci.yml's Engine job).
+    default: "1.98.0"
 
 runs:
   using: composite
@@ -24,24 +20,12 @@ runs:
       with:
         distribution: temurin
         java-version: "17"
-    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      with:
-        version: ${{ inputs.uv-version }}
-        enable-cache: true
-        cache-dependency-glob: apps/api/uv.lock
     - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: "24"
         cache: npm
         cache-dependency-path: apps/android/scripts/package-lock.json
-
-    - name: Build Python for Chaquopy
-      id: python
-      shell: bash
-      run: |
-        uv python install 3.13
-        echo "path=$(uv python find --managed-python 3.13)" >> "$GITHUB_OUTPUT"
 
     - name: List Git LFS objects
       if: inputs.lfs == 'true'
@@ -59,20 +43,37 @@ runs:
       shell: bash
       run: git lfs install --local && git lfs pull
 
-    - name: Cache Android Python wheels
-      id: wheels
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: apps/android/python-wheels/dist
-        key: android-wheels-${{ hashFiles('apps/android/python-wheels/*.sh', 'apps/android/python-wheels/*.py', 'apps/android/python-wheels/*.txt') }}
-    - name: Build Android Python wheels (cache miss)
-      if: steps.wheels.outputs.cache-hit != 'true'
+    - name: Rust toolchain with the Android targets
       shell: bash
       env:
-        ANDROID_NDK_VERSION: 27.1.12297006
+        RUST_TOOLCHAIN: ${{ inputs.rust-toolchain }}
       run: |
-        (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ANDROID_NDK_VERSION" > /dev/null
-        ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" apps/android/python-wheels/build_all.sh
+        rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+        rustup default "$RUST_TOOLCHAIN"
+        echo "CARGO_TERM_COLOR=always" >> "$GITHUB_ENV"
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+    - name: Cache cargo-ndk
+      id: cargo-ndk
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-ndk
+        key: cargo-ndk-4.1.2-${{ runner.os }}-${{ inputs.rust-toolchain }}
+    - name: Install cargo-ndk (cache miss)
+      if: steps.cargo-ndk.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo install cargo-ndk --version 4.1.2 --locked
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: apps/engine -> target
+        key: android
+        cache-bin: "false"
+        # Pull requests restore the cache that main saves; they never write their own.
+        save-if: ${{ github.event_name != 'pull_request' }}
+    - name: Android NDK for the Rust engine
+      shell: bash
+      run: |
+        version="$(sed -n 's/^ndk *= *"\(.*\)"/\1/p' apps/android/gradle/libs.versions.toml)"
+        (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$version" > /dev/null
 
     - name: Design-system generator dependencies
       shell: bash

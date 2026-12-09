@@ -103,7 +103,7 @@ Rules: sentinel dates (`0000:00:00`, `1970-01-01`, camera defaults before 1990, 
 
 **Media facts** — columns: `width`, `height` (of the original, orientation applied), `duration_ms`, `gps_lat`, `gps_lon` (nullable, rounded to 6 decimals; never sent to any service), `camera_make`, `camera_model`, `media_subtype` (`photo | video | motion_photo | screenshot | screen_recording | panorama | burst`), `motion_video_bytes`, `thumbhash` (≤ 32 bytes, from the 256 px thumbnail), plus the person's `rotation` override. On Android, MediaStore width/height/duration and `BridgeMediaMetadataReader` feed these directly (G4).
 
-**Formats** — sniffing reads the `ftyp` brand: `heic/heix/hevc/heim/heis/mif1/msf1` → `image/heic` or `image/heif`, `qt  ` → `video/quicktime`, `avif/avis` → `image/avif`, `mp4*/isom/iso*/M4V/3gp*` → video. `pillow-heif` joins the desktop/Docker extras (license: BSD-3 binding, libheif LGPL-3 dynamic; record in legal notices). Motion Photos (Google `MotionPhoto`/`MicroVideo` XMP, Samsung `MotionPhoto_Data`) are detected and marked `motion_photo` with the trailing video length stored; the original stays one file. RAW beyond DNG and iOS Live Photo pairing are out of scope (§Non-goals).
+**Formats** — sniffing reads the `ftyp` brand: `heic/heix/hevc/heim/heis/mif1/msf1` → `image/heic` or `image/heif`, `qt  ` → `video/quicktime`, `avif/avis` → `image/avif`, `mp4*/isom/iso*/M4V/3gp*` → video. HEIF/HEIC decodes through libheif (`libheif-rs`, the engine's `heif` feature on desktop, CLI and Docker; libheif and libde265 LGPL-3, linked dynamically; recorded in the legal notices). Motion Photos (Google `MotionPhoto`/`MicroVideo` XMP, Samsung `MotionPhoto_Data`) are detected and marked `motion_photo` with the trailing video length stored; the original stays one file. RAW beyond DNG and iOS Live Photo pairing are out of scope (§Non-goals).
 
 **Manifest/sync** — the photo asset fields and `asset_sources` rows sync through the manifest (`architecture/telegram-first.md`). Edited dates and rotation are last-writer-wins fields with the edit timestamp.
 
@@ -172,10 +172,10 @@ Accessibility: every row/switch has a TalkBack label that includes count and siz
 ## Architecture (dependency direction unchanged)
 
 - **Domain** (pure, no IO): `BucketKind` + `classify_bucket`, `CaptureEvidence` + `resolve_capture_time`, filename pattern table, `photo_folder_names`/`photo_folder_ids`, `MediaSubtype`, `Placement` (`auto | manual`), `AssetSource`, timeline filter spec. Exhaustive table tests, no SQLite.
-- **Ports**: `MediaMetadataReader` (exists for Android; desktop adapter on Pillow/pillow-heif + ffprobe), `TimeZonePort` (device IANA zone; Android bridge + Python `zoneinfo`), `AssetSourceRepositoryPort`.
-- **Application**: `PhotoPlacementService` (one placement rule for upload, folder backup, phone backup, share, Telegram imports), timeline query with filters + selection tokens + memories, `asset_sources` linking and trash-aware dedupe in `backup.py`, D4 edit replacement.
-- **Adapters/infrastructure**: migration `0011_photo_backup` (asset columns, `asset_sources`, backup source/policy fields, seen buckets, MediaStore cursor), manifest mapping additions, ffprobe tag reading, thumbhash encoder, `pillow-heif` extra.
-- **Android background**: Python calls `changes(sinceGeneration)` and stores the last generation per volume; full bucket rescans only on the 12 h reconcile, on app open after > 12 h, and after permission changes; single read per new item (hash while copying to staging, link and drop the staging file if the hash exists); `BackupWorker` returns early without starting the engine when backup is off or no source is enabled (checked from a DataStore mirror of the policy); transfer job persisted (`setPersisted(true)`, `RECEIVE_BOOT_COMPLETED`) so the initial backup resumes after reboot; ETA from a 2-minute throughput window.
+- **Ports**: `MediaMetadataReader` (exists for Android; desktop adapter on the `image` crate, libheif + ffprobe), `TimeZonePort` (device IANA zone; Android bridge + the system `zoneinfo` database), `AssetSourceRepositoryPort`.
+- **Application**: `PhotoPlacementService` (one placement rule for upload, folder backup, phone backup, share, Telegram imports), timeline query with filters + selection tokens + memories, `asset_sources` linking and trash-aware dedupe in `bento-application/src/backup.rs`, D4 edit replacement.
+- **Adapters/infrastructure**: migration `0011_photo_backup` (asset columns, `asset_sources`, backup source/policy fields, seen buckets, MediaStore cursor), manifest mapping additions, ffprobe tag reading, thumbhash encoder, libheif decoding.
+- **Android background**: the engine calls `changes(sinceGeneration)` and stores the last generation per volume; full bucket rescans only on the 12 h reconcile, on app open after > 12 h, and after permission changes; single read per new item (hash while copying to staging, link and drop the staging file if the hash exists); `BackupWorker` returns early without starting the engine when backup is off or no source is enabled (checked from a DataStore mirror of the policy); transfer job persisted (`setPersisted(true)`, `RECEIVE_BOOT_COMPLETED`) so the initial backup resumes after reboot; ETA from a 2-minute throughput window.
 
 ## Journeys (see `testing/android-journeys.md` and the web critical journeys)
 
@@ -212,8 +212,8 @@ Photo editing beyond rotate and date/time (no filters, crop, retouch); face reco
 
 - **Time zone evidence is sometimes wrong** (camera clock never set): `taken_source` is visible and Editar fecha (incl. bulk shift) is the escape hatch.
 - **OEM camera paths** vary: the classifier table is data, fixed by a one-line change; the "Ver todas" list always lets the person enable a misclassified folder.
-- **Chaquopy cold starts** dominate battery: the early-exit and generation diff are the main levers; measure before/after on the floor device.
-- **`pillow-heif` wheels** on all desktop targets (linux arm64, win arm64): verify per platform; fallback is the Kotlin path on Android plus ffmpeg's HEIF decoder for desktop thumbnails.
+- **Engine cold starts** dominate battery (measured with the former Chaquopy engine; re-measure on the Rust engine): the early-exit and generation diff are the main levers; measure before/after on the floor device.
+- **libheif builds** on all desktop targets (linux arm64, win arm64; `scripts/build-libheif.sh`, vcpkg on Windows): verify per platform; fallback is the Kotlin path on Android plus ffmpeg's HEIF decoder for desktop thumbnails.
 
 ## Pending
 

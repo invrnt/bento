@@ -151,7 +151,7 @@ internal class Journey(val compose: ComposeTestRule) {
     }
 }
 
-/** A headless desktop device run by `feature/pairing/e2e/trust_host.py`, reached through `adb reverse`. */
+/** A headless desktop device run by `feature/pairing/e2e/trust_host.ts`, reached through `adb reverse`. */
 internal class HostDevice(port: Int) {
     private val base = "http://127.0.0.1:$port/api"
 

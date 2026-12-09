@@ -1,0 +1,29 @@
+//! Adapters: implementations of the ports over SQLite, the filesystem, Telegram, media tools and AI runtimes.
+#![allow(dead_code, unused_imports, unused_variables)]
+
+pub mod android;
+pub mod backup;
+pub mod child_processes;
+pub mod db;
+pub mod device;
+pub mod device_state;
+pub mod device_zone;
+pub mod embeddings;
+pub mod fake_telegram;
+pub mod jobs;
+pub mod manifest;
+pub mod media;
+pub mod models;
+pub mod ocr;
+pub mod pairing;
+pub mod process_secrets;
+pub mod repositories;
+pub mod runtime;
+pub mod search;
+pub mod security;
+pub mod settings;
+pub mod storage;
+pub mod sync;
+pub mod telegram_mtproto;
+pub mod text;
+pub mod upload_meter;

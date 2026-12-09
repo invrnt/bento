@@ -19,12 +19,11 @@ import { AlbumDetailRoute } from "../routes/albumsDetail";
 import { DocumentsRoute } from "../routes/documents";
 import { DriveRoute } from "../routes/drive";
 import { FavoritesRoute } from "../routes/favorites";
-import { JobsRoute } from "../routes/jobs";
 import { JoinRoute } from "../routes/join";
 import { PhotosRoute } from "../routes/photos";
 import { PhotoDetailRoute } from "../routes/photosDetail";
 import { RoutePlaceholder } from "../routes/RoutePlaceholder";
-import { navItems, resolveRoute } from "../routes/routeConfig";
+import { navItems, redirectFor, resolveRoute } from "../routes/routeConfig";
 import { SearchRoute } from "../routes/search";
 import { SettingsRoute } from "../routes/settings";
 import { TrashRoute } from "../routes/trash";
@@ -200,7 +199,13 @@ export function App() {
   );
 }
 
+/** The current URL, after replacing a retired path (`/jobs` → `/activity`) in history. */
 function currentLocation() {
+  const redirect = redirectFor(window.location.pathname);
+  if (redirect) {
+    window.history.replaceState({}, "", `${redirect}${window.location.search}${window.location.hash}`);
+  }
+
   return {
     hash: window.location.hash,
     pathname: window.location.pathname,
@@ -241,8 +246,6 @@ function RouteContent({
       return <DriveRoute key={pathname} pathname={pathname} />;
     case "route.documents.title":
       return <DocumentsRoute key={urlKey} />;
-    case "route.jobs.title":
-      return <JobsRoute />;
     case "route.settings.title":
       return <SettingsRoute onNavigate={navigate} onStartSetup={onStartSetup} pathname={pathname} search={search} />;
     case "route.activity.title":

@@ -17,7 +17,7 @@ Every journey starts from a cleared app, creates a new cloud through onboarding 
 
 ```sh
 cd apps/android
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PbentoBuildPython=$(uv python find 3.13)
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 flock "$HOME/.cache/bento-android-emulator.lock" feature/settings/e2e/run_journeys.sh                 # all, es-ES
 APP_LOCALE=en-US flock "$HOME/.cache/bento-android-emulator.lock" feature/settings/e2e/run_journeys.sh j91_englishSettings
 ```

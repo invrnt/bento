@@ -4,11 +4,11 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 
 | Guide                                               | What it covers                                                                                                                                                         |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Architecture overview](architecture.md)            | Processes, packages, data flow and where the maintained contracts live.                                                                                                   |
+| [Architecture overview](architecture.md)            | Processes, crates, data flow and where the maintained contracts live.                                                                                                  |
 | [Telegram API credentials](telegram-credentials.md) | Registering Bento’s `api_id`/`api_hash` and storing them as CI secrets.                                                                                                |
 | [Pairing relay](relay.md)                           | Deploying `apps/relay` to Cloudflare and setting `BENTO_RELAY_URL`.                                                                                                    |
 | [Public site](site.md)                              | Building and deploying `apps/site` to Cloudflare Pages and setting `BENTO_PUBLIC_SITE_URL`.                                                                            |
-| [Android](android.md)                               | Building and testing `apps/android` (JDK 17, Python 3.13, emulator e2e with the remote fake cloud), signing fingerprint, local release.                                |
+| [Android](android.md)                               | Building and testing `apps/android` (JDK 17, Rust + cargo-ndk, emulator e2e with the remote fake cloud), signing fingerprint, local release.                           |
 | [Multi-device development](multi-device.md)         | Running two local Bento instances against the fake Telegram cloud.                                                                                                     |
 | [Launch checklist](launch-checklist.md)             | What is still pending for the owner: code signing, counsel review, manual device checks; deferred features. |
 | [Android release](android-release.md)               | Local signed APK builds, the Android update-manifest entry, the dry run and the in-app updater.                                                                        |
@@ -20,10 +20,10 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 
 ## Code style
 
-- Python is linted and formatted with Ruff (`ruff.toml`); TypeScript, JavaScript and CSS with Biome (`biome.json`). Line width is 120 everywhere.
-- The backend layer rules are enforced by import-linter (contracts in `apps/api/pyproject.toml`). `.editorconfig` mirrors the formatter defaults for editors.
-- `make lint` checks (Ruff + import-linter + Biome) and `make format` fixes. `make lint` is part of CI (the `Lint` job): run it before pushing.
-- `make pre-commit-install` installs the git hooks (ruff-check --fix, ruff-format and Biome on commit, heavier checks on push).
+- Rust is formatted with rustfmt (`apps/engine/rustfmt.toml`, edition 2024) and linted with clippy (`make clippy`, not a CI gate yet); TypeScript, JavaScript and CSS with Biome (`biome.json`). Line width is 120 everywhere.
+- The engine's layer rules are enforced by the crate graph: each crate in `apps/engine/crates` can only use the crates its `Cargo.toml` depends on ([boundaries](../architecture/boundaries-layers.md)). `.editorconfig` mirrors the formatter defaults for editors.
+- `make lint` checks (`cargo fmt --check` + Biome) and `make format` fixes. `make lint` is part of CI (the `Lint` job): run it before pushing.
+- `make pre-commit-install` installs the git hooks (rustfmt and Biome on commit, engine, tooling and web tests on push).
 
 ## Git LFS
 
@@ -40,8 +40,8 @@ Related:
 
 | Variable | Kind | Used by | Where to set it |
 |---|---|---|---|
-| `BENTO_TELEGRAM_API_ID` | secret | API and worker (Telethon) | [release environment](releasing.md#release-environment); local env for dev |
-| `BENTO_TELEGRAM_API_HASH` | secret | API and worker (Telethon) | release environment; local env for dev |
+| `BENTO_TELEGRAM_API_ID` | secret | Engine (MTProto client) | [release environment](releasing.md#release-environment); local env for dev |
+| `BENTO_TELEGRAM_API_HASH` | secret | Engine (MTProto client) | release environment; local env for dev |
 | `BENTO_RELAY_URL` | public | Pairing (host and guest) | release environment; local env for dev |
 | `BENTO_PUBLIC_SITE_URL` | public | Pairing dialog web link (`/join#…`) | release environment; local env for dev |
 | `BENTO_UPDATE_PUBLIC_KEY` | public | Desktop and Android updaters (Ed25519 manifest signatures) | release environment |
@@ -49,4 +49,4 @@ Related:
 | `BENTO_RELEASE_SIGNING_KEY` | secret (path) | `bento-release` (signs `SHA256SUMS`) | release environment |
 | `BENTO_SKIP_LLAMA_SERVER` | dev only | Desktop and CLI packaging (`1` = package without `llama-server`) | local env for dev; `bento-release build --release` refuses it ([smart search](smart-search.md#packaging-without-llama-server-development)) |
 
-Desktop builds write these into `resources/build-config.json` at package time and pass them to the sidecars as environment variables; absent values are omitted. Without Telegram credentials, sign-in reports `telegram_not_available`; without a relay URL, pairing uses the Telegram Sync-channel fallback; without a site URL, the pairing dialog shows no web link.
+Desktop builds write these into `resources/build-config.json` at package time and pass them to the engine sidecar as environment variables; absent values are omitted. Without Telegram credentials, sign-in reports `telegram_not_available`; without a relay URL, pairing uses the Telegram Sync-channel fallback; without a site URL, the pairing dialog shows no web link.
