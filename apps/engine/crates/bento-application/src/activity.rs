@@ -120,7 +120,8 @@ pub struct ActivityService {
     vault_status: Option<VaultStatusFn>,
     notifier: Option<Arc<dyn NotifierPort>>,
     announced: Option<Arc<dyn AnnouncedStorePort>>,
-    reporting: Mutex<bool>,
+    /// While a batch is in flight: the largest file total it reached (the drained snapshot may no longer count it).
+    reporting: Mutex<Option<i64>>,
 }
 
 impl ActivityService {
@@ -139,7 +140,7 @@ impl ActivityService {
             vault_status: options.vault_status,
             notifier: options.notifier,
             announced: options.announced,
-            reporting: Mutex::new(false),
+            reporting: Mutex::new(None),
         }
     }
 
@@ -184,11 +185,12 @@ impl ActivityService {
                     paused,
                 },
             ));
-            *self.reporting.lock() = true;
+            let mut reporting = self.reporting.lock();
+            *reporting = Some(reporting.unwrap_or(0).max(stats.files_total));
         } else {
-            let was_reporting = std::mem::replace(&mut *self.reporting.lock(), false);
-            if was_reporting {
-                notifier.emit(transfer_finished("backup", stats.files_done, 0));
+            let batch = self.reporting.lock().take();
+            if let Some(batch) = batch {
+                notifier.emit(transfer_finished("backup", stats.files_done.max(batch), 0));
             }
         }
         Ok(())
@@ -1263,6 +1265,26 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn the_summary_counts_the_batch_when_the_drained_snapshot_no_longer_does() {
+        let source = Source::new(ActivitySnapshot {
+            upload_files_completed: 2,
+            uploads_queued: 1,
+            ..ActivitySnapshot::default()
+        });
+        let notifier = Arc::new(Notifier::default());
+        let service = service(&source, &notifier, None);
+        service.report_progress().await.unwrap();
+        source.set(ActivitySnapshot::default()); // no anchors left: the batch reports 0 completed files
+        service.report_progress().await.unwrap();
+        let finished = notifier
+            .0
+            .lock()
+            .last()
+            .map(|event| Value::Object(event.payload.clone()));
+        assert_eq!(finished, Some(json!({"kind": "backup", "count": 3, "failed": 0})));
     }
 
     #[tokio::test]
