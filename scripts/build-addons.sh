@@ -35,12 +35,13 @@ OCR_MODELS=(
   "ch_ppocr_mobile_v2.0_cls_mobile.onnx e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
 )
 # ONNX Runtime (microsoft/onnxruntime GitHub release CPU builds). ort 2.0.0-rc.15 is built with api-23, so 1.23+
-# loads; Intel macOS stays on 1.23.2, the last release with an x86_64 macOS build.
+# loads; macOS stays on 1.23.2: the last release with an x86_64 macOS build, and 1.31.1 on Apple silicon misread the
+# smoke image ("BEN 0026" for "BENTO OCR 2026") where Linux arm64 reads it.
 ort_pin() {
   case "$1" in
     linux-x64) echo "1.31.1 onnxruntime-linux-x64-1.31.1.tgz c849e36a1ef3e22d4ff217b9d1ce4a3cf5b9467b975610913ae959ad5b16bdc9" ;;
     linux-arm64) echo "1.31.1 onnxruntime-linux-aarch64-1.31.1.tgz 5317505e2da99be65f8e2775ba3c2afd6d2961fd78aba1bd8f56159f48820c78" ;;
-    darwin-arm64) echo "1.31.1 onnxruntime-osx-arm64-1.31.1.tgz 2e1344a1926ee50eb25b38153cb6992c3567515aef0e677a1a520a1798896d6f" ;;
+    darwin-arm64) echo "1.23.2 onnxruntime-osx-arm64-1.23.2.tgz b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856" ;;
     darwin-x64) echo "1.23.2 onnxruntime-osx-x86_64-1.23.2.tgz d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6" ;;
     win32-x64) echo "1.31.1 onnxruntime-win-x64-1.31.1.zip 5869e26bb25314375f2d5ef1877e3ea06b1543d6c710e6e4a1ec2f7177ab4b2c" ;;
     win32-arm64) echo "1.31.1 onnxruntime-win-arm64-1.31.1.zip 817f4129073f84f81cde3ff92b1a4e06d007691e7208deed08a8b6d6df143f7f" ;;
