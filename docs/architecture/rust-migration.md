@@ -105,7 +105,7 @@ passes the differential suite; Juan validates the app end to end after the last 
 | 2 | done 2026-12-08 | whole workspace compiles; 1,547 unit tests pass. Application-layer port traits that adapters implement moved to `bento-ports` (re-exported from the old paths) |
 | 3 | in progress (desktop sidecar swap, differential 148/0, mixed-engine vault done) | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
 | 4 | in progress | Android engine through uniffi (replaces Chaquopy), emulator journeys |
-| 5 | last | RAM/size measurements (node01), docs, Juan's end-to-end test, decision to remove Python |
+| 5 | in progress | remove Python entirely (owner decision 2026-12-08); see "Wave 5" below |
 
 ## Wave 1 ownership
 
@@ -168,6 +168,39 @@ Shared seams decided here:
   Chaquopy plugin, the Python source sync and the wheels are not applied. The default flips to `rust` once the
   emulator journeys pass on it.
 - Migrations are embedded in the Rust binary: `EngineConfig.migrationsDir` is ignored by the Rust runtime.
+
+## Wave 5: no Python left (owner decision 2026-12-08)
+
+The repo is young with very few users, so no compatibility layer for Python-era tooling is kept. Kept for real
+installs only: catalog upgrades from any Alembic revision (`alembic_version` stays the revision table) and the
+Telethon-format session file.
+
+Decisions:
+- Tests are Rust. Every Python test in `apps/api/tests` is audited: covered by an existing Rust test, ported, or
+  dropped as Python-internal (listed in the agent report). Ported tests live in the crate that owns the code
+  (`#[cfg(test)]` modules or `crates/<crate>/tests/*.rs`), use the fake Telegram backend, and never touch the network.
+- Repo tooling (release tool, README generator, setup, seed, doctor, smoke, benchmarks) is TypeScript run by Bun,
+  each with `bun test` tests. Same command names and flags as before.
+- Desktop OCR addon `bento-ocr` is a Rust binary (`crates/bento-ocr`): ONNX Runtime with the PaddleOCR models RapidOCR
+  used, same CLI (`bento-ocr <image>`) and JSON output, so the engine adapter is unchanged.
+- Desktop, Android, CLI installers and CI build only the Rust engine; the `python` options, PyInstaller, Chaquopy,
+  wheels, uv, Ruff, import-linter and the differential/interop harness are deleted once the ports land.
+- `apps/api` is deleted last, after the test ports pass.
+
+| Agent | Owns |
+|---|---|
+| T1 | `tests/api`, `tests/cli` -> `bento-http/tests`, `bento-cli` tests |
+| T2 | sync (unit + integration) |
+| T3 | fake_telegram, telegram_vault, telegram_mtproto, storage_pipeline, storage |
+| T4 | pairing, security, devices, android, e2e, smoke |
+| T5 | embeddings, search, smart_search, models, ocr, indexing |
+| T6 | photos, media, backup, db, migrations, jobs, worker, activity, drive, drive_paths, contracts, domain, ingestion, events, trash, top-level test files |
+| R1 | `scripts/release` -> TypeScript/Bun |
+| R2 | readme generator, setup, seed, doctor, smoke, benchmark, pre_commit scripts, Android e2e host helpers and benchmark summary |
+| O1 | `crates/bento-ocr`, `scripts/build-addons.sh` |
+| P1 | Android: Rust engine only |
+| P2 | Desktop: Rust engine only; install/packaging scripts |
+| P3 | CI workflows, local-ci, Makefile, pre-commit, lint config |
 
 ## Measurements
 
