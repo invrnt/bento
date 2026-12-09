@@ -444,17 +444,29 @@ impl Device {
             "{started}"
         );
         let manual = self.options.manual_login;
+        let last = Mutex::new(Value::Null);
         wait_until(
             async || {
                 if manual {
                     self.post("/dev/fake-telegram/approve-login", Value::Null).await;
                 }
                 let status = self.get("/account").await;
+                *last.lock().unwrap() = status.clone();
                 (status["step"] == "authorized").then_some(status)
             },
             30.0,
             0.3,
-            || format!("{} QR sign-in", self.name),
+            || {
+                let cloud = fs::read_to_string(self.cloud_dir.join("cloud.json")).unwrap_or_default();
+                let cloud: Value = serde_json::from_str(&cloud).unwrap_or(Value::Null);
+                format!(
+                    "{} QR sign-in; last status {}; login_tokens {}; now {:?}",
+                    self.name,
+                    last.lock().unwrap(),
+                    cloud["login_tokens"],
+                    SystemTime::now(),
+                )
+            },
         )
         .await
     }
