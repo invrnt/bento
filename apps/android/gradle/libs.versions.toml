@@ -8,6 +8,8 @@ chaquopy = "17.2.0"
 python = "3.13"
 jdk = "17"
 ndk = "27.1.12297006"
+# NDK of the Rust engine (-PbentoEngine=rust, scripts/build-android-engine.sh): cargo-ndk links bento-ffi with it.
+ndkEngine = "28.2.13676358"
 # Kotlin bindings of the Rust engine (uniffi 0.33, apps/engine/crates/bento-ffi) load libbento_ffi.so through JNA.
 jna = "5.17.0"
 compileSdk = "37"

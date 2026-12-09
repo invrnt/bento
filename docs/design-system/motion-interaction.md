@@ -27,4 +27,4 @@ Motion is calm and precise: elements settle into their compartment. Tokens and r
 - Failed partial processing shows warning state but asset remains accessible.
 - Search results show match explanation.
 - Empty states are concise and actionable.
-- The job status pill in the top bar is always visible and links to Jobs.
+- The status pill in the top bar is always visible and opens Activity.

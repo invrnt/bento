@@ -8,7 +8,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.BuildConfig
-import dev.bento.engine.ChaquopyEngineRuntime
 import dev.bento.engine.DebugOptions
 import dev.bento.engine.DeviceReset
 import dev.bento.engine.EngineBuildInfo
@@ -108,7 +107,13 @@ object EngineModule {
     fun runtime(
         @ApplicationContext context: Context,
         bridges: BridgeSet
-    ): EngineRuntime = ChaquopyEngineRuntime(context, bridges)
+    ): EngineRuntime {
+        // EngineRuntimeFactory comes from src/python or src/rust, chosen with the `bentoEngine` Gradle property.
+        check(EngineRuntimeFactory.KIND == BuildConfig.ENGINE_KIND) {
+            "engine source set ${EngineRuntimeFactory.KIND} does not match ENGINE_KIND ${BuildConfig.ENGINE_KIND}"
+        }
+        return EngineRuntimeFactory.create(context, bridges)
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides

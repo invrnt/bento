@@ -4,6 +4,11 @@ Status: binding for the Android app. Product contract: `product/android.md`. Pro
 
 ## 1. Decision
 
+> **Migration in progress.** The backend is moving to the Rust engine (`architecture/rust-migration.md`, Wave 4).
+> Android builds either runtime from the same Kotlin app, selected at build time by the Gradle property `bentoEngine`
+> (`python` = this document's Chaquopy runtime, still the default; `rust` = `apps/engine/crates/bento-ffi` through
+> uniffi + JNA, §4.2). The default flips to `rust` once the emulator journeys pass on it.
+
 **Native Kotlin + Jetpack Compose UI on top of the existing Python backend, embedded in the app process with Chaquopy.** The phone runs the same `apps/api/src/bento` package as the desktop sidecars: the same domain, sync engine, crypto, pairing, Telethon transport, SQLite schema, and migrations. Kotlin owns everything the user touches and everything that is an Android system API; Python owns everything that is Bento.
 
 Why:
@@ -78,6 +83,40 @@ Another app can bind a loopback port the moment Bento's listener frees it (idle 
 - Chaquopy needs `ndk.abiFilters` and refuses AGP ABI splits, and it puts per-ABI Python assets in the base module, so each release APK (arm64-v8a, universal) is its own build with `-PbentoAbis` (`dev/android-release.md`).
 - The process that runs the engine must stay un-frozen while it works: the engine runs inside a bound/started service (`EngineService`) whenever any holder is active. Android's cached-app freezer otherwise stalls loopback requests mid-call.
 - Python PSS budget for the idle engine: **160 MB** (measured ~152 MB on the emulator). Engine imports are lazy: `interfaces/android/engine.py` imports no FastAPI, uvicorn, alembic or Telethon until `start_api`/`start_worker`, `migrate` checks the head without alembic, and production builds skip OpenAPI.
+
+### 4.2 Rust runtime (`-PbentoEngine=rust`)
+
+- Engine: `apps/engine/crates/bento-ffi`, a `cdylib` (`libbento_ffi.so`) built per ABI of `bentoAbis` with cargo-ndk
+  4.1.2 (release profile: thin LTO, `panic = abort`, stripped; API 26; NDK `ndkEngine` in `libs.versions.toml`;
+  arm64-v8a ~25 MB). It links only libc/libm/libdl; HEIC is decoded through the `MediaTools` bridge and PDFium is not
+  bundled. Migrations are embedded in the binary, so there are no migration assets and `migrationsDir` is ignored.
+- Kotlin calls it through the uniffi 0.33 bindings (package `dev.bento.engine.ffi`, generated at build time, never
+  checked in) on JNA (`net.java.dev.jna:jna` AAR, which carries `libjnidispatch.so` per ABI). The bridges are the
+  `bento-ffi` foreign traits; failures cross as typed `EngineException`s instead of Python exceptions.
+- Runtime selection: `:core:engine` compiles `src/main/kotlin` plus exactly one of `src/python/kotlin`
+  (`ChaquopyEngineRuntime`) or `src/rust/kotlin` (`RustEngineRuntime`, the Rust bridge adapters). Both define
+  `dev.bento.engine.di.EngineRuntimeFactory` (same FQN); `EngineModule` binds `EngineRuntime` through it and checks
+  `EngineRuntimeFactory.KIND == BuildConfig.ENGINE_KIND` (`"python"` or `"rust"`). `EngineHost` copies migration
+  assets only for `python`. JVM tests of the Rust runtime live in `src/testRust/kotlin` (rust builds only).
+- Gradle (`core/engine/build.gradle.kts`): with `rust` the Chaquopy plugin is not applied (it is applied
+  conditionally, after the Android plugin) and the Python source sync, pip wheels and migration assets are not
+  configured. `buildRustEngineJniLibs` and `generateRustEngineBindings` run `scripts/build-android-engine.sh` (also
+  usable alone for CI or debugging) and feed every variant through `variant.sources.jniLibs` / `variant.sources.kotlin`
+  `addGeneratedSourceDirectory`. Their inputs are the engine crates, `contracts/`, `Cargo.toml` and `Cargo.lock`, so
+  Gradle skips them when the engine did not change; cargo does the incremental work otherwise. The bindings come from
+  the host debug library (release `.so` files are stripped of uniffi metadata). `bentoCargoJobs` sets
+  `CARGO_BUILD_JOBS`; `CARGO_TARGET_DIR` is honoured.
+- R8: `core/engine/consumer-rules.pro` keeps JNA (`com.sun.jna.**` and subclasses of its types) and
+  `dev.bento.engine.ffi.**`, which JNA reaches by reflection.
+- Build requirements: a stable Rust toolchain, `rustup target add aarch64-linux-android x86_64-linux-android`,
+  `cargo install cargo-ndk --version 4.1.2 --locked`, and the `ndkEngine` NDK (`sdkmanager "ndk;<version>"`).
+
+```sh
+cd apps/android
+./gradlew :app:assembleDebug -PbentoEngine=rust -PbentoCargoJobs=2               # x86_64 (bentoAbis default)
+./gradlew :app:assembleRelease -PbentoEngine=rust -PbentoAbis=arm64-v8a,x86_64
+../../scripts/build-android-engine.sh --abis arm64-v8a --jni-libs /tmp/jni --bindings /tmp/kt  # no Gradle
+```
 
 ## 5. Platform adapters (Python) and host bridges (Kotlin)
 
@@ -204,7 +243,8 @@ apps/android/
   python-wheels/            locally built Android wheels (build_all.sh) and the generated requirements-android.txt
   scripts/                  design-system generators (tokens, Lucide icons) and their drift check
   app/                      Application, MainActivity, ShareActivity, navigation, DI, manifest
-  core/engine/              Chaquopy config, BentoEngine, bridges, python include list
+  core/engine/              BentoEngine, bridges; src/python (Chaquopy runtime, python include list) or src/rust
+                            (bento-ffi runtime, uniffi bindings + cargo-ndk tasks), chosen by -PbentoEngine
   core/api/                 OkHttp client, generated DTOs, SSE, Coil fetcher, Media3 data source
   core/data/                repositories, paging sources, UI cache
   core/designsystem/        theme (generated tokens), typography, icons (generated), primitives
@@ -234,6 +274,8 @@ apps/android/
   `SettingsScreen.kt` imports). Do not add new ones.
 - Gradle Kotlin DSL with a version catalog; compileSdk 37 (minor 2), targetSdk 36, minSdk 29.
 - CI (`dev/ci.md`): `android.yml` runs lint, detekt/ktlint, JVM unit and Roborazzi tests, the OpenAPI and generator drift checks and unsigned debug/release/androidTest builds for both ABIs; `android-journeys.yml` runs the emulator journeys (API 35) on pushes to `main`. Benchmarks run locally (`dev/android-performance.md`). Release APKs are built unsigned in Actions or locally and signed on a maintainer's machine (`dev/android-release.md`); signing keys never go into Actions.
+- `ci.yml`'s `Android` job builds the Python engine; a manual run with `android-engine=rust` builds the Rust one
+  (`dev/ci.md`). Locally, `scripts/local-ci.sh --android-engine rust` does the same for every Android component.
 - Backend CI runs `tests/unit/android` (adapters with fake bridges, run everywhere) and `tests/api/android`.
 
 ## 12. Alternative considered

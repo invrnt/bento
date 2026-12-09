@@ -2,7 +2,8 @@ package dev.bento.engine
 
 /**
  * The embedded backend as seen from Kotlin: the `bento.interfaces.android.engine` entrypoints of
- * `api/android-endpoints.md` §1. [ChaquopyEngineRuntime] is the real implementation; JVM tests use a fake.
+ * `api/android-endpoints.md` §1. `ChaquopyEngineRuntime` (`src/python`) or `RustEngineRuntime` (`src/rust`) is the
+ * real implementation, per `BuildConfig.ENGINE_KIND`; JVM tests use a fake.
  *
  * Every method blocks and is called from the engine's single background thread.
  */

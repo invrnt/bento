@@ -7,11 +7,14 @@
 #                attestations, stages them onto a Draft GitHub Release vX.Y.Z at datacenter speed, and
 #                uploads only the tiny `release-metadata` artifact (~50 KB).
 #
+# `-f engine=rust` bundles the Rust engine (apps/engine) as the desktop sidecar instead of the PyInstaller one.
+#
 # Everything built here is unsigned and NO signing key ever reaches GitHub Actions. A maintainer downloads
 # `release-metadata` and `android-unsigned-apks`, signs locally, and publishes explicitly.
 #
 #   gh workflow run release-build.yml --ref vX.Y.Z                    # release build, on the signed tag
 #   gh workflow run release-build.yml --ref main -f release=false     # dry run on any branch, no secrets
+#   gh workflow run release-build.yml --ref vX.Y.Z -f engine=rust     # desktop bundles the Rust engine
 #
 # See docs/dev/releasing.md.
 name: Release build
@@ -23,6 +26,13 @@ on:
         description: Release build (run on a vX.Y.Z tag). Off = dry run on any branch, without secrets.
         type: boolean
         default: true
+      engine:
+        description: >-
+          Backend bundled in the desktop apps as bento-sidecar (BENTO_ENGINE). `rust` builds apps/engine with
+          libheif + libde265 next to it; the CLI and the addons stay Python either way.
+        type: choice
+        options: [python, rust]
+        default: python
 
 permissions:
   contents: read
@@ -37,7 +47,7 @@ env:
 
 jobs:
   desktop-cli:
-    name: desktop-cli / ${{ matrix.id }}${{ !inputs.release && ' (dry run)' || '' }}
+    name: desktop-cli / ${{ matrix.id }}${{ inputs.engine == 'rust' && contains(matrix.only, 'desktop') && ' (rust engine)' || '' }}${{ !inputs.release && ' (dry run)' || '' }}
     # release-build holds the Telegram app api_id/api_hash that every Bento binary embeds; only v* tags may use it.
     # release-build-dry-run holds nothing.
     environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}
@@ -102,6 +112,11 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q fakeroot dpkg-dev xvfb
+      - name: Rust engine toolchain and libheif
+        if: inputs.engine == 'rust' && contains(matrix.only, 'desktop')
+        uses: ./.github/actions/rust-engine-setup
+        with:
+          cache-key: release-${{ matrix.id }}
       - name: bento-release build --for-import
         shell: bash
         env:
@@ -110,6 +125,8 @@ jobs:
           BENTO_RELAY_URL: ${{ vars.BENTO_RELAY_URL }}
           BENTO_PUBLIC_SITE_URL: https://bentocloud.app
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
+          # Unset (python) keeps build-config.json free of the `engine` key, exactly as before the option existed.
+          BENTO_ENGINE: ${{ inputs.engine == 'rust' && contains(matrix.only, 'desktop') && 'rust' || '' }}
           MODE: ${{ inputs.release && '--release' || '' }}
           ONLY: ${{ matrix.only }}
         run: python scripts/release/bento-release build $MODE --for-import $ONLY

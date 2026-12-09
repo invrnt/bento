@@ -16,7 +16,6 @@ export const appRoutes = {
   account: "/settings/account",
   activity: "/activity",
   devices: "/settings/devices",
-  jobs: "/jobs",
   recoveryKit: "/settings?section=recovery",
   settings: "/settings",
   trash: "/trash",
@@ -32,6 +31,7 @@ export type ActivityStatusKind =
   | "uploading"
   | "downloading"
   | "syncing"
+  | "working"
   | "paused"
   | "offline"
   | "waiting"

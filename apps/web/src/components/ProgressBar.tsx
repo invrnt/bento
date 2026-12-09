@@ -4,13 +4,15 @@ export type ProgressBarProps = {
   className?: string;
   /** Accessible name; omit to render a decorative bar. */
   label?: string;
-  tone?: "accent" | "success" | "danger";
+  /** `neutral` for work that is paused. */
+  tone?: "accent" | "success" | "danger" | "neutral";
   value: number;
 };
 
 const toneClasses = {
   accent: "bg-accent",
   danger: "bg-danger",
+  neutral: "bg-ink-subtle",
   success: "bg-success",
 };
 

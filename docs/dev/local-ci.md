@@ -119,6 +119,13 @@ Presets: `--light` (backend web desktop site relay release), `--merge` (light + 
 | Android change with UI journeys | Emulator journeys (also run on `main` and via `workflow_dispatch` in `android-journeys.yml`) | `scripts/local-ci.sh --android-fast --journeys`   |
 | Release candidate               | Full run with journeys (and `--desktop-native` / `--benchmarks` when relevant), recorded      | `scripts/local-ci.sh --full --record …`           |
 
+Android engine: every Android component and the journeys build the Python (Chaquopy) engine by default.
+`--android-engine rust` (or `BENTO_ANDROID_ENGINE=rust`) passes `-PbentoEngine=rust` instead: it skips the wheels,
+needs cargo-ndk 4.1.2, the `aarch64-linux-android`/`x86_64-linux-android` Rust targets and the `ndkEngine` NDK from
+`apps/android/gradle/libs.versions.toml`, shares the engine component's Cargo target dir (`BENTO_CI_CARGO_TARGET_DIR`)
+and caps cargo at 2 jobs inside the Gradle step. The PASS cache keys rust runs separately (they also hash
+`apps/engine`). Example: `scripts/local-ci.sh --android-fast --journeys --android-engine rust`.
+
 Android work: `--android-fast` is the quick lane (generators, drift, lint, unit and Roborazzi tests, debug build); `--android-full` adds Android lint, both ABIs and the instrumented-test APK; `--journeys` and `--benchmarks` need the emulator.
 
 ## 4. Evidence log

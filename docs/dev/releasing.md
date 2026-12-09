@@ -350,6 +350,37 @@ of the release, or a file that would replace a different one (`--replace` to acc
 desktop update manifests with `BENTO_UPDATE_SIGNING_KEY_FILE`, rewrites `SHA256SUMS` over every asset and signs
 it again, so the merged release has one signed checksum list. `bento-release sign` repeats that last step.
 
+### Building releases with the Rust engine
+
+The desktop apps bundle the Python (PyInstaller) sidecar by default. To ship the Rust engine (`apps/engine`,
+[Rust migration](../architecture/rust-migration.md)) instead, dispatch the release build with `engine=rust`:
+
+```sh
+gh workflow run release-build.yml --ref vX.Y.Z -f engine=rust
+gh workflow run release-build.yml --ref main -f release=false -f engine=rust     # dry run first
+gh workflow run desktop-native.yml --ref main -f engine=rust                     # packaged smoke test only
+```
+
+Only the desktop component changes: `bento-sidecar` is the Rust binary with libheif and libde265 next to it, and
+`build-config.json` says `"engine": "rust"` (checked by `verify-artifacts.mjs`). The CLI, the addons, the SBOMs and
+Android are built as usual, and everything after the workflow (download, `import`, signing, publishing) is the same.
+How the native libraries are built and pinned is in
+[CI](ci.md#desktop-builds-with-the-rust-engine). PDFium is not bundled yet, so a Rust-engine desktop skips PDF
+previews and PDF text extraction.
+
+On your own machines, set `BENTO_ENGINE=rust` and a libheif prefix before `bento-release build`:
+
+```sh
+scripts/build-libheif.sh --prefix ~/.cache/bento/libheif               # Linux and macOS; once per pin change
+export BENTO_ENGINE=rust BENTO_LIBHEIF_PREFIX=~/.cache/bento/libheif
+# Windows: vcpkg install libheif[core]:x64-windows, then BENTO_LIBHEIF_PREFIX=<vcpkg>/installed/x64-windows
+scripts/release/bento-release build --release --for-import
+```
+
+On macOS also export `MACOSX_DEPLOYMENT_TARGET=12.0`. Signed local builds have not been tried with the Rust
+engine yet: before shipping one, check that the bundled dylibs (macOS) and DLLs (Windows) come out signed. The
+default stays `python` until the owner switches it.
+
 ### Publishing
 
 ```sh

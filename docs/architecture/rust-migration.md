@@ -74,6 +74,28 @@ passes the differential suite; Juan validates the app end to end after the last 
    Need another crate? Say so in your report; do not edit `Cargo.toml` or `lib.rs`.
 10. **Comments.** Keep the useful Python docstrings as `///` docs; no "ported from" noise beyond the file header.
 
+## Runtime parity notes
+
+- **Version.** `bento_domain::APP_VERSION` is the repository `VERSION` file read at build time (`include_str!`).
+  `bento --version`, the CLI client header, the daemon endpoint/status and the `app_version` setting (API, probe) all
+  use it; the Cargo workspace version is internal. `bento-ffi` still reports `CARGO_PKG_VERSION` in its status.
+- **Threads.** `bento` and `bento-sidecar` build their tokio runtime with 2 worker threads
+  (`launcher::build_runtime`); `TOKIO_WORKER_THREADS` overrides it. Media, OCR, text extraction, crypto and the
+  sync adapters run on `spawn_blocking`; most other repositories still run their short SQLite statements inline on a
+  worker (as Python ran them on its event loop), bounded by the 5 s busy timeout.
+- **Logging.** `bento daemon run` and the sidecar share `launcher::DEFAULT_LOG_FILTER` (`RUST_LOG` overrides it).
+  The daemon writes the engine's `tracing` lines to the profile's `daemon.log`, next to its supervisor lines (Python's
+  API and worker children wrote to `api.log` / `worker.log`).
+- **Telegram resolvers.** `ChatsResolver`, `TransportResolver` and `AccountResolver` return
+  `Result<Option<_>, DomainError>` like `TelegramResolver`: a Telegram runtime that cannot be built surfaces its own
+  error code (Python's resolver raises), not `storage_unavailable`.
+- **Trash purge order.** Service: per item, expand -> purge blobs -> remote `delete_ref` (each blob marked
+  remote-deleted right after) -> catalog rows -> local cache/copies -> search indexes. Catalog rows: thumbnails,
+  album items, blob parts and refs, `backup_files` skipped, queued/retrying jobs, assets, folders (children first).
+  This is Python's executed SQL order (checked with the SQLAlchemy echo: the ORM flushes `DELETE FROM assets` at
+  commit, after the bulk `backup_files`/`jobs` statements), not its source order. Pinned by
+  `purge_runs_remote_then_catalog_then_local_then_index` and `purge_drops_pending_jobs_before_the_asset_row`.
+
 ## Waves
 
 | Wave | When | Content |

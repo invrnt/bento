@@ -37,7 +37,9 @@ thread (never from inside the engine runtime). Records and enums are `uniffi::Re
 `site_url`, `app_version`, `device_name_default`, `migrations_dir`, `fake_telegram_dir`, `fake_telegram_url`,
 `settings` (allow-listed debug overrides) and `openapi`. Unknown keys cannot exist with a typed record, so the
 "Unknown config keys" check disappears; every other validation is kept (platform, missing keys, 32-byte key, fake
-backend refused in production, override allow-list, idempotent fingerprint including bridge identities).
+backend refused in production, override allow-list, idempotent fingerprint). The fingerprint covers which bridges
+are present, not their identities: uniffi wraps the same Kotlin object in a new handle on every call, so a repeated
+`configure` from the same process must still match.
 
 ### Host bridges
 
@@ -48,7 +50,8 @@ the same methods in snake_case: `MediaTools` (`thumbnail`, `video_frame`, `pdf_p
 `adopt`). Kotlin passes them in the `HostBridges` record (all optional), the Rust twin of `BridgeSet`. Failures are
 `HostBridgeError.Failed(code, reason)`; `ForeignX` adapters hand them to A13's adapters as `BridgeException`, which
 reduce them to the code (`unsupported`, `not_found`, `permission_denied`, `io`, `cancelled`). Any other Kotlin
-exception becomes `io`. File descriptors (`open_fd`, `adopt`) stay detached ints that the engine adopts and closes.
+exception (or unknown code, e.g. `key_lost`) becomes `io`. The `reason` is dropped at the boundary (it may hold paths
+or content URIs) and `HostBridgeError`'s `Debug` prints only the code. File descriptors (`open_fd`, `adopt`) stay detached ints that the engine adopts and closes.
 
 ## Behaviour differences from Python
 
@@ -60,12 +63,17 @@ exception becomes `io`. File descriptors (`open_fd`, `adopt`) stay detached ints
   configurable through `axum::serve` (gap; needs `hyper-util` + `socket2` if required).
 - `stop` aborts a task that did not finish in time (Python left the thread running) but still reports `false`.
 - `on_event("low_memory")` only wakes the worker (no GC in Rust).
-- `configure` reads no process environment at all (`load_effective_settings_with(..., process_env = {})`), and the
-  temporary directory is set with `tempfile::env::override_temp_dir(<cache_dir>/tmp)` (once per process).
+- `configure` reads no process environment at all (`load_effective_settings_with(..., process_env = {})`). It does
+  write two: `TMPDIR=<cache_dir>/tmp` (plus `tempfile::env::override_temp_dir`, once per process), because
+  `std::env::temp_dir()` (Telegram album staging) would otherwise be Android's unwritable `/data/local/tmp`; and the
+  debug override `BENTO_FAKE_TELEGRAM_MANUAL_LOGIN`, which the fake Telegram options read from the process
+  environment (in Python this override never took effect).
+- The worker runtime cannot flush the rate-limited Android notifier (`NotifierPort` has no `flush`), so the engine
+  runs a 1 s flush task beside the worker (Python flushed on each idle pass of the worker loop).
 - Redaction: same patterns and order. The redacting writer is the global `tracing` subscriber (installed by
   `warm_up`/`configure`); it cannot be removed, so `uninstall` detaches the sinks. There is no stdout/stderr capture
-  (the engine never prints). The debug "mirror" writes to stderr, which is not logcat on Android: a logcat mirror
-  needs an `android_log` writer (wave 4). The early buffer keeps the newest 500 lines.
+  (the engine never prints). The debug "mirror" writes to logcat on Android (`__android_log_write`, tag
+  `bento-engine`, priority from the event level; `liblog` becomes a NEEDED library) and to stderr elsewhere. The early buffer keeps the newest 500 lines.
 - `warm_up` compiles the redaction patterns and starts the runtime; the report says `"engine": "rust"` instead of a
   Python version.
 

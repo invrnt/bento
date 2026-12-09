@@ -40,7 +40,12 @@ class EngineConfigFactory(private val context: Context, private val build: Engin
             siteUrl = build.siteUrl?.takeIf { it.isNotBlank() },
             appVersion = build.appVersion,
             deviceNameDefault = android.os.Build.MODEL ?: "Android",
-            migrationsDir = MigrationAssets.extract(context).absolutePath,
+            // The Rust engine embeds its migrations; only the Python one reads them from disk.
+            migrationsDir = if (BuildConfig.ENGINE_KIND == "python") {
+                MigrationAssets.extract(context).absolutePath
+            } else {
+                null
+            },
             debugOptions = debug
         )
     }

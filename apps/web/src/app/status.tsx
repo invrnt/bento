@@ -11,6 +11,9 @@ import type { ActivityStatus } from "../features/activity/activityModel";
 import { appRoutes, describeActivity } from "../features/activity/activityModel";
 import type { ActivityStore } from "../features/activity/activityStore";
 import { activityStore, useActivity } from "../features/activity/activityStore";
+import { describeWorkStatus } from "../features/activity/workModel";
+import type { WorkSummaryStore } from "../features/activity/workStore";
+import { useWorkSummary, workSummaryStore } from "../features/activity/workStore";
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
 import { formatBytes, formatMessage } from "../lib/format";
@@ -43,12 +46,16 @@ export function ActivityStatusPill({ onNavigate, status }: ActivityStatusPillPro
   );
 }
 
+/** Driven by the work summary's headline (`describeWorkStatus`); a removed device or no connection outranks it. */
 export function ConnectedActivityStatusPill({
   onNavigate,
   store = activityStore,
-}: NavigateProps & { store?: ActivityStore }) {
+  workStore = workSummaryStore,
+}: NavigateProps & { store?: ActivityStore; workStore?: WorkSummaryStore }) {
   const { activity, error } = useActivity(store);
-  return <ActivityStatusPill onNavigate={onNavigate} status={describeActivity(activity, error)} />;
+  const work = useWorkSummary(workStore);
+  const status = describeWorkStatus(work.summary, activity, work.error, error);
+  return <ActivityStatusPill onNavigate={onNavigate} status={status} />;
 }
 
 /**

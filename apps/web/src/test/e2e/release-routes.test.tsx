@@ -21,7 +21,7 @@ describe("release route smoke", () => {
     { heading: "Drive", path: "/drive" },
     { heading: "Fotos", path: "/photos" },
     { heading: "Búsqueda", path: "/search?q=factura" },
-    { heading: "Trabajos", path: "/jobs" },
+    { heading: "Actividad", path: "/activity" },
     { heading: "Ajustes", path: "/settings" },
   ])("renders $heading at $path", async ({ heading, path }) => {
     stubApi();
@@ -30,6 +30,17 @@ describe("release route smoke", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+  });
+
+  it("redirects the retired /jobs route to Activity", async () => {
+    stubApi();
+    window.history.pushState({}, "", "/jobs");
+
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Actividad" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/activity");
+    expect(screen.queryByRole("link", { name: "Trabajos" })).not.toBeInTheDocument();
   });
 
   it("keeps upload entrypoints visible in Drive and Photos", async () => {

@@ -8,6 +8,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      android-engine:
+        description: Embedded Android backend for the Android job (-PbentoEngine); python stays the gate until the flip.
+        type: choice
+        options: [python, rust]
+        default: python
 
 permissions:
   contents: read
@@ -297,9 +303,11 @@ jobs:
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
       (needs.changes.outputs.android == 'true' || needs.changes.outputs.api == 'true')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false
+      # Pull requests and pushes always build the Python (Chaquopy) engine; a manual run can pick the Rust one.
+      ANDROID_ENGINE: ${{ inputs.android-engine || 'python' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -309,6 +317,7 @@ jobs:
         with:
           uv-version: ${{ env.UV_VERSION }}
           lfs: ${{ needs.changes.outputs.android == 'true' && 'true' || 'false' }}
+          rust-engine: ${{ env.ANDROID_ENGINE == 'rust' }}
       - name: Generator tests
         if: needs.changes.outputs.android == 'true'
         run: npm test --prefix apps/android/scripts
@@ -321,7 +330,7 @@ jobs:
           ./gradlew --console=plain
           :core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift
           ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug
-          -PbentoBuildPython="$BUILD_PYTHON"
+          -PbentoBuildPython="$BUILD_PYTHON" -PbentoEngine="$ANDROID_ENGINE" -PbentoCargoJobs=2
       - name: API-coupled Android checks (OpenAPI drift, api/engine unit tests, debug build)
         if: needs.changes.outputs.android != 'true'
         working-directory: apps/android
@@ -330,7 +339,7 @@ jobs:
         run: >-
           ./gradlew --console=plain
           :core:api:checkOpenApiDrift :core:api:testDebugUnitTest :core:engine:testDebugUnitTest :app:assembleDebug
-          -PbentoBuildPython="$BUILD_PYTHON"
+          -PbentoBuildPython="$BUILD_PYTHON" -PbentoEngine="$ANDROID_ENGINE" -PbentoCargoJobs=2
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

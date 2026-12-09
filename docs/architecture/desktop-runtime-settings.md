@@ -125,12 +125,19 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
   the PyInstaller bundle uses, and makes `write-build-config.mjs` record `"engine": "rust"` (`--keep-existing` fails if
   a kept file names another engine). Native libraries of the Rust engine: libheif is linked at build time
   (bento-adapters' default `heif` feature; `libheif-rs` is pinned to the libheif 1.17 API, so libheif >= 1.17 through
-  pkg-config, or vcpkg on Windows). Hosts with an older one (Ubuntu 22.04 ships 1.12) install a newer libheif under a
-  prefix and pass `--libheif-prefix DIR` (or `BENTO_LIBHEIF_PREFIX`), which copies `libheif` next to the binary with an
-  `$ORIGIN`/`@loader_path` rpath; libheif's HEVC decoder `libde265` stays a system library. PDFium is optional at run
-  time: `pdfium-render` loads `libpdfium.so`/`libpdfium.dylib`/`pdfium.dll` from the executable's directory, then the
+  pkg-config, or vcpkg on Windows). Release bundles carry their own: `scripts/build-libheif.sh --prefix DIR` builds
+  pinned, checksum-verified libheif and libde265 (the only codec; no encoders, no plugins) on Linux and macOS, and
+  Windows uses vcpkg's `libheif[core]:x64-windows`. `build-engine.sh --libheif-prefix DIR` (or `BENTO_LIBHEIF_PREFIX`)
+  links against that prefix and copies both libraries next to the binary (`$ORIGIN`/`@loader_path` rpath, DLLs beside
+  the `.exe`), then checks that nothing loads from the prefix or a package manager. Without it the binary needs a
+  system libheif >= 1.17 (fine for local builds; Ubuntu 22.04 ships 1.12). PDFium is optional at run time:
+  `pdfium-render` loads `libpdfium.so`/`libpdfium.dylib`/`pdfium.dll` from the executable's directory, then the
   system library path (`--pdfium FILE` or `BENTO_PDFIUM_LIBRARY` bundles one); without it PDF previews and PDF text
-  extraction are skipped.
+  extraction are skipped. Release bundles ship without PDFium for now: pdfium-render 0.9.7 binds the PDFium 8179 API,
+  so the chromium/6462 build inside pypdfium2 4.30 (the Python sidecar's) fails to bind.
+  `verify-artifacts.mjs` checks the layout: `engine` in `build-config.json` (and `BENTO_ENGINE` when set), no
+  PyInstaller tree, and libheif plus libde265 next to `bento-sidecar` (`BENTO_ENGINE_SYSTEM_LIBHEIF=1` waives that).
+  `release-build.yml` and `desktop-native.yml` take `-f engine=rust` ([CI](../dev/ci.md)).
 - Artifacts: Windows Squirrel installer, macOS DMG and zip, Linux `.deb` and zip.
 - Bundle or verify ffmpeg and required native libraries per platform. Large embedding models remain optional downloads with checksum, progress, cancellation, and resumability.
 - Publish signed checksums, SBOM, provenance, and one immutable updater manifest per supported platform/architecture. macOS and Windows code signing is not in place yet ([#67](https://github.com/invrnt/bento/issues/67)). A remote update check reads metadata only; main downloads and verifies exact HTTPS assets by hash/size before serving any Squirrel feed from loopback. Installation is explicit and fails closed on signature, schema, target, hash, size, or feed mismatch.

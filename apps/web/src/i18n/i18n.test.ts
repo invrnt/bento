@@ -17,6 +17,7 @@ import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
+import { enWork } from "./en/work";
 import { esDriveFilters } from "./es/driveFilters";
 import { esDriveNav } from "./es/driveNav";
 import { esDrivePane } from "./es/drivePane";
@@ -32,6 +33,7 @@ import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
+import { esWork } from "./es/work";
 
 const groups: Array<[string, Record<string, string>, Record<string, string>]> = [
   ["base", esBase, enBase],
@@ -50,6 +52,7 @@ const groups: Array<[string, Record<string, string>, Record<string, string>]> = 
   ["driveQuick", esDriveQuick, enDriveQuick],
   ["driveRename", esDriveRename, enDriveRename],
   ["shortcuts", esShortcuts, enShortcuts],
+  ["work", esWork, enWork],
 ];
 
 const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();

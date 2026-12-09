@@ -2,6 +2,7 @@
 # tests, the PyInstaller sidecar and Electron Forge makers, a packaged smoke test and an artifact check. Nothing here
 # is signed: release packages are built with scripts/release/bento-release (release-build.yml for Windows and macOS)
 # and every signature is made on a maintainer's machine. See docs/dev/ci.md.
+# `gh workflow run desktop-native.yml -f engine=rust` packages the Rust engine (apps/engine) as the sidecar instead.
 name: Desktop native
 
 on:
@@ -28,6 +29,12 @@ on:
   schedule:
     - cron: "41 6 * * 1"
   workflow_dispatch:
+    inputs:
+      engine:
+        description: Backend bundled as bento-sidecar (BENTO_ENGINE). Pull requests, pushes and the schedule use python.
+        type: choice
+        options: [python, rust]
+        default: python
 
 permissions:
   contents: read
@@ -41,7 +48,7 @@ env:
 
 jobs:
   native:
-    name: ${{ matrix.id }} unsigned package
+    name: ${{ matrix.id }} unsigned package${{ inputs.engine == 'rust' && ' (rust engine)' || '' }}
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     strategy:
       fail-fast: false
@@ -82,6 +89,11 @@ jobs:
       - name: Linux packaging and smoke dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q fakeroot xvfb
+      - name: Rust engine toolchain and libheif
+        if: inputs.engine == 'rust'
+        uses: ./.github/actions/rust-engine-setup
+        with:
+          cache-key: native-${{ matrix.id }}
       - name: Install locked dependencies
         shell: bash
         run: |
@@ -124,12 +136,17 @@ jobs:
           BENTO_RELAY_URL: ${{ vars.BENTO_RELAY_URL }}
           BENTO_PUBLIC_SITE_URL: https://bentocloud.app
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
+          BENTO_ENGINE: ${{ inputs.engine == 'rust' && 'rust' || '' }}
         run: node apps/desktop/scripts/write-build-config.mjs
       - name: Native sidecar and makers
+        env:
+          BENTO_ENGINE: ${{ inputs.engine == 'rust' && 'rust' || '' }}
         run: npm --prefix apps/desktop run make
       - name: Smoke the packaged app twice
         run: npm --prefix apps/desktop run smoke:packaged
       - name: Verify maker outputs
+        env:
+          BENTO_ENGINE: ${{ inputs.engine == 'rust' && 'rust' || '' }}
         run: npm --prefix apps/desktop run verify:artifacts
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

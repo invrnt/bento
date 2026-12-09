@@ -205,5 +205,27 @@ describe("native packaging scaffold", () => {
     expect(writer).toContain("ENGINE_FIELD");
     const buildEngine = await readFile(path.join(repositoryRoot, "scripts", "build-engine.sh"), "utf8");
     expect(buildEngine).toContain("build --release -p bento-cli --locked");
+    expect(buildEngine).toContain("BENTO_LIBHEIF_PREFIX");
+    const verify = await readFile(path.join(desktopRoot, "scripts", "verify-artifacts.mjs"), "utf8");
+    expect(verify).toContain("verifySidecarEngine");
+  });
+
+  it("lets the release and native workflows bundle the Rust engine, python by default and unsigned", async () => {
+    const repositoryRoot = path.resolve(desktopRoot, "../..");
+    const workflows = path.join(repositoryRoot, ".github", "workflows");
+    for (const name of ["desktop-native.yml", "release-build.yml"]) {
+      const workflow = await readFile(path.join(workflows, name), "utf8");
+      expect(workflow).toMatch(/engine:\n(?:\s+.+\n)*?\s+options: \[python, rust\]\n\s+default: python/u);
+      expect(workflow).toContain("uses: ./.github/actions/rust-engine-setup");
+      expect(workflow).toMatch(/BENTO_ENGINE: \$\{\{ inputs\.engine == 'rust' && .*'rust' \|\| '' \}\}/u);
+    }
+    const setupFile = path.join(repositoryRoot, ".github", "actions", "rust-engine-setup", "action.yml");
+    const setup = await readFile(setupFile, "utf8");
+    expect(setup).toContain("scripts/build-libheif.sh");
+    expect(setup).toContain("libheif[core]:x64-windows");
+    expect(setup).not.toMatch(/SIGNING_KEY|KEYSTORE|CERTIFICATE|codesign|signtool/u);
+    const libheif = await readFile(path.join(repositoryRoot, "scripts", "build-libheif.sh"), "utf8");
+    expect(libheif).toMatch(/LIBHEIF_SHA256="[0-9a-f]{64}"/u);
+    expect(libheif).toMatch(/LIBDE265_SHA256="[0-9a-f]{64}"/u);
   });
 });

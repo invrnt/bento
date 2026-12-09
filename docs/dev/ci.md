@@ -77,6 +77,11 @@ fuller superset):
 - All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
   skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
   CI with `Android` enabled).
+- `Android` builds the Python (Chaquopy) engine, the gate until the Rust engine passes the emulator journeys
+  ([rust-migration.md](../architecture/rust-migration.md), Wave 4). A manual run can build the Rust one instead:
+  `gh workflow run ci.yml --ref <branch> -f android-engine=rust` passes `-PbentoEngine=rust -PbentoCargoJobs=2`,
+  and `android-setup` (input `rust-engine`) then installs the Rust toolchain with the Android targets, cargo-ndk and
+  the `ndkEngine` NDK and skips the Python wheels.
 
 ### Android (`android.yml`)
 
@@ -113,6 +118,9 @@ imports and Windows or macOS path problems that a Linux machine cannot. Local eq
 The smoke starts the app twice on one new profile and prints each run's time and how long the API sidecar took to
 report its port; when a run fails it prints which one and the redacted tail of the profile's `desktop.jsonl`, which
 holds the sidecars' output.
+A manual run can package the Rust engine instead of the PyInstaller sidecar:
+`gh workflow run desktop-native.yml --ref <branch> -f engine=rust` (see
+[Desktop builds with the Rust engine](#desktop-builds-with-the-rust-engine)).
 
 ### Release build (`release-build.yml`)
 
@@ -134,11 +142,36 @@ unsigned release component in parallel across five jobs:
   replaces a **Draft** GitHub Release `vX.Y.Z` at datacenter speed (refusing to touch any already-published release),
   and uploads only the small `release-metadata` artifact (~50 KB).
 
+`-f engine=rust` bundles the Rust engine in the desktop packages
+([below](#desktop-builds-with-the-rust-engine)); the default is `python`.
+
 Everything built here is unsigned and retained for 14 days. It receives only public build values plus the Telegram
 `api_id`/`api_hash`, which ship inside every binary anyway; those two are secrets of the GitHub environment
 `release-build`, which only `v*` tags may use. It never holds signing keys, never creates tags, and never publishes:
 signing (`SHA256SUMS.sig`, update manifests, and Android APKs via `release.sh --sign-only`) and publishing happen on
 the maintainer's machine ([releasing](releasing.md#building-on-windows-and-macos)).
+
+### Desktop builds with the Rust engine
+
+`release-build.yml` and `desktop-native.yml` take a manual input `engine` (`python` | `rust`, default `python`;
+pull requests, pushes and the schedule always build `python`). With `rust`, the desktop jobs run
+`.github/actions/rust-engine-setup` and then the usual build with `BENTO_ENGINE=rust`, so `build-sidecar.mjs`
+calls `scripts/build-engine.sh` instead of PyInstaller and `build-config.json` records `"engine": "rust"`:
+
+- Rust toolchain pinned to the same version as `Engine (Rust)` in `ci.yml` (keep both in step), with
+  `Swatinem/rust-cache` keyed per target.
+- libheif >= 1.17 with libde265, bundled next to `bento-sidecar` through `BENTO_LIBHEIF_PREFIX`. Linux (Ubuntu 22.04
+  ships 1.12) and macOS build it with `scripts/build-libheif.sh` from pinned, SHA-256-checked release tarballs, cached
+  per target and script hash; macOS compiles for `MACOSX_DEPLOYMENT_TARGET=12.0`. Windows installs
+  `libheif[core]:x64-windows` from a pinned vcpkg commit (binary cache per target) and copies `heif.dll` and
+  `libde265.dll` beside the `.exe`.
+- No PDFium yet (PDF previews and PDF text are skipped; see the Packaging section of
+  [desktop runtime settings](../architecture/desktop-runtime-settings.md#packaging)).
+- `verify-artifacts.mjs` fails unless the package's `build-config.json` says `rust`, there is no PyInstaller tree
+  and both libraries sit next to `bento-sidecar`.
+
+Only the desktop component changes: in `release-build.yml` the CLI, the addons, the SBOMs and Android are the same
+as with `python`. The packages stay unsigned.
 
 ## The required check
 
@@ -158,7 +191,10 @@ push. The other workflows report status but do not block merging.
 - Android emulator system image: `android-journeys.yml` caches `system-images;android-35;google_apis;x86_64` across
   runs.
 - Rust: `Swatinem/rust-cache` caches `~/.cargo` and `apps/engine/target`, keyed by the toolchain and `Cargo.lock`.
-  Only pushes to `main` and manual runs save it; pull requests restore it without writing their own.
+  Only pushes to `main` and manual runs save it; pull requests restore it without writing their own. Rust-engine
+  desktop builds use their own per-target keys, plus caches for the libheif prefix (Linux, macOS) and vcpkg's binary
+  cache (Windows). The Android Rust engine (`android-setup` with `rust-engine`) uses the `android` key, and caches the
+  `cargo-ndk` binary separately, keyed by its version and the toolchain.
 - `llama-server`: `release-build.yml`'s `addons` job caches `dist/llama-server` per platform and mode, keyed strictly
   by `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key).
 

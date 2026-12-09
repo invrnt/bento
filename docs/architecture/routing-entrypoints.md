@@ -16,7 +16,7 @@
 - Drive: `/api/drive/*`
 - Photos: `/api/photos/*`
 - Search: `/api/search`
-- Jobs/admin: `/api/jobs`, `/api/admin/reindex`, `/api/admin/storage/reclaim`
+- Jobs/admin: `/api/jobs`, `/api/work/*`, `/api/admin/reindex`, `/api/admin/storage/reclaim`
 - Activity, trash and live updates: `/api/activity`, `/api/trash/*`, `/api/events` (Server-Sent Events)
 - Account and vault: `/api/account/*`, `/api/vault/*`
 - Telegram import and sharing: `/api/telegram/*`, `/api/assets/{asset_id}/share/telegram`
@@ -45,8 +45,8 @@ Vite SPA with client-side routing (`apps/web/src/routes/routeConfig.ts`).
 - `/drive`: root folder.
 - `/drive/folders/:folderId`: folder browser.
 - `/documents`: document filtered search/list.
-- `/jobs`: job status.
-- `/activity`: activity feed.
+- `/activity`: background work grouped by purpose, failures and notices (`design/activity.md`).
+- `/jobs`: retired; replaced with `/activity` in history.
 - `/trash`: trash.
 - `/settings`, `/settings/:section`: settings and storage status.
 - `/join`: pairing link landing (`/join#...`).

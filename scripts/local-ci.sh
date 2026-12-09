@@ -47,6 +47,10 @@
 #   --mem-wait <s>     serial mode: how long to wait for memory before proceeding with a warning (default 600)
 #   --pytest-workers <n> pytest-xdist workers (default: min(8, max(2, CPUs/2)); 0 = no xdist)
 #   --step-timeout <s> kill a step after this long (default 2700; Android/emulator/desktop-native 7200)
+#   --android-engine <python|rust>
+#                      embedded backend for every Android component and the journeys (-PbentoEngine; default
+#                      python). rust needs cargo-ndk, the Android Rust targets and the `ndkEngine` NDK; it skips the
+#                      Python wheels and builds libbento_ffi.so in Gradle with BENTO_CI_CARGO_JOBS (capped at 2)
 #
 # Machine-local overrides: if ~/.config/bento/local-ci.env (or $BENTO_CI_ENV) exists, it is sourced before
 # defaults are computed. Use `${VAR:=value}` in that file so explicit CLI/env overrides still win.
@@ -56,7 +60,7 @@
 # BENTO_EMULATOR_LOCK, BENTO_EMULATOR_LOCK_WAIT, BENTO_CI_ROOT, BENTO_CI_OVERLAP_MIN_MB,
 # BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE,ENGINE}, BENTO_CI_PYTEST_WORKERS,
 # BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}, BENTO_PYINSTALLER_WORK_DIR,
-# BENTO_CI_CARGO_TARGET_DIR, BENTO_CI_CARGO_JOBS.
+# BENTO_CI_CARGO_TARGET_DIR, BENTO_CI_CARGO_JOBS, BENTO_ANDROID_ENGINE.
 set -uo pipefail
 
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -238,6 +242,7 @@ if [[ "${1:-}" == "__journey-script" ]]; then shift; journey_script "$@"; exit $
 STEP_TIMEOUT="${BENTO_CI_STEP_TIMEOUT:-2700}" STEP_TIMEOUT_LONG="${BENTO_CI_STEP_TIMEOUT_LONG:-7200}"
 REF=HEAD DRY_RUN=0 PARALLEL=1 KEEP=0 RECORD="" LOG_DIR="" AUTO_BASE="" MIN_FREE_MB="" MEM_WAIT=600
 FRESH_ANDROID=0 USE_CACHE=1 EXPLICIT_CACHE=0 USE_NM_CACHE=1 FAIL_FAST=0 ENGINE_IF_CHANGED=0
+ANDROID_ENGINE="${BENTO_ANDROID_ENGINE:-python}"
 DEFAULT_PYTEST_WORKERS=$(( CPUS / 2 ))
 (( DEFAULT_PYTEST_WORKERS > 8 )) && DEFAULT_PYTEST_WORKERS=8
 (( DEFAULT_PYTEST_WORKERS < 2 )) && DEFAULT_PYTEST_WORKERS=2
@@ -278,12 +283,14 @@ while (( $# )); do
     --min-free-mb) MIN_FREE_MB="${2:?}"; OVERLAP_MIN_MB="$MIN_FREE_MB"; shift ;;
     --mem-wait) MEM_WAIT="${2:?}"; shift ;;
     --step-timeout) STEP_TIMEOUT="${2:?}"; STEP_TIMEOUT_LONG="${2:?}"; shift ;;
+    --android-engine) ANDROID_ENGINE="${2:?}"; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$SELF" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
   shift
 done
 
+[[ "$ANDROID_ENGINE" == python || "$ANDROID_ENGINE" == rust ]] || die "--android-engine must be python or rust"
 REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run inside the Bento repository"
 SHA="$(git -C "$REPO" rev-parse --verify "$REF^{commit}" 2>/dev/null)" || die "cannot resolve ref '$REF'"
 SHORT="${SHA:0:10}"
@@ -552,6 +559,7 @@ component_fingerprint() {
       local wheels_sig="missing"
       [[ -d "$WHEELS" ]] && wheels_sig="$(ls -1 "$WHEELS" 2>/dev/null | sort | sha256sum | awk '{print substr($1,1,12)}')"
       payload="c=$comp|and=$(git_obj apps/android)|apisrc=$(git_obj apps/api/src)|apimig=$(git_obj apps/api/migrations)|apilock=$(git_obj apps/api/uv.lock)|apipy=$(git_obj apps/api/pyproject.toml)|tok=$(git_obj apps/web/src/styles/tokens.css)|webpkg=$(git_obj apps/web/package.json)|ver=$(git_obj VERSION)|wheels=$wheels_sig|java=$JAVA_VER|node=$NODE_VER|self=$SELF_HASH"
+      [[ "$ANDROID_ENGINE" == rust ]] && payload+="|eng=rust|engine=$(git_obj apps/engine)|rust=$RUST_VER"
       ;;
     *)
       return 1
@@ -616,6 +624,9 @@ build_gradlew() {
     flags+=(--no-daemon)
   fi
   [[ -n "$GRADLE_TEST_FORKS" ]] && flags+=("-PbentoTestParallelForks=$GRADLE_TEST_FORKS")
+  flags+=("-PbentoEngine=$ANDROID_ENGINE")
+  # cargo runs inside the Gradle step's memory scope next to the Gradle JVM: at most 2 rustc jobs there.
+  [[ "$ANDROID_ENGINE" == rust ]] && flags+=("-PbentoCargoJobs=$(( CARGO_JOBS > 2 ? 2 : CARGO_JOBS ))")
   printf './gradlew %s -PbentoBuildPython="$BENTO_BUILD_PYTHON"' "${flags[*]@Q}"
 }
 
@@ -700,6 +711,16 @@ c_engine() {
 }
 
 android_prepare() {
+  if [[ "$ANDROID_ENGINE" == rust ]]; then
+    (( DRY_RUN )) && { printf '  %-16s %-20s rust engine: write local.properties (no wheels)\n' android prepare; return 0; }
+    if ! cargo ndk --version >/dev/null 2>&1; then
+      record "$1" prepare FAIL 0 "cargo-ndk missing (cargo install cargo-ndk --version 4.1.2 --locked)"
+      : >"$LOG_DIR/.failed-$1"
+      return 1
+    fi
+    printf 'sdk.dir=%s\n' "$SDK" >"${STEP_ROOT:-$WT}/apps/android/local.properties"
+    return 0
+  fi
   (( DRY_RUN )) && { printf '  %-16s %-20s link python-wheels/dist -> %s; write local.properties\n' android prepare "$WHEELS"; return 0; }
   [[ -d "$WHEELS" ]] || { record "$1" prepare FAIL 0 "no wheels at $WHEELS (python-wheels/build_all.sh)"; : >"$LOG_DIR/.failed-$1"; return 1; }
   local root="${STEP_ROOT:-$WT}"
@@ -830,6 +851,8 @@ WHEELS="${BENTO_ANDROID_WHEELS:-$MAIN_CHECKOUT/apps/android/python-wheels/dist}"
 export JAVA_HOME="$JAVA17" BENTO_BUILD_PYTHON="$BUILD_PY" ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
 export CI=true UV_NO_PROGRESS=1 NO_COLOR=1 FORCE_COLOR=0
 if (( ! GRADLE_DAEMON )); then export GRADLE_OPTS="-Dorg.gradle.daemon=false"; fi
+# The Rust Android engine shares the engine component's persistent Cargo target dir (per-triple subdirectories).
+[[ "$ANDROID_ENGINE" == rust ]] && export CARGO_TARGET_DIR="$CARGO_TARGET"
 [[ -n "$NODE_DIR" ]] && export PATH="$NODE_DIR:$PATH"
 
 UV_VER="$(uv --version 2>/dev/null | awk '{print $2}')"
@@ -855,6 +878,7 @@ trap cleanup EXIT
 trap 'log "interrupted"; exit 130' INT TERM
 
 log "ref $REF -> $SHA ($SUBJECT)"
+[[ "$ANDROID_ENGINE" == rust ]] && note "android engine: rust (-PbentoEngine=rust)"
 log "components: ${SELECTED[*]}$( (( PARALLEL )) && echo ' [parallel]')$( (( ! USE_CACHE )) && echo ' [no-cache]')$( (( DRY_RUN )) && echo ' [dry-run]')"
 [[ -n "$LOADED_LOCAL_ENV" ]] && note "local overrides loaded: $LOADED_LOCAL_ENV"
 log "logs: $LOG_DIR"

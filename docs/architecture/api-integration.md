@@ -64,7 +64,9 @@ one with the helpers in `apps/web/src/api/derive.ts`:
 
 Endpoints without a `response_model` (`/activity`, `/trash*`, `/settings/schema`, `/settings/values`,
 `/settings/validate`, `/settings/import/preview`, `/settings/export`) have no schema, so their response types stay
-hand-written until the backend declares one.
+hand-written until the backend declares one. The Rust engine's `/work/summary`, `/work/pause|resume`,
+`/admin/reindex/estimate` and the `repair_id`/`created` fields of `/admin/reindex` are not in the OpenAPI snapshot yet
+(`api/work.ts`, `api/jobs.ts`).
 
 ### Known mismatches
 

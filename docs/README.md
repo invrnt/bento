@@ -42,6 +42,7 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
   - [`android.md`](design/android.md): the Android app and its embedded backend.
   - [`cli.md`](design/cli.md): the `bento` command line client and daemon.
   - [`context-menus.md`](design/context-menus.md): right-click menus in the web UI.
+  - [`activity.md`](design/activity.md): the Activity screen (background work by purpose) and the search index repair.
   - [`readme.md`](design/readme.md): the generated README, its scenes and GitHub constraints.
 - [`testing/`](testing/): test layers, TDD method, merge gates, and the critical and Android journeys.
 - [`research/`](research/): source-cited technology research ([`embedding-models-2026.md`](research/embedding-models-2026.md)) and dated measurement reports in [`research/measurements/`](research/measurements/).
