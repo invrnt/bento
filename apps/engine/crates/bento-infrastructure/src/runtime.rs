@@ -166,11 +166,29 @@ pub fn bento_device_model(key_store: Arc<dyn KeyStorePort>) -> DeviceModelProvid
     })
 }
 
+/// Canonical form of `path`, stable whether or not it exists yet: the nearest existing ancestor is canonicalized and the
+/// missing tail appended (macOS temp dirs sit behind the `/var` -> `/private/var` symlink).
 fn resolved(path: &Path) -> String {
-    path.canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf())
-        .to_string_lossy()
-        .into_owned()
+    let mut tail = Vec::new();
+    let mut current = path;
+    let base = loop {
+        if let Ok(canonical) = current.canonicalize() {
+            break canonical;
+        }
+        match (current.parent(), current.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_owned());
+                current = parent;
+            }
+            _ => break path.to_path_buf(),
+        }
+    };
+    let full = if base == path {
+        base
+    } else {
+        tail.iter().rev().fold(base, |acc, name| acc.join(name))
+    };
+    full.to_string_lossy().into_owned()
 }
 
 fn cache_key(settings: &Settings) -> CacheKey {
@@ -198,6 +216,21 @@ fn cache_key(settings: &Settings) -> CacheKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn resolved_path_is_stable_before_and_after_the_directory_exists() {
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let missing = link.join("cloud").join("fake-telegram");
+        let before = resolved(&missing);
+        std::fs::create_dir_all(&missing).unwrap();
+        assert_eq!(before, resolved(&missing));
+        assert!(before.starts_with(&*real.canonicalize().unwrap().to_string_lossy()));
+    }
 
     struct EmptyKeyStore;
 
