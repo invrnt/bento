@@ -1,6 +1,6 @@
 # Maintainer: Bento contributors <https://bentocloud.app>
 pkgname=bento-desktop-bin
-pkgver=0.1.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Local-first, end-to-end encrypted private cloud on your own Telegram"
 arch=('x86_64')
@@ -12,7 +12,7 @@ provides=('bento-desktop')
 conflicts=('bento-desktop')
 options=('!strip' '!debug')
 source=("Bento-linux-x64-${pkgver}.tar.xz::https://github.com/invrnt/bento/releases/download/v${pkgver}/Bento-linux-x64-${pkgver}.tar.xz")
-sha256sums=('45b6fb4926cb9ce5c3538ec4d91618d83837ca1daeb6a39186fb973863702a84')
+sha256sums=('73a67b6c80934bdc261dcc66529c17967bc71a73e0fc04c6a966c11d3b47e17b')
 
 package() {
   install -dm755 "$pkgdir/opt/bento" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" "$pkgdir/usr/share/icons/hicolor/512x512/apps"
