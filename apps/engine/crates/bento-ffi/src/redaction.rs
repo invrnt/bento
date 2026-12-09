@@ -2,8 +2,8 @@
 //!
 //! Redacted engine logs on Android (`architecture/android-runtime.md` §3, §10).
 //!
-//! `tracing` events go to a rotating file in `noBackupFilesDir/logs`. Debug builds also mirror to stderr; release
-//! builds never do. Every formatted event passes through [`redact`], which removes the registered secrets (API
+//! `tracing` events go to a rotating file in `noBackupFilesDir/logs`. Debug builds also mirror to logcat (stderr on
+//! other hosts; Chaquopy routed Python's stderr to logcat); release builds never do. Every formatted event passes through [`redact`], which removes the registered secrets (API
 //! tokens, server keys, wrapping key, and whatever a service [`register`]s while it is live), bearer tokens,
 //! key-like strings, pairing codes and join-link codes, phone numbers, login codes and passwords.
 //!
@@ -231,9 +231,48 @@ impl Sink {
         // Logging must never fail the caller; a full disk drops the line.
         let _ = self.file.write_line(line);
         if self.mirror {
-            let _ = writeln!(io::stderr(), "{line}");
+            mirror_line(line);
         }
     }
+}
+
+/// Logcat tag of the mirrored engine log (debug builds).
+pub const LOGCAT_TAG: &str = "bento-engine";
+
+/// The Android log priority of a formatted line (`ERROR` 6, `WARN` 5, else `INFO` 4), read from its level field.
+pub fn logcat_priority(line: &str) -> i32 {
+    // `<timestamp> <LEVEL> <target>: <message>`: the level is one of the first tokens, never the message.
+    line.split_whitespace()
+        .take(2)
+        .find_map(|token| match token {
+            "ERROR" => Some(6),
+            "WARN" => Some(5),
+            _ => None,
+        })
+        .unwrap_or(4)
+}
+
+#[cfg(target_os = "android")]
+fn mirror_line(line: &str) {
+    use std::ffi::{CString, c_char, c_int};
+
+    #[link(name = "log")]
+    unsafe extern "C" {
+        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+    }
+
+    let (Ok(tag), Ok(text)) = (CString::new(LOGCAT_TAG), CString::new(line.replace('\0', " "))) else {
+        return;
+    };
+    // SAFETY: both pointers are valid NUL-terminated strings that outlive the call; liblog copies them.
+    unsafe {
+        __android_log_write(logcat_priority(line), tag.as_ptr(), text.as_ptr());
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn mirror_line(line: &str) {
+    let _ = writeln!(io::stderr(), "{line}");
 }
 
 /// `MakeWriter` for the global subscriber: each event is formatted into one buffer, redacted and dispatched once.
@@ -487,6 +526,16 @@ mod tests {
         let early = state.early.as_ref().unwrap();
         assert_eq!(early.len(), EARLY_CAPACITY);
         assert_eq!(early.front().unwrap(), "line 10");
+    }
+
+    #[test]
+    fn logcat_priority_follows_the_event_level() {
+        assert_eq!(logcat_priority("2026-12-08T10:00:00Z ERROR bento.worker: crashed"), 6);
+        assert_eq!(logcat_priority("2026-12-08T10:00:00Z  WARN bento.android.engine: x"), 5);
+        assert_eq!(
+            logcat_priority("2026-12-08T10:00:00Z  INFO bento.worker: ERROR later in the text is ignored"),
+            4
+        );
     }
 
     #[test]

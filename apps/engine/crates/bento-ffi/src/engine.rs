@@ -12,6 +12,7 @@
 pub mod bridges;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::net::TcpListener as StdTcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,6 +36,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use bento_adapters::android::host::AndroidHost;
+use bento_adapters::device::RateLimitedNotifier;
 use bento_adapters::process_secrets;
 use bento_adapters::security::key_store::WRAPPING_KEY_ENV;
 use bento_adapters::security::primitives::{b64url_decode, b64url_encode};
@@ -77,6 +79,11 @@ pub const ALLOWED_OVERRIDES: [&str; 4] = [
     "OCR_PROVIDER",
     "EMBEDDINGS_PROVIDER",
 ];
+/// Overrides that are not settings but process environment the backend reads directly (the fake Telegram options).
+const PROCESS_ENV_OVERRIDES: [&str; 1] = ["BENTO_FAKE_TELEGRAM_MANUAL_LOGIN"];
+/// How often held-back progress notifications are delivered while the worker runs (Python flushed the
+/// rate-limited notifier on every idle pass of the worker loop, `IDLE_POLL_SECONDS`).
+pub const NOTIFIER_FLUSH_SECONDS: f64 = 1.0;
 
 // errors ---------------------------------------------------------------------------------------------------
 
@@ -420,7 +427,7 @@ fn elapsed_ms(started: Instant) -> f64 {
 
 /// Build `Settings` from `config` (no environment, no `.env`), hold secrets in memory, install the bridges.
 ///
-/// Idempotent for an identical configuration (same values, same key and the same bridge instances); a different one
+/// Idempotent for an identical configuration (same values, same key and the same set of bridges); a different one
 /// fails with `Config` (stop the engine and restart the process to change it). The API token is not part of the
 /// configuration: [`start_api`] receives a fresh one on every start. `wrapping_key` is the raw 32-byte device
 /// wrapping key (Kotlin `ByteArray`).
@@ -477,6 +484,14 @@ pub fn configure(
         if tempfile::env::override_temp_dir(&temporary).is_err() {
             tracing::debug!(target: LOG_TARGET, "Temporary directory already set for this process");
         }
+        // `std::env::temp_dir()` (album staging of Telegram uploads, among others) reads TMPDIR; Android's default
+        // `/data/local/tmp` is not writable by apps.
+        set_process_env("TMPDIR", temporary.as_os_str());
+    }
+    for name in PROCESS_ENV_OVERRIDES {
+        if let Some(value) = config.settings.get(name).filter(|value| !value.is_empty()) {
+            set_process_env(name, OsStr::new(value));
+        }
     }
     let encoded_key = b64url_encode(&wrapping_key);
     if let Some(no_backup_dir) = config.no_backup_dir.as_deref().filter(|value| !value.is_empty()) {
@@ -506,6 +521,37 @@ pub fn configure(
     engine.fingerprint = Some(fingerprint);
     engine.stopping = false;
     configured_summary(&engine)
+}
+
+/// Process environment variables `configure` changed, with the value each had before (restored by
+/// [`reset_for_tests`]).
+static PROCESS_ENV: Lazy<Mutex<Vec<(String, Option<OsString>)>>> = Lazy::new(|| Mutex::new(Vec::new()));
+
+/// Set a (non-secret) process environment variable for the parts of the backend that read it directly.
+fn set_process_env(name: &str, value: &OsStr) {
+    if std::env::var_os(name).as_deref() == Some(value) {
+        return;
+    }
+    let mut changed = PROCESS_ENV.lock();
+    if !changed.iter().any(|(known, _)| known == name) {
+        changed.push((name.to_owned(), std::env::var_os(name)));
+    }
+    // SAFETY: called from `configure`, before the API or the worker start; the engine reads these variables only
+    // through `std::env`, which serializes access. Python mutated the same process-wide state (`tempfile.tempdir`).
+    unsafe { std::env::set_var(name, value) };
+}
+
+fn restore_process_env() {
+    let changed: Vec<(String, Option<OsString>)> = PROCESS_ENV.lock().drain(..).collect();
+    for (name, previous) in changed {
+        // SAFETY: tests only, under the engine test lock (see `set_process_env`).
+        unsafe {
+            match previous {
+                Some(value) => std::env::set_var(&name, value),
+                None => std::env::remove_var(&name),
+            }
+        }
+    }
 }
 
 /// The error class name, never its message (which may echo values).
@@ -603,12 +649,9 @@ fn fingerprint(config: &EngineConfig, wrapping_key: &[u8], bridges: &HostBridges
     let mut digest = Sha256::new();
     digest.update(plain.to_string().as_bytes());
     digest.update(Sha256::digest(wrapping_key));
-    let identities: Vec<(String, Option<usize>)> = bridges
-        .identities()
-        .into_iter()
-        .map(|(key, id)| (key.to_owned(), id))
-        .collect();
-    digest.update(serde_json::to_string(&identities).unwrap_or_default().as_bytes());
+    // Which bridges are present, not their identities: uniffi hands Rust a new handle every time Kotlin passes the
+    // same bridge object, so identities would make every repeated `configure` look like a different configuration.
+    digest.update(serde_json::to_string(&bridges.present()).unwrap_or_default().as_bytes());
     hex(&digest.finalize())
 }
 
@@ -903,8 +946,10 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
         let worker_runtime = Arc::new(worker_runtime);
         let stop = CancellationToken::new();
         let generation = engine.next_generation();
+        let notifier = engine.host.as_ref().and_then(|host| host.notifier.clone());
         let task = runtime.spawn(worker_main(
             Arc::clone(&worker_runtime),
+            notifier,
             stop.clone(),
             generation,
             ready_tx,
@@ -925,8 +970,24 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
 }
 
 /// The worker task: restarts a crashed loop with backoff (1, 5, 30 s) until `stop`.
-async fn worker_main(runtime: Arc<WorkerRuntime>, stop: CancellationToken, generation: u64, ready: mpsc::Sender<()>) {
+async fn worker_main(
+    runtime: Arc<WorkerRuntime>,
+    notifier: Option<Arc<RateLimitedNotifier>>,
+    stop: CancellationToken,
+    generation: u64,
+    ready: mpsc::Sender<()>,
+) {
     let mut failures: Vec<Instant> = Vec::new();
+    // Ends with this task, also when it is aborted.
+    let flush_stop = CancellationToken::new();
+    let _flush_guard = flush_stop.clone().drop_guard();
+    if let Some(notifier) = notifier {
+        tokio::spawn(flush_notifications(
+            notifier,
+            Duration::from_secs_f64(NOTIFIER_FLUSH_SECONDS),
+            flush_stop,
+        ));
+    }
     let _ = ready.send(());
     loop {
         let loop_runtime = Arc::clone(&runtime);
@@ -966,6 +1027,22 @@ async fn worker_main(runtime: Arc<WorkerRuntime>, stop: CancellationToken, gener
             () = stop.cancelled() => return,
         }
     }
+}
+
+/// Deliver the progress the 1 Hz limiter holds back once its window closes, while the worker runs.
+///
+/// Python's worker loop called `notifier.flush()` on every idle pass; the Rust worker runtime has no access to the
+/// rate-limited Android notifier (`NotifierPort` has no `flush`), so the engine runs the flush beside it. Without it
+/// the last progress of a burst would stay hidden until the next event of that kind.
+async fn flush_notifications(notifier: Arc<RateLimitedNotifier>, interval: Duration, stop: CancellationToken) {
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => break,
+            () = tokio::time::sleep(interval) => {}
+        }
+        notifier.flush();
+    }
+    notifier.flush();
 }
 
 /// Run eligible jobs until `deadline_epoch_ms` (wall clock) or none is eligible; blocks the calling thread.
@@ -1215,6 +1292,7 @@ pub fn reset_for_tests() {
         };
     }
     redaction::uninstall();
+    restore_process_env();
     services::install_android_host(None);
     install_settings(None);
     services::reset_services();
@@ -1224,6 +1302,7 @@ pub fn reset_for_tests() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server_proof::server_proof;
 
     static ENGINE_TEST_LOCK: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
 
@@ -1333,7 +1412,7 @@ mod tests {
     }
 
     #[test]
-    fn fingerprint_depends_on_values_key_and_bridge_instances() {
+    fn fingerprint_depends_on_values_key_and_bridge_presence_not_instances() {
         let bridges = HostBridges::default();
         let base = fingerprint(&config(), &[1; 32], &bridges);
         assert_eq!(base, fingerprint(&config(), &[1; 32], &bridges));
@@ -1344,6 +1423,24 @@ mod tests {
         };
         assert_ne!(base, fingerprint(&other, &[1; 32], &bridges));
         assert_eq!(base.len(), 64);
+        // uniffi wraps the same Kotlin object in a new handle on every call: only presence counts.
+        let first = fake_bridges(
+            Arc::new(FakeConditions::new(42)),
+            Arc::new(RecordingNotifier::default()),
+        );
+        let again = fake_bridges(
+            Arc::new(FakeConditions::new(42)),
+            Arc::new(RecordingNotifier::default()),
+        );
+        assert_eq!(
+            fingerprint(&config(), &[1; 32], &first),
+            fingerprint(&config(), &[1; 32], &again)
+        );
+        let fewer = HostBridges { ocr: None, ..again };
+        assert_ne!(
+            fingerprint(&config(), &[1; 32], &first),
+            fingerprint(&config(), &[1; 32], &fewer)
+        );
     }
 
     #[test]
@@ -1450,6 +1547,363 @@ mod tests {
             Err(EngineError::Config { .. })
         ));
         assert!(ENGINE.lock().settings.is_none());
+    }
+
+    // fake host bridges -------------------------------------------------------------------------------------
+
+    fn failed(code: &str) -> HostBridgeError {
+        HostBridgeError::Failed {
+            code: code.into(),
+            reason: "/data/user/0/dev.bento/cache/private.jpg".into(),
+        }
+    }
+
+    struct FakeMediaTools;
+    impl MediaTools for FakeMediaTools {
+        fn thumbnail(&self, _: String, _: String, _: i32, _: i32, _: String) -> Result<String, HostBridgeError> {
+            Err(failed("unsupported"))
+        }
+        fn video_frame(&self, _: String, _: String, _: i32, _: i32, _: i64) -> Result<String, HostBridgeError> {
+            Err(failed("unsupported"))
+        }
+        fn pdf_page(&self, _: String, _: String, _: i32, _: i32) -> Result<String, HostBridgeError> {
+            Err(failed("unsupported"))
+        }
+        fn metadata(&self, _: String, _: String) -> Result<String, HostBridgeError> {
+            Err(failed("unsupported"))
+        }
+    }
+
+    struct FakeOcr;
+    impl Ocr for FakeOcr {
+        fn available(&self) -> Result<bool, HostBridgeError> {
+            Ok(true)
+        }
+        fn recognize(&self, _: String, _: i32) -> Result<String, HostBridgeError> {
+            Ok(r#"{"text":"","language":"und","lines":[]}"#.into())
+        }
+    }
+
+    struct FakeMediaStore;
+    impl MediaStoreSource for FakeMediaStore {
+        fn access(&self) -> Result<String, HostBridgeError> {
+            Ok(r#"{"full":true,"partial":false,"location":false}"#.into())
+        }
+        fn buckets(&self) -> Result<String, HostBridgeError> {
+            Ok("[]".into())
+        }
+        fn scan(&self, _: String, _: i64, _: i32) -> Result<String, HostBridgeError> {
+            Ok(r#"{"items":[],"next_after":null}"#.into())
+        }
+        fn changes(&self, _: i64, _: i32) -> Result<String, HostBridgeError> {
+            Ok(r#"{"items":[],"max_generation":0}"#.into())
+        }
+        fn media_changes(&self, _: i64) -> Result<String, HostBridgeError> {
+            Ok(r#"{"generation":0,"volume_version":"v1","items":[],"deleted_ids":[]}"#.into())
+        }
+        fn exists(&self, _: String) -> Result<String, HostBridgeError> {
+            Ok("[]".into())
+        }
+        fn open_fd(&self, _: String, _: bool) -> Result<i32, HostBridgeError> {
+            Err(failed("not_found"))
+        }
+    }
+
+    struct FakeConditions {
+        battery: std::sync::atomic::AtomicI64,
+    }
+    impl FakeConditions {
+        fn new(battery: i64) -> Self {
+            Self {
+                battery: std::sync::atomic::AtomicI64::new(battery),
+            }
+        }
+    }
+    fn conditions_json(battery: i64) -> String {
+        serde_json::json!({
+            "online": true, "metered": false, "unmetered": true, "charging": false, "battery_pct": battery,
+            "power_save": false, "data_saver": false, "storage_free_bytes": 1_000_000_000_i64, "thermal": "none"
+        })
+        .to_string()
+    }
+    impl DeviceConditions for FakeConditions {
+        fn snapshot(&self) -> Result<String, HostBridgeError> {
+            Ok(conditions_json(self.battery.load(std::sync::atomic::Ordering::SeqCst)))
+        }
+        fn time_zone_id(&self) -> Result<String, HostBridgeError> {
+            Ok("America/Bogota".into())
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingNotifier {
+        events: Mutex<Vec<(String, String)>>,
+    }
+    impl Notifier for RecordingNotifier {
+        fn emit(&self, event: String, payload_json: String) -> Result<(), HostBridgeError> {
+            self.events.lock().push((event, payload_json));
+            Ok(())
+        }
+    }
+
+    struct FakeContentImports;
+    impl ContentImports for FakeContentImports {
+        fn describe(&self, handle: i64) -> Result<String, HostBridgeError> {
+            if handle == 7 {
+                Ok(r#"{"display_name":"notes.txt","mime_type":"text/plain","size_bytes":3}"#.into())
+            } else {
+                Err(failed("not_found"))
+            }
+        }
+        fn adopt(&self, _: i64) -> Result<i32, HostBridgeError> {
+            Err(failed("not_found"))
+        }
+    }
+
+    fn fake_bridges(conditions: Arc<FakeConditions>, notifier: Arc<RecordingNotifier>) -> HostBridges {
+        HostBridges {
+            media_tools: Some(Arc::new(FakeMediaTools)),
+            ocr: Some(Arc::new(FakeOcr)),
+            media_store: Some(Arc::new(FakeMediaStore)),
+            conditions: Some(conditions),
+            notifier: Some(notifier),
+            content_imports: Some(Arc::new(FakeContentImports)),
+        }
+    }
+
+    /// Forgets the configuration even when an assertion fails half way.
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            reset_for_tests();
+        }
+    }
+
+    fn now_ms() -> i64 {
+        (epoch_seconds() * 1000.0) as i64
+    }
+
+    /// `GET /api/health` over a raw socket; returns the response head (lowercased).
+    fn raw_get(port: u16, token: &str, nonce: &str) -> String {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        write!(
+            stream,
+            "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+             X-Bento-Nonce: {nonce}\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut response = Vec::new();
+        let _ = stream.read_to_end(&mut response);
+        let text = String::from_utf8_lossy(&response).into_owned();
+        text.split("\r\n\r\n").next().unwrap_or_default().to_owned()
+    }
+
+    #[test]
+    fn engine_runs_end_to_end_on_fake_bridges() {
+        use bento_ports::backup::MediaLibraryPort;
+        use bento_ports::device::{
+            ContentImportsPort, DeviceConditionsPort, NotifierEvent, NotifierPort, TimeZonePort,
+        };
+        use bento_ports::providers::OCRProviderPort;
+
+        let _guard = ENGINE_TEST_LOCK.lock();
+        let _redaction = crate::redaction::TEST_LOCK.lock();
+        let _reset = Reset;
+        let data = tempfile::tempdir().unwrap();
+        // The cache dir outlives the test: `tempfile`'s temp-dir override is once per process.
+        let cache = tempfile::tempdir().unwrap().keep();
+        let conditions = Arc::new(FakeConditions::new(42));
+        let notifier = Arc::new(RecordingNotifier::default());
+        let mut overrides = HashMap::new();
+        overrides.insert("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN".to_owned(), "1".to_owned());
+        let engine_config = EngineConfig {
+            data_dir: data.path().to_string_lossy().into_owned(),
+            platform: "android".into(),
+            cache_dir: Some(cache.to_string_lossy().into_owned()),
+            environment: Some("local".into()),
+            storage_backend: Some("local".into()),
+            settings: overrides,
+            ..EngineConfig::default()
+        };
+
+        let summary = configure(
+            engine_config.clone(),
+            vec![9; 32],
+            fake_bridges(conditions.clone(), notifier.clone()),
+        )
+        .unwrap();
+        assert_eq!(
+            summary.bridges,
+            vec![
+                "conditions",
+                "content_imports",
+                "media_store",
+                "media_tools",
+                "notifier",
+                "ocr"
+            ]
+        );
+        assert_eq!(summary.platform, "android");
+        // Kotlin passes the same bridges again (new uniffi handles): still the same configuration.
+        let again = configure(
+            engine_config.clone(),
+            vec![9; 32],
+            fake_bridges(
+                Arc::new(FakeConditions::new(42)),
+                Arc::new(RecordingNotifier::default()),
+            ),
+        )
+        .unwrap();
+        assert_eq!(again, summary);
+        // A different configuration is refused.
+        let other = EngineConfig {
+            app_version: Some("9.9.9".into()),
+            ..engine_config.clone()
+        };
+        assert!(matches!(
+            configure(other, vec![9; 32], HostBridges::default()),
+            Err(EngineError::Config { .. })
+        ));
+        // Process environment the backend reads directly.
+        assert_eq!(std::env::temp_dir(), cache.join("tmp"));
+        assert_eq!(
+            std::env::var("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN").ok().as_deref(),
+            Some("1")
+        );
+
+        // Every bridge reaches its adapter.
+        let settings = ENGINE.lock().settings.clone().unwrap();
+        assert_eq!(settings.ocr_provider.as_str(), "mlkit");
+        assert_eq!(
+            services::get_time_zone(&settings).current_zone().as_deref(),
+            Some("America/Bogota")
+        );
+        assert_eq!(services::get_device_conditions(&settings).snapshot().battery_pct, 42);
+        assert!(services::get_media_library(&settings).unwrap().access().is_ok());
+        let description = services::get_content_imports(&settings).describe(7).unwrap();
+        assert_eq!(description.display_name, "notes.txt");
+        let unknown = services::get_content_imports(&settings).describe(8).unwrap_err();
+        assert!(!format!("{unknown:?} {unknown}").contains("private.jpg"));
+        services::get_notifier(&settings).emit(NotifierEvent::new("attention", Map::new()));
+        assert_eq!(
+            notifier.events.lock().last().map(|(name, _)| name.as_str()),
+            Some("attention")
+        );
+        let ocr_enabled = runtime()
+            .unwrap()
+            .block_on(async { services::get_ocr_provider(&settings).is_enabled().await })
+            .unwrap();
+        assert!(ocr_enabled, "ML Kit OCR adapter over the ocr bridge");
+
+        let report = migrate().unwrap();
+        assert!(!report.to_revision.is_empty());
+
+        // API: bearer token + server proof on the answer.
+        let token = "t0ken-".repeat(8);
+        let key = "s3rver-key-".repeat(4);
+        let port = start_api(token.clone(), key.clone()).unwrap();
+        assert_eq!(start_api(token.clone(), key.clone()).unwrap(), port);
+        let nonce = "n0nce-0123456789abcdef";
+        let head = raw_get(port as u16, &token, nonce);
+        let proof = server_proof(&key, port as u16, nonce).to_lowercase();
+        assert!(
+            head.to_lowercase().contains(&format!("x-bento-proof: {proof}")),
+            "{head}"
+        );
+
+        // Worker: a bounded drain run (only the catalog's housekeeping jobs are queued) drains and ends idle.
+        let started = start_worker(WorkerMode::Drain).unwrap();
+        assert!(started.started);
+        let run = run_worker_until(now_ms() + 20_000, None).unwrap();
+        assert_eq!(run.stopped_reason, "idle", "{run:?}");
+        assert_eq!(run.remaining, Some(0));
+        let current = status();
+        assert_eq!(current.worker, "drain");
+        assert_eq!(current.api_port, Some(port));
+        assert_eq!(current.telegram, "signed_out");
+        assert!(current.last_error.is_none());
+
+        // Events: a pushed conditions snapshot reaches the adapter.
+        assert!(on_event("conditions".into(), conditions_json(77)));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while services::get_device_conditions(&settings).snapshot().battery_pct != 77 {
+            assert!(Instant::now() < deadline, "conditions event not applied");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(on_event("media_changed".into(), r#"{"bucket_ids":["1"]}"#.into()));
+        assert!(on_event("low_memory".into(), String::new()));
+
+        let stopped = stop(5_000);
+        assert!(stopped.api_stopped && stopped.worker_stopped);
+        assert_eq!(status().worker, "stopped");
+        assert_eq!(status().api_port, None);
+        drop(_reset);
+        assert_ne!(
+            std::env::var("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN").ok().as_deref(),
+            Some("1")
+        );
+    }
+
+    #[test]
+    fn held_back_progress_is_flushed_while_the_worker_runs() {
+        use bento_adapters::android::notifier::BridgeNotifier;
+        use bento_ports::device::{NotifierPort, TransferProgressOptions, transfer_progress};
+
+        let recording = Arc::new(RecordingNotifier::default());
+        let bridges = HostBridges {
+            notifier: Some(recording.clone()),
+            ..HostBridges::default()
+        };
+        let bridge = bridges.to_android_bridges().notifier.unwrap();
+        let now = Arc::new(Mutex::new(0.0_f64));
+        let clock = {
+            let now = now.clone();
+            Arc::new(move || *now.lock())
+        };
+        let limited = Arc::new(RateLimitedNotifier::with_clock(
+            Arc::new(BridgeNotifier::new(bridge)),
+            1.0,
+            clock,
+        ));
+        limited.emit(transfer_progress("backup", 1, 10, TransferProgressOptions::default()));
+        *now.lock() = 0.5;
+        limited.emit(transfer_progress("backup", 2, 10, TransferProgressOptions::default()));
+        assert_eq!(
+            recording.events.lock().len(),
+            1,
+            "second progress held back inside the window"
+        );
+        *now.lock() = 2.0;
+        let stop = CancellationToken::new();
+        let runtime = runtime().unwrap();
+        let task = runtime.spawn(flush_notifications(
+            limited.clone(),
+            Duration::from_millis(10),
+            stop.clone(),
+        ));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while recording.events.lock().len() < 2 {
+            assert!(Instant::now() < deadline, "held-back progress never flushed");
+            thread::sleep(Duration::from_millis(5));
+        }
+        stop.cancel();
+        runtime.block_on(task).unwrap();
+        let events = recording.events.lock();
+        let last: Value = serde_json::from_str(&events[1].1).unwrap();
+        assert_eq!(last["done"], Value::from(2));
+    }
+
+    #[test]
+    fn runtime_errors_carry_codes_only() {
+        let error = anyhow::Error::new(DomainError {
+            code: "vault_locked".into(),
+            message: "token=abc /data/user/0/private".into(),
+            details: Map::new(),
+        });
+        assert_eq!(worker_error_code(&error), "vault_locked");
+        assert_eq!(worker_error_code(&anyhow::anyhow!("/secret/path")), "internal");
     }
 
     #[test]

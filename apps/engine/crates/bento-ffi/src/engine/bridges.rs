@@ -21,11 +21,21 @@ use bento_adapters::android::ocr_mlkit::OcrBridge;
 pub use bento_adapters::android::host::BRIDGE_KEYS;
 
 /// A bridge call failed on the Kotlin side: `code` is `BridgeException.code` (`unsupported`, `not_found`,
-/// `permission_denied`, `io`, `cancelled`). `reason` is never logged by the engine.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+/// `permission_denied`, `io`, `cancelled`). `reason` is dropped as soon as the error reaches Rust
+/// ([`bridge_exception`]); it is never logged, stored or echoed. `Debug` prints the code only.
+#[derive(Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum HostBridgeError {
     #[error("bridge call failed: {code}")]
     Failed { code: String, reason: String },
+}
+
+impl std::fmt::Debug for HostBridgeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Failed")
+            .field("code", &self.code())
+            .field("reason", &"<dropped>")
+            .finish()
+    }
 }
 
 impl HostBridgeError {
@@ -46,12 +56,15 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for HostBridgeError {
     }
 }
 
-/// The raw host failure handed to the adapters, which reduce it to its code (`bridge.rs::bridge_error`). An empty
-/// code (a Kotlin exception uniffi could not type) is an unexpected failure, which the adapters treat as `io`.
+/// The host failure handed to the adapters, which reduce it to its code (`bridge.rs::bridge_error`). An empty code
+/// (a Kotlin exception uniffi could not type) is an unexpected failure, which the adapters treat as `io`.
+///
+/// The Kotlin `reason` is dropped here, at the boundary: it may hold file paths or content URIs, and Python never
+/// kept it either (`bridge_error` reduced every message to the code). Nothing past this point can log or echo it.
 pub fn bridge_exception(error: HostBridgeError) -> BridgeException {
     match error {
-        HostBridgeError::Failed { code, reason } if !code.is_empty() => BridgeException::new(code, reason),
-        HostBridgeError::Failed { reason, .. } => BridgeException::unexpected(reason),
+        HostBridgeError::Failed { code, .. } if !code.is_empty() => BridgeException::new(code, String::new()),
+        HostBridgeError::Failed { .. } => BridgeException::unexpected(String::new()),
     }
 }
 
@@ -413,6 +426,33 @@ mod tests {
         let error = bento_adapters::android::bridge::bridge_error(&exception);
         assert_eq!(error.code, "permission_denied");
         assert!(!error.to_string().contains("/secret/path"));
+    }
+
+    #[test]
+    fn kotlin_reasons_never_pass_the_boundary() {
+        let path = "/data/user/0/dev.bento/files/secret-photo.jpg content://media/external/42";
+        let error = HostBridgeError::Failed {
+            code: "not_found".into(),
+            reason: path.into(),
+        };
+        assert!(!format!("{error:?}").contains("secret-photo"));
+        assert!(!error.to_string().contains("secret-photo"));
+        let exception = bridge_exception(error);
+        assert_eq!(exception.code.as_deref(), Some("not_found"));
+        assert!(exception.message.is_empty());
+        assert!(!format!("{exception:?}").contains("secret-photo"));
+        let untyped = bridge_exception(HostBridgeError::Failed {
+            code: String::new(),
+            reason: path.into(),
+        });
+        assert!(untyped.message.is_empty());
+        // Unknown Kotlin codes (`key_lost`) become `io`, as in Python.
+        let mapped = bento_adapters::android::bridge::bridge_error(&bridge_exception(HostBridgeError::Failed {
+            code: "key_lost".into(),
+            reason: path.into(),
+        }));
+        assert_eq!(mapped.code, "io");
+        assert!(!mapped.to_string().contains("secret-photo"));
     }
 
     #[test]
