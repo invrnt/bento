@@ -546,6 +546,16 @@ describe("seo", () => {
     assert.ok(robots.includes(`Sitemap: ${origin}/sitemap.xml`));
   });
 
+  it("lists every page of the sitemap in llms.txt", async () => {
+    const sitemap = await readFile(path.join(dist, "sitemap.xml"), "utf8");
+    const llms = await readFile(path.join(dist, "llms.txt"), "utf8");
+    const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+    assert.ok(locs.length > 0, "sitemap has no pages");
+    for (const loc of locs) {
+      assert.ok(llms.includes(loc), `llms.txt missing ${loc}`);
+    }
+  });
+
   it("includes SoftwareApplication and FAQPage JSON-LD on both home pages", () => {
     for (const urlPath of ["/", "/en/"]) {
       const page = [...pages.values()].find((candidate) => candidate.urlPath === urlPath);
