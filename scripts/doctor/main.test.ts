@@ -83,9 +83,18 @@ test("key store mode warns for file-based wrapping keys", () => {
   expect(check.detail).not.toContain(key);
 });
 
+// The runner is faked, so the binary only has to exist (CI runs these tests without building the engine).
+function fakeEngineBinDir(): string {
+  const dir = join(tmp, "bin");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, process.platform === "win32" ? "bento-sidecar.exe" : "bento-sidecar"), "");
+  return dir;
+}
+
 test("validation and external diagnostics redact secret values", () => {
   const secret = "do-not-print-this-secret";
   const calls: string[][] = [];
+  const binDir = fakeEngineBinDir();
   const runner: Runner = (command) => {
     calls.push(command.slice(1));
     return command[1] === "probe"
@@ -97,7 +106,7 @@ test("validation and external diagnostics redact secret values", () => {
         };
   };
 
-  const detail = engineSettingsError(tmp, { BENTO_ENGINE_BIN_DIR: undefined, PATH: process.env.PATH }, runner);
+  const detail = engineSettingsError(tmp, { BENTO_ENGINE_BIN_DIR: binDir, PATH: process.env.PATH }, runner);
 
   expect(calls).toEqual([["probe", "runtime"], ["migrate"]]);
   expect(detail).toBe("invalid fields: worker_concurrency");
@@ -110,5 +119,5 @@ test("validation and external diagnostics redact secret values", () => {
 
 test("valid settings need only the probe", () => {
   const runner: Runner = () => ({ code: 0, stdout: '{"probe":"runtime","status":"ok"}\n', stderr: "" });
-  expect(engineSettingsError(tmp, { PATH: process.env.PATH }, runner)).toBeNull();
+  expect(engineSettingsError(tmp, { BENTO_ENGINE_BIN_DIR: fakeEngineBinDir(), PATH: process.env.PATH }, runner)).toBeNull();
 });

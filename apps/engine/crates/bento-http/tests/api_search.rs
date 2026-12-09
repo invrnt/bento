@@ -72,8 +72,9 @@ async fn search_api_contract_shape() {
 
 // Smart search API ----------------------------------------------------------------------------------------------------
 
-const STATUS_KEYS: [&str; 14] = [
+const STATUS_KEYS: [&str; 15] = [
     "state",
+    "images",
     "waiting_network",
     "error_code",
     "failed_step",

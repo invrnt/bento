@@ -130,7 +130,7 @@ Bun 1.4.5 (`mise install bun`; it runs the release tool, see [The tool](#the-too
 (`rustup`; the desktop engine, the CLI and the OCR addon), Node.js 24 (`mise install node@24`; desktop packaging
 refuses Node 26), `ssh-keygen`, `gh`, JDK 17, the Android SDK and `cargo-ndk` for Android, and `dpkg-deb` +
 `fakeroot` for the `.deb` packages (Arch: `sudo pacman -S dpkg fakeroot`). The engine links libheif: see
-[CI](ci.md#desktop-builds-with-the-rust-engine) for `scripts/build-libheif.sh` and `BENTO_LIBHEIF_PREFIX`. The `addons` component (and a desktop or CLI build with
+[CI](ci.md#desktop-builds) for `scripts/build-libheif.sh` and `BENTO_LIBHEIF_PREFIX`. The `addons` component (and a desktop or CLI build with
 `BENTO_BUNDLE_LLAMA_SERVER=1`) compiles `llama-server` for smart search, so it also needs CMake and a C/C++
 toolchain ([smart search](smart-search.md#llama-server)). `npx` downloads `@cyclonedx/cyclonedx-npm@6.0.1` on first use; Gradle
 downloads the CycloneDX plugin 3.6.1.
@@ -350,7 +350,7 @@ it again, so the merged release has one signed checksum list. `bento-release sig
 
 The desktop app (`bento-sidecar`) and the CLI (`bento`) are the Rust engine (`apps/engine`), built by
 [`scripts/build-engine.sh`](../../scripts/build-engine.sh) with libheif and libde265 next to the binary. How the native
-libraries are built and pinned is in [CI](ci.md#desktop-builds-with-the-rust-engine). On your own machines, point
+libraries are built and pinned is in [CI](ci.md#desktop-builds). On your own machines, point
 `BENTO_LIBHEIF_PREFIX` at a libheif build before `bento-release build`:
 
 ```sh

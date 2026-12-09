@@ -1518,7 +1518,7 @@ str_enum! {
 
 #[cfg(test)]
 pub(crate) mod tests_support {
-    /// `tests/unit/smart_search/manifest_v1.json`.
+    /// The packaged model manifest (`bento-infrastructure/src/models/manifest.json`), as tests expect it.
     pub(crate) const MANIFEST_V1: &str = r#"{
   "schema_version": 1,
   "default_model_id": "embeddinggemma-2-q8_0",
@@ -1538,20 +1538,29 @@ pub(crate) mod tests_support {
           ],
           "size_bytes": 309855456,
           "sha256": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+        },
+        {
+          "name": "mmproj-embeddinggemma-2-Q8_0.gguf",
+          "role": "mmproj",
+          "urls": [
+            "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/mmproj-embeddinggemma-2-Q8_0.gguf"
+          ],
+          "size_bytes": 554821056,
+          "sha256": "0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8"
         }
       ],
       "native_dims": 768,
       "matryoshka_dims": [768, 512, 256, 128],
       "default_dims": 768,
-      "min_similarity": {"768": 0.6, "512": 0.61, "256": 0.61, "128": 0.7},
-      "similarity_margin": 0.15,
+      "min_similarity": {"768": 0.66, "512": 0.66, "256": 0.66, "128": 0.72},
+      "similarity_margin": 0.08,
       "pooling": "mean",
       "context_tokens": 2048,
       "ubatch_tokens": 2048,
       "chunk_tokens": 512,
       "query_template": "task: search result | query: {q}",
       "document_template": "title: {title} | text: {text}",
-      "modalities": ["text"]
+      "modalities": ["text", "image"]
     },
     {
       "model_id": "qwen3-embedding-0.6b-q8_0",
@@ -1663,9 +1672,10 @@ mod tests {
 
     #[test]
     fn invalid_dims_and_image_space_rejected() {
-        let (eg2, _) = specs();
+        let (eg2, qwen) = specs();
         assert_eq!(eg2.space(Some(300), false).unwrap_err().code, INVALID_MODEL_SPEC);
-        assert_eq!(eg2.space(None, true).unwrap_err().code, UNSUPPORTED_MODALITY);
+        // Only a model with an `mmproj` file embeds images.
+        assert_eq!(qwen.space(None, true).unwrap_err().code, UNSUPPORTED_MODALITY);
     }
 
     fn mutated(path: &[Value], value: Value) -> Value {
@@ -1756,10 +1766,10 @@ mod tests {
     #[test]
     fn the_default_model_carries_its_calibrated_floor_per_dims() {
         let (eg2, qwen) = specs();
-        assert_eq!(eg2.min_similarity_for(768), 0.60);
-        assert_eq!(eg2.min_similarity_for(512), 0.61);
-        assert_eq!(eg2.min_similarity_for(128), 0.70);
-        assert_eq!(eg2.similarity_margin, Some(0.15));
+        assert_eq!(eg2.min_similarity_for(768), 0.66);
+        assert_eq!(eg2.min_similarity_for(512), 0.66);
+        assert_eq!(eg2.min_similarity_for(128), 0.72);
+        assert_eq!(eg2.similarity_margin, Some(0.08));
         assert_eq!(qwen.min_similarity_for(1024), DEFAULT_MIN_SIMILARITY);
         assert_eq!(qwen.similarity_margin, None);
     }
@@ -1768,7 +1778,7 @@ mod tests {
     fn the_rule_applies_to_the_spec_space_only() {
         let (eg2, _) = specs();
         let own = eg2.space(Some(512), false).unwrap().id;
-        assert_eq!(similarity_rule(Some(&eg2), &own), (0.61, Some(0.15)));
+        assert_eq!(similarity_rule(Some(&eg2), &own), (0.66, Some(0.08)));
         let other_revision = space_id_for(&eg2.model_id, &"b".repeat(40), 768);
         assert_eq!(
             similarity_rule(Some(&eg2), &other_revision),
