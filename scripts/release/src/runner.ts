@@ -1,7 +1,7 @@
 /** Running build steps: one log file per step, short status lines on the terminal, toolchain lookup. */
 
 import { spawnSync } from "node:child_process";
-import { closeSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { StepError } from "./errors.ts";
@@ -98,12 +98,11 @@ export class Runner implements StepRunner {
     say(`${step}: ${[basename(first), ...command.slice(1)].join(" ")}`);
     const started = performance.now();
     mkdirp(this.logDir); // a rebuild may have discarded logs/ after the constructor
-    writeFileSync(
-      log,
-      `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`,
-    );
-    // Streamed so a long step can be followed with `tail -f`; secret values are redacted below.
-    const fd = openSync(log, "a");
+    // Streamed so a long step can be followed with `tail -f`; secret values are redacted below. Opened for writing,
+    // not appending: MSYS programs (Git for Windows' bash) cannot write to an append-only handle, so their output,
+    // error messages included, vanished and the first `echo` under `set -e` ended the script.
+    const fd = openSync(log, "w");
+    writeSync(fd, `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`);
     let result: ReturnType<typeof spawnSync>;
     try {
       result = spawnSync(executable, command.slice(1), {
