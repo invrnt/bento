@@ -611,6 +611,8 @@ fn spawn_detached(profile: &Profile, environ: &HashMap<String, String>) -> std::
         command.process_group(0);
     }
     #[cfg(windows)]
+    keep_std_handles_from_children();
+    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -618,6 +620,25 @@ fn spawn_detached(profile: &Profile, environ: &HashMap<String, String>) -> std::
         command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
     }
     command.spawn()
+}
+
+/// Windows spawns with handle inheritance on, so the detached daemon would inherit this process's own stdout/stderr
+/// (often a pipe a script or agent reads to EOF) and keep it open for its whole life. Children that need a std handle
+/// get a fresh inheritable duplicate from `Command`, so clearing the flag on ours only stops the leak.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn keep_std_handles_from_children() {
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation};
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: plain Win32 calls on this process's own std handles; failures (no console, null handle) are ignored.
+        unsafe {
+            let handle = GetStdHandle(which);
+            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
 }
 
 pub async fn start_daemon(
