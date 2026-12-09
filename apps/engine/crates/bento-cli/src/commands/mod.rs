@@ -150,6 +150,8 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["jobs", "ls"] => sync::jobs_ls(ctx).await,
         ["jobs", "retry"] => sync::jobs_retry(ctx).await,
         ["reindex"] => sync::reindex(ctx).await,
+        ["index", "repair"] => sync::index_repair(ctx).await,
+        ["index", "cancel"] => sync::index_cancel(ctx).await,
         // telegram
         ["telegram", "chats"] => telegram::chats(ctx).await,
         ["share"] => telegram::share(ctx).await,

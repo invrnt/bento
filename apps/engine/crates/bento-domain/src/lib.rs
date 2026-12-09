@@ -1,6 +1,10 @@
 //! Port of `bento/domain`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
 #![allow(dead_code, unused_imports, unused_variables)]
 
+/// The app version (`bento.__version__`): the repository `VERSION` file, read at build time. The single source for
+/// every user-visible version (CLI `--version`, the API, status, the settings default).
+pub const APP_VERSION: &str = include_str!("../../../../../VERSION").trim_ascii();
+
 pub mod account;
 pub mod activity;
 pub mod asset_sources;

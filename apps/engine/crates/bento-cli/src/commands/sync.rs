@@ -1,4 +1,5 @@
-//! Port of `bento/interfaces/cli/commands/sync.py`: sync, activity, jobs, reindex.
+//! Port of `bento/interfaces/cli/commands/sync.py`: sync, activity, jobs, reindex. `index repair|cancel` (search index
+//! repairs) is Rust engine only.
 
 use std::time::Duration;
 
@@ -246,6 +247,88 @@ pub async fn reindex(ctx: &mut Context) -> Result<i32, CliError> {
     Ok(0)
 }
 
+/// Rough duration for people: `<1 min`, `~12 min`, `~1 h 10 min`.
+pub fn rough_duration(seconds: i64) -> String {
+    let minutes = (seconds.max(0) + 59) / 60;
+    match minutes {
+        0 | 1 if seconds < 60 => "<1 min".to_string(),
+        0..=59 => format!("~{minutes} min"),
+        _ if minutes % 60 == 0 => format!("~{} h", minutes / 60),
+        _ => format!("~{} h {} min", minutes / 60, minutes % 60),
+    }
+}
+
+/// `bento index repair [--all]`: queue a search index repair (default: only what is missing). `--all` shows the
+/// estimate first and asks for confirmation unless `--yes`. A repair of the same scope already in progress is
+/// reported instead of queuing another.
+pub async fn index_repair(ctx: &mut Context) -> Result<i32, CliError> {
+    let all = ctx.flag_bool("all");
+    let scope = if all { "all" } else { "missing_only" };
+    if all {
+        let estimate = ctx
+            .api()
+            .await?
+            .get("/admin/reindex/estimate", Some(json!({"scope": "all"})))
+            .await?;
+        let files = py_str(estimate.get("files"));
+        let time = estimate
+            .get("estimated_seconds")
+            .and_then(Value::as_i64)
+            .map(rough_duration)
+            .unwrap_or_else(|| "?".to_string());
+        let text = ctx.t.t_with("index.estimate_all", &[("files", files), ("time", time)]);
+        if !ctx.out.json_mode {
+            ctx.out.note(&text);
+        }
+        let question = ctx.t.t("index.confirm_all");
+        ctx.require_confirmation("index repair --all", &question)?;
+    }
+    let data = ctx
+        .api()
+        .await?
+        .post("/admin/reindex", Some(json!({"scope": scope})))
+        .await?;
+    ctx.out.result(&data, |out: &mut Output, doc: &Value| {
+        let id = py_str(doc.get("repair_id"));
+        let key = if truthy(doc.get("created")) {
+            "index.repair_queued"
+        } else {
+            "index.repair_running"
+        };
+        let text = out.t.t_with(key, &[("id", id)]);
+        out.line(&text);
+    });
+    Ok(0)
+}
+
+/// `bento index cancel`: remove the queued work of the repair in progress.
+pub async fn index_cancel(ctx: &mut Context) -> Result<i32, CliError> {
+    let api = ctx.api().await?;
+    let summary = api.get("/work/summary", None).await?;
+    let Some(repair_id) = summary
+        .get("repair")
+        .and_then(|repair| repair.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+    else {
+        let data = json!({"repair_id": null, "cancelled_jobs": 0});
+        ctx.out.result(&data, |out: &mut Output, _doc: &Value| {
+            let text = out.t.t("index.no_repair");
+            out.line(&text);
+        });
+        return Ok(0);
+    };
+    let cancelled = api.post(&format!("/admin/reindex/{repair_id}/cancel"), None).await?;
+    let data =
+        json!({"repair_id": repair_id, "cancelled_jobs": cancelled.get("cancelled_jobs").cloned().unwrap_or(json!(0))});
+    ctx.out.result(&data, |out: &mut Output, doc: &Value| {
+        let count = py_str(doc.get("cancelled_jobs"));
+        let text = out.t.t_with("index.cancelled", &[("count", count)]);
+        out.line(&text);
+    });
+    Ok(0)
+}
+
 fn group(path: &[&'static str], en: &'static str, es: &'static str, default_child: Option<&'static str>) -> Command {
     Command {
         path: path.to_vec(),
@@ -360,12 +443,57 @@ pub fn commands() -> Vec<Command> {
             vec![],
             "Reindex",
         ),
+        group(
+            &["index"],
+            "Search index repairs",
+            "Reparaciones del índice de búsqueda",
+            None,
+        ),
+        runnable(
+            &["index", "repair"],
+            "Repair the search index (only what is missing; --all redoes everything)",
+            "Repara el índice de búsqueda (solo lo que falta; --all rehace todo)",
+            vec![arg(
+                &["--all"],
+                "Redo every file from scratch (shows the estimate and asks first)",
+                "Rehace todos los archivos desde cero (muestra el estimado y pregunta antes)",
+                ArgOptions {
+                    action: Some("store_true"),
+                    ..Default::default()
+                },
+            )],
+            "Repair",
+        ),
+        runnable(
+            &["index", "cancel"],
+            "Cancel the search index repair in progress",
+            "Cancela la reparación del índice en curso",
+            vec![],
+            "RepairCancel",
+        ),
     ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rough_durations_read_like_the_app() {
+        assert_eq!(rough_duration(0), "<1 min");
+        assert_eq!(rough_duration(59), "<1 min");
+        assert_eq!(rough_duration(60), "~1 min");
+        assert_eq!(rough_duration(61), "~2 min");
+        assert_eq!(rough_duration(3600), "~1 h");
+        assert_eq!(rough_duration(4200), "~1 h 10 min");
+    }
+
+    #[test]
+    fn index_commands_are_in_the_catalog() {
+        let paths: Vec<Vec<&str>> = commands().into_iter().map(|command| command.path).collect();
+        assert!(paths.contains(&vec!["index", "repair"]));
+        assert!(paths.contains(&vec!["index", "cancel"]));
+    }
 
     #[test]
     fn error_column_is_cut_by_characters() {

@@ -148,9 +148,9 @@ pub fn main(argv: Vec<String>) -> i32 {
         }
     };
     if matches!(arguments.command, SidecarCommand::Api { .. } | SidecarCommand::Worker) {
-        init_logging();
+        init_logging(std::io::stderr);
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+    let runtime = match build_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("bento-sidecar: could not start the async runtime: {error}");
@@ -175,19 +175,48 @@ pub fn main(argv: Vec<String>) -> i32 {
 /// follow the AGENTS.md rule (no secrets), as the Python ones do.
 /// INFO for Bento; the MTProto stack only at WARN (its INFO lines are per-connection noise: salts, reconnects),
 /// like the Python sidecar's Telethon loggers.
-const DEFAULT_LOG_FILTER: &str =
+/// Shared by the sidecar (`api`, `worker`) and `bento daemon run`.
+pub const DEFAULT_LOG_FILTER: &str =
     "info,grammers_mtsender=warn,grammers_mtproto=warn,grammers_client=warn,grammers_session=warn";
 
-fn init_logging() {
+/// Installs the process-wide `tracing` subscriber (first call wins) writing to `writer`: stderr for the sidecar, the
+/// daemon log file for `bento daemon run`.
+pub fn init_logging<W>(writer: W)
+where
+    W: for<'writer> tracing_subscriber::fmt::MakeWriter<'writer> + Send + Sync + 'static,
+{
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(DEFAULT_LOG_FILTER));
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(std::io::stderr)
+        .with_writer(writer)
         .with_ansi(false)
         .without_time()
         .with_target(true)
         .try_init();
+}
+
+/// Tokio worker threads for the engine processes (`bento`, `bento-sidecar`). The work is IO-bound and blocking work
+/// goes to the blocking pool, so two workers keep the thread count and RSS low on small machines.
+pub const DEFAULT_WORKER_THREADS: usize = 2;
+/// Overrides [`DEFAULT_WORKER_THREADS`] (tokio's own variable; `Builder::worker_threads` would otherwise ignore it).
+pub const WORKER_THREADS_ENV: &str = "TOKIO_WORKER_THREADS";
+
+/// `TOKIO_WORKER_THREADS` when it is a positive integer, else [`DEFAULT_WORKER_THREADS`].
+pub fn worker_threads(value: Option<&str>) -> usize {
+    value
+        .and_then(|raw| raw.trim().parse::<usize>().ok())
+        .filter(|threads| *threads > 0)
+        .unwrap_or(DEFAULT_WORKER_THREADS)
+}
+
+/// The multi-thread runtime every engine entry point uses.
+pub fn build_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    let threads = worker_threads(std::env::var(WORKER_THREADS_ENV).ok().as_deref());
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(threads)
+        .enable_all()
+        .build()
 }
 
 pub async fn run(arguments: SidecarArgs) -> Result<i32, Exit> {
@@ -653,6 +682,16 @@ pub async fn probe_telegram(settings: &Settings) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_worker_threads_unless_tokio_worker_threads_says_otherwise() {
+        assert_eq!(worker_threads(None), 2);
+        assert_eq!(worker_threads(Some("4")), 4);
+        assert_eq!(worker_threads(Some(" 1 ")), 1);
+        for invalid in ["0", "-3", "many", ""] {
+            assert_eq!(worker_threads(Some(invalid)), DEFAULT_WORKER_THREADS);
+        }
+    }
 
     #[test]
     fn sidecar_surface_matches_the_python_launcher() {

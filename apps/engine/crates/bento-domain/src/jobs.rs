@@ -343,6 +343,168 @@ impl Job {
     }
 }
 
+// Activity (`GET /api/work/summary`) --------------------------------------------------------------------------------
+
+crate::str_enum! {
+    /// What a job is for, as people see it on the Activity screen. Rust engine only.
+    pub enum WorkGroup {
+        SmartSearch = "smart_search",
+        Uploads = "uploads",
+        Downloads = "downloads",
+        TextExtraction = "text_extraction",
+        Thumbnails = "thumbnails",
+        Sync = "sync",
+        Trash = "trash",
+    }
+}
+
+impl WorkGroup {
+    /// The job types counted in this group (control jobs such as `reindex` and `reembed` count in none).
+    pub fn job_types(self) -> Vec<JobType> {
+        JobType::ALL
+            .iter()
+            .copied()
+            .filter(|job_type| work_group(*job_type) == Some(self))
+            .collect()
+    }
+
+    /// Whether the global pause (`POST /api/work/pause`) leaves this group running.
+    pub fn runs_while_paused(self) -> bool {
+        matches!(self, WorkGroup::Sync | WorkGroup::Downloads)
+    }
+}
+
+/// The Activity group of a job type, by purpose. `reindex` (a repair) and `reembed` (the smart search space
+/// builder) only queue other jobs, so they belong to no group.
+pub fn work_group(job_type: JobType) -> Option<WorkGroup> {
+    match job_type {
+        JobType::Embedding | JobType::ModelDownload => Some(WorkGroup::SmartSearch),
+        JobType::RemoteUpload | JobType::BackupUpload | JobType::BackupScan => Some(WorkGroup::Uploads),
+        JobType::TelegramImport | JobType::InboxImport => Some(WorkGroup::Downloads),
+        JobType::Ocr | JobType::TextExtract => Some(WorkGroup::TextExtraction),
+        JobType::Thumbnail
+        | JobType::PdfThumbnail
+        | JobType::VideoThumbnail
+        | JobType::PackThumbnails
+        | JobType::Metadata => Some(WorkGroup::Thumbnails),
+        JobType::SyncSnapshot | JobType::JournalExport | JobType::AccountReload => Some(WorkGroup::Sync),
+        JobType::TrashPurge | JobType::CacheEvict => Some(WorkGroup::Trash),
+        JobType::Reindex | JobType::Reembed => None,
+    }
+}
+
+/// `sync_state` key (device-local) holding `"1"` while background work is paused (`POST /api/work/pause`).
+pub const WORK_PAUSED_KEY: &str = "work.paused";
+
+/// Job types the worker may still claim while background work is paused: sync, downloads people asked for, and the
+/// smart search model download (it has its own pause, `POST /api/smart-search/pause`).
+pub fn runs_while_paused(job_type: JobType) -> bool {
+    job_type == JobType::ModelDownload || work_group(job_type).is_some_and(WorkGroup::runs_while_paused)
+}
+
+/// The job types a claim may take: `requested` (`None`: all) narrowed to [`runs_while_paused`] while paused.
+pub fn claimable_types(
+    requested: Option<&std::collections::HashSet<JobType>>,
+    paused: bool,
+) -> Option<std::collections::HashSet<JobType>> {
+    if !paused {
+        return requested.cloned();
+    }
+    let allowed = JobType::ALL
+        .iter()
+        .copied()
+        .filter(|job_type| runs_while_paused(*job_type));
+    Some(match requested {
+        None => allowed.collect(),
+        Some(requested) => allowed.filter(|job_type| requested.contains(job_type)).collect(),
+    })
+}
+
+/// Payload key naming the repair (`reindex` job id) that queued an indexing job, so the repair can be followed and
+/// cancelled.
+pub const REPAIR_ID_KEY: &str = "repair_id";
+
+crate::str_enum! {
+    /// `POST /api/admin/reindex` scope: only what is missing, or everything again.
+    pub enum RepairScope {
+        MissingOnly = "missing_only",
+        All = "all",
+    }
+}
+
+impl RepairScope {
+    /// The scope of a `reindex` job's payload, or `None` for jobs that are not repairs (the `text_only` backfill).
+    pub fn of_payload(payload: &Map<String, Value>) -> Option<RepairScope> {
+        if payload.get("text_only") == Some(&Value::Bool(true)) {
+            return None;
+        }
+        if payload.get("missing_only") == Some(&Value::Bool(true)) {
+            return Some(RepairScope::MissingOnly);
+        }
+        match payload.get("scope").and_then(Value::as_str) {
+            Some("missing_only") => Some(RepairScope::MissingOnly),
+            _ => Some(RepairScope::All),
+        }
+    }
+
+    /// The `reindex` job payload of a repair with this scope.
+    pub fn payload(self) -> Map<String, Value> {
+        let mut payload = Map::new();
+        payload.insert("scope".into(), Value::String(self.as_str().into()));
+        if self == RepairScope::MissingOnly {
+            payload.insert("missing_only".into(), Value::Bool(true));
+        }
+        payload
+    }
+}
+
+#[cfg(test)]
+mod work_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn every_job_type_but_control_jobs_has_a_group() {
+        for job_type in JobType::ALL {
+            let control = matches!(job_type, JobType::Reindex | JobType::Reembed);
+            assert_eq!(work_group(*job_type).is_none(), control, "{job_type:?}");
+        }
+        assert_eq!(
+            WorkGroup::TextExtraction.job_types(),
+            vec![JobType::Ocr, JobType::TextExtract]
+        );
+    }
+
+    #[test]
+    fn pause_keeps_only_sync_downloads_and_model_downloads() {
+        assert_eq!(claimable_types(None, false), None);
+        let paused = claimable_types(None, true).unwrap();
+        assert!(paused.contains(&JobType::SyncSnapshot));
+        assert!(paused.contains(&JobType::TelegramImport));
+        assert!(paused.contains(&JobType::ModelDownload));
+        assert!(!paused.contains(&JobType::Embedding));
+        assert!(!paused.contains(&JobType::RemoteUpload));
+        assert!(!paused.contains(&JobType::Thumbnail));
+        let uploads: HashSet<JobType> = HashSet::from([JobType::RemoteUpload]);
+        assert_eq!(claimable_types(Some(&uploads), true), Some(HashSet::new()));
+        assert_eq!(claimable_types(Some(&uploads), false), Some(uploads));
+    }
+
+    #[test]
+    fn repair_scope_reads_old_and_new_payloads() {
+        assert_eq!(RepairScope::of_payload(&Map::new()), Some(RepairScope::All));
+        let mut legacy = Map::new();
+        legacy.insert("missing_only".into(), Value::Bool(true));
+        assert_eq!(RepairScope::of_payload(&legacy), Some(RepairScope::MissingOnly));
+        let mut backfill = Map::new();
+        backfill.insert("text_only".into(), Value::Bool(true));
+        assert_eq!(RepairScope::of_payload(&backfill), None);
+        for scope in RepairScope::ALL {
+            assert_eq!(RepairScope::of_payload(&scope.payload()), Some(*scope));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

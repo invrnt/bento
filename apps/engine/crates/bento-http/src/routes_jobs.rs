@@ -1,9 +1,12 @@
 //! Port of `bento/interfaces/http/routes_jobs.py`: the queue listing (with device wait reasons), retries and a full
-//! reindex.
+//! reindex. Rust engine only: Activity (`/work/summary`, `/work/pause`, `/work/resume`) and repairs (idempotent
+//! `/admin/reindex`, its estimate and cancel); contract `docs/api/jobs-events-contract.md` §Activity.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Uri};
 use axum::response::Response;
@@ -11,15 +14,27 @@ use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use bento_adapters::db::clock::SystemClock;
 use bento_adapters::jobs::sqlite_queue::job_class;
+use bento_adapters::jobs::{SQLiteJobQueue, SQLiteWorkPause, SQLiteWorkStats};
+use bento_adapters::media::SQLiteBlobRefCatalog;
+use bento_adapters::models::sqlite_status::SQLiteSmartSearchStatusRepository;
+use bento_adapters::ocr::SQLiteOCRCompletionStore;
+use bento_adapters::repositories::{SQLiteAssetRepository, SqlAssetSourceRepository};
+use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
+use bento_application::indexing::Flag;
+use bento_application::indexing::reindex::{ReindexOptions, ReindexService};
 use bento_application::jobs::ListJobsQuery;
+use bento_application::work::{RepairEstimate, WorkService, WorkSummary};
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::{Job, JobStatus, JobType};
-use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
+use bento_domain::jobs::{Job, JobStatus, JobType, RepairScope, WorkGroup};
+use bento_infrastructure::settings::{live_embeddings_provider, live_index_peer_assets};
+use bento_ports::repositories::ClockPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{_domain_error_response, _photo_details, _product_dependencies, _safe_limit};
-use crate::routes_system::support::{isoformat, parse_query, respond};
+use crate::routes_content::pipeline;
+use crate::routes_system::support::{isoformat, parse_body, parse_query, respond, try_app_cached};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JobResponse {
@@ -44,10 +59,29 @@ pub struct JobsResponse {
     pub next_cursor: Option<String>,
 }
 
+/// `enqueued`/`job_ids` as before; `repair_id` names the repair and `created` is false when one of the same scope was
+/// already queued or running (nothing new was queued then).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReindexResponse {
     pub enqueued: i64,
     pub job_ids: Vec<String>,
+    pub repair_id: String,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct ReindexRequest {
+    scope: Option<RepairScope>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct EstimateParams {
+    scope: Option<RepairScope>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CancelRepairResponse {
+    pub cancelled_jobs: i64,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -61,6 +95,121 @@ pub fn router() -> Router<AppState> {
         .route("/jobs", get(list_jobs))
         .route("/jobs/{job_id}/retry", post(retry_job))
         .route("/admin/reindex", post(enqueue_reindex))
+        .route("/admin/reindex/estimate", get(estimate_reindex))
+        .route("/admin/reindex/{repair_id}/cancel", post(cancel_reindex))
+        .route("/work/summary", get(work_summary))
+        .route("/work/pause", post(pause_work))
+        .route("/work/resume", post(resume_work))
+}
+
+/// The Activity service, built once per app.
+pub fn work_service(state: &AppState) -> Result<Arc<WorkService>, DomainError> {
+    try_app_cached(state, || {
+        let settings = state.settings.clone();
+        let db = state.services.database.clone();
+        let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
+        let jobs = Arc::new(SQLiteJobQueue::new(db.clone(), clock.clone()));
+        let vectors = Arc::new(SQLiteVecSearchIndex::new(
+            db.clone(),
+            clock.clone(),
+            SQLiteVecSearchIndexOptions::default(),
+        )?);
+        let ocr_on = settings.ocr_provider.as_str() != "disabled";
+        let ocr_enabled: Flag = Arc::new(move || ocr_on);
+        let provider = live_embeddings_provider(&settings);
+        let embeddings_enabled: Flag = Arc::new(move || provider() != "disabled");
+        let reindex = ReindexService::new(
+            Arc::new(SQLiteAssetRepository::new(db.clone())),
+            jobs.clone(),
+            jobs.clone(),
+            ocr_enabled,
+            embeddings_enabled,
+            ReindexOptions {
+                spaces: Some(vectors.clone()),
+                vectors: Some(vectors),
+                source_kinds: Some(Arc::new(SqlAssetSourceRepository::new(db.clone()))),
+                ocr_status: Some(Arc::new(SQLiteOCRCompletionStore::new(db.clone()))),
+                blob_refs: Some(Arc::new(SQLiteBlobRefCatalog::new(db.clone(), clock.clone()))),
+                allow_peer_assets: live_index_peer_assets(&settings),
+                ..Default::default()
+            },
+        );
+        let mut service = WorkService::new(
+            Arc::new(SQLiteWorkStats::new(db.clone(), clock.clone())),
+            Arc::new(SQLiteWorkPause::new(db.clone())),
+            jobs,
+            clock.clone(),
+        );
+        service.smart_search = Some(Arc::new(SQLiteSmartSearchStatusRepository::new(db, clock)));
+        service.reindex = Some(Arc::new(reindex));
+        Ok::<_, DomainError>(service)
+    })
+}
+
+/// Uploads/downloads get their byte counts from the transfer meter (`GET /api/activity`); best effort.
+async fn with_transfers(state: &AppState, mut summary: WorkSummary) -> WorkSummary {
+    let Ok(activity) = async { pipeline(state)?.activity.current().await }.await else {
+        return summary;
+    };
+    for group in summary.groups.iter_mut() {
+        let stats = match group.id {
+            WorkGroup::Uploads => &activity.uploads,
+            WorkGroup::Downloads => &activity.downloads,
+            _ => continue,
+        };
+        if stats.bytes_total > 0 {
+            group.bytes_done = Some(stats.bytes_done.min(stats.bytes_total).max(0));
+            group.bytes_total = Some(stats.bytes_total);
+        }
+    }
+    summary
+}
+
+async fn work_summary(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result: Result<WorkSummary, DomainError> = async {
+        let summary = work_service(&state)?.summary().await?;
+        Ok(with_transfers(&state, summary).await)
+    }
+    .await;
+    respond(result, |error| _domain_error_response(&headers, error))
+}
+
+async fn pause_work(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result: Result<WorkSummary, DomainError> = async {
+        let summary = work_service(&state)?.pause().await?;
+        Ok(with_transfers(&state, summary).await)
+    }
+    .await;
+    respond(result, |error| _domain_error_response(&headers, error))
+}
+
+async fn resume_work(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // The worker reads the flag before each claim, so it resumes within its idle poll (1 s).
+    let result: Result<WorkSummary, DomainError> = async {
+        let summary = work_service(&state)?.resume().await?;
+        Ok(with_transfers(&state, summary).await)
+    }
+    .await;
+    respond(result, |error| _domain_error_response(&headers, error))
+}
+
+async fn estimate_reindex(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+    let params: EstimateParams = match parse_query(&uri) {
+        Ok(params) => params,
+        Err(response) => return response,
+    };
+    let scope = params.scope.unwrap_or(RepairScope::MissingOnly);
+    let result: Result<RepairEstimate, DomainError> = async { work_service(&state)?.estimate(scope).await }.await;
+    respond(result, |error| _domain_error_response(&headers, error))
+}
+
+async fn cancel_reindex(State(state): State<AppState>, Path(repair_id): Path<String>, headers: HeaderMap) -> Response {
+    let result = async {
+        let cancelled_jobs = work_service(&state)?.cancel_repair(&repair_id).await?;
+        Ok::<_, DomainError>(CancelRepairResponse { cancelled_jobs })
+    }
+    .await;
+    respond(result, |error| _domain_error_response(&headers, error))
 }
 
 async fn list_jobs(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
@@ -99,25 +248,27 @@ async fn retry_job(State(state): State<AppState>, Path(job_id): Path<String>, he
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
-async fn enqueue_reindex(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let mut payload = Map::new();
-    payload.insert("scope".to_owned(), json!("all"));
-    let result = _product_dependencies(&state)
-        .jobs_queue
-        .enqueue(
-            JobType::Reindex,
-            4,
-            payload,
-            EnqueueOptions {
-                asset_id: None,
-                ..EnqueueOptions::default()
-            },
-        )
-        .await
-        .map(|job| ReindexResponse {
-            enqueued: 1,
-            job_ids: vec![job.id],
-        });
+/// Body (optional): `{"scope": "missing_only" | "all"}`; no body means `all` (the Python behaviour).
+async fn enqueue_reindex(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let request: ReindexRequest = if body.iter().all(u8::is_ascii_whitespace) {
+        ReindexRequest::default()
+    } else {
+        match parse_body(&body) {
+            Ok(request) => request,
+            Err(response) => return response,
+        }
+    };
+    let scope = request.scope.unwrap_or(RepairScope::All);
+    let result = async {
+        let started = work_service(&state)?.reindex(scope).await?;
+        Ok::<_, DomainError>(ReindexResponse {
+            enqueued: i64::from(started.created),
+            job_ids: vec![started.repair_id.clone()],
+            repair_id: started.repair_id,
+            created: started.created,
+        })
+    }
+    .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 

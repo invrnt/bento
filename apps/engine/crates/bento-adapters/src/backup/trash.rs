@@ -239,7 +239,8 @@ impl SQLiteTrashRepository {
                     )
                     .map_err(db_err)?;
                 session.delete_where("blob_refs", &in_assets, &params).map_err(db_err)?;
-                // Before the assets: `jobs.asset_id` is `ON DELETE SET NULL`, so queued jobs would no longer match.
+                // Before the assets, as in Python's SQL (its session flushes the asset delete at commit, after these
+                // bulk statements): `jobs.asset_id` is `ON DELETE SET NULL`, so queued jobs would no longer match.
                 session
                     .update_where(
                         "backup_files",
@@ -597,5 +598,44 @@ mod tests {
         assert_eq!(repo.purge(&["alive".into()]).await.unwrap(), 0);
         assert!(repo.purge_blobs(&[]).await.unwrap().is_empty());
         assert!(repo.thumbnail_asset_ids(&["alive".into()]).await.unwrap().is_empty());
+    }
+
+    /// Python's SQL order (pinned with `sqlalchemy.engine` echo): the session flushes `DELETE FROM assets` at commit,
+    /// after the bulk `UPDATE backup_files` / `DELETE FROM jobs`, so queued jobs still match the purged asset ids
+    /// instead of being nulled first by `jobs.asset_id ON DELETE SET NULL`.
+    #[tokio::test]
+    async fn purge_drops_pending_jobs_before_the_asset_row() {
+        let (_dir, db) = migrated_database();
+        asset(&db, "gone", None, 3, Some(now()));
+        for (id, status) in [
+            ("j_queued", "queued"),
+            ("j_retrying", "retrying"),
+            ("j_done", "succeeded"),
+        ] {
+            exec(
+                &db,
+                "INSERT INTO jobs (id, type, status, priority, payload, attempts, max_attempts, abandoned, asset_id, \
+                 created_at, updated_at) VALUES (?, 'ocr', ?, 1, '{}', 0, 3, 0, 'gone', ?, ?)",
+                vec![
+                    Value::Text(id.into()),
+                    Value::Text(status.into()),
+                    Value::Text(to_db_time(&now())),
+                    Value::Text(to_db_time(&now())),
+                ],
+            );
+        }
+        assert_eq!(repo(&db).purge(&["gone".into()]).await.unwrap(), 1);
+        assert_eq!(count(&db, "SELECT count(*) FROM assets"), 0);
+        assert_eq!(
+            count(&db, "SELECT count(*) FROM jobs WHERE id IN ('j_queued', 'j_retrying')"),
+            0
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT count(*) FROM jobs WHERE id = 'j_done' AND asset_id IS NULL"
+            ),
+            1
+        );
     }
 }

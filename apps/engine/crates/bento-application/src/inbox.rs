@@ -70,8 +70,8 @@ pub trait IngestionPort: Send + Sync {
     async fn upload_file(&self, file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError>;
 }
 
-/// Python `Callable[[], VaultTransportPort | None]`.
-pub type TransportResolver = Arc<dyn Fn() -> Option<Arc<dyn VaultTransportPort>> + Send + Sync>;
+/// Python `Callable[[], VaultTransportPort | None]`. `Err` is what the Python callable raises; it reaches the caller.
+pub type TransportResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn VaultTransportPort>>, DomainError> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct InboxService {
@@ -119,7 +119,7 @@ impl InboxService {
     /// Queue an import for each new Inbox message this device should handle. Returns how many were queued.
     pub async fn scan(&self) -> Result<i64, DomainError> {
         let context = self.vault.current().await?;
-        let transport = (self.transport)();
+        let transport = (self.transport)()?;
         let (Some(context), Some(transport)) = (context, transport) else {
             return Ok(0);
         };
@@ -215,7 +215,7 @@ impl InboxService {
     /// Delete imported Inbox messages older than `inbox_keep_hours`. Returns how many were deleted.
     pub async fn cleanup(&self) -> Result<i64, DomainError> {
         let context = self.vault.current().await?;
-        let transport = (self.transport)();
+        let transport = (self.transport)()?;
         let (Some(context), Some(transport)) = (context, transport) else {
             return Ok(0);
         };
@@ -323,7 +323,7 @@ impl InboxService {
     }
 
     fn require_transport(&self) -> Result<Arc<dyn VaultTransportPort>, DomainError> {
-        (self.transport)().ok_or_else(|| DomainError::storage_unavailable("telegram"))
+        (self.transport)()?.ok_or_else(|| DomainError::storage_unavailable("telegram"))
     }
 }
 
@@ -428,7 +428,7 @@ mod tests {
         let transport = device.transport.clone();
         let service = InboxService::new(
             device.vault.clone(),
-            Arc::new(move || Some(transport.clone() as Arc<dyn VaultTransportPort>)),
+            Arc::new(move || Ok(Some(transport.clone() as Arc<dyn VaultTransportPort>))),
             items.clone(),
             device.state.clone(),
             jobs.clone(),

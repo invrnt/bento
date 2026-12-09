@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
@@ -48,7 +49,7 @@ use bento_ports::sync::AssetIndexRecorderPort;
 
 use crate::dispatch::WorkerDispatcher;
 use crate::handlers_models::{ModelDownloadHandlerOptions, build_model_download_handler};
-use crate::runtime::{WorkerHandle, WorkerMode, WorkerRuntime, WorkerRuntimeOptions};
+use crate::runtime::{SHUTDOWN_GRACE_SECONDS, WorkerHandle, WorkerMode, WorkerRuntime, WorkerRuntimeOptions};
 use crate::smart_search::{
     ReembedStatusObserver, RuntimeHooksPort, RuntimeStatusRelay, RuntimeStatusRelayOptions, SmartSearchSpaceJanitor,
     StatusLoader, WorkerSmartSearchHooks,
@@ -98,12 +99,40 @@ pub async fn run_worker_with(runtime: Arc<WorkerRuntime>, stop: CancellationToke
     let janitor = _space_janitor(&services)?;
     let janitor_stop = local.clone();
     background.push(tokio::spawn(async move { janitor.run(janitor_stop).await }));
+    // A stopping host (the desktop sends SIGTERM and kills after 5 s) lets the running job finish for
+    // `SHUTDOWN_GRACE_SECONDS`, then the job is handed back to the queue so the next start runs it again.
+    let release = {
+        let runtime = runtime.clone();
+        _release_after_grace(
+            stop.clone(),
+            Duration::from_secs_f64(SHUTDOWN_GRACE_SECONDS),
+            move || {
+                runtime.cancel_running_jobs();
+            },
+        )
+    };
     let result = runtime.run(local.clone()).await;
+    release.abort();
     local.cancel();
     for task in background {
         let _ = task.await;
     }
     result
+}
+
+/// Once `stop` fires, wait `grace` and then `release` (the running jobs go back to the queue). Abort the returned
+/// task when the worker ended on its own first.
+fn _release_after_grace(
+    stop: CancellationToken,
+    grace: Duration,
+    release: impl FnOnce() + Send + 'static,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        stop.cancelled().await;
+        tokio::time::sleep(grace).await;
+        tracing::info!(target: LOGGER, "Worker still busy at shutdown: releasing the running jobs");
+        release();
+    })
 }
 
 /// Build the dispatcher with every handler (Python `_create_dispatcher(worker_id, settings)`).
@@ -468,6 +497,34 @@ async fn stop_on_signals(stop: CancellationToken) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_stopping_worker_releases_its_job_inside_the_desktop_window() {
+        // The desktop sends SIGTERM and kills the API 5 s later; the job must be back in the queue before that.
+        assert!(SHUTDOWN_GRACE_SECONDS < 4.0);
+        let stop = CancellationToken::new();
+        let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = released.clone();
+        let task = _release_after_grace(stop.clone(), Duration::from_millis(200), move || {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            !released.load(std::sync::atomic::Ordering::SeqCst),
+            "nothing happens before the stop"
+        );
+        stop.cancel();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            !released.load(std::sync::atomic::Ordering::SeqCst),
+            "the job gets its grace first"
+        );
+        tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("released in time")
+            .expect("join");
+        assert!(released.load(std::sync::atomic::Ordering::SeqCst));
+    }
 
     #[test]
     fn worker_space_is_legacy_for_mock_and_none_when_off() {

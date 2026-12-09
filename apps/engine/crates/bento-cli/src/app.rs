@@ -20,9 +20,9 @@ use crate::output::{Output, Streams};
 use crate::profiles::{cli_home, is_valid_profile_name};
 use crate::target::{HealthCheck, StartDaemon};
 
-/// The CLI version (the workspace version of the engine).
+/// The CLI version: the app version from the repository `VERSION` file (Python `bento.__version__`).
 pub fn cli_version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    bento_domain::APP_VERSION
 }
 
 /// Injection points for tests and embedders (Python `run(..., stdout, stderr, stdin, environ, transport,
@@ -776,8 +776,12 @@ mod tests {
     }
 
     #[test]
-    fn version_is_the_crate_version() {
-        assert_eq!(cli_version(), env!("CARGO_PKG_VERSION"));
+    fn version_is_the_repository_version() {
+        assert_eq!(cli_version(), include_str!("../../../../../VERSION").trim());
+        assert_eq!(
+            cli_version(),
+            bento_infrastructure::settings::Settings::default().app_version
+        );
         let error = build_parser_for(&sample(), "en")
             .try_get_matches_from(["bento", "--version"])
             .unwrap_err();

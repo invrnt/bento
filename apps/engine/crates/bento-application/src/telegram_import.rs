@@ -26,8 +26,9 @@ pub const PAGE_SIZE: i64 = 60;
 pub const MAX_RESOLVE_PAGES: usize = 20;
 pub const MAX_IMPORT_ITEMS: usize = 1000;
 
-/// Python `Callable[[], TelegramChatsPort | None]`.
-pub type ChatsResolver = Arc<dyn Fn() -> Option<Arc<dyn TelegramChatsPort>> + Send + Sync>;
+/// Python `Callable[[], TelegramChatsPort | None]`. `Err` is what the Python callable raises (building the Telegram
+/// runtime can fail, e.g. `telegram_not_available`); it reaches the caller unchanged.
+pub type ChatsResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn TelegramChatsPort>>, DomainError> + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MediaPage {
@@ -235,7 +236,7 @@ impl TelegramImportService {
     }
 
     fn require_chats(&self) -> Result<Arc<dyn TelegramChatsPort>, DomainError> {
-        (self.chats)().ok_or_else(|| DomainError::storage_unavailable("telegram"))
+        (self.chats)()?.ok_or_else(|| DomainError::storage_unavailable("telegram"))
     }
 }
 
@@ -287,7 +288,7 @@ mod tests {
     use crate::vault::tests_support::{FakeChats, MemoryJobs};
 
     fn service(chats: Arc<FakeChats>, jobs: Arc<MemoryJobs>) -> TelegramImportService {
-        let resolver: ChatsResolver = Arc::new(move || Some(chats.clone() as Arc<dyn TelegramChatsPort>));
+        let resolver: ChatsResolver = Arc::new(move || Ok(Some(chats.clone() as Arc<dyn TelegramChatsPort>)));
         TelegramImportService::new(resolver, jobs, None, None)
     }
 
@@ -358,10 +359,25 @@ mod tests {
     #[tokio::test]
     async fn without_telegram_the_service_is_unavailable() {
         let jobs = Arc::new(MemoryJobs::default());
-        let import = TelegramImportService::new(Arc::new(|| None), jobs, None, None);
+        let import = TelegramImportService::new(Arc::new(|| Ok(None)), jobs, None, None);
         assert_eq!(
             import.list_chats(None, 30).await.unwrap_err().code,
             "storage_unavailable"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_runtime_that_cannot_be_built_keeps_its_error() {
+        let jobs = Arc::new(MemoryJobs::default());
+        let import = TelegramImportService::new(
+            Arc::new(|| Err(DomainError::simple("telegram_not_available", "no credentials"))),
+            jobs,
+            None,
+            None,
+        );
+        assert_eq!(
+            import.list_chats(None, 30).await.unwrap_err().code,
+            "telegram_not_available"
         );
     }
 }

@@ -154,7 +154,7 @@ fn build_registry() -> Vec<SettingDefinition> {
             &["APP_VERSION"],
             "advanced",
             Type::String,
-            Value::from("0.1.1"),
+            Value::from(crate::APP_VERSION),
             fixed(),
         ),
         field(

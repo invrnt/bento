@@ -43,7 +43,7 @@ impl SharingService {
                 return Err(DomainError::validation_failed("Caption is too long", Some(details)));
             }
         }
-        let Some(chats) = (self.chats)() else {
+        let Some(chats) = (self.chats)()? else {
             return Err(DomainError::storage_unavailable("telegram"));
         };
         let source = (self.content)().materialize_original(asset_id).await?;

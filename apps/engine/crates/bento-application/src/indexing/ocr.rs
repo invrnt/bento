@@ -162,8 +162,14 @@ impl OCRIndexingService {
         asset: &Asset,
         pending_asset: &Asset,
     ) -> Result<Option<Vec<OCRBlock>>, DomainError> {
-        if !self.provider.is_enabled().await? || self.has_text_layer(pending_asset).await? {
+        if !self.provider.is_enabled().await? {
             self.mark_ocr_ready(pending_asset).await?;
+            return Ok(None);
+        }
+        if self.has_text_layer(pending_asset).await? {
+            self.mark_ocr_ready(pending_asset).await?;
+            // Checked: its text comes from the text layer, so a "missing only" repair does not queue it again.
+            self.mark_ocr_checked(&asset.id).await?;
             return Ok(None);
         }
 

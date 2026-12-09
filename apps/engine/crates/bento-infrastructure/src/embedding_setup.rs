@@ -332,6 +332,13 @@ impl SettingsRuntimeTargets {
 #[async_trait]
 impl RuntimeTargetSourcePort for SettingsRuntimeTargets {
     async fn target(&self) -> Result<Option<RuntimeTarget>, DomainError> {
+        // A status that cannot be read now is an error for the supervisor (it keeps the server running), not
+        // "nothing to serve" (which would stop it).
+        if self.provider() == "managed"
+            && let Some(status_targets) = &self.status_targets
+        {
+            return status_targets.target().await;
+        }
         Ok(SettingsRuntimeTargets::target(self).await)
     }
 }

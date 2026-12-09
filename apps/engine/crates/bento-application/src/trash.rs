@@ -325,11 +325,15 @@ mod tests {
         }
     }
 
+    /// Calls across every fake, in order, to pin the purge sequence.
+    type CallLog = Arc<Mutex<Vec<String>>>;
+
     #[derive(Default)]
     struct FakeCatalog {
         /// item id -> blobs of its assets
         items: Mutex<HashMap<String, Vec<PurgeBlob>>>,
         remote_deleted: Mutex<Vec<String>>,
+        log: CallLog,
     }
 
     #[async_trait]
@@ -349,6 +353,7 @@ mod tests {
             Ok(Vec::new())
         }
         async fn purge(&self, ids: &[String]) -> Result<i64, DomainError> {
+            self.log.lock().push(format!("catalog.purge {}", ids.join(",")));
             let mut items = self.items.lock();
             Ok(ids.iter().filter(|id| items.remove(*id).is_some()).count() as i64)
         }
@@ -358,6 +363,7 @@ mod tests {
             Ok(ids)
         }
         async fn expand(&self, ids: &[String]) -> Result<PurgeScope, DomainError> {
+            self.log.lock().push(format!("catalog.expand {}", ids.join(",")));
             let items = self.items.lock();
             let top: Vec<String> = ids.iter().filter(|id| items.contains_key(*id)).cloned().collect();
             Ok(PurgeScope {
@@ -367,6 +373,9 @@ mod tests {
             })
         }
         async fn purge_blobs(&self, asset_ids: &[String]) -> Result<Vec<PurgeBlob>, DomainError> {
+            self.log
+                .lock()
+                .push(format!("catalog.purge_blobs {}", asset_ids.join(",")));
             let items = self.items.lock();
             let deleted = self.remote_deleted.lock();
             Ok(asset_ids
@@ -379,6 +388,9 @@ mod tests {
                 .collect())
         }
         async fn mark_remote_deleted(&self, blob_ids: &[String]) -> Result<(), DomainError> {
+            self.log
+                .lock()
+                .push(format!("catalog.mark_remote_deleted {}", blob_ids.join(",")));
             self.remote_deleted.lock().extend(blob_ids.iter().cloned());
             Ok(())
         }
@@ -391,15 +403,20 @@ mod tests {
     struct FakeCache {
         removed: Mutex<Vec<String>>,
         released: Mutex<Vec<PathBuf>>,
+        log: CallLog,
     }
 
     #[async_trait]
     impl TrashCachePort for FakeCache {
         async fn remove(&self, blob_ids: &[String]) -> Result<i64, DomainError> {
+            self.log.lock().push(format!("cache.remove {}", blob_ids.join(",")));
             self.removed.lock().extend(blob_ids.iter().cloned());
             Ok(blob_ids.len() as i64)
         }
         async fn release_local_copy(&self, path: &Path, _exclude: &[String]) -> Result<bool, DomainError> {
+            self.log
+                .lock()
+                .push(format!("cache.release_local_copy {}", path.display()));
             self.released.lock().push(path.to_path_buf());
             Ok(true)
         }
@@ -416,6 +433,7 @@ mod tests {
     struct FakeRemote {
         fail_with: Mutex<Option<String>>,
         deleted: Mutex<Vec<String>>,
+        log: CallLog,
     }
 
     #[async_trait]
@@ -453,11 +471,41 @@ mod tests {
             if let Some(code) = self.fail_with.lock().clone() {
                 return Err(DomainError::simple(code, "unavailable"));
             }
+            self.log.lock().push(format!("remote.delete_ref {}", blob_ref.id));
             self.deleted.lock().push(blob_ref.id.clone());
             Ok(())
         }
         async fn read_range(&self, _blob_ref: &BlobRef, _start: i64, _length: i64) -> Result<Vec<u8>, DomainError> {
             Ok(Vec::new())
+        }
+    }
+
+    struct FakeIndex(CallLog);
+
+    #[async_trait]
+    impl SearchIndexPort for FakeIndex {
+        async fn index_asset(&self, _asset: &bento_domain::assets::Asset) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn index_ocr(&self, _block: &bento_domain::indexing::OCRBlock) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn index_embedding(&self, _record: &bento_domain::indexing::EmbeddingRecord) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn remove_asset(&self, asset_id: &str) -> Result<(), DomainError> {
+            self.0.lock().push(format!("index.remove_asset {asset_id}"));
+            Ok(())
+        }
+        async fn search(
+            &self,
+            _query: &bento_domain::search::SearchQuery,
+        ) -> Result<bento_domain::search::SearchResults, DomainError> {
+            Ok(bento_domain::search::SearchResults {
+                items: Vec::new(),
+                facets: Vec::new(),
+                next_cursor: None,
+            })
         }
     }
 
@@ -467,14 +515,23 @@ mod tests {
         cache: Arc<FakeCache>,
         remote: Arc<FakeRemote>,
         jobs: Arc<MemoryJobs>,
+        log: CallLog,
     }
 
     fn harness() -> Harness {
-        let catalog = Arc::new(FakeCatalog::default());
-        let cache = Arc::new(FakeCache::default());
+        let log = CallLog::default();
+        let catalog = Arc::new(FakeCatalog {
+            log: log.clone(),
+            ..FakeCatalog::default()
+        });
+        let cache = Arc::new(FakeCache {
+            log: log.clone(),
+            ..FakeCache::default()
+        });
         let remote = Arc::new(FakeRemote {
             fail_with: Mutex::new(None),
             deleted: Mutex::new(Vec::new()),
+            log: log.clone(),
         });
         let jobs = Arc::new(MemoryJobs::default());
         let provider_remote = remote.clone();
@@ -487,7 +544,7 @@ mod tests {
             provider,
             jobs.clone(),
             Arc::new(TickingClock::default()),
-            Vec::new(),
+            vec![Arc::new(FakeIndex(log.clone())) as Arc<dyn SearchIndexPort>],
         );
         Harness {
             service,
@@ -495,6 +552,7 @@ mod tests {
             cache,
             remote,
             jobs,
+            log,
         }
     }
 
@@ -547,6 +605,55 @@ mod tests {
             vec![PathBuf::from("/data/uploads/objects/blb_l")]
         );
         assert!(h.jobs.enqueued().is_empty());
+    }
+
+    /// Same sequence as Python's `TrashService.purge`: per item, expand -> blobs -> remote delete (each blob marked
+    /// right after its delete) -> catalog rows -> local copies -> search indexes. Remote parts go before any row so a
+    /// failed delete leaves the item restorable in the trash.
+    #[tokio::test]
+    async fn purge_runs_remote_then_catalog_then_local_then_index() {
+        let h = harness();
+        trash(
+            &h.catalog,
+            "ast_a",
+            vec![
+                blob("blb_r1", "ast_a", StorageBackend::Telegram, 1),
+                blob("blb_r2", "ast_a", StorageBackend::Telegram, 1),
+                blob("blb_l", "ast_a", StorageBackend::Local, 0),
+            ],
+        );
+        trash(
+            &h.catalog,
+            "ast_b",
+            vec![blob("blb_b", "ast_b", StorageBackend::Local, 0)],
+        );
+
+        h.service
+            .purge(&["ast_a".to_string(), "ast_b".to_string()], true)
+            .await
+            .unwrap();
+
+        let expected: Vec<String> = [
+            "catalog.expand ast_a",
+            "catalog.purge_blobs ast_a",
+            "remote.delete_ref blb_r1",
+            "catalog.mark_remote_deleted blb_r1",
+            "remote.delete_ref blb_r2",
+            "catalog.mark_remote_deleted blb_r2",
+            "catalog.purge ast_a",
+            "cache.remove blb_r1,blb_r2,blb_l",
+            "cache.release_local_copy /data/uploads/objects/blb_l",
+            "index.remove_asset ast_a",
+            "catalog.expand ast_b",
+            "catalog.purge_blobs ast_b",
+            "catalog.purge ast_b",
+            "cache.remove blb_b",
+            "cache.release_local_copy /data/uploads/objects/blb_b",
+            "index.remove_asset ast_b",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(*h.log.lock(), expected);
     }
 
     #[tokio::test]

@@ -411,7 +411,7 @@ pub fn warm_up() -> String {
     let report = serde_json::json!({
         "stages_ms": stages,
         "engine": "rust",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": bento_domain::APP_VERSION,
         "real_engine": true,
     })
     .to_string();

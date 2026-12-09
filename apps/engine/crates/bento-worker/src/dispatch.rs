@@ -148,14 +148,15 @@ impl ProcessingSettler for ProcessingCompletionService {
 
 #[async_trait]
 pub trait ReindexJobHandler: Send + Sync {
-    /// Returns how many indexing jobs were queued.
-    async fn run(&self, missing_only: bool, text_only: bool) -> anyhow::Result<i64>;
+    /// Returns how many indexing jobs were queued. `repair_id` (the `reindex` job id) tags them so the repair can
+    /// be followed and cancelled.
+    async fn run(&self, missing_only: bool, text_only: bool, repair_id: Option<&str>) -> anyhow::Result<i64>;
 }
 
 #[async_trait]
 impl ReindexJobHandler for ReindexService {
-    async fn run(&self, missing_only: bool, text_only: bool) -> anyhow::Result<i64> {
-        Ok(ReindexService::run(self, None, missing_only, text_only).await?)
+    async fn run(&self, missing_only: bool, text_only: bool, repair_id: Option<&str>) -> anyhow::Result<i64> {
+        Ok(ReindexService::run_repair(self, None, missing_only, text_only, repair_id).await?)
     }
 }
 
@@ -163,7 +164,8 @@ impl ReindexJobHandler for ReindexService {
 pub trait ReembedJobHandler: Send + Sync {
     async fn handle(&self, job: &Job) -> anyhow::Result<ReembedProgress>;
 
-    async fn embedding_finished(&self, asset_id: &str) -> Result<(), DomainError>;
+    /// `space_id`: the space the embedding job filled (`payload.space_id`), when it names one.
+    async fn embedding_finished(&self, asset_id: &str, space_id: Option<&str>) -> Result<(), DomainError>;
 }
 
 #[async_trait]
@@ -172,8 +174,8 @@ impl ReembedJobHandler for ReembedService {
         Ok(ReembedService::handle(self, job).await?)
     }
 
-    async fn embedding_finished(&self, asset_id: &str) -> Result<(), DomainError> {
-        ReembedService::embedding_finished(self, asset_id).await
+    async fn embedding_finished(&self, asset_id: &str, space_id: Option<&str>) -> Result<(), DomainError> {
+        ReembedService::embedding_job_finished(self, asset_id, space_id).await
     }
 }
 
@@ -321,7 +323,8 @@ impl WorkerDispatcher {
             return;
         }
         let Some(asset_id) = job_asset_id(job) else { return };
-        if let Err(error) = reembed.embedding_finished(&asset_id).await {
+        let space_id = job.payload.get("space_id").and_then(serde_json::Value::as_str);
+        if let Err(error) = reembed.embedding_finished(&asset_id, space_id).await {
             // Progress is bookkeeping; it never fails the job.
             tracing::warn!(target: LOGGER, "Could not record the re-embedding progress: {}", error.code);
         }
@@ -397,7 +400,8 @@ impl WorkerDispatcher {
             if let Some(reindex) = &self.reindex {
                 let missing_only = job.payload.get("missing_only") == Some(&serde_json::Value::Bool(true));
                 let text_only = job.payload.get("text_only") == Some(&serde_json::Value::Bool(true));
-                let queued = reindex.run(missing_only, text_only).await?;
+                let repair_id = (!text_only).then_some(job.id.as_str());
+                let queued = reindex.run(missing_only, text_only, repair_id).await?;
                 tracing::info!(target: LOGGER, "Reindex queued {} indexing jobs", queued);
                 return Ok(());
             }

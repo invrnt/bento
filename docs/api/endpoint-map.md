@@ -80,7 +80,9 @@ Path semantics, limits, and the headless `BENTO_API_TOKEN` / desktop `BENTO_DESK
 
 - `GET /api/jobs`: list jobs and statuses.
 - `POST /api/jobs/{job_id}/retry`: retry failed job.
-- `POST /api/admin/reindex`: enqueue reindex jobs.
+- `POST /api/admin/reindex`: enqueue a repair (idempotent per scope in the Rust engine).
+- `GET /api/admin/reindex/estimate`, `POST /api/admin/reindex/{repair_id}/cancel`: repair estimate and cancel (Rust engine).
+- `GET /api/work/summary`, `POST /api/work/pause`, `POST /api/work/resume`: Activity (Rust engine; `jobs-events-contract.md`).
 - `POST /api/admin/storage/reclaim`: with Telegram connected, clears temporary files and evicts cached originals already uploaded (never thumbnails, pinned, pending or recently read files); returns `{freed_bytes, deleted_files, retained_bytes, retained_files, skipped_recent_files}`.
 
 ## Activity, Trash And Live Updates

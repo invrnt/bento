@@ -562,9 +562,23 @@ pub async fn run_daemon(
         ));
     }
     let _ = fs::remove_file(profile.root.join(STOP_FILE));
+    init_daemon_logging(profile);
     let result = Supervisor::new(profile, environ, ready_timeout).run().await;
     lock.release();
     result
+}
+
+/// The engine's `tracing` output goes to the daemon log, next to the supervisor's own lines (Python's API and worker
+/// children wrote theirs to the profile's log files too), with the sidecar's filter. Stderr if the file cannot open.
+fn init_daemon_logging(profile: &Profile) {
+    match fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(profile.log_file("daemon"))
+    {
+        Ok(file) => launcher::init_logging(std::sync::Mutex::new(file)),
+        Err(_) => launcher::init_logging(std::io::stderr),
+    }
 }
 
 // Control -------------------------------------------------------------------------------------

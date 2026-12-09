@@ -15,7 +15,7 @@ use bento_domain::device::{JobClass, JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobStatus, JobType, default_base_delay};
 use bento_ports::jobs::{
-    ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, JobWakePort, SelectiveJobQueuePort,
+    ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, JobWakePort, NewJob, SelectiveJobQueuePort,
 };
 use bento_ports::repositories::ClockPort;
 
@@ -184,6 +184,70 @@ impl SQLiteJobQueue {
         self.db
             .transaction(|session| session.insert_model(&job_to_model(&job)))?;
         Ok(job)
+    }
+
+    /// Queue several jobs in one transaction (a long `reembed` scan would otherwise commit once per file and starve
+    /// every other writer of the catalog).
+    pub fn enqueue_many_sync(&self, new_jobs: Vec<NewJob>) -> Result<Vec<Job>, DomainError> {
+        let now = self.clock.now();
+        let mut jobs = Vec::with_capacity(new_jobs.len());
+        for new in new_jobs {
+            let mut job = Job::new(
+                self.next_id(),
+                new.r#type,
+                JobStatus::Queued,
+                new.priority,
+                new.payload,
+                0,
+                new.options.max_attempts,
+                now,
+                now,
+            )?;
+            job.asset_id = new.options.asset_id;
+            jobs.push(job);
+        }
+        if jobs.is_empty() {
+            return Ok(jobs);
+        }
+        self.db.transaction(|session| {
+            for job in &jobs {
+                session.insert_model(&job_to_model(job))?;
+            }
+            Ok(())
+        })?;
+        Ok(jobs)
+    }
+
+    /// Which of `asset_ids` have queued, running or retrying jobs of `types` (one query per 500 ids).
+    pub fn active_asset_ids_sync(
+        &self,
+        asset_ids: &[String],
+        types: &HashSet<JobType>,
+    ) -> Result<HashSet<String>, DbError> {
+        let mut active = HashSet::new();
+        if asset_ids.is_empty() || types.is_empty() {
+            return Ok(active);
+        }
+        let type_values = sorted_types(types);
+        for chunk in asset_ids.chunks(500) {
+            let mut params: Vec<Value> = chunk.iter().map(|id| text(id)).collect();
+            params.extend(type_values.iter().map(|value| text(value)));
+            let sql = format!(
+                "SELECT DISTINCT asset_id FROM jobs WHERE asset_id IN ({}) AND type IN ({}) \
+                 AND status IN ('queued', 'running', 'retrying')",
+                placeholders(chunk.len()),
+                placeholders(type_values.len())
+            );
+            self.db.with_conn(|conn| {
+                let mut statement = conn.prepare(&sql)?;
+                let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get(0))?;
+                for row in rows {
+                    active.insert(row?);
+                }
+                Ok(())
+            })?;
+        }
+        Ok(active)
     }
 
     pub fn get_sync(&self, job_id: &str) -> Result<Option<Job>, DbError> {
@@ -451,6 +515,10 @@ impl JobQueuePort for SQLiteJobQueue {
     async fn release_abandoned(&self, worker_id: &str) -> Result<Vec<Job>, DomainError> {
         self.release_abandoned_sync(worker_id)
     }
+
+    async fn enqueue_many(&self, jobs: Vec<NewJob>) -> Result<Vec<Job>, DomainError> {
+        self.enqueue_many_sync(jobs)
+    }
 }
 
 #[async_trait]
@@ -469,6 +537,14 @@ impl ActiveJobsPort for SQLiteJobQueue {
         exclude_job_id: Option<&str>,
     ) -> Result<bool, DomainError> {
         Ok(self.has_active_sync(asset_id, types, exclude_job_id)?)
+    }
+
+    async fn active_asset_ids(
+        &self,
+        asset_ids: &[String],
+        types: &HashSet<JobType>,
+    ) -> Result<HashSet<String>, DomainError> {
+        Ok(self.active_asset_ids_sync(asset_ids, types)?)
     }
 }
 

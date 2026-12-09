@@ -17,8 +17,9 @@ use bento_domain::jobs::{JobPriority, JobType};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::telegram::TelegramAccountPort;
 
-/// The Telegram account of this process, if this build has Telegram credentials.
-pub type AccountResolver = Arc<dyn Fn() -> Option<Arc<dyn TelegramAccountPort>> + Send + Sync>;
+/// The Telegram account of this process, if this build has Telegram credentials. `Err` is what the Python callable
+/// raises while building the Telegram runtime; it reaches the caller unchanged.
+pub type AccountResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn TelegramAccountPort>>, DomainError> + Send + Sync>;
 
 /// Called after a sign-in or sign-out observed by this process.
 pub type ChangeListener = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
@@ -95,14 +96,14 @@ impl AccountService {
     }
 
     pub async fn avatar_jpeg(&self) -> Result<Option<Vec<u8>>, DomainError> {
-        match (self.resolve)() {
+        match (self.resolve)()? {
             None => Ok(None),
             Some(account) => account.avatar_jpeg().await,
         }
     }
 
     fn account(&self) -> Result<Arc<dyn TelegramAccountPort>, DomainError> {
-        (self.resolve)().ok_or_else(telegram_not_available)
+        (self.resolve)()?.ok_or_else(telegram_not_available)
     }
 
     async fn observe(&self, status: AccountStatus) -> Result<AccountStatus, DomainError> {
@@ -157,7 +158,7 @@ mod tests {
         let resolved: Arc<dyn TelegramAccountPort> = account.clone();
         let changes = Arc::new(Mutex::new(Vec::new()));
         let service = AccountService::new(
-            Arc::new(move || Some(Arc::clone(&resolved))),
+            Arc::new(move || Ok(Some(Arc::clone(&resolved)))),
             None,
             Some(listener(Arc::clone(&changes))),
         );
@@ -182,7 +183,7 @@ mod tests {
         let account: Arc<dyn TelegramAccountPort> = Arc::new(StubAccount::new(true));
         let changes = Arc::new(Mutex::new(Vec::new()));
         let service = AccountService::new(
-            Arc::new(move || Some(Arc::clone(&account))),
+            Arc::new(move || Ok(Some(Arc::clone(&account)))),
             None,
             Some(listener(Arc::clone(&changes))),
         );
@@ -192,9 +193,23 @@ mod tests {
 
     #[tokio::test]
     async fn without_telegram_credentials() {
-        let service = AccountService::new(Arc::new(|| None), None, None);
+        let service = AccountService::new(Arc::new(|| Ok(None)), None, None);
         assert_eq!(service.status().await.unwrap_err().code, "telegram_not_available");
         assert_eq!(service.log_out().await.unwrap_err().code, "telegram_not_available");
         assert_eq!(service.avatar_jpeg().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_runtime_build_error_reaches_the_caller() {
+        let service = AccountService::new(
+            Arc::new(|| Err(DomainError::simple("telegram_session_invalid", "bad session"))),
+            None,
+            None,
+        );
+        assert_eq!(service.status().await.unwrap_err().code, "telegram_session_invalid");
+        assert_eq!(
+            service.avatar_jpeg().await.unwrap_err().code,
+            "telegram_session_invalid"
+        );
     }
 }

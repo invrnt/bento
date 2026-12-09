@@ -34,4 +34,5 @@ pub mod thumbnail_packs;
 pub mod trash;
 pub mod upload;
 pub mod vault;
+pub mod work;
 pub mod work_budget;

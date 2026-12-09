@@ -345,7 +345,7 @@ const FIELDS: &[FieldSpec] = &[
 fn field_default(name: &str) -> Value {
     match name {
         "app_name" => Value::from("Bento"),
-        "app_version" => Value::from("0.1.1"),
+        "app_version" => Value::from(bento_domain::APP_VERSION),
         "environment" => Value::from("local"),
         "runtime_mode" => Value::from("headless"),
         "platform" => Value::from("auto"),

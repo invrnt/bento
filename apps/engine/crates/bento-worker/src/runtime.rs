@@ -25,6 +25,7 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use bento_adapters::jobs::SQLiteWorkPause;
 use bento_adapters::runtime::power_state::{PowerStateFile, power_state_from_environment};
 use bento_adapters::sync::configure_change_capture;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
@@ -32,10 +33,10 @@ use bento_application::work_budget::{self, MonotonicFn};
 use bento_domain::activity::WORKER_FAILURE_KEY;
 use bento_domain::device::{DeviceConditions, JobClass, JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::JobType;
+use bento_domain::jobs::{JobType, claimable_types};
 use bento_infrastructure::services::{JobEligibilitySource, Services};
 use bento_infrastructure::settings::Settings;
-use bento_ports::jobs::{ClaimOptions, JobBacklog};
+use bento_ports::jobs::{ClaimOptions, JobBacklog, WorkPausePort};
 use bento_ports::sync::SyncStateRepositoryPort;
 
 use crate::dispatch::{DispatchError, ProcessOptions, WorkerDispatcher};
@@ -53,8 +54,10 @@ pub const UPLOAD_LANE_TYPES: &[JobType] = &[JobType::RemoteUpload];
 pub const HEALTHY_RUN_SECONDS: f64 = 60.0;
 pub const ANNOUNCE_INTERVAL_SECONDS: f64 = 30.0;
 pub const PROGRESS_INTERVAL_SECONDS: f64 = 2.0;
-/// How long [`WorkerHandle::shutdown`] lets the loops finish the running job before cancelling it.
-pub const SHUTDOWN_GRACE_SECONDS: f64 = 15.0;
+/// How long a stopping worker ([`WorkerHandle::shutdown`], `run_worker`) lets the running job finish before handing
+/// it back to the queue. Well inside the desktop's 5 s between SIGTERM and SIGKILL, so a restart never leaves a job
+/// to be recovered as abandoned.
+pub const SHUTDOWN_GRACE_SECONDS: f64 = 2.0;
 
 /// Seconds on some clock (Python's `Callable[[], float]`); the same type `work_budget` uses.
 pub type SecondsClock = MonotonicFn;
@@ -171,6 +174,9 @@ pub struct WorkerRuntime {
     _announced_at: Mutex<f64>,
     /// Cancelling it hands running jobs back to the queue (shutdown past the grace period).
     _cancel_jobs: CancellationToken,
+    /// The global background-work pause (`POST /api/work/pause`), persisted in the catalog.
+    _pause: Arc<dyn WorkPausePort>,
+    _last_paused: AtomicBool,
 }
 
 impl WorkerRuntime {
@@ -200,6 +206,8 @@ impl WorkerRuntime {
             _pipeline_poke: Mutex::new(None),
             _announced_at: Mutex::new(f64::NEG_INFINITY),
             _cancel_jobs: CancellationToken::new(),
+            _pause: Arc::new(SQLiteWorkPause::new(services.database.clone())),
+            _last_paused: AtomicBool::new(false),
             services,
         })
     }
@@ -632,6 +640,12 @@ impl WorkerRuntime {
         lock: Option<&tokio::sync::Mutex<()>>,
     ) -> Result<bool, DispatchError> {
         let _guard = lock.unwrap_or(&self._job_lock).lock().await;
+        // `POST /api/work/pause`: only sync and downloads keep being claimed (read each time, so the API's change
+        // applies at the next job boundary and survives restarts).
+        let types = match claimable_types(types.as_ref(), self._paused().await) {
+            Some(allowed) if allowed.is_empty() => return Ok(false),
+            allowed => allowed,
+        };
         self.dispatcher
             .process_one(ProcessOptions {
                 types,
@@ -639,6 +653,19 @@ impl WorkerRuntime {
                 cancel: Some(self._cancel_jobs.clone()),
             })
             .await
+    }
+
+    async fn _paused(&self) -> bool {
+        let paused = match self._pause.paused().await {
+            Ok(paused) => paused,
+            Err(error) => {
+                // An unreadable flag (a busy catalog) keeps the last known answer rather than flapping.
+                tracing::debug!(target: LOGGER, "Work pause state unreadable: {}", error.code);
+                return self._last_paused.load(Ordering::SeqCst);
+            }
+        };
+        self._last_paused.store(paused, Ordering::SeqCst);
+        paused
     }
 
     /// Hand the running jobs back to the queue now (they are released, not failed).

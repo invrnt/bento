@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use bento_domain::assets::{Asset, AssetKind, supports_ocr};
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::{can_index_asset, supports_text_extraction};
-use bento_domain::jobs::{JobPriority, JobType, TEXT_EXTRACT_PRIORITY};
+use bento_domain::jobs::{JobPriority, JobType, REPAIR_ID_KEY, TEXT_EXTRACT_PRIORITY};
 use bento_domain::storage::BlobKind;
 use bento_ports::indexing::{AssetSourceKindsPort, OCRCompletionPort};
 use bento_ports::jobs::{ActiveJobsPort, EnqueueOptions, JobQueuePort};
@@ -148,6 +148,18 @@ impl Default for ReindexOptions {
     }
 }
 
+/// What a reindex run queues (resolved once per run).
+struct Plan {
+    ocr: bool,
+    embeddings: bool,
+    peer_allowed: bool,
+    missing_only: bool,
+    target: Option<String>,
+}
+
+/// `(index in page, job type, priority, payload)`.
+type PlannedJob = (usize, JobType, i64, Map<String, Value>);
+
 pub struct ReindexService {
     assets: Arc<dyn IndexableAssetsPort>,
     jobs: Arc<dyn JobQueuePort>,
@@ -183,9 +195,65 @@ impl ReindexService {
     /// Returns how many jobs were queued. Assets that already wait for a job of that type are not queued twice.
     ///
     /// `space_id` defaults to the active space. `missing_only` (needs a vector port and a space) queues
-    /// embeddings only for assets without vectors in that space (and no text extraction). `text_only` queues only
-    /// text extraction on this device's own files.
+    /// embeddings only for assets without vectors in that space, OCR only for images and PDFs whose OCR has not
+    /// completed (when the OCR status port is wired), and no text extraction. `text_only` queues only text
+    /// extraction on this device's own files.
     pub async fn run(&self, space_id: Option<&str>, missing_only: bool, text_only: bool) -> Result<i64, DomainError> {
+        self.run_repair(space_id, missing_only, text_only, None).await
+    }
+
+    /// [`run`](Self::run), tagging every queued job with `payload.repair_id` so the repair can be followed and
+    /// cancelled (`POST /api/admin/reindex/{repair_id}/cancel`).
+    pub async fn run_repair(
+        &self,
+        space_id: Option<&str>,
+        missing_only: bool,
+        text_only: bool,
+        repair_id: Option<&str>,
+    ) -> Result<i64, DomainError> {
+        let plan = self.plan_options(space_id, missing_only, text_only).await?;
+        let mut queued = 0;
+        let mut pages = self.pages(&plan);
+        while let Some(page) = pages.next_page().await? {
+            for (index, job_type, priority, mut payload) in self.plan_page(&plan, &page).await? {
+                if let Some(repair_id) = repair_id {
+                    payload.insert(REPAIR_ID_KEY.into(), json!(repair_id));
+                }
+                queued += self.queue(&page[index], job_type, priority, payload).await?;
+            }
+        }
+        Ok(queued)
+    }
+
+    /// How many files a repair would give work to now (`GET /api/admin/reindex/estimate`). With `missing_only`,
+    /// the files missing a derived artifact (OCR, vectors in the active space).
+    pub async fn estimate(&self, missing_only: bool) -> Result<i64, DomainError> {
+        Ok(self.planned_counts(missing_only).await?.0)
+    }
+
+    /// `(files, jobs)` a repair would queue now (jobs already waiting are counted too).
+    pub(crate) async fn planned_counts(&self, missing_only: bool) -> Result<(i64, i64), DomainError> {
+        let plan = self.plan_options(None, missing_only, false).await?;
+        let (mut files, mut jobs) = (0, 0);
+        let mut pages = self.pages(&plan);
+        while let Some(page) = pages.next_page().await? {
+            let planned = self.plan_page(&plan, &page).await?;
+            jobs += planned.len() as i64;
+            files += planned
+                .iter()
+                .map(|(index, ..)| *index)
+                .collect::<HashSet<usize>>()
+                .len() as i64;
+        }
+        Ok((files, jobs))
+    }
+
+    async fn plan_options(
+        &self,
+        space_id: Option<&str>,
+        missing_only: bool,
+        text_only: bool,
+    ) -> Result<Plan, DomainError> {
         let ocr = (self.ocr_enabled)() && !text_only;
         let embeddings = (self.embeddings_enabled)() && !text_only;
         let peer_allowed = (self.options.allow_peer_assets)() && !text_only;
@@ -196,69 +264,75 @@ impl ReindexService {
         {
             target = spaces.active_space_id().await?;
         }
-        let mut queued = 0;
-        let mut pages = indexable_asset_pages(
+        Ok(Plan {
+            ocr,
+            embeddings,
+            peer_allowed,
+            missing_only,
+            target,
+        })
+    }
+
+    fn pages(&self, plan: &Plan) -> AssetPages {
+        indexable_asset_pages(
             self.assets.clone(),
             self.options.source_kinds.clone(),
-            peer_allowed,
+            plan.peer_allowed,
             self.options.page_size,
-        );
-        while let Some(page) = pages.next_page().await? {
-            let embedded = if missing_only && embeddings {
-                self.embedded(target.as_deref(), &page).await?
-            } else {
-                HashSet::new()
-            };
-            let peer_ids: Vec<String> = page
-                .iter()
-                .filter(|asset| asset.origin.is_none())
-                .map(|asset| asset.id.clone())
-                .collect();
-            let ocr_done = match &self.options.ocr_status {
-                Some(ocr_status) if ocr && !peer_ids.is_empty() => {
-                    ocr_status.assets_with_ocr_completed(&peer_ids).await?
+        )
+    }
+
+    /// The jobs `plan` gives the assets of one page: `(index in page, type, priority, payload)`, in queue order.
+    async fn plan_page(&self, plan: &Plan, page: &[Asset]) -> Result<Vec<PlannedJob>, DomainError> {
+        let (ocr, embeddings, missing_only) = (plan.ocr, plan.embeddings, plan.missing_only);
+        let embedded = if missing_only && embeddings {
+            self.embedded(plan.target.as_deref(), page).await?
+        } else {
+            HashSet::new()
+        };
+        // Peer images always skip completed OCR; a missing-only repair skips it for own files too.
+        let ocr_candidates: Vec<String> = page
+            .iter()
+            .filter(|asset| asset.origin.is_none() || missing_only)
+            .map(|asset| asset.id.clone())
+            .collect();
+        let ocr_done = match &self.options.ocr_status {
+            Some(ocr_status) if ocr && !ocr_candidates.is_empty() => {
+                ocr_status.assets_with_ocr_completed(&ocr_candidates).await?
+            }
+            _ => HashSet::new(),
+        };
+        let mut planned = Vec::new();
+        for (index, asset) in page.iter().enumerate() {
+            if asset.origin.is_some() {
+                if !missing_only && supports_text_extraction(&asset.metadata.mime_type) {
+                    planned.push((
+                        index,
+                        JobType::TextExtract,
+                        TEXT_EXTRACT_PRIORITY,
+                        asset_payload(&asset.id),
+                    ));
                 }
-                _ => HashSet::new(),
-            };
-            for asset in &page {
-                if asset.origin.is_some() {
-                    if !missing_only && supports_text_extraction(&asset.metadata.mime_type) {
-                        queued += self
-                            .queue(
-                                asset,
-                                JobType::TextExtract,
-                                TEXT_EXTRACT_PRIORITY,
-                                asset_payload(&asset.id),
-                            )
-                            .await?;
-                    }
-                    if ocr && supports_ocr(asset.kind) {
-                        queued += self
-                            .queue(asset, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id))
-                            .await?;
-                    }
-                } else if ocr
-                    && asset.kind == AssetKind::Image
-                    && !ocr_done.contains(&asset.id)
-                    && self.has_preview(asset).await?
-                {
-                    queued += self
-                        .queue(asset, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id))
-                        .await?;
+                if ocr && supports_ocr(asset.kind) && !(missing_only && ocr_done.contains(&asset.id)) {
+                    planned.push((index, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id)));
                 }
-                if embeddings && !embedded.contains(&asset.id) {
-                    queued += self
-                        .queue(
-                            asset,
-                            JobType::Embedding,
-                            JobPriority::Embedding as i64,
-                            embedding_payload(&asset.id, target.as_deref()),
-                        )
-                        .await?;
-                }
+            } else if ocr
+                && asset.kind == AssetKind::Image
+                && !ocr_done.contains(&asset.id)
+                && self.has_preview(asset).await?
+            {
+                planned.push((index, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id)));
+            }
+            if embeddings && !embedded.contains(&asset.id) {
+                planned.push((
+                    index,
+                    JobType::Embedding,
+                    JobPriority::Embedding as i64,
+                    embedding_payload(&asset.id, plan.target.as_deref()),
+                ));
             }
         }
-        Ok(queued)
+        Ok(planned)
     }
 
     async fn has_preview(&self, asset: &Asset) -> Result<bool, DomainError> {
@@ -508,5 +582,35 @@ pub(crate) mod tests {
             ids.extend(page.into_iter().map(|asset| asset.id));
         }
         assert_eq!(ids, vec!["asset_1", "asset_2", "asset_3"]);
+    }
+
+    #[tokio::test]
+    async fn a_repair_tags_its_jobs_and_the_estimate_counts_files() {
+        let jobs = Arc::new(FakeJobs::default());
+        let vectors = Vectors(Mutex::new(HashMap::from([(
+            space(),
+            HashSet::from(["asset_1".to_string()]),
+        )])));
+        let service = service(
+            &jobs,
+            false,
+            true,
+            ReindexOptions {
+                spaces: Some(Arc::new(Spaces(Some(space())))),
+                vectors: Some(Arc::new(vectors)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(service.estimate(true).await.unwrap(), 2);
+        assert_eq!(service.planned_counts(false).await.unwrap(), (3, 5));
+        assert!(jobs.calls().is_empty());
+
+        assert_eq!(
+            service.run_repair(None, true, false, Some("job_repair")).await.unwrap(),
+            2
+        );
+        for (_, payload, _) in jobs.calls() {
+            assert_eq!(payload.get(REPAIR_ID_KEY), Some(&json!("job_repair")));
+        }
     }
 }

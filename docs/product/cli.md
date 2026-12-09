@@ -99,7 +99,7 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 ### Sync, activity, jobs
 
-`bento sync [status]` · `sync now` · `bento activity [--watch]` (`--watch` streams NDJSON snapshots in JSON mode) · `bento jobs [ls] [--state S]` · `jobs retry ID` · `bento reindex`.
+`bento sync [status]` · `sync now` · `bento activity [--watch]` (`--watch` streams NDJSON snapshots in JSON mode) · `bento jobs [ls] [--state S]` · `jobs retry ID` · `bento reindex`. `bento index repair [--all] [--yes]` queues a search index repair (default: only what is missing; `--all` prints the estimate of files and CPU time and asks first unless `--yes`; a repair of the same scope already in progress is reported instead of queuing another). `bento index cancel` removes the queued work of the repair in progress (Rust engine only).
 
 ### Telegram
 

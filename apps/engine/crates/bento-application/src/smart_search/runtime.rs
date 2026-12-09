@@ -143,14 +143,12 @@ impl StatusRuntimeTargets {
 #[async_trait]
 impl RuntimeTargetSourcePort for StatusRuntimeTargets {
     async fn target(&self) -> Result<Option<RuntimeTarget>, DomainError> {
-        let status = match (self.load_status)().await {
-            Ok(status) => status,
-            // An unreadable status serves nothing.
-            Err(error) => {
-                tracing::debug!(target: LOG_TARGET, code = %error.code, "Smart search status unavailable");
-                return Ok(None);
-            }
-        };
+        // An unreadable status (a busy catalog: "database is locked") says nothing about what to serve. It is an
+        // error, so the supervisor keeps the server as it is and checks again; `None` here would stop a healthy
+        // server as if smart search had been turned off.
+        let status = (self.load_status)().await.inspect_err(|error| {
+            tracing::debug!(target: LOG_TARGET, code = %error.code, "Smart search status unavailable");
+        })?;
         if !is_serving_state(status.state) {
             return Ok(None);
         }
@@ -1466,6 +1464,18 @@ mod tests {
         assert_eq!(target.space.id, space_id);
         assert_eq!(target.space.dims, 256);
         assert_eq!(target.weights, weights);
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_status_is_an_error_not_an_off_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(LayoutStore {
+            root: dir.path().join("models"),
+        });
+        let load: LoadStatusFn =
+            Arc::new(|| Box::pin(async { Err(DomainError::simple("internal_error", "database is locked")) }));
+        let source = StatusRuntimeTargets::new(Arc::new(OneModelCatalog), store, load);
+        assert_eq!(source.target().await.unwrap_err().code, "internal_error");
     }
 
     #[tokio::test]

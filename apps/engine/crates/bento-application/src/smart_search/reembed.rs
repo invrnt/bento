@@ -10,17 +10,20 @@
 //! the person chooses "Usar ya". Then one transaction flips the active pointer, retires the old space and drops its
 //! rows and search table; only after that are the old model files deleted.
 //!
-//! Progress is live: each scan remembers which assets are still waiting for their embedding job, and the worker
-//! calls `embedding_finished(asset_id)` when an embedding job ends for good (done, or failed on its last attempt).
-//! That advances `indexing.done` by one per asset, whatever the job retries were, and the last one runs the final
-//! check at once (flip, `ready`). While embedding jobs are still pending the job also re-queues itself
-//! (`phase: "wait"`) as a fallback, for work this process did not scan (for example after a worker restart).
+//! Progress comes from the database: a scan counts the indexable assets and the ones still waiting for an embedding
+//! job (no vectors in the space yet, and a queued/running job), so `indexing.done/total` survives restarts. The
+//! worker calls `embedding_job_finished(asset_id, space_id)` when an embedding job ends for good (done, or failed on
+//! its last attempt). Between scans that advances `indexing.done` by one per asset, whatever the job retries were;
+//! a new scan runs at least every `PROGRESS_RESCAN_SECONDS`, when the last pending asset finished (the final check:
+//! flip, `ready`), and for a space this process has not scanned yet (after a restart, the job's `payload.space_id`
+//! names it). While embedding jobs are still pending the job also re-queues itself (`phase: "wait"`) as a fallback;
+//! it has a lower priority than the embedding jobs, so it only runs once they drained.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use futures::StreamExt;
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -30,7 +33,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobPriority, JobStatus, JobType};
 use bento_domain::smart_search::{EmbeddingSpaceState, parse_space_id};
 use bento_ports::indexing::AssetSourceKindsPort;
-use bento_ports::jobs::{ActiveJobsPort, EnqueueOptions, JobQueuePort};
+use bento_ports::jobs::{ActiveJobsPort, EnqueueOptions, JobQueuePort, NewJob};
 use bento_ports::models::{ModelCatalogPort, ModelStorePort};
 use bento_ports::repositories::ClockPort;
 
@@ -46,6 +49,8 @@ const LOG_TARGET: &str = "bento.smart_search.reembed";
 /// After the embedding jobs it queues, so a `wait` check runs once they drained.
 pub const REEMBED_PRIORITY: i64 = JobPriority::Embedding as i64 + 1;
 pub const REEMBED_POLL_SECONDS: i64 = 60;
+/// Live progress is re-read from the database at least this often while a space fills.
+pub const PROGRESS_RESCAN_SECONDS: i64 = 10;
 pub const PHASE_QUEUE: &str = "queue";
 pub const PHASE_WAIT: &str = "wait";
 
@@ -88,11 +93,19 @@ impl ReembedProgress {
     }
 }
 
-/// A space's last scan in this process: its asset count and the assets still waiting for an embedding job.
-#[derive(Debug, Clone, Default)]
+/// A space's last scan in this process: its asset count, the assets still waiting for an embedding job, and when.
+#[derive(Debug, Clone)]
 struct Tracked {
     total: i64,
     pending: HashSet<String>,
+    scanned_at: DateTime<Utc>,
+}
+
+/// What a finished embedding job means for one space.
+enum Step {
+    Skip,
+    Rescan,
+    Report(i64, i64),
 }
 
 /// Keyword arguments of `ReembedService(...)` that have defaults in Python.
@@ -137,6 +150,8 @@ pub struct ReembedService {
     page_size: i64,
     poll_seconds: i64,
     tracked: Mutex<HashMap<String, Tracked>>,
+    /// Spaces whose last scan found nothing pending (or that are gone): a finished job naming one needs no scan.
+    settled: Mutex<HashSet<String>>,
     /// The `wait` check job id last scheduled per space, dropped once live progress completed the space.
     checks: Mutex<HashMap<String, String>>,
 }
@@ -166,6 +181,7 @@ impl ReembedService {
             page_size: options.page_size.max(1),
             poll_seconds: options.poll_seconds.max(1),
             tracked: Mutex::new(HashMap::new()),
+            settled: Mutex::new(HashSet::new()),
             checks: Mutex::new(HashMap::new()),
         }
     }
@@ -209,6 +225,7 @@ impl ReembedService {
         let mut state = self.spaces.space_state(space_id).await?;
         if matches!(state, None | Some(EmbeddingSpaceState::Retired)) {
             self.tracked.lock().remove(space_id);
+            self.settled.lock().insert(space_id.to_string());
             tracing::info!(target: LOG_TARGET, "Skipped re-embedding into a space that is no longer in use");
             return Ok(ReembedProgress::empty(space_id));
         }
@@ -228,10 +245,13 @@ impl ReembedService {
                 Tracked {
                     total,
                     pending: pending_ids,
+                    scanned_at: self.clock.now(),
                 },
             );
+            self.settled.lock().remove(space_id);
         } else {
             self.tracked.lock().remove(space_id);
+            self.settled.lock().insert(space_id.to_string());
         }
         if let Some(observer) = &self.observer {
             observer.progress(space_id, done, total).await?;
@@ -266,30 +286,56 @@ impl ReembedService {
         })
     }
 
-    /// An embedding job for `asset_id` ended for good. Idempotent: an asset counts once per scan, so retries and
-    /// duplicate jobs never over-count. When it was the last pending asset of a space, the final check runs now
-    /// (no waiting for the next `wait` job).
+    /// An embedding job for `asset_id` ended for good (no space named; see [`Self::embedding_job_finished`]).
     pub async fn embedding_finished(&self, asset_id: &str) -> Result<(), DomainError> {
-        let space_ids: Vec<String> = self.tracked.lock().keys().cloned().collect();
+        self.embedding_job_finished(asset_id, None).await
+    }
+
+    /// An embedding job for `asset_id` (filling `space_id`, its `payload.space_id`) ended for good. Idempotent: an
+    /// asset counts once per scan, so retries and duplicate jobs never over-count.
+    ///
+    /// The count is re-read from the database when this process has not scanned the space yet (a worker restart
+    /// lost the in-memory state), when the scan is older than `PROGRESS_RESCAN_SECONDS`, and when the last pending
+    /// asset finished; then the final check runs at once (no waiting for the next `wait` job).
+    pub async fn embedding_job_finished(&self, asset_id: &str, space_id: Option<&str>) -> Result<(), DomainError> {
+        let mut space_ids: Vec<String> = self.tracked.lock().keys().cloned().collect();
+        if let Some(hint) = space_id.filter(|id| !id.is_empty()) {
+            if !space_ids.iter().any(|id| id == hint) && !self.settled.lock().contains(hint) {
+                space_ids.push(hint.to_string());
+            }
+        }
+        let now = self.clock.now();
         for space_id in space_ids {
-            let update = {
+            let step = {
                 let mut tracked = self.tracked.lock();
-                let Some(entry) = tracked.get_mut(&space_id) else {
-                    continue;
-                };
-                if !entry.pending.remove(asset_id) {
-                    continue;
+                match tracked.get_mut(&space_id) {
+                    None => Step::Rescan,
+                    Some(entry) => {
+                        if !entry.pending.remove(asset_id) {
+                            Step::Skip
+                        } else if entry.pending.is_empty()
+                            || now - entry.scanned_at >= Duration::seconds(PROGRESS_RESCAN_SECONDS)
+                        {
+                            Step::Rescan
+                        } else {
+                            Step::Report(entry.total - entry.pending.len() as i64, entry.total)
+                        }
+                    }
                 }
-                (entry.pending.is_empty(), entry.total, entry.pending.len() as i64)
             };
-            let (finished, total, remaining) = update;
-            if finished {
-                let progress = self.run(&space_id, false, false).await?;
-                if progress.complete() {
-                    self.drop_check(&space_id).await?;
+            match step {
+                Step::Skip => {}
+                Step::Rescan => {
+                    let progress = self.run(&space_id, false, false).await?;
+                    if progress.complete() {
+                        self.drop_check(&space_id).await?;
+                    }
                 }
-            } else if let Some(observer) = &self.observer {
-                observer.progress(&space_id, total - remaining, total).await?;
+                Step::Report(done, total) => {
+                    if let Some(observer) = &self.observer {
+                        observer.progress(&space_id, done, total).await?;
+                    }
+                }
             }
         }
         Ok(())
@@ -324,28 +370,30 @@ impl ReembedService {
             total += page.len() as i64;
             let ids: Vec<String> = page.iter().map(|asset| asset.id.clone()).collect();
             let embedded = self.vectors.assets_with_vectors(space_id, &ids).await?;
-            for asset in &page {
-                if embedded.contains(&asset.id) {
-                    continue;
-                }
-                if self.active.has_active(&asset.id, &types, None).await? {
-                    pending.insert(asset.id.clone());
+            let missing: Vec<String> = ids.into_iter().filter(|id| !embedded.contains(id)).collect();
+            let active = self.active.active_asset_ids(&missing, &types).await?;
+            let mut new_jobs = Vec::new();
+            for asset_id in missing {
+                if active.contains(&asset_id) {
+                    pending.insert(asset_id);
                 } else if queue {
-                    self.jobs
-                        .enqueue(
-                            JobType::Embedding,
-                            JobPriority::Embedding as i64,
-                            embedding_payload(&asset.id, Some(space_id)),
-                            EnqueueOptions {
-                                asset_id: Some(asset.id.clone()),
-                                ..EnqueueOptions::default()
-                            },
-                        )
-                        .await?;
-                    queued += 1;
-                    pending.insert(asset.id.clone());
+                    new_jobs.push(NewJob {
+                        r#type: JobType::Embedding,
+                        priority: JobPriority::Embedding as i64,
+                        payload: embedding_payload(&asset_id, Some(space_id)),
+                        options: EnqueueOptions {
+                            asset_id: Some(asset_id.clone()),
+                            ..EnqueueOptions::default()
+                        },
+                    });
+                    pending.insert(asset_id);
                 }
                 // Otherwise its job already ran and produced no vector (no text, a failure): it counts as done.
+            }
+            if !new_jobs.is_empty() {
+                // One transaction per page: thousands of single-row commits would starve the catalog's other writers.
+                queued += new_jobs.len() as i64;
+                self.jobs.enqueue_many(new_jobs).await?;
             }
         }
         Ok((total, pending, queued))
@@ -1196,5 +1244,109 @@ mod tests {
         world.finish("asset_1", true).await;
 
         assert_eq!(*world.observer.progress_calls.lock(), calls);
+    }
+
+    fn restarted(world: &World) -> ReembedService {
+        ReembedService::new(
+            world.assets.clone(),
+            world.spaces.clone(),
+            world.vectors.clone(),
+            world.jobs.clone(),
+            world.jobs.clone(),
+            world.clock.clone(),
+            ReembedServiceOptions {
+                observer: Some(world.observer.clone()),
+                page_size: 2,
+                ..ReembedServiceOptions::default()
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn progress_is_read_from_the_database_after_a_worker_restart() {
+        let world = world(vec![(new_space(), EmbeddingSpaceState::Building)], library(), 2);
+        world.service.run(&new_space(), true, true).await.unwrap();
+        world.finish("asset_1", true).await;
+        world.finish("asset_2", true).await;
+
+        // A new process: nothing tracked in memory. A job that names no space cannot tell which one to count.
+        let service = restarted(&world);
+        let calls = world.observer.progress_calls.lock().len();
+        world
+            .vectors
+            .embedded
+            .lock()
+            .get_mut(&new_space())
+            .unwrap()
+            .insert("asset_3".into());
+        world.jobs.finish_embeddings(&["asset_3"]);
+        service.embedding_finished("asset_3").await.unwrap();
+        assert_eq!(world.observer.progress_calls.lock().len(), calls);
+
+        // The space named by the job's payload is rescanned from the database: 3 of 5, not 0 or 1.
+        service
+            .embedding_job_finished("asset_3", Some(&new_space()))
+            .await
+            .unwrap();
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 3, 5))
+        );
+        // Then it counts live again, and the last one completes the space.
+        world
+            .vectors
+            .embedded
+            .lock()
+            .get_mut(&new_space())
+            .unwrap()
+            .insert("asset_4".into());
+        world.jobs.finish_embeddings(&["asset_4"]);
+        service
+            .embedding_job_finished("asset_4", Some(&new_space()))
+            .await
+            .unwrap();
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 4, 5))
+        );
+        world.jobs.finish_embeddings(&["asset_5"]);
+        service
+            .embedding_job_finished("asset_5", Some(&new_space()))
+            .await
+            .unwrap();
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 5, 5))
+        );
+        assert_eq!(world.spaces.state(&new_space()), Some(EmbeddingSpaceState::Active));
+
+        // A settled space is not rescanned for every later job.
+        let calls = world.observer.progress_calls.lock().len();
+        service
+            .embedding_job_finished("asset_5", Some(&new_space()))
+            .await
+            .unwrap();
+        assert_eq!(world.observer.progress_calls.lock().len(), calls);
+    }
+
+    #[tokio::test]
+    async fn live_progress_is_reread_from_the_database_periodically() {
+        let world = world(vec![(new_space(), EmbeddingSpaceState::Building)], library(), 2);
+        world.service.run(&new_space(), true, true).await.unwrap();
+        // Another writer embedded asset_2 meanwhile (this process never heard of it).
+        world
+            .vectors
+            .embedded
+            .lock()
+            .entry(new_space())
+            .or_default()
+            .insert("asset_2".into());
+        world.jobs.finish_embeddings(&["asset_2"]);
+        *world.clock.0.lock() = now() + Duration::seconds(PROGRESS_RESCAN_SECONDS);
+        world.finish("asset_1", true).await;
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 2, 5))
+        );
     }
 }

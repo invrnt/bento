@@ -535,6 +535,21 @@ pub static ES: &[(&str, &str)] = &[
     ("jobs.empty", "No hay tareas."),
     ("jobs.retried", "Tarea reintentada: {id}"),
     ("reindex.queued", "Reindexado en cola ({count})."),
+    ("index.repair_queued", "Reparación del índice en cola ({id})."),
+    (
+        "index.repair_running",
+        "Ya hay una reparación en curso ({id}); no se encoló otra.",
+    ),
+    (
+        "index.estimate_all",
+        "Rehacer todo vuelve a analizar {files} archivos. Estimado: {time} de CPU.",
+    ),
+    ("index.confirm_all", "¿Rehacer todo el índice desde cero?"),
+    (
+        "index.cancelled",
+        "Reparación cancelada ({count} tareas quitadas de la cola).",
+    ),
+    ("index.no_repair", "No hay ninguna reparación en curso."),
     ("status.target", "Bento"),
     ("status.storage", "Almacenamiento"),
     ("status.account", "Telegram"),
@@ -1040,6 +1055,21 @@ pub static EN: &[(&str, &str)] = &[
     ("jobs.empty", "No jobs."),
     ("jobs.retried", "Job retried: {id}"),
     ("reindex.queued", "Reindex queued ({count})."),
+    ("index.repair_queued", "Index repair queued ({id})."),
+    (
+        "index.repair_running",
+        "A repair is already in progress ({id}); no new one was queued.",
+    ),
+    (
+        "index.estimate_all",
+        "Redoing everything analyzes {files} files again. Estimated: {time} of CPU.",
+    ),
+    ("index.confirm_all", "Redo the whole index from scratch?"),
+    (
+        "index.cancelled",
+        "Repair cancelled ({count} jobs removed from the queue).",
+    ),
+    ("index.no_repair", "No repair in progress."),
     ("status.target", "Bento"),
     ("status.storage", "Storage"),
     ("status.account", "Telegram"),

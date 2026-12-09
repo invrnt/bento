@@ -23,7 +23,6 @@ use bento_domain::errors::{DomainError, TELEGRAM_FLOOD_WAIT, TELEGRAM_NOT_AVAILA
 use bento_domain::jobs::{Job, JobType};
 use bento_infrastructure::mtproto::runtime::reload_telegram_session;
 use bento_infrastructure::mtproto::wiring;
-use bento_infrastructure::runtime::TelegramRuntime;
 use bento_infrastructure::settings::Settings;
 use bento_infrastructure::storage_pipeline::get_storage_pipeline;
 use bento_ports::repositories::ClockPort;
@@ -224,8 +223,8 @@ pub fn create_inbox_service(settings: &Settings) -> Result<InboxService, DomainE
     let sessions = wiring::try_session_factory(settings)?;
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
     let transport_settings = settings.clone();
-    let transport: TransportResolver = Arc::new(move || -> Option<Arc<dyn VaultTransportPort>> {
-        _resolve_runtime(&transport_settings).map(|runtime| runtime.transport.clone())
+    let transport: TransportResolver = Arc::new(move || -> Result<Option<Arc<dyn VaultTransportPort>>, DomainError> {
+        Ok(wiring::telegram_runtime(&transport_settings)?.map(|runtime| runtime.transport.clone()))
     });
     Ok(InboxService::new(
         wiring::vault_session(settings),
@@ -248,8 +247,8 @@ pub fn create_inbox_service(settings: &Settings) -> Result<InboxService, DomainE
 
 pub fn create_import_service(settings: &Settings) -> Result<TelegramImportService, DomainError> {
     let chats_settings = settings.clone();
-    let chats: ChatsResolver = Arc::new(move || -> Option<Arc<dyn TelegramChatsPort>> {
-        _resolve_runtime(&chats_settings).map(|runtime| runtime.chats.clone())
+    let chats: ChatsResolver = Arc::new(move || -> Result<Option<Arc<dyn TelegramChatsPort>>, DomainError> {
+        Ok(wiring::telegram_runtime(&chats_settings)?.map(|runtime| runtime.chats.clone()))
     });
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
     Ok(TelegramImportService::new(
@@ -263,17 +262,6 @@ pub fn create_import_service(settings: &Settings) -> Result<TelegramImportServic
                 .join("import"),
         ),
     ))
-}
-
-/// The resolvers cannot fail (`TransportResolver`, `ChatsResolver`): a runtime that cannot be built is "no Telegram".
-fn _resolve_runtime(settings: &Settings) -> Option<Arc<TelegramRuntime>> {
-    match wiring::telegram_runtime(settings) {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            tracing::debug!(target: LOGGER, "Telegram runtime unavailable: {}", error.code);
-            None
-        }
-    }
 }
 
 /// The upload endpoint's ingestion: local first, with the vault upload queued right away.

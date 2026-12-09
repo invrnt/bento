@@ -198,15 +198,9 @@ pub fn account_service(settings: &Settings) -> Arc<AccountService> {
     }
     let vault = vault_session(settings);
     let account_settings = settings.clone();
-    let account: AccountResolver = Arc::new(move || match telegram_runtime(&account_settings) {
-        Ok(runtime) => runtime.map(|runtime| runtime.account.clone()),
-        Err(error) => {
-            if error.code != TELEGRAM_NOT_AVAILABLE {
-                warn!("Telegram account unavailable: {}", error.code);
-            }
-            None
-        }
-    });
+    // Python's resolver raises what building the runtime raises; the service surfaces it unchanged.
+    let account: AccountResolver =
+        Arc::new(move || Ok(telegram_runtime(&account_settings)?.map(|runtime| runtime.account.clone())));
     let changed: bento_application::account::ChangeListener = Arc::new(move || {
         let vault = Arc::clone(&vault);
         Box::pin(async move {

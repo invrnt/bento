@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use bento_application::sharing::{ContentResolver, SharingService};
 use bento_application::telegram_import::{ChatsResolver, TelegramImportService};
+use bento_domain::errors::DomainError;
 use bento_domain::spaces::resolve_space;
 use bento_infrastructure::mtproto::wiring;
 use bento_ports::content::AssetContentPort;
@@ -228,15 +229,9 @@ pub fn _dependencies(state: &AppState) -> Arc<TelegramRouteDependencies> {
 
 fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
     let settings = state.settings.clone();
-    let chats: ChatsResolver = Arc::new(move || -> Option<Arc<dyn TelegramChatsPort>> {
-        match wiring::telegram_runtime(&settings) {
-            Ok(runtime) => runtime.map(|runtime| runtime.chats.clone()),
-            Err(error) => {
-                // The resolver cannot carry the error; the services report `storage_unavailable` for `None`.
-                tracing::warn!(target: "bento.http", "Telegram runtime unavailable: {}", error.code);
-                None
-            }
-        }
+    // A runtime that cannot be built answers with its own error code, as Python's resolver raises it.
+    let chats: ChatsResolver = Arc::new(move || -> Result<Option<Arc<dyn TelegramChatsPort>>, DomainError> {
+        Ok(wiring::telegram_runtime(&settings)?.map(|runtime| runtime.chats.clone()))
     });
     let fallback_content = state.services.asset_content.clone();
     // Weak: the dependencies live in the app cache, which must not keep itself alive.
@@ -265,7 +260,6 @@ fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
 mod tests {
     use super::*;
     use axum::http::StatusCode;
-    use bento_domain::errors::DomainError;
 
     #[test]
     fn import_request_limits() {
