@@ -449,7 +449,7 @@ fn file_from_descriptor(_descriptor: i64) -> io::Result<File> {
     ))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::io::Write;

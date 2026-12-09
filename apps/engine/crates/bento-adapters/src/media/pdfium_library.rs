@@ -188,6 +188,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlinked_executable_looks_in_the_real_directory_first() {
         let dir = tempfile::tempdir().unwrap();
