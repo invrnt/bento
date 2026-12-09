@@ -3,7 +3,8 @@
 Los releases se construyen, firman y publican en la máquina del mantenedor con `scripts/release/bento-release`
 ([docs/dev/releasing.md](../dev/releasing.md)): versiones, tags, changelog, compilación en Windows y macOS,
 publicación y pasos posteriores. GitHub Actions corre la CI ([docs/dev/ci.md](../dev/ci.md)) y, a mano,
-`release-build.yml` construye paquetes sin firma para `bento-release import`, pero nunca firma ni publica. **Las
+`release-build.yml` construye paquetes sin firma y los deja en un borrador de release; `bento-release publish-remote`
+firma y publica desde la máquina del mantenedor sin descargarlos. Actions nunca firma ni publica. **Las
 claves de firma nunca van a GitHub Actions de este repositorio público.** Este documento cubre lo propio del
 escritorio: la matriz de destinos, la firma de código, la configuración de compilación y los manifiestos del updater.
 

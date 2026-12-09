@@ -187,7 +187,7 @@ manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build 
 **Windows and macOS are not cross-built.** The desktop app embeds the Rust engine with native libraries (libheif,
 libde265) built for the host; Squirrel.Windows needs Windows (or Wine and Mono), and macOS signing and notarization
 need macOS. So Windows and macOS artifacts are built on those systems with the same
-tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machines, and imported (below).
+tool on GitHub-hosted runners (`release-build.yml`) and signed with `publish-remote` (below).
 
 ## Releasing, step by step
 
@@ -205,49 +205,43 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
    The evidence log lives outside the repository (override with `BENTO_LOCAL_CI_LOG`); the release check
    accepts a PASS for `HEAD` or for another commit with the same tree. Also run `make e2e` (the multi-process
    journeys, a few minutes): neither CI nor local CI runs them ([multi-device](multi-device.md#automated-tests)).
-3. **Dry run** (default; needs no tag, no clean tree, no production credentials):
+3. **Tags** on the release commit (local only; the release SSH key in an agent):
 
    ```sh
-   scripts/release/bento-release                        # = build, everything this machine can
-   scripts/release/bento-release build --only desktop,cli --signing-key ~/.ssh/bento_release_ed25519
+   scripts/release/bento-release tag --channel all      # git tag -s vX.Y.Z and android-vX.Y.Z at HEAD
    ```
 
-   Output: `dist/release/X.Y.Z/` with `vX.Y.Z/`, `android-vX.Y.Z/`, `notes/`, `logs/`, `REPORT.md` and
-   `report.json`. `REPORT.md` lists what was built, every target still missing, and whether `SHA256SUMS` is
-   signed. Android dry-run APKs use a throwaway keystore and a local update feed. **Dry-run output can never be
-   published** (`publish` refuses it).
-4. **Tags** on the release commit (local only):
+4. **Release build in the cloud.** Push the product tag and dispatch the workflow on it:
 
    ```sh
-   scripts/release/bento-release tag                    # git tag -s vX.Y.Z and android-vX.Y.Z at HEAD
+   git push origin refs/tags/vX.Y.Z
+   gh workflow run release-build.yml --ref vX.Y.Z
+   gh run list --workflow release-build.yml          # note the run id; wait until it succeeds
    ```
 
-5. **Release build** with the production environment sourced:
+   Every component is built unsigned on GitHub runners (about an hour), and `stage-draft` puts the product assets
+   on a **Draft** release `vX.Y.Z` (see [GitHub Actions](#github-actions)). Nothing heavy is built on this machine.
+5. **Sign and publish** with the production environment sourced:
 
    ```sh
    source ~/secure/release.env
-   scripts/release/bento-release build --release --only sbom,android,android-sbom
+   scripts/release/bento-release publish-remote --run-id <run-id> --channel all
    ```
 
-   With `release-build.yml` (step 6) the Linux x64 desktop app, CLI and addons come from an Ubuntu 22.04 runner,
-   so they need glibc 2.35 rather than whatever a rolling-release workstation has; build only the rest here. Drop
-   `--only` to build everything this machine can instead.
-
-   It refuses unless the tree is clean, both tags are signed and point at HEAD, a local-CI PASS is recorded,
-   `allowed_signers` lists a key, the Telegram/relay/site build values and both signing keys are set, and
-   `dpkg-deb`/`fakeroot` exist. It stops at the first failing component.
-6. **Windows, macOS and Linux** (the `release-build.yml` workflow or each machine, same commit, see below), then
-   `import` their folders.
-7. **Check** `dist/release/X.Y.Z/REPORT.md`: every target present, `SHA256SUMS signed: yes`, no unsigned update
-   manifest. Verify as a user would: `bento-release verify dist/release/X.Y.Z/vX.Y.Z`.
-8. **Publish** (explicit; see [Publishing](#publishing)).
-9. **Site**: nothing to do. Publishing triggers `site-deploy.yml`, which points the site at the new release and
+   `publish-remote` never downloads the desktop, CLI or addon binaries. It checks the run's CI evidence and
+   every draft asset's SHA-256 digest (from GitHub's API) against `SHA256SUMS-staged`, signs the update
+   manifests and the unified `SHA256SUMS` here, uploads only those small files, and publishes `vX.Y.Z` as
+   latest. For Android it downloads only the unsigned APKs (about 60 MB), signs them with
+   `apps/android/scripts/release.sh --sign-only`, pushes `android-vX.Y.Z` and publishes it with
+   `--latest=false`. It asks you to type the version unless you pass `--yes`.
+6. **Site**: nothing to do. Publishing triggers `site-deploy.yml`, which points the site at the new release and
    deploys it (see [After publishing](#after-publishing)).
 
 ### Building on Windows and macOS
 
-There are two routes. Either way the result is one `dist/release/X.Y.Z/` folder per system, merged on the Linux
-release machine with `bento-release import`, which is where the release is signed.
+Use GitHub Actions and `publish-remote`. Building on your own machines and merging their folders with
+`bento-release import` is only a fallback for when the workflow cannot build a target (for example signed macOS or
+Windows builds once there are certificates); it means moving gigabytes to the release machine.
 
 **With GitHub Actions (`release-build.yml`).** The manual workflow builds every unsigned release component in
 parallel on GitHub-hosted runners:
@@ -275,22 +269,9 @@ gh workflow run release-build.yml --ref vX.Y.Z
 gh run list --workflow release-build.yml          # note the run id; wait until it succeeds
 ```
 
-From there, you only need the small `release-metadata` artifact (and `android-unsigned-apks` for Android) rather than
-downloading the full ~2.3 GB product build to sign locally; for local Android APK signing against the cloud-built
-unsigned APKs, run:
-
-```sh
-gh run download <run-id> -n android-unsigned-apks -D ~/incoming/android
-apps/android/scripts/release.sh --sign-only --version X.Y.Z --out ~/incoming/android
-```
-
-You can also still download all `release-*` artifacts and merge them locally with `bento-release import`:
-
-```sh
-gh run download <run-id> -p 'release-*' -D ~/incoming/<run-id>
-scripts/release/bento-release import ~/incoming/<run-id>/release-desktop-cli-* \
-  ~/incoming/<run-id>/release-addons-* ~/incoming/<run-id>/release-sbom
-```
+Then sign and publish with `bento-release publish-remote --run-id <run-id>` ([step 5](#releasing-step-by-step)). It
+reads only `release-metadata` and `android-unsigned-apks`; never download the ~2.3 GB of `release-*` artifacts to
+sign a release.
 
 The workflow receives only the public build values and the Telegram
 `api_id`/`api_hash`, which ship inside every binary anyway. Those two are secrets of the GitHub environment
@@ -304,7 +285,7 @@ To try the workflow before tagging, dispatch a dry run on any branch:
 environment (no Telegram values, no attestations, no `stage-draft` job), and its folders can only be imported into a
 dry run.
 
-**On your own machines.** On each machine, with the repository at the release commit
+**On your own machines (fallback only).** On each machine, with the repository at the release commit
 (`git fetch --tags && git checkout vX.Y.Z`), Bun, the Rust toolchain and libheif (see below), Node 24, CMake and a C/C++ toolchain (the
 `llama-server` addon; Visual Studio Build Tools on Windows), and the signing environment of [desktop signing](../desktop/releasing.md):
 
@@ -365,6 +346,9 @@ previews and PDF text extraction. Signed local builds have not been tried with t
 one, check that the bundled dylibs (macOS) and DLLs (Windows) come out signed.
 
 ### Publishing
+
+A normal release publishes with `publish-remote` ([step 5](#releasing-step-by-step)). `publish` only publishes a
+local `dist/release/X.Y.Z/` folder from the own-machines fallback:
 
 ```sh
 scripts/release/bento-release publish                  # alias: bento-release --publish
