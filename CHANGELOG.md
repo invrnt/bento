@@ -15,7 +15,7 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-09
+## [0.2.1] - 2026-12-09
 
 ### Added
 
@@ -36,6 +36,8 @@ turns `[Unreleased]` into the dated release section.
 
 - **Backend**: some photos showed no place on the map because their GPS and other camera fields were stored in an
   unreadable form. They are repaired once on first start, without touching dates you set yourself.
+- **Desktop**, **CLI**: on Apple Silicon Macs the OCR addon uses ONNX Runtime 1.23.2, because 1.31.1 misread text there.
+  The Windows desktop, CLI and OCR addon builds work again. 0.2.0 was tagged but never published for this reason.
 - **Android**: the "Listo: N fotos respaldadas" notice after a first backup sometimes did not appear.
 - **Backend**: when a smart search model download was cut by a connection reset, up to the last 64 KiB received were
   thrown away, and a reset in the first 64 KiB of a request kept nothing, so a flaky link could stop the download from
@@ -129,7 +131,7 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.0
+[unreleased]: https://github.com/invrnt/bento/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0

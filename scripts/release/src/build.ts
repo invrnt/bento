@@ -17,13 +17,13 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, renameSync, statfsSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { listArchive, writeTarGz, writeZip } from "./archive.ts";
 import { cargoSbom } from "./cargo-sbom.ts";
 import * as changelog from "./changelog.ts";
 import { ChangelogError, ReleaseError, StepError } from "./errors.ts";
 import * as inventory from "./inventory.ts";
-import { type Env, host, Runner, type StepRunner, say, toolVersion } from "./runner.ts";
+import { type Env, envWithPathFirst, host, Runner, type StepRunner, say, toolVersion } from "./runner.ts";
 import * as signing from "./signing.ts";
 import {
   chmod,
@@ -311,11 +311,10 @@ export class Build {
     this.work = join(options.out, "work");
     this.product = channelDir(options.out, inventory.PRODUCT, options.version);
     this.android = channelDir(options.out, inventory.ANDROID, options.version);
-    const env: Env = { ...process.env };
+    this.nodeDir = host.findNodeDir();
+    const env = envWithPathFirst(this.nodeDir);
     delete env.BENTO_UPDATE_SIGNING_KEY; // only the finalize step receives the update key
     delete env.BENTO_UPDATE_SIGNING_KEY_FILE;
-    this.nodeDir = host.findNodeDir();
-    if (this.nodeDir) env.PATH = this.nodeDir + delimiter + (env.PATH ?? "");
     this.env = env;
     this.runner = injected.runner ?? new Runner(this.root, join(options.out, "logs"), env);
     this.commit = injected.commit ?? git(this.root, ["rev-parse", "HEAD"]);
@@ -920,9 +919,7 @@ export function finalize(
   const notesDir = join(out, "notes");
   mkdirp(notesDir);
   const channels: Record<string, ChannelInfo> = {};
-  const env: Env = { ...process.env };
-  const nodeDir = host.findNodeDir();
-  if (nodeDir) env.PATH = nodeDir + delimiter + (env.PATH ?? "");
+  const env = envWithPathFirst(host.findNodeDir());
   const updateKey = updateKeyText();
   for (const channel of [inventory.PRODUCT, inventory.ANDROID]) {
     const directory = channelDir(out, channel, version);

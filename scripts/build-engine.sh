@@ -28,6 +28,8 @@
 #             pdfium-render 0.9.7 binds the PDFium 8179 API eagerly, so an older build (such as
 #             chromium/6462) fails to bind and is logged as an incompatible PDFium version.
 set -euo pipefail
+# A failing command under `set -e` otherwise exits without saying which one.
+trap 'rc=$?; echo "$(basename "$0"): line $LINENO: \"$BASH_COMMAND\" exited $rc" >&2' ERR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENGINE="$ROOT/apps/engine"
