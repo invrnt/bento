@@ -36,7 +36,6 @@ android {
     }
 }
 
-
 /**
  * Runs scripts/build-android-engine.sh: `--jni-libs` builds libbento_ffi.so per ABI with cargo-ndk (release profile)
  * and `--bindings` generates the uniffi Kotlin bindings from the host debug library. Cargo does the incremental work;

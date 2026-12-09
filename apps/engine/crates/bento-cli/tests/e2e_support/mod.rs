@@ -23,6 +23,8 @@ use reqwest::{Method, RequestBuilder, StatusCode};
 use serde_json::Value;
 
 pub const SIDECAR: &str = env!("CARGO_BIN_EXE_bento-sidecar");
+/// Variables the dynamic loader reads; kept through `env_clear` so a libheif outside the system paths still loads.
+const LOADER_ENV: &[&str] = &["LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "SYSTEMROOT"];
 
 pub const TERMINAL_PAIRING_STATES: &[&str] = &["completed", "rejected", "failed", "expired", "cancelled"];
 
@@ -244,6 +246,12 @@ impl Device {
         }
         if !self.options.account.is_empty() {
             values.insert("BENTO_FAKE_TELEGRAM_ACCOUNT".into(), self.options.account.clone());
+        }
+        // The dynamic loader needs these to find a libheif built outside the system paths (CI, dev prefixes).
+        for key in LOADER_ENV {
+            if let Ok(value) = std::env::var(key) {
+                values.insert((*key).to_string(), value);
+            }
         }
         values.extend(self.extra_env.clone());
         values

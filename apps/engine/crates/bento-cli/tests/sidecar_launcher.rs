@@ -33,6 +33,12 @@ fn environment(root: &Path, extra: &[(&str, &str)]) -> HashMap<String, String> {
     .into_iter()
     .map(|(key, value)| (key.to_string(), value))
     .collect();
+    // The dynamic loader needs these to find a libheif built outside the system paths (CI, dev prefixes).
+    for key in ["LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "SYSTEMROOT"] {
+        if let Ok(value) = std::env::var(key) {
+            environ.insert(key.to_string(), value);
+        }
+    }
     for (key, value) in extra {
         environ.insert(key.to_string(), value.to_string());
     }
