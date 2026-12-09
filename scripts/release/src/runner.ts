@@ -102,7 +102,10 @@ export class Runner implements StepRunner {
     // not appending: MSYS programs (Git for Windows' bash) cannot write to an append-only handle, so their output,
     // error messages included, vanished and the first `echo` under `set -e` ended the script.
     const fd = openSync(log, "w");
-    writeSync(fd, `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`);
+    writeSync(
+      fd,
+      `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`,
+    );
     let result: ReturnType<typeof spawnSync>;
     try {
       result = spawnSync(executable, command.slice(1), {
