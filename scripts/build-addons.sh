@@ -19,6 +19,8 @@
 # Downloads (the RapidOCR wheel the models come from, ONNX Runtime) are pinned by SHA-256 and cached in
 # BENTO_OCR_CACHE (default ~/.cache/bento/ocr).
 set -euo pipefail
+# A failing command under `set -e` otherwise exits without saying which one.
+trap 'rc=$?; echo "$(basename "$0"): line $LINENO: \"$BASH_COMMAND\" exited $rc" >&2' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$REPO_ROOT/dist/addons"
