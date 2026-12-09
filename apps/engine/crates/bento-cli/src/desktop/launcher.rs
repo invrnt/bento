@@ -328,11 +328,22 @@ pub async fn serve_on(
     app: axum::Router,
     stop: CancellationToken,
 ) -> Result<(), String> {
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move { stop.cancelled_owned().await })
-        .await
-        .map_err(|error| error.to_string())
+    let graceful_stop = stop.clone();
+    let server =
+        axum::serve(listener, app).with_graceful_shutdown(async move { graceful_stop.cancelled_owned().await });
+    // Graceful shutdown waits for open connections, and the renderer's `/events` stream never ends on its own: give
+    // in-flight requests a short grace, then drop the rest so the process exits inside the desktop's stop window.
+    tokio::select! {
+        result = server => result.map_err(|error| error.to_string()),
+        () = async {
+            stop.cancelled().await;
+            tokio::time::sleep(SERVE_DRAIN_GRACE).await;
+        } => Ok(()),
+    }
 }
+
+/// How long open HTTP connections may drain after a stop before they are dropped.
+const SERVE_DRAIN_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// Exclusive lock so one data directory has one worker (in-process or `worker` sidecar).
 pub struct WorkerLock {

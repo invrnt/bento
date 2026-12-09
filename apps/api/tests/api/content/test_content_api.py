@@ -1,34 +1,43 @@
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from tests.integration.storage_pipeline.support import (
-    JobRunner,
-    RemoteSwitch,
-    migrated_data_dir,
-    pipeline_for,
-    vault_remote_store,
+from tests.api.real_apps import (
+    cached_path,
+    create_vault,
+    cut_network,
+    make_remote_only,
+    real_settings,
+    restore_network,
+    run_jobs_until,
+    sign_in,
+    uploaded,
 )
+from tests.integration.storage_pipeline.support import migrated_data_dir
 
-from bento.domain.storage import BlobKind, StorageBackend
+from bento.application.content import FULL_FETCH_THRESHOLD_BYTES
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.routes_content import CONTENT_SECURITY_POLICY
 
-CONTENT = bytes(range(256)) * 600  # 153,600 bytes: many 4 KiB segments across several 8 KiB parts
+CONTENT = bytes(range(256)) * 600  # 153,600 bytes: many 4 KiB cipher segments
+# Above the full-fetch threshold, so a remote-only original is read by ranges, never fetched whole into the cache.
+LARGE_CONTENT = bytes(range(256)) * ((FULL_FETCH_THRESHOLD_BYTES + 1024 * 1024) // 256)
 
 
-def _client(tmp_path: Path, *, remote: bool = True, threshold: int = 0):
-    """`remote=False` is a local-storage app, whose pipeline the Rust engine builds the same way from the data dir."""
-    data_dir = migrated_data_dir(tmp_path)
-    store = asyncio.run(vault_remote_store(tmp_path, part_size=8192)) if remote else None
-    backend = "fake" if remote else "local"
-    components = pipeline_for(data_dir, RemoteSwitch(store), full_fetch_threshold=threshold, storage_backend=backend)
-    app = create_app(Settings(data_dir=str(data_dir), storage_backend=backend))
-    app.state.storage_pipeline = components
-    return TestClient(app), components, store
+def _local_client(tmp_path: Path) -> TestClient:
+    return TestClient(create_app(Settings(data_dir=str(migrated_data_dir(tmp_path)), storage_backend="local")))
+
+
+def _vault_client(tmp_path: Path) -> tuple[TestClient, Settings, Path]:
+    """An app signed in on the fake cloud with a vault of its own: uploaded originals go to the vault."""
+    cloud = tmp_path / "cloud"
+    settings = real_settings(tmp_path / "data", cloud)
+    client = TestClient(create_app(settings))
+    sign_in(client)
+    create_vault(client)
+    return client, settings, cloud
 
 
 def _upload(client: TestClient, name: str = "clip.mp4", content: bytes = CONTENT, mime: str = "video/mp4") -> str:
@@ -37,17 +46,13 @@ def _upload(client: TestClient, name: str = "clip.mp4", content: bytes = CONTENT
     return response.json()["id"]
 
 
-def _make_remote_only(components, asset_id: str) -> str:
-    asyncio.run(JobRunner(components).run_all())
-    ref = asyncio.run(components.blob_refs.latest_for_asset(asset_id, BlobKind.ORIGINAL))
-    assert ref.backend == StorageBackend.TELEGRAM
-    asyncio.run(components.cache.remove((ref.id,)))
-    assert asyncio.run(components.content.local_path(ref)) is None
-    return ref.id
+def _make_remote_only(client: TestClient, settings: Settings, asset_id: str) -> str:
+    run_jobs_until(client, settings, lambda: uploaded(settings, asset_id))
+    return make_remote_only(settings, asset_id).id
 
 
 def test_content_serves_local_files_with_ranges_and_headers(tmp_path: Path) -> None:
-    client, _, _ = _client(tmp_path, remote=False)
+    client = _local_client(tmp_path)
     asset_id = _upload(client, "nota.txt", b"0123456789abcdef", "text/plain")
     url = f"/api/assets/{asset_id}/content"
 
@@ -77,29 +82,33 @@ def test_content_serves_local_files_with_ranges_and_headers(tmp_path: Path) -> N
     assert client.get("/api/assets/asset_missing/content").status_code == 404
 
 
-def test_remote_only_content_streams_ranges_from_the_vault(tmp_path: Path) -> None:
-    client, components, store = _client(tmp_path)
-    asset_id = _upload(client)
-    _make_remote_only(components, asset_id)
+def test_remote_only_content_streams_ranges_from_the_vault(tmp_path: Path, fake_login: None) -> None:
+    client, settings, _ = _vault_client(tmp_path)
+    asset_id = _upload(client, content=LARGE_CONTENT)
+    blob_id = _make_remote_only(client, settings, asset_id)
     url = f"/api/assets/{asset_id}/content"
+    size = len(LARGE_CONTENT)
 
-    for start, end in ((0, 0), (4095, 4096), (8190, 8200), (100_000, 140_000), (len(CONTENT) - 7, len(CONTENT) - 1)):
+    for start, end in ((0, 0), (4095, 4096), (8190, 8200), (100_000, 140_000), (size // 2 - 3, size // 2 + 70_000)):
         response = client.get(url, headers={"Range": f"bytes={start}-{end}"})
         assert response.status_code == 206
-        assert response.content == CONTENT[start : end + 1], (start, end)
-        assert response.headers["content-range"] == f"bytes {start}-{end}/{len(CONTENT)}"
+        assert response.content == LARGE_CONTENT[start : end + 1], (start, end)
+        assert response.headers["content-range"] == f"bytes {start}-{end}/{size}"
         assert response.headers["content-type"] == "video/mp4"
-    assert store.range_reads and store.downloads == []
+    tail = client.get(url, headers={"Range": f"bytes={size - 7}-{size - 1}"})
+    assert tail.status_code == 206 and tail.content == LARGE_CONTENT[-7:]
+    assert cached_path(settings, blob_id) is None, "ranges are read from the vault, never fetched whole"
 
     whole = client.get(url)
-    assert whole.status_code == 200 and whole.content == CONTENT
-    assert client.get(url, headers={"Range": f"bytes={len(CONTENT)}-"}).status_code == 416
+    assert whole.status_code == 200 and whole.content == LARGE_CONTENT
+    assert client.get(url, headers={"Range": f"bytes={size}-"}).status_code == 416
+    assert cached_path(settings, blob_id) is None
 
 
-def test_download_and_thumbnail_fetch_remote_blobs_lazily_into_the_cache(tmp_path: Path) -> None:
-    client, components, store = _client(tmp_path, threshold=32 * 1024 * 1024)
+def test_download_and_thumbnail_fetch_remote_blobs_lazily_into_the_cache(tmp_path: Path, fake_login: None) -> None:
+    client, settings, cloud = _vault_client(tmp_path)
     asset_id = _upload(client, "informe.pdf", b"%PDF-1.4 " + CONTENT, "application/pdf")
-    blob_id = _make_remote_only(components, asset_id)
+    blob_id = _make_remote_only(client, settings, asset_id)
 
     download = client.get(f"/api/assets/{asset_id}/download")
     assert download.status_code == 200 and download.content == b"%PDF-1.4 " + CONTENT
@@ -107,17 +116,16 @@ def test_download_and_thumbnail_fetch_remote_blobs_lazily_into_the_cache(tmp_pat
     assert download.headers["content-disposition"].startswith("attachment;")
     assert download.headers["x-content-type-options"] == "nosniff"
     assert download.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
-    assert store.downloads == [blob_id]
-    cached = asyncio.run(components.cache.lookup(blob_id))
-    assert cached is not None and cached.is_relative_to(components.cache.directory)
+    cached = cached_path(settings, blob_id)
+    assert cached is not None and cached.read_bytes() == b"%PDF-1.4 " + CONTENT
 
+    cut_network(cloud)  # served from the cache the second time: the vault is unreachable now
     assert client.get(f"/api/assets/{asset_id}/content").content == b"%PDF-1.4 " + CONTENT
-    assert store.downloads == [blob_id]  # served from the cache the second time
 
     assert client.get(f"/api/assets/{asset_id}/thumbnail").status_code == 404
-    switch_off = components.remote
-    switch_off.store = None
-    asyncio.run(components.cache.remove((blob_id,)))
+    make_remote_only(settings, asset_id)
+    restore_network(cloud)
+    assert client.post("/api/account/logout").status_code == 200  # no session: the vault is not available
     unavailable = client.get(f"/api/assets/{asset_id}/download")
     assert unavailable.status_code == 503
     assert unavailable.json()["error"]["code"] == "storage_unavailable"

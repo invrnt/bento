@@ -101,6 +101,8 @@ if [ -n "$JNI_OUT" ]; then
     [ -z "$abi" ] || [ -f "$JNI_OUT/$abi/libbento_ffi.so" ] ||
       die "missing $JNI_OUT/$abi/libbento_ffi.so after the build"
   done
+  # cargo-ndk copies every cdylib of the build graph (pdfium-render ships one); only the engine belongs in the APK.
+  find "$JNI_OUT" -name '*.so' ! -name 'libbento_ffi.so' -delete
   say "built: $(cd "$JNI_OUT" && find . -name '*.so' | sort | tr '\n' ' ')"
 fi
 

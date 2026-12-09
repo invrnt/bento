@@ -1,7 +1,8 @@
 """Differential mode: run the HTTP API tests against the Rust engine (`bento-sidecar api`) instead of FastAPI.
 
 Opt-in with `BENTO_TEST_TARGET=rust` and `BENTO_RUST_BIN=<path to bento-sidecar>` (see docs/dev/rust-differential.md and
-`scripts/rust-differential.sh`). The default (Python) mode never imports this module.
+`scripts/rust-differential.sh`). The default (Python) mode patches nothing; it only uses `enabled()` and, for a second
+concurrent app, the subprocess server (`RustApp(launcher=python_launcher_command())`, see `tests/api/real_apps.py`).
 
 How it works, without editing the test files:
 - `bento.interfaces.http.main.create_app` is replaced by `RustApp`: it turns the test's `Settings(...)` (only the fields
@@ -146,13 +147,25 @@ _LOCKS = _WorkerLocks()
 _LIVE: list[RustServer] = []
 
 
-class RustServer:
-    """One `bento-sidecar api --ephemeral` process for one `create_app` call."""
+def _engine_binary() -> str:
+    binary = os.environ.get(ENV_BIN, "").strip()
+    if not binary or not os.access(binary, os.X_OK):
+        raise pytest.UsageError(f"{ENV_BIN} must point to an executable bento-sidecar (got {binary!r})")
+    return binary
 
-    def __init__(self, env: Mapping[str, str], data_dir: Path) -> None:
-        binary = os.environ.get(ENV_BIN, "").strip()
-        if not binary or not os.access(binary, os.X_OK):
-            raise pytest.UsageError(f"{ENV_BIN} must point to an executable bento-sidecar (got {binary!r})")
+
+def python_launcher_command() -> list[str]:
+    """The Python launcher (`bento.interfaces.desktop.launcher`) in a subprocess: what `--python-control` runs."""
+    code = "import sys; from bento.interfaces.desktop.launcher import main; sys.exit(main(tuple(sys.argv[1:])))"
+    return [sys.executable, "-c", code]
+
+
+class RustServer:
+    """One `<launcher> api --ephemeral` process for one `create_app` call (the engine unless `launcher` says)."""
+
+    def __init__(self, env: Mapping[str, str], data_dir: Path, *, launcher: list[str] | None = None) -> None:
+        self.launcher = list(launcher) if launcher is not None else [_engine_binary()]
+        self.env = dict(env)
         self.data_dir = data_dir
         self.workdir = Path(tempfile.mkdtemp(prefix="bento-rust-run-"))
         self.log_path = self.workdir / "sidecar.log"
@@ -161,7 +174,7 @@ class RustServer:
         self._hold_worker = os.environ.get(ENV_WORKER) != "1"
         if self._hold_worker:
             _LOCKS.acquire(data_dir)
-        command = [binary, "api", "--ephemeral"]
+        command = [*self.launcher, "api", "--ephemeral"]
         if os.environ.get(ENV_MIGRATE) == "1":
             command.append("--migrate")
         self._log = self.log_path.open("w", encoding="utf-8")
@@ -236,6 +249,48 @@ class RustServer:
             self._log.close()
         if self in _LIVE:
             _LIVE.remove(self)
+
+    def run_worker_until(self, done: Any, *, timeout: float = 60.0, interval: float = 0.1) -> None:
+        """Lets this data directory's worker run (a `worker` process on the same environment) until `done()`.
+
+        The harness holds the worker lock while the server runs, so the server's in-process worker idles for good;
+        the lock is handed to a separate worker process and taken back once `done()` is true."""
+        if self._hold_worker:
+            _LOCKS.release(self.data_dir)
+        log = (self.workdir / "worker.log").open("a", encoding="utf-8")
+        worker = subprocess.Popen(
+            [*self.launcher, "worker"],
+            cwd=self.workdir,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+        )
+        try:
+            deadline = time.monotonic() + timeout
+            while not done():
+                if worker.poll() is not None:
+                    raise AssertionError(f"worker exited with {worker.returncode}: {self._worker_log_tail()}")
+                if time.monotonic() > deadline:
+                    raise AssertionError(f"worker did not finish in {timeout:.0f}s: {self._worker_log_tail()}")
+                time.sleep(interval)
+        finally:
+            if worker.poll() is None:
+                worker.send_signal(signal.SIGTERM)
+                try:
+                    worker.wait(STOP_TIMEOUT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    worker.kill()
+                    worker.wait()
+            log.close()
+            if self._hold_worker:
+                _LOCKS.acquire(self.data_dir)
+
+    def _worker_log_tail(self, limit: int = 4000) -> str:
+        try:
+            return (self.workdir / "worker.log").read_text(encoding="utf-8", errors="replace")[-limit:]
+        except OSError:
+            return ""
 
     def discard_workdir(self) -> None:
         if os.environ.get(ENV_KEEP_LOGS) != "1":
@@ -338,6 +393,7 @@ class RustApp:
         desktop_environ: Mapping[str, str] | None = None,
         guard_environ: Mapping[str, str] | None = None,
         openapi: bool = True,
+        launcher: list[str] | None = None,
     ) -> None:
         from bento.infrastructure.settings import Settings
 
@@ -360,7 +416,7 @@ class RustApp:
         env = engine_environment(resolved, data_dir, desktop_environ=desktop_environ, guard_environ=guard_environ)
         # Started here, not at the first request: a Python create_app refuses a bad configuration immediately.
         try:
-            self.server = RustServer(env, data_dir)
+            self.server = RustServer(env, data_dir, launcher=launcher)
         except BaseException:
             self.cleanup()
             raise

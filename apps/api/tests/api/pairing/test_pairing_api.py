@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import time
 from collections.abc import Iterator
@@ -11,20 +12,25 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from tests.api.real_apps import (
+    create_vault,
+    fresh_runtime,
+    peer_client,
+    real_settings,
+    sign_in,
+    stored_secrets,
+    vault_keys,
+)
 from tests.fakes.waiting import wait_until
 from tests.integration.db.support import migrated_session_factory
 from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 from tests.integration.pairing.relay_double import RelayDouble, relay_in_thread
 
-from bento.adapters.fake_telegram import FAKE_LOGIN_CODE
 from bento.application.pairing import b64url_encode
 from bento.infrastructure.runtime import reset_telegram_runtime
-from bento.infrastructure.services import reset_services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from bento.interfaces.http.routes_pairing import get_device_service, get_pairing_service
 
 SITE = "https://bento.example"
 
@@ -35,48 +41,17 @@ def relay() -> Iterator[RelayDouble]:
         yield running
 
 
-def _app(device: PairingDevice, data_dir: Path, *, site_url: str = SITE) -> FastAPI:
-    data_dir.mkdir(parents=True, exist_ok=True)
-    app = create_app(Settings(data_dir=str(data_dir), storage_backend="fake", public_site_url=site_url))
-    app.dependency_overrides[get_pairing_service] = lambda: device.pairing
-    app.dependency_overrides[get_device_service] = lambda: device.device_service
-    return app
-
-
-@pytest.fixture
-def real_apps(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Apps wired by their own composition root (fake Telegram with phone login), for any backend under test."""
-    monkeypatch.setenv("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN", "1")
-    monkeypatch.delenv("BENTO_FAKE_TELEGRAM_2FA", raising=False)
-    reset_telegram_runtime()
-    reset_services()
-    yield
-    reset_telegram_runtime()
-    reset_services()
-
-
 def _real_client(
-    data_dir: Path, cloud: Path, *, relay_url: str = "", site_url: str = SITE, sign_in: bool = True
+    data_dir: Path, cloud: Path, *, relay_url: str = "", site_url: str = SITE, signed_in: bool = True
 ) -> TestClient:
     """One app over `data_dir`, sharing the fake cloud with the doubles, optionally signed in over HTTP.
 
     Python keeps one Telegram runtime per process, so apps built here are used one after another, each fresh."""
-    reset_telegram_runtime()
-    reset_services()
-    (data_dir / "db").mkdir(parents=True, exist_ok=True)
-    migrated_session_factory(data_dir / "db")
-    settings = Settings(
-        data_dir=str(data_dir),
-        storage_backend="fake",
-        fake_telegram_dir=str(cloud),  # type: ignore[arg-type]
-        relay_url=relay_url,  # type: ignore[arg-type]
-        public_site_url=site_url,  # type: ignore[arg-type]
-    )
+    fresh_runtime()
+    settings = real_settings(data_dir, cloud, relay_url=relay_url, public_site_url=site_url)
     client = TestClient(create_app(settings))
-    if sign_in:
-        phone = client.post("/api/account/login/phone", json={"phone": "+57 300 000 0001"})
-        assert phone.json()["step"] == "code_required", phone.text
-        assert client.post("/api/account/login/code", json={"code": FAKE_LOGIN_CODE}).json()["step"] == "authorized"
+    if signed_in:
+        sign_in(client)
     return client
 
 
@@ -119,16 +94,47 @@ class Recorder:
         return wait_until(reached, timeout=timeout, message=f"pairing {pairing_id} in {states}")
 
 
-def _secrets(*devices: PairingDevice) -> list[str]:
+def _secrets(*settings: Settings) -> list[str]:
+    """Each app's device private key and vault keys, as they would appear in a body (base64url or hex)."""
     values: list[str] = []
-    for device in devices:
-        values.append(b64url_encode(device.identity.private_key))
-        values.append(device.identity.private_key.hex())
-        values.extend(b64url_encode(token) for token in device.account.accepted_tokens)
-        keyring = asyncio.run(device.vault.keyring())
-        if keyring is not None:
-            values.extend(b64url_encode(key) for key in keyring.keys.values())
+    for item in settings:
+        for secret in stored_secrets(item):
+            values.extend((b64url_encode(secret), secret.hex()))
     return values
+
+
+@contextlib.contextmanager
+def _pair_apps(
+    tmp_path: Path, relay_url: str, *, guest_signed_in: bool = False
+) -> Iterator[tuple[TestClient, Settings, Any, Settings]]:
+    """Two real apps on one fake cloud: the host signed in with a vault of its own, the guest new to it.
+
+    The host is the test's own app; the guest is served next to it (`peer_client`)."""
+    cloud = tmp_path / "cloud"
+    host_settings = real_settings(
+        tmp_path / "host-app", cloud, relay_url=relay_url, public_site_url=SITE, device_name="host · Linux"
+    )
+    guest_settings = real_settings(
+        tmp_path / "guest-app", cloud, relay_url=relay_url, public_site_url=SITE, device_name="guest · Linux"
+    )
+    fresh_runtime()
+    with TestClient(create_app(host_settings)) as host_client:
+        sign_in(host_client)
+        create_vault(host_client)
+        with peer_client(guest_settings) as guest_client:
+            if guest_signed_in:
+                sign_in(guest_client)
+            yield host_client, host_settings, guest_client, guest_settings
+
+
+def _assert_joined(host: Recorder, guest: Recorder, host_settings: Settings, guest_settings: Settings) -> None:
+    """The guest is signed in to the host's account and holds the host's vault keys (its worker, not running here,
+    then bootstraps the library)."""
+    assert guest.call("GET", "/api/account")["step"] == "authorized"
+    host_vault, guest_vault = host.call("GET", "/api/vault"), guest.call("GET", "/api/vault")
+    assert guest_vault["state"] in {"bootstrapping", "ready"}, guest_vault
+    assert guest_vault["vault_id"] == host_vault["vault_id"]
+    assert vault_keys(guest_settings) == vault_keys(host_settings)
 
 
 def _assert_no_secrets(bodies: list[str], secrets: list[str]) -> None:
@@ -139,12 +145,8 @@ def _assert_no_secrets(bodies: list[str], secrets: list[str]) -> None:
     assert "login_token" not in text and "sealed_keyring" not in text and "private" not in text
 
 
-def test_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
-    host, guest = _setup(tmp_path, relay.url)
-    with (
-        TestClient(_app(host, tmp_path / "host-app")) as host_client,
-        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
-    ):
+def test_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble, fake_login: None) -> None:
+    with _pair_apps(tmp_path, relay.url) as (host_client, host_settings, guest_client, guest_settings):
         hosting, joining = Recorder(host_client), Recorder(guest_client)
         hosted = hosting.call("POST", "/api/pairing/host")
         assert hosted["role"] == "host" and hosted["transport"] == "relay" and hosted["state"] == "waiting"
@@ -179,16 +181,12 @@ def test_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
         assert hosting.call("DELETE", f"/api/pairing/{hosted['id']}")["state"] == "completed"
         devices = hosting.call("GET", "/api/devices")["items"]
         assert {item["name"] for item in devices} == {"host · Linux", "guest · Linux"}
-        _assert_no_secrets(hosting.bodies + joining.bodies, _secrets(host, guest))
-    assert host.account.accepted_tokens, "the guest was signed in by the host"
+        _assert_joined(hosting, joining, host_settings, guest_settings)  # the host signed the guest in
+        _assert_no_secrets(hosting.bodies + joining.bodies, _secrets(host_settings, guest_settings))
 
 
-def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
-    host, guest = _setup(tmp_path, relay.url)
-    with (
-        TestClient(_app(host, tmp_path / "host-app")) as host_client,
-        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
-    ):
+def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble, fake_login: None) -> None:
+    with _pair_apps(tmp_path, relay.url) as (host_client, host_settings, guest_client, guest_settings):
         hosting, showing = Recorder(host_client), Recorder(guest_client)
         shown = showing.call("POST", "/api/pairing/show-code")
         assert shown["role"] == "guest" and shown["transport"] == "relay" and shown["state"] == "waiting"
@@ -211,7 +209,8 @@ def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> 
         assert done["code"] is None and done["link"] is None and done["qr"] is None
         devices = hosting.call("GET", "/api/devices")["items"]
         assert {item["name"] for item in devices} == {"host · Linux", "guest · Linux"}
-        _assert_no_secrets(hosting.bodies + showing.bodies, _secrets(host, guest))
+        _assert_joined(hosting, showing, host_settings, guest_settings)
+        _assert_no_secrets(hosting.bodies + showing.bodies, _secrets(host_settings, guest_settings))
 
         invalid = host_client.post("/api/pairing/add-device", json={"code": "not-a-code"})
         assert invalid.status_code == 400 and invalid.json()["error"]["code"] == "pairing_code_invalid"
@@ -221,22 +220,20 @@ def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> 
         assert paired.status_code == 409 and paired.json()["error"]["code"] == "pairing_already_paired"
 
 
-def test_show_code_on_an_outdated_relay_answers_503(tmp_path: Path, real_apps: None) -> None:
+def test_show_code_on_an_outdated_relay_answers_503(tmp_path: Path, fake_login: None) -> None:
     with relay_in_thread(supports_mode=False) as old_relay:
         _setup(tmp_path, old_relay.url)
-        with _real_client(tmp_path / "guest-app", tmp_path / "cloud", relay_url=old_relay.url, sign_in=False) as client:
+        with _real_client(
+            tmp_path / "guest-app", tmp_path / "cloud", relay_url=old_relay.url, signed_in=False
+        ) as client:
             response = client.post("/api/pairing/show-code")
             assert response.status_code == 503
             error = response.json()["error"]
             assert error["code"] == "pairing_relay_unavailable" and error["details"] == {"reason": "relay_outdated"}
 
 
-def test_fallback_pairing_over_http(tmp_path: Path) -> None:
-    host, guest = _setup(tmp_path, "", guest_signed_in=True)
-    with (
-        TestClient(_app(host, tmp_path / "host-app")) as host_client,
-        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
-    ):
+def test_fallback_pairing_over_http(tmp_path: Path, fake_login: None) -> None:
+    with _pair_apps(tmp_path, "", guest_signed_in=True) as (host_client, host_settings, guest_client, guest_settings):
         hosting, joining = Recorder(host_client), Recorder(guest_client)
         requested = joining.call("POST", "/api/pairing/request")
         assert requested["transport"] == "telegram" and requested["role"] == "guest" and requested["state"] == "waiting"
@@ -265,11 +262,11 @@ def test_fallback_pairing_over_http(tmp_path: Path) -> None:
         joining.call("POST", f"/api/pairing/{requested['id']}/confirm", status=409)
         assert hosting.call("GET", "/api/pairing/requests")["items"] == []
         hosting.call("POST", f"/api/pairing/requests/{item['id']}/review", status=404)
-        _assert_no_secrets(hosting.bodies + joining.bodies, _secrets(host, guest))
-    assert asyncio.run(guest.vault.keyring()) == asyncio.run(host.vault.keyring())
+        _assert_joined(hosting, joining, host_settings, guest_settings)
+        _assert_no_secrets(hosting.bodies + joining.bodies, _secrets(host_settings, guest_settings))
 
 
-def test_pairing_errors(tmp_path: Path, relay: RelayDouble, real_apps: None) -> None:
+def test_pairing_errors(tmp_path: Path, relay: RelayDouble, fake_login: None) -> None:
     cloud = tmp_path / "cloud"
     with _real_client(tmp_path / "host-app", cloud, relay_url=relay.url) as host_client:
         assert host_client.post("/api/vault").json()["vault"]["state"] == "ready"
@@ -286,7 +283,7 @@ def test_pairing_errors(tmp_path: Path, relay: RelayDouble, real_apps: None) -> 
         assert locked.status_code == 409 and locked.json()["error"]["code"] == "vault_locked"
         assert guest_client.get("/api/pairing/requests").json()["error"]["code"] == "vault_locked"
 
-    with _real_client(tmp_path / "host-app", cloud, relay_url=relay.url, sign_in=False) as host_client:
+    with _real_client(tmp_path / "host-app", cloud, relay_url=relay.url, signed_in=False) as host_client:
         for method, path in (
             ("GET", "/api/pairing/pair_missing"),
             ("POST", "/api/pairing/pair_missing/approve"),
@@ -309,13 +306,13 @@ def test_pairing_errors(tmp_path: Path, relay: RelayDouble, real_apps: None) -> 
         assert cancelled["state"] == "cancelled" and cancelled["code"] is None and cancelled["error"] is None
 
 
-def test_unavailable_relay_answers_503(tmp_path: Path, real_apps: None) -> None:
+def test_unavailable_relay_answers_503(tmp_path: Path, fake_login: None) -> None:
     with _real_client(tmp_path / "host-app", tmp_path / "cloud", site_url="") as host_client:
         assert host_client.post("/api/vault").json()["vault"]["state"] == "ready"
         response = host_client.post("/api/pairing/host")
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "pairing_relay_unavailable"
-    with _real_client(tmp_path / "guest-app", tmp_path / "cloud", sign_in=False) as guest_client:
+    with _real_client(tmp_path / "guest-app", tmp_path / "cloud", signed_in=False) as guest_client:
         response = guest_client.post("/api/pairing/join", json={"code": "K7Q2-MXR9-T4WA"})
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "pairing_relay_unavailable"
@@ -333,12 +330,11 @@ def test_local_only_mode_has_no_pairing(tmp_path: Path) -> None:
 
 
 def test_composition_root_wires_the_stage_15_factories(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from tests.integration.db.support import migrated_session_factory
     from tests.integration.pairing.pairing_support import FakeVaultSession
 
     from bento.adapters.security import InMemoryKeyStore, PairingCryptoFactory, VaultCrypto
     from bento.infrastructure import services
-    from bento.infrastructure.runtime import get_telegram_runtime, reset_telegram_runtime
+    from bento.infrastructure.runtime import get_telegram_runtime
     from bento.interfaces.http.routes_pairing import PairingComponents
 
     data_dir = tmp_path / "data"
@@ -368,7 +364,7 @@ def test_composition_root_wires_the_stage_15_factories(tmp_path: Path, monkeypat
         reset_telegram_runtime()
 
 
-def test_fallback_with_several_vaults_is_a_conflict(tmp_path: Path, real_apps: None) -> None:
+def test_fallback_with_several_vaults_is_a_conflict(tmp_path: Path, fake_login: None) -> None:
     _setup(tmp_path, "")
     other = make_pairing_device(tmp_path, tmp_path / "cloud", "other")
 

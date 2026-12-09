@@ -1,34 +1,35 @@
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from tests.integration.storage_pipeline.support import (
-    JobRunner,
-    RemoteSwitch,
-    migrated_data_dir,
-    pipeline_for,
-    vault_remote_store,
+from tests.api.real_apps import (
+    create_vault,
+    original_ref,
+    real_settings,
+    remote_parts_exist,
+    run_jobs_until,
+    sign_in,
+    uploaded,
 )
 
-from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 
 
-def test_delete_moves_to_trash_and_the_trash_id_restores_or_purges(tmp_path: Path) -> None:
-    data_dir = migrated_data_dir(tmp_path)
-    store = asyncio.run(vault_remote_store(tmp_path))
-    components = pipeline_for(data_dir, RemoteSwitch(store))
-    app = create_app(Settings(data_dir=str(data_dir), storage_backend="fake"))
-    app.state.storage_pipeline = components
-    client = TestClient(app)
+def test_delete_moves_to_trash_and_the_trash_id_restores_or_purges(tmp_path: Path, fake_login: None) -> None:
+    cloud = tmp_path / "cloud"
+    settings = real_settings(tmp_path / "data", cloud)
+    client = TestClient(create_app(settings))
+    sign_in(client)
+    create_vault(client)
 
     asset = client.post(
         "/api/assets/upload", files={"file": ("foto.jpg", b"\xff\xd8\xff" + b"x" * 64, "image/jpeg")}
     ).json()
     folder = client.post("/api/drive/folders", json={"name": "Viejos"}).json()
-    asyncio.run(JobRunner(components).run_all())
+    run_jobs_until(client, settings, lambda: uploaded(settings, asset["id"]))
+    ref = original_ref(settings, asset["id"])
+    assert ref is not None and ref.parts and all(remote_parts_exist(cloud, ref))
 
     assert client.delete(f"/api/assets/{asset['id']}").status_code == 200
     assert client.delete(f"/api/drive/folders/{folder['id']}").status_code == 200
@@ -55,7 +56,7 @@ def test_delete_moves_to_trash_and_the_trash_id_restores_or_purges(tmp_path: Pat
     client.delete(f"/api/assets/{asset['id']}")
     purged = client.post("/api/trash/purge", json={"ids": [asset["id"]]}).json()
     assert purged == {"purged": 1, "deferred": []}
-    assert len(store.deleted) == 1
+    assert not any(remote_parts_exist(cloud, ref)), "the purge deleted the original from the vault"
     assert client.get(f"/api/assets/{asset['id']}/content").status_code == 404
     assert client.post("/api/trash/empty").json() == {"purged": 1, "deferred": []}
     assert client.get("/api/trash").json() == {"items": [], "next_cursor": None}
