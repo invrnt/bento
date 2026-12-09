@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use base64::Engine;
 use bento_domain::errors::DomainError;
-use bento_domain::smart_search::{EmbeddingSpace, ModelSpec};
+use bento_domain::smart_search::{EmbeddingSpace, Modality, ModelSpec};
 use bento_ports::models::{EmbeddingRuntimePort, EndpointInfo};
 use futures::future::BoxFuture;
 use serde_json::Map;
@@ -200,6 +200,7 @@ pub fn build_argv(
     binary: &Path,
     spec: &ModelSpec,
     weights: &Path,
+    mmproj: Option<&Path>,
     threads: i64,
     host: &str,
     port: Option<u16>,
@@ -211,6 +212,11 @@ pub fn build_argv(
         binary.to_string_lossy().into_owned(),
         "-m".to_string(),
         weights.to_string_lossy().into_owned(),
+    ]);
+    if let Some(mmproj) = mmproj {
+        argv.extend(["--mmproj".to_string(), mmproj.to_string_lossy().into_owned()]);
+    }
+    argv.extend([
         "--embeddings".to_string(),
         "--pooling".to_string(),
         spec.pooling.as_str().to_string(),
@@ -289,7 +295,7 @@ impl Default for LlamaServerProcessOptions {
 struct ProcessState {
     child: Option<tokio::process::Child>,
     binary: Option<PathBuf>,
-    launched_for: Option<(String, String, PathBuf)>,
+    launched_for: Option<(String, String, PathBuf, Option<PathBuf>)>,
     key_file: Option<PathBuf>,
     socket_path: Option<PathBuf>,
     socket_dir: Option<PathBuf>,
@@ -380,7 +386,13 @@ impl LlamaServerProcess {
     ) -> Result<EndpointInfo, LlamaServerError> {
         let mut state = self.state.lock().await;
         let current = self.endpoint();
-        let wanted = (spec.model_id.clone(), spec.revision.clone(), weights.to_path_buf());
+        let mmproj = resolve_mmproj_path(spec, space, weights);
+        let wanted = (
+            spec.model_id.clone(),
+            spec.revision.clone(),
+            weights.to_path_buf(),
+            mmproj.clone(),
+        );
         if let Some(current) = current
             && state.launched_for.as_ref() == Some(&wanted)
         {
@@ -547,10 +559,12 @@ impl LlamaServerProcess {
             };
             ("127.0.0.1".to_string(), Some(port), format!("http://127.0.0.1:{port}"))
         };
+        let mmproj = resolve_mmproj_path(spec, space, weights);
         let argv = build_argv(
             binary,
             spec,
             weights,
+            mmproj.as_deref(),
             self.threads,
             &host,
             port,
@@ -587,7 +601,12 @@ impl LlamaServerProcess {
         *self.pid.lock() = pid;
         self.wait_ready(state, &base_url).await?;
         state.started_at = (self.monotonic)();
-        state.launched_for = Some((spec.model_id.clone(), spec.revision.clone(), weights.to_path_buf()));
+        state.launched_for = Some((
+            spec.model_id.clone(),
+            spec.revision.clone(),
+            weights.to_path_buf(),
+            mmproj,
+        ));
         let info = EndpointInfo {
             space_id: space.id.clone(),
             base_url,
@@ -897,6 +916,16 @@ fn free_loopback_port() -> std::io::Result<u16> {
     Ok(probe.local_addr()?.port())
 }
 
+/// Resolve the optional `mmproj` file next to `weights` when `space` has `Modality::Image`.
+fn resolve_mmproj_path(spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Option<PathBuf> {
+    if !space.supports(Modality::Image) {
+        return None;
+    }
+    let mmproj = spec.mmproj()?;
+    let path = weights.parent()?.join(&mmproj.name);
+    path.is_file().then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -930,6 +959,7 @@ mod tests {
             Path::new("/opt/llama-server"),
             &spec,
             Path::new("/models/eg2.gguf"),
+            None,
             2,
             "/run/embedder-x.sock",
             None,
@@ -937,6 +967,7 @@ mod tests {
             &[],
         );
         assert_eq!(flag(&argv, "-m"), "/models/eg2.gguf");
+        assert!(!argv.iter().any(|a| a == "--mmproj"));
         assert!(argv.iter().any(|a| a == "--embeddings") && argv.iter().any(|a| a == "--offline"));
         assert!(argv.iter().any(|a| a == "--no-ui") && !argv.iter().any(|a| a == "--no-webui"));
         assert_eq!(flag(&argv, "--pooling"), "mean");
@@ -951,6 +982,7 @@ mod tests {
             Path::new("/opt/llama-server"),
             &spec,
             Path::new("/m.gguf"),
+            Some(Path::new("/mmproj.gguf")),
             1,
             "127.0.0.1",
             Some(4321),
@@ -959,6 +991,7 @@ mod tests {
         );
         assert_eq!(tcp[0], "python3");
         assert_eq!(flag(&tcp, "--port"), "4321");
+        assert_eq!(flag(&tcp, "--mmproj"), "/mmproj.gguf");
     }
 
     #[test]

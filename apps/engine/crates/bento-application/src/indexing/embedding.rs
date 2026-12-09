@@ -14,8 +14,8 @@ use bento_domain::errors::DomainError;
 use bento_domain::indexing::{EmbeddingRecord, can_index_asset, format_asset_metadata_text, sha1_hex};
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::smart_search::{
-    DEFAULT_CHUNK_TOKENS, EMBEDDING_BATCH_SIZE, EmbeddingSpace, MAX_CHUNKS_PER_ASSET, TextChunk, Vector, chunk_text,
-    legacy_space_id, truncate_and_renormalize,
+    DEFAULT_CHUNK_TOKENS, EMBEDDING_BATCH_SIZE, EmbeddingSpace, MAX_CHUNKS_PER_ASSET, Modality, TextChunk, Vector,
+    chunk_text, legacy_space_id, truncate_and_renormalize,
 };
 use bento_domain::storage::BlobKind;
 use bento_ports::indexing::{AssetSourceKindsPort, EmbeddingMetadataContextPort};
@@ -272,7 +272,7 @@ impl EmbeddingIndexingService {
             ));
         }
         let space = provider.space(); // after embedding: the runtime may have just started the status's space
-        let chunk_vectors: Vec<ChunkVector> = chunks
+        let mut chunk_vectors: Vec<ChunkVector> = chunks
             .iter()
             .zip(vectors.iter())
             .map(|(chunk, vector)| ChunkVector {
@@ -281,6 +281,17 @@ impl EmbeddingIndexingService {
                 vector: vector.clone(),
             })
             .collect();
+        if asset.kind == AssetKind::Image && space.supports(Modality::Image) {
+            if let Some(image_vector) = self.embed_image_preview(provider, asset).await? {
+                let next_chunk_no = chunk_vectors.iter().map(|c| c.chunk_no + 1).max().unwrap_or(0);
+                chunk_vectors.push(ChunkVector {
+                    chunk_no: next_chunk_no,
+                    page: None,
+                    vector: image_vector.clone(),
+                });
+                vectors.push(image_vector);
+            }
+        }
         let asset_vector = asset_vector(&vectors, space.dims as i64);
         let record = space_record(&asset.id, &space, chunk_vectors.len());
         if let Some(chunk_index) = &self.index.chunks {
@@ -300,7 +311,41 @@ impl EmbeddingIndexingService {
         })
     }
 
-    /// Images in v1: OCR text plus metadata as text (pixels only for multimodal spaces, Stage 26).
+    /// Embed the photo's local preview (never the original) when the active space supports images.
+    async fn embed_image_preview(
+        &self,
+        provider: &SpaceEmbeddingProviderPort,
+        asset: &Asset,
+    ) -> Result<Option<Vector>, DomainError> {
+        let preview_ref = match self.blob_refs.latest_for_asset(&asset.id, BlobKind::Preview).await? {
+            Some(blob) => Some(blob),
+            None => self.blob_refs.latest_for_asset(&asset.id, BlobKind::Thumbnail).await?,
+        };
+        let Some(blob_ref) = preview_ref else {
+            return Ok(None);
+        };
+        let Ok(path) = self.resolver.resolve(&blob_ref) else {
+            return Ok(None);
+        };
+        if !path.is_file() {
+            return Ok(None);
+        }
+        check_safe_boundary()?;
+        match provider.embed_image(&path).await {
+            Ok(vector) => Ok(Some(vector)),
+            Err(error) if is_work_budget_exceeded(&error) => Err(error),
+            Err(error) => {
+                tracing::warn!(
+                    asset_id = %asset.id,
+                    code = %error.code,
+                    "Skipped visual embedding for image preview; text chunks kept"
+                );
+                Ok(None)
+            }
+        }
+    }
+
+    /// Images in v1: OCR text plus metadata as text (pixels are added above when the active space is multimodal).
     async fn chunks_for_asset(&self, asset: &Asset) -> Result<Vec<TextChunk>, DomainError> {
         let text = self.text_for_asset(asset).await?;
         let chunks: Vec<TextChunk> = if text.trim().is_empty() {

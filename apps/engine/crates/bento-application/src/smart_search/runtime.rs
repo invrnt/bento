@@ -164,21 +164,28 @@ impl RuntimeTargetSourcePort for StatusRuntimeTargets {
         let Some(spec) = self.catalog.get(&model_id, Some(&revision)) else {
             return Ok(None);
         };
-        let Ok(space) = spec.space(Some(dims), false) else {
-            return Ok(None);
-        };
         let weights = self.store.path_for(&spec, &spec.weights());
         if !weights_installed(&weights, &spec) {
             return Ok(None);
         }
+        let with_images = spec
+            .mmproj()
+            .is_some_and(|mmproj| file_installed(&self.store.path_for(&spec, mmproj), mmproj));
+        let Ok(space) = spec.space(Some(dims), with_images) else {
+            return Ok(None);
+        };
         Ok(Some(RuntimeTarget { spec, space, weights }))
     }
 }
 
 /// The verified file is in place (the store renames `.part` only after the sha256 matched).
 pub fn weights_installed(weights: &Path, spec: &ModelSpec) -> bool {
-    match fs::metadata(weights) {
-        Ok(metadata) => metadata.is_file() && metadata.len() as i64 == spec.weights().size_bytes,
+    file_installed(weights, spec.weights())
+}
+
+pub fn file_installed(path: &Path, file: &ModelFile) -> bool {
+    match fs::metadata(path) {
+        Ok(metadata) => metadata.is_file() && metadata.len() as i64 == file.size_bytes,
         Err(_) => false,
     }
 }
@@ -592,6 +599,9 @@ impl SmartSearchRuntimeService {
         if let Some(serving) = self
             .current_endpoint()
             .filter(|serving| serving.space_id == target.space.id)
+            && self
+                .current_model()
+                .is_some_and(|(_, space)| space.modalities == target.space.modalities)
         {
             if self.runtime.health().await? {
                 return Ok(serving);
@@ -628,6 +638,9 @@ impl SmartSearchRuntimeService {
         if self
             .current_endpoint()
             .is_some_and(|serving| serving.space_id == target.space.id)
+            && self
+                .current_model()
+                .is_some_and(|(_, space)| space.modalities == target.space.modalities)
         {
             if self.runtime.health().await? {
                 return Ok(());

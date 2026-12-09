@@ -298,9 +298,19 @@ impl ModelSpec {
             .expect("a validated model spec has a weights file")
     }
 
+    /// Optional multimodal projector (`mmproj`) file for image search in the same vector space.
+    pub fn mmproj(&self) -> Option<&ModelFile> {
+        self.files.iter().find(|file| file.role == ModelFileRole::Mmproj)
+    }
+
     /// Bytes the person downloads to turn on text smart search.
     pub fn text_bytes(&self) -> i64 {
         self.weights().size_bytes
+    }
+
+    /// Extra bytes the person downloads to turn on image smart search, if the model ships an `mmproj`.
+    pub fn image_bytes(&self) -> Option<i64> {
+        self.mmproj().map(|file| file.size_bytes)
     }
 
     /// The cosine below which a vector hit in this model's `dims` space is not a match.

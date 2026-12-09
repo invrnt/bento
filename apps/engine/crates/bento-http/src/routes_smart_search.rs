@@ -104,6 +104,17 @@ pub struct SmartSearchUpdateResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SmartSearchImagesResponse {
+    /// `off | downloading | verifying | ready | error`.
+    pub state: String,
+    pub bytes_done: i64,
+    pub bytes_total: i64,
+    pub size_bytes: i64,
+    pub error_code: Option<String>,
+    pub download_host: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SmartSearchStatusResponse {
     /// `off | downloading | paused | verifying | starting | indexing | ready | error`.
     pub state: String,
@@ -123,6 +134,8 @@ pub struct SmartSearchStatusResponse {
     pub can_use_now: bool,
     /// D8: `off`, not Android, and this machine has at least 4 cores and 8 GiB of RAM.
     pub suggest_in_onboarding: bool,
+    /// Optional visual search (`mmproj`) add-on status, or `null` when the model has no `mmproj`.
+    pub images: Option<SmartSearchImagesResponse>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -136,6 +149,8 @@ pub fn router() -> Router<AppState> {
         .route("/smart-search/update", post(update_smart_search_model))
         .route("/smart-search/use-now", post(use_smart_search_space_now))
         .route("/smart-search/model", delete(remove_smart_search_model))
+        .route("/smart-search/images/activate", post(activate_smart_search_images))
+        .route("/smart-search/images", delete(remove_smart_search_images))
         .route("/smart-search/license", get(smart_search_license))
 }
 
@@ -191,6 +206,16 @@ async fn use_smart_search_space_now(State(state): State<AppState>, headers: Head
 
 async fn remove_smart_search_model(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async { activation_service(&state)?.remove().await.map(|(view, _)| view) }.await;
+    _reply(&headers, result)
+}
+
+async fn activate_smart_search_images(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async { activation_service(&state)?.activate_images().await }.await;
+    _reply(&headers, result)
+}
+
+async fn remove_smart_search_images(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async { activation_service(&state)?.remove_images().await.map(|(view, _)| view) }.await;
     _reply(&headers, result)
 }
 

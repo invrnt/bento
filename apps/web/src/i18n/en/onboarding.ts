@@ -514,6 +514,16 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "smartSearch.semantic.label": "Search by meaning",
   "smartSearch.semantic.body":
     'Find things even when you don\'t remember the exact words, like "birthday at the beach". It works on this computer, without the internet.',
+  "smartSearch.images.label": "Search photos by what they show",
+  "smartSearch.images.body":
+    'Find photos by their visual content even without text, like "dog" or "beach". Extra {size} download.',
+  "smartSearch.images.ready": "Enabled · {size} extra on this computer",
+  "smartSearch.images.activate.title": "Turn on visual photo search",
+  "smartSearch.images.activate.body":
+    "Bento will download a {size} visual add-on from {host} and go through your photo previews little by little on this computer. Uses ~550 MB extra RAM while the engine is running.",
+  "smartSearch.images.remove.title": "Remove visual search and free {size}",
+  "smartSearch.images.remove.confirm":
+    "Search by meaning on text, documents and OCR will keep working. You can turn it back on whenever you like.",
   "smartSearch.peerIndexing.label": "Index files from other devices",
   "smartSearch.peerIndexing.body":
     "Uses previews stored in your vault (never downloads original files). Files imported from Telegram are never indexed.",

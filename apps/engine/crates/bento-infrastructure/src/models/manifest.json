@@ -17,20 +17,29 @@
           ],
           "size_bytes": 309855456,
           "sha256": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+        },
+        {
+          "name": "mmproj-embeddinggemma-2-Q8_0.gguf",
+          "role": "mmproj",
+          "urls": [
+            "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/mmproj-embeddinggemma-2-Q8_0.gguf"
+          ],
+          "size_bytes": 554821056,
+          "sha256": "0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8"
         }
       ],
       "native_dims": 768,
       "matryoshka_dims": [768, 512, 256, 128],
       "default_dims": 768,
-      "min_similarity": {"768": 0.6, "512": 0.61, "256": 0.61, "128": 0.7},
-      "similarity_margin": 0.15,
+      "min_similarity": {"768": 0.66, "512": 0.66, "256": 0.66, "128": 0.72},
+      "similarity_margin": 0.08,
       "pooling": "mean",
       "context_tokens": 2048,
       "ubatch_tokens": 2048,
       "chunk_tokens": 512,
       "query_template": "task: search result | query: {q}",
       "document_template": "title: {title} | text: {text}",
-      "modalities": ["text"]
+      "modalities": ["text", "image"]
     },
     {
       "model_id": "qwen3-embedding-0.6b-q8_0",

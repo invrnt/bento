@@ -635,4 +635,67 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Texto en imágenes (OCR)" }));
     expect(state.setValue).toHaveBeenCalledWith("ocr_provider", "rapidocr");
   });
+
+  it("shows the visual photo search sub-toggle only when smart search is active and wires activate/remove", async () => {
+    const imagesOff = {
+      bytes_done: 0,
+      bytes_total: 554_821_056,
+      download_host: "huggingface.co",
+      error_code: null,
+      size_bytes: 554_821_056,
+      state: "off" as const,
+    };
+
+    // Hidden while smart search is off.
+    renderSection(statusOf({ images: imagesOff }));
+    await semanticSwitch();
+    expect(screen.queryByTestId("semantic-search-images")).not.toBeInTheDocument();
+    cleanup();
+
+    // Visible once ready: toggling ON opens confirmation dialog and activates images.
+    const { api, set } = renderSection(ready({ free_bytes: 2_000_000_000, images: imagesOff }), {
+      "POST /smart-search/images/activate": () => {
+        const next = ready({
+          free_bytes: 2_000_000_000,
+          images: { ...imagesOff, bytes_done: 110_000_000, state: "downloading" },
+        });
+        set(next);
+        return next;
+      },
+      "DELETE /smart-search/images": () => {
+        const next = ready({ free_bytes: 2_000_000_000, images: imagesOff });
+        set(next);
+        return next;
+      },
+    });
+    const visualSwitch = await screen.findByRole("checkbox", { name: "Buscar fotos por lo que muestran" });
+    expect(visualSwitch).not.toBeChecked();
+    fireEvent.click(visualSwitch);
+    const confirmDialog = screen.getByRole("dialog", { name: "Activar búsqueda visual en fotos" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Descargar y activar" }));
+    expect(await screen.findByRole("progressbar", { name: "Progreso de la descarga" })).toBeInTheDocument();
+    expect(api.callsTo("POST /smart-search/images/activate")).toHaveLength(1);
+    cleanup();
+
+    // When ready, toggling OFF asks for confirmation and calls DELETE /smart-search/images.
+    const readyVisual = renderSection(
+      ready({
+        free_bytes: 2_000_000_000,
+        images: { ...imagesOff, bytes_done: 554_821_056, state: "ready" },
+      }),
+      {
+        "DELETE /smart-search/images": () => {
+          const next = ready({ free_bytes: 2_000_000_000, images: imagesOff });
+          readyVisual.set(next);
+          return next;
+        },
+      },
+    );
+    const readySwitch = await screen.findByRole("checkbox", { name: "Buscar fotos por lo que muestran" });
+    expect(readySwitch).toBeChecked();
+    fireEvent.click(readySwitch);
+    const removeDialog = screen.getByRole("dialog", { name: /Quitar búsqueda visual/ });
+    fireEvent.click(within(removeDialog).getByRole("button", { name: "Quitar el modelo" }));
+    await waitFor(() => expect(readyVisual.api.callsTo("DELETE /smart-search/images")).toHaveLength(1));
+  });
 });

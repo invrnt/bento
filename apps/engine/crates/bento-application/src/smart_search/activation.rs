@@ -29,9 +29,9 @@ use bento_domain::details;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::smart_search::{
-    EmbeddingSpace, EmbeddingSpaceState, ModelSpec, SmartSearchErrorCode, SmartSearchEvent, SmartSearchEventKind,
-    SmartSearchState, SmartSearchStatus, parse_space_id, suggest_in_onboarding as domain_suggest_in_onboarding,
-    transition,
+    EmbeddingSpace, EmbeddingSpaceState, ModelFile, ModelSpec, SmartSearchErrorCode, SmartSearchEvent,
+    SmartSearchEventKind, SmartSearchState, SmartSearchStatus, parse_space_id,
+    suggest_in_onboarding as domain_suggest_in_onboarding, transition,
 };
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort, JobWakePort};
 use bento_ports::models::{
@@ -157,6 +157,7 @@ fn update_progress_state(state: InstallState) -> &'static str {
 pub enum DownloadPurpose {
     Activate,
     Update,
+    Images,
 }
 
 impl DownloadPurpose {
@@ -164,6 +165,7 @@ impl DownloadPurpose {
         match self {
             Self::Activate => "activate",
             Self::Update => "update",
+            Self::Images => "images",
         }
     }
 }
@@ -181,6 +183,7 @@ impl FromStr for DownloadPurpose {
         match value {
             "activate" => Ok(Self::Activate),
             "update" => Ok(Self::Update),
+            "images" => Ok(Self::Images),
             other => Err(format!("unknown DownloadPurpose: {other}")),
         }
     }
@@ -196,6 +199,8 @@ pub enum DownloadJobResult {
     Starting,
     /// An update revision is verified; re-embedding can start.
     UpdateReady,
+    /// The optional image projector (`mmproj`) is verified; image re-indexing has been queued.
+    ImagesReady,
     /// The status is now `error`.
     Failed,
 }
@@ -207,6 +212,7 @@ impl DownloadJobResult {
             Self::Stopped => "stopped",
             Self::Starting => "starting",
             Self::UpdateReady => "update_ready",
+            Self::ImagesReady => "images_ready",
             Self::Failed => "failed",
         }
     }
@@ -287,6 +293,18 @@ pub struct UpdateProgress {
     pub state: String,
 }
 
+/// Status of the optional visual search add-on (`mmproj`) for the active/default model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmartSearchImagesStatus {
+    /// `off | downloading | verifying | ready | error`.
+    pub state: String,
+    pub bytes_done: i64,
+    pub bytes_total: i64,
+    pub size_bytes: i64,
+    pub error_code: Option<String>,
+    pub download_host: String,
+}
+
 /// Everything `GET /api/smart-search` returns.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SmartSearchStatusView {
@@ -302,6 +320,8 @@ pub struct SmartSearchStatusView {
     pub suggest_in_onboarding: bool,
     /// The status's weights file is installed and verified (`model_available` of `GET /api/settings`).
     pub model_installed: bool,
+    /// Optional visual search (`mmproj`) add-on status; `None` when the model has no `mmproj`.
+    pub images: Option<SmartSearchImagesStatus>,
 }
 
 impl SmartSearchStatusView {
@@ -356,6 +376,14 @@ impl SmartSearchStatusView {
             "search_available": status.search_available(),
             "can_use_now": self.can_use_now,
             "suggest_in_onboarding": self.suggest_in_onboarding,
+            "images": self.images.as_ref().map(|images| json!({
+                "state": images.state,
+                "bytes_done": images.bytes_done,
+                "bytes_total": images.bytes_total,
+                "size_bytes": images.size_bytes,
+                "error_code": images.error_code,
+                "download_host": images.download_host,
+            })),
         })
     }
 }
@@ -465,6 +493,7 @@ impl SmartSearchActivationService {
         let can_use_now = self.pending_reembed_space(&status, &installs).await?.is_some();
         let suggest_in_onboarding = self.suggest_in_onboarding(&status, locked);
         let model_installed = status.state != SmartSearchState::Off && self.installed(&spec);
+        let images = self.images_status(&status, &spec, &installs);
         Ok(SmartSearchStatusView {
             status,
             spec,
@@ -476,6 +505,7 @@ impl SmartSearchActivationService {
             can_use_now,
             suggest_in_onboarding,
             model_installed,
+            images,
         })
     }
 
@@ -573,6 +603,77 @@ impl SmartSearchActivationService {
     pub async fn remove(&self) -> Result<(SmartSearchStatusView, i64), DomainError> {
         let (previous, _) = self.apply_with_previous(&event(SmartSearchEventKind::Remove)).await?;
         let freed = self.clean_up(&previous).await?;
+        Ok((self.status().await?, freed))
+    }
+
+    /// Turn on optional visual search ("Buscar fotos por lo que muestran") by downloading the active model's
+    /// `mmproj` file. Requires text smart search to be active (`starting | indexing | ready`).
+    pub async fn activate_images(&self) -> Result<SmartSearchStatusView, DomainError> {
+        if self.provider_switch.locked().await? {
+            return Err(DomainError::settings_source_locked([PROVIDER_SETTING]));
+        }
+        let status = self.repository.load().await?;
+        if !matches!(
+            status.state,
+            SmartSearchState::Starting | SmartSearchState::Indexing | SmartSearchState::Ready
+        ) {
+            return Err(SmartSearchStateConflictError::new(
+                status.state.as_str(),
+                "activate_images",
+            ));
+        }
+        let (spec, dims) = self.spec_for(&status);
+        let Some(mmproj) = spec.mmproj().cloned() else {
+            return Err(SmartSearchStateConflictError::new(
+                status.state.as_str(),
+                "activate_images",
+            ));
+        };
+        let space = spec.space(Some(dims), true)?;
+        let installs = self.repository.installs().await?;
+        let existing = installs
+            .iter()
+            .find(|item| item.model_id == spec.model_id && item.revision == spec.revision && item.file == mmproj.name);
+        if existing.is_some_and(|item| matches!(item.state, InstallState::Downloading | InstallState::Verifying)) {
+            return self.status().await;
+        }
+        if self.store_verify_file(&spec, &mmproj).await? {
+            self.repository
+                .save_install(&file_record(
+                    &spec,
+                    &mmproj,
+                    InstallState::Installed,
+                    mmproj.size_bytes,
+                    None,
+                ))
+                .await?;
+            self.enqueue_image_reindex(&space.id).await?;
+            return self.status().await;
+        }
+        let already = existing.map_or(0, |item| item.bytes_done);
+        self.check_file_space(&mmproj, already)?;
+        self.repository
+            .save_install(&file_record(&spec, &mmproj, InstallState::Downloading, already, None))
+            .await?;
+        self.enqueue(&spec, &space, DownloadPurpose::Images).await?;
+        self.status().await
+    }
+
+    /// Turn off and delete the optional `mmproj` visual search add-on (or cancel an in-flight download).
+    pub async fn remove_images(&self) -> Result<(SmartSearchStatusView, i64), DomainError> {
+        if self.provider_switch.locked().await? {
+            return Err(DomainError::settings_source_locked([PROVIDER_SETTING]));
+        }
+        let status = self.repository.load().await?;
+        let (spec, _) = self.spec_for(&status);
+        let freed = if let Some(mmproj) = spec.mmproj().cloned() {
+            self.repository
+                .delete_install_file(&spec.model_id, &spec.revision, &mmproj.name)
+                .await?;
+            self.store_remove_file(&spec, &mmproj).await?
+        } else {
+            0
+        };
         Ok((self.status().await?, freed))
     }
 
@@ -750,12 +851,22 @@ impl SmartSearchActivationService {
             }
             return Ok(DownloadJobResult::Skipped);
         };
-        let space = spec.space(Some(dims_or_default(Some(&space_id), &spec)), false)?;
+        let space = spec.space(
+            Some(dims_or_default(Some(&space_id), &spec)),
+            purpose == DownloadPurpose::Images,
+        )?;
         if purpose == DownloadPurpose::Activate && !self.still_downloading(&space_id).await? {
             return Ok(DownloadJobResult::Skipped);
         }
+        if purpose == DownloadPurpose::Images && !self.still_downloading_images(&spec).await? {
+            return Ok(DownloadJobResult::Skipped);
+        }
 
-        let already_installed = self.store_verify(&spec).await?;
+        let target_file = match self.target_file(&spec, purpose) {
+            Some(file) => file,
+            None => return Ok(DownloadJobResult::Skipped),
+        };
+        let already_installed = self.store_verify_file(&spec, &target_file).await?;
         if !already_installed {
             let Some(result) = self.download_with_retries(&spec, &space_id, purpose).await? else {
                 return Ok(DownloadJobResult::Skipped);
@@ -776,7 +887,10 @@ impl SmartSearchActivationService {
         space_id: &str,
         purpose: DownloadPurpose,
     ) -> Result<Option<DownloadOutcome>, ModelDownloadJobError> {
-        let size = spec.weights().size_bytes;
+        let Some(file) = self.target_file(spec, purpose) else {
+            return Ok(None);
+        };
+        let size = file.size_bytes;
         let mut start = self.bytes_done(spec, space_id, purpose).await?;
         let free = self.store.free_bytes()?;
         if free < (size - start).max(0) {
@@ -812,6 +926,9 @@ impl SmartSearchActivationService {
             if purpose == DownloadPurpose::Activate && !self.still_downloading(space_id).await? {
                 return Ok(None);
             }
+            if purpose == DownloadPurpose::Images && !self.still_downloading_images(spec).await? {
+                return Ok(None);
+            }
         }
     }
 
@@ -827,7 +944,11 @@ impl SmartSearchActivationService {
                 "No model downloader configured".to_string(),
             ));
         };
-        let file = spec.weights().clone();
+        let Some(file) = self.target_file(spec, purpose) else {
+            return Err(ModelDownloadJobError::Runtime(
+                "Model download job references a missing file role".to_string(),
+            ));
+        };
         let part = self.store.part_path_for(spec, &file);
         let progress = Arc::new(LiveProgress::new(start));
         let on_progress: ProgressCallback = {
@@ -892,6 +1013,10 @@ impl SmartSearchActivationService {
                         self.advance(space_id, &event(SmartSearchEventKind::NetworkRestored))
                             .await?;
                     }
+                } else if purpose == DownloadPurpose::Images {
+                    if status.state == SmartSearchState::Off || !self.still_downloading_images(spec).await? {
+                        return Ok(true);
+                    }
                 } else if status.state == SmartSearchState::Off {
                     return Ok(true);
                 }
@@ -942,6 +1067,19 @@ impl SmartSearchActivationService {
             DownloadResult::NoSpace => SmartSearchErrorCode::Space,
             _ => SmartSearchErrorCode::Download,
         };
+        if purpose == DownloadPurpose::Images {
+            if let Some(mmproj) = spec.mmproj() {
+                let failed_img = file_record(
+                    spec,
+                    mmproj,
+                    InstallState::Error,
+                    outcome.bytes_done,
+                    Some(code.as_str().to_string()),
+                );
+                self.repository.save_install(&failed_img).await?;
+            }
+            return Ok(Some(DownloadJobResult::Failed));
+        }
         let failed = record(
             spec,
             InstallState::Error,
@@ -977,6 +1115,44 @@ impl SmartSearchActivationService {
                 Some(SmartSearchErrorCode::Checksum.as_str().to_string()),
             )
         };
+        if purpose == DownloadPurpose::Images {
+            let Some(mmproj) = spec.mmproj().cloned() else {
+                return Ok(DownloadJobResult::Skipped);
+            };
+            self.repository
+                .save_install(&file_record(
+                    spec,
+                    &mmproj,
+                    InstallState::Verifying,
+                    mmproj.size_bytes,
+                    None,
+                ))
+                .await?;
+            if !self.store_verify_file(spec, &mmproj).await? {
+                self.store_remove_file(spec, &mmproj).await?;
+                self.repository
+                    .save_install(&file_record(
+                        spec,
+                        &mmproj,
+                        InstallState::Error,
+                        0,
+                        Some(SmartSearchErrorCode::Checksum.as_str().to_string()),
+                    ))
+                    .await?;
+                return Ok(DownloadJobResult::Failed);
+            }
+            self.repository
+                .save_install(&file_record(
+                    spec,
+                    &mmproj,
+                    InstallState::Installed,
+                    mmproj.size_bytes,
+                    None,
+                ))
+                .await?;
+            self.enqueue_image_reindex(&space.id).await?;
+            return Ok(DownloadJobResult::ImagesReady);
+        }
         if purpose == DownloadPurpose::Update {
             if !self.store_verify(spec).await? {
                 self.store_remove(spec).await?;
@@ -1026,6 +1202,14 @@ impl SmartSearchActivationService {
     /// A stop because of a cancel/remove leaves nothing behind, even bytes written after the API's delete.
     async fn after_stop(&self, spec: &ModelSpec, space_id: &str, purpose: DownloadPurpose) -> Result<(), DomainError> {
         let status = self.repository.load().await?;
+        if purpose == DownloadPurpose::Images {
+            if let Some(mmproj) = spec.mmproj().cloned()
+                && (status.state == SmartSearchState::Off || !self.still_downloading_images(spec).await?)
+            {
+                self.store_remove_file(spec, &mmproj).await?;
+            }
+            return Ok(());
+        }
         if purpose == DownloadPurpose::Update {
             if status.state == SmartSearchState::Off {
                 self.store_remove(spec).await?;
@@ -1268,6 +1452,89 @@ impl SmartSearchActivationService {
         Ok(status.state == SmartSearchState::Downloading && status.space_id.as_deref() == Some(space_id))
     }
 
+    async fn still_downloading_images(&self, spec: &ModelSpec) -> Result<bool, DomainError> {
+        let Some(mmproj) = spec.mmproj() else {
+            return Ok(false);
+        };
+        let status = self.repository.load().await?;
+        if status.state == SmartSearchState::Off {
+            return Ok(false);
+        }
+        let installs = self.repository.installs().await?;
+        Ok(installs.iter().any(|item| {
+            item.model_id == spec.model_id
+                && item.revision == spec.revision
+                && item.file == mmproj.name
+                && item.state == InstallState::Downloading
+        }))
+    }
+
+    fn target_file(&self, spec: &ModelSpec, purpose: DownloadPurpose) -> Option<ModelFile> {
+        match purpose {
+            DownloadPurpose::Images => spec.mmproj().cloned(),
+            DownloadPurpose::Activate | DownloadPurpose::Update => Some(spec.weights().clone()),
+        }
+    }
+
+    fn images_status(
+        &self,
+        status: &SmartSearchStatus,
+        spec: &ModelSpec,
+        installs: &[ModelInstallRecord],
+    ) -> Option<SmartSearchImagesStatus> {
+        let mmproj = spec.mmproj()?;
+        let download_host = file_download_host(mmproj);
+        if status.state == SmartSearchState::Off {
+            return Some(SmartSearchImagesStatus {
+                state: "off".to_string(),
+                bytes_done: 0,
+                bytes_total: mmproj.size_bytes,
+                size_bytes: mmproj.size_bytes,
+                error_code: None,
+                download_host,
+            });
+        }
+        let row = installs
+            .iter()
+            .find(|item| item.model_id == spec.model_id && item.revision == spec.revision && item.file == mmproj.name);
+        let on_disk = self.store.verify_file(spec, mmproj).unwrap_or(false);
+        let (state, bytes_done, error_code) = match row {
+            Some(item) if item.state == InstallState::Downloading => ("downloading".to_string(), item.bytes_done, None),
+            Some(item) if item.state == InstallState::Verifying => ("verifying".to_string(), item.bytes_total, None),
+            Some(item) if item.state == InstallState::Error => {
+                ("error".to_string(), item.bytes_done, item.error_code.clone())
+            }
+            Some(item) if item.state == InstallState::Installed && on_disk => {
+                ("ready".to_string(), mmproj.size_bytes, None)
+            }
+            _ if on_disk => ("ready".to_string(), mmproj.size_bytes, None),
+            _ => ("off".to_string(), 0, None),
+        };
+        Some(SmartSearchImagesStatus {
+            state,
+            bytes_done,
+            bytes_total: mmproj.size_bytes,
+            size_bytes: mmproj.size_bytes,
+            error_code,
+            download_host,
+        })
+    }
+
+    async fn enqueue_image_reindex(&self, space_id: &str) -> Result<(), DomainError> {
+        self.jobs
+            .enqueue(
+                JobType::Reindex,
+                JobPriority::Embedding as i64 + 1,
+                details! {
+                    "images_only" => true,
+                    "space_id" => space_id,
+                },
+                EnqueueOptions::default(),
+            )
+            .await?;
+        Ok(())
+    }
+
     async fn bytes_done(&self, spec: &ModelSpec, space_id: &str, purpose: DownloadPurpose) -> Result<i64, DomainError> {
         if purpose == DownloadPurpose::Activate {
             let status = self.repository.load().await?;
@@ -1277,9 +1544,11 @@ impl SmartSearchActivationService {
                 0
             });
         }
-        let weights_name = spec.weights().name.clone();
+        let Some(file) = self.target_file(spec, purpose) else {
+            return Ok(0);
+        };
         for item in self.repository.installs().await? {
-            if item.model_id == spec.model_id && item.revision == spec.revision && item.file == weights_name {
+            if item.model_id == spec.model_id && item.revision == spec.revision && item.file == file.name {
                 return Ok(item.bytes_done);
             }
         }
@@ -1295,6 +1564,12 @@ impl SmartSearchActivationService {
     ) -> Result<(), DomainError> {
         if purpose == DownloadPurpose::Activate {
             self.repository.set_download_progress(space_id, done).await?;
+        } else if purpose == DownloadPurpose::Images {
+            if let Some(mmproj) = spec.mmproj() {
+                self.repository
+                    .save_install(&file_record(spec, mmproj, InstallState::Downloading, done, None))
+                    .await?;
+            }
         } else {
             self.repository
                 .save_install(&record(spec, InstallState::UpdateDownloading, done, None))
@@ -1304,7 +1579,11 @@ impl SmartSearchActivationService {
     }
 
     fn check_space(&self, spec: &ModelSpec, already: i64) -> Result<(), DomainError> {
-        let size = spec.text_bytes();
+        self.check_file_space(spec.weights(), already)
+    }
+
+    fn check_file_space(&self, file: &ModelFile, already: i64) -> Result<(), DomainError> {
+        let size = file.size_bytes;
         let required = size + (size as f64 * SPACE_HEADROOM).ceil() as i64 - already.max(0);
         let free = self.store.free_bytes()?;
         if free < required {
@@ -1391,11 +1670,29 @@ impl SmartSearchActivationService {
             .map_err(join_error)?
     }
 
+    async fn store_verify_file(&self, spec: &ModelSpec, file: &ModelFile) -> Result<bool, DomainError> {
+        let store = Arc::clone(&self.store);
+        let spec = spec.clone();
+        let file = file.clone();
+        spawn_blocking_with_deadline(move || store.verify_file(&spec, &file))
+            .await
+            .map_err(join_error)?
+    }
+
     /// `asyncio.to_thread(self.store.remove, spec)`.
     async fn store_remove(&self, spec: &ModelSpec) -> Result<i64, DomainError> {
         let store = Arc::clone(&self.store);
         let spec = spec.clone();
         spawn_blocking_with_deadline(move || store.remove(&spec))
+            .await
+            .map_err(join_error)?
+    }
+
+    async fn store_remove_file(&self, spec: &ModelSpec, file: &ModelFile) -> Result<i64, DomainError> {
+        let store = Arc::clone(&self.store);
+        let spec = spec.clone();
+        let file = file.clone();
+        spawn_blocking_with_deadline(move || store.remove_file(&spec, &file))
             .await
             .map_err(join_error)?
     }
@@ -1436,17 +1733,38 @@ fn update_progress(installs: &[ModelInstallRecord], update: Option<&ModelSpec>) 
 }
 
 fn record(spec: &ModelSpec, state: InstallState, bytes_done: i64, error_code: Option<String>) -> ModelInstallRecord {
-    let weights = spec.weights();
+    file_record(spec, spec.weights(), state, bytes_done, error_code)
+}
+
+fn file_record(
+    spec: &ModelSpec,
+    file: &ModelFile,
+    state: InstallState,
+    bytes_done: i64,
+    error_code: Option<String>,
+) -> ModelInstallRecord {
     ModelInstallRecord {
         model_id: spec.model_id.clone(),
         revision: spec.revision.clone(),
-        file: weights.name.clone(),
-        bytes_total: weights.size_bytes,
-        bytes_done: bytes_done.min(weights.size_bytes).max(0),
-        sha256: weights.sha256.clone(),
+        file: file.name.clone(),
+        bytes_total: file.size_bytes,
+        bytes_done: bytes_done.min(file.size_bytes).max(0),
+        sha256: file.sha256.clone(),
         state,
         error_code,
     }
+}
+
+fn file_download_host(file: &ModelFile) -> String {
+    file.urls
+        .first()
+        .and_then(|raw| url::Url::parse(raw).ok())
+        .and_then(|parsed| {
+            parsed
+                .host_str()
+                .map(|host| host.trim_matches(|c| c == '[' || c == ']').to_lowercase())
+        })
+        .unwrap_or_default()
 }
 
 /// `ModelSpec` accepts only hex commit ids as revisions (`domain/smart_search.py` `_REVISION_RE`).
@@ -1789,6 +2107,13 @@ mod tests {
             self.records
                 .lock()
                 .retain(|item| !(item.model_id == model_id && revision.is_none_or(|rev| rev == item.revision)));
+            Ok(())
+        }
+
+        async fn delete_install_file(&self, model_id: &str, revision: &str, file: &str) -> Result<(), DomainError> {
+            self.records
+                .lock()
+                .retain(|item| !(item.model_id == model_id && item.revision == revision && item.file == file));
             Ok(())
         }
     }
@@ -2414,5 +2739,34 @@ mod tests {
         assert!(matches!(parse_payload(&bad), Err(ModelDownloadJobError::Runtime(_))));
         let unknown = details! {"model_id" => "m", "revision" => "r", "space_id" => "s", "purpose" => "other"};
         assert!(parse_payload(&unknown).is_err());
+    }
+
+    #[tokio::test]
+    async fn activate_and_remove_images_lifecycle() {
+        let mut mm_spec = spec_with(REVISION, BLOB_SIZE);
+        mm_spec.modalities.insert(bento_domain::smart_search::Modality::Image);
+        mm_spec.files.push(ModelFile {
+            name: "mmproj.gguf".to_string(),
+            role: bento_domain::smart_search::ModelFileRole::Mmproj,
+            urls: vec![format!(
+                "https://huggingface.co/ggml-org/eg2/resolve/{REVISION}/mmproj.gguf"
+            )],
+            size_bytes: BLOB_SIZE,
+            sha256: "b".repeat(64),
+        });
+        let kit = make_kit(vec![mm_spec.clone()], 10 * BLOB_SIZE, vec![0.0]);
+
+        let err = kit.service.activate_images().await.unwrap_err();
+        assert_eq!(err.code, SMART_SEARCH_STATE_CONFLICT);
+
+        let space_id = mm_spec.space(None, false).unwrap().id;
+        *kit.repository.status.lock() = status(SmartSearchState::Ready, &space_id);
+        let view = kit.service.activate_images().await.unwrap();
+        assert_eq!(view.images.as_ref().unwrap().state, "downloading");
+        let payload = kit.jobs.last_payload();
+        assert_eq!(payload.get("purpose").and_then(Value::as_str), Some("images"));
+
+        let (removed, _) = kit.service.remove_images().await.unwrap();
+        assert_eq!(removed.images.as_ref().unwrap().state, "off");
     }
 }

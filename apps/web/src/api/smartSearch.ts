@@ -15,6 +15,16 @@ export type SmartSearchState =
   | "ready"
   | "error";
 export type SmartSearchErrorCode = "download" | "checksum" | "space" | "runtime";
+export type SmartSearchImagesState = "off" | "downloading" | "verifying" | "ready" | "error";
+
+export type SmartSearchImagesStatus = {
+  bytes_done: number;
+  bytes_total: number;
+  download_host: string;
+  error_code: Exclude<SmartSearchErrorCode, "runtime"> | null;
+  size_bytes: number;
+  state: SmartSearchImagesState;
+};
 
 /** `SmartSearchModelResponse`; `license_url` is the API-relative path of the shipped license text (`text/plain`). */
 export type SmartSearchModelOffer = Api.SmartSearchModelResponse;
@@ -41,6 +51,7 @@ export type SmartSearchStatus = Override<
     failed_step: SmartSearchState | null;
     // Wider than the backend (non-null there): the UI tolerates a missing value.
     free_bytes: number | null;
+    images?: SmartSearchImagesStatus | null;
     model: SmartSearchModelOffer | null;
     state: SmartSearchState;
     /**
@@ -108,6 +119,16 @@ export function switchSmartSearchNow(client: ApiClient = apiClient): Promise<Sma
 /** Stops the runtime, deletes the model files and this space's vectors, returns to `off`. */
 export function removeSmartSearchModel(client: ApiClient = apiClient): Promise<SmartSearchStatus> {
   return client.request<SmartSearchStatus>("/smart-search/model", { method: "DELETE" });
+}
+
+/** Downloads the active model's optional visual projector (`mmproj`) and queues visual image indexing. */
+export function activateSmartSearchImages(client: ApiClient = apiClient): Promise<SmartSearchStatus> {
+  return client.request<SmartSearchStatus>("/smart-search/images/activate", { method: "POST" });
+}
+
+/** Removes the optional visual projector (`mmproj`) or cancels an in-flight visual download. */
+export function removeSmartSearchImages(client: ApiClient = apiClient): Promise<SmartSearchStatus> {
+  return client.request<SmartSearchStatus>("/smart-search/images", { method: "DELETE" });
 }
 
 /**

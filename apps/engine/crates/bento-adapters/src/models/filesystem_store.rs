@@ -256,6 +256,28 @@ impl FilesystemModelStore {
         }
         Ok(path)
     }
+    pub fn remove_file(&self, spec: &ModelSpec, file: &ModelFile) -> i64 {
+        let mut freed = 0_i64;
+        if let Ok(final_path) = self.path_for(spec, file) {
+            let marker = with_suffix(&final_path, MARKER_SUFFIX);
+            for path in [final_path, marker] {
+                if let Ok(meta) = fs::symlink_metadata(&path)
+                    && meta.file_type().is_file()
+                    && fs::remove_file(&path).is_ok()
+                {
+                    freed += meta.len() as i64;
+                }
+            }
+        }
+        if let Ok(part_path) = self.part_path_for(spec, file)
+            && let Ok(meta) = fs::symlink_metadata(&part_path)
+            && meta.file_type().is_file()
+            && fs::remove_file(&part_path).is_ok()
+        {
+            freed += meta.len() as i64;
+        }
+        freed
+    }
 }
 
 impl ModelStorePort for FilesystemModelStore {
@@ -282,8 +304,16 @@ impl ModelStorePort for FilesystemModelStore {
         Ok(FilesystemModelStore::remove(self, spec))
     }
 
+    fn remove_file(&self, spec: &ModelSpec, file: &ModelFile) -> Result<i64, DomainError> {
+        Ok(FilesystemModelStore::remove_file(self, spec, file))
+    }
+
     fn verify(&self, spec: &ModelSpec) -> Result<bool, DomainError> {
         Ok(FilesystemModelStore::verify(self, spec))
+    }
+
+    fn verify_file(&self, spec: &ModelSpec, file: &ModelFile) -> Result<bool, DomainError> {
+        Ok(FilesystemModelStore::verify_file(self, spec, file))
     }
 }
 
