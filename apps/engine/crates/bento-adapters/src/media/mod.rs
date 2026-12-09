@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod generator;
 pub mod image_formats;
 pub mod metadata;
+pub mod pdfium_library;
 pub mod thumbhash;
 pub mod video_tags;
 pub mod xmp;
@@ -61,6 +62,10 @@ pub(crate) struct CompletedProcess {
 /// Runs `command` capturing stdout/stderr; `Ok(None)` when it outlived `timeout` (the child is then killed).
 pub(crate) fn run_with_timeout(mut command: Command, timeout: Duration) -> io::Result<Option<CompletedProcess>> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Own process group, so a timeout also kills grandchildren (e.g. `sh -c` that forks): they would otherwise keep
+    // the output pipes open and the readers below would wait for them.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn()?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -72,6 +77,12 @@ pub(crate) fn run_with_timeout(mut command: Command, timeout: Duration) -> io::R
             break Some(status);
         }
         if Instant::now() >= deadline {
+            #[cfg(unix)]
+            let _ = Command::new("kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
             let _ = child.kill();
             let _ = child.wait();
             break None;
@@ -141,7 +152,8 @@ mod tests {
     fn run_with_timeout_kills_a_hanging_child() {
         let started = Instant::now();
         let mut command = Command::new("sh");
-        command.args(["-c", "sleep 30"]);
+        // `; true` keeps every shell from exec'ing `sleep`, so a grandchild holds the pipes (dash always forks).
+        command.args(["-c", "sleep 30; true"]);
         let result = run_with_timeout(command, Duration::from_millis(300)).expect("spawn");
         assert!(result.is_none());
         assert!(started.elapsed() < Duration::from_secs(20));

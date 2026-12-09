@@ -18,7 +18,6 @@ use std::path::Path;
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use once_cell::sync::OnceCell;
-use pdfium_render::prelude::Pdfium;
 
 pub const IMAGE_FORMATS: &[&str] = &["JPEG", "MPO", "PNG", "WEBP", "GIF", "TIFF", "HEIF", "AVIF"];
 
@@ -348,34 +347,7 @@ pub fn thumbnail(image: &DynamicImage, max_side: u32) -> DynamicImage {
     image.resize_exact(width, height, image::imageops::FilterType::CatmullRom)
 }
 
-/// The process-wide pdfium binding, loaded once: `libpdfium` next to the executable first, then the system
-/// library. `None` when no pdfium library can be loaded (PDF thumbnails and OCR then fail like Python without
-/// `pypdfium2`).
-pub fn pdfium() -> Option<&'static Pdfium> {
-    static PDFIUM: OnceCell<Option<Pdfium>> = OnceCell::new();
-    PDFIUM
-        .get_or_init(|| {
-            let beside_executable = std::env::current_exe()
-                .ok()
-                .and_then(|exe| {
-                    exe.parent()
-                        .map(|dir| Pdfium::pdfium_platform_library_name_at_path(dir))
-                })
-                .and_then(|path| Pdfium::bind_to_library(path).ok());
-            let bindings = match beside_executable {
-                Some(bindings) => Some(bindings),
-                None => Pdfium::bind_to_system_library().ok(),
-            };
-            match bindings {
-                Some(bindings) => Some(Pdfium::new(bindings)),
-                None => {
-                    tracing::info!("pdfium library not found; PDF rendering is unavailable");
-                    None
-                }
-            }
-        })
-        .as_ref()
-}
+pub use super::pdfium_library::pdfium;
 
 /// Reads the whole file only when it is not larger than `limit` bytes.
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Option<Vec<u8>>> {

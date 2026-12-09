@@ -4,7 +4,6 @@
 //! rendered (no OCR).
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use async_trait::async_trait;
 use pdfium_render::prelude::{PdfPageIndex, Pdfium, PdfiumError, PdfiumInternalError};
@@ -115,31 +114,14 @@ impl TextExtractorPort for Pypdfium2TextLayerExtractor {
     }
 }
 
-/// The process-wide PDFium binding: the library next to the executable, else the system one. `None` (and an
-/// error for every PDF) when neither loads; pypdfium2 shipped its own copy, the Rust build must ship `libpdfium`.
+/// The process-wide PDFium binding (`media::pdfium_library`). `None` (and an error for every PDF) when no library
+/// binds; pypdfium2 shipped its own copy, the Rust build must ship `libpdfium`.
 fn pdfium() -> Result<&'static Pdfium, DomainError> {
-    static PDFIUM: OnceLock<Option<Pdfium>> = OnceLock::new();
-    PDFIUM
-        .get_or_init(|| {
-            let beside_executable = std::env::current_exe()
-                .ok()
-                .and_then(|exe| {
-                    exe.parent()
-                        .map(|dir| Pdfium::pdfium_platform_library_name_at_path(dir))
-                })
-                .and_then(|path| Pdfium::bind_to_library(path).ok());
-            let bindings = beside_executable.or_else(|| Pdfium::bind_to_system_library().ok());
-            if bindings.is_none() {
-                tracing::warn!("The PDFium library is unavailable: PDF text layers are not read");
-            }
-            bindings.map(Pdfium::new)
-        })
-        .as_ref()
-        .ok_or_else(|| DomainError {
-            code: "internal_error".to_string(),
-            message: "The PDF text reader is unavailable".to_string(),
-            details: Default::default(),
-        })
+    crate::media::pdfium_library::pdfium().ok_or_else(|| DomainError {
+        code: "internal_error".to_string(),
+        message: "The PDF text reader is unavailable".to_string(),
+        details: Default::default(),
+    })
 }
 
 fn page_text(document: &pdfium_render::prelude::PdfDocument<'_>, index: i64) -> Result<String, DomainError> {

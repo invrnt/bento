@@ -133,8 +133,10 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
   system libheif >= 1.17 (fine for local builds; Ubuntu 22.04 ships 1.12). PDFium is optional at run time:
   `pdfium-render` loads `libpdfium.so`/`libpdfium.dylib`/`pdfium.dll` from the executable's directory, then the
   system library path (`--pdfium FILE` or `BENTO_PDFIUM_LIBRARY` bundles one); without it PDF previews and PDF text
-  extraction are skipped. Release bundles ship without PDFium for now: pdfium-render 0.9.7 binds the PDFium 8179 API,
-  so the chromium/6462 build inside pypdfium2 4.30 (the Python sidecar's) fails to bind.
+  extraction are skipped. pdfium-render 0.9.7 binds the PDFium 8179 API, so older builds such as pypdfium2 4.30's
+  chromium/6462 fail to bind (logged as "incompatible PDFium version"). Desktop packaging (`build-sidecar.mjs`) bundles
+  the pinned, checksum-verified bblanchon/pdfium-binaries chromium/8179 build (`--pdfium download`, the default unless
+  `BENTO_PDFIUM_LIBRARY` names a file).
   `verify-artifacts.mjs` checks the layout: `engine` in `build-config.json` (and `BENTO_ENGINE` when set), no
   PyInstaller tree, and libheif plus libde265 next to `bento-sidecar` (`BENTO_ENGINE_SYSTEM_LIBHEIF=1` waives that).
   `release-build.yml` and `desktop-native.yml` take `-f engine=rust` ([CI](../dev/ci.md)).

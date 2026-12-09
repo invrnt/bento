@@ -20,6 +20,8 @@ await mkdir(output, { recursive: true });
 const engine = process.env.BENTO_ENGINE?.trim() || "python";
 if (engine === "rust") {
   // One self-contained binary: its `api` hosts the worker. Native library notes: scripts/build-engine.sh.
+  // PDFium (PDF previews and text) is bundled from the pinned chromium/8179 build unless a file is given.
+  process.env.BENTO_PDFIUM_LIBRARY ||= "download";
   await run("bash", [
     resolve(repositoryRoot, "scripts", "build-engine.sh"),
     "--sidecar-only",
