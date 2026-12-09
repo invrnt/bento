@@ -1,4 +1,6 @@
-#!/usr/bin/env bash
+    local bsdtar
+    bsdtar="$(cygpath -u "${SYSTEMROOT:-C:\\\\Windows}")/System32/tar.exe"
+    "$bsdtar" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" || die#!/usr/bin/env bash
 # Builds the downloadable optional runtime addon archives for this machine (Linux, macOS, and Windows under Git
 # Bash), with the exact names the addon manager downloads (apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs):
 #
@@ -112,7 +114,9 @@ archive_dir() {
   if [ "$WINDOWS" = 1 ]; then
     # Windows' own bsdtar writes standard `/` entry names (Windows PowerShell's Compress-Archive wrote
     # `bento-ocr\bento-ocr.exe`, which the release check and strict unzippers do not see as a folder).
-    "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" \
+    local bsdtar
+    bsdtar="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+    "$bsdtar" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" \
       || die "could not write $archive"
   else
     tar -czf "$archive" -C "$parent" "$name"
