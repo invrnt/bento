@@ -713,6 +713,15 @@ export type SmartSearchDownloadResponse = {
   bytes_total: number;
 };
 
+export type SmartSearchImagesResponse = {
+  bytes_done: number;
+  bytes_total: number;
+  download_host: string;
+  error_code: string | null;
+  size_bytes: number;
+  state: string;
+};
+
 export type SmartSearchIndexingResponse = {
   done: number;
   total: number;
@@ -734,6 +743,7 @@ export type SmartSearchStatusResponse = {
   error_code: string | null;
   failed_step: string | null;
   free_bytes: number;
+  images: SmartSearchImagesResponse | null;
   indexing: SmartSearchIndexingResponse;
   locked: boolean;
   model: SmartSearchModelResponse;

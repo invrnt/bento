@@ -152,6 +152,7 @@ struct Plan {
     embeddings: bool,
     peer_allowed: bool,
     missing_only: bool,
+    images_only: bool,
     target: Option<String>,
 }
 
@@ -223,6 +224,24 @@ impl ReindexService {
         Ok(queued)
     }
 
+    /// Queue `embedding` jobs for images only (used when the visual `mmproj` add-on finishes installing).
+    pub async fn run_images_only(&self, space_id: Option<&str>, repair_id: Option<&str>) -> Result<i64, DomainError> {
+        let mut plan = self.plan_options(space_id, false, false).await?;
+        plan.ocr = false;
+        plan.images_only = true;
+        let mut queued = 0;
+        let mut pages = self.pages(&plan);
+        while let Some(page) = pages.next_page().await? {
+            for (index, job_type, priority, mut payload) in self.plan_page(&plan, &page).await? {
+                if let Some(repair_id) = repair_id {
+                    payload.insert(REPAIR_ID_KEY.into(), json!(repair_id));
+                }
+                queued += self.queue(&page[index], job_type, priority, payload).await?;
+            }
+        }
+        Ok(queued)
+    }
+
     /// How many files a repair would give work to now (`GET /api/admin/reindex/estimate`). With `missing_only`,
     /// the files missing a derived artifact (OCR, vectors in the active space).
     pub async fn estimate(&self, missing_only: bool) -> Result<i64, DomainError> {
@@ -267,6 +286,7 @@ impl ReindexService {
             embeddings,
             peer_allowed,
             missing_only,
+            images_only: false,
             target,
         })
     }
@@ -302,6 +322,17 @@ impl ReindexService {
         };
         let mut planned = Vec::new();
         for (index, asset) in page.iter().enumerate() {
+            if plan.images_only {
+                if embeddings && asset.kind == AssetKind::Image {
+                    planned.push((
+                        index,
+                        JobType::Embedding,
+                        JobPriority::Embedding as i64,
+                        embedding_payload(&asset.id, plan.target.as_deref()),
+                    ));
+                }
+                continue;
+            }
             if asset.origin.is_some() {
                 if !missing_only && supports_text_extraction(&asset.metadata.mime_type) {
                     planned.push((

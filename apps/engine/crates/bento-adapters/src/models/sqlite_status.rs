@@ -220,6 +220,23 @@ impl SQLiteSmartSearchStatusRepository {
         })
         .await
     }
+
+    pub async fn delete_install_file(&self, model_id: &str, revision: &str, file: &str) -> Result<(), DomainError> {
+        let database = self.database.clone();
+        let model_id = model_id.to_string();
+        let revision = revision.to_string();
+        let file = file.to_string();
+        run_blocking(move || {
+            database.transaction(|tx| {
+                tx.execute(
+                    "DELETE FROM model_installs WHERE model_id = ?1 AND revision = ?2 AND file = ?3",
+                    params![model_id, revision, file],
+                )?;
+                Ok(())
+            })
+        })
+        .await
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -563,5 +580,9 @@ impl bento_ports::models::SmartSearchStatusRepositoryPort for SQLiteSmartSearchS
 
     async fn delete_installs(&self, model_id: &str, revision: Option<&str>) -> Result<(), DomainError> {
         SQLiteSmartSearchStatusRepository::delete_installs(self, model_id, revision).await
+    }
+
+    async fn delete_install_file(&self, model_id: &str, revision: &str, file: &str) -> Result<(), DomainError> {
+        SQLiteSmartSearchStatusRepository::delete_install_file(self, model_id, revision, file).await
     }
 }

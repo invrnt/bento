@@ -3757,6 +3757,51 @@
         "title": "SmartSearchDownloadResponse",
         "type": "object"
       },
+      "SmartSearchImagesResponse": {
+        "properties": {
+          "bytes_done": {
+            "title": "Bytes Done",
+            "type": "integer"
+          },
+          "bytes_total": {
+            "title": "Bytes Total",
+            "type": "integer"
+          },
+          "download_host": {
+            "title": "Download Host",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "bytes_done",
+          "bytes_total",
+          "size_bytes",
+          "error_code",
+          "download_host"
+        ],
+        "title": "SmartSearchImagesResponse",
+        "type": "object"
+      },
       "SmartSearchIndexingResponse": {
         "properties": {
           "done": {
@@ -3853,6 +3898,16 @@
             "title": "Free Bytes",
             "type": "integer"
           },
+          "images": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmartSearchImagesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "indexing": {
             "$ref": "#/components/schemas/SmartSearchIndexingResponse"
           },
@@ -3915,7 +3970,8 @@
           "locked",
           "search_available",
           "can_use_now",
-          "suggest_in_onboarding"
+          "suggest_in_onboarding",
+          "images"
         ],
         "title": "SmartSearchStatusResponse",
         "type": "object"
@@ -9434,6 +9490,42 @@
           }
         },
         "summary": "Cancel Smart Search"
+      }
+    },
+    "/api/smart-search/images": {
+      "delete": {
+        "operationId": "remove_smart_search_images_api_smart_search_images_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartSearchStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Remove Smart Search Images"
+      }
+    },
+    "/api/smart-search/images/activate": {
+      "post": {
+        "operationId": "activate_smart_search_images_api_smart_search_images_activate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartSearchStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Activate Smart Search Images"
       }
     },
     "/api/smart-search/license": {

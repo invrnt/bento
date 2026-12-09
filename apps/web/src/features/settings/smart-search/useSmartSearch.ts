@@ -4,9 +4,11 @@ import { apiClient } from "../../../api/client";
 import type { SmartSearchActivation, SmartSearchStatus } from "../../../api/smartSearch";
 import {
   activateSmartSearch,
+  activateSmartSearchImages,
   cancelSmartSearch,
   getSmartSearchStatus,
   pauseSmartSearch,
+  removeSmartSearchImages,
   removeSmartSearchModel,
   resumeSmartSearch,
   retrySmartSearch,
@@ -50,10 +52,12 @@ export function useSmartSearchStatus(
   // A fresher poll (a new `resource.data` object) always wins over a mutation's answer.
   const status = override && override.base === resource.data ? override.status : resource.data;
   const state = status?.state;
+  const imagesState = status?.images?.state;
 
   useEffect(() => {
-    setBusy(state ? busyStates.has(state) : false);
-  }, [state]);
+    const imagesBusy = imagesState === "downloading" || imagesState === "verifying";
+    setBusy((state ? busyStates.has(state) : false) || imagesBusy);
+  }, [imagesState, state]);
 
   const baseRef = useRef(resource.data);
   baseRef.current = resource.data;
@@ -70,22 +74,26 @@ export function useSmartSearchStatus(
 
 export type SmartSearchAction =
   | "activate"
+  | "activateImages"
   | "pause"
   | "resume"
   | "retry"
   | "cancel"
   | "update"
   | "switchNow"
-  | "remove";
+  | "remove"
+  | "removeImages";
 
 export type SmartSearchMutations = {
   activate: (activation?: SmartSearchActivation) => Promise<SmartSearchStatus | null>;
+  activateImages: () => Promise<SmartSearchStatus | null>;
   cancel: () => Promise<SmartSearchStatus | null>;
   clearError: () => void;
   error: { action: SmartSearchAction; error: unknown } | null;
   pause: () => Promise<SmartSearchStatus | null>;
   pending: SmartSearchAction | null;
   remove: () => Promise<SmartSearchStatus | null>;
+  removeImages: () => Promise<SmartSearchStatus | null>;
   resume: () => Promise<SmartSearchStatus | null>;
   retry: () => Promise<SmartSearchStatus | null>;
   /** "Usar ya": flips search to the space being re-embedded (`POST /smart-search/use-now`). */
@@ -135,12 +143,14 @@ export function useSmartSearchMutations(
     () => ({
       activate: (activation: SmartSearchActivation = {}) =>
         run("activate", () => activateSmartSearch(activation, client)),
+      activateImages: () => run("activateImages", () => activateSmartSearchImages(client)),
       cancel: () => run("cancel", () => cancelSmartSearch(client)),
       clearError: () => setError(null),
       error,
       pause: () => run("pause", () => pauseSmartSearch(client)),
       pending,
       remove: () => run("remove", () => removeSmartSearchModel(client)),
+      removeImages: () => run("removeImages", () => removeSmartSearchImages(client)),
       resume: () => run("resume", () => resumeSmartSearch(client)),
       retry: () => run("retry", () => retrySmartSearch(client)),
       switchNow: () => run("switchNow", () => switchSmartSearchNow(client)),

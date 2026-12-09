@@ -22,6 +22,8 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 | `POST /api/smart-search/update` | Starts downloading the manifest's newer revision as a new space. The old space keeps serving search until the flip (§Re-indexing) | `ready` with `update_available` | `409` |
 | `POST /api/smart-search/use-now` | "Usar ya": flips search to the space being re-embedded before it reaches 100 % (`ReembedService.use_now()`). The queued embedding jobs keep filling it; the status moves to the new space and the old model's files are deleted | `can_use_now` is `true` | `409` (no re-embed pending, `event: "use_now"`) |
 | `DELETE /api/smart-search/model` | Stops the runtime, deletes the model files and the space's vectors, returns to `off` | any state except `off` | `409` |
+| `POST /api/smart-search/images/activate` | Starts downloading the active model's optional visual projector (`mmproj`) and queues an `images_only` reindex once verified | `starting`, `indexing`, `ready` (model has `mmproj`) | `409 smart_search_state_conflict`, `409 smart_search_no_space`, `409 settings_source_locked` |
+| `DELETE /api/smart-search/images` | Cancels an in-flight `mmproj` download or deletes the `mmproj` file and restarts `llama-server` without `--mmproj` | any (when unlocked) | `409 settings_source_locked` |
 
 `409` uses code `smart_search_state_conflict` with `details: {state, event}`. This maps `IllegalSmartSearchTransitionError` (code `illegal_smart_search_transition` in the domain). The codes are listed in `error-model.md`.
 
@@ -50,7 +52,15 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
   "locked": false,
   "search_available": false,
   "can_use_now": false,
-  "suggest_in_onboarding": false
+  "suggest_in_onboarding": false,
+  "images": {
+    "state": "off",
+    "bytes_done": 0,
+    "bytes_total": 554821056,
+    "size_bytes": 554821056,
+    "error_code": null,
+    "download_host": "huggingface.co"
+  }
 }
 ```
 
@@ -62,6 +72,7 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 - `can_use_now` is `true` while search is available (`ready`/`indexing`) and a `building` space is pending: a verified update's space, or the status's own space while an older one still serves search. It is `false` when this process has no re-embed owner wired.
 - `suggest_in_onboarding` (D8) is `true` when `state` is `off`, the feature is not `locked`, the platform is not Android, and `suggest_in_onboarding(cores, ram)` holds for this machine (≥ 4 cores and ≥ 8 GiB, read by the API with the standard library: `os.cpu_count()`, `sysconf(SC_PHYS_PAGES × SC_PAGE_SIZE)`, `GlobalMemoryStatusEx` on Windows). The UI only offers the confirmation sheet; nothing downloads without "Descargar y activar".
 - `locked` is `true` when `BENTO_EMBEDDINGS_PROVIDER` or another env override controls the feature. The UI shows the switch read-only.
+- `images` is `null` when the active/default model has no `mmproj` file, else `{"state", "bytes_done", "bytes_total", "size_bytes", "error_code", "download_host"}` with `state` one of `off | downloading | verifying | ready | error`. The UI shows the optional "Buscar fotos por lo que muestran" sub-switch only while text smart search is active (`starting | indexing | ready`).
 - `GET /api/settings` keeps `embeddings_state` and `model_available` for old clients. With `embeddings_provider = managed`: `embeddings_state` = `SmartSearchStatus.legacy_embeddings_state()` (`off → disabled`, `ready → ready`, `error → failed`, otherwise `pending`), and `model_available` = the status's weights file is installed and its verification marker matches. With `custom`, `model_available` is whether `custom_model_path` exists.
 - Progress fields never carry paths, URLs with tokens, or request bodies.
 
@@ -108,13 +119,13 @@ Per-asset embedding failures are not smart search errors. They keep the existing
 |---|---|---|
 | `model_id` | `embeddinggemma-2-q8_0` | `qwen3-embedding-0.6b-q8_0` |
 | `revision` | `6ea3e3a309d12a4779cfda98b8c19800d2d5da71` | `370f27d7550e0def9b39c1f16d3fbaa13aa67728` |
-| weights | `embeddinggemma-2-Q8_0.gguf`, 309,855,456 B, `2188ac1d…40b09135` | `Qwen3-Embedding-0.6B-Q8_0.gguf`, 639,150,592 B, `06507c7b…49c3e439` |
+| weights | `embeddinggemma-2-Q8_0.gguf`, 309,855,456 B, `2188ac1d…40b09135` (optional `mmproj-embeddinggemma-2-Q8_0.gguf`, 554,821,056 B, `05313094…0cef6dd8`) | `Qwen3-Embedding-0.6B-Q8_0.gguf`, 639,150,592 B, `06507c7b…49c3e439` |
 | dims | native 768, MRL `[768, 512, 256, 128]`, **default 768** (D9, 2026-11-27; was 512) | native 1024, `[1024, 768, 512, 256]`, default 1024 |
 | pooling | `mean` | `last` (the server appends EOS itself, verified in the spike) |
 | context / ubatch / chunk | 2048 / 2048 / 512 | 2048 / 2048 / 512 |
 | query | `task: search result \| query: {q}` | `Instruct: Given a search query, retrieve relevant files\nQuery:{q}` |
 | document | `title: {title} \| text: {text}` | `{text}` |
-| `min_similarity` / `similarity_margin` | `{"768": 0.6, "512": 0.61, "256": 0.61, "128": 0.7}` / `0.15` (2026-11-27) | not calibrated (fallback 0.30, no margin) |
+| `min_similarity` / `similarity_margin` | `{"768": 0.66, "512": 0.66, "256": 0.66, "128": 0.72}` / `0.08` (recalibrated 2026-12-08 for text + visual) | not calibrated (fallback 0.30, no margin) |
 | URLs | HF pinned (no mirror yet, D3) | HF pinned |
 
 Both SHA-256 values were re-checked against downloaded files on 2026-11-26.

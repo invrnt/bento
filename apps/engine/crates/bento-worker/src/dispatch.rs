@@ -151,12 +151,20 @@ pub trait ReindexJobHandler: Send + Sync {
     /// Returns how many indexing jobs were queued. `repair_id` (the `reindex` job id) tags them so the repair can
     /// be followed and cancelled.
     async fn run(&self, missing_only: bool, text_only: bool, repair_id: Option<&str>) -> anyhow::Result<i64>;
+
+    async fn run_images_only(&self, _space_id: Option<&str>, _repair_id: Option<&str>) -> anyhow::Result<i64> {
+        Ok(0)
+    }
 }
 
 #[async_trait]
 impl ReindexJobHandler for ReindexService {
     async fn run(&self, missing_only: bool, text_only: bool, repair_id: Option<&str>) -> anyhow::Result<i64> {
         Ok(ReindexService::run_repair(self, None, missing_only, text_only, repair_id).await?)
+    }
+
+    async fn run_images_only(&self, space_id: Option<&str>, repair_id: Option<&str>) -> anyhow::Result<i64> {
+        Ok(ReindexService::run_images_only(self, space_id, repair_id).await?)
     }
 }
 
@@ -398,6 +406,13 @@ impl WorkerDispatcher {
         }
         if job.type_ == JobType::Reindex {
             if let Some(reindex) = &self.reindex {
+                let images_only = job.payload.get("images_only") == Some(&serde_json::Value::Bool(true));
+                if images_only {
+                    let space_id = job.payload.get("space_id").and_then(serde_json::Value::as_str);
+                    let queued = reindex.run_images_only(space_id, None).await?;
+                    tracing::info!(target: LOGGER, "Image visual reindex queued {} embedding jobs", queued);
+                    return Ok(());
+                }
                 let missing_only = job.payload.get("missing_only") == Some(&serde_json::Value::Bool(true));
                 let text_only = job.payload.get("text_only") == Some(&serde_json::Value::Bool(true));
                 let repair_id = (!text_only).then_some(job.id.as_str());

@@ -133,8 +133,30 @@ pub trait ModelStorePort: Send + Sync {
     /// Delete the model's files (final and partial); return the bytes freed.
     fn remove(&self, spec: &ModelSpec) -> Result<i64, DomainError>;
 
+    /// Delete one optional file of a model (final, `.part`, and `.verified`); return the bytes freed.
+    fn remove_file(&self, spec: &ModelSpec, file: &ModelFile) -> Result<i64, DomainError> {
+        let mut freed = 0_i64;
+        for path in [self.path_for(spec, file), self.part_path_for(spec, file)] {
+            if let Ok(meta) = std::fs::metadata(&path)
+                && meta.is_file()
+                && std::fs::remove_file(&path).is_ok()
+            {
+                freed += meta.len() as i64;
+            }
+        }
+        Ok(freed)
+    }
+
     /// Size + mtime marker check; full re-hash only when those changed.
     fn verify(&self, spec: &ModelSpec) -> Result<bool, DomainError>;
+
+    /// Size + mtime marker check for one specific file (e.g. an optional `mmproj`).
+    fn verify_file(&self, spec: &ModelSpec, file: &ModelFile) -> Result<bool, DomainError> {
+        let path = self.path_for(spec, file);
+        Ok(std::fs::metadata(&path)
+            .map(|m| m.is_file() && i64::try_from(m.len()).unwrap_or(-1) == file.size_bytes)
+            .unwrap_or(false))
+    }
 }
 
 #[async_trait]
@@ -262,6 +284,11 @@ pub trait SmartSearchStatusRepositoryPort: Send + Sync {
 
     /// Default: `revision = None` (every revision).
     async fn delete_installs(&self, model_id: &str, revision: Option<&str>) -> Result<(), DomainError>;
+
+    /// Delete one specific file's install row (e.g. an optional `mmproj`), keeping the weights row intact.
+    async fn delete_install_file(&self, _model_id: &str, _revision: &str, _file: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 /// `embedding_spaces` (the vector index adapter implements it).
