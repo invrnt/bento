@@ -108,6 +108,19 @@ Good to know:
 - **Deleting is not final.** `bento rm` moves things to the [trash](trash-and-storage.md), where you can get them back for 30 days.
 - Files are encrypted on your computer before they go to your Telegram; the upload to Telegram continues in the background after the command finishes.
 
+### Tab completion
+
+`bento completion` prints a completion script for your shell. Install it once and press Tab to complete commands and options:
+
+| Shell | Install |
+|---|---|
+| bash | `bento completion bash > ~/.local/share/bash-completion/completions/bento` |
+| zsh | add `source <(bento completion zsh)` to `~/.zshrc`, after `compinit` |
+| fish | `bento completion fish > ~/.config/fish/completions/bento.fish` |
+| PowerShell | `bento completion powershell \| Out-String \| Invoke-Expression` (add it to your `$PROFILE` to keep it) |
+
+Open a new terminal afterwards.
+
 ## Asking an AI assistant to organize your files
 
 Open your assistant (Claude Code, Codex or another one that can use the terminal) on the computer where you installed `bento` and ask in your own words. For example:
