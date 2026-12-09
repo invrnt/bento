@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, openSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { StepError } from "./errors.ts";
 import { isFile, mkdirp, readText, splitLines, writeText } from "./util.ts";
 
@@ -37,6 +37,22 @@ export const host = {
     return findNodeDir();
   },
 };
+
+/**
+ * A copy of `source` (default: this process's environment) with `directory` first on the search path. Windows names the
+ * variable `Path`, and a spread `process.env` keeps that spelling, so this folds every case variant into one `PATH`:
+ * setting `PATH` beside `Path` left the child with only `directory`, and `bash` then resolved to System32's WSL stub.
+ */
+export function envWithPathFirst(directory: string | null, source: Env = process.env): Env {
+  const env: Env = {};
+  let path: string | undefined;
+  for (const [key, value] of Object.entries(source)) {
+    if (key.toUpperCase() === "PATH") path ??= value;
+    else env[key] = value;
+  }
+  env.PATH = directory ? directory + delimiter + (path ?? "") : (path ?? "");
+  return env;
+}
 
 export function say(message: string): void {
   process.stderr.write(`[bento-release] ${message}\n`);
