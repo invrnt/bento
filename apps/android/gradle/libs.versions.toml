@@ -3,12 +3,12 @@
 [versions]
 # Toolchain (spike pins)
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 jdk = "17"
 # NDK of the Rust engine (scripts/build-android-engine.sh): cargo-ndk links bento-ffi with it.
 ndk = "28.2.13676358"
 # Kotlin bindings of the Rust engine (uniffi 0.33, apps/engine/crates/bento-ffi) load libbento_ffi.so through JNA.
-jna = "5.17.0"
+jna = "5.19.1"
 compileSdk = "37"
 compileSdkMinor = "2"
 targetSdk = "36"
