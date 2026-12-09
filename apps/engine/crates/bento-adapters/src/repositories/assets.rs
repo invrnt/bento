@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/assets.py`.
-
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
@@ -14,7 +12,7 @@ use bento_domain::photos::{MemoryDay, TimelineFilter, TimelineFilterSpec, Timeli
 use bento_ports::repositories::AssetRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{AssetModel, Model, PyJsonStyle, parse_datetime, python_json_dumps, query_model, query_models};
+use crate::db::models::{AssetModel, JsonDumpStyle, Model, dump_json, parse_datetime, query_model, query_models};
 use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{ASSET_UNMAPPED, asset_from_model, asset_to_model};
@@ -377,7 +375,7 @@ pub fn prefix_cursor(prefix: &str) -> String {
     encode_timeline_cursor(Some(&prefix_upper_bound(prefix)), "")
 }
 
-/// `k.` + unpadded urlsafe base64 of the compact JSON `[taken_local, asset_id]` (Python `json.dumps`).
+/// `k.` + unpadded urlsafe base64 of the compact JSON `[taken_local, asset_id]`.
 pub fn encode_timeline_cursor(taken_local: Option<&str>, asset_id: &str) -> String {
     let value = JsonValue::Array(vec![
         taken_local
@@ -385,7 +383,7 @@ pub fn encode_timeline_cursor(taken_local: Option<&str>, asset_id: &str) -> Stri
             .unwrap_or(JsonValue::Null),
         JsonValue::String(asset_id.to_string()),
     ]);
-    let raw = python_json_dumps(&value, PyJsonStyle::COMPACT);
+    let raw = dump_json(&value, JsonDumpStyle::COMPACT);
     format!(
         "k.{}",
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw.as_bytes())
@@ -645,7 +643,7 @@ mod tests {
     }
 
     #[test]
-    fn cursors_match_python_encoding() {
+    fn cursors_keep_their_encoding() {
         assert_eq!(
             encode_timeline_cursor(Some("2026-01-01T00:00:00.000000"), "a"),
             "k.WyIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMDAwMCIsImEiXQ"

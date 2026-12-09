@@ -17,6 +17,7 @@ import dev.bento.engine.EngineLog
 import dev.bento.engine.EngineRuntime
 import dev.bento.engine.EngineState
 import dev.bento.engine.PlatformObservers
+import dev.bento.engine.RustEngineRuntime
 import dev.bento.engine.ServiceProcessKeeper
 import dev.bento.engine.bridge.AndroidDeviceConditions
 import dev.bento.engine.bridge.AndroidKeystoreKeySource
@@ -104,16 +105,7 @@ object EngineModule {
 
     @Provides
     @Singleton
-    fun runtime(
-        @ApplicationContext context: Context,
-        bridges: BridgeSet
-    ): EngineRuntime {
-        // EngineRuntimeFactory comes from src/python or src/rust, chosen with the `bentoEngine` Gradle property.
-        check(EngineRuntimeFactory.KIND == BuildConfig.ENGINE_KIND) {
-            "engine source set ${EngineRuntimeFactory.KIND} does not match ENGINE_KIND ${BuildConfig.ENGINE_KIND}"
-        }
-        return EngineRuntimeFactory.create(context, bridges)
-    }
+    fun runtime(bridges: BridgeSet): EngineRuntime = RustEngineRuntime(bridges)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides

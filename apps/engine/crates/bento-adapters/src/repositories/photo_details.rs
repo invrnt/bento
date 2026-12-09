@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/photo_details.py`.
-//!
 //! Batched per-item details for photo grids (`api/android-endpoints.md` §5): dimensions, remote state, and the
 //! thumbnail chosen for a requested size. One query per kind of detail for a whole page, never per item.
 
@@ -362,7 +360,7 @@ impl SQLitePhotoDetails {
         if let Some(first) = fitting.first() {
             return Ok(Some(first.1.clone()));
         }
-        // Python `max` keeps the first of equal maxima.
+        // The first of equal maxima wins.
         let mut best: Option<&(i64, &BlobRef)> = None;
         for item in &current {
             if best.is_none_or(|best| item.0 > best.0) {
@@ -447,7 +445,7 @@ impl SQLitePhotoDetails {
     }
 }
 
-/// Python `str.casefold` for the names Bento shows (lowercase plus the `ß` → `ss` fold).
+/// Case folding for the names Bento shows (lowercase plus the `ß` → `ss` fold).
 fn casefold(value: &str) -> String {
     value.to_lowercase().replace('ß', "ss")
 }

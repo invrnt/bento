@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/folders.py`.
-
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
@@ -453,3 +451,7 @@ mod tests {
         assert_eq!(folders.list_pinned_sync().unwrap().len(), 2);
     }
 }
+
+#[cfg(test)]
+#[path = "folders_batch_tests.rs"]
+mod batch_tests;

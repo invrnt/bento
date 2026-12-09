@@ -1,5 +1,3 @@
-//! Port of `bento/application/telegram_import.py`.
-//!
 //! Import photos, videos, and documents from Saved Messages or a chat the person picks.
 //!
 //! Original messages are never touched. Items are imported by the `telegram_import` job through the normal
@@ -26,7 +24,7 @@ pub const PAGE_SIZE: i64 = 60;
 pub const MAX_RESOLVE_PAGES: usize = 20;
 pub const MAX_IMPORT_ITEMS: usize = 1000;
 
-/// Python `Callable[[], TelegramChatsPort | None]`. `Err` is what the Python callable raises (building the Telegram
+/// Resolves the Telegram chats port, if any. `Err` is what the resolver returns (building the Telegram
 /// runtime can fail, e.g. `telegram_not_available`); it reaches the caller unchanged.
 pub type ChatsResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn TelegramChatsPort>>, DomainError> + Send + Sync>;
 
@@ -58,7 +56,7 @@ pub struct TelegramImportService {
 }
 
 impl TelegramImportService {
-    /// Python defaults: `ingestion = None`, `temp_dir = None` (the API process only lists and enqueues).
+    /// Defaults: `ingestion = None`, `temp_dir = None` (the API process only lists and enqueues).
     pub fn new(
         chats: ChatsResolver,
         jobs: Arc<dyn JobQueuePort>,
@@ -73,12 +71,12 @@ impl TelegramImportService {
         }
     }
 
-    /// Python defaults: `query = None`, `limit = 30`.
+    /// Defaults: `query = None`, `limit = 30`.
     pub async fn list_chats(&self, query: Option<&str>, limit: i64) -> Result<Vec<TelegramChat>, DomainError> {
         self.require_chats()?.list_chats(query, limit.clamp(1, 100)).await
     }
 
-    /// Python defaults: `cursor = None`, `kind = "all"`.
+    /// Defaults: `cursor = None`, `kind = "all"`.
     pub async fn list_media(&self, chat_id: i64, cursor: Option<&str>, kind: &str) -> Result<MediaPage, DomainError> {
         let before = parse_cursor(cursor)?;
         let items = self
@@ -93,7 +91,7 @@ impl TelegramImportService {
         Ok(MediaPage { items, next_cursor })
     }
 
-    /// Python defaults: `message_ids = ()`, `all_items = False`.
+    /// Defaults: `message_ids = ()`, `all_items = False`.
     pub async fn enqueue(
         &self,
         chat_id: i64,
@@ -258,15 +256,15 @@ pub fn parse_cursor(cursor: Option<&str>) -> Result<Option<i64>, DomainError> {
         details.insert("cursor".to_string(), Value::from(raw));
         DomainError::validation_failed("Invalid cursor", Some(details))
     };
-    // Python's `int()` accepts surrounding whitespace, a sign and `_` separators between digits.
-    let value: i64 = parse_python_int(raw).ok_or_else(invalid)?;
+    // Integer literals accept surrounding whitespace, a sign and `_` separators between digits.
+    let value: i64 = parse_int_text(raw).ok_or_else(invalid)?;
     if value <= 0 {
         return Err(invalid());
     }
     Ok(Some(value))
 }
 
-fn parse_python_int(raw: &str) -> Option<i64> {
+fn parse_int_text(raw: &str) -> Option<i64> {
     let trimmed = raw.trim();
     let (sign, digits) = match trimmed.strip_prefix('-') {
         Some(rest) => (-1, rest),

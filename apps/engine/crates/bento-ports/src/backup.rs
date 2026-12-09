@@ -1,5 +1,3 @@
-//! Port of `bento/ports/backup.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek};
 use std::path::PathBuf;
@@ -37,7 +35,7 @@ pub trait BackupFileRepositoryPort: Send + Sync {
 
     async fn save(&self, file: &BackupFile) -> Result<(), DomainError>;
 
-    /// Python default: `limit = 50`.
+    /// Default: `limit = 50`.
     async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError>;
 
     /// Counts by `BackupFileState` value plus `bytes_pending`.
@@ -106,11 +104,11 @@ pub struct MediaChanges {
     pub generation: i64,
     pub volume_version: String,
     pub items: Vec<MediaItem>,
-    /// Python default: empty.
+    /// Default: empty.
     pub deleted_ids: Vec<String>,
 }
 
-/// A readable binary stream over a media item's content (Python `BinaryIO`).
+/// A readable binary stream over a media item's content.
 pub trait MediaRead: Read + Seek + Send {}
 
 impl<T: Read + Seek + Send> MediaRead for T {}

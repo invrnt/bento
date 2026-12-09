@@ -1,12 +1,10 @@
-//! Port of `bento/adapters/fake_telegram/remote.py`.
-//!
 //! The fake Telegram cloud over HTTP (debug only, `api/android-endpoints.md` §9).
 //!
 //! `bento-sidecar fake-telegram-serve --dir <dir> --port <p>` serves one fake-cloud directory; processes configured
 //! with `BENTO_FAKE_TELEGRAM_URL` use `RemoteFakeTelegramCloud` instead of opening the directory, so an emulator
 //! (`http://10.0.2.2:<p>`) and host processes act as devices of one account. The protocol is a small JSON RPC over
 //! `FakeTelegramCloud`'s public methods plus a document download; values use a closed type registry (no pickle).
-//! The wire format is the Python one, so Python and Rust clients and servers interoperate. Never enabled in
+//! The wire format is the one earlier Bento versions spoke (exception class names, call binding). Never enabled in
 //! production builds.
 //!
 //! The server is a minimal HTTP/1.1 implementation over tokio (one request per connection, `Connection: close`),
@@ -332,7 +330,7 @@ impl Wire for ChatRole {
     }
 }
 
-fn dataclass(name: &str, fields: Vec<(&str, Value)>) -> Value {
+fn encoded_record(name: &str, fields: Vec<(&str, Value)>) -> Value {
     let fields: Map<String, Value> = fields.into_iter().map(|(key, value)| (key.to_owned(), value)).collect();
     json!({"__dc": name, "f": fields})
 }
@@ -364,7 +362,7 @@ fn optional<T: Wire>(fields: &Map<String, Value>, key: &str, default: T) -> Resu
 
 impl Wire for FakeMedia {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeMedia",
             vec![
                 ("kind", self.kind.encode()),
@@ -387,7 +385,7 @@ impl Wire for FakeMedia {
 
 impl Wire for FakeMessage {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeMessage",
             vec![
                 ("id", self.id.encode()),
@@ -418,7 +416,7 @@ impl Wire for FakeMessage {
 
 impl Wire for FakeAdminRights {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeAdminRights",
             super::model::ADMIN_RIGHT_NAMES
                 .iter()
@@ -438,7 +436,7 @@ impl Wire for FakeAdminRights {
 
 impl Wire for FakeChat {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeChat",
             vec![
                 ("id", self.id.encode()),
@@ -483,7 +481,7 @@ impl Wire for FakeChat {
 
 impl Wire for FakeAuthorization {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeAuthorization",
             vec![
                 ("id", self.id.encode()),
@@ -514,7 +512,7 @@ impl Wire for FakeAuthorization {
 
 impl Wire for FakeLoginToken {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeLoginToken",
             vec![
                 ("token", WireBytes(self.token.clone()).encode()),
@@ -552,7 +550,7 @@ impl Wire for DocumentUpload {
 }
 
 fn upload_value(document: &DocumentUpload, data: Vec<u8>) -> Value {
-    dataclass(
+    encoded_record(
         "DocumentUpload",
         vec![
             ("source", WireBytes(data).encode()),
@@ -574,7 +572,7 @@ pub fn encode_upload(document: &DocumentUpload) -> Result<Value, DomainError> {
 
 impl Wire for TelegramAccount {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "TelegramAccount",
             vec![
                 ("user_id", self.user_id.encode()),
@@ -599,7 +597,7 @@ impl Wire for TelegramAccount {
 
 impl Wire for FakeTelegramOptions {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeTelegramOptions",
             vec![
                 ("manual_login", self.manual_login.encode()),
@@ -635,7 +633,7 @@ impl Wire for FakeTelegramOptions {
 
 impl Wire for FakeParticipant {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeParticipant",
             vec![
                 ("user_id", self.user_id.encode()),
@@ -664,7 +662,7 @@ impl Wire for FakeParticipant {
 
 impl Wire for FakeInvite {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeInvite",
             vec![
                 ("hash", self.hash.encode()),
@@ -701,7 +699,7 @@ impl Wire for FakeInvite {
 
 impl Wire for FakeInviteCheck {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeInviteCheck",
             vec![
                 ("already_member", self.already_member.encode()),
@@ -730,7 +728,7 @@ impl Wire for FakeInviteCheck {
 
 impl Wire for FakeInviteImporter {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakeInviteImporter",
             vec![
                 ("user_id", self.user_id.encode()),
@@ -759,7 +757,7 @@ impl Wire for FakeInviteImporter {
 
 impl Wire for FakePerson {
     fn encode(&self) -> Value {
-        dataclass(
+        encoded_record(
             "FakePerson",
             vec![
                 ("user_id", self.user_id.encode()),
@@ -786,7 +784,7 @@ impl Wire for FakePerson {
     }
 }
 
-/// The Python exception class a domain error code stands for (the client picks the subclass by it).
+/// The error class name a domain error code stands for on the wire (the client picks the subclass by it).
 fn error_class(code: &str) -> &'static str {
     match code {
         "storage_unavailable" => "StorageUnavailableError",
@@ -851,7 +849,7 @@ impl From<WireError> for CallError {
     }
 }
 
-/// Positional and keyword arguments bound like a Python call.
+/// Positional and keyword arguments bound by parameter name or position.
 struct CallArgs {
     args: Vec<Value>,
     kwargs: Map<String, Value>,
@@ -2243,10 +2241,10 @@ mod tests {
         );
         let upload = DocumentUpload::from_bytes(b"abc".to_vec(), "a.txt").with_kind(TelegramMediaKind::Document);
         assert_eq!(DocumentUpload::decode(&upload.encode()).unwrap(), upload);
-        // A Python-encoded value with missing defaulted fields decodes.
-        let python = json!({"__dc": "FakeChat", "f": {"id": -5, "kind": {"__enum": "TelegramChatKind", "v": "channel"},
+        // A value encoded by an earlier version with missing defaulted fields decodes.
+        let legacy = json!({"__dc": "FakeChat", "f": {"id": -5, "kind": {"__enum": "TelegramChatKind", "v": "channel"},
                              "title": "Bento"}});
-        assert_eq!(FakeChat::decode(&python).unwrap().kind, TelegramChatKind::Channel);
+        assert_eq!(FakeChat::decode(&legacy).unwrap().kind, TelegramChatKind::Channel);
         let error = decode_error(&encode_error(&crate::fake_telegram::model::telegram_error(
             INVITE_REQUEST_SENT,
         )));
@@ -2342,7 +2340,7 @@ mod tests {
             assert_eq!(remote.login_token(&token.token).unwrap().unwrap().token, token.token);
             remote.discard_login_token(&token.token).unwrap();
             assert_eq!(remote.login_token(&token.token).unwrap(), None);
-            // Raw protocol as the Python client sends it.
+            // Raw protocol as an earlier client sends it.
             let raw = remote
                 .post(
                     "/call",

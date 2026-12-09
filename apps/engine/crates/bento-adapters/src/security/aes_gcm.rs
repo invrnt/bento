@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/security/aes_gcm.py`: legacy v1 blob envelopes (streaming AES-256-GCM).
+//! Legacy v1 blob envelopes (streaming AES-256-GCM).
 //!
 //! ```txt
 //! BENTOENC\x01 | key_id_len u8 | key_id | nonce 12B | ciphertext | tag 16B      (AAD = everything before ciphertext)
@@ -40,7 +40,7 @@ pub struct LegacyEnvelope {
     pub ciphertext_bytes: i64,
 }
 
-/// Failure of [`decrypt_legacy_body`]: Python raised `InvalidTag` (after the last chunk) or a domain error.
+/// Failure of [`decrypt_legacy_body`]: an invalid tag (after the last chunk) or a domain error.
 #[derive(Debug, thiserror::Error)]
 pub enum LegacyBodyError {
     #[error("Encrypted blob authentication failed")]
@@ -290,7 +290,7 @@ impl Worker {
     }
 }
 
-/// `BENTO_ENCRYPTION_KEY` decoding: lenient URL-safe base64 (Python `base64.urlsafe_b64decode`, padding optional).
+/// `BENTO_ENCRYPTION_KEY` decoding: lenient URL-safe base64 (padding optional).
 pub fn decode_encryption_key(value: &str) -> Result<Vec<u8>, DomainError> {
     use base64::Engine as _;
     use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
@@ -357,7 +357,7 @@ fn read_tag<R: Read + Seek>(source: &mut R) -> Result<Vec<u8>, DomainError> {
     Ok(tag)
 }
 
-/// One `read` call (Python `source.read(n)` on a regular file returns everything available up to `n`).
+/// One `read` call (on a regular file it returns everything available up to `n`).
 fn read_some<R: Read>(source: &mut R, buffer: &mut [u8]) -> Result<usize, DomainError> {
     read_some_exact(source, buffer)
 }
@@ -378,7 +378,7 @@ fn read_some_exact<R: Read>(source: &mut R, buffer: &mut [u8]) -> Result<usize, 
 
 /// Incremental AES-256-GCM with a 96-bit nonce (NIST SP 800-38D), byte-identical to one-shot AES-GCM.
 ///
-/// Used where Python streamed `Cipher(AES(key), GCM(nonce)).encryptor()/decryptor()` over large files.
+/// Used to stream AES-GCM over large files.
 pub(crate) struct GcmStream {
     cipher: Aes256,
     h: u128,
@@ -541,7 +541,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_envelopes_match_python_vectors() {
+    async fn legacy_envelopes_match_reference_vectors() {
         let vectors = load("aes_gcm.json");
         let key = unhex(&vectors["key"]);
         let key_id = vectors["key_id"].as_str().unwrap();
@@ -582,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn decode_encryption_key_matches_python_vectors() {
+    fn decode_encryption_key_matches_reference_vectors() {
         let vectors = load("aes_gcm.json");
         for case in vectors["decode_encryption_key"].as_array().unwrap() {
             let text = case["text"].as_str().unwrap();

@@ -1,1 +1,0 @@
-//! `bento/adapters/lazy_exports.py` (PEP 562 lazy package imports for the `bento-ocr` bundle) has no Rust equivalent: modules are linked statically and loading a module has no side effects, so nothing is ported.

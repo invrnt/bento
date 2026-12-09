@@ -1,5 +1,3 @@
-//! Port of `bento/domain/settings_registry.py`.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use once_cell::sync::Lazy;
@@ -10,7 +8,7 @@ use crate::settings::{
 };
 use crate::smart_search::{EMBEDDINGS_PROVIDER_CHOICES, Pooling, default_embedding_threads};
 
-/// Optional arguments of `field` (Python keyword-only arguments with defaults).
+/// Optional arguments of `field`.
 struct FieldOptions {
     apply: Apply,
     availability: Availability,
@@ -667,7 +665,7 @@ pub fn is_hidden(key: &str, platform: &str) -> bool {
 }
 
 /// The choices `key` offers on `platform` (the registry's, except the two smart search fields). Empty for an
-/// unknown key (Python raises `KeyError`).
+/// unknown key .
 pub fn choices_for(key: &str, platform: &str) -> Vec<String> {
     match key {
         "embeddings_provider" => strings(embeddings_provider_choices(platform)),
@@ -682,7 +680,7 @@ pub fn choices_for(key: &str, platform: &str) -> Vec<String> {
 static NULL: Value = Value::Null;
 
 /// The default of `key` on `platform` (the registry default unless `PLATFORM_DEFAULTS` overrides it). `Null` for
-/// an unknown key (Python raises `KeyError`).
+/// an unknown key .
 pub fn platform_default(key: &str, platform: &str) -> &'static Value {
     if let Some(value) = PLATFORM_DEFAULTS.get(platform).and_then(|overrides| overrides.get(key)) {
         return value;
@@ -690,7 +688,7 @@ pub fn platform_default(key: &str, platform: &str) -> &'static Value {
     SETTINGS_BY_KEY.get(key).map_or(&NULL, |definition| &definition.default)
 }
 
-/// The registry invariants (Python checks them at import; call this once at startup and in tests).
+/// The registry invariants (call this once at startup and in tests).
 pub fn validate_registry() -> Result<(), String> {
     let keys: Vec<&str> = SETTINGS_REGISTRY.iter().map(|item| item.key.as_str()).collect();
     let aliases: Vec<&str> = SETTINGS_REGISTRY

@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_assets.py`.
-//!
 //! Assets: upload, detail, download, thumbnails and previews, offline pinning, local storage usage and deletion.
 
 use std::io::SeekFrom;
@@ -91,7 +89,7 @@ struct SpooledFile {
 
 impl Drop for SpooledFile {
     fn drop(&mut self) {
-        // `temp_path.unlink(missing_ok=True)` in the Python `finally`.
+        // Remove the temporary file whatever happened (a missing file is fine).
         let _ = std::fs::remove_file(&self.temp_path);
     }
 }
@@ -226,7 +224,7 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
     Ok((response, result.duplicate))
 }
 
-/// A fresh `upload-*.tmp` in `upload_dir` (Python `NamedTemporaryFile(prefix="upload-", suffix=".tmp")`).
+/// A fresh `upload-*.tmp` in `upload_dir`.
 pub async fn _new_upload_path(upload_dir: &FsPath) -> Result<PathBuf, DomainError> {
     tokio::fs::create_dir_all(upload_dir)
         .await

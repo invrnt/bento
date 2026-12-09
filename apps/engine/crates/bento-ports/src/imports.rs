@@ -1,5 +1,3 @@
-//! Port of `bento/ports/imports.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Persistence of content imports, so their progress outlives the process that ran them.
 
 use async_trait::async_trait;

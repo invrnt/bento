@@ -7,8 +7,11 @@
 # A free 127.0.0.1 TCP port, or $1 when it is set (an explicit BENTO_E2E_*_PORT).
 e2e_port() {
   if [[ -n "${1:-}" ]]; then echo "$1"; return; fi
-  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+  bun "$(dirname "${BASH_SOURCE[0]}")/e2e_host.ts" free-port
 }
+
+# The Rust engine's bento-sidecar (BENTO_ENGINE_BIN_DIR, apps/engine/target/{release,debug} or PATH).
+e2e_sidecar() { bun "$(dirname "${BASH_SOURCE[0]}")/e2e_host.ts" sidecar; }
 
 # e2e_reverse <phone port> <host port>
 e2e_reverse() { "$adb" reverse "tcp:$1" "tcp:$2" >/dev/null; }

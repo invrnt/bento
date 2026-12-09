@@ -1,9 +1,9 @@
-//! Port of `tests/unit/sync/test_sync_engine.py`: `SyncEngine` with in-memory ports (no SQLite, no Telegram):
+//! `SyncEngine` with in-memory ports (no SQLite, no Telegram):
 //! attach and bootstrap, flush (hold rule, pacing, budget, failures), pull (HLC order, idempotency, bounded clocks,
 //! malformed and edited messages, epoch floors, keys grants and removal), clock skew, and snapshots.
 //!
-//! Not ported: `test_an_op_with_a_malformed_clock_is_skipped_alone` (a strict `xfail` in Python documenting a
-//! contract gap, not current behaviour).
+//! `an_op_with_a_malformed_clock_is_skipped_alone` is ignored: it documents a known contract gap, not current
+//! behaviour.
 
 use std::sync::atomic::Ordering;
 
@@ -1207,4 +1207,32 @@ async fn a_snapshot_needs_a_caught_up_device_and_an_empty_outbox_and_updates_the
     assert_eq!(world.value(SNAPSHOT_REQUESTED_AT), None);
     assert_eq!(world.value(OPS_SINCE_SNAPSHOT).as_deref(), Some("0"));
     assert_eq!(world.value(LAST_SNAPSHOT_AT), Some(iso(start())));
+}
+
+/// `an_op_with_a_malformed_clock_is_skipped_alone` is a known contract gap:
+/// the contract (telegram-first.md § Bounded remote clocks) skips only the op with a malformed
+/// HLC, but `SyncOperation` rejects the HLC while parsing the batch, so the engine passes over the whole batch
+/// (skipped_messages, reason validation_failed). Same gap here; run with `--ignored` once it is fixed.
+#[tokio::test]
+#[ignore = "known contract gap : a malformed op HLC invalidates its whole batch"]
+async fn an_op_with_a_malformed_clock_is_skipped_alone() {
+    let world = world();
+    let mut payload = Value::Object(
+        SyncBatch {
+            batch_id: "batch_mixed".into(),
+            device_id: PEER.into(),
+            ops: vec![upsert("fld_good", &hlc(0)), upsert("fld_bad", &hlc(1))],
+        }
+        .to_dict(),
+    );
+    payload["ops"][1]["hlc"] = json!("not-a-clock");
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    world.transport.add_document(
+        SyncMessageKind::Batch,
+        seal_batch_payload(&world.keyring, &payload),
+        AddOptions::default(),
+    );
+    world.engine.pull(context).await.unwrap();
+    assert_eq!(ops_of(&world.applier.batches()), vec!["fld_good"]);
+    assert_eq!(world.value(SKIPPED_OPS).as_deref(), Some("1"));
 }

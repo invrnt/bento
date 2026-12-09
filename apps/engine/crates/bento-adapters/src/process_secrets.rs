@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/process_secrets.py`.
-//!
 //! Process-private holder for secrets the desktop host hands to a sidecar through its environment.
 //!
 //! The sidecar launcher calls [`adopt_environment_secrets`] before anything else runs, which moves the named

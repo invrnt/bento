@@ -16,7 +16,7 @@ const ROUTE_MISSING: &str = "endpoint_not_available";
 const AUTH_CODES: &[&str] = &["api_token_required", "desktop_auth_required", "desktop_origin_rejected"];
 const STREAM_CHUNK: usize = 1024 * 1024;
 
-/// One file of a multipart upload (`files={"file": (name, handle, mime)}` in Python).
+/// One file of a multipart upload.
 #[derive(Debug, Clone)]
 pub struct UploadFile {
     pub field: String,

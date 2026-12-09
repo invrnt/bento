@@ -1,5 +1,3 @@
-//! Port of `bento/application/devices.py`.
-//!
 //! Devices of the vault: listing, renaming, and removal with key rotation.
 //!
 //! Removal (`docs/architecture/telegram-first.md` § Devices, Removal, Key Rotation):

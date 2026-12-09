@@ -1,10 +1,7 @@
-//! Port of `bento/infrastructure/models/`.
-//!
 //! Packaged smart-search model manifest, license texts and the on-disk model layout.
 //!
 //! `manifest.json` is version-controlled and reviewed like code (`docs/design/smart-search.md` §Distribution).
-//! It and the license texts are compiled into the binary (`include_str!`), copies of the files next to the
-//! Python package (`apps/api/src/bento/infrastructure/models/`); keep both in sync until Python is removed.
+//! It and the license texts are compiled into the binary (`include_str!`).
 
 use std::path::{Path, PathBuf};
 
@@ -36,7 +33,7 @@ const LICENSE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// A license or notice that is not shipped (Python's `FileNotFoundError`).
+/// A license or notice that is not shipped.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("license not found: {0}")]
 pub struct LicenseNotFound(pub String);

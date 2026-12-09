@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/content_imports.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `ContentImportsPort` over the `ContentImports` bridge (`describe(handle)`, `adopt(handle): Int`).
 
 use std::sync::Arc;

@@ -1,7 +1,5 @@
-//! Port of `bento/interfaces/cli/commands/common.py`.
-//!
 //! Helpers shared by command handlers: target resolution of paths, pagination, batches, item rendering, plus the
-//! small JSON helpers that stand in for Python dict access (`.get`, truthiness, `str()`).
+//! small JSON helpers (key access, truthiness, display text).
 
 use std::collections::HashMap;
 
@@ -9,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::context::Context;
 use crate::errors::{CliError, EXIT_PARTIAL, EXIT_USAGE};
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::{Output, human_date, human_size};
 use crate::paths::{BentoRef, join_path, parse_ref};
 
@@ -17,7 +15,7 @@ pub const PATHS_BATCH: usize = 500;
 
 // JSON helpers ---------------------------------------------------------------------------------
 
-/// Python truthiness of a JSON value.
+/// Truthiness of a JSON value (null, false, zero and empty values are false).
 pub fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -41,12 +39,12 @@ pub fn get_truthy<'a>(data: &'a Value, key: &str) -> Option<&'a Value> {
 
 /// `str(data[key])` when present and not null.
 pub fn get_str(data: &Value, key: &str) -> Option<String> {
-    get(data, key).map(py_str)
+    get(data, key).map(display_str)
 }
 
 /// `data.get(key) or default` rendered with `str()`.
 pub fn str_or(data: &Value, key: &str, default: &str) -> String {
-    get_truthy(data, key).map_or_else(|| default.to_owned(), py_str)
+    get_truthy(data, key).map_or_else(|| default.to_owned(), display_str)
 }
 
 /// `dict(value or {})`: the object, or an empty map for anything else.
@@ -85,11 +83,11 @@ pub fn opt(text: Option<String>) -> Value {
     text.map_or(Value::Null, Value::String)
 }
 
-/// A table cell: Python's `"" if cell is None else str(cell)`.
+/// A table cell: `""` for null, else the display text.
 pub fn cell(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
-        Some(value) => py_str(value),
+        Some(value) => display_str(value),
     }
 }
 
@@ -97,7 +95,7 @@ pub fn cell(value: Option<&Value>) -> String {
 pub fn field(value: Option<&Value>) -> Option<String> {
     match value {
         None | Some(Value::Null) => None,
-        Some(value) => Some(py_str(value)),
+        Some(value) => Some(display_str(value)),
     }
 }
 
@@ -139,7 +137,7 @@ pub fn item_id(resolved: &Map<String, Value>) -> Option<String> {
     if !truthy(section) {
         return None;
     }
-    Some(section.get("id").map_or_else(|| "None".to_owned(), py_str))
+    Some(section.get("id").map_or_else(|| "None".to_owned(), display_str))
 }
 
 /// Like `resolve`, but the item must be the root or a folder (`not_a_folder`, exit 4).
@@ -169,7 +167,7 @@ pub fn folder_id_of(resolved: &Map<String, Value>) -> Option<String> {
         return None;
     }
     let folder = resolved.get("folder").filter(|value| truthy(value))?;
-    Some(folder.get("id").map_or_else(|| "None".to_owned(), py_str))
+    Some(folder.get("id").map_or_else(|| "None".to_owned(), display_str))
 }
 
 /// `POST /drive/paths` in batches; unknown ids are left out.
@@ -186,7 +184,7 @@ pub async fn paths_for(ctx: &mut Context, ids: &[String]) -> Result<HashMap<Stri
         let data = ctx.api().await?.post("/drive/paths", Some(body)).await?;
         if let Some(paths) = data.get("paths").and_then(Value::as_object) {
             for (key, value) in paths {
-                found.insert(key.clone(), py_str(value));
+                found.insert(key.clone(), display_str(value));
             }
         }
     }
@@ -223,7 +221,7 @@ pub async fn pages(
     }
 }
 
-/// Every item of a cursor-paginated list (Python's generator, collected).
+/// Every item of a cursor-paginated list.
 pub async fn iterate(
     ctx: &mut Context,
     path: &str,
@@ -256,8 +254,8 @@ pub type BatchResult = (String, Result<Map<String, Value>, CliError>);
 
 /// One input: errors propagate with their own exit code. Several: per-item results, exit 7 on any failure.
 ///
-/// The caller runs the action for each input (in order) and passes the outcomes; Python's `action` callback
-/// becomes that loop because async closures that borrow `ctx` do not compose.
+/// The caller runs the action for each input (in order) and passes the outcomes; an action callback
+/// would not work because async closures that borrow `ctx` do not compose.
 pub fn run_batch<H>(
     ctx: &mut Context,
     results: Vec<BatchResult>,
@@ -310,14 +308,14 @@ where
         for item in data.get("items").and_then(Value::as_array).cloned().unwrap_or_default() {
             if item.get("status").and_then(Value::as_str) == Some("failed") {
                 let error = item.get("error").cloned().unwrap_or(Value::Null);
-                let code = error.get("code").map(py_str).unwrap_or_default();
-                let message = error.get("message").map(py_str).unwrap_or_default();
+                let code = error.get("code").map(display_str).unwrap_or_default();
+                let message = error.get("message").map(display_str).unwrap_or_default();
                 let details = error
                     .get("details")
                     .and_then(Value::as_object)
                     .cloned()
                     .unwrap_or_default();
-                let input = item.get("input").map(py_str).unwrap_or_default();
+                let input = item.get("input").map(display_str).unwrap_or_default();
                 let text = out.t.error_message(&code, &message, &details);
                 out.line(&format!("✗ {input}: {text}"));
             } else {
@@ -333,7 +331,7 @@ where
 /// `DriveItemResponse` plus `path`.
 pub fn drive_item(entry: &Value, parent_path: &str) -> Value {
     let mut map = entry.as_object().cloned().unwrap_or_default();
-    let name = entry.get("name").map(py_str).unwrap_or_default();
+    let name = entry.get("name").map(display_str).unwrap_or_default();
     map.insert("path".to_owned(), s(join_path(parent_path, &name)));
     Value::Object(map)
 }
@@ -348,7 +346,7 @@ pub fn kind_label(out: &Output, kind: Option<&str>) -> String {
 /// `kind_label` for a JSON value (`str()` of non-strings, `-` for null/empty).
 pub fn kind_label_value(out: &Output, kind: Option<&Value>) -> String {
     match kind.filter(|value| truthy(value)) {
-        Some(value) => kind_label(out, Some(&py_str(value))),
+        Some(value) => kind_label(out, Some(&display_str(value))),
         None => "-".to_owned(),
     }
 }
@@ -430,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn truthiness_matches_python() {
+    fn truthiness_follows_json_rules() {
         assert!(!truthy(&json!(null)));
         assert!(!truthy(&json!("")));
         assert!(!truthy(&json!(0)));

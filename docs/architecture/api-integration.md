@@ -15,9 +15,9 @@ Do not duplicate endpoint URLs in feature components.
 
 ## External Integrations
 
-- Telegram (MTProto, the user's own account through Telethon): accessed only by the `adapters/telegram_mtproto` adapters (session, account, chats, vault transport, `MtprotoRemotePartStore`), which `TelegramVaultBlobStore` and the sync engine use through ports. There is no Bot API and no webhook.
+- Telegram (MTProto, the user's own account through grammers): accessed only by the `bento_adapters::telegram_mtproto` adapters (session, account, chats, vault transport, `MtprotoRemotePartStore`), which `TelegramVaultBlobStore` and the sync engine use through ports. There is no Bot API and no webhook.
 - ffmpeg: accessed only through media/thumbnail adapter code.
-- RapidOCR: accessed only through `OCRProviderPort` adapter.
+- OCR (the `bento-ocr` addon: ONNX Runtime with the PaddleOCR models RapidOCR used; ML Kit on Android): accessed only through `OCRProviderPort` adapters.
 - llama.cpp server + managed GGUF model: accessed only through `EmbeddingProviderPort`/`EmbeddingRuntimePort` adapters; model files only through `ModelDownloaderPort`/`ModelStorePort`.
 - sqlite-vec: accessed only through search/vector adapter.
 
@@ -35,22 +35,22 @@ Missing Telegram config is not an error when `STORAGE_BACKEND=local`.
 
 ## OpenAPI
 
-FastAPI-generated OpenAPI must stay available. Backend contributors must keep route summaries, response models, and error responses current enough for the frontend to rely on them.
+The engine serves OpenAPI at `/openapi.json`. It does not derive it from its axum handlers: the checked-in contract `apps/engine/contracts/openapi.json` is the source of truth the routes are written against, embedded and re-rendered deterministically by `bento_http::export_openapi`. A change to a route, response or error shape updates that contract in the same change, so the frontend can rely on it.
 
 ## Generated types
 
-Both clients are generated from one checked-in snapshot, `apps/android/core/api/openapi.json`
-(`uv run python -m bento.interfaces.http.export_openapi`, deterministic output):
+Both clients are generated from one checked-in snapshot, `apps/android/core/api/openapi.json`, a copy of the engine
+contract `apps/engine/contracts/openapi.json` (refresh it with `./gradlew :core:api:updateOpenApiSnapshot`):
 
 - Android: Kotlin DTOs and client functions at build time (`OpenApiKotlinGenerator`, drift check
-  `:core:api:checkOpenApiDrift`).
+  `:core:api:checkOpenApiDrift` fails when the snapshot differs from the engine contract).
 - Web: `apps/web/src/api/generated/schema.ts`, one exported TypeScript type per component schema, written by the
   dependency-free `apps/web/scripts/generate-api-types.mjs`. Regenerate with `npm --prefix apps/web run generate:api`;
   the `Web` CI job runs `npm run check:api` and fails when the file is stale. The generated file is excluded from
   Biome and must not be edited by hand.
 
 Mapping rules: `$ref` keeps the schema name, `anyOf` becomes a union, `enum` a literal union, `prefixItems` a tuple,
-`additionalProperties` a `Record`. A schema reachable only from responses has every field required (Pydantic always
+`additionalProperties` a `Record`. A schema reachable only from responses has every field required (the backend always
 serializes every field); a schema reachable from a request body or parameter keeps the snapshot's `required` list.
 
 The hand-written modules in `apps/web/src/api/*.ts` keep their exported names but derive each type from the generated

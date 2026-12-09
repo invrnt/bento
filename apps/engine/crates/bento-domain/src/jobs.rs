@@ -1,5 +1,3 @@
-//! Port of `bento/domain/jobs.py`.
-
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -42,7 +40,7 @@ crate::str_enum! {
     }
 }
 
-/// Python `IntEnum JobPriority`; `value()` is the integer stored in `jobs.priority`.
+/// Job priority; `value()` is the integer stored in `jobs.priority`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(into = "i64", try_from = "i64")]
 pub enum JobPriority {
@@ -195,7 +193,7 @@ impl Job {
         .checked()
     }
 
-    /// Python `__post_init__` checks.
+    /// Construction-time invariant checks.
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.id.trim().is_empty() {
             return Err(DomainError::invalid("Job id is required"));
@@ -614,3 +612,7 @@ mod tests {
         assert!(JobPriority::try_from(9).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "jobs_abandoned_tests.rs"]
+mod abandoned_tests;

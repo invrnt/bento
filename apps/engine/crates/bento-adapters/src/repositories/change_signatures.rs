@@ -1,7 +1,7 @@
-//! Port of `bento/adapters/repositories/change_signatures.py`: SQLite change signatures, one aggregate query per
+//! SQLite change signatures, one aggregate query per
 //! table (counts and latest timestamps).
 //!
-//! `ChangeSignaturesPort` lives in `bento_application::events` (Python declares it there), which this crate cannot
+//! `ChangeSignaturesPort` lives in `bento_application::events`, which this crate cannot
 //! depend on; the composition root wraps [`SQLiteChangeSignatures::signatures`] in that trait.
 
 use std::collections::{HashMap, HashSet};

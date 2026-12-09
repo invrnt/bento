@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/worker/smart_search.py`: worker-side smart search glue — the runtime's status sink,
+//! Worker-side smart search glue — the runtime's status sink,
 //! the re-embed observer, the activation hooks and the space janitor. Contract: `docs/api/smart-search-contract.md`
 //! (§State machine, §Re-indexing).
 //!
@@ -156,7 +156,7 @@ impl ReembedStarterPort for ReembedService {
     }
 }
 
-/// How many jobs of `types` are still waiting (Python reads `backlog(...).remaining` with `getattr`).
+/// How many jobs of `types` are still waiting.
 #[async_trait]
 pub trait PendingJobsPort: Send + Sync {
     async fn remaining(&self, types: HashSet<JobType>) -> Result<i64, DomainError>;
@@ -290,7 +290,7 @@ pub struct RuntimeStatusRelay {
     started: Mutex<HashSet<String>>,
 }
 
-/// Arguments of [`RuntimeStatusRelay::new`] (keyword-only in Python).
+/// Arguments of [`RuntimeStatusRelay::new`].
 pub struct RuntimeStatusRelayOptions {
     pub activation: Arc<dyn ActivationProgressPort>,
     pub spaces: Arc<dyn SpaceRegistryPort>,

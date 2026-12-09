@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/media.py`.
-//!
 //! What a Telegram message carries, in Bento terms.
 
 use grammers_tl_types as tl;

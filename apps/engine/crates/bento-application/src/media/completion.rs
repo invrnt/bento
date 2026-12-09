@@ -1,5 +1,3 @@
-//! Port of `bento/application/media/completion.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Settle an asset's processing state once no thumbnail, OCR, or embedding work is left for it.
 //!
 //! Without this, assets with nothing (more) to process would keep showing "Indexando": a text file with AI indexing

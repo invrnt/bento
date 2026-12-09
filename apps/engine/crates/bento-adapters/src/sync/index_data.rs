@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/sync/index_data.py`.
-//!
 //! `asset_index` entity data: read back from the local search tables, written through the search adapters.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -13,7 +11,7 @@ use serde_json::{Map, Value, json};
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
 use bento_domain::smart_search::{PeerVectorDecision, legacy_space_id, parse_space_id, peer_vector_decision};
-use bento_domain::sync_codec::{b64url_encode, decode_vector, py_int, py_str};
+use bento_domain::sync_codec::{b64url_encode, coerce_int, decode_vector, display_str};
 use bento_domain::sync_index::ocr_fields;
 use bento_ports::repositories::ClockPort;
 
@@ -59,9 +57,9 @@ pub struct AssetIndexData {
 }
 
 impl AssetIndexData {
-    /// Python keyword defaults: `vector_dimensions=None`, `legacy_provider=None`, `active_space=None`.
+    /// Defaults: `vector_dimensions=None`, `legacy_provider=None`, `active_space=None`.
     ///
-    /// A non-positive `vector_dimensions` is ignored (Python raised `ValueError` from the vector index).
+    /// A non-positive `vector_dimensions` is ignored.
     pub fn new(
         db: Database,
         clock: Arc<dyn ClockPort>,
@@ -400,11 +398,11 @@ fn read_embeddings(
     Ok(result)
 }
 
-/// Why a synced embedding was skipped (the Python exception class name, logged only).
+/// Why a synced embedding was skipped (an error class name, logged only).
 fn parse_embedding(value: &Value) -> Result<SyncedEmbedding, &'static str> {
     let object = value.as_object().ok_or("TypeError")?;
-    let provider = py_str(object.get("provider").ok_or("KeyError")?);
-    let dimensions = py_int(object.get("dimensions").ok_or("KeyError")?).map_err(|err| err.type_name())?;
+    let provider = display_str(object.get("provider").ok_or("KeyError")?);
+    let dimensions = coerce_int(object.get("dimensions").ok_or("KeyError")?).map_err(|err| err.type_name())?;
     let space_id = valid_space(object.get("space"), dimensions);
     let mut vectors = Vec::new();
     let mut pages = Vec::new();
@@ -413,13 +411,13 @@ fn parse_embedding(value: &Value) -> Result<SyncedEmbedding, &'static str> {
             let mut sorted: Vec<(i64, &Value)> = Vec::with_capacity(chunks.len());
             for chunk in chunks {
                 let chunk_no = chunk.get("chunk_no").ok_or("KeyError")?;
-                sorted.push((py_int(chunk_no).map_err(|err| err.type_name())?, chunk));
+                sorted.push((coerce_int(chunk_no).map_err(|err| err.type_name())?, chunk));
             }
             sorted.sort_by_key(|(chunk_no, _)| *chunk_no);
             for (_, chunk) in sorted {
-                let encoded = py_str(chunk.get("vector_b64_f32").ok_or("KeyError")?);
+                let encoded = display_str(chunk.get("vector_b64_f32").ok_or("KeyError")?);
                 vectors.push(decode_vector(&encoded, dimensions).map_err(|_| "ValidationFailedError")?);
-                // `isinstance(page, int)`: Python bools are ints too.
+                // An int page (booleans count as ints).
                 pages.push(match chunk.get("page") {
                     Some(Value::Number(number)) => number.as_i64(),
                     Some(Value::Bool(flag)) => Some(i64::from(*flag)),
@@ -428,7 +426,7 @@ fn parse_embedding(value: &Value) -> Result<SyncedEmbedding, &'static str> {
             }
         }
         _ => {
-            let encoded = py_str(object.get("vector_b64_f32").ok_or("KeyError")?);
+            let encoded = display_str(object.get("vector_b64_f32").ok_or("KeyError")?);
             vectors.push(decode_vector(&encoded, dimensions).map_err(|_| "ValidationFailedError")?);
             pages.push(None);
         }
@@ -507,10 +505,14 @@ fn block_id(asset_id: &str, page_number: Option<i64>) -> String {
     truncate(&format!("ocrsync_{asset_id}{suffix}"), 58)
 }
 
-/// `text[:limit]` (Python slices by code point).
+/// `text[:limit]` (by code point).
 fn truncate(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
+
+#[cfg(test)]
+#[path = "index_data_spaces_tests.rs"]
+mod spaces_tests;
 
 #[cfg(test)]
 mod tests {
@@ -518,7 +520,7 @@ mod tests {
     use bento_domain::sync_codec::encode_vector;
 
     #[test]
-    fn block_ids_are_capped_like_python() {
+    fn block_ids_are_capped() {
         assert_eq!(block_id("asset_1", Some(3)), "ocrsync_asset_1_p3");
         assert_eq!(block_id("asset_1", None), "ocrsync_asset_1");
         assert_eq!(block_id(&"x".repeat(80), Some(1)).chars().count(), 58);

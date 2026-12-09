@@ -1,5 +1,3 @@
-//! Port of `bento/application/inbox.py`.
-//!
 //! The Telegram Inbox ("Bento · Bandeja"): anything forwarded there becomes a normal upload.
 //!
 //! The worker's inbox loop calls `scan()` (queues one `inbox_import` job per new message), the job handler calls
@@ -40,12 +38,12 @@ pub const RESULT_REACTIONS: [&str; 3] = ["✅", "👍", "⚠️"];
 pub const SCAN_LIMIT: i64 = 50;
 pub const CURSOR_KEY_PREFIX: &str = "inbox.cursor.";
 
-/// Python `FOLLOWER_DELAY = timedelta(minutes=2)`.
+/// How long a follower waits before taking over (2 minutes).
 pub fn follower_delay() -> Duration {
     Duration::minutes(2)
 }
 
-/// Python `STALE_CLAIM = timedelta(minutes=30)`.
+/// Age after which a claim counts as stale (30 minutes).
 pub fn stale_claim() -> Duration {
     Duration::minutes(30)
 }
@@ -56,7 +54,7 @@ pub trait InboxItemStorePort: Send + Sync {
 
     async fn save(&self, record: &InboxRecord) -> Result<(), DomainError>;
 
-    /// Python defaults: `updated_before = None`, `limit = 100`.
+    /// Defaults: `updated_before = None`, `limit = 100`.
     async fn in_state(
         &self,
         state: InboxState,
@@ -70,7 +68,7 @@ pub trait IngestionPort: Send + Sync {
     async fn upload_file(&self, file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError>;
 }
 
-/// Python `Callable[[], VaultTransportPort | None]`. `Err` is what the Python callable raises; it reaches the caller.
+/// Resolves the vault transport port, if any. `Err` is what the resolver returns; it reaches the caller.
 pub type TransportResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn VaultTransportPort>>, DomainError> + Send + Sync>;
 
 #[derive(Clone)]
@@ -88,7 +86,7 @@ pub struct InboxService {
 }
 
 impl InboxService {
-    /// `keep_hours`: Python default `24`.
+    /// `keep_hours`: default `24`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         vault: Arc<dyn VaultSessionPort>,
@@ -235,7 +233,7 @@ impl InboxService {
         Ok(due.len() as i64)
     }
 
-    /// Failed imports, for attention items. Python default: `limit = 20`.
+    /// Failed imports, for attention items. Default: `limit = 20`.
     pub async fn failures(&self, limit: i64) -> Result<Vec<InboxRecord>, DomainError> {
         self.items.in_state(InboxState::Failed, None, limit).await
     }
@@ -331,7 +329,7 @@ fn transient(exc: &DomainError) -> bool {
     match exc.code.as_str() {
         "telegram_flood_wait" | "storage_unavailable" | "vault_locked" => true,
         "telegram_network" | "telegram_not_authorized" => true,
-        // Every other domain error is final; Python treated only non-domain exceptions as transient.
+        // Every other domain error is final; only non-domain failures are transient.
         _ => false,
     }
 }
@@ -550,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn transient_errors_follow_python() {
+    fn transient_errors_are_classified() {
         let make = |code: &str| DomainError::simple(code, "");
         assert!(transient(&make("telegram_flood_wait")));
         assert!(transient(&make("telegram_network")));

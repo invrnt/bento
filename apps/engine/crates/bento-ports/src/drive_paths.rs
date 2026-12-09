@@ -1,5 +1,3 @@
-//! Port of `bento/ports/drive_paths.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Batch read queries used to address the Drive by path (CLI support). Every method ignores trashed rows.
 
 use std::collections::{HashMap, HashSet};
@@ -32,7 +30,7 @@ pub trait AssetTreeQueryPort: Send + Sync {
     /// The newest asset per hash, matching `AssetRepositoryPort::get_by_sha256`.
     async fn get_many_by_sha256(&self, sha256s: &[String]) -> Result<HashMap<String, Asset>, DomainError>;
 
-    /// Assets directly inside `folder_ids` (`None` = the Drive root), at most `limit` rows (Python default
+    /// Assets directly inside `folder_ids` (`None` = the Drive root), at most `limit` rows (default
     /// `None` = no cap), ordered by folder id (root first), then filename and id, so a capped result is complete
     /// for every folder id below the last row's.
     async fn list_in_folders(

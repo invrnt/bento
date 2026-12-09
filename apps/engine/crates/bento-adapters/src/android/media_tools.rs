@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/media_tools.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Thumbnails, previews, PDF pages, and metadata through the `MediaTools` bridge (ImageDecoder,
 //! MediaMetadataRetriever, PdfRenderer, ExifInterface). `LocalMediaGenerator` is the fallback for images the
 //! system cannot decode; there is no ffmpeg or pdfium on Android, so `BridgeMediaMetadataReader` is the
@@ -681,6 +679,70 @@ mod tests {
             .unwrap();
         assert_eq!(empty.creation_utc, None);
         assert_eq!(empty.duration_ms, None);
+    }
+
+    fn asset(kind: AssetKind, mime_type: &str) -> Asset {
+        use bento_domain::assets::{AssetMetadata, AssetMode, ProcessingState};
+        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        Asset::new(
+            format!("asset_{}", kind.as_str()),
+            kind,
+            AssetMode::Photos,
+            None,
+            "x",
+            AssetMetadata::new("x", mime_type, 10, "c".repeat(64)).unwrap(),
+            ProcessingState::ThumbnailPending,
+            false,
+            now,
+            now,
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn generator_routes_kinds_and_falls_back_to_the_local_generator_for_unsupported_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.bin");
+        std::fs::write(&source, b"x").unwrap();
+        let bridge = Arc::new(FakeMediaTools::new());
+        let generator = BridgeMediaGenerator::new(bridge.clone(), dir.path().join("cache"));
+        let heic = generator
+            .generate(&asset(AssetKind::Image, "image/heic"), &source)
+            .await
+            .unwrap();
+        assert_eq!(
+            heic.iter().map(|f| (f.kind.clone(), f.width)).collect::<Vec<_>>(),
+            vec![(BlobKind::Thumbnail, Some(256)), (BlobKind::Preview, Some(1600))]
+        );
+        let videos = generator
+            .generate(&asset(AssetKind::Video, "video/mp4"), &source)
+            .await
+            .unwrap();
+        assert_eq!(
+            videos.iter().map(|f| f.width).collect::<Vec<_>>(),
+            vec![Some(256), Some(1024)]
+        );
+        generator.cleanup(&heic).await;
+        generator.cleanup(&videos).await;
+
+        // A bridge without a decoder for the image: the bundled decoder takes over.
+        let real = dir.path().join("real.jpg");
+        image::RgbImage::from_pixel(40, 30, image::Rgb([200, 10, 10]))
+            .save(&real)
+            .unwrap();
+        let unsupported = Arc::new(FakeMediaTools {
+            unsupported: true,
+            ..FakeMediaTools::new()
+        });
+        let fallback = BridgeMediaGenerator::new(unsupported.clone(), dir.path().join("cache2"));
+        let produced = fallback
+            .generate(&asset(AssetKind::Image, "image/jpeg"), &real)
+            .await
+            .unwrap();
+        assert!(!produced.is_empty());
+        assert!(["image/webp", "image/jpeg"].contains(&produced[0].mime_type.as_str()));
+        assert!(produced.iter().all(|f| f.path.is_file()));
+        assert_eq!(unsupported.calls.lock().first().map(String::as_str), Some("thumbnail"));
     }
 }
 

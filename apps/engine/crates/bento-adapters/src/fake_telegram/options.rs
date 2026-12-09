@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/options.py`.
-
 use std::collections::HashMap;
 
 pub const MANUAL_LOGIN_ENV: &str = "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN";

@@ -4,7 +4,7 @@ Binding contract for the Telegram-first storage and sync design.
 
 ## Decisions
 
-- Bento connects to the user's own Telegram account through MTProto using **Telethon 1.x** (pure Python, PyInstaller friendly). There is no Bot API, BotFather setup, `telegram-bot-api` server, or webhook.
+- Bento connects to the user's own Telegram account through MTProto using **grammers** (Rust, inside the engine); the session is stored in the Telethon `StringSession` format, so sessions created by earlier releases keep working. There is no Bot API, BotFather setup, `telegram-bot-api` server, or webhook.
 - Bento ships its own `api_id`/`api_hash` as build configuration (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`). Users never see them. Dev builds read the same environment variables.
 - A **vault** is a set of private channels created and owned by the user's account. Libraries shared between several accounts are specified separately in [`shared-spaces.md`](shared-spaces.md) (planned); this document describes the personal vault. Every device is an independent Telegram authorization plus a local SQLite replica.
 - Telegram is the blob store **and** the replication transport. Local SQLite remains the per-device source of truth for reads; the encrypted Sync channel is the replication log.
@@ -23,21 +23,20 @@ Binding contract for the Telegram-first storage and sync design.
 ## Process Topology
 
 ```txt
-Electron main ──► API sidecar (FastAPI)  ─┐
-              └─► worker sidecar          ├─► Telethon client (one per process, same session)
-                                           └─► local SQLite + data dir
-API/worker ──► pairing relay (wss, optional, only during pairing)
+Electron main ──► engine sidecar (bento-sidecar: API + worker tasks) ─┬─► MTProto client (grammers)
+                                                                    └─► local SQLite + data dir
+engine ──► pairing relay (wss, optional, only during pairing)
 ```
 
-- One Telethon session file per device. API and worker each open a client on the same session; Telethon's SQLite session must not be shared concurrently, so the session is persisted as a `StringSession` in the key store and each process creates an in-memory `StringSession` copy. Only the worker runs long-lived update handlers (sync pull, inbox). The API performs request/response calls (login, share, import listing, pairing).
-- Login happens in the API process. After authorization, the API stores the new session string in the key store and asks the worker to reload (job `account_reload`).
+- One Telegram session per device, persisted in the key store as a Telethon-format `StringSession` string (`telegram.session`). Each engine process builds its own in-memory client from it and rebuilds the client when the stored string changes, so client state is never shared. Desktop, the CLI daemon and Android run API and worker in one process; a separate `bento-sidecar worker` process works the same way. Only the worker runs long-lived update handlers (sync pull, inbox). The API performs request/response calls (login, share, import listing, pairing).
+- Login happens in the API. After authorization, the API stores the new session string in the key store and asks the worker to reload (job `account_reload`).
 
 ## Key Store (`KeyStorePort`)
 
 Secrets created at runtime (Telegram session, vault keyring, device private key) never travel through the renderer or HTTP.
 
 - `WrappedFileKeyStore` persists each named secret as `data/secure/<name>.bin` = AES-256-GCM(device_wrapping_key, value, aad=name), mode `0600`, atomic replace.
-- Desktop: Electron main generates a 32-byte `BENTO_DEVICE_WRAPPING_KEY` on first launch, stores it with `safeStorage`, and passes it to sidecars in the spawn environment only.
+- Desktop: Electron main generates a 32-byte `BENTO_DEVICE_WRAPPING_KEY` on first launch, stores it with `safeStorage`, and passes it to the engine sidecar in the spawn environment only.
 - Headless: `BENTO_DEVICE_WRAPPING_KEY` env var; if absent, generate `data/secure/wrapping.key` (`0600`) and report a `doctor` warning ("protege esta carpeta").
 - Names: `telegram.session`, `vault.keyring`, `device.identity` (X25519 private key + device id), `pairing.pending` (transient).
 
@@ -132,9 +131,9 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
 
 - Library rows carry `space_id` (`folders`, `assets`, `albums`, `blob_refs`, `thumbnail_packs`, `upload_sessions`, `backup_sources`, `content_imports`); child rows (album items, thumbnails, asset sources, blob parts, `asset_index`) belong to their parent's space.
 - Sync bookkeeping is per space: `sync_outbox.space_id`, and `space_id` leads the primary keys of `sync_field_clocks`, `sync_purged` and `sync_applied_batches`. Change capture writes each op to the outbox of its row's space.
-- Per-space state keys live in `space_sync_state (space_id, key)`: the engine keys reset when the vault changes (`initial_publish`, `last_applied_message_id`, `epoch_floor`, `removed_device_ids`, `last_push_at`, `last_pull_at`, `ops_since_snapshot`, `last_snapshot_at`, `bootstrap`, `snapshot_requested_at`, `skipped_messages`, `last_skipped`, `skipped_ops`, `own_batch_message_ids`), the loop state `loop`, every `vault.*` key of the vault session (`vault.layout`, `vault.created_at`, `vault.keyring_revision`, the recovery kit marks, `vault.header_cleanup_after.<vault_id>`, ...) and the Inbox cursors `inbox.cursor.<vault_id>`. `domain/sync_state.py` (`is_space_scoped`) is the single rule; `sync_state` keeps the device-wide keys (`last_hlc`, `capture`, `device_removed`, `clock_skew`, `last_notice`, `sync_requested_at`, pending index journals, backup, flood wait, worker failure, activity). In this document, `sync_state.<key>` names a key wherever it is stored.
+- Per-space state keys live in `space_sync_state (space_id, key)`: the engine keys reset when the vault changes (`initial_publish`, `last_applied_message_id`, `epoch_floor`, `removed_device_ids`, `last_push_at`, `last_pull_at`, `ops_since_snapshot`, `last_snapshot_at`, `bootstrap`, `snapshot_requested_at`, `skipped_messages`, `last_skipped`, `skipped_ops`, `own_batch_message_ids`), the loop state `loop`, every `vault.*` key of the vault session (`vault.layout`, `vault.created_at`, `vault.keyring_revision`, the recovery kit marks, `vault.header_cleanup_after.<vault_id>`, ...) and the Inbox cursors `inbox.cursor.<vault_id>`. `bento_domain::sync_state` (`is_space_scoped`) is the single rule; `sync_state` keeps the device-wide keys (`last_hlc`, `capture`, `device_removed`, `clock_skew`, `last_notice`, `sync_requested_at`, pending index journals, backup, flood wait, worker failure, activity). In this document, `sync_state.<key>` names a key wherever it is stored.
 - The worker runs one sync loop per mounted space (today only `personal`), each with its own engine and stores. When the personal vault id changes, the personal engine resets the personal space's keys and outbox, never another space's.
-- `SpaceSessionPort` (`ports/spaces.py`) resolves a space's context; `VaultSessionPort` is the personal space's view. The blob store resolves the keyring by the blob ref's `space_id`; job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge` and `backup_upload` carry `space_id` (missing = `personal`, for jobs queued before the upgrade).
+- `SpaceSessionPort` (`bento_ports::spaces`) resolves a space's context; `VaultSessionPort` is the personal space's view. The blob store resolves the keyring by the blob ref's `space_id`; job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge` and `backup_upload` carry `space_id` (missing = `personal`, for jobs queued before the upgrade).
 
 ### Entities and synced fields
 
@@ -182,9 +181,9 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
 
 ### Change capture
 
-- A SQLAlchemy `before_flush` listener installed on the session factory captures inserts/updates/deletes of `FolderModel`, `AssetModel`, `AlbumModel`, `AlbumAssetModel`, `BlobRefModel`, `BlobPartModel`, and `ThumbnailModel`, diffs changed synced columns, assigns an HLC, and inserts rows into `sync_outbox` in the same transaction.
-- The API and the worker capture into the same database from two processes, and the device HLC (`sync_state.last_hlc`), field clocks and other `sync_state` keys are read-modify-write. A transaction takes the SQLite write lock (a no-op `UPDATE sync_state`) before it reads them, so the other process waits for its commit instead of acting on stale rows.
-- Sessions that apply remote ops set `session.info["sync_apply"] = True`; the listener skips them, so remote ops never echo.
+- `ChangeCapture` (`bento_adapters::sync::capture`), a commit hook of the `Database`, reads the rows a session wrote through its helpers (`insert`/`upsert`/`update_where`/`delete_where`) in the synced tables (folders, assets, albums, album items, blob refs, blob parts, thumbnails), diffs changed synced columns, assigns an HLC, and inserts rows into `sync_outbox` in the same transaction. Raw SQL on the connection is not captured.
+- The API and the worker (and any separate worker process) capture into the same database, and the device HLC (`sync_state.last_hlc`), field clocks and other `sync_state` keys are read-modify-write. A transaction takes the SQLite write lock (a no-op `UPDATE sync_state`) before it reads them, so a concurrent writer waits for its commit instead of acting on stale rows.
+- Sessions that apply remote ops carry the `sync_apply` flag; capture skips them, so remote ops never echo.
 - `asset_index` ops are emitted explicitly by the OCR, text extraction (document text goes out as `ocr_text`/`pdf_pages`) and embedding application services after a successful index write. When their fields exceed 1 MiB of JSON, `ocr_text` is cut to 512 KiB and `pdf_pages` to 512 KiB in total (encoded JSON; pages in order, the last one cut, later ones left out) before they are recorded, and the same cut applies to full-state publishes, snapshots, and outbox rows recorded before the cap. Peers index that part only; the device that ran OCR keeps its full local index.
 - Capture is disabled when the vault is not configured (storage `local`) so local-only users pay nothing.
 
@@ -292,26 +291,27 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
 
 ## Fake Telegram Cloud
 
-`adapters/fake_telegram/` implements every Telegram port on a directory (`BENTO_FAKE_TELEGRAM_DIR`, default `data/fake-telegram`): JSON message logs per channel, document files, pinned ids, chats, and several accounts (Ana, the default, plus Carlos, Beto and Dani; `BENTO_FAKE_TELEGRAM_ACCOUNT` picks one per instance) with per-account dialogs, channel members, admin rights, invite links and join requests ([details](../design/telegram-first.md#fake-telegram-cloud-and-contract-notes)). QR login auto-approves after 2 s (or immediately via `POST /api/dev/fake-telegram/approve-login` when `environment != production`). Two Bento instances pointing to the same directory behave like two devices of one account, or like two people when they sign in to different accounts. It powers UI development, demos, and multi-device integration tests.
+`bento_adapters::fake_telegram` implements every Telegram port on a directory (`BENTO_FAKE_TELEGRAM_DIR`, default `data/fake-telegram`): JSON message logs per channel, document files, pinned ids, chats, and several accounts (Ana, the default, plus Carlos, Beto and Dani; `BENTO_FAKE_TELEGRAM_ACCOUNT` picks one per instance) with per-account dialogs, channel members, admin rights, invite links and join requests ([details](../design/telegram-first.md#fake-telegram-cloud-and-contract-notes)). QR login auto-approves after 2 s (or immediately via `POST /api/dev/fake-telegram/approve-login` when `environment != production`). Two Bento instances pointing to the same directory behave like two devices of one account, or like two people when they sign in to different accounts. It powers UI development, demos, and multi-device integration tests.
 
 ## Module Ownership Map (backend)
 
-- Contracts: `domain/` `account.py`, `vault.py`, `sync.py`, `pairing.py`, `devices.py`, `backup.py`, `trash.py`;
-  `ports/` `telegram.py` (account, vault transport, chats), `sync.py`, `pairing.py`, `backup.py`, `trash.py`,
-  `blob_store.py`.
-- Crypto: `domain/security.py`, `ports/security.py`, `ports/key_store.py`, `adapters/security/`.
-- MTProto: `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `application/account.py`, `application/vault/`,
-  `application/sharing.py`, `application/telegram_import.py`, `application/inbox.py`.
-- Sync: `adapters/sync/`, `application/sync/`.
-- Pairing and devices: `adapters/pairing/`, `application/pairing/`, `application/devices.py` (recovery unlock lives in
-  `application/vault/`).
-- Backup and trash: `adapters/backup/`, `application/backup/`, `application/trash.py`.
-- Development fake cloud: `adapters/fake_telegram/`.
+Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
+
+- Contracts: `bento_domain` `account`, `vault`, `sync`, `pairing`, `devices`, `backup`, `trash`;
+  `bento_ports` `telegram` (account, vault transport, chats), `sync`, `pairing`, `backup`, `trash`, `blob_store`.
+- Crypto: `bento_domain::security`, `bento_ports::security`, `bento_ports::key_store`, `bento_adapters::security`.
+- MTProto: `bento_adapters::telegram_mtproto`, `bento_infrastructure::mtproto`, `bento_application` `account`,
+  `vault`, `sharing`, `telegram_import`, `inbox`.
+- Sync: `bento_adapters::sync`, `bento_application::sync`.
+- Pairing and devices: `bento_adapters::pairing`, `bento_application::pairing`, `bento_application::devices` (recovery
+  unlock lives in `bento_application::vault`).
+- Backup and trash: `bento_adapters::backup`, `bento_application::backup`, `bento_application::trash`.
+- Development fake cloud: `bento_adapters::fake_telegram`.
 - See `design/telegram-first.md` for the feature design.
 
 ## Integration Rules
 
-These rules bind contributors working on the vault, sync, pairing and backup code. Shared seams are `ports/vault.py` (`VaultSessionPort`), `ports/content.py` (`AssetContentPort`), `ports/sync.py` (`SyncStatusProviderPort`), and the factories in `infrastructure/services.py`; each factory is implemented by one module and everything else depends only on the port.
+These rules bind contributors working on the vault, sync, pairing and backup code. Shared seams are `bento_ports::vault` (`VaultSessionPort`), `bento_ports::content` (`AssetContentPort`), `bento_ports::sync` (`SyncStatusProviderPort`), and the factories in `bento_infrastructure::services`; each factory is implemented by one module and everything else depends only on the port.
 
 ### Storage pipeline (local-first)
 
@@ -354,7 +354,7 @@ These rules bind contributors working on the vault, sync, pairing and backup cod
 - `grant_auth(identity, peer_pub, payload)` = b64url `HMAC-SHA256(HKDF-SHA256(X25519(identity.private, peer_pub), salt = min(pub_sender, pub_recipient) || max(...), info = "bento/v1/keys-grant-auth"), payload)`; verification is constant time.
 - `auth_payload` = canonical JSON `{"bento": "keys-grant", "v": 2, "vault_id", "epoch", "sender_device_id", "recipient_device_id", "removed_device_ids", "sealed"}` (the whole message context plus that recipient's b64url box), so no field of the message can be edited or a box swapped.
 - Writer (`DeviceService`): one grant per remaining active device (itself included) except the ones the person excluded; `removed_device_ids` lists the removed device, every excluded device, and every device the registry already knows as removed. Device ids are `dev_…`; removed ids never appear as sender or recipient.
-- Apply (sync loop, `application/sync/keys.py`): only `v == 2` (v1 and unknown versions are skipped). Epochs move exactly one step: a grant for `current + 1` is merged, one for `current` must agree with the keys already held (nothing new), and anything older (`keys_epoch_stale`) or further ahead (`keys_epoch_gap`) is rejected. The grant addressed to this device is accepted only when the sender is this device or an active device of the local registry, is not in the `sync_state` key `removed_device_ids` (every id listed by an accepted keys message), and `auth` verifies with the sender's registered public key; only then is the box opened and merged (it must agree with every key already held; nothing older is dropped) and persisted via `VaultSessionPort.update_keyring`.
+- Apply (sync loop, `bento_application::sync::keys`): only `v == 2` (v1 and unknown versions are skipped). Epochs move exactly one step: a grant for `current + 1` is merged, one for `current` must agree with the keys already held (nothing new), and anything older (`keys_epoch_stale`) or further ahead (`keys_epoch_gap`) is rejected. The grant addressed to this device is accepted only when the sender is this device or an active device of the local registry, is not in the `sync_state` key `removed_device_ids` (every id listed by an accepted keys message), and `auth` verifies with the sender's registered public key; only then is the box opened and merged (it must agree with every key already held; nothing older is dropped) and persisted via `VaultSessionPort.update_keyring`.
 - An accepted message adds its `removed_device_ids` to `sync_state.removed_device_ids` and sets `removed_at` locally on registry rows not removed yet (a `device` op; already removed rows are left untouched), so grants from those devices stay rejected even when the removal op arrives later or a stale op re-activates the row. Rejected or unaddressed messages change nothing but the epoch floor, which only rises to epochs this device already holds, except that a newer-epoch message from another active device that leaves this device out marks it removed (§ Devices, Removal, Key Rotation).
 - An edited keys message is skipped before it is read (§ Batches, edited messages): it can neither re-key nor remove a device. A removed device that edits a genuine rotation only denies that rotation, as deleting it would.
 
@@ -362,7 +362,7 @@ Pairing (`.bpair`) messages are skipped by the sync loop; the pairing service re
 
 ### Device registration
 
-`VaultSessionPort` (MTProto adapter) registers the current device (`devices` row with `is_current=True`, name defaulting to `<hostname> · <OS>`, X25519 public key, current Telegram authorization hash) whenever a vault is created, unlocked with a recovery code, or installed from a pairing grant. Listing, renaming, removal, and key rotation belong to `DeviceService` (`application/devices.py`).
+`VaultSessionPort` (MTProto adapter) registers the current device (`devices` row with `is_current = true`, name defaulting to `<hostname> · <OS>`, X25519 public key, current Telegram authorization hash) whenever a vault is created, unlocked with a recovery code, or installed from a pairing grant. Listing, renaming, removal, and key rotation belong to `DeviceService` (`application/devices.py`).
 
 ### Crypto format decisions
 

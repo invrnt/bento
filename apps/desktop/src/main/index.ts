@@ -34,7 +34,6 @@ import { BootstrapStore } from "./bootstrap";
 import {
   buildConfigRedactions,
   loadBuildConfig,
-  sidecarEngine,
   sidecarRuntimeEnvironment,
   UPDATE_PUBLIC_KEY_FIELD,
 } from "./build-config";
@@ -210,19 +209,14 @@ async function startDesktop(): Promise<void> {
     buildConfig: buildConfig.config,
     environment: process.env,
   });
-  // Packaged: the engine bundled at build time (build-config.json); development: BENTO_ENGINE (default python).
-  const engine = sidecarEngine(buildConfig);
-  log.write("info", "desktop backend engine", { engine });
   supervisor = new SidecarSupervisor({
     command: resolveSidecarCommand(
       process.resourcesPath,
       app.isPackaged,
-      path.resolve(app.getAppPath(), "../api"),
+      path.resolve(app.getAppPath(), "../engine"),
       process.env,
       process.platform,
-      { engine, engineProjectPath: path.resolve(app.getAppPath(), "../engine") },
     ),
-    engine,
     dataDir: bootstrap.dataDir,
     secretEnvironment: secretValues,
     runtimeEnvironment: runtimeEnvironment.set,

@@ -19,7 +19,7 @@ Mientras Bento permanezca en `0.y.z`, un cambio incompatible puede avanzar `mino
 
 ## Matriz soportada
 
-Los sidecars PyInstaller se construyen en su sistema nativo; no se cruzan arquitecturas. Los mismos runners usan
+El sidecar del motor Rust (`bento-sidecar`) se construye en su sistema nativo; no se cruzan arquitecturas. Los mismos runners usan
 `desktop-native.yml` y `release-build.yml`.
 
 | Destino | Runner | Makers publicados |
@@ -126,8 +126,7 @@ npm --prefix apps/desktop test -- tests/release-scripts.test.ts tests/packaging.
 
 ## Versiones y fuentes consultadas
 
-- Electron `43.8.1`, Electron Forge `8.0.1` (ESM-only, Node 22.17+; `@electron/fuses` 2.x; DMGs land in `make/dmg/<arch>/`; `scripts/appdmg-detach.cjs` makes appdmg `0.6.6` detach its temporary image by device node, #146), PyInstaller `6.22.2`, uv `0.12.5`.
-- ONNX Runtime `1.23.2` on macOS Intel (the final release with an x64 wheel) and the current locked release on other targets.
+- Electron `43.8.1`, Electron Forge `8.0.1` (ESM-only, Node 22.17+; `@electron/fuses` 2.x; DMGs land in `make/dmg/<arch>/`; `scripts/appdmg-detach.cjs` makes appdmg `0.6.6` detach its temporary image by device node, #146), el sidecar con el `Cargo.lock` de `apps/engine` (`cargo build --release -p bento-cli --locked`).
 - Documentación oficial de Electron sobre distribución, firma, notarización y updates.
 - Documentación oficial de Electron Forge de Packager/makers y firma.
 - Documentación oficial de GitHub Actions sobre runners nativos, permisos mínimos, SHA completos y attestations.

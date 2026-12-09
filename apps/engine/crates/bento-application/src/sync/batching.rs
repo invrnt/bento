@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/batching.py`.
-//!
 //! Outbox flush planning: the hold rule and batch size limits.
 //!
 //! Hold rule (architecture § Sync capture details): `asset`, `thumbnail`, `album_item`, `asset_source`, and
@@ -117,7 +115,7 @@ impl FlushPlan {
     }
 }
 
-/// Keyword arguments of [`plan_flush`] (Python defaults: the module limits).
+/// Keyword arguments of [`plan_flush`] (defaults: the module limits).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlanFlushOptions {
     pub max_ops: i64,
@@ -175,7 +173,7 @@ pub fn plan_flush(
     }
 
     let mut ordered: Vec<OutboxEntry> = Vec::with_capacity(fitted.len());
-    // Insertion-ordered like the Python dict, so the defensive drain below is deterministic.
+    // Insertion-ordered, so the defensive drain below is deterministic.
     let mut deferred: Vec<(String, Vec<OutboxEntry>)> = Vec::new();
     let mut dropped: Vec<i64> = Vec::new();
     let mut held: Vec<i64> = Vec::new();
@@ -226,7 +224,7 @@ pub fn plan_flush(
     }
 }
 
-/// Python defaults: `max_ops = MAX_BATCH_OPS`, `max_bytes = MAX_BATCH_BYTES`.
+/// Defaults: `max_ops = MAX_BATCH_OPS`, `max_bytes = MAX_BATCH_BYTES`.
 pub fn split_batches(entries: &[OutboxEntry], max_ops: i64, max_bytes: i64) -> Vec<Vec<OutboxEntry>> {
     let mut batches: Vec<Vec<OutboxEntry>> = Vec::new();
     let mut current: Vec<OutboxEntry> = Vec::new();
@@ -290,7 +288,7 @@ mod tests {
         }
     }
 
-    /// An entry whose size is its real encoded size (test_sync_size_caps.py).
+    /// An entry whose size is its real encoded size.
     fn encoded_entry(seq: i64, entity: SyncEntity, entity_id: &str, values: Value) -> OutboxEntry {
         let operation = operation(seq, entity, entity_id, values, false);
         let size_bytes = op_size(&operation);
@@ -442,7 +440,7 @@ mod tests {
         );
     }
 
-    // test_sync_size_caps.py
+    // Size caps
 
     #[test]
     fn small_index_fields_are_kept_as_they_are() {

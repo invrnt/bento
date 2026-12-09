@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/text/plain.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Plain text files (`text/plain`, `text/markdown`, `text/csv`): decode safely, read at most `MAX_TEXT_FILE_BYTES`.
 
 use std::fs::File;
@@ -13,7 +11,7 @@ use bento_domain::indexing::{
     ExtractedPage, ExtractedText, MAX_DOCUMENT_TEXT_CHARS, MAX_TEXT_FILE_BYTES, cap_extracted_pages,
     normalized_mime_type,
 };
-use bento_domain::search_terms::py_strip;
+use bento_domain::search_terms::strip_ws;
 use bento_ports::providers::{Checkpoint, TextExtractorPort};
 
 use super::composite::mime_error;
@@ -57,7 +55,7 @@ impl Default for PlainTextExtractor {
 }
 
 impl PlainTextExtractor {
-    /// Python defaults: `max_bytes = MAX_TEXT_FILE_BYTES`, `max_chars = MAX_DOCUMENT_TEXT_CHARS`.
+    /// Defaults: `max_bytes = MAX_TEXT_FILE_BYTES`, `max_chars = MAX_DOCUMENT_TEXT_CHARS`.
     pub fn new(max_bytes: i64, max_chars: usize) -> Result<Self, DomainError> {
         if max_bytes < 1 || max_chars < 1 {
             return Err(DomainError::validation_failed("limits must be positive", None));
@@ -87,7 +85,7 @@ impl TextExtractorPort for PlainTextExtractor {
             .await
             .map_err(|_| DomainError::validation_failed("The file could not be opened for text extraction", None))??;
         let text = decode_text(&data, truncated);
-        let Some(text) = text.filter(|text| !py_strip(text).is_empty()) else {
+        let Some(text) = text.filter(|text| !strip_ws(text).is_empty()) else {
             return Ok(ExtractedText {
                 pages: Vec::new(),
                 pages_read: 1,
@@ -115,7 +113,7 @@ fn open_error() -> DomainError {
 
 /// At most `max_bytes` of a regular file (symlinks, devices and FIFOs are refused), and whether it is longer.
 ///
-/// Python opened with `O_NOFOLLOW`; here the path is `lstat`ed first and, on Unix, the opened file must be the
+/// The path is `lstat`ed first and, on Unix, the opened file must be the
 /// same inode, so a symlink swapped in between is refused too.
 pub fn read_capped(path: &Path, max_bytes: i64) -> Result<(Vec<u8>, bool), DomainError> {
     let link = std::fs::symlink_metadata(path).map_err(|_| open_error())?;
@@ -240,7 +238,7 @@ fn decode_with_replacement(body: &[u8], encoding: Bom) -> String {
     }
 }
 
-/// Windows-1252 as Python's `cp1252` codec: strict, five bytes (0x81, 0x8D, 0x8F, 0x90, 0x9D) are undefined.
+/// Windows-1252 (`cp1252` codec): strict, five bytes (0x81, 0x8D, 0x8F, 0x90, 0x9D) are undefined.
 fn decode_cp1252(data: &[u8]) -> Option<String> {
     const HIGH: [Option<char>; 32] = [
         Some('\u{20AC}'),

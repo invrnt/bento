@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/sync/snapshot_source.py`.
-//!
 //! Full local state for snapshots (`SnapshotSourcePort`) and for the initial publish (`FullStatePublisherPort`).
 //!
 //! Both work for one space (`space_id`): rows with a `space_id` column by it, thumbnails and asset sources by their
@@ -47,7 +45,7 @@ pub struct SQLiteSnapshotSource {
 }
 
 impl SQLiteSnapshotSource {
-    /// Python default: `space_id = PERSONAL_SPACE_ID`.
+    /// Default: `space_id = PERSONAL_SPACE_ID`.
     pub fn new(db: Database, index: Arc<AssetIndexData>, space_id: &str) -> Self {
         Self {
             db,
@@ -322,7 +320,7 @@ pub struct SQLiteFullStatePublisher {
 }
 
 impl SQLiteFullStatePublisher {
-    /// Python defaults: `space_id = PERSONAL_SPACE_ID`, system clocks.
+    /// Defaults: `space_id = PERSONAL_SPACE_ID`, system clocks.
     pub fn new(db: Database, index: Arc<AssetIndexData>, space_id: &str) -> Self {
         Self::with_clock(db, index, space_id, system_now_ms_fn(), system_now_fn())
     }

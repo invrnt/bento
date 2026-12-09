@@ -1,13 +1,13 @@
-//! Port of `bento/domain/photo_time.py`: capture-time resolution for photos and videos (pure).
+//! Capture-time resolution for photos and videos (pure).
 //!
 //! Priority order follows `docs/design/photo-backup.md` §4; the person's edit
 //! (priority 1) is `user_capture_time` / `shift_capture_time`.
 //!
-//! Python resolves IANA zones with `zoneinfo`, which reads the system tz database. The private [`tz`] module does
+//! IANA zones resolve through the system tz database. The private [`tz`] module reads it
 //! the same here (TZif files under `TZDIR` / `/usr/share/zoneinfo` and friends, or Android's bundled `tzdata`),
-//! following CPython's `zoneinfo` semantics (`fold=0` for wall times in gaps and overlaps, POSIX TZ footer rules
-//! after the last transition). An unknown zone, or a host without a tz database, gives `None` like an invalid
-//! zone name does in Python.
+//! with `zoneinfo` semantics (`fold=0` for wall times in gaps and overlaps, POSIX TZ footer rules
+//! after the last transition). An unknown zone, or a host without a tz database, gives `None`, like an invalid
+//! zone name.
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Utc};
 use once_cell::sync::Lazy;
@@ -30,7 +30,7 @@ pub const FUTURE_TOLERANCE_SECONDS: i64 = 24 * 60 * 60;
 pub const MTIME_FRESH_COPY_WINDOW_SECONDS: i64 = 60;
 const DERIVED_OFFSET_STEP_S: i64 = 15 * 60;
 const MAX_PARSED_YEAR: i32 = 9000;
-/// Python `datetime.MAXYEAR`.
+/// Largest year a datetime can hold.
 const MAX_YEAR: i32 = 9999;
 
 crate::str_enum! {
@@ -67,7 +67,7 @@ impl CaptureSource {
 }
 
 /// Everything known about when a photo or video was taken. `uploaded_at` and the `*_utc` instants are UTC
-/// (Python treated naive values as UTC).
+/// (naive values are UTC).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureEvidence {
     pub filename: String,
@@ -173,12 +173,12 @@ pub fn shift_capture_time(current: &CaptureTime, delta: TimeDelta) -> Result<Cap
     let local = parse_iso_datetime(&current.taken_local).ok_or_else(invalid)?;
     let local = local
         .checked_add_signed(delta)
-        .filter(|value| in_python_range(value.year()))
+        .filter(|value| in_datetime_year_range(value.year()))
         .ok_or_else(invalid)?;
     let taken_at = current
         .taken_at
         .checked_add_signed(delta)
-        .filter(|v| in_python_range(v.year()))
+        .filter(|v| in_datetime_year_range(v.year()))
         .ok_or_else(invalid)?;
     Ok(CaptureTime {
         taken_at,
@@ -294,7 +294,7 @@ struct FilenamePattern {
     regex: Regex,
     is_utc: bool,
     date_only: bool,
-    /// Python's trailing `(?!\d)` (the Rust regex engine has no lookaround; checked by hand).
+    /// A trailing `(?!\d)` (the regex engine has no lookaround; checked by hand).
     not_digit_after: bool,
 }
 
@@ -362,7 +362,7 @@ fn is_decimal_digit(c: char) -> bool {
     c.is_ascii_digit() || (!c.is_ascii() && c.is_numeric())
 }
 
-/// Python `pattern.search(name)` honoring the trailing `(?!\d)`: the groups of the first acceptable match.
+/// First search match of `pattern` in `name` honoring the trailing `(?!\d)`: the groups of the first acceptable match.
 fn search_groups(pattern: &FilenamePattern, name: &str) -> Option<Vec<i64>> {
     let mut start = 0;
     while start <= name.len() {
@@ -391,16 +391,16 @@ fn posix_name(path: &str) -> &str {
         .unwrap_or("")
 }
 
-fn in_python_range(year: i32) -> bool {
+fn in_datetime_year_range(year: i32) -> bool {
     (1..=MAX_YEAR).contains(&year)
 }
 
-/// Python `datetime(y, m, d, h, mi, s, us)`; `None` where Python raises `ValueError`.
+/// A datetime from its parts; `None` when they are out of range.
 fn make_datetime(parts: &[i64], micro: i64) -> Option<NaiveDateTime> {
     let field = |index: usize| -> Option<u32> { u32::try_from(*parts.get(index)?).ok() };
     let year = i32::try_from(*parts.first()?)
         .ok()
-        .filter(|year| in_python_range(*year))?;
+        .filter(|year| in_datetime_year_range(*year))?;
     let date = NaiveDate::from_ymd_opt(year, field(1)?, field(2)?)?;
     let time = NaiveTime::from_hms_micro_opt(field(3)?, field(4)?, field(5)?, u32::try_from(micro).ok()?)?;
     if field(3)? > 23 || field(4)? > 59 || field(5)? > 59 || micro >= 1_000_000 {
@@ -510,14 +510,14 @@ fn zone_offset_at_local(zone: Option<&tz::TzData>, local: NaiveDateTime) -> Opti
 }
 
 fn from_ms(ms: Option<i64>) -> Option<DateTime<Utc>> {
-    DateTime::<Utc>::from_timestamp_millis(ms?).filter(|value| in_python_range(value.year()))
+    DateTime::<Utc>::from_timestamp_millis(ms?).filter(|value| in_datetime_year_range(value.year()))
 }
 
 fn from_local(local: NaiveDateTime, offset_min: Option<i64>, source: CaptureSource) -> Option<CaptureTime> {
     let instant = local
         .and_utc()
         .checked_sub_signed(TimeDelta::minutes(offset_min.unwrap_or(0)))?;
-    if !in_python_range(instant.year()) {
+    if !in_datetime_year_range(instant.year()) {
         return None;
     }
     Some(CaptureTime {
@@ -532,7 +532,7 @@ fn from_instant(instant: DateTime<Utc>, offset_min: Option<i64>, source: Capture
     let local = instant
         .checked_add_signed(TimeDelta::minutes(offset_min.unwrap_or(0)))?
         .naive_utc();
-    if !in_python_range(local.year()) {
+    if !in_datetime_year_range(local.year()) {
         return None;
     }
     Some(CaptureTime {
@@ -558,7 +558,7 @@ fn parse_iso_date(text: &str) -> Option<NaiveDate> {
     };
     let year = i32::try_from(digits(0..4)?)
         .ok()
-        .filter(|year| in_python_range(*year))?;
+        .filter(|year| in_datetime_year_range(*year))?;
     NaiveDate::from_ymd_opt(year, digits(5..7)?, digits(8..10)?)
 }
 
@@ -604,7 +604,7 @@ fn parse_iso_datetime(text: &str) -> Option<NaiveDateTime> {
     date.and_hms_micro_opt(hour, minute, second, micro)
 }
 
-/// Minimal IANA time zone support with CPython `zoneinfo` semantics.
+/// Minimal IANA time zone support with `zoneinfo` semantics.
 mod tz {
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -663,7 +663,7 @@ mod tz {
 
     fn tz_dirs() -> Vec<PathBuf> {
         let mut dirs = Vec::new();
-        for variable in ["TZDIR", "PYTHONTZPATH"] {
+        for variable in ["TZDIR"] {
             if let Some(value) = std::env::var_os(variable) {
                 dirs.extend(std::env::split_paths(&value).filter(|path| path.is_absolute()));
             }
@@ -785,7 +785,7 @@ mod tz {
             if is_dst(ts, start, end) { dst } else { self.std }
         }
 
-        /// `fold=0` local lookup (CPython `_TZStr._get_trans_info`).
+        /// `fold=0` local lookup (POSIX TZ string rules).
         pub(super) fn offset_at_local(&self, ts: i64) -> i64 {
             let Some((dst, start_rule, end_rule)) = self.dst else {
                 return self.std;

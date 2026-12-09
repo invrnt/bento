@@ -1,5 +1,3 @@
-//! Port of `bento/application/upload.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Stores a new original (or resolves a duplicate by SHA-256), decides its folder and placement, records the
 //! manifest events and queues the processing jobs. File names, MIME types and paths reach this use case already
 //! validated and sanitized by the ingestion layer (`domain::filenames`, `application::ingestion`).
@@ -53,11 +51,11 @@ pub struct UploadAssetCommand {
     pub capture: Option<CaptureTime>,
     pub facts: Option<MediaFacts>,
     pub exif: Option<Map<String, Value>>,
-    /// Python default: `True`.
+    /// Default: `True`.
     pub allow_duplicate: bool,
-    /// Python default: `True`.
+    /// Default: `True`.
     pub ocr_enabled: bool,
-    /// Python default: `True`.
+    /// Default: `True`.
     pub embeddings_enabled: bool,
     pub max_size_bytes: Option<i64>,
     /// See [`FolderResolver`].
@@ -72,7 +70,7 @@ pub struct UploadAssetCommand {
 }
 
 impl UploadAssetCommand {
-    /// A command with the Python defaults for every optional field.
+    /// A command with the defaults for every optional field.
     pub fn new(
         source_ref: impl Into<String>,
         original_filename: impl Into<String>,
@@ -163,7 +161,7 @@ fn payload(value: Value) -> Map<String, Value> {
     }
 }
 
-/// Optional collaborators of [`UploadAssetUseCase`] (Python keyword arguments that default to `None`).
+/// Optional collaborators of [`UploadAssetUseCase`].
 #[derive(Clone, Default)]
 pub struct UploadAssetOptions {
     pub placement: Option<Arc<PhotoPlacementService>>,
@@ -904,5 +902,79 @@ mod tests {
         assert_eq!(hint.asset_id, "");
         assert_eq!(hint.device_id, "");
         assert_eq!(hint.added_at.timestamp(), 0);
+    }
+
+    // Upload use case scenarios.
+    #[tokio::test]
+    async fn upload_orchestration_creates_asset_blob_manifest_and_jobs() {
+        let world = World::new();
+        let result = world
+            .use_case(None)
+            .execute(UploadAssetCommand::new(
+                "tmp-upload-1",
+                "scan.pdf",
+                "application/pdf",
+                100,
+                SHA,
+            ))
+            .await
+            .unwrap();
+
+        assert!(!result.duplicate);
+        assert_eq!(result.asset.kind, AssetKind::Pdf);
+        assert_eq!(result.asset.mode, AssetMode::Drive);
+        assert_eq!(result.asset.processing_state, ProcessingState::ThumbnailPending);
+        assert!(result.blob_ref.is_some());
+        let types: Vec<JobType> = world
+            .jobs
+            .enqueued
+            .lock()
+            .iter()
+            .map(|(job_type, _)| *job_type)
+            .collect();
+        assert_eq!(
+            types,
+            [
+                JobType::Thumbnail,
+                JobType::TextExtract,
+                JobType::Ocr,
+                JobType::Embedding
+            ]
+        );
+        let events: Vec<ManifestEventType> = world.manifest.events.lock().iter().map(|event| event.0).collect();
+        assert_eq!(events, [ManifestEventType::AssetCreated, ManifestEventType::BlobStored]);
+    }
+
+    #[tokio::test]
+    async fn upload_from_telegram_never_queues_ocr_or_embeddings() {
+        let world = World::new();
+        let result = world
+            .use_case(None)
+            .execute(UploadAssetCommand {
+                origin: AssetOrigin::TelegramImport,
+                ..UploadAssetCommand::new("tmp-upload-1", "scan.pdf", "application/pdf", 100, SHA)
+            })
+            .await
+            .unwrap();
+        let note = world
+            .use_case(None)
+            .execute(UploadAssetCommand {
+                origin: AssetOrigin::TelegramInbox,
+                ..UploadAssetCommand::new("tmp-upload-2", "nota.txt", "text/plain", 10, "e".repeat(64))
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(result.asset.origin, Some(AssetOrigin::TelegramImport));
+        let types: Vec<JobType> = world
+            .jobs
+            .enqueued
+            .lock()
+            .iter()
+            .map(|(job_type, _)| *job_type)
+            .collect();
+        assert_eq!(types, [JobType::Thumbnail]);
+        // Nothing at all is left for the text file, so it is ready immediately.
+        assert_eq!(note.asset.processing_state, ProcessingState::Indexed);
     }
 }

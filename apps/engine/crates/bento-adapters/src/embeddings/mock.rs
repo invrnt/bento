@@ -1,6 +1,6 @@
-//! Port of `bento/adapters/embeddings/mock.py`: deterministic vectors from SHA hashes, for tests and `mock` mode.
+//! Deterministic vectors from SHA hashes, for tests and `mock` mode.
 //!
-//! Like Python, it offers the pre-Stage-24 `embed_text`/`embed_image(asset_id, path)` shape.
+//! It offers the pre-Stage-24 `embed_text`/`embed_image(asset_id, path)` shape.
 
 use std::path::Path;
 
@@ -16,7 +16,7 @@ pub struct MockEmbeddingProvider {
 }
 
 impl MockEmbeddingProvider {
-    /// Python defaults: `dimensions = 8`, `provider_name = "mock"`.
+    /// Defaults: `dimensions = 8`, `provider_name = "mock"`.
     pub fn new(dimensions: i64, provider_name: impl Into<String>) -> Result<Self, DomainError> {
         if dimensions < 1 {
             return Err(DomainError::validation_failed("dimensions must be positive", None));

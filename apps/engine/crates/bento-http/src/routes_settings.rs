@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_settings.py`: the editable settings (schema, values, validate, patch,
+//! The editable settings (schema, values, validate, patch,
 //! import preview, export).
 
 use std::collections::{HashMap, HashSet};
@@ -79,7 +79,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings/export", get(export_settings))
 }
 
-/// `str(value or default)` of a snapshot entry, like the Python routes read `platform` and the providers.
+/// `str(value or default)` of a snapshot entry, as `platform` and the providers are read.
 fn _text(snapshot: &EffectiveSettingsSnapshot, key: &str, default: &str) -> String {
     match snapshot.values.get(key).and_then(|item| item.value.as_ref()) {
         None | Some(Value::Null) => default.to_owned(),
@@ -263,7 +263,7 @@ pub fn _service(state: &AppState) -> Result<Arc<EditableSettingsService>, Domain
                     let value = if definition.secret {
                         "configured".to_owned()
                     } else {
-                        _python_str(item.value.as_ref())
+                        display_str_or_none(item.value.as_ref())
                     };
                     environment.insert(alias.to_string(), value);
                 } else if item.source == SettingSource::Policy && !definition.secret {
@@ -289,8 +289,8 @@ pub fn _service(state: &AppState) -> Result<Arc<EditableSettingsService>, Domain
     })
 }
 
-/// Python's `str(value)` for an environment-sourced value (`None` → `"None"`, booleans → `"True"`/`"False"`).
-fn _python_str(value: Option<&Value>) -> String {
+/// Display text of an environment-sourced value (`None` → `"None"`, booleans → `"True"`/`"False"`).
+fn display_str_or_none(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => "None".to_owned(),
         Some(Value::String(text)) => text.clone(),
@@ -437,8 +437,8 @@ pub fn _restart_plan_response(plan: &RestartPlan) -> Value {
     })
 }
 
-/// `409` for a revision conflict, else `400`. The request id is a fresh UUID (Python read
-/// `request.state.request_id`, which nothing sets).
+/// `409` for a revision conflict, else `400`. The request id is a fresh UUID
+/// (no middleware sets one for these errors).
 pub fn _error_response(_headers: &HeaderMap, error: &DomainError) -> Response {
     let status = if error.code == "settings_revision_conflict" {
         StatusCode::CONFLICT
@@ -541,9 +541,9 @@ mod tests {
     }
 
     #[test]
-    fn python_str_matches_environment_rendering() {
-        assert_eq!(_python_str(Some(&json!(true))), "True");
-        assert_eq!(_python_str(Some(&json!(2))), "2");
-        assert_eq!(_python_str(Some(&json!("x"))), "x");
+    fn display_str_matches_environment_rendering() {
+        assert_eq!(display_str_or_none(Some(&json!(true))), "True");
+        assert_eq!(display_str_or_none(Some(&json!(2))), "2");
+        assert_eq!(display_str_or_none(Some(&json!("x"))), "x");
     }
 }

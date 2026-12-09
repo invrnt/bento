@@ -492,7 +492,7 @@ impl Output {
 }
 
 fn eof_error() -> CliError {
-    // Python raised EOFError; the dispatcher reported it as an interruption-like cancel.
+    // End of input is reported as an interruption-like cancel.
     CliError::new("cancelled", "Cancelled", Map::new(), Some(1))
 }
 
@@ -523,7 +523,7 @@ fn read_secret_line() -> io::Result<String> {
     }
 }
 
-/// `json.dumps(..., ensure_ascii=False)` with Python's separators: `", "`/`": "` compact,
+/// JSON with raw non-ASCII and the separators `", "`/`": "` compact,
 /// two-space indentation otherwise.
 pub fn dumps(data: &Value, compact: bool) -> String {
     let mut text = String::new();
@@ -747,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn compact_dumps_match_python_separators() {
+    fn compact_dumps_use_compact_separators() {
         assert_eq!(
             dumps(&json!({"a": [1, "é"], "b": null}), true),
             r#"{"a": [1, "é"], "b": null}"#

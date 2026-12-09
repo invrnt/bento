@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/storage/maintenance.py`: blob inventory and the reproducible caches "Liberar espacio"
+//! Blob inventory and the reproducible caches "Liberar espacio"
 //! may delete.
 
 use std::path::{Path, PathBuf};

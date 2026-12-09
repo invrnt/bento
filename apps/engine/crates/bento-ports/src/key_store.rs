@@ -1,5 +1,3 @@
-//! Port of `bento/ports/key_store.py`. Owner: see docs/architecture/rust-migration.md.
-
 use async_trait::async_trait;
 
 use bento_domain::errors::DomainError;

@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/worker/telegram.py`: the worker side of the Telegram account — the Inbox loop and the
+//! The worker side of the Telegram account — the Inbox loop and the
 //! account/import job handlers.
 
 use std::path::PathBuf;
@@ -194,7 +194,7 @@ async fn _run_inbox_loop(
     }
 }
 
-/// Seconds to wait after a failed scan (Python's `except` ladder in `run_inbox_loop`).
+/// Seconds to wait after a failed scan (the error ladder of `run_inbox_loop`).
 fn _backoff(error: &anyhow::Error, failures: &mut i32) -> f64 {
     match error.downcast_ref::<DomainError>() {
         Some(domain) if domain.code == TELEGRAM_FLOOD_WAIT => {
@@ -271,7 +271,7 @@ pub fn create_ingestion_service(settings: &Settings) -> Result<Arc<dyn Ingestion
     )))
 }
 
-/// `AssetIngestionService` as the Inbox/import `IngestionPort` (Python duck-types the service).
+/// `AssetIngestionService` as the Inbox/import `IngestionPort`.
 pub struct WorkerIngestion(pub Arc<AssetIngestionService>);
 
 #[async_trait]
@@ -419,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn backoff_follows_the_python_ladder() {
+    fn backoff_follows_the_retry_ladder() {
         let mut failures = 0;
         assert_eq!(
             _backoff(
@@ -452,5 +452,65 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), _sleep(stop, 60.0))
             .await
             .expect("stopped early");
+    }
+
+    /// With a vault on the fake
+    /// backend the waiter blocks on `transport.wait_for_activity` (10 s); a stop ends it at once and quietly.
+    #[tokio::test]
+    async fn waiting_for_inbox_activity_ends_quietly_when_the_worker_stops() {
+        use bento_adapters::fake_telegram::FAKE_LOGIN_CODE;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings = settings(dir.path(), "fake");
+        bento_infrastructure::db::migrate::run_migrations(&settings).expect("migrations");
+        // Signed out, no vault: the idle sleep also ends with the stop.
+        let stop = CancellationToken::new();
+        let stopper = stop.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            stopper.cancel();
+        });
+        tokio::time::timeout(Duration::from_secs(3), _wait_for_activity(&settings, stop))
+            .await
+            .expect("stopped early")
+            .expect("quietly");
+
+        let runtime = wiring::telegram_runtime(&settings)
+            .expect("runtime")
+            .expect("fake backend");
+        runtime
+            .account
+            .start_phone_login("+57 300 000 0001")
+            .await
+            .expect("code sent");
+        assert!(
+            runtime
+                .account
+                .submit_code(FAKE_LOGIN_CODE)
+                .await
+                .expect("signed in")
+                .authorized()
+        );
+        wiring::vault_session(&settings).create().await.expect("vault");
+        assert!(
+            wiring::vault_session(&settings)
+                .current()
+                .await
+                .expect("current")
+                .is_some()
+        );
+
+        let stop = CancellationToken::new();
+        let stopper = stop.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            stopper.cancel();
+        });
+        let started = std::time::Instant::now();
+        tokio::time::timeout(Duration::from_secs(5), _wait_for_activity(&settings, stop))
+            .await
+            .expect("stopped early")
+            .expect("quietly");
+        assert!(started.elapsed() < Duration::from_secs(INBOX_POLL_SECONDS as u64));
     }
 }

@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/session.py`.
-//!
 //! Service-facing views and settings, plus the in-process session record and its control-flow events.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -40,7 +38,7 @@ pub struct LocalDeviceInfo {
     pub app_version: String,
 }
 
-/// An async provider of `LocalDeviceInfo` (Python: `Callable[[], Awaitable[LocalDeviceInfo]]`).
+/// An async provider of `LocalDeviceInfo`.
 pub type LocalDeviceProvider = Arc<dyn Fn() -> BoxFuture<'static, LocalDeviceInfo> + Send + Sync>;
 
 /// `local_device: Callable[[], Awaitable[LocalDeviceInfo]] | LocalDeviceInfo`.
@@ -183,7 +181,7 @@ pub(crate) fn rejection(reason: Option<&str>) -> Abort {
     Abort::new(PairingState::Rejected, None)
 }
 
-/// The mutable part of a session record (Python `_Session` fields that change while the flow runs).
+/// The mutable part of a session record (the fields that change while the flow runs).
 pub(crate) struct SessionData {
     pub state: PairingState,
     pub peer: Option<PairingPeer>,
@@ -216,7 +214,7 @@ pub(crate) struct Session {
     pub data: Mutex<SessionData>,
     pub events_tx: mpsc::UnboundedSender<Event>,
     pub events_rx: tokio::sync::Mutex<mpsc::UnboundedReceiver<Event>>,
-    /// Bumped on every state change (`changed.set()` + a fresh `asyncio.Event` in Python).
+    /// Bumped on every state change.
     pub changed: watch::Sender<u64>,
     /// `task.cancel()`.
     pub cancel: CancellationToken,
@@ -328,7 +326,7 @@ impl fmt::Debug for GuestLogin {
 
 /// Host-side cursor over pairing messages in the Sync channel, shared by listing and reviews.
 ///
-/// The Python `asyncio.Lock` that serialises scans lives next to this record in `PairingCore`.
+/// The lock that serialises scans lives next to this record in `PairingCore`.
 #[derive(Default)]
 pub(crate) struct FallbackIndex {
     pub vault_id: Option<String>,

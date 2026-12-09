@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/vault_state.py`.
-//!
 //! Device-local SQLite bookkeeping of the Telegram vault features.
 //!
 //! Backend-agnostic: the same adapters serve the MTProto client and the fake cloud. String values in `sync_state`
@@ -208,7 +206,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn storage_backend_values_decode_like_python() {
+    fn storage_backend_values_decode() {
         assert!(decoded_is("\"local\"", "local"));
         assert!(decoded_is("local", "local"));
         assert!(!decoded_is("\"telegram\"", "local"));

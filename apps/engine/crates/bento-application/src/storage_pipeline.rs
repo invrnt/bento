@@ -1,5 +1,3 @@
-//! Port of `bento/application/storage_pipeline.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Local-first storage pipeline: background encrypted upload of blobs that only exist on this device.
 //!
 //! Ingestion always stores the plaintext locally first. When the vault is ready, `remote_upload` jobs move
@@ -41,7 +39,7 @@ pub const SMALL_BLOB_KINDS: [BlobKind; 2] = [BlobKind::Thumbnail, BlobKind::Prev
 /// Returns the remote store when the vault is ready on this device, otherwise None. Never fails.
 pub type RemoteStoreProvider = Arc<dyn Fn() -> Option<Arc<dyn RemoteBlobStorePort>> + Send + Sync>;
 
-/// Seconds of random jitter added to a flood wait (Python default `random.uniform(1.0, 5.0)`).
+/// Seconds of random jitter added to a flood wait (default `random.uniform(1.0, 5.0)`).
 pub type JitterSeconds = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 #[async_trait]
@@ -79,7 +77,7 @@ pub trait PipelineCachePort: Send + Sync {
     async fn register(&self, blob_id: &str, path: &Path, size_bytes: i64) -> Result<(), DomainError>;
 
     /// Delete a local plaintext copy unless another local ref or cache entry still uses it.
-    /// Python default: `exclude_blob_ids = ()`.
+    /// Default: `exclude_blob_ids = ()`.
     async fn release_local_copy(&self, path: &Path, exclude_blob_ids: &[String]) -> Result<bool, DomainError>;
 }
 
@@ -179,7 +177,7 @@ impl StoragePipelineService {
         }
     }
 
-    /// Replaces the flood-wait jitter (`jitter_seconds` in Python).
+    /// Replaces the flood-wait jitter.
     pub fn with_jitter(mut self, jitter: JitterSeconds) -> Self {
         self.jitter = jitter;
         self
@@ -211,7 +209,7 @@ impl StoragePipelineService {
         Ok(scheduled)
     }
 
-    /// Enqueue uploads for every local-only blob (vault became ready, skipped or lost jobs). Python default
+    /// Enqueue uploads for every local-only blob (vault became ready, skipped or lost jobs). Default
     /// `limit = 500`.
     pub async fn backfill(&self, limit: i64) -> Result<i64, DomainError> {
         if (self.remote)().is_none() {
@@ -542,7 +540,7 @@ impl StoragePipelineService {
         if let Some(flood_wait_seconds) = flood_wait_seconds {
             let wait = flood_wait_seconds.max(0) as f64 + (self.jitter)();
             let at = self.clock.now() + Duration::microseconds((wait * 1_000_000.0).round() as i64);
-            payload.insert("flood_wait_until".into(), json!(python_isoformat(at)));
+            payload.insert("flood_wait_until".into(), json!(utc_isoformat(at)));
             payload.insert("retry_after_seconds".into(), json!(flood_wait_seconds));
             run_after = Some(at);
         } else if let Some(delay_seconds) = delay_seconds {
@@ -584,8 +582,8 @@ impl crate::ingestion::assets::RemoteUploadSchedulerPort for StoragePipelineServ
     }
 }
 
-/// An `AssetMetadata` with only the four required fields set (Python `AssetMetadata(original_filename=…,
-/// mime_type=…, size_bytes=…, sha256=…)`), for derived blobs and packs.
+/// An `AssetMetadata` with only the four required fields set (`original_filename`, `mime_type`,
+/// `size_bytes`, `sha256`), for derived blobs and packs.
 pub fn plain_asset_metadata(original_filename: &str, mime_type: &str, size_bytes: i64, sha256: &str) -> AssetMetadata {
     AssetMetadata {
         original_filename: original_filename.to_string(),
@@ -610,8 +608,8 @@ pub fn plain_asset_metadata(original_filename: &str, mime_type: &str, size_bytes
     }
 }
 
-/// Python `datetime.isoformat()` of an aware UTC datetime (`…T…[.ffffff]+00:00`).
-pub fn python_isoformat(at: DateTime<Utc>) -> String {
+/// ISO-8601 of a UTC datetime (`…T…[.ffffff]+00:00`).
+pub fn utc_isoformat(at: DateTime<Utc>) -> String {
     let micros = at.timestamp_subsec_micros();
     let base = at.format("%Y-%m-%dT%H:%M:%S").to_string();
     if micros == 0 {
@@ -1120,9 +1118,9 @@ mod tests {
     }
 
     #[test]
-    fn isoformat_matches_python() {
+    fn isoformat_keeps_the_offset_and_microseconds() {
         let at = now() + Duration::microseconds(1_500_000);
-        assert_eq!(python_isoformat(at), "2026-11-27T00:00:01.500000+00:00");
-        assert_eq!(python_isoformat(now()), "2026-11-27T00:00:00+00:00");
+        assert_eq!(utc_isoformat(at), "2026-11-27T00:00:01.500000+00:00");
+        assert_eq!(utc_isoformat(now()), "2026-11-27T00:00:00+00:00");
     }
 }

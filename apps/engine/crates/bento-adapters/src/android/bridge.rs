@@ -1,8 +1,6 @@
-//! Port of `bento/adapters/android/bridge.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Calling Kotlin bridges: typed errors from `BridgeException(code, message)` and JSON results.
 //!
-//! In Python the bridges were Chaquopy proxies called by method name. In Rust each bridge is a trait
+//! Each bridge is a trait
 //! (`*Bridge`, defined next to the adapter that uses it) that the FFI layer (`bento-ffi`, uniffi callback
 //! interfaces) implements over the Kotlin objects. Every bridge method returns `Result<_, BridgeException>`:
 //! the raw error the host raised, whose message may hold host-specific details and is never kept.
@@ -20,7 +18,7 @@ pub const BRIDGE_PERMISSION_DENIED: &str = "permission_denied";
 pub const BRIDGE_CANCELLED: &str = "cancelled";
 pub const BRIDGE_IO: &str = "io";
 
-/// The codes Kotlin's `BridgeException.code` may carry (Python `_ERRORS`).
+/// The codes Kotlin's `BridgeException.code` may carry.
 pub const BRIDGE_ERROR_CODES: &[&str] = &[
     BRIDGE_UNSUPPORTED,
     BRIDGE_NOT_FOUND,
@@ -64,7 +62,7 @@ impl std::error::Error for BridgeException {}
 
 /// A bridge call failed. `code` is the Kotlin `BridgeException.code` (or `io` for anything unexpected).
 ///
-/// Python had one subclass per code (`BridgeUnsupportedError`, `BridgeNotFoundError`, …); here the code says
+/// The code says
 /// which one, with an `is_*` helper and a constructor per code.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
@@ -123,7 +121,7 @@ impl BridgeError {
     }
 }
 
-/// Python let `BridgeError` surface as a plain exception; through ports that return `DomainError` it keeps
+/// Through ports that return `DomainError`, a bridge error keeps
 /// the bridge code as `bridge_<code>` (`details.bridge_code`).
 impl From<BridgeError> for DomainError {
     fn from(error: BridgeError) -> Self {
@@ -175,7 +173,7 @@ pub fn time_zone_id(bridge: &dyn TimeZoneBridge) -> Option<String> {
     Some(value.to_string())
 }
 
-/// `int(value)` of a JSON number that is not a bool (Python `_int`).
+/// `int(value)` of a JSON number that is not a bool.
 pub fn json_int(value: Option<&Value>) -> Option<i64> {
     match value? {
         Value::Number(number) => number
@@ -204,7 +202,7 @@ pub fn json_str_or_empty(value: Option<&Value>) -> String {
     }
 }
 
-/// `str(value)` for a JSON value used as an id (numbers and strings as Python prints them).
+/// `str(value)` for a JSON value used as an id (numbers and strings in their display form).
 pub fn json_str(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -215,7 +213,7 @@ pub fn json_str(value: &Value) -> String {
     }
 }
 
-/// Python truthiness of a JSON value (`bool(data.get(...))`).
+/// Truthiness of a JSON value (null, false, zero and empty values are false).
 pub fn json_truthy(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => false,
@@ -311,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn json_helpers_follow_python_semantics() {
+    fn json_helpers_follow_their_rules() {
         assert_eq!(json_int(Some(&Value::from(3))), Some(3));
         assert_eq!(json_int(Some(&Value::from(3.9))), Some(3));
         assert_eq!(json_int(Some(&Value::Bool(true))), None);

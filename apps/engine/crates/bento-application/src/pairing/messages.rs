@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/messages.py`.
-//!
 //! Relay application messages: what each SPAKE2 side may send, and their strict parsers.
 
 use std::fmt;

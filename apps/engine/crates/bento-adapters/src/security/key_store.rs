@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/security/key_store.py`: device key store (architecture/telegram-first.md § Key Store).
+//! Device key store (architecture/telegram-first.md § Key Store).
 //!
 //! Each secret is `<directory>/<name>.bin`:
 //!
@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn key_files_match_python_vectors() {
+    async fn key_files_match_reference_vectors() {
         let vectors = load("key_store.json");
         let key = unhex(&vectors["wrapping_key"]);
         let root = tempfile::tempdir().unwrap();
@@ -612,7 +612,7 @@ mod tests {
         store.put("vault.keyring", b"first").await.unwrap();
         store.put("vault.keyring", b"second").await.unwrap();
         assert_eq!(store.get("vault.keyring").await.unwrap().unwrap(), b"second");
-        // A directory in the way of the rename stands in for Python's broken `os.replace`.
+        // A directory in the way of the rename makes the replace fail.
         let blocked = root.path().join("secure/telegram.session.bin");
         fs::create_dir(&blocked).unwrap();
         fs::write(blocked.join("keep"), b"x").unwrap();

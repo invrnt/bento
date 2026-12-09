@@ -1,7 +1,5 @@
-//! Port of `bento/application/pairing/core.py`.
-//!
 //! State shared by every pairing flow: dependencies, the session table and state machine, and device checks.
-//! Python's `_PairingCore` base class with the relay and fallback mixins becomes one `PairingCore` struct whose
+//! The relay and fallback flows share one `PairingCore` struct whose
 //! `impl` blocks are split across `core.rs`, `relay_flow.rs` and `fallback_flow.rs`; `PairingService` wraps it.
 
 use std::collections::{BTreeSet, HashMap};
@@ -44,7 +42,7 @@ pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 /// A flow coroutine handed to `start` (`Coroutine[Any, Any, None]`).
 pub(crate) type Flow = BoxFuture<'static, FlowResult>;
 
-/// Constructor arguments of `PairingService` (Python keyword arguments of `_PairingCore.__init__`).
+/// Constructor arguments of `PairingService`.
 #[derive(Clone)]
 pub struct PairingDeps {
     pub relay: Arc<dyn PairingRelayPort>,

@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/storage/local_blob_store.py`: content-addressed plaintext blobs under `uploads/`.
+//! Content-addressed plaintext blobs under `uploads/`.
 //!
 //! Layout: `<root>/blobs/<kind>/<sha[0:2]>/<sha[2:4]>/<sha>`, blob id `local_<kind>_<sha>`.
 
@@ -209,8 +209,8 @@ fn parse_blob_id(blob_id: &str) -> Result<(BlobKind, String), DomainError> {
     if blob_id.contains('/') || blob_id.contains('\\') || blob_id.contains("..") {
         return Err(DomainError::validation_failed("Invalid local blob id", None));
     }
-    // `split("_", maxsplit=2)`: the kind may itself contain `_` (`thumbnail_pack`), so the sha256 is the last 64
-    // characters after the kind, exactly like Python which then fails the length check for such kinds.
+    // Split at most twice: the kind may itself contain `_` (`thumbnail_pack`), so the sha256 is the last 64
+    // characters after the kind, and then fails the length check for such kinds.
     let parts: Vec<&str> = blob_id.splitn(3, '_').collect();
     if parts.len() != 3 || parts[0] != "local" {
         return Err(DomainError::validation_failed("Invalid local blob id", None));
@@ -222,14 +222,14 @@ fn parse_blob_id(blob_id: &str) -> Result<(BlobKind, String), DomainError> {
     if sha256.chars().count() != 64 {
         return Err(DomainError::validation_failed("Invalid local blob sha256", None));
     }
-    if !is_python_hex_int(sha256) {
+    if !is_hex_int_literal(sha256) {
         return Err(DomainError::validation_failed("Invalid local blob sha256", None));
     }
     Ok((kind, sha256.to_owned()))
 }
 
 /// `int(value, 16)` accepts hex digits with `_` between digits; the 64-char rule above bounds it.
-fn is_python_hex_int(value: &str) -> bool {
+fn is_hex_int_literal(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.is_empty() || bytes[0] == b'_' || bytes[bytes.len() - 1] == b'_' {
         return false;

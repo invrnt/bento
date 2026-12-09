@@ -568,8 +568,8 @@ pub async fn run_daemon(
     result
 }
 
-/// The engine's `tracing` output goes to the daemon log, next to the supervisor's own lines (Python's API and worker
-/// children wrote theirs to the profile's log files too), with the sidecar's filter. Stderr if the file cannot open.
+/// The engine's `tracing` output goes to the daemon log, next to the supervisor's own lines
+/// with the sidecar's filter. Stderr if the file cannot open.
 fn init_daemon_logging(profile: &Profile) {
     match fs::OpenOptions::new()
         .create(true)

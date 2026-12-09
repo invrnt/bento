@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/transfer.py`.
-//!
 //! Transfer limits: parallel transfers (`telegram_parallel_transfers`) and the upload bandwidth token bucket
 //! (`backup_bandwidth_limit_kbps`, read live so the backup policy applies without a restart).
 
@@ -16,7 +14,7 @@ use super::flood::{BoxFuture, Sleep};
 pub const MIN_BURST_BYTES: f64 = 64.0 * 1024.0;
 
 pub type LimitKbps = Arc<dyn Fn() -> i64 + Send + Sync>;
-/// Seconds of a monotonic clock (Python `time.monotonic`).
+/// Seconds of a monotonic clock.
 pub type Monotonic = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 struct BucketState {

@@ -2,11 +2,12 @@
 
 ## Backend Entrypoints
 
-- API: `python -m bento.interfaces.http.main` or equivalent Uvicorn target.
-- Worker: `python -m bento.interfaces.worker.main`.
-- Telegram has no inbound HTTP entrypoint: the API and worker reach the user's account through an in-process
-  Telethon (MTProto) client. The Bot API webhook was removed.
-- Desktop main: Electron entry under `apps/desktop/src/main`; it supervises packaged API/worker entrypoints and loads the compiled web renderer.
+- Engine (API + worker in one process): `bento-sidecar api [--migrate]` (`bento-cli` crate, `src/desktop/launcher.rs`);
+  `bento-sidecar worker` runs the worker alone and `bento-sidecar migrate` only upgrades the catalog. The headless
+  `bento daemon run` hosts the same API and worker tasks; Android starts them through `bento-ffi`.
+- Telegram has no inbound HTTP entrypoint: the engine reaches the user's account through an in-process MTProto client
+  (grammers). The Bot API webhook was removed.
+- Desktop main: Electron entry under `apps/desktop/src/main`; it supervises the packaged `bento-sidecar` and loads the compiled web renderer.
 
 ## HTTP Route Groups
 

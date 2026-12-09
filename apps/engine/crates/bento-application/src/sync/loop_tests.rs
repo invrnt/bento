@@ -1,5 +1,5 @@
-//! Port of the loop half of `tests/unit/sync/test_sync_status_loop.py` (the status half lives in `status.rs`). The
-//! loop runs on real tokio time with millisecond policies, as in Python.
+//! The sync loop (the status half lives in `status.rs`). The
+//! loop runs on real tokio time with millisecond policies.
 
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration as StdDuration;

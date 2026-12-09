@@ -1,5 +1,3 @@
-//! Port of `bento/ports/content.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::PathBuf;
 
 use async_trait::async_trait;

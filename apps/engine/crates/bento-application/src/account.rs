@@ -1,5 +1,3 @@
-//! Port of `bento/application/account.py`.
-//!
 //! Telegram sign-in of this device (API process).
 //!
 //! Login runs in the API process; after the session changes the worker is asked to reload (`account_reload`).
@@ -17,7 +15,7 @@ use bento_domain::jobs::{JobPriority, JobType};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::telegram::TelegramAccountPort;
 
-/// The Telegram account of this process, if this build has Telegram credentials. `Err` is what the Python callable
+/// The Telegram account of this process, if this build has Telegram credentials. `Err` is what the resolver
 /// raises while building the Telegram runtime; it reaches the caller unchanged.
 pub type AccountResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn TelegramAccountPort>>, DomainError> + Send + Sync>;
 

@@ -1,8 +1,4 @@
-//! Port of `bento/application/search/__init__.py`.
-//!
-//! Python also has `application/search.py`, an older copy that the `search/` package shadows (a package wins over a
-//! module of the same name, so nothing can import it): it lacks `origin`/`device_id` and the `limit` clamp. It is
-//! dead code and is not ported.
+//! Search use cases.
 
 use std::sync::Arc;
 
@@ -19,7 +15,7 @@ pub struct SearchAssetsQuery {
     pub folder_id: Option<String>,
     pub date_from: Option<DateTime<Utc>>,
     pub date_to: Option<DateTime<Utc>>,
-    /// Python default: 50; clamped to 1..=100 by the use case.
+    /// Default: 50; clamped to 1..=100 by the use case.
     pub limit: i64,
     pub cursor: Option<String>,
     pub origin: Option<SearchOrigin>,

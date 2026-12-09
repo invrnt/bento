@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/storage/cache.py`.
-//!
 //! Local plaintext copies of remote blobs (`cache_entries`) with LRU eviction of uploaded originals.
 //!
 //! Entries point either at the file ingestion stored under `uploads/` (kept after upload) or at a download

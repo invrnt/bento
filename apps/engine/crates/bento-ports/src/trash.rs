@@ -1,5 +1,3 @@
-//! Port of `bento/ports/trash.py`. Owner: see docs/architecture/rust-migration.md.
-
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
@@ -9,12 +7,12 @@ use bento_domain::trash::TrashItem;
 
 #[async_trait]
 pub trait TrashRepositoryPort: Send + Sync {
-    /// Returns `(items, next_cursor)`. Python defaults: `cursor = None`, `limit = 50`.
+    /// Returns `(items, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError>;
 
     async fn restore(&self, ids: &[String]) -> Result<i64, DomainError>;
 
-    /// Python default: `limit = 100`.
+    /// Default: `limit = 100`.
     async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError>;
 
     /// Removes catalog rows after their blobs were deleted remotely and locally.

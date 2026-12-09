@@ -1,5 +1,3 @@
-//! Port of `bento/ports/inbox.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Records of the Telegram Inbox items this device handled (`application/inbox.rs`).
 
 use std::fmt;

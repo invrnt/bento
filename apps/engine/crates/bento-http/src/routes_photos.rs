@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_photos.py`: timeline, selections and bulk actions, memories, albums and
+//! Timeline, selections and bulk actions, memories, albums and
 //! per-photo edits.
 
 use std::collections::HashMap;

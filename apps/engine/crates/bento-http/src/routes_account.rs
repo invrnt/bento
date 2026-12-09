@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_account.py`.
-//!
 //! Telegram sign-in (`/account`). Sessions, login tokens, codes, and passwords never appear in responses.
 
 use std::sync::Arc;

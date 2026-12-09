@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_sync.py`: `/sync/status` and `/sync/now` (contract:
+//! `/sync/status` and `/sync/now` (contract:
 //! `docs/api/telegram-first-endpoints.md` § Sync).
 
 use std::collections::BTreeMap;
@@ -95,7 +95,7 @@ pub async fn sync_status(State(state): State<AppState>) -> Response {
     .await;
     match result {
         Ok(response) => ok_json(&response),
-        // Python let these surface as unhandled exceptions.
+        // These surface as internal errors.
         Err(error) => internal_server_error(&error),
     }
 }
@@ -199,7 +199,7 @@ pub(crate) mod test_app {
             storage_backend: storage_backend.to_string(),
             ..Settings::default()
         };
-        // Like the Python API fixtures: the API never creates the catalog, so migrate it first.
+        // The API never creates the catalog, so migrate it first.
         bento_infrastructure::db::migrate::run_migrations(&settings).expect("migrations");
         let options = CreateAppOptions {
             guard_environ: Some(HashMap::new()),
@@ -210,7 +210,7 @@ pub(crate) mod test_app {
     }
 
     pub(crate) async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        // Like the Python tests' client (`WEB_CLIENT_HEADERS`): the request guard requires it on unsafe methods.
+        // Web client headers: the request guard requires it on unsafe methods.
         let mut builder = Request::builder()
             .method(method)
             .uri(uri)

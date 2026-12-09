@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/errors.py`.
-//!
 //! Translation of MTProto (grammers) failures into Bento domain errors, never echoing request payloads.
 //!
 //! Telethon raised one exception class per RPC error; grammers returns an [`InvocationError`] whose `Rpc` variant

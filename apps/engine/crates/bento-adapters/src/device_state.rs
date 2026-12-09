@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/device_state.py`.
-//!
 //! Device policy settings and the run-now override, read from the catalog (shared by the API and worker).
 
 use std::collections::HashMap;
@@ -29,7 +27,7 @@ pub const POLICY_KEYS: [&str; 4] = [
 ];
 pub const CACHE_SECONDS: f64 = 2.0;
 
-/// Monotonic seconds (Python `time.monotonic`).
+/// Monotonic seconds.
 pub type MonotonicClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 static MONOTONIC_START: Lazy<Instant> = Lazy::new(Instant::now);
@@ -61,19 +59,19 @@ impl SQLiteDevicePolicySource {
         }
     }
 
-    /// Python keyword `locked=`.
+    /// Locked setting values.
     pub fn with_locked(mut self, locked: HashMap<String, Value>) -> Self {
         self.locked = locked;
         self
     }
 
-    /// Python keyword `clock=`.
+    /// Clock override.
     pub fn with_clock(mut self, clock: MonotonicClock) -> Self {
         self.clock = clock;
         self
     }
 
-    /// Python `__call__`. A catalog read error falls back to locked values and platform defaults (not cached):
+    /// The current policy. A catalog read error falls back to locked values and platform defaults (not cached):
     /// the worker asks again before the next claim.
     pub fn call(&self) -> DevicePolicy {
         match self.try_call() {
@@ -141,7 +139,7 @@ impl SQLiteRunNowState {
         Self { database, clock }
     }
 
-    /// Python `__call__`: the override instant, or None (also when the catalog cannot be read).
+    /// The override instant, or None (also when the catalog cannot be read).
     pub fn call(&self) -> Option<DateTime<Utc>> {
         let stored = self.database.with_conn(|conn| {
             Ok(conn
@@ -173,7 +171,7 @@ impl SQLiteRunNowState {
     }
 }
 
-/// Python truthiness of a registry default.
+/// Truthiness of a registry default.
 fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -230,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn as_bool_matches_python() {
+    fn as_bool_follows_truthiness_rules() {
         assert!(as_bool(&json!(true), false));
         assert!(as_bool(&json!(" Yes "), false));
         assert!(!as_bool(&json!("0"), true));

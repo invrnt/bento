@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/albums.py`.
-
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;

@@ -1,5 +1,3 @@
-//! Port of `bento/application/drive_paths.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Address the Drive by path (`api/cli-endpoints.md`): resolve, mkdir -p, bounded tree, id -> path, sha256 lookup.
 
 use std::collections::{HashMap, HashSet};

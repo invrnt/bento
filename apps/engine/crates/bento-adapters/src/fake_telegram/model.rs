@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/model.py`.
-//!
 //! Values the fake Telegram cloud returns, and the errors it raises (shaped like the MTProto adapter's).
 
 use std::path::PathBuf;
@@ -106,7 +104,7 @@ impl FakeAdminRights {
             .collect()
     }
 
-    /// `getattr(rights, name)`; unknown names are false.
+    /// The right called `name`; unknown names are false.
     pub fn get(&self, name: &str) -> bool {
         match name {
             "post" => self.post,
@@ -400,7 +398,7 @@ pub(crate) fn details(pairs: &[(&str, Value)]) -> Map<String, Value> {
         .collect()
 }
 
-/// An IO failure of the fake cloud's files: a missing file is a missing remote object, as in the Python adapter.
+/// An IO failure of the fake cloud's files: a missing file is a missing remote object.
 pub(crate) fn io_error(error: std::io::Error) -> DomainError {
     if error.kind() != std::io::ErrorKind::NotFound {
         tracing::debug!(target: "bento.telegram.fake", "fake cloud file operation failed: {error}");
@@ -408,7 +406,7 @@ pub(crate) fn io_error(error: std::io::Error) -> DomainError {
     missing_remote()
 }
 
-/// Python truthiness of a JSON value.
+/// Truthiness of a JSON value (null, false, zero and empty values are false).
 pub(crate) fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,

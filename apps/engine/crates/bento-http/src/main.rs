@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/main.py`: the axum application (`create_app`), its shared state (`AppState`), the
+//! The axum application (`create_app`), its shared state (`AppState`), the
 //! CORS layer (Starlette `CORSMiddleware` semantics) and the loopback server with the `BENTO_API_READY` line.
 
 use std::any::Any;
@@ -29,12 +29,12 @@ use crate::request_guard::{
 };
 use crate::routes_common::{AssetRouteDependencies, ProductRouteDependencies};
 
-/// Values the Python app kept on `app.state` once built (`asset_route_dependencies`, `account_service`, …), plus
+/// Values the app keeps once built (`asset_route_dependencies`, `account_service`, …), plus
 /// test overrides (`storage_pipeline`). `extensions` is a typed cache for any other module (A23 routers):
 /// `state.cache.get_or_init("routes_search.service", || Arc::new(...))`.
 #[derive(Default)]
 pub struct AppCache {
-    /// Test/embedder override of `get_storage_pipeline(settings)` (Python `app.state.storage_pipeline`).
+    /// Test/embedder override of `get_storage_pipeline(settings)`.
     pub storage_pipeline: OnceLock<Arc<StoragePipelineComponents>>,
     pub asset_route_dependencies: OnceLock<Arc<AssetRouteDependencies>>,
     pub product_route_dependencies: OnceLock<Arc<ProductRouteDependencies>>,
@@ -66,7 +66,7 @@ impl AppCache {
             .and_then(|value| value.downcast::<T>().ok())
     }
 
-    /// Replaces the value under `key` (tests use it as Python tests assigned `app.state.<name>`).
+    /// Replaces the value under `key` (tests use it to install overrides).
     pub fn set<T: Any + Send + Sync>(&self, key: &'static str, value: Arc<T>) {
         let mut extensions = self.extensions.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         extensions.insert(key, value as Arc<dyn Any + Send + Sync>);
@@ -115,7 +115,7 @@ pub struct DesktopIntegration {
     pub origin: String,
 }
 
-/// Python `create_app` keyword arguments.
+/// Options of `create_app`.
 pub struct CreateAppOptions {
     /// The composition root; built with `Services::new(settings)` when absent.
     pub services: Option<Arc<Services>>,
@@ -124,7 +124,7 @@ pub struct CreateAppOptions {
     pub guard_environ: Option<HashMap<String, String>>,
     /// Required when `settings.runtime_mode == "desktop"`.
     pub desktop: Option<DesktopIntegration>,
-    /// `interfaces/desktop/routes.py` router, mounted at `/api/desktop` (not in the schema).
+    /// The desktop router, mounted at `/api/desktop` (not in the schema).
     pub desktop_router: Option<Router<AppState>>,
     /// `false` serves no schema (the schema is exported at build time).
     pub openapi: bool,
@@ -223,7 +223,7 @@ pub fn create_app_with_state(
         // Inside CORS, so the web client can still read these rejections.
         .layer(middleware::from_fn_with_state(gate, gate_middleware))
         .layer(middleware::from_fn_with_state(cors, cors_middleware))
-        // Uploads stream to disk; sizes are enforced by the use cases (`upload_too_large`), as in Python.
+        // Uploads stream to disk; sizes are enforced by the use cases (`upload_too_large`).
         .layer(DefaultBodyLimit::disable())
 }
 
@@ -400,7 +400,7 @@ async fn bind(host: &str, port: u16) -> Result<tokio::net::TcpListener, ServeErr
     Ok(tokio::net::TcpListener::bind(SocketAddr::new(ip, port)).await?)
 }
 
-/// `python -m bento.interfaces.http.main`: the desktop launcher's `api` command lives in `bento-cli`
+/// Headless API entry point: the desktop launcher's `api` command lives in `bento-cli`
 /// (`bento-sidecar api`); this entry serves the headless API on an ephemeral loopback port.
 pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let settings: Arc<Settings> = bento_infrastructure::settings::get_settings()?;

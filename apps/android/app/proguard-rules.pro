@@ -1,17 +1,11 @@
-# Release rules. R8 runs in full mode (AGP default). Libraries ship their own consumer rules (Chaquopy,
-# Hilt/Dagger, AndroidX, Media3, CameraX, ML Kit, OkHttp, Coil, kotlinx.serialization); this file covers what they
+# Release rules. R8 runs in full mode (AGP default). Libraries ship their own consumer rules (JNA and the
+# Rust engine bindings in core/engine, Hilt/Dagger, AndroidX, Media3, CameraX, ML Kit, OkHttp, Coil, kotlinx.serialization); this file covers what they
 # cannot know about Bento. Verify a change with `scripts/release.sh --dry-run` (it inspects the R8 output).
 
 -keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 # Readable stack traces with the archived mapping.txt.
 -keepattributes SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile
-
-# --- Chaquopy: Python calls Kotlin by name -----------------------------------------------------------------------
-# The bridges handed to Python (core/engine BridgeSet) are kept by core/engine/consumer-rules.pro. Anything else
-# Python reaches through `java`/`jclass` must be listed here; today nothing does (grep `jclass` in apps/api/src).
--keep class com.chaquo.python.** { *; }
--dontwarn com.chaquo.python.**
 
 # --- kotlinx.serialization ----------------------------------------------------------------------------------------
 # Generated OpenAPI DTOs (core/api) and every Bento @Serializable class: keep the companion serializer accessors

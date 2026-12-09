@@ -1,4 +1,4 @@
-//! Port of `bento/domain/drive_paths.py`: drive paths, pure parsing, normalization, and canonical formatting
+//! Drive paths, pure parsing, normalization, and canonical formatting
 //! (`api/cli-endpoints.md`).
 //!
 //! Folder and asset names are not unique among siblings and are stored as typed, so names are compared
@@ -61,7 +61,7 @@ pub struct DriveIdRef {
     pub id: String,
 }
 
-/// Python `DriveRef = DrivePath | DriveIdRef`.
+/// A drive item named by path or by id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DriveRef {
     Path(DrivePath),
@@ -88,7 +88,7 @@ impl PathCandidate {
 }
 
 impl DomainError {
-    /// Python `PathNotFoundError(path, missing_from)`.
+    /// `path` does not exist; `missing_from` is the first missing component.
     pub fn path_not_found(path: impl Into<String>, missing_from: i64) -> Self {
         DomainError::new(
             PATH_NOT_FOUND,
@@ -97,7 +97,7 @@ impl DomainError {
         )
     }
 
-    /// Python `PathAmbiguousError(path, candidates)`: the oldest [`MAX_AMBIGUOUS_CANDIDATES`] candidates.
+    /// `path` matches several items: the oldest [`MAX_AMBIGUOUS_CANDIDATES`] candidates.
     pub fn path_ambiguous(path: impl Into<String>, candidates: impl IntoIterator<Item = PathCandidate>) -> Self {
         let mut ordered: Vec<PathCandidate> = candidates.into_iter().collect();
         ordered.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
@@ -114,7 +114,7 @@ impl DomainError {
     }
 }
 
-/// Python `datetime.isoformat()` of an aware UTC datetime: `2026-01-01T00:00:00+00:00`, with microseconds only
+/// ISO-8601 of a UTC datetime: `2026-01-01T00:00:00+00:00`, with microseconds only
 /// when they are not zero.
 pub(crate) fn isoformat(value: &DateTime<Utc>) -> String {
     let micros = value.timestamp_subsec_micros();
@@ -204,7 +204,7 @@ fn invalid(reason: &str) -> DomainError {
     DomainError::validation_failed("Invalid drive path", crate::details! {"reason" => reason})
 }
 
-/// Python `str.casefold()`: lowercase plus the full case foldings that differ from lowercasing
+/// Unicode case folding (`str.casefold` rules): lowercase plus the full case foldings that differ from lowercasing
 /// (`ß` → `ss`, final sigma, ligatures, Greek symbol variants).
 pub fn casefold(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
@@ -374,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn isoformat_matches_python() {
+    fn isoformat_keeps_the_offset_and_microseconds() {
         let at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
         assert_eq!(isoformat(&at), "2026-01-01T00:00:00+00:00");
         let at = at + Duration::microseconds(5);

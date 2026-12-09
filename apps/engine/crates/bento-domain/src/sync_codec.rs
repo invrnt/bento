@@ -1,8 +1,6 @@
-//! Port of `bento/domain/sync_codec.py`.
-//!
-//! Wire encodings used inside sync payloads (unpadded base64url, little-endian float32 vectors), plus the Python
-//! built-in conversions (`str()`, `int()`, `float()`, `repr(float)`) that the decoders apply to JSON values, so a
-//! payload is accepted or rejected exactly as the Python reference does.
+//! Wire encodings used inside sync payloads (unpadded base64url, little-endian float32 vectors), plus the lenient
+//! conversions (`str()`, `int()`, `float()`, `repr(float)` semantics) that the decoders apply to JSON values, so a
+//! payload is accepted or rejected exactly as payloads written by earlier Bento versions expect.
 
 use base64::Engine;
 use base64::alphabet;
@@ -12,7 +10,7 @@ use serde_json::Value;
 
 use crate::errors::DomainError;
 
-/// Lenient decoder (trailing bits allowed) so a non-canonical string reaches the canonical check, as in Python.
+/// Lenient decoder (trailing bits allowed) so a non-canonical string reaches the canonical check.
 const URL_SAFE_LENIENT: GeneralPurpose = GeneralPurpose::new(
     &alphabet::URL_SAFE,
     GeneralPurposeConfig::new()
@@ -45,7 +43,7 @@ pub fn b64url_decode(text: &str) -> Result<Vec<u8>, DomainError> {
     Ok(decoded)
 }
 
-/// Little-endian float32 (Python `struct.pack("<Nf")`; each value rounds to the nearest `f32`).
+/// Little-endian float32 (each value rounds to the nearest `f32`).
 pub fn encode_vector(vector: &[f64]) -> String {
     let mut raw = Vec::with_capacity(vector.len() * 4);
     for value in vector {
@@ -76,19 +74,19 @@ pub fn decode_vector(text: &str, dimensions: i64) -> Result<Vec<f64>, DomainErro
 }
 
 // --------------------------------------------------------------------------------------
-// Python built-in conversions over JSON values
+// Conversions over JSON values
 
-/// Which Python exception a failed conversion raises.
+/// Why a conversion failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum PyConversionError {
+pub enum ConversionError {
     #[error("TypeError")]
     Type,
     #[error("ValueError")]
     Value,
 }
 
-impl PyConversionError {
-    /// The Python exception class name (`type(exc).__name__`).
+impl ConversionError {
+    /// The error class name (`ValueError` / `TypeError`), as reported in error details.
     pub fn type_name(&self) -> &'static str {
         match self {
             Self::Type => "TypeError",
@@ -97,9 +95,9 @@ impl PyConversionError {
     }
 }
 
-/// Python `repr(float)` (and `json.dumps` of a finite float): shortest round-trip digits, fixed notation for
-/// decimal exponents in [-4, 16), else `1e+16` / `1e-05` style.
-pub fn py_float_repr(value: f64) -> String {
+/// Float text (`repr(float)` rules, also the JSON form of a finite float): shortest round-trip digits, fixed notation
+/// for decimal exponents in [-4, 16), else `1e+16` / `1e-05` style.
+pub fn float_repr(value: f64) -> String {
     if value.is_nan() {
         return "nan".to_string();
     }
@@ -138,7 +136,7 @@ pub fn py_float_repr(value: f64) -> String {
     format!("{sign}{body}")
 }
 
-fn py_repr_str(value: &str) -> String {
+fn quoted_repr(value: &str) -> String {
     let quote = if value.contains('\'') && !value.contains('"') {
         '"'
     } else {
@@ -164,15 +162,15 @@ fn py_repr_str(value: &str) -> String {
     out
 }
 
-fn py_repr(value: &Value) -> String {
+fn value_repr(value: &Value) -> String {
     match value {
-        Value::String(text) => py_repr_str(text),
-        other => py_str(other),
+        Value::String(text) => quoted_repr(text),
+        other => display_str(other),
     }
 }
 
-/// Python `str(value)` of a decoded JSON value.
-pub fn py_str(value: &Value) -> String {
+/// Display text of a decoded JSON value (`None`, `True`, `False` for null and booleans).
+pub fn display_str(value: &Value) -> String {
     match value {
         Value::Null => "None".to_string(),
         Value::Bool(true) => "True".to_string(),
@@ -183,44 +181,44 @@ pub fn py_str(value: &Value) -> String {
             } else if let Some(int) = number.as_u64() {
                 int.to_string()
             } else {
-                py_float_repr(number.as_f64().unwrap_or(f64::NAN))
+                float_repr(number.as_f64().unwrap_or(f64::NAN))
             }
         }
         Value::String(text) => text.clone(),
-        Value::Array(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
+        Value::Array(items) => format!("[{}]", items.iter().map(value_repr).collect::<Vec<_>>().join(", ")),
         Value::Object(map) => format!(
             "{{{}}}",
             map.iter()
-                .map(|(key, item)| format!("{}: {}", py_repr_str(key), py_repr(item)))
+                .map(|(key, item)| format!("{}: {}", quoted_repr(key), value_repr(item)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
     }
 }
 
-/// Python `int(text)` for a string: surrounding whitespace, an optional sign, ASCII digits with single `_`
+/// Integer literal of a string: surrounding whitespace, an optional sign, ASCII digits with single `_`
 /// separators.
-fn py_int_from_str(text: &str) -> Result<i64, PyConversionError> {
-    let trimmed = text.trim_matches(crate::search_terms::is_py_space);
+fn int_from_str(text: &str) -> Result<i64, ConversionError> {
+    let trimmed = text.trim_matches(crate::search_terms::is_space_char);
     let (negative, body) = match trimmed.as_bytes().first() {
         Some(b'-') => (true, &trimmed[1..]),
         Some(b'+') => (false, &trimmed[1..]),
         _ => (false, trimmed),
     };
     if body.is_empty() || body.starts_with('_') || body.ends_with('_') || body.contains("__") {
-        return Err(PyConversionError::Value);
+        return Err(ConversionError::Value);
     }
     if !body.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
-        return Err(PyConversionError::Value);
+        return Err(ConversionError::Value);
     }
     let digits: String = body.chars().filter(|c| *c != '_').collect();
-    let magnitude: i128 = digits.parse().map_err(|_| PyConversionError::Value)?;
+    let magnitude: i128 = digits.parse().map_err(|_| ConversionError::Value)?;
     let signed = if negative { -magnitude } else { magnitude };
-    i64::try_from(signed).map_err(|_| PyConversionError::Value)
+    i64::try_from(signed).map_err(|_| ConversionError::Value)
 }
 
-/// Python `int(value)` of a decoded JSON value (floats truncate toward zero, booleans are 0/1).
-pub fn py_int(value: &Value) -> Result<i64, PyConversionError> {
+/// Integer of a decoded JSON value (floats truncate toward zero, booleans are 0/1).
+pub fn coerce_int(value: &Value) -> Result<i64, ConversionError> {
     match value {
         Value::Bool(flag) => Ok(i64::from(*flag)),
         Value::Number(number) => {
@@ -228,40 +226,40 @@ pub fn py_int(value: &Value) -> Result<i64, PyConversionError> {
                 return Ok(int);
             }
             if number.as_u64().is_some() {
-                return Err(PyConversionError::Value);
+                return Err(ConversionError::Value);
             }
-            let float = number.as_f64().ok_or(PyConversionError::Value)?;
+            let float = number.as_f64().ok_or(ConversionError::Value)?;
             if !float.is_finite() || float.trunc() < i64::MIN as f64 || float.trunc() >= i64::MAX as f64 {
-                return Err(PyConversionError::Value);
+                return Err(ConversionError::Value);
             }
             Ok(float.trunc() as i64)
         }
-        Value::String(text) => py_int_from_str(text),
-        _ => Err(PyConversionError::Type),
+        Value::String(text) => int_from_str(text),
+        _ => Err(ConversionError::Type),
     }
 }
 
-/// Python `float(value)` of a decoded JSON value.
-pub fn py_float(value: &Value) -> Result<f64, PyConversionError> {
+/// Float of a decoded JSON value.
+pub fn coerce_float(value: &Value) -> Result<f64, ConversionError> {
     match value {
         Value::Bool(flag) => Ok(if *flag { 1.0 } else { 0.0 }),
-        Value::Number(number) => number.as_f64().ok_or(PyConversionError::Value),
+        Value::Number(number) => number.as_f64().ok_or(ConversionError::Value),
         Value::String(text) => {
-            let trimmed = text.trim_matches(crate::search_terms::is_py_space);
+            let trimmed = text.trim_matches(crate::search_terms::is_space_char);
             if trimmed.is_empty() || trimmed.starts_with('_') || trimmed.ends_with('_') || trimmed.contains("__") {
-                return Err(PyConversionError::Value);
+                return Err(ConversionError::Value);
             }
             trimmed
                 .replace('_', "")
                 .parse::<f64>()
-                .map_err(|_| PyConversionError::Value)
+                .map_err(|_| ConversionError::Value)
         }
-        _ => Err(PyConversionError::Type),
+        _ => Err(ConversionError::Type),
     }
 }
 
-/// Python `value == expected` for a decoded JSON value and an integer (`1 == 1.0 == True`).
-pub fn py_eq_int(value: Option<&Value>, expected: i64) -> bool {
+/// Numeric equality of a decoded JSON value and an integer (`1 == 1.0 == True`).
+pub fn eq_int(value: Option<&Value>, expected: i64) -> bool {
     match value {
         Some(Value::Bool(flag)) => i64::from(*flag) == expected,
         Some(Value::Number(number)) => {
@@ -275,8 +273,8 @@ pub fn py_eq_int(value: Option<&Value>, expected: i64) -> bool {
     }
 }
 
-/// Python truthiness of a decoded JSON value.
-pub fn py_truthy(value: &Value) -> bool {
+/// Truthiness of a decoded JSON value (null, false, zero and empty values are false).
+pub fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(flag) => *flag,
@@ -326,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn float_repr_matches_python() {
+    fn float_repr_uses_shortest_round_trip_digits() {
         for (value, expected) in [
             (1.0, "1.0"),
             (0.1, "0.1"),
@@ -339,22 +337,37 @@ mod tests {
             (123.456, "123.456"),
             (2.5e300, "2.5e+300"),
         ] {
-            assert_eq!(py_float_repr(value), expected);
+            assert_eq!(float_repr(value), expected);
         }
     }
 
     #[test]
-    fn python_conversions() {
-        assert_eq!(py_str(&json!(5)), "5");
-        assert_eq!(py_str(&json!(null)), "None");
-        assert_eq!(py_str(&json!(1.5)), "1.5");
-        assert_eq!(py_str(&json!(["a", 1])), "['a', 1]");
-        assert_eq!(py_int(&json!(" 12 ")), Ok(12));
-        assert_eq!(py_int(&json!(2.9)), Ok(2));
-        assert_eq!(py_int(&json!(true)), Ok(1));
-        assert_eq!(py_int(&json!("1.5")), Err(PyConversionError::Value));
-        assert_eq!(py_int(&json!(null)), Err(PyConversionError::Type));
-        assert_eq!(py_float(&json!("0.5")), Ok(0.5));
-        assert!(py_eq_int(Some(&json!(1.0)), 1) && py_eq_int(Some(&json!(true)), 1) && !py_eq_int(None, 1));
+    fn value_conversions() {
+        assert_eq!(display_str(&json!(5)), "5");
+        assert_eq!(display_str(&json!(null)), "None");
+        assert_eq!(display_str(&json!(1.5)), "1.5");
+        assert_eq!(display_str(&json!(["a", 1])), "['a', 1]");
+        assert_eq!(coerce_int(&json!(" 12 ")), Ok(12));
+        assert_eq!(coerce_int(&json!(2.9)), Ok(2));
+        assert_eq!(coerce_int(&json!(true)), Ok(1));
+        assert_eq!(coerce_int(&json!("1.5")), Err(ConversionError::Value));
+        assert_eq!(coerce_int(&json!(null)), Err(ConversionError::Type));
+        assert_eq!(coerce_float(&json!("0.5")), Ok(0.5));
+        assert!(eq_int(Some(&json!(1.0)), 1) && eq_int(Some(&json!(true)), 1) && !eq_int(None, 1));
+    }
+
+    #[test]
+    fn codecs_are_strict_and_round_trip() {
+        assert_eq!(
+            b64url_decode(&b64url_encode(b"\xff\x00grant")).unwrap(),
+            b"\xff\x00grant"
+        );
+        for bad in ["abc=", "a+b/", "a", "ab$"] {
+            assert!(b64url_decode(bad).is_err(), "{bad}");
+        }
+        let vector = [0.5, -1.25, 3.0];
+        assert_eq!(decode_vector(&encode_vector(&vector), 3).unwrap(), vector.to_vec());
+        assert!(decode_vector(&encode_vector(&vector), 4).is_err());
+        assert!(decode_vector(&b64url_encode(&f32::NAN.to_le_bytes()), 1).is_err());
     }
 }

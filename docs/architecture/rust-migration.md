@@ -1,6 +1,11 @@
 # Rust migration of the backend
 
-Status: in progress on `feature/rust-migration`. Owner decision 2026-12-08. The Python backend
+> **Status: complete.** The backend is the Rust engine in `apps/engine`; `apps/api` and the Python tooling (uv, Ruff,
+> import-linter, pytest, PyInstaller, Chaquopy) are removed. This document is now the historical record of the
+> migration: the Python paths, waves and agent tables below describe how it was done, not the current repo. Current
+> layout: [repo-structure.md](repo-structure.md) and [boundaries-layers.md](boundaries-layers.md).
+
+Original status: in progress on `feature/rust-migration`. Owner decision 2026-12-08. The Python backend
 (`apps/api/src/bento`, ~58k lines) is ported to Rust in `apps/engine` (Cargo workspace). Goals: one process instead of
 three (API + worker as tokio tasks), ~20-40 MB RSS for the headless daemon instead of ~220 MB, a single static-ish
 binary, and later an Android engine through uniffi instead of Chaquopy. Python stays the reference until the Rust engine
@@ -95,6 +100,16 @@ passes the differential suite; Juan validates the app end to end after the last 
   This is Python's executed SQL order (checked with the SQLAlchemy echo: the ORM flushes `DELETE FROM assets` at
   commit, after the bulk `backup_files`/`jobs` statements), not its source order. Pinned by
   `purge_runs_remote_then_catalog_then_local_then_index` and `purge_drops_pending_jobs_before_the_asset_row`.
+- **EXIF text tags stored as lists (repaired).** Before the fix in `media::metadata::pillow_value`, ASCII tags whose
+  Pillow tag length is not 1 (`GPSLatitudeRef`, `GPSLongitudeRef`, `GPSDateStamp`, ...: `exif::LISTED_TEXT_TAGS`)
+  were stored as `["S"]`, so `gps_lat`/`gps_lon` lost their sign and the GPS date gave `exif_zone` instead of
+  `exif_gps` capture times. Reads accept the list shape (`exif::text_value`). `db::exif_repair` unwraps the tags and
+  recomputes the coordinates, and moves `exif_zone` captures to `exif_gps` when the GPS date allows it (user dates are
+  never touched). It runs once per catalog as the first post-head data repair (`migrations::DATA_REPAIRS`, counted in
+  `PRAGMA user_version`; new catalogs start with it done) from `engine::upgrade` and `run_migrations`, and writes no
+  sync ops or field clocks: every device repairs its own copy to the same values. Sync apply repairs asset ops from
+  peers still on the old engine the same way, rewriting only the fields the op carries. Residual: a peer op that
+  carries `taken_*` without `created_at` keeps its `exif_zone` capture.
 
 ## Waves
 
@@ -103,7 +118,7 @@ passes the differential suite; Juan validates the app end to end after the last 
 | 0 | done | workspace, crate skeleton mirroring Python, pinned dependencies, `contracts/openapi.json`, this document |
 | 1 | done 2026-12-08 | 28 writing agents in parallel, ownership below; nobody compiles |
 | 2 | done 2026-12-08 | whole workspace compiles; 1,547 unit tests pass. Application-layer port traits that adapters implement moved to `bento-ports` (re-exported from the old paths) |
-| 3 | in progress (desktop sidecar swap, differential 148/0, mixed-engine vault done) | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
+| 3 | in progress (desktop sidecar swap, differential 148/0, mixed-engine vault done) | differential suite: Python `tests/api` against the Rust server; mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
 | 4 | in progress | Android engine through uniffi (replaces Chaquopy), emulator journeys |
 | 5 | in progress | remove Python entirely (owner decision 2026-12-08); see "Wave 5" below |
 

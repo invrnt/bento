@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/fallback_flow.py`.
-//!
 //! Sync-channel fallback flows: commit-then-reveal offers, SAS confirmation, grants, and the host's request index.
 
 use std::collections::{BTreeSet, HashSet, VecDeque};

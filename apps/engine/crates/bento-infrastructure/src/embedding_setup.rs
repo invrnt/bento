@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/embedding_setup.py`.
-//!
 //! Smart search wiring from settings, shared by the worker (owns the server) and the API (reads embedder.json).
 //!
 //! Providers (`embeddings_provider`):
@@ -46,7 +44,7 @@ pub const SMART_PROVIDERS: [&str; 2] = ["managed", "custom"];
 /// The pre-Stage-24 default pointed at a hand-started server; it no longer means "external server".
 pub const LEGACY_DEFAULT_SERVER_URL: &str = "http://127.0.0.1:8080/v1/embeddings";
 
-/// Python returned any of the three provider classes (`EmbeddingVectorProviderPort | SpaceEmbeddingProviderPort`).
+/// The provider flavours `get_embedding_provider` may return.
 #[derive(Clone)]
 pub enum EmbeddingProvider {
     Disabled(Arc<DisabledEmbeddingProvider>),
@@ -673,6 +671,242 @@ mod tests {
         std::fs::create_dir_all(weights.parent().expect("parent")).expect("mkdir");
         std::fs::write(&weights, b"ggg").expect("write");
         assert!(targets.target().await.is_none()); // a partial or wrong file never runs
+    }
+
+    // Fakes: the packaged specs, EG2 with a 4-byte weights file so
+    // "installed" needs no 300 MB fixture.
+
+    fn packaged_specs() -> (ModelSpec, ModelSpec) {
+        let catalog = crate::models::packaged_model_catalog().expect("catalog");
+        let mut specs = catalog.all().into_iter();
+        let mut eg2 = specs.next().expect("eg2");
+        for file in eg2.files.iter_mut() {
+            if file.role == bento_domain::smart_search::ModelFileRole::Weights {
+                file.size_bytes = 4;
+            }
+        }
+        (eg2, specs.next().expect("qwen"))
+    }
+
+    struct FakeCatalog {
+        eg2: ModelSpec,
+        qwen: ModelSpec,
+    }
+
+    impl FakeCatalog {
+        fn new() -> Self {
+            let (eg2, qwen) = packaged_specs();
+            Self { eg2, qwen }
+        }
+    }
+
+    impl ModelCatalogPort for FakeCatalog {
+        fn default(&self) -> ModelSpec {
+            self.eg2.clone()
+        }
+
+        fn get(&self, model_id: &str, _revision: Option<&str>) -> Option<ModelSpec> {
+            [&self.eg2, &self.qwen]
+                .into_iter()
+                .find(|spec| spec.model_id == model_id)
+                .cloned()
+        }
+
+        fn all(&self) -> Vec<ModelSpec> {
+            vec![self.eg2.clone(), self.qwen.clone()]
+        }
+    }
+
+    struct FakeStore {
+        root: PathBuf,
+    }
+
+    impl ModelStorePort for FakeStore {
+        fn installed(&self) -> Result<Vec<bento_ports::models::InstalledModel>, DomainError> {
+            Ok(Vec::new())
+        }
+
+        fn path_for(&self, spec: &ModelSpec, file: &bento_domain::smart_search::ModelFile) -> PathBuf {
+            self.root.join(&spec.model_id).join(&spec.revision).join(&file.name)
+        }
+
+        fn part_path_for(&self, spec: &ModelSpec, file: &bento_domain::smart_search::ModelFile) -> PathBuf {
+            self.path_for(spec, file).with_file_name(format!("{}.part", file.name))
+        }
+
+        fn free_bytes(&self) -> Result<i64, DomainError> {
+            Ok(1_000_000_000_000)
+        }
+
+        fn remove(&self, _spec: &ModelSpec) -> Result<i64, DomainError> {
+            Ok(0)
+        }
+
+        fn verify(&self, _spec: &ModelSpec) -> Result<bool, DomainError> {
+            Ok(true)
+        }
+    }
+
+    fn install(store: &FakeStore, spec: &ModelSpec, size: usize) -> PathBuf {
+        let path = store.path_for(spec, spec.weights());
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&path, vec![b'g'; size]).expect("write");
+        path
+    }
+
+    fn fake_ports(root: &Path) -> (Arc<FakeCatalog>, Arc<FakeStore>) {
+        (
+            Arc::new(FakeCatalog::new()),
+            Arc::new(FakeStore {
+                root: root.join("models"),
+            }),
+        )
+    }
+
+    #[tokio::test]
+    async fn managed_target_requires_the_installed_weights() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (catalog, store) = fake_ports(dir.path());
+        let eg2 = catalog.eg2.clone();
+        let targets = SettingsRuntimeTargets::new(
+            &settings(&dir.path().join("data")),
+            Some(catalog.clone()),
+            Some(store.clone()),
+            None,
+            None,
+        );
+        assert!(targets.target().await.is_none()); // not downloaded yet
+        let (_, space) = targets.model().expect("model");
+        assert_eq!(space.id, eg2.space(Some(512), false).expect("space").id);
+
+        install(&store, &eg2, 3);
+        assert!(targets.target().await.is_none()); // a partial or wrong file never runs
+
+        let weights = install(&store, &eg2, 4);
+        let target = targets.target().await.expect("target");
+        assert_eq!(target.weights, weights);
+        assert_eq!(target.space.dims, 512);
+        assert_eq!(target.spec, eg2);
+    }
+
+    #[test]
+    fn managed_dims_and_model_come_from_settings() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (catalog, store) = fake_ports(dir.path());
+        let model = |values: &Settings| {
+            SettingsRuntimeTargets::new(values, Some(catalog.clone()), Some(store.clone()), None, None)
+                .model()
+                .expect("model")
+        };
+        let mut values = settings(&dir.path().join("data"));
+        values.embedding_dimensions = 256;
+        assert_eq!(model(&values).1.dims, 256);
+        values.embedding_dimensions = 300;
+        assert_eq!(model(&values).1.dims, catalog.eg2.default_dims);
+        values.smart_search_model = catalog.qwen.model_id.clone();
+        values.embedding_dimensions = 1024;
+        assert_eq!(
+            model(&values).1.id,
+            catalog.qwen.space(Some(1024), false).expect("space").id
+        );
+    }
+
+    #[tokio::test]
+    async fn worker_embedding_for_managed_wires_provider_and_runtime() {
+        use bento_ports::providers::EmbeddingProviderPort;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (catalog, store) = fake_ports(dir.path());
+        install(&store, &catalog.eg2, 4);
+        let values = settings(&dir.path().join("data"));
+
+        let setup = build_worker_embedding(
+            &values,
+            BuildWorkerEmbeddingOptions {
+                catalog: Some(catalog.clone()),
+                store: Some(store.clone()),
+                environ: Some(HashMap::from([("PATH".to_string(), String::new())])),
+                ..Default::default()
+            },
+        );
+
+        let EmbeddingProvider::LlamaCpp(provider) = &setup.provider else {
+            panic!("a llama.cpp provider");
+        };
+        assert_eq!(provider.space(), catalog.eg2.space(Some(512), false).expect("space"));
+        assert_eq!((setup.dimensions, setup.chunk_tokens), (512, 512));
+        let runtime = setup.runtime.as_ref().expect("runtime");
+        assert_eq!(
+            runtime.endpoint_file(),
+            data_dir_of(&values).join("run").join("embedder.json").as_path()
+        );
+        assert!(provider.is_enabled().await.expect("enabled"));
+    }
+
+    fn endpoint_at(space_id: &str, dir: &Path) -> EndpointInfo {
+        EndpointInfo {
+            space_id: space_id.to_string(),
+            base_url: "http://127.0.0.1:1".to_string(),
+            api_key_file: dir.join("k.key"),
+            pid: Some(1),
+            started_at: "t".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn query_provider_reads_the_workers_endpoint_file() {
+        use bento_application::smart_search::runtime::write_endpoint_file;
+        use bento_ports::providers::EmbeddingProviderPort;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (catalog, _) = fake_ports(dir.path());
+        let values = settings(&dir.path().join("data"));
+        let catalog_port: Arc<dyn ModelCatalogPort> = catalog.clone();
+
+        let EmbeddingProvider::LlamaCpp(provider) = build_query_provider(&values, Some(catalog_port), None) else {
+            panic!("a llama.cpp provider");
+        };
+        assert!(!provider.is_enabled().await.expect("enabled"));
+
+        let space = catalog.eg2.space(Some(512), false).expect("space");
+        write_endpoint_file(
+            &endpoint_file_path(&data_dir_of(&values)),
+            &endpoint_at(&space.id, dir.path()),
+        )
+        .expect("endpoint file");
+        assert!(provider.is_enabled().await.expect("enabled"));
+
+        let mut disabled = values.clone();
+        disabled.embeddings_provider = "disabled".to_string();
+        assert!(build_query_provider(&disabled, Some(catalog.clone()), None).is_disabled());
+        // No catalog: nothing to query.
+        assert!(build_query_provider(&values, None, None).is_disabled());
+    }
+
+    #[tokio::test]
+    async fn managed_query_provider_follows_the_space_the_worker_serves() {
+        use bento_application::smart_search::runtime::write_endpoint_file;
+        use bento_ports::providers::EmbeddingProviderPort;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (catalog, _) = fake_ports(dir.path());
+        let values = settings(&dir.path().join("data"));
+
+        let EmbeddingProvider::LlamaCpp(provider) = build_query_provider(&values, Some(catalog.clone()), None) else {
+            panic!("a llama.cpp provider");
+        };
+        // Nothing served yet: the settings decide.
+        assert_eq!(
+            provider.space().id,
+            catalog.eg2.space(Some(512), false).expect("512").id
+        );
+
+        // The activation status picked 256 dims; the worker serves that space, so queries must use it too.
+        let served = catalog.eg2.space(Some(256), false).expect("256");
+        write_endpoint_file(
+            &endpoint_file_path(&data_dir_of(&values)),
+            &endpoint_at(&served.id, dir.path()),
+        )
+        .expect("endpoint file");
+        assert_eq!(provider.space().id, served.id);
+        assert!(provider.is_enabled().await.expect("enabled"));
     }
 
     #[tokio::test]

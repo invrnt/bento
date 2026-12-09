@@ -1,7 +1,7 @@
-//! Port of `bento/adapters/db/`.
 pub mod base;
 pub mod clock;
 pub mod engine;
+pub mod exif_repair;
 pub mod migrations;
 pub mod models;
 
@@ -12,7 +12,7 @@ pub use engine::{
 
 #[cfg(test)]
 pub(crate) mod test_support {
-    //! Shared fixtures of the adapter tests (`tests/integration/db/support.py`).
+    //! Shared fixtures of the adapter tests.
     use std::sync::Arc;
 
     use chrono::{DateTime, TimeZone, Utc};
@@ -122,3 +122,7 @@ pub(crate) mod test_support {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "catalog_round_trip_tests.rs"]
+mod catalog_round_trip_tests;

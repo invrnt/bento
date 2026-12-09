@@ -1,5 +1,3 @@
-//! Port of `bento/application/photos.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::collections::{BTreeMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -55,7 +53,7 @@ fn album_not_found(album_id: &str) -> DomainError {
     }
 }
 
-/// Python raised `RuntimeError` for a use case built without an optional collaborator (a wiring bug).
+/// A use case built without an optional collaborator (a wiring bug).
 fn not_configured(message: &str) -> DomainError {
     DomainError {
         code: "internal_error".to_string(),
@@ -481,7 +479,7 @@ impl PhotosUseCases {
         Ok(album)
     }
 
-    /// Python defaults: `cursor = None`, `limit = 50`.
+    /// Defaults: `cursor = None`, `limit = 50`.
     pub async fn list_albums(
         &self,
         cursor: Option<&str>,
@@ -547,7 +545,7 @@ impl PhotosUseCases {
     }
 }
 
-/// Python `datetime.isoformat()` of an aware UTC instant (`+00:00` suffix, microseconds only when non-zero).
+/// ISO-8601 of a UTC instant (`+00:00` suffix, microseconds only when non-zero).
 fn isoformat(value: &DateTime<Utc>) -> String {
     use chrono::Timelike;
     if value.nanosecond() / 1_000 == 0 {
@@ -845,5 +843,38 @@ mod tests {
         assert_eq!(photos.get_album("nope").await.unwrap_err().code, "album_not_found");
         let deleted = photos.delete_album(&album.id).await.unwrap();
         assert!(deleted.deleted_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn toggle_favorite_and_album_membership_round_trip() {
+        let created = at(2026, 11, 29, 12, 0);
+        let assets = Assets::with(vec![photo("a", created, PhotoOptions::default())]);
+        let photos = use_cases(assets.clone());
+        let favorite = photos.toggle_favorite("a").await.unwrap();
+        assert!(favorite.favorite);
+        assert!(assets.get_now("a").unwrap().favorite);
+        assert!(!photos.toggle_favorite("a").await.unwrap().favorite);
+        assert_eq!(photos.toggle_favorite("zz").await.unwrap_err().code, "asset_not_found");
+
+        let album = photos
+            .create_album(&CreateAlbumCommand {
+                title: "Vacaciones".to_string(),
+            })
+            .await
+            .unwrap();
+        let membership = AddAlbumAssetCommand {
+            album_id: album.id.clone(),
+            asset_id: "a".to_string(),
+        };
+        assert!(
+            photos
+                .add_asset_to_album(&membership)
+                .await
+                .unwrap()
+                .asset_ids
+                .contains("a")
+        );
+        let removed = photos.remove_asset_from_album(&membership).await.unwrap();
+        assert!(removed.asset_ids.is_empty());
     }
 }

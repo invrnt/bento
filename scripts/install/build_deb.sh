@@ -1,13 +1,14 @@
 #!/bin/sh
-# Packages a built CLI onedir as a Debian/Ubuntu .deb.
+# Packages the built Rust CLI as a Debian/Ubuntu .deb.
 #
 #   scripts/install/build_deb.sh BUNDLE_DIR VERSION OUTPUT_DIR [ARCH]
 #
-# BUNDLE_DIR is the PyInstaller onedir (`<output>/bento` from apps/api/scripts/build_cli.py).
-# ARCH is the Debian architecture (amd64, arm64); default: `dpkg --print-architecture`.
+# BUNDLE_DIR holds the `bento` binary from scripts/build-engine.sh with the native libraries it bundles next to it
+# (libheif, libde265, optional PDFium; found through its $ORIGIN rpath) and build-config.json; `bento-release build`
+# assembles it. ARCH is the Debian architecture (amd64, arm64); default: `dpkg --print-architecture`.
 # Produces OUTPUT_DIR/bento-cli_<version>_<arch>.deb installing to /opt/bento-cli with a
-# /usr/bin/bento symlink. The binary is frozen (Python and libraries bundled), so the package
-# declares no dependencies beyond the base system.
+# /usr/bin/bento symlink. The bundled libraries travel with the binary, so the package declares no dependencies
+# beyond the base system.
 set -eu
 
 fail() { printf 'build_deb: %s\n' "$*" >&2; exit 1; }
@@ -18,7 +19,7 @@ VERSION="${2#v}"
 OUTPUT="$3"
 ARCH="${4:-}"
 command -v dpkg-deb >/dev/null 2>&1 || fail "dpkg-deb is required"
-[ -x "$BUNDLE/bento" ] || fail "$BUNDLE/bento is not an executable CLI bundle"
+[ -x "$BUNDLE/bento" ] || fail "$BUNDLE/bento is not an executable CLI binary"
 case "$VERSION" in
   [0-9]*) ;;
   *) fail "invalid Debian version '$VERSION' (must start with a digit)" ;;

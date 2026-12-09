@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/repositories/thumbnail_packs.py`: SQLite adapter for `ThumbnailPackCatalogPort`.
+//! SQLite adapter for `ThumbnailPackCatalogPort`.
 
 use std::collections::HashMap;
 

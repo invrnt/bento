@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/upload_meter.py`.
-//!
 //! Bytes of the remote uploads being sent right now, in this process, and how fast they go.
 //!
 //! A blob part only shows up in `upload_sessions.completed_parts` once Telegram confirmed all of it, so a 100 MB
@@ -19,7 +17,7 @@ pub const MIN_RATE_SPAN_SECONDS: f64 = 1.0;
 
 static MONOTONIC_START: Lazy<Instant> = Lazy::new(Instant::now);
 
-/// Python `time.monotonic()`: seconds on a clock that never goes back.
+/// Seconds on a clock that never goes back.
 fn monotonic() -> f64 {
     MONOTONIC_START.elapsed().as_secs_f64()
 }

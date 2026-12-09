@@ -1,5 +1,3 @@
-//! Port of `bento/ports/manifest.py`. Owner: see docs/architecture/rust-migration.md.
-
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 

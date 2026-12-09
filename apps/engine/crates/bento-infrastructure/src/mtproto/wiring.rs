@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/wiring.py`.
-//!
 //! Process-wide composition of the Telegram vault services (the bodies behind `infrastructure/services.rs`).
 //!
 //! Works for both Telegram backends: MTProto and the fake cloud come from `get_telegram_runtime`.
@@ -129,8 +127,8 @@ pub fn try_session_factory(settings: &Settings) -> Result<Database, DomainError>
     Ok(SESSION_FACTORIES.lock().entry(key).or_insert(database).clone())
 }
 
-/// [`try_session_factory`] for callers that cannot report a failure (Python's `sessionmaker` never failed to
-/// build); an app database that cannot be opened or migrated is fatal for the process.
+/// [`try_session_factory`] for callers that cannot report a failure; an app database that cannot be opened or
+/// migrated is fatal for the process.
 pub fn session_factory(settings: &Settings) -> Database {
     match try_session_factory(settings) {
         Ok(database) => database,
@@ -198,7 +196,7 @@ pub fn account_service(settings: &Settings) -> Arc<AccountService> {
     }
     let vault = vault_session(settings);
     let account_settings = settings.clone();
-    // Python's resolver raises what building the runtime raises; the service surfaces it unchanged.
+    // The resolver returns what building the runtime returns; the service surfaces it unchanged.
     let account: AccountResolver =
         Arc::new(move || Ok(telegram_runtime(&account_settings)?.map(|runtime| runtime.account.clone())));
     let changed: bento_application::account::ChangeListener = Arc::new(move || {
@@ -284,7 +282,7 @@ pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
     let system = if settings.is_some_and(|settings| settings.platform == "android") {
         "Android"
     } else {
-        python_platform_system()
+        platform_system_name()
     };
     let configured: String = settings
         .map(|settings| settings.device_name.trim().chars().take(64).collect())
@@ -315,8 +313,8 @@ pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
     DeviceDescription { name, platform }
 }
 
-/// Python `platform.system()` (`Linux` on Android under Chaquopy's Python 3.12).
-fn python_platform_system() -> &'static str {
+/// OS name in `platform.system()` form, as earlier Bento versions reported it (`Linux` on Android too).
+fn platform_system_name() -> &'static str {
     match std::env::consts::OS {
         "linux" | "android" => "Linux",
         "macos" => "Darwin",

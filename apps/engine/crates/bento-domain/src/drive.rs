@@ -1,5 +1,3 @@
-//! Port of `bento/domain/drive.py`.
-
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
@@ -31,7 +29,7 @@ pub struct Folder {
     pub updated_at: DateTime<Utc>,
     #[serde(default)]
     pub deleted_at: Option<DateTime<Utc>>,
-    /// Library space of the item (`domain/spaces.py`); local, never synced.
+    /// Library space of the item (`crate::spaces`); local, never synced.
     #[serde(default = "personal_space")]
     pub space_id: String,
     /// `None` = not pinned; pinned folders sort ascending. Trashing keeps it, so a restore brings the pin back.
@@ -61,7 +59,7 @@ impl Folder {
         .checked()
     }
 
-    /// Python `__post_init__` checks.
+    /// Construction-time invariant checks.
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.id.trim().is_empty() {
             return Err(DomainError::invalid("Folder id is required"));
@@ -218,7 +216,7 @@ crate::str_enum! {
 pub fn sort_drive_items(items: &[DriveItem], sort: Option<DriveSort>, order: Option<SortOrder>) -> Vec<DriveItem> {
     let Some(sort) = sort else {
         let mut sorted = items.to_vec();
-        // Stable descending sort, like Python `sorted(..., reverse=True)`.
+        // Stable descending sort (equal items keep their order).
         sorted.sort_by(|a, b| {
             (b.updated_at, b.type_.as_str(), b.id.as_str()).cmp(&(a.updated_at, a.type_.as_str(), a.id.as_str()))
         });
@@ -249,7 +247,7 @@ fn name_key(item: &DriveItem) -> (String, String) {
     (casefold(&item.name), item.id.clone())
 }
 
-/// Stable sort by `key`, reversed like Python's `reverse=True` (equal items keep their order).
+/// Stable sort by `key`, descending (equal items keep their order).
 fn stable_sort_by<K: Ord>(items: &mut [DriveItem], key: impl Fn(&DriveItem) -> K, descending: bool) {
     items.sort_by(|a, b| {
         let ordering: Ordering = key(a).cmp(&key(b));

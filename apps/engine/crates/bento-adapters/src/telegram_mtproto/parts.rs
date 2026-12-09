@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/parts.py`.
-//!
 //! `RemotePartStorePort` over MTProto: ciphertext parts as documents in the vault Files channel.
 //!
 //! Uploads honor the parallel transfer slots and the bandwidth budget (token bucket fed by the upload progress

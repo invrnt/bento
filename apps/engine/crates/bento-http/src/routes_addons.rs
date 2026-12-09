@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_addons.py`.
-//!
 //! Optional runtime addon endpoints (`/api/addons`): status, 1-click install, and remove.
 
 use std::path::PathBuf;
@@ -135,7 +133,7 @@ mod tests {
     }
 
     #[test]
-    fn response_keeps_the_python_field_order() {
+    fn response_keeps_its_field_order() {
         let response = AddonStatusResponse {
             id: "ocr".into(),
             installed: false,

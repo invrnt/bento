@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Rust engine's release binaries (`bento` and `bento-sidecar`, apps/engine/crates/bento-cli) for this
-# machine with `cargo build --release -p bento-cli --locked`. The desktop bundles `bento-sidecar` in place of the
-# PyInstaller sidecar when packaged with BENTO_ENGINE=rust (apps/desktop/scripts/build-sidecar.mjs calls this script).
+# machine with `cargo build --release -p bento-cli --locked`. The desktop bundles `bento-sidecar`
+# (apps/desktop/scripts/build-sidecar.mjs calls this script with --sidecar-only); the CLI release ships `bento`.
 #
 #   scripts/build-engine.sh [--out DIR] [--sidecar-only] [--target TRIPLE] [--libheif-prefix DIR] [--pdfium FILE]
 #
@@ -25,7 +25,7 @@
 #   PDFium    optional at run time: pdfium-render loads libpdfium.so / libpdfium.dylib / pdfium.dll from the
 #             directory of the executable (symlinks resolved), then BENTO_PDFIUM_LIBRARY at run time, then the system
 #             library path. Without it PDF previews and PDF text extraction are skipped; everything else works.
-#             pdfium-render 0.9.7 binds the PDFium 8179 API eagerly, so an older build (pypdfium2 4.30 ships
+#             pdfium-render 0.9.7 binds the PDFium 8179 API eagerly, so an older build (such as
 #             chromium/6462) fails to bind and is logged as an incompatible PDFium version.
 set -euo pipefail
 

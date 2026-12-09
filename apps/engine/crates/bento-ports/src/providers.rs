@@ -1,5 +1,3 @@
-//! Port of `bento/ports/providers.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -29,7 +27,7 @@ pub type Checkpoint = Arc<dyn Fn() -> Result<(), DomainError> + Send + Sync>;
 pub trait TextExtractorPort: Send + Sync {
     fn supports(&self, mime_type: &str) -> bool;
 
-    /// Python default: `checkpoint = None`.
+    /// Default: `checkpoint = None`.
     async fn extract(
         &self,
         source_path: &Path,
@@ -46,12 +44,12 @@ pub trait EmbeddingProviderPort: Send + Sync {
 
     async fn embed_asset(&self, asset_id: &str, source_ref: &str) -> Result<EmbeddingRecord, DomainError>;
 
-    /// Python `@property space`.
+    /// The space this provider serves.
     fn space(&self) -> EmbeddingSpace;
 
     async fn embed_query(&self, text: &str) -> Result<Vector, DomainError>;
 
-    /// Python default: `title = None`.
+    /// Default: `title = None`.
     async fn embed_documents(&self, texts: &[String], title: Option<&str>) -> Result<Vec<Vector>, DomainError>;
 
     /// Fails with `UnsupportedModalityError` when the space is text-only.

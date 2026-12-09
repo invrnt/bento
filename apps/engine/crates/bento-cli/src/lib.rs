@@ -1,9 +1,11 @@
-//! Port of `bento/interfaces/cli`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! The `bento` CLI and the desktop sidecar launcher.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 pub mod __main__;
 pub mod app;
 pub mod catalog;
+#[cfg(test)]
+mod cli_tests;
 pub mod client;
 pub mod commands;
 pub mod completion;

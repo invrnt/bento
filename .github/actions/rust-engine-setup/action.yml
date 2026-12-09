@@ -1,6 +1,6 @@
 name: Rust engine desktop setup
 description: >-
-  Everything `BENTO_ENGINE=rust npm --prefix apps/desktop run make` needs on a GitHub-hosted runner: the pinned Rust
+  Everything `npm --prefix apps/desktop run make` (and the CLI build) needs on a GitHub-hosted runner: the pinned Rust
   toolchain and cargo cache (as in ci.yml's `Engine (Rust)` job) and a libheif >= 1.17 with libde265 to bundle next
   to bento-sidecar. Linux and macOS build it with scripts/build-libheif.sh (cached); Windows installs
   `libheif[core]:x64-windows` from a pinned vcpkg commit. Exports BENTO_LIBHEIF_PREFIX (read by

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/search/composite.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Hybrid search: FTS, names and metadata, OCR blocks, folders and albums, plus vector hits when smart search is
 //! on, fused per query intent (`product/search.md` §Scoring).
 
@@ -33,7 +31,7 @@ use super::sqlite_fts::{
     json_truthy, parse_json_column, preferred_text_rows,
 };
 use super::sqlite_vec::{SQLiteVecSearchIndex, Vector};
-use super::{format_timestamp, like_contains_escape, python_json_dumps, session, sql_err, timestamp_or_epoch};
+use super::{dump_json, format_timestamp, like_contains_escape, session, sql_err, timestamp_or_epoch};
 use crate::db::engine::Database;
 use crate::repositories::pagination::decode_offset_cursor;
 
@@ -46,7 +44,7 @@ pub trait QueryEmbeddingProviderPort: Send + Sync {
 
     async fn embed_query(&self, text: &str) -> Result<Vector, DomainError>;
 
-    /// `getattr(provider, "spec", None)`: the managed model's spec, for its calibrated similarity floor.
+    /// The managed model's spec, for its calibrated similarity floor.
     fn spec(&self) -> Option<ModelSpec> {
         None
     }
@@ -60,7 +58,7 @@ pub trait LegacyQueryEmbeddingProviderPort: Send + Sync {
     async fn embed_text(&self, asset_id: &str, text: &str) -> Result<(EmbeddingRecord, Vector), DomainError>;
 }
 
-/// `QueryEmbeddingProviderPort | LegacyQueryEmbeddingProviderPort` (Python told them apart by `embed_query`).
+/// `QueryEmbeddingProviderPort | LegacyQueryEmbeddingProviderPort`.
 #[derive(Clone)]
 pub enum QueryEmbeddingProvider {
     Current(Arc<dyn QueryEmbeddingProviderPort>),
@@ -151,7 +149,7 @@ impl Candidate {
     }
 }
 
-/// The candidates of one search, in insertion order (a Python dict keyed by `(type, id)`).
+/// The candidates of one search, in insertion order (keyed by `(type, id)`).
 #[derive(Default)]
 struct Candidates {
     items: Vec<Candidate>,
@@ -1172,7 +1170,7 @@ fn metadata_text(model: &AssetRow, names: bool) -> String {
         vec![model.mime_type.clone()]
     };
     if let Some(exif) = model.exif.as_ref().filter(|value| json_truthy(value)) {
-        parts.push(python_json_dumps(exif));
+        parts.push(dump_json(exif));
     }
     join_non_empty(&parts)
 }
@@ -1335,7 +1333,7 @@ fn origin(value: Option<&str>, candidate: &Candidate) -> Option<SearchOrigin> {
     }
 }
 
-/// Python's `round(value, 6)`: the exact decimal rounding of the binary value.
+/// Rounding half to even at 6 decimals: the exact decimal rounding of the binary value.
 fn round6(value: f64) -> f64 {
     format!("{value:.6}").parse::<f64>().unwrap_or(value)
 }
@@ -1393,6 +1391,10 @@ fn reason(reasons: &BTreeSet<&'static str>) -> String {
 fn placeholders(count: usize) -> String {
     vec!["?"; count].join(", ")
 }
+
+#[cfg(test)]
+#[path = "composite_spaces_tests.rs"]
+mod spaces_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1808,7 +1810,7 @@ mod tests {
     }
 
     #[test]
-    fn helpers_match_python() {
+    fn helpers_follow_their_rules() {
         assert_eq!(round6(0.1234565), 0.123456);
         assert_eq!(round6(1.0), 1.0);
         let mut reasons = BTreeSet::new();

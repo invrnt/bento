@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/agent.py`.
-//!
 //! Agent helpers: command catalog, the packaged agent guide, and a raw authenticated API call.
 
 use serde_json::{Map, Value, json};
@@ -11,20 +9,20 @@ use crate::commands::backup::expand_user;
 use crate::commands::common::{list, map_of, s};
 use crate::context::Context;
 use crate::errors::{CliError, usage};
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::Output;
 
 pub const METHODS: [&str; 5] = ["GET", "POST", "PATCH", "PUT", "DELETE"];
 
-/// The packaged agent guide (`bento/interfaces/cli/guide.md`, shared with the Python CLI until it is removed).
-const GUIDE: &str = include_str!("../../../../../api/src/bento/interfaces/cli/guide.md");
+/// The packaged agent guide.
+const GUIDE: &str = include_str!("guide.md");
 
 /// Handler of `bento commands` (the module's `commands()` is its catalog, like every command module).
 pub async fn commands_handler(ctx: &mut Context) -> Result<i32, CliError> {
     let document = catalog_document(cli_version());
     ctx.out.result(&document, |out, doc| {
         let commands = list(doc, "commands");
-        let name_of = |command: &Value| command.get("name").map(py_str).unwrap_or_default();
+        let name_of = |command: &Value| command.get("name").map(display_str).unwrap_or_default();
         let width = commands
             .iter()
             .map(|command| name_of(command).chars().count())
@@ -33,7 +31,7 @@ pub async fn commands_handler(ctx: &mut Context) -> Result<i32, CliError> {
         for command in &commands {
             let name = name_of(command);
             let padding = " ".repeat(width.saturating_sub(name.chars().count()));
-            let description = command.get("description").map(py_str).unwrap_or_default();
+            let description = command.get("description").map(display_str).unwrap_or_default();
             out.line(&format!("{name}{padding}  {description}"));
         }
     });

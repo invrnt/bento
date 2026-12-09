@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/fallback_messages.py`.
-//!
 //! Sync-channel fallback messages (`pair_request`, `pair_offer`, ...): plaintext JSON, parsed leniently.
 
 use std::fmt;
@@ -123,7 +121,7 @@ impl fmt::Debug for FallbackMessage {
     }
 }
 
-/// Python's `payload.get("v") != 1` with its numeric equality (`1`, `1.0` and `true` all equal 1).
+/// `payload["v"] != 1` with numeric equality (`1`, `1.0` and `true` all equal 1).
 fn is_protocol_version(value: Option<&Value>) -> bool {
     match value {
         Some(Value::Number(number)) => number.as_f64() == Some(FALLBACK_PROTOCOL_VERSION as f64),

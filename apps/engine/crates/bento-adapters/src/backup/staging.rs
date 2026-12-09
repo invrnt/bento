@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/staging.py`: how much prepared-but-not-uploaded original data sits in the local
+//! How much prepared-but-not-uploaded original data sits in the local
 //! blob store.
 
 use async_trait::async_trait;

@@ -1,5 +1,3 @@
-//! Port of `bento/domain/sync_index.py`.
-//!
 //! `asset_index` op fields (OCR text, embeddings) and the size cap that fits them into a sync op.
 
 use serde_json::{Map, Value};
@@ -83,7 +81,7 @@ fn text_size(text: &str) -> usize {
     encoded_size(&Value::from(text))
 }
 
-/// Longest prefix (in characters, like Python slicing) whose JSON string (quotes included) takes at most `budget`
+/// Longest prefix (in characters) whose JSON string (quotes included) takes at most `budget`
 /// bytes.
 fn cut_text(text: &str, budget: usize) -> String {
     if text_size(text) <= budget {

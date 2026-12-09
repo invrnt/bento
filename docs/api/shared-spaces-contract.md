@@ -2,7 +2,7 @@
 
 Binding for the implementation of [`architecture/shared-spaces.md`](../architecture/shared-spaces.md). Names, fields, routes and codes here are fixed; a needed change is recorded in the pull request for maintainer review instead of improvised. Existing libraries are migrated in place: 0.1.x has users, so every schema change keeps their data.
 
-Paths: `PY` = `apps/api/src/bento`, `TESTS` = `apps/api/tests`, `AND` = `apps/android`, `WEB` = `apps/web/src`.
+Paths: `ENGINE` = `apps/engine/crates` (backend modules are named by crate, e.g. `bento-domain/src/spaces.rs`), `AND` = `apps/android`, `WEB` = `apps/web/src`.
 
 All routes live under `/api`, use the error model in [`error-model.md`](error-model.md), and never return keys, invite secrets or member private keys. An invite link is returned only by the request that creates it and by the owner's invite listing.
 
@@ -38,7 +38,7 @@ Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapsho
 
 Stage 32 implementation notes (personal space only; binding until amended):
 
-- Space-scoped state keys are decided by `domain/sync_state.py` `is_space_scoped`: the `VAULT_SCOPED_KEYS`, the loop state `loop` (one loop per space), every `vault.*` key (including `vault.other_vaults` and `vault.session_lost_at`, which only the personal vault writes) and `inbox.cursor.*`. `capture` (the personal space's attach marker, read by change capture), `device_removed`, `clock_skew`, `last_notice`, `sync_requested_at` and the `pending_index:` journals stay device-wide in `sync_state`. A shared space will get its own attach marker in `space_sync_state` (Stage 34).
+- Space-scoped state keys are decided by `bento-domain/src/sync_state.rs` `is_space_scoped`: the `VAULT_SCOPED_KEYS`, the loop state `loop` (one loop per space), every `vault.*` key (including `vault.other_vaults` and `vault.session_lost_at`, which only the personal vault writes) and `inbox.cursor.*`. `capture` (the personal space's attach marker, read by change capture), `device_removed`, `clock_skew`, `last_notice`, `sync_requested_at` and the `pending_index:` journals stay device-wide in `sync_state`. A shared space will get its own attach marker in `space_sync_state` (Stage 34).
 - Index journals of a non-personal space are keyed `pending_index:<space_id>/<batch>`; the personal ones keep their names.
 - The applier ignores an op that points at a row of another space (the row itself, its asset or its album) and records no clock or tombstone for it; `device` ops apply only in the personal space.
 - Upload session ids of the personal space keep their pre-0015 form (interrupted uploads resume after the upgrade); other spaces include the space id.
@@ -170,8 +170,11 @@ Each item is one `space_transfer` job. Photo-mode assets without a target folder
 
 ## 10. Ports (signatures fixed here; implementations per the architecture module map)
 
+The signatures are written in the original Python notation. In the engine they are `#[async_trait]` traits with
+the same names in `bento-ports/src/spaces.rs` and `bento-ports/src/telegram.rs`.
+
 ```python
-# ports/spaces.py
+# bento-ports/src/spaces.rs
 class SpaceSessionPort(Protocol):
     def spaces(self) -> list[SpaceInfo]: ...                       # mounted spaces, personal first
     def current(self, space_id: str) -> SpaceContext | None: ...
@@ -186,7 +189,7 @@ class SpaceRegistryPort(Protocol):                                  # the member
     def members(self, space_id: str, *, include_former: bool = False) -> list[Member]: ...
     def owner(self, space_id: str) -> Member: ...
 
-# ports/telegram.py additions (VaultTransportPort keeps taking `layout`)
+# bento-ports/src/telegram.rs additions (VaultTransportPort keeps taking `layout`)
 class SpaceTransportPort(Protocol):
     async def create_space_channels(self, space_id: str) -> VaultLayout: ...
     async def export_join_link(self, channel_id: int, *, title: str, expires_at: datetime) -> str: ...
@@ -205,7 +208,7 @@ class SpaceTransportPort(Protocol):
     async def profile_photo(self, user_id: int) -> bytes | None: ...
 ```
 
-Stage 32 ships `SpaceSessionPort` with `spaces`, `current`, `require` and `update_keyring`, all `async` like `VaultSessionPort` (the signatures above are otherwise binding); `install`, `update_member_keys` and `unmount` arrive with the types they take (Stage 34–35). `SpaceContext` lives in `ports/spaces.py` and `VaultContext` is an alias of it. `TelegramVaultBlobStore` takes a `SpaceSessionPort` and `RemoteBlobStorePort.store` takes `space_id`; deleting a blob's remote parts needs the space mounted, not unlocked.
+Stage 32 ships `SpaceSessionPort` with `spaces`, `current`, `require` and `update_keyring`, all `async` like `VaultSessionPort` (the signatures above are otherwise binding); `install`, `update_member_keys` and `unmount` arrive with the types they take (Stage 34–35). `SpaceContext` lives in `bento-ports/src/spaces.rs` and `VaultContext` is an alias of it. `TelegramVaultBlobStore` takes a `SpaceSessionPort` and `RemoteBlobStorePort.store` takes `space_id`; deleting a blob's remote parts needs the space mounted, not unlocked.
 
 `VaultSessionPort` remains as the personal-space view (`current()` = `SpaceSessionPort.current("personal")`) so existing callers migrate one at a time.
 

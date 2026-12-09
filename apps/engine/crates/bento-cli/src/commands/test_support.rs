@@ -1,4 +1,4 @@
-//! Test helpers for command flows (port of the `FakeApi`/`mock_cli` fixtures in `apps/api/tests/cli`).
+//! Test helpers for command flows.
 //!
 //! `FakeApi` is a loopback HTTP/1.1 server on its own thread that answers canned JSON per `(method, path)` and
 //! records every request; `FakeApi::cli` runs the CLI in memory against it with an isolated `BENTO_HOME`.
@@ -51,6 +51,8 @@ pub enum Responder {
     },
     /// Computed from the request.
     Func(Arc<dyn Fn(&Recorded) -> Responder + Send + Sync>),
+    /// `200` with these raw bytes (`application/octet-stream`), e.g. a download.
+    Raw(Vec<u8>),
 }
 
 impl From<Value> for Responder {
@@ -59,7 +61,7 @@ impl From<Value> for Responder {
     }
 }
 
-/// `error(status, code, **details)` of the Python suite.
+/// An error response with `status`, `code` and `details`.
 pub fn error_response(status: u16, code: &str, details: Value) -> Responder {
     Responder::Response {
         status,
@@ -187,13 +189,19 @@ fn serve(stream: TcpStream, routes: &Mutex<Routes>, requests: &Mutex<Vec<Recorde
                 _ => None,
             }
         };
-        let (status, body, headers) = match responder {
-            None => (404, json!({"detail": "Not Found"}), Vec::new()),
+        let (status, payload, content_type, headers) = match responder {
+            None => materialize(
+                Responder::Response {
+                    status: 404,
+                    body: json!({"detail": "Not Found"}),
+                    headers: Vec::new(),
+                },
+                &request,
+            ),
             Some(responder) => materialize(responder, &request),
         };
-        let payload = serde_json::to_vec(&body).unwrap_or_default();
         let mut head = format!(
-            "HTTP/1.1 {status} {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n",
+            "HTTP/1.1 {status} {}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\n",
             reason(status),
             payload.len()
         );
@@ -208,11 +216,15 @@ fn serve(stream: TcpStream, routes: &Mutex<Routes>, requests: &Mutex<Vec<Recorde
     }
 }
 
-fn materialize(responder: Responder, request: &Recorded) -> (u16, Value, Vec<(String, String)>) {
+type Materialized = (u16, Vec<u8>, &'static str, Vec<(String, String)>);
+
+fn materialize(responder: Responder, request: &Recorded) -> Materialized {
+    let json_body = |body: &Value| serde_json::to_vec(body).unwrap_or_default();
     match responder {
-        Responder::Json(body) => (200, body, Vec::new()),
-        Responder::Response { status, body, headers } => (status, body, headers),
+        Responder::Json(body) => (200, json_body(&body), "application/json", Vec::new()),
+        Responder::Response { status, body, headers } => (status, json_body(&body), "application/json", headers),
         Responder::Func(handler) => materialize(handler(request), request),
+        Responder::Raw(bytes) => (200, bytes, "application/octet-stream", Vec::new()),
     }
 }
 

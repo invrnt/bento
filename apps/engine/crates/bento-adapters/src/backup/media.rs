@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/media.py`: phone-media backup adapters, streaming hash/staging and the SQL queries
+//! Phone-media backup adapters, streaming hash/staging and the SQL queries
 //! behind dedupe and "Liberar espacio".
 
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ impl LocalMediaStaging {
         } else {
             sanitized
         };
-        let suffix: String = python_suffix(&name).chars().take(16).collect();
+        let suffix: String = file_suffix(&name).chars().take(16).collect();
         let (mut target, path) = make_temp_file(&self.staging_dir, "phone-", &suffix)?;
         let mut digest = Sha256::new();
         let mut buffer = vec![0_u8; IO_CHUNK_BYTES as usize];
@@ -72,7 +72,7 @@ impl LocalMediaStaging {
 }
 
 /// `PurePath(name).suffix`: the last `.ext` unless the dot leads the name or ends it.
-fn python_suffix(name: &str) -> &str {
+fn file_suffix(name: &str) -> &str {
     let base = Path::new(name)
         .file_name()
         .and_then(|value| value.to_str())
@@ -225,9 +225,9 @@ mod tests {
 
     #[test]
     fn suffix_follows_pathlib() {
-        assert_eq!(python_suffix("a.tar.gz"), ".gz");
-        assert_eq!(python_suffix(".bashrc"), "");
-        assert_eq!(python_suffix("media"), "");
-        assert_eq!(python_suffix("a."), "");
+        assert_eq!(file_suffix("a.tar.gz"), ".gz");
+        assert_eq!(file_suffix(".bashrc"), "");
+        assert_eq!(file_suffix("media"), "");
+        assert_eq!(file_suffix("a."), "");
     }
 }

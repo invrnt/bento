@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/account.py`.
-//!
 //! Account: status, login (QR or phone), logout, whoami.
 
 use std::time::{Duration, Instant};
@@ -11,11 +9,11 @@ use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::common::{field, get_truthy, map_of, obj, require_value, s, truthy};
 use crate::context::Context;
 use crate::errors::{CliError, EXIT_SETUP_REQUIRED, EXIT_UNREACHABLE, setup_next, usage};
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::{Output, human_size};
 use crate::qr::render_qr;
 
-/// Seconds between QR login polls (0 in tests, like the Python suite's monkeypatch).
+/// Seconds between QR login polls (0 in tests).
 pub const POLL_SECONDS: f64 = if cfg!(test) { 0.0 } else { 2.0 };
 pub const SETUP_STATES: [&str; 3] = ["signed_out", "no_vault", "locked"];
 
@@ -53,16 +51,16 @@ pub fn account_label(account: Option<&Value>) -> String {
     let Some(account) = account.filter(|account| truthy(account)) else {
         return "-".to_owned();
     };
-    let mut name = get_truthy(account, "display_name").map(py_str).unwrap_or_default();
+    let mut name = get_truthy(account, "display_name").map(display_str).unwrap_or_default();
     if let Some(username) = get_truthy(account, "username") {
-        name.push_str(&format!(" (@{})", py_str(username)));
+        name.push_str(&format!(" (@{})", display_str(username)));
     }
     if let Some(phone) = get_truthy(account, "phone_masked") {
-        name.push_str(&format!("  {}", py_str(phone)));
+        name.push_str(&format!("  {}", display_str(phone)));
     }
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        account.get("user_id").map_or_else(|| "None".to_owned(), py_str)
+        account.get("user_id").map_or_else(|| "None".to_owned(), display_str)
     } else {
         trimmed.to_owned()
     }
@@ -146,10 +144,12 @@ fn render_status(out: &mut Output, data: &Value) {
     let vault = section(data, "vault");
     let account = section(data, "account");
     let sync = section(data, "sync");
-    let backend = data.get("storage_backend").map_or_else(|| "None".to_owned(), py_str);
-    let kind = target.get("kind").map(py_str).unwrap_or_default();
-    let url = target.get("url").map(py_str).unwrap_or_default();
-    let version_text = version.get("version").map_or_else(|| "?".to_owned(), py_str);
+    let backend = data
+        .get("storage_backend")
+        .map_or_else(|| "None".to_owned(), display_str);
+    let kind = target.get("kind").map(display_str).unwrap_or_default();
+    let url = target.get("url").map(display_str).unwrap_or_default();
+    let version_text = version.get("version").map_or_else(|| "?".to_owned(), display_str);
     let mut pairs: Vec<(String, Option<String>)> = vec![
         (
             out.t.t("status.target"),
@@ -164,8 +164,8 @@ fn render_status(out: &mut Output, data: &Value) {
         let label = match get_truthy(&account, "error") {
             None => account_label(account.get("account")),
             Some(error) => {
-                let code = error.get("code").map(py_str).unwrap_or_default();
-                let message = error.get("message").map(py_str).unwrap_or_default();
+                let code = error.get("code").map(display_str).unwrap_or_default();
+                let message = error.get("message").map(display_str).unwrap_or_default();
                 out.t.error_message(&code, &message, &Map::new())
             }
         };
@@ -173,10 +173,10 @@ fn render_status(out: &mut Output, data: &Value) {
     }
     if get_truthy(&vault, "error").is_none() {
         let usage_info = section(&vault, "usage");
-        let state = vault.get("state").map_or_else(|| "None".to_owned(), py_str);
+        let state = vault.get("state").map_or_else(|| "None".to_owned(), display_str);
         pairs.push((out.t.t("status.vault"), Some(out.t.t(&format!("vault.state.{state}")))));
         if state == "ready" {
-            let files = usage_info.get("files").map_or_else(|| "0".to_owned(), py_str);
+            let files = usage_info.get("files").map_or_else(|| "0".to_owned(), display_str);
             let bytes = usage_info.get("bytes").and_then(Value::as_i64).or(Some(0));
             pairs.push((
                 out.t.t("status.files"),
@@ -186,7 +186,7 @@ fn render_status(out: &mut Output, data: &Value) {
         }
     }
     if get_truthy(&sync, "error").is_none() {
-        let state = sync.get("state").map_or_else(|| "None".to_owned(), py_str);
+        let state = sync.get("state").map_or_else(|| "None".to_owned(), display_str);
         pairs.push((out.t.t("status.sync"), Some(out.t.t(&format!("sync.state.{state}")))));
     }
     out.fields(&pairs);
@@ -196,8 +196,8 @@ fn render_status(out: &mut Output, data: &Value) {
     }
     let setup = data.get("setup").cloned().unwrap_or(Value::Null);
     if setup.get("required").is_some_and(truthy) {
-        let reason = setup.get("reason").map_or_else(|| "None".to_owned(), py_str);
-        let next = setup.get("next").map_or_else(|| "None".to_owned(), py_str);
+        let reason = setup.get("reason").map_or_else(|| "None".to_owned(), display_str);
+        let next = setup.get("next").map_or_else(|| "None".to_owned(), display_str);
         out.line("");
         let text = out.t.t(&format!("setup.reason.{reason}"));
         out.line(&text);
@@ -210,8 +210,8 @@ fn render_status(out: &mut Output, data: &Value) {
 
 fn account_error(status: &Value) -> CliError {
     let error = section(status, "error");
-    let code = get_truthy(&error, "code").map_or_else(|| "telegram_login_failed".to_owned(), py_str);
-    let message = get_truthy(&error, "message").map_or_else(|| "Telegram sign-in failed".to_owned(), py_str);
+    let code = get_truthy(&error, "code").map_or_else(|| "telegram_login_failed".to_owned(), display_str);
+    let message = get_truthy(&error, "message").map_or_else(|| "Telegram sign-in failed".to_owned(), display_str);
     let details = error
         .get("details")
         .and_then(Value::as_object)
@@ -258,7 +258,7 @@ async fn password(ctx: &mut Context, status: &Value, from_stdin: bool) -> Result
         password
     } else {
         if let Some(hint) = get_truthy(status, "password_hint") {
-            let text = ctx.t.t_with("login.password_hint", &[("hint", py_str(hint))]);
+            let text = ctx.t.t_with("login.password_hint", &[("hint", display_str(hint))]);
             ctx.out.note(&text);
         }
         require_value(ctx, None, "login.password_prompt", "--password-stdin", true)?
@@ -433,7 +433,7 @@ fn render_login(out: &mut Output, status: &Value) {
         out.t
             .t_with("login.done", &[("account", account_label(status.get("account")))])
     } else {
-        let step = status.get("step").map_or_else(|| "None".to_owned(), py_str);
+        let step = status.get("step").map_or_else(|| "None".to_owned(), display_str);
         out.t.t_with("login.pending", &[("step", step)])
     };
     out.line(&text);

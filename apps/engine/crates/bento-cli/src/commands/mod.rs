@@ -1,6 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/__init__.py`.
-//!
-//! Command groups. Each module exposes `commands()` (Python `COMMANDS`) and one `async fn` per runnable command;
+//! Command groups. Each module exposes `commands()` and one `async fn` per runnable command;
 //! `registry()` is the catalog's single source and `dispatch()` runs the handler of a resolved command path.
 pub mod account;
 pub mod addons;

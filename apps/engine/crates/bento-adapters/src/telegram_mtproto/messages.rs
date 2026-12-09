@@ -22,7 +22,7 @@ pub fn timestamp(seconds: i32) -> DateTime<Utc> {
         .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap_or_default())
 }
 
-/// Telethon `get_extension`-style preferred extension for a MIME type (Python `mimetypes.guess_extension`).
+/// Telethon `get_extension`-style preferred extension for a MIME type (`mimetypes.guess_extension` table).
 pub fn guess_extension(mime_type: &str) -> Option<String> {
     let preferred = match mime_type {
         "image/jpeg" => Some(".jpg"),
@@ -53,7 +53,7 @@ pub fn guess_extension(mime_type: &str) -> Option<String> {
         .map(|extension| format!(".{extension}"))
 }
 
-/// Python `mimetypes.guess_type(filename)[0]`.
+/// MIME type guessed from the file name (`mimetypes.guess_type` table).
 pub fn guess_mime_type(filename: &str) -> Option<String> {
     mime_guess::from_path(filename).first_raw().map(str::to_string)
 }
@@ -943,7 +943,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extensions_follow_python_mimetypes_for_common_types() {
+    fn extensions_follow_mimetypes_for_common_types() {
         assert_eq!(guess_extension("image/jpeg").as_deref(), Some(".jpg"));
         assert_eq!(guess_extension("video/mp4").as_deref(), Some(".mp4"));
         assert_eq!(guess_mime_type("a.pdf").as_deref(), Some("application/pdf"));

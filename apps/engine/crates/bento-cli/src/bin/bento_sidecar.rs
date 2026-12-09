@@ -1,4 +1,4 @@
-//! `bento-sidecar`: drop-in for the Python desktop launcher (`api`, `worker`, `migrate`, `probe`,
+//! `bento-sidecar`: the desktop launcher (`api`, `worker`, `migrate`, `probe`,
 //! `fake-telegram-serve`), run by the Electron host.
 
 fn main() {

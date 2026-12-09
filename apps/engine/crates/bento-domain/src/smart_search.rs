@@ -1,5 +1,3 @@
-//! Port of `bento/domain/smart_search.py`.
-//!
 //! Smart search (search by meaning) domain: model specs, embedding spaces, the activation state machine, the
 //! chunker and Matryoshka truncation.
 //!
@@ -16,9 +14,9 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::errors::DomainError;
 use crate::indexing::IndexProviderState;
-use crate::search_terms::{is_py_space, is_symbol_category, py_isalpha, py_isdigit, py_strip};
+use crate::search_terms::{is_alpha_char, is_digit_char, is_space_char, is_symbol_category, strip_ws};
 use crate::str_enum;
-use crate::sync_codec::{PyConversionError, py_float, py_int, py_str};
+use crate::sync_codec::{ConversionError, coerce_float, coerce_int, display_str};
 
 pub type Vector = Vec<f64>;
 
@@ -27,7 +25,7 @@ static ID_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\A[a-z0-9][a-z0-9._-]{0,63
 static REVISION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\A[0-9a-f]{7,40}\n?\z").expect("valid revision regex"));
 
 // --------------------------------------------------------------------------------------
-// Errors (Python `SmartSearchError` and its subclasses)
+// Errors
 
 pub const INVALID_MODEL_SPEC: &str = "invalid_model_spec";
 pub const INVALID_EMBEDDING_SPACE: &str = "invalid_embedding_space";
@@ -37,22 +35,22 @@ pub const INVALID_STATUS: &str = "invalid_status";
 pub const INVALID_PROGRESS: &str = "invalid_progress";
 
 impl DomainError {
-    /// Python `SmartSearchError(code, message)`.
+    /// A smart search error with `code` and `message`.
     pub fn smart_search(code: impl Into<String>, message: impl Into<String>) -> Self {
         DomainError::new(code, message, Map::new())
     }
 
-    /// Python `InvalidModelSpecError`.
+    /// An invalid model spec.
     pub fn invalid_model_spec(message: impl Into<String>, details: Map<String, Value>) -> Self {
         DomainError::new(INVALID_MODEL_SPEC, message, details)
     }
 
-    /// Python `InvalidEmbeddingSpaceError`.
+    /// An invalid embedding space.
     pub fn invalid_embedding_space(message: impl Into<String>, details: Map<String, Value>) -> Self {
         DomainError::new(INVALID_EMBEDDING_SPACE, message, details)
     }
 
-    /// Python `UnsupportedModalityError`.
+    /// A modality the model does not support.
     pub fn unsupported_modality(space_id: impl Into<String>, modality: impl Into<String>) -> Self {
         let (space_id, modality): (String, String) = (space_id.into(), modality.into());
         DomainError::new(
@@ -62,7 +60,7 @@ impl DomainError {
         )
     }
 
-    /// Python `IllegalSmartSearchTransitionError`.
+    /// A smart search state transition that is not allowed.
     pub fn illegal_smart_search_transition(state: SmartSearchState, event: SmartSearchEventKind) -> Self {
         DomainError::new(
             ILLEGAL_SMART_SEARCH_TRANSITION,
@@ -78,7 +76,7 @@ fn model_error(message: &str, key: &str, value: Value) -> DomainError {
     DomainError::invalid_model_spec(message, details)
 }
 
-/// A non-positive chunking budget or batch size (Python `ValueError`).
+/// A non-positive chunking budget or batch size.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct InvalidArgumentError(pub &'static str);
@@ -188,7 +186,7 @@ pub struct ModelSpec {
 }
 
 impl ModelSpec {
-    /// `self` after the Python `__post_init__` checks.
+    /// `self` after the construction-time invariant checks.
     pub fn checked(self) -> Result<Self, DomainError> {
         self.validate()?;
         Ok(self)
@@ -305,7 +303,7 @@ impl ModelSpec {
 
     /// The cosine below which a vector hit in this model's `dims` space is not a match.
     pub fn min_similarity_for(&self, dims: i64) -> f64 {
-        // Python `dict(pairs).get(...)`: the last pair of equal dims wins.
+        // The last pair of equal dims wins.
         self.min_similarity
             .iter()
             .rev()
@@ -349,11 +347,11 @@ impl ModelSpec {
     }
 
     pub fn format_query(&self, query: &str) -> String {
-        self.query_template.replace("{q}", py_strip(query))
+        self.query_template.replace("{q}", strip_ws(query))
     }
 
     pub fn format_document(&self, text: &str, title: Option<&str>) -> String {
-        let clean_title = py_strip(title.unwrap_or(""));
+        let clean_title = strip_ws(title.unwrap_or(""));
         let clean_title = if clean_title.is_empty() { "none" } else { clean_title };
         self.document_template
             .replace("{title}", clean_title)
@@ -371,7 +369,7 @@ pub const DEFAULT_MIN_SIMILARITY: f64 = 0.30;
 ///
 /// Returns the specs and the recommended (default) model id.
 pub fn parse_manifest(data: &Map<String, Value>) -> Result<(Vec<ModelSpec>, String), DomainError> {
-    if !crate::sync_codec::py_eq_int(data.get("schema_version"), MANIFEST_SCHEMA_VERSION) {
+    if !crate::sync_codec::eq_int(data.get("schema_version"), MANIFEST_SCHEMA_VERSION) {
         return Err(model_error(
             "Unsupported manifest schema_version",
             "got",
@@ -409,16 +407,16 @@ pub fn parse_manifest(data: &Map<String, Value>) -> Result<(Vec<ModelSpec>, Stri
     }
 }
 
-/// Why an entry could not be read (the Python exception class).
+/// Why an entry could not be read (the error class name).
 #[derive(Debug, Clone, Copy)]
 enum EntryError {
     Key,
-    Conversion(PyConversionError),
+    Conversion(ConversionError),
     Spec,
 }
 
-impl From<PyConversionError> for EntryError {
-    fn from(error: PyConversionError) -> Self {
+impl From<ConversionError> for EntryError {
+    fn from(error: ConversionError) -> Self {
         EntryError::Conversion(error)
     }
 }
@@ -428,14 +426,14 @@ fn field<'a>(entry: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Entr
 }
 
 fn items(value: &Value) -> Result<&Vec<Value>, EntryError> {
-    value.as_array().ok_or(EntryError::Conversion(PyConversionError::Type))
+    value.as_array().ok_or(EntryError::Conversion(ConversionError::Type))
 }
 
 fn enum_value<T: std::str::FromStr>(value: &Value) -> Result<T, EntryError> {
     value
         .as_str()
         .and_then(|text| text.parse().ok())
-        .ok_or(EntryError::Conversion(PyConversionError::Value))
+        .ok_or(EntryError::Conversion(ConversionError::Value))
 }
 
 fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
@@ -449,15 +447,13 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
     let mut read = || -> Result<ModelSpec, EntryError> {
         let mut files = Vec::new();
         for file in items(field(entry, "files")?)? {
-            let file = file
-                .as_object()
-                .ok_or(EntryError::Conversion(PyConversionError::Type))?;
+            let file = file.as_object().ok_or(EntryError::Conversion(ConversionError::Type))?;
             let parsed = ModelFile {
-                name: py_str(field(file, "name")?),
+                name: display_str(field(file, "name")?),
                 role: enum_value(field(file, "role")?)?,
-                urls: items(field(file, "urls")?)?.iter().map(py_str).collect(),
-                size_bytes: py_int(field(file, "size_bytes")?)?,
-                sha256: py_str(field(file, "sha256")?),
+                urls: items(field(file, "urls")?)?.iter().map(display_str).collect(),
+                size_bytes: coerce_int(field(file, "size_bytes")?)?,
+                sha256: display_str(field(file, "sha256")?),
             };
             if let Err(error) = parsed.validate() {
                 post_init_error = Some(error);
@@ -465,23 +461,23 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
             }
             files.push(parsed);
         }
-        // Python evaluates `ModelSpec(...)` keyword arguments in this order; the first failure names the error.
-        let model_id = py_str(field(entry, "model_id")?);
-        let revision = py_str(field(entry, "revision")?);
-        let display_name = py_str(field(entry, "display_name")?);
-        let license_spdx = py_str(field(entry, "license_spdx")?);
-        let source_url = py_str(field(entry, "source_url")?);
-        let native_dims = py_int(field(entry, "native_dims")?)?;
+        // Fields are validated in this order; the first failure names the error.
+        let model_id = display_str(field(entry, "model_id")?);
+        let revision = display_str(field(entry, "revision")?);
+        let display_name = display_str(field(entry, "display_name")?);
+        let license_spdx = display_str(field(entry, "license_spdx")?);
+        let source_url = display_str(field(entry, "source_url")?);
+        let native_dims = coerce_int(field(entry, "native_dims")?)?;
         let matryoshka_dims = items(field(entry, "matryoshka_dims")?)?
             .iter()
-            .map(py_int)
+            .map(coerce_int)
             .collect::<Result<Vec<_>, _>>()?;
-        let default_dims = py_int(field(entry, "default_dims")?)?;
+        let default_dims = coerce_int(field(entry, "default_dims")?)?;
         let pooling = enum_value(field(entry, "pooling")?)?;
-        let context_tokens = py_int(field(entry, "context_tokens")?)?;
-        let ubatch_tokens = py_int(field(entry, "ubatch_tokens")?)?;
-        let query_template = py_str(field(entry, "query_template")?);
-        let document_template = py_str(field(entry, "document_template")?);
+        let context_tokens = coerce_int(field(entry, "context_tokens")?)?;
+        let ubatch_tokens = coerce_int(field(entry, "ubatch_tokens")?)?;
+        let query_template = display_str(field(entry, "query_template")?);
+        let document_template = display_str(field(entry, "document_template")?);
         let modalities = match entry.get("modalities") {
             None => BTreeSet::from([Modality::Text]),
             Some(value) => items(value)?
@@ -491,9 +487,9 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
         };
         let chunk_tokens = match entry.get("chunk_tokens") {
             None => 512,
-            Some(value) => py_int(value)?,
+            Some(value) => coerce_int(value)?,
         };
-        // Python `dict(entry.get("min_similarity", {}))`: an object, or a list of 2-item pairs (last key wins).
+        // `min_similarity`: an object, or a list of 2-item pairs (last key wins).
         let raw_pairs: Vec<(Value, &Value)> = match entry.get("min_similarity") {
             None => Vec::new(),
             Some(Value::Object(map)) => map
@@ -504,7 +500,7 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
                 let mut deduped: Vec<(Value, &Value)> = Vec::new();
                 for pair in pairs {
                     let Some([key, value]) = pair.as_array().map(Vec::as_slice) else {
-                        return Err(EntryError::Conversion(PyConversionError::Value));
+                        return Err(EntryError::Conversion(ConversionError::Value));
                     };
                     match deduped.iter_mut().find(|(existing, _)| existing == key) {
                         Some(slot) => slot.1 = value,
@@ -513,16 +509,16 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
                 }
                 deduped
             }
-            Some(_) => return Err(EntryError::Conversion(PyConversionError::Type)),
+            Some(_) => return Err(EntryError::Conversion(ConversionError::Type)),
         };
         let mut min_similarity = raw_pairs
             .iter()
-            .map(|(dims, value)| Ok((py_int(dims)?, py_float(value)?)))
-            .collect::<Result<Vec<(i64, f64)>, PyConversionError>>()?;
+            .map(|(dims, value)| Ok((coerce_int(dims)?, coerce_float(value)?)))
+            .collect::<Result<Vec<(i64, f64)>, ConversionError>>()?;
         min_similarity.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let similarity_margin = match entry.get("similarity_margin") {
             None | Some(Value::Null) => None,
-            Some(value) => Some(py_float(value)?),
+            Some(value) => Some(coerce_float(value)?),
         };
         Ok(ModelSpec {
             model_id,
@@ -686,7 +682,7 @@ pub fn peer_vector_decision(
 // --------------------------------------------------------------------------------------
 // Matryoshka truncation
 
-/// Python `math.fsum`: the correctly rounded sum (Shewchuk's algorithm, as CPython implements it).
+/// The correctly rounded sum of floats (Shewchuk's algorithm, `math.fsum` semantics).
 pub fn fsum(values: impl IntoIterator<Item = f64>) -> f64 {
     let mut partials: Vec<f64> = Vec::new();
     for mut x in values {
@@ -871,10 +867,10 @@ fn is_symbol(c: char) -> bool {
 
 /// (whole tokens, plain chars) contributed by one character.
 fn char_cost(c: char) -> (usize, usize) {
-    if is_py_space(c) || (py_isalpha(c) && !is_wide(c)) {
+    if is_space_char(c) || (is_alpha_char(c) && !is_wide(c)) {
         return (0, 1);
     }
-    if is_wide(c) || py_isdigit(c) {
+    if is_wide(c) || is_digit_char(c) {
         return (1, 0); // CJK chars and digits tokenize ~1:1 (Gemma and Qwen split digits)
     }
     if is_symbol(c) {
@@ -918,7 +914,7 @@ pub fn estimate_tokens(text: &str) -> usize {
 
 const SENTENCE_END: &[char] = &['.', '!', '?', '。', '！', '？'];
 
-/// Python `re.split(r"(?<=[.!?。！？])\s+|\n+", text)`.
+/// Splits `text` like `re.split(r"(?<=[.!?。！？])\s+|\n+", text)`: after sentence ends and at newlines.
 fn split_sentences(text: &str) -> Vec<&str> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut pieces = Vec::new();
@@ -926,10 +922,10 @@ fn split_sentences(text: &str) -> Vec<&str> {
     let mut index = 0;
     while index < chars.len() {
         let (offset, c) = chars[index];
-        let after_sentence = index > 0 && SENTENCE_END.contains(&chars[index - 1].1) && is_py_space(c);
+        let after_sentence = index > 0 && SENTENCE_END.contains(&chars[index - 1].1) && is_space_char(c);
         let run_end = if after_sentence {
             let mut end = index;
-            while end < chars.len() && is_py_space(chars[end].1) {
+            while end < chars.len() && is_space_char(chars[end].1) {
                 end += 1;
             }
             Some(end)
@@ -955,19 +951,19 @@ fn split_sentences(text: &str) -> Vec<&str> {
     pieces
 }
 
-/// Python `re.finditer(r"\S+\s*", piece)`.
+/// Matches of `\S+\s*` in `piece`: each word with its trailing whitespace.
 fn split_words(piece: &str) -> Vec<&str> {
     let mut words = Vec::new();
     let mut iter = piece.char_indices().peekable();
     while let Some(&(start, c)) = iter.peek() {
-        if is_py_space(c) {
+        if is_space_char(c) {
             iter.next();
             continue;
         }
         let mut seen_space = false;
         let mut end = piece.len();
         while let Some(&(offset, c)) = iter.peek() {
-            let space = is_py_space(c);
+            let space = is_space_char(c);
             if seen_space && !space {
                 end = offset;
                 break;
@@ -984,7 +980,7 @@ fn split_words(piece: &str) -> Vec<&str> {
 /// spaces). `emit` returns `Break` to stop early, so the chunk cap stops the work.
 fn split_units(text: &str, max_tokens: usize, emit: &mut dyn FnMut(String) -> ControlFlow<()>) -> ControlFlow<()> {
     for raw in split_sentences(text) {
-        let piece = py_strip(raw);
+        let piece = strip_ws(raw);
         if piece.is_empty() {
             continue;
         }
@@ -995,13 +991,13 @@ fn split_units(text: &str, max_tokens: usize, emit: &mut dyn FnMut(String) -> Co
         let mut current = String::new();
         let mut budget = Budget::default();
         for word in split_words(piece) {
-            if budget.tokens_with(crate::search_terms::py_rstrip(word)) <= max_tokens {
+            if budget.tokens_with(crate::search_terms::rstrip_ws(word)) <= max_tokens {
                 current.push_str(word);
                 budget.add(word);
                 continue;
             }
-            if !py_strip(&current).is_empty() {
-                emit(py_strip(&current).to_string())?;
+            if !strip_ws(&current).is_empty() {
+                emit(strip_ws(&current).to_string())?;
             }
             current.clear();
             budget = Budget::default();
@@ -1009,8 +1005,8 @@ fn split_units(text: &str, max_tokens: usize, emit: &mut dyn FnMut(String) -> Co
                 let mut buf = [0u8; 4];
                 let text = c.encode_utf8(&mut buf);
                 if budget.tokens_with(text) > max_tokens {
-                    if !py_strip(&current).is_empty() {
-                        emit(py_strip(&current).to_string())?;
+                    if !strip_ws(&current).is_empty() {
+                        emit(strip_ws(&current).to_string())?;
                     }
                     current.clear();
                     budget = Budget::default();
@@ -1019,8 +1015,8 @@ fn split_units(text: &str, max_tokens: usize, emit: &mut dyn FnMut(String) -> Co
                 budget.add(text);
             }
         }
-        if !py_strip(&current).is_empty() {
-            emit(py_strip(&current).to_string())?;
+        if !strip_ws(&current).is_empty() {
+            emit(strip_ws(&current).to_string())?;
         }
     }
     ControlFlow::Continue(())
@@ -1028,7 +1024,7 @@ fn split_units(text: &str, max_tokens: usize, emit: &mut dyn FnMut(String) -> Co
 
 /// Pack text into ≤ `max_tokens` windows, first pages first, capped at `max_chunks`.
 ///
-/// Windows never span pages, so a chunk maps to one page. Empty input → no chunks. Python raises `ValueError` for
+/// Windows never span pages, so a chunk maps to one page. Empty input → no chunks. Errors for
 /// a zero budget; here a zero budget gives no chunks.
 pub fn chunk_pages<S: AsRef<str>>(pages: &[S], max_tokens: usize, max_chunks: usize) -> Vec<TextChunk> {
     if max_tokens == 0 || max_chunks == 0 {
@@ -1241,7 +1237,7 @@ impl SmartSearchStatus {
         Ok(())
     }
 
-    /// `self` after the Python `__post_init__` checks.
+    /// `self` after the construction-time invariant checks.
     pub fn checked(self) -> Result<Self, DomainError> {
         self.validate()?;
         Ok(self)
@@ -1606,6 +1602,13 @@ mod tests {
     }
 
     // Model spec -----------------------------------------------------------------------
+
+    #[test]
+    fn packaged_manifest_matches_the_canonical_fixture() {
+        let packaged: Value =
+            serde_json::from_str(include_str!("../../bento-infrastructure/src/models/manifest.json")).unwrap();
+        assert_eq!(packaged, manifest());
+    }
 
     #[test]
     fn manifest_parses_default_and_fallback() {

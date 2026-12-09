@@ -1,5 +1,3 @@
-//! Port of `bento/domain/security.py`.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -51,7 +49,7 @@ impl Default for EncryptionMetadata {
     }
 }
 
-/// Python `IntEnum`: the AAD purpose byte of sealed boxes.
+/// The AAD purpose byte of sealed boxes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum SealPurpose {
@@ -285,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn enums_keep_python_values() {
+    fn enums_keep_their_wire_values() {
         assert_eq!(KeyPurpose::HeaderMac.as_str(), "header-mac");
         assert_eq!(SealPurpose::DeviceRecord.value(), 3);
         assert_eq!(EncryptionMetadata::default().format_version, 1);

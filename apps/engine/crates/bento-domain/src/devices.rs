@@ -1,5 +1,3 @@
-//! Port of `bento/domain/devices.py`.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -38,7 +36,7 @@ pub struct Device {
 }
 
 impl Device {
-    /// A device with every optional field at its Python default.
+    /// A device with every optional field at its default.
     pub fn new(
         id: impl Into<String>,
         name: impl Into<String>,

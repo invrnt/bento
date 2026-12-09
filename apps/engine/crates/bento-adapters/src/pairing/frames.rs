@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/pairing/frames.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Relay wire format (`docs/api/pairing-relay-contract.md` § Frames).
 //!
 //! Server → client control frames are small JSON text frames; everything Bento sends between the
@@ -120,7 +118,7 @@ impl RelayFrameError {
     }
 }
 
-/// An invalid relay URL or room address (Python `ValueError`).
+/// An invalid relay URL or room address.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct RelayUrlError {
@@ -300,7 +298,7 @@ impl SplitUrl {
         }
     }
 
-    /// `Ok(None)` when absent; `Err` when not a number in `0..=65535` (Python raises `ValueError`).
+    /// `Ok(None)` when absent; `Err` when not a number in `0..=65535`.
     fn port(&self) -> Result<Option<u16>, ()> {
         let (_, hostinfo) = self.hostinfo();
         let port = if hostinfo.starts_with('[') {

@@ -1,6 +1,4 @@
-//! Port of `bento/application/indexing/embedding.py`. Owner: see docs/architecture/rust-migration.md.
-//!
-//! Python picks the provider and index flavour at run time (`isinstance` on runtime-checkable protocols); here the
+//! The provider and index flavour are chosen at run time; the
 //! caller says which one it passes: [`EmbeddingProvider`] and [`EmbeddingIndex`].
 
 use std::path::Path;
@@ -36,7 +34,7 @@ pub use bento_ports::indexing::{
 /// truncated to `space.dims` and normalised, and the provider applies the document prefix.
 pub type SpaceEmbeddingProviderPort = dyn EmbeddingProviderPort;
 
-/// Which provider flavour the service embeds with (Python `EmbeddingVectorProviderPort | SpaceEmbeddingProviderPort`).
+/// Which provider flavour the service embeds with.
 #[derive(Clone)]
 pub enum EmbeddingProvider {
     Legacy(Arc<dyn EmbeddingVectorProviderPort>),
@@ -52,7 +50,7 @@ impl EmbeddingProvider {
     }
 }
 
-/// The vector index (Python `EmbeddingVectorIndexPort | ChunkVectorIndexPort`); an index may offer both.
+/// The vector index; an index may offer both.
 #[derive(Clone, Default)]
 pub struct EmbeddingIndex {
     pub chunks: Option<Arc<dyn ChunkVectorIndexPort>>,
@@ -63,7 +61,7 @@ pub struct EmbeddingIndex {
 /// with its page when there is more than one). `application.sync.ports.AssetIndexRecorderPort`.
 pub type EmbeddingIndexRecorderPort = dyn AssetIndexRecorderPort;
 
-/// Optional collaborators and limits of `EmbeddingIndexingService` (Python keyword arguments with defaults).
+/// Optional collaborators and limits of `EmbeddingIndexingService`.
 #[derive(Clone)]
 pub struct EmbeddingIndexingOptions {
     pub text_catalog: Option<Arc<dyn EmbeddingTextCatalogPort>>,
@@ -73,7 +71,7 @@ pub struct EmbeddingIndexingOptions {
     /// Small batches keep the CPU-safe default (8 chunks per request).
     pub batch_size: i64,
     pub source_kinds: Option<Arc<dyn AssetSourceKindsPort>>,
-    /// Python default: `False`.
+    /// Default: `False`.
     pub allow_peer_assets: Flag,
     pub metadata_context: Option<Arc<dyn EmbeddingMetadataContextPort>>,
 }
@@ -160,7 +158,7 @@ impl EmbeddingIndexingService {
         Ok(Some(embedded.record))
     }
 
-    /// The Python `try` body of `process_asset_embedding`; `None` when the provider is disabled.
+    /// The fallible body of `process_asset_embedding`; `None` when the provider is disabled.
     async fn embed_and_mark(&self, asset: &Asset, pending_asset: &Asset) -> Result<Option<Embedded>, DomainError> {
         if !self.provider.is_enabled().await? {
             self.mark_indexed(pending_asset).await?;
@@ -514,7 +512,7 @@ mod tests {
         make_peer_asset, make_ref,
     };
     use bento_domain::asset_sources::AssetSourceKind;
-    use bento_domain::smart_search::space_id_for;
+    use bento_domain::smart_search::{estimate_tokens, space_id_for};
     use bento_domain::storage::StorageBackend;
     use parking_lot::Mutex;
     use std::path::PathBuf;
@@ -539,6 +537,7 @@ mod tests {
     #[derive(Default)]
     struct SpaceProvider {
         calls: Mutex<Vec<(Vec<String>, Option<String>)>>,
+        images: Mutex<Vec<PathBuf>>,
         fail: bool,
     }
 
@@ -570,7 +569,8 @@ mod tests {
             Ok((0..texts.len()).map(|offset| unit(start + offset)).collect())
         }
 
-        async fn embed_image(&self, _: &Path) -> Result<Vector, DomainError> {
+        async fn embed_image(&self, path: &Path) -> Result<Vector, DomainError> {
+            self.images.lock().push(path.to_path_buf());
             Err(DomainError::validation_failed(
                 "pixels are not embedded in text-only spaces",
                 None,
@@ -625,6 +625,8 @@ mod tests {
     struct LegacyProvider {
         texts: Mutex<Vec<String>>,
         images: Mutex<Vec<PathBuf>>,
+        disabled: bool,
+        fail: bool,
     }
 
     fn mock_record(asset_id: &str) -> EmbeddingRecord {
@@ -640,15 +642,21 @@ mod tests {
     #[async_trait]
     impl EmbeddingVectorProviderPort for LegacyProvider {
         async fn is_enabled(&self) -> Result<bool, DomainError> {
-            Ok(true)
+            Ok(!self.disabled)
         }
 
         async fn embed_text(&self, asset_id: &str, text: &str) -> Result<(EmbeddingRecord, Vector), DomainError> {
+            if self.fail {
+                return Err(DomainError::validation_failed("model unavailable", None));
+            }
             self.texts.lock().push(text.to_string());
             Ok((mock_record(asset_id), unit(0)))
         }
 
         async fn embed_image(&self, asset_id: &str, path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError> {
+            if self.fail {
+                return Err(DomainError::validation_failed("model unavailable", None));
+            }
             self.images.lock().push(path.to_path_buf());
             Ok((mock_record(asset_id), unit(1)))
         }
@@ -726,26 +734,54 @@ mod tests {
         let record = kit.service.process_asset_embedding("asset_1").await.unwrap().unwrap();
 
         let calls = provider.calls.lock();
-        let total: usize = calls.iter().map(|(batch, _)| batch.len()).sum();
-        assert_eq!(total, MAX_CHUNKS_PER_ASSET as usize);
+        assert_eq!(
+            calls.iter().map(|(batch, _)| batch.len()).collect::<Vec<_>>(),
+            vec![8, 8]
+        );
+        assert!(calls.iter().all(|(_, title)| title.as_deref() == Some("nota.txt")));
         assert!(
             calls
                 .iter()
-                .all(|(batch, title)| batch.len() <= 8 && title.as_deref() == Some("nota.txt"))
+                .flat_map(|(batch, _)| batch.iter())
+                .all(|text| estimate_tokens(text) <= DEFAULT_CHUNK_TOKENS)
         );
         let indexed = index.calls.lock();
-        assert_eq!(indexed[0].0, space().id);
-        assert_eq!(indexed[0].2.len(), MAX_CHUNKS_PER_ASSET as usize);
+        assert_eq!(indexed.len(), 1);
+        let (space_id, indexed_record, chunks) = &indexed[0];
+        assert_eq!(space_id, &space().id);
+        assert_eq!(indexed_record, &record);
+        assert_eq!(
+            (record.dimensions, record.provider.as_str()),
+            (4, space().model_id.as_str())
+        );
+        assert_eq!(
+            chunks.iter().map(|chunk| chunk.chunk_no).collect::<Vec<_>>(),
+            (0..MAX_CHUNKS_PER_ASSET as i64).collect::<Vec<_>>()
+        );
+        assert_eq!(chunks[0].vector, vec![1.0, 0.0, 0.0, 0.0]);
         assert_eq!(record.vector_ref, format!("chunks:{MAX_CHUNKS_PER_ASSET}"));
         assert!(record.id.starts_with("emb_") && record.id.len() == 28);
         assert_eq!(
             kit.assets.current("asset_1").unwrap().processing_state,
             ProcessingState::Indexed
         );
-        let published = &kit.recorder.embeddings.lock()[0].1;
-        assert_eq!(published.space.as_deref(), Some(space().id.as_str()));
-        assert_eq!(published.chunks.as_ref().unwrap().len(), MAX_CHUNKS_PER_ASSET as usize);
         assert_eq!(kit.manifest.types(), vec![ManifestEventType::EmbeddingIndexed]);
+        let payload = kit.manifest.events.lock()[0].3.clone();
+        assert_eq!(payload["space_id"], serde_json::json!(space().id));
+        assert_eq!(payload["chunks"], serde_json::json!(16));
+        let published = kit.recorder.embeddings.lock();
+        assert_eq!(published.len(), 1);
+        let sync = &published[0].1;
+        assert_eq!(sync.space.as_deref(), Some(space().id.as_str()));
+        assert_eq!(sync.dimensions, 4);
+        let norm: f64 = sync.vector.iter().map(|value| value * value).sum();
+        assert!((norm - 1.0).abs() < 1e-12);
+        assert!(sync.vector.iter().all(|value| (value - 0.5).abs() < 1e-12));
+        // Every chunk travels to peers, in order, with its page.
+        let vectors: Vec<Vec<f64>> = chunks.iter().map(|chunk| chunk.vector.clone()).collect();
+        let pages: Vec<Option<i64>> = chunks.iter().map(|chunk| chunk.page).collect();
+        assert_eq!(sync.chunks.as_ref(), Some(&vectors));
+        assert_eq!(sync.pages.as_ref(), Some(&pages));
     }
 
     #[tokio::test]
@@ -766,11 +802,19 @@ mod tests {
         kit.service.process_asset_embedding("asset_1").await.unwrap().unwrap();
 
         assert_eq!(provider.images.lock().len(), 1);
-        assert_eq!(index.calls.lock().len(), 1);
+        let indexed = index.calls.lock();
+        assert_eq!(indexed.len(), 1);
+        assert_eq!(indexed[0].0, mock_record("asset_1"));
+        assert_eq!(indexed[0].1.len(), 4);
         assert_eq!(
-            kit.recorder.embeddings.lock()[0].1.space.as_deref(),
-            Some("legacy:mock/4")
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::Indexed
         );
+        assert_eq!(kit.manifest.types(), vec![ManifestEventType::EmbeddingIndexed]);
+        let published = kit.recorder.embeddings.lock();
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].1.space.as_deref(), Some("legacy:mock/4"));
+        assert!(published[0].1.chunks.is_none() && published[0].1.pages.is_none());
     }
 
     #[tokio::test]
@@ -827,11 +871,13 @@ mod tests {
     #[tokio::test]
     async fn budget_exhaustion_requeues_without_failing_the_asset() {
         let text = long_text();
+        let provider = Arc::new(SpaceProvider::default());
+        let index = Arc::new(ChunkIndex::default());
         let kit = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
-            EmbeddingProvider::Space(Arc::new(SpaceProvider::default())),
+            EmbeddingProvider::Space(provider.clone()),
             EmbeddingIndex {
-                chunks: Some(Arc::new(ChunkIndex::default())),
+                chunks: Some(index.clone()),
                 vectors: None,
             },
             Some(&text),
@@ -843,6 +889,8 @@ mod tests {
                 .await
                 .unwrap_err();
         assert!(is_work_budget_exceeded(&error));
+        assert!(provider.calls.lock().is_empty());
+        assert!(index.calls.lock().is_empty());
         assert_eq!(
             kit.assets.current("asset_1").unwrap().processing_state,
             ProcessingState::EmbeddingPending
@@ -954,6 +1002,138 @@ mod tests {
         );
         assert!(failing.service.process_asset_embedding("asset_1").await.is_err());
         assert!(failing.assets.saved().is_empty(), "peer assets stay indexed");
+    }
+
+    #[tokio::test]
+    async fn short_text_without_chunk_tables_indexes_its_only_chunk_vector() {
+        let index = Arc::new(VectorIndex::default());
+        let kit = kit(
+            make_asset("asset_1", AssetKind::Pdf, ProcessingState::BlobStored),
+            EmbeddingProvider::Space(Arc::new(SpaceProvider::default())),
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(index.clone()),
+            },
+            Some("Texto corto."),
+            EmbeddingIndexingOptions::default(),
+        );
+
+        let record = kit.service.process_asset_embedding("asset_1").await.unwrap().unwrap();
+
+        let calls = index.calls.lock();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, record);
+        assert_eq!(calls[0].1, vec![1.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[tokio::test]
+    async fn image_uses_ocr_text_and_metadata_not_pixels() {
+        let provider = Arc::new(SpaceProvider::default());
+        let mut asset = make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady);
+        asset.filename = "playa.jpg".into();
+        asset.metadata.original_filename = "playa.jpg".into();
+        let mut exif = serde_json::Map::new();
+        exif.insert("place".into(), serde_json::json!("Playa de la Concha"));
+        asset.metadata.exif = Some(exif);
+        let kit = kit(
+            asset,
+            EmbeddingProvider::Space(provider.clone()),
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
+            Some("FELIZ CUMPLE"),
+            EmbeddingIndexingOptions::default(),
+        );
+
+        kit.service.process_asset_embedding("asset_1").await.unwrap().unwrap();
+
+        let calls = provider.calls.lock();
+        assert_eq!(calls.len(), 1);
+        let (batch, title) = &calls[0];
+        assert_eq!(title.as_deref(), Some("playa.jpg"));
+        assert_eq!(batch.len(), 1);
+        for expected in ["FELIZ CUMPLE", "Playa de la Concha", "playa.jpg"] {
+            assert!(batch[0].contains(expected), "{expected} missing from {:?}", batch[0]);
+        }
+        assert!(provider.images.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn document_without_indexed_text_embeds_its_metadata() {
+        let provider = Arc::new(SpaceProvider::default());
+        let mut asset = make_asset("asset_1", AssetKind::Pdf, ProcessingState::BlobStored);
+        asset.filename = "contrato_alquiler.pdf".into();
+        asset.metadata.original_filename = "contrato_alquiler.pdf".into();
+        let kit = kit(
+            asset,
+            EmbeddingProvider::Space(provider.clone()),
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
+            None,
+            EmbeddingIndexingOptions::default(),
+        );
+
+        kit.service.process_asset_embedding("asset_1").await.unwrap().unwrap();
+
+        let calls = provider.calls.lock();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, vec!["contrato_alquiler.pdf application/pdf".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn disabled_provider_completes_without_vector_or_manifest() {
+        let index = Arc::new(VectorIndex::default());
+        let kit = kit(
+            make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady),
+            EmbeddingProvider::Legacy(Arc::new(LegacyProvider {
+                disabled: true,
+                ..Default::default()
+            })),
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(index.clone()),
+            },
+            None,
+            EmbeddingIndexingOptions::default(),
+        );
+
+        assert!(kit.service.process_asset_embedding("asset_1").await.unwrap().is_none());
+
+        assert!(index.calls.lock().is_empty());
+        assert!(kit.manifest.types().is_empty());
+        assert!(kit.recorder.embeddings.lock().is_empty());
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::Indexed
+        );
+    }
+
+    #[tokio::test]
+    async fn legacy_provider_failure_marks_partial_failure() {
+        let kit = kit(
+            make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady),
+            EmbeddingProvider::Legacy(Arc::new(LegacyProvider {
+                fail: true,
+                ..Default::default()
+            })),
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(Arc::new(VectorIndex::default())),
+            },
+            None,
+            EmbeddingIndexingOptions::default(),
+        );
+
+        let error = kit.service.process_asset_embedding("asset_1").await.unwrap_err();
+
+        assert_eq!(error.message, "model unavailable");
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::FailedPartial
+        );
     }
 
     #[test]

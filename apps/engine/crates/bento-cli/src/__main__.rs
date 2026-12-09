@@ -1,4 +1,4 @@
-//! `python -m bento.interfaces.cli`: the `bento` entry (the `bento` binary calls [`main`]).
+//! The `bento` entry (the `bento` binary calls [`main`]).
 
 /// Runs the CLI with the process arguments (without the program name) and returns the exit code.
 pub fn main() -> i32 {

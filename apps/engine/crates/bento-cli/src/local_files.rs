@@ -340,7 +340,7 @@ pub fn safe_local_name(name: &str, fallback: &str) -> String {
     cleaned.chars().take(255).collect()
 }
 
-/// `safe_local_name(name)` with the Python default fallback.
+/// `safe_local_name(name)` with the default fallback.
 pub fn safe_name(name: &str) -> String {
     safe_local_name(name, "archivo")
 }

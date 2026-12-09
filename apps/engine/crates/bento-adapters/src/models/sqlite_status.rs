@@ -1,12 +1,10 @@
-//! Port of `bento/adapters/models/sqlite_status.py`.
-//!
 //! SQLite persistence for the smart search status row and per-file model installs.
 //!
 //! Tables come from migration `0009_smart_search` (`smart_search_status`, single row `id = 1`; `model_installs`,
 //! primary key `(model_id, revision, file)`). The API process and the worker both write the status row, so state
 //! changes are compare-and-set on the fields a transition changes, and progress writes only touch the counters.
 //!
-//! Python declares `SmartSearchStatusRepositoryPort` in `application/smart_search/activation.py`; adapters cannot
+//! `SmartSearchStatusRepositoryPort` is declared in `bento_application::smart_search::activation`; adapters cannot
 //! depend on the application crate, so the methods are inherent here until that trait moves to `bento_ports`.
 
 use std::str::FromStr;
@@ -340,7 +338,7 @@ fn status_from_row(row: &Row<'_>) -> SmartSearchStatus {
         was_ready: opt_bool(row, 9),
         state,
     };
-    // `SmartSearchStatus.__post_init__` invariants: a row that breaks them reads as `off`.
+    // `SmartSearchStatus` invariants: a row that breaks them reads as `off`.
     if (status.state == SmartSearchState::Error) != status.error_code.is_some()
         || status.bytes_done < 0
         || status.indexed_done < 0

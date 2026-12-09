@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/runtime.py`.
-//!
 //! Process-wide selection of the Telegram implementation for the configured storage backend.
 
 use std::collections::HashMap;
@@ -21,6 +19,7 @@ use bento_domain::errors::DomainError;
 use bento_ports::key_store::KeyStorePort;
 use bento_ports::telegram::{RemotePartStorePort, TelegramAccountPort, TelegramChatsPort, VaultTransportPort};
 use futures::future::BoxFuture;
+use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 
 use crate::settings::{Settings, fake_telegram_directory};
@@ -37,9 +36,11 @@ pub struct TelegramRuntime {
 
 type CacheKey = Vec<String>;
 
-/// One runtime per backend key. Python also kept MTProto runtimes per asyncio event loop (a Telethon client is
-/// bound to its loop); grammers clients run on any tokio runtime of the process, so one cache serves all.
-static CACHED: Mutex<Option<(CacheKey, TelegramRuntime)>> = Mutex::new(None);
+/// One runtime per backend key. Grammers clients run on any tokio runtime
+/// of the process, so one cache serves all.
+/// Keyed per data directory too, so several apps of one process (in-process HTTP tests pairing two devices on one
+/// fake cloud) each keep their own runtime and key store; a real process serves one data directory.
+static CACHED: Lazy<Mutex<HashMap<CacheKey, TelegramRuntime>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// `None` for local storage. Cached per process: the first key store wins until `reset_telegram_runtime()`.
 pub fn get_telegram_runtime(
@@ -51,19 +52,17 @@ pub fn get_telegram_runtime(
     }
     let key = cache_key(settings);
     let mut cached = CACHED.lock();
-    if let Some((cached_key, runtime)) = cached.as_ref()
-        && *cached_key == key
-    {
+    if let Some(runtime) = cached.get(&key) {
         return Ok(Some(runtime.clone()));
     }
     let runtime = create_runtime(settings, key_store)?;
-    *cached = Some((key, runtime.clone()));
+    cached.insert(key, runtime.clone());
     Ok(Some(runtime))
 }
 
 /// Forget the cached runtimes (tests, account reloads, settings changes).
 pub fn reset_telegram_runtime() {
-    *CACHED.lock() = None;
+    CACHED.lock().clear();
 }
 
 #[derive(Clone, Default)]
@@ -147,9 +146,8 @@ fn create_runtime(settings: &Settings, key_store: Arc<dyn KeyStorePort>) -> Resu
             },
         ));
     }
-    // Python imported `bento.infrastructure.mtproto.runtime` lazily and mapped a missing module to
-    // `TelegramNotAvailableError`; the Rust engine always links MTProto and that factory raises the same error
-    // when the build has no Telegram application credentials.
+    // MTProto is always linked; the factory returns `telegram_not_available` when the build has no Telegram application
+    // credentials.
     crate::mtproto::runtime::create_mtproto_runtime(settings, key_store)
 }
 
@@ -185,7 +183,11 @@ fn cache_key(settings: &Settings) -> CacheKey {
                 resolved(Path::new(&settings.data_dir)),
             ];
         }
-        return vec!["fake".to_string(), resolved(&fake_telegram_directory(settings))];
+        return vec![
+            "fake".to_string(),
+            resolved(&fake_telegram_directory(settings)),
+            resolved(Path::new(&settings.data_dir)),
+        ];
     }
     vec![
         settings.storage_backend.clone(),

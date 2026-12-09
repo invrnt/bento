@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/trash.py`: list, restore, purge, empty.
+//! List, restore, purge, empty.
 
 use serde_json::{Map, Value, json};
 
@@ -8,14 +8,14 @@ use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::Output;
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn count_text(value: Option<&Value>) -> String {
     value
-        .map(|value| py_str(Some(value)))
+        .map(|value| display_str(Some(value)))
         .unwrap_or_else(|| "0".to_string())
 }
 
@@ -40,11 +40,11 @@ fn render_ls(out: &mut Output, data: &Value) {
                 .map(|item| {
                     vec![
                         kind_label(out, item.get("type").and_then(Value::as_str)),
-                        py_str(item.get("name")),
+                        display_str(item.get("name")),
                         size_text(out, item.get("size_bytes")),
                         date_text(item.get("deleted_at")),
                         date_text(item.get("purge_at")),
-                        format!("id:{}", py_str(item.get("id"))),
+                        format!("id:{}", display_str(item.get("id"))),
                     ]
                 })
                 .collect()
@@ -104,7 +104,7 @@ pub fn match_trash_entry(entries: &[Value], value: &str) -> Result<String, CliEr
             None,
         ));
     }
-    Ok(py_str(matches[0].get("id")))
+    Ok(display_str(matches[0].get("id")))
 }
 
 /// `id:X`, a bare id, or the name of a trashed item (trashed items have no path).

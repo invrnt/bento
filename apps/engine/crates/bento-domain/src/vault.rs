@@ -1,7 +1,5 @@
-//! Port of `bento/domain/vault.py`.
-//!
-//! Also holds the Python-compatible JSON writer (`json_dumps`, `canonical_json`) and ISO-8601 helpers
-//! (`isoformat`, `parse_aware_isoformat`) that keep MAC-covered bytes identical to the Python reference.
+//! Also holds the canonical JSON writer (`json_dumps`, `canonical_json`) and ISO-8601 helpers
+//! (`isoformat`, `parse_aware_isoformat`) that keep MAC-covered bytes identical to what earlier Bento versions signed.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -13,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::search_terms::{py_splitlines, py_strip};
+use crate::search_terms::{strip_ws, text_lines};
 use crate::security::RecoveryWrap;
 use crate::str_enum;
-use crate::sync_codec::{py_eq_int, py_float_repr, py_int, py_str};
+use crate::sync_codec::{coerce_int, display_str, eq_int, float_repr};
 
 pub const VAULT_HEADER_MARKER: &str = "vault-header";
 pub const VAULT_HEADER_VERSION: i64 = 1;
@@ -72,8 +70,8 @@ pub fn channel_about(role: VaultChannelRole, vault_id: &str) -> String {
 }
 
 pub fn parse_channel_marker(about: &str) -> Option<(VaultChannelRole, String)> {
-    for line in py_splitlines(about) {
-        if let Some(caps) = MARKER_PATTERN.captures(py_strip(line)) {
+    for line in text_lines(about) {
+        if let Some(caps) = MARKER_PATTERN.captures(strip_ws(line)) {
             let role = caps.get(1)?.as_str().parse().ok()?;
             return Some((role, caps.get(2)?.as_str().to_string()));
         }
@@ -210,25 +208,25 @@ impl VaultHeader {
         let payload: Value = serde_json::from_str(text).ok()?;
         let payload = payload.as_object()?;
         if payload.get("bento").and_then(Value::as_str) != Some(VAULT_HEADER_MARKER)
-            || !py_eq_int(payload.get("v"), VAULT_HEADER_VERSION)
+            || !eq_int(payload.get("v"), VAULT_HEADER_VERSION)
         {
             return None;
         }
         let layout = payload.get("layout")?.as_object()?;
         let recovery = payload.get("recovery")?.as_object()?;
-        let vault_id = py_str(payload.get("vault_id")?);
+        let vault_id = display_str(payload.get("vault_id")?);
         let created_at = aware(payload.get("created_at")?)?;
         let layout = VaultLayout {
             vault_id: vault_id.clone(),
-            files_channel_id: py_int(layout.get("files")?).ok()?,
-            sync_channel_id: py_int(layout.get("sync")?).ok()?,
-            inbox_channel_id: py_int(layout.get("inbox")?).ok()?,
+            files_channel_id: coerce_int(layout.get("files")?).ok()?,
+            sync_channel_id: coerce_int(layout.get("sync")?).ok()?,
+            inbox_channel_id: coerce_int(layout.get("inbox")?).ok()?,
         };
-        let current_epoch = py_int(payload.get("current_epoch")?).ok()?;
+        let current_epoch = coerce_int(payload.get("current_epoch")?).ok()?;
         let recovery = RecoveryWrap {
-            alg: py_str(recovery.get("alg")?),
-            nonce: py_str(recovery.get("nonce")?),
-            wrapped_keyring: py_str(recovery.get("wrapped_keyring")?),
+            alg: display_str(recovery.get("alg")?),
+            nonce: display_str(recovery.get("nonce")?),
+            wrapped_keyring: display_str(recovery.get("wrapped_keyring")?),
             confirmed_at: optional_datetime(recovery.get("confirmed_at"))?,
         };
         let snapshot = match payload.get("snapshot") {
@@ -236,8 +234,8 @@ impl VaultHeader {
             Some(value) => {
                 let snapshot = value.as_object()?;
                 Some(SnapshotPointer {
-                    message_id: py_int(snapshot.get("message_id")?).ok()?,
-                    covers_through_message_id: py_int(snapshot.get("covers_through_message_id")?).ok()?,
+                    message_id: coerce_int(snapshot.get("message_id")?).ok()?,
+                    covers_through_message_id: coerce_int(snapshot.get("covers_through_message_id")?).ok()?,
                     created_at: aware(snapshot.get("created_at")?)?,
                     sha256: optional_digest(snapshot.get("sha256"))?,
                 })
@@ -437,10 +435,10 @@ fn aware(value: &Value) -> Option<DateTime<Utc>> {
 }
 
 // --------------------------------------------------------------------------------------
-// ISO-8601 (Python `datetime.isoformat()` / `datetime.fromisoformat()`)
+// ISO-8601 (`isoformat` / `fromisoformat` semantics)
 
-/// Python `datetime.isoformat()` of a UTC timestamp: `2026-10-01T12:30:00+00:00`, with `.ffffff` only when the
-/// microseconds are not zero (sub-microsecond precision is dropped, Python has none).
+/// ISO-8601 of a UTC timestamp: `2026-10-01T12:30:00+00:00`, with `.ffffff` only when the
+/// microseconds are not zero (sub-microsecond precision is dropped).
 pub fn isoformat(value: &DateTime<Utc>) -> String {
     let micros = value.nanosecond() / 1_000 % 1_000_000;
     let mut out = value.format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -530,7 +528,7 @@ fn parse_time(text: &str) -> Option<NaiveTime> {
     NaiveTime::from_hms_micro_opt(hour, minute, second, micros)
 }
 
-/// Python `datetime.fromisoformat()` restricted to timezone-aware values (`YYYY-MM-DD<sep>HH[:MM[:SS[.ffffff]]]`
+/// ISO-8601 parsing (`fromisoformat` rules) restricted to timezone-aware values (`YYYY-MM-DD<sep>HH[:MM[:SS[.ffffff]]]`
 /// plus `Z` or `±HH[:MM[:SS]]`), converted to UTC.
 pub fn parse_aware_isoformat(text: &str) -> Option<DateTime<Utc>> {
     if !text.is_ascii() || text.len() < 11 {
@@ -554,9 +552,9 @@ pub fn parse_aware_isoformat(text: &str) -> Option<DateTime<Utc>> {
 }
 
 // --------------------------------------------------------------------------------------
-// Python-compatible JSON
+// Canonical JSON
 
-/// Options of Python's `json.dumps` that Bento uses. `Default` is Python's default (`ensure_ascii=True`,
+/// JSON writer options. `Default` escapes non-ASCII (`ensure_ascii=True`,
 /// separators `", "` and `": "`, keys in map order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JsonDumpOptions {
@@ -629,7 +627,7 @@ fn write_json(out: &mut String, value: &Value, options: &JsonDumpOptions) {
                 } else if float.is_infinite() {
                     out.push_str(if float > 0.0 { "Infinity" } else { "-Infinity" });
                 } else {
-                    out.push_str(&py_float_repr(float));
+                    out.push_str(&float_repr(float));
                 }
             }
         }
@@ -663,7 +661,7 @@ fn write_json(out: &mut String, value: &Value, options: &JsonDumpOptions) {
     }
 }
 
-/// Python `json.dumps(value, ...)` with the given options, byte for byte (float `repr`, `\uXXXX` escapes in
+/// JSON text of `value` with the given options, byte for byte (float `repr`, `\uXXXX` escapes in
 /// lowercase hex, surrogate pairs when `ensure_ascii`).
 pub fn json_dumps(value: &Value, options: &JsonDumpOptions) -> String {
     let mut out = String::new();
@@ -738,7 +736,7 @@ mod tests {
     }
 
     #[test]
-    fn vault_header_canonical_bytes_match_python() {
+    fn vault_header_canonical_bytes_match_reference() {
         let header = make_header();
         let canonical = String::from_utf8(header.canonical_unsigned_bytes()).unwrap();
         assert_eq!(
@@ -780,10 +778,7 @@ mod tests {
     #[test]
     fn channel_markers_round_trip() {
         let about = channel_about(VaultChannelRole::Inbox, "vlt_abc");
-        assert_eq!(
-            py_splitlines(&about),
-            vec!["bento:v1:inbox:vlt_abc", CHANNEL_ABOUT_NOTICE]
-        );
+        assert_eq!(text_lines(&about), vec!["bento:v1:inbox:vlt_abc", CHANNEL_ABOUT_NOTICE]);
         assert_eq!(
             parse_channel_marker(&about),
             Some((VaultChannelRole::Inbox, "vlt_abc".into()))
@@ -927,7 +922,7 @@ mod tests {
     }
 
     #[test]
-    fn isoformat_round_trips_like_python() {
+    fn isoformat_round_trips() {
         let value = Utc.with_ymd_and_hms(2026, 10, 1, 12, 30, 5).unwrap() + chrono::Duration::microseconds(1234);
         assert_eq!(isoformat(&value), "2026-10-01T12:30:05.001234+00:00");
         assert_eq!(parse_aware_isoformat("2026-10-01T12:30:05.001234+00:00"), Some(value));
@@ -938,7 +933,7 @@ mod tests {
     }
 
     #[test]
-    fn json_dumps_matches_python() {
+    fn json_dumps_uses_spaced_separators() {
         let value = json!({"b": [1, 2.5, "ñ\n\u{1}"], "a": {"z": null, "y": true}, "e": "😀"});
         assert_eq!(
             String::from_utf8(canonical_json(&value)).unwrap(),

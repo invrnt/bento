@@ -1,4 +1,4 @@
-//! Test helpers for the security adapters: the Python `DeterministicRandom`, blob patterns and conformance vectors.
+//! Test helpers for the security adapters: a deterministic random stream, blob patterns and conformance vectors.
 
 use std::sync::{Arc, Mutex};
 
@@ -9,8 +9,7 @@ use crate::security::primitives::RandomBytes;
 
 /// Reproducible byte stream: `SHA-256(seed || u64 BE counter)` blocks consumed in order.
 ///
-/// Byte-identical to `DeterministicRandom` in `apps/api/tests/unit/security/crypto_support.py` and
-/// `apps/api/scripts/export_conformance.py`, so Rust and Python draw the same "random" values in the same order.
+/// The same stream recorded the conformance vectors, so draws happen in the same order as when they were made.
 pub fn deterministic_random(seed: &[u8]) -> RandomBytes {
     let seed = seed.to_vec();
     let state = Mutex::new((0u64, Vec::<u8>::new()));
@@ -39,7 +38,7 @@ pub fn flip_bit(data: &[u8], bit: usize) -> Vec<u8> {
     mutated
 }
 
-/// `apps/engine/conformance/<name>`, exported from the Python reference by `apps/api/scripts/export_conformance.py`.
+/// `apps/engine/conformance/<name>`: the recorded known-answer vectors.
 pub fn load(name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../conformance")
@@ -58,7 +57,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 }
 
 #[test]
-fn deterministic_random_matches_python_counter_mode() {
+fn deterministic_random_matches_counter_mode_vectors() {
     let random = deterministic_random(b"seed");
     let first = random(10);
     let second = random(30);

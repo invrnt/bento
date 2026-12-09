@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_drive_paths.py`: path-addressed Drive routes for the CLI
+//! Path-addressed Drive routes for the CLI
 //! (`api/cli-endpoints.md`). Rules live in `application/drive_paths`.
 
 use std::sync::Arc;

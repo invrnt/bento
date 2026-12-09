@@ -1,5 +1,3 @@
-//! Port of `bento/domain/activity.py`.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -124,7 +122,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_match_python() {
+    fn defaults_keep_their_values() {
         let item = AttentionItem::new("a", AttentionKind::FloodWait, "attention.flood_wait");
         assert_eq!(item.action, AttentionAction::None);
         assert!(item.params.is_empty());

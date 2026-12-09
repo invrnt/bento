@@ -1,0 +1,160 @@
+/** Running build steps: one log file per step, short status lines on the terminal, toolchain lookup. */
+
+import { spawnSync } from "node:child_process";
+import { closeSync, openSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { StepError } from "./errors.ts";
+import { isFile, mkdirp, readText, splitLines, writeText } from "./util.ts";
+
+export type Env = Record<string, string | undefined>;
+
+// Environment variables whose values are secrets. They are passed to the children that need them but
+// never written to logs, reports or the terminal.
+export const SECRET_ENV = [
+  "BENTO_TELEGRAM_API_HASH",
+  "BENTO_UPDATE_SIGNING_KEY",
+  "BENTO_ANDROID_KEYSTORE_PASSWORD",
+  "BENTO_ANDROID_KEY_PASSWORD",
+  "APPLE_APP_SPECIFIC_PASSWORD",
+  "APPLE_CERTIFICATE_PASSWORD",
+  "WINDOWS_CERTIFICATE_PASSWORD",
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+] as const;
+
+/**
+ * The host the tool runs on. Tests replace members (like `mock.patch` did) to simulate another platform or a
+ * missing tool; production code always goes through this object.
+ */
+export const host = {
+  platform: process.platform as string,
+  arch: process.arch as string,
+  which(command: string, path?: string): string | null {
+    return Bun.which(command, { PATH: path ?? process.env.PATH ?? "" });
+  },
+  findNodeDir(): string | null {
+    return findNodeDir();
+  },
+};
+
+export function say(message: string): void {
+  process.stderr.write(`[bento-release] ${message}\n`);
+}
+
+export function redact(text: string, env: Env = process.env): string {
+  const values = SECRET_ENV.map((name) => env[name] ?? "")
+    .filter((value) => value.length >= 6)
+    .sort((a, b) => b.length - a.length);
+  for (const value of values) text = text.split(value).join("[redacted]");
+  return text;
+}
+
+export interface RunOptions {
+  cwd?: string;
+  env?: Env;
+  /** Seconds. */
+  timeout?: number;
+}
+
+/** Anything that runs build steps (the real Runner, or a fake in tests). */
+export interface StepRunner {
+  readonly logDir: string;
+  run(step: string, command: string[], options?: RunOptions): string;
+}
+
+export class Runner implements StepRunner {
+  constructor(
+    readonly root: string,
+    readonly logDir: string,
+    readonly env: Env,
+  ) {
+    mkdirp(logDir);
+  }
+
+  /** Runs `command`; output goes to logs/<step>.log (secret values redacted). Throws StepError on failure. */
+  run(step: string, command: string[], options: RunOptions = {}): string {
+    const timeout = options.timeout ?? 7200;
+    const log = join(this.logDir, `${step}.log`);
+    const merged: Env = { ...this.env, ...(options.env ?? {}) };
+    const first = command[0] as string;
+    const executable = host.which(first, merged.PATH) ?? first;
+    say(`${step}: ${[basename(first), ...command.slice(1)].join(" ")}`);
+    const started = performance.now();
+    mkdirp(this.logDir); // a rebuild may have discarded logs/ after the constructor
+    writeFileSync(log, `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n\n`);
+    // Streamed so a long step can be followed with `tail -f`; secret values are redacted below.
+    const fd = openSync(log, "a");
+    let result: ReturnType<typeof spawnSync>;
+    try {
+      result = spawnSync(executable, command.slice(1), {
+        cwd: options.cwd ?? this.root,
+        env: merged as NodeJS.ProcessEnv,
+        stdio: ["inherit", fd, fd],
+        timeout: timeout * 1000,
+        killSignal: "SIGKILL",
+      });
+    } finally {
+      closeSync(fd);
+    }
+    const error = result.error as (Error & { code?: string }) | undefined;
+    if (error?.code === "ETIMEDOUT") throw new StepError(step, `timed out after ${timeout}s`, log);
+    if (error?.code === "ENOENT") throw new StepError(step, `${first} not found`, log);
+    if (error) throw new StepError(step, error.message, log);
+    const text = readText(log);
+    const redacted = redact(text, merged);
+    if (redacted !== text) writeText(log, redacted);
+    const elapsed = Math.round((performance.now() - started) / 1000);
+    if (result.status !== 0) {
+      const code = result.status ?? result.signal;
+      const tail = splitLines(readText(log)).slice(-15).join("\n");
+      say(`${step}: FAILED after ${elapsed}s (exit ${code}); log ${log}\n${tail}`);
+      throw new StepError(step, `exit ${code}`, log);
+    }
+    say(`${step}: ok (${elapsed}s)`);
+    return log;
+  }
+}
+
+export function nodeVersion(node: string): number[] | null {
+  const result = spawnSync(node, ["--version"], {
+    encoding: "utf8",
+    timeout: 30_000,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  if (result.error || typeof result.stdout !== "string") return null;
+  const parts = result.stdout.trim().replace(/^v/, "").split(".");
+  const numbers = parts.map((part) => Number(part));
+  return numbers.every((n) => Number.isInteger(n)) && parts.every((p) => p !== "") ? numbers : null;
+}
+
+/** A Node.js 22-25 bin directory (desktop packaging refuses 26); BENTO_RELEASE_NODE_DIR wins. */
+export function findNodeDir(): string | null {
+  const candidates = [
+    process.env.BENTO_RELEASE_NODE_DIR ?? "",
+    join(homedir(), ".local/share/mise/installs/node/24/bin"),
+  ];
+  const which = host.which("node");
+  if (which) candidates.push(dirname(which));
+  for (const directory of candidates) {
+    if (!directory) continue;
+    for (const name of ["node", "node.exe"]) {
+      const node = join(directory, name);
+      const version = isFile(node) ? nodeVersion(node) : null;
+      const major = version?.[0];
+      if (major !== undefined && major >= 22 && major < 26) return directory;
+    }
+  }
+  return null;
+}
+
+export function toolVersion(command: string[]): string {
+  const result = spawnSync(command[0] as string, command.slice(1), {
+    encoding: "utf8",
+    timeout: 60_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error) return "unavailable";
+  const out = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+  return splitLines(out)[0] ?? "unavailable";
+}

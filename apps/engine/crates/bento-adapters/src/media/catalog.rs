@@ -1,8 +1,8 @@
-//! Port of `bento/adapters/media/catalog.py`: blob-ref and thumbnail catalogs, the local blob path resolver and
+//! Blob-ref and thumbnail catalogs, the local blob path resolver and
 //! the source materializer.
 //!
-//! Writes go through `Session` helpers so sync change capture sees them, like the ORM writes in Python;
-//! `pin_cipher_header` runs on the raw connection, below capture, exactly as the Python `connection().execute`.
+//! Writes go through `Session` helpers so sync change capture sees them;
+//! `pin_cipher_header` runs on the raw connection, below capture, like any raw connection statement.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -128,7 +128,7 @@ impl SQLiteThumbnailCatalog {
         let params = vec![Value::Text(asset_id.to_string())];
         self.database
             .with_conn_async(move |conn| {
-                // Same SQL as SQLAlchemy's `desc(width)`: NULL widths sort last.
+                // `width DESC`: NULL widths sort last.
                 let refs = query_blob_refs(
                     conn,
                     "FROM blob_refs JOIN thumbnails ON thumbnails.blob_ref_id = blob_refs.id \
@@ -187,8 +187,7 @@ fn resolve_lenient(path: &Path) -> PathBuf {
     }
 }
 
-/// A materialized source file. A downloaded copy lives in a private directory removed on drop (the end of
-/// Python's `async with materialize(...)` block).
+/// A materialized source file. A downloaded copy lives in a private directory removed on drop.
 #[derive(Debug)]
 pub struct MaterializedSource {
     path: PathBuf,

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/account.py`.
-//!
 //! `TelegramAccountPort` over the fake cloud.
 //!
 //! Recoverable input mistakes (wrong code/password, malformed phone) come back as an `AccountStatus` on the same

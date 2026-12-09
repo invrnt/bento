@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/security/noop.py`.
-
 use async_trait::async_trait;
 
 use bento_domain::errors::DomainError;
@@ -15,7 +13,7 @@ impl NoOpEncryptionAdapter {
         Ok((source_ref.to_owned(), unencrypted_metadata()))
     }
 
-    /// Python raised a plain `ValueError` here; it surfaces as `validation_failed` with the same message.
+    /// Invalid input surfaces as `validation_failed` with the same message.
     pub async fn decrypt(&self, source_ref: &str, metadata: &EncryptionMetadata) -> Result<String, DomainError> {
         if metadata.mode != EncryptionMode::None {
             return Err(validation_failed(
@@ -37,7 +35,7 @@ impl bento_ports::security::EncryptionPort for NoOpEncryptionAdapter {
     }
 }
 
-/// `EncryptionMetadata(mode=EncryptionMode.NONE)` with the dataclass defaults.
+/// `EncryptionMetadata` with mode `none` and the other fields at their defaults.
 fn unencrypted_metadata() -> EncryptionMetadata {
     EncryptionMetadata {
         mode: EncryptionMode::None,

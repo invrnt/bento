@@ -3,9 +3,9 @@
 Contract for the optional runtime addons that slim desktop and CLI packages download on demand: the OCR helper (`ocr`)
 and the `llama-server` binary used by Smart Search (`llama-server`).
 
-The code lives in `apps/api/src/bento/adapters/runtime/addon_manager.py` (`RuntimeAddonManager`) and the routes in
-`apps/api/src/bento/interfaces/http/routes_addons.py`. Tests: `apps/api/tests/unit/test_addon_manager.py`. The code is
-the source of truth when this page and the code disagree.
+The code lives in `apps/engine/crates/bento-adapters/src/runtime/addon_manager.rs` (`RuntimeAddonManager`, tests in
+its `mod tests`) and the routes in `apps/engine/crates/bento-http/src/routes_addons.rs`. The code is the source of
+truth when this page and the code disagree.
 
 ## Endpoints
 
@@ -37,7 +37,7 @@ The CLI exposes the same operations as `bento addons list|install|remove`.
 
 - `state`: `not_installed`, `downloading`, `verifying`, `ready`, `error`. `error` carries a short message (at most
   240 characters) in `error`; it is kept until a later install succeeds or the addon is removed.
-- `source`: `none` (not installed), `builtin` (OCR runs in-process because `rapidocr` is importable), `bundled`
+- `source`: `none` (not installed), `builtin` (OCR in-process; the Rust engine never reports it), `bundled`
   (`llama-server` shipped with the app or found on the system), `downloaded` (installed by this manager).
 - `bytes_total` is the `Content-Length` when the server sends one, else the bytes received so far.
 
@@ -52,6 +52,18 @@ The CLI exposes the same operations as `bento addons list|install|remove`.
 | `llama-server` | `bento-llama-server-<os>-<arch>.<ext>` | `llama-server` (`llama-server.exe` on Windows) |
 
 Archives are built by `scripts/build-addons.sh` and published as release assets next to a `SHA256SUMS` file.
+
+The OCR archive holds one `bento-ocr/` folder: the `bento-ocr` binary (crate `apps/engine/crates/bento-ocr`), the
+ONNX Runtime library it loads at run time (`libonnxruntime.so`, `libonnxruntime.dylib` or `onnxruntime.dll`),
+`models/` with the three PaddleOCR ONNX models, `licenses/` and `bento-ocr.json` (pins). The binary finds the runtime
+and the models next to itself (`BENTO_OCR_MODELS_DIR` and `BENTO_OCR_ONNXRUNTIME` override that for development; the
+engine starts the helper with a cleared environment, so installs never use them).
+
+Helper contract (used by `RapidOCRAdapter` in `bento-adapters/src/ocr/rapid.rs`): `bento-ocr <image>` prints
+`{"lines": [{"text": ..., "confidence": ...}]}` and exits 0; a missing file prints `{"error": "file_not_found",
+"lines": []}` with exit 2; a file the image allowlist does not identify prints `{"error": "unsupported_image",
+"lines": []}` with exit 3; any other failure exits 1 with a message on stderr. `bento-ocr --check` loads everything
+and prints `{"status": "ok"}`. The engine kills a run after 120 s.
 
 ## Download and verification
 

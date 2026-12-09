@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/runtime/addon_manager.py`.
-//!
 //! On-demand installer and status manager for optional desktop/CLI runtime addons (`ocr`, `llama-server`).
 //!
 //! Base Bento packages ship slim (without the OCR helper or llama-server). When a user enables OCR or Smart
@@ -37,7 +35,7 @@ const MAX_ERROR_CHARS: usize = 240;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AddonError {
-    /// Python's `ValueError("Unknown addon: …")`.
+    /// `Unknown addon: …`.
     #[error("Unknown addon: {0}")]
     UnknownAddon(String),
     /// `AddonChecksumUnavailableError`: no SHA-256 digest could be obtained; installing unverified is refused.
@@ -197,7 +195,7 @@ pub fn resolve_ocr_binary(data_dir: Option<&Path>, environ: Option<&HashMap<Stri
     data_dir.and_then(|dir| downloaded_addon_binary(dir, "ocr", None))
 }
 
-/// Python checked for an importable `rapidocr`; the Rust engine has no in-process OCR runtime, so OCR always
+/// The engine has no in-process OCR runtime, so OCR always
 /// comes from the `bento-ocr` helper addon.
 fn in_process_rapidocr_available() -> bool {
     false

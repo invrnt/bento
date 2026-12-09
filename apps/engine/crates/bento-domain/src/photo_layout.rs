@@ -1,5 +1,3 @@
-//! Port of `bento/domain/photo_layout.py`.
-
 use std::collections::HashSet;
 
 use chrono::{Datelike, NaiveDate};

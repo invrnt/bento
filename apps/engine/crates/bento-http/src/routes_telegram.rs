@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_telegram.py`.
-//!
 //! Telegram sharing and import (`/telegram/*`, `/assets/{id}/share/telegram`).
 
 use std::sync::Arc;
@@ -29,8 +27,7 @@ use crate::routes_common::{
     request_validation_response,
 };
 
-/// `AppCache` key of the route dependencies (tests install their own under it, as Python tests set
-/// `app.state.telegram_route_dependencies`).
+/// `AppCache` key of the route dependencies (tests install their own under it).
 pub const TELEGRAM_ROUTE_DEPENDENCIES_KEY: &str = "routes_telegram.dependencies";
 
 #[derive(Clone)]
@@ -229,7 +226,7 @@ pub fn _dependencies(state: &AppState) -> Arc<TelegramRouteDependencies> {
 
 fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
     let settings = state.settings.clone();
-    // A runtime that cannot be built answers with its own error code, as Python's resolver raises it.
+    // A runtime that cannot be built answers with its own error code.
     let chats: ChatsResolver = Arc::new(move || -> Result<Option<Arc<dyn TelegramChatsPort>>, DomainError> {
         Ok(wiring::telegram_runtime(&settings)?.map(|runtime| runtime.chats.clone()))
     });

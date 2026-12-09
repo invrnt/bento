@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/security/primitives.py`.
-//!
 //! Shared building blocks for the Telegram-first crypto adapters. Only compositions of standard primitives live
 //! here; formats are defined in `docs/architecture/telegram-first.md` § Cryptography.
 
@@ -25,7 +23,7 @@ use subtle::ConstantTimeEq;
 use bento_domain::errors::DomainError;
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
 
-/// Re-export: adapters import it from here (Python: `from bento.domain.sync_codec import b64url_encode`).
+/// Re-export: adapters import it from here.
 pub use bento_domain::sync_codec::b64url_encode;
 
 pub const KEY_BYTES: usize = 32;
@@ -47,7 +45,7 @@ pub fn os_random() -> RandomBytes {
 
 static B64URL: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9_-]*$").expect("static regex"));
 
-/// URL-safe alphabet, no padding written, padding ignored on input, non-zero trailing bits accepted (like Python's
+/// URL-safe alphabet, no padding written, padding ignored on input, non-zero trailing bits accepted (like
 /// non-strict `base64.urlsafe_b64decode`).
 const B64URL_LENIENT: GeneralPurpose = GeneralPurpose::new(
     &alphabet::URL_SAFE,
@@ -57,7 +55,7 @@ const B64URL_LENIENT: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
-/// `HKDF-SHA256(ikm, salt, info)` of `length` bytes (Python's default length is [`KEY_BYTES`]).
+/// `HKDF-SHA256(ikm, salt, info)` of `length` bytes (usually [`KEY_BYTES`]).
 ///
 /// `salt = None` and `salt = Some(b"")` are equivalent (RFC 5869: a zero-filled HashLen key).
 ///
@@ -96,7 +94,7 @@ pub fn b64url_decode(text: &str) -> Result<Vec<u8>, DomainError> {
         .map_err(|_| validation_failed("Invalid base64url value"))
 }
 
-// Helpers shared by the security adapters (not part of the Python module's public surface).
+// Helpers shared by the security adapters.
 
 /// `keyring.key(epoch)`: the master key of `epoch` (default: the current one).
 pub(crate) fn keyring_key(keyring: &VaultKeyring, epoch: Option<i64>) -> Result<&[u8], DomainError> {
@@ -111,8 +109,8 @@ pub(crate) fn keyring_key(keyring: &VaultKeyring, epoch: Option<i64>) -> Result<
     }
 }
 
-/// `VaultKeyring(...)` with the dataclass `__post_init__` checks.
-pub(crate) fn new_keyring(
+/// A `VaultKeyring`, after its invariant checks.
+pub fn new_keyring(
     vault_id: String,
     current_epoch: i64,
     keys: BTreeMap<i64, Vec<u8>>,
@@ -133,7 +131,7 @@ pub(crate) fn new_keyring(
     })
 }
 
-/// `DeviceIdentity(...)` with the dataclass `__post_init__` checks.
+/// A `DeviceIdentity`, after its invariant checks.
 pub(crate) fn new_device_identity(
     device_id: String,
     private_key: Vec<u8>,
@@ -185,7 +183,7 @@ pub(crate) fn recovery_code_invalid() -> DomainError {
     }
 }
 
-/// An `OSError` that Python let propagate (an unexpected local failure, HTTP 500). Never carries the path.
+/// An unexpected local OS failure (HTTP 500). Never carries the path.
 pub(crate) fn io_failure(error: &io::Error) -> DomainError {
     let mut details = Map::new();
     details.insert("kind".to_owned(), Value::from(format!("{:?}", error.kind())));
@@ -205,7 +203,7 @@ pub(crate) fn task_failure() -> DomainError {
     }
 }
 
-/// Run blocking crypto/file work off the async runtime (Python `asyncio.to_thread`).
+/// Run blocking crypto/file work off the async runtime.
 pub(crate) async fn run_blocking<T, F>(work: F) -> Result<T, DomainError>
 where
     T: Send + 'static,
@@ -273,7 +271,7 @@ pub(crate) fn fsync_directory(directory: &Path) {
     }
 }
 
-/// Read until `buffer` is full or EOF; returns the number of bytes read (Python `_read_up_to`).
+/// Read until `buffer` is full or EOF; returns the number of bytes read.
 pub(crate) fn read_up_to<R: io::Read>(reader: &mut R, size: usize) -> io::Result<Vec<u8>> {
     let mut buffer = vec![0u8; size];
     let mut filled = 0;
@@ -310,7 +308,7 @@ mod tests {
     }
 
     #[test]
-    fn hkdf_matches_python_vectors() {
+    fn hkdf_matches_reference_vectors() {
         let vectors = load("primitives.json");
         for case in vectors["hkdf_sha256"].as_array().unwrap() {
             let salt = case["salt"].as_str().map(|text| hex::decode(text).unwrap());
@@ -325,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn hmac_matches_python_vectors() {
+    fn hmac_matches_reference_vectors() {
         let vectors = load("primitives.json");
         for case in vectors["hmac_sha256"].as_array().unwrap() {
             let mac = hmac_sha256(&unhex(&case["key"]), &unhex(&case["message"]));
@@ -334,7 +332,7 @@ mod tests {
     }
 
     #[test]
-    fn b64url_encode_matches_python_vectors() {
+    fn b64url_encode_matches_reference_vectors() {
         let vectors = load("primitives.json");
         for case in vectors["b64url_encode"].as_array().unwrap() {
             assert_eq!(b64url_encode(&unhex(&case["data"])), case["text"].as_str().unwrap());
@@ -342,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn b64url_decode_matches_python_vectors() {
+    fn b64url_decode_matches_reference_vectors() {
         let vectors = load("primitives.json");
         for case in vectors["b64url_decode"].as_array().unwrap() {
             let text = case["text"].as_str().unwrap();
@@ -355,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn vault_subkeys_match_python_vectors() {
+    fn vault_subkeys_match_reference_vectors() {
         let vectors = load("primitives.json");
         for case in vectors["vault_subkey"].as_array().unwrap() {
             let keyring = keyring_from_json(&case["keyring"]);
@@ -365,7 +363,7 @@ mod tests {
     }
 
     #[test]
-    fn constants_match_python() {
+    fn constants_keep_their_values() {
         let vectors = load("primitives.json");
         let constants = &vectors["constants"];
         assert_eq!(constants["KEY_BYTES"].as_u64().unwrap() as usize, KEY_BYTES);

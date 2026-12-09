@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/time_zone.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `TimeZonePort` on Android: the device zone from the conditions bridge (`TimeZone.getDefault().id`).
 
 use std::sync::Arc;

@@ -1,4 +1,4 @@
-//! Port of `bento/domain/sync_state.py`: `sync_state` keys owned by the sync engine.
+//! `sync_state` keys owned by the sync engine.
 
 /// Last hybrid logical clock issued or observed by this device (`Hlc::format()`).
 pub const LAST_HLC: &str = "last_hlc";

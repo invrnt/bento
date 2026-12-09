@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes.py`: the `/api` router, every HTTP route module merged in the Python order
+//! The `/api` router, every HTTP route module merged in a fixed order
 //! (each `routes_*` module exposes `pub fn router() -> Router<AppState>` with paths relative to `/api`).
 
 use axum::Router;

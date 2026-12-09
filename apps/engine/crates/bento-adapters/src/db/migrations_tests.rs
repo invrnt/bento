@@ -1,9 +1,9 @@
-//! Tests of the Alembic port (`tests/integration/db/test_migration_00*.py`, `tests/integration/migrations/`).
+//! Tests of the Alembic revision steps.
 //!
 //! `tests/fixtures/alembic/<revision>.sql` is a catalog built by `alembic upgrade <revision>` on an empty file and
-//! dumped as SQL (`generate_fixtures.py`). Each test loads one, optionally adds rows the way the Python tests do, and
+//! dumped as SQL, frozen since (`README.md` there). Each test loads one, optionally adds rows, and
 //! upgrades it with the Rust steps; schemas are compared through `sqlite_master` and the table/index/foreign key
-//! pragmas against the Python catalog at the next revision or at head.
+//! pragmas against the recorded catalog at the next revision or at head.
 
 use std::path::{Path, PathBuf};
 
@@ -23,8 +23,8 @@ fn fixture_sql(revision: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("fixture {}: {error}", path.display()))
 }
 
-/// A catalog at `revision` exactly as Python left it, at `<dir>/data/db/bento.sqlite3` (the app layout).
-fn python_catalog(dir: &Path, revision: &str) -> PathBuf {
+/// A catalog at `revision` exactly as the recorded fixture has it, at `<dir>/data/db/bento.sqlite3` (the app layout).
+fn legacy_catalog(dir: &Path, revision: &str) -> PathBuf {
     let path = dir.join("data").join("db").join("bento.sqlite3");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let connection = Connection::open(&path).unwrap();
@@ -32,7 +32,7 @@ fn python_catalog(dir: &Path, revision: &str) -> PathBuf {
     path
 }
 
-/// Plain `sqlite3.connect` (foreign keys off), as the Python tests seed rows.
+/// A plain connection (foreign keys off) for seeding rows.
 fn raw(path: &Path) -> Connection {
     Connection::open(path).unwrap()
 }
@@ -101,7 +101,7 @@ fn schema(connection: &Connection) -> Vec<String> {
     out
 }
 
-fn python_schema(revision: &str) -> Vec<String> {
+fn legacy_schema(revision: &str) -> Vec<String> {
     let connection = Connection::open_in_memory().unwrap();
     connection.execute_batch(&fixture_sql(revision)).unwrap();
     schema(&connection)
@@ -168,11 +168,11 @@ fn the_steps_form_one_chain_from_0001_to_the_schema_sql_head() {
 }
 
 #[test]
-fn a_new_catalog_matches_the_python_head_schema_and_seed_rows() {
+fn a_new_catalog_matches_the_head_schema_and_seed_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bento.sqlite3");
     upgrade_file(&path);
-    assert_same_schema(schema(&raw(&path)), python_schema(ALEMBIC_HEAD), "schema.sql");
+    assert_same_schema(schema(&raw(&path)), legacy_schema(ALEMBIC_HEAD), "schema.sql");
     assert_eq!(revision_of(&path).as_deref(), Some(ALEMBIC_HEAD));
     let space: Vec<String> = rows_text(
         &raw(&path),
@@ -197,7 +197,7 @@ fn a_new_catalog_matches_the_python_head_schema_and_seed_rows() {
 }
 
 #[test]
-fn every_step_yields_the_python_schema_of_its_revision() {
+fn every_step_yields_the_recorded_schema_of_its_revision() {
     for migration in MIGRATIONS {
         let connection = Connection::open_in_memory().unwrap();
         connection.execute_batch(&fixture_sql(migration.from)).unwrap();
@@ -207,12 +207,12 @@ fn every_step_yields_the_python_schema_of_its_revision() {
             .execute("UPDATE alembic_version SET version_num = ?1", [migration.to])
             .unwrap();
         transaction.commit().unwrap();
-        assert_same_schema(schema(&connection), python_schema(migration.to), migration.to);
+        assert_same_schema(schema(&connection), legacy_schema(migration.to), migration.to);
         if migration.to != "0010_text_extraction_backfill" {
             // The comparison sees the change (0010 only queues a job).
             assert_ne!(
-                python_schema(migration.from),
-                python_schema(migration.to),
+                legacy_schema(migration.from),
+                legacy_schema(migration.to),
                 "{}",
                 migration.to
             );
@@ -221,11 +221,11 @@ fn every_step_yields_the_python_schema_of_its_revision() {
 }
 
 #[test]
-fn every_python_revision_upgrades_in_place_to_the_python_head_schema() {
-    let head = python_schema(ALEMBIC_HEAD);
+fn every_legacy_revision_upgrades_in_place_to_the_head_schema() {
+    let head = legacy_schema(ALEMBIC_HEAD);
     for revision in revisions() {
         let dir = tempfile::tempdir().unwrap();
-        let path = python_catalog(dir.path(), revision);
+        let path = legacy_catalog(dir.path(), revision);
         upgrade_file(&path);
         assert_eq!(revision_of(&path).as_deref(), Some(ALEMBIC_HEAD), "{revision}");
         assert_same_schema(schema(&raw(&path)), head.clone(), revision);
@@ -257,7 +257,7 @@ fn every_python_revision_upgrades_in_place_to_the_python_head_schema() {
 #[test]
 fn an_unknown_revision_or_unversioned_tables_are_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), ALEMBIC_HEAD);
+    let path = legacy_catalog(dir.path(), ALEMBIC_HEAD);
     raw(&path)
         .execute("UPDATE alembic_version SET version_num = '0017_from_a_newer_bento'", [])
         .unwrap();
@@ -289,7 +289,7 @@ fn an_unstamped_alembic_version_table_alone_counts_as_a_new_catalog() {
 #[test]
 fn a_failing_step_rolls_back_whole_and_keeps_the_last_good_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0013_thumbnail_packs");
+    let path = legacy_catalog(dir.path(), "0013_thumbnail_packs");
     // 0015 creates this table after its new tables and column adds: the step must fail there and undo them.
     raw(&path)
         .execute_batch("CREATE TABLE _tmp_0015_sync_purged (x INTEGER)")
@@ -305,7 +305,7 @@ fn a_failing_step_rolls_back_whole_and_keeps_the_last_good_revision() {
     assert_eq!(revision_of(&path).as_deref(), Some(ALEMBIC_HEAD));
 }
 
-// ---- data (ports of the Python migration tests) ----------------------------------------------------------------
+// ---- data  ----------------------------------------------------------------
 
 const ASSET_0001: &str = "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
      processing_state, favorite, created_at, updated_at) VALUES (?1, 'image', 'photos', ?2, ?2, 'image/jpeg', 10, ?3, \
@@ -316,7 +316,7 @@ fn table_copies_keep_rows_and_do_not_cascade_into_children() {
     // 0004 copies `blob_refs`, 0011 `assets`, 0014 `jobs`: with foreign keys on, dropping the old parent would null
     // `thumbnails.blob_ref_id` and delete `album_assets`, `asset_text`, ... rows.
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0003_versioned_settings");
+    let path = legacy_catalog(dir.path(), "0003_versioned_settings");
     let connection = raw(&path);
     connection
         .execute(ASSET_0001, rusqlite::params!["asset_1", "a.jpg", "a".repeat(64)])
@@ -371,7 +371,7 @@ fn table_copies_keep_rows_and_do_not_cascade_into_children() {
 #[test]
 fn migration_0005_backfills_asset_origin() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0004_telegram_first");
+    let path = legacy_catalog(dir.path(), "0004_telegram_first");
     let connection = raw(&path);
     connection
         .execute(ASSET_0001, rusqlite::params!["asset_own", "own.jpg", "a".repeat(64)])
@@ -406,7 +406,7 @@ fn migration_0005_backfills_asset_origin() {
 #[test]
 fn migration_0006_counts_existing_devices_as_reviewed() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0005_asset_origin");
+    let path = legacy_catalog(dir.path(), "0005_asset_origin");
     raw(&path)
         .execute(
             "INSERT INTO devices (id, name, platform, public_key, added_at, is_current)
@@ -431,9 +431,9 @@ const ASSET_0008: &str = "INSERT INTO assets (id, kind, mode, filename, original
      processing_state, favorite, created_at, updated_at) VALUES (?1, 'pdf', 'drive', ?2, ?2, 'application/pdf', 10, ?3, \
      'indexed', 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')";
 
-/// `_seed_0008` of test_migration_0009.py: two assets, two legacy vectors, the given settings, revision 3.
+/// Seed for the 0009 step: two assets, two legacy vectors, the given settings, revision 3.
 fn seed_0008(dir: &Path, settings: &[(&str, serde_json::Value)]) -> PathBuf {
-    let path = python_catalog(dir, "0008_android_gaps");
+    let path = legacy_catalog(dir, "0008_android_gaps");
     let connection = raw(&path);
     connection
         .execute(ASSET_0008, rusqlite::params!["asset_1", "receipt.pdf", "a".repeat(64)])
@@ -478,6 +478,13 @@ fn settings_of(path: &Path) -> Vec<(String, serde_json::Value)> {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap()
+}
+
+/// The 0009 rewrite reads the process-wide model path env aliases: tests that depend on them hold this lock.
+pub(super) static MODEL_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(super) fn model_env() -> std::sync::MutexGuard<'static, ()> {
+    MODEL_ENV.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn model_file(path: &Path) {
@@ -529,6 +536,7 @@ fn migration_0009_backfills_legacy_spaces_and_keeps_legacy_vectors() {
 
 #[test]
 fn migration_0009_rewrites_jina_to_custom_when_the_model_file_exists() {
+    let _env = model_env();
     for relative in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let model = dir.path().join("data").join("models").join("mine.gguf");
@@ -568,6 +576,7 @@ fn migration_0009_rewrites_jina_to_custom_when_the_model_file_exists() {
 
 #[test]
 fn migration_0009_rewrites_jina_to_disabled_when_the_model_file_is_missing() {
+    let _env = model_env();
     let dir = tempfile::tempdir().unwrap();
     let missing = dir
         .path()
@@ -601,6 +610,7 @@ fn migration_0009_rewrites_jina_to_disabled_when_the_model_file_is_missing() {
 
 #[test]
 fn migration_0009_uses_the_registry_default_path_when_no_path_row_exists() {
+    let _env = model_env();
     let dir = tempfile::tempdir().unwrap();
     model_file(&dir.path().join("data").join("models").join("jina-v5-omni-nano.gguf"));
     let path = seed_0008(dir.path(), &[("embeddings_provider", "jina".into())]);
@@ -615,6 +625,7 @@ fn migration_0009_uses_the_registry_default_path_when_no_path_row_exists() {
 
 #[test]
 fn migration_0009_renames_the_path_row_without_a_provider_row() {
+    let _env = model_env();
     let dir = tempfile::tempdir().unwrap();
     let path = seed_0008(
         dir.path(),
@@ -654,7 +665,7 @@ fn asset_0009(path: &Path, id: &str, mime: &str, origin: Option<&str>, deleted: 
 #[test]
 fn migration_0010_queues_one_text_only_reindex_for_a_library_with_documents() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0009_smart_search");
+    let path = legacy_catalog(dir.path(), "0009_smart_search");
     asset_0009(&path, "asset_txt", "text/plain; charset=utf-8", Some("device"), false);
     asset_0009(&path, "asset_pdf", "application/pdf", Some("device"), false);
 
@@ -682,7 +693,7 @@ fn migration_0010_queues_one_text_only_reindex_for_a_library_with_documents() {
 #[test]
 fn migration_0010_queues_nothing_without_own_live_documents() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0009_smart_search");
+    let path = legacy_catalog(dir.path(), "0009_smart_search");
     asset_0009(&path, "asset_img", "image/jpeg", Some("device"), false);
     asset_0009(&path, "asset_inbox", "text/plain", Some("telegram_inbox"), false);
     asset_0009(&path, "asset_peer", "application/pdf", None, false);
@@ -696,7 +707,7 @@ fn migration_0010_queues_nothing_without_own_live_documents() {
 #[test]
 fn migration_0014_adds_a_zero_abandoned_count() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0013_thumbnail_packs");
+    let path = legacy_catalog(dir.path(), "0013_thumbnail_packs");
     raw(&path)
         .execute(
             "INSERT INTO jobs (id, type, status, priority, payload, attempts, max_attempts, created_at, updated_at) \
@@ -761,9 +772,9 @@ const COUNTS: [(&str, i64); 14] = [
     ("sync_applied_batches", 1),
 ];
 
-/// `_seeded` of test_migration_0015.py.
+/// Seed for the 0015 step.
 fn seeded_0014(dir: &Path) -> PathBuf {
-    let path = python_catalog(dir, "0014_job_abandoned_count");
+    let path = legacy_catalog(dir, "0014_job_abandoned_count");
     let connection = raw(&path);
     let sha = "a".repeat(64);
     let mut seed = vec![
@@ -942,7 +953,7 @@ fn migration_0015_keeps_the_outbox_autoincrement() {
 #[test]
 fn migration_0016_adds_a_null_pin_position() {
     let dir = tempfile::tempdir().unwrap();
-    let path = python_catalog(dir.path(), "0015_spaces");
+    let path = legacy_catalog(dir.path(), "0015_spaces");
     raw(&path)
         .execute(
             "INSERT INTO folders (id, name, parent_id, created_at, updated_at) \
@@ -969,4 +980,377 @@ fn migration_0016_adds_a_null_pin_position() {
         .len()
             == 1
     );
+}
+
+// ---- remaining migration assertions ----------------------------------------------------------------------------
+
+/// Apply the Rust steps one by one until `target`, like `alembic upgrade <target>`.
+fn upgrade_to(path: &Path, target: &str) {
+    let connection = raw(path);
+    let mut revision = revision_of(path).expect("a stamped catalog");
+    while revision != target {
+        let migration = MIGRATIONS
+            .iter()
+            .find(|migration| migration.from == revision)
+            .unwrap_or_else(|| panic!("no step from {revision}"));
+        let transaction = connection.unchecked_transaction().unwrap();
+        (migration.apply)(&transaction).unwrap();
+        transaction
+            .execute("UPDATE alembic_version SET version_num = ?1", [migration.to])
+            .unwrap();
+        transaction.commit().unwrap();
+        revision = migration.to.to_string();
+    }
+}
+
+fn with_foreign_keys(path: &Path) -> Connection {
+    let connection = raw(path);
+    connection.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+    connection
+}
+
+#[test]
+#[allow(unsafe_code)] // `set_var`: every test that reads the aliases holds `model_env`.
+fn migration_0009_honours_the_model_path_env_alias() {
+    let _env = model_env();
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("elsewhere").join("model.gguf");
+    model_file(&model);
+    let missing = dir.path().join("missing.gguf").to_string_lossy().into_owned();
+    let path = seed_0008(
+        dir.path(),
+        &[
+            ("embeddings_provider", "jina".into()),
+            ("jina_model_path", missing.into()),
+        ],
+    );
+    unsafe { std::env::set_var("JINA_MODEL_PATH", &model) };
+    let result = std::panic::catch_unwind(|| upgrade_file(&path));
+    unsafe { std::env::remove_var("JINA_MODEL_PATH") };
+    result.unwrap();
+
+    let settings = settings_of(&path);
+    assert!(
+        settings.contains(&("embeddings_provider".to_string(), "custom".into())),
+        "{settings:?}"
+    );
+}
+
+#[test]
+fn migration_0009_leaves_other_providers_and_the_revision_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = seed_0008(
+        dir.path(),
+        &[
+            ("embeddings_provider", "mock".into()),
+            ("ocr_provider", "rapidocr".into()),
+        ],
+    );
+
+    upgrade_file(&path);
+
+    assert_eq!(
+        settings_of(&path),
+        vec![
+            ("embeddings_provider".to_string(), "mock".into()),
+            ("ocr_provider".to_string(), "rapidocr".into()),
+        ]
+    );
+    assert_eq!(
+        scalar::<i64>(&path, "SELECT revision FROM settings_meta WHERE id = 1"),
+        3
+    );
+}
+
+#[test]
+fn migration_0009_new_tables_accept_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = seed_0008(dir.path(), &[]);
+
+    upgrade_file(&path);
+
+    assert_eq!(
+        rows_text(
+            &raw(&path),
+            "SELECT state, space_id, bytes_done, bytes_total, waiting_network, was_ready, error_code, failed_step \
+             FROM smart_search_status WHERE id = 1",
+            None
+        ),
+        vec!["Text(\"off\")|Null|Integer(0)|Integer(0)|Integer(0)|Integer(0)|Null|Null"]
+    );
+    let space = "gemma:6ea3e3a309d12a4779cfda98b8c19800d2d5da71/512";
+    let connection = with_foreign_keys(&path);
+    connection
+        .execute(
+            "UPDATE smart_search_status SET state = 'downloading', space_id = ?1, bytes_total = 309855456, \
+             bytes_done = 104857600, updated_at = ?2 WHERE id = 1",
+            [space, TS],
+        )
+        .unwrap();
+    let chunk = "INSERT INTO asset_embedding_chunks (space_id, asset_id, chunk_no, page, vector, created_at) \
+                 VALUES (?1, 'asset_1', ?2, ?3, ?4, ?5)";
+    connection
+        .execute(chunk, rusqlite::params![space, 0, Some(1), vec![0u8; 2048], TS])
+        .unwrap();
+    connection
+        .execute(chunk, rusqlite::params![space, 1, None::<i64>, vec![1u8; 2048], TS])
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO embedding_spaces (id, model_id, revision, dims, modalities, state, created_at, activated_at) \
+             VALUES (?1, 'embeddinggemma-2-q8_0', '6ea3e3a309d12a4779cfda98b8c19800d2d5da71', 512, '[\"text\"]', \
+             'active', ?2, ?2)",
+            [space, TS],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO model_installs (model_id, revision, file, bytes_total, sha256, state, updated_at) \
+             VALUES ('embeddinggemma-2-q8_0', '6ea3e3a309d12a4779cfda98b8c19800d2d5da71', \
+             'embeddinggemma-2-Q8_0.gguf', 309855456, ?1, 'downloading', ?2)",
+            [&"c".repeat(64), TS],
+        )
+        .unwrap();
+
+    assert_eq!(
+        rows_text(
+            &connection,
+            "SELECT chunk_no, page, length(vector) FROM asset_embedding_chunks ORDER BY chunk_no",
+            None
+        ),
+        vec!["Integer(0)|Integer(1)|Integer(2048)", "Integer(1)|Null|Integer(2048)"]
+    );
+    assert_eq!(scalar::<i64>(&path, "SELECT bytes_done FROM model_installs"), 0);
+    // Only one active embedding space.
+    assert!(
+        connection
+            .execute(
+                "INSERT INTO embedding_spaces (id, model_id, revision, dims, modalities, state, created_at) \
+                 VALUES ('other', 'm', 'r', 8, '[]', 'active', ?1)",
+                [TS],
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn migration_0009_is_idempotent_with_the_startup_path() {
+    let _env = model_env();
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("data").join("models").join("mine.gguf");
+    model_file(&model);
+    let stored = model.to_string_lossy().into_owned();
+    let path = seed_0008(
+        dir.path(),
+        &[
+            ("embeddings_provider", "jina".into()),
+            ("jina_model_path", stored.clone().into()),
+        ],
+    );
+
+    let mut connection = raw(&path);
+    let first = crate::db::engine::upgrade(&mut connection).unwrap();
+    assert!(first.ran);
+    assert_eq!(first.from_revision.as_deref(), Some("0008_android_gaps"));
+    assert_eq!(first.to_revision, ALEMBIC_HEAD);
+    let after_first = (
+        settings_of(&path),
+        scalar::<i64>(&path, "SELECT revision FROM settings_meta WHERE id = 1"),
+    );
+    assert_eq!(
+        after_first,
+        (
+            vec![
+                ("custom_model_path".to_string(), stored.into()),
+                ("embeddings_provider".to_string(), "custom".into()),
+            ],
+            4
+        )
+    );
+
+    let second = crate::db::engine::upgrade(&mut connection).unwrap();
+    assert!(!second.ran);
+    assert_eq!(second.from_revision.as_deref(), Some(ALEMBIC_HEAD));
+    drop(connection);
+    upgrade_file(&path);
+    assert_eq!(revision_of(&path).as_deref(), Some(ALEMBIC_HEAD));
+    assert_eq!(
+        (
+            settings_of(&path),
+            scalar::<i64>(&path, "SELECT revision FROM settings_meta WHERE id = 1"),
+        ),
+        after_first
+    );
+    assert_eq!(scalar::<i64>(&path, "SELECT count(*) FROM smart_search_status"), 1);
+    assert_eq!(
+        strings(&path, "SELECT space_id FROM asset_embeddings ORDER BY id"),
+        vec!["legacy:jina/768", "legacy:mock/8"]
+    );
+}
+
+#[test]
+fn migration_0011_adds_photo_columns_tables_and_cascading_asset_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = legacy_catalog(dir.path(), "0010_text_extraction_backfill");
+    raw(&path)
+        .execute(ASSET_0001, rusqlite::params!["asset_old", "a.jpg", "a".repeat(64)])
+        .unwrap();
+
+    upgrade_to(&path, "0011_photo_backup");
+
+    let asset_columns = columns(&path, "assets");
+    for column in [
+        "taken_offset_min",
+        "taken_local",
+        "taken_source",
+        "width",
+        "height",
+        "duration_ms",
+        "gps_lat",
+        "gps_lon",
+        "camera_make",
+        "camera_model",
+        "media_subtype",
+        "motion_video_bytes",
+        "thumbhash",
+        "placement",
+        "rotation",
+        "replaced_by",
+    ] {
+        assert!(asset_columns.contains(&column.to_string()), "{column}");
+    }
+    let source_columns = columns(&path, "backup_sources");
+    for column in ["since_ms", "bucket_kind", "one_shot"] {
+        assert!(source_columns.contains(&column.to_string()), "{column}");
+    }
+    let tables = strings(&path, "SELECT name FROM sqlite_master WHERE type = 'table'");
+    for table in ["asset_sources", "backup_seen_buckets", "media_store_cursor"] {
+        assert!(tables.contains(&table.to_string()), "{table}");
+    }
+    let indexes = strings(&path, "SELECT name FROM sqlite_master WHERE type = 'index'");
+    for index in ["ix_assets_timeline", "ix_assets_subtype", "ix_asset_sources_device_id"] {
+        assert!(indexes.contains(&index.to_string()), "{index}");
+    }
+    assert!(!indexes.contains(&"ix_assets_taken_at".to_string()));
+    assert_eq!(
+        rows_text(
+            &raw(&path),
+            "SELECT placement, rotation, taken_local, replaced_by FROM assets WHERE id = 'asset_old'",
+            None
+        ),
+        vec![r#"Text("auto")|Integer(0)|Null|Null"#]
+    );
+    let connection = with_foreign_keys(&path);
+    connection
+        .execute(
+            "INSERT INTO asset_sources (asset_id, device_id, kind, added_at) \
+             VALUES ('asset_old', 'dev_1', 'phone_folder', '2026-01-01 00:00:00')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        connection
+            .query_row("SELECT label FROM asset_sources", [], |row| row.get::<_, String>(0))
+            .unwrap(),
+        ""
+    );
+    connection
+        .execute("DELETE FROM assets WHERE id = 'asset_old'", [])
+        .unwrap();
+    assert_eq!(
+        connection
+            .query_row("SELECT COUNT(*) FROM asset_sources", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn migration_0012_creates_asset_ocr_checks_unique_and_cascading() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = legacy_catalog(dir.path(), "0011_photo_backup");
+    assert!(strings(&path, "SELECT name FROM sqlite_master WHERE name = 'asset_ocr_checks'").is_empty());
+    raw(&path)
+        .execute(ASSET_0001, rusqlite::params!["asset_old", "a.jpg", "a".repeat(64)])
+        .unwrap();
+
+    upgrade_to(&path, "0012_peer_indexing_ocr_checked");
+
+    let mut ocr_columns = columns(&path, "asset_ocr_checks");
+    ocr_columns.sort();
+    assert_eq!(ocr_columns, ["asset_id", "checked_at"]);
+    let connection = with_foreign_keys(&path);
+    connection
+        .execute(
+            "INSERT INTO asset_ocr_checks (asset_id, checked_at) VALUES ('asset_old', '2026-01-02 00:00:00')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        rows_text(
+            &connection,
+            "SELECT asset_id, checked_at FROM asset_ocr_checks WHERE asset_id = 'asset_old'",
+            None
+        ),
+        vec![r#"Text("asset_old")|Text("2026-01-02 00:00:00")"#]
+    );
+    let again = "INSERT INTO asset_ocr_checks (asset_id, checked_at) VALUES (?1, '2026-01-03 00:00:00')";
+    assert!(connection.execute(again, ["asset_old"]).is_err());
+    assert!(connection.execute(again, ["asset_missing"]).is_err());
+    connection
+        .execute("DELETE FROM assets WHERE id = 'asset_old'", [])
+        .unwrap();
+    assert_eq!(
+        connection
+            .query_row("SELECT COUNT(*) FROM asset_ocr_checks", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn migration_0015_outbox_never_reuses_a_seq_and_defaults_to_the_personal_space() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = seeded_0014(dir.path());
+
+    upgrade_file(&path);
+
+    let connection = raw(&path);
+    let insert = format!(
+        "INSERT INTO sync_outbox (op_id, hlc, entity, entity_id, kind, fields, size_bytes, created_at) \
+         VALUES (?1, 'h', 'asset', 'asset_1', 'upsert', '{{}}', 2, '{TS}')"
+    );
+    connection.execute(&insert, ["op_4"]).unwrap();
+    assert_eq!(connection.last_insert_rowid(), 4);
+    connection.execute("DELETE FROM sync_outbox WHERE seq = 4", []).unwrap();
+    connection.execute(&insert, ["op_5"]).unwrap();
+    assert_eq!(connection.last_insert_rowid(), 5);
+    assert_eq!(
+        scalar::<String>(&path, "SELECT space_id FROM sync_outbox WHERE op_id = 'op_5'"),
+        "personal"
+    );
+}
+
+#[test]
+fn migration_0015_frozen_space_scoped_keys_match_the_domain() {
+    use bento_domain::sync_state::{SPACE_SCOPED_KEYS, SPACE_SCOPED_PREFIXES};
+
+    let script = include_str!("migrations/0015_spaces.sql");
+    let line = script
+        .lines()
+        .find(|line| line.starts_with("INSERT INTO space_sync_state"))
+        .expect("the space_sync_state copy");
+    let list = line
+        .split_once("key IN (")
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .map(|(list, _)| list)
+        .expect("a key list");
+    let mut frozen: Vec<&str> = list.split(", ").map(|key| key.trim_matches('\'')).collect();
+    frozen.sort_unstable();
+    let mut domain: Vec<&str> = SPACE_SCOPED_KEYS.to_vec();
+    domain.sort_unstable();
+    assert_eq!(frozen, domain);
+    assert_eq!(SPACE_SCOPED_PREFIXES, ["vault.", "inbox.cursor."]);
+    assert!(line.contains("substr(key, 1, 6) = 'vault.'"));
+    assert!(line.contains("substr(key, 1, 13) = 'inbox.cursor.'"));
 }

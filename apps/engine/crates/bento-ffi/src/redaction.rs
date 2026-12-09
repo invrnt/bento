@@ -1,11 +1,9 @@
-//! Port of `bento/interfaces/android/redaction.py`.
-//!
 //! Redacted engine logs on Android (`architecture/android-runtime.md` §3, §10).
 //!
 //! `tracing` events go to a rotating file in `noBackupFilesDir/logs`. Debug builds also mirror to logcat (stderr on
-//! other hosts; Chaquopy routed Python's stderr to logcat); release builds never do. Every formatted event passes through [`redact`], which removes the registered secrets (API
-//! tokens, server keys, wrapping key, and whatever a service [`register`]s while it is live), bearer tokens,
-//! key-like strings, pairing codes and join-link codes, phone numbers, login codes and passwords.
+//! other hosts); release builds never do. Every formatted event passes through [`redact`], which removes the
+//! registered secrets (API tokens, server keys, wrapping key, and whatever a service [`register`]s while it is live),
+//! bearer tokens, key-like strings, pairing codes and join-link codes, phone numbers, login codes and passwords.
 //!
 //! [`install_early`] (called first thing in `warm_up`, before the log directory is known) buffers redacted events in
 //! memory so nothing reaches stderr (logcat); [`install`] flushes them into the file.

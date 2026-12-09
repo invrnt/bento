@@ -1,8 +1,8 @@
-//! Port of `bento/interfaces/worker/dispatch.py`: claim one job and route it to its handler.
+//! Claim one job and route it to its handler.
 //!
-//! Python duck-types every handler; Rust names the slice each handler needs as a small trait in this module
+//! The slice each handler needs as a small trait in this module
 //! (`MediaJobHandler`, `OcrJobHandler`, ...), implemented for the application services, so the dispatcher can be
-//! tested with fakes like the Python tests do.
+//! tested with fakes.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -54,7 +54,7 @@ pub trait WorkerJobQueue: Send + Sync {
 
     async fn release_abandoned(&self, worker_id: &str) -> Result<Vec<Job>, DomainError>;
 
-    /// Python reads `backlog` with `getattr`: queues without one report an empty backlog.
+    /// Queues without one report an empty backlog.
     async fn backlog(&self, options: ClaimOptions) -> Result<JobBacklog, DomainError> {
         let _ = options;
         Ok(JobBacklog::default())
@@ -179,7 +179,7 @@ impl ReembedJobHandler for ReembedService {
     }
 }
 
-/// Routes claimed jobs to their handlers. Optional handlers mirror the Python dataclass defaults (`None`).
+/// Routes claimed jobs to their handlers. Optional handlers default to `None`.
 #[derive(Clone)]
 pub struct WorkerDispatcher {
     pub jobs: Arc<dyn WorkerJobQueue>,
@@ -205,12 +205,12 @@ pub struct ProcessOptions {
     pub types: Option<HashSet<JobType>>,
     /// Skip job classes held back by device conditions (only passed on when not empty).
     pub deferral: Option<JobDeferral>,
-    /// Cancelling it hands the running job back to the queue (Python's `asyncio.CancelledError`).
+    /// Cancelling it hands the running job back to the queue.
     pub cancel: Option<CancellationToken>,
 }
 
 impl WorkerDispatcher {
-    /// A dispatcher with only the required handlers (the Python dataclass with its defaults).
+    /// A dispatcher with only the required handlers.
     pub fn new(
         jobs: Arc<dyn WorkerJobQueue>,
         media: Arc<dyn MediaJobHandler>,

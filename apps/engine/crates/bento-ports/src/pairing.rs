@@ -1,5 +1,3 @@
-//! Port of `bento/ports/pairing.py`. Owner: see docs/architecture/rust-migration.md.
-
 use async_trait::async_trait;
 
 use bento_domain::devices::Device;
@@ -37,7 +35,7 @@ pub trait PairingRelayPort: Send + Sync {
 
 #[async_trait]
 pub trait DeviceRepositoryPort: Send + Sync {
-    /// Python default: `include_removed = False`.
+    /// Default: `include_removed = False`.
     async fn list(&self, include_removed: bool) -> Result<Vec<Device>, DomainError>;
 
     async fn get(&self, device_id: &str) -> Result<Option<Device>, DomainError>;

@@ -1,5 +1,3 @@
-//! Port of `bento/application/ingestion/assets.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -97,10 +95,10 @@ pub struct UploadedAssetFile {
     pub declared_mime_type: Option<String>,
     pub folder_id: Option<String>,
     pub mode: Option<AssetMode>,
-    /// Python default: `True`.
+    /// Default: `True`.
     pub allow_duplicate: bool,
     pub folder_resolver: Option<FolderResolver>,
-    /// Python default: `AssetOrigin.DEVICE`.
+    /// Default: `AssetOrigin.DEVICE`.
     pub origin: AssetOrigin,
     /// Evidence known to the source, not the file: MediaStore `DATE_TAKEN` (epoch ms) and the file's mtime.
     pub mediastore_taken_ms: Option<i64>,
@@ -116,7 +114,7 @@ pub struct UploadedAssetFile {
 }
 
 impl UploadedAssetFile {
-    /// The Python constructor with only the required fields; the rest take their defaults.
+    /// Only the required fields; the rest take their defaults.
     pub fn new(source_path: impl Into<PathBuf>, original_filename: impl Into<String>) -> Self {
         Self {
             source_path: source_path.into(),

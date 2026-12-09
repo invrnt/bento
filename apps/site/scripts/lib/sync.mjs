@@ -8,7 +8,7 @@ const PRODUCT_TAG = /^v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/u;
 const ANDROID_TAG = /^android-v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/u;
 const DIGEST = /^sha256:([0-9a-f]{64})$/u;
 
-// The names bento-release publishes, first match wins (scripts/release/bento_release/inventory.py).
+// The names bento-release publishes, first match wins (scripts/release/src/inventory.ts).
 const PRODUCT_ASSETS = Object.freeze({
   "windows-x64": (v) => [`Bento-${v}-Setup.exe`],
   "macos-arm64": (v) => [`Bento-${v}-arm64.dmg`],

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/device.py`.
-//!
 //! Desktop/headless device adapters: permissive conditions, no-op notifier, no content imports.
 
 use std::collections::HashMap;
@@ -34,7 +32,7 @@ impl DeviceConditionsPort for PermissiveDeviceConditions {
 pub struct NullNotifier;
 
 impl NullNotifier {
-    /// Python class attribute `NullNotifier.delivers`.
+    /// Whether this notifier delivers anything.
     pub const DELIVERS: bool = false;
 
     pub fn delivers(&self) -> bool {
@@ -61,7 +59,7 @@ impl ContentImportsPort for UnavailableContentImports {
     }
 }
 
-/// Monotonic seconds (Python `time.monotonic`), the default clock of [`RateLimitedNotifier`].
+/// Monotonic seconds, the default clock of [`RateLimitedNotifier`].
 pub type MonotonicClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 static MONOTONIC_START: Lazy<Instant> = Lazy::new(Instant::now);
@@ -73,7 +71,7 @@ fn monotonic() -> f64 {
 #[derive(Default)]
 struct RateState {
     last_sent: HashMap<String, f64>,
-    /// Pending progress per kind, in insertion order (Python dict order).
+    /// Pending progress per kind, in insertion order.
     pending: Vec<(String, NotifierEvent)>,
 }
 
@@ -104,7 +102,7 @@ pub struct RateLimitedNotifier {
 }
 
 impl RateLimitedNotifier {
-    /// Python `RateLimitedNotifier(inner, interval=interval)` with the monotonic clock.
+    /// Rate-limits `inner` to one delivery per `interval`, on the monotonic clock.
     pub fn new(inner: Arc<dyn NotifierPort>, interval: f64) -> Self {
         Self::with_clock(inner, interval, Arc::new(monotonic))
     }

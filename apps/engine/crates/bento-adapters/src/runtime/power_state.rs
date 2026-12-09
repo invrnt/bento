@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/runtime/power_state.py`.
-//!
 //! The desktop's power state, as the worker sees it (`BENTO_POWER_STATE_FILE`).
 //!
 //! The Electron host writes `<data_dir>/run/power.json` as `{on_battery, battery_percent, low_battery, updated_at}`

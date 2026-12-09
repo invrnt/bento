@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/models/filesystem_store.py`.
-//!
 //! `ModelStorePort` on the local filesystem.
 //!
 //! Layout under `<data_dir>/models`:
@@ -511,6 +509,30 @@ mod tests {
         assert_eq!(installed.len(), 1);
         assert_eq!(installed[0].model_id, spec.model_id);
         assert_eq!(installed[0].size_bytes, data.len() as i64);
+    }
+
+    #[test]
+    fn verify_hashes_once_then_trusts_the_size_and_mtime_marker() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = FilesystemModelStore::new(dir.path().join("models"));
+        let data = blob();
+        let spec = tiny_spec(&data);
+        let final_path = install(&store, &data);
+        assert!(store.verify(&spec));
+        // Same size and mtime but different bytes: a second verify trusts the marker instead of hashing again.
+        let mtime = fs::metadata(&final_path).expect("meta").modified().expect("mtime");
+        let mut other = data.clone();
+        other[0] ^= 0xFF;
+        fs::write(&final_path, &other).expect("rewrite");
+        fs::File::options()
+            .write(true)
+            .open(&final_path)
+            .expect("open")
+            .set_modified(mtime)
+            .expect("set mtime");
+        assert!(store.verify(&spec));
+        assert_eq!(store.installed()[0].model_id, spec.model_id);
+        assert_eq!(store.installed()[0].size_bytes, data.len() as i64);
     }
 
     #[test]

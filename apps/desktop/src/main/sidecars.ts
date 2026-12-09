@@ -5,7 +5,6 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BENTO_ORIGIN, type LifecycleState, type ProbeRequest, type ProbeResult } from "../shared/contracts";
-import { DEFAULT_SIDECAR_ENGINE, type SidecarEngine } from "./build-config";
 import { DEVICE_WRAPPING_KEY_ENV } from "./device-key";
 import { LineSplitter } from "./line-splitter";
 import { RedactingLog } from "./redaction";
@@ -32,14 +31,14 @@ export const DESKTOP_API_TOKEN_ENV = "BENTO_DESKTOP_API_TOKEN";
 /** Per-launch token for non-browser local clients (the `bento` CLI); never the renderer token. */
 export const DESKTOP_CLI_TOKEN_ENV = "BENTO_DESKTOP_CLI_TOKEN";
 export const SIDECAR_PATH_ENV = "BENTO_SIDECAR_PATH";
-/** Sidecars watch this PID and stop when the desktop host is gone (see bento/infrastructure/parent_watch.py). */
+/** The sidecar watches this PID and stops when the desktop host is gone. */
 export const PARENT_PID_ENV = "BENTO_PARENT_PID";
 /** The bundled llama-server for smart search (packaged: always the one inside the app's resources). */
 export const LLAMA_SERVER_PATH_ENV = "BENTO_LLAMA_SERVER_PATH";
-/** JSON power state for the worker (smart search indexing pauses on battery below 20 %). */
+/** JSON power state for the in-process worker (smart search indexing pauses on battery below 20 %). */
 export const POWER_STATE_FILE_ENV = "BENTO_POWER_STATE_FILE";
 export const LOW_BATTERY_PERCENT = 20;
-/** Never inherited by sidecars; main sets the token for the API process only. */
+/** Never inherited by the sidecar; main sets the tokens itself. */
 const STRIPPED_SIDECAR_ENVIRONMENT = [
   DEVICE_WRAPPING_KEY_ENV,
   DESKTOP_API_TOKEN_ENV,
@@ -60,8 +59,6 @@ export interface ApiEndpoint {
 
 export interface SidecarSupervisorOptions {
   command: LaunchCommand;
-  /** `rust`: the `api` process hosts the worker, so no separate `worker` process is spawned. Default `python`. */
-  engine?: SidecarEngine;
   dataDir: string;
   secretEnvironment?: Record<string, string>;
   /** Non-secret runtime configuration (build config, dev storage backend). */
@@ -89,7 +86,7 @@ export interface SidecarSupervisorOptions {
   batteryPollMs?: number;
 }
 
-/** What the worker reads from `BENTO_POWER_STATE_FILE`; a missing file means "on AC, unknown charge". */
+/** What the in-process worker reads from `BENTO_POWER_STATE_FILE`; a missing file means "on AC, unknown charge". */
 export interface PowerStateDocument {
   on_battery: boolean;
   battery_percent: number | null;
@@ -98,9 +95,12 @@ export interface PowerStateDocument {
   updated_at: string;
 }
 
+/**
+ * Supervises the single `bento-sidecar api --migrate` process: it serves the API and runs the worker loops
+ * in-process. Crashes restart it with backoff; three crashes within a minute enter recovery mode.
+ */
 export class SidecarSupervisor extends EventEmitter {
   private api: SpawnedProcess | null = null;
-  private worker: SpawnedProcess | null = null;
   /** 0 until the running API announced its port; reset as soon as that API is going away. */
   private apiPort = 0;
   private token = "";
@@ -122,7 +122,6 @@ export class SidecarSupervisor extends EventEmitter {
   private readonly llamaServerPath: string | null;
   private readonly batteryPercent: () => Promise<number | null>;
   private readonly batteryPollMs: number;
-  private readonly separateWorker: boolean;
   private onBattery: boolean | null = null;
   private powerWrites: Promise<void> = Promise.resolve();
   private cancelBatteryPoll: (() => void) | null = null;
@@ -151,12 +150,6 @@ export class SidecarSupervisor extends EventEmitter {
       options.llamaServerPath === undefined ? llamaServerPathForCommand(options.command) : options.llamaServerPath;
     this.batteryPercent = options.batteryPercent ?? (() => readBatteryPercent());
     this.batteryPollMs = options.batteryPollMs ?? 60_000;
-    this.separateWorker = (options.engine ?? DEFAULT_SIDECAR_ENGINE) === "python";
-  }
-
-  /** The backend engine this supervisor launches. */
-  get engine(): SidecarEngine {
-    return this.options.engine ?? DEFAULT_SIDECAR_ENGINE;
   }
 
   /** `<data_dir>/run/power.json`, next to the worker's `embedder.json`. */
@@ -188,7 +181,7 @@ export class SidecarSupervisor extends EventEmitter {
     return [...this.issuedTokens];
   }
 
-  /** Resolves once sidecars are ready; rejects if the supervisor enters recovery or stops. */
+  /** Resolves once the sidecar is ready; rejects if the supervisor enters recovery or stops. */
   waitUntilReady(timeoutMs = 120_000): Promise<void> {
     if (this.stateValue === "ready") return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -227,9 +220,8 @@ export class SidecarSupervisor extends EventEmitter {
     const token = this.issueToken();
     if (this.onBattery !== null) await this.writePowerState();
     this.scheduleBatteryPoll();
-    // Run migrations in-process inside the API startup (`--migrate`) to skip a separate Python cold start.
+    // Migrations run inside the API startup (`--migrate`); the same process then hosts the worker.
     await this.startApiAndWait(token, ["--migrate"]);
-    this.startWorker();
     this.restartAttempt = 0;
     this.setState("ready");
   }
@@ -239,8 +231,7 @@ export class SidecarSupervisor extends EventEmitter {
     this.setState("stopping");
     this.clearBatteryPoll();
     this.apiGone();
-    await Promise.all([this.terminate(this.worker), this.terminate(this.api)]);
-    this.worker = null;
+    await this.terminate(this.api);
     this.api = null;
   }
 
@@ -250,26 +241,14 @@ export class SidecarSupervisor extends EventEmitter {
     const wasStopping = this.stopping;
     this.stopping = true;
     try {
-      // The Rust engine runs the worker inside the API process, so a worker restart restarts the API.
-      const workerInApi = !this.separateWorker && services.includes("worker");
-      const restartApi = services.includes("api") || services.includes("desktop") || workerInApi;
-      if (restartApi) {
-        const oldWorker = this.worker;
+      // One process serves the API and runs the worker, so restarting any of them restarts it.
+      if (services.some((service) => RESTARTING_SERVICES.has(service))) {
         const oldApi = this.api;
-        this.worker = null;
         this.api = null;
         this.apiGone();
-        await this.terminate(oldWorker);
         await this.terminate(oldApi);
         this.stopping = wasStopping;
         await this.startApiAndWait(this.issueToken());
-        this.startWorker();
-      } else if (services.includes("worker")) {
-        const oldWorker = this.worker;
-        this.worker = null;
-        await this.terminate(oldWorker);
-        this.stopping = wasStopping;
-        this.startWorker();
       }
     } finally {
       this.stopping = wasStopping;
@@ -366,13 +345,6 @@ export class SidecarSupervisor extends EventEmitter {
     this.cancelBatteryPoll = null;
   }
 
-  /** Python only: the worker is its own process. The Rust API already runs it as tokio tasks. */
-  private startWorker(): void {
-    if (!this.separateWorker) return;
-    this.worker = this.launch("worker", []);
-    this.monitor("worker", this.worker);
-  }
-
   private issueToken(): string {
     const token = this.randomToken();
     if (token.length < 32) throw new Error("Desktop launch token is too short");
@@ -400,7 +372,7 @@ export class SidecarSupervisor extends EventEmitter {
       },
     );
     this.api = api;
-    this.monitor("api", api);
+    this.monitor(api);
     const startedAt = Date.now();
     const deadline = startedAt + this.readinessTimeoutMs;
     let port: number;
@@ -521,30 +493,30 @@ export class SidecarSupervisor extends EventEmitter {
     return { stdout };
   }
 
-  private monitor(kind: "api" | "worker", child: SpawnedProcess): void {
+  private monitor(child: SpawnedProcess): void {
     child.on("exit", () => {
+      if (this.api !== child) return;
       // A dead API's port can be taken by anyone; stop sending the token there at once.
-      if (kind === "api" && this.api === child) this.apiGone();
-      if (!this.stopping && (kind === "api" ? this.api === child : this.worker === child))
-        void this.recoverFromCrash(kind);
+      this.apiGone();
+      if (!this.stopping) void this.recoverFromCrash();
     });
   }
 
-  private async recoverFromCrash(kind: "api" | "worker"): Promise<void> {
+  private async recoverFromCrash(): Promise<void> {
     const now = Date.now();
     this.crashTimes = [...this.crashTimes.filter((timestamp) => now - timestamp < 60_000), now];
     if (this.crashTimes.length >= 3) {
       this.setState("recovery");
-      await Promise.all([this.terminate(this.worker), this.terminate(this.api)]);
+      await this.terminate(this.api);
       return;
     }
     this.restartAttempt += 1;
     await this.delay(Math.min(500 * 2 ** (this.restartAttempt - 1), 8_000));
     try {
-      await this.restart(kind === "api" ? ["api", "worker"] : ["worker"]);
+      await this.restart(["api"]);
     } catch (error) {
-      this.log.write("error", "sidecar restart failed", { kind, error: String(error) });
-      await this.recoverFromCrash(kind);
+      this.log.write("error", "sidecar restart failed", { error: String(error) });
+      await this.recoverFromCrash();
     }
   }
 
@@ -568,38 +540,28 @@ export class SidecarSupervisor extends EventEmitter {
   }
 }
 
-export interface DevelopmentSidecarOptions {
-  /** Engine for unpackaged runs; packaged builds bundle exactly one engine at the same path. */
-  engine?: SidecarEngine;
-  /** The apps/engine Cargo workspace, whose `target/{release,debug}/bento-sidecar` the Rust engine runs. */
-  engineProjectPath?: string;
-  exists?: (filePath: string) => boolean;
-}
+/** Services of a restart plan that live in the sidecar process (`desktop` restarts everything). */
+const RESTARTING_SERVICES = new Set(["api", "worker", "desktop"]);
 
 /**
- * Packaged builds always run the bundled sidecar (`<resources>/bento-sidecar/bento-sidecar[.exe]`, the PyInstaller
- * bundle or the Rust binary); `BENTO_SIDECAR_PATH` is a development override only. Unpackaged runs use `uv run` for
- * Python, or the newest local Cargo build (release, then debug) for Rust; nothing is compiled at launch.
+ * Packaged builds always run the bundled `<resources>/bento-sidecar/bento-sidecar[.exe]`; `BENTO_SIDECAR_PATH` is a
+ * development override only. Unpackaged runs use the newest local Cargo build of the apps/engine workspace
+ * (`target/release`, then `target/debug`); nothing is compiled at launch.
  */
 export function resolveSidecarCommand(
   resourcesPath: string,
   packaged: boolean,
-  apiProjectPath: string,
+  engineProjectPath: string,
   environment: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
-  development: DevelopmentSidecarOptions = {},
+  exists: (filePath: string) => boolean = existsSync,
 ): LaunchCommand {
   const executable = platform === "win32" ? "bento-sidecar.exe" : "bento-sidecar";
   if (packaged) return { executable: path.join(resourcesPath, "bento-sidecar", executable), prefixArguments: [] };
   const override = environment[SIDECAR_PATH_ENV];
   if (override) return { executable: override, prefixArguments: [] };
-  if ((development.engine ?? DEFAULT_SIDECAR_ENGINE) === "rust") {
-    const engineProjectPath = development.engineProjectPath ?? path.resolve(apiProjectPath, "../engine");
-    const exists = development.exists ?? existsSync;
-    const builds = ["release", "debug"].map((profile) => path.join(engineProjectPath, "target", profile, executable));
-    return { executable: builds.find((candidate) => exists(candidate)) ?? builds[0]!, prefixArguments: [] };
-  }
-  return { executable: "uv", prefixArguments: ["run", "--project", apiProjectPath, "bento-sidecar"] };
+  const builds = ["release", "debug"].map((profile) => path.join(engineProjectPath, "target", profile, executable));
+  return { executable: builds.find((candidate) => exists(candidate)) ?? builds[0]!, prefixArguments: [] };
 }
 
 /**
@@ -620,7 +582,7 @@ export function resolveLlamaServerPath(
 /**
  * llama-server next to the sidecar bundle a command runs: `<dir>/bento-sidecar/bento-sidecar[.exe]` is the
  * packaged layout (and the dev bundle from build-sidecar.mjs), so `<dir>/llama-server/` holds the server.
- * `uv run` development commands get the development override instead.
+ * Other development commands get the development override instead.
  */
 export function llamaServerPathForCommand(
   command: LaunchCommand,

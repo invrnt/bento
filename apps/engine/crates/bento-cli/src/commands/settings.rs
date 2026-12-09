@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/settings.py`: list, get, set (validated by the server first), schema.
+//! List, get, set (validated by the server first), schema.
 
 use serde_json::{Map, Value, json};
 
@@ -11,9 +11,9 @@ use crate::output::Output;
 const TRUE_WORDS: [&str; 6] = ["1", "true", "yes", "on", "si", "sí"];
 const FALSE_WORDS: [&str; 4] = ["0", "false", "no", "off"];
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn truthy(value: Option<&Value>) -> bool {
@@ -38,7 +38,7 @@ fn display(entry: &Value) -> String {
     match entry.get("value") {
         None | Some(Value::Null) => "-".to_string(),
         Some(Value::String(text)) if text.is_empty() => "-".to_string(),
-        other => py_str(other),
+        other => display_str(other),
     }
 }
 
@@ -46,7 +46,7 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     let data = ctx.api().await?.get("/settings/values", None).await?;
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let t = out.t;
-        // serde_json maps iterate in key order, like Python's `sorted(...)`.
+        // serde_json maps iterate in key order.
         let values = doc
             .get("values")
             .and_then(Value::as_object)
@@ -61,7 +61,10 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
                 vec![
                     key.clone(),
                     display(entry),
-                    entry.get("source").map(|value| py_str(Some(value))).unwrap_or_default(),
+                    entry
+                        .get("source")
+                        .map(|value| display_str(Some(value)))
+                        .unwrap_or_default(),
                     if truthy(entry.get("locked")) {
                         t.t("yes")
                     } else {
@@ -107,8 +110,8 @@ pub async fn get(ctx: &mut Context) -> Result<i32, CliError> {
     Ok(0)
 }
 
-/// Python's `int(text)` accepts surrounding whitespace, `_` separators and a sign.
-fn parse_python_int(text: &str) -> Option<i64> {
+/// Integer literals accept surrounding whitespace, `_` separators and a sign.
+fn parse_int_text(text: &str) -> Option<i64> {
     let cleaned: String = text.chars().filter(|c| *c != '_').collect();
     if cleaned.is_empty() || cleaned.starts_with('_') || text.contains("__") || text.ends_with('_') {
         return None;
@@ -116,7 +119,7 @@ fn parse_python_int(text: &str) -> Option<i64> {
     cleaned.parse::<i64>().ok()
 }
 
-fn parse_python_float(text: &str) -> Option<f64> {
+fn parse_float_text(text: &str) -> Option<f64> {
     match text.to_lowercase().as_str() {
         "inf" | "+inf" | "infinity" | "+infinity" => return Some(f64::INFINITY),
         "-inf" | "-infinity" => return Some(f64::NEG_INFINITY),
@@ -147,10 +150,10 @@ pub fn coerce(raw: &str, field: &Value) -> Result<Value, CliError> {
                 details(&[("key", key), ("value", json!(raw))]),
             ))
         }
-        Some("integer") => parse_python_int(text)
+        Some("integer") => parse_int_text(text)
             .map(|value| json!(value))
             .ok_or_else(|| usage("Expected an integer", details(&[("key", key), ("value", json!(raw))]))),
-        Some("number") => match parse_python_float(text) {
+        Some("number") => match parse_float_text(text) {
             Some(value) if value.is_finite() => Ok(json!(value)),
             // JSON cannot carry inf/nan; the server would reject it anyway.
             Some(_) | None => Err(usage(
@@ -169,7 +172,7 @@ pub fn parse_assignments(values: &[String], schema: &Value) -> Result<Map<String
         .map(|fields| {
             fields
                 .iter()
-                .filter_map(|field| field.get("key").map(|key| (py_str(Some(key)), field.clone())))
+                .filter_map(|field| field.get("key").map(|key| (display_str(Some(key)), field.clone())))
                 .collect()
         })
         .unwrap_or_default();
@@ -242,14 +245,14 @@ pub async fn set_values(ctx: &mut Context) -> Result<i32, CliError> {
             let changed: Vec<String> = doc
                 .get("changed")
                 .and_then(Value::as_array)
-                .map(|keys| keys.iter().map(|key| py_str(Some(key))).collect())
+                .map(|keys| keys.iter().map(|key| display_str(Some(key))).collect())
                 .unwrap_or_default();
             out.line(&t.t_with("settings.saved", &[("keys", changed.join(", "))]));
             let services: Vec<String> = doc
                 .get("restart_plan")
                 .and_then(|plan| plan.get("services"))
                 .and_then(Value::as_array)
-                .map(|items| items.iter().map(|item| py_str(Some(item))).collect())
+                .map(|items| items.iter().map(|item| display_str(Some(item))).collect())
                 .unwrap_or_default();
             if !services.is_empty() {
                 out.line(&t.t_with("settings.restart", &[("services", services.join(", "))]));
@@ -262,8 +265,8 @@ pub async fn set_values(ctx: &mut Context) -> Result<i32, CliError> {
             {
                 out.line(&format!(
                     "! {}: {}",
-                    py_str(warning.get("key")),
-                    py_str(warning.get("message"))
+                    display_str(warning.get("key")),
+                    display_str(warning.get("message"))
                 ));
             }
         });
@@ -284,17 +287,17 @@ pub async fn schema(ctx: &mut Context) -> Result<i32, CliError> {
                     .map(|field| {
                         let default = match field.get("default") {
                             None | Some(Value::Null) => String::new(),
-                            other => py_str(other),
+                            other => display_str(other),
                         };
                         let choices: Vec<String> = field
                             .get("constraints")
                             .and_then(|constraints| constraints.get("choices"))
                             .and_then(Value::as_array)
-                            .map(|items| items.iter().map(|item| py_str(Some(item))).collect())
+                            .map(|items| items.iter().map(|item| display_str(Some(item))).collect())
                             .unwrap_or_default();
                         vec![
-                            py_str(field.get("key")),
-                            py_str(field.get("type")),
+                            display_str(field.get("key")),
+                            display_str(field.get("type")),
                             default,
                             choices.join(","),
                         ]
@@ -449,10 +452,10 @@ mod tests {
     }
 
     #[test]
-    fn python_int_rules() {
-        assert_eq!(parse_python_int("1_000"), Some(1000));
-        assert_eq!(parse_python_int("-3"), Some(-3));
-        assert_eq!(parse_python_int("1__0"), None);
-        assert_eq!(parse_python_int("1.5"), None);
+    fn int_text_rules() {
+        assert_eq!(parse_int_text("1_000"), Some(1000));
+        assert_eq!(parse_int_text("-3"), Some(-3));
+        assert_eq!(parse_int_text("1__0"), None);
+        assert_eq!(parse_int_text("1.5"), None);
     }
 }

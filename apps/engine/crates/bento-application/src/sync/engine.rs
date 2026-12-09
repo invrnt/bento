@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/engine.py`.
-//!
 //! Sync engine: publish local ops, apply peers' batches, keys grants, snapshots, and bootstrap.
 //!
 //! Binding protocol: `docs/architecture/telegram-first.md` § Sync Protocol and § Integration Rules. Application code
@@ -79,7 +77,7 @@ fn is_pulled_kind(kind: SyncMessageKind) -> bool {
 }
 
 /// Optional capability of the vault session: forget the vault keys once this device was removed
-/// (Python checks `isinstance(vault, DeviceRemovalPort)`; Rust passes it explicitly in [`SyncEngineOptions`]).
+/// (passed explicitly in [`SyncEngineOptions`]).
 #[async_trait]
 pub trait DeviceRemovalPort: Send + Sync {
     async fn forget_keys_after_removal(&self) -> Result<(), DomainError>;
@@ -159,7 +157,7 @@ impl Processed {
     }
 }
 
-/// Python `_Skip`: a Sync message that can never be processed; the pull counts it and moves on.
+/// A Sync message that can never be processed; the pull counts it and moves on.
 enum ProcessError {
     Skip(String),
     Fail(DomainError),
@@ -171,7 +169,7 @@ impl From<DomainError> for ProcessError {
     }
 }
 
-/// The ports the engine works with (Python required keyword arguments).
+/// The ports the engine works with.
 #[derive(Clone)]
 pub struct SyncEngineDeps {
     pub vault: Arc<dyn VaultSessionPort>,
@@ -188,7 +186,7 @@ pub struct SyncEngineDeps {
     pub clock: Arc<dyn ClockPort>,
 }
 
-/// Python keyword arguments with defaults.
+/// Optional settings, with defaults.
 #[derive(Clone)]
 pub struct SyncEngineOptions {
     pub policy: SyncPolicy,
@@ -211,7 +209,7 @@ impl Default for SyncEngineOptions {
     }
 }
 
-/// In-memory flush bookkeeping (Python instance attributes), never held across an await.
+/// In-memory flush bookkeeping, never held across an await.
 struct Runtime {
     held: BTreeMap<i64, String>,
     scanned_through: i64,
@@ -1190,7 +1188,7 @@ impl SyncEngine {
 
     async fn own_batches(&self) -> Result<HashSet<i64>, DomainError> {
         Ok(match self.values.get_json(OWN_BATCHES).await? {
-            // JSON integers only (Python excludes booleans; floats are not ints either).
+            // JSON integers only (booleans and floats are not ints).
             Some(Value::Array(items)) => items.iter().filter_map(Value::as_i64).collect(),
             _ => HashSet::new(),
         })
@@ -1372,7 +1370,7 @@ pub fn digest(document: &[u8]) -> String {
     b64url_encode(&hash[..])
 }
 
-/// Python `hmac.compare_digest`.
+/// Constant-time comparison.
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;

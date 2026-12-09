@@ -8,30 +8,28 @@
 #   scripts/local-ci.sh [--ref <sha|branch>] [components...] [options]
 #
 # Components (mirror .github/workflows/*.yml and the pre-push hooks):
-#   --backend          uv sync --frozen --extra dev --extra desktop; pytest (whole suite, pytest-xdist workers)
-#   --backend-smoke    pytest tests/smoke + tests/api/android (seconds, not the whole suite)
+#   --engine           the backend, apps/engine (Rust): cargo fmt --check, check, clippy (report only), test (heavy)
 #   --web              cached/clean node_modules; vitest + build (parallel)
 #   --desktop          cached/clean node_modules; vitest + tsc main process (parallel)
 #   --desktop-native   linux-x64 "unsigned package": make, smoke:packaged, verify:artifacts (heavy)
 #   --site             node build + node --test (includes the docs link checker)
 #   --relay            cached/clean node_modules; typecheck + vitest (parallel)
-#   --release          release tool: unittest suite, version/CHANGELOG checks (scripts/release, seconds)
-#   --engine           apps/engine (Rust): cargo fmt --check, cargo check --all-targets, cargo test (heavy lane)
+#   --release          repo tooling (Bun): bun test in scripts/, version/CHANGELOG checks, README check (seconds)
 #   --android-affected fast branch check: drift checks, ktlint/detekt/unit/Roborazzi for changed modules + assembleDebug
 #   --android-fast     generators, drift (tokens/icons/OpenAPI), ktlint, detekt, unit + Roborazzi, assembleDebug
 #   --android-full     CI "checks" job: build-logic tests, check (incl. lint) + assembleDebug/Release both ABIs + androidTest
 #   --journeys         instrumented app + smoke on the shared AVD, under the emulator flock
 #   --benchmarks       Macrobenchmark StartupBenchmark + photos journeys/benchmarks (emulator, slow)
 # Presets:
-#   --light            backend web desktop site relay release, plus engine when apps/engine or ci.yml changed
-#                      since origin/main (the path filter of ci.yml's Engine job; --merge/--full too)
+#   --light            engine web desktop site relay release, minus engine when neither apps/engine nor ci.yml
+#                      changed since origin/main (the path filter of ci.yml's Engine job; --merge/--full too)
 #   --merge            light + android-fast
 #   --full             light + android-full + journeys (disables pass-cache unless --cache is also given)
 #   --auto <base>      pick components from the paths changed in <base>...<ref>
 #   (none given)       same as --auto origin/main
 # Options:
 #   --dry-run          print the plan and commands; create nothing, run nothing
-#   --parallel         (default) Wave 1 (TS sub-lanes + Python + Release in parallel) -> Wave 2 (Android/heavy),
+#   --parallel         (default) Wave 1 (TS sub-lanes + release tooling in parallel) -> Wave 2 (Android/heavy),
 #                      or overlap both waves when MemAvailable >= BENTO_CI_OVERLAP_MIN_MB
 #   --serial           run components strictly one after another
 #   --fresh-android    build Android in the throwaway worktree instead of the reusable slot (cold Gradle)
@@ -45,26 +43,24 @@
 #   --keep             keep the temporary worktree (default: removed at exit)
 #   --min-free-mb <n>  override MemAvailable threshold for overlapping Wave 2 with Wave 1
 #   --mem-wait <s>     serial mode: how long to wait for memory before proceeding with a warning (default 600)
-#   --pytest-workers <n> pytest-xdist workers (default: min(8, max(2, CPUs/2)); 0 = no xdist)
 #   --step-timeout <s> kill a step after this long (default 2700; Android/emulator/desktop-native 7200)
-#   --android-engine <python|rust>
-#                      embedded backend for every Android component and the journeys (-PbentoEngine; default
-#                      python). rust needs cargo-ndk, the Android Rust targets and the `ndkEngine` NDK; it skips the
-#                      Python wheels and builds libbento_ffi.so in Gradle with BENTO_CI_CARGO_JOBS (capped at 2)
+#
+# Android components build the Rust engine (libbento_ffi.so) in Gradle with BENTO_CI_CARGO_JOBS (capped at 2): they
+# need cargo-ndk 4.1.2, the aarch64/x86_64-linux-android Rust targets and the `ndk` NDK from
+# apps/android/gradle/libs.versions.toml.
 #
 # Machine-local overrides: if ~/.config/bento/local-ci.env (or $BENTO_CI_ENV) exists, it is sourced before
 # defaults are computed. Use `${VAR:=value}` in that file so explicit CLI/env overrides still win.
 #
-# Environment overrides: BENTO_CI_ENV, BENTO_JAVA17, BENTO_BUILD_PYTHON, BENTO_ANDROID_WHEELS,
+# Environment overrides: BENTO_CI_ENV, BENTO_JAVA17,
 # BENTO_CI_NODE_DIR, ANDROID_HOME, ANDROID_AVD_HOME, BENTO_AVD, BENTO_EMULATOR_GPU, BENTO_EMULATOR_SNAPSHOT,
 # BENTO_EMULATOR_LOCK, BENTO_EMULATOR_LOCK_WAIT, BENTO_CI_ROOT, BENTO_CI_OVERLAP_MIN_MB,
-# BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE,ENGINE}, BENTO_CI_PYTEST_WORKERS,
-# BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}, BENTO_PYINSTALLER_WORK_DIR,
-# BENTO_CI_CARGO_TARGET_DIR, BENTO_CI_CARGO_JOBS, BENTO_ANDROID_ENGINE.
+# BENTO_CI_MEM_{TS,GRADLE,EMULATOR,DESKTOP_NATIVE,ENGINE},
+# BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}, BENTO_CI_CARGO_TARGET_DIR, BENTO_CI_CARGO_JOBS.
 set -uo pipefail
 
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
-COMPONENT_ORDER=(backend backend-smoke release web desktop desktop-native site relay engine android-affected android-fast android-full journeys benchmarks)
+COMPONENT_ORDER=(release web desktop desktop-native site relay engine android-affected android-fast android-full journeys benchmarks)
 
 die() { printf 'local-ci: %s\n' "$*" >&2; exit 2; }
 log() { printf '[local-ci %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -117,7 +113,6 @@ CPUS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 MEM_TOTAL_GB="$(awk '/^MemTotal:/ {printf "%d", int($2/1048576)}' /proc/meminfo 2>/dev/null || echo 16)"
 
 JAVA17="${BENTO_JAVA17:-$HOME/.local/share/mise/installs/java/temurin-17}"
-BUILD_PY="${BENTO_BUILD_PYTHON:-$HOME/.local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13}"
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}"
 AVD="${BENTO_AVD:-bento_spike_api35}"
@@ -143,7 +138,7 @@ fi
 GRADLE_TEST_FORKS="${BENTO_CI_GRADLE_TEST_FORKS:-}"
 
 # Memory ceilings per step (systemd user scope).
-MEM_BACKEND="${BENTO_CI_MEM_BACKEND:-4G}" MEM_TS="${BENTO_CI_MEM_TS:-2G}"
+MEM_TS="${BENTO_CI_MEM_TS:-2G}"
 MEM_GRADLE="${BENTO_CI_MEM_GRADLE:-5500M}" MEM_EMULATOR="${BENTO_CI_MEM_EMULATOR:-7G}"
 MEM_DESKTOP_NATIVE="${BENTO_CI_MEM_DESKTOP_NATIVE:-4G}"
 MEM_ENGINE="${BENTO_CI_MEM_ENGINE:-6G}"
@@ -154,7 +149,7 @@ DEFAULT_CARGO_JOBS=$(( CPUS / 4 ))
 (( DEFAULT_CARGO_JOBS > 4 )) && DEFAULT_CARGO_JOBS=4
 (( DEFAULT_CARGO_JOBS < 2 )) && DEFAULT_CARGO_JOBS=2
 CARGO_JOBS="${BENTO_CI_CARGO_JOBS:-$DEFAULT_CARGO_JOBS}"
-# Overlap Wave 1 (TS+Python) with Wave 2 (Android) only on high-RAM hosts with >=12 GB free.
+# Overlap Wave 1 (TS + tooling) with Wave 2 (Android) only on high-RAM hosts with >=12 GB free.
 OVERLAP_MIN_MB="${BENTO_CI_OVERLAP_MIN_MB:-12000}"
 DEFAULT_TS_WORKERS=$(( CPUS / 4 ))
 (( DEFAULT_TS_WORKERS > 4 )) && DEFAULT_TS_WORKERS=4
@@ -242,11 +237,6 @@ if [[ "${1:-}" == "__journey-script" ]]; then shift; journey_script "$@"; exit $
 STEP_TIMEOUT="${BENTO_CI_STEP_TIMEOUT:-2700}" STEP_TIMEOUT_LONG="${BENTO_CI_STEP_TIMEOUT_LONG:-7200}"
 REF=HEAD DRY_RUN=0 PARALLEL=1 KEEP=0 RECORD="" LOG_DIR="" AUTO_BASE="" MIN_FREE_MB="" MEM_WAIT=600
 FRESH_ANDROID=0 USE_CACHE=1 EXPLICIT_CACHE=0 USE_NM_CACHE=1 FAIL_FAST=0 ENGINE_IF_CHANGED=0
-ANDROID_ENGINE="${BENTO_ANDROID_ENGINE:-python}"
-DEFAULT_PYTEST_WORKERS=$(( CPUS / 2 ))
-(( DEFAULT_PYTEST_WORKERS > 8 )) && DEFAULT_PYTEST_WORKERS=8
-(( DEFAULT_PYTEST_WORKERS < 2 )) && DEFAULT_PYTEST_WORKERS=2
-PYTEST_WORKERS="${BENTO_CI_PYTEST_WORKERS:-$DEFAULT_PYTEST_WORKERS}"
 SLOT="$CI_ROOT/android-slot"
 HEAVY_LOCK="$CI_ROOT/heavy.lock"
 PASS_CACHE_DIR="$CI_ROOT/pass-cache"
@@ -257,12 +247,12 @@ want() { local c; for c in "$@"; do WANT[$c]=1; done; }
 while (( $# )); do
   case "$1" in
     --ref) REF="${2:?}"; shift ;;
-    --backend|--backend-smoke|--release|--web|--desktop|--desktop-native|--site|--relay|--engine|--android-affected|--android-fast|--android-full|--journeys|--benchmarks)
+    --release|--web|--desktop|--desktop-native|--site|--relay|--engine|--android-affected|--android-fast|--android-full|--journeys|--benchmarks)
       want "${1#--}" ;;
-    --light) want backend web desktop site relay release; ENGINE_IF_CHANGED=1 ;;
-    --merge) want backend web desktop site relay release android-fast; ENGINE_IF_CHANGED=1 ;;
+    --light) want web desktop site relay release; ENGINE_IF_CHANGED=1 ;;
+    --merge) want web desktop site relay release android-fast; ENGINE_IF_CHANGED=1 ;;
     --full)
-      want backend web desktop site relay release android-full journeys
+      want web desktop site relay release android-full journeys
       ENGINE_IF_CHANGED=1
       (( ! EXPLICIT_CACHE )) && USE_CACHE=0
       ;;
@@ -276,21 +266,18 @@ while (( $# )); do
     --cache) USE_CACHE=1; EXPLICIT_CACHE=1 ;;
     --fail-fast) FAIL_FAST=1 ;;
     --no-local-env) ;;
-    --pytest-workers) PYTEST_WORKERS="${2:?}"; shift ;;
     --keep) KEEP=1 ;;
     --record) RECORD="$(readlink -m "${2:?}")"; shift ;;
     --log-dir) LOG_DIR="$(readlink -m "${2:?}")"; shift ;;
     --min-free-mb) MIN_FREE_MB="${2:?}"; OVERLAP_MIN_MB="$MIN_FREE_MB"; shift ;;
     --mem-wait) MEM_WAIT="${2:?}"; shift ;;
     --step-timeout) STEP_TIMEOUT="${2:?}"; STEP_TIMEOUT_LONG="${2:?}"; shift ;;
-    --android-engine) ANDROID_ENGINE="${2:?}"; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$SELF" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
   shift
 done
 
-[[ "$ANDROID_ENGINE" == python || "$ANDROID_ENGINE" == rust ]] || die "--android-engine must be python or rust"
 REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run inside the Bento repository"
 SHA="$(git -C "$REPO" rev-parse --verify "$REF^{commit}" 2>/dev/null)" || die "cannot resolve ref '$REF'"
 SHORT="${SHA:0:10}"
@@ -306,9 +293,6 @@ if [[ -n "$AUTO_BASE" ]]; then
   BASE_SHA="$(git -C "$REPO" merge-base "$AUTO_BASE" "$SHA")" || die "cannot resolve --auto base '$AUTO_BASE'"
   while IFS= read -r p; do
     case "$p" in
-      apps/api/src/*|apps/api/migrations/*|apps/api/uv.lock) want backend android-fast release ;;
-      apps/api/pyproject.toml) want backend release ;;
-      apps/api/*) want backend ;;
       apps/web/src/styles/tokens.css) want web desktop android-fast ;;
       apps/web/package.json|apps/web/package-lock.json) want web desktop release ;;
       apps/web/*) want web desktop ;;
@@ -317,15 +301,17 @@ if [[ -n "$AUTO_BASE" ]]; then
       apps/desktop/*) want desktop ;;
       apps/site/*|docs/*|README.md|*/README.md) want site ;;
       apps/relay/*) want relay ;;
-      apps/engine/*) want engine ;;
+      apps/engine/Cargo.toml|apps/engine/crates/bento-cli/Cargo.toml) want engine android-fast release ;;
+      apps/engine/*) want engine android-fast ;;
       apps/android/app/build.gradle.kts) want android-fast release ;;
       apps/android/core/api/openapi.json) want web android-fast ;;
       apps/android/*) want android-fast ;;
       scripts/release/*|VERSION|CHANGELOG.md) want release ;;
-      .github/workflows/ci.yml) want backend web desktop site relay release engine ;;
-      scripts/local-ci.sh|.github/*|Makefile|.pre-commit-config.yaml) want backend web desktop site relay release ;;
-      scripts/build-engine.sh) want engine ;;
-      scripts/*) want backend ;;
+      .github/workflows/ci.yml) want web desktop site relay release engine ;;
+      scripts/local-ci.sh|.github/*|Makefile|.pre-commit-config.yaml) want web desktop site relay release ;;
+      scripts/build-engine.sh|scripts/build-libheif.sh) want engine ;;
+      scripts/build-android-engine.sh) want android-fast ;;
+      scripts/*) want release ;;
     esac
   done < <(git -C "$REPO" diff --name-only "$BASE_SHA" "$SHA")
 fi
@@ -360,6 +346,9 @@ fi
 NODE_DIR="$(node_dir)"
 if (( needs_node )) && [[ -z "$NODE_DIR" ]]; then
   die "Node 24 not found (CI uses 24; desktop refuses 26). Run: mise install node@24, or set BENTO_CI_NODE_DIR"
+fi
+if [[ -n "${WANT[release]:-}" ]] && ! command -v bun >/dev/null 2>&1; then
+  die "bun not found: the release component runs the repo tooling with Bun (https://bun.sh; see docs/dev/local-ci.md)"
 fi
 if [[ -n "${WANT[engine]:-}" ]] && ! command -v cargo >/dev/null 2>&1; then
   die "cargo not found: the engine component needs a Rust toolchain (rustup, stable; see docs/dev/local-ci.md)"
@@ -419,9 +408,10 @@ with_heavy_lock() {
 
 detail_from_log() {
   local f=$1 d=""
-  d="$(grep -aE '^=+ .*([0-9]+ (passed|failed)).* in [0-9.]+s' "$f" | tail -1 | sed -E 's/^=+ //; s/ =+$//')"
-  [[ -z "$d" ]] && d="$(grep -aE '^[0-9]+ (passed|failed)' "$f" | tail -1)"
-  [[ -z "$d" ]] && d="$(grep -aE '^ +Tests +[0-9]' "$f" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ +//; s/ +/ /g')"
+  d="$(grep -aE '^ +Tests +[0-9]' "$f" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ +//; s/ +/ /g')"
+  if [[ -z "$d" ]] && grep -aqE '^ *[0-9]+ pass$' "$f"; then
+    d="bun test: $(grep -aE '^ *[0-9]+ pass$' "$f" | awk '{s+=$1} END {print s+0}') pass, $(grep -aE '^ *[0-9]+ fail$' "$f" | awk '{s+=$1} END {print s+0}') fail"
+  fi
   if [[ -z "$d" ]] && grep -aqE '^(#|ℹ) (pass|fail) ' "$f"; then
     d="node --test: $(grep -aE '^(#|ℹ) pass ' "$f" | awk '{s+=$3} END {print s+0}') pass, $(grep -aE '^(#|ℹ) fail ' "$f" | awk '{s+=$3} END {print s+0}') fail"
   fi
@@ -429,7 +419,6 @@ detail_from_log() {
     d="cargo test: $(grep -aE '^test result: ' "$f" | grep -aoE '[0-9]+ passed' | awk '{s+=$1} END {print s+0}') passed, $(grep -aE '^test result: ' "$f" | grep -aoE '[0-9]+ failed' | awk '{s+=$1} END {print s+0}') failed"
   fi
   [[ -z "$d" ]] && d="$(grep -aE '^BUILD (SUCCESSFUL|FAILED) in' "$f" | tail -1)"
-  [[ -z "$d" ]] && d="$(grep -aE '^Ran [0-9]+ tests? in' "$f" | tail -1)"
   if grep -aqE '^[0-9]+ tests completed' "$f"; then d="$d; $(grep -aE '^[0-9]+ tests completed' "$f" | tail -1)"; fi
   printf '%s' "${d//|//}"
 }
@@ -531,11 +520,8 @@ git_obj() { git -C "$REPO" rev-parse "$SHA:$1" 2>/dev/null || printf 'missing'; 
 component_fingerprint() {
   local comp=$1 payload=""
   case "$comp" in
-    backend|backend-smoke)
-      payload="c=$comp|api=$(git_obj apps/api)|ver=$(git_obj VERSION)|uv=$UV_VER|self=$SELF_HASH"
-      ;;
     release)
-      payload="c=$comp|rel=$(git_obj scripts/release)|ver=$(git_obj VERSION)|chg=$(git_obj CHANGELOG.md)|py=$(git_obj apps/api/pyproject.toml)|web=$(git_obj apps/web/package.json)|desk=$(git_obj apps/desktop/package.json)|and=$(git_obj apps/android/app/build.gradle.kts)|self=$SELF_HASH"
+      payload="c=$comp|scripts=$(git_obj scripts)|readme=$(git_obj README.md)|ver=$(git_obj VERSION)|chg=$(git_obj CHANGELOG.md)|eng=$(git_obj apps/engine/Cargo.toml)|cli=$(git_obj apps/engine/crates/bento-cli/Cargo.toml)|bun=$BUN_VER|web=$(git_obj apps/web/package.json)|desk=$(git_obj apps/desktop/package.json)|and=$(git_obj apps/android/app/build.gradle.kts)|self=$SELF_HASH"
       ;;
     web)
       payload="c=$comp|web=$(git_obj apps/web)|bridge=$(git_obj apps/desktop/src/shared/contracts.ts)|node=$NODE_VER|self=$SELF_HASH"
@@ -544,7 +530,7 @@ component_fingerprint() {
       payload="c=$comp|desk=$(git_obj apps/desktop)|web=$(git_obj apps/web)|node=$NODE_VER|self=$SELF_HASH"
       ;;
     desktop-native)
-      payload="c=$comp|desk=$(git_obj apps/desktop)|web=$(git_obj apps/web)|api=$(git_obj apps/api)|ver=$(git_obj VERSION)|node=$NODE_VER|uv=$UV_VER|self=$SELF_HASH"
+      payload="c=$comp|desk=$(git_obj apps/desktop)|web=$(git_obj apps/web)|engine=$(git_obj apps/engine)|build=$(git_obj scripts/build-engine.sh)|ver=$(git_obj VERSION)|node=$NODE_VER|rust=$RUST_VER|self=$SELF_HASH"
       ;;
     site)
       payload="c=$comp|site=$(git_obj apps/site)|docs=$(git_obj docs)|readme=$(git_obj README.md)|node=$NODE_VER|self=$SELF_HASH"
@@ -556,10 +542,7 @@ component_fingerprint() {
       payload="c=$comp|engine=$(git_obj apps/engine)|rust=$RUST_VER|self=$SELF_HASH"
       ;;
     android-fast|android-full)
-      local wheels_sig="missing"
-      [[ -d "$WHEELS" ]] && wheels_sig="$(ls -1 "$WHEELS" 2>/dev/null | sort | sha256sum | awk '{print substr($1,1,12)}')"
-      payload="c=$comp|and=$(git_obj apps/android)|apisrc=$(git_obj apps/api/src)|apimig=$(git_obj apps/api/migrations)|apilock=$(git_obj apps/api/uv.lock)|apipy=$(git_obj apps/api/pyproject.toml)|tok=$(git_obj apps/web/src/styles/tokens.css)|webpkg=$(git_obj apps/web/package.json)|ver=$(git_obj VERSION)|wheels=$wheels_sig|java=$JAVA_VER|node=$NODE_VER|self=$SELF_HASH"
-      [[ "$ANDROID_ENGINE" == rust ]] && payload+="|eng=rust|engine=$(git_obj apps/engine)|rust=$RUST_VER"
+      payload="c=$comp|and=$(git_obj apps/android)|engine=$(git_obj apps/engine)|androidbuild=$(git_obj scripts/build-android-engine.sh)|tok=$(git_obj apps/web/src/styles/tokens.css)|webpkg=$(git_obj apps/web/package.json)|ver=$(git_obj VERSION)|java=$JAVA_VER|node=$NODE_VER|rust=$RUST_VER|self=$SELF_HASH"
       ;;
     *)
       return 1
@@ -624,28 +607,18 @@ build_gradlew() {
     flags+=(--no-daemon)
   fi
   [[ -n "$GRADLE_TEST_FORKS" ]] && flags+=("-PbentoTestParallelForks=$GRADLE_TEST_FORKS")
-  flags+=("-PbentoEngine=$ANDROID_ENGINE")
   # cargo runs inside the Gradle step's memory scope next to the Gradle JVM: at most 2 rustc jobs there.
-  [[ "$ANDROID_ENGINE" == rust ]] && flags+=("-PbentoCargoJobs=$(( CARGO_JOBS > 2 ? 2 : CARGO_JOBS ))")
-  printf './gradlew %s -PbentoBuildPython="$BENTO_BUILD_PYTHON"' "${flags[*]@Q}"
+  flags+=("-PbentoCargoJobs=$(( CARGO_JOBS > 2 ? 2 : CARGO_JOBS ))")
+  printf './gradlew %s' "${flags[*]@Q}"
 }
 
 # ---------------------------------------------------------------- components
-c_backend() {
-  step backend uv-sync "$MEM_BACKEND" "" 'uv sync --project apps/api --frozen --extra dev --extra desktop' || return 1
-  local xdist=""
-  (( PYTEST_WORKERS > 0 )) && xdist=" -n $PYTEST_WORKERS --dist worksteal"
-  local basetemp="${TMPDIR:-/tmp}/bento-pytest-$SHORT-$$"
-  step backend pytest "$MEM_BACKEND" apps/api "uv run --frozen pytest -p no:cacheprovider --basetemp=\"$basetemp\"$xdist; rc=\$?; rm -rf \"$basetemp\"; exit \$rc"
-}
-c_backend-smoke() {
-  step backend-smoke uv-sync "$MEM_BACKEND" "" 'uv sync --project apps/api --frozen --extra dev' || return 1
-  local basetemp="${TMPDIR:-/tmp}/bento-pytest-smoke-$SHORT-$$"
-  step backend-smoke pytest "$MEM_BACKEND" apps/api "uv run --frozen pytest -p no:cacheprovider --basetemp=\"$basetemp\" tests/smoke tests/api/android; rc=\$?; rm -rf \"$basetemp\"; exit \$rc"
-}
 c_release() {
-  step release unittest "$MEM_BACKEND" scripts/release/tests 'python3 -m unittest discover -s . -p "test_*.py"'
-  step release version-check "$MEM_BACKEND" "" 'scripts/release/bento-release version check && scripts/release/bento-release changelog check'
+  # Mirrors ci.yml's Tooling (Bun) job: every scripts/**/*.test.ts, the release version checks and the README check.
+  step release readme-deps "$MEM_TS" scripts/readme 'bun install --frozen-lockfile' || return 1
+  step release bun-test "$MEM_TS" scripts 'bun test'
+  step release version-check "$MEM_TS" "" 'scripts/release/bento-release version check && scripts/release/bento-release changelog check'
+  step release readme "$MEM_TS" "" 'bun scripts/readme/build.ts --check'
 }
 c_web() {
   if [[ ! -d "$WT/apps/web/node_modules" ]]; then
@@ -678,8 +651,7 @@ c_desktop() {
   fi
 }
 c_desktop-native() {
-  [[ -d "$WT/apps/api/.venv" ]] ||
-    step desktop-native uv-sync "$MEM_BACKEND" "" 'uv sync --project apps/api --frozen --extra dev --extra desktop'
+  # `make` builds the Rust sidecar (scripts/build-engine.sh) into the shared CARGO_TARGET_DIR; needs libheif >= 1.17.
   [[ -d "$WT/apps/web/node_modules" ]] || install_node_modules desktop-native web-npm-ci apps/web web
   [[ -d "$WT/apps/desktop/node_modules" ]] || install_node_modules desktop-native npm-ci apps/desktop desktop
   step desktop-native build-config "$MEM_TS" "" 'node apps/desktop/scripts/write-build-config.mjs'
@@ -703,29 +675,22 @@ c_relay() {
   fi
 }
 c_engine() {
-  # Mirrors ci.yml's Engine job. Clippy with -D warnings is not a gate yet (see docs/dev/ci.md).
+  # Mirrors ci.yml's Engine job, the backend gate. Clippy reports but does not fail yet (see docs/dev/ci.md).
   local cargo="CARGO_TARGET_DIR=\"$CARGO_TARGET\" CARGO_BUILD_JOBS=$CARGO_JOBS cargo"
   step engine fmt "$MEM_TS" apps/engine 'cargo fmt --all --check' || return 1
   step engine check "$MEM_ENGINE" apps/engine "$cargo check --workspace --all-targets --locked" || return 1
+  step engine clippy "$MEM_ENGINE" apps/engine "$cargo clippy --workspace --all-targets --locked --message-format=short; echo \"clippy exit \$? (not a gate yet)\""
   step engine test "$MEM_ENGINE" apps/engine "$cargo test --workspace --locked"
 }
 
 android_prepare() {
-  if [[ "$ANDROID_ENGINE" == rust ]]; then
-    (( DRY_RUN )) && { printf '  %-16s %-20s rust engine: write local.properties (no wheels)\n' android prepare; return 0; }
-    if ! cargo ndk --version >/dev/null 2>&1; then
-      record "$1" prepare FAIL 0 "cargo-ndk missing (cargo install cargo-ndk --version 4.1.2 --locked)"
-      : >"$LOG_DIR/.failed-$1"
-      return 1
-    fi
-    printf 'sdk.dir=%s\n' "$SDK" >"${STEP_ROOT:-$WT}/apps/android/local.properties"
-    return 0
+  (( DRY_RUN )) && { printf '  %-16s %-20s check cargo-ndk; write local.properties\n' android prepare; return 0; }
+  if ! cargo ndk --version >/dev/null 2>&1; then
+    record "$1" prepare FAIL 0 "cargo-ndk missing (cargo install cargo-ndk --version 4.1.2 --locked)"
+    : >"$LOG_DIR/.failed-$1"
+    return 1
   fi
-  (( DRY_RUN )) && { printf '  %-16s %-20s link python-wheels/dist -> %s; write local.properties\n' android prepare "$WHEELS"; return 0; }
-  [[ -d "$WHEELS" ]] || { record "$1" prepare FAIL 0 "no wheels at $WHEELS (python-wheels/build_all.sh)"; : >"$LOG_DIR/.failed-$1"; return 1; }
-  local root="${STEP_ROOT:-$WT}"
-  ln -sfn "$WHEELS" "$root/apps/android/python-wheels/dist"
-  printf 'sdk.dir=%s\n' "$SDK" >"$root/apps/android/local.properties"
+  printf 'sdk.dir=%s\n' "$SDK" >"${STEP_ROOT:-$WT}/apps/android/local.properties"
 }
 
 affected_android_tasks() {
@@ -735,7 +700,7 @@ affected_android_tasks() {
   local fallback=0 p mod
   while IFS= read -r p; do
     case "$p" in
-      apps/android/build-logic/*|apps/android/gradle/*|apps/android/build.gradle.kts|apps/android/settings.gradle.kts|apps/android/gradle.properties|apps/api/src/*|apps/web/src/styles/tokens.css)
+      apps/android/build-logic/*|apps/android/gradle/*|apps/android/build.gradle.kts|apps/android/settings.gradle.kts|apps/android/gradle.properties|apps/engine/*|scripts/build-android-engine.sh|apps/web/src/styles/tokens.css)
         fallback=1; break ;;
       apps/android/app/*) mods[":app"]=1 ;;
       apps/android/core/*/*)
@@ -795,7 +760,7 @@ c_android-full() {
   local gw
   gw="$(build_gradlew "$ACTIVE_GRADLE_WORKERS")"
   step android-full build-logic "$MEM_GRADLE" apps/android "$gw -p build-logic :convention:test" || return 1
-  # Combine check + assemble in one Gradle invocation so the build graph and Chaquopy ABIs are evaluated once.
+  # Combine check + assemble in one Gradle invocation so the build graph and the engine ABIs are evaluated once.
   # SEC-10: release packaging needs a non-placeholder site host; CI uses a reserved .test host (never shipped).
   step android-full check-and-assemble "$MEM_GRADLE" apps/android "$gw check :core:designsystem-lint:test :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest -PbentoAbis=arm64-v8a,x86_64 -PbentoSiteHost=ci.bento.test -PbentoSiteUrl=https://ci.bento.test"
 }
@@ -841,21 +806,19 @@ android_slot() {
     git -C "$SLOT" checkout --detach --quiet --force "$SHA" 6>&- 7>&- 8>&- 9>&- || return 1
   fi
   # Tracked files now match $SHA; drop untracked leftovers but keep Gradle/Kotlin outputs and caches.
-  git -C "$SLOT" clean -ffdxq -e build/ -e .gradle/ -e .kotlin/ -e node_modules/ -e local.properties -e python-wheels/dist 6>&- 7>&- 8>&- 9>&-
+  git -C "$SLOT" clean -ffdxq -e build/ -e .gradle/ -e .kotlin/ -e node_modules/ -e local.properties 6>&- 7>&- 8>&- 9>&-
   return 0
 }
 
 # ---------------------------------------------------------------- setup
-MAIN_CHECKOUT="$(git -C "$REPO" worktree list --porcelain | awk '/^worktree / {print $2; exit}')"
-WHEELS="${BENTO_ANDROID_WHEELS:-$MAIN_CHECKOUT/apps/android/python-wheels/dist}"
-export JAVA_HOME="$JAVA17" BENTO_BUILD_PYTHON="$BUILD_PY" ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
-export CI=true UV_NO_PROGRESS=1 NO_COLOR=1 FORCE_COLOR=0
+export JAVA_HOME="$JAVA17" ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+export CI=true NO_COLOR=1 FORCE_COLOR=0
 if (( ! GRADLE_DAEMON )); then export GRADLE_OPTS="-Dorg.gradle.daemon=false"; fi
 # The Rust Android engine shares the engine component's persistent Cargo target dir (per-triple subdirectories).
-[[ "$ANDROID_ENGINE" == rust ]] && export CARGO_TARGET_DIR="$CARGO_TARGET"
+export CARGO_TARGET_DIR="$CARGO_TARGET"
 [[ -n "$NODE_DIR" ]] && export PATH="$NODE_DIR:$PATH"
 
-UV_VER="$(uv --version 2>/dev/null | awk '{print $2}')"
+BUN_VER="$(bun --version 2>/dev/null || echo none)"
 NODE_VER="$(node -v 2>/dev/null || echo none)"
 JAVA_VER="$("$JAVA17/bin/java" -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
 RUST_VER="$(rustc --version 2>/dev/null | awk '{print $2}')"
@@ -878,7 +841,6 @@ trap cleanup EXIT
 trap 'log "interrupted"; exit 130' INT TERM
 
 log "ref $REF -> $SHA ($SUBJECT)"
-[[ "$ANDROID_ENGINE" == rust ]] && note "android engine: rust (-PbentoEngine=rust)"
 log "components: ${SELECTED[*]}$( (( PARALLEL )) && echo ' [parallel]')$( (( ! USE_CACHE )) && echo ' [no-cache]')$( (( DRY_RUN )) && echo ' [dry-run]')"
 [[ -n "$LOADED_LOCAL_ENV" ]] && note "local overrides loaded: $LOADED_LOCAL_ENV"
 log "logs: $LOG_DIR"
@@ -898,16 +860,16 @@ fi
 if [[ " ${SELECTED[*]} " =~ \ (journeys|benchmarks)\  ]] && (( ! DRY_RUN )); then
   [[ -x "$SDK/emulator/emulator" ]] || note "WARN emulator binary missing under $SDK"
 fi
-for t in "$JAVA17/bin/java" "$BUILD_PY"; do
+for t in "$JAVA17/bin/java"; do
   [[ " ${SELECTED[*]} " =~ android|journeys|benchmarks ]] && [[ ! -x "$t" ]] && note "WARN missing $t"
 done
 
 # ---------------------------------------------------------------- run (2-wave adaptive scheduler)
 T_START=$SECONDS
-WAVE1_PY=() WAVE1_TS=() WAVE2_HEAVY=() WAVE2_ANDROID=()
+WAVE1_TOOLS=() WAVE1_TS=() WAVE2_HEAVY=() WAVE2_ANDROID=()
 for c in "${SELECTED[@]}"; do
   case "$c" in
-    backend|backend-smoke|release) WAVE1_PY+=("$c") ;;
+    release) WAVE1_TOOLS+=("$c") ;;
     web|desktop|site|relay) WAVE1_TS+=("$c") ;;
     desktop-native|engine) WAVE2_HEAVY+=("$c") ;;
     *) WAVE2_ANDROID+=("$c") ;;
@@ -917,13 +879,13 @@ done
 run_wave1_ts() {
   (( ${#WAVE1_TS[@]} )) || return 0
   # Run TS packages sequentially (each runs vitest + build/typecheck in parallel with capped workers)
-  # so TS finishes inside backend/pytest's wall time without oversubscribing CPU cores.
+  # so the TS lanes never oversubscribe CPU cores.
   local c; for c in "${WAVE1_TS[@]}"; do run_component "$c" || true; done
 }
 
-run_wave1_py() {
-  (( ${#WAVE1_PY[@]} )) || return 0
-  local c; for c in "${WAVE1_PY[@]}"; do run_component "$c" || true; done
+run_wave1_tools() {
+  (( ${#WAVE1_TOOLS[@]} )) || return 0
+  local c; for c in "${WAVE1_TOOLS[@]}"; do run_component "$c" || true; done
 }
 
 run_wave2_android() {
@@ -976,7 +938,7 @@ run_wave2_heavy() {
 ACTIVE_GRADLE_WORKERS="$GRADLE_WORKERS"
 OVERLAP=0
 if (( PARALLEL && ! DRY_RUN )); then
-  has_w1=$(( ${#WAVE1_PY[@]} + ${#WAVE1_TS[@]} > 0 ))
+  has_w1=$(( ${#WAVE1_TOOLS[@]} + ${#WAVE1_TS[@]} > 0 ))
   has_w2=$(( ${#WAVE2_ANDROID[@]} + ${#WAVE2_HEAVY[@]} > 0 ))
   if (( has_w1 && has_w2 )) && (( $(mem_available_mb) >= OVERLAP_MIN_MB )); then
     OVERLAP=1
@@ -986,15 +948,15 @@ if (( PARALLEL && ! DRY_RUN )); then
 
   if (( OVERLAP )); then
     run_wave1_ts & p_ts=$!
-    run_wave1_py & p_py=$!
+    run_wave1_tools & p_py=$!
     run_wave2_android & p_and=$!
     wait "$p_ts" "$p_py" "$p_and"
     run_wave2_heavy
   else
-    # Wave 1: TS (parallel sub-lanes) + Python/Release in parallel.
+    # Wave 1: TS (parallel sub-lanes) + release tooling in parallel.
     if (( has_w1 )); then
       run_wave1_ts & p_ts=$!
-      run_wave1_py & p_py=$!
+      run_wave1_tools & p_py=$!
       wait "$p_ts" "$p_py"
     fi
     # Wave 2: Android / desktop-native with full RAM & CPU budget (no swap thrashing).
@@ -1004,7 +966,7 @@ if (( PARALLEL && ! DRY_RUN )); then
     fi
   fi
 else
-  run_wave1_py
+  run_wave1_tools
   run_wave1_ts
   run_wave2_android
   run_wave2_heavy
@@ -1020,12 +982,11 @@ SUMMARY="$LOG_DIR/summary.md"
 {
   printf '### Local CI %s — `%s` (%s)\n\n' "$OVERALL" "$SHORT" "$REF"
   printf -- '- Commit `%s` · tree `%s` · %s\n' "$SHA" "$TREE" "$SUBJECT"
-  printf -- '- Ran %s on %s (%s CPU, %s GB RAM) · total %s%s%s%s\n' "$(date -Iseconds)" "$(uname -sr)" "$CPUS" \
+  printf -- '- Ran %s on %s (%s CPU, %s GB RAM) · total %s%s%s\n' "$(date -Iseconds)" "$(uname -sr)" "$CPUS" \
     "$MEM_TOTAL_GB" "$(fmt_dur "$T_TOTAL")" \
     "$( (( PARALLEL )) && echo "$( (( OVERLAP )) && echo ' · overlapped waves' || echo ' · 2-wave parallel' )" || echo ' · serial' )" \
-    "$( [[ -n "${WANT[backend]:-}" ]] && (( PYTEST_WORKERS > 0 )) && echo " · pytest -n $PYTEST_WORKERS" )" \
     "$( (( ! USE_CACHE )) && echo ' · no-cache' )"
-  printf -- '- Toolchain: uv %s · node %s · java %s · rust %s · script `%s`\n' "$UV_VER" "$NODE_VER" "$JAVA_VER" \
+  printf -- '- Toolchain: bun %s · node %s · java %s · rust %s · script `%s`\n' "$BUN_VER" "$NODE_VER" "$JAVA_VER" \
     "$RUST_VER" "$SELF_HASH"
   printf -- '- Logs: `%s`\n\n' "$LOG_DIR"
   printf '| Component | Step | Result | Time | Detail |\n|---|---|---|---|---|\n'

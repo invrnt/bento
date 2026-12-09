@@ -1,5 +1,3 @@
-//! Port of `bento/application/drive.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Drive use cases: folders (create, rename, move, trash), listing, and renaming, moving or trashing files.
 
 use std::sync::Arc;
@@ -49,7 +47,7 @@ pub struct MoveAssetCommand {
 pub struct ListDriveItemsQuery {
     pub folder_id: Option<String>,
     pub cursor: Option<String>,
-    /// Python default: `50`.
+    /// Default: `50`.
     pub limit: i64,
     pub sort: Option<DriveSort>,
     pub order: Option<SortOrder>,

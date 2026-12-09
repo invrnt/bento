@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/runtime/local_http.py`.
-//!
 //! A tiny blocking HTTP/1.1 JSON client for the local embedding server.
 //!
 //! Speaks to `http://127.0.0.1:<port>` and to `http+unix://<socket path>` (Linux/macOS). Callers run it in a
@@ -70,7 +68,7 @@ impl HttpResponse {
             other => other,
         };
         match message {
-            Some(value) if truthy(&value) => python_str(&value).chars().take(MAX_ERROR_MESSAGE).collect(),
+            Some(value) if truthy(&value) => display_str(&value).chars().take(MAX_ERROR_MESSAGE).collect(),
             _ => String::new(),
         }
     }
@@ -87,7 +85,7 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-fn python_str(value: &Value) -> String {
+fn display_str(value: &Value) -> String {
     match value {
         Value::Bool(true) => "True".to_string(),
         Value::Bool(false) => "False".to_string(),

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/sync/store.py`.
-//!
 //! SQLite adapters for sync state, the HLC source, the outbox, and the hold-rule asset lookup.
 //!
 //! State, applied batches and the outbox are per space (`space_id`, default the personal space); the HLC and the
@@ -203,12 +201,12 @@ impl SQLiteSyncOutbox {
         &self.space_id
     }
 
-    /// Python default: `limit = 256`.
+    /// Default: `limit = 256`.
     pub async fn pending(&self, limit: i64) -> Result<Vec<OutboxEntry>, DomainError> {
         self.page(0, limit).await
     }
 
-    /// Python defaults: `after_seq = 0`, `limit = 500`.
+    /// Defaults: `after_seq = 0`, `limit = 500`.
     pub async fn page(&self, after_seq: i64, limit: i64) -> Result<Vec<OutboxEntry>, DomainError> {
         let space = self.space_id.clone();
         run_blocking(&self.db, move |db| {
@@ -271,7 +269,7 @@ impl SQLiteSyncOutbox {
         Ok((backlog.count, backlog.oldest_age_ms))
     }
 
-    /// Python default: `after_seq = 0`.
+    /// Default: `after_seq = 0`.
     pub async fn backlog(&self, after_seq: i64) -> Result<OutboxBacklog, DomainError> {
         let space = self.space_id.clone();
         let (count, oldest, total, max_seq) = run_blocking(&self.db, move |db| {

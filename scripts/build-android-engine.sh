@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Android Rust engine (apps/engine/crates/bento-ffi) outside Gradle: the per-ABI `libbento_ffi.so` files
 # (cargo-ndk, release profile: thin LTO, stripped) and/or the uniffi Kotlin bindings (package dev.bento.engine.ffi).
-# :core:engine calls this script when built with -PbentoEngine=rust (docs/architecture/android-runtime.md, §11).
+# :core:engine calls this script on every build (docs/architecture/android-runtime.md, §11).
 #
 #   scripts/build-android-engine.sh [--jni-libs DIR] [--bindings DIR] [--abis LIST] [--platform N] [--ndk DIR]
 #                                   [--jobs N]
@@ -10,7 +10,7 @@
 #   --bindings DIR   generate the Kotlin bindings into DIR (emptied first) from the host debug library
 #   --abis LIST      comma-separated Android ABIs (default arm64-v8a,x86_64; also armeabi-v7a, x86)
 #   --platform N     Android API level the .so files link against (default 26; the app's minSdk is higher)
-#   --ndk DIR        Android NDK (default $ANDROID_NDK_HOME, else $ANDROID_HOME/ndk/<ndkEngine from
+#   --ndk DIR        Android NDK (default $ANDROID_NDK_HOME, else $ANDROID_HOME/ndk/<ndk from
 #                    apps/android/gradle/libs.versions.toml>)
 #   --jobs N         CARGO_BUILD_JOBS (rustc peaks at ~1 GB per job on the larger crates)
 #
@@ -63,8 +63,8 @@ if [ -n "$JNI_OUT" ]; then
   cargo ndk --version >/dev/null 2>&1 || die "cargo-ndk is required: cargo install cargo-ndk --version 4.1.2 --locked"
   if [ -z "$NDK" ]; then
     SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
-    NDK_VERSION="$(sed -n 's/^ndkEngine *= *"\(.*\)"/\1/p' "$ROOT/apps/android/gradle/libs.versions.toml")"
-    [ -n "$NDK_VERSION" ] || die "ndkEngine not found in apps/android/gradle/libs.versions.toml"
+    NDK_VERSION="$(sed -n 's/^ndk *= *"\(.*\)"/\1/p' "$ROOT/apps/android/gradle/libs.versions.toml")"
+    [ -n "$NDK_VERSION" ] || die "ndk not found in apps/android/gradle/libs.versions.toml"
     NDK="$SDK/ndk/$NDK_VERSION"
   fi
   [ -d "$NDK/toolchains/llvm" ] ||

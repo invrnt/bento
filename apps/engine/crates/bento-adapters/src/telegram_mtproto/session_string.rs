@@ -1,10 +1,10 @@
 //! Telethon session compatibility for grammers.
 //!
-//! The Python backend keeps this device's Telegram authorization in the key store (`telegram.session`) as a
+//! Earlier Bento versions keep this device's Telegram authorization in the key store (`telegram.session`) as a
 //! Telethon `StringSession`: `"1" + urlsafe_b64(struct.pack(">B{4|16}sH256s", dc_id, ip, port, auth_key))`.
-//! The Rust engine reads that exact value into a grammers [`MemorySession`] (home DC, its address and its
+//! The engine reads that exact value into a grammers [`MemorySession`] (home DC, its address and its
 //! 256-byte auth key) and writes the same format back after a login, so devices never sign in again and the
-//! Python and Rust engines can open each other's session during the migration.
+//! an install upgraded from an earlier version keeps its session.
 //!
 //! Older installs (and the Telethon CLI) used a SQLite `.session` file (`sessions` table with `dc_id`,
 //! `server_address`, `port`, `auth_key`); [`import_telethon_sqlite`] reads it into the same shape.
@@ -111,7 +111,7 @@ pub fn decode_string_session(value: &str) -> Result<Option<TelethonSession>, Ses
     }))
 }
 
-/// Telethon `StringSession.save()`: byte-identical to what Python writes (padded URL-safe base64).
+/// Telethon `StringSession.save()`: byte-identical to the Telethon format (padded URL-safe base64).
 pub fn encode_string_session(session: &TelethonSession) -> String {
     let mut raw = Vec::with_capacity(1 + 16 + 2 + AUTH_KEY_BYTES);
     raw.push(u8::try_from(session.dc_id).unwrap_or(0));
@@ -243,7 +243,7 @@ mod tests {
         let session = sample(IpAddr::V4(Ipv4Addr::new(149, 154, 167, 51)));
         let encoded = encode_string_session(&session);
         assert!(encoded.starts_with('1'));
-        // 263 bytes → 352 base64 chars with one `=` of padding, as Python's `urlsafe_b64encode` writes.
+        // 263 bytes → 352 base64 chars with one `=` of padding, as `urlsafe_b64encode` writes.
         assert_eq!(encoded.len(), 1 + 352);
         assert!(encoded.ends_with('='));
         assert_eq!(decode_string_session(&encoded).unwrap().unwrap(), session);

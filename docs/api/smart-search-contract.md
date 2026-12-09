@@ -2,10 +2,10 @@
 
 Contract between the backend and the web and desktop clients for "Buscar por significado". Design: `design/smart-search.md`. Research and measurements: `research/embedding-models-2026.md`.
 
-The pure rules live in `apps/api/src/bento/domain/smart_search.py`, the outbound ports in `ports/models.py` and `ports/providers.py`, and the tests in `apps/api/tests/unit/smart_search/`. The code is the source of truth when this page and the code disagree. A change to either needs a contract change agreed with the maintainers first.
+Paths below are under `apps/engine/crates/`. The pure rules live in `bento-domain/src/smart_search.rs`, the outbound ports in `bento-ports/src/models.rs` and `bento-ports/src/providers.rs`, and the tests in the `mod tests` of those files and in `bento-infrastructure/tests/models_activation_journey.rs`. The code is the source of truth when this page and the code disagree. A change to either needs a contract change agreed with the maintainers first.
 
-The routes live in `apps/api/src/bento/interfaces/http/routes_smart_search.py` and are part of the exported OpenAPI
-snapshot (`apps/android/core/api/openapi.json`).
+The routes live in `bento-http/src/routes_smart_search.rs` and are part of the HTTP contract
+(`apps/engine/contracts/openapi.json`, copied to the Android snapshot `apps/android/core/api/openapi.json`).
 
 ## Endpoints
 
@@ -65,7 +65,7 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 - `GET /api/settings` keeps `embeddings_state` and `model_available` for old clients. With `embeddings_provider = managed`: `embeddings_state` = `SmartSearchStatus.legacy_embeddings_state()` (`off → disabled`, `ready → ready`, `error → failed`, otherwise `pending`), and `model_available` = the status's weights file is installed and its verification marker matches. With `custom`, `model_available` is whether `custom_model_path` exists.
 - Progress fields never carry paths, URLs with tokens, or request bodies.
 
-`GET /api/smart-search/license` returns the Apache-2.0 text shipped in `infrastructure/models/licenses/` as `text/plain`.
+`GET /api/smart-search/license` returns the Apache-2.0 text shipped in `bento-infrastructure/src/models/licenses/` as `text/plain`.
 
 ## State machine
 
@@ -92,9 +92,9 @@ All endpoints are loopback-only like the rest of the API. Every response that ca
 
 Per-asset embedding failures are not smart search errors. They keep the existing partial-failure asset states.
 
-## Model manifest (`infrastructure/models/manifest.json`, schema 1)
+## Model manifest (`bento-infrastructure/src/models/manifest.json`, schema 1)
 
-`parse_manifest()` validates the file. The shipped manifest has exactly these two entries; the canonical copy is `apps/api/tests/unit/smart_search/manifest_v1.json`. A file may list more than one URL (tried in order, same hash), but today both models list only the pinned Hugging Face URL (D3). Rules:
+`parse_manifest()` validates the file. The shipped manifest has exactly these two entries; the canonical test copy is `MANIFEST_V1` in `bento-domain/src/smart_search.rs` (`tests_support`). A file may list more than one URL (tried in order, same hash), but today both models list only the pinned Hugging Face URL (D3). Rules:
 
 - `revision` is a hex commit id. Every URL is `https`, and Hugging Face URLs use `/resolve/<revision>/`.
 - `sha256` is 64 lowercase hex characters (the HF LFS object id at pin time).
@@ -102,7 +102,7 @@ Per-asset embedding failures are not smart search errors. They keep the existing
 - `matryoshka_dims` includes `native_dims`, and `default_dims` is one of them.
 - `0 < chunk_tokens ≤ ubatch_tokens ≤ context_tokens`.
 - `query_template` contains `{q}`; `document_template` contains `{text}` and may contain `{title}`, which is filled with the file name or `none`.
-- `min_similarity` (optional) maps Matryoshka dims, as strings, to the cosine below which a vector hit is not a match. Values are in `[0, 1)`, and keys must be `matryoshka_dims`. Dims without a value use `DEFAULT_MIN_SIMILARITY` (0.30, `domain/smart_search.py`). `similarity_margin` (optional, in `(0, 1]`) also drops hits more than that far below the query's best hit. Both are measured with `tests/integration/embeddings/test_real_model_calibration.py` (§Similarity floor). Older parsers ignore unknown keys, so the fields do not change `schema_version`.
+- `min_similarity` (optional) maps Matryoshka dims, as strings, to the cosine below which a vector hit is not a match. Values are in `[0, 1)`, and keys must be `matryoshka_dims`. Dims without a value use `DEFAULT_MIN_SIMILARITY` (0.30, `bento-domain/src/smart_search.rs`). `similarity_margin` (optional, in `(0, 1]`) also drops hits more than that far below the query's best hit. Both were measured with the real-model calibration test of the former Python backend (§Similarity floor). Older parsers ignore unknown keys, so the fields do not change `schema_version`.
 
 | Field | EmbeddingGemma 2 (default, D1) | Qwen3-Embedding-0.6B (fallback) |
 |---|---|---|
@@ -132,9 +132,9 @@ Both SHA-256 values were re-checked against downloaded files on 2026-11-26.
 
 ## Document text (no OCR)
 
-The embedding text of an asset is its document text when it has some, else its OCR text, plus its metadata row (`SQLiteEmbeddingTextCatalog`); with neither, the file name and MIME type. Document text comes from the `text_extract` job (`application/indexing/text.py`, `TextExtractorPort`), stored as `asset_text` rows with `source = "document"`, one per PDF page (ids `doc_<sha1(asset_id)[:24]>_<page:05d>`, so id order is page order) or one for a text file.
+The embedding text of an asset is its document text when it has some, else its OCR text, plus its metadata row (`SQLiteEmbeddingTextCatalog`); with neither, the file name and MIME type. Document text comes from the `text_extract` job (`bento-application/src/indexing/text.rs`, `TextExtractorPort`), stored as `asset_text` rows with `source = "document"`, one per PDF page (ids `doc_<sha1(asset_id)[:24]>_<page:05d>`, so id order is page order) or one for a text file.
 
-- Types: `text/plain`, `text/markdown`, `text/csv` (`PlainTextExtractor`) and `application/pdf` (`Pypdfium2TextLayerExtractor`); MIME parameters are ignored. Limits in `domain/indexing.py`: 4 MiB read per text file, 500 PDF pages, 2,000,000 characters per document.
+- Types: `text/plain`, `text/markdown`, `text/csv` (`PlainTextExtractor`) and `application/pdf` (`PdfiumTextLayerExtractor`, `bento-adapters/src/text/pdf.rs`); MIME parameters are ignored. Limits in `bento-domain/src/indexing.rs`: 4 MiB read per text file, 500 PDF pages, 2,000,000 characters per document.
 - Queued at upload for this device's own files of those types, whatever OCR says, with priority `TEXT_EXTRACT_PRIORITY` (2), and by every `reindex` (`text_only: true` queues nothing else; `missing_only` skips it).
 - FTS indexes it (`asset_fts.text`) and search reports a match in it as `indexed_text`, with a snippet. When an asset has document text, its OCR rows are left out of FTS, of the embedding text and of sync snapshots.
 - When the extraction stores text and embeddings are on, it queues the asset's `embedding` job unless one is already waiting (new uploads have one; the 0010 backfill relies on this to refresh vectors computed from file names).
@@ -151,11 +151,11 @@ The embedding text of an asset is its document text when it has some, else its O
 
 | Port                               | Methods                                                                                                                                                                                       | Implemented by                             |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `ModelCatalogPort`                 | `default()`, `get(model_id, revision?)`, `all()`                                                                                                                                              | `adapters/models/manifest_catalog.py`      |
-| `ModelDownloaderPort`              | `download(file, dest_part, on_progress, should_stop) -> DownloadOutcome` (`completed \| stopped \| network \| failed \| checksum \| no_space`)                                                | `adapters/models/http_downloader.py`       |
-| `ModelStorePort`                   | `installed()`, `path_for()`, `part_path_for()`, `free_bytes()`, `remove() -> bytes freed`, `verify()`                                                                                         | `adapters/models/filesystem_store.py`      |
-| `EmbeddingRuntimePort`             | `ensure(spec, space, weights) -> EndpointInfo`, `stop()`, `health()`, `endpoint()`                                                                                                            | `adapters/runtime/llama_server_process.py` |
-| `EmbeddingProviderPort` (additive) | `space`, `embed_query(text)`, `embed_documents(texts, title=)`, `embed_image(path)` (raises `UnsupportedModalityError` on text-only spaces); the existing `is_enabled()`/`embed_asset()` stay | `adapters/embeddings/llama_cpp.py`         |
+| `ModelCatalogPort`                 | `default()`, `get(model_id, revision?)`, `all()`                                                                                                                                              | `bento-adapters/src/models/manifest_catalog.rs`      |
+| `ModelDownloaderPort`              | `download(file, dest_part, on_progress, should_stop) -> DownloadOutcome` (`completed \| stopped \| network \| failed \| checksum \| no_space`)                                                | `bento-adapters/src/models/http_downloader.rs`       |
+| `ModelStorePort`                   | `installed()`, `path_for()`, `part_path_for()`, `free_bytes()`, `remove() -> bytes freed`, `verify()`                                                                                         | `bento-adapters/src/models/filesystem_store.rs`      |
+| `EmbeddingRuntimePort`             | `ensure(spec, space, weights) -> EndpointInfo`, `stop()`, `health()`, `endpoint()`                                                                                                            | `bento-adapters/src/runtime/llama_server_process.rs` |
+| `EmbeddingProviderPort` (additive) | `space`, `embed_query(text)`, `embed_documents(texts, title=)`, `embed_image(path)` (raises `UnsupportedModalityError` on text-only spaces); the existing `is_enabled()`/`embed_asset()` stay | `bento-adapters/src/embeddings/llama_cpp.rs`         |
 
 `EndpointInfo` is what the worker writes to `<data_dir>/run/embedder.json` (mode 0600): `{space_id, base_url, api_key_file, pid, started_at}`. `base_url` is `http://127.0.0.1:<port>` or `http+unix://<socket>`. The key itself never appears in the file or in logs; only the 0600 key file path does.
 

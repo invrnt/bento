@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/jobs/sqlite_queue.py`: the persistent job queue in the catalog's `jobs` table.
+//! The persistent job queue in the catalog's `jobs` table.
 //!
 //! Claims run in one IMMEDIATE transaction (select the next due job, mark it running), so two workers never claim
 //! the same job. Retry/backoff, abandon and wake semantics live in `bento_domain::jobs::Job`.

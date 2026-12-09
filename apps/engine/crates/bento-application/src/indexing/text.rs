@@ -1,5 +1,3 @@
-//! Port of `bento/application/indexing/text.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `text_extract` job: index the text a document already contains, without OCR.
 //!
 //! Plain text files (`text/plain`, `text/markdown`, `text/csv`) and the text layer of PDFs are read through a
@@ -36,12 +34,12 @@ pub(crate) fn embedding_types() -> HashSet<JobType> {
     HashSet::from([JobType::Embedding])
 }
 
-/// Optional collaborators of `TextExtractionService` (Python keyword arguments with defaults).
+/// Optional collaborators of `TextExtractionService`.
 #[derive(Clone)]
 pub struct TextExtractionOptions {
-    /// Python default: `lambda: False`.
+    /// Default: `lambda: False`.
     pub ocr_enabled: Flag,
-    /// Python default: `lambda: False`.
+    /// Default: `lambda: False`.
     pub embeddings_enabled: Flag,
     pub jobs: Option<Arc<dyn JobQueuePort>>,
     pub active: Option<Arc<dyn ActiveJobsPort>>,
@@ -423,6 +421,28 @@ mod tests {
         let (all, cut) = cap_extracted_pages(pages.clone(), 18);
         assert_eq!(all, pages);
         assert!(!cut);
+    }
+
+    /// Regression (the `.txt` bug): text files stay in `blob_stored` until their first indexing step.
+    #[test]
+    fn a_file_without_thumbnails_can_go_straight_to_embedding_or_ocr() {
+        let stored = doc();
+        let at = stored.updated_at;
+        for target in [ProcessingState::EmbeddingPending, ProcessingState::OcrPending] {
+            assert_eq!(stored.transition_to(target, at).unwrap().processing_state, target);
+        }
+        let waiting_thumbnail = asset(
+            AssetKind::Document,
+            Some(AssetOrigin::Device),
+            ProcessingState::ThumbnailPending,
+        );
+        assert_eq!(
+            waiting_thumbnail
+                .transition_to(ProcessingState::EmbeddingPending, at)
+                .unwrap()
+                .processing_state,
+            ProcessingState::EmbeddingPending
+        );
     }
 
     #[tokio::test]

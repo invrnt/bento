@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/worker/storage_pipeline.py`: the worker side of the storage pipeline — job handlers and
+//! The worker side of the storage pipeline — job handlers and
 //! the periodic loop (watchers, backfill, retention, cache).
 
 use std::collections::{HashMap, HashSet};
@@ -33,7 +33,7 @@ pub const PIPELINE_JOB_TYPES: &[JobType] = &[
     JobType::PackThumbnails,
 ];
 
-/// `trash.purge_expired` and `pipeline.backfill` batch sizes (the Python keyword defaults).
+/// `trash.purge_expired` and `pipeline.backfill` batch sizes (defaults).
 const PURGE_EXPIRED_LIMIT: i64 = 100;
 const BACKFILL_LIMIT: i64 = 500;
 
@@ -179,7 +179,7 @@ fn _blob_id(job: &Job) -> anyhow::Result<String> {
     }
 }
 
-/// Python `bool(value)` for a JSON payload value.
+/// Truthiness of a JSON payload value (null, false, zero and empty values are false).
 fn truthy(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => false,
@@ -191,7 +191,7 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// Python `str(value)` for a JSON payload value (`""` for null).
+/// Display text of a JSON payload value (`""` for null).
 fn value_text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -482,7 +482,7 @@ impl StoragePipelineLoop {
     }
 }
 
-/// The error's kind for logs (Python logs `exc.__class__.__name__`, never the message).
+/// The error's kind for logs (never the message).
 fn error_kind(error: &anyhow::Error) -> String {
     match error.downcast_ref::<DomainError>() {
         Some(domain) => domain.code.clone(),
@@ -497,7 +497,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     #[test]
-    fn pipeline_job_types_match_python() {
+    fn pipeline_job_types_keep_their_names() {
         let expected = [
             JobType::RemoteUpload,
             JobType::BackupScan,
@@ -511,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn payload_truthiness_follows_python_bool() {
+    fn payload_truthiness_follows_truthiness_rules() {
         assert!(!truthy(None));
         assert!(!truthy(Some(&json!(null))));
         assert!(!truthy(Some(&json!(false))));

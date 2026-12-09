@@ -1,8 +1,6 @@
-//! Port of `bento/application/settings.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Editable settings: the effective snapshot (policy > headless environment > saved > default), validation with a
-//! restart plan, `.env` import preview and safe export. Values are `serde_json::Value`s with Python semantics
-//! (`_coerce` mirrors `int()`, `float()`, `str().strip()` and the boolean words).
+//! restart plan, `.env` import preview and safe export. Values are `serde_json::Value`s with loose typing
+//! (`coerce` parses integer and float literals, trims strings and accepts the boolean words).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -50,7 +48,7 @@ where
     items.into_iter().any(|item| item.as_ref() == value)
 }
 
-/// `value in choices` with Python semantics: only a string can be a member of a tuple of strings.
+/// `value in choices` with tuple-membership semantics: only a string can be a member of a tuple of strings.
 fn value_in_choices<I, S>(choices: I, value: &Value) -> bool
 where
     I: IntoIterator<Item = S>,
@@ -70,7 +68,7 @@ fn value_or_null(value: &Option<Value>) -> Value {
     value.clone().unwrap_or(Value::Null)
 }
 
-/// Python truthiness of a JSON value.
+/// Truthiness of a JSON value (null, false, zero and empty values are false).
 pub(crate) fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -82,8 +80,8 @@ pub(crate) fn truthy(value: &Value) -> bool {
     }
 }
 
-/// Python `str(value)` of a JSON value (`True`, `2.0`, `None`, ...).
-pub fn python_str(value: &Value) -> String {
+/// Display text of a JSON value (`True`, `2.0`, `None`, ...), the format stored and shown for settings.
+pub fn display_str(value: &Value) -> String {
     match value {
         Value::Null => "None".to_string(),
         Value::Bool(true) => "True".to_string(),
@@ -93,15 +91,15 @@ pub fn python_str(value: &Value) -> String {
             if number.is_i64() || number.is_u64() {
                 number.to_string()
             } else {
-                python_float_repr(number.as_f64().unwrap_or(0.0))
+                float_repr(number.as_f64().unwrap_or(0.0))
             }
         }
         other => other.to_string(),
     }
 }
 
-/// Python `repr(float)` for the common cases (`2.0`, `0.5`, `1e+16`).
-fn python_float_repr(value: f64) -> String {
+/// Float text (shortest round-trip digits) for the common cases (`2.0`, `0.5`, `1e+16`).
+fn float_repr(value: f64) -> String {
     if value.is_nan() {
         return "nan".to_string();
     }
@@ -126,12 +124,12 @@ fn python_float_repr(value: f64) -> String {
 /// `str(values.get(key) or default)`.
 fn str_or(values: &HashMap<String, Value>, key: &str, default: &str) -> String {
     match values.get(key) {
-        Some(value) if truthy(value) => python_str(value),
+        Some(value) if truthy(value) => display_str(value),
         _ => default.to_string(),
     }
 }
 
-/// Python `format(value, "g")`: six significant digits, trailing zeros removed.
+/// General format `{value:g}`: six significant digits, trailing zeros removed.
 pub fn format_g(value: f64) -> String {
     if value.is_nan() {
         return "nan".to_string();
@@ -190,7 +188,7 @@ pub fn expand_user(path: &str) -> PathBuf {
 }
 
 /// `Path(path).parent` with pathlib semantics (`""` and `"data"` -> `"."`, `"/"` -> `"/"`).
-pub fn python_parent(path: &Path) -> PathBuf {
+pub fn lexical_parent(path: &Path) -> PathBuf {
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
         Some(_) => PathBuf::from("."),
@@ -259,7 +257,7 @@ pub fn resolve_effective_settings(
     let empty = Map::new();
     let policy = policy_values.unwrap_or(&empty);
     let platform = match policy.get("platform") {
-        Some(value) if truthy(value) => python_str(value),
+        Some(value) if truthy(value) => display_str(value),
         _ => match environment_value(["BENTO_PLATFORM"], environ) {
             Some(value) if !value.is_empty() => value,
             _ => "auto".to_string(),
@@ -361,7 +359,7 @@ fn normalize_smart_search(values: &mut HashMap<String, EffectiveSetting>, platfo
             .as_ref()
             .map(|item| value_or_null(&item.value))
             .filter(truthy)
-            .map(|value| python_str(&value).trim().to_string())
+            .map(|value| display_str(&value).trim().to_string())
             .unwrap_or_default();
         let candidate_path = if configured_path.is_empty() {
             LEGACY_CUSTOM_MODEL_PATH.to_string()
@@ -372,11 +370,11 @@ fn normalize_smart_search(values: &mut HashMap<String, EffectiveSetting>, platfo
             .get("data_dir")
             .map(|item| value_or_null(&item.value))
             .filter(truthy)
-            .map(|value| python_str(&value))
+            .map(|value| display_str(&value))
             .unwrap_or_default();
         let exists = resolve_model_path(&candidate_path, &data_dir).is_file();
         let previous = if truthy(&provider_value) {
-            python_str(&provider_value)
+            display_str(&provider_value)
         } else {
             String::new()
         };
@@ -434,7 +432,7 @@ pub fn resolve_model_path(path: &str, data_dir: &str) -> PathBuf {
     if candidate.is_absolute() {
         return candidate;
     }
-    resolve_path(&python_parent(Path::new(data_dir)).join(candidate))
+    resolve_path(&lexical_parent(Path::new(data_dir)).join(candidate))
 }
 
 pub struct GetSettingsUseCase {
@@ -451,12 +449,12 @@ impl GetSettingsUseCase {
     }
 }
 
-/// Keyword arguments of `EditableSettingsService` that have defaults in Python.
+/// Keyword arguments of `EditableSettingsService` that have defaults.
 #[derive(Clone)]
 pub struct EditableSettingsServiceOptions {
     /// `None`: a copy of the process environment.
     pub environ: Option<HashMap<String, String>>,
-    /// Python default: `"headless"`.
+    /// Default: `"headless"`.
     pub runtime_mode: String,
     pub policy_values: Map<String, Value>,
     /// Lowest-precedence saved values (serialized under any persisted row of the same key).
@@ -749,7 +747,7 @@ fn issue(key: &str, code: &str, message: &str) -> FieldIssue {
     }
 }
 
-/// The first alias present in `environ` (exact case, like the Python mapping lookup).
+/// The first alias present in `environ` (exact case).
 fn environment_value<I, S>(aliases: I, environ: &HashMap<String, String>) -> Option<String>
 where
     I: IntoIterator<Item = S>,
@@ -760,12 +758,12 @@ where
         .find_map(|alias| environ.get(alias.as_ref()).cloned())
 }
 
-/// A failed coercion or constraint (Python `TypeError`/`ValueError`); the text is the Python message.
+/// A failed coercion or constraint ; the text is the message shown to the user.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct CoerceError(pub String);
 
-fn python_repr_str(text: &str) -> String {
+fn quoted_repr(text: &str) -> String {
     if text.contains('\'') && !text.contains('"') {
         format!("\"{text}\"")
     } else {
@@ -773,7 +771,7 @@ fn python_repr_str(text: &str) -> String {
     }
 }
 
-fn python_type_name(value: &Value) -> &'static str {
+fn json_type_name(value: &Value) -> &'static str {
     match value {
         Value::Null => "NoneType",
         Value::Bool(_) => "bool",
@@ -785,8 +783,8 @@ fn python_type_name(value: &Value) -> &'static str {
     }
 }
 
-/// Python `int(text)`: surrounding whitespace, a sign, and `_` between digits.
-fn parse_python_int(text: &str) -> Option<i64> {
+/// Integer literal: surrounding whitespace, a sign, and `_` between digits.
+fn parse_int_text(text: &str) -> Option<i64> {
     let trimmed = text.trim();
     let (negative, digits) = match trimmed.as_bytes().first() {
         Some(b'-') => (true, &trimmed[1..]),
@@ -804,8 +802,8 @@ fn parse_python_int(text: &str) -> Option<i64> {
     Some(if negative { -value } else { value })
 }
 
-/// Python `float(text)`.
-fn parse_python_float(text: &str) -> Option<f64> {
+/// Float literal (surrounding whitespace, `_` between digits, `inf`/`nan`).
+fn parse_float_text(text: &str) -> Option<f64> {
     let trimmed = text.trim();
     if trimmed.is_empty() || trimmed.starts_with('_') || trimmed.ends_with('_') || trimmed.contains("__") {
         return None;
@@ -831,7 +829,7 @@ fn float_value(value: f64) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// `_coerce`: `None` (JSON null) stays null; integers and numbers parse like Python `int()`/`float()`; booleans
+/// `_coerce`: `None` (JSON null) stays null; integers and numbers parse as integer/float literals; booleans
 /// accept `1/true/yes/on` and `0/false/no/off`; every other type is `str(raw).strip()`.
 pub fn coerce(value_type: &SettingValueType, raw: &Value) -> Result<Value, CoerceError> {
     if raw.is_null() {
@@ -846,7 +844,7 @@ pub fn coerce(value_type: &SettingValueType, raw: &Value) -> Result<Value, Coerc
                 } else if let Some(value) = number.as_u64() {
                     i64::try_from(value)
                         .map(Value::from)
-                        .map_err(|_| CoerceError("Python int too large to convert".to_string()))
+                        .map_err(|_| CoerceError("integer too large to convert".to_string()))
                 } else {
                     let value = number.as_f64().unwrap_or(f64::NAN);
                     if value.is_nan() {
@@ -859,40 +857,37 @@ pub fn coerce(value_type: &SettingValueType, raw: &Value) -> Result<Value, Coerc
                     }
                 }
             }
-            Value::String(text) => parse_python_int(text).map(Value::from).ok_or_else(|| {
-                CoerceError(format!(
-                    "invalid literal for int() with base 10: {}",
-                    python_repr_str(text)
-                ))
-            }),
+            Value::String(text) => parse_int_text(text)
+                .map(Value::from)
+                .ok_or_else(|| CoerceError(format!("invalid literal for int() with base 10: {}", quoted_repr(text)))),
             other => Err(CoerceError(format!(
                 "int() argument must be a string, a bytes-like object or a real number, not '{}'",
-                python_type_name(other)
+                json_type_name(other)
             ))),
         },
         SettingValueType::Number => match raw {
             Value::Bool(_) => Err(CoerceError("Expected a number".to_string())),
             Value::Number(number) => Ok(float_value(number.as_f64().unwrap_or(0.0))),
-            Value::String(text) => parse_python_float(text)
+            Value::String(text) => parse_float_text(text)
                 .map(float_value)
-                .ok_or_else(|| CoerceError(format!("could not convert string to float: {}", python_repr_str(text)))),
+                .ok_or_else(|| CoerceError(format!("could not convert string to float: {}", quoted_repr(text)))),
             other => Err(CoerceError(format!(
                 "float() argument must be a string or a real number, not '{}'",
-                python_type_name(other)
+                json_type_name(other)
             ))),
         },
         SettingValueType::Boolean => {
             if let Value::Bool(flag) = raw {
                 return Ok(Value::Bool(*flag));
             }
-            let normalized = python_str(raw).trim().to_lowercase();
+            let normalized = display_str(raw).trim().to_lowercase();
             match normalized.as_str() {
                 "1" | "true" | "yes" | "on" => Ok(Value::Bool(true)),
                 "0" | "false" | "no" | "off" => Ok(Value::Bool(false)),
                 _ => Err(CoerceError("Expected a boolean".to_string())),
             }
         }
-        _ => Ok(Value::String(python_str(raw).trim().to_string())),
+        _ => Ok(Value::String(display_str(raw).trim().to_string())),
     }
 }
 
@@ -909,7 +904,7 @@ fn validate_constraints(definition: &SettingDefinition, value: &Value) -> Result
         let Some(number) = value.as_f64() else {
             return Err(CoerceError(format!(
                 "'<' not supported between instances of '{}' and 'float'",
-                python_type_name(value)
+                json_type_name(value)
             )));
         };
         if number < minimum {
@@ -920,7 +915,7 @@ fn validate_constraints(definition: &SettingDefinition, value: &Value) -> Result
         let Some(number) = value.as_f64() else {
             return Err(CoerceError(format!(
                 "'>' not supported between instances of '{}' and 'float'",
-                python_type_name(value)
+                json_type_name(value)
             )));
         };
         if number > maximum {
@@ -947,7 +942,7 @@ fn cross_warnings(values: &HashMap<String, Value>, configured: &HashMap<String, 
     let server_url = values
         .get("embedding_server_url")
         .filter(|value| truthy(value))
-        .map(python_str);
+        .map(display_str);
     let server_url = server_url.unwrap_or_default().trim().to_string();
     if !server_url.is_empty()
         && matches!(url_scheme(&server_url).as_str(), "http" | "https")
@@ -1017,7 +1012,7 @@ fn is_loopback_url(url: &str) -> bool {
         .is_ok_and(|address| address.is_loopback())
 }
 
-/// Python `Path(p) == Path(Path(p).anchor)`: the path is a filesystem root (or empty, which pathlib reads as `.`).
+/// Whether the path is a filesystem root (or empty, which pathlib reads as `.`).
 fn is_filesystem_root(path: &str) -> bool {
     Path::new(path)
         .components()
@@ -1137,9 +1132,9 @@ fn smart_search_issues(
 
 fn dims_message(allowed: &Value) -> String {
     let values: Vec<String> = match allowed {
-        Value::Array(items) => items.iter().map(python_str).collect(),
+        Value::Array(items) => items.iter().map(display_str).collect(),
         Value::Null => Vec::new(),
-        other => vec![python_str(other)],
+        other => vec![display_str(other)],
     };
     format!("Expected one of: {}", values.join(", "))
 }
@@ -1185,11 +1180,11 @@ fn probe(key: &str, passed: bool, failure: &str) -> ProbeResult {
 fn run_probes_for(changed: &HashMap<String, Value>, candidate: &HashMap<String, Value>) -> Vec<ProbeResult> {
     let mut results = Vec::new();
     if changed.contains_key("data_dir") {
-        let path = expand_user(&candidate.get("data_dir").map(python_str).unwrap_or_default());
+        let path = expand_user(&candidate.get("data_dir").map(display_str).unwrap_or_default());
         let parent = if path.exists() {
             path.clone()
         } else {
-            python_parent(&path)
+            lexical_parent(&path)
         };
         let passed = parent.exists() && directory_writable(&parent);
         results.push(probe("data_dir", passed, "Directory is not writable"));
@@ -1283,7 +1278,7 @@ fn valid_secret_reference(reference: Option<&str>) -> bool {
         .all(|character| character.is_alphanumeric() || "-_:/.".contains(character))
 }
 
-/// Python `str.splitlines()` line boundaries.
+/// Line boundaries of `str.splitlines`.
 fn split_lines(content: &str) -> impl Iterator<Item = &str> {
     content.split([
         '\n', '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
@@ -1603,7 +1598,7 @@ mod tests {
     }
 
     #[test]
-    fn coerce_follows_python_semantics() {
+    fn coerce_follows_the_coercion_rules() {
         assert_eq!(coerce(&SettingValueType::Integer, &json!(" 7 ")).unwrap(), json!(7));
         assert_eq!(coerce(&SettingValueType::Integer, &json!(2.9)).unwrap(), json!(2));
         assert!(coerce(&SettingValueType::Integer, &json!(true)).is_err());
@@ -1617,7 +1612,7 @@ mod tests {
     }
 
     #[test]
-    fn format_g_matches_python() {
+    fn format_g_matches_general_format() {
         assert_eq!(format_g(1.0), "1");
         assert_eq!(format_g(65535.0), "65535");
         assert_eq!(format_g(1_000_000.0), "1e+06");
@@ -1663,8 +1658,8 @@ mod tests {
         );
         let model = snapshot.values.get("smart_search_model").unwrap();
         assert_eq!(
-            model.value.clone().map(|value| python_str(&value)),
-            Some(platform_default("smart_search_model", "auto").clone()).map(|value| python_str(&value))
+            model.value.clone().map(|value| display_str(&value)),
+            Some(platform_default("smart_search_model", "auto").clone()).map(|value| display_str(&value))
         );
     }
 
@@ -1715,3 +1710,11 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "settings_contracts_tests.rs"]
+mod contracts_tests;
+
+#[cfg(test)]
+#[path = "settings_smart_search_tests.rs"]
+mod smart_search_tests;

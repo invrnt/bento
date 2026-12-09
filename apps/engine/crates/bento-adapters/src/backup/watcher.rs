@@ -1,7 +1,7 @@
-//! Port of `bento/adapters/backup/watcher.py`: `FolderWatcherPort` on `notify` (watchdog in Python). Events arrive
+//! `FolderWatcherPort` on `notify`. Events arrive
 //! on notify's thread and are debounced by the caller.
 //!
-//! One recursive watcher per source (Python schedules every source on one shared observer). Dropping a watcher
+//! One recursive watcher per source. Dropping a watcher
 //! stops it, so `unwatch` and `stop` only drop entries.
 
 use std::collections::HashMap;
@@ -23,7 +23,7 @@ pub const FOLDER_WATCH_FAILED: &str = "folder_watch_failed";
 /// What notify calls with every event of one watcher.
 pub type EventHandlerFn = Box<dyn FnMut(notify::Result<Event>) + Send + 'static>;
 
-/// Builds an unstarted watcher around an event handler (`observer_factory` in Python); the default is
+/// Builds an unstarted watcher around an event handler; the default is
 /// `notify::recommended_watcher` (inotify, FSEvents, ReadDirectoryChangesW).
 pub type WatcherFactory = Box<dyn Fn(EventHandlerFn) -> notify::Result<Box<dyn Watcher + Send>> + Send + Sync>;
 

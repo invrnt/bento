@@ -1,5 +1,3 @@
-//! Port of `bento/application/vault.py`.
-//!
 //! The encrypted vault of this device: creation, discovery, unlock, recovery kit, keyring and header.
 //!
 //! `VaultService` implements `VaultSessionPort`, the seam shared by sync, pairing, storage, and inbox. It keeps
@@ -94,7 +92,7 @@ pub trait StorageBackendPreferencePort: Send + Sync {
     async fn prefer_telegram(&self) -> Result<(), DomainError>;
 }
 
-/// The last group typed does not match the newest recovery code (Python `RecoveryGroupMismatchError`).
+/// The last group typed does not match the newest recovery code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("The last group does not match the newest recovery code")]
 pub struct RecoveryGroupMismatchError;
@@ -136,11 +134,11 @@ pub type TelegramResolver = Arc<dyn Fn() -> Result<Option<TelegramPorts>, Domain
 
 pub type ChangeListener = Arc<dyn Fn() -> BoxFuture<'static, Result<(), DomainError>> + Send + Sync>;
 
-/// Python `Callable[[], SyncSignalPort | None]`; an error means "no sync engine" (Python also caught
-/// `NotImplementedError`).
+/// Resolves the sync signal port, if any; an error means "no sync engine" (also when the engine is not
+/// implemented on this host).
 pub type SyncSignalResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn SyncSignalPort>>, DomainError> + Send + Sync>;
 
-/// Seconds of a monotonic clock (Python `time.monotonic`).
+/// Seconds of a monotonic clock.
 pub type Monotonic = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 static PROCESS_START: Lazy<Instant> = Lazy::new(Instant::now);
@@ -242,14 +240,14 @@ impl DeviceIdentityStore {
     }
 }
 
-/// Optional collaborators of `VaultService` (Python keyword arguments with defaults).
+/// Optional collaborators of `VaultService`.
 #[derive(Clone, Default)]
 pub struct VaultServiceOptions {
     pub identities: Option<DeviceIdentityStore>,
     pub on_change: Option<ChangeListener>,
     pub backend_preference: Option<Arc<dyn StorageBackendPreferencePort>>,
     pub sync: Option<SyncSignalResolver>,
-    /// Python default: `time.monotonic`.
+    /// Default: `time.monotonic`.
     pub monotonic: Option<Monotonic>,
 }
 
@@ -1018,7 +1016,7 @@ impl VaultService {
                 }
             }
         }
-        // Newest first; the sort is stable like Python's.
+        // Newest first; the sort is stable.
         candidates.sort_by(|a, b| b.1.created_at.cmp(&a.1.created_at));
         let stored = self.stored_keyring().await?;
         // A device that holds keys picks the vault whose header its keyring authenticates.
@@ -1527,7 +1525,7 @@ pub fn layout_to_json(layout: &VaultLayout, user_id: i64) -> String {
     payload.insert("sync".to_string(), Value::from(layout.sync_channel_id));
     payload.insert("inbox".to_string(), Value::from(layout.inbox_channel_id));
     payload.insert("account_user_id".to_string(), Value::from(user_id));
-    // Python `json.dumps(..., sort_keys=True, separators=(",", ":"))` (ASCII escapes on).
+    // Compact JSON with sorted keys (`,`/`:` separators, ASCII escapes on).
     let options = JsonDumpOptions {
         ensure_ascii: true,
         ..JsonDumpOptions::CANONICAL
@@ -1546,19 +1544,19 @@ pub fn layout_from_json(raw: &str) -> Result<(VaultLayout, Option<i64>), DomainE
     };
     let layout = VaultLayout {
         vault_id,
-        files_channel_id: python_int(data.get("files")).ok_or_else(invalid)?,
-        sync_channel_id: python_int(data.get("sync")).ok_or_else(invalid)?,
-        inbox_channel_id: python_int(data.get("inbox")).ok_or_else(invalid)?,
+        files_channel_id: int_field(data.get("files")).ok_or_else(invalid)?,
+        sync_channel_id: int_field(data.get("sync")).ok_or_else(invalid)?,
+        inbox_channel_id: int_field(data.get("inbox")).ok_or_else(invalid)?,
     };
     let user_id = match data.get("account_user_id") {
         None | Some(Value::Null) => None,
-        value => Some(python_int(value).ok_or_else(invalid)?),
+        value => Some(int_field(value).ok_or_else(invalid)?),
     };
     Ok((layout, user_id))
 }
 
-/// Python `int(x)` for the JSON values a layout may hold.
-fn python_int(value: Option<&Value>) -> Option<i64> {
+/// Integer of the JSON values a layout may hold (floats truncate, booleans are 0/1, strings parse).
+fn int_field(value: Option<&Value>) -> Option<i64> {
     match value? {
         Value::Number(number) => number
             .as_i64()
@@ -1595,7 +1593,7 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     left.iter().zip(right).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
 }
 
-/// Python `secrets.token_hex(8)`: 16 hex characters from the OS CSPRNG (the random bytes of a v4 UUID).
+/// 16 hex characters from the OS CSPRNG (the random bytes of a v4 UUID).
 fn token_hex8() -> String {
     let uuid = uuid::Uuid::new_v4();
     let bytes = uuid.as_bytes();

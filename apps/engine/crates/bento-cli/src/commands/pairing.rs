@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/pairing.py`.
-//!
 //! Stremio-like pairing: `bento pair` on a device that has the vault, `bento join CODE` on the new one.
 //!
 //! Reverse flow: `bento pair show-code` on the new device, `bento pair add CODE` on one that has the vault.
@@ -16,15 +14,15 @@ use crate::context::Context;
 use crate::errors::{CliError, EXIT_USAGE};
 use crate::output::{Output, human_date};
 
-pub const POLL_SECONDS: f64 = 1.0;
+pub const POLL_SECONDS: f64 = if cfg!(test) { 0.0 } else { 1.0 };
 pub const TERMINAL_FAILURES: [&str; 4] = ["rejected", "failed", "expired", "cancelled"];
 pub const AFTER_APPROVAL_SECONDS: f64 = 600.0;
 
 // Small JSON helpers ------------------------------------------------------------------------------
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn str_of<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
@@ -40,7 +38,7 @@ fn peer_name(pairing: &Map<String, Value>) -> String {
         .get("peer")
         .and_then(Value::as_object)
         .and_then(|peer| peer.get("device_name"))
-        .map(|name| py_str(Some(name)))
+        .map(|name| display_str(Some(name)))
         .unwrap_or_else(|| "?".to_string())
 }
 
@@ -59,7 +57,7 @@ fn pid(value: &str) -> &str {
 }
 
 pub fn pairing_error(pairing: &Map<String, Value>) -> CliError {
-    let state = py_str(pairing.get("state"));
+    let state = display_str(pairing.get("state"));
     let error = pairing
         .get("error")
         .and_then(Value::as_object)
@@ -80,7 +78,7 @@ pub fn pairing_error(pairing: &Map<String, Value>) -> CliError {
 }
 
 fn expires_in(pairing: &Map<String, Value>) -> f64 {
-    let raw = py_str(pairing.get("expires_at"));
+    let raw = display_str(pairing.get("expires_at"));
     match DateTime::parse_from_rfc3339(&raw) {
         Ok(expires) => {
             let remaining = (expires.with_timezone(&Utc) - Utc::now()).num_milliseconds() as f64 / 1000.0;
@@ -97,7 +95,7 @@ pub fn sas_text(pairing: &Map<String, Value>) -> String {
         .map(|items| {
             items
                 .iter()
-                .map(|item| py_str(Some(item)))
+                .map(|item| display_str(Some(item)))
                 .collect::<Vec<_>>()
                 .join("   ")
         })
@@ -114,11 +112,11 @@ pub fn render_pairing(out: &mut Output, data: &Value) {
         ("id".to_string(), field_text(pairing.get("id"))),
         (
             t.t("pair.state"),
-            Some(t.t(&format!("pair.state.{}", py_str(pairing.get("state"))))),
+            Some(t.t(&format!("pair.state.{}", display_str(pairing.get("state"))))),
         ),
     ];
     if truthy(pairing.get("code")) {
-        pairs.push((t.t("pair.code"), Some(py_str(pairing.get("code")))));
+        pairs.push((t.t("pair.code"), Some(display_str(pairing.get("code")))));
     }
     if truthy(pairing.get("peer")) {
         let name = pairing
@@ -156,7 +154,7 @@ pub fn render_pairing(out: &mut Output, data: &Value) {
 fn field_text(value: Option<&Value>) -> Option<String> {
     match value {
         None | Some(Value::Null) => None,
-        other => Some(py_str(other)),
+        other => Some(display_str(other)),
     }
 }
 
@@ -177,7 +175,7 @@ fn announce_code(ctx: &mut Context, pairing: &Map<String, Value>, reverse: bool)
         );
         return;
     }
-    let code = py_str(pairing.get("code"));
+    let code = display_str(pairing.get("code"));
     ctx.out.line(&t.t(if reverse {
         "pair.show_code_title"
     } else {
@@ -192,11 +190,11 @@ fn announce_code(ctx: &mut Context, pairing: &Map<String, Value>, reverse: bool)
     ));
     if truthy(pairing.get("web_link")) {
         ctx.out
-            .line(&t.t_with("pair.web_link", &[("link", py_str(pairing.get("web_link")))]));
+            .line(&t.t_with("pair.web_link", &[("link", display_str(pairing.get("web_link")))]));
     }
     if truthy(pairing.get("link")) {
         ctx.out
-            .line(&t.t_with("pair.link", &[("link", py_str(pairing.get("link")))]));
+            .line(&t.t_with("pair.link", &[("link", display_str(pairing.get("link")))]));
     }
     show_qr(
         ctx,
@@ -226,7 +224,7 @@ pub async fn follow_host(
     approve: bool,
 ) -> Result<Map<String, Value>, CliError> {
     let t = ctx.t;
-    let pairing_id = py_str(pairing.get("id"));
+    let pairing_id = display_str(pairing.get("id"));
     let mut deadline = Instant::now() + secs(expires_in(&pairing));
     let mut announced_sas = false;
     let mut waiting_note = false;
@@ -325,7 +323,7 @@ pub async fn pair_host(ctx: &mut Context) -> Result<i32, CliError> {
     }
     ctx.out
         .result(&Value::Object(pairing), |out: &mut Output, data: &Value| {
-            let text = out.t.t_with("pair.follow_hint", &[("id", py_str(data.get("id")))]);
+            let text = out.t.t_with("pair.follow_hint", &[("id", display_str(data.get("id")))]);
             out.note(&text);
         });
     Ok(0)
@@ -358,7 +356,7 @@ pub async fn follow_guest(
     fallback: bool,
 ) -> Result<Map<String, Value>, CliError> {
     let t = ctx.t;
-    let pairing_id = py_str(pairing.get("id"));
+    let pairing_id = display_str(pairing.get("id"));
     let mut deadline = Instant::now() + secs(expires_in(&pairing));
     let mut shown_sas = false;
     let mut shown_qr: Option<Value> = None;
@@ -580,9 +578,9 @@ pub async fn pair_requests(ctx: &mut Context) -> Result<i32, CliError> {
                     .iter()
                     .map(|item| {
                         vec![
-                            py_str(item.get("id")),
-                            py_str(item.get("device_name")),
-                            py_str(item.get("platform")),
+                            display_str(item.get("id")),
+                            display_str(item.get("device_name")),
+                            display_str(item.get("platform")),
                             human_date(item.get("created_at").and_then(Value::as_str)),
                         ]
                     })
@@ -892,7 +890,7 @@ mod tests {
     }
 
     #[test]
-    fn catalog_paths_are_unique_and_named_like_python() {
+    fn catalog_paths_are_unique_and_keep_their_names() {
         let paths: Vec<Vec<&str>> = commands().into_iter().map(|command| command.path).collect();
         assert!(paths.contains(&vec!["pair"]));
         assert!(paths.contains(&vec!["pair", "show-code"]));

@@ -1,8 +1,5 @@
-//! Port of `bento/adapters/media/`: thumbnails and previews (`generator`), upload metadata (`metadata`, `xmp`,
+//! Thumbnails and previews (`generator`), upload metadata (`metadata`, `xmp`,
 //! `video_tags`), the decoder allowlist (`image_formats`), ThumbHash placeholders and the blob catalogs.
-//!
-//! Python resolves these exports lazily so the standalone `bento-ocr` bundle can import `image_formats` without
-//! SQLAlchemy; Rust has no import cost, so they are plain re-exports.
 
 pub mod catalog;
 pub mod generator;
@@ -25,11 +22,11 @@ pub use generator::LocalMediaGenerator;
 pub use metadata::LocalUploadMetadataExtractor;
 pub use video_tags::{FfprobeVideoTagReader, VideoTagReaderPort, VideoTags};
 
-/// Error code of failures Python raised as a bare `RuntimeError` (missing tool, tool failure, timeout, decoder
+/// Error code of runtime failures (missing tool, tool failure, timeout, decoder
 /// failure). The job fails like any other tool failure; the message never carries file contents.
 pub const RUNTIME_ERROR: &str = "runtime_error";
 
-/// `DomainError` standing in for Python's `RuntimeError(message)`.
+/// A runtime failure as a `DomainError`.
 pub(crate) fn runtime_error(message: impl Into<String>) -> DomainError {
     DomainError {
         code: RUNTIME_ERROR.to_string(),
@@ -53,7 +50,7 @@ pub(crate) fn harden_command(command: &mut Command) {
 /// Result of a finished child process (`subprocess.CompletedProcess` with `text=True`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CompletedProcess {
-    /// Exit code; `-signal` when a signal ended the process (Python's convention).
+    /// Exit code; `-signal` when a signal ended the process .
     pub returncode: i32,
     pub stdout: String,
     pub stderr: String,
@@ -120,7 +117,7 @@ fn exit_code(status: &std::process::ExitStatus) -> i32 {
     -1
 }
 
-/// Python's `f"{value:g}"` for the timeouts in error messages (`300.0` -> `300`, `0.5` -> `0.5`).
+/// General format `{value:g}` for the timeouts in error messages (`300.0` -> `300`, `0.5` -> `0.5`).
 pub(crate) fn format_g(value: f64) -> String {
     if value.is_finite() && value.fract() == 0.0 && value.abs() < 1e16 {
         format!("{}", value as i64)
@@ -129,7 +126,7 @@ pub(crate) fn format_g(value: f64) -> String {
     }
 }
 
-/// Reads up to `limit` bytes, looping over short reads like Python's buffered `read(n)`.
+/// Reads up to `limit` bytes, looping over short reads .
 pub(crate) fn read_up_to<R: Read>(reader: &mut R, limit: usize) -> io::Result<Vec<u8>> {
     let mut buffer = Vec::with_capacity(limit.min(1 << 20));
     reader.take(limit as u64).read_to_end(&mut buffer)?;
@@ -141,7 +138,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn format_g_matches_python() {
+    fn format_g_matches_general_format() {
         assert_eq!(format_g(300.0), "300");
         assert_eq!(format_g(0.5), "0.5");
         assert_eq!(format_g(15.0), "15");
@@ -172,3 +169,6 @@ mod tests {
         assert_eq!(result.stderr.trim(), "err");
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test_builders;

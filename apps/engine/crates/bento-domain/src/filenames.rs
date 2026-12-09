@@ -1,4 +1,4 @@
-//! Port of `bento/domain/filenames.py`: file names safe to store and show (no directories, control characters
+//! File names safe to store and show (no directories, control characters
 //! or reserved device names).
 
 use unicode_normalization::char::is_combining_mark;
@@ -53,7 +53,7 @@ fn is_reserved(name: &str) -> bool {
     }
 }
 
-/// `PurePath.suffixes` (Python 3.12): `[]` for names ending in `.`, leading dots ignored.
+/// The suffixes of a file name: `[]` for names ending in `.`, leading dots ignored.
 fn suffixes(name: &str) -> Vec<String> {
     if name.ends_with('.') {
         return Vec::new();

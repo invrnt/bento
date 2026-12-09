@@ -1,5 +1,3 @@
-//! Port of `bento/domain/spaces.py`.
-//!
 //! Library spaces (architecture `shared-spaces.md`): the personal space and, later, shared spaces.
 //!
 //! Stage 32 only mounts the personal space (`personal`): every vault-scoped table row and sync state key carries a
@@ -89,7 +87,7 @@ fn details(pairs: &[(&str, &str)]) -> Map<String, Value> {
 }
 
 impl DomainError {
-    /// Python `SpaceNotFoundError`.
+    /// The space does not exist.
     pub fn space_not_found(space_id: &str) -> Self {
         DomainError {
             code: SPACE_NOT_FOUND.into(),
@@ -98,7 +96,7 @@ impl DomainError {
         }
     }
 
-    /// Python `SpaceNotReadyError`.
+    /// The space is not ready.
     pub fn space_not_ready(space_id: &str) -> Self {
         DomainError {
             code: SPACE_NOT_READY.into(),
@@ -107,7 +105,7 @@ impl DomainError {
         }
     }
 
-    /// Python `SpaceMismatchError`: a request mixes two spaces (a parent of another space, a move across spaces).
+    /// A request mixes two spaces (a parent of another space, a move across spaces).
     pub fn space_mismatch(space_id: &str, other_space_id: &str) -> Self {
         DomainError {
             code: SPACE_MISMATCH.into(),
@@ -121,7 +119,7 @@ impl DomainError {
 ///
 /// Only the personal space exists until shared spaces ship (contract § 1): any other id is `space_not_found`.
 pub fn resolve_space(value: Option<&str>, allow_all: bool) -> Result<String, DomainError> {
-    let trimmed = crate::search_terms::py_strip(value.unwrap_or(""));
+    let trimmed = crate::search_terms::strip_ws(value.unwrap_or(""));
     let space_id = if trimmed.is_empty() { PERSONAL_SPACE_ID } else { trimmed };
     if space_id == PERSONAL_SPACE_ID || (allow_all && space_id == ALL_SPACES) {
         return Ok(space_id.to_string());

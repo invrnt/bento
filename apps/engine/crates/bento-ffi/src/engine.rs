@@ -1,13 +1,9 @@
-//! Port of `bento/interfaces/android/engine.py`.
-//!
-//! Embedded engine entrypoints called from Kotlin through uniffi (`api/android-endpoints.md` §1; Chaquopy before
-//! wave 4, see `docs/architecture/rust-migration-android.md`).
+//! Embedded engine entrypoints called from Kotlin through uniffi (`api/android-endpoints.md` §1).
 //!
 //! Plain functions with typed records instead of JSON-serializable dicts. The API (axum) and the worker run as tasks
-//! of one small tokio runtime owned by this module (Python had a thread and an asyncio loop for each, mirroring the
-//! desktop's two sidecars). Secrets arrive in memory ([`configure`], [`start_api`]), never through the environment
-//! or files, and `.env` is never read. Every exported function blocks and must be called from a Kotlin thread,
-//! never from inside the engine runtime.
+//! of one small tokio runtime owned by this module. Secrets arrive in memory ([`configure`], [`start_api`]), never
+//! through the environment or files, and `.env` is never read. Every exported function blocks and must be called from a
+//! Kotlin thread, never from inside the engine runtime.
 
 pub mod bridges;
 
@@ -81,14 +77,14 @@ pub const ALLOWED_OVERRIDES: [&str; 4] = [
 ];
 /// Overrides that are not settings but process environment the backend reads directly (the fake Telegram options).
 const PROCESS_ENV_OVERRIDES: [&str; 1] = ["BENTO_FAKE_TELEGRAM_MANUAL_LOGIN"];
-/// How often held-back progress notifications are delivered while the worker runs (Python flushed the
-/// rate-limited notifier on every idle pass of the worker loop, `IDLE_POLL_SECONDS`).
+/// How often held-back progress notifications are delivered while the worker runs (the
+/// rate-limited notifier holds them until flushed).
 pub const NOTIFIER_FLUSH_SECONDS: f64 = 1.0;
 
 // errors ---------------------------------------------------------------------------------------------------
 
-/// Errors raised to Kotlin. `Config` is Python's `EngineConfigError` (invalid input, or a configuration different
-/// from the active one); `State` is `EngineStateError` (an entrypoint called out of order); `Runtime` is any other
+/// Errors raised to Kotlin. `Config` is a configuration error (invalid input, or a configuration different
+/// from the active one); `State` is a state error (an entrypoint called out of order); `Runtime` is any other
 /// failure surfaced by the backend (domain error code, never secrets).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum EngineError {
@@ -116,7 +112,7 @@ impl EngineError {
 
 // records --------------------------------------------------------------------------------------------------
 
-/// The non-secret configuration (`EngineConfigWire.values` + `settings`); Python's `KNOWN_KEYS` minus
+/// The non-secret configuration (`EngineConfigWire.s` + `settings`): every known key except
 /// `wrapping_key` and `bridges`, which travel as their own arguments.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, uniffi::Record)]
 pub struct EngineConfig {
@@ -142,9 +138,6 @@ pub struct EngineConfig {
     pub app_version: Option<String>,
     #[uniffi(default = None)]
     pub device_name_default: Option<String>,
-    /// Python's extracted Alembic directory; the Rust engine embeds its schema and ignores it except for logging.
-    #[uniffi(default = None)]
-    pub migrations_dir: Option<String>,
     #[uniffi(default = None)]
     pub fake_telegram_dir: Option<String>,
     #[uniffi(default = None)]
@@ -312,7 +305,6 @@ struct Engine {
     settings: Option<Arc<Settings>>,
     host: Option<Arc<AndroidHost>>,
     bridge_keys: Vec<String>,
-    migrations_dir: Option<PathBuf>,
     openapi: bool,
     api: Option<ApiServer>,
     api_credentials: Option<String>,
@@ -386,8 +378,8 @@ fn epoch_seconds() -> f64 {
 /// Prepare the engine before `configure` (Kotlin calls it right after loading the library).
 ///
 /// Idempotent; a failing stage is reported (-1) instead of raised, so warm-up never crashes the app. Returns JSON
-/// `{stages_ms, engine, version, real_engine}` for the startup trace. Python imported its heavy modules here; the
-/// Rust engine compiles the redaction patterns and starts the tokio runtime.
+/// `{stages_ms, engine, version, real_engine}` for the startup trace. The
+/// engine compiles the redaction patterns and starts the tokio runtime.
 #[uniffi::export]
 pub fn warm_up() -> String {
     redaction::install_early(); // before any warm-up warning can reach stderr (logcat)
@@ -469,7 +461,7 @@ pub fn configure(
         data_dir: data_dir.to_string_lossy().into_owned(),
         ..Settings::default()
     };
-    // No process environment: everything comes from the host (Python's `environ=` + `_env_file=None`).
+    // No process environment: everything comes from the host.
     let environ: HashMap<String, String> = environ.into_iter().collect();
     let settings = load_effective_settings_with(Some(base), Some(&environ), None, &HashMap::new())
         .map_err(|error| EngineError::config(format!("Invalid settings: {}", settings_error_kind(&error))))?;
@@ -509,11 +501,6 @@ pub fn configure(
     services::reset_services();
     install_settings(Some((*settings).clone()));
     services::install_android_host(Some(Arc::clone(&host)));
-    engine.migrations_dir = config
-        .migrations_dir
-        .as_deref()
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from);
     engine.openapi = config.openapi.unwrap_or(settings.environment.as_str() != "production");
     engine.settings = Some(settings);
     engine.host = Some(host);
@@ -537,7 +524,7 @@ fn set_process_env(name: &str, value: &OsStr) {
         changed.push((name.to_owned(), std::env::var_os(name)));
     }
     // SAFETY: called from `configure`, before the API or the worker start; the engine reads these variables only
-    // through `std::env`, which serializes access. Python mutated the same process-wide state (`tempfile.tempdir`).
+    // through `std::env`, which serializes access.
     unsafe { std::env::set_var(name, value) };
 }
 
@@ -635,7 +622,7 @@ pub fn checked_wrapping_key(value: Vec<u8>) -> Result<Vec<u8>, EngineError> {
     Ok(value)
 }
 
-/// The device wrapping key given as base64url text (Python accepted both forms).
+/// The device wrapping key given as base64url text (both forms are accepted).
 pub fn wrapping_key_from_text(value: &str) -> Result<Vec<u8>, EngineError> {
     // Never echo key material: every failure has the same message.
     let key = b64url_decode(value.trim())
@@ -681,14 +668,7 @@ fn expand_user(path: &str) -> PathBuf {
 /// Upgrade the catalog to head: `{from, to, ran, ms}`; a fast no-op when already at head.
 #[uniffi::export]
 pub fn migrate() -> Result<MigrationReport, EngineError> {
-    let (settings, migrations_dir) = {
-        let engine = ENGINE.lock();
-        (engine.require_settings()?, engine.migrations_dir.clone())
-    };
-    if let Some(dir) = migrations_dir {
-        // The Rust engine embeds its schema; Python's extracted Alembic directory is not needed.
-        tracing::debug!(target: LOG_TARGET, "Ignoring migrations_dir {}", dir.display());
-    }
+    let settings = ENGINE.lock().require_settings()?;
     let result = run_migrations(&settings)
         .map_err(|error| EngineError::runtime(format!("migration_failed:{}", migration_error_code(&error))))?;
     let dict = result.as_dict();
@@ -700,7 +680,7 @@ pub fn migrate() -> Result<MigrationReport, EngineError> {
     })
 }
 
-/// A stable, secret-free code for a failed upgrade (Python surfaced the exception type).
+/// A stable, secret-free code for a failed upgrade.
 fn migration_error_code(error: &MigrationLayoutError) -> &'static str {
     match error {
         MigrationLayoutError::Stopped { .. } => "stopped",
@@ -869,7 +849,7 @@ async fn serve_api(
         tracing::error!(target: LOG_TARGET, "API server crashed ({:?})", error.kind());
         record_error("api", "io");
     }
-    // The finished task is how `status`/`start_api` see that this server is gone (Python cleared `api_port`).
+    // The finished task is how `status`/`start_api` see that this server is gone.
     let engine = ENGINE.lock();
     if !engine.stopping
         && engine.api.as_ref().is_some_and(|api| api.generation == generation)
@@ -1031,7 +1011,7 @@ async fn worker_main(
 
 /// Deliver the progress the 1 Hz limiter holds back once its window closes, while the worker runs.
 ///
-/// Python's worker loop called `notifier.flush()` on every idle pass; the Rust worker runtime has no access to the
+/// The worker runtime has no access to the
 /// rate-limited Android notifier (`NotifierPort` has no `flush`), so the engine runs the flush beside it. Without it
 /// the last progress of a burst would stay hidden until the next event of that kind.
 async fn flush_notifications(notifier: Arc<RateLimitedNotifier>, interval: Duration, stop: CancellationToken) {
@@ -1114,7 +1094,7 @@ fn stop_worker(timeout: Duration) -> bool {
     worker.stop.cancel();
     let stopped = wait_task(&mut worker.task, timeout);
     if !stopped {
-        // Python left the thread running; a tokio task can be cancelled at its next await point.
+        // A tokio task can be cancelled at its next await point.
         worker.task.abort();
     }
     stopped
@@ -1154,7 +1134,7 @@ pub fn on_event(kind: String, payload_json: String) -> bool {
     sender.send((kind, payload_json)).is_ok()
 }
 
-/// One thread handles events in order (Python's single-worker `ThreadPoolExecutor`).
+/// One thread handles events in order.
 fn spawn_event_thread() -> Option<mpsc::Sender<(String, String)>> {
     let (sender, receiver) = mpsc::channel::<(String, String)>();
     thread::Builder::new()
@@ -1184,7 +1164,7 @@ fn handle_event(kind: &str, payload_json: &str) {
             ("access_changed", Some(host)) => {
                 host.watcher.notify(None);
             }
-            // Python ran `gc.collect()`; Rust frees memory eagerly, so there is nothing to collect.
+            // Memory is freed eagerly, so there is nothing to collect.
             _ => {}
         }
         wake_worker();
@@ -1267,7 +1247,7 @@ fn telegram_state(settings: Option<&Settings>, worker: &str) -> &'static str {
     if !settings.telegram_configured() {
         return "signed_out";
     }
-    // Unlike Python, `vault_installed` cannot fail: an unreadable catalog reads as not installed (`signed_out`).
+    // `vault_installed` cannot fail: an unreadable catalog reads as not installed (`signed_out`).
     if !wiring::vault_installed(settings) {
         return "signed_out";
     }
@@ -1844,6 +1824,114 @@ mod tests {
             std::env::var("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN").ok().as_deref(),
             Some("1")
         );
+    }
+
+    /// `GET path` over a raw socket with optional bearer token and nonce: (status, lowercased head).
+    fn raw_request(port: i32, path: &str, token: Option<&str>, nonce: Option<&str>) -> std::io::Result<(u16, String)> {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port as u16))?;
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let mut request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+        if let Some(token) = token {
+            request.push_str(&format!("Authorization: Bearer {token}\r\n"));
+        }
+        if let Some(nonce) = nonce {
+            request.push_str(&format!("X-Bento-Nonce: {nonce}\r\n"));
+        }
+        request.push_str("\r\n");
+        stream.write_all(request.as_bytes())?;
+        let mut response = Vec::new();
+        let _ = stream.read_to_end(&mut response);
+        let text = String::from_utf8_lossy(&response).into_owned();
+        let head = text.split("\r\n\r\n").next().unwrap_or_default().to_lowercase();
+        let status = head
+            .split_whitespace()
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .ok_or_else(|| std::io::Error::other("no response"))?;
+        Ok((status, head))
+    }
+
+    fn proof_header(head: &str) -> Option<String> {
+        head.lines()
+            .find_map(|line| line.strip_prefix("x-bento-proof:").map(|value| value.trim().to_owned()))
+    }
+
+    fn secret(tag: &str) -> String {
+        format!("{tag}-0123456789abcdef-").repeat(3)
+    }
+
+    /// SEC-01: every API start has its own token and server key; a dead server's token never works again.
+    #[test]
+    fn start_api_rotates_credentials_and_proves_the_server() {
+        let _guard = ENGINE_TEST_LOCK.lock();
+        let _redaction = crate::redaction::TEST_LOCK.lock();
+        let _reset = Reset;
+        let data = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap().keep();
+        let engine_config = EngineConfig {
+            data_dir: data.path().to_string_lossy().into_owned(),
+            platform: "android".into(),
+            cache_dir: Some(cache.to_string_lossy().into_owned()),
+            environment: Some("local".into()),
+            storage_backend: Some("local".into()),
+            ..EngineConfig::default()
+        };
+        configure(engine_config, vec![7; 32], HostBridges::default()).unwrap();
+        migrate().unwrap();
+
+        let (first_token, first_key) = (secret("first-token"), secret("first-key"));
+        let first = start_api(first_token.clone(), first_key.clone()).unwrap();
+        assert_eq!(start_api(first_token.clone(), first_key.clone()).unwrap(), first);
+        assert_eq!(
+            process_secrets::get(API_TOKEN_ENV).as_deref(),
+            Some(first_token.as_str())
+        );
+        let nonce = "n0nce-0123456789abcdef";
+        let expected = server_proof(&first_key, first as u16, nonce).to_lowercase();
+        let (status, head) = raw_request(first, "/api/health", Some(&first_token), Some(nonce)).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(proof_header(&head), Some(expected.clone()));
+        // Rejections are signed too (the proof says who answered); no nonce, no proof.
+        let (status, head) = raw_request(first, "/api/health", None, Some(nonce)).unwrap();
+        assert_eq!(status, 401);
+        assert_eq!(proof_header(&head), Some(expected));
+        let (status, head) = raw_request(first, "/api/health", Some(&first_token), None).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(proof_header(&head), None);
+        let state = serde_json::to_string(&super::status()).unwrap();
+        assert!(!state.contains(&first_token) && !state.contains(&first_key));
+        assert!(!state.contains("token"));
+
+        // New credentials replace the running server.
+        let (second_token, second_key) = (secret("second-token"), secret("second-key"));
+        let second = start_api(second_token.clone(), second_key).unwrap();
+        assert_ne!(second, first);
+        assert_eq!(
+            raw_request(second, "/api/health", Some(&first_token), None).unwrap().0,
+            401
+        );
+        assert_eq!(
+            raw_request(second, "/api/health", Some(&second_token), None).unwrap().0,
+            200
+        );
+        assert!(
+            raw_request(first, "/api/health", Some(&first_token), None).is_err(),
+            "the replaced server is gone"
+        );
+
+        stop(10_000);
+        let third_token = secret("third-token");
+        let third = start_api(third_token.clone(), secret("third-key")).unwrap();
+        assert_eq!(
+            raw_request(third, "/api/health", Some(&second_token), None).unwrap().0,
+            401
+        );
+        assert_eq!(
+            raw_request(third, "/api/health", Some(&third_token), None).unwrap().0,
+            200
+        );
+        stop(10_000);
     }
 
     #[test]

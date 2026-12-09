@@ -30,18 +30,23 @@ for (const lockPath of ["apps/web/package-lock.json", "apps/desktop/package-lock
   }
 }
 
-const uvLock = await readFile(path.join(repositoryRoot, "apps/api/uv.lock"), "utf8");
-for (const block of uvLock.split("[[package]]").slice(1)) {
+// The Rust engine (bento-sidecar) and the crates it links, from the engine workspace lock. Workspace members have no
+// `source` and are the application itself, not dependencies.
+const cargoLock = await readFile(path.join(repositoryRoot, "apps/engine/Cargo.lock"), "utf8");
+for (const block of cargoLock.split("[[package]]").slice(1)) {
   const name = block.match(/^\s*name\s*=\s*"([^"]+)"/mu)?.[1];
   const version = block.match(/^\s*version\s*=\s*"([^"]+)"/mu)?.[1];
-  if (!name || !version) continue;
-  const key = `pypi:${name}@${version}`;
-  components.set(key, {
+  const source = block.match(/^\s*source\s*=\s*"([^"]+)"/mu)?.[1];
+  if (!name || !version || !source) continue;
+  const purl = `pkg:cargo/${encodeURIComponent(name)}@${encodeURIComponent(version)}`;
+  const checksum = block.match(/^\s*checksum\s*=\s*"([0-9a-f]{64})"/mu)?.[1];
+  components.set(`cargo:${purl}`, {
     type: "library",
     name,
     version,
-    "bom-ref": `pkg:pypi/${name}@${version}`,
-    purl: `pkg:pypi/${name}@${version}`,
+    "bom-ref": purl,
+    purl,
+    ...(checksum ? { hashes: [{ alg: "SHA-256", content: checksum }] } : {}),
   });
 }
 
@@ -75,7 +80,7 @@ components.set(`github:${llamaPurl}`, {
     })),
 });
 
-const lockDigest = createHash("sha256").update(uvLock).digest("hex");
+const lockDigest = createHash("sha256").update(cargoLock).digest("hex");
 const bom = {
   bomFormat: "CycloneDX",
   specVersion: "1.5",
@@ -84,7 +89,7 @@ const bom = {
   metadata: {
     timestamp: new Date().toISOString(),
     component: { type: "application", name: "Bento Desktop", version: componentVersion },
-    properties: [{ name: "bento:uv-lock-sha256", value: lockDigest }],
+    properties: [{ name: "bento:cargo-lock-sha256", value: lockDigest }],
   },
   components: [...components.values()].sort((left, right) => left["bom-ref"].localeCompare(right["bom-ref"])),
 };

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/runtime/llama_server_process.py`.
-//!
 //! llama-server as Bento's local embedding runtime (`EmbeddingRuntimePort`).
 //!
 //! The worker owns one server for the active space:
@@ -42,7 +40,7 @@ const LEGACY_ENDPOINT_SUFFIXES: [&str; 3] = ["/v1/embeddings", "/embeddings", "/
 pub const LLAMA_SERVER_UNAVAILABLE: &str = "llama_server_unavailable";
 pub const LLAMA_SERVER_START_FAILED: &str = "llama_server_start_failed";
 
-/// Python's `LlamaServerError` hierarchy.
+/// Errors of the llama-server process.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LlamaServerError {
     /// `LlamaServerUnavailableError`: nothing to retry, the binary or the weights are missing.
@@ -311,7 +309,7 @@ pub struct LlamaServerProcess {
     monotonic: Monotonic,
     environ: Option<HashMap<String, String>>,
     ensure_binary: Option<EnsureBinary>,
-    /// Python's `asyncio.Lock` guard plus the child state it protects.
+    /// The lock plus the child state it protects.
     state: tokio::sync::Mutex<ProcessState>,
     /// Read without the guard (`endpoint()`, `pid`).
     current: parking_lot::Mutex<Option<EndpointInfo>>,
@@ -898,6 +896,10 @@ fn free_loopback_port() -> std::io::Result<u16> {
 }
 
 #[cfg(test)]
+#[path = "fake_llama_server.rs"]
+pub(crate) mod fake_llama_server;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use bento_domain::smart_search::parse_manifest;
@@ -955,9 +957,9 @@ mod tests {
             "127.0.0.1",
             Some(4321),
             Path::new("/k"),
-            &["python3".to_string()],
+            &["launcher".to_string()],
         );
-        assert_eq!(tcp[0], "python3");
+        assert_eq!(tcp[0], "launcher");
         assert_eq!(flag(&tcp, "--port"), "4321");
     }
 
@@ -1096,13 +1098,6 @@ mod tests {
         assert!(LlamaServerProcess::new(dir.path(), None, 0, LlamaServerProcessOptions::default()).is_err());
     }
 
-    /// The Python fake (`apps/api/tests/fakes/fake_llama_server_bin.py`), run through `python3` when both exist.
-    fn fake_server() -> Option<(PathBuf, String)> {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../api/tests/fakes/fake_llama_server_bin.py");
-        let python = resolve_executable("python3", None, None)?;
-        script.is_file().then_some((script, python))
-    }
-
     fn weights_with(dir: &Path, control: Value) -> PathBuf {
         let weights = dir.join("embeddinggemma-2-Q8_0.gguf");
         std::fs::write(&weights, b"GGUF").expect("write");
@@ -1120,6 +1115,16 @@ mod tests {
             .unwrap_or_default()
     }
 
+    fn launch_argv(launch: &Value) -> Vec<String> {
+        launch["argv"]
+            .as_array()
+            .expect("argv")
+            .iter()
+            .filter_map(|a| a.as_str().map(str::to_string))
+            .collect()
+    }
+
+    /// Short, so the Unix socket lives in the run dir like in a real profile.
     fn short_run_dir() -> tempfile::TempDir {
         tempfile::Builder::new()
             .prefix("bento-run-")
@@ -1127,24 +1132,25 @@ mod tests {
             .expect("run dir")
     }
 
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn argv_key_file_and_environment_against_the_fake_server() {
-        let Some((script, python)) = fake_server() else { return };
-        let dir = tempfile::tempdir().expect("tempdir");
-        let run_dir = short_run_dir();
-        let weights = weights_with(dir.path(), serde_json::json!({}));
-        let (sleep, _) = recording_sleep();
+    /// A real child process: this test binary serving as llama-server (`fake_llama_server`).
+    fn fake_process(
+        dir: &Path,
+        run_dir: &Path,
+        sleep: BackoffSleep,
+        use_unix_socket: Option<bool>,
+    ) -> LlamaServerProcess {
+        let (binary, prefix) = super::fake_llama_server::launcher(dir);
         let environ = HashMap::from([
             ("PATH".to_string(), std::env::var("PATH").unwrap_or_default()),
             ("BENTO_SECRET_SENTINEL".to_string(), "must-not-leak".to_string()),
         ]);
-        let runtime = LlamaServerProcess::new(
-            run_dir.path(),
-            Some(script),
+        LlamaServerProcess::new(
+            run_dir,
+            Some(binary),
             2,
             LlamaServerProcessOptions {
-                command_prefix: vec![python],
+                use_unix_socket,
+                command_prefix: prefix,
                 backoff_sleep: sleep,
                 startup_timeout_seconds: 20.0,
                 poll_interval_seconds: 0.02,
@@ -1153,26 +1159,65 @@ mod tests {
                 ..Default::default()
             },
         )
-        .expect("process");
+        .expect("process")
+    }
+
+    fn provider_over(
+        spec: &ModelSpec,
+        space: &EmbeddingSpace,
+        endpoint: crate::embeddings::llama_cpp::EndpointSource,
+    ) -> crate::embeddings::llama_cpp::LlamaCppEmbeddingProvider {
+        crate::embeddings::llama_cpp::LlamaCppEmbeddingProvider::new(
+            spec.clone(),
+            space.clone(),
+            endpoint,
+            Default::default(),
+        )
+        .expect("provider")
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn argv_flags_key_file_and_environment() {
+        use bento_ports::providers::EmbeddingProviderPort;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({}));
+        let (sleep, _) = recording_sleep();
+        let runtime = Arc::new(fake_process(dir.path(), run_dir.path(), sleep, None));
         let spec = eg2();
         let space = spec.space(None, false).expect("space");
+
         let info = runtime.ensure(&spec, &space, &weights).await.expect("ensure");
-        let launch = launches(&weights).into_iter().next().expect("launch");
-        let argv: Vec<String> = launch["argv"]
-            .as_array()
-            .expect("argv")
-            .iter()
-            .filter_map(|a| a.as_str().map(str::to_string))
-            .collect();
+
+        let all = launches(&weights);
+        assert_eq!(all.len(), 1);
+        let argv = launch_argv(&all[0]);
+        assert_eq!(flag(&argv, "-m"), weights.display().to_string());
+        assert!(argv.iter().any(|a| a == "--embeddings") && argv.iter().any(|a| a == "--offline"));
+        assert!(argv.iter().any(|a| a == "--no-ui") && !argv.iter().any(|a| a == "--no-webui"));
+        assert_eq!(flag(&argv, "--pooling"), "mean");
+        assert_eq!(
+            (flag(&argv, "-c"), flag(&argv, "-ub"), flag(&argv, "-b")),
+            ("2048", "2048", "2048")
+        );
+        assert_eq!(flag(&argv, "-np"), "1");
+        assert_eq!((flag(&argv, "-t"), flag(&argv, "-tb")), ("2", "2"));
         let key_file = PathBuf::from(flag(&argv, "--api-key-file"));
         assert_eq!(key_file.parent(), Some(runtime.run_dir()));
         assert_eq!(info.api_key_file, key_file);
-        let key = std::fs::read_to_string(&key_file).expect("key");
-        assert!(!key.trim().is_empty() && argv.iter().all(|part| !part.contains(key.trim())));
+        let key = std::fs::read_to_string(&key_file).expect("key").trim().to_string();
+        assert!(!key.is_empty() && argv.iter().all(|part| !part.contains(&key)));
+        assert_eq!(all[0]["key_file_mode"], Value::from(0o600));
+        let mode = std::fs::metadata(&key_file).expect("key meta").permissions().mode() & 0o7777;
+        assert_eq!(mode, 0o600);
         let host = flag(&argv, "--host").to_string();
         assert!(host.ends_with(".sock"));
+        assert_eq!(Path::new(&host).parent(), Some(runtime.run_dir()));
+        assert!(!argv.iter().any(|a| a == "--port"));
         assert_eq!(info.base_url, format!("http+unix://{host}"));
-        let env_keys: Vec<&str> = launch["env_keys"]
+        let env_keys: Vec<&str> = all[0]["env_keys"]
             .as_array()
             .expect("env")
             .iter()
@@ -1181,7 +1226,15 @@ mod tests {
         assert!(!env_keys.contains(&"BENTO_SECRET_SENTINEL"));
         assert_eq!(info.space_id, space.id);
         assert_eq!(info.pid, runtime.pid());
+
+        let serving = runtime.clone();
+        let provider = provider_over(&spec, &space, Arc::new(move || serving.endpoint()));
+        assert_eq!(
+            provider.embed_query("factura de la luz").await.expect("query").len(),
+            768
+        );
         assert!(runtime.health().await);
+
         runtime.stop().await;
         assert!(runtime.endpoint().is_none());
         assert!(!key_file.exists());
@@ -1190,71 +1243,179 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn loopback_with_a_random_port() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({}));
+        let (sleep, _) = recording_sleep();
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, Some(false));
+        let spec = eg2();
+
+        let info = runtime
+            .ensure(&spec, &spec.space(None, false).expect("space"), &weights)
+            .await
+            .expect("ensure");
+
+        let argv = launch_argv(&launches(&weights)[0]);
+        assert_eq!(flag(&argv, "--host"), "127.0.0.1");
+        let port: u16 = flag(&argv, "--port").parse().expect("port");
+        assert_eq!(info.base_url, format!("http://127.0.0.1:{port}"));
+        assert!(runtime.health().await);
+        runtime.stop().await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn readiness_waits_for_the_model_to_load() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({"loading_health_responses": 5}));
+        let (sleep, _) = recording_sleep();
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, None);
+        let spec = eg2();
+
+        runtime
+            .ensure(&spec, &spec.space(None, false).expect("space"), &weights)
+            .await
+            .expect("ensure");
+
+        assert!(runtime.health().await);
+        assert_eq!(launches(&weights).len(), 1);
+        runtime.stop().await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn failed_starts_back_off_then_succeed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({"fail_launches": 2}));
+        let (sleep, delays) = recording_sleep();
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, None);
+        let spec = eg2();
+
+        runtime
+            .ensure(&spec, &spec.space(None, false).expect("space"), &weights)
+            .await
+            .expect("ensure");
+
+        assert_eq!(*delays.lock(), vec![1.0, 3.0]);
+        assert_eq!(launches(&weights).len(), 3);
+        assert_eq!(runtime.failures(), 2);
+        runtime.stop().await;
+        assert_eq!(runtime.failures(), 0);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn gives_up_after_five_restarts() {
-        let Some((script, python)) = fake_server() else { return };
         let dir = tempfile::tempdir().expect("tempdir");
         let run_dir = short_run_dir();
         let weights = weights_with(dir.path(), serde_json::json!({"fail_launches": 100}));
         let (sleep, delays) = recording_sleep();
-        let runtime = LlamaServerProcess::new(
-            run_dir.path(),
-            Some(script),
-            2,
-            LlamaServerProcessOptions {
-                command_prefix: vec![python],
-                backoff_sleep: sleep,
-                startup_timeout_seconds: 20.0,
-                poll_interval_seconds: 0.02,
-                ..Default::default()
-            },
-        )
-        .expect("process");
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, None);
         let spec = eg2();
+
         let result = runtime
             .ensure(&spec, &spec.space(None, false).expect("space"), &weights)
             .await;
+
         assert!(matches!(result, Err(LlamaServerError::Start(_))));
         assert_eq!(*delays.lock(), BACKOFF_SECONDS.to_vec());
+        assert_eq!(BACKOFF_SECONDS, [1.0, 3.0, 8.0, 22.0, 60.0]);
         assert_eq!(launches(&weights).len(), 6);
         let leftovers = std::fs::read_dir(run_dir.path())
             .expect("dir")
             .filter_map(|e| e.ok())
             .filter(|e| e.file_name().to_string_lossy().starts_with("embedder-"))
             .count();
-        assert_eq!(leftovers, 0);
+        assert_eq!(leftovers, 0, "no key files or sockets left behind");
+        runtime.stop().await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn crash_is_detected_and_restarted_with_backoff() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({"crash_after_seconds": 0.5}));
+        let (sleep, delays) = recording_sleep();
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, None);
+        let spec = eg2();
+        let space = spec.space(None, false).expect("space");
+
+        let first = runtime.ensure(&spec, &space, &weights).await.expect("first");
+        for _ in 0..200 {
+            // until health() sees the exit (a dying server may refuse first)
+            runtime.health().await;
+            if runtime.endpoint().is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(runtime.failures(), 1);
+        assert!(runtime.endpoint().is_none());
+
+        let second = runtime.ensure(&spec, &space, &weights).await.expect("second");
+
+        assert_eq!(*delays.lock(), vec![1.0]);
+        assert_ne!(second.pid, first.pid);
+        assert_ne!(second.api_key_file, first.api_key_file);
+        assert_eq!(launches(&weights).len(), 2);
+        runtime.stop().await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn same_model_other_dims_reuses_the_server() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run_dir = short_run_dir();
+        let weights = weights_with(dir.path(), serde_json::json!({}));
+        let (sleep, _) = recording_sleep();
+        let runtime = fake_process(dir.path(), run_dir.path(), sleep, None);
+        let spec = eg2();
+
+        let first = runtime
+            .ensure(&spec, &spec.space(Some(512), false).expect("512"), &weights)
+            .await
+            .expect("first");
+        let wide = spec.space(Some(768), false).expect("768");
+        let second = runtime.ensure(&spec, &wide, &weights).await.expect("second");
+
+        assert_eq!(second.pid, first.pid);
+        assert_eq!(second.space_id, wide.id);
+        assert_eq!(launches(&weights).len(), 1);
         runtime.stop().await;
     }
 
     #[tokio::test]
     async fn external_server_is_used_without_spawning() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        std::thread::spawn(move || {
-            use std::io::{Read, Write};
-            for stream in listener.incoming().take(4) {
-                let Ok(mut stream) = stream else { continue };
-                let mut buffer = [0_u8; 2048];
-                let _ = stream.read(&mut buffer);
-                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
-            }
-        });
+        use super::fake_llama_server::{FakeConfig, FakeLlamaServer};
+        use bento_ports::providers::EmbeddingProviderPort;
         let spec = eg2();
         let space = spec.space(None, false).expect("space");
-        let runtime = ExternalEmbeddingServer::new(format!("http://127.0.0.1:{port}"));
+        let fake = FakeLlamaServer::start(FakeConfig {
+            dims: 768,
+            ..Default::default()
+        });
+        let runtime = Arc::new(ExternalEmbeddingServer::new(fake.base_url()));
+
         let info = runtime
             .ensure(&spec, &space, Path::new("/unused.gguf"))
             .await
             .expect("ensure");
-        assert_eq!(info.base_url, format!("http://127.0.0.1:{port}"));
+
+        assert_eq!(info.base_url, fake.base_url());
         assert!(info.pid.is_none() && info.api_key_file.as_os_str().is_empty());
         assert!(runtime.health().await);
+        let serving = runtime.clone();
+        let provider = provider_over(&spec, &space, Arc::new(move || serving.endpoint()));
+        provider.embed_query("hola").await.expect("query");
+        assert_eq!(fake.state.embedding_requests()[0].authorization, None);
+        let dead_url = fake.base_url().to_string();
+        drop(fake);
 
-        let dead = std::net::TcpListener::bind("127.0.0.1:0")
-            .expect("bind")
-            .local_addr()
-            .expect("addr")
-            .port();
-        let result = ExternalEmbeddingServer::with_timeout(format!("http://127.0.0.1:{dead}"), 1.0)
+        let result = ExternalEmbeddingServer::with_timeout(dead_url, 1.0)
             .ensure(&spec, &space, Path::new("/x"))
             .await;
         assert!(matches!(result, Err(LlamaServerError::Start(_))));

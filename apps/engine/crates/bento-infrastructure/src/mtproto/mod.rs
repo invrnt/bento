@@ -1,4 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/`.
 pub mod client;
 pub mod config;
 pub mod flood;

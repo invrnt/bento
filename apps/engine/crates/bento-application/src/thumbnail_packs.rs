@@ -1,5 +1,3 @@
-//! Port of `bento/application/thumbnail_packs.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Encrypted thumbnail pack reader (coalesced download + slice serving) and builder.
 
 use std::collections::HashMap;
@@ -88,7 +86,7 @@ impl PackLocks {
         self.locks.lock().entry(pack_id.to_string()).or_default().clone()
     }
 
-    /// Python drops the lock once nobody holds it; here: once only the map and the caller reference it.
+    /// The lock is dropped once only the map and the caller reference it.
     fn release(&self, pack_id: &str, lock: Arc<tokio::sync::Mutex<()>>) {
         let mut locks = self.locks.lock();
         if Arc::strong_count(&lock) <= 2 && lock.try_lock().is_ok() {
@@ -185,7 +183,7 @@ impl ThumbnailPackReader {
     }
 
     /// Download and index the newest 1–2 uncached packs so top-of-timeline tiles load with 0 ms network latency.
-    /// Python defaults: `max_packs = PREFETCH_MAX_PACKS`, `max_bytes = PREFETCH_MAX_BYTES`.
+    /// Defaults: `max_packs = PREFETCH_MAX_PACKS`, `max_bytes = PREFETCH_MAX_BYTES`.
     pub async fn prefetch_newest(&self, max_packs: i64, max_bytes: i64) -> Result<i64, DomainError> {
         let candidates = self.catalog.newest_packs(max_packs).await?;
         let mut fetched = 0;
@@ -271,7 +269,7 @@ impl ThumbnailPackBuilder {
     }
 
     /// Build and upload `.tpack` bundles for the unpacked local/cached micro-thumbnails of one space (packs live
-    /// in that space). Returns packs created. Python defaults: `force = False`, `space_id = PERSONAL_SPACE_ID`.
+    /// in that space). Returns packs created. Defaults: `force = False`, `space_id = PERSONAL_SPACE_ID`.
     pub async fn pack_pending(&self, force: bool, space_id: &str) -> Result<i64, DomainError> {
         let Some(store) = (self.remote)() else {
             return Ok(0);

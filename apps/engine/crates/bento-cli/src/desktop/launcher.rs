@@ -1,7 +1,7 @@
 //! `bento-sidecar` (and `bento _sidecar`): the process the desktop host and the CLI daemon run.
 //!
-//! Same command-line surface as the Python launcher (`api [--ephemeral] [--migrate]`, `worker`, `migrate`,
-//! `probe KIND`, `fake-telegram-serve`) so Electron swaps binaries without changes. Rust engine difference: `api`
+//! The command-line surface the desktop host expects (`api [--ephemeral] [--migrate]`, `worker`, `migrate`,
+//! `probe KIND`, `fake-telegram-serve`). `api`
 //! hosts the worker loops as tokio tasks of the same process. Exactly one worker runs per data directory: the
 //! in-process worker and a separate `worker` sidecar share an exclusive `worker.lock`, and whichever starts second
 //! idles until it is stopped.
@@ -114,7 +114,7 @@ impl ProbeKind {
     }
 }
 
-/// A launcher failure: Python `raise SystemExit("message")` (stderr, exit 1) or an explicit exit code.
+/// A launcher failure: a message (stderr, exit 1) or an explicit exit code.
 #[derive(Debug)]
 pub struct Exit {
     pub code: i32,
@@ -170,11 +170,11 @@ pub fn main(argv: Vec<String>) -> i32 {
     }
 }
 
-/// Python's worker `logging.basicConfig(level=INFO, format="%(levelname)s %(name)s %(message)s")` on stderr, which
+/// `LEVEL target message` lines on stderr at INFO, which
 /// the desktop host and the CLI daemon keep in their logs. `RUST_LOG` overrides the level. The engine's messages
-/// follow the AGENTS.md rule (no secrets), as the Python ones do.
+/// follow the AGENTS.md rule (no secrets).
 /// INFO for Bento; the MTProto stack only at WARN (its INFO lines are per-connection noise: salts, reconnects),
-/// like the Python sidecar's Telethon loggers.
+/// as earlier Bento versions did.
 /// Shared by the sidecar (`api`, `worker`) and `bento daemon run`.
 pub const DEFAULT_LOG_FILTER: &str =
     "info,grammers_mtsender=warn,grammers_mtproto=warn,grammers_client=warn,grammers_session=warn";
@@ -260,7 +260,7 @@ pub fn settings_from_environ(environ: &HashMap<String, String>) -> Result<Arc<Se
     Ok(Arc::new(settings))
 }
 
-/// Outcome of `run_migrations` (Python `MigrationResult.ran` / `.ms`).
+/// Outcome of `run_migrations`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MigrationSummary {
     pub ran: bool,
@@ -705,7 +705,7 @@ mod tests {
     }
 
     #[test]
-    fn sidecar_surface_matches_the_python_launcher() {
+    fn sidecar_surface_matches_the_launcher_contract() {
         let parse = |args: &[&str]| {
             let mut full = vec!["bento-sidecar"];
             full.extend(args);

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/transport.py`.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

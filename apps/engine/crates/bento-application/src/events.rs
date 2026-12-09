@@ -1,12 +1,10 @@
-//! Port of `bento/application/events.py`.
-//!
 //! Library change events for `GET /events` (Server-Sent Events), so clients stop polling every few seconds.
 //!
 //! The service compares cheap per-topic change signatures (counts and latest timestamps read from SQLite) once per
 //! `interval`: that catches changes made by any part of the engine (API, worker, sync applying peers' ops) without a
 //! message bus. Events say *what* changed (topics), never the data; clients refetch the affected endpoints.
 //!
-//! [`LibraryEventsService::stream`] is the Python async generator as a `Stream`; [`LibraryEventsService::subscribe`]
+//! [`LibraryEventsService::stream`] is the event stream; [`LibraryEventsService::subscribe`]
 //! runs the same stream in a task and hands the events over a bounded `tokio::sync::mpsc` channel (dropping the
 //! receiver ends the task), which is what the SSE route consumes.
 
@@ -52,7 +50,7 @@ pub const MAX_STREAM_SECONDS: f64 = 3600.0;
 /// Says whether the client went away; checked after every interval.
 pub type DisconnectedFn = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
 
-/// Keyword arguments of `stream` (Python defaults: `max_seconds = MAX_STREAM_SECONDS`, `disconnected = None`).
+/// Keyword arguments of `stream` (defaults: `max_seconds = MAX_STREAM_SECONDS`, `disconnected = None`).
 #[derive(Clone)]
 pub struct StreamOptions {
     pub max_seconds: f64,
@@ -68,7 +66,7 @@ impl Default for StreamOptions {
     }
 }
 
-/// Keyword arguments of the constructor with Python defaults.
+/// Keyword arguments of the constructor with defaults.
 #[derive(Clone)]
 pub struct LibraryEventsOptions {
     pub interval: f64,
@@ -108,7 +106,7 @@ enum Phase {
 
 fn sorted_topics<'a>(topics: impl IntoIterator<Item = &'a ChangeTopic>) -> Vec<ChangeTopic> {
     let mut sorted: Vec<ChangeTopic> = topics.into_iter().cloned().collect();
-    // Python sorts StrEnum members by their string value.
+    // Topics sort by their string value.
     sorted.sort_by(|left, right| left.as_str().cmp(right.as_str()));
     sorted
 }

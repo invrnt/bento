@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/loopback.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Loopback listeners the API serves on (desktop sidecar, headless `--ephemeral`, Android engine).
 //!
 //! Kept free of CLI/migration/server imports so embedded hosts can bind without the desktop launcher.
@@ -12,7 +10,7 @@ const LISTEN_BACKLOG: u32 = 2048;
 
 /// A listening socket on an OS-assigned port of `host`, which must be a loopback address.
 ///
-/// Inside a tokio runtime the socket listens with the Python backlog (2048); outside one, with the standard
+/// Inside a tokio runtime the socket listens with a backlog of 2048; outside one, with the standard
 /// library's. The listener is returned in blocking mode: call `set_nonblocking(true)` before handing it to
 /// `tokio::net::TcpListener::from_std`.
 pub fn bind_loopback_listener(host: &str) -> io::Result<TcpListener> {

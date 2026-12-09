@@ -1,6 +1,6 @@
 # Instalar Bento Desktop y completar el primer inicio
 
-Bento Desktop incluye la interfaz, la API y el worker. No requiere Docker, Python, Node ni un archivo `.env`. Puedes usarlo con tu cuenta de Telegram (nube cifrada y varios dispositivos) o solo en este equipo.
+Bento Desktop incluye la interfaz y el motor local (la API y el worker, en un solo proceso). No requiere Docker, Python, Node ni un archivo `.env`. Puedes usarlo con tu cuenta de Telegram (nube cifrada y varios dispositivos) o solo en este equipo.
 
 Guía para usuarios, paso a paso: [Primeros pasos](../user/es/primeros-pasos.md) · English: [Getting started](../user/en/getting-started.md).
 
@@ -52,7 +52,7 @@ Bento protege la llave de cada equipo con el almacén seguro del escritorio (Sec
 5. **Guarda tu kit de recuperación:** PDF, impresión o copia; se confirma escribiendo el último grupo.
 6. **Listo.**
 
-Bento migra la base local, inicia API y worker en puertos efímeros de loopback y abre la interfaz solo cuando están listos. El reconocimiento de texto se activa automáticamente en equipos con al menos 4 núcleos y 8 GB de RAM; la búsqueda inteligente es opcional en Ajustes. La ubicación de datos se cambia en Ajustes › Avanzado.
+Bento migra la base local, inicia el motor (API y worker en un solo proceso) en un puerto efímero de loopback y abre la interfaz solo cuando está listo. El reconocimiento de texto se activa automáticamente en equipos con al menos 4 núcleos y 8 GB de RAM; la búsqueda inteligente es opcional en Ajustes. La ubicación de datos se cambia en Ajustes › Avanzado.
 
 ## Segundo plano, inicio de sesión y enlaces
 

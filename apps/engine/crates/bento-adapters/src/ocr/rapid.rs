@@ -1,8 +1,8 @@
-//! Port of `bento/adapters/ocr/rapid.py`: RapidOCR through the `bento-ocr` helper process.
+//! RapidOCR through the `bento-ocr` helper process.
 //!
-//! Python first tries RapidOCR in process (`rapidocr` + onnxruntime) and falls back to the downloadable `bento-ocr`
-//! helper binary. The Rust engine has no in-process OCR engine, so it always takes the helper path: same command
-//! (`bento-ocr <path>`), same allowlist check before spawning, same environment, timeout and exit codes, same JSON
+//! The engine runs OCR in the downloadable `bento-ocr`
+//! helper binary (no in-process OCR engine): command
+//! (`bento-ocr <path>`), allowlist check before spawning, environment, timeout and exit codes, JSON
 //! (`{"lines": [{"text": ..., "confidence": ...}]}`).
 
 use std::path::{Path, PathBuf};
@@ -97,7 +97,7 @@ fn helper_blocks(payload: &Value, asset_id: &str, source_ref: &str) -> Vec<OCRBl
         let Some(item) = item.as_object() else {
             continue;
         };
-        let text = python_str_or_empty(item.get("text"));
+        let text = display_str_or_empty(item.get("text"));
         if text.trim().is_empty() {
             continue;
         }
@@ -118,7 +118,7 @@ fn helper_blocks(payload: &Value, asset_id: &str, source_ref: &str) -> Vec<OCRBl
 }
 
 /// `str(value or "")`.
-fn python_str_or_empty(value: Option<&Value>) -> String {
+fn display_str_or_empty(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Number(number)) if number.as_f64() != Some(0.0) => number.to_string(),
@@ -155,12 +155,6 @@ impl OCRProviderPort for RapidOCRAdapter {
 mod tests {
     use super::*;
 
-    fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bento-rapid-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn helper_json_becomes_blocks() {
         let payload = serde_json::json!({"lines": [
@@ -186,34 +180,66 @@ mod tests {
         path
     }
 
+    /// A PSD (a format outside the allowlist) under an image name, as a share sheet may label it.
+    #[cfg(unix)]
+    fn write_psd(path: &Path) {
+        std::fs::write(path, b"8BPS\x00\x01\x00\x00\x00\x00\x00\x00\x00\x03").unwrap();
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn rapid_adapter_checks_the_format_before_spawning_the_helper() {
-        let dir = temp_dir();
-        let marker = dir.join("spawned");
-        let helper = script(&dir, &format!("touch {}", marker.display()));
-        let psd = dir.join("layers.png");
-        std::fs::write(&psd, b"8BPS\x00\x01\x00\x00\x00\x00\x00\x00").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("spawned");
+        let helper = script(dir.path(), &format!("touch '{}'\necho '{{}}'", marker.display()));
+        for name in ["layers.png", "shared.jpg"] {
+            let psd = dir.path().join(name);
+            write_psd(&psd);
+            let adapter = RapidOCRAdapter::new(None, None, None, Some(helper.clone()));
+
+            let error = adapter
+                .extract_text("asset_1", psd.to_str().unwrap())
+                .await
+                .unwrap_err();
+
+            assert_eq!(error.code, "unsupported_media_type");
+            assert!(!marker.exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rapid_adapter_hands_the_helper_the_source_path_and_reads_its_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("receipt.png");
+        image::RgbImage::from_pixel(40, 20, image::Rgb([255, 255, 255]))
+            .save(&source)
+            .unwrap();
+        let received = dir.path().join("received");
+        let body = format!("printf '%s' \"$1\" > '{}'\n", received.display())
+            + r#"echo '{"lines": [{"text": "Factura 2026", "confidence": 0.97}]}'"#;
+        let helper = script(dir.path(), &body);
         let adapter = RapidOCRAdapter::new(None, None, None, Some(helper));
 
-        let error = adapter
-            .extract_text("asset_1", psd.to_str().unwrap())
-            .await
-            .unwrap_err();
+        let blocks = adapter.extract_text("ast_1", source.to_str().unwrap()).await.unwrap();
 
-        assert_eq!(error.code, "unsupported_media_type");
-        assert!(!marker.exists());
-        std::fs::remove_dir_all(dir).ok();
+        assert_eq!(
+            blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>(),
+            ["Factura 2026"]
+        );
+        assert_eq!(blocks[0].confidence, Some(0.97));
+        assert_eq!(blocks[0].asset_id, "ast_1");
+        assert_eq!(std::fs::read_to_string(&received).unwrap(), source.to_str().unwrap());
     }
 
     #[cfg(unix)]
     #[tokio::test]
     async fn rapid_adapter_maps_the_helper_unsupported_exit_code_and_reads_lines() {
-        let dir = temp_dir();
-        let image = dir.join("scan.png");
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("scan.png");
         image::RgbImage::new(8, 8).save(&image).unwrap();
 
-        let unsupported = RapidOCRAdapter::new(None, None, None, Some(script(&dir, "exit 3")));
+        let unsupported = RapidOCRAdapter::new(None, None, None, Some(script(dir.path(), "exit 3")));
         let error = unsupported
             .extract_text("asset_1", image.to_str().unwrap())
             .await
@@ -225,7 +251,7 @@ mod tests {
             None,
             None,
             Some(script(
-                &dir,
+                dir.path(),
                 r#"echo '{"lines": [{"text": "hola", "confidence": 0.5}]}'"#,
             )),
         );
@@ -234,12 +260,11 @@ mod tests {
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0].text, "hola");
 
-        let failing = RapidOCRAdapter::new(None, None, None, Some(script(&dir, "exit 2")));
+        let failing = RapidOCRAdapter::new(None, None, None, Some(script(dir.path(), "exit 2")));
         let error = failing
             .extract_text("asset_1", image.to_str().unwrap())
             .await
             .unwrap_err();
         assert!(error.message.contains("exited with code 2"));
-        std::fs::remove_dir_all(dir).ok();
     }
 }

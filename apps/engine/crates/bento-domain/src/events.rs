@@ -1,4 +1,4 @@
-//! Port of `bento/domain/events.py`: topics of the library change stream (`GET /events`).
+//! Topics of the library change stream (`GET /events`).
 
 crate::str_enum! {
     pub enum ChangeTopic {

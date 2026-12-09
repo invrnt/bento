@@ -1,5 +1,3 @@
-//! Port of `bento/ports/indexing.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -62,7 +60,7 @@ pub trait PDFPageRendererPort: Send + Sync {
     async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError>;
 }
 
-// Ports the application layer defines (Python `bento/application/...`), here so adapters can implement them.
+// Ports the application layer defines, here so adapters can implement them.
 
 /// Pre-Stage-24 providers (`mock`, `disabled`): one vector per asset, no space, no prefixes.
 #[async_trait]
@@ -128,7 +126,7 @@ pub trait DocumentTextPresencePort: Send + Sync {
 
 #[async_trait]
 pub trait IndexableAssetsPort: Send + Sync {
-    /// Keyset page of live assets ordered by id. Python defaults: `after_id = None`, `limit = 200`.
+    /// Keyset page of live assets ordered by id. Defaults: `after_id = None`, `limit = 200`.
     async fn list_live(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Asset>, DomainError>;
 }
 

@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/sync/`: SQLite adapters of the sync engine (change capture, outbox, apply, snapshots).
+//! SQLite adapters of the sync engine (change capture, outbox, apply, snapshots).
 pub mod apply;
 pub mod capture;
 pub mod index_data;
@@ -27,7 +27,7 @@ pub use records::{Now, NowMs, system_now, system_now_fn, system_now_ms, system_n
 pub use snapshot_source::{SQLiteFullStatePublisher, SQLiteSnapshotSource};
 pub use store::{SQLiteHlcSource, SQLiteHoldState, SQLiteSyncOutbox, SQLiteSyncStateStore};
 
-/// Keyword arguments of `SQLiteSyncAdapters.create` (Python defaults via `Default`).
+/// Keyword arguments of `SQLiteSyncAdapters.create` (defaults via `Default`).
 #[derive(Clone)]
 pub struct SQLiteSyncAdaptersOptions {
     pub space_id: String,

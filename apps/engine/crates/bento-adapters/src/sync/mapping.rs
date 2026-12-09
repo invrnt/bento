@@ -1,13 +1,11 @@
-//! Port of `bento/adapters/sync/mapping.py`.
-//!
 //! Tracked tables ↔ synced entities: column → field mapping and JSON-safe values.
 //!
-//! Values on the wire: timestamps are ISO-8601 UTC strings (Python `datetime.isoformat()`: `+00:00`, microseconds
+//! Values on the wire: timestamps are ISO-8601 UTC strings (`+00:00`, microseconds
 //! only when non-zero), `exif` is a JSON object, blob `parts` are `[{index, channel_id, message_id, size_bytes}]`
 //! with integer ids, everything else is a JSON scalar.
 //!
 //! Rows are read as [`Row`] maps (column name → SQLite value), since the Rust adapters have no ORM. Timestamps are
-//! stored the way SQLAlchemy writes them on SQLite (`YYYY-MM-DD HH:MM:SS.ffffff`, naive UTC).
+//! stored in the catalog format (`YYYY-MM-DD HH:MM:SS.ffffff`, naive UTC).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -18,7 +16,7 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::sync::SyncEntity;
-use bento_domain::sync_codec::{py_float_repr, py_int, py_str};
+use bento_domain::sync_codec::{coerce_int, display_str, float_repr};
 
 use super::records::sql_error;
 
@@ -302,7 +300,7 @@ pub fn value_text(value: &SqlValue) -> String {
     match value {
         SqlValue::Null => "None".to_owned(),
         SqlValue::Integer(number) => number.to_string(),
-        SqlValue::Real(number) => py_float_repr(*number),
+        SqlValue::Real(number) => float_repr(*number),
         SqlValue::Text(text) => text.clone(),
         SqlValue::Blob(bytes) => String::from_utf8_lossy(bytes).into_owned(),
     }
@@ -436,7 +434,7 @@ const NULLABLE_INTS: [&str; 7] = [
     "motion_video_bytes",
 ];
 
-/// Column value for a wire value; `Err` on malformed input (Python's `ValueError`/`TypeError`).
+/// Column value for a wire value; `Err` on malformed input.
 pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<SqlValue, String> {
     if tracked.is_datetime(field) {
         return Ok(match parse_datetime(value)? {
@@ -447,9 +445,9 @@ pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<S
     if field == "exif" {
         return match value {
             Value::Null => Ok(SqlValue::Null),
-            Value::Object(_) => Ok(SqlValue::Text(crate::db::models::python_json_dumps(
+            Value::Object(_) => Ok(SqlValue::Text(crate::db::models::dump_json(
                 value,
-                crate::db::models::PyJsonStyle::DEFAULT,
+                crate::db::models::JsonDumpStyle::DEFAULT,
             ))),
             _ => Err("exif must be an object".to_owned()),
         };
@@ -484,16 +482,16 @@ pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<S
     }
 }
 
-/// Python `_int`: integers and integer strings (not booleans, not floats).
+/// Integers and integer strings (not booleans, not floats).
 pub fn wire_int(value: &Value) -> Result<i64, String> {
     match value {
         Value::Number(number) => number.as_i64().ok_or_else(|| "expected an integer".to_owned()),
-        Value::String(text) => parse_py_int(text).ok_or_else(|| format!("invalid literal for int(): {text:?}")),
+        Value::String(text) => parse_int_text(text).ok_or_else(|| format!("invalid literal for int(): {text:?}")),
         _ => Err("expected an integer".to_owned()),
     }
 }
 
-/// Python `_float`: any JSON number (not booleans).
+/// Any JSON number (not booleans).
 pub fn wire_float(value: &Value) -> Result<f64, String> {
     match value {
         Value::Number(number) => number.as_f64().ok_or_else(|| "expected a number".to_owned()),
@@ -501,18 +499,18 @@ pub fn wire_float(value: &Value) -> Result<f64, String> {
     }
 }
 
-/// Python `int(text)` for base-10 strings (whitespace, sign, `_` separators).
-pub fn parse_py_int(text: &str) -> Option<i64> {
-    py_int(&Value::String(text.to_owned())).ok()
+/// Integer literal for base-10 strings (whitespace, sign, `_` separators).
+pub fn parse_int_text(text: &str) -> Option<i64> {
+    coerce_int(&Value::String(text.to_owned())).ok()
 }
 
-/// Python `_int_or_text`: an integer when the text parses as one, else the text.
+/// An integer when the text parses as one, else the text.
 pub fn int_or_text(value: &SqlValue) -> Value {
     match value {
         SqlValue::Integer(number) => Value::from(*number),
         other => {
             let text = value_text(other);
-            match parse_py_int(&text) {
+            match parse_int_text(&text) {
                 Some(number) => Value::from(number),
                 None => Value::String(text),
             }
@@ -565,8 +563,8 @@ pub fn parts_from_wire(blob_id: &str, value: &Value) -> Result<Vec<BlobPartRow>,
         parts.push(BlobPartRow {
             blob_ref_id: blob_id.to_owned(),
             part_index: wire_int(get("index")?)?,
-            channel_id: SqlValue::Text(py_str(get("channel_id")?)),
-            message_id: SqlValue::Text(py_str(get("message_id")?)),
+            channel_id: SqlValue::Text(display_str(get("channel_id")?)),
+            message_id: SqlValue::Text(display_str(get("message_id")?)),
             size_bytes: wire_int(get("size_bytes")?)?,
         });
     }
@@ -623,7 +621,7 @@ pub fn asset_ids_from_wire(pack_id: &str, value: &Value) -> Result<Vec<String>, 
 
 // Timestamps
 
-/// Python `datetime.isoformat()` of a UTC timestamp: `YYYY-MM-DDTHH:MM:SS[.ffffff]+00:00`.
+/// ISO-8601 of a UTC timestamp: `YYYY-MM-DDTHH:MM:SS[.ffffff]+00:00`.
 pub fn format_datetime(value: &DateTime<Utc>) -> String {
     let micros = value.timestamp_subsec_micros().min(999_999);
     let base = value.format("%Y-%m-%dT%H:%M:%S");
@@ -634,17 +632,17 @@ pub fn format_datetime(value: &DateTime<Utc>) -> String {
     }
 }
 
-/// How SQLAlchemy stores `DateTime` on SQLite (naive UTC, always with microseconds).
+/// The catalog's `DateTime` format (naive UTC, always with microseconds).
 pub fn to_db_datetime(value: &DateTime<Utc>) -> String {
     crate::db::models::format_datetime(value)
 }
 
-/// A stored timestamp (SQLAlchemy format, ISO-8601 with or without offset); naive values are UTC.
+/// A stored timestamp (catalog format, ISO-8601 with or without offset); naive values are UTC.
 pub fn parse_db_datetime(text: &str) -> Option<DateTime<Utc>> {
     crate::db::models::parse_datetime(text)
 }
 
-/// Python `datetime.fromisoformat` (3.11+) for the shapes Bento writes; naive values are UTC.
+/// Parses ISO-8601 for the shapes Bento writes; naive values are UTC.
 pub fn parse_iso_datetime(text: &str) -> Option<DateTime<Utc>> {
     let trimmed = text.trim();
     if trimmed.len() < 10 || !trimmed.is_char_boundary(10) {
@@ -652,7 +650,7 @@ pub fn parse_iso_datetime(text: &str) -> Option<DateTime<Utc>> {
     }
     let mut normalized = trimmed.to_owned();
     if normalized.len() > 10 {
-        // Python accepts any single separator between date and time.
+        // Any single separator is accepted between date and time.
         let separator_end = normalized[10..].chars().next().map(char::len_utf8).unwrap_or(1);
         normalized.replace_range(10..10 + separator_end, "T");
     }
@@ -711,7 +709,7 @@ pub fn same_value(tracked: &TrackedModel, field: &str, left: &SqlValue, right: &
     sql_equal(left, right)
 }
 
-/// Python `==` between stored values (`1 == 1.0`).
+/// Equality between stored values (`1 == 1.0`).
 pub fn sql_equal(left: &SqlValue, right: &SqlValue) -> bool {
     match (left, right) {
         (SqlValue::Integer(a), SqlValue::Real(b)) | (SqlValue::Real(b), SqlValue::Integer(a)) => (*a as f64) == *b,
@@ -885,7 +883,7 @@ mod tests {
     }
 
     #[test]
-    fn timestamps_follow_python_isoformat() {
+    fn timestamps_follow_isoformat() {
         let whole = Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap();
         assert_eq!(format_datetime(&whole), "2026-03-01T12:00:00+00:00");
         let fraction = whole + chrono::Duration::microseconds(1_500);
@@ -900,7 +898,7 @@ mod tests {
     }
 
     #[test]
-    fn stored_timestamps_and_flags_go_to_the_wire_like_python() {
+    fn stored_timestamps_and_flags_go_to_the_wire() {
         let value = to_wire(
             &FOLDER,
             "created_at",
@@ -1015,11 +1013,11 @@ mod tests {
     }
 
     #[test]
-    fn python_int_parsing() {
-        assert_eq!(parse_py_int(" -12 "), Some(-12));
-        assert_eq!(parse_py_int("1_000"), Some(1000));
-        assert_eq!(parse_py_int("1.5"), None);
-        assert_eq!(parse_py_int("_1"), None);
-        assert_eq!(py_float_repr(1.0), "1.0");
+    fn int_text_parsing() {
+        assert_eq!(parse_int_text(" -12 "), Some(-12));
+        assert_eq!(parse_int_text("1_000"), Some(1000));
+        assert_eq!(parse_int_text("1.5"), None);
+        assert_eq!(parse_int_text("_1"), None);
+        assert_eq!(float_repr(1.0), "1.0");
     }
 }

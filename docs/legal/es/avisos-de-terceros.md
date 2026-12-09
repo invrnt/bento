@@ -26,33 +26,39 @@ Bento se construye con componentes de código abierto. Esta lista resume los pri
 | Electron | MIT |
 | Chromium (incluido en Electron) | BSD-3-Clause y otras licencias de terceros listadas por Electron |
 | Node.js (incluido en Electron) | MIT |
-| PyInstaller (empaqueta los procesos locales) | GPL-2.0-or-later con excepción para el cargador, que permite distribuir aplicaciones empaquetadas |
-| Python | PSF-2.0 |
 
-### Procesos locales (API y tareas en segundo plano)
+### Motor local (API y tareas en segundo plano, en la aplicación de escritorio, la CLI y la aplicación Android)
 
 | Componente | Licencia |
 |---|---|
-| FastAPI | MIT |
-| Starlette | BSD-3-Clause |
-| Uvicorn | BSD-3-Clause |
-| Pydantic, pydantic-settings | MIT |
-| python-dotenv | BSD-3-Clause |
-| python-multipart | Apache-2.0 |
-| SQLAlchemy | MIT |
-| Alembic | MIT |
-| SQLite | Dominio público |
-| Telethon | MIT |
-| pyaes | MIT |
-| rsa | Apache-2.0 |
-| cryptography | Apache-2.0 OR BSD-3-Clause |
-| spake2 | MIT |
-| segno | BSD-3-Clause |
-| watchdog | Apache-2.0 |
-| websockets | BSD-3-Clause |
-| Pillow | MIT-CMU |
-| pypdfium2 y PDFium | (Apache-2.0 OR BSD-3-Clause) y licencias de terceros de PDFium |
-| RapidOCR | Apache-2.0 |
+| Biblioteca estándar de Rust | MIT OR Apache-2.0 |
+| Tokio | MIT |
+| axum, hyper, tower-http | MIT |
+| serde, serde_json | MIT OR Apache-2.0 |
+| clap | MIT OR Apache-2.0 |
+| tracing | MIT |
+| rusqlite | MIT |
+| SQLite (compilado dentro de rusqlite) | Dominio público |
+| grammers (cliente MTProto) | MIT OR Apache-2.0 |
+| Crates de RustCrypto (aes-gcm, hkdf, hmac, sha1, sha2) | MIT OR Apache-2.0 |
+| x25519-dalek | BSD-3-Clause |
+| spake2 (RustCrypto) | MIT OR Apache-2.0 |
+| qrcode | MIT OR Apache-2.0 |
+| notify (vigilancia de archivos) | CC0-1.0 |
+| reqwest | MIT OR Apache-2.0 |
+| rustls | Apache-2.0 OR ISC OR MIT |
+| tokio-tungstenite (WebSockets) | MIT |
+| image | MIT OR Apache-2.0 |
+| kamadak-exif | BSD-2-Clause |
+| libheif-rs | MIT |
+| libheif y libde265 (decodificación HEIF/HEIC en escritorio y CLI, enlazadas dinámicamente) | LGPL-3.0 |
+| pdfium-render | MIT OR Apache-2.0 |
+| PDFium (se carga al ejecutar si está presente) | BSD-3-Clause y licencias de terceros de PDFium |
+| uniffi (enlaces de Android) | MPL-2.0 |
+| JNA (enlaces de Android) | Apache-2.0 OR LGPL-2.1 |
+| RapidOCR (adaptación de su proceso de OCR y sus conversiones ONNX de los modelos de PaddleOCR) | Apache-2.0 |
+| Modelos de PaddleOCR (PP-OCRv6, clasificador PP-OCR mobile v2.0) | Apache-2.0 |
+| `ort` (enlaces de ONNX Runtime para Rust) | MIT OR Apache-2.0 |
 | ONNX Runtime | MIT |
 
 ### Interfaz

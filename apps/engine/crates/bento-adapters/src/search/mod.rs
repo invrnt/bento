@@ -1,9 +1,6 @@
-//! Port of `bento/adapters/search/`.
-//!
-//! Besides the `pub mod` lines, this file holds the small SQL helpers the three search modules share (the Python
-//! modules got them from SQLAlchemy): the session scope over [`Database`], SQLAlchemy's `DateTime` text format,
-//! `LIKE` escaping for `contains(..., autoescape=True)` and Python's `json.dumps(..., sort_keys=True,
-//! ensure_ascii=False)`.
+//! Besides the `pub mod` lines, this file holds the small SQL helpers the three search modules share: the
+//! session scope over [`Database`], the catalog's `DateTime` text format,
+//! `LIKE` escaping for substring matches and JSON text with sorted keys and raw non-ASCII.
 pub mod composite;
 pub mod sqlite_fts;
 pub mod sqlite_vec;
@@ -26,7 +23,7 @@ pub(crate) fn session<T>(
         .map_err(DomainError::from)
 }
 
-/// A SQLite failure as a domain error (Python let SQLAlchemy errors surface as 500s).
+/// A SQLite failure as a domain error (surfaces as a 500).
 pub(crate) fn sql_err(error: rusqlite::Error) -> DomainError {
     tracing::warn!(error = %error, "Search index database error");
     DomainError {
@@ -36,7 +33,7 @@ pub(crate) fn sql_err(error: rusqlite::Error) -> DomainError {
     }
 }
 
-/// `ValueError` / `RuntimeError` of the Python adapters, as a domain error with the same message.
+/// An invalid value or runtime failure, as a domain error with the same message.
 pub(crate) fn value_error(message: impl Into<String>) -> DomainError {
     DomainError {
         code: "validation_failed".to_string(),
@@ -45,13 +42,13 @@ pub(crate) fn value_error(message: impl Into<String>) -> DomainError {
     }
 }
 
-/// SQLAlchemy's SQLite `DateTime` storage format (`2026-01-01 12:00:00.000000`, UTC wall time, no offset).
+/// The catalog's `DateTime` storage format (`2026-01-01 12:00:00.000000`, UTC wall time, no offset).
 pub(crate) fn format_timestamp(value: &DateTime<Utc>) -> String {
     format_datetime(value)
 }
 
-/// A datetime bound by the `sqlite3` module's default adapter (`datetime.isoformat(" ")`), as raw `text()`
-/// statements did in Python: `2026-01-01 12:00:00+00:00`, microseconds only when non-zero.
+/// A datetime in the text form raw SQL statements of earlier Bento versions stored
+/// (ISO-8601 with a space separator): `2026-01-01 12:00:00+00:00`, microseconds only when non-zero.
 pub(crate) fn format_isoformat_space(value: &DateTime<Utc>) -> String {
     if value.nanosecond() / 1000 == 0 {
         value.format("%Y-%m-%d %H:%M:%S+00:00").to_string()
@@ -60,7 +57,7 @@ pub(crate) fn format_isoformat_space(value: &DateTime<Utc>) -> String {
     }
 }
 
-/// Reads a stored datetime (`db::models::parse_datetime`: SQLAlchemy's format, ISO 8601, naive is UTC).
+/// Reads a stored datetime (`db::models::parse_datetime`: the catalog format, ISO 8601, naive is UTC).
 pub(crate) fn parse_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     parse_datetime(raw)
 }
@@ -70,7 +67,7 @@ pub(crate) fn timestamp_or_epoch(raw: Option<&str>) -> DateTime<Utc> {
     raw.and_then(parse_timestamp).unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
 }
 
-/// The bound value of SQLAlchemy's `column.contains(value, autoescape=True)`, used as
+/// The bound value of an escaped substring match, used as
 /// `column LIKE '%' || ? || '%' ESCAPE '/'`.
 pub(crate) fn like_contains_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
@@ -83,14 +80,14 @@ pub(crate) fn like_contains_escape(value: &str) -> String {
     out
 }
 
-/// Python's `json.dumps(value, ensure_ascii=False, sort_keys=True)` (default separators `, ` and `: `).
-pub(crate) fn python_json_dumps(value: &Value) -> String {
+/// JSON with sorted keys, raw non-ASCII and the spaced separators `, ` and `: ` (the indexed text format).
+pub(crate) fn dump_json(value: &Value) -> String {
     let mut out = String::new();
-    write_python_json(value, &mut out);
+    write_json_value(value, &mut out);
     out
 }
 
-fn write_python_json(value: &Value, out: &mut String) {
+fn write_json_value(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
@@ -98,19 +95,19 @@ fn write_python_json(value: &Value, out: &mut String) {
             if number.is_i64() || number.is_u64() {
                 out.push_str(&number.to_string());
             } else if let Some(float) = number.as_f64() {
-                out.push_str(&python_float_repr(float));
+                out.push_str(&float_repr(float));
             } else {
                 out.push_str(&number.to_string());
             }
         }
-        Value::String(text) => write_python_json_string(text, out),
+        Value::String(text) => write_json_str(text, out),
         Value::Array(items) => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     out.push_str(", ");
                 }
-                write_python_json(item, out);
+                write_json_value(item, out);
             }
             out.push(']');
         }
@@ -122,16 +119,16 @@ fn write_python_json(value: &Value, out: &mut String) {
                 if index > 0 {
                     out.push_str(", ");
                 }
-                write_python_json_string(key, out);
+                write_json_str(key, out);
                 out.push_str(": ");
-                write_python_json(&map[key.as_str()], out);
+                write_json_value(&map[key.as_str()], out);
             }
             out.push('}');
         }
     }
 }
 
-fn write_python_json_string(text: &str, out: &mut String) {
+fn write_json_str(text: &str, out: &mut String) {
     out.push('"');
     for ch in text.chars() {
         match ch {
@@ -149,8 +146,8 @@ fn write_python_json_string(text: &str, out: &mut String) {
     out.push('"');
 }
 
-/// Python's `repr(float)`: the shortest round-trip digits, scientific notation below 1e-4 and from 1e16.
-pub(crate) fn python_float_repr(value: f64) -> String {
+/// Float text: the shortest round-trip digits, scientific notation below 1e-4 and from 1e16.
+pub(crate) fn float_repr(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_string();
     }
@@ -202,27 +199,27 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn json_dumps_matches_python() {
+    fn json_dumps_uses_spaced_separators() {
         let value = json!({"b": 1, "a": {"z": [1.5, "ñ\n"], "y": null}, "c": true});
         assert_eq!(
-            python_json_dumps(&value),
+            dump_json(&value),
             r#"{"a": {"y": null, "z": [1.5, "ñ\n"]}, "b": 1, "c": true}"#
         );
     }
 
     #[test]
-    fn float_repr_matches_python() {
-        assert_eq!(python_float_repr(1.0), "1.0");
-        assert_eq!(python_float_repr(0.1), "0.1");
-        assert_eq!(python_float_repr(1e16), "1e+16");
-        assert_eq!(python_float_repr(1.5e-5), "1.5e-05");
-        assert_eq!(python_float_repr(0.0001), "0.0001");
-        assert_eq!(python_float_repr(123456.789), "123456.789");
-        assert_eq!(python_float_repr(-2.5), "-2.5");
+    fn float_repr_uses_shortest_round_trip_digits() {
+        assert_eq!(float_repr(1.0), "1.0");
+        assert_eq!(float_repr(0.1), "0.1");
+        assert_eq!(float_repr(1e16), "1e+16");
+        assert_eq!(float_repr(1.5e-5), "1.5e-05");
+        assert_eq!(float_repr(0.0001), "0.0001");
+        assert_eq!(float_repr(123456.789), "123456.789");
+        assert_eq!(float_repr(-2.5), "-2.5");
     }
 
     #[test]
-    fn timestamps_round_trip_in_sqlalchemy_format() {
+    fn timestamps_round_trip_in_catalog_format() {
         let value = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
         assert_eq!(format_timestamp(&value), "2026-01-01 12:00:00.000000");
         assert_eq!(format_isoformat_space(&value), "2026-01-01 12:00:00+00:00");

@@ -1,9 +1,7 @@
-//! Port of `bento/application/sync/loop.py`.
-//!
 //! Worker sync loop: flush → pull → snapshot check → wait for activity, with backoff and status reporting.
 //!
-//! Python's `asyncio.Event` stop signal is a [`CancellationToken`]; `asyncio.wait_for` is `tokio::time::timeout`.
-//! Python catches any exception of a cycle; in Rust a cycle fails with a [`SyncFailure`] (a `DomainError` from a port,
+//! The stop signal is a [`CancellationToken`]; the cycle watchdog is `tokio::time::timeout`.
+//! A cycle fails with a [`SyncFailure`] (a `DomainError` from a port,
 //! or the cycle watchdog's timeout).
 
 use std::sync::Arc;
@@ -39,7 +37,7 @@ const PAUSED_ACCOUNT_CODES: &[&str] = &[
     TELEGRAM_SESSION_TOO_NEW,
 ];
 
-/// Python default jitter: `random.random`.
+/// Default jitter: `random.random`.
 pub type JitterFn = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 pub fn default_jitter() -> JitterFn {
@@ -79,15 +77,15 @@ impl Default for SyncLoopPolicy {
     }
 }
 
-/// What a failed cycle raised (Python: any `Exception`).
+/// What a failed cycle raised.
 #[derive(Debug, Clone)]
 pub enum SyncFailure {
     Domain(DomainError),
-    /// The cycle watchdog fired (Python `TimeoutError`).
+    /// The cycle watchdog fired.
     Timeout,
-    /// Python `ConnectionError` (named by its message).
+    /// A connection error (named by its message).
     Connection(String),
-    /// Any other failure, named like Python's exception class.
+    /// Any other failure, named by its error class.
     Other(String),
 }
 
@@ -103,7 +101,7 @@ impl std::fmt::Display for SyncFailure {
     }
 }
 
-/// The engine operations the loop drives (Python passes the concrete `SyncEngine`); fakeable in tests.
+/// The engine operations the loop drives; fakeable in tests.
 #[async_trait]
 pub trait SyncCyclePort: Send + Sync {
     async fn prepare(&self, context: VaultContext) -> Result<VaultContext, DomainError>;
@@ -168,7 +166,7 @@ pub struct SyncLoop {
 }
 
 impl SyncLoop {
-    /// Python's injectable `sleep` is not used by the loop itself (it waits on the stop event), so it is not taken.
+    /// The loop needs no sleep function: it waits on the stop event.
     pub fn new(
         engine: Arc<dyn SyncCyclePort>,
         vault: Arc<dyn VaultSessionPort>,
@@ -196,7 +194,7 @@ impl SyncLoop {
     }
 
     /// Run until `stop` is cancelled. Failures of a cycle are reported and retried; only a failure while reporting
-    /// one (the sync state store itself failing) ends the loop with an error, as in Python.
+    /// one (the sync state store itself failing) ends the loop with an error.
     pub async fn run(&self, stop: CancellationToken) -> Result<(), DomainError> {
         let mut backoff = self.policy.backoff_initial_seconds;
         while !stop.is_cancelled() {
@@ -233,7 +231,7 @@ impl SyncLoop {
         Ok(())
     }
 
-    /// One pass of Python's `try` body: a completed cycle resets the backoff before waiting for work.
+    /// One fallible pass: a completed cycle resets the backoff before waiting for work.
     async fn attempt(&self, stop: &CancellationToken, backoff: &mut f64) -> Result<(), SyncFailure> {
         let timeout = seconds_to_duration(self.policy.cycle_timeout_seconds);
         let context = tokio::time::timeout(timeout, self.vault.current())
@@ -267,7 +265,7 @@ impl SyncLoop {
     }
 
     async fn wait_for_work(&self, stop: &CancellationToken, context: &VaultContext) -> Result<(), DomainError> {
-        // Dropping the future cancels the wait (Python cancels the task in `finally`).
+        // Dropping the future cancels the wait.
         let activity = self
             .transport
             .wait_for_activity(&context.layout, self.policy.activity_timeout_seconds);

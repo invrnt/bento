@@ -1,0 +1,10 @@
+{
+  "name": "bento-readme-builder",
+  "private": true,
+  "description": "Builds README.md, README.es.md and docs/assets/readme (bun scripts/readme/build.ts).",
+  "type": "module",
+  "dependencies": {
+    "harfbuzzjs": "1.6.4",
+    "wawoff2": "2.0.1"
+  }
+}

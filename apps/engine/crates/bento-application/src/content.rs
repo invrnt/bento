@@ -1,5 +1,3 @@
-//! Port of `bento/application/content.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Plaintext access to asset content from the local cache, the backup source, or the remote store.
 
 use std::collections::HashMap;
@@ -54,7 +52,7 @@ pub trait ContentCachePort: Send + Sync {
 
     fn path_for(&self, blob_id: &str) -> PathBuf;
 
-    /// Python `lease(blob_id)` context manager: the lease lasts until the returned guard is dropped.
+    /// Leases `blob_id`: the lease lasts until the returned guard is dropped.
     fn lease(&self, blob_id: &str) -> ContentLease;
 }
 
@@ -117,13 +115,13 @@ impl TransferTracker {
 /// Called after a download grows the cache (the cache budget enforcement).
 pub type CacheGrowthCallback = Arc<dyn Fn() -> BoxFuture<'static, Result<(), DomainError>> + Send + Sync>;
 
-/// Keyword arguments of `AssetContentService` that have defaults in Python.
+/// Keyword arguments of `AssetContentService` that have defaults.
 #[derive(Clone)]
 pub struct AssetContentOptions {
     pub sources: Option<Arc<dyn SourceFilesPort>>,
     pub tracker: Option<Arc<TransferTracker>>,
     pub on_cache_growth: Option<CacheGrowthCallback>,
-    /// Python default: [`FULL_FETCH_THRESHOLD_BYTES`].
+    /// Default: [`FULL_FETCH_THRESHOLD_BYTES`].
     pub full_fetch_threshold: i64,
 }
 
@@ -138,8 +136,8 @@ impl Default for AssetContentOptions {
     }
 }
 
-/// Removes a partial download unless it was moved into place (also on cancellation, like Python's
-/// `except BaseException`).
+/// Removes a partial download unless it was moved into place (also on cancellation or any other
+/// failure).
 struct PartialFile {
     path: PathBuf,
     armed: bool,
@@ -398,7 +396,7 @@ impl AssetContentPort for AssetContentService {
     }
 }
 
-/// An OS error while reading or caching content (Python lets `OSError` surface; here it is a domain error).
+/// An OS error while reading or caching content (reported as a domain error).
 fn io_error(stage: &str, error: io::Error) -> DomainError {
     DomainError::new(
         "content_io_error",

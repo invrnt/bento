@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/keys.py`.
-//!
 //! `keys` messages (architecture § Keys messages): rotated keyrings granted per device, authenticated by the sender.
 //!
 //! ```json
@@ -83,7 +81,7 @@ pub fn grant_auth_payload(message: &KeysMessage, recipient_device_id: &str, seal
 
 /// Canonical JSON `.bkeys` document granting `keyring` to each `recipients` device id → X25519 public key.
 ///
-/// Python default: `removed_device_ids = ()`.
+/// Default: `removed_device_ids = ()`.
 pub fn build_keys_message(
     crypto: &dyn VaultCryptoPort,
     sender: &DeviceIdentity,
@@ -447,7 +445,7 @@ mod tests {
     use bento_domain::devices::DevicePlatform;
     use chrono::{DateTime, Utc};
 
-    // test_sync_rules.py: strict parsing, grant payloads, keyring merges
+    // Strict parsing, grant payloads, keyring merges
 
     fn keys_json(overrides: &[(&str, Value)]) -> Vec<u8> {
         let mut message = json!({
@@ -632,7 +630,7 @@ mod tests {
         );
     }
 
-    // test_keys_grants.py: sender-authenticated grants with in-memory doubles
+    // Sender-authenticated grants with in-memory doubles
 
     fn now() -> DateTime<Utc> {
         at(2026, 10, 31, 12, 0, 0)

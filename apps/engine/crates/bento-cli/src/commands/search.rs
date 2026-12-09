@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/search.py`.
-//!
 //! find: name, metadata, OCR text and semantic search, with Bento paths in the results.
 
 use serde_json::{Map, Value, json};
@@ -21,17 +19,17 @@ pub const SEARCH_TYPES: [&str; 8] = [
     "album",
 ];
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 /// `item.get("asset_id") or item.get("id")`.
 fn item_key(item: &Value) -> String {
     match item.get("asset_id") {
         Some(Value::String(id)) if !id.is_empty() => id.clone(),
-        Some(value) if !value.is_null() && value.as_str().is_none() => py_str(Some(value)),
-        _ => py_str(item.get("id")),
+        Some(value) if !value.is_null() && value.as_str().is_none() => display_str(Some(value)),
+        _ => display_str(item.get("id")),
     }
 }
 
@@ -39,7 +37,7 @@ fn text_or(value: Option<&Value>, fallback: &str) -> String {
     match value {
         None | Some(Value::Null) => fallback.to_string(),
         Some(Value::String(text)) if text.is_empty() => fallback.to_string(),
-        other => py_str(other),
+        other => display_str(other),
     }
 }
 
@@ -223,14 +221,14 @@ mod tests {
     }
 
     #[test]
-    fn empty_cells_follow_python_fallbacks() {
+    fn empty_cells_use_fallbacks() {
         assert_eq!(text_or(None, "-"), "-");
         assert_eq!(text_or(Some(&json!("")), "-"), "-");
         assert_eq!(text_or(Some(&json!("/a")), "-"), "/a");
     }
 
     #[test]
-    fn find_flags_keep_python_dests() {
+    fn find_flags_keep_their_dests() {
         let all = commands();
         let dests: Vec<Option<&str>> = all[0].args.iter().map(|item| item.options.dest).collect();
         assert!(dests.contains(&Some("within")));

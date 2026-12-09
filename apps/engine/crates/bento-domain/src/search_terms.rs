@@ -1,10 +1,8 @@
-//! Port of `bento/domain/search_terms.py`.
-//!
 //! Lexical matching rules of search: which query words count, and how a word matches a name or a text.
 //!
 //! Pure: no IO. Used by FTS, file-name, metadata, folder, album and OCR matching (`product/search.md` §Lexical
-//! matching). This module also holds the Python `str` compatibility helpers (`casefold`, `isspace`, `isalpha`,
-//! `isdigit`, `strip`, `split`, `splitlines`) the other domain modules need to match the Python reference exactly.
+//! matching). This module also holds the Unicode string helpers (`casefold`, `isspace`, `isalpha`,
+//! `isdigit`, `strip`, `split`, `splitlines`) the other domain modules share, with `str` method semantics.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -34,7 +32,7 @@ pub const STOP_WORDS_LIST: &[&str] = &[
 
 pub static STOP_WORDS: Lazy<HashSet<&'static str>> = Lazy::new(|| STOP_WORDS_LIST.iter().copied().collect());
 
-/// Character class of Python's `\w` for `str` patterns (`str.isalnum()` plus `_`).
+/// Unicode word character class `\w` (`str.isalnum()` plus `_`).
 pub const PY_WORD_CLASS: &str = r"\p{L}\p{N}_";
 
 static PHRASE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#""([^"]+)""#).expect("valid phrase regex"));
@@ -44,7 +42,7 @@ static WORD_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[\p{L}\p{N}]+").expect("
 const SEPARATORS: &[char] = &['.', '_', '-', '@'];
 
 // --------------------------------------------------------------------------------------
-// Python `str` compatibility helpers
+// Unicode string helpers
 
 static ALPHA_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\A\p{L}\z").expect("valid alpha regex"));
 static DECIMAL_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\A\p{Nd}\z").expect("valid decimal regex"));
@@ -55,22 +53,22 @@ fn char_matches(re: &Regex, c: char) -> bool {
     re.is_match(c.encode_utf8(&mut buf))
 }
 
-/// Python `str.isspace()` for one character (and what Python's `\s` matches).
-pub fn is_py_space(c: char) -> bool {
+/// Whether one character is whitespace (`str.isspace` rules; also what `\s` matches).
+pub fn is_space_char(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
-/// Python `str.isalpha()` for one character (general category `L*`).
-pub fn py_isalpha(c: char) -> bool {
+/// Whether one character is alphabetic (general category `L*`).
+pub fn is_alpha_char(c: char) -> bool {
     if c.is_ascii() {
         return c.is_ascii_alphabetic();
     }
     char_matches(&ALPHA_RE, c)
 }
 
-/// Python `str.isdigit()` for one character: decimal digits plus the `Numeric_Type=Digit` characters
+/// Whether one character is a digit: decimal digits plus the `Numeric_Type=Digit` characters
 /// (superscripts, subscripts, circled digits).
-pub fn py_isdigit(c: char) -> bool {
+pub fn is_digit_char(c: char) -> bool {
     if c.is_ascii() {
         return c.is_ascii_digit();
     }
@@ -100,29 +98,29 @@ pub fn py_isdigit(c: char) -> bool {
     )
 }
 
-/// General category `So`, `Sk` or `Co` (Python `unicodedata.category(c) in {"So", "Sk", "Cs", "Co"}`; surrogates
+/// General category `So`, `Sk` or `Co` (`{"So", "Sk", "Cs", "Co"}`; surrogates
 /// cannot occur in a Rust `char`).
 pub fn is_symbol_category(c: char) -> bool {
     char_matches(&SYMBOL_RE, c)
 }
 
-/// Python `str.strip()` with no arguments.
-pub fn py_strip(text: &str) -> &str {
-    text.trim_matches(is_py_space)
+/// `text` without leading and trailing whitespace ([`is_space_char`]).
+pub fn strip_ws(text: &str) -> &str {
+    text.trim_matches(is_space_char)
 }
 
-/// Python `str.rstrip()` with no arguments.
-pub fn py_rstrip(text: &str) -> &str {
-    text.trim_end_matches(is_py_space)
+/// `text` without trailing whitespace ([`is_space_char`]).
+pub fn rstrip_ws(text: &str) -> &str {
+    text.trim_end_matches(is_space_char)
 }
 
-/// Python `str.split()` with no arguments.
-pub fn py_split_whitespace(text: &str) -> Vec<&str> {
-    text.split(is_py_space).filter(|part| !part.is_empty()).collect()
+/// Words of `text` split on runs of whitespace ([`is_space_char`]).
+pub fn split_ws(text: &str) -> Vec<&str> {
+    text.split(is_space_char).filter(|part| !part.is_empty()).collect()
 }
 
-/// Python `str.splitlines()` (line boundaries `\n`, `\r`, `\r\n`, `\v`, `\f`, `\x1c`-`\x1e`, `\x85`, U+2028, U+2029).
-pub fn py_splitlines(text: &str) -> Vec<&str> {
+/// Lines of `text` (line boundaries `\n`, `\r`, `\r\n`, `\v`, `\f`, `\x1c`-`\x1e`, `\x85`, U+2028, U+2029).
+pub fn text_lines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut start = 0;
     let mut iter = text.char_indices().peekable();
@@ -233,7 +231,7 @@ fn simple_casefold(c: char) -> Option<char> {
     })
 }
 
-/// Python `str.casefold()`. Covers the full foldings of Latin, Greek (without iota subscripts), Armenian and the
+/// Unicode case folding. Covers the full foldings of Latin, Greek (without iota subscripts), Armenian and the
 /// ligatures, plus every simple folding that differs from `char::to_lowercase`.
 pub fn casefold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -253,7 +251,7 @@ pub fn casefold(text: &str) -> String {
     out
 }
 
-/// Order-preserving de-duplication (Python `dict.fromkeys`).
+/// Order-preserving de-duplication.
 pub fn dedupe<T: Clone + Eq + std::hash::Hash>(items: impl IntoIterator<Item = T>) -> Vec<T> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -539,13 +537,13 @@ mod tests {
     }
 
     #[test]
-    fn python_string_helpers() {
+    fn string_helpers() {
         assert_eq!(casefold("Straße ΣΑΣ"), "strasse σασ");
-        assert_eq!(py_splitlines("a\r\nb\nc"), vec!["a", "b", "c"]);
-        assert_eq!(py_splitlines("a\n"), vec!["a"]);
-        assert_eq!(py_split_whitespace("  a \t b\n"), vec!["a", "b"]);
-        assert!(py_isdigit('²') && py_isdigit('7') && !py_isdigit('½'));
-        assert!(py_isalpha('ñ') && !py_isalpha('\u{0303}'));
+        assert_eq!(text_lines("a\r\nb\nc"), vec!["a", "b", "c"]);
+        assert_eq!(text_lines("a\n"), vec!["a"]);
+        assert_eq!(split_ws("  a \t b\n"), vec!["a", "b"]);
+        assert!(is_digit_char('²') && is_digit_char('7') && !is_digit_char('½'));
+        assert!(is_alpha_char('ñ') && !is_alpha_char('\u{0303}'));
         assert!(is_symbol_category('👍') && !is_symbol_category('€'));
     }
 }

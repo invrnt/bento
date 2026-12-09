@@ -1,11 +1,11 @@
-//! Port of `bento/adapters/media/metadata.py`: `UploadMetadataExtractorPort` on the local file — MIME sniffing,
+//! `UploadMetadataExtractorPort` on the local file — MIME sniffing,
 //! EXIF capture evidence and media facts, XMP Motion Photo layout, and video tags
 //! (`docs/api/photo-backup-contract.md` §3.1).
 //!
 //! Capture time is not decided here: the raw evidence goes to `resolve_capture_time` in the ingestion service.
 //!
-//! EXIF is read with `kamadak-exif` and mapped to exactly what Pillow's `getexif()` gave the Python backend: IFD0,
-//! the Exif sub-IFD and the GPS IFD under Pillow's tag names, numbers as Pillow decodes them (rationals as floats,
+//! EXIF is read with `kamadak-exif` and mapped to the Pillow-shaped JSON earlier Bento versions stored: IFD0,
+//! the Exif sub-IFD and the GPS IFD under Pillow's tag names, numbers as Pillow decoded them (rationals as floats,
 //! scalars vs. lists by Pillow's tag lengths, bytes as hex), so stored `exif` JSON stays identical.
 
 use std::fs::File;
@@ -331,7 +331,7 @@ pub fn read_image_facts(source_path: &Path) -> ImageFacts {
     let (mut width, mut height) = (i64::from(width), i64::from(height));
     let mut mapped = read_exif_mapping(source_path);
     if matches!(format, SourceFormat::Heif | SourceFormat::Avif) && mapped.contains_key("Orientation") {
-        // libheif applies the container transforms; like pillow-heif, the EXIF orientation then reads 1.
+        // libheif applies the container transforms; the EXIF orientation then reads 1.
         mapped.insert("Orientation".into(), Value::from(1));
     }
 
@@ -353,7 +353,8 @@ pub fn read_image_facts(source_path: &Path) -> ImageFacts {
     }
 }
 
-fn capture_fields(exif: &Map<String, Value>) -> (Option<String>, Option<String>, Option<String>) {
+/// EXIF `DateTimeOriginal` (or `Digitized`) with its offset and subseconds, from a stored EXIF map.
+pub(crate) fn capture_fields(exif: &Map<String, Value>) -> (Option<String>, Option<String>, Option<String>) {
     for suffix in ["Original", "Digitized"] {
         if let Some(value) = text(exif.get(&format!("DateTime{suffix}"))) {
             return (
@@ -413,7 +414,7 @@ fn orientation_of(value: Option<&Value>) -> Option<i64> {
 }
 
 fn text(value: Option<&Value>) -> Option<String> {
-    let raw = value?.as_str()?;
+    let raw = bento_domain::exif::text_value(value)?;
     let cleaned = raw.trim().trim_matches('\0').trim();
     (!cleaned.is_empty()).then(|| cleaned.to_string())
 }
@@ -445,7 +446,7 @@ fn read_exif_mapping(path: &Path) -> Map<String, Value> {
     let Ok(exif) = exif::Reader::new().read_from_container(&mut reader) else {
         return mapped;
     };
-    // IFD0, then the Exif sub-IFD, then GPS: later names overwrite earlier ones, like the Python dict.
+    // IFD0, then the Exif sub-IFD, then GPS: later names overwrite earlier ones.
     for context in [exif::Context::Tiff, exif::Context::Exif, exif::Context::Gps] {
         for field in exif
             .fields()
@@ -453,7 +454,7 @@ fn read_exif_mapping(path: &Path) -> Map<String, Value> {
         {
             let number = field.tag.number();
             let name = tag_name(context, number);
-            if let Some(value) = pillow_value(context, number, &field.value) {
+            if let Some(value) = exif_json_value(context, number, &field.value) {
                 mapped.insert(name, value);
             }
         }
@@ -486,8 +487,8 @@ fn tag_length(context: exif::Context, number: u16) -> Option<u32> {
         .map(|index| table[index].1)
 }
 
-/// Pillow's decoded value (scalar or tuple by its tag lengths), then `_json_safe_exif_value`.
-fn pillow_value(context: exif::Context, number: u16, value: &exif::Value) -> Option<Value> {
+/// The decoded value (scalar or tuple by its Pillow tag lengths), then [`json_safe_scalar`].
+fn exif_json_value(context: exif::Context, number: u16, value: &exif::Value) -> Option<Value> {
     use exif::Value as V;
     let mut is_byte_type = false;
     let values: Vec<ExifScalar> = match value {
@@ -521,7 +522,9 @@ fn pillow_value(context: exif::Context, number: u16, value: &exif::Value) -> Opt
         return None;
     }
     let length = tag_length(context, number);
-    let scalar = length == Some(1) || is_byte_type || (length.is_none() && values.len() == 1);
+    // ASCII is one string whatever the tag length (GPSLatitudeRef has length 2, GPSDateStamp 11).
+    let is_text = matches!(value, V::Ascii(_));
+    let scalar = length == Some(1) || is_byte_type || is_text || (length.is_none() && values.len() == 1);
     if scalar {
         return json_safe_scalar(&values[0]);
     }
@@ -529,7 +532,7 @@ fn pillow_value(context: exif::Context, number: u16, value: &exif::Value) -> Opt
     Some(Value::Array(items))
 }
 
-/// `_json_safe_exif_value` for one Pillow value.
+/// JSON-safe form of one decoded EXIF value.
 fn json_safe_scalar(value: &ExifScalar) -> Option<Value> {
     match value {
         ExifScalar::Text(text) => Some(Value::String(text.clone())),
@@ -545,7 +548,8 @@ fn json_safe_scalar(value: &ExifScalar) -> Option<Value> {
     }
 }
 
-/// Pillow `ExifTags.TAGS` (Pillow 13): tag number -> name, so stored EXIF keys match the Python backend.
+/// Pillow `ExifTags.TAGS` (Pillow 13): tag number -> name, so stored EXIF keys match what earlier Bento versions
+/// wrote.
 const PIL_EXIF_TAGS: &[(u16, &str)] = &[
     (0x0001, "InteropIndex"),
     (0x000B, "ProcessingSoftware"),
@@ -1106,17 +1110,17 @@ mod tests {
     }
 
     #[test]
-    fn exif_values_follow_pillow_shapes() {
+    fn exif_values_follow_stored_shapes() {
         use exif::{Context, Rational, Value as V};
         // FNumber (Exif IFD, length 1) is a float; GPSLatitude (length 3) a list; ISOSpeedRatings (variable)
         // with one value a list too; an unknown tag with one value a scalar; bytes become hex.
-        let f_number = pillow_value(
+        let f_number = exif_json_value(
             Context::Exif,
             0x829D,
             &V::Rational(vec![Rational { num: 28, denom: 10 }]),
         );
         assert_eq!(f_number, Some(serde_json::json!(2.8)));
-        let latitude = pillow_value(
+        let latitude = exif_json_value(
             Context::Gps,
             2,
             &V::Rational(vec![
@@ -1127,16 +1131,25 @@ mod tests {
         );
         assert_eq!(latitude, Some(serde_json::json!([33.0, 52.0, 0.0])));
         assert_eq!(
-            pillow_value(Context::Tiff, 0xEEEE, &V::Short(vec![7])),
+            exif_json_value(Context::Tiff, 0xEEEE, &V::Short(vec![7])),
             Some(serde_json::json!(7))
         );
         assert_eq!(
-            pillow_value(Context::Gps, 0, &V::Byte(vec![2, 2, 0, 0])),
+            exif_json_value(Context::Gps, 0, &V::Byte(vec![2, 2, 0, 0])),
             Some(serde_json::json!("02020000"))
         );
         assert_eq!(
-            pillow_value(Context::Exif, 0x829A, &V::Rational(vec![Rational { num: 1, denom: 0 }])),
+            exif_json_value(Context::Exif, 0x829A, &V::Rational(vec![Rational { num: 1, denom: 0 }])),
             None
+        );
+        // ASCII is one string even when the tag length is not 1 (GPSLatitudeRef: 2, GPSDateStamp: 11).
+        assert_eq!(
+            exif_json_value(Context::Gps, 1, &V::Ascii(vec![b"S".to_vec()])),
+            Some(serde_json::json!("S"))
+        );
+        assert_eq!(
+            exif_json_value(Context::Gps, 29, &V::Ascii(vec![b"2024:03:05".to_vec()])),
+            Some(serde_json::json!("2024:03:05"))
         );
         assert_eq!(tag_name(Context::Exif, 0x9003), "DateTimeOriginal");
         assert_eq!(tag_name(Context::Gps, 1), "GPSLatitudeRef");
@@ -1203,3 +1216,7 @@ impl bento_ports::ingestion::UploadMetadataExtractorPort for LocalUploadMetadata
         LocalUploadMetadataExtractor::extract(self, source_path, original_filename, declared_mime_type).await
     }
 }
+
+#[cfg(test)]
+#[path = "metadata_extraction_tests.rs"]
+mod extraction_tests;

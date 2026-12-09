@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/text/composite.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -64,7 +62,7 @@ mod tests {
         std::fs::write(&txt, b"lista de la compra").unwrap();
         let extractor = CompositeTextExtractor::new(vec![
             Arc::new(PlainTextExtractor::default()),
-            Arc::new(crate::text::pdf::Pypdfium2TextLayerExtractor::default()),
+            Arc::new(crate::text::pdf::PdfiumTextLayerExtractor::default()),
         ]);
 
         assert_eq!(
@@ -76,5 +74,19 @@ mod tests {
         let error = extractor.extract(&txt, "image/jpeg", None).await.unwrap_err();
         assert_eq!(error.code, "validation_failed");
         assert_eq!(error.details.get("mime_type"), Some(&serde_json::json!("image/jpeg")));
+
+        if crate::media::pdfium_library::pdfium().is_none() {
+            return; // no libpdfium on this machine 
+        }
+        let pdf = dir.path().join("a.pdf");
+        std::fs::write(
+            &pdf,
+            crate::text::pdf::tests::pdf_with_pages(&[&["contrato de arrendamiento"]]),
+        )
+        .unwrap();
+        assert_eq!(
+            extractor.extract(&pdf, "application/pdf", None).await.unwrap().text(),
+            "contrato de arrendamiento"
+        );
     }
 }

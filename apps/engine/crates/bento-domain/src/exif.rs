@@ -1,7 +1,8 @@
-//! Port of `bento/domain/exif.py`: viewer-facing summary of the EXIF tags stored with an asset
+//! Viewer-facing summary of the EXIF tags stored with an asset
 //! (`Asset.metadata.exif`).
 //!
-//! The stored map uses Pillow tag names (IFD0 + Exif sub-IFD + GPS IFD). Older rows keep rationals as strings
+//! The stored map uses Pillow-style tag names (IFD0 + Exif sub-IFD + GPS IFD), the format earlier Bento versions
+//! wrote. Older rows keep rationals as strings
 //! ("0.01"), newer ones as floats; both parse. Anything malformed is left out rather than guessed.
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,54 @@ impl ExifSummary {
     pub fn empty(&self) -> bool {
         *self == ExifSummary::default()
     }
+}
+
+/// ASCII tags whose declared EXIF tag length is not 1. The Rust engine briefly stored them as one-element lists
+/// (`"GPSLatitudeRef": ["S"]`); earlier Bento versions and the fixed engine store one string.
+pub const LISTED_TEXT_TAGS: &[&str] = &[
+    "GPSLatitudeRef",
+    "GPSLongitudeRef",
+    "GPSSatellites",
+    "GPSStatus",
+    "GPSMeasureMode",
+    "GPSSpeedRef",
+    "GPSTrackRef",
+    "GPSImgDirectionRef",
+    "GPSMapDatum",
+    "GPSDestLatitudeRef",
+    "GPSDestLongitudeRef",
+    "GPSDestBearingRef",
+    "GPSDestDistanceRef",
+    "GPSDateStamp",
+];
+
+/// A text tag value: a string, or a one-element list holding one (the shape of [`LISTED_TEXT_TAGS`] in rows the
+/// Rust engine wrote before the fix, which peers may still send).
+pub fn text_value(value: Option<&Value>) -> Option<&str> {
+    match value? {
+        Value::String(text) => Some(text),
+        Value::Array(items) if items.len() == 1 => items[0].as_str(),
+        _ => None,
+    }
+}
+
+/// Unwrap [`LISTED_TEXT_TAGS`] stored as one-element string lists. Returns whether anything changed.
+pub fn normalize_listed_text_tags(exif: &mut Map<String, Value>) -> bool {
+    let mut changed = false;
+    for tag in LISTED_TEXT_TAGS {
+        let Some(value) = exif.get_mut(*tag) else {
+            continue;
+        };
+        let Value::Array(items) = value else {
+            continue;
+        };
+        let [Value::String(text)] = items.as_slice() else {
+            continue;
+        };
+        *value = Value::String(text.clone());
+        changed = true;
+    }
+    changed
 }
 
 pub fn summarize_exif(exif: Option<&Map<String, Value>>) -> Option<ExifSummary> {
@@ -58,7 +107,7 @@ pub fn summarize_exif(exif: Option<&Map<String, Value>>) -> Option<ExifSummary> 
     if summary.empty() { None } else { Some(summary) }
 }
 
-/// Python `str.isprintable()` for one character: not a control/format/separator/unassigned/private character,
+/// Whether one character is printable: not a control/format/separator/unassigned/private character,
 /// except the ASCII space.
 fn is_printable(c: char) -> bool {
     if c == ' ' {
@@ -98,9 +147,7 @@ fn is_printable(c: char) -> bool {
 }
 
 fn text(value: Option<&Value>) -> Option<String> {
-    let Some(Value::String(raw)) = value else {
-        return None;
-    };
+    let raw = text_value(value)?;
     let printable: String = raw.chars().filter(|c| is_printable(*c)).collect();
     let cleaned = printable.trim().trim_matches('\0').trim();
     let cut: String = cleaned.chars().take(120).collect();
@@ -154,15 +201,15 @@ fn parse_fraction_part(text: &str, signed: bool) -> Option<i128> {
 }
 
 fn positive(value: Option<&Value>) -> Option<f64> {
-    number(value).filter(|n| *n > 0.0).map(|n| py_round(n, 2))
+    number(value).filter(|n| *n > 0.0).map(|n| round_half_even(n, 2))
 }
 
-/// Python `round(value, digits)` (correctly rounded through the decimal representation).
-pub(crate) fn py_round(value: f64, digits: usize) -> f64 {
+/// Round half to even at `digits` decimals (correctly rounded through the decimal representation).
+pub(crate) fn round_half_even(value: f64, digits: usize) -> f64 {
     format!("{value:.digits$}").parse().unwrap_or(value)
 }
 
-/// Python `f"{value:g}"` (6 significant digits, trailing zeros removed).
+/// General format `{value:g}` (6 significant digits, trailing zeros removed).
 pub(crate) fn format_g(value: f64) -> String {
     if value == 0.0 {
         return if value.is_sign_negative() {
@@ -222,7 +269,7 @@ fn coordinate(value: Option<&Value>, reference: Option<&Value>, negative: &str, 
         }
         degrees += part / 60_f64.powi(index as i32);
     }
-    if let Some(Value::String(reference)) = reference {
+    if let Some(reference) = text_value(reference) {
         if reference.trim().to_uppercase() == negative {
             degrees = -degrees;
         }
@@ -230,7 +277,7 @@ fn coordinate(value: Option<&Value>, reference: Option<&Value>, negative: &str, 
     if degrees.abs() > limit {
         return None;
     }
-    Some(py_round(degrees, 6))
+    Some(round_half_even(degrees, 6))
 }
 
 #[cfg(test)]
@@ -295,7 +342,42 @@ mod tests {
     }
 
     #[test]
-    fn format_g_matches_python() {
+    fn one_element_text_lists_read_as_their_string() {
+        let exif = map(json!({
+            "Model": ["Pixel 8"],
+            "GPSLatitude": [33.0, 52.0, 4.2],
+            "GPSLatitudeRef": ["S"],
+            "GPSLongitude": [151.0, 12.0, 26.0],
+            "GPSLongitudeRef": ["W"],
+        }));
+        let summary = summarize_exif(Some(&exif)).unwrap();
+        assert_eq!(summary.camera_model.as_deref(), Some("Pixel 8"));
+        assert_eq!(summary.latitude, Some(-33.867833));
+        assert_eq!(summary.longitude, Some(-151.207222));
+        assert_eq!(text_value(Some(&json!(["a", "b"]))), None);
+        assert_eq!(text_value(Some(&json!([1]))), None);
+    }
+
+    #[test]
+    fn normalize_unwraps_only_listed_text_tags() {
+        let mut exif = map(json!({
+            "GPSLatitudeRef": ["S"],
+            "GPSDateStamp": ["2024:03:05"],
+            "GPSLongitudeRef": "W",
+            "GPSProcessingMethod": ["4153434949"],
+            "GPSTimeStamp": [1.0, 2.0, 3.0],
+        }));
+        assert!(normalize_listed_text_tags(&mut exif));
+        assert_eq!(exif["GPSLatitudeRef"], json!("S"));
+        assert_eq!(exif["GPSDateStamp"], json!("2024:03:05"));
+        assert_eq!(exif["GPSLongitudeRef"], json!("W"));
+        assert_eq!(exif["GPSProcessingMethod"], json!(["4153434949"]));
+        assert_eq!(exif["GPSTimeStamp"], json!([1.0, 2.0, 3.0]));
+        assert!(!normalize_listed_text_tags(&mut exif));
+    }
+
+    #[test]
+    fn format_g_matches_general_format() {
         assert_eq!(format_g(2.0), "2");
         assert_eq!(format_g(2.5), "2.5");
         assert_eq!(format_g(30.0), "30");

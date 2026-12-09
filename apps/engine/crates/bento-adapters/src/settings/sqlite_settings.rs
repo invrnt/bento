@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/settings/sqlite_settings.py`: versioned settings in the catalog.
+//! Versioned settings in the catalog.
 
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -232,13 +232,13 @@ impl SQLiteSettingsRepository {
     }
 }
 
-/// The JSON value of a stored setting, or the raw text when it is not JSON (Python `_stored_value`).
+/// The JSON value of a stored setting, or the raw text when it is not JSON.
 fn stored_value(raw: &str) -> JsonValue {
     serde_json::from_str(raw).unwrap_or_else(|_| JsonValue::String(raw.to_string()))
 }
 
-/// Python `str(value)` of a decoded JSON value.
-fn python_str(value: &JsonValue) -> String {
+/// Display text of a decoded JSON value.
+fn display_str(value: &JsonValue) -> String {
     match value {
         JsonValue::String(text) => text.clone(),
         JsonValue::Bool(true) => "True".into(),
@@ -265,7 +265,7 @@ fn bool_value(raw: Option<&str>, default: bool) -> bool {
     match stored_value(raw) {
         JsonValue::Bool(value) => value,
         other => matches!(
-            python_str(&other).trim().to_lowercase().as_str(),
+            display_str(&other).trim().to_lowercase().as_str(),
             "1" | "true" | "yes" | "on"
         ),
     }
@@ -290,7 +290,7 @@ fn data_paths(values: &HashMap<String, String>, defaults: &HashMap<String, Strin
     let mut paths = defaults.clone();
     for (key, value) in values {
         if let Some(name) = key.strip_prefix("data_path.") {
-            paths.insert(name.to_string(), python_str(&stored_value(value)));
+            paths.insert(name.to_string(), display_str(&stored_value(value)));
         }
     }
     paths

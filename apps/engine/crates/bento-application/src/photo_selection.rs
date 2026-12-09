@@ -1,5 +1,3 @@
-//! Port of `bento/application/photo_selection.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Server-side photo selections (`POST /photos/selection`): "select all / a day / a month" over items the client
 //! never loaded. In memory only (process-local), short-lived, bounded in size and number.
 
@@ -58,7 +56,7 @@ impl PhotoSelection {
     }
 }
 
-/// Keyword arguments of `PhotoSelectionStore(...)` with their Python defaults.
+/// Keyword arguments of `PhotoSelectionStore(...)` with their defaults.
 #[derive(Debug, Clone, Copy)]
 pub struct PhotoSelectionStoreOptions {
     pub ttl: Duration,
@@ -81,7 +79,7 @@ pub struct PhotoSelectionStore {
     ttl: Duration,
     max_ids: i64,
     max_selections: i64,
-    /// Insertion order (oldest first), like the Python `OrderedDict`.
+    /// Insertion order (oldest first).
     selections: Mutex<VecDeque<PhotoSelection>>,
 }
 

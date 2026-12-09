@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/activity.py`: SQLite counters behind `GET /activity` (jobs, upload sessions,
+//! SQLite counters behind `GET /activity` (jobs, upload sessions,
 //! backup files, inbox items).
 
 use std::collections::{BTreeMap, HashMap};
@@ -323,7 +323,7 @@ fn failed_backups(conn: &Connection) -> Result<Vec<FailedBackupSource>, DomainEr
     let mut jobs: HashMap<String, String> = HashMap::new();
     for row in parked {
         let (job_id, source_id) = row.map_err(sql_err)?;
-        // Python's `str(None)`.
+        // Display text of null.
         jobs.entry(value_to_string(source_id).unwrap_or_else(|| "None".to_owned()))
             .or_insert(job_id);
     }
@@ -388,7 +388,7 @@ fn failed_imports(conn: &Connection) -> Result<Vec<FailedImport>, DomainError> {
             ))
         })
         .map_err(sql_err)?;
-    // Insertion-ordered like Python's dict.
+    // Insertion-ordered.
     let mut order: Vec<String> = Vec::new();
     let mut codes: HashMap<String, BTreeMap<String, i64>> = HashMap::new();
     for row in rows {
@@ -527,7 +527,7 @@ fn value_int(value: &Value) -> i64 {
     }
 }
 
-/// Python truthiness of a JSON value.
+/// Truthiness of a JSON value (null, false, zero and empty values are false).
 fn truthy(value: &JsonValue) -> bool {
     match value {
         JsonValue::Null => false,
@@ -688,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn payload_values_follow_python_coercion() {
+    fn payload_values_follow_coercion_rules() {
         let payload = json!({"a": 3, "b": "12", "c": null, "d": 2.9})
             .as_object()
             .unwrap()

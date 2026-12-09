@@ -1,6 +1,6 @@
-//! Port of `bento/adapters/fake_telegram/`: a filesystem-backed Telegram simulator with several accounts, for
-//! development, demos and multi-process tests. The on-disk format and the `fake-telegram-serve` protocol are the
-//! Python ones, so Python and Rust processes can share one fake cloud.
+//! A filesystem-backed Telegram simulator with several accounts, for
+//! development, demos and multi-process tests. The on-disk format and the `fake-telegram-serve` protocol are
+//! the ones earlier Bento versions used, so their fake-cloud directories keep working.
 pub mod account;
 pub mod chats;
 pub mod chatstate;

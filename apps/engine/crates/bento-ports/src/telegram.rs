@@ -1,5 +1,3 @@
-//! Port of `bento/ports/telegram.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -78,7 +76,7 @@ pub trait VaultTransportPort: Send + Sync {
     ) -> Result<SyncMessageRef, DomainError>;
 
     /// Ascending by message id; metadata only (documents are fetched with `download_sync_document`).
-    /// Edited messages are listed with `edited = true`. Python default: `limit = 100`.
+    /// Edited messages are listed with `edited = true`. Default: `limit = 100`.
     async fn list_sync_messages(
         &self,
         layout: &VaultLayout,
@@ -101,7 +99,7 @@ pub trait VaultTransportPort: Send + Sync {
     /// Block until a new Sync or Inbox message arrives or the timeout elapses. `true` when activity arrived.
     async fn wait_for_activity(&self, layout: &VaultLayout, timeout_seconds: f64) -> Result<bool, DomainError>;
 
-    /// Python default: `limit = 50`.
+    /// Default: `limit = 50`.
     async fn list_inbox(
         &self,
         layout: &VaultLayout,
@@ -136,10 +134,10 @@ pub trait RemotePartStorePort: Send + Sync {
 
 #[async_trait]
 pub trait TelegramChatsPort: Send + Sync {
-    /// Python defaults: `query = None`, `limit = 30`.
+    /// Defaults: `query = None`, `limit = 30`.
     async fn list_chats(&self, query: Option<&str>, limit: i64) -> Result<Vec<TelegramChat>, DomainError>;
 
-    /// Python default: `caption = None`.
+    /// Default: `caption = None`.
     async fn send_file(
         &self,
         chat_id: i64,
@@ -148,7 +146,7 @@ pub trait TelegramChatsPort: Send + Sync {
         caption: Option<&str>,
     ) -> Result<(), DomainError>;
 
-    /// Python defaults: `before_message_id = None`, `limit = 60`, `kind = "all"`.
+    /// Defaults: `before_message_id = None`, `limit = 60`, `kind = "all"`.
     async fn list_media(
         &self,
         chat_id: i64,

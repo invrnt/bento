@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/ocr_mlkit.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `OCRProviderPort` on the `Ocr` bridge (ML Kit Text Recognition v2, bundled Latin model, on-device).
 
 use std::sync::Arc;

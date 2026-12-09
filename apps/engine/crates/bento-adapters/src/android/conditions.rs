@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/conditions.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `DeviceConditionsPort` over the `DeviceConditions` bridge (`snapshot(): String`).
 
 use std::sync::Arc;
@@ -23,7 +21,7 @@ pub trait DeviceConditionsBridge: TimeZoneBridge {
     fn snapshot(&self) -> Result<String, BridgeException>;
 }
 
-/// Seconds on a monotonic clock (Python `time.monotonic`).
+/// Seconds on a monotonic clock.
 pub type Clock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 static MONOTONIC_START: Lazy<Instant> = Lazy::new(Instant::now);

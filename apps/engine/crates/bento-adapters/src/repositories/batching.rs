@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/repositories/batching.py`: bounded `IN (...)` helpers for batch repository queries.
+//! Bounded `IN (...)` helpers for batch repository queries.
 
 use std::collections::{BTreeSet, HashSet};
 

@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/drive.py`.
-//!
 //! Drive: ls, tree, stat, mkdir, mv, rename, rm, open.
 
 use serde_json::{Map, Value, json};
@@ -12,13 +10,13 @@ use crate::commands::common::{
 };
 use crate::context::Context;
 use crate::errors::{CliError, usage};
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::Output;
 use crate::paths::{join_path, parse_ref};
 
 /// `FOLDERS_FIRST`: folders sort before assets, anything else last.
 fn folders_first(kind: Option<&Value>) -> i64 {
-    match kind.map(py_str).as_deref() {
+    match kind.map(display_str).as_deref() {
         Some("folder") => 0,
         Some("asset") => 1,
         _ => 2,
@@ -30,7 +28,7 @@ fn section(data: &Map<String, Value>, key: &str) -> Value {
 }
 
 fn text_of(data: &Value, key: &str) -> String {
-    data.get(key).map_or_else(|| "None".to_owned(), py_str)
+    data.get(key).map_or_else(|| "None".to_owned(), display_str)
 }
 
 // ls ------------------------------------------------------------------------------------------
@@ -44,7 +42,7 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     let parent_path = resolved
         .get("path")
         .filter(|value| truthy(value))
-        .map_or_else(|| "/".to_owned(), py_str);
+        .map_or_else(|| "/".to_owned(), display_str);
     let document = if resolved.get("kind").and_then(Value::as_str) == Some("asset") {
         let asset = section(&resolved, "asset");
         let entry = map_of(vec![
@@ -73,7 +71,7 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
         items.sort_by_cached_key(|item| {
             (
                 folders_first(item.get("type")),
-                item.get("name").map(py_str).unwrap_or_default().to_lowercase(),
+                item.get("name").map(display_str).unwrap_or_default().to_lowercase(),
             )
         });
         Value::Object(map_of(vec![
@@ -110,8 +108,10 @@ fn render_ls(out: &mut Output, data: &Value, long: bool) {
             } else {
                 asset.get("kind").cloned()
             };
-            let name = item.get("name").map(py_str).unwrap_or_default();
-            let state = asset.get("processing_state").map_or_else(|| "None".to_owned(), py_str);
+            let name = item.get("name").map(display_str).unwrap_or_default();
+            let state = asset
+                .get("processing_state")
+                .map_or_else(|| "None".to_owned(), display_str);
             rows.push(vec![
                 kind_label_value(out, kind.as_ref()),
                 format!("{name}{}", if is_folder { "/" } else { "" }),
@@ -136,7 +136,7 @@ fn render_ls(out: &mut Output, data: &Value, long: bool) {
         out.table(&headers, &rows, None);
     } else {
         for item in &items {
-            let name = item.get("name").map(py_str).unwrap_or_default();
+            let name = item.get("name").map(display_str).unwrap_or_default();
             let suffix = if item.get("type").and_then(Value::as_str) == Some("folder") {
                 "/"
             } else {
@@ -180,7 +180,7 @@ fn render_tree(out: &mut Output, data: &Value) {
         &root
             .get("path")
             .filter(|value| truthy(value))
-            .map_or_else(|| "/".to_owned(), py_str),
+            .map_or_else(|| "/".to_owned(), display_str),
     );
     render_children(out, &list(&root, "children"), "");
     let (folders, files) = count(&root);
@@ -201,7 +201,7 @@ fn render_children(out: &mut Output, children: &[Value], prefix: &str) {
         let last = index + 1 == children.len();
         let branch = if last { "└── " } else { "├── " };
         let is_folder = node.get("kind").and_then(Value::as_str) == Some("folder");
-        let mut label = node.get("name").map(py_str).unwrap_or_default();
+        let mut label = node.get("name").map(display_str).unwrap_or_default();
         if is_folder {
             label.push('/');
         }
@@ -264,7 +264,9 @@ fn render_stat(out: &mut Output, item: &Value) {
         }
     } else if kind == Some("asset") {
         if let Some(asset) = get_truthy(item, "asset") {
-            let state = asset.get("processing_state").map_or_else(|| "None".to_owned(), py_str);
+            let state = asset
+                .get("processing_state")
+                .map_or_else(|| "None".to_owned(), display_str);
             let favorite = if asset.get("favorite").is_some_and(truthy) {
                 out.t.t("yes")
             } else {
@@ -342,7 +344,7 @@ async fn make_folder(ctx: &mut Context, value: &str, parents: bool) -> Result<Ma
     let parent_path = parent
         .get("path")
         .filter(|value| truthy(value))
-        .map_or_else(|| "/".to_owned(), py_str);
+        .map_or_else(|| "/".to_owned(), display_str);
     Ok(map_of(vec![
         ("id", folder.get("id").cloned().unwrap_or(Value::Null)),
         ("path", s(join_path(&parent_path, &name))),
@@ -493,7 +495,7 @@ pub async fn mv(ctx: &mut Context) -> Result<i32, CliError> {
     let target_path = destination
         .get("path")
         .filter(|value| truthy(value))
-        .map_or_else(|| "/".to_owned(), py_str);
+        .map_or_else(|| "/".to_owned(), display_str);
     let mut results: Vec<BatchResult> = Vec::new();
     for value in sources {
         let outcome = move_one(ctx, &value, target_folder.as_deref(), &target_path, new_name.as_deref()).await;
@@ -517,7 +519,7 @@ pub async fn rename(ctx: &mut Context) -> Result<i32, CliError> {
     let before = source
         .get("path")
         .filter(|value| truthy(value))
-        .map_or_else(|| "/".to_owned(), py_str);
+        .map_or_else(|| "/".to_owned(), display_str);
     rename_item(ctx, &source, &new_name).await?;
     let parent = match before.rsplit_once('/') {
         Some((head, _)) if !head.is_empty() => head.to_owned(),
@@ -607,7 +609,7 @@ pub async fn open_item(ctx: &mut Context) -> Result<i32, CliError> {
     ctx.out.result(&document, |out, data| {
         let text = get_truthy(data, "content_url")
             .or_else(|| data.get("path"))
-            .map_or_else(|| "None".to_owned(), py_str);
+            .map_or_else(|| "None".to_owned(), display_str);
         out.line(&text);
     });
     Ok(0)
@@ -712,16 +714,6 @@ pub fn commands() -> Vec<Command> {
                     ArgOptions {
                         type_: Some("int"),
                         default: Some(json!(3)),
-                        ..Default::default()
-                    },
-                ),
-                arg(
-                    &["--files"],
-                    "Include files (default)",
-                    "Incluye archivos (por defecto)",
-                    ArgOptions {
-                        action: Some("store_true"),
-                        default: Some(json!(true)),
                         ..Default::default()
                     },
                 ),

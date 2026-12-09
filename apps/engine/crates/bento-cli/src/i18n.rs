@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/i18n.py`.
-//!
 //! CLI strings (Spanish default, English by dictionary). JSON output never depends on the language.
 
 use std::collections::HashMap;
@@ -35,16 +33,16 @@ pub fn errors(lang: &str) -> &'static HashMap<&'static str, &'static str> {
     }
 }
 
-/// Python `str(value)` for a JSON value (what `str.format_map` prints).
-pub fn py_str(value: &Value) -> String {
+/// Display text of a JSON value (what a message placeholder prints).
+pub fn display_str(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
-        other => py_repr(other),
+        other => value_repr(other),
     }
 }
 
-/// Python `repr(value)` for a JSON value.
-pub fn py_repr(value: &Value) -> String {
+/// Quoted representation of a JSON value (`'text'`, `None`, `True`).
+pub fn value_repr(value: &Value) -> String {
     match value {
         Value::Null => "None".to_owned(),
         Value::Bool(true) => "True".to_owned(),
@@ -70,11 +68,11 @@ pub fn py_repr(value: &Value) -> String {
                 format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
             }
         }
-        Value::Array(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
+        Value::Array(items) => format!("[{}]", items.iter().map(value_repr).collect::<Vec<_>>().join(", ")),
         Value::Object(map) => format!(
             "{{{}}}",
             map.iter()
-                .map(|(key, item)| format!("{}: {}", py_repr(&Value::String(key.clone())), py_repr(item)))
+                .map(|(key, item)| format!("{}: {}", value_repr(&Value::String(key.clone())), value_repr(item)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -82,7 +80,7 @@ pub fn py_repr(value: &Value) -> String {
 }
 
 /// `str.format_map` with a mapping whose missing keys render as `?`. `None` when the template is malformed
-/// (Python raises `ValueError`/`IndexError` and the caller falls back).
+/// (the caller falls back).
 pub fn format_map(template: &str, params: &Map<String, Value>) -> Option<String> {
     let mut out = String::with_capacity(template.len());
     let mut chars = template.chars().peekable();
@@ -119,7 +117,7 @@ pub fn format_map(template: &str, params: &Map<String, Value>) -> Option<String>
                     return None;
                 }
                 let key = name.split(['.', '[']).next().unwrap_or(name);
-                let text = params.get(key).map_or_else(|| "?".to_owned(), py_str);
+                let text = params.get(key).map_or_else(|| "?".to_owned(), display_str);
                 match spec {
                     Some(spec) if !spec.is_empty() => out.push_str(&apply_spec(&text, spec)?),
                     _ => out.push_str(&text),
@@ -199,7 +197,7 @@ impl Translator {
         self.t_map(key, &map)
     }
 
-    /// `translator(key, **params)` with JSON values (rendered like Python `str()`).
+    /// `translator(key, **params)` with JSON values (rendered as display text).
     pub fn t_map(&self, key: &str, params: &Map<String, Value>) -> String {
         let template = self.template(key);
         format_map(&template, params).unwrap_or(template)
@@ -230,8 +228,8 @@ impl Translator {
 
     /// The human title of an activity attention item (`title_key` + `params`), or its kind.
     pub fn attention(&self, item: &Value) -> String {
-        let title_key = item.get("title_key").filter(|value| truthy(value)).map(py_str);
-        let kind = item.get("kind").map_or_else(|| "None".to_owned(), py_str);
+        let title_key = item.get("title_key").filter(|value| truthy(value)).map(display_str);
+        let kind = item.get("kind").map_or_else(|| "None".to_owned(), display_str);
         let key = title_key.unwrap_or_else(|| format!("activity.attention.{kind}"));
         let params = item
             .get("params")
@@ -1523,12 +1521,12 @@ mod tests {
     }
 
     #[test]
-    fn values_render_like_python_str() {
-        assert_eq!(py_str(&json!(true)), "True");
-        assert_eq!(py_str(&json!(null)), "None");
-        assert_eq!(py_str(&json!(3)), "3");
-        assert_eq!(py_str(&json!(1.5)), "1.5");
-        assert_eq!(py_str(&json!(["a", 1])), "['a', 1]");
+    fn values_render_as_display_strings() {
+        assert_eq!(display_str(&json!(true)), "True");
+        assert_eq!(display_str(&json!(null)), "None");
+        assert_eq!(display_str(&json!(3)), "3");
+        assert_eq!(display_str(&json!(1.5)), "1.5");
+        assert_eq!(display_str(&json!(["a", 1])), "['a', 1]");
         assert_eq!(
             format_map("{a} {{x}}", &json!({"a": 1}).as_object().cloned().unwrap()),
             Some("1 {x}".into())

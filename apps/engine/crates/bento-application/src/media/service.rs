@@ -1,5 +1,3 @@
-//! Port of `bento/application/media/service.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,10 +17,10 @@ pub use bento_ports::media::{BlobRefCatalogPort, MediaGeneratorPort, ThumbnailCa
 
 pub use bento_ports::media::BlobPathResolverPort;
 
-/// A local plaintext path lent by `BlobSourceMaterializerPort::materialize` (Python's async context manager).
+/// A local plaintext path lent by `BlobSourceMaterializerPort::materialize`.
 ///
 /// The optional guard (a cache lease, a temporary download) is released when this value is dropped, which is
-/// the end of the Python `async with` block.
+/// the end of the borrow.
 pub struct MaterializedPath {
     pub path: PathBuf,
     guard: Option<Box<dyn Send + Sync>>,

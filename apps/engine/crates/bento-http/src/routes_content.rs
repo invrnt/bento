@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_content.py`.
-//!
 //! `GET /assets/{id}/content`: decrypted, range-capable streaming of an asset's original; `GET /assets/{id}/motion`:
 //! the same for the video trailing a Motion Photo. Also the storage-pipeline accessor (`pipeline`) and the error
 //! mapping (`error_response`) that the backup, activity and Android routes share.
@@ -155,7 +153,7 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        // axum answers HEAD on GET routes (Python registered `@router.head` explicitly, outside the schema).
+        // axum answers HEAD on GET routes (outside the schema).
         .route("/assets/{asset_id}/content", get(asset_content))
         .route("/assets/{asset_id}/motion", get(asset_motion_video))
 }
@@ -380,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn byte_ranges_follow_the_python_rules() {
+    fn byte_ranges_follow_the_range_rules() {
         assert_eq!(parse_byte_range(None, 16), Ok(None));
         assert_eq!(range("bytes=2-5", 16), Ok(Some((2, 5))));
         assert_eq!(range("bytes=-3", 16), Ok(Some((13, 15))));
@@ -438,3 +436,7 @@ mod tests {
         assert_eq!(media_type_header("video/mp4"), "video/mp4");
     }
 }
+
+#[cfg(test)]
+#[path = "routes_content_range_tests.rs"]
+mod range_tests;

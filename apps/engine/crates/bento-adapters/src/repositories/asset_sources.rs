@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/asset_sources.py`.
-
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;

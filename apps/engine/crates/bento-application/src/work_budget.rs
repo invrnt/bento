@@ -1,15 +1,13 @@
-//! Port of `bento/application/work_budget.py`.
-//!
 //! Cooperative deadlines for bounded worker runs (Android background work, `engine.run_worker_until`).
 //!
 //! The worker sets a deadline around each job; long-running handlers call [`check_safe_boundary`] at points where
 //! stopping loses no durable progress (between upload parts, between backup files). Past the deadline it fails with
 //! [`WorkBudgetExceeded`], and the worker returns the job to the queue without consuming an attempt. The deadline is
-//! a tokio task-local (Python: a context variable): it follows the job's future, and [`spawn_blocking_with_deadline`]
-//! carries it into blocking threads (Python: `asyncio.to_thread` copies the context).
+//! a tokio task-local: it follows the job's future, and [`spawn_blocking_with_deadline`]
+//! carries it into blocking threads.
 //!
 //! This module also owns the injectable time sources ([`MonotonicFn`], [`SleepFn`]) the application services use
-//! where Python injected `time.monotonic` and `asyncio.sleep`.
+//! so tests can replace the clock and sleep.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -21,10 +19,10 @@ use serde_json::Map;
 
 use bento_domain::errors::DomainError;
 
-/// Seconds on a monotonic clock (Python `time.monotonic`).
+/// Seconds on a monotonic clock.
 pub type MonotonicFn = Arc<dyn Fn() -> f64 + Send + Sync>;
 
-/// Asynchronous sleep for a number of seconds (Python `asyncio.sleep`).
+/// Asynchronous sleep for a number of seconds.
 pub type SleepFn = Arc<dyn Fn(f64) -> BoxFuture<'static, ()> + Send + Sync>;
 
 static PROCESS_START: Lazy<Instant> = Lazy::new(Instant::now);
@@ -137,7 +135,6 @@ pub fn check_safe_boundary() -> Result<(), WorkBudgetExceeded> {
 }
 
 /// `tokio::task::spawn_blocking` that carries the current deadline into the blocking thread
-/// (Python `asyncio.to_thread` copies the context variable).
 pub async fn spawn_blocking_with_deadline<F, R>(body: F) -> Result<R, tokio::task::JoinError>
 where
     F: FnOnce() -> R + Send + 'static,

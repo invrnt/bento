@@ -1,7 +1,5 @@
-//! Port of `bento/adapters/storage/`.
-//!
-//! Also holds the small filesystem helpers the storage and backup adapters share (Python got them from `pathlib`,
-//! `tempfile` and `asyncio.to_thread`).
+//! Also holds the small filesystem helpers the storage and backup adapters share (paths,
+//! temporary files and blocking work off the runtime).
 pub mod cache;
 pub mod local_blob_store;
 pub mod maintenance;

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/ocr/mock.py`.
-
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -7,7 +5,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::indexing::{OCRBlock, ocr_block_id};
 use bento_ports::providers::OCRProviderPort;
 
-/// The text a source yields: one string (Python `str`) or several blocks (Python `tuple[str, ...]`).
+/// The text a source yields: one string or several blocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MockOCRText {
     One(String),

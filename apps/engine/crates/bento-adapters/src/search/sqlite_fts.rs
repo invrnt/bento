@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/search/sqlite_fts.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Full-text index over `asset_text` and the FTS5 table `asset_fts(asset_id UNINDEXED, title, text, metadata)`.
 
 use std::sync::Arc;
@@ -17,7 +15,7 @@ use bento_domain::smart_search::legacy_space_id;
 use bento_ports::repositories::ClockPort;
 use bento_ports::search::SearchIndexPort;
 
-use super::{format_isoformat_space, format_timestamp, python_json_dumps, session, sql_err};
+use super::{dump_json, format_isoformat_space, format_timestamp, session, sql_err};
 use crate::db::engine::Database;
 use crate::repositories::ids::new_id;
 use crate::repositories::pagination::decode_offset_cursor;
@@ -110,7 +108,7 @@ impl SQLiteFTSSearchIndex {
                 if page.text.trim().is_empty() {
                     continue;
                 }
-                // Python: `page.page_number or position` (a page number of 0 also falls back to the position).
+                // The page number, else the position (a page number of 0 also falls back to the position).
                 let number = match page.page_number {
                     Some(value) if value != 0 => value,
                     _ => position as i64,
@@ -391,7 +389,7 @@ fn rebuild_asset_fts(conn: &Connection, asset_id: &str) -> Result<(), DomainErro
     Ok(())
 }
 
-/// A JSON column (SQLAlchemy `JSON`) as a value; SQL `NULL` and JSON `null` are both `None`.
+/// A JSON column as a value; SQL `NULL` and JSON `null` are both `None`.
 pub(crate) fn parse_json_column(raw: &str) -> Option<serde_json::Value> {
     match serde_json::from_str::<serde_json::Value>(raw) {
         Ok(serde_json::Value::Null) | Err(_) => None,
@@ -399,7 +397,7 @@ pub(crate) fn parse_json_column(raw: &str) -> Option<serde_json::Value> {
     }
 }
 
-/// Python truthiness of a JSON value (`if asset.exif_json:`).
+/// Truthiness of a JSON value (null, false, zero and empty values are false).
 pub(crate) fn json_truthy(value: &serde_json::Value) -> bool {
     match value {
         serde_json::Value::Null => false,
@@ -436,7 +434,7 @@ fn asset_metadata_text(asset: &Asset) -> String {
     ];
     if let Some(exif) = &asset.metadata.exif {
         if !exif.is_empty() {
-            parts.push(python_json_dumps(&serde_json::Value::Object(exif.clone())));
+            parts.push(dump_json(&serde_json::Value::Object(exif.clone())));
         }
     }
     join_non_empty(&parts)
@@ -445,7 +443,7 @@ fn asset_metadata_text(asset: &Asset) -> String {
 fn model_metadata_text(original_filename: &str, mime_type: &str, exif: Option<&serde_json::Value>) -> String {
     let mut parts: Vec<String> = vec![original_filename.to_string(), mime_type.to_string()];
     if let Some(exif) = exif.filter(|value| json_truthy(value)) {
-        parts.push(python_json_dumps(exif));
+        parts.push(dump_json(exif));
     }
     join_non_empty(&parts)
 }
@@ -459,7 +457,7 @@ pub(crate) fn join_non_empty(parts: &[String]) -> String {
         .join(" ")
 }
 
-/// FTS5 query: every content word (stop words dropped, `domain/search_terms.py`) and every quoted phrase,
+/// FTS5 query: every content word (stop words dropped, `bento_domain::search_terms`) and every quoted phrase,
 /// ANDed. Words are letters and digits only, so they need no escaping inside the double quotes.
 fn fts_query(raw: &str) -> Option<String> {
     let phrases = lexical_query(raw).fts_words();
@@ -773,11 +771,16 @@ pub(crate) mod tests {
     async fn document_text_is_searchable_ordered_by_page_and_replaces_ocr() {
         let (_dir, db) = test_db();
         let fts = SQLiteFTSSearchIndex::new(db.clone(), clock());
+        let catalog = crate::embeddings::SQLiteEmbeddingTextCatalog::new(db.clone());
         add_assets(&db, &["asset_1"]);
         fts.index_ocr(&ocr_block("ocr_1", "asset_1", "ocr garabato", Some(1)))
             .await
             .unwrap();
         assert_eq!(hits(&fts, "garabato").await, vec!["asset_1"]);
+        assert_eq!(
+            catalog.text_for_asset("asset_1").await.unwrap().as_deref(),
+            Some("ocr garabato")
+        );
 
         let pages: Vec<ExtractedPage> = [10, 2, 1]
             .iter()
@@ -791,6 +794,10 @@ pub(crate) mod tests {
         assert_eq!(
             document_texts(&db, "asset_1"),
             vec!["página 1 alquiler", "página 2 alquiler", "página 10 alquiler"]
+        );
+        assert_eq!(
+            catalog.text_for_asset("asset_1").await.unwrap().as_deref(),
+            Some("página 1 alquiler\npágina 2 alquiler\npágina 10 alquiler")
         );
 
         // Replacing with nothing removes it, and the OCR text is used again.

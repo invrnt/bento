@@ -58,7 +58,7 @@ class BentoImageKeyer : Keyer<BentoImage> {
  * Resolves [BentoImage] to the loopback URL at fetch time (awaiting the engine) and delegates to Coil's
  * OkHttp network fetcher with a port-independent disk cache key. Thumbnails with an etag are immutable (the etag is
  * the stored thumbnail's id), so a disk-cache hit is served without waiting for the engine: on a cold start the cached
- * Fotos grid shows pixels before Python is up (§13 "cached Fotos grid with thumbnails").
+ * Fotos grid shows pixels before the engine is up (§13 "cached Fotos grid with thumbnails").
  */
 class BentoImageFetcher(
     private val image: BentoImage,

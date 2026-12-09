@@ -1,7 +1,7 @@
-//! Port of `bento/interfaces/http/routes_system.py`: health, version, the settings summary and storage reclaim.
+//! Health, version, the settings summary and storage reclaim.
 //!
 //! `support` holds the request plumbing every A23 router shares (FastAPI-compatible 422 bodies, query/body
-//! parsing, per-app caches, Python `isoformat`). It mirrors what FastAPI/Pydantic did implicitly; it can move to
+//! parsing, per-app caches, ISO-8601 rendering). It can move to
 //! `routes_common` once both halves of `bento-http` compile.
 
 use std::sync::Arc;
@@ -64,7 +64,7 @@ pub struct SettingsResponse {
     pub embeddings_state: String,
     pub model_available: bool,
     pub worker_status: String,
-    /// Ordered like the Python dict (`cache`, `config`, `db`, `journal`, `models`, `uploads`).
+    /// Fixed order (`cache`, `config`, `db`, `journal`, `models`, `uploads`).
     pub data_paths: serde_json::Map<String, serde_json::Value>,
     pub storage_maintenance: StorageMaintenanceStatusResponse,
 }
@@ -119,7 +119,7 @@ async fn public_settings(State(state): State<AppState>) -> Response {
     let embeddings_provider = live_embeddings_provider(&state);
     let embeddings_enabled = embeddings_provider != "disabled";
     let (embeddings_state, model_available) = _embeddings_status(&state, &settings, &embeddings_provider).await;
-    // Python lets a failure here escape the route (plain-text 500).
+    // A failure here is a plain-text 500.
     let maintenance = match async { _storage_maintenance_dependencies(&state)?.service.status().await }.await {
         Ok(status) => status,
         Err(error) => return internal_server_error(&error),
@@ -218,7 +218,7 @@ fn _storage_maintenance_status_response(
     }
 }
 
-/// Request plumbing shared by the A23 routers: what FastAPI and Pydantic did for the Python routes.
+/// Request plumbing shared by the A23 routers.
 pub(crate) mod support {
     use std::any::{Any, TypeId};
     use std::collections::HashMap;
@@ -399,7 +399,7 @@ pub(crate) mod support {
         T::deserialize(deserializer).map(Some)
     }
 
-    /// Python `datetime.isoformat()` for an aware UTC instant: microseconds only when non-zero, `+00:00`.
+    /// ISO-8601 of a UTC instant: microseconds only when non-zero, `+00:00`.
     pub(crate) fn isoformat(value: &DateTime<Utc>) -> String {
         if value.nanosecond() / 1_000 == 0 {
             value.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
@@ -470,7 +470,7 @@ pub(crate) mod support {
         value.clone().downcast::<T>().ok()
     }
 
-    /// What Python cached on `request.app.state`: built once per app (keyed by its `Services`), then shared.
+    /// Per-app values: built once per app (keyed by its `Services`), then shared.
     pub(crate) fn app_cached<T: Send + Sync + 'static>(state: &AppState, build: impl FnOnce() -> T) -> Arc<T> {
         let (pointer, weak) = owner(state);
         let key = (TypeId::of::<T>(), pointer);
@@ -482,7 +482,7 @@ pub(crate) mod support {
         value
     }
 
-    /// Like `app_cached` for a fallible build: a failure is not cached (Python retried on the next request).
+    /// Like `app_cached` for a fallible build: a failure is not cached (the next request retries).
     pub(crate) fn try_app_cached<T: Send + Sync + 'static, E>(
         state: &AppState,
         build: impl FnOnce() -> Result<T, E>,
@@ -497,7 +497,7 @@ pub(crate) mod support {
         Ok(value)
     }
 
-    /// Replaces the cached value of `T` for this app (Python reassigned `request.app.state.<name>`).
+    /// Replaces the cached value of `T` for this app.
     pub(crate) fn app_cache_put<T: Send + Sync + 'static>(state: &AppState, value: Arc<T>) {
         let (pointer, weak) = owner(state);
         store((TypeId::of::<T>(), pointer), weak, value);
@@ -521,7 +521,7 @@ pub(crate) mod support {
         use chrono::TimeZone;
 
         #[test]
-        fn isoformat_matches_python() {
+        fn isoformat_keeps_the_offset_and_microseconds() {
             let whole = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
             assert_eq!(isoformat(&whole), "2026-01-02T03:04:05+00:00");
             let micros = whole + chrono::Duration::microseconds(1_500);

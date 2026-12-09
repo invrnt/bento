@@ -1,9 +1,7 @@
-//! Port of `bento/interfaces/http/export_openapi.py`.
-//!
 //! Deterministic OpenAPI export for clients generated at build time (Android DTOs, `android-runtime.md` §8).
 //!
-//! The Rust engine does not derive the schema from its handlers: the contract exported from the Python reference
-//! at the branch point (`apps/engine/contracts/openapi.json`) is the source of truth the routes are written
+//! The engine does not derive the schema from its handlers: the checked-in contract
+//! (`apps/engine/contracts/openapi.json`) is the source of truth the routes are written
 //! against, so it is embedded and re-rendered here. Keys are sorted and the output ends with a newline, so the same
 //! build always yields byte-identical output and CI can fail on a stale snapshot.
 
@@ -14,7 +12,7 @@ use serde_json::Value;
 /// The embedded contract, unparsed.
 pub const CONTRACT_JSON: &str = include_str!("../../../contracts/openapi.json");
 
-/// The contract as JSON (title `Bento`, version `0.0.0`, like the Python export settings).
+/// The contract as JSON (title `Bento`, version `0.0.0`, as the checked-in contract has it).
 pub fn contract_schema() -> Value {
     serde_json::from_str(CONTRACT_JSON).unwrap_or_else(|error| {
         tracing::error!("embedded OpenAPI contract is not valid JSON: {error}");

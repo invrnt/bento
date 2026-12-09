@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_vault.py`.
-//!
 //! Vault and recovery kit (`/vault`). A recovery code is returned once, only in the response that created it.
 
 use std::sync::Arc;
@@ -20,7 +18,7 @@ use crate::qr::{QrMatrix, recovery_qr_matrix};
 use crate::routes_account::domain_error_response;
 use crate::routes_common::{ValidJson, Validate, isoformat, ok_json};
 
-/// `AppCache` key of a test/embedder override of the vault service (Python `app.state.vault_service`).
+/// `AppCache` key of a test/embedder override of the vault service.
 pub const VAULT_SERVICE_CACHE_KEY: &str = "routes_vault.vault_service";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

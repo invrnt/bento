@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ThumbHashEncoderTest {
     @Test
-    fun `matches Python reference encoder on opaque image`() {
+    fun `matches the reference encoder on opaque image`() {
         val rgba = intArrayOf(
             240, 30, 15, 255, 200, 90, 40, 255, 110, 140, 80, 255, 20, 60, 190, 255,
             180, 70, 50, 255, 150, 180, 90, 255, 60, 200, 140, 255, 30, 120, 230, 255,
@@ -15,7 +15,7 @@ class ThumbHashEncoderTest {
     }
 
     @Test
-    fun `matches Python reference encoder on transparent image`() {
+    fun `matches the reference encoder on transparent image`() {
         val rgba = intArrayOf(
             250, 40, 20, 255, 210, 100, 60, 200, 90, 170, 110, 140,
             190, 80, 45, 180, 120, 210, 130, 255, 50, 150, 220, 160,

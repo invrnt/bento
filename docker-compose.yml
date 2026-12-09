@@ -2,11 +2,10 @@ services:
   api:
     build:
       context: .
-      dockerfile: docker/api.Dockerfile
+      dockerfile: docker/engine.Dockerfile
       args:
-        # llama-server-none skips compiling llama-server (smart search off); see docker/api.Dockerfile.
+        # llama-server-none skips compiling llama-server (smart search off); see docker/engine.Dockerfile.
         LLAMA_SERVER_STAGE: ${LLAMA_SERVER_STAGE:-llama-server-build}
-    command: sh -c "cd /app/apps/api && alembic upgrade head && cd /app && python -m bento.interfaces.http.main"
     env_file:
       - .env.example
       - path: .env
@@ -20,74 +19,20 @@ services:
       - ./data:/app/data
     develop:
       watch:
-        - action: sync+restart
-          path: ./apps/api/src
-          target: /app/apps/api/src
-        - action: sync+restart
-          path: ./apps/api/migrations
-          target: /app/apps/api/migrations
-        - action: sync+restart
-          path: ./apps/api/alembic.ini
-          target: /app/apps/api/alembic.ini
         - action: rebuild
-          path: ./apps/api/pyproject.toml
+          path: ./apps/engine/crates
         - action: rebuild
-          path: ./apps/api/uv.lock
+          path: ./apps/engine/Cargo.lock
         - action: rebuild
-          path: ./docker/api.Dockerfile
+          path: ./docker/engine.Dockerfile
         - action: rebuild
           path: ./scripts/build-llama-server.sh
     healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)",
-        ]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
-
-  worker:
-    build:
-      context: .
-      dockerfile: docker/api.Dockerfile
-      args:
-        # llama-server-none skips compiling llama-server (smart search off); see docker/api.Dockerfile.
-        LLAMA_SERVER_STAGE: ${LLAMA_SERVER_STAGE:-llama-server-build}
-    command: python -m bento.interfaces.worker.main
-    env_file:
-      - .env.example
-      - path: .env
-        required: false
-    environment:
-      DATA_DIR: /app/data
-    depends_on:
-      api:
-        condition: service_healthy
-    volumes:
-      - ./data:/app/data
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./apps/api/src
-          target: /app/apps/api/src
-        - action: sync+restart
-          path: ./apps/api/migrations
-          target: /app/apps/api/migrations
-        - action: sync+restart
-          path: ./apps/api/alembic.ini
-          target: /app/apps/api/alembic.ini
-        - action: rebuild
-          path: ./apps/api/pyproject.toml
-        - action: rebuild
-          path: ./apps/api/uv.lock
-        - action: rebuild
-          path: ./docker/api.Dockerfile
-        - action: rebuild
-          path: ./scripts/build-llama-server.sh
 
   web:
     build:

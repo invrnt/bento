@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/ocr/sqlite_pages.py`: PDF page text and OCR completion on the SQLite catalog.
+//! PDF page text and OCR completion on the SQLite catalog.
 
 use std::collections::HashSet;
 use std::sync::Arc;

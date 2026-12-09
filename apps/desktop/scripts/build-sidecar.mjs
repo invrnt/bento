@@ -15,45 +15,16 @@ const output = resolve(import.meta.dirname, `../resources/sidecars/${process.pla
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
-// BENTO_ENGINE selects the backend bundled as resources/bento-sidecar (same path and CLI surface for both);
-// write-build-config.mjs records the same value so the packaged app knows not to spawn a separate worker.
-const engine = process.env.BENTO_ENGINE?.trim() || "python";
-if (engine === "rust") {
-  // One self-contained binary: its `api` hosts the worker. Native library notes: scripts/build-engine.sh.
-  // PDFium (PDF previews and text) is bundled from the pinned chromium/8179 build unless a file is given.
-  process.env.BENTO_PDFIUM_LIBRARY ||= "download";
-  await run("bash", [
-    resolve(repositoryRoot, "scripts", "build-engine.sh"),
-    "--sidecar-only",
-    "--out",
-    resolve(output, "bento-sidecar"),
-  ]);
-} else if (engine === "python") {
-  // Optional persistent PyInstaller cache for local CI/iteration; releases leave this unset for a clean build.
-  const sharedWorkDir = process.env.BENTO_PYINSTALLER_WORK_DIR?.trim();
-  const sidecarArgs = [
-    "run",
-    "--project",
-    resolve(import.meta.dirname, "../../api"),
-    "--extra",
-    "desktop",
-    "python",
-    resolve(import.meta.dirname, "../../api/scripts/build_desktop_sidecar.py"),
-    "--output",
-    output,
-  ];
-  if (sharedWorkDir) {
-    await mkdir(resolve(sharedWorkDir), { recursive: true });
-    sidecarArgs.push("--workpath", resolve(sharedWorkDir), "--no-clean");
-  }
-
-  await run("uv", sidecarArgs);
-  if (!sharedWorkDir) {
-    await rm(resolve(output, ".pyinstaller-work"), { recursive: true, force: true });
-  }
-} else {
-  throw new Error(`BENTO_ENGINE must be "python" or "rust", got "${engine}"`);
-}
+// The Rust engine as one binary at resources/bento-sidecar: its `api` hosts the worker. Native library notes:
+// scripts/build-engine.sh. PDFium (PDF previews and text) is bundled from the pinned chromium/8179 build unless a file
+// is given.
+process.env.BENTO_PDFIUM_LIBRARY ||= "download";
+await run("bash", [
+  resolve(repositoryRoot, "scripts", "build-engine.sh"),
+  "--sidecar-only",
+  "--out",
+  resolve(output, "bento-sidecar"),
+]);
 
 // llama-server is downloaded on demand when the user enables smart search; set BENTO_BUNDLE_LLAMA_SERVER=1 to bundle it.
 if (skipLlamaServer()) {

@@ -1,7 +1,7 @@
 # API Endpoint Map
 
-All routes are under `/api`. Source of truth: the routers in `apps/api/src/bento/interfaces/http/routes*.py`
-(mounted in `main.py`) and the exported OpenAPI schema.
+All routes are under `/api`. Source of truth: the routers in `apps/engine/crates/bento-http/src/routes*.rs` (merged in
+`routes.rs`, served from `main.rs`) and the HTTP contract `apps/engine/contracts/openapi.json`.
 
 ## Health And Settings
 
@@ -125,8 +125,8 @@ Contracts in `telegram-first-endpoints.md`.
 - `POST /api/android/imports`: `{items: [{fd_handle, display_name?, mime_type?, size_bytes?}], folder_id?, album_id?}` -> `202 {import_id, done, counts, items: [{client_index, asset_id, status, error}]}`.
 - `GET /api/android/imports/{import_id}`: progress of one import (`pending|importing|done|duplicate|failed` per item).
 - `POST /api/android/imports/{import_id}/dismiss`: `204`; hides the `import_failed` Activity item of a finished import.
-- Engine entrypoints (`bento.interfaces.android.engine`), device conditions, notifier events, and the remote fake cloud: `android-endpoints.md`.
-- Schema export: `uv run python -m bento.interfaces.http.export_openapi` (deterministic; Android DTOs are generated from it).
+- Engine entrypoints (`bento-ffi`, `apps/engine/crates/bento-ffi/src/engine.rs`), device conditions, notifier events, and the remote fake cloud: `android-endpoints.md`.
+- Schema: `apps/engine/contracts/openapi.json`, re-rendered deterministically by `bento-http/src/export_openapi.rs`; the Android snapshot is refreshed with `./gradlew :core:api:updateOpenApiSnapshot` and Android DTOs are generated from it.
 
 ## Telegram
 

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/session.py`.
-//!
 //! One MTProto client per process on this device's Telegram session.
 //!
 //! The session lives in the key store as a Telethon `StringSession` string (`telegram.session`); each process

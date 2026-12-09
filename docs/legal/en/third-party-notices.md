@@ -26,33 +26,39 @@ Bento is built with open-source components. This list summarizes the main ones; 
 | Electron | MIT |
 | Chromium (bundled with Electron) | BSD-3-Clause and other third-party licenses listed by Electron |
 | Node.js (bundled with Electron) | MIT |
-| PyInstaller (packages the local processes) | GPL-2.0-or-later with a bootloader exception that allows distributing packaged apps |
-| Python | PSF-2.0 |
 
-### Local processes (API and background tasks)
+### Local engine (API and background tasks, in the desktop app, the CLI and the Android app)
 
 | Component | License |
 |---|---|
-| FastAPI | MIT |
-| Starlette | BSD-3-Clause |
-| Uvicorn | BSD-3-Clause |
-| Pydantic, pydantic-settings | MIT |
-| python-dotenv | BSD-3-Clause |
-| python-multipart | Apache-2.0 |
-| SQLAlchemy | MIT |
-| Alembic | MIT |
-| SQLite | Public domain |
-| Telethon | MIT |
-| pyaes | MIT |
-| rsa | Apache-2.0 |
-| cryptography | Apache-2.0 OR BSD-3-Clause |
-| spake2 | MIT |
-| segno | BSD-3-Clause |
-| watchdog | Apache-2.0 |
-| websockets | BSD-3-Clause |
-| Pillow | MIT-CMU |
-| pypdfium2 and PDFium | (Apache-2.0 OR BSD-3-Clause) and PDFium third-party licenses |
-| RapidOCR | Apache-2.0 |
+| Rust standard library | MIT OR Apache-2.0 |
+| Tokio | MIT |
+| axum, hyper, tower-http | MIT |
+| serde, serde_json | MIT OR Apache-2.0 |
+| clap | MIT OR Apache-2.0 |
+| tracing | MIT |
+| rusqlite | MIT |
+| SQLite (compiled in through rusqlite) | Public domain |
+| grammers (MTProto client) | MIT OR Apache-2.0 |
+| RustCrypto crates (aes-gcm, hkdf, hmac, sha1, sha2) | MIT OR Apache-2.0 |
+| x25519-dalek | BSD-3-Clause |
+| spake2 (RustCrypto) | MIT OR Apache-2.0 |
+| qrcode | MIT OR Apache-2.0 |
+| notify (file watching) | CC0-1.0 |
+| reqwest | MIT OR Apache-2.0 |
+| rustls | Apache-2.0 OR ISC OR MIT |
+| tokio-tungstenite (WebSockets) | MIT |
+| image | MIT OR Apache-2.0 |
+| kamadak-exif | BSD-2-Clause |
+| libheif-rs | MIT |
+| libheif and libde265 (HEIF/HEIC decoding on desktop and CLI, linked dynamically) | LGPL-3.0 |
+| pdfium-render | MIT OR Apache-2.0 |
+| PDFium (loaded at run time when present) | BSD-3-Clause and PDFium third-party licenses |
+| uniffi (Android bindings) | MPL-2.0 |
+| JNA (Android bindings) | Apache-2.0 OR LGPL-2.1 |
+| RapidOCR (OCR pipeline port and its ONNX conversions of the PaddleOCR models) | Apache-2.0 |
+| PaddleOCR models (PP-OCRv6, PP-OCR mobile v2.0 classifier) | Apache-2.0 |
+| `ort` (ONNX Runtime bindings for Rust) | MIT OR Apache-2.0 |
 | ONNX Runtime | MIT |
 
 ### Interface

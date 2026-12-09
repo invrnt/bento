@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 /**
- * §13 memory: total PSS of the app process (Kotlin + Python engine) after a Fotos session on the seeded library
+ * §13 memory: total PSS of the app process (Kotlin + Rust engine) after a Fotos session on the seeded library
  * (fling, fast scroller, viewer). `dumpsys meminfo` after each iteration; median and max are reported as
  * instrumentation status (`bento.pss.*`) and logged under `BentoBenchmark`. Budget ≤ 350 MB (100k library).
  */

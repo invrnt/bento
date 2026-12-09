@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/worker/handlers_models.py`: the worker handler for `model_download` jobs (smart search
+//! The worker handler for `model_download` jobs (smart search
 //! model files).
 //!
 //! The handler is thin: `SmartSearchActivationService::run_download_job` owns the flow. A network outage that
@@ -74,7 +74,7 @@ impl SmartSearchProviderSwitchPort for _WorkerProviderSwitch {
     }
 }
 
-/// Arguments of [`build_model_download_handler`] (all keyword-only in Python).
+/// Arguments of [`build_model_download_handler`].
 pub struct ModelDownloadHandlerOptions<'a> {
     pub data_dir: &'a Path,
     pub session_factory: Database,
@@ -87,8 +87,7 @@ pub struct ModelDownloadHandlerOptions<'a> {
 
 /// Composition for `main_module::_create_dispatcher` (`model_download = build_model_download_handler(...)`).
 ///
-/// Fails only when the packaged manifest is unreadable or the HTTP client cannot be built (Python raised at import or
-/// construction time).
+/// Fails only when the packaged manifest is unreadable or the HTTP client cannot be built.
 pub fn build_model_download_handler(
     options: ModelDownloadHandlerOptions<'_>,
 ) -> Result<ModelDownloadJobHandler, DomainError> {

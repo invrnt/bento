@@ -1,5 +1,3 @@
-//! Port of `bento/domain/pairing.py`.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -73,12 +71,12 @@ impl PairingState {
 }
 
 impl DomainError {
-    /// Python `PairingError(code, message)`.
+    /// A pairing error with `code` and `message`.
     pub fn pairing(code: impl Into<String>, message: impl Into<String>) -> Self {
         DomainError::simple(code, message)
     }
 
-    /// Python `PairingCodeInvalidError()`.
+    /// The pairing code is invalid.
     pub fn pairing_code_invalid() -> Self {
         DomainError::pairing(PAIRING_CODE_INVALID, "Pairing code is invalid")
     }
@@ -96,7 +94,7 @@ pub struct PairingCode {
 }
 
 impl PairingCode {
-    /// A validated code (Python constructor + `__post_init__`).
+    /// A validated code .
     pub fn new(nameplate: impl Into<String>, secret: impl Into<String>) -> Result<Self, DomainError> {
         let code = PairingCode {
             nameplate: nameplate.into(),
@@ -175,7 +173,7 @@ impl PairingCode {
     }
 }
 
-/// `parse_qs(query).get(key, [""])[0]` with blank values dropped (Python defaults).
+/// `parse_qs(query).get(key, [""])[0]` with blank values dropped.
 fn first_query_value(query: &str, key: &str) -> Option<String> {
     for pair in query.split('&') {
         if pair.is_empty() {
@@ -286,7 +284,7 @@ impl PairingSession {
     }
 }
 
-/// Python `ALLOWED_TRANSITIONS[current]` (empty for terminal states).
+/// States reachable from `current` (empty for terminal states).
 pub fn allowed_transitions(current: PairingState) -> Vec<PairingState> {
     use PairingState::*;
     let extra: &[PairingState] = match current {

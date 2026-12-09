@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_pairing.py`: pairing endpoints (`docs/api/telegram-first-endpoints.md`
+//! Pairing endpoints (`docs/api/telegram-first-endpoints.md`
 //! § Pairing) and their composition root.
 //!
 //! Responses never include login tokens, keys, or the peer's secrets. The only pairing secret ever
@@ -46,8 +46,7 @@ fn live_services() -> &'static Mutex<Vec<Weak<PairingService>>> {
     LIVE.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// Closes every live pairing session (relay sockets, pending exchanges). The app calls it on shutdown, like the
-/// Python router's `on_shutdown` hook.
+/// Closes every live pairing session (relay sockets, pending exchanges). The app calls it on shutdown.
 pub async fn _close_pairing_sessions() {
     let services: Vec<Arc<PairingService>> = match live_services().lock() {
         Ok(mut guard) => {
@@ -171,7 +170,7 @@ fn _platform(settings: &Settings) -> (DevicePlatform, String) {
 }
 
 /// The components, built once per app. A configuration that cannot pair (local-only, no Telegram runtime) is
-/// an error every route reports through the error model (Python's `_Unavailable` stand-in), and is retried on the
+/// an error every route reports through the error model, and is retried on the
 /// next request.
 pub fn pairing_components(state: &AppState) -> Result<Arc<PairingComponents>, DomainError> {
     try_app_cached(state, || build_pairing_components(state))

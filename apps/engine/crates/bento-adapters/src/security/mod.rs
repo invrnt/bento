@@ -1,5 +1,5 @@
-//! Port of `bento/adapters/security/`: AES-GCM, streaming blob AEAD, vault crypto, pairing crypto and the
-//! device key store. Byte-compatible with the Python package; `apps/engine/conformance/*.json` pins the formats.
+//! AES-GCM, streaming blob AEAD, vault crypto, pairing crypto and the
+//! device key store. Byte-compatible with earlier Bento versions; `apps/engine/conformance/*.json` pins the formats.
 pub mod aes_gcm;
 pub mod key_store;
 pub mod noop;
@@ -8,6 +8,8 @@ pub mod primitives;
 pub mod stream_aead;
 pub mod vault_crypto;
 
+#[cfg(test)]
+mod crypto_vectors;
 #[cfg(test)]
 pub(crate) mod test_support;
 

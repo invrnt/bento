@@ -1,6 +1,6 @@
-//! Port of `bento/adapters/repositories/mappers.py`: row models to domain entities and back.
+//! Row models to domain entities and back.
 //!
-//! `*_to_model` builds the full row; the `*_UNMAPPED` lists name the columns the Python mapper leaves unset, which
+//! `*_to_model` builds the full row; the `*_UNMAPPED` lists name the columns the mapper leaves unset, which
 //! `session.merge` therefore keeps (use `Session::merge_model_without`).
 
 use std::collections::HashMap;
@@ -41,7 +41,7 @@ pub const ALBUM_UNMAPPED: &[&str] = &["added_by_user_id", "deleted_by_user_id"];
 /// Columns `blob_ref_to_model` leaves unset.
 pub const BLOB_REF_UNMAPPED: &[&str] = &["remote_deleted_at"];
 
-/// Every stored datetime is UTC already; kept for parity with the Python helper.
+/// Every stored datetime is UTC already; kept so callers state the conversion.
 pub fn aware(value: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
     value
 }

@@ -1,4 +1,4 @@
-//! Application-defined ports of `bento/application/events.py`, here so adapters can implement them.
+//! Application-defined event ports, here so adapters can implement them.
 
 use std::collections::{HashMap, HashSet};
 

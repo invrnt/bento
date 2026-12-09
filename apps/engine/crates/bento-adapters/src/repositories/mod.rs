@@ -1,4 +1,3 @@
-//! Port of `bento/adapters/repositories/`.
 pub mod albums;
 pub mod asset_sources;
 pub mod assets;

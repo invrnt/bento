@@ -1,5 +1,3 @@
-//! Port of `bento/application/indexing/reindex.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `reindex` job (`POST /api/admin/reindex`): queue text extraction, OCR and embeddings again for this device's
 //! own files and, when `index_peer_assets` is enabled, OCR (preview-only) and embeddings for eligible peer files.
 //! `payload.text_only` (the one-off backfill queued by migration 0010) queues only `text_extract` on this device's own
@@ -34,7 +32,7 @@ pub const REINDEX_PAGE_SIZE: i64 = 200;
 
 /// Keyset pages of live assets that this device may index (`ai_indexing_allowed`); empty pages are skipped.
 ///
-/// Python's async generator `own_indexable_pages`: call [`AssetPages::next_page`] until it returns `None`.
+/// Pages of own indexable assets: call [`AssetPages::next_page`] until it returns `None`.
 pub fn own_indexable_pages(assets: Arc<dyn IndexableAssetsPort>, page_size: i64) -> AssetPages {
     AssetPages {
         assets,
@@ -121,7 +119,7 @@ fn asset_payload(asset_id: &str) -> Map<String, Value> {
     embedding_payload(asset_id, None)
 }
 
-/// Optional collaborators of `ReindexService` (Python keyword arguments with defaults).
+/// Optional collaborators of `ReindexService`.
 #[derive(Clone)]
 pub struct ReindexOptions {
     pub spaces: Option<Arc<dyn ActiveSpacePort>>,
@@ -129,7 +127,7 @@ pub struct ReindexOptions {
     pub source_kinds: Option<Arc<dyn AssetSourceKindsPort>>,
     pub ocr_status: Option<Arc<dyn OCRCompletionPort>>,
     pub blob_refs: Option<Arc<dyn BlobRefCatalogPort>>,
-    /// Python default: `False`.
+    /// Default: `False`.
     pub allow_peer_assets: Flag,
     pub page_size: i64,
 }
@@ -614,3 +612,7 @@ pub(crate) mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "reindex_peer_tests.rs"]
+mod peer_tests;

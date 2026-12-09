@@ -1,7 +1,7 @@
-//! Port of `bento/interfaces/worker/main.py` (declared as `main_module`): the worker's composition and entry points.
+//! The worker's composition and entry points (declared as `main_module`).
 //!
 //! In the single Rust process the worker is started by [`WorkerRuntime::start`] next to the HTTP server; `main` here
-//! is the standalone `bento-sidecar worker` (and `python -m bento.interfaces.worker.main`) equivalent.
+//! is the standalone `bento-sidecar worker` equivalent.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -135,10 +135,9 @@ fn _release_after_grace(
     })
 }
 
-/// Build the dispatcher with every handler (Python `_create_dispatcher(worker_id, settings)`).
+/// Build the dispatcher with every handler.
 ///
-/// Fails only when a vector index or the model download handler cannot be built (Python raised from the
-/// constructors too).
+/// Fails only when a vector index or the model download handler cannot be built.
 pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<WorkerDispatcher, DomainError> {
     let settings = services.settings.clone();
     let data_dir = PathBuf::from(&settings.data_dir);
@@ -360,7 +359,7 @@ fn indexing_provider(provider: &EmbeddingProvider) -> IndexingEmbeddingProvider 
     }
 }
 
-/// Python `getattr(provider, "space", None)`: only the smart search provider has a space.
+/// The provider's space: only the smart search provider has a space.
 fn provider_space(provider: &EmbeddingProvider) -> Option<EmbeddingSpace> {
     match provider {
         EmbeddingProvider::LlamaCpp(llama) => Some(llama.space()),
@@ -442,7 +441,7 @@ pub fn _worker_embedding(settings: &Settings) -> Arc<WorkerEmbedding> {
     built
 }
 
-/// The persisted smart search status decides which space the worker serves (`StatusRuntimeTargets`). Like Python,
+/// The persisted smart search status decides which space the worker serves (`StatusRuntimeTargets`).
 /// the database is opened on the first load, not when the loader is built.
 fn _status_loader(settings: &Settings) -> StatusLoader {
     let settings = Arc::new(settings.clone());
@@ -458,7 +457,7 @@ fn _status_loader(settings: &Settings) -> StatusLoader {
 }
 
 /// Standalone worker (`bento-sidecar worker`): its own tokio runtime, stopped by SIGINT/SIGTERM. The caller
-/// (`bento-cli`) installs the `tracing` subscriber, as Python's `logging.basicConfig(level=INFO)` did here.
+/// (`bento-cli`) installs the `tracing` subscriber.
 pub fn main() -> anyhow::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     runtime.block_on(async {

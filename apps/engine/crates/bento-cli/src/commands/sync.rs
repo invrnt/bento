@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/sync.py`: sync, activity, jobs, reindex. `index repair|cancel` (search index
+//! Sync, activity, jobs, reindex. `index repair|cancel` (search index
 //! repairs) is Rust engine only.
 
 use std::time::Duration;
@@ -14,9 +14,9 @@ use crate::output::{Output, human_size};
 pub const JOB_STATES: [&str; 5] = ["queued", "running", "succeeded", "failed", "retrying"];
 pub const WATCH_INTERVAL: f64 = 2.0;
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn truthy(value: Option<&Value>) -> bool {
@@ -32,13 +32,13 @@ pub fn render_sync(out: &mut Output, data: &Value) {
     let mut pairs: Vec<(String, Option<String>)> = vec![
         (
             t.t("sync.state"),
-            Some(t.t(&format!("sync.state.{}", py_str(data.get("state"))))),
+            Some(t.t(&format!("sync.state.{}", display_str(data.get("state"))))),
         ),
         (
             t.t("sync.pending"),
             match data.get("pending_ops") {
                 None | Some(Value::Null) => None,
-                other => Some(py_str(other)),
+                other => Some(display_str(other)),
             },
         ),
         (t.t("sync.last_push"), Some(date_text(data.get("last_push_at")))),
@@ -50,8 +50,8 @@ pub fn render_sync(out: &mut Output, data: &Value) {
             t.t("sync.bootstrap"),
             Some(format!(
                 "{}/{}",
-                py_str(bootstrap.get("done")),
-                py_str(bootstrap.get("total"))
+                display_str(bootstrap.get("done")),
+                display_str(bootstrap.get("total"))
             )),
         ));
     }
@@ -96,7 +96,7 @@ pub fn render_activity(out: &mut Output, data: &Value) {
     let t = out.t;
     let uploads = object_of(data.get("uploads"));
     let downloads = object_of(data.get("downloads"));
-    out.line(&t.t(&format!("activity.summary.{}", py_str(data.get("summary")))));
+    out.line(&t.t(&format!("activity.summary.{}", display_str(data.get("summary")))));
     for (label, stats) in [
         (t.t("activity.uploads"), &uploads),
         (t.t("activity.downloads"), &downloads),
@@ -105,7 +105,7 @@ pub fn render_activity(out: &mut Output, data: &Value) {
             let eta_text = match stats.get("eta_seconds") {
                 Some(Value::Number(number)) if number.is_i64() && number.as_i64().unwrap_or(0) > 0 => {
                     let eta = number.as_i64().unwrap_or(0) as f64;
-                    // Python `round` uses banker's rounding.
+                    // Banker's rounding.
                     let minutes = (eta / 60.0).round_ties_even().max(1.0) as i64;
                     format!(", ~{minutes} min")
                 }
@@ -114,7 +114,7 @@ pub fn render_activity(out: &mut Output, data: &Value) {
             let count = |key: &str| {
                 stats
                     .get(key)
-                    .map(|value| py_str(Some(value)))
+                    .map(|value| display_str(Some(value)))
                     .unwrap_or_else(|| "0".to_string())
             };
             let size = |key: &str| human_size(stats.get(key).and_then(Value::as_i64), out.lang());
@@ -162,7 +162,7 @@ pub async fn activity(ctx: &mut Context) -> Result<i32, CliError> {
     }
 }
 
-/// Python slices by characters: `(job.get("error") or "")[:60]`.
+/// The first 60 characters of the job error (`""` when absent).
 fn first_chars(text: &str, count: usize) -> String {
     text.chars().take(count).collect()
 }
@@ -208,10 +208,14 @@ pub async fn jobs_ls(ctx: &mut Context) -> Result<i32, CliError> {
                     jobs.iter()
                         .map(|job| {
                             vec![
-                                py_str(job.get("id")),
-                                py_str(job.get("type")),
-                                py_str(job.get("status")),
-                                format!("{}/{}", py_str(job.get("attempts")), py_str(job.get("max_attempts"))),
+                                display_str(job.get("id")),
+                                display_str(job.get("type")),
+                                display_str(job.get("status")),
+                                format!(
+                                    "{}/{}",
+                                    display_str(job.get("attempts")),
+                                    display_str(job.get("max_attempts"))
+                                ),
                                 date_text(job.get("updated_at")),
                                 first_chars(job.get("error").and_then(Value::as_str).unwrap_or(""), 60),
                             ]
@@ -228,7 +232,7 @@ pub async fn jobs_retry(ctx: &mut Context) -> Result<i32, CliError> {
     let id = ctx.flag_str("id").unwrap_or_default();
     let job = ctx.api().await?.post(&format!("/jobs/{id}/retry"), None).await?;
     ctx.out.result(&job, |out: &mut Output, doc: &Value| {
-        let text = out.t.t_with("jobs.retried", &[("id", py_str(doc.get("id")))]);
+        let text = out.t.t_with("jobs.retried", &[("id", display_str(doc.get("id")))]);
         out.line(&text);
     });
     Ok(0)
@@ -239,7 +243,7 @@ pub async fn reindex(ctx: &mut Context) -> Result<i32, CliError> {
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let count = doc
             .get("enqueued")
-            .map(|value| py_str(Some(value)))
+            .map(|value| display_str(Some(value)))
             .unwrap_or_else(|| "0".to_string());
         let text = out.t.t_with("reindex.queued", &[("count", count)]);
         out.line(&text);
@@ -270,7 +274,7 @@ pub async fn index_repair(ctx: &mut Context) -> Result<i32, CliError> {
             .await?
             .get("/admin/reindex/estimate", Some(json!({"scope": "all"})))
             .await?;
-        let files = py_str(estimate.get("files"));
+        let files = display_str(estimate.get("files"));
         let time = estimate
             .get("estimated_seconds")
             .and_then(Value::as_i64)
@@ -289,7 +293,7 @@ pub async fn index_repair(ctx: &mut Context) -> Result<i32, CliError> {
         .post("/admin/reindex", Some(json!({"scope": scope})))
         .await?;
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
-        let id = py_str(doc.get("repair_id"));
+        let id = display_str(doc.get("repair_id"));
         let key = if truthy(doc.get("created")) {
             "index.repair_queued"
         } else {
@@ -322,7 +326,7 @@ pub async fn index_cancel(ctx: &mut Context) -> Result<i32, CliError> {
     let data =
         json!({"repair_id": repair_id, "cancelled_jobs": cancelled.get("cancelled_jobs").cloned().unwrap_or(json!(0))});
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
-        let count = py_str(doc.get("cancelled_jobs"));
+        let count = display_str(doc.get("cancelled_jobs"));
         let text = out.t.t_with("index.cancelled", &[("count", count)]);
         out.line(&text);
     });
@@ -503,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn python_round_is_bankers_rounding() {
+    fn round_half_even_is_bankers_rounding() {
         assert_eq!((150.0_f64 / 60.0).round_ties_even(), 2.0);
         assert_eq!((90.0_f64 / 60.0).round_ties_even(), 2.0);
         assert_eq!((30.0_f64 / 60.0).round_ties_even().max(1.0), 1.0);

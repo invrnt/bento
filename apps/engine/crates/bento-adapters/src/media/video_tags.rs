@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/media/video_tags.py`: video capture time, duration, rotation, and display size.
+//! Video capture time, duration, rotation, and display size.
 //!
 //! Desktop/Docker read them with ffprobe (`format.tags`: QuickTime `com.apple.quicktime.creationdate`, an ISO date
 //! with the local offset, then `creation_time`, UTC; stream `duration`, rotation side data or the legacy `rotate`
@@ -259,7 +259,7 @@ fn rotation_of(stream: &Map<String, Value>) -> i64 {
     }
 }
 
-/// Python's `float(value)` for JSON values; bools are rejected.
+/// Float of a JSON value; bools are rejected.
 fn float(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::Number(number) => number.as_f64(),

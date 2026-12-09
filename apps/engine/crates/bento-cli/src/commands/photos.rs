@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/photos.py`: timeline, albums, favorites.
+//! Timeline, albums, favorites.
 
 use serde_json::{Map, Value, json};
 
@@ -8,9 +8,9 @@ use crate::context::Context;
 use crate::errors::{CliError, usage};
 use crate::output::Output;
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn array_of(value: Option<&Value>) -> Vec<Value> {
@@ -32,7 +32,7 @@ async fn asset(ctx: &mut Context, value: &str) -> Result<Map<String, Value>, Cli
 }
 
 fn asset_id_of(target: &Map<String, Value>) -> String {
-    py_str(target.get("asset").and_then(|asset| asset.get("id")))
+    display_str(target.get("asset").and_then(|asset| asset.get("id")))
 }
 
 pub async fn timeline(ctx: &mut Context) -> Result<i32, CliError> {
@@ -43,7 +43,7 @@ pub async fn timeline(ctx: &mut Context) -> Result<i32, CliError> {
     let ids: Vec<String> = groups
         .iter()
         .flat_map(|group| array_of(group.get("assets")))
-        .map(|asset| py_str(asset.get("id")))
+        .map(|asset| display_str(asset.get("id")))
         .collect();
     let known = if ids.is_empty() {
         Default::default()
@@ -56,7 +56,7 @@ pub async fn timeline(ctx: &mut Context) -> Result<i32, CliError> {
             let assets: Vec<Value> = array_of(group.get("assets"))
                 .into_iter()
                 .map(|item| {
-                    let path = known.get(&py_str(item.get("id"))).cloned();
+                    let path = known.get(&display_str(item.get("id"))).cloned();
                     let mut entry = obj(item);
                     entry.insert("path".into(), json!(path));
                     Value::Object(entry)
@@ -80,7 +80,7 @@ fn render_timeline(out: &mut Output, data: &Value) {
     }
     for group in groups {
         let assets = array_of(group.get("assets"));
-        out.line(&format!("{}  ({})", py_str(group.get("date")), assets.len()));
+        out.line(&format!("{}  ({})", display_str(group.get("date")), assets.len()));
         for item in assets {
             let star = if item.get("favorite").is_some_and(truthy) {
                 "★ "
@@ -88,8 +88,8 @@ fn render_timeline(out: &mut Output, data: &Value) {
                 "  "
             };
             let name = match item.get("path") {
-                Some(path) if truthy(path) => py_str(Some(path)),
-                _ => py_str(item.get("filename")),
+                Some(path) if truthy(path) => display_str(Some(path)),
+                _ => display_str(item.get("filename")),
             };
             out.line(&format!("  {star}{name}"));
         }
@@ -155,10 +155,10 @@ pub async fn albums_ls(ctx: &mut Context) -> Result<i32, CliError> {
                 .iter()
                 .map(|album| {
                     vec![
-                        py_str(album.get("title")),
+                        display_str(album.get("title")),
                         array_of(album.get("asset_ids")).len().to_string(),
                         date_text(album.get("updated_at")),
-                        format!("id:{}", py_str(album.get("id"))),
+                        format!("id:{}", display_str(album.get("id"))),
                     ]
                 })
                 .collect();
@@ -184,7 +184,10 @@ pub async fn albums_create(ctx: &mut Context) -> Result<i32, CliError> {
     ctx.out.result(&album, |out: &mut Output, data: &Value| {
         let text = out.t.t_with(
             "albums.created",
-            &[("name", py_str(data.get("title"))), ("id", py_str(data.get("id")))],
+            &[
+                ("name", display_str(data.get("title"))),
+                ("id", display_str(data.get("id"))),
+            ],
         );
         out.line(&text);
     });
@@ -196,7 +199,7 @@ pub async fn albums_show(ctx: &mut Context) -> Result<i32, CliError> {
     let album = find_album(ctx, &value).await?;
     let ids: Vec<String> = array_of(album.get("asset_ids"))
         .iter()
-        .map(|id| py_str(Some(id)))
+        .map(|id| display_str(Some(id)))
         .collect();
     let known = if ids.is_empty() {
         Default::default()
@@ -214,14 +217,14 @@ pub async fn albums_show(ctx: &mut Context) -> Result<i32, CliError> {
             let items = array_of(data.get("items"));
             out.line(&format!(
                 "{}  (id:{}, {})",
-                py_str(data.get("title")),
-                py_str(data.get("id")),
+                display_str(data.get("title")),
+                display_str(data.get("id")),
                 items.len()
             ));
             for item in items {
                 let shown = match item.get("path") {
-                    Some(path) if truthy(path) => py_str(Some(path)),
-                    _ => format!("id:{}", py_str(item.get("id"))),
+                    Some(path) if truthy(path) => display_str(Some(path)),
+                    _ => format!("id:{}", display_str(item.get("id"))),
                 };
                 out.line(&format!("  {shown}"));
             }
@@ -260,8 +263,8 @@ async fn album_membership(ctx: &mut Context, add: bool) -> Result<i32, CliError>
     let value = ctx.flag_str("album").unwrap_or_default();
     let inputs = ctx.flag_list("paths");
     let album = find_album(ctx, &value).await?;
-    let album_id = py_str(album.get("id"));
-    let album_title = py_str(album.get("title"));
+    let album_id = display_str(album.get("id"));
+    let album_title = display_str(album.get("title"));
     let mut results: Vec<BatchResult> = Vec::new();
     for input in &inputs {
         let outcome = change_membership(ctx, &album_id, input, add).await;
@@ -274,7 +277,7 @@ async fn album_membership(ctx: &mut Context, add: bool) -> Result<i32, CliError>
         move |out: &mut Output, item: &Value| {
             let text = out.t.t_with(
                 key,
-                &[("path", py_str(item.get("path"))), ("album", album_title.clone())],
+                &[("path", display_str(item.get("path"))), ("album", album_title.clone())],
             );
             out.line(&text);
         },
@@ -322,7 +325,7 @@ pub async fn favorite(ctx: &mut Context) -> Result<i32, CliError> {
         ctx,
         results,
         move |out: &mut Output, item: &Value| {
-            let text = out.t.t_with(key, &[("path", py_str(item.get("path")))]);
+            let text = out.t.t_with(key, &[("path", display_str(item.get("path")))]);
             out.line(&text);
         },
         None,
@@ -505,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn groups_default_like_python() {
+    fn groups_use_their_defaults() {
         let all = commands();
         let photos = all.iter().find(|command| command.path == vec!["photos"]).unwrap();
         assert_eq!(photos.default_child, Some("timeline"));

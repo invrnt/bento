@@ -1,5 +1,3 @@
-//! Port of `bento/ports/thumbnail_packs.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Port for persisting and querying encrypted thumbnail packs (`.tpack`).
 
 use async_trait::async_trait;
@@ -39,7 +37,7 @@ pub struct PackPrefetchCandidate {
     pub size_bytes: i64,
 }
 
-/// Keyword arguments of `ThumbnailPackCatalogPort::save_pack` (all required in Python).
+/// Keyword arguments of `ThumbnailPackCatalogPort::save_pack` (all required).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavePack {
     pub pack_id: String,
@@ -55,7 +53,7 @@ pub struct SavePack {
 pub trait ThumbnailPackCatalogPort: Send + Sync {
     async fn lookup_for_asset(&self, asset_id: &str) -> Result<Option<PackLookup>, DomainError>;
 
-    /// Python defaults: `limit = 500`, `space_id = PERSONAL_SPACE_ID`.
+    /// Defaults: `limit = 500`, `space_id = PERSONAL_SPACE_ID`.
     async fn unpacked_candidates(
         &self,
         limit: i64,
@@ -73,6 +71,6 @@ pub trait ThumbnailPackCatalogPort: Send + Sync {
         payload_offset: i64,
     ) -> Result<(), DomainError>;
 
-    /// Python default: `limit = 4`.
+    /// Default: `limit = 4`.
     async fn newest_packs(&self, limit: i64) -> Result<Vec<PackPrefetchCandidate>, DomainError>;
 }

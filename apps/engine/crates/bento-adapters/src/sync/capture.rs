@@ -1,17 +1,15 @@
-//! Port of `bento/adapters/sync/capture.py`.
-//!
-//! Change capture for synced tables (architecture § Change capture). Python listened to SQLAlchemy's
-//! `before_flush`/`before_commit`; here [`ChangeCapture`] is a [`SessionHook`] of the [`Database`]: right before a
+//! Change capture for synced tables (architecture § Change capture). [`ChangeCapture`]
+//! is a [`SessionHook`] of the [`Database`]: right before a
 //! [`Session`] commits, it reads the rows the session wrote through its helpers (`insert`/`upsert`/`update_where`/
 //! `delete_where`, each with the row's image before the write), compares each touched row's first image with its
 //! current state, and adds outbox rows, field clocks, and the advanced HLC to the same transaction.
 //!
-//! Semantics follow Python: inserts are full upserts, updates carry the changed synced fields (plus identity
+//! Semantics: inserts are full upserts, updates carry the changed synced fields (plus identity
 //! fields), deletes are purges (album items: `removed: true` upserts), local-only blob refs and thumbnails backed by
 //! local blobs are never published, a blob ref that becomes remote is sent in full, and parts-only changes send
-//! `{parts, asset_id, kind}`. Raw SQL on the connection is not captured (like `text()` statements), sessions with
+//! `{parts, asset_id, kind}`. Raw SQL on the connection is not captured , sessions with
 //! `info["sync_apply"]` (remote ops) are skipped, and nothing is captured until the vault is ready on this device
-//! (`sync_state["capture"]`). Changes are netted per transaction (Python could emit one op per flush).
+//! (`sync_state["capture"]`). Changes are netted per transaction.
 //!
 //! Every op goes to the outbox of its row's space (architecture/shared-spaces.md § Sync engine): the row's own
 //! `space_id`, or its parent's for album items (album), thumbnails and asset sources (asset); devices are personal.
@@ -28,7 +26,7 @@ use serde_json::{Map, Value};
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{SyncEntity, SyncOpKind};
-use bento_domain::sync_codec::py_truthy;
+use bento_domain::sync_codec::is_truthy;
 
 use crate::db::engine::{
     Database, DbError, RowChange, RowOp, Session, SessionFactoryHook, SessionHook, add_session_factory_hook,
@@ -173,7 +171,7 @@ impl Default for ChangeCapture {
 
 impl SessionHook for ChangeCapture {
     fn before_commit(&self, session: &mut Session<'_>) -> Result<(), DbError> {
-        if session.info().get(SYNC_APPLY).is_some_and(py_truthy) {
+        if session.info().get(SYNC_APPLY).is_some_and(is_truthy) {
             session.take_changes();
             return Ok(());
         }

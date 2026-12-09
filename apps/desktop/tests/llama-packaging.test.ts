@@ -107,7 +107,7 @@ function supervisorWith(options: {
     batteryPollMs: 3_600_000,
     spawnProcess: (_executable, arguments_, spawnOptions) => {
       const child = new FakeChild();
-      // The sidecar subcommand follows the launch command's prefix (`uv run bento-sidecar migrate`).
+      // The sidecar subcommand follows the launch command's prefix arguments, if any.
       const subcommand = arguments_[command.prefixArguments.length] ?? "";
       launches.push({ command: subcommand, env: spawnOptions.env });
       if (subcommand === "migrate") queueMicrotask(() => child.exit(0));
@@ -131,7 +131,7 @@ describe("bundled llama-server location", () => {
     expect(resolveLlamaServerPath("/opt/Bento/resources", false, {}, "linux")).toBeNull();
   });
 
-  it("derives the path from the packaged sidecar layout, not from uv development commands", () => {
+  it("derives the path from the packaged sidecar layout, not from development builds", () => {
     expect(
       llamaServerPathForCommand(
         { executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"), prefixArguments: [] },
@@ -148,54 +148,52 @@ describe("bundled llama-server location", () => {
     ).toMatch(/llama-server\.exe$/u);
     expect(
       llamaServerPathForCommand(
-        { executable: "uv", prefixArguments: ["run", "--project", "/src/api", "bento-sidecar"] },
+        { executable: path.join("/src/engine", "target", "release", "bento-sidecar"), prefixArguments: [] },
         {},
         "linux",
       ),
     ).toBeNull();
     expect(
       llamaServerPathForCommand(
-        { executable: "uv", prefixArguments: ["run"] },
+        { executable: path.join("/src/engine", "target", "debug", "bento-sidecar"), prefixArguments: [] },
         { [LLAMA_SERVER_PATH_ENV]: "/dev/llama-server" },
         "linux",
       ),
     ).toBe("/dev/llama-server");
   });
 
-  it("passes BENTO_LLAMA_SERVER_PATH and the power state file to the worker, never an inherited value", async () => {
+  it("passes BENTO_LLAMA_SERVER_PATH and the power state file to the sidecar, never an inherited value", async () => {
     const dataDir = await temporaryDirectory("bento-llama-env-");
     const previous = process.env[LLAMA_SERVER_PATH_ENV];
     process.env[LLAMA_SERVER_PATH_ENV] = "/tmp/inherited-llama-server";
     try {
       const { launches, supervisor } = supervisorWith({ dataDir });
       await supervisor.start();
-      const worker = launches.find((launch) => launch.command === "worker")!;
-      expect(worker.env[LLAMA_SERVER_PATH_ENV]).toBe(
+      const api = launches.find((launch) => launch.command === "api")!;
+      expect(api.env[LLAMA_SERVER_PATH_ENV]).toBe(
         path.join("/opt/Bento/resources", "llama-server", llamaServerExecutable() as string),
       );
-      expect(worker.env[POWER_STATE_FILE_ENV]).toBe(path.join(dataDir, "run", "power.json"));
+      expect(api.env[POWER_STATE_FILE_ENV]).toBe(path.join(dataDir, "run", "power.json"));
       for (const launch of launches) expect(launch.env[LLAMA_SERVER_PATH_ENV]).not.toBe("/tmp/inherited-llama-server");
       await supervisor.stop();
 
       const development = supervisorWith({
         dataDir,
-        command: { executable: "uv", prefixArguments: ["run", "bento-sidecar"] },
+        command: { executable: "/src/engine/target/debug/bento-sidecar", prefixArguments: [] },
       });
       await development.supervisor.start();
       // Constructed while the variable was set: development honours an explicit override.
-      expect(development.launches.find((launch) => launch.command === "worker")!.env[LLAMA_SERVER_PATH_ENV]).toBe(
+      expect(development.launches.find((launch) => launch.command === "api")!.env[LLAMA_SERVER_PATH_ENV]).toBe(
         "/tmp/inherited-llama-server",
       );
       await development.supervisor.stop();
       delete process.env[LLAMA_SERVER_PATH_ENV];
       const plain = supervisorWith({
         dataDir,
-        command: { executable: "uv", prefixArguments: ["run", "bento-sidecar"] },
+        command: { executable: "/src/engine/target/debug/bento-sidecar", prefixArguments: [] },
       });
       await plain.supervisor.start();
-      expect(plain.launches.find((launch) => launch.command === "worker")!.env).not.toHaveProperty(
-        LLAMA_SERVER_PATH_ENV,
-      );
+      expect(plain.launches.find((launch) => launch.command === "api")!.env).not.toHaveProperty(LLAMA_SERVER_PATH_ENV);
       await plain.supervisor.stop();
     } finally {
       if (previous === undefined) delete process.env[LLAMA_SERVER_PATH_ENV];
@@ -446,28 +444,13 @@ describe("desktop packaging includes llama-server", () => {
     }
   });
 
-  it("bundles the sqlite-vec extension (guarded) and, for the CLI, llama-server", async () => {
-    const sidecarSpec = await readFile(
-      path.join(repositoryRoot, "apps", "api", "packaging", "bento-sidecar.spec"),
-      "utf8",
-    );
-    const cliSpec = await readFile(path.join(repositoryRoot, "apps", "api", "packaging", "bento-cli.spec"), "utf8");
-    for (const spec of [sidecarSpec, cliSpec]) {
-      expect(spec).toContain('collect_dynamic_libs("sqlite_vec"');
-      expect(spec).toContain('importlib.util.find_spec("sqlite_vec") is not None');
-    }
-    expect(cliSpec).toContain('Path("llama-server")');
-    expect(cliSpec).toContain("BENTO_REQUIRE_LLAMA_SERVER");
-    expect(sidecarSpec).not.toContain("llama-server");
-  });
-
   it("builds llama-server into the Docker image from the same script", async () => {
-    const dockerfile = await readFile(path.join(repositoryRoot, "docker", "api.Dockerfile"), "utf8");
+    const dockerfile = await readFile(path.join(repositoryRoot, "docker", "engine.Dockerfile"), "utf8");
     expect(dockerfile).toContain("AS llama-server-build");
     expect(dockerfile).toContain("scripts/build-llama-server.sh");
     expect(dockerfile).toContain("COPY --from=llama-server /opt/llama-server /opt/llama-server");
     expect(dockerfile).toContain("BENTO_LLAMA_SERVER_PATH=/opt/llama-server/llama-server");
     const compose = await readFile(path.join(repositoryRoot, "docker-compose.yml"), "utf8");
-    expect(compose.match(/LLAMA_SERVER_STAGE: \$\{LLAMA_SERVER_STAGE:-llama-server-build\}/gu)).toHaveLength(2);
+    expect(compose.match(/LLAMA_SERVER_STAGE: \$\{LLAMA_SERVER_STAGE:-llama-server-build\}/gu)).toHaveLength(1);
   });
 });

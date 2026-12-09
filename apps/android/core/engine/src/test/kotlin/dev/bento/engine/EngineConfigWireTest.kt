@@ -18,7 +18,6 @@ class EngineConfigWireTest {
         siteUrl = null,
         appVersion = "0.1.0",
         deviceNameDefault = "Pixel",
-        migrationsDir = "/data/nb/migrations/1",
         debugOptions = debug
     )
 
@@ -26,13 +25,12 @@ class EngineConfigWireTest {
     fun `values use only keys the backend engine accepts`() {
         val known = setOf(
             "data_dir", "no_backup_dir", "cache_dir", "platform", "environment", "storage_backend", "telegram_api_id",
-            "telegram_api_hash", "relay_url", "site_url", "app_version", "device_name_default", "migrations_dir",
-            "fake_telegram_dir", "fake_telegram_url"
+            "telegram_api_hash", "relay_url", "site_url", "app_version", "device_name_default", "fake_telegram_dir",
+            "fake_telegram_url"
         )
         val values = EngineConfigWire.values(config())
         assertTrue(known.containsAll(values.keys))
         assertEquals("android", values["platform"])
-        assertEquals("/data/nb/migrations/1", values["migrations_dir"])
         assertNull(values["fake_telegram_dir"])
     }
 

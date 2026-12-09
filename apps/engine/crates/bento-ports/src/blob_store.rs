@@ -1,6 +1,4 @@
-//! Port of `bento/ports/blob_store.py`. Owner: see docs/architecture/rust-migration.md.
-//!
-//! Python's `RemoteBlobStorePort.store` widens `BlobStorePort.store` with `space_id`. Rust cannot overload a
+//! `RemoteBlobStorePort` widens `BlobStorePort::store` with `space_id`. Rust cannot overload a
 //! supertrait method, so both share one `store` whose keyword arguments with defaults live in [`StoreOptions`]
 //! (`encryption`, `space_id`). Local stores ignore `space_id`; remote stores ignore `encryption` (always v2 AEAD).
 
@@ -14,10 +12,10 @@ use bento_domain::security::EncryptionMetadata;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobRef};
 
-/// Keyword arguments of `store` that have defaults in Python.
+/// Keyword arguments of `store` that have defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoreOptions {
-    /// Python default: `None`.
+    /// Default: `None`.
     pub encryption: Option<EncryptionMetadata>,
     /// The space whose Files channel and keyring receive the blob (remote stores only). Default `personal`.
     pub space_id: String,
@@ -58,7 +56,7 @@ pub struct RemoteBlobUpload {
     pub asset_id: Option<String>,
     pub kind: BlobKind,
     pub metadata: AssetMetadata,
-    /// The space whose Files channel and keyring receive the blob. Python default: `PERSONAL_SPACE_ID`.
+    /// The space whose Files channel and keyring receive the blob. Default: `PERSONAL_SPACE_ID`.
     pub space_id: String,
 }
 

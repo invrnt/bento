@@ -45,7 +45,7 @@ await verifyLlamaServer();
 if (!relative.some((filename) => /resources\/build-config\.json$/iu.test(filename))) {
   throw new Error("The desktop build configuration resource is missing from the package");
 }
-await verifySidecarEngine();
+await verifySidecar();
 for (const state of ["idle", "syncing", "paused", "attention"]) {
   if (
     !relative.some((filename) =>
@@ -72,25 +72,19 @@ await access(
 );
 
 /**
- * The backend behind resources/bento-sidecar matches `engine` in the packaged build-config.json (absent = python) and
- * BENTO_ENGINE when set. Rust: one self-contained binary plus the libheif and libde265 shared libraries it links
- * (scripts/build-engine.sh --libheif-prefix; BENTO_ENGINE_SYSTEM_LIBHEIF=1 accepts a build against a system libheif),
- * and no PyInstaller `_internal` tree.
+ * resources/bento-sidecar is the Rust engine: one self-contained binary plus the libheif and libde265 shared libraries
+ * it links (scripts/build-engine.sh --libheif-prefix; BENTO_ENGINE_SYSTEM_LIBHEIF=1 accepts a build against a system
+ * libheif). The packaged build-config.json must be valid JSON.
  */
-async function verifySidecarEngine() {
+async function verifySidecar() {
   const inPackage = (name) => name.startsWith(`${packageDirectory.name}/`);
   const configName = relative.find((name) => inPackage(name) && /resources\/build-config\.json$/iu.test(name));
   if (!configName) throw new Error("The native package has no resources/build-config.json");
-  let engine;
   try {
-    engine = JSON.parse(await readFile(path.join(releaseRoot, configName), "utf8")).engine ?? "python";
+    JSON.parse(await readFile(path.join(releaseRoot, configName), "utf8"));
   } catch (error) {
     throw new Error(`The packaged build-config.json is not valid JSON (${error.message})`);
   }
-  const requested = process.env.BENTO_ENGINE?.trim();
-  if (requested && requested !== engine)
-    throw new Error(`The package bundles engine "${engine}" but BENTO_ENGINE is "${requested}"`);
-  if (engine !== "python" && engine !== "rust") throw new Error(`Unknown sidecar engine "${engine}" in build-config`);
 
   const executable = relative.find(
     (name) => inPackage(name) && /resources\/bento-sidecar\/bento-sidecar(?:\.exe)?$/iu.test(name),
@@ -100,12 +94,6 @@ async function verifySidecarEngine() {
   const bundled = relative
     .filter((name) => name.startsWith(sidecarDirectory))
     .map((name) => name.slice(sidecarDirectory.length));
-  const pyinstaller = bundled.some((name) => name.startsWith("_internal/"));
-  if (engine === "python") {
-    console.log("Sidecar engine: python (PyInstaller)");
-    return;
-  }
-  if (pyinstaller) throw new Error("The rust sidecar package still contains a PyInstaller _internal tree");
   const libraries = {
     linux: { libheif: /^libheif\.so\.\d+$/u, libde265: /^libde265\.so\.\d+$/u },
     darwin: { libheif: /^libheif\.\d+\.dylib$/u, libde265: /^libde265\.\d+\.dylib$/u },
@@ -117,12 +105,12 @@ async function verifySidecarEngine() {
     const match = bundled.find((name) => !name.includes("/") && pattern.test(name));
     if (match) found.push(match);
     else if (!systemLibheif)
-      throw new Error(`The rust sidecar is missing ${library} next to bento-sidecar (--libheif-prefix)`);
+      throw new Error(`The sidecar is missing ${library} next to bento-sidecar (--libheif-prefix)`);
   }
   const pdfium = bundled.find((name) => /^(?:lib)?pdfium\.(?:so|dylib|dll)$/iu.test(name));
   if (pdfium) found.push(pdfium);
   console.log(
-    `Sidecar engine: rust, bento-sidecar sha256 ${await sha256(path.join(releaseRoot, executable))}` +
+    `Sidecar: bento-sidecar sha256 ${await sha256(path.join(releaseRoot, executable))}` +
       (found.length ? `, bundled ${found.join(", ")}` : ", system libheif"),
   );
 }

@@ -88,7 +88,7 @@ describe("native packaging scaffold", () => {
       expect(workflow).toContain("macos-15-intel");
       expect(workflow).toContain("macos-15");
       expect(workflow).toContain('node-version: "24"');
-      expect(workflow).toContain('python-version: "3.12"');
+      expect(workflow).not.toContain("python-version");
       for (const match of workflow.matchAll(/uses:\s+[^@\s]+@([^\s]+)/gu)) {
         expect(match[1]).toMatch(/^[a-f0-9]{40}$/u);
       }
@@ -193,31 +193,30 @@ describe("native packaging scaffold", () => {
     expect(packageJson.scripts["release:sign-manifest"]).toBe("node scripts/sign-update-manifest.mjs");
   });
 
-  it("bundles the Rust engine at the PyInstaller sidecar path when BENTO_ENGINE=rust", async () => {
+  it("bundles the Rust engine as the only sidecar", async () => {
     const repositoryRoot = path.resolve(desktopRoot, "../..");
     const buildSidecar = await readFile(path.join(desktopRoot, "scripts", "build-sidecar.mjs"), "utf8");
-    expect(buildSidecar).toContain("process.env.BENTO_ENGINE");
     expect(buildSidecar).toContain('"build-engine.sh"');
     expect(buildSidecar).toContain('"--sidecar-only"');
     expect(buildSidecar).toContain('resolve(output, "bento-sidecar")');
     const writer = await readFile(path.join(desktopRoot, "scripts", "write-build-config.mjs"), "utf8");
-    expect(writer).toContain("ENGINE_ENV");
-    expect(writer).toContain("ENGINE_FIELD");
+    const verify = await readFile(path.join(desktopRoot, "scripts", "verify-artifacts.mjs"), "utf8");
+    expect(verify).toContain("verifySidecar");
+    for (const script of [buildSidecar, writer, verify]) {
+      expect(script).not.toMatch(/BENTO_ENGINE\b|PYINSTALLER|pyinstaller|\buv\b/u);
+    }
     const buildEngine = await readFile(path.join(repositoryRoot, "scripts", "build-engine.sh"), "utf8");
     expect(buildEngine).toContain("build --release -p bento-cli --locked");
     expect(buildEngine).toContain("BENTO_LIBHEIF_PREFIX");
-    const verify = await readFile(path.join(desktopRoot, "scripts", "verify-artifacts.mjs"), "utf8");
-    expect(verify).toContain("verifySidecarEngine");
   });
 
-  it("lets the release and native workflows bundle the Rust engine, python by default and unsigned", async () => {
+  it("builds only the Rust engine in the release and native workflows, unsigned", async () => {
     const repositoryRoot = path.resolve(desktopRoot, "../..");
     const workflows = path.join(repositoryRoot, ".github", "workflows");
     for (const name of ["desktop-native.yml", "release-build.yml"]) {
       const workflow = await readFile(path.join(workflows, name), "utf8");
-      expect(workflow).toMatch(/engine:\n(?:\s+.+\n)*?\s+options: \[python, rust\]\n\s+default: python/u);
+      expect(workflow).not.toMatch(/options: \[python, rust\]|BENTO_ENGINE:|BENTO_PYINSTALLER_WORK_DIR/u);
       expect(workflow).toContain("uses: ./.github/actions/rust-engine-setup");
-      expect(workflow).toMatch(/BENTO_ENGINE: \$\{\{ inputs\.engine == 'rust' && .*'rust' \|\| '' \}\}/u);
     }
     const setupFile = path.join(repositoryRoot, ".github", "actions", "rust-engine-setup", "action.yml");
     const setup = await readFile(setupFile, "utf8");

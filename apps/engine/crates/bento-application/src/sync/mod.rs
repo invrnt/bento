@@ -1,4 +1,4 @@
-//! Port of `bento/application/sync/`: multi-device sync over the encrypted Sync channel
+//! Multi-device sync over the encrypted Sync channel
 //! (architecture § Sync Protocol).
 
 pub mod asset_index;

@@ -1,5 +1,3 @@
-//! Port of `bento/domain/indexing.py`.
-
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -142,7 +140,7 @@ pub fn usable_text_layer(extracted: &ExtractedText) -> bool {
     extracted.visible_chars() >= MIN_TEXT_LAYER_CHARS_PER_PAGE * extracted.pages_read.max(1)
 }
 
-/// Keep pages in order until `max_chars` characters (Python default [`MAX_DOCUMENT_TEXT_CHARS`]); returns the
+/// Keep pages in order until `max_chars` characters (default [`MAX_DOCUMENT_TEXT_CHARS`]); returns the
 /// kept pages and whether text was cut.
 pub fn cap_extracted_pages(pages: Vec<ExtractedPage>, max_chars: usize) -> (Vec<ExtractedPage>, bool) {
     let mut kept = Vec::new();
@@ -292,14 +290,14 @@ pub fn format_asset_metadata_text(asset: &Asset, context: Option<&AssetIndexingM
 
     add(Some(&metadata.mime_type));
     if let Some(exif) = metadata.exif.as_ref().filter(|exif| !exif.is_empty()) {
-        add(Some(&python_json_dumps(&Value::Object(exif.clone()))));
+        add(Some(&dump_json(&Value::Object(exif.clone()))));
     }
 
     parts.join(" ")
 }
 
-/// `json.dumps(value, ensure_ascii=False, sort_keys=True)` with Python's default separators.
-pub(crate) fn python_json_dumps(value: &Value) -> String {
+/// JSON with sorted keys, raw non-ASCII and the spaced separators `, ` and `: ` (the indexed text format).
+pub(crate) fn dump_json(value: &Value) -> String {
     let mut out = String::new();
     write_json(value, &mut out);
     out
@@ -315,7 +313,7 @@ fn write_json(value: &Value, out: &mut String) {
             } else if let Some(unsigned) = number.as_u64() {
                 out.push_str(&unsigned.to_string());
             } else if let Some(float) = number.as_f64() {
-                out.push_str(&python_float_repr(float));
+                out.push_str(&float_repr(float));
             } else {
                 out.push_str(&number.to_string());
             }
@@ -366,8 +364,8 @@ fn write_json_string(text: &str, out: &mut String) {
     out.push('"');
 }
 
-/// Python `repr(float)`: shortest round-trip digits, exponent form outside `1e-4 <= |x| < 1e16`.
-pub(crate) fn python_float_repr(value: f64) -> String {
+/// Float text: shortest round-trip digits, exponent form outside `1e-4 <= |x| < 1e16`.
+pub(crate) fn float_repr(value: f64) -> String {
     if value.is_nan() {
         return "NaN".into();
     }
@@ -412,7 +410,7 @@ pub(crate) fn python_float_repr(value: f64) -> String {
     }
 }
 
-/// SHA-1 hex digest (used only for stable, non-security ids like Python `hashlib.sha1(usedforsecurity=False)`).
+/// SHA-1 hex digest (used only for stable, non-security ids).
 pub fn sha1_hex(data: &[u8]) -> String {
     let mut h: [u32; 5] = [0x6745_2301, 0xEFCD_AB89, 0x98BA_DCFE, 0x1032_5476, 0xC3D2_E1F0];
     let bit_len = (data.len() as u64).wrapping_mul(8);
@@ -669,15 +667,15 @@ mod tests {
     }
 
     #[test]
-    fn python_json_and_float_repr() {
-        assert_eq!(python_float_repr(0.004), "0.004");
-        assert_eq!(python_float_repr(6.0), "6.0");
-        assert_eq!(python_float_repr(1e16), "1e+16");
-        assert_eq!(python_float_repr(1.5e-5), "1.5e-05");
-        assert_eq!(python_float_repr(123456.789), "123456.789");
-        assert_eq!(python_float_repr(0.0001), "0.0001");
+    fn json_and_float_repr() {
+        assert_eq!(float_repr(0.004), "0.004");
+        assert_eq!(float_repr(6.0), "6.0");
+        assert_eq!(float_repr(1e16), "1e+16");
+        assert_eq!(float_repr(1.5e-5), "1.5e-05");
+        assert_eq!(float_repr(123456.789), "123456.789");
+        assert_eq!(float_repr(0.0001), "0.0001");
         assert_eq!(
-            python_json_dumps(&json!({"b": [1, 2.5, "ñ\"\n"], "a": {"z": null, "y": true}})),
+            dump_json(&json!({"b": [1, 2.5, "ñ\"\n"], "a": {"z": null, "y": true}})),
             "{\"a\": {\"y\": true, \"z\": null}, \"b\": [1, 2.5, \"ñ\\\"\\n\"]}"
         );
     }

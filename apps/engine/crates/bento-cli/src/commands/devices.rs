@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/devices.py`.
-//!
 //! Devices: list, rename, remove (prints the new recovery code), acknowledge.
 
 use serde_json::{Map, Value, json};
@@ -9,7 +7,7 @@ use crate::commands::common::{cell, date_text, list, map_of, obj, s, truthy};
 use crate::commands::vault::show_recovery_code;
 use crate::context::Context;
 use crate::errors::CliError;
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::Output;
 
 fn did(value: &str) -> String {
@@ -65,7 +63,7 @@ pub async fn rename(ctx: &mut Context) -> Result<i32, CliError> {
     let body = json!({ "name": ctx.flag_str("name") });
     let device = ctx.api().await?.patch(&format!("/devices/{id}"), Some(body)).await?;
     ctx.out.result(&device, |out, doc| {
-        let name = doc.get("name").map(py_str).unwrap_or_default();
+        let name = doc.get("name").map(display_str).unwrap_or_default();
         let text = out.t.t_with("devices.renamed", &[("name", name)]);
         out.line(&text);
     });
@@ -84,14 +82,14 @@ pub async fn remove(ctx: &mut Context) -> Result<i32, CliError> {
         let header = ctx.t.t("devices.remove_recipients");
         ctx.out.note(&header);
         for device in list(&preview, "recipients") {
-            let id = device.get("id").map(py_str).unwrap_or_default();
+            let id = device.get("id").map(display_str).unwrap_or_default();
             let flag = if excluded.contains(&id) { " ✗" } else { "" };
             let review = if device.get("needs_review").is_some_and(truthy) {
                 format!(" ({})", ctx.t.t("devices.review"))
             } else {
                 String::new()
             };
-            let name = device.get("name").map(py_str).unwrap_or_default();
+            let name = device.get("name").map(display_str).unwrap_or_default();
             ctx.out.note(&format!("  - {name}{review}  {id}{flag}"));
         }
     }
@@ -103,7 +101,7 @@ pub async fn remove(ctx: &mut Context) -> Result<i32, CliError> {
         Some(json!({ "exclude_device_ids": excluded }))
     };
     let data = obj(ctx.api().await?.delete(&format!("/devices/{device_id}"), body).await?);
-    let code = data.get("recovery_code").map_or_else(|| "None".to_owned(), py_str);
+    let code = data.get("recovery_code").map_or_else(|| "None".to_owned(), display_str);
     show_recovery_code(ctx, &code, data.get("recovery_qr").filter(|value| !value.is_null()));
     let document = Value::Object(data);
     ctx.out.result(&document, |out, doc| {
@@ -125,7 +123,7 @@ pub async fn ack(ctx: &mut Context) -> Result<i32, CliError> {
         .post(&format!("/devices/{id}/acknowledge"), None)
         .await?;
     ctx.out.result(&device, |out, doc| {
-        let name = doc.get("name").map(py_str).unwrap_or_default();
+        let name = doc.get("name").map(display_str).unwrap_or_default();
         let text = out.t.t_with("devices.acknowledged", &[("name", name)]);
         out.line(&text);
     });

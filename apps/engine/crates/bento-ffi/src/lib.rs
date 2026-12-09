@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/android`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! The embedded engine for Android, exported to Kotlin through uniffi.
 #![allow(dead_code, unused_imports, unused_variables)]
 // uniffi's generated scaffolding uses #[unsafe(no_mangle)].
 #![allow(unsafe_code)]

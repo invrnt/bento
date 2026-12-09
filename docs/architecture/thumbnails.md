@@ -27,11 +27,11 @@ Rules:
 - **Android (`AndroidMediaTools` bridge):**
   - `thumbnail(source, output, maxSide, quality, format)`, `videoFrame(source, output, maxSide, quality, atMs, format)`, and `pdfPage(source, output, page, maxSide, format)` all accept `format` (`"webp"` or `"jpeg"`, default `"webp"` for new callers; legacy 5-arg `videoFrame` / 4-arg `pdfPage` remain compatible during rollout).
   - Android uses `Bitmap.CompressFormat.WEBP_LOSSY` on API ≥ 30 and `Bitmap.CompressFormat.WEBP` on API < 30.
-  - `thumbnail` and `videoFrame` compute `thumbhash` directly in Kotlin from the decoded `Bitmap` (≤ 100 px downscale, Evan Wallace reference algorithm) and include `"thumbhash": "<base64>"` in the JSON result. Python reads it directly instead of re-opening the WebP file with Pillow (Android's cross-built Pillow wheel intentionally disables `libwebp` in `apps/android/python-wheels/build_pillow.sh`).
-- **Desktop / Python (`LocalMediaGenerator`):**
-  - Checks `PIL.features.check("webp")`; writes WebP (`method=4`) when supported, otherwise falls back to optimized JPEG (`quality=72` for micro, `quality=80` for preview).
-  - Video posters via `ffmpeg` output 256 px WebP (`libwebp` when available, else JPEG) for `thumbnail` and 1024 px WebP/JPEG for `preview`.
-  - Decoding is bounded for hostile files without changing normal output: images open only through the format allowlist (`adapters/media/image_formats.py`); JPEGs are draft-decoded (DCT scaling) to no less than 2 x 1600 px per side; the first PDF page renders at `min(2, 1600 / longest page side in points)`, so a huge page never produces a bitmap larger than the preview; `ffmpeg` runs with `-nostdin`, and `ffmpeg`/`ffprobe` are killed after 300 s (the job then fails and retries like any tool failure).
+  - `thumbnail` and `videoFrame` compute `thumbhash` directly in Kotlin from the decoded `Bitmap` (≤ 100 px downscale, Evan Wallace reference algorithm) and include `"thumbhash": "<base64>"` in the JSON result. The engine reads it directly instead of re-opening the WebP file.
+- **Desktop / CLI engine (`LocalMediaGenerator`, `bento_adapters::media::generator`):**
+  - Writes WebP when lossy WebP encoding is available, otherwise JPEG (`quality=72` for micro, `quality=80` for preview). The `image` crate has only a lossless WebP encoder, so the current engine reports WebP as unsupported and writes JPEG; clients accept both MIME types.
+  - Video posters via `ffmpeg` follow the same rule for the 256 px `thumbnail` and the 1024 px `preview`.
+  - Decoding is bounded for hostile files without changing normal output: images open only through the format allowlist (`bento_adapters::media::image_formats`); an image above the pixel limit is refused from its header and the decoder's allocation limit bounds the rest (there is no scaled JPEG decode); the first PDF page renders at `min(2, 1600 / longest page side in points)`, so a huge page never produces a bitmap larger than the preview; `ffmpeg` runs with `-nostdin`, and `ffmpeg`/`ffprobe` are killed after 300 s (the job then fails and retries like any tool failure).
 
 ## 2. Upload Priority, Backup Ordering, and Sync Hold Rule
 
@@ -67,7 +67,7 @@ To avoid 1–2 MTProto round-trips per photo, micro-thumbnails are bundled into 
 
 ### 3.1 Binary Container Format (`BTP1`)
 
-Pure domain encoder/decoder in `bento.domain.thumbnail_pack` (no IO, no external libraries). All integers are unsigned big-endian.
+Pure domain encoder/decoder in `bento_domain::thumbnail_pack` (no IO, no external libraries). All integers are unsigned big-endian.
 
 ```txt
 Header (16 bytes):
@@ -112,7 +112,7 @@ Properties and untrusted-input limits:
 
 ### 3.3 SQLite Schema (Migration `0013_thumbnail_packs`)
 
-1. **`BlobKind.THUMBNAIL_PACK = "thumbnail_pack"`** added to `bento.domain.storage.BlobKind` (included in `UPLOADABLE_KINDS`).
+1. **`BlobKind.THUMBNAIL_PACK = "thumbnail_pack"`** added to `bento_domain::storage::BlobKind` (included in `UPLOADABLE_KINDS`).
 2. **`thumbnail_packs`** (synced entity `thumbnail_pack`):
    - `id` (`String(64)`, PK, `tpack_<uuid4 hex>`)
    - `blob_ref_id` (`String(128)`, FK `blob_refs.id` ON DELETE SET NULL, nullable until remote blob arrives)
@@ -132,7 +132,7 @@ Properties and untrusted-input limits:
 
 ### 3.4 Sync Entity: `thumbnail_pack`
 
-Added to `SyncEntity` (`domain/sync.py`) and `TRACKED_MODELS` (`adapters/sync/mapping.py`):
+Added to `SyncEntity` (`bento_domain::sync`) and `TRACKED_MODELS` (`bento_adapters::sync::mapping`):
 
 | Entity | Key | Synced fields |
 |---|---|---|
@@ -150,7 +150,7 @@ When resolving a micro-thumbnail (`size <= 256` or default) for `asset_id`:
 2. **Cache hit** (`.tpack` exists in `cache_entries` and `byte_offset`/`byte_length` are populated):
    - Read exact slice `[16 + index_bytes + byte_offset, length)` from the single `.tpack` file on disk (`pread` / `seek+read` under `cache.lease(pack_blob_id)`). Latency < 0.5 ms; zero per-thumbnail files created on disk.
 3. **Cache miss** (`.tpack` is remote):
-   - Acquire per-pack `asyncio.Lock` (`_pack_locks[pack_id]`). All concurrent HTTP requests for the 30–200 tiles in that pack **coalesce into 1 single Telegram download**.
+   - Acquire the per-pack async lock (`pack_locks`, a `tokio::sync::Mutex` per `pack_id`). All concurrent HTTP requests for the 30–200 tiles in that pack **coalesce into 1 single Telegram download**.
    - Download & decrypt via `TelegramVaultBlobStore.download` on the fast thumbnail lane (verifying `cipher_header_sha256` and plaintext `sha256`), validate `BTP1` index, persist `(width, height, format, byte_offset, byte_length)` for all entries in one SQLite transaction, register the `.tpack` in `cache_entries` (never evicted by LRU, same as individual thumbnails), and serve every waiting request immediately.
 4. **Fallback (unpacked asset):** if no active pack contains `asset_id` (or `size > 256` and a legacy larger thumbnail exists), fall back to `ThumbnailModel` → `BlobRefModel` as before.
 5. **Proactive top-of-timeline prefetch:** right after initial bootstrap or when a new device opens with empty thumbnail cache, the worker may opportunistically download the **newest 1–2 `.tpack` files** (ordered by `max_taken_local DESC`, capped at 2 MiB total) so the top 200–400 photos render instantly when the user opens Photos.
@@ -209,4 +209,4 @@ For individual unpacked thumbnails (legacy libraries or fresh single items):
 - **End-to-end encryption:** `.tpack` files are encrypted with Blob format v2 (`BNT2`) under the vault's current epoch; Telegram only sees opaque `.bpart` ciphertext.
 - **No secret/PII leakage:** pack filenames are random session-derived `.bpart` names; no original filenames or paths appear in `BTP1` headers (only opaque `asset_id`s).
 - **Zero forced migration:** legacy JPEG 256/512/1024 thumbnails continue to serve cleanly alongside new WebP micro-thumbnails and `.tpack` bundles.
-- **Domain boundary compliance:** `bento.domain.thumbnail_pack` imports only Python stdlib (`struct`, `dataclasses`, `enum`) and `bento.domain.errors`, preserving all `import-linter` rules.
+- **Domain boundary compliance:** `bento_domain::thumbnail_pack` uses only the standard library and `bento_domain::errors`, so it stays inside the `bento-domain` crate's rules.

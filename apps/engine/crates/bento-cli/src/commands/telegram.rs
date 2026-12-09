@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/telegram.py`: chats, share (unencrypted copy), import from chats.
+//! Chats, share (unencrypted copy), import from chats.
 
 use serde_json::{Map, Value, json};
 
@@ -12,9 +12,9 @@ use crate::output::Output;
 /// Maximum items gathered by `import list --all`.
 pub const IMPORT_LIST_CAP: usize = 5000;
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn items_of(value: &Value) -> Vec<Value> {
@@ -39,9 +39,9 @@ pub async fn chats(ctx: &mut Context) -> Result<i32, CliError> {
             .iter()
             .map(|chat| {
                 vec![
-                    py_str(chat.get("id")),
-                    py_str(chat.get("kind")),
-                    py_str(chat.get("title")),
+                    display_str(chat.get("id")),
+                    display_str(chat.get("kind")),
+                    display_str(chat.get("title")),
                 ]
             })
             .collect();
@@ -75,7 +75,7 @@ pub async fn share(ctx: &mut Context) -> Result<i32, CliError> {
         let question = t.t_with(
             "share.confirm",
             &[
-                ("path", py_str(Some(&resolved_path))),
+                ("path", display_str(Some(&resolved_path))),
                 ("chat", chat.map(|id| id.to_string()).unwrap_or("None".into())),
             ],
         );
@@ -99,7 +99,7 @@ pub async fn share(ctx: &mut Context) -> Result<i32, CliError> {
         .api()
         .await?
         .post(
-            &format!("/assets/{}/share/telegram", py_str(Some(&asset_id))),
+            &format!("/assets/{}/share/telegram", display_str(Some(&asset_id))),
             Some(Value::Object(body)),
         )
         .await?;
@@ -110,7 +110,7 @@ pub async fn share(ctx: &mut Context) -> Result<i32, CliError> {
     document.insert("encrypted".into(), json!(false));
     ctx.out
         .result(&Value::Object(document), |out: &mut Output, doc: &Value| {
-            let text = out.t.t_with("share.sent", &[("path", py_str(doc.get("path")))]);
+            let text = out.t.t_with("share.sent", &[("path", display_str(doc.get("path")))]);
             out.line(&text);
         });
     Ok(0)
@@ -147,9 +147,9 @@ pub async fn import_list(ctx: &mut Context) -> Result<i32, CliError> {
             .iter()
             .map(|item| {
                 vec![
-                    py_str(item.get("message_id")),
-                    py_str(item.get("kind")),
-                    py_str(item.get("filename")),
+                    display_str(item.get("message_id")),
+                    display_str(item.get("kind")),
+                    display_str(item.get("filename")),
                     size_text(out, item.get("size_bytes")),
                     date_text(item.get("date")),
                 ]
@@ -197,11 +197,12 @@ pub async fn import_media(ctx: &mut Context) -> Result<i32, CliError> {
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let count = doc
             .get("queued")
-            .map(|value| py_str(Some(value)))
+            .map(|value| display_str(Some(value)))
             .unwrap_or_else(|| "0".to_string());
-        let text = out
-            .t
-            .t_with("import.queued", &[("count", count), ("job", py_str(doc.get("job_id")))]);
+        let text = out.t.t_with(
+            "import.queued",
+            &[("count", count), ("job", display_str(doc.get("job_id")))],
+        );
         out.line(&text);
     });
     Ok(0)

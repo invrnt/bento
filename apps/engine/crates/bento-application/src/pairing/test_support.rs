@@ -1,6 +1,6 @@
 //! In-memory doubles for pairing and device unit tests (no SQLite, Telegram, network, filesystem or real crypto).
 //!
-//! Port of `tests/unit/pairing/pairing_doubles.py`. The crypto doubles are deterministic stand-ins with the same
+//! The crypto doubles are deterministic stand-ins with the same
 //! success/failure behaviour as the real adapters (a wrong code fails key confirmation, a foreign grant fails to
 //! open), not real cryptography.
 
@@ -208,6 +208,33 @@ impl MemoryRelay {
             sent: Mutex::new(Vec::new()),
             closed: AtomicBool::new(false),
         })
+    }
+}
+
+/// What a test can observe of one side of a `MemoryRelay` room.
+#[derive(Debug, Clone, Default)]
+pub struct RoomSide {
+    pub sent: Vec<Vec<u8>>,
+    pub closed: bool,
+}
+
+impl MemoryRelay {
+    /// One side of the room at `nameplate` (None when the room or that side never existed).
+    pub fn room_side(&self, nameplate: &str, role: PairingRole) -> Option<RoomSide> {
+        let room = self.rooms.lock().get(nameplate).cloned()?;
+        let channel = room.slot(role).lock().clone()?;
+        Some(RoomSide {
+            sent: channel.sent.lock().clone(),
+            closed: channel.closed.load(Ordering::SeqCst),
+        })
+    }
+
+    /// Whether the room at `nameplate` was used and burned.
+    pub fn room_burned(&self, nameplate: &str) -> bool {
+        self.rooms
+            .lock()
+            .get(nameplate)
+            .is_some_and(|room| room.burned.load(Ordering::SeqCst))
     }
 }
 
@@ -646,6 +673,7 @@ pub struct MemoryVault {
     account: Option<Arc<StubAccount>>,
     fail_header: AtomicBool,
     last_header: Mutex<Option<VaultHeader>>,
+    install_open: watch::Sender<bool>,
 }
 
 impl MemoryVault {
@@ -662,7 +690,17 @@ impl MemoryVault {
             account,
             fail_header: AtomicBool::new(false),
             last_header: Mutex::new(None),
+            install_open: watch::channel(true).0,
         }
+    }
+
+    /// Make `install` wait until `release_install` (keeps a guest in `bootstrapping`).
+    pub fn hold_install(&self) {
+        self.install_open.send_replace(false);
+    }
+
+    pub fn release_install(&self) {
+        self.install_open.send_replace(true);
     }
 
     pub fn identity(&self) -> DeviceIdentity {
@@ -719,6 +757,8 @@ impl VaultSessionPort for MemoryVault {
     }
 
     async fn install(&self, layout: &VaultLayout, keyring: &VaultKeyring) -> Result<VaultStatus, DomainError> {
+        let mut open = self.install_open.subscribe();
+        let _ = open.wait_for(|open| *open).await;
         if self.account.as_ref().is_some_and(|account| !account.is_authorized()) {
             return Err(DomainError::simple("telegram_not_authorized", "not signed in"));
         }
@@ -1214,4 +1254,63 @@ pub fn make_unit_device(relay: Arc<MemoryRelay>, options: UnitDeviceOptions) -> 
         devices,
         service,
     }
+}
+
+// Logs -----------------------------------------------------------------------------------------------
+
+/// Records every `tracing` event (target and rendered fields) while installed with `tracing::subscriber::set_default`.
+/// `#[tokio::test]` runs spawned tasks on the test thread, so the thread-local default sees them too.
+#[derive(Clone, Default)]
+pub struct LogCapture {
+    pub lines: Arc<Mutex<Vec<String>>>,
+}
+
+struct LineVisitor(String);
+
+impl tracing::field::Visit for LineVisitor {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            self.0.push_str(&format!(" {value:?}"));
+        } else {
+            self.0.push_str(&format!(" {}={value:?}", field.name()));
+        }
+    }
+
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        if field.name() == "message" {
+            self.0.push_str(&format!(" {value}"));
+        } else {
+            self.0.push_str(&format!(" {}={value}", field.name()));
+        }
+    }
+}
+
+impl LogCapture {
+    pub fn text(&self) -> String {
+        self.lines.lock().join("\n")
+    }
+}
+
+impl tracing::Subscriber for LogCapture {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut visitor = LineVisitor(event.metadata().target().to_owned());
+        event.record(&mut visitor);
+        self.lines.lock().push(visitor.0);
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
 }

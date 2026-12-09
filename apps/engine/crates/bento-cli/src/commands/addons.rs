@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/addons.py`.
-//!
 //! Optional runtime addons (OCR, llama-server): list, install (waits until ready), remove.
 
 use std::time::{Duration, Instant};
@@ -10,11 +8,11 @@ use crate::catalog::{Arg, ArgOptions, Command, arg};
 use crate::commands::common::{cell, list, map_of, obj, s, str_or, truthy};
 use crate::context::Context;
 use crate::errors::CliError;
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::{Output, Progress, human_size};
 
 pub const ADDON_IDS: [&str; 2] = ["ocr", "llama-server"];
-/// Seconds between status polls (0 in tests, like the Python suite's monkeypatch).
+/// Seconds between status polls (0 in tests).
 pub const POLL_SECONDS: f64 = if cfg!(test) { 0.0 } else { 1.0 };
 pub const DEFAULT_WAIT_SECONDS: f64 = 1800.0;
 const BUSY: [&str; 2] = ["downloading", "verifying"];
@@ -24,7 +22,7 @@ fn is_busy(state: Option<&Value>) -> bool {
 }
 
 fn state_label(out: &Output, state: Option<&Value>) -> String {
-    let text = state.map_or_else(|| "None".to_owned(), py_str);
+    let text = state.map_or_else(|| "None".to_owned(), display_str);
     let key = format!("addons.state.{text}");
     if out.t.has(&key) {
         out.t.t(&key)
@@ -79,8 +77,8 @@ fn render_list(out: &mut Output, doc: &Value) {
     out.table(&headers, &rows, None);
     for item in &items {
         if item.get("state").and_then(Value::as_str) == Some("error") && item.get("error").is_some_and(truthy) {
-            let id = item.get("id").map_or_else(|| "None".to_owned(), py_str);
-            let error = item.get("error").map(py_str).unwrap_or_default();
+            let id = item.get("id").map_or_else(|| "None".to_owned(), display_str);
+            let error = item.get("error").map(display_str).unwrap_or_default();
             out.line(&format!("! {id}: {error}"));
         }
     }
@@ -128,7 +126,7 @@ fn failed(addon_id: &str, status: &Value) -> CliError {
 }
 
 fn state_label_raw(state: &Value) -> String {
-    py_str(state)
+    display_str(state)
 }
 
 /// Progress on stderr only: NDJSON `addon_progress` events with --json, a TTY bar for humans.
@@ -258,7 +256,7 @@ pub async fn install(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn render_install(out: &mut Output, doc: &Value) {
-    let id = doc.get("id").map_or_else(|| "None".to_owned(), py_str);
+    let id = doc.get("id").map_or_else(|| "None".to_owned(), display_str);
     let text = if doc.get("state").and_then(Value::as_str) == Some("ready") {
         out.t
             .t_with("addons.ready", &[("id", id), ("source", str_or(doc, "source", "-"))])
@@ -285,7 +283,7 @@ pub async fn remove(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn render_removed(out: &mut Output, doc: &Value) {
-    let id = doc.get("id").map_or_else(|| "None".to_owned(), py_str);
+    let id = doc.get("id").map_or_else(|| "None".to_owned(), display_str);
     let text = out.t.t_with(
         "addons.removed",
         &[("id", id), ("state", state_label(out, doc.get("state")))],

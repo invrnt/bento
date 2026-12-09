@@ -1,11 +1,10 @@
 //! Host bridges implemented in Kotlin and called from Rust through uniffi (`architecture/android-runtime.md` §5.1).
 //!
-//! In Python, `configure(config)["bridges"]` carried Chaquopy proxies of the Kotlin objects and
-//! `bento.adapters.android.bridge.call` invoked their methods by name. Here every Kotlin interface of
-//! `dev.bento.engine.bridge` has a uniffi foreign trait with the same methods (snake_case, same argument order and
-//! JSON results), and a small adapter implements the matching `bento_adapters::android::bridge` trait (A13) on top
-//! of it, handing [`HostBridgeError`] over as a `BridgeException` that the adapters reduce with `bridge_error` (unknown
-//! codes become `io`, messages are reduced to the code so no host paths or URIs reach logs or job errors).
+//! Every Kotlin interface of `dev.bento.engine.bridge` has a uniffi foreign trait with the same methods (snake_case,
+//! same argument order and JSON results), and a small adapter implements the matching `bento_adapters::android::bridge`
+//! trait (A13) on top of it, handing [`HostBridgeError`] over as a `BridgeException` that the adapters reduce with
+//! `bridge_error` (unknown codes become `io`, messages are reduced to the code so no host paths or URIs reach logs or
+//! job errors).
 
 use std::sync::Arc;
 
@@ -59,8 +58,8 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for HostBridgeError {
 /// The host failure handed to the adapters, which reduce it to its code (`bridge.rs::bridge_error`). An empty code
 /// (a Kotlin exception uniffi could not type) is an unexpected failure, which the adapters treat as `io`.
 ///
-/// The Kotlin `reason` is dropped here, at the boundary: it may hold file paths or content URIs, and Python never
-/// kept it either (`bridge_error` reduced every message to the code). Nothing past this point can log or echo it.
+/// The Kotlin `reason` is dropped here, at the boundary: it may hold file paths or content URIs, and no
+/// layer keeps it (`bridge_error` reduces every message to the code). Nothing past this point can log or echo it.
 pub fn bridge_exception(error: HostBridgeError) -> BridgeException {
     match error {
         HostBridgeError::Failed { code, .. } if !code.is_empty() => BridgeException::new(code, String::new()),
@@ -183,7 +182,7 @@ impl HostBridges {
         keys
     }
 
-    /// `(key, instance identity)` pairs; Python fingerprinted `id(value)` of each bridge object.
+    /// `(key, instance identity)` pairs.
     pub fn identities(&self) -> Vec<(&'static str, Option<usize>)> {
         fn id<T: ?Sized>(value: &Option<Arc<T>>) -> Option<usize> {
             value.as_ref().map(|bridge| Arc::as_ptr(bridge).cast::<()>() as usize)
@@ -446,7 +445,7 @@ mod tests {
             reason: path.into(),
         });
         assert!(untyped.message.is_empty());
-        // Unknown Kotlin codes (`key_lost`) become `io`, as in Python.
+        // Unknown Kotlin codes (`key_lost`) become `io`.
         let mapped = bento_adapters::android::bridge::bridge_error(&bridge_exception(HostBridgeError::Failed {
             code: "key_lost".into(),
             reason: path.into(),

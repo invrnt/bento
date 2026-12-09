@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/notifier.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `NotifierPort` over the `Notifier` bridge (`emit(event: String, payloadJson: String)`), rate limited.
 
 use std::collections::BTreeMap;

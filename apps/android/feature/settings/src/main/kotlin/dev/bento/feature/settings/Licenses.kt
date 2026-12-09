@@ -10,7 +10,7 @@ data class OssComponent(val name: String, val license: String)
 
 /**
  * Ajustes › Acerca de › Licencias de código abierto. Hand-kept list of what the APK ships (Kotlin/Android side and the
- * embedded Python backend); no Play-services license plugin (product/android.md §1.7).
+ * embedded Rust engine, `bento-ffi`); no Play-services license plugin (product/android.md §1.7).
  */
 object OssLicenses {
     val components: List<OssComponent> = listOf(
@@ -21,18 +21,14 @@ object OssLicenses {
         OssComponent("Coil", "Apache License 2.0"),
         OssComponent("AndroidX Media3", "Apache License 2.0"),
         OssComponent("ML Kit (text recognition, document scanner)", "ML Kit Terms of Service"),
-        OssComponent("Chaquopy", "MIT License"),
-        OssComponent("Python", "Python Software Foundation License"),
-        OssComponent("Telethon", "MIT License"),
-        OssComponent("cryptg", "CC0 1.0"),
-        OssComponent("FastAPI, Starlette", "MIT License / BSD 3-Clause"),
-        OssComponent("Pydantic", "MIT License"),
-        OssComponent("SQLAlchemy, Alembic", "MIT License"),
-        OssComponent("Uvicorn", "BSD 3-Clause"),
-        OssComponent("cryptography", "Apache License 2.0 / BSD 3-Clause"),
-        OssComponent("spake2", "MIT License"),
-        OssComponent("segno", "BSD 3-Clause"),
-        OssComponent("Pillow", "MIT-CMU (HPND)"),
+        OssComponent("JNA", "Apache License 2.0 / LGPL 2.1"),
+        OssComponent("UniFFI", "MPL 2.0"),
+        OssComponent("Tokio, Axum, Tower, Hyper", "MIT License"),
+        OssComponent("grammers", "MIT License / Apache License 2.0"),
+        OssComponent("SQLite, rusqlite, sqlite-vec", "Public domain / MIT License / Apache License 2.0"),
+        OssComponent("RustCrypto, x25519-dalek, spake2", "MIT License / Apache License 2.0"),
+        OssComponent("rustls, reqwest, tokio-tungstenite", "MIT License / Apache License 2.0 / ISC"),
+        OssComponent("serde, image, qrcode", "MIT License / Apache License 2.0"),
         OssComponent("Geist, Geist Mono", "SIL Open Font License 1.1"),
         OssComponent("Lucide icons", "ISC License")
     )

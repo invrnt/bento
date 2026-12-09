@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/runtime/`: the local embedding server, optional runtime addons, the desktop power
+//! The local embedding server, optional runtime addons, the desktop power
 //! state and the tiny local HTTP client.
 pub mod addon_manager;
 pub mod llama_server_process;

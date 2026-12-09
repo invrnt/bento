@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/manifest/sqlite_manifest.py`.
-//!
 //! Manifest events live in SQLite, mirrored to `<journal_dir>/manifest-events.jsonl`. `append` adds one line to
 //! the mirror (O(1)); `export_jsonl` rewrites the whole mirror from the database, which stays the source of truth.
 
@@ -17,7 +15,7 @@ use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::ClockPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{ManifestEventModel, Model, PyJsonStyle, python_json_dumps, query_models};
+use crate::db::models::{JsonDumpStyle, ManifestEventModel, Model, dump_json, query_models};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::manifest_event_from_model;
 
@@ -88,7 +86,7 @@ impl SQLiteManifestJournal {
         Ok(())
     }
 
-    /// Rewrite the whole mirror from the database (Python `_export_all`).
+    /// Rewrite the whole mirror from the database.
     pub fn export_all(&self) -> Result<(), DbError> {
         let events = self.db.with_conn(|conn| {
             let sql = format!(
@@ -116,8 +114,8 @@ impl SQLiteManifestJournal {
     }
 }
 
-/// Python `datetime.isoformat()` of an aware UTC datetime.
-pub fn python_isoformat(value: &DateTime<Utc>) -> String {
+/// ISO-8601 of a UTC datetime (`+00:00`, microseconds only when non-zero).
+pub fn utc_isoformat(value: &DateTime<Utc>) -> String {
     let naive = value.naive_utc();
     if naive.nanosecond() / 1000 == 0 {
         format!("{}+00:00", naive.format("%Y-%m-%dT%H:%M:%S"))
@@ -137,11 +135,8 @@ pub fn event_line(event: &ManifestEvent) -> String {
     );
     payload.insert("entity_id".into(), JsonValue::String(event.entity_id.clone()));
     payload.insert("payload".into(), JsonValue::Object(event.payload.clone()));
-    payload.insert(
-        "created_at".into(),
-        JsonValue::String(python_isoformat(&event.created_at)),
-    );
-    python_json_dumps(&JsonValue::Object(payload), PyJsonStyle::JOURNAL)
+    payload.insert("created_at".into(), JsonValue::String(utc_isoformat(&event.created_at)));
+    dump_json(&JsonValue::Object(payload), JsonDumpStyle::JOURNAL)
 }
 
 #[async_trait]
@@ -265,10 +260,10 @@ mod tests {
     }
 
     #[test]
-    fn isoformat_matches_python() {
+    fn isoformat_keeps_the_offset_and_microseconds() {
         let value = now();
-        assert_eq!(python_isoformat(&value), "2026-01-01T12:00:00+00:00");
+        assert_eq!(utc_isoformat(&value), "2026-01-01T12:00:00+00:00");
         let micro = value + chrono::Duration::microseconds(1500);
-        assert_eq!(python_isoformat(&micro), "2026-01-01T12:00:00.001500+00:00");
+        assert_eq!(utc_isoformat(&micro), "2026-01-01T12:00:00.001500+00:00");
     }
 }

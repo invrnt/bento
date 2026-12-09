@@ -1,5 +1,3 @@
-//! Port of `bento/ports/device.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Host-device capabilities: conditions, semantic notifications, and content imports (`api/android-endpoints.md`).
 //!
 //! Desktop/headless hosts use the permissive and no-op adapters in `adapters/device.rs`; Android uses the bridge
@@ -50,7 +48,7 @@ fn payload(entries: Vec<(&str, Value)>) -> Map<String, Value> {
         .collect()
 }
 
-/// Keyword arguments of [`transfer_progress`] that have defaults in Python (`0`, `0`, `False`).
+/// Keyword arguments of [`transfer_progress`] that have defaults (`0`, `0`, `False`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TransferProgressOptions {
     pub bytes_done: i64,
@@ -117,13 +115,13 @@ pub trait NotifierPort: Send + Sync {
 pub struct ContentDescription {
     pub display_name: String,
     pub mime_type: String,
-    /// Python default: `None`.
+    /// Default: `None`.
     pub size_bytes: Option<i64>,
 }
 
 /// The handle is unknown, already adopted, or the host could not open its content.
 ///
-/// Python `ContentHandleError(LookupError)`; the message is the bridge code (`io`, …) or a description.
+/// A content handle could not be resolved; the message is the bridge code (`io`, …) or a description.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct ContentHandleError {
@@ -143,7 +141,7 @@ pub trait ContentImportsPort: Send + Sync {
     fn describe(&self, handle: i64) -> Result<ContentDescription, ContentHandleError>;
 
     /// The detached file descriptor behind `handle` (one-time); the caller owns and closes it
-    /// (raw fd as in Python; wrap it with `OwnedFd::from_raw_fd` on unix).
+    /// (a raw fd; wrap it with `OwnedFd::from_raw_fd` on unix).
     fn adopt(&self, handle: i64) -> Result<i64, ContentHandleError>;
 }
 
@@ -158,7 +156,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn transfer_progress_payload_matches_python() {
+    fn transfer_progress_payload_keeps_its_shape() {
         let event = transfer_progress(
             "upload",
             1,

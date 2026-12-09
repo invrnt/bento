@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/scanner.py`: filesystem scanning for folder backup; hidden/system/temp files
+//! Filesystem scanning for folder backup; hidden/system/temp files
 //! skipped, symlinks never followed.
 
 use std::io;

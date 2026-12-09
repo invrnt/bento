@@ -1,5 +1,3 @@
-//! Port of `bento/application/smart_search/runtime.py`.
-//!
 //! Smart search runtime: one embedding server for the active space, owned by the worker.
 //!
 //! The worker calls `SmartSearchRuntimeService::run()` next to its job loop. Each tick asks the target source what
@@ -212,7 +210,7 @@ pub fn write_endpoint_file(path: &Path, info: &EndpointInfo) -> std::io::Result<
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&parent, fs::Permissions::from_mode(0o700));
     }
-    // Same key order and separators as Python's `json.dump`.
+    // Insertion key order and `", "`/`": "` separators, the format earlier Bento versions wrote.
     let payload = format!(
         "{{\"space_id\": {}, \"base_url\": {}, \"api_key_file\": {}, \"pid\": {}, \"started_at\": {}}}",
         Value::from(info.space_id.clone()),
@@ -269,7 +267,7 @@ pub fn read_endpoint_file(path: &Path) -> Option<EndpointInfo> {
     };
     let pid = match object.get("pid") {
         None | Some(Value::Null) => None,
-        // Integers only (Python rejects `bool` and floats).
+        // Integers only (booleans and floats are rejected).
         Some(Value::Number(number)) => Some(number.as_i64()?),
         Some(_) => return None,
     };
@@ -321,7 +319,7 @@ impl EndpointFileReader {
         &self.path
     }
 
-    /// Python `__call__`.
+    /// Runs the check.
     pub fn call(&self) -> Option<EndpointInfo> {
         let mut cache = self.cache.lock();
         let Some(stamp) = file_stamp(&self.path) else {
@@ -378,7 +376,7 @@ impl EmbeddingRuntimePort for EndpointFileRuntime {
 // --------------------------------------------------------------------------------------
 // Custom models (Advanced: the person's own GGUF)
 
-/// Arguments of `custom_model_spec` (the first five are required in Python).
+/// Arguments of `custom_model_spec` (the first five are required).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CustomModelSpecOptions {
     pub file_name: String,
@@ -479,7 +477,7 @@ pub fn custom_model_spec(options: CustomModelSpecOptions) -> ModelSpec {
 
 pub type StaleCleanupFn = Arc<dyn Fn(&EndpointInfo) -> anyhow::Result<()> + Send + Sync>;
 
-/// Keyword arguments of `SmartSearchRuntimeService(...)` that have defaults in Python.
+/// Keyword arguments of `SmartSearchRuntimeService(...)` that have defaults.
 #[derive(Clone)]
 pub struct SmartSearchRuntimeServiceOptions {
     pub status: Option<Arc<dyn RuntimeStatusSinkPort>>,
@@ -653,7 +651,7 @@ impl SmartSearchRuntimeService {
         self.stop_locked().await
     }
 
-    /// Supervise until `stop_event` is cancelled (Python `asyncio.Event`), then stop the server.
+    /// Supervise until `stop_event` is cancelled, then stop the server.
     pub async fn run(&self, stop_event: CancellationToken) -> Result<(), SmartSearchRuntimeError> {
         while !stop_event.is_cancelled() {
             // The loop must survive one bad check.
@@ -1068,7 +1066,10 @@ mod tests {
         let id = space(&eg2(), None).id;
         assert_eq!(*runtime.ensure_calls.lock(), vec![id.clone(), id.clone()]);
         assert_eq!(read_endpoint_file(service.endpoint_file()).unwrap().pid, Some(1002));
-        assert_eq!(status.events.lock().len(), 2);
+        assert_eq!(
+            *status.events.lock(),
+            vec![("ready".to_string(), id.clone()), ("ready".to_string(), id)]
+        );
     }
 
     #[tokio::test]

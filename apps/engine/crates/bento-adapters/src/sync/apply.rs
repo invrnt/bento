@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/sync/apply.py`.
-//!
 //! `SyncApplyPort`: remote ops and snapshot states applied to local tables with field-level LWW.
 //!
 //! Every batch is applied in one `sync_apply` transaction (raw SQL on a connection without session hooks, so it is
@@ -42,7 +40,8 @@ use bento_ports::indexing::SyncIndexTriggerPort;
 use bento_ports::sync::{EntityState, EntityStateStream, PurgedEntry, SyncApplyPort};
 
 use crate::db::engine::Database;
-use crate::db::models::{PyJsonStyle, python_json_dumps};
+use crate::db::exif_repair::repair_asset;
+use crate::db::models::{JsonDumpStyle, dump_json};
 
 use super::index_data::AssetIndexData;
 use super::mapping::BlobPartRow;
@@ -70,9 +69,9 @@ const ASSET_SCOPED: [SyncEntity; 4] = [
     SyncEntity::AssetSource,
 ];
 /// `json.dumps(value, sort_keys=True)`.
-const SORTED_JSON: PyJsonStyle = PyJsonStyle {
+const SORTED_JSON: JsonDumpStyle = JsonDumpStyle {
     sort_keys: true,
-    ..PyJsonStyle::DEFAULT
+    ..JsonDumpStyle::DEFAULT
 };
 
 /// Non-nullable columns: a null wire value is ignored instead of breaking the transaction.
@@ -134,7 +133,7 @@ pub struct SQLiteSyncApplier {
 }
 
 impl SQLiteSyncApplier {
-    /// Python defaults: `space_id = PERSONAL_SPACE_ID`, `index = None`, `on_applied = None`, system clocks.
+    /// Defaults: `space_id = PERSONAL_SPACE_ID`, `index = None`, `on_applied = None`, system clocks.
     pub fn new(
         db: Database,
         space_id: &str,
@@ -406,6 +405,42 @@ impl SyncApplyPort for SQLiteSyncApplier {
 
 /// `{"index": {asset_id: fields}, "purged": [asset_id]}`; `None` when the journal is malformed.
 #[allow(clippy::type_complexity)]
+/// Asset fields from a peer that still runs the engine that stored EXIF text tags as lists: the EXIF is
+/// normalized and the derived fields the op carries are recomputed from it, like the catalog repair does
+/// (`db::exif_repair`). `None` when there is nothing to repair. Only fields already in the op are written, so the
+/// field clocks stay those of the op.
+fn repair_asset_fields(fields: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let Some(Value::Object(exif)) = fields.get("exif") else {
+        return None;
+    };
+    let taken_source = fields.get("taken_source").and_then(Value::as_str);
+    let created_at = fields
+        .get("created_at")
+        .and_then(|value| super::mapping::parse_datetime(value).ok().flatten());
+    let repaired = repair_asset(exif, taken_source, created_at)?;
+    let mut out = fields.clone();
+    out.insert("exif".to_owned(), Value::Object(repaired.exif));
+    if let Some((lat, lon)) = repaired.gps {
+        for (name, value) in [("gps_lat", lat), ("gps_lon", lon)] {
+            if out.contains_key(name) {
+                out.insert(name.to_owned(), json!(value));
+            }
+        }
+    }
+    if let Some(capture) = repaired.capture {
+        let all_present = ["taken_at", "taken_offset_min", "taken_local", "taken_source"]
+            .iter()
+            .all(|name| out.contains_key(*name));
+        if all_present {
+            out.insert("taken_at".to_owned(), json!(format_datetime(&capture.taken_at)));
+            out.insert("taken_offset_min".to_owned(), json!(capture.offset_min));
+            out.insert("taken_local".to_owned(), json!(capture.taken_local));
+            out.insert("taken_source".to_owned(), json!(capture.source.as_str()));
+        }
+    }
+    Some(out)
+}
+
 fn parse_journal(value: &str) -> Option<(BTreeMap<String, Map<String, Value>>, Vec<String>)> {
     let data: Value = serde_json::from_str(value).ok()?;
     let object = data.as_object()?;
@@ -424,7 +459,7 @@ fn parse_journal(value: &str) -> Option<(BTreeMap<String, Map<String, Value>>, V
         None => {}
         Some(Value::Array(items)) => {
             for item in items {
-                purged.push(bento_domain::sync_codec::py_str(item));
+                purged.push(bento_domain::sync_codec::display_str(item));
             }
         }
         Some(_) => return None,
@@ -668,7 +703,7 @@ impl<'c> ApplyContext<'c> {
             put_state(
                 self.conn,
                 LAST_NOTICE,
-                &python_json_dumps(notice, SORTED_JSON),
+                &dump_json(notice, SORTED_JSON),
                 &self.now,
                 PERSONAL_SPACE_ID,
             )?;
@@ -684,7 +719,7 @@ impl<'c> ApplyContext<'c> {
             put_state(
                 self.conn,
                 journal_key,
-                &python_json_dumps(&journal, SORTED_JSON),
+                &dump_json(&journal, SORTED_JSON),
                 &self.now,
                 PERSONAL_SPACE_ID,
             )?;
@@ -895,6 +930,12 @@ impl<'c> ApplyContext<'c> {
         if *entity == SyncEntity::AlbumItem {
             return self.write_album_item(entity_id, fields);
         }
+        let repaired_fields = if *entity == SyncEntity::Asset {
+            repair_asset_fields(fields)
+        } else {
+            None
+        };
+        let fields = repaired_fields.as_ref().unwrap_or(fields);
         let Some(tracked) = by_entity(entity) else {
             return Ok(BTreeSet::new());
         };
@@ -2391,6 +2432,44 @@ mod tests {
             Some((vec!["a".to_owned()], vec!["b".to_owned()]))
         );
         assert_eq!(parse_journal("[]"), None);
+    }
+
+    #[test]
+    fn asset_ops_with_listed_exif_text_are_repaired_on_apply() {
+        let fields = json!({
+            "exif": {
+                "DateTimeOriginal": "2024:03:05 10:00:00",
+                "GPSDateStamp": ["2024:03:05"],
+                "GPSTimeStamp": [13.0, 0.0, 0.0],
+                "GPSLatitude": [33.0, 52.0, 4.2],
+                "GPSLatitudeRef": ["S"],
+                "GPSLongitude": [70.0, 40.0, 0.0],
+                "GPSLongitudeRef": ["W"],
+            },
+            "gps_lat": 33.867833,
+            "gps_lon": 70.666667,
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "taken_at": "2024-03-05T10:00:00+00:00",
+            "taken_offset_min": null,
+            "taken_local": "2024-03-05T10:00:00.000000",
+            "taken_source": "exif_zone",
+        });
+        let repaired = repair_asset_fields(fields.as_object().unwrap()).unwrap();
+        assert_eq!(repaired["exif"]["GPSLatitudeRef"], json!("S"));
+        assert_eq!(repaired["exif"]["GPSDateStamp"], json!("2024:03:05"));
+        assert_eq!(repaired["gps_lat"], json!(-33.867833));
+        assert_eq!(repaired["gps_lon"], json!(-70.666667));
+        assert_eq!(repaired["taken_source"], json!("exif_gps"));
+        assert_eq!(repaired["taken_at"], json!("2024-03-05T13:00:00+00:00"));
+        assert_eq!(repaired["taken_offset_min"], json!(-180));
+        assert_eq!(repaired["taken_local"], json!("2024-03-05T10:00:00.000000"));
+
+        // An exif-only op gains no derived fields (their clocks would not match); a sound op is untouched.
+        let exif_only = json!({"exif": fields["exif"].clone()});
+        let repaired = repair_asset_fields(exif_only.as_object().unwrap()).unwrap();
+        assert_eq!(repaired.keys().collect::<Vec<_>>(), vec!["exif"]);
+        let sound = json!({"exif": {"GPSLatitudeRef": "S"}, "gps_lat": -1.0});
+        assert_eq!(repair_asset_fields(sound.as_object().unwrap()), None);
     }
 }
 

@@ -1,7 +1,5 @@
-//! Port of `bento/adapters/fake_telegram/cloud.py`.
-//!
 //! Filesystem-backed simulation of Telegram with several accounts, shared by every Bento instance using the
-//! directory (Python and Rust processes alike: the layout and JSON are the same).
+//! directory (the layout and JSON stay those earlier Bento versions wrote).
 //!
 //! Layout: `cloud.json` (accounts with their contacts and chat folders, authorizations, login tokens, the
 //! invite-link index, id counters) and `chats/<dir>/chat.json` (metadata, members, invite links, join requests and

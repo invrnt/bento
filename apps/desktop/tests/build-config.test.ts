@@ -7,7 +7,6 @@ import {
   buildConfigRedactions,
   loadBuildConfig,
   parseBuildConfig,
-  sidecarEngine,
   sidecarRuntimeEnvironment,
 } from "../src/main/build-config";
 import { encodeUpdatePublicKey } from "../src/main/update-signature";
@@ -213,44 +212,26 @@ describe("update public key", () => {
   });
 });
 
-describe("sidecar engine", () => {
-  it("reads engine for main only and never forwards it to sidecars", async () => {
-    const parsed = parseBuildConfig({ ...VALID, engine: "rust" }, { allowLoopbackInsecure: false });
-    expect(parsed).toEqual({ config: VALID, rejected: [], engine: "rust" });
+describe("older build-config files", () => {
+  it("ignores a leftover engine field and still applies every other value", async () => {
     const packaged = await loadBuildConfig({
       packaged: true,
-      resourcesPath: await resources(JSON.stringify({ engine: "rust" })),
+      resourcesPath: await resources(JSON.stringify({ ...VALID, engine: "python" })),
       environment: {},
     });
-    expect(packaged).toMatchObject({ config: {}, rejected: [], engine: "rust" });
-    expect(sidecarEngine(packaged)).toBe("rust");
+    expect(packaged.config).toEqual(VALID);
+    expect(packaged).not.toHaveProperty("engine");
     const runtime = sidecarRuntimeEnvironment({ packaged: true, buildConfig: packaged.config, environment: {} });
     expect(runtime.set).not.toHaveProperty("engine");
-    expect(Object.values(runtime.set)).not.toContain("rust");
+    expect(Object.values(runtime.set)).not.toContain("python");
   });
 
-  it("defaults to python and rejects unknown engines by name", () => {
-    expect(sidecarEngine(parseBuildConfig({}, { allowLoopbackInsecure: false }))).toBe("python");
-    expect(parseBuildConfig({ engine: "python" }, { allowLoopbackInsecure: false }).engine).toBe("python");
-    for (const value of ["Rust", "go", 1, true]) {
-      const parsed = parseBuildConfig({ engine: value }, { allowLoopbackInsecure: false });
-      expect(parsed.rejected).toEqual(["engine"]);
-      expect(sidecarEngine(parsed)).toBe("python");
-    }
-  });
-
-  it("reads BENTO_ENGINE in development and ignores it when packaged", async () => {
-    await expect(
-      loadBuildConfig({ packaged: false, resourcesPath: "/nonexistent", environment: { BENTO_ENGINE: " rust " } }),
-    ).resolves.toMatchObject({ engine: "rust", rejected: [], source: "environment" });
-    await expect(
-      loadBuildConfig({ packaged: false, resourcesPath: "/nonexistent", environment: { BENTO_ENGINE: "" } }),
-    ).resolves.not.toHaveProperty("engine");
-    const packaged = await loadBuildConfig({
-      packaged: true,
-      resourcesPath: await resources("{}"),
+  it("ignores BENTO_ENGINE in development", async () => {
+    const development = await loadBuildConfig({
+      packaged: false,
+      resourcesPath: "/nonexistent",
       environment: { BENTO_ENGINE: "rust" },
     });
-    expect(sidecarEngine(packaged)).toBe("python");
+    expect(development).toEqual({ config: {}, rejected: [], source: "environment" });
   });
 });

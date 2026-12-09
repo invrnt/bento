@@ -1,5 +1,3 @@
-//! Port of `bento/application/smart_search/reembed.py`.
-//!
 //! `reembed` job: move indexable files into a new embedding space (blue/green).
 //!
 //! Contract: `docs/api/smart-search-contract.md` §Re-indexing. Activating a different space (model, revision or
@@ -108,14 +106,14 @@ enum Step {
     Report(i64, i64),
 }
 
-/// Keyword arguments of `ReembedService(...)` that have defaults in Python.
+/// Keyword arguments of `ReembedService(...)` that have defaults.
 #[derive(Clone)]
 pub struct ReembedServiceOptions {
     pub catalog: Option<Arc<dyn ModelCatalogPort>>,
     pub store: Option<Arc<dyn ModelStorePort>>,
     pub observer: Option<Arc<dyn ReembedObserverPort>>,
     pub source_kinds: Option<Arc<dyn AssetSourceKindsPort>>,
-    /// Python `Callable[[], bool] | bool`, default `False`.
+    /// A live boolean setting, default `false`.
     pub allow_peer_assets: Arc<dyn Fn() -> bool + Send + Sync>,
     pub page_size: i64,
     pub poll_seconds: i64,
@@ -202,7 +200,7 @@ impl ReembedService {
     pub async fn handle(&self, job: &Job) -> Result<ReembedProgress, DomainError> {
         let space_id = match job.payload.get("space_id") {
             Some(Value::String(space_id)) if !space_id.is_empty() => space_id.clone(),
-            // Python raises `RuntimeError`.
+            // A wiring bug.
             _ => return Err(DomainError::simple("internal_error", "Re-embed job missing space_id")),
         };
         let phase = match job.payload.get("phase") {
@@ -220,7 +218,7 @@ impl ReembedService {
     }
 
     /// Scan, report progress, and flip once nothing is pending. `schedule = false` adds no `wait` check (the caller
-    /// already has one queued). Python defaults: `queue = True`, `schedule = True`.
+    /// already has one queued). Defaults: `queue = True`, `schedule = True`.
     pub async fn run(&self, space_id: &str, queue: bool, schedule: bool) -> Result<ReembedProgress, DomainError> {
         let mut state = self.spaces.space_state(space_id).await?;
         if matches!(state, None | Some(EmbeddingSpaceState::Retired)) {
@@ -1350,3 +1348,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "reembed_peer_tests.rs"]
+mod peer_tests;

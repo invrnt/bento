@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/chats.py`.
-//!
 //! `TelegramChatsPort` over MTProto: chats the person may pick for sharing and import.
 //!
 //! Bento's own vault channels are never offered, and nothing is read from or sent to a chat the person did not
@@ -284,7 +282,7 @@ impl TelegramChatsPort for MtprotoTelegramChats {
     }
 }
 
-/// Python `str.casefold` for the titles Bento compares (lowercase covers the scripts that matter here).
+/// Case folding for the titles Bento compares (lowercase covers the scripts that matter here).
 fn casefold(text: &str) -> String {
     text.to_lowercase().replace('ß', "ss")
 }
@@ -318,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn casefold_matches_python_for_titles() {
+    fn casefold_matches_unicode_rules_for_titles() {
         assert_eq!(casefold("Saved Messages"), "saved messages");
         assert_eq!(casefold("Straße"), "strasse");
     }

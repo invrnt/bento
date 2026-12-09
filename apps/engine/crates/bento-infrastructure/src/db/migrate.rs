@@ -1,10 +1,10 @@
-//! Port of `bento/infrastructure/db/migrate.py`: schema migrations without the desktop launcher.
+//! Schema migrations without the desktop launcher.
 //!
 //! The schema and its migrations are compiled into the engine (`bento_adapters::db`), so there is no migrations
 //! directory to locate: `head_revision` is the compiled head, and `run_migrations` creates a new catalog at head or
-//! upgrades one written by any released or current Python build (Alembic `0001_initial_sqlite_schema` onward) in
-//! place, with the same result as `alembic upgrade head`. `alembic_version` moves with every step, so Python can keep
-//! opening the catalog; a revision newer than the compiled head is refused with a clear error.
+//! upgrades one written by any earlier Bento version (Alembic `0001_initial_sqlite_schema` onward) in
+//! place, with the same result as `alembic upgrade head`. `alembic_version` moves with every step, so the
+//! recorded revision stays accurate; a revision newer than the compiled head is refused with a clear error.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -12,7 +12,7 @@ use std::time::Instant;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 
-use bento_adapters::db::engine::{self as db_engine, DbError, register_sqlite_vec, upgrade};
+use bento_adapters::db::engine::{self as db_engine, DbError, register_sqlite_vec, run_data_repairs, upgrade};
 
 use crate::settings::{Settings, settings_database_path};
 
@@ -89,7 +89,7 @@ pub fn create_private_dir(path: &Path) -> std::io::Result<()> {
         builder.mode(0o700);
         match builder.create(path) {
             Ok(()) => {
-                // Python's `mkdir(mode=0o700)` is also masked by the umask; 0700 survives any usual umask, but set
+                // `mkdir` modes are masked by the umask; 0700 survives any usual umask, but set
                 // it explicitly so a restrictive-but-odd umask cannot widen it.
                 std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
                 Ok(())
@@ -116,13 +116,19 @@ pub fn prepare_data_dir(settings: &Settings) -> std::io::Result<PathBuf> {
     Ok(settings_database_path(settings))
 }
 
-/// Upgrade the catalog of `settings` to head; a fast no-op when already there.
+/// Upgrade the catalog of `settings` to head and run its pending data repairs; a fast no-op when already there.
 pub fn run_migrations(settings: &Settings) -> Result<MigrationResult, MigrationLayoutError> {
     let started = Instant::now();
     let database_path = prepare_data_dir(settings)?;
     let head = head_revision().to_string();
     let before = current_revision(&database_path);
     if before.as_deref() == Some(head.as_str()) {
+        // Already at head: only the post-head data repairs may be pending (a fast no-op once they ran).
+        register_sqlite_vec();
+        let mut connection = Connection::open(&database_path)?;
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        run_data_repairs(&mut connection)?;
+        drop(connection);
         return Ok(MigrationResult {
             from_revision: before,
             to_revision: head,
@@ -217,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn run_migrations_upgrades_a_released_python_catalog_in_place() {
+    fn run_migrations_upgrades_a_released_legacy_catalog_in_place() {
         // v0.1.0 / v0.1.1 shipped Alembic head `0013_thumbnail_packs`.
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../bento-adapters/tests/fixtures/alembic/0013_thumbnail_packs.sql");

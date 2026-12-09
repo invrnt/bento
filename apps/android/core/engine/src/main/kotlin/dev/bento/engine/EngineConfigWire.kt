@@ -24,7 +24,6 @@ object EngineConfigWire {
             "site_url" to config.siteUrl,
             "app_version" to config.appVersion,
             "device_name_default" to config.deviceNameDefault,
-            "migrations_dir" to config.migrationsDir,
             "fake_telegram_dir" to debug["fake_cloud_dir"]?.takeIf { it.isNotBlank() },
             "fake_telegram_url" to debug["fake_telegram_url"]?.takeIf { it.isNotBlank() }
         )

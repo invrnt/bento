@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/worker`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! The worker: job dispatch, handlers and the worker runtime.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 pub mod dispatch;

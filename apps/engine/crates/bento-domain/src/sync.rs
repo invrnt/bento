@@ -1,5 +1,3 @@
-//! Port of `bento/domain/sync.py`.
-
 use std::collections::HashMap;
 use std::fmt;
 
@@ -11,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
 use crate::str_enum;
-use crate::sync_codec::{py_eq_int, py_str, py_truthy};
+use crate::sync_codec::{display_str, eq_int, is_truthy};
 use crate::vault::VAULT_HEADER_MARKER;
 
 pub const SYNC_BATCH_MARKER: &str = "sync-batch";
@@ -32,7 +30,7 @@ str_enum! {
     }
 }
 
-/// Fields each entity carries in sync ops (Python `SYNCED_FIELDS`): the ones this release reads and writes. Local
+/// Fields each entity carries in sync ops: the ones this release reads and writes. Local
 /// ops must stay within them; received ops and snapshot states drop fields outside them (a newer peer's additions)
 /// instead of rejecting the whole batch or snapshot.
 pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
@@ -322,7 +320,8 @@ pub fn hlc_within(value: &str, limit_ms: i64) -> bool {
         .is_some_and(|physical| physical <= limit_ms)
 }
 
-/// Unix milliseconds of a timestamp (Python `int(value.timestamp() * 1000)`, float arithmetic included).
+/// Unix milliseconds of a timestamp (`int(timestamp * 1000)` in float arithmetic, as earlier Bento versions computed
+/// it).
 pub fn datetime_ms(value: &DateTime<Utc>) -> i64 {
     let seconds = value.timestamp_micros() as f64 / 1e6;
     (seconds * 1000.0) as i64
@@ -411,21 +410,21 @@ impl SyncOperation {
         let invalid = || DomainError::validation_failed("Invalid sync operation", None);
         let payload = payload.as_object().ok_or_else(invalid)?;
         let get = |key: &str| payload.get(key).ok_or_else(invalid);
-        let op_id = py_str(get("op")?);
-        let hlc = py_str(get("hlc")?);
-        let device_id = py_str(get("device")?);
+        let op_id = display_str(get("op")?);
+        let hlc = display_str(get("hlc")?);
+        let device_id = display_str(get("device")?);
         let entity: SyncEntity = get("entity")?
             .as_str()
             .and_then(|value| value.parse().ok())
             .ok_or_else(invalid)?;
-        let entity_id = py_str(get("id")?);
+        let entity_id = display_str(get("id")?);
         let kind: SyncOpKind = get("kind")?
             .as_str()
             .and_then(|value| value.parse().ok())
             .ok_or_else(invalid)?;
         let fields = match payload.get("fields") {
             None => Map::new(),
-            Some(value) if !py_truthy(value) => Map::new(),
+            Some(value) if !is_truthy(value) => Map::new(),
             Some(Value::Object(map)) => known_fields(entity, map),
             Some(_) => return Err(invalid()),
         };
@@ -458,13 +457,13 @@ impl SyncBatch {
         let invalid = || DomainError::validation_failed("Invalid sync batch", None);
         let payload = payload.as_object().ok_or_else(invalid)?;
         if payload.get("bento").and_then(Value::as_str) != Some(SYNC_BATCH_MARKER)
-            || !py_eq_int(payload.get("v"), SYNC_PROTOCOL_VERSION)
+            || !eq_int(payload.get("v"), SYNC_PROTOCOL_VERSION)
         {
             return Err(invalid());
         }
-        let batch_id = py_str(payload.get("batch").ok_or_else(invalid)?);
-        let device_id = py_str(payload.get("device").ok_or_else(invalid)?);
-        // Python iterates `payload["ops"]`: a list yields operations; a string or object yields keys/characters,
+        let batch_id = display_str(payload.get("batch").ok_or_else(invalid)?);
+        let device_id = display_str(payload.get("device").ok_or_else(invalid)?);
+        // `payload["ops"]` is iterated: a list yields operations; a string or object yields keys/characters,
         // each of which is an invalid operation.
         let ops = match payload.get("ops").ok_or_else(invalid)? {
             Value::Array(items) => items
@@ -620,7 +619,7 @@ mod tests {
 
     #[test]
     fn hlc_string_order_equals_tuple_order_with_device_tiebreak() {
-        // Deterministic pseudo-random clocks (LCG) instead of Python's `random.Random(7)`.
+        // Deterministic pseudo-random clocks (LCG).
         let mut state: u64 = 7;
         let mut next = |bound: u64| {
             state = state
@@ -677,7 +676,7 @@ mod tests {
     }
 
     #[test]
-    fn datetime_ms_matches_python_float_arithmetic() {
+    fn datetime_ms_uses_float_arithmetic() {
         use chrono::TimeZone;
         let value = Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap() + chrono::Duration::microseconds(123_456);
         assert_eq!(datetime_ms(&value), 1_790_856_000_123);
@@ -827,5 +826,37 @@ mod tests {
             assert_eq!(SyncMessageKind::from_text(text), None);
         }
         assert_eq!(SyncMessageKind::Batch.suffix(), ".bsync");
+    }
+
+    #[test]
+    fn hlc_saturates_instead_of_overflowing_the_wire_format() {
+        let top = hlc(MAX_HLC_PHYSICAL_MS, 999_999, "dev_a");
+        for value in [
+            hlc_tick(&top, 0),
+            hlc_receive(&top, &top, 0),
+            hlc_tick(&hlc(0, 0, "dev_a"), MAX_HLC_PHYSICAL_MS + 5),
+        ] {
+            assert_eq!(Hlc::parse(&value.format()).unwrap(), value);
+            assert_eq!(value.format().split('-').next().unwrap().len(), 16);
+        }
+        assert_eq!(
+            hlc_tick(&hlc(MAX_HLC_PHYSICAL_MS - 1, 999_999, "dev_a"), 0),
+            hlc(MAX_HLC_PHYSICAL_MS, 0, "dev_a")
+        );
+        assert!(Hlc::new(MAX_HLC_PHYSICAL_MS + 1, 0, "dev_a").is_err());
+    }
+
+    #[test]
+    fn remote_clock_limit_is_the_earliest_reference_plus_skew() {
+        let now_ms = 1_767_268_800_000; // 2026-01-01T12:00:00Z
+        let at = |offset: i64| format!("{:016}-000000-dev_peer", now_ms + offset);
+        assert_eq!(hlc_limit_ms(10_000, &[Some(2_000)]), 2_000 + MAX_CLOCK_SKEW_MS);
+        assert_eq!(hlc_limit_ms(1_000, &[Some(2_000), None]), 1_000 + MAX_CLOCK_SKEW_MS);
+        let limit = hlc_limit_ms(now_ms, &[]);
+        assert!(hlc_within(&at(MAX_CLOCK_SKEW_MS), limit));
+        assert!(!hlc_within(&at(MAX_CLOCK_SKEW_MS + 1), limit));
+        for malformed in ["9999999999999999-999999-dev_zzz!", "0001-000000-dev_a", "", "zzzz"] {
+            assert!(!hlc_within(malformed, MAX_HLC_PHYSICAL_MS), "{malformed}");
+        }
     }
 }

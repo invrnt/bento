@@ -1,9 +1,9 @@
-//! Port of `bento/adapters/media/generator.py`: micro thumbnails and previews of images, PDFs (first page, pdfium)
+//! Micro thumbnails and previews of images, PDFs (first page, pdfium)
 //! and videos (one ffmpeg frame).
 //!
-//! Output encoding: Python writes WebP when Pillow has WebP support and JPEG otherwise. The `image` crate only has a
-//! lossless WebP encoder (far larger than Pillow's lossy Q=65/78 output), so this build reports WebP as unsupported
-//! and takes Python's JPEG branch with the same qualities; clients accept both MIME types.
+//! Output encoding: WebP when lossy WebP encoding is available, JPEG otherwise. The `image` crate only has a
+//! lossless WebP encoder (far larger than a lossy Q=65/78 output), so this build reports WebP as unsupported
+//! and writes JPEG with the same qualities; clients accept both MIME types.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -35,9 +35,9 @@ pub const JPEG_PREVIEW_QUALITY: u8 = 80;
 /// Pre-optimization PDF render scale (pdfium points to pixels); pages are scaled down so the longest side fits
 /// PREVIEW_IMAGE_MAX_SIDE, so a 200-inch page no longer renders a multi-gigabyte bitmap.
 pub const PDF_MAX_RENDER_SCALE: f64 = 2.0;
-/// Python decodes JPEGs in the DCT domain at up to 1/8 scale while keeping this multiple of the largest output
+/// Scaled JPEG decoding (DCT domain, up to 1/8) would keep this multiple of the largest output
 /// side. The `image` crate has no scaled JPEG decode; the decompression-bomb check and its allocation limit bound
-/// the full decode instead. Kept for parity of the constant.
+/// the full decode instead. Kept as the reference value.
 pub const JPEG_DRAFT_REDUCING_GAP: u32 = 2;
 /// ffmpeg/ffprobe wall-clock limit: a hostile or truncated stream must not pin the worker forever.
 pub const MEDIA_TOOL_TIMEOUT_S: f64 = 300.0;
@@ -45,7 +45,7 @@ pub const MEDIA_TOOL_TIMEOUT_S: f64 = 300.0;
 /// Formats of frames ffmpeg writes and of thumbnails re-read for packing.
 const GENERATED_FORMATS: &[&str] = &["JPEG", "PNG", "WEBP"];
 
-/// Whether lossy WebP output (Pillow's `features.check("webp")`) is available: not with the `image` crate.
+/// Whether lossy WebP output  is available: not with the `image` crate.
 fn webp_supported() -> bool {
     false
 }
@@ -172,7 +172,7 @@ impl LocalMediaGenerator {
         mime_type: &str,
         source_path: &Path,
     ) -> Result<Vec<GeneratedMediaFile>, DomainError> {
-        let pdfium = pdfium().ok_or_else(|| runtime_error("pypdfium2 and Pillow are required for PDF thumbnails"))?;
+        let pdfium = pdfium().ok_or_else(|| runtime_error("PDFium is required for PDF thumbnails"))?;
         let target_dir = self.asset_cache_dir(asset_id)?;
         let webp = webp_supported();
         let rendered = {
@@ -566,3 +566,7 @@ impl bento_ports::media::MediaGeneratorPort for LocalMediaGenerator {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "generator_more_tests.rs"]
+mod more_tests;

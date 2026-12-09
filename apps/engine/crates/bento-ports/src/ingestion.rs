@@ -1,5 +1,3 @@
-//! Port of `bento/ports/ingestion.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! What the media metadata extractor returns to the ingestion service.
 
 use std::path::Path;

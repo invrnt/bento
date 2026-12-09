@@ -1,5 +1,3 @@
-//! Port of `bento/domain/backup.py`.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -97,7 +95,7 @@ fn default_source_kind() -> BackupSourceKind {
 }
 
 impl BackupSource {
-    /// A source with every optional field at its Python default.
+    /// A source with every optional field at its default.
     pub fn new(
         id: impl Into<String>,
         path: impl Into<String>,

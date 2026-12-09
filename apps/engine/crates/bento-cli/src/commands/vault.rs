@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/vault.py`.
-//!
 //! Vault lifecycle and the recovery kit. A recovery code is printed only by the command that created it.
 
 use serde_json::{Map, Value, json};
@@ -12,9 +10,9 @@ use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::{Output, human_size};
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn truthy(value: Option<&Value>) -> bool {
@@ -30,7 +28,7 @@ pub fn render_vault(out: &mut Output, vault: &Value) {
         .unwrap_or_default();
     let mut pairs: Vec<(String, Option<String>)> = vec![(
         t.t("vault.state"),
-        Some(t.t(&format!("vault.state.{}", py_str(vault.get("state"))))),
+        Some(t.t(&format!("vault.state.{}", display_str(vault.get("state"))))),
     )];
     if truthy(vault.get("vault_id")) {
         let files = usage.get("files").cloned().unwrap_or(json!(0));
@@ -40,14 +38,14 @@ pub fn render_vault(out: &mut Output, vault: &Value) {
             t.t("status.devices"),
             match vault.get("devices_count") {
                 None | Some(Value::Null) => None,
-                other => Some(py_str(other)),
+                other => Some(display_str(other)),
             },
         ));
         pairs.push((
             t.t("status.files"),
             Some(format!(
                 "{} · {}",
-                py_str(Some(&files)),
+                display_str(Some(&files)),
                 human_size(Some(bytes), out.lang())
             )),
         ));
@@ -65,7 +63,7 @@ pub fn render_vault(out: &mut Output, vault: &Value) {
         out.line(&t.t("vault.kit_stale"));
     }
     if truthy(vault.get("reason")) {
-        out.line(&t.t(&format!("vault.reason.{}", py_str(vault.get("reason")))));
+        out.line(&t.t(&format!("vault.reason.{}", display_str(vault.get("reason")))));
     }
 }
 
@@ -124,7 +122,7 @@ pub async fn confirm_kit(ctx: &mut Context, code: &str) -> Result<Option<Map<Str
 
 pub async fn create_vault(ctx: &mut Context) -> Result<Map<String, Value>, CliError> {
     let mut created = obj(ctx.api().await?.post("/vault", None).await?);
-    let code = py_str(created.get("recovery_code"));
+    let code = display_str(created.get("recovery_code"));
     let qr = created.get("recovery_qr").cloned();
     show_recovery_code(ctx, &code, qr.as_ref());
     if let Some(confirmed) = confirm_kit(ctx, &code).await? {
@@ -170,7 +168,7 @@ pub async fn rotate(ctx: &mut Context) -> Result<i32, CliError> {
     let question = ctx.t.t("recovery.confirm_rotate");
     ctx.require_confirmation("vault recovery rotate", &question)?;
     let data = obj(ctx.api().await?.post("/vault/recovery-code", None).await?);
-    let code = py_str(data.get("recovery_code"));
+    let code = display_str(data.get("recovery_code"));
     let qr = data.get("recovery_qr").cloned();
     show_recovery_code(ctx, &code, qr.as_ref());
     confirm_kit(ctx, &code).await?;

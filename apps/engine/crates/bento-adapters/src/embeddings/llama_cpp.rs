@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/embeddings/llama_cpp.py`: generic OpenAI-shape embedding client for llama-server
+//! Generic OpenAI-shape embedding client for llama-server
 //! (`EmbeddingProviderPort`).
 //!
 //! - Applies the model's asymmetric prefixes: `ModelSpec::format_query` for queries and
@@ -8,7 +8,7 @@
 //! - Reaches the server over a Unix socket or loopback with the per-launch key from the endpoint's key file.
 //! - Never logs request bodies; errors carry only the HTTP status and the server's short message.
 //!
-//! The HTTP exchange is the one of `adapters/runtime/local_http.py` (`Connection: close`, JSON body, bearer key,
+//! The HTTP exchange follows `crate::runtime::local_http` (`Connection: close`, JSON body, bearer key,
 //! 64 MiB response cap, `{"error": {"message": ...}}` messages), done with reqwest.
 
 use std::collections::HashMap;
@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 pub type EndpointSource = Arc<dyn Fn() -> Option<EndpointInfo> + Send + Sync>;
 /// `async () -> EndpointInfo`: start (or restart) the server and return its endpoint.
 pub type EnsureEndpoint = Arc<dyn Fn() -> BoxFuture<'static, Result<EndpointInfo, DomainError>> + Send + Sync>;
-/// `async () -> bool` (errors propagate to `is_enabled`, as in Python).
+/// `async () -> bool` (errors propagate to `is_enabled`).
 pub type AvailabilityCheck = Arc<dyn Fn() -> BoxFuture<'static, Result<bool, DomainError>> + Send + Sync>;
 /// `() -> (ModelSpec, EmbeddingSpace) | None`: the model the runtime serves now.
 pub type ModelSource = Arc<dyn Fn() -> Option<(ModelSpec, EmbeddingSpace)> + Send + Sync>;
@@ -52,8 +52,8 @@ pub const EMBEDDING_MODEL_UNAVAILABLE: &str = "embedding_model_unavailable";
 pub const EMBEDDING_SERVER_ERROR: &str = "embedding_server_error";
 pub const EMBEDDING_INPUT_TOO_LONG: &str = "embedding_input_too_long";
 
-/// Python's `EmbeddingModelUnavailableError`, `EmbeddingServerError` and its subclass
-/// `EmbeddingInputTooLongError` (all `RuntimeError`s). They surface as `DomainError`s with the codes above.
+/// Model unavailable, server error, and the server error
+/// for an input that is too long. They surface as `DomainError`s with the codes above.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LlamaCppError {
     /// No usable embedding server for this space (not installed, not started, or stopped).
@@ -95,7 +95,7 @@ fn server_error(message: impl Into<String>) -> DomainError {
     LlamaCppError::EmbeddingServer(message.into()).into()
 }
 
-/// Keyword arguments of the Python constructor after `spec`, `space` and `endpoint`.
+/// Constructor options after `spec`, `space` and `endpoint`.
 #[derive(Clone)]
 pub struct LlamaCppEmbeddingProviderOptions {
     pub ensure: Option<EnsureEndpoint>,
@@ -163,12 +163,12 @@ impl LlamaCppEmbeddingProvider {
         })
     }
 
-    /// Python `@property spec`.
+    /// The model spec.
     pub fn spec(&self) -> ModelSpec {
         self.model().0
     }
 
-    /// Python `@property chunk_tokens`.
+    /// Tokens per chunk.
     pub fn chunk_tokens(&self) -> i64 {
         self.model().0.chunk_tokens
     }
@@ -316,7 +316,7 @@ fn vectors(payload: &Value, expected: usize, dims: i64) -> Result<Vec<Vector>, D
         };
         rows.push((index, row.get("embedding")));
     }
-    rows.sort_by_key(|(index, _)| *index); // stable, like Python's `sorted`
+    rows.sort_by_key(|(index, _)| *index); // stable sort
     let mut out = Vec::with_capacity(rows.len());
     for (_, embedding) in rows {
         let Some(Value::Array(values)) = embedding else {
@@ -582,6 +582,10 @@ async fn request(
     }
     Ok(HttpResponse { status, body: data })
 }
+
+#[cfg(test)]
+#[path = "llama_cpp_tests.rs"]
+mod llama_cpp_tests;
 
 #[cfg(test)]
 mod tests {

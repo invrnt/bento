@@ -1,4 +1,4 @@
-//! Port of `bento/adapters`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! Adapters: implementations of the ports over SQLite, the filesystem, Telegram, media tools and AI runtimes.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 pub mod android;
@@ -11,7 +11,6 @@ pub mod device_zone;
 pub mod embeddings;
 pub mod fake_telegram;
 pub mod jobs;
-pub mod lazy_exports;
 pub mod manifest;
 pub mod media;
 pub mod models;

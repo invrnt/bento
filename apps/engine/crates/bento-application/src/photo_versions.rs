@@ -1,5 +1,3 @@
-//! Port of `bento/application/photo_versions.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! D4: a phone photo edited in place becomes one item.
 //!
 //! The new asset (already ingested) inherits favorite, albums, folder, placement and capture time of the old one;

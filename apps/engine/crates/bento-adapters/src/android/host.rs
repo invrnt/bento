@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/host.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! The Android adapters built from the bridge instances `engine.configure` receives.
 
 use std::sync::Arc;
@@ -21,7 +19,7 @@ pub const BRIDGE_KEYS: [&str; 6] = [
     "content_imports",
 ];
 
-/// The Kotlin bridges the host passed to `engine.configure` (Python `config["bridges"]`); absent ones are `None`.
+/// The Kotlin bridges the host passed to `engine.configure`; absent ones are `None`.
 #[derive(Clone, Default)]
 pub struct AndroidBridges {
     pub media_tools: Option<Arc<dyn MediaToolsBridge>>,
@@ -52,7 +50,7 @@ impl AndroidBridges {
     }
 }
 
-/// Fails like Python's `from_bridges` for keys outside `BRIDGE_KEYS` (for an FFI layer that receives a map).
+/// Fails for keys outside `BRIDGE_KEYS` (for an FFI layer that receives a map).
 pub fn check_bridge_keys<'a>(keys: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
     let mut unknown: Vec<&str> = keys.into_iter().filter(|key| !BRIDGE_KEYS.contains(key)).collect();
     if unknown.is_empty() {

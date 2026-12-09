@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/pipeline.py`: SQLite queries behind the local-first storage pipeline (blob swap,
+//! SQLite queries behind the local-first storage pipeline (blob swap,
 //! upload job bookkeeping).
 
 use bento_domain::assets::AssetMetadata;

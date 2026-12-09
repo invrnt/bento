@@ -1,9 +1,12 @@
 # Rust migration: the Android engine (uniffi)
 
-Status: wave 1 written (agent A27), not compiled yet. Wave 4 switches the app from Chaquopy to this crate. Parent
-document: [rust-migration.md](rust-migration.md). Runtime contract: [android-runtime.md](android-runtime.md).
+> **Status: done; historical record.** Wave 4 switched the app from Chaquopy to this crate (verified on a real phone
+> with release 0.1.1); Wave 5 removed the Python runtime, the Chaquopy plugin and the wheels from the Android build.
+> The Python paths and the "differences from Python" below describe the old runtime for history only; the current
+> contract is [android-runtime.md](android-runtime.md) and the code is `apps/engine/crates/bento-ffi`. Parent document:
+> [rust-migration.md](rust-migration.md).
 
-`apps/api/src/bento/interfaces/android/` is ported to `apps/engine/crates/bento-ffi/src/`:
+`apps/api/src/bento/interfaces/android/` was ported to `apps/engine/crates/bento-ffi/src/`:
 
 | Python | Rust |
 |---|---|
@@ -18,7 +21,7 @@ All functions are free functions exported with `#[uniffi::export]`; they block a
 thread (never from inside the engine runtime). Records and enums are `uniffi::Record` / `uniffi::Enum`; errors are
 `EngineError` (`Config`, `State`, `Runtime`, each with `reason: String`).
 
-| Python (`bento.interfaces.android.engine`) | uniffi (Rust) | Kotlin today (`ChaquopyEngineRuntime`) |
+| Python (`bento.interfaces.android.engine`) | uniffi (Rust) | Kotlin (`RustEngineRuntime`) |
 |---|---|---|
 | `warm_up() -> str` (JSON) | `warm_up() -> String` (JSON `{stages_ms, engine, version, real_engine}`) | `warmUp()` |
 | `configure(config: dict) -> dict` | `configure(config: EngineConfig, wrapping_key: Vec<u8>, bridges: HostBridges) -> Result<ConfiguredSummary, EngineError>` | `configure(config, wrappingKey)` |
@@ -30,12 +33,12 @@ thread (never from inside the engine runtime). Records and enums are `uniffi::Re
 | `on_event(kind, payload_json) -> bool` | `on_event(kind: String, payload_json: String) -> bool` | `onEvent(kind, payloadJson)` |
 | `status() -> dict` | `status() -> EngineStatus` (`api_port: Option<i32>`, `worker`, `telegram`, `last_error`) | `status()` |
 | `_reset_for_tests()` | `reset_for_tests()` (Rust only, not exported) | — |
-| `EngineConfigError` / `EngineStateError` | `EngineError::Config` / `EngineError::State` (+ `Runtime` for backend failures) | exceptions |
+| `EngineConfigError` / `EngineStateError` | `EngineError::Config` / `EngineError::State` (+ `Runtime` for backend failures) | `EngineCallException` (`CONFIG`, `STATE`, `RUNTIME`) |
 
 `EngineConfig` carries the Python config keys except `wrapping_key` and `bridges`: `data_dir`, `platform`,
 `no_backup_dir`, `cache_dir`, `environment`, `storage_backend`, `telegram_api_id`, `telegram_api_hash`, `relay_url`,
-`site_url`, `app_version`, `device_name_default`, `migrations_dir`, `fake_telegram_dir`, `fake_telegram_url`,
-`settings` (allow-listed debug overrides) and `openapi`. Unknown keys cannot exist with a typed record, so the
+`site_url`, `app_version`, `device_name_default`, `migrations_dir` (ignored: migrations are embedded; Kotlin always
+sends `null`), `fake_telegram_dir`, `fake_telegram_url`, `settings` (allow-listed debug overrides) and `openapi`. Unknown keys cannot exist with a typed record, so the
 "Unknown config keys" check disappears; every other validation is kept (platform, missing keys, 32-byte key, fake
 backend refused in production, override allow-list, idempotent fingerprint). The fingerprint covers which bridges
 are present, not their identities: uniffi wraps the same Kotlin object in a new handle on every call, so a repeated
@@ -77,39 +80,21 @@ or content URIs) and `HostBridgeError`'s `Debug` prints only the code. File desc
 - `warm_up` compiles the redaction patterns and starts the runtime; the report says `"engine": "rust"` instead of a
   Python version.
 
-## Kotlin changes for wave 4
+## Kotlin side (waves 4 and 5)
 
-1. Replace `ChaquopyEngineRuntime` with a `UniffiEngineRuntime` implementing `EngineRuntime` on the generated
-   bindings (`System.loadLibrary` of `libbento_ffi.so`); drop `Python.start`, the JSON round trips and `PyObject`
-   conversions: results are typed records.
-2. `configure`: build `EngineConfig` from `EngineConfigWire` (map `debugOptions` into `fake_telegram_dir`,
-   `fake_telegram_url` and `settings` exactly as today), pass the wrapping key `ByteArray` and a `HostBridges`
-   built from `BridgeSet`.
-3. Bridges: make each Kotlin bridge implement the generated foreign interface (or wrap it). The generated names are
-   camelCase, so `videoFrame`, `pdfPage` and `openFd` stay; `media_changes` and `time_zone_id` become
-   `mediaChanges`/`timeZoneId`; sizes are `Int`, ids and generations `Long` as today. Throw the generated
-   `HostBridgeException.Failed(code, reason)` instead of `BridgeException`, or map in the wrapper.
-   `DeviceKeyLostException` is unaffected (it stays inside `KeystoreKeyWrapping`, before `configure`).
-4. `startWorker(mode)` passes the generated `WorkerMode` enum; `runWorkerUntil` reads `WorkerRunReport`
-   (`remaining` is nullable: keep the `?: 0`); `status()` reads `EngineStatus`.
-5. Map `EngineException.Config/State/Runtime` to the current error handling (`Degraded` reasons).
-6. Build: remove the Chaquopy plugin, `python-wheels/`, the Python include list and `MigrationAssets` (the schema is
-   embedded in the engine; `migrations_dir` is accepted and ignored); add the cargo-ndk build of `bento-ffi` per
-   ABI and the uniffi Kotlin bindings generation.
-7. The JVM tests keep their fakes (`EngineRuntime` fake unchanged); `BentoHttpTest` keeps the server-proof vector,
-   also asserted in `server_proof.rs`.
-
-## Open items for the orchestrator
-
-- `uniffi::setup_scaffolding!();` must be in `bento-ffi/src/lib.rs` (crate root). The generated scaffolding uses
-  `#[unsafe(no_mangle)]` and extern functions, so `bento-ffi` needs `unsafe_code` allowed (crate `[lints]` override
-  or `#![allow(unsafe_code)]` in `lib.rs`).
-- `bento-ffi/Cargo.toml` is missing: `axum`, `hmac`, `sha2`, `tokio-util`, `tracing-subscriber`, and `tempfile`
-  as a normal (not only dev) dependency. `crate-type = ["cdylib", "rlib"]` is needed for Android.
-- Seams assumed from crates not written yet when A27 ran: `bento_adapters::process_secrets::{put, clear}`,
-  `bento_adapters::security::key_store::WRAPPING_KEY_ENV`, `bento_infrastructure::db::migrate::{create_private_dir,
-  run_migrations(&Settings, Option<&Path>)}` returning a result with `as_dict()`,
-  `bento_infrastructure::mtproto::wiring::vault_installed(&Settings) -> Result<bool, _>`,
-  `bento_worker::runtime::{WorkerRuntime::new(Settings, WorkerRuntimeOptions) -> Result<_, DomainError>,
-  WorkerRuntimeOptions { mode, .. }: Default, run(&self, CancellationToken), wake(&self), run_until(&self, i64,
-  Option<Vec<String>>)}` with `RunResult::as_dict()`.
+- `RustEngineRuntime` (`core/engine/src/main/kotlin`) implements `EngineRuntime` on the generated bindings through
+  the `EngineFfi` seam (`GeneratedEngineFfi` in the app, a fake in JVM tests); `EngineModule` binds it directly.
+  The first call loads `libbento_ffi.so` through JNA. Results are typed records; `EngineException`s become
+  `EngineCallException` with the same `EngineConfigError: <reason>` message shape the Python runtime produced.
+- `configure` builds the uniffi `EngineConfig` from `EngineConfigWire` (debug options map to `fake_telegram_dir`,
+  `fake_telegram_url` and `settings`), passes the wrapping key `ByteArray` and a `HostBridges` built from
+  `BridgeSet` (`RustBridges.kt` wraps each Kotlin bridge and maps `BridgeException` to
+  `HostBridgeException.Failed(code, reason)`). `DeviceKeyLostException` stays inside `KeystoreKeyWrapping`, before
+  `configure`.
+- Build: `:core:engine` runs `scripts/build-android-engine.sh` for the per-ABI `.so` files (cargo-ndk) and the Kotlin
+  bindings. Removed in wave 5: the `bentoEngine` Gradle property and `BuildConfig.ENGINE_KIND`, the Chaquopy plugin,
+  `python-wheels/`, the Python include list and source sync, the migration assets and `MigrationAssets`, the
+  `src/python` and `src/rust` source sets (the Rust runtime is in `src/main`, its tests in `src/test`), and the
+  NDK 27.1 pin used only for the wheels.
+- JVM tests keep their fakes (`FakeEngineRuntime`); `ApiClientTest` keeps the server-proof vector, also asserted in
+  `server_proof.rs`.

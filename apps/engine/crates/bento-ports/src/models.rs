@@ -1,5 +1,3 @@
-//! Port of `bento/ports/models.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Ports for managed smart-search models: catalog, download, storage and runtime.
 //!
 //! Contract: `docs/api/smart-search-contract.md` (`adapters/models/**`, `adapters/runtime/**`).
@@ -77,7 +75,7 @@ impl FromStr for DownloadResult {
 pub struct DownloadOutcome {
     pub result: DownloadResult,
     pub bytes_done: i64,
-    /// Python default: `None`.
+    /// Default: `None`.
     pub url_used: Option<String>,
 }
 
@@ -103,7 +101,7 @@ pub struct EndpointInfo {
 pub trait ModelCatalogPort: Send + Sync {
     fn default(&self) -> ModelSpec;
 
-    /// Python default: `revision = None` (the catalog's current revision).
+    /// Default: `revision = None` (the catalog's current revision).
     fn get(&self, model_id: &str, revision: Option<&str>) -> Option<ModelSpec>;
 
     fn all(&self) -> Vec<ModelSpec>;
@@ -212,7 +210,7 @@ pub struct ModelInstallRecord {
     pub bytes_done: i64,
     pub sha256: String,
     pub state: InstallState,
-    /// Python default: `None`.
+    /// Default: `None`.
     pub error_code: Option<String>,
 }
 
@@ -221,7 +219,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn enums_round_trip_python_strings() {
+    fn enums_round_trip_their_wire_strings() {
         for value in ["completed", "stopped", "network", "failed", "checksum", "no_space"] {
             let parsed: DownloadResult = value.parse().unwrap();
             assert_eq!(parsed.as_str(), value);
@@ -242,7 +240,7 @@ mod tests {
     }
 }
 
-// Ports the application layer defines (Python `bento/application/...`), here so adapters can implement them.
+// Ports the application layer defines, here so adapters can implement them.
 
 #[async_trait]
 pub trait SmartSearchStatusRepositoryPort: Send + Sync {
@@ -262,7 +260,7 @@ pub trait SmartSearchStatusRepositoryPort: Send + Sync {
 
     async fn installs(&self) -> Result<Vec<ModelInstallRecord>, DomainError>;
 
-    /// Python default: `revision = None` (every revision).
+    /// Default: `revision = None` (every revision).
     async fn delete_installs(&self, model_id: &str, revision: Option<&str>) -> Result<(), DomainError>;
 }
 

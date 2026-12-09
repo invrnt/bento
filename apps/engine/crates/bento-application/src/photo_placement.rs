@@ -1,5 +1,3 @@
-//! Port of `bento/application/photo_placement.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Photo layout placement (D1): photo-mode media lands in `Fotos/<YYYY>/<YYYY-MM mes>`.
 //!
 //! The three folders have deterministic ids (`domain/photo_layout.rs`), so devices creating the same month converge
@@ -234,7 +232,7 @@ pub(crate) mod test_fakes {
         }
     }
 
-    /// `photo(...)` of the Python tests: an indexed JPEG captured 2026-11-29T04:30Z at UTC-5.
+    /// An indexed JPEG captured 2026-11-29T04:30Z at UTC-5.
     pub fn photo(asset_id: &str, created_at: DateTime<Utc>, options: PhotoOptions) -> Asset {
         let metadata = AssetMetadata {
             original_filename: options.filename.to_string(),

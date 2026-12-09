@@ -1,7 +1,5 @@
-//! Port of `bento/infrastructure/settings.py`. Owner: see docs/architecture/rust-migration.md.
-//!
-//! The process settings (`Settings`, the pydantic-settings model in Python) and how they are loaded: environment
-//! variables (same names, aliases, case-insensitive like pydantic-settings), the saved rows of the settings table
+//! The process settings (`Settings`) and how they are loaded: environment
+//! variables (names and aliases, case-insensitive), the saved rows of the settings table
 //! (`<DATA_DIR>/db/bento.sqlite3`) and the precedence of `docs/architecture/desktop-runtime-settings.md`, resolved by
 //! `bento_application::settings::resolve_effective_settings`. `get_settings()` is the process-wide entry point.
 
@@ -17,7 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use bento_application::settings::{expand_user, python_str, resolve_effective_settings, resolve_model_path};
+use bento_application::settings::{display_str, expand_user, resolve_effective_settings, resolve_model_path};
 use bento_domain::settings::{EffectiveSettingsSnapshot, PersistedSettings, SecretReferenceMutation};
 use bento_domain::settings_registry::{
     DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_SMART_SEARCH_MODEL_ID, LEGACY_CUSTOM_MODEL_PATH, SETTINGS_BY_KEY,
@@ -38,8 +36,8 @@ pub enum SettingsError {
     UnknownSetting(String),
 }
 
-/// The process settings. Field names, environment aliases, defaults and constraints mirror the Python model;
-/// `Literal[...]` fields are plain strings validated against their choices.
+/// The process settings. Field names, environment aliases, defaults and constraints keep the names and values earlier
+/// Bento versions used; `Literal[...]` fields are plain strings validated against their choices.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub app_name: String,
@@ -341,7 +339,7 @@ const FIELDS: &[FieldSpec] = &[
     ),
 ];
 
-/// The default of a field (the Python class defaults; `embedding_threads` follows the registry's CPU rule).
+/// The default of a field (`embedding_threads` follows the registry's CPU rule).
 fn field_default(name: &str) -> Value {
     match name {
         "app_name" => Value::from("Bento"),
@@ -407,7 +405,7 @@ fn init_value<'a>(init: &'a Map<String, Value>, spec: &FieldSpec) -> Option<&'a 
     spec.aliases.iter().find_map(|alias| init.get(*alias))
 }
 
-fn python_int_text(text: &str) -> Option<i64> {
+fn parse_int_text(text: &str) -> Option<i64> {
     let trimmed = text.trim();
     if let Ok(value) = trimmed.parse::<i64>() {
         return Some(value);
@@ -453,7 +451,7 @@ fn validate_field(spec: &FieldSpec, raw: &Value) -> Result<Value, String> {
                         .filter(|value| value.is_finite() && *value == value.trunc())
                         .map(|value| value as i64)
                 }),
-                Value::String(text) => python_int_text(text),
+                Value::String(text) => parse_int_text(text),
                 _ => None,
             };
             let Some(value) = value else {
@@ -523,7 +521,7 @@ fn legacy_embeddings_provider(data: &mut Map<String, Value>) {
     let configured = data
         .get("custom_model_path")
         .filter(|value| !value.is_null())
-        .map(|value| python_str(value).trim().to_string())
+        .map(|value| display_str(value).trim().to_string())
         .unwrap_or_default();
     let candidate = if configured.is_empty() {
         LEGACY_CUSTOM_MODEL_PATH.to_string()
@@ -532,14 +530,14 @@ fn legacy_embeddings_provider(data: &mut Map<String, Value>) {
     };
     let data_dir = data
         .get("data_dir")
-        .filter(|value| !value.is_null() && python_str(value) != "")
-        .map(python_str)
+        .filter(|value| !value.is_null() && display_str(value) != "")
+        .map(display_str)
         .unwrap_or_else(|| "/app/data".to_string());
     let exists = resolve_model_path(&candidate, &data_dir).is_file();
     let previous = if provider.is_null() {
         String::new()
     } else {
-        python_str(&provider)
+        display_str(&provider)
     };
     data.insert(
         "embeddings_provider".to_string(),
@@ -555,7 +553,7 @@ fn legacy_embeddings_provider(data: &mut Map<String, Value>) {
 
 impl Settings {
     /// `Settings(**init)` against an explicit environment: init keyword arguments win, then the environment
-    /// (aliases in order, case-insensitive), then the defaults. Validators run as in Python.
+    /// (aliases in order, case-insensitive), then the defaults. Then the validators run.
     pub fn from_sources(init: &Map<String, Value>, environ: &HashMap<String, String>) -> Result<Self, SettingsError> {
         let lowered = lowercase_environment(environ);
         let mut data = Map::new();
@@ -710,7 +708,7 @@ fn text_of(value: ValueRef<'_>) -> Option<String> {
     match value {
         ValueRef::Null => None,
         ValueRef::Integer(number) => Some(number.to_string()),
-        ValueRef::Real(number) => Some(python_str(&Value::from(number))),
+        ValueRef::Real(number) => Some(display_str(&Value::from(number))),
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
     }
 }
@@ -1021,9 +1019,9 @@ pub fn build_settings(
     load_effective_settings_with(Some(base), Some(&environment), None, process_env)
 }
 
-/// `dotenv_values(path)` (python-dotenv): `KEY=value` pairs with `export`, quotes, escapes in double quotes,
+/// `.env` values (python-dotenv syntax): `KEY=value` pairs with `export`, quotes, escapes in double quotes,
 /// inline comments after unquoted values, and `${VAR}`/`${VAR:-default}` interpolation (file values over the
-/// environment). Keys without `=` are dropped (Python filters their `None` values). A missing file is empty.
+/// environment). Keys without `=` are dropped. A missing file is empty.
 pub fn read_dotenv_file(path: &Path, environ: &HashMap<String, String>) -> HashMap<String, String> {
     match std::fs::read_to_string(path) {
         Ok(content) => parse_dotenv_values(&content, environ),
@@ -1087,7 +1085,7 @@ pub fn parse_dotenv_values(content: &str, environ: &HashMap<String, String>) -> 
             index += 1;
         }
         if index >= length || characters[index] != '=' {
-            // No value: python-dotenv yields None, which `get_settings` drops.
+            // No value: dropped.
             skip_line(&mut index);
             continue;
         }
@@ -1174,7 +1172,7 @@ pub fn parse_dotenv_values(content: &str, environ: &HashMap<String, String>) -> 
     values
 }
 
-/// `${NAME}` and `${NAME:-default}`; file values win over the environment (python-dotenv `override=True`).
+/// `${NAME}` and `${NAME:-default}`; file values win over the environment.
 fn interpolate_value(value: &str, file_values: &HashMap<String, String>, environ: &HashMap<String, String>) -> String {
     let mut result = String::new();
     let mut rest = value;
@@ -1226,7 +1224,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_match_python() {
+    fn defaults_keep_their_values() {
         let settings = Settings::default();
         assert_eq!(settings.app_name, "Bento");
         assert_eq!(settings.storage_backend, "telegram");
@@ -1469,7 +1467,7 @@ mod tests {
     }
 
     #[test]
-    fn dotenv_values_follow_python_dotenv() {
+    fn dotenv_values_follow_dotenv_rules() {
         let env = environ(&[("HOME_DIR", "/home/x")]);
         let parsed = parse_dotenv_values(
             "# comment\nexport A=1\nB=\"line\\nnext\" \nC='lit ${A}'\nD=${A}/x # trailing\nE=${MISSING:-dflt}\nF=${HOME_DIR}\nNOVALUE\n",
@@ -1501,3 +1499,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "settings_contracts_tests.rs"]
+mod contracts_tests;

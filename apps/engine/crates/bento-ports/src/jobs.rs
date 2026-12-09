@@ -1,8 +1,6 @@
-//! Port of `bento/ports/jobs.py`. Owner: see docs/architecture/rust-migration.md.
-//!
-//! Python's `SelectiveJobQueuePort.claim_next` widens `JobQueuePort.claim_next` with `types` and `deferral`. Rust
+//! `SelectiveJobQueuePort` widens `JobQueuePort::claim_next` with `types` and `deferral`. Rust
 //! cannot overload a supertrait method, so `JobQueuePort::claim_next` takes [`ClaimOptions`] (default: any type,
-//! no deferral), which is what the plain Python `claim_next(worker_id)` means.
+//! no deferral), which is the plain `claim_next(worker_id)`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -29,12 +27,12 @@ impl JobBacklog {
     }
 }
 
-/// Keyword arguments of `enqueue` that have defaults in Python.
+/// Keyword arguments of `enqueue` that have defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnqueueOptions {
-    /// Python default: `None`.
+    /// Default: `None`.
     pub asset_id: Option<String>,
-    /// Python default: `3`.
+    /// Default: `3`.
     pub max_attempts: i64,
 }
 
@@ -70,11 +68,11 @@ pub trait JobQueuePort: Send + Sync {
 
     async fn save(&self, job: &Job) -> Result<(), DomainError>;
 
-    /// `(jobs, next_cursor)`. Python defaults: `cursor = None`, `limit = 50`.
+    /// `(jobs, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<Job>, Option<String>), DomainError>;
 
     /// The next due job by priority; `options.types` limits the job types, `options.deferral` skips deferred job
-    /// classes. `ClaimOptions::default()` is the plain Python `claim_next(worker_id)`.
+    /// classes. `ClaimOptions::default()` is the plain `claim_next(worker_id)`.
     async fn claim_next(&self, worker_id: &str, options: ClaimOptions) -> Result<Option<Job>, DomainError>;
 
     /// Recover jobs left running by a worker that is no longer alive (`Job.abandon`): requeued, or failed once

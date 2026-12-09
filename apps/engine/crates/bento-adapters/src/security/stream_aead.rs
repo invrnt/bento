@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/security/stream_aead.py`: blob format v2, segmented streaming AES-256-GCM
+//! Blob format v2, segmented streaming AES-256-GCM
 //! (architecture/telegram-first.md § Blob format v2).
 //!
 //! ```txt
@@ -563,7 +563,7 @@ impl bento_ports::security::BlobCipherPort for StreamingBlobCipher {
         Ok(StreamingBlobCipher::new_params(self, keyring))
     }
 
-    /// The port is infallible here; invalid inputs (a caller bug, Python raised) fall back to the bare formula.
+    /// The port is infallible here; invalid inputs (a caller bug) fall back to the bare formula.
     fn ciphertext_size(&self, plaintext_size: i64, segment_size: i64) -> i64 {
         StreamingBlobCipher::ciphertext_size(self, plaintext_size, segment_size).unwrap_or_else(|_| {
             let segment_size = segment_size.max(1);
@@ -708,7 +708,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn blobs_match_python_vectors() {
+    async fn blobs_match_reference_vectors() {
         let vectors = load("stream_aead.json");
         let keyring = keyring_from_json(&vectors["keyring"]);
         let p = &vectors["params"];
@@ -1364,6 +1364,47 @@ mod tests {
                 .await
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn streams_a_large_sparse_file_round_trip() {
+        let size: u64 = 64 * 1024 * 1024 + 17;
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("sparse.bin");
+        File::create(&source).unwrap().set_len(size).unwrap();
+        let cipher = cipher();
+        let keyring = keyring();
+        let result = cipher
+            .encrypt_file(
+                &source,
+                &directory.path().join("sparse.bnt2"),
+                &keyring,
+                &cipher.new_params(&keyring),
+            )
+            .await
+            .unwrap();
+        let digest = cipher
+            .decrypt_file(
+                &directory.path().join("sparse.bnt2"),
+                &directory.path().join("sparse.out"),
+                &keyring,
+                None,
+            )
+            .await
+            .unwrap();
+        let mut expected = Sha256::new();
+        let chunk = vec![0u8; 1024 * 1024];
+        for _ in 0..64 {
+            expected.update(&chunk);
+        }
+        expected.update([0u8; 17]);
+        let expected = hex::encode(expected.finalize());
+        assert_eq!(result.plaintext_sha256, expected);
+        assert_eq!(digest, expected);
+        assert_eq!(
+            std::fs::metadata(directory.path().join("sparse.out")).unwrap().len(),
+            size
         );
     }
 }

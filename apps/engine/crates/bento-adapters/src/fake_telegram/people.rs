@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/people.py`.
-//!
 //! The fake cloud's accounts: seeded people, `cloud.json` upgrades and account lookups.
 //!
 //! `cloud.json` version 1 (one implicit account) is upgraded in memory on every read and persisted by the next write

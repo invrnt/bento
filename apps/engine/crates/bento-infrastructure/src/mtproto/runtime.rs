@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/runtime.py`.
-//!
 //! `create_mtproto_runtime`: the Telegram ports of this process on the real Telegram (MTProto via grammers).
 
 use std::path::{Path, PathBuf};
@@ -43,8 +41,8 @@ pub const BANDWIDTH_KEY: &str = "backup_bandwidth_limit_kbps";
 pub const LIVE_SETTING_TTL_SECONDS: f64 = 5.0;
 
 /// MTProto runtimes created by this process, by the address of their account and part store (`Arc` data
-/// pointers): the ports are trait objects, so this is how `reload_telegram_session` finds the session (Python
-/// `runtime.account.session`) and the blob store finds the part store's optional capabilities.
+/// pointers): the ports are trait objects, so this is how `reload_telegram_session` finds the session and the blob
+/// store finds the part store's optional capabilities.
 struct Registered {
     account: usize,
     parts: usize,
@@ -148,7 +146,7 @@ fn long_wait_recorder(settings: Settings) -> LongWaitRecorder {
     })
 }
 
-/// Python `datetime.isoformat()` of an aware UTC instant (`2026-12-08T10:00:00.123456+00:00`).
+/// ISO-8601 of a UTC instant (`2026-12-08T10:00:00.123456+00:00`).
 fn isoformat(value: chrono::DateTime<Utc>) -> String {
     let format = if value.timestamp_subsec_micros() == 0 {
         SecondsFormat::Secs
@@ -281,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn saved_values_decode_like_python_int_of_json() {
+    fn saved_values_decode_as_ints_of_json() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.sqlite3");
         let connection = Connection::open(&path).unwrap();
@@ -303,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn python_isoformat_keeps_the_utc_offset() {
+    fn utc_isoformat_keeps_the_utc_offset() {
         let value = chrono::DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap();
         assert_eq!(isoformat(value), "2023-11-14T22:13:20+00:00");
         let value = chrono::DateTime::<Utc>::from_timestamp(1_700_000_000, 123_456_000).unwrap();

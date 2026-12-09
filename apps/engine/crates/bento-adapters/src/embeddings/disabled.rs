@@ -1,6 +1,6 @@
-//! Port of `bento/adapters/embeddings/disabled.py`: the pre-Stage-24 provider used when embeddings are off.
+//! The pre-Stage-24 provider used when embeddings are off.
 //!
-//! Like Python, it offers `embed_text`/`embed_image(asset_id, path)` (the application's
+//! It offers `embed_text`/`embed_image(asset_id, path)` (the application's
 //! `EmbeddingVectorProviderPort` shape) rather than the smart-search `EmbeddingProviderPort`, which needs a space.
 
 use std::path::Path;

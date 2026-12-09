@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/relay_flow.py`.
-//!
 //! Relay transport flows: SPAKE2 handshake, encrypted application messages, and the guest's Telegram login.
 
 use std::sync::Arc;

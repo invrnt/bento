@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/parts.py`.
-
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};

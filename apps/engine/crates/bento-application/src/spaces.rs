@@ -1,5 +1,3 @@
-//! Port of `bento/application/spaces.py`.
-//!
 //! `SpaceSessionPort` over the personal vault session (Stage 32: the only mounted space is `personal`).
 
 use std::sync::Arc;

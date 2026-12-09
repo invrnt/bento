@@ -1,7 +1,7 @@
 package dev.bento.engine.bridge
 
 /**
- * Host bridges called from the Python adapters (`adapters/android/`) through Chaquopy.
+ * Host bridges called from the Rust engine (`bento-ffi` foreign traits, adapted in RustBridges.kt).
  * Signatures are binding: architecture/android-runtime.md §5.1. Arguments are primitives/strings,
  * structured results are JSON strings with snake_case keys, failures throw [BridgeException].
  * `source` arguments are an absolute path or `fd:<n>` (a descriptor owned by the caller).
@@ -28,7 +28,7 @@ open class BridgeException(
  */
 class DeviceKeyLostException(message: String, cause: Throwable? = null) : BridgeException(KEY_LOST, message, cause)
 
-/** Device wrapping key for `WrappedFileKeyStore`; passed to `configure` in memory (not a Python bridge). */
+/** Device wrapping key for `WrappedFileKeyStore`; passed to `configure` in memory (not a bridge). */
 interface KeyWrapping {
     /**
      * The unwrapped 32-byte `BENTO_DEVICE_WRAPPING_KEY`; the caller zeroes it after use. Throws
@@ -97,7 +97,7 @@ interface MediaStoreSource {
     /** [mediaIds] is a JSON list; → JSON list of the ids still present. */
     fun exists(mediaIds: String): String
 
-    /** Detached descriptor; Python owns and closes it. */
+    /** Detached descriptor; the engine owns and closes it. */
     fun openFd(uri: String, requireOriginal: Boolean): Int
 }
 
@@ -122,7 +122,7 @@ interface ContentImports {
     /** → `{display_name, mime_type, size_bytes?}`. */
     fun describe(handle: Long): String
 
-    /** One-time detached descriptor; Python owns and closes it. */
+    /** One-time detached descriptor; the engine owns and closes it. */
     fun adopt(handle: Long): Int
 }
 

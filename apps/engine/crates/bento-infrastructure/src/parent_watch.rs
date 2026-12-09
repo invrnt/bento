@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/parent_watch.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Stop a sidecar once the desktop host that launched it is gone.
 //!
 //! Electron passes its own PID in `BENTO_PARENT_PID`. Watching that PID (not the parent PID) also works when

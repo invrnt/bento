@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/snapshot.py`.
-//!
 //! Snapshot payload (sealed with `SealPurpose::Snapshot`, uploaded as `<uuid4>.bsnap`).
 //!
 //! ```json
@@ -81,8 +79,8 @@ fn invalid() -> DomainError {
     DomainError::invalid("Invalid sync snapshot")
 }
 
-/// Python `str(value)` for the scalar values a snapshot carries.
-fn python_str(value: &Value) -> String {
+/// Display text of the scalar values a snapshot carries.
+fn display_str(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Null => "None".to_string(),
@@ -124,8 +122,8 @@ fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
         .filter(|device| device.starts_with("dev_"))
         .map(str::to_string);
     Some(ParsedSnapshot {
-        snapshot_id: python_str(map.get("snapshot")?),
-        vault_id: python_str(map.get("vault_id")?),
+        snapshot_id: display_str(map.get("snapshot")?),
+        vault_id: display_str(map.get("vault_id")?),
         device_id,
         covers_through_message_id: json_int(map.get("covers_through_message_id")?)?,
         states,
@@ -188,9 +186,9 @@ fn parse_state(item: &Value) -> Option<EntityState> {
         .as_object()?
         .iter()
         .filter(|(name, _)| is_synced(entity, name))
-        .map(|(name, value)| (name.clone(), python_str(value)))
+        .map(|(name, value)| (name.clone(), display_str(value)))
         .collect();
-    let entity_id = python_str(item.get("id")?);
+    let entity_id = display_str(item.get("id")?);
     if entity_id.is_empty() {
         return None;
     }
@@ -208,7 +206,7 @@ fn parse_purged(item: &Value) -> Option<PurgedEntry> {
         return None;
     };
     let entity: SyncEntity = entity.as_str()?.parse().ok()?;
-    Some((entity.as_str().to_string(), python_str(entity_id), python_str(hlc)))
+    Some((entity.as_str().to_string(), display_str(entity_id), display_str(hlc)))
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_jobs.py`: the queue listing (with device wait reasons), retries and a full
+//! The queue listing (with device wait reasons), retries and a full
 //! reindex. Rust engine only: Activity (`/work/summary`, `/work/pause`, `/work/resume`) and repairs (idempotent
 //! `/admin/reindex`, its estimate and cancel); contract `docs/api/jobs-events-contract.md` §Activity.
 
@@ -248,7 +248,7 @@ async fn retry_job(State(state): State<AppState>, Path(job_id): Path<String>, he
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
-/// Body (optional): `{"scope": "missing_only" | "all"}`; no body means `all` (the Python behaviour).
+/// Body (optional): `{"scope": "missing_only" | "all"}`; no body means `all`.
 async fn enqueue_reindex(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
     let request: ReindexRequest = if body.iter().all(u8::is_ascii_whitespace) {
         ReindexRequest::default()
@@ -327,7 +327,7 @@ mod tests {
     use chrono::{TimeZone, Utc};
 
     #[test]
-    fn job_response_mirrors_the_python_fields() {
+    fn job_response_keeps_its_fields() {
         let now = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
         let job = Job {
             id: "job-1".to_owned(),

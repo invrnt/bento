@@ -1,5 +1,3 @@
-//! Port of `bento/ports/media.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -54,7 +52,7 @@ pub trait MediaGeneratorPort: Send + Sync {
     async fn cleanup(&self, generated_files: &[GeneratedMediaFile]) -> Result<(), DomainError>;
 }
 
-// Ports the application layer defines (Python `bento/application/...`), here so adapters can implement them.
+// Ports the application layer defines, here so adapters can implement them.
 
 pub trait BlobPathResolverPort: Send + Sync {
     /// The local plaintext path of the blob (it may not exist when the copy was evicted).

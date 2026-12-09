@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/upload.py`.
-//!
 //! Parallel file upload: several `upload.saveFilePart`/`saveBigFilePart` requests in flight at once.
 //!
 //! Sending one 512 KiB part, waiting for the answer, then sending the next runs a transfer at

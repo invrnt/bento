@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/qr.py` (segno → the `qrcode` crate).
+//! QR codes for pairing links (the `qrcode` crate).
 
 use qrcode::bits::Bits;
 use qrcode::canvas::{Canvas, MaskPattern};
@@ -303,3 +303,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "qr_logo_tests.rs"]
+mod logo_tests;

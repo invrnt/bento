@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/flood.py`.
-//!
 //! FLOOD_WAIT policy (architecture/telegram-first.md § Rate and size policy).
 //!
 //! Waits up to `max_sleep_seconds` are slept exactly plus jitter and the request retried; longer waits are recorded
@@ -26,7 +24,7 @@ pub type LongWaitRecorder =
 pub type Sleep = Arc<dyn Fn(f64) -> BoxFuture<'static, ()> + Send + Sync>;
 pub type RandomFraction = Arc<dyn Fn() -> f64 + Send + Sync>;
 
-/// Keyword arguments of `FloodWaitPolicy(...)`; `Default` is the Python defaults.
+/// Keyword arguments of `FloodWaitPolicy(...)`; `Default` is the defaults.
 #[derive(Clone)]
 pub struct FloodWaitOptions {
     pub max_sleep_seconds: f64,

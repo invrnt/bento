@@ -21,15 +21,16 @@ issues: follow [SECURITY.md](SECURITY.md).
 
 You do not need every toolchain. Install only what your change needs.
 
-| Part                                    | You need                                                                                  | Guide                                                                                |
-| --------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Web UI (`apps/web`)                     | Node 22+ and npm                                                                          | [developer docs](docs/dev/README.md)                                                 |
-| Backend API, worker, CLI (`apps/api`)   | Python 3.12+ and [uv](https://docs.astral.sh/uv/) `>=0.11,<0.13` (ffmpeg optional)        | [developer docs](docs/dev/README.md), [CLI](docs/dev/cli.md)                         |
-| Desktop app (`apps/desktop`)            | Node 24 (22.17 to 25 works for development) plus the web and backend requirements         | [first run](docs/desktop/install-first-run.md), [releasing](docs/desktop/releasing.md) |
-| Android app (`apps/android`)            | JDK 17, Android SDK, Git LFS, the Android Python wheels (built once)                      | [docs/dev/android.md](docs/dev/android.md)                                           |
-| Pairing relay (`apps/relay`)            | Node 22+ and Wrangler                                                                     | [docs/dev/relay.md](docs/dev/relay.md)                                               |
-| Public site (`apps/site`)               | Node 22+                                                                                  | [docs/dev/site.md](docs/dev/site.md)                                                 |
-| Documentation (`docs`)                  | Nothing                                                                                   | [docs/README.md](docs/README.md)                                                     |
+| Part                                     | You need                                                                                      | Guide                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Web UI (`apps/web`)                      | Node 22+ and npm                                                                              | [developer docs](docs/dev/README.md)                                                   |
+| Engine: API, worker, CLI (`apps/engine`) | Rust stable via [rustup](https://rustup.rs), pkg-config and libheif >= 1.17 (ffmpeg optional) | [developer docs](docs/dev/README.md), [CLI](docs/dev/cli.md)                           |
+| Desktop app (`apps/desktop`)             | Node 24 (22.17 to 25 works for development) plus the web and engine requirements              | [first run](docs/desktop/install-first-run.md), [releasing](docs/desktop/releasing.md) |
+| Android app (`apps/android`)             | JDK 17, Android SDK and NDK, Git LFS, Rust with the Android targets and cargo-ndk             | [docs/dev/android.md](docs/dev/android.md)                                             |
+| Repo tooling (`scripts`)                 | [Bun](https://bun.sh) (release tool, README generator, setup, seed, doctor)                   | [releasing](docs/dev/releasing.md)                                                     |
+| Pairing relay (`apps/relay`)             | Node 22+ and Wrangler                                                                         | [docs/dev/relay.md](docs/dev/relay.md)                                                 |
+| Public site (`apps/site`)                | Node 22+                                                                                      | [docs/dev/site.md](docs/dev/site.md)                                                   |
+| Documentation (`docs`)                   | Nothing                                                                                       | [docs/README.md](docs/README.md)                                                       |
 
 More guides: [several devices on one machine](docs/dev/multi-device.md) and
 [Telegram API credentials](docs/dev/telegram-credentials.md); all are indexed in [docs/dev](docs/dev/README.md).
@@ -38,8 +39,9 @@ data in tests.
 
 ## Architecture rules
 
-- Clean architecture: `interfaces -> application -> domain`, `adapters -> ports`, `infrastructure -> adapters`.
-- External systems only behind ports and adapters; no business rules in FastAPI endpoints or React components.
+- Clean architecture in the engine crates: `interfaces -> application -> domain`, `adapters -> ports`,
+  `infrastructure -> adapters`.
+- External systems only behind ports and adapters; no business rules in HTTP handlers or React components.
 - Everything that leaves the device (Telegram, the relay) is end-to-end encrypted. Never log secrets, Telegram
   sessions, login or pairing codes, recovery kits or keys.
 - No new framework, state library, ORM, queue, vector DB or design system without updating
@@ -50,14 +52,16 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md) and [docs/architec
 
 ## Code style
 
-Python is formatted and linted with Ruff (`ruff.toml`), TypeScript, JavaScript and CSS with Biome (`biome.json`);
-line width is 120 (Kotlin too: ktlint and detekt). The backend's layer rules are enforced by import-linter
-(contracts in `apps/api/pyproject.toml`). `.editorconfig` gives editors the same defaults.
+Rust is formatted with rustfmt (`apps/engine/rustfmt.toml`) and linted with clippy (`make clippy`; not a CI gate
+until the existing warnings are fixed); TypeScript, JavaScript and CSS with Biome (`biome.json`); line width is 120
+(Kotlin too: ktlint and detekt). The engine's layer rules are enforced by the crate graph (`apps/engine/crates/*`: a
+crate cannot import one it does not depend on).
+`.editorconfig` gives editors the same defaults.
 
 ```sh
 make lint                  # check only
 make format                # fix
-make pre-commit-install    # run both automatically on commit
+make pre-commit-install    # run both automatically on commit (needs https://pre-commit.com installed)
 ```
 
 Large mechanical commits (repository-wide formatting) are listed in `.git-blame-ignore-revs`. Run this once so
@@ -72,9 +76,9 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 Write tests in the same change as the code. Domain and application tests must not need SQLite, Telegram, OCR,
 embeddings, ffmpeg or Docker.
 
-Push your branch and open the pull request: GitHub Actions runs the checks automatically (lint, backend, web,
-desktop, relay, site and docs, release tooling, README, Android when it is affected, and the DCO sign-off). The
-pull request can be merged only when the aggregate `CI result` check is green. If this is your first contribution,
+Push your branch and open the pull request: GitHub Actions runs the checks automatically (lint, the Rust engine
+when it changes, web, desktop, relay, site and docs, Bun tooling, Android when it is affected, and the DCO sign-off).
+The pull request can be merged only when the aggregate `CI result` check is green. If this is your first contribution,
 a maintainer has to approve the workflow run before it starts; that is a GitHub safeguard for new contributors,
 not a judgment of your change. What each job does: [continuous integration](docs/dev/ci.md).
 
@@ -82,7 +86,7 @@ To reproduce the checks on your machine before pushing, use [`scripts/local-ci.s
 ([how it works](docs/dev/local-ci.md)):
 
 ```sh
-scripts/local-ci.sh --light                    # backend, web, desktop, site, relay, release tooling
+scripts/local-ci.sh --light                    # engine (if changed), web, desktop, site, relay, tooling
 scripts/local-ci.sh --auto main                # only the components your branch touches
 scripts/local-ci.sh --merge                    # light + fast Android checks (JDK 17, Android SDK)
 ```
@@ -128,5 +132,5 @@ example code copied from projects with incompatible licenses); third-party code 
 
 ## AI-assisted contributions
 
-Agents and AI tools are welcome; they follow [`AGENTS.md`](AGENTS.md) like everyone else. You remain responsible for every
-line you submit: review it, test it and sign it off yourself.
+Agents and AI tools are welcome; they follow [`AGENTS.md`](AGENTS.md) like everyone else. You remain responsible
+for every line you submit: review it, test it and sign it off yourself.

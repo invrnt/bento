@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/pairing/relay.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! WebSocket client for the pairing relay (`PairingRelayPort` / `PairingChannelPort`).
 //!
 //! The relay only addresses a room by its nameplate and forwards opaque binary frames; SPAKE2,
@@ -203,7 +201,7 @@ impl Shared {
 /// so a final `done` message is not lost when the peer closes right after sending it.
 pub struct WebSocketPairingChannel {
     shared: Arc<Shared>,
-    /// `None` once the room is over: dropping both halves closes the socket, as Python's `connection.close()` does.
+    /// `None` once the room is over: dropping both halves closes the socket.
     sink: Arc<tokio::sync::Mutex<Option<Sink>>>,
     inbox: tokio::sync::Mutex<mpsc::UnboundedReceiver<InboxItem>>,
     state: Mutex<ChannelState>,
@@ -687,6 +685,30 @@ mod tests {
     struct RelayState {
         rooms: HashMap<String, Room>,
         text_frames_seen: Vec<String>,
+        events: Vec<(String, String)>,
+        connections: usize,
+        options: DoubleOptions,
+    }
+
+    /// Relay behaviours the contract tests switch on .
+    #[derive(Clone)]
+    struct DoubleOptions {
+        /// `false` behaves like a relay older than `mode` (ignores the parameter).
+        supports_mode: bool,
+        /// Rooms expire this long after they open (`closed`/`expired` + close code 4000 to both sides).
+        ttl: Option<Duration>,
+        /// Room connections accepted before answering HTTP 429.
+        rate_limit: Option<usize>,
+    }
+
+    impl Default for DoubleOptions {
+        fn default() -> Self {
+            Self {
+                supports_mode: true,
+                ttl: None,
+                rate_limit: None,
+            }
+        }
     }
 
     struct RelayDouble {
@@ -697,9 +719,16 @@ mod tests {
 
     impl RelayDouble {
         async fn start() -> Self {
+            Self::start_with(DoubleOptions::default()).await
+        }
+
+        async fn start_with(options: DoubleOptions) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let url = format!("ws://{}", listener.local_addr().unwrap());
-            let state = Arc::new(Mutex::new(RelayState::default()));
+            let state = Arc::new(Mutex::new(RelayState {
+                options,
+                ..RelayState::default()
+            }));
             let server_state = Arc::clone(&state);
             let server = tokio::spawn(async move {
                 while let Ok((stream, _)) = listener.accept().await {
@@ -720,11 +749,66 @@ mod tests {
         Message::text(value.to_string())
     }
 
-    async fn serve(stream: TcpStream, state: Arc<Mutex<RelayState>>) {
+    /// Answers `GET /v1/health` like the relay (`{"ok":true}`); false when the request is a WebSocket upgrade.
+    async fn served_health(stream: &mut TcpStream) -> bool {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut head = [0u8; 16];
+        let Ok(read) = stream.peek(&mut head).await else {
+            return false;
+        };
+        if !head[..read].starts_with(b"GET /v1/health") {
+            return false;
+        }
+        let mut request = Vec::new();
+        let mut chunk = [0u8; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            match stream.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(count) => request.extend_from_slice(&chunk[..count]),
+            }
+        }
+        let body = r#"{"ok":true}"#;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(response.as_bytes()).await;
+        let _ = stream.shutdown().await;
+        true
+    }
+
+    fn expire_room(state: &Arc<Mutex<RelayState>>, nameplate: &str) {
+        let mut relay = state.lock();
+        relay.events.push(("room_expired".to_string(), nameplate.to_string()));
+        let Some(room) = relay.rooms.get_mut(nameplate) else {
+            return;
+        };
+        room.burned = true;
+        for outbox in [room.opener.take(), room.joiner.take()].into_iter().flatten() {
+            let _ = outbox.send(json_text(serde_json::json!({"type": "closed", "reason": "expired"})));
+            let _ = outbox.send(Message::Close(Some(CloseFrame {
+                code: CloseCode::from(4000),
+                reason: "expired".into(),
+            })));
+        }
+    }
+
+    async fn serve(mut stream: TcpStream, state: Arc<Mutex<RelayState>>) {
+        if served_health(&mut stream).await {
+            return;
+        }
         let path = Arc::new(Mutex::new(String::new()));
         let seen = Arc::clone(&path);
+        let limiter = Arc::clone(&state);
         let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
             *seen.lock() = request.uri().to_string();
+            let mut relay = limiter.lock();
+            relay.connections += 1;
+            if relay.options.rate_limit.is_some_and(|limit| relay.connections > limit) {
+                let mut refused = ErrorResponse::new(Some(r#"{"type":"error","code":"rate_limited"}"#.to_string()));
+                *refused.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::TOO_MANY_REQUESTS;
+                return Err(refused);
+            }
             Ok(response)
         };
         let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, callback).await else {
@@ -736,7 +820,13 @@ mod tests {
         let params: HashMap<&str, &str> = query.split('&').filter_map(|pair| pair.split_once('=')).collect();
         let role = params.get("role").copied().unwrap_or("").to_string();
         let default_mode = if role == "host" { "open" } else { "join" };
-        let mode = params.get("mode").copied().unwrap_or(default_mode).to_string();
+        let supports_mode = state.lock().options.supports_mode;
+        let mode = if supports_mode {
+            params.get("mode").copied().unwrap_or(default_mode)
+        } else {
+            default_mode
+        }
+        .to_string();
 
         let (mut sink, mut source) = socket.split();
         let (outbox, mut outbox_rx) = mpsc::unbounded_channel::<Message>();
@@ -768,6 +858,14 @@ mod tests {
                     room.opener_role = Some(role.clone());
                     room.opener = Some(outbox.clone());
                     let _ = outbox.send(welcome);
+                    if let Some(ttl) = relay.options.ttl {
+                        let expiring = Arc::clone(&state);
+                        let name = nameplate.clone();
+                        tokio::spawn(async move {
+                            tokio::time::sleep(ttl).await;
+                            expire_room(&expiring, &name);
+                        });
+                    }
                     None
                 }
             } else {
@@ -827,6 +925,18 @@ mod tests {
                     let relay = state.lock();
                     match peer(&relay) {
                         Some(other) => {
+                            // `0xFE` stands for a frame over the relay limit (the client refuses to send one): the
+                            // relay answers `message_too_large` and burns the room.
+                            if data.as_ref() == [0xFE] {
+                                drop(relay);
+                                let mut relay = state.lock();
+                                relay
+                                    .events
+                                    .push(("frame_rejected".to_string(), "message_too_large".to_string()));
+                                burn(&mut relay);
+                                fail(&outbox, "message_too_large");
+                                break;
+                            }
                             // `0xFF` asks this double to misbehave: forward a frame over the relay limit.
                             let forwarded = if data.as_ref() == [0xFF] {
                                 Message::binary(vec![b'x'; MAX_FRAME_BYTES + 1])
@@ -969,6 +1079,108 @@ mod tests {
         );
         guest.close().await;
         host.close().await;
+        assert_eq!(
+            client
+                .open_room("ABCD", PairingRole::Guest, None)
+                .await
+                .unwrap_err()
+                .code,
+            "pairing_room_full",
+            "a used room is burned"
+        );
+        assert_eq!(
+            client
+                .open_room("ABCD", PairingRole::Host, None)
+                .await
+                .unwrap_err()
+                .code,
+            "pairing_nameplate_taken",
+            "a used nameplate is not reopened"
+        );
+    }
+
+    #[tokio::test]
+    async fn old_relay_ignores_mode() {
+        let double = RelayDouble::start_with(DoubleOptions {
+            supports_mode: false,
+            ..DoubleOptions::default()
+        })
+        .await;
+        let client = relay(&double.url);
+        let outdated = client
+            .open_room("RV02", PairingRole::Guest, Some(RoomMode::Open))
+            .await
+            .unwrap_err();
+        assert_eq!(outdated.code, "pairing_room_not_found");
+    }
+
+    #[tokio::test]
+    async fn room_expiry_ends_both_sides() {
+        let double = RelayDouble::start_with(DoubleOptions {
+            ttl: Some(Duration::from_millis(300)),
+            ..DoubleOptions::default()
+        })
+        .await;
+        let client = relay(&double.url);
+        let host = client.open_room("EXP1", PairingRole::Host, None).await.unwrap();
+        let guest = client.open_room("EXP1", PairingRole::Guest, None).await.unwrap();
+        for channel in [&host, &guest] {
+            assert_eq!(channel.receive(2.0).await.unwrap_err().code, "pairing_expired");
+        }
+        let lonely = client.open_room("EXP2", PairingRole::Host, None).await.unwrap();
+        assert_eq!(lonely.wait_for_peer(2.0).await.unwrap_err().code, "pairing_expired");
+        assert!(
+            double
+                .state
+                .lock()
+                .events
+                .contains(&("room_expired".to_string(), "EXP1".to_string()))
+        );
+        host.close().await;
+        guest.close().await;
+        lonely.close().await;
+    }
+
+    #[tokio::test]
+    async fn oversized_frame_from_the_peer_ends_the_room() {
+        let double = RelayDouble::start().await;
+        let client = relay(&double.url);
+        let host = client.open_room("BG01", PairingRole::Host, None).await.unwrap();
+        let guest = client.open_room("BG01", PairingRole::Guest, None).await.unwrap();
+        host.wait_for_peer(1.0).await.unwrap();
+        // The client never sends an oversized frame; `0xFE` makes the double treat this one as such.
+        host.send(&[0xFE]).await.unwrap();
+        assert_eq!(host.receive(2.0).await.unwrap_err().code, "pairing_protocol");
+        assert_eq!(guest.receive(2.0).await.unwrap_err().code, "pairing_peer_left");
+        assert!(
+            double
+                .state
+                .lock()
+                .events
+                .contains(&("frame_rejected".to_string(), "message_too_large".to_string()))
+        );
+        host.close().await;
+        guest.close().await;
+    }
+
+    #[tokio::test]
+    async fn rate_limited_relay_maps_to_pairing_rate_limited() {
+        let double = RelayDouble::start_with(DoubleOptions {
+            rate_limit: Some(1),
+            ..DoubleOptions::default()
+        })
+        .await;
+        let client = relay(&double.url);
+        let first = client.open_room("RT01", PairingRole::Host, None).await.unwrap();
+        let limited = client.open_room("RT02", PairingRole::Host, None).await.unwrap_err();
+        assert_eq!(limited.code, "pairing_rate_limited");
+        first.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_healthy_relay_is_available() {
+        let double = RelayDouble::start().await;
+        assert!(relay(&double.url).available().await);
     }
 
     #[tokio::test]

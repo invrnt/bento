@@ -106,7 +106,8 @@ sha256_of() {
   fi
 }
 
-# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (scripts/release/tests keeps them equal).
+# Public key that signs SHA256SUMS: a copy of scripts/release/allowed_signers (kept equal by
+# scripts/release/test/installers.test.ts).
 RELEASE_ALLOWED_SIGNERS='bento-release namespaces="bento-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFwT4ABdIP8Z/c0yscumdxT8wh2DI9i4YUgpYXf8UJyp'
 
 ssh_keygen_verifies() {
@@ -162,10 +163,8 @@ extract_archive() {
         unzip -q "$archive" -d "$dest"
       elif command -v bsdtar >/dev/null 2>&1; then
         bsdtar -xf "$archive" -C "$dest"
-      elif command -v python3 >/dev/null 2>&1; then
-        python3 -m zipfile -e "$archive" "$dest"
       else
-        fail "unzip, bsdtar, or python3 is required to extract $archive"
+        fail "unzip or bsdtar is required to extract $archive"
       fi
       ;;
     *) fail "unsupported archive format: $archive" ;;

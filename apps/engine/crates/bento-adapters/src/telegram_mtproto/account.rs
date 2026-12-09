@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/account.py`.
-//!
 //! `TelegramAccountPort` over MTProto: QR login (refreshed automatically), phone code, 2FA, sessions.
 //!
 //! Recoverable input mistakes come back as an `AccountStatus` on the same step with `error_code`; calls made in
@@ -81,7 +79,7 @@ enum SignInOutcome {
 struct LoginState {
     step: Option<LoginStep>,
     qr: Option<QrToken>,
-    /// Identity of the current QR login (Python `qr is self._qr`); bumped on every reset.
+    /// Identity of the current QR login; bumped on every reset.
     qr_generation: u64,
     qr_client: Option<MtprotoClient>,
     qr_task: Option<JoinHandle<()>>,

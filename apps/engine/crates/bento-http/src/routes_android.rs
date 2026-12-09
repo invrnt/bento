@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_android.py`.
-//!
 //! Android-only HTTP surface: imports of content handed over as file descriptors (`api/android-endpoints.md` §4).
 
 use std::io::Read;

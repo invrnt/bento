@@ -1,5 +1,3 @@
-//! Port of `bento/domain/search_scoring.py`.
-
 use chrono::{DateTime, Utc};
 
 use crate::search_parser::QueryIntent;
@@ -38,7 +36,7 @@ pub const WEIGHTS_BY_INTENT: [(QueryIntent, ScoreWeights); 4] = [
 ];
 
 /// With smart search: vector evidence is already floored and spread to [0, 1] (`semantic_strength`), so it can
-/// weigh as much as text. Tuned with `tests/integration/embeddings/test_real_model_hybrid_ranking.py`
+/// weigh as much as text. Tuned with real-model hybrid ranking runs
 /// (`docs/research/measurements/smart-search-relevance-calibration-2026-11-27.md`).
 pub const HYBRID_WEIGHTS_BY_INTENT: [(QueryIntent, ScoreWeights); 4] = [
     (QueryIntent::General, weights(0.35, 0.45, 0.10, 0.10)),
@@ -93,7 +91,7 @@ pub fn recency_score(now: DateTime<Utc>, item_date: Option<DateTime<Utc>>) -> f6
     1.0 / (1.0 + (days as f64 / 365.0))
 }
 
-/// Python `max(min(value, 1.0), 0.0)`.
+/// `value` clamped to `[0.0, 1.0]`.
 fn clamp(value: f64) -> f64 {
     value.min(1.0).max(0.0)
 }

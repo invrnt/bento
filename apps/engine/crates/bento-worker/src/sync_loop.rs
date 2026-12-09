@@ -1,7 +1,7 @@
-//! Port of `bento/interfaces/worker/sync_loop.py`: worker composition of the sync loops (one per mounted space), the
+//! Worker composition of the sync loops (one per mounted space), the
 //! `asset_index` recorder, and the `sync_snapshot` job handler.
 //!
-//! Python builds these from `Settings` with fresh session factories; the Rust worker runs in the API process, so it
+//! The worker runs in the API process, so it
 //! builds them from the shared [`Services`] (one database handle, one vault session).
 
 use std::sync::Arc;
@@ -146,7 +146,7 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
             ..Default::default()
         },
     );
-    // Python checks `isinstance(vault, DeviceRemovalPort)`; the app's vault session is one.
+    // The app's vault session is a `DeviceRemovalPort`.
     let device_removal: Arc<dyn DeviceRemovalPort> = Arc::new(VaultDeviceRemoval(services.vault_session.clone()));
     let engine = Arc::new(SyncEngine::new(
         SyncEngineDeps {
@@ -180,7 +180,7 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
     )))
 }
 
-/// `VaultService` as the sync engine's `DeviceRemovalPort` (Python duck-types the vault session).
+/// `VaultService` as the sync engine's `DeviceRemovalPort`.
 struct VaultDeviceRemoval(Arc<VaultService>);
 
 #[async_trait::async_trait]
@@ -224,7 +224,7 @@ async fn _run_loops(loops: Vec<Arc<SyncLoop>>, stop: CancellationToken) {
     join_all(loops.iter().map(|space_loop| space_loop.run(stop.clone()))).await;
 }
 
-/// Wait up to `timeout_seconds` (Python default 10 s) for the loops to notice the stop, then abort them.
+/// Wait up to `timeout_seconds` (default 10 s) for the loops to notice the stop, then abort them.
 pub async fn stop_sync_loop(task: Option<JoinHandle<()>>, timeout_seconds: f64) {
     let Some(mut task) = task else { return };
     if tokio::time::timeout(Duration::from_secs_f64(timeout_seconds), &mut task)
@@ -261,7 +261,7 @@ impl SyncSnapshotJobHandler {
         }
     }
 
-    /// Python's `__call__`.
+    /// Records the asset index.
     pub async fn call(&self, job: &Job) -> anyhow::Result<()> {
         let state = SQLiteSyncStateStore::for_space(self._session_factory.clone(), &job_space_id(Some(&job.payload)));
         state

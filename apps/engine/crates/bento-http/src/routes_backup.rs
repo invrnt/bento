@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_backup.py`: backup sources, suggestions, policy, status, run-now and
+//! Backup sources, suggestions, policy, status, run-now and
 //! "free up space".
 
 use std::collections::BTreeMap;
@@ -664,7 +664,7 @@ mod tests {
     }
 
     #[test]
-    fn source_response_has_the_python_keys() {
+    fn source_response_has_its_keys() {
         let response = BackupSourceResponse {
             id: "s".into(),
             space_id: "personal".into(),

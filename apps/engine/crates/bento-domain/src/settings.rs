@@ -1,5 +1,3 @@
-//! Port of `bento/domain/settings.py`.
-
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -63,7 +61,7 @@ pub struct SettingDefinition {
     pub label_key: String,
     pub help_key: String,
     pub value_type: SettingValueType,
-    /// Python `Any`: `Value::Null` stands for `None`.
+    /// Any JSON value; `Value::Null` means unset.
     pub default: Value,
     pub apply_mode: SettingApplyMode,
     pub availability: SettingAvailability,

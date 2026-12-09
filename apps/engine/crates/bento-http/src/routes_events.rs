@@ -1,8 +1,8 @@
-//! Port of `bento/interfaces/http/routes_events.py`: `GET /events`, Server-Sent Events announcing which parts of
+//! `GET /events`, Server-Sent Events announcing which parts of
 //! the library changed (`application/events`).
 //!
 //! Guarded like every other route (loopback host check and, when configured, the bearer token). A client that
-//! goes away drops the body stream, which stops the service's polling (Python's `request.is_disconnected`).
+//! goes away drops the body stream, which stops the service's polling.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -32,7 +32,7 @@ use crate::routes_system::support::{check_max_length, check_range, parse_query, 
 
 pub const RETRY_MILLISECONDS: u64 = 3000;
 
-/// Every topic, in the order Python's `ChangeTopic` enum lists them (the `allowed` detail).
+/// Every topic, in the order `ChangeTopic` lists them (the `allowed` detail).
 const TOPICS: &[&str] = &["library", "jobs", "imports", "sync"];
 
 #[derive(Debug, Clone, Default, Deserialize)]

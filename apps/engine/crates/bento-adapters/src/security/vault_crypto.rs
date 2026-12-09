@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/security/vault_crypto.py`: vault keyring, envelopes, header MAC, recovery code, device
+//! Vault keyring, envelopes, header MAC, recovery code, device
 //! identity and sealed boxes.
 //!
 //! Formats follow `docs/architecture/telegram-first.md` § Cryptography:
@@ -217,7 +217,7 @@ impl VaultCrypto {
             .ok_or_else(|| integrity_error("envelope"))
     }
 
-    /// zlib-compressed (level 6, like Python's default) canonical JSON, then `seal`.
+    /// zlib-compressed (level 6) canonical JSON, then `seal`.
     pub fn seal_json(
         &self,
         keyring: &VaultKeyring,
@@ -366,7 +366,7 @@ impl VaultCrypto {
         {
             return Err(invalid());
         }
-        // Python `data["v"] != 1` also accepts `1.0` and `true`; JSON writers never produce those.
+        // `1.0` and `true` also count as 1; JSON writers never produce those.
         let version_ok = match &data["v"] {
             Value::Number(number) => number.as_f64() == Some(1.0),
             Value::Bool(flag) => *flag,
@@ -623,7 +623,7 @@ fn identity(device_id: String, private_key: Vec<u8>) -> Result<DeviceIdentity, D
     new_device_identity(device_id, private_key, public_key)
 }
 
-/// Python `_is_epoch`: an int (not bool, not float) in `1..=U32_MAX`.
+/// An epoch: an int (not bool, not float) in `1..=U32_MAX`.
 fn epoch_value(value: &Value) -> Option<i64> {
     let Value::Number(number) = value else { return None };
     let epoch = number.as_i64()?;
@@ -631,7 +631,7 @@ fn epoch_value(value: &Value) -> Option<i64> {
 }
 
 /// zlib inflate of a complete stream into at most `limit` bytes; `None` if larger, truncated, corrupt, or followed
-/// by trailing bytes (Python: `decompressobj().decompress(data, limit)` plus the tail/eof/unused checks).
+/// by trailing bytes (bounded decompression plus the tail/eof/unused checks).
 fn inflate_limited(compressed: &[u8], limit: usize) -> Option<Vec<u8>> {
     let mut inflater = Decompress::new(true);
     let mut output = Vec::with_capacity(limit.min(64 * 1024));
@@ -768,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn keyring_and_envelopes_match_python_vectors() {
+    fn keyring_and_envelopes_match_reference_vectors() {
         let vectors = load("vault_crypto.json");
         let ring = keyring_from_json(&vectors["keyring"]);
         let fixed = crypto();
@@ -868,7 +868,7 @@ mod tests {
     }
 
     #[test]
-    fn recovery_and_identities_match_python_vectors() {
+    fn recovery_and_identities_match_reference_vectors() {
         let vectors = load("vault_crypto.json");
         let ring = keyring_from_json(&vectors["keyring"]);
         let fixed = crypto();
@@ -1244,5 +1244,311 @@ mod tests {
         assert_eq!(first.generate_recovery_code(), second.generate_recovery_code());
         assert_eq!(first.generate_device_identity(), second.generate_device_identity());
         assert_eq!(format!("{first:?}"), "VaultCrypto()");
+    }
+
+    #[test]
+    fn keyring_parsing_rejects_malformed_input() {
+        let key = b64url_encode(&[0u8; 32]);
+        let payloads: Vec<Vec<u8>> = vec![
+            b"".to_vec(),
+            b"not json".to_vec(),
+            b"\xff\xfe".to_vec(),
+            b"[]".to_vec(),
+            br#"{"vault_id":"v","current_epoch":1}"#.to_vec(),
+            br#"{"vault_id":"v","current_epoch":1,"keys":{"1":"AAAA"}}"#.to_vec(),
+            format!(r#"{{"vault_id":"v","current_epoch":true,"keys":{{"1":"{key}"}}}}"#).into_bytes(),
+            format!(r#"{{"vault_id":"v","current_epoch":2,"keys":{{"1":"{key}"}}}}"#).into_bytes(),
+            format!(r#"{{"vault_id":"v","current_epoch":1,"keys":{{"01":"{key}"}}}}"#).into_bytes(),
+            format!(r#"{{"vault_id":"v","current_epoch":1,"keys":{{"1":"{key}*"}}}}"#).into_bytes(),
+            format!(r#"{{"vault_id":"","current_epoch":1,"keys":{{"1":"{key}"}}}}"#).into_bytes(),
+            format!(r#"{{"vault_id":"v","current_epoch":1,"keys":{{"1":"{key}"}},"x":1}}"#).into_bytes(),
+        ];
+        for payload in payloads {
+            assert_eq!(
+                crypto().keyring_from_bytes(&payload).unwrap_err().code,
+                "validation_failed",
+                "{}",
+                String::from_utf8_lossy(&payload)
+            );
+        }
+    }
+
+    #[test]
+    fn seal_json_round_trip_uses_zlib_canonical_json() {
+        use std::io::Read as _;
+        let crypto = crypto();
+        let ring = keyring();
+        let payload =
+            serde_json::json!({"bento": "sync-batch", "v": 1, "ops": [{"filename": "café ✓.jpg", "favorite": true}]});
+        let envelope = crypto.seal_json(&ring, SealPurpose::Sync, &payload, b"batch").unwrap();
+        assert_eq!(
+            crypto
+                .open_json(&ring, SealPurpose::Sync, &envelope, b"batch", None)
+                .unwrap(),
+            payload
+        );
+        let inner = crypto.open(&ring, SealPurpose::Sync, &envelope, b"batch").unwrap();
+        let mut decoded = Vec::new();
+        flate2::read::ZlibDecoder::new(inner.as_slice())
+            .read_to_end(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, canonical_json(&payload));
+        assert!(
+            crypto
+                .open_json(&ring, SealPurpose::Sync, &envelope, b"", None)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn open_json_rejects_bad_payloads_and_decompression_bombs() {
+        use std::io::Write as _;
+        let zlib = |data: &[u8]| {
+            let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
+            encoder.write_all(data).unwrap();
+            encoder.finish().unwrap()
+        };
+        let crypto = crypto();
+        let ring = keyring();
+        let mut big = b"[".to_vec();
+        big.extend(b"0,".repeat(10_000));
+        big.extend(b"0]");
+        let bomb = crypto.seal(&ring, SealPurpose::Snapshot, &zlib(&big), b"").unwrap();
+        let small = VaultCrypto::new(None, Some(1024));
+        assert_eq!(
+            small
+                .open_json(&ring, SealPurpose::Snapshot, &bomb, b"", None)
+                .unwrap_err()
+                .code,
+            "integrity_failed"
+        );
+        assert_eq!(
+            crypto
+                .open_json(&ring, SealPurpose::Snapshot, &bomb, b"", Some(1024))
+                .unwrap_err()
+                .code,
+            "integrity_failed"
+        );
+        let items = crypto
+            .open_json(&ring, SealPurpose::Snapshot, &bomb, b"", None)
+            .unwrap();
+        assert_eq!(items.as_array().unwrap().len(), 10_001);
+        for raw in [
+            b"not zlib".to_vec(),
+            zlib(b"{not json"),
+            [zlib(b"{}"), b"trailing".to_vec()].concat(),
+        ] {
+            let envelope = crypto.seal(&ring, SealPurpose::Snapshot, &raw, b"").unwrap();
+            assert_eq!(
+                crypto
+                    .open_json(&ring, SealPurpose::Snapshot, &envelope, b"", None)
+                    .unwrap_err()
+                    .code,
+                "integrity_failed"
+            );
+        }
+    }
+
+    fn code_with_aliasable_chars(crypto: &VaultCrypto) -> String {
+        for _ in 0..10_000 {
+            let code = crypto.generate_recovery_code();
+            if code.contains('0') && code.contains('1') {
+                return code;
+            }
+        }
+        panic!("could not generate a code with 0 and 1");
+    }
+
+    #[test]
+    fn recovery_code_normalization_aliases() {
+        let crypto = crypto();
+        let code = code_with_aliasable_chars(&crypto);
+        let canonical = crypto.normalize_recovery_code(&code).unwrap();
+        assert_eq!(canonical, code);
+        let variants = [
+            code.to_lowercase(),
+            code.replace('-', ""),
+            code.replace('-', " "),
+            format!("  {}\n", code.replace('-', "  -  ")),
+            code.replace('0', "O"),
+            code.replace('0', "o"),
+            code.replace('1', "I"),
+            code.replace('1', "l"),
+            code.replace('1', "L"),
+            code.replace('-', "\u{2011}"),
+        ];
+        for variant in variants {
+            assert_eq!(
+                crypto.normalize_recovery_code(&variant).unwrap(),
+                canonical,
+                "{variant:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn recovery_code_rejects_invalid_input() {
+        let crypto = crypto();
+        let code = seeded("recovery").generate_recovery_code();
+        let invalid = |candidate: &str| {
+            assert_eq!(
+                crypto.normalize_recovery_code(candidate).unwrap_err().code,
+                "recovery_code_invalid",
+                "{candidate:?}"
+            );
+        };
+        // checksum
+        let last = code.chars().last().unwrap();
+        for replacement in "0123456789ABCDEFGHJKMNPQRSTVWXYZ".chars().filter(|char| *char != last) {
+            invalid(&format!("{}{replacement}", &code[..code.len() - 1]));
+        }
+        let first = if code.starts_with('1') { '2' } else { '1' };
+        invalid(&format!("{first}{}", &code[1..]));
+        // length
+        let compact = code.replace('-', "");
+        for candidate in [
+            code[..code.len() - 1].to_owned(),
+            format!("{code}0"),
+            String::new(),
+            compact[..35].to_owned(),
+        ] {
+            invalid(&candidate);
+        }
+        // characters
+        for bad in ["U", "*", "é", "З", "ß"] {
+            invalid(&format!("{bad}{}", &code[1..]));
+        }
+    }
+
+    #[test]
+    fn device_identity_parsing_rejects_malformed_input() {
+        let crypto = crypto();
+        let identity = crypto.generate_device_identity();
+        assert!(Regex::new(r"^dev_[0-9a-f]{32}$").unwrap().is_match(&identity.device_id));
+        assert_eq!((identity.private_key.len(), identity.public_key.len()), (32, 32));
+        assert_ne!(crypto.generate_device_identity().device_id, identity.device_id);
+        let payload = crypto.device_identity_to_bytes(&identity).unwrap();
+        let parsed: Value = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(parsed["device_id"], Value::from(identity.device_id.clone()));
+        assert_eq!(crypto.device_identity_from_bytes(&payload).unwrap(), identity);
+
+        let key = b64url_encode(&(0u8..32).collect::<Vec<_>>());
+        let short = b64url_encode(&[0u8; 31]);
+        let payloads: Vec<Vec<u8>> = vec![
+            b"".to_vec(),
+            b"{}".to_vec(),
+            format!(r#"{{"v":2,"device_id":"dev_1","private_key":"{key}"}}"#).into_bytes(),
+            format!(r#"{{"v":1,"device_id":"bad","private_key":"{key}"}}"#).into_bytes(),
+            format!(r#"{{"v":1,"device_id":"dev_1","private_key":"{short}"}}"#).into_bytes(),
+            br#"{"v":1,"device_id":"dev_1","private_key":"!!"}"#.to_vec(),
+            format!(r#"{{"v":1,"device_id":7,"private_key":"{key}"}}"#).into_bytes(),
+        ];
+        for payload in payloads {
+            assert_eq!(
+                crypto.device_identity_from_bytes(&payload).unwrap_err().code,
+                "validation_failed",
+                "{}",
+                String::from_utf8_lossy(&payload)
+            );
+        }
+    }
+
+    #[test]
+    fn sealed_box_fails_closed_on_every_bit_flip_truncation_and_missing_aad() {
+        let crypto = crypto();
+        let recipient = crypto.generate_device_identity();
+        let sealed = crypto
+            .seal_for_device(&recipient.public_key, b"keyring json", b"vlt_alpha")
+            .unwrap();
+        assert_eq!(
+            crypto.open_sealed(&recipient, &sealed, b"").unwrap_err().code,
+            "integrity_failed"
+        );
+        for bit in 0..sealed.len() * 8 {
+            assert_eq!(
+                crypto
+                    .open_sealed(&recipient, &flip_bit(&sealed, bit), b"vlt_alpha")
+                    .unwrap_err()
+                    .code,
+                "integrity_failed"
+            );
+        }
+        for length in 0..sealed.len() {
+            assert_eq!(
+                crypto
+                    .open_sealed(&recipient, &sealed[..length], b"vlt_alpha")
+                    .unwrap_err()
+                    .code,
+                "integrity_failed"
+            );
+        }
+        assert_ne!(
+            crypto.seal_for_device(&recipient.public_key, b"x", b"").unwrap(),
+            crypto.seal_for_device(&recipient.public_key, b"x", b"").unwrap()
+        );
+        assert_eq!(
+            crypto.seal_for_device(b"short", b"x", b"").unwrap_err().code,
+            "validation_failed"
+        );
+    }
+
+    #[test]
+    fn grant_auth_is_deterministic_and_rejects_forgeries_and_flips() {
+        let crypto = crypto();
+        let (sender, recipient, stranger) = (
+            crypto.generate_device_identity(),
+            crypto.generate_device_identity(),
+            crypto.generate_device_identity(),
+        );
+        let tag = crypto
+            .grant_auth(&sender, &recipient.public_key, b"grant payload")
+            .unwrap();
+        assert!(Regex::new(r"^[A-Za-z0-9_-]{43}$").unwrap().is_match(&tag));
+        assert_eq!(
+            crypto
+                .grant_auth(&sender, &recipient.public_key, b"grant payload")
+                .unwrap(),
+            tag
+        );
+        assert!(!crypto.verify_grant_auth(&recipient, &stranger.public_key, b"grant payload", &tag));
+        let forged = crypto
+            .grant_auth(&stranger, &recipient.public_key, b"grant payload")
+            .unwrap();
+        assert!(!crypto.verify_grant_auth(&recipient, &sender.public_key, b"grant payload", &forged));
+        let raw = b64url_decode(&tag).unwrap();
+        for bit in 0..raw.len() * 8 {
+            let flipped = b64url_encode(&flip_bit(&raw, bit));
+            assert!(!crypto.verify_grant_auth(&recipient, &sender.public_key, b"grant payload", &flipped));
+        }
+        assert_eq!(
+            crypto.grant_auth(&sender, b"short", b"x").unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            crypto.grant_auth(&sender, &[0u8; 32], b"x").unwrap_err().code,
+            "validation_failed"
+        );
+        assert!(!crypto.verify_grant_auth(&recipient, b"short", b"x", &tag));
+    }
+
+    #[test]
+    fn debug_output_and_errors_hide_secrets() {
+        let crypto = crypto();
+        let ring = keyring();
+        let identity = crypto.generate_device_identity();
+        assert!(!format!("{ring:?}").contains("keys"));
+        let identity_text = format!("{identity:?}");
+        assert!(!identity_text.contains(&format!("{:?}", identity.private_key)));
+        assert!(!identity_text.contains("private"));
+        assert_eq!(format!("{crypto:?}"), "VaultCrypto()");
+        let secret_json = crypto.keyring_to_bytes(&ring).unwrap();
+        let error = crypto
+            .keyring_from_bytes(&secret_json[..secret_json.len() - 1])
+            .unwrap_err();
+        assert_eq!(error.code, "validation_failed");
+        let secret = b64url_encode(&[1u8; 32]);
+        assert!(!error.message.contains(&secret));
+        assert!(!format!("{error:?}").contains(&secret));
+        assert!(error.details.is_empty());
     }
 }

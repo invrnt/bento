@@ -1,5 +1,3 @@
-//! Port of `bento/ports/activity.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Counters the activity summary is built from (`application/activity.rs`).
 
 use chrono::{DateTime, Utc};

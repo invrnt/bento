@@ -4,7 +4,7 @@
 #
 #   flock "$HOME/.cache/bento-android-emulator.lock" feature/settings/e2e/run_journeys.sh [j01_firstRunBackupOn …]
 #
-# Needs the debug app + androidTest APKs, the AVD, and uv for the fake cloud. Starts the emulator headless, runs the
+# Needs the debug app + androidTest APKs, the AVD, and bun plus the Rust engine (apps/engine target or PATH) for the fake cloud. Starts the emulator headless, runs the
 # fake cloud on a free host port (or BENTO_E2E_FAKE_PORT) mapped to the phone's :8790 with `adb reverse`, runs the
 # journeys, saves in-app/system screenshots under $OUT, and stops what it started (also on failure or Ctrl-C).
 set -euo pipefail
@@ -47,7 +47,7 @@ status=0
 for j in "${journeys[@]}"; do
   rm -rf "$OUT/cloud-$j"
   cd "$repo"
-  BENTO_FAKE_TELEGRAM_MANUAL_LOGIN=1 e2e_start_host "" uv run --quiet --project apps/api bento-sidecar fake-telegram-serve \
+  BENTO_FAKE_TELEGRAM_MANUAL_LOGIN=1 e2e_start_host "" "$(e2e_sidecar)" fake-telegram-serve \
     --dir "$OUT/cloud-$j" --port "$host_fake" >"$OUT/cloud-$j.log" 2>&1
   cd "$android"
   until curl -s -o /dev/null "http://127.0.0.1:$host_fake/" ; do sleep 0.5; kill -0 "$e2e_host_pid" 2>/dev/null || { cat "$OUT/cloud-$j.log"; exit 1; }; done

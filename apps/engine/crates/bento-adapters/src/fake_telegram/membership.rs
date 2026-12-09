@@ -1,7 +1,5 @@
-//! Port of `bento/adapters/fake_telegram/membership.py`.
-//!
 //! Channel membership for the fake cloud: participants, admin rights, bans, leaving, deletion, invite links and
-//! join requests. Python mixes `ChannelMembership` into `FakeTelegramCloud`; here it is a second `impl` block.
+//! join requests. It is a second `impl` block of `FakeTelegramCloud`.
 //!
 //! Rules (mirroring Telegram broadcast channels): the creator can do everything and cannot leave (`USER_CREATOR`);
 //! admins act within their rights and may only edit or ban admins they promoted; subscribers can read and react.

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/pagination.py`.
-//!
 //! Offset cursors shared by the SQLite repositories, queue and search adapters. A cursor is the decimal offset of
 //! the next page, as returned in `next_cursor`.
 
@@ -8,7 +6,7 @@ pub fn decode_offset_cursor(cursor: Option<&str>) -> i64 {
     let Some(cursor) = cursor else {
         return 0;
     };
-    // Python `int()` accepts surrounding whitespace, a sign and `_` digit separators.
+    // Integer literals accept surrounding whitespace, a sign and `_` digit separators.
     let cleaned: String = cursor.trim().chars().filter(|c| *c != '_').collect();
     cleaned.parse::<i64>().map(|value| value.max(0)).unwrap_or(0)
 }

@@ -20,13 +20,13 @@ use crate::output::{Output, Streams};
 use crate::profiles::{cli_home, is_valid_profile_name};
 use crate::target::{HealthCheck, StartDaemon};
 
-/// The CLI version: the app version from the repository `VERSION` file (Python `bento.__version__`).
+/// The CLI version: the app version from the repository `VERSION` file.
 pub fn cli_version() -> &'static str {
     bento_domain::APP_VERSION
 }
 
-/// Injection points for tests and embedders (Python `run(..., stdout, stderr, stdin, environ, transport,
-/// start_daemon)`).
+/// Injection points for tests and embedders (stdout, stderr, stdin, environment, transport and the daemon
+/// starter).
 #[derive(Default)]
 pub struct RunOptions {
     pub streams: Option<Streams>,
@@ -495,8 +495,8 @@ pub async fn run(argv: Vec<String>, options: RunOptions) -> i32 {
         options.check,
     );
     let handler_refs: Vec<&str> = handler.iter().map(String::as_str).collect();
-    // `daemon run` handles SIGINT itself (orderly stop); everything else is interrupted like Python's
-    // KeyboardInterrupt.
+    // `daemon run` handles SIGINT itself (orderly stop); everything else is interrupted by
+    // Ctrl-C.
     let owns_signals = handler_refs == ["daemon", "run"];
     let result = if owns_signals {
         Some(crate::commands::dispatch(&handler_refs, &mut ctx).await)

@@ -1,5 +1,3 @@
-//! Port of `bento/application/trash.py`.
-//!
 //! Trash: deleted assets and folders stay restorable until purged (manually or after retention).
 //!
 //! Purging deletes every remote part, the local copies, and the catalog rows (sync publishes `purge` ops).
@@ -50,17 +48,17 @@ pub struct PurgeResult {
 
 #[async_trait]
 pub trait TrashCatalogPort: Send + Sync {
-    /// `(items, next_cursor)`. Python defaults: `cursor = None`, `limit = 50`.
+    /// `(items, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError>;
 
     async fn restore(&self, ids: &[String]) -> Result<i64, DomainError>;
 
-    /// Python default: `limit = 100`.
+    /// Default: `limit = 100`.
     async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError>;
 
     async fn purge(&self, ids: &[String]) -> Result<i64, DomainError>;
 
-    /// Python default: `limit = 500`.
+    /// Default: `limit = 500`.
     async fn trashed_ids(&self, limit: i64) -> Result<Vec<String>, DomainError>;
 
     async fn expand(&self, ids: &[String]) -> Result<PurgeScope, DomainError>;
@@ -76,7 +74,7 @@ pub trait TrashCatalogPort: Send + Sync {
 pub trait TrashCachePort: Send + Sync {
     async fn remove(&self, blob_ids: &[String]) -> Result<i64, DomainError>;
 
-    /// Python default: `exclude_blob_ids = ()`.
+    /// Default: `exclude_blob_ids = ()`.
     async fn release_local_copy(&self, path: &Path, exclude_blob_ids: &[String]) -> Result<bool, DomainError>;
 }
 
@@ -92,7 +90,7 @@ pub struct TrashService {
 }
 
 impl TrashService {
-    /// `search_indexes`: Python default `()`.
+    /// `search_indexes`: default `()`.
     pub fn new(
         catalog: Arc<dyn TrashCatalogPort>,
         cache: Arc<dyn TrashCachePort>,
@@ -113,7 +111,7 @@ impl TrashService {
         }
     }
 
-    /// Python defaults: `cursor = None`, `limit = 50`.
+    /// Defaults: `cursor = None`, `limit = 50`.
     pub async fn list(
         &self,
         cursor: Option<&str>,
@@ -140,7 +138,7 @@ impl TrashService {
         self.catalog.restore(&unique(ids)).await
     }
 
-    /// Python default: `retry_later = True`.
+    /// Default: `retry_later = True`.
     pub async fn purge(&self, ids: &[String], retry_later: bool) -> Result<PurgeResult, DomainError> {
         let mut purged = 0;
         let mut deferred: Vec<String> = Vec::new();
@@ -191,7 +189,7 @@ impl TrashService {
         Ok(PurgeResult { purged, deferred })
     }
 
-    /// Python default: `limit = 100`.
+    /// Default: `limit = 100`.
     pub async fn purge_expired(&self, limit: i64) -> Result<PurgeResult, DomainError> {
         let items = self.catalog.expired(self.clock.now(), limit).await?;
         if items.is_empty() {
@@ -607,7 +605,7 @@ mod tests {
         assert!(h.jobs.enqueued().is_empty());
     }
 
-    /// Same sequence as Python's `TrashService.purge`: per item, expand -> blobs -> remote delete (each blob marked
+    /// Same sequence as `TrashService::purge`: per item, expand -> blobs -> remote delete (each blob marked
     /// right after its delete) -> catalog rows -> local copies -> search indexes. Remote parts go before any row so a
     /// failed delete leaves the item restorable in the trash.
     #[tokio::test]

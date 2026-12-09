@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/models/http_downloader.py`.
-//!
 //! `ModelDownloaderPort` over `reqwest`: resumable, verified downloads of pinned model files.
 //!
 //! - Resumes from the size of `dest_part` with `Range: bytes=<n>-` (plus `If-Range` when a strong ETag is known)
@@ -698,6 +696,12 @@ mod tests {
         ignore_range: bool,
         wrong_body: bool,
         missing: Vec<String>,
+        /// Sleep between 64 KiB pieces of the body (a slow link).
+        trickle: Option<Duration>,
+        /// At `drop_at`, reset the connection (RST) instead of closing it.
+        reset: bool,
+        /// Send nothing for `stall.1` once `stall.0` bytes went out.
+        stall: Option<(usize, Duration)>,
     }
 
     #[derive(Clone, Debug)]
@@ -707,6 +711,7 @@ mod tests {
         if_range: Option<String>,
         user_agent: Option<String>,
         authorization: Option<String>,
+        cookie: Option<String>,
         status: u16,
     }
 
@@ -816,6 +821,7 @@ mod tests {
             if_range: headers.get("if-range").cloned(),
             user_agent: headers.get("user-agent").cloned(),
             authorization: headers.get("authorization").cloned(),
+            cookie: headers.get("cookie").cloned(),
             status: 200,
         };
         let mut stream = reader.into_inner();
@@ -869,8 +875,32 @@ mod tests {
             Some(at) if at > start => at,
             _ => body.len(),
         };
-        let _ = stream.write_all(&body[start..end]).await;
+        let mut at = start;
+        while at < end {
+            let piece_end = match b.stall {
+                Some((stall_at, _)) if at < stall_at && stall_at < end => stall_at.min(at + 64 * 1024),
+                _ => end.min(at + 64 * 1024),
+            };
+            if stream.write_all(&body[at..piece_end]).await.is_err() {
+                return;
+            }
+            at = piece_end;
+            if let Some((stall_at, pause)) = b.stall
+                && at == stall_at
+            {
+                let _ = stream.flush().await;
+                tokio::time::sleep(pause).await;
+            }
+            if let Some(delay) = b.trickle {
+                let _ = stream.flush().await;
+                tokio::time::sleep(delay).await;
+            }
+        }
         let _ = stream.flush().await;
+        if b.reset && end < body.len() {
+            let _ = stream.set_zero_linger();
+            return;
+        }
         // Dropping the stream before the full `Content-Length` simulates a dropped connection.
         let mut sink = [0_u8; 1];
         let _ = tokio::time::timeout(Duration::from_millis(1), stream.read(&mut sink)).await;
@@ -1167,5 +1197,238 @@ mod tests {
         assert!(is_loopback(Some("localhost")) && is_loopback(Some("127.0.0.1")) && is_loopback(Some("[::1]")));
         assert!(!url_allowed("http://example.com/x", true));
         assert!(url_allowed("https://example.com/x", false));
+    }
+
+    #[tokio::test]
+    async fn sends_only_a_generic_user_agent() {
+        let host = FakeHost::start().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        host.downloader()
+            .download(
+                &host.file(&[PRIMARY_URL]),
+                &part_path(dir.path()),
+                quiet(),
+                never_stop(),
+            )
+            .await
+            .expect("download");
+        let request = &host.requests_for(PRIMARY_URL)[0];
+        assert_eq!(request.user_agent.as_deref(), Some("Bento/0.0.0-test"));
+        assert!(request.authorization.is_none());
+        assert!(request.cookie.is_none());
+        assert!(request.range.is_none());
+    }
+
+    #[tokio::test]
+    async fn progress_is_rate_limited() {
+        let host = FakeHost::start().await;
+        let file = host.file(&[PRIMARY_URL]);
+        // A clock that never moves: only the forced first and last reports go out.
+        let frozen = tempfile::tempdir().expect("tempdir");
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let sink = calls.clone();
+        let downloader = HttpModelDownloader::new(HttpModelDownloaderOptions {
+            user_agent: "Bento/0.0.0-test".into(),
+            block_bytes: TEST_BLOCK,
+            progress_interval_seconds: 0.25,
+            monotonic: Arc::new(|| 0.0),
+            rewrite_url: Some(host.rewrite()),
+            allow_http_loopback: true,
+            ..Default::default()
+        })
+        .expect("downloader");
+        let result = downloader
+            .download(
+                &file,
+                &part_path(frozen.path()),
+                Arc::new(move |d, _| sink.lock().push(d)),
+                never_stop(),
+            )
+            .await
+            .expect("download");
+        assert_eq!(result.result, DownloadResult::Completed);
+        assert_eq!(*calls.lock(), vec![0, BLOB_SIZE as i64]);
+
+        // A clock that jumps a full interval per call reports every piece.
+        let ticking = tempfile::tempdir().expect("tempdir");
+        let ticks = Arc::new(AtomicUsize::new(0));
+        let every = Arc::new(Mutex::new(Vec::new()));
+        let sink = every.clone();
+        let downloader = HttpModelDownloader::new(HttpModelDownloaderOptions {
+            user_agent: "Bento/0.0.0-test".into(),
+            block_bytes: TEST_BLOCK,
+            progress_interval_seconds: 0.25,
+            monotonic: Arc::new(move || ticks.fetch_add(1, Ordering::SeqCst) as f64),
+            rewrite_url: Some(host.rewrite()),
+            allow_http_loopback: true,
+            ..Default::default()
+        })
+        .expect("downloader");
+        downloader
+            .download(
+                &file,
+                &part_path(ticking.path()),
+                Arc::new(move |d, _| sink.lock().push(d)),
+                never_stop(),
+            )
+            .await
+            .expect("download");
+        let every = every.lock();
+        assert!(every.len() > 2);
+        assert!(every.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(*every.last().expect("last"), BLOB_SIZE as i64);
+    }
+
+    #[tokio::test]
+    async fn pause_and_resume_on_a_slow_link() {
+        let host = FakeHost::start().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let part = part_path(dir.path());
+        let file = host.file(&[PRIMARY_URL]);
+        host.behavior.lock().trickle = Some(Duration::from_millis(2));
+        let paused = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (flag, watched) = (paused.clone(), part.clone());
+        let stopped = host
+            .downloader()
+            .download(
+                &file,
+                &part,
+                quiet(),
+                Arc::new(move || {
+                    if size_of(&watched) >= 3 * TEST_BLOCK {
+                        flag.store(true, Ordering::SeqCst);
+                    }
+                    flag.load(Ordering::SeqCst)
+                }),
+            )
+            .await
+            .expect("first");
+        assert_eq!(stopped.result, DownloadResult::Stopped);
+        let kept = size_of(&part);
+        assert!(kept >= 3 * TEST_BLOCK && kept < BLOB_SIZE as i64);
+
+        host.behavior.lock().trickle = None;
+        let resumed = host
+            .downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
+        assert_eq!(resumed.result, DownloadResult::Completed);
+        assert_eq!(
+            host.requests_for(PRIMARY_URL).last().expect("request").range,
+            Some(format!("bytes={kept}-"))
+        );
+        assert_eq!(
+            std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"),
+            host.blob
+        );
+    }
+
+    #[tokio::test]
+    async fn a_connection_reset_keeps_the_bytes_and_the_next_call_resumes_there() {
+        let host = FakeHost::start().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let part = part_path(dir.path());
+        let file = host.file(&[PRIMARY_URL, MIRROR_URL]);
+        {
+            let mut b = host.behavior.lock();
+            b.drop_at = Some(1024 * 1024);
+            b.reset = true;
+        }
+        host.fail_primary();
+        let downloader = host.downloader();
+        let first = downloader
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("first");
+        assert_eq!(first.result, DownloadResult::Network);
+        assert!(first.bytes_done > 0 && first.bytes_done <= 1024 * 1024);
+        assert_eq!(first.bytes_done, size_of(&part));
+
+        {
+            let mut b = host.behavior.lock();
+            b.drop_at = None;
+            b.reset = false;
+        }
+        let second = downloader
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
+        assert_eq!(second.result, DownloadResult::Completed);
+        assert_eq!(
+            host.requests_for(MIRROR_URL).last().expect("request").range,
+            Some(format!("bytes={}-", first.bytes_done))
+        );
+        assert_eq!(
+            std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"),
+            host.blob
+        );
+    }
+
+    #[tokio::test]
+    async fn a_silent_connection_hits_the_read_timeout_instead_of_hanging() {
+        let host = FakeHost::start().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let part = part_path(dir.path());
+        let file = host.file(&[PRIMARY_URL, MIRROR_URL]);
+        host.behavior.lock().stall = Some((1024 * 1024, Duration::from_secs(3)));
+        host.fail_primary();
+        let downloader = HttpModelDownloader::new(HttpModelDownloaderOptions {
+            user_agent: "Bento/0.0.0-test".into(),
+            timeout_seconds: 0.5,
+            block_bytes: TEST_BLOCK,
+            rewrite_url: Some(host.rewrite()),
+            allow_http_loopback: true,
+            ..Default::default()
+        })
+        .expect("downloader");
+
+        let started = Instant::now();
+        let outcome = downloader
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("first");
+        assert_eq!(outcome.result, DownloadResult::Network);
+        assert_eq!(outcome.bytes_done, 1024 * 1024);
+        assert_eq!(size_of(&part), 1024 * 1024);
+        assert!(started.elapsed() < Duration::from_millis(2500));
+
+        host.behavior.lock().stall = None;
+        let resumed = downloader
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
+        assert_eq!(resumed.result, DownloadResult::Completed);
+        assert_eq!(
+            host.requests_for(MIRROR_URL).last().expect("request").range,
+            Some(format!("bytes={}-", 1024 * 1024))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_body_shorter_than_its_content_length_is_resumed_not_accepted() {
+        let host = FakeHost::start().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let part = part_path(dir.path());
+        let file = host.file(&[PRIMARY_URL, MIRROR_URL]);
+        host.behavior.lock().drop_at = Some(2 * 1024 * 1024);
+        host.fail_primary();
+        let downloader = host.downloader();
+        let first = downloader
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("first");
+        assert_eq!(first.result, DownloadResult::Network);
+        assert_eq!(first.bytes_done, 2 * 1024 * 1024);
+        assert!(!part.with_file_name("tiny-model.gguf").exists());
+        let second = downloader
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
+        assert_eq!(second.result, DownloadResult::Completed);
+        assert_eq!(
+            std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"),
+            host.blob
+        );
     }
 }

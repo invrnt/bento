@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/codec.py`.
-//!
 //! Pairing error codes, protocol limits and the encoding/validation helpers shared by both transports.
 
 use std::str::FromStr;
@@ -40,7 +38,7 @@ pub const DEVICE_REMOVED_REASON: &str = "device_removed";
 static B64URL: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9_-]*={0,2}$").expect("regex"));
 pub(crate) const MAX_CHANNEL_ID: i64 = 1 << 62;
 
-/// Python's `base64.urlsafe_b64decode` tolerates non-zero trailing bits; so does this engine.
+/// Decoding tolerates non-zero trailing bits, as earlier Bento versions did.
 const LENIENT_B64URL: GeneralPurpose = GeneralPurpose::new(
     &alphabet::URL_SAFE,
     GeneralPurposeConfig::new()
@@ -104,7 +102,7 @@ pub(crate) fn domain_error(code: &str, message: &str) -> DomainError {
     }
 }
 
-/// `PairingError(code, message)` from Python: a `DomainError` whose code starts with `pairing_`.
+/// A pairing error: a `DomainError` whose code starts with `pairing_`.
 pub fn pairing_error_with(code: &str, message: &str) -> DomainError {
     domain_error(code, message)
 }
@@ -184,8 +182,8 @@ pub fn generate_pairing_code() -> PairingCode {
     PairingCode { nameplate, secret }
 }
 
-/// Python `str.split()` whitespace: Unicode `White_Space` plus the ASCII information separators.
-fn is_python_whitespace(c: char) -> bool {
+/// Whitespace for word splitting (`str.split` rules): Unicode `White_Space` plus the ASCII information separators.
+fn is_str_whitespace(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
@@ -234,16 +232,16 @@ pub(crate) fn is_invalid_name_char(c: char) -> bool {
     c.is_control() || is_format_char(c) || is_private_use(c) || is_unassigned(c)
 }
 
-/// Python `str.isprintable()`: no `C*` or `Z*` characters except the ASCII space.
+/// Printable text: no `C*` or `Z*` characters except the ASCII space.
 pub(crate) fn is_printable(text: &str) -> bool {
     text.chars()
-        .all(|c| c == ' ' || !(is_invalid_name_char(c) || is_python_whitespace(c)))
+        .all(|c| c == ' ' || !(is_invalid_name_char(c) || is_str_whitespace(c)))
 }
 
 /// Trimmed, single-spaced, 1..64 characters, without control or format characters.
 pub fn normalize_device_name(value: &str) -> Result<String, DomainError> {
     let name = value
-        .split(is_python_whitespace)
+        .split(is_str_whitespace)
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ");

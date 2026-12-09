@@ -1,10 +1,8 @@
-//! Port of `bento/domain/search_parser.py`.
-
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-use crate::search_terms::{PY_WORD_CLASS, py_isdigit, py_strip};
+use crate::search_terms::{PY_WORD_CLASS, is_digit_char, strip_ws};
 use crate::str_enum;
 
 str_enum! {
@@ -73,7 +71,7 @@ pub const SCENE_TERMS: &[&str] = &[
     "verde",
 ];
 
-/// Month names in Python dict order: the first name found (in this order, not in text order) wins.
+/// Month names in a fixed order: the first name found (in this order, not in text order) wins.
 pub const MONTHS: &[(&str, u32)] = &[
     ("enero", 1),
     ("january", 1),
@@ -123,7 +121,7 @@ static MONTH_RES: Lazy<Vec<(Regex, u32)>> = Lazy::new(|| {
 });
 
 pub fn parse_search_query(raw_text: &str) -> ParsedSearchQuery {
-    let normalized = py_strip(raw_text).to_string();
+    let normalized = strip_ws(raw_text).to_string();
     let tokens = tokens(&normalized);
     let (date_from, date_to) = date_range(&normalized);
     let intent = intent(&normalized, &tokens, date_from.is_some());
@@ -155,7 +153,7 @@ fn intent(raw_text: &str, tokens: &[String], has_date: bool) -> QueryIntent {
     if tokens.iter().any(is_document_term) {
         return QueryIntent::Document;
     }
-    if lowered.chars().any(py_isdigit) || EMAIL_RE.is_match(&lowered) || DOCUMENT_NAME_RE.is_match(&lowered) {
+    if lowered.chars().any(is_digit_char) || EMAIL_RE.is_match(&lowered) || DOCUMENT_NAME_RE.is_match(&lowered) {
         return QueryIntent::Document;
     }
     let scene_terms = tokens
@@ -182,7 +180,7 @@ fn date_range(raw_text: &str) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) 
                 .and_then(|m| m.as_str().parse::<u32>().ok())
                 .unwrap_or(0)
         };
-        // An impossible day (2026-02-31) makes Python raise; here the query keeps looking for a month or year.
+        // An impossible day (2026-02-31) is not a date; the query keeps looking for a month or year.
         if let Some(start) = utc(part(1) as i32, part(2), part(3), 0, 0, 0, 0) {
             let end = utc(part(1) as i32, part(2), part(3), 23, 59, 59, 999_999);
             return (Some(start), end);

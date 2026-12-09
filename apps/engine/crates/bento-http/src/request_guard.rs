@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/request_guard.py`.
-//!
 //! Headless-mode protection of the local API against DNS rebinding and blind cross-site requests.
 //!
 //! - **Host**: only loopback names (`127.0.0.1`, `localhost`, `[::1]`, any port) plus the exact host names
@@ -35,7 +33,7 @@ pub const CLIENT_HEADER_VALUE: &[u8] = b"web";
 pub const LOOPBACK_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 pub const SAFE_METHODS: [&str; 3] = ["GET", "HEAD", "OPTIONS"];
 
-/// Configuration errors of the guard (Python raised `RuntimeError`).
+/// Configuration errors of the guard.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct RequestGuardConfigError(pub String);
@@ -121,7 +119,7 @@ pub fn bearer_credential(headers: &HeaderMap) -> Option<Vec<u8>> {
     Some(credential.to_vec())
 }
 
-/// Constant-time comparison (Python `hmac.compare_digest`).
+/// Constant-time comparison.
 pub fn compare_digest(left: &[u8], right: &[u8]) -> bool {
     left.len() == right.len() && bool::from(left.ct_eq(right))
 }

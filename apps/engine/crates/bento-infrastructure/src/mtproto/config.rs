@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/config.py`.
-//!
 //! Bento's own Telegram application and how this device presents itself to Telegram.
 
 use std::fmt;
@@ -16,7 +14,7 @@ pub struct TelegramAppCredentials {
 }
 
 impl fmt::Debug for TelegramAppCredentials {
-    /// `api_hash` is `field(repr=False)` in Python.
+    /// `api_hash` is never shown in `Debug` output.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TelegramAppCredentials")
             .field("api_id", &self.api_id)
@@ -58,7 +56,7 @@ pub fn system_version() -> String {
                 .unwrap_or_default()
                 .to_string(),
         ),
-        // Python's `platform.system()` is `Linux` on Android too (Chaquopy, Python 3.12).
+        // Reported as `Linux` on Android too, as earlier Bento versions did.
         "linux" | "android" => ("Linux", sysinfo::System::kernel_version().unwrap_or_default()),
         "" => ("Unknown", String::new()),
         other => (other, sysinfo::System::kernel_version().unwrap_or_default()),

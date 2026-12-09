@@ -5,7 +5,7 @@
 #   flock "$HOME/.cache/bento-android-emulator.lock" feature/files/e2e/run_journeys.sh [j06_shareToBento …]
 #
 # Needs: debug app + androidTest APKs (`./gradlew :app:assembleDebug :app:assembleDebugAndroidTest`), the AVD,
-# and uv for the host side. Starts the emulator headless, the host harness (files_host.py) on free host ports (or
+# bun and the Rust engine (apps/engine target or PATH) for the host side. Starts the emulator headless, the host harness (files_host.ts) on free host ports (or
 # BENTO_E2E_{FAKE,DESKTOP}_PORT), maps the phone's fixed loopback ports onto them with `adb reverse`, runs the
 # journeys, saves screenshots under $OUT, and stops everything it started (also on failure or Ctrl-C).
 set -euo pipefail
@@ -49,7 +49,7 @@ until [[ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" =
 # A fresh cloud and fresh desktops every run: leftovers from earlier runs change what the journeys see.
 rm -rf "$OUT/host"
 cd "$repo"
-e2e_start_host "$OUT/host/pgids" uv run --quiet --project apps/api python "$here/files_host.py" --root "$OUT/host" \
+e2e_start_host "$OUT/host/pgids" bun "$here/files_host.ts" --root "$OUT/host" \
   --fake-port "$host_fake" --desktop-port "$host_desktop" >"$OUT/host.out" 2>&1
 cd "$android"
 until grep -q FILES_HOST_READY "$OUT/host.out"; do sleep 1; kill -0 "$e2e_host_pid" 2>/dev/null || { cat "$OUT/host.out"; exit 1; }; done

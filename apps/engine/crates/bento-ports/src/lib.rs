@@ -1,4 +1,4 @@
-//! Port of `bento/ports`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! Ports: the interfaces the application layer depends on, implemented by adapters.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 pub mod activity;

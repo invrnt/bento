@@ -1,5 +1,3 @@
-//! Port of `bento/application/activity.py`.
-//!
 //! One activity summary for the status bar, the Actividad panel, and the tray.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -42,7 +40,7 @@ pub trait AnnouncedStorePort: Send + Sync {
     async fn set_value(&self, key: &str, value: &str) -> Result<(), DomainError>;
 }
 
-/// [`AnnouncedStorePort`] over the `sync_state` repository (what the Python container passes).
+/// [`AnnouncedStorePort`] over the `sync_state` repository (what the composition root passes).
 pub struct SyncStateAnnouncedStore(pub Arc<dyn SyncStateRepositoryPort>);
 
 #[async_trait]
@@ -100,10 +98,10 @@ impl ActivityInputs {
     }
 }
 
-/// Optional collaborators of [`ActivityService`] (Python keyword arguments defaulting to `None`).
+/// Optional collaborators of [`ActivityService`].
 ///
-/// A host whose notifier does not deliver (Python `NullNotifier.delivers = False`) passes `notifier: None`: progress
-/// and announcements are then skipped without computing anything, as in Python.
+/// A host whose notifier does not deliver  passes `notifier: None`: progress
+/// and announcements are then skipped without computing anything.
 #[derive(Default, Clone)]
 pub struct ActivityServiceOptions {
     pub downloads: Option<Arc<dyn DownloadStatsPort>>,
@@ -221,7 +219,7 @@ impl ActivityService {
             _ => HashSet::new(),
         };
         let fresh: Vec<&&AttentionItem> = current.iter().filter(|item| !known.contains(&item.id)).collect();
-        // Insertion order of the kinds, like the Python dict.
+        // Insertion order of the kinds.
         let mut counts: Vec<(String, i64)> = Vec::new();
         for item in &fresh {
             let code = item.kind.as_str().to_string();
@@ -328,7 +326,7 @@ fn upload_stats(snapshot: &ActivitySnapshot) -> TransferStats {
 }
 
 fn ceil_div(value: i64, divisor: i64) -> i64 {
-    // Python `math.ceil(value / divisor)` for a positive divisor.
+    // `ceil(value / divisor)` for a positive divisor.
     (value as f64 / divisor as f64).ceil() as i64
 }
 
@@ -1060,7 +1058,7 @@ mod tests {
         assert_eq!(stale.summary.as_str(), "uploading");
     }
 
-    // ActivityService: announcements and transfer progress (test_attention_announcer.py, test_transfer_progress.py)
+    // ActivityService: announcements and transfer progress
 
     struct Source(Mutex<ActivitySnapshot>);
 

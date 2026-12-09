@@ -1,5 +1,3 @@
-//! Port of `bento/domain/trash.py`.
-
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 

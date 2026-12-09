@@ -1,5 +1,3 @@
-//! Port of `bento/application/content_imports.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Imports of shared/SAF content handed over as file descriptors (`api/android-endpoints.md` §4).
 //!
 //! Kotlin opens the content URI, detaches the fd, and registers it under a one-time handle; this service adopts the
@@ -41,7 +39,7 @@ pub const KEEP_FINISHED_IMPORTS: i64 = 50;
 /// Activity item code of imports with failed items (the Activity announcer notifies `attention` for it).
 pub const IMPORT_FAILED_ATTENTION: &str = "import_failed";
 
-/// Read buffer of an adopted descriptor (Python `buffering=1024 * 1024`).
+/// Read buffer of an adopted descriptor (1 MiB).
 const STREAM_BUFFER_BYTES: usize = 1024 * 1024;
 
 #[async_trait]
@@ -83,7 +81,7 @@ pub struct ContentImportItem {
     pub size_bytes: Option<i64>,
 }
 
-/// Why one item failed (Python catches `DomainError`, then `ContentHandleError`/`OSError`).
+/// Why one item failed (a domain error, then a content handle or OS error).
 enum ImportOneError {
     Domain(DomainError),
     Unreadable,
@@ -148,7 +146,7 @@ impl ContentImportService {
         }
     }
 
-    /// The same service owned by `owner` instead of this process (Python `owner=`; tests simulate restarts).
+    /// The same service owned by `owner` instead of this process (tests simulate restarts).
     pub fn with_owner(self, owner: impl Into<String>) -> Self {
         let inner = Arc::try_unwrap(self.inner).unwrap_or_else(|shared| Inner {
             imports: shared.imports.clone(),
@@ -429,7 +427,7 @@ async fn import_one(
     Ok(result?)
 }
 
-/// Takes ownership of a raw descriptor detached by the host (`os.fdopen` in Python); closing the `File` closes it.
+/// Takes ownership of a raw descriptor detached by the host; closing the `File` closes it.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 fn file_from_descriptor(descriptor: i64) -> io::Result<File> {
@@ -741,5 +739,134 @@ mod tests {
         assert!(job.done);
         assert_eq!(job.items[1].error.as_deref(), Some(IMPORT_INTERRUPTED));
         assert!(world.service.dismiss("imp_old").await.unwrap());
+    }
+
+    /// Ingestion that waits until `open` is called (a long import).
+    struct GatedIngestion {
+        gate: tokio::sync::Semaphore,
+    }
+
+    impl GatedIngestion {
+        fn closed() -> Arc<Self> {
+            Arc::new(Self {
+                gate: tokio::sync::Semaphore::new(0),
+            })
+        }
+
+        fn open(&self) {
+            self.gate.add_permits(1_000);
+        }
+    }
+
+    #[async_trait]
+    impl ImportIngestionPort for GatedIngestion {
+        async fn upload_file(&self, _file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError> {
+            let _permit = self.gate.acquire().await.unwrap();
+            Ok(UploadAssetResult {
+                asset: photo("asset_1", at(2026, 1, 1, 0, 0), PhotoOptions::default()),
+                blob_ref: None,
+                duplicate: false,
+            })
+        }
+    }
+
+    fn service_with(
+        store: Arc<Store>,
+        ingestion: Arc<dyn ImportIngestionPort>,
+        notifier: Arc<Notifier>,
+    ) -> ContentImportService {
+        ContentImportService::new(
+            Arc::new(Imports {
+                directory: tempfile::tempdir().unwrap(),
+                contents: vec![Some(b"payload"), Some(b"payload")],
+            }),
+            ingestion,
+            Arc::new(Staging {
+                directory: tempfile::tempdir().unwrap(),
+            }),
+            notifier,
+            store,
+            Clock::at(at(2026, 1, 1, 0, 0)),
+            None,
+        )
+    }
+
+    #[tokio::test]
+    async fn progress_is_persisted_and_failures_raise_attention() {
+        let world = world(vec![Some(b"payload")], None);
+        let job = world.service.start(vec![item(0), item(7)], None, None).await.unwrap();
+        finished(&world.service, &job.id).await;
+        let stored = world.store.get(&job.id).await.unwrap().unwrap();
+        assert!(stored.done);
+        let items: Vec<(&str, Option<&str>)> = stored
+            .items
+            .iter()
+            .map(|item| (item.status.as_str(), item.error.as_deref()))
+            .collect();
+        assert_eq!(items, [("done", None), ("failed", Some(CONTENT_UNREADABLE))]);
+        let events = world.notifier.events.lock();
+        let last = events.last().unwrap();
+        assert_eq!(last.name, "transfer_finished");
+        assert_eq!(
+            serde_json::to_value(&last.payload).unwrap(),
+            serde_json::json!({"kind": "import", "count": 1, "failed": 1})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restart_fails_the_unfinished_items_with_import_interrupted() {
+        let store = Arc::new(Store::default());
+        let ingestion = GatedIngestion::closed();
+        // The first process never gets past the first item.
+        let first = service_with(store.clone(), ingestion.clone(), Arc::new(Notifier::default())).with_owner("p1");
+        let job = first.start(vec![item(0), item(1)], None, None).await.unwrap();
+        let mut statuses = Vec::new();
+        for _ in 0..200 {
+            let stored = store.get(&job.id).await.unwrap().unwrap();
+            statuses = stored.items.iter().map(|item| item.status.clone()).collect();
+            if statuses[0] == "importing" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            statuses,
+            ["importing", "pending"],
+            "progress is persisted while it runs"
+        );
+
+        // A new process (another owner) finds it: the fds died with the old one.
+        let notifier = Arc::new(Notifier::default());
+        let second = service_with(store.clone(), Arc::new(Ingestion::default()), notifier.clone()).with_owner("p2");
+        let recovered = second.get(&job.id).await.unwrap().unwrap();
+        assert!(recovered.done);
+        let items: Vec<(&str, Option<&str>)> = recovered
+            .items
+            .iter()
+            .map(|item| (item.status.as_str(), item.error.as_deref()))
+            .collect();
+        assert_eq!(items, [("failed", Some(IMPORT_INTERRUPTED)); 2]);
+        assert!(
+            notifier.events.lock().is_empty(),
+            "the Activity announcer notifies `import_failed`"
+        );
+        assert_eq!(second.recover().await.unwrap(), 0, "once per process");
+        assert!(second.dismiss(&job.id).await.unwrap());
+        ingestion.open();
+        first.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn running_imports_are_not_dismissed_nor_interrupted_by_their_own_process() {
+        let store = Arc::new(Store::default());
+        let ingestion = GatedIngestion::closed();
+        let service = service_with(store.clone(), ingestion.clone(), Arc::new(Notifier::default())).with_owner("p1");
+        let job = service.start(vec![item(0)], None, None).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(!service.dismiss(&job.id).await.unwrap());
+        assert_eq!(service.recover().await.unwrap(), 0);
+        ingestion.open();
+        let done = finished(&service, &job.id).await;
+        assert_eq!(done.items[0].status, "done");
     }
 }

@@ -1,5 +1,3 @@
-//! Port of `bento/application/sharing.py`.
-//!
 //! Send a decrypted copy of a file to a Telegram chat the person picks (an explicit plaintext disclosure).
 
 use std::sync::Arc;
@@ -14,7 +12,7 @@ use crate::telegram_import::ChatsResolver;
 
 pub const MAX_CAPTION_CHARS: usize = 1024;
 
-/// Python `Callable[[], AssetContentPort]`.
+/// Resolves the asset content port.
 pub type ContentResolver = Arc<dyn Fn() -> Arc<dyn AssetContentPort> + Send + Sync>;
 
 #[derive(Clone)]
@@ -29,7 +27,7 @@ impl SharingService {
         Self { assets, content, chats }
     }
 
-    /// Python default: `caption = None`.
+    /// Default: `caption = None`.
     pub async fn share(&self, asset_id: &str, chat_id: i64, caption: Option<&str>) -> Result<(), DomainError> {
         let asset = match self.assets.get(asset_id).await? {
             Some(asset) if !asset.is_deleted() => asset,

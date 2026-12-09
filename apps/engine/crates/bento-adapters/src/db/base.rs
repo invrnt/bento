@@ -1,8 +1,6 @@
-//! Port of `bento/adapters/db/base.py`.
-//!
-//! Python's declarative `Base` owns the table metadata (`Base.metadata.create_all`). In Rust the metadata is the
+//! The table metadata is the
 //! row structs of [`crate::db::models`] plus the DDL of `schema.sql`; `Base::create_all` builds every table on a
-//! bare connection, like `Base.metadata.create_all(engine)` in the Python tests (no `alembic_version` stamp).
+//! bare connection (no `alembic_version` stamp).
 
 use rusqlite::Connection;
 

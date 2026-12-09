@@ -1,7 +1,5 @@
-//! Port of `bento/adapters/fake_telegram/store.py`.
-//!
 //! Multi-process primitives for the fake cloud: an exclusive lock file and atomic file replacement. The lock is an
-//! OS file lock (`flock` on Unix, `LockFileEx` on Windows) on `<dir>/.lock`, so Python and Rust processes sharing a
+//! OS file lock (`flock` on Unix, `LockFileEx` on Windows) on `<dir>/.lock`, so processes sharing a
 //! fake-cloud directory exclude each other.
 
 use std::fs::{self, File, OpenOptions};

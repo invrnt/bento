@@ -1,14 +1,14 @@
-//! Port of `bento/adapters/media/image_formats.py`: the image formats Bento decodes (SEC-02,
+//! The image formats Bento decodes (SEC-02,
 //! `docs/security/android-security-review-2026-11.md`).
 //!
 //! Uploads come from the share sheet of any app, so their MIME type and name are attacker-chosen. Every decode goes
 //! through [`identify`] / [`open_image`] with an explicit format list: the content is sniffed, and a format outside
 //! the list never reaches a parser (PSD, EPS, ICNS, BMP, ICO, ...). MPO (multi-picture JPEG from phone cameras)
 //! decodes as its first JPEG picture. HEIF/HEIC (and AVIF) decode through libheif behind the `heif` feature, which
-//! applies the container's rotation/mirroring like `pillow-heif`; the `image` crate decodes the rest. DNG opens as
+//! applies the container's rotation/mirroring ; the `image` crate decodes the rest. DNG opens as
 //! TIFF. [`open_formats`] drops formats whose decoder is not built in.
 //!
-//! Decompression bombs: like Pillow, an image above `2 * MAX_IMAGE_PIXELS` pixels is refused from its header
+//! Decompression bombs: an image above `2 * MAX_IMAGE_PIXELS` pixels is refused from its header
 //! before any pixel is decoded, and the `image` crate's allocation limit (512 MiB) bounds what a decoder may
 //! allocate.
 
@@ -21,15 +21,15 @@ use once_cell::sync::OnceCell;
 
 pub const IMAGE_FORMATS: &[&str] = &["JPEG", "MPO", "PNG", "WEBP", "GIF", "TIFF", "HEIF", "AVIF"];
 
-/// Pillow's `Image.MAX_IMAGE_PIXELS` (`1024 * 1024 * 1024 // 4 // 3`).
+/// Decompression-bomb pixel threshold (`1024 * 1024 * 1024 // 4 // 3`, Pillow's value).
 pub const MAX_IMAGE_PIXELS: u64 = 1024 * 1024 * 1024 / 4 / 3;
-/// Above this many pixels Pillow raises `DecompressionBombError` at open; so do we.
+/// Above this many pixels an image is refused at open.
 pub const DECOMPRESSION_BOMB_PIXELS: u64 = 2 * MAX_IMAGE_PIXELS;
 
 /// Bytes read to identify a file (largest signature: an ISO-BMFF `ftyp` box with its compatible brands).
 const SNIFF_BYTES: usize = 512;
 
-/// Whether HEIF/HEIC decoding (libheif) is built in; Python's `register_heif` registers `pillow-heif` once.
+/// Whether HEIF/HEIC decoding (libheif) is built in.
 pub fn register_heif() -> bool {
     cfg!(feature = "heif")
 }
@@ -62,7 +62,7 @@ fn avif_supported() -> bool {
     false
 }
 
-/// A container format Bento may decode, as Pillow names it.
+/// A container format Bento may decode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SourceFormat {
     Jpeg,
@@ -75,7 +75,7 @@ pub enum SourceFormat {
 }
 
 impl SourceFormat {
-    /// The Pillow format name (`Image.format`).
+    /// The format name (`JPEG`, `PNG`, `HEIF`, ...).
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Jpeg => "JPEG",
@@ -110,7 +110,7 @@ impl SourceFormat {
 /// Why an image could not be opened.
 #[derive(Debug, thiserror::Error)]
 pub enum ImageOpenError {
-    /// No allowlisted decoder recognises the content (Pillow's `UnidentifiedImageError`).
+    /// No allowlisted decoder recognises the content.
     #[error("cannot identify image file")]
     Unidentified,
     #[error("Image size ({pixels} pixels) exceeds limit of {limit} pixels, could be decompression bomb DOS attack.")]
@@ -222,7 +222,7 @@ pub fn identify(path: &Path, formats: &[&str]) -> Result<(SourceFormat, u32, u32
 }
 
 /// Full decode through the allowlist. With `exif_transpose`, the EXIF orientation is applied like
-/// `ImageOps.exif_transpose` (HEIF/AVIF are already transformed by libheif, like `pillow-heif`).
+/// Applies the EXIF orientation (HEIF/AVIF are already transformed by libheif).
 pub fn open_image(path: &Path, formats: &[&str], exif_transpose: bool) -> Result<DecodedImage, ImageOpenError> {
     let format = sniff(path, formats)?;
     let image = match format.image_format() {
@@ -311,7 +311,7 @@ fn decode_heif(_path: &Path) -> Result<DynamicImage, ImageOpenError> {
     Err(ImageOpenError::Unidentified)
 }
 
-/// The size Pillow's `Image.thumbnail((max_width, max_height))` gives: aspect kept, never enlarged, rounding to the
+/// Thumbnail size within `(max_width, max_height)`: aspect kept, never enlarged, rounding to the
 /// neighbour whose aspect ratio is closest (floor first on ties), at least 1 px.
 pub fn thumbnail_size(width: u32, height: u32, max_width: u32, max_height: u32) -> (u32, u32) {
     if width == 0 || height == 0 || (max_width >= width && max_height >= height) {
@@ -338,7 +338,7 @@ fn round_aspect(number: f64, key: impl Fn(f64) -> f64) -> u32 {
     chosen.max(1.0) as u32
 }
 
-/// Pillow's `copy(); thumbnail((max_side, max_side))` (bicubic resampling).
+/// A copy scaled to fit `max_side` (bicubic resampling).
 pub fn thumbnail(image: &DynamicImage, max_side: u32) -> DynamicImage {
     let (width, height) = thumbnail_size(image.width(), image.height(), max_side, max_side);
     if (width, height) == (image.width(), image.height()) {
@@ -378,7 +378,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn thumbnail_size_matches_pillow() {
+    fn thumbnail_size_keeps_aspect_ratio() {
         // `test_jpeg_is_draft_decoded_with_orientation_and_output_size_unchanged`: 3300x3400 after rotation.
         assert_eq!(thumbnail_size(3300, 3400, 256, 256), (248, 256));
         assert_eq!(thumbnail_size(3300, 3400, 1600, 1600), (1553, 1600));
@@ -434,7 +434,7 @@ pub(crate) mod tests {
         let opened = open_image(&path, &open_formats(), true).unwrap();
         assert_eq!((opened.image.width(), opened.image.height()), (20, 40));
         let (_, width, height) = identify(&path, &open_formats()).unwrap();
-        assert_eq!((width, height), (40, 20)); // header size stays unrotated, like Pillow's `size`
+        assert_eq!((width, height), (40, 20)); // header size stays unrotated
         std::fs::remove_dir_all(&dir).ok();
     }
 

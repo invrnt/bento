@@ -137,8 +137,9 @@ impl SQLiteWorkStats {
         })
     }
 
-    /// Failed jobs people may act on (failed for good, or `retrying` after an error): not superseded by a later job of the same type for the same file (or, for jobs
-    /// without a file, by a later success), and not about a file that is gone or in the trash.
+    /// Failed jobs people may act on (failed for good, or `retrying` after an error): not superseded by a later job of
+    /// the same type for the same file (or, for jobs without a file, by a later success), and not about a file that is
+    /// gone or in the trash.
     pub fn failed_sync(&self, limit: i64) -> Result<Vec<FailedWork>, DbError> {
         let sql = format!(
             "SELECT {columns}, assets.filename FROM jobs LEFT JOIN assets ON assets.id = {JOB_ASSET} \

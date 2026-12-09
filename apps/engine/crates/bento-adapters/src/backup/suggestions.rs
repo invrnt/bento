@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/suggestions.py`: well-known user folders (Pictures, Documents, Desktop, Downloads)
+//! Well-known user folders (Pictures, Documents, Desktop, Downloads)
 //! that exist on this OS account.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -18,7 +18,7 @@ pub const SAMPLE_EXTENSIONS: [&str; 10] = [
     ".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".dng", ".png", ".webp", ".avif",
 ];
 
-/// Suggestion kinds in Python dict order (`_DEFAULT_NAMES`).
+/// Suggestion kinds in their fixed order.
 const DEFAULT_NAMES: [(BackupSuggestionKind, &str); 4] = [
     (BackupSuggestionKind::Pictures, "Pictures"),
     (BackupSuggestionKind::Documents, "Documents"),

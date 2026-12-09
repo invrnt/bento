@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/chatstate.py`.
-//!
 //! Pure functions over one chat's JSON payload: legacy upgrade, per-viewer views and the permission rules.
 //!
 //! Chat payload (`chats/<dir>/chat.json`):
@@ -108,7 +106,7 @@ fn len_of(map: &Map<String, Value>, key: &str) -> i64 {
     object(map, key).map(|inner| inner.len() as i64).unwrap_or(0)
 }
 
-/// Python's `datetime.isoformat()` of an aware UTC datetime (`…+00:00`, microseconds only when non-zero).
+/// ISO-8601 of a UTC datetime (`…+00:00`, microseconds only when non-zero).
 pub fn isoformat(value: &DateTime<Utc>) -> String {
     let micros = value.nanosecond() / 1_000 % 1_000_000;
     if micros == 0 {
@@ -480,7 +478,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn isoformat_matches_python() {
+    fn isoformat_keeps_the_offset_and_microseconds() {
         let date = Utc.with_ymd_and_hms(2026, 9, 1, 10, 0, 0).unwrap();
         assert_eq!(isoformat(&date), "2026-09-01T10:00:00+00:00");
         let precise = DateTime::<Utc>::from_timestamp_micros(1_790_000_000_123_456).unwrap();

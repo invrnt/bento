@@ -1,16 +1,16 @@
-//! Port of `bento/adapters/media/thumbhash.py`: ThumbHash encoder, a ≤ 32-byte placeholder of an image (colour,
+//! ThumbHash encoder, a ≤ 32-byte placeholder of an image (colour,
 //! shape, alpha), decoded by the clients.
 //!
 //! Port of `rgbaToThumbHash` from https://github.com/evanw/thumbhash (Copyright (c) 2023 Evan Wallace, MIT
 //! License). The bit layout must stay identical to the reference: web and Android decode these bytes with their
 //! own ports of `thumbHashToRGBA`. JavaScript's `Math.round` (half up) is reproduced by `round_half_up`, and the
-//! row dot products are accumulated with extra precision like Python's `math.sumprod`.
+//! row dot products are accumulated with extra precision (as `math.sumprod` does).
 
 use std::f64::consts::PI;
 
 pub const MAX_SIDE: u32 = 100;
 
-/// Invalid input (Python raises `ValueError`).
+/// Invalid input.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ThumbHashError(pub String);
@@ -203,7 +203,7 @@ mod tests {
         [(255 - x * 6) as u8, (40 + y * 4) as u8, (x * 6) as u8, 255]
     }
 
-    /// Vector derived from the Python port for the 40×20 gradient; it pins the bit layout against regressions.
+    /// Vector derived from the reference encoder for the 40×20 gradient; it pins the bit layout against regressions.
     const GRADIENT_VECTOR: &str = "m3cGlJh4eHhwiIiHiIePh/ioiA==";
 
     #[test]
@@ -214,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn gradient_matches_the_python_vector() {
+    fn gradient_matches_the_reference_vector() {
         let encoded = rgba_to_thumbhash(40, 20, &image(40, 20, gradient)).unwrap();
         assert_eq!(
             base64::engine::general_purpose::STANDARD.encode(&encoded),

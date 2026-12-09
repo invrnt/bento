@@ -1,5 +1,3 @@
-//! Port of `bento/ports/vault.py`. Owner: see docs/architecture/rust-migration.md.
-
 use async_trait::async_trait;
 
 use bento_domain::errors::DomainError;
@@ -11,8 +9,8 @@ use crate::spaces::SpaceContext;
 /// The personal space's context; kept so callers migrate to `SpaceContext` one at a time.
 pub type VaultContext = SpaceContext;
 
-/// A pure header transformation for `VaultSessionPort::update_header` (Python `Callable[[VaultHeader],
-/// VaultHeader]`, typically `lambda header: replace(header, ...)`). May be called more than once.
+/// A pure header transformation for `VaultSessionPort::update_header` (it returns the header with some fields
+/// replaced). May be called more than once.
 pub type HeaderMutation<'a> = &'a (dyn Fn(VaultHeader) -> VaultHeader + Send + Sync);
 
 /// Unlocked vault state of this device, shared by sync, pairing, storage, and inbox services.
@@ -44,7 +42,7 @@ pub trait VaultSessionPort: Send + Sync {
     /// (best effort): they carry the keyring wrapped by superseded recovery codes.
     async fn update_header(&self, mutate: HeaderMutation<'_>) -> Result<VaultHeader, DomainError>;
 
-    /// The optional [`RecoveryKitRecorderPort`] capability (Python `isinstance(session, RecoveryKitRecorderPort)`).
+    /// The optional [`RecoveryKitRecorderPort`] capability.
     /// Sessions that implement it override this to return `Some(self)`.
     fn as_recovery_kit_recorder(&self) -> Option<&dyn RecoveryKitRecorderPort> {
         None

@@ -43,7 +43,7 @@ describe("release metadata scripts", () => {
     }
   });
 
-  it("creates a CycloneDX document from both locked ecosystems", async () => {
+  it("creates a CycloneDX document from the npm and Cargo locks", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "bento-sbom-"));
     try {
       const output = path.join(root, "bento.cdx.json");
@@ -61,6 +61,11 @@ describe("release metadata scripts", () => {
       const components = bom.components as Array<{ name: string; purl: string }>;
       const scoped = components.find((component) => component.name === "@electron-forge/cli");
       expect(scoped?.purl).toMatch(/^pkg:npm\/%40electron-forge\/cli@[^/]+$/u);
+      // The Rust engine's locked crates; workspace members (bento-*) are the application, not dependencies.
+      const crates = components.filter((component) => component.purl.startsWith("pkg:cargo/"));
+      expect(crates.some((component) => component.name === "tokio")).toBe(true);
+      expect(crates.some((component) => component.name.startsWith("bento-"))).toBe(false);
+      expect(components.some((component) => component.purl.startsWith("pkg:pypi/"))).toBe(false);
       expect(components.every((component) => !component.name.includes("node_modules/"))).toBe(true);
       expect(
         components

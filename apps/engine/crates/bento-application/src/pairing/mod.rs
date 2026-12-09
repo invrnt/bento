@@ -1,5 +1,3 @@
-//! Port of `bento/application/pairing/`.
-//!
 //! Device pairing (`docs/architecture/telegram-first.md` § Pairing Protocol).
 //!
 //! Two transports share one session model and state machine (`domain::pairing`):

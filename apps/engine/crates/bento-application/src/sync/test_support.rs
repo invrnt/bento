@@ -1,10 +1,10 @@
 //! In-memory doubles of every port the sync services use, for unit tests (no SQLite, no Telegram).
 //!
-//! Port of `tests/fakes/sync_engine.py` plus the small doubles of the status, keys and asset index tests. Python seals
-//! with the real `VaultCrypto`; the application crate cannot depend on the adapters, so [`FakeCrypto`] is a
-//! deterministic stand-in with the same observable contract: `"BENV" | version | purpose | epoch u32 BE` envelopes
-//! whose keyed tag fails for a foreign key, purpose or AAD, header MACs keyed by the epoch key, sealed boxes that
-//! only the recipient opens and grant tags bound to both device keys. It does not encrypt.
+//! Covers the sync engine plus the small doubles of the status, keys and asset index tests. The application crate
+//! cannot depend on the adapters' real `VaultCrypto`, so [`FakeCrypto`] is a deterministic stand-in with the same
+//! observable contract: `"BENV" | version | purpose | epoch u32 BE` envelopes whose keyed tag fails for a foreign key,
+//! purpose or AAD, header MACs keyed by the epoch key, sealed boxes that only the recipient opens and grant tags bound
+//! to both device keys. It does not encrypt.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -1436,7 +1436,7 @@ pub fn ops_of(batches: &[AppliedBatch]) -> Vec<String> {
 pub struct WorldOptions {
     pub policy: Option<SyncPolicy>,
     pub keyring: Option<VaultKeyring>,
-    /// Python default `with_header = True`.
+    /// Default `with_header = True`.
     pub without_header: bool,
     pub notifier: bool,
     /// The applier saves a `dev_new` device row for every batch (a pull that introduces a device).

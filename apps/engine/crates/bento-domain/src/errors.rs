@@ -1,10 +1,8 @@
-//! Port of `bento/domain/errors.py`.
-//!
-//! Every Python `FooError(DomainError)` subclass is a constructor `DomainError::foo(...)` plus a `pub const FOO`
+//! Every domain error kind is a constructor `DomainError::foo(...)` plus a `pub const FOO`
 //! code; callers match on `err.code`. This module also exports two crate-wide macros:
 //!
 //! - [`details!`](crate::details): builds a `serde_json::Map` for `DomainError::details`.
-//! - [`str_enum!`](crate::str_enum): a Python `StrEnum` (serde renames, `as_str`, `ALL`, `Display`, `FromStr`).
+//! - [`str_enum!`](crate::str_enum): a string-valued enum (serde renames, `as_str`, `ALL`, `Display`, `FromStr`).
 
 use std::fmt;
 
@@ -24,9 +22,9 @@ macro_rules! details {
     }};
 }
 
-/// A Python `StrEnum`: a fieldless enum whose variants serialize to exact strings.
+/// A string-valued enum: a fieldless enum whose variants serialize to exact strings.
 ///
-/// Generates `as_str`, `value` (alias), `ALL` (declaration order, like Python iteration), `Display`, `FromStr`
+/// Generates `as_str`, `value` (alias), `ALL` (declaration order), `Display`, `FromStr`
 /// (error [`UnknownEnumValue`]), `AsRef<str>`, and serde (de)serialization to the given strings. `Ord` follows the
 /// declaration order.
 #[macro_export]
@@ -55,7 +53,7 @@ macro_rules! str_enum {
                 }
             }
 
-            /// Same as `as_str` (Python `.value`).
+            /// Same as `as_str`.
             pub const fn value(&self) -> &'static str {
                 self.as_str()
             }
@@ -97,7 +95,7 @@ macro_rules! str_enum {
     };
 }
 
-/// A string that is not a member of a `str_enum!` (Python `ValueError` from `MyEnum(value)`).
+/// A string that is not a member of a `str_enum!` (an invalid enum value).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{value:?} is not a valid {type_name}")]
 pub struct UnknownEnumValue {
@@ -119,7 +117,7 @@ pub type ErrorDetails = Map<String, Value>;
 
 /// The base error of the domain: a stable `code`, a human message and structured `details`.
 ///
-/// `Display` is the message (Python `__str__`).
+/// `Display` is the message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DomainError {
     pub code: String,
@@ -163,7 +161,7 @@ pub const VAULT_LOCKED: &str = "vault_locked";
 pub const VAULT_CREATION_IN_PROGRESS: &str = "vault_creation_in_progress";
 pub const VAULT_ALREADY_EXISTS: &str = "vault_already_exists";
 pub const RECOVERY_CODE_INVALID: &str = "recovery_code_invalid";
-/// Code of Python `IntegrityError` (`DomainError::integrity`).
+/// Code of an integrity failure (`DomainError::integrity`).
 pub const INTEGRITY_FAILED: &str = "integrity_failed";
 pub const DEVICE_NOT_FOUND: &str = "device_not_found";
 pub const BACKUP_SOURCE_INVALID: &str = "backup_source_invalid";
@@ -203,7 +201,7 @@ impl DomainError {
         Self::new(code, message, ErrorDetails::new())
     }
 
-    /// Whether this error carries `code` (Python `isinstance` against a subclass).
+    /// Whether this error carries `code` (the error is of that kind).
     pub fn is(&self, code: &str) -> bool {
         self.code == code
     }
@@ -284,7 +282,7 @@ impl DomainError {
         Self::simple(TELEGRAM_NOT_CONFIGURED, "Telegram storage is not configured")
     }
 
-    /// Python `OCRDisabledError`.
+    /// OCR is disabled.
     pub fn ocr_disabled() -> Self {
         Self::simple(OCR_DISABLED, "OCR is disabled")
     }
@@ -319,7 +317,7 @@ impl DomainError {
         )
     }
 
-    /// `details.keys` is sorted, like Python.
+    /// `details.keys` is sorted.
     pub fn settings_source_locked<I, S>(keys: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -399,7 +397,7 @@ impl DomainError {
         )
     }
 
-    /// Python `IntegrityError` (code `integrity_failed`).
+    /// An integrity failure (code `integrity_failed`).
     pub fn integrity(what: impl Into<String>) -> Self {
         Self::new(
             INTEGRITY_FAILED,

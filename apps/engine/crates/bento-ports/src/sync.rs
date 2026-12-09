@@ -1,5 +1,3 @@
-//! Port of `bento/ports/sync.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
@@ -33,12 +31,12 @@ pub struct EntityState {
 /// A purged entity as `(entity, entity_id, hlc)`.
 pub type PurgedEntry = (String, String, String);
 
-/// Python `AsyncIterator[EntityState]`; each item may fail (reading or decoding the snapshot).
+/// A stream of entity states; each item may fail (reading or decoding the snapshot).
 pub type EntityStateStream<'a> = BoxStream<'a, Result<EntityState, DomainError>>;
 
 #[async_trait]
 pub trait SyncOutboxPort: Send + Sync {
-    /// Python default: `limit = 256`.
+    /// Default: `limit = 256`.
     async fn pending(&self, limit: i64) -> Result<Vec<OutboxEntry>, DomainError>;
 
     async fn remove(&self, seqs: &[i64]) -> Result<(), DomainError>;
@@ -71,7 +69,7 @@ pub trait SyncApplyPort: Send + Sync {
     ) -> Result<i64, DomainError>;
 
     /// `source` is the snapshot's creator; device rows it introduces count as already reviewed.
-    /// Python default: `source = None`.
+    /// Default: `source = None`.
     async fn apply_snapshot(
         &self,
         states: EntityStateStream<'_>,
@@ -82,7 +80,7 @@ pub trait SyncApplyPort: Send + Sync {
 
 #[async_trait]
 pub trait SnapshotSourcePort: Send + Sync {
-    /// Every synced entity state (a plain `def` returning an async iterator in Python).
+    /// Every synced entity state.
     fn iter_states(&self) -> EntityStateStream<'_>;
 
     /// `(entity, entity_id, hlc)` tuples.
@@ -166,14 +164,14 @@ mod tests {
     }
 }
 
-// Application-level sync ports (Python `bento/application/sync/ports.py`), here so adapters can implement them.
+// Application-level sync ports, here so adapters can implement them.
 
 #[async_trait]
 pub trait SyncOutboxStorePort: SyncOutboxPort {
-    /// Pending entries with `seq > after_seq`, ascending. Python defaults: `after_seq = 0`, `limit = 500`.
+    /// Pending entries with `seq > after_seq`, ascending. Defaults: `after_seq = 0`, `limit = 500`.
     async fn page(&self, after_seq: i64, limit: i64) -> Result<Vec<OutboxEntry>, DomainError>;
 
-    /// Size of the pending entries with `seq > after_seq`. Python default: `after_seq = 0`.
+    /// Size of the pending entries with `seq > after_seq`. Default: `after_seq = 0`.
     async fn backlog(&self, after_seq: i64) -> Result<OutboxBacklog, DomainError>;
 
     async fn clear(&self) -> Result<(), DomainError>;
@@ -184,7 +182,7 @@ pub trait SyncStateStorePort: SyncStateRepositoryPort {
     async fn delete_value(&self, key: &str) -> Result<(), DomainError>;
 }
 
-/// Python overrides `SyncApplyPort.apply_batch` with the keyword arguments `sender` and `sent_at`. Rust cannot
+/// `SyncApplierPort` widens `SyncApplyPort::apply_batch` with `sender` and `sent_at`. Rust cannot
 /// overload a supertrait method, so the widened form is `apply_batch_from`; `apply_batch` stays the plain one
 /// (`sender = None`, `sent_at = None`).
 #[async_trait]
@@ -228,7 +226,7 @@ pub struct EmbeddingIndexRecord {
 /// Explicit `asset_index` ops emitted by the OCR and embedding services after a successful index write.
 #[async_trait]
 pub trait AssetIndexRecorderPort: Send + Sync {
-    /// Python default: `language = None`.
+    /// Default: `language = None`.
     async fn record_ocr(
         &self,
         asset_id: &str,

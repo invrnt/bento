@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_search.py`: `GET /search` (hybrid text + smart search).
+//! `GET /search` (hybrid text + smart search).
 
 use std::sync::Arc;
 
@@ -98,7 +98,7 @@ pub struct SearchResponse {
     pub devices: Vec<SearchDeviceFacetResponse>,
 }
 
-/// Python `Callable[[], list[SearchDeviceFacetResponse]]`.
+/// Lists the device facets of search.
 pub type SourceDevices = Arc<dyn Fn() -> Result<Vec<SearchDeviceFacetResponse>, DomainError> + Send + Sync>;
 
 #[derive(Clone)]
@@ -173,7 +173,7 @@ pub async fn search(State(state): State<AppState>, query: QueryParams, headers: 
     .await;
     match result {
         Ok(response) => ok_json(&response),
-        // Python let search failures surface as unhandled exceptions.
+        // Search failures surface as internal errors.
         Err(error) => internal_server_error(&error),
     }
 }
@@ -376,8 +376,7 @@ fn _build_search_dependencies(state: &AppState, provider: &str) -> Result<Search
     })
 }
 
-/// The query side of the provider `build_query_provider` chose (Python passed the provider object itself and the
-/// composite index told the two shapes apart by `embed_query`).
+/// The query side of the provider `build_query_provider` chose.
 fn _query_embedding_provider(provider: EmbeddingProvider) -> QueryEmbeddingProvider {
     match provider {
         EmbeddingProvider::LlamaCpp(llama) => QueryEmbeddingProvider::Current(Arc::new(LlamaQueryProvider(llama))),
@@ -440,7 +439,7 @@ pub fn _start_of_day(value: NaiveDate) -> DateTime<Utc> {
 }
 
 pub fn _end_of_day(value: NaiveDate) -> DateTime<Utc> {
-    // Python `time.max`: 23:59:59.999999.
+    // End of day: 23:59:59.999999.
     let end = NaiveTime::from_hms_micro_opt(23, 59, 59, 999_999).unwrap_or(NaiveTime::MIN);
     value.and_time(end).and_utc()
 }

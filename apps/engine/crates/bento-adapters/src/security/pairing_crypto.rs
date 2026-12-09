@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/security/pairing_crypto.py`: pairing cryptography (architecture/telegram-first.md
+//! Pairing cryptography (architecture/telegram-first.md
 //! § Pairing Protocol, pairing-relay-contract § Inner protocol).
 //!
 //! Every session method produces or consumes a complete relay binary frame `type u8 || payload`:
@@ -15,10 +15,11 @@
 //! so replayed, reordered, dropped or reflected frames fail authentication. Any failure poisons the
 //! session; callers must abort and burn the code.
 //!
-//! SPAKE2 is the Ed25519 group of python-spake2 0.9 through the `spake2` crate 0.4 (same M/N constants, password
-//! hashing `HKDF(salt=b"", info=b"SPAKE2 pw")` and transcript `SHA256(H(pw)||H(idA)||H(idB)||X||Y||K)`). The only
-//! randomness is the 64-byte scalar entropy: Python reads it big-endian, curve25519-dalek little-endian, so
-//! [`SpakeEntropy`] reverses it and an injected `random_bytes` reproduces Python's messages exactly.
+//! SPAKE2 is the Ed25519 group earlier Bento versions used (python-spake2 0.9), through the `spake2` crate 0.4 (same
+//! M/N constants, password hashing `HKDF(salt=b"", info=b"SPAKE2 pw")` and transcript
+//! `SHA256(H(pw)||H(idA)||H(idB)||X||Y||K)`). The only randomness is the 64-byte scalar entropy: python-spake2 reads it
+//! big-endian, curve25519-dalek little-endian, so [`SpakeEntropy`] reverses it and an injected `random_bytes`
+//! reproduces those messages exactly.
 
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
@@ -159,7 +160,8 @@ pub fn sas_from_bits(bits: &[u8]) -> Result<Sas, DomainError> {
 }
 
 /// `random_bytes` as the `rand_core` 0.6 RNG the `spake2` crate takes. The scalar is drawn with one 64-byte
-/// `fill_bytes`; python-spake2 reads `entropy_f(64)` big-endian and dalek little-endian, hence the reversal.
+/// `fill_bytes`; python-spake2 (earlier Bento versions) reads `entropy_f(64)` big-endian and dalek little-endian, hence
+/// the reversal.
 struct SpakeEntropy(RandomBytes);
 
 impl rand_core_06::RngCore for SpakeEntropy {
@@ -189,9 +191,9 @@ impl rand_core_06::RngCore for SpakeEntropy {
 
 impl rand_core_06::CryptoRng for SpakeEntropy {}
 
-/// Reject peer SPAKE2 elements python-spake2 would not decode: non-canonical `y` (>= p) and the small-order
-/// points (identity, order 2, 4, 8). Mixed-order points need curve arithmetic; they pass here but cannot match
-/// an honest peer's key, so they fail at confirmation instead of at `finish`.
+/// Reject peer SPAKE2 elements earlier Bento versions (python-spake2) would not decode: non-canonical `y` (>= p) and
+/// the small-order points (identity, order 2, 4, 8). Mixed-order points need curve arithmetic; they pass here but
+/// cannot match an honest peer's key, so they fail at confirmation instead of at `finish`.
 fn plausible_element(element: &[u8]) -> bool {
     const P: [u8; 32] = {
         let mut p = [0xffu8; 32];
@@ -657,7 +659,7 @@ impl FallbackPairingKeysPort for FallbackPairingKeys {
         FallbackPairingKeys::public_key(self)
     }
 
-    /// The port is infallible: invalid inputs (Python raised `ValidationFailedError`) give `""`, which no
+    /// The port is infallible: invalid inputs give `""`, which no
     /// `verify_commitment` accepts.
     fn commitment(&self, device_public_key: &[u8], request_id: &str) -> String {
         FallbackPairingKeys::commitment(self, device_public_key, request_id).unwrap_or_default()
@@ -728,7 +730,7 @@ impl PairingCryptoFactory {
     }
 }
 
-/// A session that failed construction (empty password): every call fails like Python's constructor did.
+/// A session that failed construction (empty password): every call fails.
 struct RejectedSession;
 
 impl PairingCryptoSessionPort for RejectedSession {
@@ -818,7 +820,7 @@ mod tests {
     }
 
     #[test]
-    fn spake2_exchange_matches_python_vectors() {
+    fn spake2_exchange_matches_reference_vectors() {
         let vectors = load("pairing_crypto.json");
         assert_eq!(vectors["host_id"].as_str().unwrap().as_bytes(), HOST_ID);
         assert_eq!(vectors["guest_id"].as_str().unwrap().as_bytes(), GUEST_ID);
@@ -894,7 +896,7 @@ mod tests {
     }
 
     #[test]
-    fn spake2_mismatch_matches_python_vectors() {
+    fn spake2_mismatch_matches_reference_vectors() {
         let vectors = load("pairing_crypto.json");
         let case = &vectors["mismatch"];
         let seed = |key: &str| Some(deterministic_random(case[key].as_str().unwrap().as_bytes()));
@@ -927,7 +929,7 @@ mod tests {
     }
 
     #[test]
-    fn bad_spake2_frames_match_python_vectors() {
+    fn bad_spake2_frames_match_reference_vectors() {
         let vectors = load("pairing_crypto.json");
         for case in vectors["bad_spake2_frames"].as_array().unwrap() {
             let session = factory().guest_session(PASSWORD).unwrap();
@@ -940,7 +942,7 @@ mod tests {
     }
 
     #[test]
-    fn sas_and_commitments_match_python_vectors() {
+    fn sas_and_commitments_match_reference_vectors() {
         let vectors = load("pairing_crypto.json");
         let emojis: Vec<&str> = vectors["sas_emojis"]
             .as_array()
@@ -1348,5 +1350,89 @@ mod tests {
         let (host, _guest) = confirmed();
         assert_eq!(format!("{host:?}"), "PairingCryptoSession(role=host, state=confirmed)");
         assert_eq!(format!("{:?}", factory().fallback_keys()), "FallbackPairingKeys()");
+    }
+
+    #[test]
+    fn fallback_sas_binds_the_transcript() {
+        let deterministic = PairingCryptoFactory::new(Some(deterministic_random(b"fallback-transcript")));
+        let (guest, host) = (deterministic.fallback_keys(), deterministic.fallback_keys());
+        let base = transcript(&guest.public_key(), &host.public_key(), REQUEST_ID, &GUEST_DEVICE_KEY);
+        let reference = host.sas_with(&guest.public_key(), &base).unwrap();
+        let mut other_id = base.clone();
+        other_id.request_id = "req_other".to_owned();
+        assert_ne!(host.sas_with(&guest.public_key(), &other_id).unwrap(), reference);
+        let mut other_device = base.clone();
+        other_device.guest_device_public_key = (2u8..34).collect();
+        assert_ne!(host.sas_with(&guest.public_key(), &other_device).unwrap(), reference);
+        let intruder = deterministic.fallback_keys();
+        let swapped = transcript(
+            &intruder.public_key(),
+            &host.public_key(),
+            REQUEST_ID,
+            &GUEST_DEVICE_KEY,
+        );
+        assert_ne!(host.sas_with(&intruder.public_key(), &swapped).unwrap(), reference);
+        let roles_swapped = transcript(&host.public_key(), &guest.public_key(), REQUEST_ID, &GUEST_DEVICE_KEY);
+        assert_ne!(host.sas_with(&guest.public_key(), &roles_swapped).unwrap(), reference);
+    }
+
+    #[test]
+    fn fallback_grant_key_agrees_and_is_separate_from_the_sas() {
+        let (guest, host, intruder) = (
+            factory().fallback_keys(),
+            factory().fallback_keys(),
+            factory().fallback_keys(),
+        );
+        let t = transcript(&guest.public_key(), &host.public_key(), REQUEST_ID, &GUEST_DEVICE_KEY);
+        let guest_key = guest.grant_key_with(&host.public_key(), &t).unwrap();
+        let host_key = host.grant_key_with(&guest.public_key(), &t).unwrap();
+        assert_eq!(guest_key, host_key);
+        assert_eq!(host_key.len(), 32);
+        // Different HKDF info than the SAS: the SAS emojis are not the grant key's first 24 bits.
+        assert_ne!(
+            sas_from_bits(&host_key[..3]).unwrap(),
+            host.sas_with(&guest.public_key(), &t).unwrap()
+        );
+        let mut other_id = t.clone();
+        other_id.request_id = "req_other".to_owned();
+        assert_ne!(host.grant_key_with(&guest.public_key(), &other_id).unwrap(), host_key);
+        let intruder_t = transcript(
+            &guest.public_key(),
+            &intruder.public_key(),
+            REQUEST_ID,
+            &GUEST_DEVICE_KEY,
+        );
+        assert_ne!(
+            intruder.grant_key_with(&guest.public_key(), &intruder_t).unwrap(),
+            host_key
+        );
+        let mut empty_id = t.clone();
+        empty_id.request_id.clear();
+        for (keys, peer, call) in [
+            (&host, intruder.public_key(), t.clone()),
+            (&intruder, guest.public_key(), t.clone()),
+            (&host, guest.public_key(), empty_id),
+            (&host, host.public_key(), t.clone()),
+        ] {
+            assert_eq!(keys.grant_key_with(&peer, &call).unwrap_err().code, "integrity_failed");
+        }
+    }
+
+    #[test]
+    fn commitment_rejects_a_changed_last_character_and_debug_hides_the_password() {
+        let guest = factory().fallback_keys();
+        let commitment = guest.commitment(&GUEST_DEVICE_KEY, REQUEST_ID).unwrap();
+        let last = if commitment.ends_with('A') { "B" } else { "A" };
+        let changed = format!("{}{last}", &commitment[..42]);
+        assert!(!verify_commitment(
+            &changed,
+            &guest.public_key(),
+            &GUEST_DEVICE_KEY,
+            REQUEST_ID
+        ));
+        let (host, _guest) = confirmed();
+        let text = format!("{host:?}");
+        assert!(!text.contains(std::str::from_utf8(PASSWORD).unwrap()));
+        assert_eq!(format!("{:?}", factory()), "PairingCryptoFactory()");
     }
 }

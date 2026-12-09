@@ -1,4 +1,4 @@
-//! Port of `bento/domain/file_io.py`: streaming file helpers shared by every layer (standard library only).
+//! Streaming file helpers shared by every layer (standard library only).
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -14,7 +14,7 @@ pub fn sha256_file(path: &Path) -> io::Result<String> {
     sha256_file_chunked(path, IO_CHUNK_BYTES)
 }
 
-/// Hex SHA-256 of a file, read in `chunk_bytes` blocks (Python `sha256_file(path, chunk_bytes=...)`).
+/// Hex SHA-256 of a file, read in `chunk_bytes` blocks.
 pub fn sha256_file_chunked(path: &Path, chunk_bytes: usize) -> io::Result<String> {
     let mut handle = File::open(path)?;
     let mut digest = Sha256::new();

@@ -1,5 +1,3 @@
-//! Port of `bento/domain/assets.py`.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -77,7 +75,7 @@ crate::str_enum! {
 }
 
 impl ProcessingState {
-    /// States reachable from this one (Python `_TRANSITIONS[state]`).
+    /// States reachable from this one.
     pub fn allowed_transitions(self) -> &'static [ProcessingState] {
         use ProcessingState::*;
         match self {
@@ -204,7 +202,7 @@ impl AssetMetadata {
         }
     }
 
-    /// Python `__post_init__` checks.
+    /// Construction-time invariant checks.
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.original_filename.trim().is_empty() {
             return Err(DomainError::invalid("Asset filename is required"));
@@ -224,7 +222,7 @@ impl AssetMetadata {
                 crate::details! {"sha256" => self.sha256},
             ));
         }
-        if !is_python_hex(&self.sha256) {
+        if !is_hex_literal(&self.sha256) {
             return Err(DomainError::validation_failed(
                 "Asset sha256 must be hexadecimal",
                 crate::details! {"sha256" => self.sha256},
@@ -265,9 +263,9 @@ impl AssetMetadata {
     }
 }
 
-/// Python `int(text, 16)` acceptance: optional sign, optional `0x`, underscores between digits, surrounding
+/// Hex integer literal acceptance: optional sign, optional `0x`, underscores between digits, surrounding
 /// whitespace.
-fn is_python_hex(text: &str) -> bool {
+fn is_hex_literal(text: &str) -> bool {
     let trimmed = text.trim();
     let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
     let digits = unsigned
@@ -318,13 +316,13 @@ pub struct Asset {
     /// Set on an old asset (in trash) replaced by its edited version (D4): id of the new asset.
     #[serde(default)]
     pub replaced_by: Option<String>,
-    /// Library space of the item (`domain/spaces.py`); local, never synced.
+    /// Library space of the item (`crate::spaces`); local, never synced.
     #[serde(default = "personal_space")]
     pub space_id: String,
 }
 
 impl Asset {
-    /// A validated asset with the optional fields at their Python defaults (origin `device`, placement `auto`,
+    /// A validated asset with the optional fields at their defaults (origin `device`, placement `auto`,
     /// rotation 0, personal space).
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -360,7 +358,7 @@ impl Asset {
         .checked()
     }
 
-    /// Python `__post_init__` checks.
+    /// Construction-time invariant checks.
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.id.trim().is_empty() {
             return Err(DomainError::invalid("Asset id is required"));
@@ -447,7 +445,7 @@ impl Asset {
         })
     }
 
-    /// Python default `placement=Placement.MANUAL`.
+    /// Default placement: `Placement::Manual`.
     pub fn move_to(&self, folder_id: Option<String>, at: DateTime<Utc>, placement: Placement) -> Asset {
         Asset {
             folder_id,

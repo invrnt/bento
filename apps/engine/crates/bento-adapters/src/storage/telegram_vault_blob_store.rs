@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/storage/telegram_vault_blob_store.py`.
-//!
 //! Encrypted blobs in the vault Files channel (architecture/telegram-first.md § Blob format v2, § Rate and size).
 //!
 //! A blob is one continuous v2 ciphertext stream split into `<opaque>.bpart` documents of `part_size` bytes, so a
@@ -15,8 +13,8 @@
 //! Every blob belongs to one space (`BlobRef.space_id`, `upload_sessions.space_id`): its parts go to that space's
 //! Files channel, sealed with that space's keyring (`SpaceSessionPort`).
 //!
-//! Works with any `RemotePartStorePort` (MTProto or the fake cloud). Python discovered the optional part-store
-//! capabilities with `isinstance` on runtime-checkable protocols; here the composition root hands them over in
+//! Works with any `RemotePartStorePort` (MTProto or the fake cloud). The optional part-store
+//! capabilities are explicit: the composition root hands them over in
 //! `PartStoreCapabilities` (usually the same `Arc` as `parts`, coerced to each capability trait).
 
 use std::collections::HashMap;
@@ -165,7 +163,7 @@ pub trait FastLanePartDownloader: Send + Sync {
     ) -> Result<PathBuf, DomainError>;
 }
 
-/// The optional capabilities of the part store (`isinstance(parts, PartBatchUploader)` and friends in Python).
+/// The optional capabilities of the part store.
 #[derive(Clone, Default)]
 pub struct PartStoreCapabilities {
     pub batch: Option<Arc<dyn PartBatchUploader>>,
@@ -235,7 +233,7 @@ pub fn map_ciphertext_range(parts: &[BlobPart], offset: i64, length: i64) -> Vec
     slices
 }
 
-/// Collaborators of `TelegramVaultBlobStore` (the Python keyword-only constructor arguments).
+/// Collaborators of `TelegramVaultBlobStore`.
 pub struct TelegramVaultBlobStoreDeps {
     pub spaces: Arc<dyn SpaceSessionPort>,
     pub parts: Arc<dyn RemotePartStorePort>,

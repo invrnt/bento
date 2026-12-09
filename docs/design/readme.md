@@ -1,13 +1,15 @@
 # The README is a bento tray
 
-The repository README is built, not written by hand. `scripts/readme/build.py` draws every scene as a
+The repository README is built, not written by hand. `scripts/readme/build.ts` (Bun) draws every scene as a
 self-contained SVG and arranges them in `README.md` (English) and `README.es.md` (Spanish). Edit the builder,
 never the generated files.
 
 ```sh
-uv run scripts/readme/build.py                       # scenes + both READMEs
-uv run scripts/readme/build.py --only how --png /tmp/readme-preview --no-write   # preview one module as PNG
-uv run scripts/readme/build.py --check               # fail when the committed output is stale
+bun install --cwd scripts/readme --frozen-lockfile  # once: harfbuzzjs and wawoff2 (font subsetting)
+bun scripts/readme/build.ts                         # scenes + both READMEs
+bun scripts/readme/build.ts --only how --png /tmp/readme-preview --no-write   # preview one module as PNG
+bun scripts/readme/build.ts --check                 # fail when the committed output is stale
+bun test scripts/readme                             # kit and page tests
 ```
 
 ## Concept
@@ -36,12 +38,16 @@ complete, legible state.
 
 ## Scene contract
 
-A scene module lives in `scripts/readme/scenes/<module>.py` and exports:
+A scene module lives in `scripts/readme/scenes/<module>.ts`, is listed in `MODULES` in `build.ts`, and exports:
 
-```python
-THEMED = True                      # False: theme-neutral controls
-SCENES = {"how": build}            # file prefix -> build(ctx: Ctx) -> Scene
+```ts
+export const THEMED = true;                  // false: theme-neutral controls
+export const SCENES = { how: build };        // file prefix -> build(ctx: Ctx) -> Scene
 ```
+
+Kit methods keep positional parameters in a fixed order; optional ones can go in a trailing object
+(`s.text(x, y, "Hi", 12, { font: "mono" })`). Number formatting (`n`, `pyRound`, `pyFixed`, `pySum` from
+`scripts/lib/pyformat.ts`) rounds exact ties to even, so the output stays byte-identical across rebuilds.
 
 `build` is called once per variant: language (`en`, `es`) x theme (`light`, `dark`, or only `neutral`) x width
 (desktop 838 px, mobile 324 px). Files are named `<name>-<lang>[-<theme>][-m].svg` in `docs/assets/readme/`.
@@ -50,7 +56,7 @@ SCENES = {"how": build}            # file prefix -> build(ctx: Ctx) -> Scene
   column, so sizes here are sizes on the page. Minimum text size: 12 px (11 px on mobile, 11 px for mono).
 - Keep `PAD` (4 px) free above and below; compartments (`Scene.comp`) are `GAP` (8 px) apart and span the full
   width. Sections start with `Scene.heading`.
-- All copy lives in a per-module `T = {"en": {...}, "es": {...}}`; Spanish uses *tuteo*, accents and sentence case.
+- All copy lives in a per-module `T = { en: {...}, es: {...} }`; Spanish uses *tuteo*, accents and sentence case.
 - The embedded fonts carry Latin text only: arrows, check marks and the like are drawn (`Scene.arrow`,
   `Scene.check`, `Scene.icon`).
 - Motion goes through `Scene.track` / `show` / `loop` / `typed` / `draw` on one looping timeline per scene. The
@@ -84,6 +90,9 @@ Measured on the live repository page with the README rendered by GitHub's Markdo
 
 ## Fonts and icons
 
-Geist and Geist Mono are subset per scene at build time from `apps/site/src/assets/fonts` (OFL). The hero also
-carries a subset of Mona Sans (`scripts/readme/fonts`, OFL), GitHub's typeface, only where GitHub's interface is
-imitated. Icons are Lucide (ISC), extracted to `scripts/readme/icons.json`.
+Geist and Geist Mono are subset per scene at build time from `apps/site/src/assets/fonts` (OFL), with HarfBuzz's
+subsetter (`harfbuzzjs`) and Google's WOFF2 encoder (`wawoff2`). The hero also carries a subset of Mona Sans
+(`scripts/readme/fonts`, OFL), GitHub's typeface, only where GitHub's interface is imitated. Text is measured with
+the fonts' own advance widths: Geist and Geist Mono are read with HarfBuzz at weights 400, 500 and 600, and Mona Sans
+from `fonts/mona-sans-widths.json`. Icons are Lucide
+(ISC), extracted to `scripts/readme/icons.json`.

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/telegram_mtproto/transport.py`.
-//!
 //! `VaultTransportPort` over MTProto: vault channels, header, Sync channel messages, and the Inbox.
 //!
 //! Text is always sent without entities: headers and pairing messages are JSON whose base64url values contain
@@ -848,7 +846,7 @@ pub fn filter_title(filter: &tl::types::DialogFilter) -> String {
 }
 
 pub fn check_text(text: &str) -> Result<(), DomainError> {
-    // Python's `len` counts code points; Telegram's limit is in UTF-16 units, close enough for JSON text.
+    // The length counts code points; Telegram's limit is in UTF-16 units, close enough for JSON text.
     let length = text.chars().count();
     if length > MAX_TEXT_CHARS {
         return Err(DomainError::validation_failed(

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/child_processes.py`.
-//!
 //! Hardened launch helpers for external tools such as ffmpeg and ffprobe.
 //!
 //! Children receive an allowlisted environment, so per-launch secrets and unrelated configuration are never
@@ -13,10 +11,10 @@ use std::path::{Component, Path, PathBuf};
 const ALLOWED_ENVIRONMENT: &[&str] = &["PATH", "HOME", "LANG", "TMPDIR", "TEMP", "TMP"];
 const WINDOWS_ALLOWED_ENVIRONMENT: &[&str] = &["SYSTEMROOT", "WINDIR"];
 
-/// Python `os.pathsep` of the running host.
+/// `PATH` list separator of the running host.
 const PATH_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 
-/// Python `ValueError("Executable names must not contain a directory")`.
+/// Error message for executable names that contain a directory.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("Executable names must not contain a directory")]
 pub struct InvalidExecutableName;
@@ -53,7 +51,7 @@ pub fn child_environment(environ: Option<&HashMap<String, String>>, windows: Opt
 
 /// Absolute path of `name` found in an absolute `PATH` directory other than the current one.
 ///
-/// Returns `None` for names that contain a directory (Python raised `ValueError`); use
+/// Returns `None` for names that contain a directory; use
 /// [`try_resolve_executable`] to tell that case apart.
 pub fn resolve_executable(
     name: &str,
@@ -69,7 +67,7 @@ pub fn resolve_executable(
     }
 }
 
-/// [`resolve_executable`] that fails like Python for names containing a directory.
+/// [`resolve_executable`] that fails for names containing a directory.
 pub fn try_resolve_executable(
     name: &str,
     environ: Option<&HashMap<String, String>>,
@@ -231,7 +229,7 @@ mod tests {
         path
     }
 
-    /// Python also `chdir`s into the planted directory; tests here run in parallel threads, so the working
+    /// Tests here run in parallel threads, so the working
     /// directory is left alone and relative entries stand in for it.
     #[cfg(unix)]
     #[test]

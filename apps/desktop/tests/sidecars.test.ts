@@ -1,9 +1,8 @@
 import { EventEmitter } from "node:events";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { type SidecarEngine, sidecarRuntimeEnvironment } from "../src/main/build-config";
+import { sidecarRuntimeEnvironment } from "../src/main/build-config";
 import { RedactingLog } from "../src/main/redaction";
 import { LEGACY_SECRET_SETTING_KEYS } from "../src/main/secrets";
 import {
@@ -47,13 +46,12 @@ function sidecarBehaviour(command: string, child: FakeChild, port = API_PORT): v
   if (command === "api") queueMicrotask(() => child.stdout.write(`BENTO_API_READY {"port":${port}}\n`));
 }
 
-function setup(engine?: SidecarEngine) {
+function setup() {
   const launches: Array<{ command: string; args: string[]; child: FakeChild; env: NodeJS.ProcessEnv }> = [];
   const fetch = vi.fn(async () => jsonResponse({ status: "ready" }));
   const delay = vi.fn(async () => undefined);
   const supervisor = new SidecarSupervisor({
     command: { executable: "bento-sidecar", prefixArguments: [] },
-    ...(engine ? { engine } : {}),
     dataDir: "/tmp/bento-test-data",
     secretEnvironment: { legacy_bot_token: "legacy-secret" },
     randomToken: () => "unguessable-per-launch-token-1234567890",
@@ -71,11 +69,11 @@ function setup(engine?: SidecarEngine) {
 }
 
 describe("authenticated sidecar lifecycle", () => {
-  it("starts api with --migrate, waits for authenticated API readiness, then starts worker", async () => {
+  it("starts one api --migrate process, which hosts the worker, and waits for authenticated readiness", async () => {
     const { fetch, launches, supervisor } = setup();
     await supervisor.start();
 
-    expect(launches.map((launch) => launch.command)).toEqual(["api", "worker"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api"]);
     expect(launches[0]?.args).toEqual(["--migrate"]);
     // Neither the port nor the token is ever on a command line.
     for (const launch of launches) expect(launch.args.join(" ")).not.toMatch(/--port|unguessable/u);
@@ -85,13 +83,11 @@ describe("authenticated sidecar lifecycle", () => {
       DATA_DIR: "/tmp/bento-test-data",
       BENTO_DESKTOP_ORIGIN: BENTO_ORIGIN,
     });
-    // Every sidecar learns the host PID so it can stop itself if the host dies.
-    for (const launch of launches) expect(launch.env.BENTO_PARENT_PID).toBe(String(process.pid));
+    // The sidecar learns the host PID so it can stop itself if the host dies.
+    expect(launches[0]?.env.BENTO_PARENT_PID).toBe(String(process.pid));
     expect(launches[0]?.env).not.toHaveProperty("API_PORT");
     expect(Object.values(launches[0]!.env)).not.toContain("legacy-secret");
     expect(launches[0]?.env.BENTO_DESKTOP_API_TOKEN).toBe("unguessable-per-launch-token-1234567890");
-    // Only the API needs the token.
-    expect(launches[1]!.env).not.toHaveProperty("BENTO_DESKTOP_API_TOKEN");
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:43127/api/desktop/readiness");
     const headers = new Headers(init.headers);
@@ -100,22 +96,12 @@ describe("authenticated sidecar lifecycle", () => {
     expect(supervisor.status).toEqual({ state: "ready", recoveryMode: false });
   });
 
-  it("forwards no Bot API secrets and only registry-backed secret aliases", async () => {
+  it("forwards no Bot API secrets and only declared secret aliases", async () => {
     for (const legacy of LEGACY_SECRET_SETTING_KEYS) {
       expect(SECRET_SETTING_KEYS).not.toContain(legacy);
       expect(SECRET_ENVIRONMENT).not.toHaveProperty(legacy);
     }
-    const registryPath = path.resolve(import.meta.dirname, "../../api/src/bento/domain/settings_registry.py");
-    const registry = await readFile(registryPath, "utf8");
-    const registeredSecrets = Object.fromEntries(
-      [
-        ...registry.matchAll(/_field\("([a-z0-9_]+)", \("([A-Z0-9_]+)"(?:,\s*"[A-Z0-9_]+")*,?\),[^\n]*secret=True\)/gu),
-      ].map((match) => [match[1], match[2]] as const),
-    );
-    for (const [key, alias] of Object.entries(SECRET_ENVIRONMENT)) {
-      expect(registeredSecrets[key]).toBe(alias);
-      expect(SECRET_SETTING_KEYS).toContain(key);
-    }
+    for (const key of Object.keys(SECRET_ENVIRONMENT)) expect(SECRET_SETTING_KEYS).toContain(key);
 
     const legacyValues = Object.fromEntries(LEGACY_SECRET_SETTING_KEYS.map((key) => [key, `value-for-${key}`]));
     const launches: Array<{ command: string; env: NodeJS.ProcessEnv }> = [];
@@ -169,7 +155,7 @@ describe("authenticated sidecar lifecycle", () => {
       });
       await supervisor.start();
       await supervisor.runProbe({ kind: "ffmpeg" });
-      for (const command of ["api", "worker", "probe"]) {
+      for (const command of ["api", "probe"]) {
         const environment = launches.find((launch) => launch.command === command)!.env;
         expect(environment.BENTO_DEVICE_WRAPPING_KEY).toBe(key);
         expect(environment.BENTO_TELEGRAM_API_ID).toBe("12345");
@@ -183,7 +169,7 @@ describe("authenticated sidecar lifecycle", () => {
     }
   });
 
-  it("spawns packaged API and worker sidecars as production without the fake cloud", async () => {
+  it("spawns the packaged sidecar as production without the fake cloud", async () => {
     const launches: Array<{ command: string; env: NodeJS.ProcessEnv }> = [];
     const inherited = { ENVIRONMENT: "local", STORAGE_BACKEND: "fake", BENTO_DEV_STORAGE_BACKEND: "fake" };
     Object.assign(process.env, inherited);
@@ -204,12 +190,11 @@ describe("authenticated sidecar lifecycle", () => {
         },
       });
       await supervisor.start();
-      for (const command of ["api", "worker"]) {
-        const environment = launches.find((launch) => launch.command === command)!.env;
-        expect(environment.ENVIRONMENT).toBe("production");
-        expect(environment).not.toHaveProperty("STORAGE_BACKEND");
-        expect(environment).not.toHaveProperty("BENTO_DEV_STORAGE_BACKEND");
-      }
+      expect(launches.map((launch) => launch.command)).toEqual(["api"]);
+      const environment = launches[0]!.env;
+      expect(environment.ENVIRONMENT).toBe("production");
+      expect(environment).not.toHaveProperty("STORAGE_BACKEND");
+      expect(environment).not.toHaveProperty("BENTO_DEV_STORAGE_BACKEND");
     } finally {
       for (const key of Object.keys(inherited)) delete process.env[key];
     }
@@ -259,53 +244,64 @@ describe("authenticated sidecar lifecycle", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("restarts only the requested process group", async () => {
+  it("restarts the one process for any sidecar service and ignores the rest", async () => {
     const { launches, supervisor } = setup();
     await supervisor.start();
     const originalApi = launches[0]!.child;
-    const originalWorker = launches[1]!.child;
 
     await supervisor.restart(["worker"]);
-    expect(originalWorker.signals).toEqual(["SIGTERM"]);
-    expect(originalApi.signals).toEqual([]);
-    expect(launches.map((launch) => launch.command)).toEqual(["api", "worker", "worker"]);
-
-    await supervisor.restart(["api"]);
     expect(originalApi.signals).toEqual(["SIGTERM"]);
-    expect(launches.slice(-2).map((launch) => launch.command)).toEqual(["api", "worker"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "api"]);
+    // A controlled restart reuses the migrated catalog.
+    expect(launches[1]?.args).toEqual([]);
+
+    await supervisor.restart(["api", "worker"]);
+    await supervisor.restart(["desktop"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "api", "api", "api"]);
+    for (const launch of launches.slice(0, -1)) expect(launch.child.signals).toEqual(["SIGTERM"]);
+
+    await supervisor.restart([]);
+    await supervisor.restart(["relay"]);
+    expect(launches).toHaveLength(4);
+    expect(supervisor.status.state).toBe("ready");
   });
 
-  it("uses bounded exponential crash backoff and enters recovery after three crashes", async () => {
+  it("restarts a crashed sidecar with bounded backoff and enters recovery after three crashes", async () => {
     const { delay, launches, supervisor } = setup();
     const statuses: unknown[] = [];
     supervisor.on("status", (status) => statuses.push(status));
     await supervisor.start();
 
-    launches[1]!.child.exit(1);
-    await vi.waitFor(() => expect(launches.filter((item) => item.command === "worker")).toHaveLength(2));
+    launches[0]!.child.exit(1);
+    await vi.waitFor(() => expect(launches).toHaveLength(2));
+    await vi.waitFor(() => expect(supervisor.status.state).toBe("ready"));
     launches.at(-1)!.child.exit(1);
-    await vi.waitFor(() => expect(launches.filter((item) => item.command === "worker")).toHaveLength(3));
+    await vi.waitFor(() => expect(launches).toHaveLength(3));
+    await vi.waitFor(() => expect(supervisor.status.state).toBe("ready"));
     launches.at(-1)!.child.exit(1);
     await vi.waitFor(() => expect(supervisor.status).toEqual({ state: "recovery", recoveryMode: true }));
 
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "api", "api"]);
     expect(delay.mock.calls.slice(0, 2).map(([milliseconds]) => milliseconds)).toEqual([500, 1_000]);
     expect(statuses).toContainEqual({ state: "recovery", recoveryMode: true });
+    // Recovery spawns nothing further.
+    await Promise.resolve();
+    expect(launches).toHaveLength(3);
   });
 
-  it("stops worker and API gracefully without spawning recovery replacements", async () => {
+  it("stops the sidecar gracefully without spawning recovery replacements", async () => {
     const { launches, supervisor } = setup();
     await supervisor.start();
     await supervisor.stop();
     expect(launches[0]?.child.signals).toEqual(["SIGTERM"]);
-    expect(launches[1]?.child.signals).toEqual(["SIGTERM"]);
     await Promise.resolve();
-    expect(launches).toHaveLength(2);
+    expect(launches).toHaveLength(1);
     expect(supervisor.status.state).toBe("stopping");
   });
 
   it("restores crash monitoring after a controlled restart throws", async () => {
     const launches: Array<{ command: string; child: FakeChild }> = [];
-    let failNextWorker = false;
+    let failNextApi = false;
     const supervisor = new SidecarSupervisor({
       command: { executable: "bento-sidecar", prefixArguments: [] },
       dataDir: "/tmp/bento-test-data",
@@ -314,9 +310,9 @@ describe("authenticated sidecar lifecycle", () => {
       delay: async () => undefined,
       spawnProcess: (_executable, arguments_) => {
         const command = arguments_[0] ?? "";
-        if (command === "worker" && failNextWorker) {
-          failNextWorker = false;
-          throw new Error("worker launch failed");
+        if (command === "api" && failNextApi) {
+          failNextApi = false;
+          throw new Error("api launch failed");
         }
         const child = new FakeChild();
         launches.push({ command, child });
@@ -325,13 +321,15 @@ describe("authenticated sidecar lifecycle", () => {
       },
     });
     await supervisor.start();
-    const api = launches.find((launch) => launch.command === "api")!.child;
-    failNextWorker = true;
-    await expect(supervisor.restart(["worker"])).rejects.toThrow("worker launch failed");
+    failNextApi = true;
+    await expect(supervisor.restart(["api"])).rejects.toThrow("api launch failed");
+    expect(launches).toHaveLength(1);
 
-    api.exit(1);
-    await vi.waitFor(() => expect(launches.filter((launch) => launch.command === "api")).toHaveLength(2));
-    expect(supervisor.status).toEqual({ state: "ready", recoveryMode: false });
+    // A later restart works and its process is monitored again: a crash brings it back.
+    await supervisor.restart(["api"]);
+    launches.at(-1)!.child.exit(1);
+    await vi.waitFor(() => expect(launches).toHaveLength(3));
+    await vi.waitFor(() => expect(supervisor.status).toEqual({ state: "ready", recoveryMode: false }));
   });
 
   it("rejects weak launch authentication before starting migrations", async () => {
@@ -429,7 +427,7 @@ describe("authenticated sidecar lifecycle", () => {
     const reported = entries.find((entry) => entry.message === "desktop api reported its port");
     expect(reported?.context.elapsedMs).toEqual(expect.any(Number));
     const started = entries.filter((entry) => entry.message === "sidecar started");
-    expect(started.map((entry) => entry.context.command)).toEqual(["api", "worker"]);
+    expect(started.map((entry) => entry.context.command)).toEqual(["api"]);
   });
 
   it("stops sending the token to a port as soon as its API exits and rotates the token per launch", async () => {
@@ -524,20 +522,16 @@ describe("authenticated sidecar lifecycle", () => {
 
   it("ignores BENTO_SIDECAR_PATH in packaged builds and never forwards it", async () => {
     const environment = { BENTO_SIDECAR_PATH: "/tmp/evil-sidecar" };
-    expect(resolveSidecarCommand("/opt/Bento/resources", true, "/src/api", environment, "linux")).toEqual({
+    expect(resolveSidecarCommand("/opt/Bento/resources", true, "/src/engine", environment, "linux")).toEqual({
       executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"),
       prefixArguments: [],
     });
-    expect(resolveSidecarCommand("C:/Bento/resources", true, "/src/api", environment, "win32").executable).toMatch(
+    expect(resolveSidecarCommand("C:/Bento/resources", true, "/src/engine", environment, "win32").executable).toMatch(
       /bento-sidecar\.exe$/u,
     );
-    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/api", environment, "linux")).toEqual({
+    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/engine", environment, "linux")).toEqual({
       executable: "/tmp/evil-sidecar",
       prefixArguments: [],
-    });
-    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/api", {}, "linux")).toEqual({
-      executable: "uv",
-      prefixArguments: ["run", "--project", "/src/api", "bento-sidecar"],
     });
 
     const inherited = {
@@ -630,56 +624,9 @@ describe("authenticated sidecar lifecycle", () => {
   });
 });
 
-describe("rust engine", () => {
-  it("starts only the API, which hosts the worker in-process", async () => {
-    const { launches, supervisor } = setup("rust");
-    await supervisor.start();
-    expect(supervisor.engine).toBe("rust");
-    expect(launches.map((launch) => launch.command)).toEqual(["api"]);
-    expect(launches[0]?.args).toEqual(["--migrate"]);
-    expect(supervisor.status).toEqual({ state: "ready", recoveryMode: false });
-  });
-
-  it("defaults to the python engine with a separate worker", async () => {
-    const { launches, supervisor } = setup();
-    await supervisor.start();
-    expect(supervisor.engine).toBe("python");
-    expect(launches.map((launch) => launch.command)).toEqual(["api", "worker"]);
-  });
-
-  it("restarts the API when the worker must restart, and never spawns a worker", async () => {
-    const { launches, supervisor } = setup("rust");
-    await supervisor.start();
-    const originalApi = launches[0]!.child;
-
-    await supervisor.restart(["worker"]);
-    expect(originalApi.signals).toEqual(["SIGTERM"]);
-    expect(launches.map((launch) => launch.command)).toEqual(["api", "api"]);
-
-    await supervisor.restart(["api", "worker"]);
-    expect(launches.map((launch) => launch.command)).toEqual(["api", "api", "api"]);
-
-    await supervisor.restart([]);
-    expect(launches).toHaveLength(3);
-    expect(supervisor.status.state).toBe("ready");
-  });
-
-  it("recovers from an API crash without a worker and stops only the API", async () => {
-    const { launches, supervisor } = setup("rust");
-    await supervisor.start();
-    launches[0]!.child.exit(1);
-    await vi.waitFor(() => expect(launches).toHaveLength(2));
-    await vi.waitFor(() => expect(supervisor.status.state).toBe("ready"));
-    expect(launches.map((launch) => launch.command)).toEqual(["api", "api"]);
-
-    await supervisor.stop();
-    expect(launches[1]?.child.signals).toEqual(["SIGTERM"]);
-    await Promise.resolve();
-    expect(launches).toHaveLength(2);
-  });
-
+describe("sidecar binary", () => {
   it("runs probes through the same binary", async () => {
-    const { launches, supervisor } = setup("rust");
+    const { launches, supervisor } = setup();
     await supervisor.runProbe({ kind: "ffmpeg" });
     expect(launches.map((launch) => launch.command)).toEqual(["probe"]);
   });
@@ -688,33 +635,27 @@ describe("rust engine", () => {
     const engine = "/src/engine";
     const release = path.join(engine, "target", "release", "bento-sidecar");
     const debug = path.join(engine, "target", "debug", "bento-sidecar");
-    const only = (...present: string[]) => ({
-      engine: "rust" as const,
-      engineProjectPath: engine,
-      exists: (candidate: string) => present.includes(candidate),
-    });
+    const only =
+      (...present: string[]) =>
+      (candidate: string) =>
+        present.includes(candidate);
 
-    expect(resolveSidecarCommand("/opt/Bento/resources", true, "/src/api", {}, "linux", only())).toEqual({
+    expect(resolveSidecarCommand("/opt/Bento/resources", true, engine, {}, "linux", only())).toEqual({
       executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"),
       prefixArguments: [],
     });
-    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", only(release, debug))).toEqual({
+    expect(resolveSidecarCommand("", false, engine, {}, "linux", only(release, debug))).toEqual({
       executable: release,
       prefixArguments: [],
     });
-    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", only(debug)).executable).toBe(debug);
+    expect(resolveSidecarCommand("", false, engine, {}, "linux", only(debug)).executable).toBe(debug);
     // Nothing built yet: the release path, so the spawn error names the binary to build.
-    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", only()).executable).toBe(release);
-    expect(resolveSidecarCommand("", false, "/src/api", {}, "win32", only(`${release}.exe`)).executable).toBe(
+    expect(resolveSidecarCommand("", false, engine, {}, "linux", only()).executable).toBe(release);
+    expect(resolveSidecarCommand("", false, engine, {}, "win32", only(`${release}.exe`)).executable).toBe(
       `${release}.exe`,
     );
     expect(
-      resolveSidecarCommand("", false, "/src/api", { BENTO_SIDECAR_PATH: "/tmp/sidecar" }, "linux", only(release)),
+      resolveSidecarCommand("", false, engine, { BENTO_SIDECAR_PATH: "/tmp/sidecar" }, "linux", only(release)),
     ).toEqual({ executable: "/tmp/sidecar", prefixArguments: [] });
-    // Defaults to apps/engine next to apps/api.
-    expect(
-      resolveSidecarCommand("", false, "/src/api", {}, "linux", { engine: "rust", exists: () => false }).executable,
-    ).toBe(path.join("/src/engine", "target", "release", "bento-sidecar"));
-    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", { engine: "python" }).executable).toBe("uv");
   });
 });

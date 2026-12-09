@@ -1,5 +1,3 @@
-//! Port of `bento/ports/security.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,7 +10,7 @@ use bento_domain::security::{
     BlobCipherParams, BlobCipherResult, DeviceIdentity, EncryptionMetadata, RecoveryWrap, SealPurpose, VaultKeyring,
 };
 
-/// Default v2 segment size of `BlobCipherPort::ciphertext_size` (Python `segment_size = 1024 * 1024`).
+/// Default v2 segment size of `BlobCipherPort::ciphertext_size` (`1024 * 1024`).
 pub const DEFAULT_SEGMENT_SIZE: i64 = 1024 * 1024;
 
 #[async_trait]
@@ -31,7 +29,7 @@ pub type ReadCiphertext = Arc<dyn Fn(i64, i64) -> BoxFuture<'static, Result<Vec<
 pub trait BlobCipherPort: Send + Sync {
     fn new_params(&self, keyring: &VaultKeyring) -> Result<BlobCipherParams, DomainError>;
 
-    /// Python default: `segment_size = 1024 * 1024` ([`DEFAULT_SEGMENT_SIZE`]).
+    /// Default: `segment_size = 1024 * 1024` ([`DEFAULT_SEGMENT_SIZE`]).
     fn ciphertext_size(&self, plaintext_size: i64, segment_size: i64) -> i64;
 
     /// Deterministic for identical inputs so resumed uploads produce identical ciphertext.
@@ -73,7 +71,7 @@ pub trait BlobCipherPort: Send + Sync {
     ) -> Result<Vec<u8>, DomainError>;
 }
 
-/// Synchronous vault cryptography. Python keyword `aad` defaults to `b""`: pass `&[]`.
+/// Synchronous vault cryptography. Without additional data, pass `&[]` as `aad`.
 pub trait VaultCryptoPort: Send + Sync {
     fn generate_keyring(&self, vault_id: &str) -> Result<VaultKeyring, DomainError>;
 

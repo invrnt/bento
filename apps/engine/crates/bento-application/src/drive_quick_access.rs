@@ -1,5 +1,3 @@
-//! Port of `bento/application/drive_quick_access.py`.
-//!
 //! Pinned folders and the Drive "Acceso rápido" (`docs/design/drive-explorer.md` § Backend).
 
 use std::sync::Arc;

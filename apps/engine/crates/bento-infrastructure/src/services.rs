@@ -1,8 +1,8 @@
-//! Port of `bento/infrastructure/services.py`: the composition root.
+//! The composition root.
 //!
-//! Python wires services through process-wide factory functions (`get_key_store(settings)`, ...), each cached per
-//! data dir. Rust keeps those factories as free functions with the same names (so the modules that call them, such
-//! as `infrastructure::storage_pipeline` and `infrastructure::mtproto::wiring`, keep their Python shape), and adds
+//! Services come from process-wide factory functions (`get_key_store(settings)`, ...), each cached per
+//! data dir. The factories are free functions (so the modules that call them, such
+//! as `infrastructure::storage_pipeline` and `infrastructure::mtproto::wiring`, stay simple), plus
 //! [`Services`]: one struct built once per process that holds every service and adapter the HTTP layer
 //! (`bento_http::main_module::AppState`) and the worker (`bento_worker::runtime::WorkerRuntime`) share. API and
 //! worker run as tokio tasks in one process, so they share one [`Services`] (one database pool, one vault session,
@@ -61,7 +61,7 @@ use crate::runtime::TelegramRuntime;
 use crate::settings::{Settings, settings_database_path};
 use crate::storage_pipeline::{StoragePipelineComponents, get_storage_pipeline, reset_storage_pipeline};
 
-/// Which job classes device conditions hold back right now (Python's `JobEligibilitySource` protocol).
+/// Which job classes device conditions hold back right now.
 pub trait JobEligibilitySource: Send + Sync {
     fn current(&self) -> JobDeferral;
 
@@ -270,7 +270,7 @@ pub fn get_pdf_page_renderer(settings: &Settings, output_dir: &Path) -> Arc<dyn 
             output_dir.to_path_buf(),
         ));
     }
-    Arc::new(bento_adapters::ocr::Pypdfium2PDFPageRenderer::new(
+    Arc::new(bento_adapters::ocr::PdfiumPageRenderer::new(
         output_dir.to_path_buf(),
         2.0,
         None,
@@ -280,18 +280,18 @@ pub fn get_pdf_page_renderer(settings: &Settings, output_dir: &Path) -> Arc<dyn 
 /// Plain text everywhere; PDF text layers where pdfium is available (desktop, Docker). The Android engine does not
 /// bundle pdfium, so PDFs there are only indexed by OCR (ML Kit), as before.
 pub fn get_text_extractor(settings: &Settings) -> Arc<dyn TextExtractorPort> {
-    use bento_adapters::text::{CompositeTextExtractor, PlainTextExtractor, Pypdfium2TextLayerExtractor};
+    use bento_adapters::text::{CompositeTextExtractor, PdfiumTextLayerExtractor, PlainTextExtractor};
 
     let mut extractors: Vec<Arc<dyn TextExtractorPort>> = vec![Arc::new(PlainTextExtractor::default())];
-    if android_host(settings).is_none() && _pypdfium2_available() {
-        extractors.push(Arc::new(Pypdfium2TextLayerExtractor::default()));
+    if android_host(settings).is_none() && pdfium_available() {
+        extractors.push(Arc::new(PdfiumTextLayerExtractor::default()));
     }
     Arc::new(CompositeTextExtractor::new(extractors))
 }
 
-/// Python checks whether the `pypdfium2` module is importable; the Rust build binds pdfium at run time, so this
+/// The build binds pdfium at run time, so this
 /// asks whether the library can be loaded.
-fn _pypdfium2_available() -> bool {
+fn pdfium_available() -> bool {
     bento_adapters::media::image_formats::pdfium().is_some()
 }
 
@@ -307,7 +307,11 @@ pub fn get_ocr_provider(settings: &Settings) -> Arc<dyn OCRProviderPort> {
                 None,
             ));
         }
-        "mock" => return Arc::new(MockOCRAdapter::default()),
+        // Test hosts (Android journeys) pin the text the mock reads from every image.
+        "mock" => {
+            let text = std::env::var("BENTO_MOCK_OCR_TEXT").unwrap_or_default();
+            return Arc::new(MockOCRAdapter::new(None, text));
+        }
         "mlkit" => {
             if let Some(bridge) = android_host(settings).and_then(|host| host.ocr_bridge()) {
                 return Arc::new(bento_adapters::android::ocr_mlkit::MLKitOCRAdapter::new(bridge));
@@ -352,9 +356,9 @@ fn resolved(path: &Path) -> String {
 
 /// Every application service and adapter of one profile, built once per process from [`Settings`].
 ///
-/// Field names follow the Python factories (`get_<name>` → `<name>`) and the HTTP route dependency containers
+/// Field names follow the factories (`get_<name>` → `<name>`) and the HTTP route dependency containers
 /// (`AssetRouteDependencies`, `ProductRouteDependencies`). Services whose construction touches secrets or the
-/// network stay lazy, as in Python: see [`Services::key_store`], [`Services::telegram_runtime`],
+/// network stay lazy: see [`Services::key_store`], [`Services::telegram_runtime`],
 /// [`Services::remote_blob_store`].
 pub struct Services {
     pub settings: Arc<Settings>,
@@ -405,7 +409,7 @@ pub struct Services {
 impl Services {
     /// Build everything for `settings`. Only an unknown storage backend fails here; Telegram, the key store and the
     /// remote blob store stay lazy (a missing build credential or a locked vault means "local only"), and the
-    /// database handle opens connections on first use, like the Python session factory.
+    /// database handle opens connections on first use.
     pub fn new(settings: Settings) -> Result<Self, DomainError> {
         let settings = Arc::new(settings);
         let storage_backend: StorageBackend = settings.storage_backend.as_str().parse().map_err(|_| DomainError {

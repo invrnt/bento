@@ -1,19 +1,20 @@
-//! Port of `bento/adapters/db/engine.py`: the SQLite handle of the catalog.
+//! The SQLite handle of the catalog.
 //!
-//! [`Database`] replaces SQLAlchemy's engine + `sessionmaker`: a cheap `Clone` handle over a small pool of
-//! `rusqlite::Connection`s opened with the same PRAGMAs as the Python engine (`foreign_keys=ON`, pysqlite's
+//! [`Database`] is a cheap `Clone` handle over a small pool of
+//! `rusqlite::Connection`s opened with the catalog PRAGMAs (`foreign_keys=ON`, a
 //! 5 s busy timeout). `sqlite-vec` is registered as an auto extension before the first connection opens; FTS5
 //! is compiled into the bundled SQLite.
 //!
 //! A [`Session`] is one write transaction (`session_scope`). Writers that go through its `insert`/`upsert`/
 //! `update_where`/`delete_where` helpers are visible to [`SessionHook`]s (sync change capture), which run in the
-//! same transaction right before it commits: the counterpart of SQLAlchemy's `before_flush`/`before_commit`
-//! listeners. Raw SQL executed on the connection is not captured, exactly like `text()` statements in Python.
+//! same transaction right before it commits.
+//! Raw SQL executed on the connection is not captured.
 //!
 //! The schema comes from `schema.sql` (Alembic head `0016_folder_pin_position`). [`Database::open`] (migrations and
 //! tests) creates a new database from it and stamps it with that revision; an existing one opens when its
-//! `alembic_version` is the head, or is upgraded in place through [`MIGRATIONS`] (every Alembic revision from `0001_initial_sqlite_schema`, ported in
-//! `db::migrations`), with the same result as `alembic upgrade head`; an unknown (newer) revision is a clear error.
+//! `alembic_version` is the head, or is upgraded in place through [`MIGRATIONS`] (every Alembic revision from
+//! `0001_initial_sqlite_schema`, in `db::migrations`), with the same result as `alembic upgrade head`; an unknown
+//! (newer) revision is a clear error.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -108,7 +109,7 @@ pub fn register_sqlite_vec() {
     });
 }
 
-/// `sqlite:///<absolute path>`, kept for parity with the Python settings and CLI output.
+/// `sqlite:///<absolute path>`, as settings and CLI output show it.
 pub fn sqlite_url(path: impl AsRef<Path>) -> String {
     let path = path.as_ref();
     let resolved = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
@@ -246,9 +247,9 @@ impl Database {
         Self::open_with(path, DatabaseOptions::default())
     }
 
-    /// The catalog as Python's `create_session_factory` opens it: lazily, never creating or upgrading the schema and
+    /// Opens the catalog lazily, never creating or upgrading the schema and
     /// without a revision check. Only `migrate` (or `api --migrate`, `daemon run`) brings it to head; until then
-    /// `/api/desktop/readiness` reports `database_not_migrated` and queries fail like they do in Python.
+    /// `/api/desktop/readiness` reports `database_not_migrated` and queries fail.
     pub fn open_existing(path: impl AsRef<Path>) -> Result<Self, DbError> {
         Self::open_with(
             path,
@@ -449,7 +450,7 @@ impl Database {
     }
 }
 
-/// The PRAGMAs of the Python engine: foreign keys on, pysqlite's busy timeout.
+/// The catalog PRAGMAs: foreign keys on, a 5 s busy timeout.
 pub fn configure_connection(connection: &Connection, busy_timeout: Duration) -> Result<(), DbError> {
     connection.busy_timeout(busy_timeout)?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
@@ -490,7 +491,7 @@ pub struct RowChange {
     pub before: Option<RowValues>,
 }
 
-/// One write transaction (`Session` + `session_scope` in Python). Derefs to the connection for queries.
+/// One write transaction. Derefs to the connection for queries.
 pub struct Session<'c> {
     tx: Transaction<'c>,
     info: serde_json::Map<String, serde_json::Value>,
@@ -564,7 +565,7 @@ impl Session<'_> {
     }
 
     /// `session.merge(model)`: insert, or update the given columns of the row with the same primary key. Columns
-    /// left out keep their stored values (SQLAlchemy only copies the attributes a transient object carries).
+    /// left out keep their stored values.
     pub fn upsert(&mut self, table: &str, values: &[(&str, Value)]) -> Result<(), DbError> {
         let primary_key = primary_key_of(table)
             .ok_or_else(|| DbError::invalid(format!("table {table} has no registered primary key")))?;
@@ -679,7 +680,7 @@ impl Session<'_> {
         self.upsert(M::TABLE, &borrow_values(&values))
     }
 
-    /// `session.merge(model)` for a model whose Python mapper leaves `skipped` columns unset.
+    /// `session.merge(model)` for a model whose mapper leaves `skipped` columns unset.
     pub fn merge_model_without<M: Model>(&mut self, model: &M, skipped: &[&str]) -> Result<(), DbError> {
         let values = model.values_without(skipped);
         self.upsert(M::TABLE, &borrow_values(&values))
@@ -789,7 +790,7 @@ pub struct Migration {
     pub apply: fn(&Connection) -> Result<(), DbError>,
 }
 
-pub use crate::db::migrations::MIGRATIONS;
+pub use crate::db::migrations::{DATA_REPAIRS, MIGRATIONS, run_data_repairs};
 
 /// The revision a fully upgraded catalog has.
 pub fn head_revision() -> &'static str {
@@ -838,6 +839,7 @@ fn create_schema_in(connection: &Connection) -> Result<(), DbError> {
     connection.execute_batch(ALEMBIC_VERSION_DDL)?;
     connection.execute("DELETE FROM alembic_version", [])?;
     connection.execute("INSERT INTO alembic_version (version_num) VALUES (?1)", [ALEMBIC_HEAD])?;
+    crate::db::migrations::mark_data_repairs_done(connection)?;
     Ok(())
 }
 
@@ -850,7 +852,8 @@ pub struct UpgradeOutcome {
 }
 
 /// Bring the catalog to [`head_revision`]: create it when empty, apply the pending Alembic revision steps, and refuse
-/// databases at an unknown revision (a newer Bento wrote them) or with tables but no revision.
+/// databases at an unknown revision (a newer Bento wrote them) or with tables but no revision. Then run the pending
+/// post-head [`DATA_REPAIRS`] (also when the catalog was already at head).
 ///
 /// Like Alembic's own connection, the steps run with `foreign_keys` off: batch-mode table copies drop and recreate
 /// parents (`blob_refs`, `assets`, `jobs`), which must not cascade into their children. Each step is one IMMEDIATE
@@ -860,6 +863,7 @@ pub fn upgrade(connection: &mut Connection) -> Result<UpgradeOutcome, DbError> {
     let before = current_revision(connection)?;
     let head = head_revision();
     if before.as_deref() == Some(head) {
+        run_data_repairs(connection)?;
         return Ok(UpgradeOutcome {
             from_revision: before,
             to_revision: head.to_string(),
@@ -875,6 +879,7 @@ pub fn upgrade(connection: &mut Connection) -> Result<UpgradeOutcome, DbError> {
         connection.pragma_update(None, "foreign_keys", "ON")?;
     }
     let ran = result?;
+    run_data_repairs(connection)?;
     Ok(UpgradeOutcome {
         from_revision: before,
         to_revision: head.to_string(),

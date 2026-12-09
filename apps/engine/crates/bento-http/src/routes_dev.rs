@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_dev.py`.
-//!
 //! Development-only helpers for the fake Telegram cloud. The router is always included, but every route answers a
 //! plain 404 unless the fake backend is configured outside production, so it behaves as if it were not registered.
 

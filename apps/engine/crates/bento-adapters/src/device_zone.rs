@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/device_zone.py`.
-//!
 //! Host time zone for desktop and Docker (`TimeZonePort`). Android uses the bridge adapter instead.
 
 use std::collections::HashMap;
@@ -11,7 +9,7 @@ use bento_ports::device::TimeZonePort;
 pub const LOCALTIME: &str = "/etc/localtime";
 const ZONEINFO_MARKER: &str = "zoneinfo";
 
-/// Python's default `zoneinfo.TZPATH` on POSIX: where the system time zone database is looked up.
+/// Default time zone database paths on POSIX: where the system time zone database is looked up.
 const TZPATH: &[&str] = &[
     "/usr/share/zoneinfo",
     "/usr/lib/zoneinfo",
@@ -22,10 +20,10 @@ const TZPATH: &[&str] = &[
 /// `TZ` env var, then the `/etc/localtime` symlink target under a `zoneinfo` directory, else None.
 ///
 /// Windows (registry) is out of scope: it reads as unknown. Every candidate is validated against the system time
-/// zone database (Python: `zoneinfo.ZoneInfo`).
+/// zone database.
 #[derive(Debug, Clone)]
 pub struct SystemTimeZone {
-    /// `None` reads the live process environment (Python `os.environ`).
+    /// `None` reads the live process environment.
     environ: Option<HashMap<String, String>>,
     localtime: PathBuf,
 }
@@ -159,7 +157,7 @@ mod tests {
         )
     }
 
-    /// The tests need the system time zone database, like the Python ones.
+    /// The tests need the system time zone database.
     fn has_tzdata() -> bool {
         valid(Some("America/Bogota".to_string())).is_some()
     }

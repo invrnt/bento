@@ -1,4 +1,4 @@
-//! Port of `bento/infrastructure`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! Infrastructure: settings, the composition root and process wiring.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 pub mod db;

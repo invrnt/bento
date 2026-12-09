@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/ocr/disabled.py`.
-
 use async_trait::async_trait;
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::OCRBlock;

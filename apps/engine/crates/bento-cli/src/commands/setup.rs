@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/setup.py`.
-//!
 //! `bento setup`: the one command a person runs. Resumable from any step.
 //!
 //! start/locate Bento → Telegram sign-in → create the vault (first device) or join it (pairing code, Sync
@@ -19,7 +17,7 @@ use crate::output::Output;
 
 pub const MAX_STEPS: usize = 8;
 
-/// `NEXT` in Python: the commands that continue from each unfinished step.
+/// The commands that continue from each unfinished step.
 pub fn next_commands(step: &str) -> Vec<&'static str> {
     match step {
         "telegram_login" => vec!["bento login", "bento join CODE"],
@@ -33,9 +31,9 @@ pub fn next_commands(step: &str) -> Vec<&'static str> {
     }
 }
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn interactive(ctx: &Context) -> bool {
@@ -95,7 +93,10 @@ async fn offer_backups(ctx: &mut Context) -> Result<Vec<Value>, CliError> {
     for item in suggestions {
         let question = t.t_with(
             "setup.backup_question",
-            &[("label", py_str(item.get("label"))), ("path", py_str(item.get("path")))],
+            &[
+                ("label", display_str(item.get("label"))),
+                ("path", display_str(item.get("path"))),
+            ],
         );
         if ctx.out.confirm(&question, false)? {
             let body = json!({
@@ -160,7 +161,7 @@ pub async fn setup(ctx: &mut Context) -> Result<i32, CliError> {
     let mut vault: Map<String, Value> = Map::new();
     for _ in 0..MAX_STEPS {
         vault = obj(ctx.api().await?.get("/vault", None).await?);
-        let state = py_str(vault.get("state"));
+        let state = display_str(vault.get("state"));
         if matches!(state.as_str(), "ready" | "bootstrapping" | "local_only") {
             step = "ready".to_string();
             break;
@@ -261,9 +262,9 @@ fn render(out: &mut Output, data: &Value) {
         out.line(&t.t("setup.ready_hint"));
         return;
     }
-    out.line(&t.t(&format!("setup.step.{}", py_str(data.get("step")))));
+    out.line(&t.t(&format!("setup.step.{}", display_str(data.get("step")))));
     for command in data.get("next").and_then(Value::as_array).cloned().unwrap_or_default() {
-        out.line(&format!("  {}", py_str(Some(&command))));
+        out.line(&format!("  {}", display_str(Some(&command))));
     }
 }
 
@@ -338,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn setup_catalog_has_the_python_flags() {
+    fn setup_catalog_has_the_expected_flags() {
         let all = commands();
         let flags: Vec<&str> = all[0].args.iter().map(|item| item.flags[0]).collect();
         assert_eq!(

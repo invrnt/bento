@@ -1,5 +1,3 @@
-//! Port of `bento/ports/repositories.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::collections::HashSet;
 
 use async_trait::async_trait;
@@ -47,7 +45,7 @@ pub trait AssetRepositoryPort: Send + Sync {
         limit: i64,
     ) -> Result<Vec<String>, DomainError>;
 
-    /// `month_day` is `MM-DD`. Python default: `limit_years = 10`.
+    /// `month_day` is `MM-DD`. Default: `limit_years = 10`.
     async fn on_this_day(
         &self,
         month_day: &str,
@@ -67,7 +65,7 @@ pub trait AssetSourceRepositoryPort: Send + Sync {
     async fn copy(&self, from_asset_id: &str, to_asset_id: &str) -> Result<(), DomainError>;
 }
 
-/// Keyword arguments of `FolderRepositoryPort::list_items` (Python defaults: no cursor, 50, default sort/order).
+/// Keyword arguments of `FolderRepositoryPort::list_items` (defaults: no cursor, 50, default sort/order).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListItemsOptions {
     pub cursor: Option<String>,
@@ -123,7 +121,7 @@ pub trait PinnedFolderRepositoryPort: Send + Sync {
 
 #[async_trait]
 pub trait RecentAssetsPort: Send + Sync {
-    /// Live assets of `mode`, `updated_at` descending. Python default: `favorite_only = false`.
+    /// Live assets of `mode`, `updated_at` descending. Default: `favorite_only = false`.
     async fn list_recent(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DomainError>;
 }
 
@@ -137,7 +135,7 @@ pub trait AlbumRepositoryPort: Send + Sync {
 
     async fn save(&self, album: &Album) -> Result<(), DomainError>;
 
-    /// Returns `(albums, next_cursor)`. Python defaults: `cursor = None`, `limit = 50`.
+    /// Returns `(albums, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<Album>, Option<String>), DomainError>;
 }
 

@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/worker/runtime.py`: the worker as a reusable runtime — tokio tasks inside the API
+//! The worker as a reusable runtime — tokio tasks inside the API
 //! process (`bento daemon run`, `bento-sidecar api`), the standalone `bento-sidecar worker`, and the Android engine's
 //! bounded runs.
 //!
@@ -59,7 +59,7 @@ pub const PROGRESS_INTERVAL_SECONDS: f64 = 2.0;
 /// to be recovered as abandoned.
 pub const SHUTDOWN_GRACE_SECONDS: f64 = 2.0;
 
-/// Seconds on some clock (Python's `Callable[[], float]`); the same type `work_budget` uses.
+/// Seconds on some clock; the same type `work_budget` uses.
 pub type SecondsClock = MonotonicFn;
 
 /// `time.monotonic`.
@@ -146,7 +146,7 @@ impl RunResult {
     }
 }
 
-/// Extra knobs of [`WorkerRuntime::new`] (Python keyword arguments with defaults).
+/// Extra knobs of [`WorkerRuntime::new`].
 #[derive(Clone, Default)]
 pub struct WorkerRuntimeOptions {
     /// Built from the services when `None` (`main_module::_create_dispatcher`).
@@ -397,7 +397,6 @@ impl WorkerRuntime {
 
     /// Deliver progress the 1 Hz limiter is still holding once its window has closed.
     ///
-    /// Python calls `notifier.flush()` when the notifier has one (the Android rate-limited notifier); the Rust
     /// `NotifierPort` has no `flush`, so the rate-limited adapter flushes on its own timer and this is a no-op.
     fn _flush_notifications(&self) {}
 
@@ -674,7 +673,7 @@ impl WorkerRuntime {
     }
 }
 
-/// The `Event`s Python passes to `_drain`.
+/// The events `_drain` handles.
 struct DrainSignals {
     after_job: Option<Arc<Notify>>,
     idle: Option<Arc<Notify>>,
@@ -838,7 +837,7 @@ pub fn _seconds_until(when: Option<DateTime<Utc>>, now_epoch: f64) -> Option<f64
     when.map(|moment| moment.timestamp_micros() as f64 / 1_000_000.0 - now_epoch)
 }
 
-/// The error's type name for the failure marker (Python stores `exc.__class__.__name__`, never the message).
+/// The error's type name for the failure marker (never the message).
 fn error_class(error: &anyhow::Error) -> String {
     match error.downcast_ref::<DomainError>() {
         Some(domain) => domain.code.clone(),
@@ -853,7 +852,7 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     #[test]
-    fn worker_modes_parse_like_python() {
+    fn worker_modes_parse() {
         assert_eq!("full".parse::<WorkerMode>(), Ok(WorkerMode::Full));
         assert_eq!("drain".parse::<WorkerMode>(), Ok(WorkerMode::Drain));
         assert_eq!(
@@ -905,7 +904,7 @@ mod tests {
     }
 
     #[test]
-    fn run_result_serializes_like_python() {
+    fn run_result_serializes_to_its_wire_shape() {
         let result = RunResult {
             ran: 2,
             remaining: 3,
@@ -984,3 +983,7 @@ mod tests {
         assert_eq!(wrapped.current(), base);
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_power_tests.rs"]
+mod power_tests;

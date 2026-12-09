@@ -1,5 +1,3 @@
-//! Port of `bento/application/indexing/ocr.py`. Owner: see docs/architecture/rust-migration.md.
-
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,7 +28,7 @@ pub use bento_ports::indexing::{PDFPageRender, PDFPageRendererPort};
 
 pub use bento_ports::indexing::{DocumentTextPresencePort, PDFPageTextCatalogPort};
 
-/// Optional collaborators of `OCRIndexingService` (Python keyword arguments with defaults).
+/// Optional collaborators of `OCRIndexingService`.
 #[derive(Clone)]
 pub struct OCRIndexingOptions {
     pub pdf_renderer: Option<Arc<dyn PDFPageRendererPort>>,
@@ -40,9 +38,9 @@ pub struct OCRIndexingOptions {
     pub materializer: Option<Arc<dyn BlobSourceMaterializerPort>>,
     pub source_kinds: Option<Arc<dyn AssetSourceKindsPort>>,
     pub ocr_status: Option<Arc<dyn OCRCompletionPort>>,
-    /// Python default: `False`.
+    /// Default: `False`.
     pub allow_peer_assets: Flag,
-    /// Python default: `False`.
+    /// Default: `False`.
     pub embeddings_enabled: Flag,
     pub jobs: Option<Arc<dyn JobQueuePort>>,
     pub active: Option<Arc<dyn ActiveJobsPort>>,
@@ -156,7 +154,7 @@ impl OCRIndexingService {
         Ok(blocks)
     }
 
-    /// The Python `try` body of `_process_local_asset`; `None` when OCR is off or a text layer makes it needless.
+    /// The fallible body of `_process_local_asset`; `None` when OCR is off or a text layer makes it needless.
     async fn index_local_asset(
         &self,
         asset: &Asset,

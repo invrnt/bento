@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/chats.py`.
-
 use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

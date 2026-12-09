@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/android/server_proof.py`.
-//!
 //! Server identity proof for the embedded loopback API (`architecture/android-runtime.md` §2.1).
 //!
 //! Every API start gets a fresh bearer token and a fresh `server_key`; both live in memory only. The Kotlin client
@@ -32,7 +30,7 @@ static NONCE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9_-]{16,128}$").
 
 type HmacSha256 = hmac::Hmac<Sha256>;
 
-/// `ServerProofMiddleware(...)` was given a key shorter than [`MIN_KEY_LENGTH`] (Python raised `ValueError`).
+/// `ServerProofMiddleware(...)` was given a key shorter than [`MIN_KEY_LENGTH`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("server_key must contain at least {MIN_KEY_LENGTH} characters")]
 pub struct ServerKeyTooShort;
@@ -133,7 +131,7 @@ mod tests {
 
     #[test]
     fn sec01_server_proof_matches_the_kotlin_test_vector() {
-        // Same vector as `ServerProofTest` in `core/api` (Kotlin) and the Python suite.
+        // Same vector as `ServerProofTest` in `core/api` (Kotlin).
         assert_eq!(
             server_proof("server-key-0123456789abcdef0123456789", 41000, "nonce-0123456789ab"),
             "gUIkCMgwLLTTAlQIPwi9Rt5QVQlaB93G7MgR42IWw8g"

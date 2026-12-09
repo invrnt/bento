@@ -13,9 +13,9 @@ Run times are not documented here: look at a recent run on the
 | Workflow | File | Trigger | Required on `main` |
 | --- | --- | --- | --- |
 | CI | `ci.yml` | every pull request, every push to `main`, manual | yes, through `CI result` |
-| Android | `android.yml` | pushes to `main` that touch Android or the backend, weekly, manual | no |
-| Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the backend, manual | no |
-| Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging, CLI or runtime backend code, weekly, manual | no |
+| Android | `android.yml` | pushes to `main` that touch Android or the engine (`apps/engine`), weekly, manual | no |
+| Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the engine, manual | no |
+| Desktop native | `desktop-native.yml` | pull requests and pushes that touch the desktop app, the CLI crate or the engine build scripts, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
 | Site deploy | `site-deploy.yml` | every published release, pushes to `main` that touch `apps/site`, manual | no |
 | CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
@@ -23,13 +23,13 @@ Run times are not documented here: look at a recent run on the
 | Dependency review | `dependency-review.yml` | pull requests | no |
 | Labeler | `labeler.yml` | pull requests from this repository; hourly for forks and Dependabot | no |
 
-- **CodeQL** scans Python, JavaScript/TypeScript and the workflows themselves (Actions); findings appear under the
+- **CodeQL** scans Rust, JavaScript/TypeScript and the workflows themselves (Actions); findings appear under the
   repository's Security tab.
 - **Scorecard** is the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/invrnt/bento) of the
   repository's supply-chain practices; its badge is in the README.
 - **Dependency review** flags pull requests that add dependencies with known vulnerabilities.
 - **Labeler** labels pull requests by the area they touch.
-- `.github/dependabot.yml` opens grouped monthly updates for GitHub Actions, npm, uv and Gradle.
+- `.github/dependabot.yml` opens grouped monthly updates for GitHub Actions, Cargo, npm and Gradle.
 
 Releases are signed and published with the local release tool, never from Actions ([releasing](releasing.md)).
 
@@ -39,49 +39,37 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 
 | Job | What it runs | Local equivalent |
 | --- | --- | --- |
-| `Lint` | Ruff, Ruff format check, import-linter, Biome | `make lint` |
-| `Backend` | pytest for `apps/api` on the runner's Python (3.12) | `scripts/local-ci.sh --backend` |
-| `Backend (Python 3.13)` | the same pytest run on CPython 3.13, the version Android embeds through Chaquopy | `UV_PYTHON=3.13 scripts/local-ci.sh --backend` |
+| `Lint` | Biome | `make lint` (also runs `cargo fmt --check`) |
 | `Web` | generated API types match the OpenAPI snapshot (`npm run check:api`), vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
-| `Engine (Rust)` | `cargo fmt --check`, `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked` in `apps/engine` | `scripts/local-ci.sh --engine` |
+| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) and `cargo test --workspace --locked` in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
-| `Release tool` | release tool unittests, `bento-release version check`, `bento-release changelog check` | `scripts/local-ci.sh --release` |
-| `README` | `uv run scripts/readme/build.py --check` (the generated README is current) | the same command |
-| `Android` | generators, design token, icon and OpenAPI drift checks, ktlint, detekt, unit and Roborazzi screenshot tests, `assembleDebug`; no emulator | `scripts/local-ci.sh --android-fast` |
+| `Tooling (Bun)` | `bun test` over `scripts/` (release tool, README generator, setup, seed, doctor, smoke helpers), `bento-release version check`, `bento-release changelog check`, `bun scripts/readme/build.ts --check` | `scripts/local-ci.sh --release` |
+| `Android` | generators, design token, icon and OpenAPI drift checks, ktlint, detekt, unit and Roborazzi screenshot tests, `assembleDebug` (which builds the Rust engine for Android); no emulator | `scripts/local-ci.sh --android-fast` |
 | `DCO` | pull requests only: every commit has a `Signed-off-by` line (bot commits are exempt) | `git rebase --signoff main` adds missing lines |
 | `CI result` | aggregates the jobs above | none |
 
-`Backend (Python 3.13)` is path-scoped on pull requests: it runs when they touch `apps/api/**`,
-`apps/android/python-wheels/requirements-android.txt` or `ci.yml`, and always on pushes to `main` and manual runs.
-Its version follows `python` in `apps/android/gradle/libs.versions.toml`. The backend unit test
-`tests/unit/test_android_pins.py` fails when the Android pins (the `android` extra and Android-only pins in
-`apps/api/pyproject.toml`, and `requirements-android.txt`) differ from `apps/api/uv.lock`; deliberate deviations
-carry a `# DEVIATION (uv.lock X)` note written by `python-wheels/generate_requirements.py`.
-
-`Engine (Rust)` is path-scoped the same way: on pull requests it runs when they touch `apps/engine/**` or
-`ci.yml`, and always on pushes to `main` and manual runs. It pins the toolchain (`RUST_TOOLCHAIN` in the job) and
-installs `libheif-dev` and `pkg-config` from apt (`libheif-rs` is pinned to the libheif 1.17 API, which Ubuntu 24.04
-ships). Clippy with `-D warnings` is not a gate yet; `check --all-targets`
-keeps tests and examples compiling.
+`Engine (Rust)` is the backend: there is no other backend test suite. It is path-scoped on pull requests: it runs
+when they touch `apps/engine/**` or `ci.yml`, and always on pushes to `main` and manual runs. It pins the toolchain
+(`RUST_TOOLCHAIN` at the top of `ci.yml`; `.github/actions/*` take the same version as an input) and installs
+`libheif-dev` and `pkg-config` from apt (`libheif-rs` is pinned to the libheif 1.17 API, which Ubuntu 24.04 ships).
+Clippy runs with `continue-on-error`: on 2026-12-08 the workspace had 329 warnings (mostly collapsible `if`s,
+needless `clone`s, test modules not last, complex types) and one deny-by-default lint, so a failing clippy step is
+shown on the run but does not fail `CI result`. Once `make clippy` is clean, drop `continue-on-error` and add clippy
+back to `make lint` and the pre-push hooks.
 
 `Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
 fuller superset):
 
-- Pull requests touching Android, design tokens, `.github/actions/android-setup` or `ci.yml` (and manual dispatches)
-  pull the Git LFS screenshot goldens and run the full fast Android check above.
-- Pull requests touching only `apps/api/src/**`, `pyproject.toml` or `uv.lock` skip Git LFS and run only the
-  API-coupled Android checks (`:core:api:checkOpenApiDrift`, `:core:api:testDebugUnitTest`,
-  `:core:engine:testDebugUnitTest` and `:app:assembleDebug`).
+- Pull requests touching Android, the engine (`apps/engine/**`, which Android embeds as `bento-ffi`),
+  `scripts/build-android-engine.sh`, design tokens, `.github/actions/android-setup` or `ci.yml` (and manual
+  dispatches) pull the Git LFS screenshot goldens and run the fast Android check above.
 - All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
   skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
   CI with `Android` enabled).
-- `Android` builds the Python (Chaquopy) engine, the gate until the Rust engine passes the emulator journeys
-  ([rust-migration.md](../architecture/rust-migration.md), Wave 4). A manual run can build the Rust one instead:
-  `gh workflow run ci.yml --ref <branch> -f android-engine=rust` passes `-PbentoEngine=rust -PbentoCargoJobs=2`,
-  and `android-setup` (input `rust-engine`) then installs the Rust toolchain with the Android targets, cargo-ndk and
-  the `ndkEngine` NDK and skips the Python wheels.
+- `android-setup` installs the Rust toolchain with the Android targets, cargo-ndk and the NDK pinned as `ndk`;
+  Gradle builds `libbento_ffi.so` with `-PbentoCargoJobs=2`.
 
 ### Android (`android.yml`)
 
@@ -102,38 +90,36 @@ Runs the Android emulator journeys on GitHub-hosted `ubuntu-24.04` KVM runners, 
 (without pulling Git LFS screenshot goldens) and uploads them as a short-lived artifact. `journeys` then fans out
 6 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`) on a fresh API 35
 `google_apis` `x86_64` AVD (`bento_spike_api35`, software GPU `swiftshader_indirect`). `connected` and `smoke` run
-directly through `adb install` and `am instrument` without Gradle; the four feature lanes install `uv` and run their
-`e2e/run_journeys.sh` host harnesses. Any failing lane uploads its logs and screenshots as a workflow artifact.
+directly through `adb install` and `am instrument` without Gradle; the four feature lanes run their
+`e2e/run_journeys.sh` host harnesses, after installing Bun and building the host engine
+(`cargo build -p bento-cli --bins`: `bento` and `bento-sidecar`, which serves the fake Telegram cloud). Any failing lane uploads its logs and screenshots as a workflow artifact.
 
 ### Desktop native (`desktop-native.yml`)
 
-Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with the desktop tests,
-PyInstaller sidecar, Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft pull
-requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull
-requests and pushes to `main` (scoped to `apps/desktop`, packaging, scripts, CLI, desktop sidecar and runtime backend
-paths), it runs the OS-sensitive, CLI, runtime and packaging backend tests; the weekly schedule and manual dispatches
-run the full cross-OS backend test suite. OS-independent web tests stay in `ci.yml`. It catches PyInstaller hidden
-imports and Windows or macOS path problems that a Linux machine cannot. Local equivalent for `linux-x64`:
+Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with engine tests on
+that OS, the desktop tests, the Rust sidecar (`bento-sidecar` with libheif + libde265 bundled, see
+[below](#desktop-builds)), Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft
+pull requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull requests and pushes
+to `main` it runs `cargo test -p bento-cli` (CLI, desktop launcher, runtime) on each OS; the weekly schedule and
+manual dispatches run the whole workspace (`cargo test --workspace`) on every OS. It catches Windows or macOS path,
+locking and process problems that a Linux machine cannot. Local equivalent for `linux-x64`:
 `scripts/local-ci.sh --desktop-native`.
 The smoke starts the app twice on one new profile and prints each run's time and how long the API sidecar took to
 report its port; when a run fails it prints which one and the redacted tail of the profile's `desktop.jsonl`, which
 holds the sidecars' output.
-A manual run can package the Rust engine instead of the PyInstaller sidecar:
-`gh workflow run desktop-native.yml --ref <branch> -f engine=rust` (see
-[Desktop builds with the Rust engine](#desktop-builds-with-the-rust-engine)).
 
 ### Release build (`release-build.yml`)
 
 Manual only, dispatched on a signed `v*` tag that is already on GitHub
 (`gh workflow run release-build.yml --ref vX.Y.Z`, or `-f release=false` for a dry run on any branch). It builds every
-unsigned release component in parallel across five jobs:
+unsigned release component in parallel across five jobs. The release tool (`scripts/release/bento-release`) is
+TypeScript run by Bun (`oven-sh/setup-bun`, version pinned as `BUN_VERSION`):
 
-- `desktop-cli`: desktop + CLI on Windows x64, macOS Intel/Apple silicon and Linux x64 (Ubuntu 22.04), plus CLI on
+- `desktop-cli`: desktop + CLI (both the Rust engine) on Windows x64, macOS Intel/Apple silicon and Linux x64 (Ubuntu 22.04), plus CLI on
   Linux arm64 (`--only desktop,cli` / `--only cli`, artifacts `release-desktop-cli-<id>`).
-- `addons`: `bento-ocr` and `llama-server` on all five platforms (`--only addons`, artifacts `release-addons-<id>`),
+- `addons`: `bento-ocr` (Rust, `crates/bento-ocr`) and `llama-server` on all five platforms (`--only addons`, artifacts `release-addons-<id>`),
   with `dist/llama-server` cached per target and pinned build script (using Ninja when available on cache misses).
-- `sbom-backend`: Python/npm CycloneDX SBOMs and the `bento-api` wheel/sdist (`--only sbom,backend`, artifact
-  `release-sbom-backend`).
+- `sbom`: Cargo/npm CycloneDX SBOMs (`--only sbom`, artifact `release-sbom`).
 - `android`: unsigned, zipaligned APKs (`arm64-v8a` + `universal`) and R8 mappings via
   `apps/android/scripts/release.sh --unsigned`, plus Android SBOMs via `bento-release build --for-import --only android-sbom`
   (artifact `android-unsigned-apks`).
@@ -142,21 +128,16 @@ unsigned release component in parallel across five jobs:
   replaces a **Draft** GitHub Release `vX.Y.Z` at datacenter speed (refusing to touch any already-published release),
   and uploads only the small `release-metadata` artifact (~50 KB).
 
-`-f engine=rust` bundles the Rust engine in the desktop packages
-([below](#desktop-builds-with-the-rust-engine)); the default is `python`.
-
 Everything built here is unsigned and retained for 14 days. It receives only public build values plus the Telegram
 `api_id`/`api_hash`, which ship inside every binary anyway; those two are secrets of the GitHub environment
 `release-build`, which only `v*` tags may use. It never holds signing keys, never creates tags, and never publishes:
 signing (`SHA256SUMS.sig`, update manifests, and Android APKs via `release.sh --sign-only`) and publishing happen on
 the maintainer's machine ([releasing](releasing.md#building-on-windows-and-macos)).
 
-### Desktop builds with the Rust engine
+### Desktop builds
 
-`release-build.yml` and `desktop-native.yml` take a manual input `engine` (`python` | `rust`, default `python`;
-pull requests, pushes and the schedule always build `python`). With `rust`, the desktop jobs run
-`.github/actions/rust-engine-setup` and then the usual build with `BENTO_ENGINE=rust`, so `build-sidecar.mjs`
-calls `scripts/build-engine.sh` instead of PyInstaller and `build-config.json` records `"engine": "rust"`:
+Every desktop job in `release-build.yml` and `desktop-native.yml` (and the CLI-only Linux arm64 job) runs
+`.github/actions/rust-engine-setup`, then the usual build; `build-sidecar.mjs` calls `scripts/build-engine.sh`:
 
 - Rust toolchain pinned to the same version as `Engine (Rust)` in `ci.yml` (keep both in step), with
   `Swatinem/rust-cache` keyed per target.
@@ -167,11 +148,9 @@ calls `scripts/build-engine.sh` instead of PyInstaller and `build-config.json` r
   `libde265.dll` beside the `.exe`.
 - No PDFium yet (PDF previews and PDF text are skipped; see the Packaging section of
   [desktop runtime settings](../architecture/desktop-runtime-settings.md#packaging)).
-- `verify-artifacts.mjs` fails unless the package's `build-config.json` says `rust`, there is no PyInstaller tree
-  and both libraries sit next to `bento-sidecar`.
+- `verify-artifacts.mjs` checks that both libraries sit next to `bento-sidecar`.
 
-Only the desktop component changes: in `release-build.yml` the CLI, the addons, the SBOMs and Android are the same
-as with `python`. The packages stay unsigned.
+The packages stay unsigned.
 
 ## The required check
 
@@ -182,19 +161,17 @@ push. The other workflows report status but do not block merging.
 ## Caching
 
 - Gradle: `gradle/actions/setup-gradle` caches the Gradle user home (dependencies, wrapper, build cache).
-- uv: `astral-sh/setup-uv` caches downloads, keyed by `apps/api/uv.lock`.
 - npm: `actions/setup-node` caches the npm cache, keyed by the `package-lock.json` of each app.
-- Android Python wheels: the cp313 wheels that Chaquopy embeds are not in git. They are cached, keyed by the wheel
-  build scripts, and built with the NDK only on a cache miss.
 - Git LFS: the Roborazzi goldens are cached, keyed by the list of LFS objects, so screenshot tests do not download
   them on every run.
 - Android emulator system image: `android-journeys.yml` caches `system-images;android-35;google_apis;x86_64` across
   runs.
 - Rust: `Swatinem/rust-cache` caches `~/.cargo` and `apps/engine/target`, keyed by the toolchain and `Cargo.lock`.
-  Only pushes to `main` and manual runs save it; pull requests restore it without writing their own. Rust-engine
-  desktop builds use their own per-target keys, plus caches for the libheif prefix (Linux, macOS) and vcpkg's binary
-  cache (Windows). The Android Rust engine (`android-setup` with `rust-engine`) uses the `android` key, and caches the
-  `cargo-ndk` binary separately, keyed by its version and the toolchain.
+  Only pushes to `main` and manual runs save it; pull requests restore it without writing their own. Desktop builds
+  use their own per-target keys, plus caches for the libheif prefix (Linux, macOS) and vcpkg's binary cache
+  (Windows). `release-build.yml`'s `addons` job uses `addons-<id>`, the journeys host engine `journeys-host`. The
+  Android engine (`android-setup`) uses the `android` key, and caches the `cargo-ndk` binary separately, keyed by its
+  version and the toolchain.
 - `llama-server`: `release-build.yml`'s `addons` job caches `dist/llama-server` per platform and mode, keyed strictly
   by `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key).
 
@@ -252,8 +229,8 @@ worktree of the commit under test, so it reproduces what CI sees rather than you
 ```sh
 scripts/local-ci.sh --auto origin/main        # only the components your branch touches
 scripts/local-ci.sh --merge                   # what ci.yml runs, Android included
-scripts/local-ci.sh --ref <sha> --backend     # one component at a specific commit
+scripts/local-ci.sh --ref <sha> --engine      # one component at a specific commit
 ```
 
-Toolchain differences between a runner and your machine (Node, uv, JDK versions) are listed in
+Toolchain differences between a runner and your machine (Node, Bun, Rust, JDK versions) are listed in
 [local CI](local-ci.md#1-what-the-script-does).

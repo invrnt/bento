@@ -10,7 +10,7 @@ android {
 }
 
 bentoOpenApi {
-    backendProject.set(rootProject.layout.projectDirectory.dir("../api"))
+    contract.set(rootProject.layout.projectDirectory.file("../engine/contracts/openapi.json"))
     packageName.set("dev.bento.api.generated")
     // Binary, multipart or streaming operations: hand-written in BinaryEndpoints / Coil / Media3 / EventsClient.
     excludedOperations.set(

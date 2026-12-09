@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_drive.py`: Drive listing, folders, and renaming or moving files.
+//! Drive listing, folders, and renaming or moving files.
 
 use std::collections::HashSet;
 

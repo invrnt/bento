@@ -1,9 +1,7 @@
-//! Port of `bento/interfaces/http/routes_common.py`.
-//!
 //! Shared pieces of the product routes (Drive, Photos, assets, jobs): the asset and folder response models, the
 //! cached route dependencies, the asset response builders and the domain error mapping. It also holds the HTTP
-//! plumbing every route module shares in Rust (FastAPI did it implicitly): the error-model JSON (`error_json`),
-//! request ids, Python/Pydantic datetime rendering, the FastAPI-compatible `422` (`ValidJson`, `QueryParams`).
+//! plumbing every route module shares : the error-model JSON (`error_json`),
+//! request ids, ISO-8601 datetime rendering, the FastAPI-compatible `422` (`ValidJson`, `QueryParams`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -40,10 +38,10 @@ use bento_ports::repositories::FolderRepositoryPort;
 use crate::main_module::AppState;
 use crate::routes_content::pipeline as storage_pipeline;
 
-// Python value rendering ------------------------------------------------------------------------------------
+// Value rendering -------------------------------------------------------------------------------------------
 
-/// Python `datetime.isoformat()` of an aware UTC datetime: `2024-05-01T10:20:30+00:00`, with `.ffffff` only when
-/// the microseconds are not zero. Used wherever the Python routes called `.isoformat()` themselves.
+/// ISO-8601 of a UTC datetime: `2024-05-01T10:20:30+00:00`, with `.ffffff` only when
+/// the microseconds are not zero. Used wherever a route renders a datetime itself.
 pub fn isoformat(moment: &DateTime<Utc>) -> String {
     let micros = moment.nanosecond() / 1_000 % 1_000_000;
     let base = moment.format("%Y-%m-%dT%H:%M:%S");
@@ -84,7 +82,7 @@ pub fn serialize_pydantic_datetime<S: serde::Serializer>(
 /// Characters `urllib.parse.quote(value, safe="")` escapes: everything except `A-Za-z0-9_.-~`.
 pub const QUOTE_SAFE_NONE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'_').remove(b'.').remove(b'-').remove(b'~');
 
-/// Python `urllib.parse.quote(value, safe="")`.
+/// Percent-encodes `value` with no safe characters (`urllib.parse.quote(value, safe="")`).
 pub fn quote(value: &str) -> String {
     utf8_percent_encode(value, QUOTE_SAFE_NONE).to_string()
 }
@@ -744,7 +742,7 @@ pub fn _asset_dependencies(state: &AppState) -> Result<Arc<AssetRouteDependencie
         .clone())
 }
 
-/// The product route dependencies. Python built them from `create_app_session_factory(settings)`; the Rust
+/// The product route dependencies. The
 /// [`Services`](bento_infrastructure::services::Services) already holds the same repositories and use cases over that
 /// cached database, so they are shared rather than rebuilt.
 pub fn _product_dependencies(state: &AppState) -> Arc<ProductRouteDependencies> {
@@ -974,7 +972,7 @@ mod tests {
     }
 
     #[test]
-    fn isoformat_matches_python() {
+    fn isoformat_keeps_the_offset_and_microseconds() {
         let whole = Utc.with_ymd_and_hms(2024, 5, 1, 10, 20, 30).unwrap();
         assert_eq!(isoformat(&whole), "2024-05-01T10:20:30+00:00");
         assert_eq!(pydantic_datetime(&whole), "2024-05-01T10:20:30Z");

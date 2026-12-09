@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_trash.py`: list, restore, purge and empty the trash.
+//! List, restore, purge and empty the trash.
 
 use axum::Router;
 use axum::extract::State;

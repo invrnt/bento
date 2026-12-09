@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/envelope.py`.
-//!
 //! Reads the public prefix of a sealed envelope (architecture § Envelope).
 
 const PREFIX_SIZE: usize = 10;

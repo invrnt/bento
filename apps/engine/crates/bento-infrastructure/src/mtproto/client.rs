@@ -1,5 +1,3 @@
-//! Port of `bento/infrastructure/mtproto/client.py`.
-//!
 //! MTProto (grammers) client construction for this device.
 
 use std::sync::Arc;
@@ -26,9 +24,6 @@ pub struct MtprotoClientFactory {
     credentials: TelegramAppCredentials,
     identity: IdentityProvider,
 }
-
-/// Python name of [`MtprotoClientFactory`].
-pub type TelethonClientFactory = MtprotoClientFactory;
 
 impl MtprotoClientFactory {
     pub fn new(credentials: TelegramAppCredentials, identity: IdentityProvider) -> Self {

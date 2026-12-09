@@ -1,5 +1,3 @@
-//! Port of `bento/ports/spaces.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Space-scoped sessions (contract `api/shared-spaces-contract.md` § 10).
 //!
 //! `SpaceContext` replaces `VaultContext` (which stays as an alias): the unlocked state of one mounted space. Stage 32
@@ -16,7 +14,7 @@ use bento_domain::security::{DeviceIdentity, VaultKeyring};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceInfo, SpaceKind};
 use bento_domain::vault::VaultLayout;
 
-/// The member signer and registry reader of a shared space (Stage 34). Python types it as `object`; the shared
+/// The member signer and registry reader of a shared space (Stage 34). For now it is opaque; the shared
 /// spaces stages give this trait its methods.
 pub trait SpaceMember: Debug + Send + Sync {}
 
@@ -26,16 +24,16 @@ pub struct SpaceContext {
     pub keyring: VaultKeyring,
     pub device: DeviceIdentity,
     pub account: TelegramAccount,
-    /// Python default: `PERSONAL_SPACE_ID`.
+    /// Default: `PERSONAL_SPACE_ID`.
     pub space_id: String,
-    /// Python default: `SpaceKind.PERSONAL`.
+    /// Default: `SpaceKind.PERSONAL`.
     pub kind: SpaceKind,
     /// The member signer and registry reader of a shared space (Stage 34); `None` for the personal space.
     pub member: Option<Arc<dyn SpaceMember>>,
 }
 
 impl SpaceContext {
-    /// The personal-space context (Python defaults for `space_id`, `kind` and `member`).
+    /// The personal-space context (defaults for `space_id`, `kind` and `member`).
     pub fn personal(
         layout: VaultLayout,
         keyring: VaultKeyring,

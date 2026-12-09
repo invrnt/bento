@@ -26,7 +26,10 @@ never Telegram-sourced files (Telegram API terms).
 
 ## Shared Types & Ports
 
-### `bento/domain/indexing.py`
+Paths are under `apps/engine/crates/`. Signatures keep the original Python notation; the Rust names mirror them
+(`docs/architecture/rust-migration.md`, porting conventions).
+
+### `bento-domain/src/indexing.rs`
 - `PEER_INDEXABLE_SOURCE_KINDS: frozenset[AssetSourceKind]` = `{PHONE_FOLDER, FOLDER_BACKUP, UPLOAD, SHARE}`
 - `can_index_asset(asset: Asset, source_kinds: Iterable[AssetSourceKind] = (), *, allow_peer_assets: bool = False) -> bool`
 - `@dataclass(frozen=True, slots=True) class AssetIndexingMetadata`:
@@ -36,7 +39,7 @@ never Telegram-sourced files (Telegram API terms).
   - `source_bucket_kinds: tuple[str, ...] = ()`
 - `format_asset_metadata_text(asset: Asset, context: AssetIndexingMetadata | None = None) -> str`
 
-### `bento/ports/indexing.py`
+### `bento-ports/src/indexing.rs`
 - `AssetSourceKindsPort`:
   - `async def kinds_for_assets(self, asset_ids: Sequence[str]) -> dict[str, frozenset[AssetSourceKind]]: ...`
 - `OCRCompletionPort`:
@@ -53,14 +56,14 @@ never Telegram-sourced files (Telegram API terms).
 - `index_peer_assets`: `Type.BOOLEAN`, default `True`, group `"ai"`, `apply=Apply.LIVE`, env alias `BENTO_INDEX_PEER_ASSETS`.
 - `PLATFORM_DEFAULTS["android"]["index_peer_assets"] = False`.
 - `is_hidden("index_peer_assets", "android") == True`.
-- `live_index_peer_assets(settings: Settings) -> Callable[[], bool]` in `bento/infrastructure/settings.py`.
-- Migration `0012_peer_indexing_ocr_checked` (revises `0011_photo_backup`): creates device-local table `asset_ocr_checks(asset_id PK FK->assets.id ON DELETE CASCADE, checked_at)`. Never added to `adapters/sync/mapping.py`. (`_purge_asset` in `apply.py` deletes `AssetOCRCheckModel` too.)
+- `live_index_peer_assets(settings: &Settings) -> LiveSetting<bool>` in `bento-infrastructure/src/settings.rs`.
+- Migration `0012_peer_indexing_ocr_checked` (revises `0011_photo_backup`): creates device-local table `asset_ocr_checks(asset_id PK FK->assets.id ON DELETE CASCADE, checked_at)`. Never added to `bento-adapters/src/sync/mapping.rs`. (`purge_asset` in `sync/apply.rs` deletes its `asset_ocr_checks` row too.) The Rust engine applies it in `bento-adapters/src/db/migrations.rs` (`apply_0012`).
 
 ## Where it lives
 
-- Domain and settings: `bento/domain/indexing.py`, `bento/infrastructure/settings.py`, migration `0012_peer_indexing_ocr_checked`.
-- Adapters: `adapters/repositories/asset_sources.py`, `adapters/ocr/sqlite_pages.py`, `adapters/embeddings/sqlite_text.py`, `adapters/sync/apply.py`.
-- Application: `application/indexing/{ocr,embedding,reindex,peer_sync}.py`, `application/smart_search/reembed.py`.
-- Wiring and HTTP: `interfaces/worker/{main,sync_loop}.py`, `interfaces/http/routes_settings.py`.
+- Domain and settings: `bento-domain/src/indexing.rs`, `bento-domain/src/settings_registry.rs`, `bento-infrastructure/src/settings.rs`, migration `0012_peer_indexing_ocr_checked` (`bento-adapters/src/db/migrations.rs`).
+- Adapters: `bento-adapters/src/{repositories/asset_sources,ocr/sqlite_pages,embeddings/sqlite_text,sync/apply}.rs`.
+- Application: `bento-application/src/indexing/{ocr,embedding,reindex,peer_sync}.rs`, `bento-application/src/smart_search/reembed.rs`.
+- Wiring and HTTP: `bento-worker/src/{main,sync_loop}.rs`, `bento-http/src/routes_settings.rs`.
 - Web: `apps/web/src/features/settings/SmartSearchSection.tsx` and the onboarding i18n dictionaries.
-- Tests: `tests/unit/test_peer_indexing_domain.py`, `tests/integration/migrations/test_migration_0012.py`, `tests/unit/indexing/test_peer_ocr_and_embedding.py`, `tests/unit/search/test_peer_reindex_reembed.py`, `tests/integration/sync/test_peer_indexing_e2e.py`, `apps/web/src/test/settings/smart-search-peer.test.tsx`.
+- Tests: the `mod tests` of `bento-domain/src/indexing.rs`, `bento-adapters/src/db/migrations_tests.rs`, `bento-application/src/indexing/{peer_ocr_embedding_tests,reindex_peer_tests}.rs`, `bento-application/src/smart_search/reembed_peer_tests.rs`, `bento-infrastructure/tests/sync_peer_indexing.rs`, `bento-http/tests/sync_peer_indexing_toggle.rs`, `apps/web/src/test/settings/smart-search-peer.test.tsx`.

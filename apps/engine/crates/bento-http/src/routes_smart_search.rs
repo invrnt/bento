@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http/routes_smart_search.py`: smart search (search by meaning) endpoints,
+//! Smart search (search by meaning) endpoints,
 //! `docs/api/smart-search-contract.md` §Endpoints.
 //!
 //! Every endpoint that changes state answers with the `SmartSearchStatus` body. Business rules live in
@@ -195,7 +195,7 @@ async fn remove_smart_search_model(State(state): State<AppState>, headers: Heade
 }
 
 async fn smart_search_license(State(state): State<AppState>) -> Response {
-    // Python lets a status failure escape (500); only a missing license file is a 404.
+    // A status failure is a 500; only a missing license file is a 404.
     let view = match async { activation_service(&state)?.status().await }.await {
         Ok(view) => view,
         Err(error) => return internal_server_error(&error),
@@ -273,8 +273,8 @@ pub fn _error(headers: &HeaderMap, error: &DomainError) -> Response {
     response
 }
 
-/// Overrides the activation hooks (an embedding host such as Android installs its own); Python's
-/// `app.state.smart_search_hooks`. Install before the first smart search request.
+/// Overrides the activation hooks (an embedding host such as Android installs its own).
+/// Install before the first smart search request.
 pub struct SmartSearchHooksOverride(pub Arc<dyn SmartSearchHooksPort>);
 
 pub fn install_smart_search_hooks(state: &AppState, hooks: Arc<dyn SmartSearchHooksPort>) {

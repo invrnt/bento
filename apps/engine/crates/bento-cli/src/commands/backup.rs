@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/cli/commands/backup.py`.
-//!
 //! Backup: watched folders and the backup policy.
 
 use std::path::{Path, PathBuf};
@@ -10,7 +8,7 @@ use crate::catalog::{Arg, ArgOptions, Command, arg};
 use crate::commands::common::{cell, date_text, list, map_of, merged, obj, s, size_text, truthy};
 use crate::context::Context;
 use crate::errors::{CliError, usage};
-use crate::i18n::py_str;
+use crate::i18n::display_str;
 use crate::output::Output;
 
 /// `Path(text).expanduser()`.
@@ -71,19 +69,19 @@ fn file_name(path: &str) -> String {
 fn render_sources(out: &mut Output, data: &Value) {
     let mut rows = Vec::new();
     for source in list(data, "items") {
-        let path = source.get("path").map(py_str).unwrap_or_default();
+        let path = source.get("path").map(display_str).unwrap_or_default();
         let label = match source.get("label").filter(|value| truthy(value)) {
-            Some(label) => py_str(label),
+            Some(label) => display_str(label),
             None => file_name(&path),
         };
         let state = if source.get("enabled").is_some_and(truthy) {
-            let state = source.get("state").map_or_else(|| "None".to_owned(), py_str);
+            let state = source.get("state").map_or_else(|| "None".to_owned(), display_str);
             out.t.t(&format!("backup.state.{state}"))
         } else {
             out.t.t("backup.disabled")
         };
-        let done = source.get("files_done").map_or_else(|| "0".to_owned(), py_str);
-        let total = source.get("files_total").map_or_else(|| "0".to_owned(), py_str);
+        let done = source.get("files_done").map_or_else(|| "0".to_owned(), display_str);
+        let total = source.get("files_total").map_or_else(|| "0".to_owned(), display_str);
         rows.push(vec![
             label,
             path,
@@ -129,7 +127,7 @@ pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
     if let Some(mut existing) = existing {
         if let Some(label) = &label {
             if existing.get("label").and_then(Value::as_str) != Some(label.as_str()) {
-                let id = existing.get("id").map(py_str).unwrap_or_default();
+                let id = existing.get("id").map(display_str).unwrap_or_default();
                 existing = ctx
                     .api()
                     .await?
@@ -258,7 +256,7 @@ pub async fn policy(ctx: &mut Context) -> Result<i32, CliError> {
         let limit = doc.get("bandwidth_limit_kbps").filter(|value| truthy(value));
         let bandwidth = match limit {
             None => out.t.t("backup.policy.unlimited"),
-            Some(limit) => format!("{} kbps", py_str(limit)),
+            Some(limit) => format!("{} kbps", display_str(limit)),
         };
         let effective = if doc.get("effective_paused").is_some_and(truthy) {
             out.t.t("backup.policy.paused_now")

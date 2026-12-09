@@ -1,5 +1,3 @@
-//! Port of `bento/application/indexing/peer_sync.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Post-sync indexing trigger for peer-device assets (`SyncIndexTriggerPort`).
 //!
 //! After sync applies a batch or full snapshot, desktop workers inspect newly synced or updated peer assets
@@ -32,7 +30,7 @@ pub use bento_ports::indexing::PeerAssetsLookupPort;
 
 pub const SNAPSHOT_REINDEX_PRIORITY: i64 = JobPriority::Embedding as i64 + 1;
 
-/// Python `active_space_fallback: Callable[[], Awaitable[str | None]]`.
+/// Resolves the active space when none is given (`None`: no active space).
 pub type ActiveSpaceFallback = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<String>, DomainError>> + Send + Sync>;
 
 /// Optional collaborators of `SyncPeerIndexingTrigger`.
@@ -42,7 +40,7 @@ pub struct SyncPeerIndexingOptions {
     pub vectors: Option<Arc<dyn SpaceVectorsPort>>,
     pub active_space_fallback: Option<ActiveSpaceFallback>,
     pub embeddings_provider: Option<Arc<dyn Fn() -> String + Send + Sync>>,
-    /// The queue's backlog view (Python checks `isinstance(jobs, _BacklogJobsPort)`); None: never deduplicated.
+    /// The queue's backlog view; None: never deduplicated.
     pub backlog: Option<Arc<dyn SelectiveJobQueuePort>>,
 }
 
@@ -469,7 +467,14 @@ mod tests {
             .on_batch_applied(&set(&[]), &set(&[]), &set(&["img"]), &set(&[]))
             .await
             .unwrap();
-        assert_eq!(delayed_jobs.calls().len(), 1);
+        assert_eq!(
+            delayed_jobs.calls(),
+            vec![(
+                JobType::Embedding,
+                details! {"asset_id" => "img", "space_id" => SPACE},
+                Some("img".to_string())
+            )]
+        );
 
         let synced_jobs = Arc::new(FakeJobs::default());
         let synced = trigger(
@@ -558,3 +563,7 @@ mod tests {
         assert!(disabled_jobs.calls().is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "peer_ocr_embedding_tests.rs"]
+mod peer_ocr_embedding_tests;

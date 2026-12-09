@@ -126,7 +126,7 @@ pub fn load_pdfium(candidates: &[PdfiumCandidate]) -> (Option<Box<dyn PdfiumLibr
 }
 
 /// The process-wide pdfium binding, loaded once (see the module docs for the search order). `None` when no
-/// candidate binds: PDF thumbnails, OCR and text layers then fail like Python without `pypdfium2`.
+/// candidate binds: PDF thumbnails, OCR and text layers then fail as unavailable.
 pub fn pdfium() -> Option<&'static Pdfium> {
     static PDFIUM: OnceCell<Option<Pdfium>> = OnceCell::new();
     PDFIUM

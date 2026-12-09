@@ -4,9 +4,9 @@
 
 ## Architecture
 
-- `bento.interfaces.cli` is an **interface** like `interfaces/http`: argument parsing (stdlib `argparse`), rendering, an `httpx` client, local file walking/hashing and daemon supervision. It never imports `application/`, `adapters/` or repositories; every rule is reached over the local HTTP API, so the CLI behaves the same against the desktop app and against its own daemon, and a second process never opens the SQLite database or the Telegram session.
-- The only backend imports it may use: `bento.interfaces.desktop.launcher` (the hidden `_sidecar` subcommand runs api/worker/migrations inside the frozen binary), `bento.adapters.process_secrets` and IO-free `bento.domain` helpers (`domain/drive_paths.py`).
-- Output contract: `--json` (or `BENTO_JSON=1`) prints exactly one JSON document on stdout; errors are one JSON document on stderr with a stable `error.code` and the exit codes listed in the product doc. `bento commands --json` prints the command catalog; `bento guide` prints the packaged guide for automation (`interfaces/cli/guide.md`).
+- The CLI lives in the `bento-cli` crate (`apps/engine/crates/bento-cli`) and is an **interface** like `bento-http`: argument parsing (clap), rendering, a `reqwest` client, local file walking/hashing and daemon supervision. Its commands never call `bento-application`, adapters or repositories; every rule is reached over the local HTTP API, so the CLI behaves the same against the desktop app and against its own daemon, and a second process never opens the SQLite database or the Telegram session.
+- The engine crates are linked only for the daemon and the hidden `_sidecar` subcommand (`src/desktop/launcher.rs`, which runs the API, worker and migrations inside the same executable); otherwise the CLI uses `bento_adapters::process_secrets` and IO-free `bento_domain` helpers (`file_io`, `APP_VERSION`).
+- Output contract: `--json` (or `BENTO_JSON=1`) prints exactly one JSON document on stdout; errors are one JSON document on stderr with a stable `error.code` and the exit codes listed in the product doc. `bento commands --json` prints the command catalog; `bento guide` prints the packaged guide for automation (`src/commands/guide.md`).
 
 ## Target resolution
 
@@ -38,32 +38,35 @@ The Electron main process (`apps/desktop/src/main/cli-endpoint.ts`, wired in `in
 
 `BENTO_HOME` overrides the CLI home (Linux `${XDG_DATA_HOME:-~/.local/share}/bento-cli`, macOS `~/Library/Application Support/Bento CLI`, Windows `%LOCALAPPDATA%\Bento CLI`). Each profile (`--profile NAME`, `BENTO_PROFILE`, default `default`) is a separate Bento **device** with its own `data/` (the instance `DATA_DIR`), `endpoint.json`, `daemon.pid`, logs and `config.json`.
 
-`bento daemon run` migrates, spawns `_sidecar api --ephemeral` and `_sidecar worker` with a per-run `BENTO_API_TOKEN` (child environment only), writes `endpoint.json` once `/api/health` answers, restarts crashed children with backoff and cleans up on SIGTERM/SIGINT. `daemon start` runs it detached; `daemon install-service` writes a systemd user unit (Linux) or a launchd agent (macOS) and prints the enable commands without running `sudo`. A daemon refuses a data directory that belongs to the desktop app. Its processes run in the profile folder, so a `.env` in the caller's directory never reaches the headless settings.
+`bento daemon run` migrates and hosts the HTTP API and the worker loops as tokio tasks of one process (no sidecar children), with a per-run API token that lives only in that process and `endpoint.json`. It writes `endpoint.json` once `/api/health` answers, restarts a task that ends unexpectedly with backoff and stops in order on SIGTERM/SIGINT/SIGHUP or a `stop.request` file. `daemon start` runs it detached; `daemon install-service` writes a systemd user unit (Linux) or a launchd agent (macOS) and prints the enable commands without running `sudo`. A daemon refuses a data directory that belongs to the desktop app. It runs in the profile folder, so a `.env` in the caller's directory never reaches the headless settings.
 
 Headless devices keep the device wrapping key in `data/secure/wrapping.key` (`0600`) because there is no OS keychain the backend can use; `bento doctor` reports it as a warning.
 
 ## Running from source
 
 ```sh
-uv sync --project apps/api --extra dev
-uv run --project apps/api bento --version
-uv run --project apps/api bento --json commands
+cd apps/engine
+cargo run -p bento-cli --bin bento -- --version
+cargo run -p bento-cli --bin bento -- --json commands
 
 # Isolated profile on the fake Telegram cloud (no real account needed):
-export BENTO_HOME="$PWD/data/dev/cli-home" STORAGE_BACKEND=fake ENVIRONMENT=local
-export BENTO_FAKE_TELEGRAM_DIR="$PWD/data/dev/fake-telegram"
-uv run --project apps/api bento setup
-uv run --project apps/api bento upload ./some-folder --to /Inbox
-uv run --project apps/api bento --profile second join CODE   # a second device of the same account
+export BENTO_HOME="$PWD/../../data/dev/cli-home" STORAGE_BACKEND=fake ENVIRONMENT=local
+export BENTO_FAKE_TELEGRAM_DIR="$PWD/../../data/dev/fake-telegram"
+cargo run -p bento-cli --bin bento -- setup
+cargo run -p bento-cli --bin bento -- upload ./some-folder --to /Inbox
+cargo run -p bento-cli --bin bento -- --profile second join CODE   # a second device of the same account
 ```
 
-Install the console script for your user: `uv tool install ./apps/api` or `pipx install ./apps/api` (Python ≥ 3.12).
+Install it for your user: `cargo install --path apps/engine/crates/bento-cli --bin bento --locked` (needs libheif >= 1.17
+through pkg-config).
 
 ## Packaging
 
-### Standalone binary (PyInstaller onedir)
+### Standalone binary
 
-`apps/api/packaging/bento-cli.spec` builds a onedir named `bento` (entry `bento.interfaces.cli.main:main` through a generated launcher script, the sidecar's hidden imports and data plus `interfaces/cli/guide.md`). `apps/api/scripts/build_cli.py` mirrors `build_desktop_sidecar.py`:
+`scripts/build-engine.sh --out DIR` builds the Rust `bento` and `bento-sidecar` binaries (`cargo build --release -p
+bento-cli --locked`) and, with `--libheif-prefix` and `--pdfium`, copies the native libraries they link next to them.
+`bento-release build --only cli` assembles the release bundle from that output:
 
 ```sh
 # Optional: public build configuration, validated by the desktop validator (writes apps/desktop/resources/build-config.json).
@@ -71,31 +74,28 @@ Install the console script for your user: `uv tool install ./apps/api` or `pipx 
 BENTO_RELAY_URL=wss://relay.example BENTO_PUBLIC_SITE_URL=https://bento.example \
   node apps/desktop/scripts/write-build-config.mjs        # Node 24
 
-uv sync --project apps/api --extra desktop
-uv run --project apps/api --extra desktop python apps/api/scripts/build_cli.py \
-  --output dist/cli \
-  --build-config apps/desktop/resources/build-config.json \
-  --archive dist/cli-release
-
-dist/cli/bento/bento --version
+scripts/release/bento-release build --only cli
 ```
 
-- `--build-config` copies only the four public build keys (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`, `BENTO_RELAY_URL`, `BENTO_PUBLIC_SITE_URL`) to `dist/cli/bento/build-config.json` (mode `0644`); values are never printed. The CLI exports them to the daemon environment.
-- `--archive DIR` writes `bento-cli-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) with a single top-level `bento/` directory, plus `<archive>.sha256`. `<version>` defaults to `apps/api/pyproject.toml`; `<os>` is `linux|macos|windows`, `<arch>` `x64|arm64`.
-- There is no Makefile target; use the commands above.
+- The bundle is a single `bento/` directory: the `bento` binary (`bento.exe` on Windows), its native libraries and
+  `build-config.json` with only the four public build keys (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`,
+  `BENTO_RELAY_URL`, `BENTO_PUBLIC_SITE_URL`; values are never printed). The CLI exports them to the daemon environment.
+- Archives: `bento-cli-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) with that top-level `bento/` directory;
+  `<os>` is `linux|macos|windows`, `<arch>` `x64|arm64`.
 
 ### Debian package
 
 ```sh
-scripts/install/build_deb.sh dist/cli/bento 0.1.0 dist/cli-release amd64   # or arm64; needs dpkg-deb
+scripts/install/build_deb.sh BUNDLE_DIR 0.1.0 dist/cli-release amd64   # BUNDLE_DIR: the bento/ bundle; needs dpkg-deb
 sudo apt install ./dist/cli-release/bento-cli_0.1.0_amd64.deb
 ```
 
-Installs to `/opt/bento-cli` with a `/usr/bin/bento` symlink. The bundle is frozen, so the package declares no dependencies.
+Installs to `/opt/bento-cli` with a `/usr/bin/bento` symlink. The native libraries travel next to the binary, so the
+package declares no dependencies.
 
 ### Installers
 
-- `scripts/install/install.sh` (POSIX `sh`, Linux/macOS): detects OS/arch, downloads `bento-cli-<version>-<os>-<arch>.tar.gz`, `SHA256SUMS` and `SHA256SUMS.sig`, verifies the signature against the release key embedded in the script (a copy of `scripts/release/allowed_signers`; `scripts/release/tests/test_installers.py` fails if they drift) and then the SHA-256, installs to `~/.local/share/bento-cli/app` (or `$XDG_DATA_HOME/bento-cli/app`) by swapping the directory, symlinks `~/.local/bin/bento` and prints `bento setup` as the next step. Never uses `sudo`.
+- `scripts/install/install.sh` (POSIX `sh`, Linux/macOS): detects OS/arch, downloads `bento-cli-<version>-<os>-<arch>.tar.gz`, `SHA256SUMS` and `SHA256SUMS.sig`, verifies the signature against the release key embedded in the script (a copy of `scripts/release/allowed_signers`; `scripts/release/test/installers.test.ts` fails if they drift) and then the SHA-256, installs to `~/.local/share/bento-cli/app` (or `$XDG_DATA_HOME/bento-cli/app`) by swapping the directory, symlinks `~/.local/bin/bento` and prints `bento setup` as the next step. Never uses `sudo`.
 - Signature check: required whenever `ssh-keygen` supports `-Y verify` (OpenSSH 8.1+: macOS, current Linux distributions, Windows 10/11); a missing or bad `SHA256SUMS.sig` aborts before anything is installed. Without such an `ssh-keygen` the installers keep the SHA-256 check only and print a one-line note. `install-desktop.sh` does the same for Bento Desktop (not for `--local`).
 - `scripts/install/install.ps1` (Windows): same flow into `%LOCALAPPDATA%\Bento CLI\app` and adds it to the user `PATH`. Windows on Arm uses the x64 build.
 - Variables: `BENTO_CLI_VERSION` (default: the latest Bento release, `releases/latest`), `BENTO_CLI_BASE_URL` (default `https://github.com/invrnt/bento/releases/download/v<version>`; a custom base must serve the archives, `SHA256SUMS`, `SHA256SUMS.sig` and, without `BENTO_CLI_VERSION`, a `VERSION` file), `BENTO_ALLOWED_SIGNERS` (an `allowed_signers` file to use instead of the embedded release key, for builds signed with another key), `BENTO_INSTALL_DIR`, `BENTO_BIN_DIR` (sh only).
@@ -127,12 +127,11 @@ Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.
 ## Testing
 
 ```sh
-(cd apps/api && uv run pytest tests/cli)                   # CLI unit/integration tests
-(cd apps/api && uv run pytest)                             # whole backend
+(cd apps/engine && cargo test -p bento-cli)                 # CLI unit/integration tests
 export PATH="$HOME/.local/share/mise/installs/node/24.19.0/bin:$PATH"   # or any Node 24
 npm --prefix apps/desktop ci && npm --prefix apps/desktop test          # includes cli-endpoint tests
 sh -n scripts/install/install.sh && sh -n scripts/install/build_deb.sh
-(cd scripts/release/tests && python3 -m unittest test_installers)   # embedded release key + signature checks
+(cd scripts/release && bun test test/installers.test.ts)    # embedded release key + signature checks
 ```
 
 The desktop tests cover the CLI token (fresh per API start, API-only environment, redaction) and the endpoint file (schema, `0600`, atomic replace, removal on stop/crash/restart).

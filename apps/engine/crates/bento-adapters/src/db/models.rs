@@ -1,13 +1,13 @@
-//! Port of `bento/adapters/db/models.py`: one row struct per SQLite table of the catalog.
+//! One row struct per SQLite table of the catalog.
 //!
 //! Each model knows its table, primary key and column order (`COLUMNS`), reads itself from a row by position
 //! (`from_row_at`, so joins can select several models side by side) and writes itself as a list of column values
-//! (`to_values`). Values use the SQLAlchemy encodings of the Python catalog, so a database written by either side
-//! reads the same on the other:
+//! (`to_values`). Values use the catalog encodings earlier Bento versions wrote, so a database written by either
+//! side reads the same on the other:
 //!
 //! - `DateTime(timezone=True)` is TEXT `YYYY-MM-DD HH:MM:SS.ffffff` in UTC (no offset), see [`format_datetime`].
 //! - `Boolean` is INTEGER 0/1.
-//! - `JSON` is TEXT written like Python's `json.dumps` (`", "` and `": "` separators, ASCII-escaped).
+//! - `JSON` is TEXT written in `json.dumps` form (`", "` and `": "` separators, ASCII-escaped).
 
 use std::fmt::Write as _;
 
@@ -21,15 +21,15 @@ use bento_domain::spaces::PERSONAL_SPACE_ID;
 /// Column values of one row, in column order.
 pub type ModelValues = Vec<(&'static str, Value)>;
 
-/// SQLAlchemy's SQLite `DATETIME` storage format.
+/// The catalog's `DATETIME` storage format.
 pub const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
-/// A UTC instant as SQLAlchemy stores it on SQLite (`2026-01-01 12:00:00.000000`).
+/// A UTC instant in the catalog format (`2026-01-01 12:00:00.000000`).
 pub fn format_datetime(value: &DateTime<Utc>) -> String {
     value.naive_utc().format(DATETIME_FORMAT).to_string()
 }
 
-/// Parse a stored datetime. Accepts the SQLAlchemy format (with or without microseconds), `CURRENT_TIMESTAMP`
+/// Parse a stored datetime. Accepts the catalog format (with or without microseconds), `CURRENT_TIMESTAMP`
 /// values, an ISO `T` separator, a date alone, and an optional `Z`/`±HH:MM` suffix (converted to UTC).
 pub fn parse_datetime(text: &str) -> Option<DateTime<Utc>> {
     let trimmed = text.trim();
@@ -81,32 +81,32 @@ fn split_offset(text: &str) -> (&str, Option<FixedOffset>) {
     (text, None)
 }
 
-/// How a Python `json.dumps` call formats its output.
+/// How JSON text is formatted (separators, ASCII escaping, key order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PyJsonStyle {
+pub struct JsonDumpStyle {
     pub item_separator: &'static str,
     pub key_separator: &'static str,
     pub ensure_ascii: bool,
     pub sort_keys: bool,
 }
 
-impl PyJsonStyle {
-    /// `json.dumps(value)`: what SQLAlchemy's JSON type writes.
-    pub const DEFAULT: PyJsonStyle = PyJsonStyle {
+impl JsonDumpStyle {
+    /// `json.dumps(value)` form: what the catalog's JSON columns hold.
+    pub const DEFAULT: JsonDumpStyle = JsonDumpStyle {
         item_separator: ", ",
         key_separator: ": ",
         ensure_ascii: true,
         sort_keys: false,
     };
     /// `json.dumps(value, separators=(",", ":"))`.
-    pub const COMPACT: PyJsonStyle = PyJsonStyle {
+    pub const COMPACT: JsonDumpStyle = JsonDumpStyle {
         item_separator: ",",
         key_separator: ":",
         ensure_ascii: true,
         sort_keys: false,
     };
     /// `json.dumps(value, ensure_ascii=False, sort_keys=True)` (the manifest journal).
-    pub const JOURNAL: PyJsonStyle = PyJsonStyle {
+    pub const JOURNAL: JsonDumpStyle = JsonDumpStyle {
         item_separator: ", ",
         key_separator: ": ",
         ensure_ascii: false,
@@ -114,27 +114,27 @@ impl PyJsonStyle {
     };
 }
 
-/// Serialize `value` byte-for-byte like Python's `json.dumps` with `style`.
-pub fn python_json_dumps(value: &JsonValue, style: PyJsonStyle) -> String {
+/// Serialize `value` byte-for-byte in `json.dumps` form with `style`.
+pub fn dump_json(value: &JsonValue, style: JsonDumpStyle) -> String {
     let mut out = String::new();
-    write_python_json(value, style, &mut out);
+    write_json_value(value, style, &mut out);
     out
 }
 
-fn write_python_json(value: &JsonValue, style: PyJsonStyle, out: &mut String) {
+fn write_json_value(value: &JsonValue, style: JsonDumpStyle, out: &mut String) {
     match value {
         JsonValue::Null => out.push_str("null"),
         JsonValue::Bool(true) => out.push_str("true"),
         JsonValue::Bool(false) => out.push_str("false"),
-        JsonValue::Number(number) => out.push_str(&python_number(number)),
-        JsonValue::String(text) => write_python_string(text, style.ensure_ascii, out),
+        JsonValue::Number(number) => out.push_str(&json_number_text(number)),
+        JsonValue::String(text) => write_json_str(text, style.ensure_ascii, out),
         JsonValue::Array(items) => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     out.push_str(style.item_separator);
                 }
-                write_python_json(item, style, out);
+                write_json_value(item, style, out);
             }
             out.push(']');
         }
@@ -148,16 +148,16 @@ fn write_python_json(value: &JsonValue, style: PyJsonStyle, out: &mut String) {
                 if index > 0 {
                     out.push_str(style.item_separator);
                 }
-                write_python_string(key, style.ensure_ascii, out);
+                write_json_str(key, style.ensure_ascii, out);
                 out.push_str(style.key_separator);
-                write_python_json(item, style, out);
+                write_json_value(item, style, out);
             }
             out.push('}');
         }
     }
 }
 
-fn python_number(number: &serde_json::Number) -> String {
+fn json_number_text(number: &serde_json::Number) -> String {
     if let Some(value) = number.as_i64() {
         return value.to_string();
     }
@@ -169,7 +169,7 @@ fn python_number(number: &serde_json::Number) -> String {
         return format!("{value:.1}");
     }
     let text = number.to_string();
-    // Python's repr writes exponents with an explicit sign (`1e+16`).
+    // Float text writes exponents with an explicit sign (`1e+16`).
     match text.split_once('e') {
         Some((mantissa, exponent)) if !exponent.starts_with('-') && !exponent.starts_with('+') => {
             format!("{mantissa}e+{exponent}")
@@ -178,7 +178,7 @@ fn python_number(number: &serde_json::Number) -> String {
     }
 }
 
-fn write_python_string(text: &str, ensure_ascii: bool, out: &mut String) {
+fn write_json_str(text: &str, ensure_ascii: bool, out: &mut String) {
     out.push('"');
     for character in text.chars() {
         match character {
@@ -204,7 +204,7 @@ fn write_python_string(text: &str, ensure_ascii: bool, out: &mut String) {
     out.push('"');
 }
 
-/// A Rust value stored in one SQLite column with the SQLAlchemy encoding of its Python type.
+/// A Rust value stored in one SQLite column with the catalog encoding of its type.
 pub trait SqlColumn: Sized {
     fn to_value(&self) -> Value;
     fn from_value_ref(value: ValueRef<'_>) -> Result<Self, String>;
@@ -310,7 +310,7 @@ impl SqlColumn for Vec<u8> {
 
 impl SqlColumn for JsonValue {
     fn to_value(&self) -> Value {
-        Value::Text(python_json_dumps(self, PyJsonStyle::DEFAULT))
+        Value::Text(dump_json(self, JsonDumpStyle::DEFAULT))
     }
     fn from_value_ref(value: ValueRef<'_>) -> Result<Self, String> {
         match value {
@@ -390,7 +390,7 @@ pub trait Model: Sized {
         format!("SELECT {} FROM {}", Self::select_columns(Self::TABLE), Self::TABLE)
     }
 
-    /// Values of every column except `skipped` (columns a Python mapper leaves unset, so `merge` keeps them).
+    /// Values of every column except `skipped` (columns the mapper leaves unset, so `merge` keeps them).
     fn values_without(&self, skipped: &[&str]) -> ModelValues {
         self.to_values()
             .into_iter()
@@ -1207,7 +1207,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn datetimes_use_the_sqlalchemy_format_and_parse_back() {
+    fn datetimes_use_the_catalog_format_and_parse_back() {
         let value = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
         assert_eq!(format_datetime(&value), "2026-01-01 12:00:00.000000");
         assert_eq!(parse_datetime("2026-01-01 12:00:00.000000"), Some(value));
@@ -1223,20 +1223,17 @@ mod tests {
     }
 
     #[test]
-    fn json_matches_python_dumps() {
+    fn json_matches_the_stored_format() {
         let value = json!({"b": [1, 2.5, null], "a": "Cámara\u{7f}"});
-        assert_eq!(python_json_dumps(&json!(["x", 1]), PyJsonStyle::COMPACT), "[\"x\",1]");
+        assert_eq!(dump_json(&json!(["x", 1]), JsonDumpStyle::COMPACT), "[\"x\",1]");
         assert_eq!(
-            python_json_dumps(&json!(["\u{7f}", ""]), PyJsonStyle::COMPACT),
+            dump_json(&json!(["\u{7f}", ""]), JsonDumpStyle::COMPACT),
             "[\"\\u007f\",\"\"]"
         );
-        let journal = python_json_dumps(&value, PyJsonStyle::JOURNAL);
+        let journal = dump_json(&value, JsonDumpStyle::JOURNAL);
         assert_eq!(journal, "{\"a\": \"Cámara\u{7f}\", \"b\": [1, 2.5, null]}");
-        assert_eq!(
-            python_json_dumps(&json!("😀"), PyJsonStyle::DEFAULT),
-            "\"\\ud83d\\ude00\""
-        );
-        assert_eq!(python_json_dumps(&json!(2.0), PyJsonStyle::DEFAULT), "2.0");
+        assert_eq!(dump_json(&json!("😀"), JsonDumpStyle::DEFAULT), "\"\\ud83d\\ude00\"");
+        assert_eq!(dump_json(&json!(2.0), JsonDumpStyle::DEFAULT), "2.0");
     }
 
     #[test]

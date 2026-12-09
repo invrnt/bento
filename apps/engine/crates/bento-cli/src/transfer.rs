@@ -779,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn splitext_like_python() {
+    fn splitext_keeps_leading_dots() {
         assert_eq!(split_ext("a.tar.gz"), ("a.tar".into(), ".gz".into()));
         assert_eq!(split_ext(".bashrc"), (".bashrc".into(), String::new()));
         assert_eq!(split_ext("noext"), ("noext".into(), String::new()));

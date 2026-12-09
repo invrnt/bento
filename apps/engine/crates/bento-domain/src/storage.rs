@@ -1,5 +1,3 @@
-//! Port of `bento/domain/storage.py`.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -73,10 +71,10 @@ impl BlobPart {
         )
     }
 
-    /// The Telegram location of this part (Python `int()` of the stored ids).
+    /// The Telegram location of this part (integer value of the stored ids).
     pub fn remote(&self) -> Result<RemotePart, DomainError> {
         let parse = |value: &str| -> Result<i64, DomainError> {
-            crate::sync_codec::py_int(&Value::from(value)).map_err(|_| {
+            crate::sync_codec::coerce_int(&Value::from(value)).map_err(|_| {
                 let mut details = Map::new();
                 details.insert("value".into(), Value::from(value));
                 DomainError::validation_failed("Blob part ids must be integers", Some(details))
@@ -139,7 +137,7 @@ impl BlobRef {
         .checked()
     }
 
-    /// `self` after the Python `__post_init__` checks.
+    /// `self` after the construction-time invariant checks.
     pub fn checked(self) -> Result<Self, DomainError> {
         self.validate()?;
         Ok(self)

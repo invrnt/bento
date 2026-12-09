@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/ocr/pdf.py`: renders PDF pages to PNG files for OCR (pdfium).
+//! Renders PDF pages to PNG files for OCR (pdfium).
 
 use std::path::{Path, PathBuf};
 
@@ -12,14 +12,14 @@ use crate::media::runtime_error;
 pub use bento_ports::indexing::PDFPageRender;
 
 #[derive(Debug, Clone)]
-pub struct Pypdfium2PDFPageRenderer {
+pub struct PdfiumPageRenderer {
     output_dir: PathBuf,
     scale: f64,
     max_pages: Option<i64>,
 }
 
-impl Pypdfium2PDFPageRenderer {
-    /// Python defaults: `scale = 2.0`, `max_pages = None`.
+impl PdfiumPageRenderer {
+    /// Defaults: `scale = 2.0`, `max_pages = None`.
     pub fn new(output_dir: impl Into<PathBuf>, scale: f64, max_pages: Option<i64>) -> Self {
         Self {
             output_dir: output_dir.into(),
@@ -38,7 +38,7 @@ impl Pypdfium2PDFPageRenderer {
     }
 
     fn render_pages_sync(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
-        let pdfium = pdfium().ok_or_else(|| runtime_error("pypdfium2 is required to render PDF pages"))?;
+        let pdfium = pdfium().ok_or_else(|| runtime_error("PDFium is required to render PDF pages"))?;
         let io = |error: std::io::Error| runtime_error(error.to_string());
         let target_dir = self.output_dir.join(asset_id);
         if target_dir.exists() {
@@ -95,8 +95,8 @@ mod tests {
 }
 
 #[async_trait::async_trait]
-impl bento_ports::indexing::PDFPageRendererPort for Pypdfium2PDFPageRenderer {
+impl bento_ports::indexing::PDFPageRendererPort for PdfiumPageRenderer {
     async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
-        Pypdfium2PDFPageRenderer::render_pages(self, asset_id, source_path).await
+        PdfiumPageRenderer::render_pages(self, asset_id, source_path).await
     }
 }

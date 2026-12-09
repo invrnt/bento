@@ -1,8 +1,8 @@
-//! Row helpers shared by the SQLite adapters of `backup/` and `storage/` (no Python counterpart: SQLAlchemy did this).
+//! Row helpers shared by the SQLite adapters of `backup/` and `storage/` .
 //!
-//! Datetimes use SQLAlchemy's SQLite `DATETIME` text format (`crate::db::models::format_datetime`). Every write goes
+//! Datetimes use the catalog's `DATETIME` text format (`crate::db::models::format_datetime`). Every write goes
 //! through the `Session` helpers (`insert`/`upsert`/`update_where`/`delete_where`) so session hooks (sync capture)
-//! see it, like SQLAlchemy ORM writes. `DbExt` lets these adapters keep `DomainError` inside their closures.
+//! see it. `DbExt` lets these adapters keep `DomainError` inside their closures.
 //! Wave 2: fold the row mappers into `repositories::mappers` once A05 lands them.
 
 use std::str::FromStr;
@@ -18,10 +18,10 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde_json::{Map, Value as JsonValue};
 
-use crate::db::models::{PyJsonStyle, format_datetime, parse_datetime, python_json_dumps};
+use crate::db::models::{JsonDumpStyle, dump_json, format_datetime, parse_datetime};
 use crate::db::{Database, DbError, Session};
 
-/// A SQLite failure surfaced as a (non-domain, HTTP 500) error, like an unhandled SQLAlchemy exception.
+/// A SQLite failure surfaced as a (non-domain, HTTP 500) error.
 pub(crate) fn sql_err(err: rusqlite::Error) -> DomainError {
     DomainError::from(DbError::from(err))
 }
@@ -49,9 +49,9 @@ pub(crate) fn db_err(err: DbError) -> DomainError {
     DomainError::from(err)
 }
 
-/// `json.dumps(value)` as SQLAlchemy's JSON type stores it.
+/// JSON text as the catalog's JSON columns store it (`", "`/`": "` separators, ASCII escapes).
 pub(crate) fn json_text(value: &JsonValue) -> String {
-    python_json_dumps(value, PyJsonStyle::DEFAULT)
+    dump_json(value, JsonDumpStyle::DEFAULT)
 }
 
 pub(crate) fn invalid_column(message: impl Into<String>) -> rusqlite::Error {
@@ -66,7 +66,7 @@ pub(crate) fn to_db_time(value: &DateTime<Utc>) -> String {
     format_datetime(value)
 }
 
-/// Parses SQLAlchemy's storage format and ISO 8601 (`datetime.fromisoformat`); naive values are UTC (`aware`).
+/// Parses the catalog's datetime format and ISO 8601; naive values are UTC (`aware`).
 pub(crate) fn parse_db_time(raw: &str) -> Option<DateTime<Utc>> {
     parse_datetime(raw)
 }
@@ -111,7 +111,7 @@ pub(crate) fn opt_db_time(value: Option<&DateTime<Utc>>) -> Value {
     value.map_or(Value::Null, |at| Value::Text(to_db_time(at)))
 }
 
-/// Parses a SQLAlchemy `JSON` column (text). Anything else reads as `None`.
+/// Parses a `JSON` column (text). Anything else reads as `None`.
 pub(crate) fn json_column(raw: Option<String>) -> Option<JsonValue> {
     raw.and_then(|text| serde_json::from_str(&text).ok())
 }
@@ -209,7 +209,7 @@ pub(crate) fn query_blob_refs(
 
 /// `session.merge(blob_ref_to_model(ref, created_at=...))`: upsert the row and replace its parts.
 ///
-/// `remote_deleted_at` is not part of the Python mapper, so a merge keeps the stored value.
+/// `remote_deleted_at` is not mapped, so a merge keeps the stored value.
 pub(crate) fn upsert_blob_ref(session: &mut Session<'_>, blob_ref: &BlobRef, created_at: &str) -> Result<(), DbError> {
     session.upsert(
         "blob_refs",
@@ -390,7 +390,7 @@ mod tests {
     use chrono::TimeZone;
 
     #[test]
-    fn db_time_round_trips_in_sqlalchemy_format() {
+    fn db_time_round_trips_in_catalog_format() {
         let at = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap() + chrono::Duration::microseconds(7);
         let text = to_db_time(&at);
         assert_eq!(text, "2026-01-02 03:04:05.000007");

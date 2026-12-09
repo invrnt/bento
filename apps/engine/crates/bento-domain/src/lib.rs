@@ -1,4 +1,4 @@
-//! Port of `bento/domain`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! Domain layer: entities, value objects and pure rules (no IO).
 #![allow(dead_code, unused_imports, unused_variables)]
 
 /// The app version (`bento.__version__`): the repository `VERSION` file, read at build time. The single source for

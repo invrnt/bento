@@ -1,4 +1,4 @@
-//! Port of `bento/domain/device.py`: device conditions (network, power, thermal, storage) and the job deferral
+//! Device conditions (network, power, thermal, storage) and the job deferral
 //! policy they drive.
 //!
 //! Desktop and headless hosts report [`PERMISSIVE_CONDITIONS`], under which nothing is ever deferred, so the
@@ -84,7 +84,7 @@ impl DeviceConditions {
         let thermal = match data.get("thermal") {
             None => Thermal::None,
             Some(Value::String(text)) => text.to_lowercase().parse().unwrap_or(Thermal::None),
-            // Python: `str(value).lower()`; `str(None)` is "none", anything else is not a member.
+            // Lowercased text of the value; null reads as "none", anything else is not a member.
             Some(_) => Thermal::None,
         };
         DeviceConditions {

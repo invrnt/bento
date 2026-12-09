@@ -1,5 +1,3 @@
-//! Port of `bento/domain/photos.py`.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -20,7 +18,7 @@ pub struct Album {
     /// Chosen on this device (not synced); always a member, `None` lets clients pick one.
     #[serde(default)]
     pub cover_asset_id: Option<String>,
-    /// Library space of the item (`domain/spaces.py`); local, never synced.
+    /// Library space of the item (`crate::spaces`); local, never synced.
     #[serde(default = "personal_space")]
     pub space_id: String,
 }
@@ -51,7 +49,7 @@ impl Album {
         .checked()
     }
 
-    /// Python `__post_init__` checks.
+    /// Construction-time invariant checks.
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.id.trim().is_empty() {
             return Err(DomainError::invalid("Album id is required"));
@@ -172,7 +170,7 @@ pub struct TimelineFilterSpec {
 }
 
 impl TimelineFilterSpec {
-    /// A validated spec (Python constructor + `__post_init__`).
+    /// A validated spec.
     pub fn new(kind: TimelineFilter, value: Option<String>) -> Result<Self, DomainError> {
         let spec = Self { kind, value };
         spec.validate()?;

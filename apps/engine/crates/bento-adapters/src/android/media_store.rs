@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/android/media_store.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! `MediaLibraryPort` and backup suggestions over the `MediaStoreSource` bridge.
 
 use std::collections::{HashMap, HashSet};
@@ -692,3 +690,7 @@ pub(crate) mod tests {
         assert_eq!(changes.lock().len(), 2);
     }
 }
+
+#[cfg(test)]
+#[path = "media_store_suggestions_tests.rs"]
+mod suggestions_tests;

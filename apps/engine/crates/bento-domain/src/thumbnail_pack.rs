@@ -1,5 +1,3 @@
-//! Port of `bento/domain/thumbnail_pack.py`.
-//!
 //! Encrypted thumbnail pack (`BTP1`) container codec: pure domain logic, no IO.
 //!
 //! A pack bundles 1..512 micro-thumbnails (256 px WebP or JPEG) into one immutable binary blob that is then encrypted
@@ -29,7 +27,7 @@ pub const MAX_ASSET_ID_BYTES: i64 = 64;
 
 const INTEGRITY_WHAT: &str = "thumbnail_pack";
 
-/// Python `IntEnum`: serialized as its integer value.
+/// Serialized as its integer value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "u8", into = "u8")]
 #[repr(u8)]
@@ -137,7 +135,7 @@ pub fn encode_pack(entries: &[PackEntryInput]) -> Result<Vec<u8>, DomainError> {
         ));
     }
 
-    // Rust `str` ordering is UTF-8 byte ordering; the sort is stable like Python's.
+    // Rust `str` ordering is UTF-8 byte ordering; the sort is stable.
     let mut ordered: Vec<&PackEntryInput> = entries.iter().collect();
     ordered.sort_by(|a, b| a.asset_id.as_bytes().cmp(b.asset_id.as_bytes()));
     let mut seen: HashSet<&str> = HashSet::new();

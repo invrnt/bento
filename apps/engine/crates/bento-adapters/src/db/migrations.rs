@@ -1,14 +1,15 @@
-//! Port of `apps/api/migrations/versions/*.py`: the Alembic revisions as ordered Rust steps.
+//! The Alembic revisions as ordered Rust steps.
 //!
 //! Every step upgrades a catalog from one Alembic revision to the next with the same SQL `alembic upgrade` runs on
 //! SQLite, batch-mode table copies included. The SQL of each step lives in `migrations/<revision>.sql`, captured from
-//! a real `alembic upgrade` (`tests/fixtures/alembic/generate_steps.py`), so table text in `sqlite_master` matches a
-//! Python-migrated catalog byte for byte. Statements that depend on the rows (Python loops, `datetime.now()`, UUIDs,
-//! the 0009 settings rewrite) are `-- rust: <hook>` lines in the script and run as Rust code at that point.
+//! a real `alembic upgrade` once and frozen (`tests/fixtures/alembic/README.md`), so table text in `sqlite_master`
+//! matches a catalog migrated by earlier Bento versions byte for byte. Statements that depend on the rows (loops,
+//! `now()`, UUIDs, the 0009 settings rewrite) are `-- rust: <hook>` lines in the script and run as Rust code at that
+//! point.
 //!
 //! `0001_initial_sqlite_schema` has no step: a new catalog is created from `schema.sql` at head, and a catalog at
 //! 0001 or later is upgraded step by step. The runner (`engine::upgrade`) wraps each step in a transaction and
-//! moves `alembic_version` with it, so Python can keep opening the catalog.
+//! moves `alembic_version` with it, in the format earlier Bento versions read.
 
 use std::path::{Path, PathBuf};
 
@@ -43,6 +44,50 @@ pub const MIGRATIONS: &[Migration] = &[
     step("0014_job_abandoned_count", "0015_spaces", apply_0015),
     step("0015_spaces", "0016_folder_pin_position", apply_0016),
 ];
+
+/// Data repairs that run after the Alembic head, in order, once per catalog. `PRAGMA user_version` (unused by
+/// Alembic) counts the ones a catalog has had; a new catalog starts with all of them done. Append only.
+pub const DATA_REPAIRS: &[(&str, Hook)] = &[("exif_listed_text_tags", repair_exif_listed_text_tags)];
+
+fn repair_exif_listed_text_tags(connection: &Connection) -> Result<(), DbError> {
+    let repaired = crate::db::exif_repair::repair_listed_exif_text(connection)?;
+    tracing::info!(repaired, "repaired EXIF text tags stored as lists");
+    Ok(())
+}
+
+/// The number of [`DATA_REPAIRS`] the catalog has had.
+pub fn data_repairs_done(connection: &Connection) -> Result<usize, DbError> {
+    let done: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    Ok(usize::try_from(done).unwrap_or(0))
+}
+
+/// Mark every [`DATA_REPAIRS`] as done (a new catalog has nothing to repair).
+pub(crate) fn mark_data_repairs_done(connection: &Connection) -> Result<(), DbError> {
+    connection.pragma_update(None, "user_version", DATA_REPAIRS.len() as i64)?;
+    Ok(())
+}
+
+/// Run the pending [`DATA_REPAIRS`] of a catalog at head, each in one IMMEDIATE transaction that also bumps
+/// `user_version`. A failing repair is logged and retried on the next start rather than blocking the app.
+pub fn run_data_repairs(connection: &mut Connection) -> Result<(), DbError> {
+    loop {
+        if data_repairs_done(connection)? >= DATA_REPAIRS.len() {
+            return Ok(());
+        }
+        let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let done = data_repairs_done(&transaction)?;
+        let Some((name, repair)) = DATA_REPAIRS.get(done) else {
+            return Ok(());
+        };
+        if let Err(error) = repair(&transaction) {
+            tracing::warn!(repair = name, %error, "catalog data repair failed; it runs again on the next start");
+            return Ok(());
+        }
+        transaction.pragma_update(None, "user_version", (done + 1) as i64)?;
+        transaction.commit()?;
+        tracing::info!(repair = name, "catalog data repair done");
+    }
+}
 
 /// The oldest revision a catalog can be upgraded from.
 pub const BASE_REVISION: &str = "0001_initial_sqlite_schema";
@@ -220,7 +265,7 @@ fn rewrite_embedding_settings(connection: &Connection) -> Result<(), DbError> {
         changed = true;
     }
     if let Some(raw) = lookup(PROVIDER_KEY) {
-        let current = python_str(&decode(&raw));
+        let current = display_str(&decode(&raw));
         let stored_path = lookup(NEW_PATH_KEY).or_else(|| lookup(OLD_PATH_KEY));
         let exists = current == "jina" && model_file_exists(connection, &configured_model_path(stored_path.as_deref()));
         let migrated = migrate_embeddings_provider(&current, exists);
@@ -242,7 +287,7 @@ fn rewrite_embedding_settings(connection: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Python's `str()` of a column value read through the DB-API.
+/// Display text of a column value (`None` for NULL, `True`/`False` never occur).
 fn sql_text(value: rusqlite::types::Value) -> String {
     use rusqlite::types::Value;
     match value {
@@ -259,8 +304,8 @@ fn decode(raw: &str) -> Json {
     serde_json::from_str(raw).unwrap_or_else(|_| Json::String(raw.to_string()))
 }
 
-/// Python's `str()` of a decoded JSON value.
-fn python_str(value: &Json) -> String {
+/// Display text of a decoded JSON value (`None`, `True`, `False` for null and booleans).
+fn display_str(value: &Json) -> String {
     match value {
         Json::String(text) => text.clone(),
         Json::Null => "None".to_string(),
@@ -270,7 +315,7 @@ fn python_str(value: &Json) -> String {
     }
 }
 
-/// Python truthiness of a decoded JSON value.
+/// Truthiness of a decoded JSON value (null, false, zero and empty values are false).
 fn truthy(value: &Json) -> bool {
     match value {
         Json::Null => false,
@@ -293,7 +338,7 @@ fn configured_model_path(stored: Option<&str>) -> String {
     if let Some(stored) = stored {
         let decoded = decode(stored);
         let value = if truthy(&decoded) {
-            python_str(&decoded)
+            display_str(&decoded)
         } else {
             String::new()
         };
@@ -375,7 +420,7 @@ fn queue_text_backfill(connection: &Connection) -> Result<(), DbError> {
         params![
             format!("{BACKFILL_JOB_PREFIX}{}", uuid::Uuid::new_v4().simple()),
             REINDEX_PRIORITY,
-            // SQLAlchemy's JSON type writes `json.dumps(value)` (default separators).
+            // The catalog's JSON column format (`", "`/`": "` separators).
             r#"{"text_only": true}"#,
             now
         ],
@@ -385,7 +430,7 @@ fn queue_text_backfill(connection: &Connection) -> Result<(), DbError> {
 
 // ---- 0015_spaces ------------------------------------------------------------------------------------------------
 
-/// The `personal` space row, with SQLAlchemy's timestamp format.
+/// The `personal` space row, with the catalog timestamp format.
 fn insert_personal_space(connection: &Connection) -> Result<(), DbError> {
     let now = format_datetime(&Utc::now());
     connection.execute(

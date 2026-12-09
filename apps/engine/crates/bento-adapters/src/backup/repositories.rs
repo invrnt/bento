@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/repositories.py`: SQLite repositories for backup sources, per-file state, policy,
+//! SQLite repositories for backup sources, per-file state, policy,
 //! and backup-related job queries.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -356,7 +356,7 @@ impl BackupFileRepositoryPort for SQLiteBackupFileRepository {
     }
 }
 
-/// SQLAlchemy's `autoescape` for `LIKE`: escape `/` (the escape char), `%` and `_`.
+/// `LIKE` autoescape: escape `/` (the escape char), `%` and `_`.
 fn escape_like(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -1002,7 +1002,7 @@ fn as_bool(value: &JsonValue, default: bool) -> bool {
         other => {
             let text = match other {
                 JsonValue::String(text) => text.clone(),
-                JsonValue::Number(number) => python_number_str(number),
+                JsonValue::Number(number) => number_str(number),
                 _ => other.to_string(),
             };
             match text.trim().to_lowercase().as_str() {
@@ -1019,17 +1019,17 @@ fn as_int(value: &JsonValue, default: i64) -> i64 {
     let text = match value {
         JsonValue::Null | JsonValue::Bool(_) => return default,
         JsonValue::String(text) => text.clone(),
-        JsonValue::Number(number) => python_number_str(number),
+        JsonValue::Number(number) => number_str(number),
         other => other.to_string(),
     };
-    match parse_python_float(&text) {
+    match parse_float_text(&text) {
         Some(number) if number.is_finite() => (number.trunc() as i64).max(0),
         _ => default,
     }
 }
 
-/// `str(n)` of a JSON number as Python prints it (`1.0` stays `1.0`).
-fn python_number_str(number: &serde_json::Number) -> String {
+/// `str(n)` of a JSON number in its display form (`1.0` stays `1.0`).
+fn number_str(number: &serde_json::Number) -> String {
     if let Some(int) = number.as_i64() {
         return int.to_string();
     }
@@ -1041,7 +1041,7 @@ fn python_number_str(number: &serde_json::Number) -> String {
 }
 
 /// `float(text)`: surrounding whitespace allowed, `_` between digits allowed, `inf`/`nan` spelled out.
-fn parse_python_float(text: &str) -> Option<f64> {
+fn parse_float_text(text: &str) -> Option<f64> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return None;
@@ -1056,7 +1056,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn settings_values_coerce_like_python() {
+    fn settings_values_coerce_by_type() {
         assert!(as_bool(&json!(true), false));
         assert!(as_bool(&JsonValue::Null, true));
         assert!(!as_bool(&json!("off"), true));

@@ -1,7 +1,5 @@
-//! Port of `bento/adapters/fake_telegram/media.py`.
-//!
 //! Tiny valid media files generated at runtime (no binary fixtures). PNG data uses stored (uncompressed) deflate
-//! blocks, so the bytes differ from Python's `zlib.compress` output while decoding to the same image.
+//! blocks, so the bytes differ from a regular `zlib` compression while decoding to the same image.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -306,7 +304,7 @@ fn ycbcr(color: Rgb) -> [i32; 3] {
     let y = 0.299 * red + 0.587 * green + 0.114 * blue;
     let cb = -0.168736 * red - 0.331264 * green + 0.5 * blue + 128.0;
     let cr = 0.5 * red - 0.418688 * green - 0.081312 * blue + 128.0;
-    // Python's `round` rounds half to even.
+    // Rounds half to even.
     [y, cb, cr].map(|value| value.round_ties_even().clamp(0.0, 255.0) as i32)
 }
 

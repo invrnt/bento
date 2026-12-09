@@ -1,0 +1,28 @@
+[package]
+name = "bento-ocr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autobins = false
+description = "Desktop OCR addon: PaddleOCR (RapidOCR) models through ONNX Runtime, behind the `bento-ocr <image>` contract"
+
+[[bin]]
+name = "bento-ocr"
+path = "src/main.rs"
+
+[dependencies]
+# Only the image allowlist (`ocr::image_input`) is used. No default features: the addon must not link libheif,
+# so HEIF/AVIF files are refused with the unsupported exit code unless built with `--features heif`.
+bento-adapters = { path = "../bento-adapters", default-features = false }
+anyhow = { workspace = true }
+image = { workspace = true }
+ort = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+default = []
+heif = ["bento-adapters/heif"]
+
+[lints]
+workspace = true

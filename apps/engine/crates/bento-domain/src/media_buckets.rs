@@ -1,5 +1,3 @@
-//! Port of `bento/domain/media_buckets.py`.
-
 use once_cell::sync::Lazy;
 use regex::Regex;
 

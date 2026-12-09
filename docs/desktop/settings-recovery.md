@@ -32,7 +32,7 @@ Los binarios y recursos instalados son de solo lectura. La base SQLite, la cach�
 
 **En modo local** (sin Telegram), el directorio de datos es la única copia:
 
-1. Sal de Bento (**Salir** en el icono) y espera a que desaparezca su proceso; así API y worker liberan SQLite.
+1. Sal de Bento (**Salir** en el icono) y espera a que desaparezca su proceso; así el motor libera SQLite.
 2. Copia el directorio de datos completo a un destino protegido.
 3. Verifica tamaño, fecha y posibilidad de leer la copia antes de actualizar o mover datos.
 

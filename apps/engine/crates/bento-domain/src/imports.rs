@@ -1,4 +1,4 @@
-//! Port of `bento/domain/imports.py`: imports of content handed over by the host as file descriptors
+//! Imports of content handed over by the host as file descriptors
 //! (`api/android-endpoints.md` §4).
 
 use std::collections::BTreeMap;
@@ -24,7 +24,7 @@ crate::str_enum! {
 pub const UNFINISHED_ITEM_STATUSES: &[&str] =
     &[ImportItemStatus::Pending.as_str(), ImportItemStatus::Importing.as_str()];
 
-/// One item of an import. `status` stays a string (Python stores the enum value) so unknown values round-trip.
+/// One item of an import. `status` stays a string so unknown values round-trip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportItemState {
     pub client_index: i64,
@@ -77,7 +77,7 @@ impl ContentImport {
         }
     }
 
-    /// Items per status. Python returns a dict in first-seen order; this map is sorted by status.
+    /// Items per status. Sorted by status.
     pub fn counts(&self) -> BTreeMap<String, i64> {
         let mut result = BTreeMap::new();
         for item in &self.items {

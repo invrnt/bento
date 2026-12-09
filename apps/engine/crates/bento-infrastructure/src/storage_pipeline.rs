@@ -1,12 +1,10 @@
-//! Port of `bento/infrastructure/storage_pipeline.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Composition of the storage pipeline, content/cache, folder backup, trash, and activity services.
 //!
 //! One instance per data directory and process. Every service reads the remote store, vault, and sync status through
 //! the factories in `infrastructure::services`, treating a missing implementation or a not-ready vault as "local
 //! only".
 //!
-//! Python wires SQLite adapters straight into application services by duck typing. Rust's orphan rule forbids
+//! The orphan rule forbids
 //! implementing an application-layer port for an adapter type here, so the small `*Port` adapters at the bottom of
 //! this file wrap the concrete adapters (same method names) and implement the application ports.
 
@@ -227,13 +225,13 @@ pub fn remote_store_provider(settings: &Settings) -> RemoteStoreProvider {
 /// Keyword arguments of `build_storage_pipeline`.
 #[derive(Clone)]
 pub struct BuildStoragePipelineOptions {
-    /// Python default: `remote_store_provider(settings)`.
+    /// Default: `remote_store_provider(settings)`.
     pub remote: Option<RemoteStoreProvider>,
-    /// Python default: `create_app_session_factory(settings)`.
+    /// Default: `create_app_session_factory(settings)`.
     pub session_factory: Option<Database>,
-    /// Python default: [`FULL_FETCH_THRESHOLD_BYTES`].
+    /// Default: [`FULL_FETCH_THRESHOLD_BYTES`].
     pub full_fetch_threshold: i64,
-    /// Python default: `600`.
+    /// Default: `600`.
     pub cache_grace_seconds: i64,
 }
 
@@ -936,7 +934,7 @@ impl TrashCatalogPort for TrashCatalog {
     }
 }
 
-/// `SQLiteVecSearchIndex` in `TrashService.search_indexes`: Python passes the vector index there by duck typing and
+/// `SQLiteVecSearchIndex` in `TrashService.search_indexes`: the vector index goes there and
 /// the trash service only calls `remove_asset` (every space). The vector index has no asset/OCR indexing or
 /// keyword search, so those are no-ops here.
 struct VectorIndexPurge(SQLiteVecSearchIndex);

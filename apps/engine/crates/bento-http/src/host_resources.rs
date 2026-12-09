@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/host_resources.py`.
-//!
 //! CPU cores and physical RAM of this machine, read with the standard library only.
 //!
 //! Used by the smart search onboarding suggestion (D8, `domain::smart_search::suggest_in_onboarding`). A value that

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/models/manifest_catalog.py`.
-//!
 //! `ModelCatalogPort` over a parsed model manifest (`infrastructure/models/manifest.json`, schema 1).
 
 use std::collections::HashSet;

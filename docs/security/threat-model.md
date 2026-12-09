@@ -162,7 +162,7 @@ The API listens on HTTP. Its protection depends on how it was started:
 | Desktop app | Loopback, OS-chosen port (anything else is refused) | Per-launch bearer token and the exact renderer `Origin` (`DesktopSecurityMiddleware`); the CLI uses a separate per-launch token |
 | CLI daemon (`bento daemon`) | Loopback, OS-chosen port (`api --ephemeral`) | Per-run `BENTO_API_TOKEN` bearer token |
 | Android | Loopback, OS-chosen port | Per-start bearer token; responses carry an `X-Bento-Proof` signature |
-| Headless (`python -m bento.interfaces.http.main`, `uvicorn`, `make up` / Docker Compose) without `BENTO_API_TOKEN` | `HOST` (default `127.0.0.1`; Compose sets `0.0.0.0` inside the container and publishes on `127.0.0.1` only) | None |
+| Headless (`bento-sidecar api`, `make up` / Docker Compose) without `BENTO_API_TOKEN` | `HOST` (default `127.0.0.1`; Compose sets `0.0.0.0` inside the container and publishes on `127.0.0.1` only) | None |
 
 In the last mode, `LocalRequestGuard` only checks that `Host` is a loopback name (or one listed in
 `BENTO_ALLOWED_HOSTS`) and that unsafe methods carry `X-Bento-Client: web`. That stops web pages (DNS rebinding,

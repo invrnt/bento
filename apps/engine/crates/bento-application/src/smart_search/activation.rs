@@ -1,5 +1,3 @@
-//! Port of `bento/application/smart_search/activation.py`.
-//!
 //! Smart search activation: activate, pause, resume, retry, cancel, remove, status, update, and the model
 //! download job that the worker runs.
 //!
@@ -63,7 +61,7 @@ pub const USE_NOW_EVENT: &str = "use_now";
 pub const ANDROID_PLATFORM: &str = "android";
 const CAS_ATTEMPTS: usize = 5;
 
-// Domain error codes this module matches on (`domain/smart_search.py`).
+// Domain error codes this module matches on (`bento_domain::smart_search`).
 const ILLEGAL_SMART_SEARCH_TRANSITION: &str = "illegal_smart_search_transition";
 const INVALID_EMBEDDING_SPACE: &str = "invalid_embedding_space";
 const INVALID_MODEL_SPEC: &str = "invalid_model_spec";
@@ -127,7 +125,7 @@ pub enum ModelDownloadJobError {
     RetryLater(#[from] ModelDownloadRetryLater),
     #[error(transparent)]
     Domain(#[from] DomainError),
-    /// Python `RuntimeError` (no downloader, malformed payload).
+    /// A runtime failure (no downloader, malformed payload).
     #[error("{0}")]
     Runtime(String),
 }
@@ -374,7 +372,7 @@ impl LiveProgress {
             bytes_done: AtomicI64::new(bytes_done),
             stop: AtomicBool::new(false),
             budget_exceeded: AtomicBool::new(false),
-            // Captured here: the downloader may poll `should_stop` outside this task (Python: the context var).
+            // Captured here: the downloader may poll `should_stop` outside this task.
             deadline: current_deadline(),
         }
     }
@@ -424,7 +422,7 @@ pub struct SmartSearchActivationService {
 }
 
 impl SmartSearchActivationService {
-    /// The required ports; every other field takes the Python default (set the public fields to change them).
+    /// The required ports; every other field takes the default (set the public fields to change them).
     pub fn new(
         catalog: Arc<dyn ModelCatalogPort>,
         store: Arc<dyn ModelStorePort>,
@@ -1449,7 +1447,7 @@ fn record(spec: &ModelSpec, state: InstallState, bytes_done: i64, error_code: Op
     }
 }
 
-/// `ModelSpec` accepts only hex commit ids as revisions (`domain/smart_search.py` `_REVISION_RE`).
+/// `ModelSpec` accepts only hex commit ids as revisions.
 fn is_revision(revision: &str) -> bool {
     (7..=40).contains(&revision.len())
         && revision
@@ -1492,7 +1490,7 @@ fn dims_or_default(space_id: Option<&str>, spec: &ModelSpec) -> i64 {
     spec.default_dims
 }
 
-/// Python `str(value)` for the payload fields.
+/// Display text of the payload fields.
 fn value_text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -2146,6 +2144,56 @@ mod tests {
         let current = kit.repository.load().await.unwrap();
         assert!(current.waiting_network);
         assert_eq!(current.bytes_done, 512 * 1024);
+    }
+
+    #[tokio::test]
+    async fn resume_after_a_kill_picks_up_the_partial_file() {
+        let kit = make_kit(vec![spec_with(REVISION, BLOB_SIZE)], 10 * BLOB_SIZE, Vec::new());
+        kit.downloader.steps.lock().push(Step::Drop(1024 * 1024));
+        kit.service.activate(None, None).await.unwrap();
+        let error = kit.run_last_job(false).await.unwrap_err();
+        assert!(matches!(error, ModelDownloadJobError::RetryLater(_)));
+        let current = kit.repository.load().await.unwrap();
+        assert_eq!(current.state, SmartSearchState::Downloading);
+        assert!(current.waiting_network);
+        assert_eq!(current.bytes_done, 1024 * 1024);
+
+        // The worker process dies; a new service over the same disk and database retries the job.
+        let mut reborn = SmartSearchActivationService::new(
+            Arc::new(Catalog {
+                specs: vec![kit.spec.clone()],
+            }),
+            kit.store.clone(),
+            kit.repository.clone(),
+            kit.jobs.clone(),
+            kit.switch.clone(),
+        );
+        reborn.hooks = kit.hooks.clone();
+        reborn.downloader = Some(kit.downloader.clone());
+        reborn.sleep =
+            Arc::new(|_seconds: f64| -> futures::future::BoxFuture<'static, ()> { Box::pin(tokio::task::yield_now()) });
+        let result = reborn.run_download_job(&kit.jobs.last_payload(), false).await.unwrap();
+        assert_eq!(result, DownloadJobResult::Starting);
+        let current = kit.repository.load().await.unwrap();
+        assert_eq!(current.state, SmartSearchState::Starting);
+        assert!(!current.waiting_network);
+        assert_eq!(*kit.downloader.starts.lock(), vec![0, 1024 * 1024]);
+    }
+
+    #[tokio::test]
+    async fn a_drop_inside_the_job_is_retried_and_clears_waiting_network() {
+        let kit = make_kit(vec![spec_with(REVISION, BLOB_SIZE)], 10 * BLOB_SIZE, vec![0.0, 0.0]);
+        kit.downloader
+            .steps
+            .lock()
+            .extend([Step::Drop(512 * 1024), Step::Complete]);
+        kit.service.activate(None, None).await.unwrap();
+
+        assert_eq!(kit.run_last_job(false).await.unwrap(), DownloadJobResult::Starting);
+        let current = kit.repository.load().await.unwrap();
+        assert_eq!(current.state, SmartSearchState::Starting);
+        assert!(!current.waiting_network);
+        assert_eq!(*kit.downloader.starts.lock(), vec![0, 512 * 1024]);
     }
 
     #[tokio::test]

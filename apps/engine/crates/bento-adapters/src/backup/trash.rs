@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/backup/trash.py`: SQLite trash catalog: trashed assets/folders, restore, and catalog purge
+//! SQLite trash catalog: trashed assets/folders, restore, and catalog purge
 //! through the `Session` helpers (so sync sees it).
 
 use std::collections::HashSet;
@@ -56,7 +56,7 @@ pub struct SQLiteTrashRepository {
 }
 
 impl SQLiteTrashRepository {
-    /// `retention_days` defaults to `DEFAULT_TRASH_RETENTION_DAYS` in Python.
+    /// `retention_days` defaults to `DEFAULT_TRASH_RETENTION_DAYS`.
     pub fn new(db: Database, clock: Arc<dyn ClockPort>, retention_days: Option<i64>) -> Self {
         Self {
             db,
@@ -65,7 +65,7 @@ impl SQLiteTrashRepository {
         }
     }
 
-    /// Python defaults: `cursor = None`, `limit = 50`.
+    /// Defaults: `cursor = None`, `limit = 50`.
     pub async fn list(
         &self,
         cursor: Option<&str>,
@@ -86,7 +86,7 @@ impl SQLiteTrashRepository {
         })
     }
 
-    /// Python default: `limit = 500`.
+    /// Default: `limit = 500`.
     pub async fn trashed_ids(&self, limit: i64) -> Result<Vec<String>, DomainError> {
         self.db.read(|conn| {
             let sql = format!("SELECT * FROM ({LISTING}) ORDER BY deleted_at DESC, id DESC LIMIT ?");
@@ -95,7 +95,7 @@ impl SQLiteTrashRepository {
         })
     }
 
-    /// Python default: `limit = 100`.
+    /// Default: `limit = 100`.
     pub async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
         let cutoff = now - Duration::days(self.retention_days);
         self.db.read(|conn| {
@@ -239,7 +239,7 @@ impl SQLiteTrashRepository {
                     )
                     .map_err(db_err)?;
                 session.delete_where("blob_refs", &in_assets, &params).map_err(db_err)?;
-                // Before the assets, as in Python's SQL (its session flushes the asset delete at commit, after these
+                // Before the assets (the asset delete runs last, after these
                 // bulk statements): `jobs.asset_id` is `ON DELETE SET NULL`, so queued jobs would no longer match.
                 session
                     .update_where(
@@ -600,7 +600,7 @@ mod tests {
         assert!(repo.thumbnail_asset_ids(&["alive".into()]).await.unwrap().is_empty());
     }
 
-    /// Python's SQL order (pinned with `sqlalchemy.engine` echo): the session flushes `DELETE FROM assets` at commit,
+    /// Statement order: `DELETE FROM assets` runs last,
     /// after the bulk `UPDATE backup_files` / `DELETE FROM jobs`, so queued jobs still match the purged asset ids
     /// instead of being nulled first by `jobs.asset_id ON DELETE SET NULL`.
     #[tokio::test]

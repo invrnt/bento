@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/fake_telegram/session.py`.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -192,7 +190,7 @@ pub(crate) mod tests {
     use super::*;
     use async_trait::async_trait;
 
-    /// `MemoryKeyStore` of the Python test support.
+    /// An in-memory key store.
     #[derive(Default)]
     pub struct MemoryKeyStore {
         pub values: Mutex<HashMap<String, Vec<u8>>>,

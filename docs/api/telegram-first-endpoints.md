@@ -170,10 +170,10 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
 ```
 
 `uploads.bytes_per_second` is the live upload speed over the last 10 s, measured as bytes are handed to Telegram in
-the process that serves the request (`adapters/upload_meter.py`): Android, where API and worker share one process.
-It is `null` when that process never uploaded (the desktop API, whose worker is another process) and for downloads,
-and `0` when uploads exist but nothing moved lately. Android polls only this endpoint every 2 s while Actividad or the
-account sheet is on screen and something is moving.
+the process that serves the request (`bento-adapters/src/upload_meter.rs`); the engine runs API and worker in one
+process on every platform. It is `null` when that process never uploaded and for downloads, and `0` when uploads
+exist but nothing moved lately. Android polls only this endpoint every 2 s while Actividad or the account sheet is on
+screen and something is moving.
 
 Security attention items:
 

@@ -1,5 +1,3 @@
-//! Port of `bento/interfaces/http/routes_activity.py`.
-
 use axum::Router;
 use axum::extract::State;
 use axum::http::HeaderMap;

@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/status.py`.
-//!
 //! `SyncStatusProviderPort`: what the API reports from the state the worker's sync loop persisted.
 
 use std::sync::Arc;
@@ -83,7 +81,7 @@ impl SyncStatusService {
             });
         }
         let skew = clock_skew(self.values.get_json(CLOCK_SKEW).await?.as_ref());
-        let code = error.and_then(|error| error.get("code")).and_then(python_truthy_str);
+        let code = error.and_then(|error| error.get("code")).and_then(truthy_display_str);
         Ok(SyncStatus {
             state,
             pending_ops: self.outbox.backlog(0).await?.count,
@@ -129,8 +127,8 @@ fn disabled_status() -> SyncStatus {
     }
 }
 
-/// `str(value)` of a truthy JSON value (Python `str(error["code"]) if error.get("code")`).
-fn python_truthy_str(value: &Value) -> Option<String> {
+/// `str(value)` of a truthy JSON value.
+fn truthy_display_str(value: &Value) -> Option<String> {
     match value {
         Value::Null | Value::Bool(false) => None,
         Value::String(text) if text.is_empty() => None,
@@ -153,7 +151,7 @@ fn loop_state(value: Option<&Value>, default: SyncState) -> SyncState {
 
 fn clock_skew(value: Option<&Value>) -> Option<i64> {
     let skew = value?.as_object()?.get("skew_ms")?;
-    // JSON booleans are not ints here (Python excludes `bool` explicitly), and floats are not ints.
+    // JSON booleans are not ints here, and floats are not ints.
     let skew = skew.as_i64()?;
     if skew.abs() <= MAX_CLOCK_SKEW_MS {
         return None;
@@ -161,14 +159,14 @@ fn clock_skew(value: Option<&Value>) -> Option<i64> {
     Some(skew)
 }
 
-/// Python `int(value)` for JSON values: ints, floats (truncated), numeric strings, booleans.
+/// Integer of a JSON value: ints, floats (truncated), numeric strings, booleans.
 pub(crate) fn json_int(value: &Value) -> Option<i64> {
     match value {
         Value::Bool(flag) => Some(i64::from(*flag)),
         Value::Number(number) => number
             .as_i64()
             .or_else(|| number.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64)),
-        Value::String(text) => crate::sync::state::parse_python_int(text),
+        Value::String(text) => crate::sync::state::parse_int_text(text),
         _ => None,
     }
 }

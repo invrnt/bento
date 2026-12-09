@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/repositories/content_imports.py`: SQLite `ContentImportStorePort`, Android fd imports
+//! SQLite `ContentImportStorePort`, Android fd imports
 //! kept across process restarts (device-local).
 
 use async_trait::async_trait;

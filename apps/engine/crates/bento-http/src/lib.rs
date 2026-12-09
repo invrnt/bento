@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/http`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+//! HTTP interface: the axum app, its routes and request plumbing.
 #![allow(dead_code, unused_imports, unused_variables)]
 
 pub mod export_openapi;

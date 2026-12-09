@@ -1,5 +1,3 @@
-//! Port of `bento/domain/sync_merge.py`.
-//!
 //! Deterministic merge rules that need more than per-field last-writer-wins.
 
 use std::collections::HashMap;
@@ -42,7 +40,7 @@ pub fn cycle_breaker<'a>(cycle: &'a [String], parent_clocks: &HashMap<String, St
     };
     let mut best: Option<&'a String> = None;
     for folder_id in cycle {
-        // Python `max` keeps the first of equal keys.
+        // The first of equal keys wins.
         if best.is_none_or(|current| key(folder_id) > key(current)) {
             best = Some(folder_id);
         }
@@ -85,5 +83,26 @@ mod tests {
         assert_eq!(cycle_breaker(&cycle, &clocks), Some("b"));
         assert_eq!(cycle_breaker(&cycle, &HashMap::new()), Some("c"));
         assert_eq!(cycle_breaker(&[], &clocks), None);
+    }
+
+    #[test]
+    fn folder_cycle_detection_and_deterministic_breaker() {
+        let tree = parents(&[("a", "b"), ("b", "c"), ("c", "a"), ("d", "a")]);
+        let mut cycle = find_folder_cycle("d", |id| tree.get(id).cloned(), DEFAULT_CYCLE_LIMIT).unwrap();
+        cycle.sort();
+        assert_eq!(cycle, vec!["a".to_string(), "b".into(), "c".into()]);
+        // `e` has no parent.
+        assert_eq!(
+            find_folder_cycle("e", |id| tree.get(id).cloned(), DEFAULT_CYCLE_LIMIT),
+            None
+        );
+        let three = vec!["a".to_string(), "b".into(), "c".into()];
+        let clocks = parents(&[("a", "0002"), ("b", "0009"), ("c", "0005")]);
+        assert_eq!(cycle_breaker(&three, &clocks), Some("b"));
+        let two = vec!["a".to_string(), "b".into()];
+        assert_eq!(
+            cycle_breaker(&two, &parents(&[("a", "0001"), ("b", "0001")])),
+            Some("b")
+        );
     }
 }

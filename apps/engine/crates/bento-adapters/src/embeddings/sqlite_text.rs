@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/embeddings/sqlite_text.py`: embedding text and metadata context from the catalog.
+//! Embedding text and metadata context from the catalog.
 
 use std::collections::BTreeSet;
 

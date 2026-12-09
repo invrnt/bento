@@ -1,5 +1,3 @@
-//! Port of `bento/domain/asset_sources.py`.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 

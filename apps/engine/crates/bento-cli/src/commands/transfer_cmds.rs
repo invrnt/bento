@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/transfer_cmds.py`: upload, download, cat.
+//! Upload, download, cat.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -18,9 +18,9 @@ pub const WAIT_POLL_SECONDS: f64 = 2.0;
 /// `--wait` without `--timeout`: give up after an hour.
 const WAIT_DEFAULT_SECONDS: f64 = 3600.0;
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn int_of(value: Option<&Value>) -> i64 {
@@ -35,7 +35,7 @@ fn int_of(value: Option<&Value>) -> i64 {
 
 fn count_text(value: Option<&Value>) -> String {
     value
-        .map(|value| py_str(Some(value)))
+        .map(|value| display_str(Some(value)))
         .unwrap_or_else(|| "0".to_string())
 }
 
@@ -161,7 +161,7 @@ fn render_upload(out: &mut Output, data: &Value) {
     let t = out.t;
     for item in data.get("items").and_then(Value::as_array).cloned().unwrap_or_default() {
         let status = item.get("status").and_then(Value::as_str).unwrap_or("");
-        let local = py_str(item.get("local_path"));
+        let local = display_str(item.get("local_path"));
         match status {
             "failed" => {
                 let error = item.get("error").cloned().unwrap_or(json!({}));
@@ -178,12 +178,12 @@ fn render_upload(out: &mut Output, data: &Value) {
             }
             "duplicate" if !out.quiet => {
                 let path = match item.get("path") {
-                    Some(path) if truthy(path) => py_str(Some(path)),
+                    Some(path) if truthy(path) => display_str(Some(path)),
                     _ => "?".to_string(),
                 };
                 out.line(&t.t_with("upload.duplicate", &[("local", local), ("path", path)]));
             }
-            "uploaded" if !out.quiet => out.line(&format!("✓ {local} → {}", py_str(item.get("path")))),
+            "uploaded" if !out.quiet => out.line(&format!("✓ {local} → {}", display_str(item.get("path")))),
             "planned" => out.line(&t.t_with("upload.planned", &[("local", local)])),
             _ => {}
         }
@@ -194,8 +194,8 @@ fn render_upload(out: &mut Output, data: &Value) {
             "upload.dry_run_summary",
             &[
                 ("planned", count_text(data.get("planned"))),
-                ("duplicates", py_str(data.get("duplicates"))),
-                ("skipped", py_str(data.get("skipped"))),
+                ("duplicates", display_str(data.get("duplicates"))),
+                ("skipped", display_str(data.get("skipped"))),
                 ("size", size),
             ],
         ));
@@ -204,10 +204,10 @@ fn render_upload(out: &mut Output, data: &Value) {
         out.line(&t.t_with(
             "upload.summary",
             &[
-                ("uploaded", py_str(data.get("uploaded"))),
-                ("duplicates", py_str(data.get("duplicates"))),
-                ("skipped", py_str(data.get("skipped"))),
-                ("failed", py_str(data.get("failed"))),
+                ("uploaded", display_str(data.get("uploaded"))),
+                ("duplicates", display_str(data.get("duplicates"))),
+                ("skipped", display_str(data.get("skipped"))),
+                ("failed", display_str(data.get("failed"))),
                 ("size", size),
             ],
         ));
@@ -258,7 +258,7 @@ pub async fn download(ctx: &mut Context) -> Result<i32, CliError> {
     for resolved in &resolved_items {
         let kind = resolved.get("kind").and_then(Value::as_str);
         let path = match resolved.get("path") {
-            Some(path) if truthy(path) => py_str(Some(path)),
+            Some(path) if truthy(path) => display_str(Some(path)),
             _ => "/".to_string(),
         };
         match kind {
@@ -268,9 +268,9 @@ pub async fn download(ctx: &mut Context) -> Result<i32, CliError> {
             }
             Some("folder") => {
                 let folder = resolved.get("folder").cloned().unwrap_or(Value::Null);
-                let folder_id = py_str(folder.get("id"));
+                let folder_id = display_str(folder.get("id"));
                 let name = match folder.get("name") {
-                    Some(name) if truthy(name) => py_str(Some(name)),
+                    Some(name) if truthy(name) => display_str(Some(name)),
                     _ => folder_id.clone(),
                 };
                 let target = directory.join(safe_local_name(&name, "archivo"));
@@ -298,15 +298,17 @@ fn render_download(out: &mut Output, data: &Value) {
                 let message = item
                     .get("error")
                     .and_then(|error| error.get("message"))
-                    .map(|m| py_str(Some(m)))
+                    .map(|m| display_str(Some(m)))
                     .unwrap_or_default();
-                out.line(&format!("✗ {}: {message}", py_str(item.get("path"))));
+                out.line(&format!("✗ {}: {message}", display_str(item.get("path"))));
             }
-            Some("skipped") => out.line(&t.t_with("download.exists", &[("local", py_str(item.get("local_path")))])),
+            Some("skipped") => {
+                out.line(&t.t_with("download.exists", &[("local", display_str(item.get("local_path")))]))
+            }
             _ if !out.quiet => out.line(&format!(
                 "✓ {} → {}",
-                py_str(item.get("path")),
-                py_str(item.get("local_path"))
+                display_str(item.get("path")),
+                display_str(item.get("local_path"))
             )),
             _ => {}
         }
@@ -315,9 +317,9 @@ fn render_download(out: &mut Output, data: &Value) {
     out.line(&t.t_with(
         "download.summary",
         &[
-            ("downloaded", py_str(data.get("downloaded"))),
-            ("skipped", py_str(data.get("skipped"))),
-            ("failed", py_str(data.get("failed"))),
+            ("downloaded", display_str(data.get("downloaded"))),
+            ("skipped", display_str(data.get("skipped"))),
+            ("failed", display_str(data.get("failed"))),
             ("size", size),
         ],
     ));
@@ -337,7 +339,7 @@ pub async fn cat(ctx: &mut Context) -> Result<i32, CliError> {
             Some(2),
         ));
     }
-    let asset_id = py_str(resolved.get("asset").and_then(|asset| asset.get("id")));
+    let asset_id = display_str(resolved.get("asset").and_then(|asset| asset.get("id")));
     let api = ctx.api().await?;
     let mut response = api.stream("GET", &format!("/assets/{asset_id}/content"), None).await?;
     loop {
@@ -549,7 +551,7 @@ mod tests {
     }
 
     #[test]
-    fn upload_flags_keep_python_dests() {
+    fn upload_flags_keep_their_dests() {
         let all = commands();
         let upload = all.iter().find(|command| command.path == vec!["upload"]).unwrap();
         let flags: Vec<&str> = upload.args.iter().map(|item| *item.flags.last().unwrap()).collect();

@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/search/sqlite_vec.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Vector index over embedding spaces (`docs/api/smart-search-contract.md` §Embedding spaces).
 //!
 //! Storage:
@@ -36,7 +34,7 @@ use bento_domain::smart_search::{
 };
 use bento_ports::repositories::ClockPort;
 
-use super::{format_timestamp, python_json_dumps, session, sql_err, value_error};
+use super::{dump_json, format_timestamp, session, sql_err, value_error};
 use crate::db::engine::Database;
 
 const LOGGER: &str = "bento.search.vectors";
@@ -294,7 +292,7 @@ impl SQLiteVecSearchIndex {
         })
     }
 
-    /// `ChunkVectorIndexPort` (`application/indexing/embedding.py`): the asset's chunks in `space_id`, in
+    /// `ChunkVectorIndexPort`: the asset's chunks in `space_id`, in
     /// `chunk_no` order, replacing its earlier ones there. Chunk numbers are stored densely from 0.
     pub async fn index_chunk_vectors<C: ChunkVectorLike + Sync>(
         &self,
@@ -492,7 +490,7 @@ impl SQLiteVecSearchIndex {
     }
 
     /// Add the space if it is new. A retired space comes back as `building`; an active one stays active.
-    /// Python's default `state` is `EmbeddingSpaceState.BUILDING`.
+    /// The default `state` is `EmbeddingSpaceState.BUILDING`.
     pub async fn register_space(&self, space: &EmbeddingSpace, state: EmbeddingSpaceState) -> Result<(), DomainError> {
         if state == EmbeddingSpaceState::Active {
             return Err(value_error("Spaces become active only through activate_space()"));
@@ -504,7 +502,7 @@ impl SQLiteVecSearchIndex {
             .map(|modality| modality.as_str().to_string())
             .collect();
         modalities.sort();
-        let modalities_json = python_json_dumps(&Value::Array(
+        let modalities_json = dump_json(&Value::Array(
             modalities.into_iter().map(Value::String).collect::<Vec<_>>(),
         ));
         session(&self.db, |conn| {
@@ -1349,7 +1347,7 @@ fn fsum(values: impl Iterator<Item = f64>) -> f64 {
         total = previous + last;
         let error = last - (total - previous);
         if error != 0.0 {
-            // Round-half-even correction, as CPython does with the remaining partials.
+            // Round-half-even correction with the remaining partials (`math.fsum`).
             if let Some(next) = partials.last() {
                 if (error < 0.0 && *next < 0.0) || (error > 0.0 && *next > 0.0) {
                     let doubled = error * 2.0;
@@ -1377,6 +1375,10 @@ fn unique_in_order(values: Vec<String>) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
     values.into_iter().filter(|value| seen.insert(value.clone())).collect()
 }
+
+#[cfg(test)]
+#[path = "sqlite_vec_contract_tests.rs"]
+mod contract_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -2106,7 +2108,7 @@ impl bento_ports::models::EmbeddingSpaceRegistryPort for SQLiteVecSearchIndex {
         SQLiteVecSearchIndex::space_state(self, space_id).await
     }
 
-    /// Python default `state = EmbeddingSpaceState.BUILDING`.
+    /// Default `state = EmbeddingSpaceState.BUILDING`.
     async fn register_space(&self, space: &EmbeddingSpace) -> Result<(), DomainError> {
         SQLiteVecSearchIndex::register_space(self, space, EmbeddingSpaceState::Building).await
     }

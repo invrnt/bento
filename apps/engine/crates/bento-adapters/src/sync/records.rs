@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/sync/records.py`.
-//!
 //! Sync bookkeeping rows written inside a caller's transaction: HLC, outbox ops, field clocks, purge tombstones.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,7 +16,7 @@ use bento_domain::sync_state::{CAPTURE, LAST_HLC, is_space_scoped};
 use bento_domain::vault::canonical_json;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{PyJsonStyle, python_json_dumps};
+use crate::db::models::{JsonDumpStyle, dump_json};
 
 use super::mapping::to_db_datetime;
 
@@ -75,7 +73,7 @@ pub(crate) fn session_scope<T>(
         .map_err(DomainError::from)
 }
 
-/// Run blocking database work off the async runtime (Python awaited these calls inline).
+/// Run blocking database work off the async runtime.
 pub(crate) async fn run_blocking<T, F>(db: &Database, f: F) -> Result<T, DomainError>
 where
     T: Send + 'static,
@@ -393,8 +391,8 @@ impl<'c> OpWriter<'c> {
 
     pub fn write(&mut self, operation: &SyncOperation, space_id: &str) -> Result<(), DomainError> {
         let now = to_db_datetime(&(self.now)());
-        // What SQLAlchemy's JSON column writes (`json.dumps` defaults).
-        let fields_json = python_json_dumps(&Value::Object(operation.fields.clone()), PyJsonStyle::DEFAULT);
+        // The catalog's JSON column format (`", "`/`": "` separators, ASCII escapes).
+        let fields_json = dump_json(&Value::Object(operation.fields.clone()), JsonDumpStyle::DEFAULT);
         let entity = operation.entity.as_str();
         self.conn
             .execute(

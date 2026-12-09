@@ -1,10 +1,8 @@
-//! Port of `bento/domain/search.py`.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::assets::ProcessingState;
-use crate::search_terms::{casefold, py_split_whitespace, py_strip};
+use crate::search_terms::{casefold, split_ws, strip_ws};
 use crate::str_enum;
 
 str_enum! {
@@ -192,7 +190,7 @@ pub fn build_snippet_with_radius<S: AsRef<str>>(
     source: MatchReason,
     radius: usize,
 ) -> Option<SearchSnippet> {
-    let flat_text = py_split_whitespace(text).join(" ");
+    let flat_text = split_ws(text).join(" ");
     let flat: Vec<char> = flat_text.chars().collect();
     let mut lowered: Vec<char> = casefold(&flat_text).chars().collect();
     if lowered.len() != flat.len() {
@@ -205,7 +203,7 @@ pub fn build_snippet_with_radius<S: AsRef<str>>(
     let mut needles: Vec<Vec<char>> = Vec::new();
     for token in tokens {
         let token = token.as_ref();
-        if py_strip(token).is_empty() {
+        if strip_ws(token).is_empty() {
             continue;
         }
         let needle: Vec<char> = casefold(token).chars().collect();
@@ -299,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn enums_round_trip_their_python_values() {
+    fn enums_round_trip_their_wire_values() {
         assert_eq!("pdf_page".parse::<SearchResultType>(), Ok(SearchResultType::PdfPage));
         assert_eq!(MatchReason::ExifDate.as_str(), "exif_date");
         assert_eq!(

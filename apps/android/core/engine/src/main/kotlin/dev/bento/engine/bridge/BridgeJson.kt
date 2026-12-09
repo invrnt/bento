@@ -46,7 +46,7 @@ internal fun BridgeSource.openPfd(): ParcelFileDescriptor = try {
     throw BridgeException(BridgeException.IO, "cannot open source", io)
 }
 
-/** Maps unexpected failures to [BridgeException] codes so Python adapters get typed errors. */
+/** Maps unexpected failures to [BridgeException] codes so the engine gets typed errors. */
 internal inline fun <T> bridgeCall(block: () -> T): T = try {
     block()
 } catch (bridge: BridgeException) {

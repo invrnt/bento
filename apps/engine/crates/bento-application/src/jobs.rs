@@ -1,5 +1,3 @@
-//! Port of `bento/application/jobs.py`.
-
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -61,10 +59,10 @@ impl JobsUseCases {
     }
 }
 
-/// The current device policy (Python: a `Callable[[], DevicePolicy]`).
+/// The current device policy.
 pub type DevicePolicyFn = Arc<dyn Fn() -> DevicePolicy + Send + Sync>;
 
-/// The run-now override instant, if any (Python: a `Callable[[], datetime | None]`).
+/// The run-now override instant, if any.
 pub type RunNowFn = Arc<dyn Fn() -> Option<DateTime<Utc>> + Send + Sync>;
 
 /// What the worker asks before claiming: which job classes are deferred now. Implemented by [`JobEligibility`]
@@ -83,7 +81,7 @@ pub struct JobEligibility {
 }
 
 impl JobEligibility {
-    /// `run_now` defaults to "no override" (Python `lambda: None`).
+    /// `run_now` defaults to "no override".
     pub fn new(conditions: Arc<dyn DeviceConditionsPort>, policy: DevicePolicyFn, run_now: Option<RunNowFn>) -> Self {
         Self {
             conditions,
@@ -181,3 +179,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "jobs_use_cases_tests.rs"]
+mod use_cases_tests;

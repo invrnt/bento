@@ -1,4 +1,4 @@
-//! Port of `bento/interfaces/cli/commands/runtime.py`: daemon control, services, doctor, version, completion.
+//! Daemon control, services, doctor, version, completion.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -22,9 +22,9 @@ const TAIL_BYTES: u64 = 256 * 1024;
 const FOLLOW_INTERVAL: f64 = 0.5;
 pub const DOCTOR_DETAILS: [&str; 3] = ["file_based_wrapping_key", "not_configured", "configured"];
 
-/// Python `str(value)`; a missing key reads as `None`.
-fn py_str(value: Option<&Value>) -> String {
-    value.map_or_else(|| "None".to_string(), crate::i18n::py_str)
+/// Display text of a value; a missing key reads as `None`.
+fn display_str(value: Option<&Value>) -> String {
+    value.map_or_else(|| "None".to_string(), crate::i18n::display_str)
 }
 
 fn os_error(error: &std::io::Error) -> CliError {
@@ -33,15 +33,19 @@ fn os_error(error: &std::io::Error) -> CliError {
 
 fn render_daemon(out: &mut Output, data: &Value) {
     let t = out.t;
-    let profile = py_str(data.get("profile"));
+    let profile = display_str(data.get("profile"));
     if data.get("running").is_some_and(truthy) {
         let url = match data.get("url") {
-            Some(url) if truthy(url) => py_str(Some(url)),
+            Some(url) if truthy(url) => display_str(Some(url)),
             _ => "?".to_string(),
         };
         out.line(&t.t_with(
             "daemon.running",
-            &[("profile", profile), ("url", url), ("pid", py_str(data.get("pid")))],
+            &[
+                ("profile", profile),
+                ("url", url),
+                ("pid", display_str(data.get("pid"))),
+            ],
         ));
         if !data.get("healthy").is_some_and(truthy) {
             out.line(&t.t("daemon.unhealthy"));
@@ -76,7 +80,7 @@ pub async fn d_stop(ctx: &mut Context) -> Result<i32, CliError> {
         } else {
             "daemon.not_running"
         };
-        let text = out.t.t_with(key, &[("profile", py_str(doc.get("profile")))]);
+        let text = out.t.t_with(key, &[("profile", display_str(doc.get("profile")))]);
         out.line(&text);
     });
     Ok(0)
@@ -93,7 +97,7 @@ pub async fn d_status(ctx: &mut Context) -> Result<i32, CliError> {
     Ok(0)
 }
 
-/// Python's `str.splitlines()` separators.
+/// Line separators of `str.splitlines`.
 fn split_lines(text: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
@@ -130,7 +134,7 @@ pub fn tail(path: &Path, lines: i64) -> Vec<String> {
     };
     let Ok(data) = read() else { return Vec::new() };
     let all = split_lines(&String::from_utf8_lossy(&data));
-    // Python `[-n:]`: n <= 0 keeps everything for 0 and drops from the front for negatives.
+    // The last `n` lines: n <= 0 keeps everything for 0 and drops from the front for negatives.
     let count = all.len() as i64;
     let start = if lines > 0 {
         (count - lines).max(0)
@@ -222,7 +226,7 @@ pub async fn d_install(ctx: &mut Context) -> Result<i32, CliError> {
     });
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let t = out.t;
-        out.line(&t.t_with("service.written", &[("path", py_str(doc.get("path")))]));
+        out.line(&t.t_with("service.written", &[("path", display_str(doc.get("path")))]));
         out.line(&t.t("service.run_these"));
         for command in doc
             .get("commands")
@@ -230,7 +234,7 @@ pub async fn d_install(ctx: &mut Context) -> Result<i32, CliError> {
             .cloned()
             .unwrap_or_default()
         {
-            out.line(&format!("  {}", py_str(Some(&command))));
+            out.line(&format!("  {}", display_str(Some(&command))));
         }
     });
     Ok(0)
@@ -255,14 +259,14 @@ pub async fn d_uninstall(ctx: &mut Context) -> Result<i32, CliError> {
         } else {
             "service.absent"
         };
-        out.line(&t.t_with(key, &[("path", py_str(doc.get("path")))]));
+        out.line(&t.t_with(key, &[("path", display_str(doc.get("path")))]));
         for command in doc
             .get("commands")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default()
         {
-            out.line(&format!("  {}", py_str(Some(&command))));
+            out.line(&format!("  {}", display_str(Some(&command))));
         }
     });
     Ok(0)
@@ -270,7 +274,7 @@ pub async fn d_uninstall(ctx: &mut Context) -> Result<i32, CliError> {
 
 // version / doctor --------------------------------------------------------------------------------
 
-/// Python's `sys.platform` names for the OS this binary runs on.
+/// `sys.platform`-style names (the format earlier Bento versions reported) for the OS this binary runs on.
 pub fn platform_name() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
@@ -283,8 +287,7 @@ pub async fn version(ctx: &mut Context) -> Result<i32, CliError> {
     let target = ctx.try_target().await;
     let mut data = Map::new();
     data.insert("cli".into(), json!(cli_version()));
-    // The Python CLI reported its interpreter here; the Rust binary has none.
-    data.insert("python".into(), Value::Null);
+    // Kept as null: earlier versions reported an interpreter version under this key.
     data.insert("platform".into(), json!(platform_name()));
     data.insert("api".into(), Value::Null);
     data.insert("target".into(), Value::Null);
@@ -297,14 +300,14 @@ pub async fn version(ctx: &mut Context) -> Result<i32, CliError> {
     }
     ctx.out.result(&Value::Object(data), |out: &mut Output, doc: &Value| {
         let t = out.t;
-        out.line(&format!("bento {}", py_str(doc.get("cli"))));
+        out.line(&format!("bento {}", display_str(doc.get("cli"))));
         if let Some(api) = doc.get("api").filter(|api| truthy(api)) {
             let kind = doc.get("target").and_then(|target| target.get("kind"));
             out.line(&t.t_with(
                 "version.api",
                 &[
-                    ("version", py_str(api.get("version"))),
-                    ("kind", t.t(&format!("target.{}", py_str(kind)))),
+                    ("version", display_str(api.get("version"))),
+                    ("kind", t.t(&format!("target.{}", display_str(kind)))),
                 ],
             ));
         }
@@ -359,14 +362,14 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                             } else {
                                 data.get("storage_backend")
                             };
-                            checks.push(check(name, "ok", &py_str(detail)));
+                            checks.push(check(name, "ok", &display_str(detail)));
                         }
                         Err(error) => checks.push(check(name, "error", &error.code)),
                     }
                 }
                 match api.get("/account", None).await {
                     Ok(account) => {
-                        let step = py_str(account.get("step"));
+                        let step = display_str(account.get("step"));
                         checks.push(check(
                             "telegram",
                             if step == "authorized" { "ok" } else { "warning" },
@@ -384,7 +387,7 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 }
                 match api.get("/vault", None).await {
                     Ok(vault) => {
-                        let state = py_str(vault.get("state"));
+                        let state = display_str(vault.get("state"));
                         let status = if state == "ready" || state == "local_only" {
                             "ok"
                         } else {
@@ -399,10 +402,10 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                         let error_info = sync.get("error").filter(|error| truthy(error)).cloned();
                         let detail = match &error_info {
                             Some(info) => match info.get("code") {
-                                Some(code) if truthy(code) => py_str(Some(code)),
-                                _ => py_str(sync.get("state")),
+                                Some(code) if truthy(code) => display_str(Some(code)),
+                                _ => display_str(sync.get("state")),
                             },
-                            None => py_str(sync.get("state")),
+                            None => display_str(sync.get("state")),
                         };
                         checks.push(check(
                             "sync",
@@ -426,7 +429,7 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 }
             }
             Err(error) => {
-                // Python resolved the client before the first call; a failure here surfaces like a failed call.
+                // A client that cannot be resolved surfaces like a failed call.
                 checks.push(check("version", "error", &error.code));
             }
         }
@@ -465,7 +468,7 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 Some("warning") => "!",
                 _ => "✗",
             };
-            let detail = py_str(item.get("detail"));
+            let detail = display_str(item.get("detail"));
             let shown = if DOCTOR_DETAILS.contains(&detail.as_str()) {
                 t.t(&format!("doctor.detail.{detail}"))
             } else {
@@ -473,7 +476,7 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
             };
             out.line(&format!(
                 "{mark} {}: {shown}",
-                t.t(&format!("doctor.{}", py_str(item.get("name"))))
+                t.t(&format!("doctor.{}", display_str(item.get("name"))))
             ));
         }
     });
@@ -726,7 +729,7 @@ mod tests {
     }
 
     #[test]
-    fn platform_uses_python_names() {
+    fn platform_uses_os_names() {
         assert!(["linux", "darwin", "win32"].contains(&platform_name()) || !platform_name().is_empty());
     }
 

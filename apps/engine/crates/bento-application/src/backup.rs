@@ -1,5 +1,3 @@
-//! Port of `bento/application/backup.py`. Owner: see docs/architecture/rust-migration.md.
-//!
 //! Automatic one-way backup: folder and phone-media sources, incremental scans, debounced watcher events, policy.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -117,7 +115,7 @@ fn validation_failed(message: &str, extra: Value) -> DomainError {
     }
 }
 
-/// Python raised `RuntimeError` here: a wiring bug or a failed blocking task, not a user error.
+/// A wiring bug or a failed blocking task, not a user error.
 fn internal_error(message: impl Into<String>) -> DomainError {
     DomainError {
         code: "internal_error".to_string(),
@@ -141,7 +139,7 @@ fn truncate_chars(value: &str, max: usize) -> String {
     value.chars().take(max).collect()
 }
 
-// Ports owned by this module (Python `Protocol`s declared in `application/backup.py`) ------------------
+// Ports owned by this module ------------------
 
 /// `FolderScannerPort.inspect` raised `ValueError` for malformed input; the message tells `not_absolute` apart.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -169,7 +167,7 @@ pub trait FolderScannerPort: Send + Sync {
 
 #[async_trait]
 pub trait BackupFileStorePort: Send + Sync {
-    /// Pending or interrupted (`uploading`) files of enabled sources. Python default: `limit = 50`.
+    /// Pending or interrupted (`uploading`) files of enabled sources. Default: `limit = 50`.
     async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError>;
 
     /// Counts by `BackupFileState` value plus `bytes_pending`.
@@ -180,7 +178,7 @@ pub trait BackupFileStorePort: Send + Sync {
 
     async fn save_many(&self, files: &[BackupFile]) -> Result<(), DomainError>;
 
-    /// Python default: `prefixes = ()`.
+    /// Default: `prefixes = ()`.
     async fn delete_paths(
         &self,
         source_id: &str,
@@ -257,7 +255,7 @@ pub trait MediaBackupCatalogPort: Send + Sync {
     async fn summary(&self, since: DateTime<Utc>) -> Result<(i64, Option<DateTime<Utc>>), DomainError>;
 }
 
-// Python satisfied these ports structurally; Rust needs the impls.
+// Adapters of existing services to the ports above.
 
 #[async_trait]
 impl FolderCreatorPort for DriveUseCases {
@@ -280,7 +278,7 @@ impl PhotoVersionsPort for PhotoVersionService {
     }
 }
 
-/// `BackupAssetsPort` over the full asset repository (Python passed the repository itself).
+/// `BackupAssetsPort` over the full asset repository.
 pub struct AssetRepositoryBackupAssets(pub Arc<dyn AssetRepositoryPort>);
 
 #[async_trait]
@@ -331,7 +329,7 @@ impl ScanSummary {
     }
 }
 
-/// `BackupService.media_summary()` (a dict in Python).
+/// `BackupService.media_summary()`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaSummary {
     pub uploaded_today: i64,
@@ -522,7 +520,7 @@ pub fn access_fingerprint(full: bool, partial: bool, location: bool) -> String {
 
 /// Full bucket listing when asked, with no cursor, on a volume version change, after a media-permission
 /// change, or when the last one is older than `interval` (also covers "app open after > 12 h").
-/// Python default: `interval = RECONCILE_INTERVAL`.
+/// Default: `interval = RECONCILE_INTERVAL`.
 pub fn needs_full_reconcile(
     requested: bool,
     cursor: Option<&(String, i64)>,
@@ -557,7 +555,7 @@ fn wall_time() -> f64 {
         .unwrap_or(0.0)
 }
 
-/// Keyword arguments of `ScanDebouncer(...)` with their Python defaults.
+/// Keyword arguments of `ScanDebouncer(...)` with their defaults.
 #[derive(Clone)]
 pub struct ScanDebouncerOptions {
     pub delay: f64,
@@ -597,7 +595,7 @@ pub struct ScanDebouncer {
     max_delay: f64,
     max_paths: usize,
     clock: SecondsClock,
-    /// Insertion order, like the Python dict.
+    /// Insertion order.
     pending: Mutex<Vec<(String, PendingEvents)>>,
 }
 
@@ -689,7 +687,7 @@ impl ScanDebouncer {
 
 // Service ---------------------------------------------------------------------------------------------
 
-/// Optional keyword arguments of `BackupService(...)` with their Python defaults.
+/// Optional keyword arguments of `BackupService(...)` with their defaults.
 #[derive(Clone)]
 pub struct BackupServiceOptions {
     pub ingestion: Option<Arc<dyn BackupIngestionPort>>,
@@ -940,7 +938,7 @@ impl BackupService {
         self.with_progress(source, &policy, &scanning).await
     }
 
-    /// Python defaults: `label = None`, `since_ms = None`, `one_shot = False`.
+    /// Defaults: `label = None`, `since_ms = None`, `one_shot = False`.
     pub async fn add_source(
         &self,
         raw_path: &str,
@@ -1034,7 +1032,7 @@ impl BackupService {
         Ok(source)
     }
 
-    /// `since_ms`: None leaves it (Python `UNSET`); `Some(None)` backs up everything; `Some(Some(ms))` sets it.
+    /// `since_ms`: None leaves it; `Some(None)` backs up everything; `Some(Some(ms))` sets it.
     pub async fn update_source(
         &self,
         source_id: &str,
@@ -1202,7 +1200,7 @@ impl BackupService {
 
     // Jobs --------------------------------------------------------------------------------------------
 
-    /// Python defaults: `paths = None`, `retry_failed = False`, `full = False`.
+    /// Defaults: `paths = None`, `retry_failed = False`, `full = False`.
     pub async fn enqueue_scan(
         &self,
         source_id: &str,
@@ -1238,7 +1236,7 @@ impl BackupService {
         Ok(true)
     }
 
-    /// Python defaults: `kind = None`, `full = False`.
+    /// Defaults: `kind = None`, `full = False`.
     pub async fn enqueue_scans_for_all(&self, kind: Option<BackupSourceKind>, full: bool) -> Result<i64, DomainError> {
         let mut total = 0;
         for source in self.sources.list().await? {
@@ -1302,7 +1300,7 @@ impl BackupService {
         Ok(true)
     }
 
-    /// Python default: `delay_seconds = 0`.
+    /// Default: `delay_seconds = 0`.
     pub async fn ensure_upload_job(&self, delay_seconds: f64) -> Result<bool, DomainError> {
         if self.job_state.has_waiting(JobType::BackupUpload, None).await? {
             return Ok(false);
@@ -1329,7 +1327,7 @@ impl BackupService {
 
     // Worker work -------------------------------------------------------------------------------------
 
-    /// Python defaults: `paths = None`, `retry_failed = False`, `full = False`.
+    /// Defaults: `paths = None`, `retry_failed = False`, `full = False`.
     pub async fn scan_source(
         &self,
         source_id: &str,
@@ -1476,7 +1474,7 @@ impl BackupService {
     }
 
     /// Ingest a batch of pending files; re-enqueues itself while work remains.
-    /// Python default: `limit = BACKUP_UPLOAD_BATCH`.
+    /// Default: `limit = BACKUP_UPLOAD_BATCH`.
     pub async fn upload_pending(&self, limit: i64) -> Result<i64, DomainError> {
         if self.ingestion.is_none() {
             return Err(internal_error("Backup ingestion is not configured"));
@@ -1944,7 +1942,7 @@ impl BackupService {
         })
     }
 
-    /// Python default: `enabled_only` is keyword-only and always passed.
+    /// Default: `enabled_only` is keyword-only and always passed.
     async fn media_sources(&self, enabled_only: bool) -> Result<Vec<BackupSource>, DomainError> {
         Ok(self
             .sources

@@ -1,7 +1,7 @@
 //! Command metadata: the single source for the clap parser, `bento commands --json`, and shell completion.
 //!
-//! `ArgOptions` keeps the argparse vocabulary of the Python catalog (`action`, `nargs`, `choices`, `type`,
-//! `metavar`, `default`, `required`, `dest`) so the command tables port 1:1; `app.rs` turns them into clap.
+//! `ArgOptions` uses the argparse vocabulary (`action`, `nargs`, `choices`, `type`,
+//! `metavar`, `default`, `required`, `dest`) so the command tables stay declarative; `app.rs` turns them into clap.
 
 use serde_json::{Map, Value, json};
 
@@ -98,7 +98,7 @@ pub struct Command {
     pub path: Vec<&'static str>,
     pub summary_en: &'static str,
     pub summary_es: &'static str,
-    /// Python `handler is not None`; the handler itself is found by `commands::dispatch`.
+    /// Whether the command is runnable; the handler itself is found by `commands::dispatch`.
     pub runnable: bool,
     pub args: Vec<Arg>,
     pub output: &'static str,
@@ -165,7 +165,7 @@ fn store_true() -> ArgOptions {
     }
 }
 
-/// The global flags (Python `GLOBAL_ARGS`).
+/// The global flags.
 pub fn global_args() -> Vec<Arg> {
     vec![
         arg(

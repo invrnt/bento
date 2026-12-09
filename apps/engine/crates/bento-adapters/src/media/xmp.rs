@@ -1,4 +1,4 @@
-//! Port of `bento/adapters/media/xmp.py`: XMP packet reading and Motion Photo / panorama detection.
+//! XMP packet reading and Motion Photo / panorama detection.
 //!
 //! Motion Photos keep one file: a still image followed by an MP4. Google writes the layout in XMP
 //! (`GCamera:MotionPhoto` + a `Container:Directory` whose last item carries the video `Item:Length`, or the older

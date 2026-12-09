@@ -1,5 +1,3 @@
-//! Port of `bento/application/sync/asset_index.py`.
-//!
 //! Explicit `asset_index` ops: OCR text and embeddings travel to peers so they never re-run OCR/embeddings.
 //!
 //! Size cap (architecture § Batches): an `asset_index` op whose fields exceed `MAX_INDEX_OP_BYTES` of JSON has its

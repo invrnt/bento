@@ -1,5 +1,3 @@
-//! Port of `bento/adapters/repositories/devices.py`.
-
 use async_trait::async_trait;
 use rusqlite::types::Value;
 
