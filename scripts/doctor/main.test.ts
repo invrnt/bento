@@ -119,5 +119,7 @@ test("validation and external diagnostics redact secret values", () => {
 
 test("valid settings need only the probe", () => {
   const runner: Runner = () => ({ code: 0, stdout: '{"probe":"runtime","status":"ok"}\n', stderr: "" });
-  expect(engineSettingsError(tmp, { BENTO_ENGINE_BIN_DIR: fakeEngineBinDir(), PATH: process.env.PATH }, runner)).toBeNull();
+  expect(
+    engineSettingsError(tmp, { BENTO_ENGINE_BIN_DIR: fakeEngineBinDir(), PATH: process.env.PATH }, runner),
+  ).toBeNull();
 });
