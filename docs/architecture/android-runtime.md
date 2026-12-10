@@ -202,6 +202,7 @@ noBackupFilesDir/
     secure/*.bin                WrappedFileKeyStore + wrapping.bin (Keystore-wrapped)
     blobs/                      local originals (until uploaded), thumbnails and previews
     cache/blobs/                cached originals (LRU, pinnable)
+    cache/stream/               1 MiB plaintext chunks of large originals streamed by range (LRU, 512 MiB)
   logs/                         redacted rotating logs
 filesDir/bento/
   ui-cache/                     first screen per destination (§8)

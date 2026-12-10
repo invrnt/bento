@@ -1,8 +1,14 @@
 //! `GET /assets/{id}/content`: decrypted, range-capable streaming of an asset's original; `GET /assets/{id}/motion`:
 //! the same for the video trailing a Motion Photo. Also the storage-pipeline accessor (`pipeline`) and the error
 //! mapping (`error_response`) that the backup, activity and Android routes share.
+//!
+//! Bodies are read on the plaintext `IO_CHUNK_BYTES` grid (so the content service can cache whole chunks). The first
+//! read happens before the response is built, so its failure is still a JSON error; a remote original then keeps up
+//! to `STREAM_READ_AHEAD` chunk reads in flight (one MTProto round trip each), a local file is read sequentially.
 
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 
 use axum::Router;
 use axum::body::Body;
@@ -10,7 +16,8 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
-use futures::stream;
+use futures::future::{BoxFuture, FutureExt};
+use futures::stream::{self, BoxStream, StreamExt};
 
 use bento_application::content::{AssetContentService, ContentSource};
 use bento_domain::assets::MediaSubtype;
@@ -232,7 +239,8 @@ pub async fn asset_motion_video(
     .await
 }
 
-/// Serves `size` bytes of `source` starting at `base`, honouring a single `Range` relative to that window.
+/// Serves `size` bytes of `source` starting at `base`, honouring a single `Range` relative to that window. Reads are
+/// aligned on absolute plaintext positions (`base + offset`), see [`chunk_windows`].
 #[allow(clippy::too_many_arguments)]
 pub async fn _range_response(
     method: &Method,
@@ -284,74 +292,134 @@ pub async fn _range_response(
         *response.headers_mut() = headers;
         return response;
     }
-    let chunk = |remaining: i64| remaining.min(IO_CHUNK_BYTES as i64);
-    let first = match content.read_source_range(&source, base + start, chunk(length)).await {
+    let mut windows = chunk_windows(base + start, length);
+    let Some((first_position, first_wanted)) = windows.next() else {
+        return error_response(request_headers, &DomainError::invalid("Empty content range"));
+    };
+    let first = match content.read_source_range(&source, first_position, first_wanted).await {
         Ok(first) => first,
         Err(error) => return error_response(request_headers, &error),
     };
-    let body = Body::from_stream(_stream(content, source, first, base + start, length));
+    let body = Body::from_stream(_stream(content, source, (first, first_wanted), windows));
     let mut response = Response::new(body);
     *response.status_mut() = status;
     *response.headers_mut() = headers;
     response
 }
 
-/// The remaining chunks after `first`, read lazily as the client consumes them.
+/// Plaintext reads of a remote original kept in flight ahead of the client, per response (memory bound:
+/// `STREAM_READ_AHEAD * IO_CHUNK_BYTES`).
+pub const STREAM_READ_AHEAD: usize = 4;
+
+/// The `(position, length)` reads covering `[start, start + length)` on the plaintext chunk grid: the first one up
+/// to the next `IO_CHUNK_BYTES` boundary, then whole chunks, the last one truncated at the end.
+pub fn chunk_windows(start: i64, length: i64) -> impl Iterator<Item = (i64, i64)> + Send + 'static {
+    let chunk = IO_CHUNK_BYTES as i64;
+    let end = start.saturating_add(length.max(0));
+    let mut position = start.max(0);
+    std::iter::from_fn(move || {
+        if position >= end {
+            return None;
+        }
+        let next = ((position / chunk + 1) * chunk).min(end);
+        let window = (position, next - position);
+        position = next;
+        Some(window)
+    })
+}
+
+/// The body: `first` (the bytes read for the first window and the length asked), then the remaining `windows`.
+///
+/// A remote source keeps up to [`STREAM_READ_AHEAD`] reads in flight, each in its own task so it completes (and
+/// frees its MTProto slot) even while the client is not reading; chunks are still sent in order. A local file is
+/// read one chunk at a time as the client consumes. The body ends after an empty or short read, and fails at the
+/// first error; dropping it (client gone) aborts the reads in flight.
 pub fn _stream(
     content: Arc<AssetContentService>,
     source: Arc<ContentSource>,
-    first: Vec<u8>,
-    start: i64,
-    length: i64,
+    first: (Vec<u8>, i64),
+    windows: impl Iterator<Item = (i64, i64)> + Send + 'static,
 ) -> impl futures::Stream<Item = Result<Vec<u8>, std::io::Error>> + Send + 'static {
-    struct Cursor {
-        content: Arc<AssetContentService>,
-        source: Arc<ContentSource>,
-        first: Option<Vec<u8>>,
-        position: i64,
-        remaining: i64,
-        exhausted: bool,
+    struct BodyState {
+        first: Option<(Vec<u8>, i64)>,
+        reads: BoxStream<'static, (Result<Vec<u8>, DomainError>, i64)>,
+        done: bool,
     }
-    let cursor = Cursor {
-        content,
-        source,
+    let remote = source.path.is_none();
+    let depth = if remote { STREAM_READ_AHEAD } else { 1 };
+    let reads = stream::iter(windows)
+        .map(move |(position, wanted)| read_window(content.clone(), source.clone(), position, wanted, remote))
+        .buffered(depth)
+        .boxed();
+    let state = BodyState {
         first: Some(first),
-        position: start,
-        remaining: length,
-        exhausted: false,
+        reads,
+        done: false,
     };
-    stream::unfold(cursor, |mut cursor| async move {
-        if let Some(first) = cursor.first.take() {
-            let read = first.len() as i64;
-            cursor.position += read;
-            cursor.remaining -= read;
-            cursor.exhausted = first.is_empty();
-            return Some((Ok(first), cursor));
-        }
-        if cursor.exhausted || cursor.remaining <= 0 {
+    stream::unfold(state, |mut state| async move {
+        if state.done {
             return None;
         }
-        let wanted = cursor.remaining.min(IO_CHUNK_BYTES as i64);
-        match cursor
-            .content
-            .read_source_range(&cursor.source, cursor.position, wanted)
-            .await
-        {
+        let (result, wanted) = match state.first.take() {
+            Some((chunk, wanted)) => (Ok(chunk), wanted),
+            None => match state.reads.next().await {
+                Some(read) => read,
+                None => return None,
+            },
+        };
+        match result {
             Ok(chunk) if chunk.is_empty() => None,
             Ok(chunk) => {
-                let read = chunk.len() as i64;
-                cursor.position += read;
-                cursor.remaining -= read;
-                Some((Ok(chunk), cursor))
+                state.done = (chunk.len() as i64) < wanted;
+                Some((Ok(chunk), state))
             }
             Err(error) => {
                 // Headers are gone: abort the body so the client sees a truncated transfer, not bad bytes.
                 tracing::warn!(code = %error.code, "content stream aborted");
-                cursor.exhausted = true;
-                Some((Err(std::io::Error::other(error.code.clone())), cursor))
+                state.done = true;
+                Some((Err(std::io::Error::other(error.code.clone())), state))
             }
         }
     })
+}
+
+/// One window read; spawned for remote sources (aborted when the returned future is dropped).
+fn read_window(
+    content: Arc<AssetContentService>,
+    source: Arc<ContentSource>,
+    position: i64,
+    wanted: i64,
+    spawn: bool,
+) -> BoxFuture<'static, (Result<Vec<u8>, DomainError>, i64)> {
+    let read = async move { content.read_source_range(&source, position, wanted).await };
+    if !spawn {
+        return async move { (read.await, wanted) }.boxed();
+    }
+    let task = AbortOnDrop(tokio::spawn(read));
+    async move {
+        let result = task
+            .await
+            .unwrap_or_else(|_| Err(DomainError::simple("content_io_error", "Content could not be read")));
+        (result, wanted)
+    }
+    .boxed()
+}
+
+/// A spawned task that is aborted when its handle is dropped.
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+impl<T> Future for AbortOnDrop<T> {
+    type Output = Result<T, tokio::task::JoinError>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        Pin::new(&mut self.get_mut().0).poll(context)
+    }
 }
 
 /// Starlette appends `; charset=utf-8` to `text/*` media types.
