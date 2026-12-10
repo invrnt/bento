@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -49,6 +49,8 @@ const LOGGER: &str = "bento.worker";
 pub const IDLE_POLL_SECONDS: f64 = 1.0;
 pub const LANE_IDLE_SECONDS: f64 = 0.5;
 pub const SHORT_WAIT_SECONDS: f64 = 10.0;
+/// How long a bounded run waits for the storage pipeline's first tick when the worker loop is (being) started.
+pub const PIPELINE_FIRST_TICK_SECONDS: f64 = 5.0;
 pub const UPLOAD_LANE_TYPES: &[JobType] = &[JobType::RemoteUpload];
 /// Clean running after which a recorded crash no longer shows in Activity.
 pub const HEALTHY_RUN_SECONDS: f64 = 60.0;
@@ -171,6 +173,8 @@ pub struct WorkerRuntime {
     _wake: Notify,
     _lane_wake: Notify,
     _pipeline_poke: Mutex<Option<Arc<Notify>>>,
+    _pipeline_expected: AtomicBool,
+    _pipeline_ticked: Arc<watch::Sender<bool>>,
     _announced_at: Mutex<f64>,
     /// Cancelling it hands running jobs back to the queue (shutdown past the grace period).
     _cancel_jobs: CancellationToken,
@@ -204,6 +208,8 @@ impl WorkerRuntime {
             _wake: Notify::new(),
             _lane_wake: Notify::new(),
             _pipeline_poke: Mutex::new(None),
+            _pipeline_expected: AtomicBool::new(false),
+            _pipeline_ticked: Arc::new(watch::Sender::new(false)),
             _announced_at: Mutex::new(f64::NEG_INFINITY),
             _cancel_jobs: CancellationToken::new(),
             _pause: Arc::new(SQLiteWorkPause::new(services.database.clone())),
@@ -296,7 +302,10 @@ impl WorkerRuntime {
         }
         let watcher = (self.mode == WorkerMode::Full).then(|| self.services.folder_watcher.clone());
         let wake_jobs = Arc::downgrade(self);
+        self._pipeline_expected.store(true, Ordering::SeqCst);
+        self._pipeline_ticked.send_replace(false);
         let mut pipeline = StoragePipelineLoop::new(self.services.storage_pipeline.clone(), watcher)
+            .with_ticked(self._pipeline_ticked.clone())
             .with_on_scans_queued(Arc::new(move || {
                 if let Some(runtime) = wake_jobs.upgrade() {
                     runtime._wake_jobs();
@@ -358,6 +367,7 @@ impl WorkerRuntime {
         let _ = pipeline_loop.await;
         stop_sync_loop(sync_task, 10.0).await;
         *self._pipeline_poke.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self._pipeline_expected.store(false, Ordering::SeqCst);
         result
     }
 
@@ -413,6 +423,7 @@ impl WorkerRuntime {
         let types = _job_types(kinds)?;
         let (main_types, lane_types) = _split_lanes(types.as_ref());
         let deadline = (self._clock)() + (deadline_epoch_ms as f64 / 1000.0 - (self._wall_clock)()).max(0.0);
+        self._await_pipeline_first_tick(deadline).await;
         let mut ran = 0;
         let progress_stop = CancellationToken::new();
         let progress = {
@@ -421,6 +432,7 @@ impl WorkerRuntime {
             tokio::spawn(async move { runtime._progress_loop(stop).await })
         };
         let mut reason = StoppedReason::Idle;
+        let mut rechecked = false;
         let outcome: anyhow::Result<()> = async {
             loop {
                 let (lanes_ran, lanes_reason) = self._run_lanes(main_types.clone(), lane_types.clone(), deadline).await;
@@ -431,11 +443,15 @@ impl WorkerRuntime {
                 }
                 let backlog = self.backlog(types.clone()).await?;
                 if backlog.runnable > 0 {
-                    if lanes_ran > 0 {
-                        continue; // one lane stopped just before the other queued work for it
+                    // One lane stopped just before the other queued work for it, or the storage pipeline queued jobs
+                    // after both lanes went idle: run them. A pass that still runs nothing ends the run.
+                    if lanes_ran > 0 || !rechecked {
+                        rechecked = lanes_ran == 0;
+                        continue;
                     }
                     break;
                 }
+                rechecked = false;
                 let due = _seconds_until(backlog.next_run_after, (self._wall_clock)());
                 match due {
                     Some(due) if due <= SHORT_WAIT_SECONDS && (self._clock)() + due < deadline => {
@@ -467,6 +483,23 @@ impl WorkerRuntime {
                 .map(|(key, value)| (key.as_str().to_owned(), *value))
                 .collect(),
         })
+    }
+
+    /// The worker loop is about to start ([`run`](Self::run) on another task): bounded runs from now on wait for its
+    /// storage pipeline's first tick.
+    pub fn expect_pipeline(&self) {
+        self._pipeline_expected.store(true, Ordering::SeqCst);
+    }
+
+    /// A run started together with the worker (Android starts it for each bounded run) includes the housekeeping
+    /// the storage pipeline queues on its first tick (backup scans, trash purge) instead of leaving it to the next run.
+    async fn _await_pipeline_first_tick(&self, deadline: f64) {
+        if !self._pipeline_expected.load(Ordering::SeqCst) {
+            return;
+        }
+        let mut ticked = self._pipeline_ticked.subscribe();
+        let budget = PIPELINE_FIRST_TICK_SECONDS.min((deadline - (self._clock)()).max(0.0));
+        let _ = tokio::time::timeout(Duration::from_secs_f64(budget), ticked.wait_for(|done| *done)).await;
     }
 
     async fn _run_lanes(

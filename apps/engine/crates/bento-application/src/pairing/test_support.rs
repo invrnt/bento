@@ -1286,6 +1286,15 @@ impl tracing::field::Visit for LineVisitor {
 }
 
 impl LogCapture {
+    /// Install as the thread-local subscriber. Another test thread can register a shared callsite (with no subscriber
+    /// of its own) while this one installs, caching it as "never" and dropping our events; rebuilding the interest
+    /// cache after installing undoes that.
+    pub fn install(&self) -> tracing::subscriber::DefaultGuard {
+        let guard = tracing::subscriber::set_default(self.clone());
+        tracing::callsite::rebuild_interest_cache();
+        guard
+    }
+
     pub fn text(&self) -> String {
         self.lines.lock().join("\n")
     }

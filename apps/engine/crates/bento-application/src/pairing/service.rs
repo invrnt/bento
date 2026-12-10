@@ -1174,7 +1174,7 @@ mod tests {
     #[tokio::test]
     async fn relay_states_for_host_and_guest() {
         let logs = LogCapture::default();
-        let _guard = tracing::subscriber::set_default(logs.clone());
+        let _guard = logs.install();
         let relay = Arc::new(MemoryRelay::default());
         let host = make_unit_device(Arc::clone(&relay), host_options());
         let guest = make_unit_device(
@@ -1400,7 +1400,7 @@ mod tests {
     #[tokio::test]
     async fn codes_sas_tokens_and_keys_are_never_logged() {
         let logs = LogCapture::default();
-        let _guard = tracing::subscriber::set_default(logs.clone());
+        let _guard = logs.install();
         let relay = Arc::new(MemoryRelay::default());
         let host = make_unit_device(Arc::clone(&relay), host_options());
         let guest = make_unit_device(
