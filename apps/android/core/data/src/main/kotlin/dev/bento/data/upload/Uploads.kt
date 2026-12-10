@@ -42,6 +42,9 @@ interface ContentHandles {
     data class Registered(val handle: Long, val displayName: String, val mimeType: String, val sizeBytes: Long?)
 
     fun register(uri: String): Registered
+
+    /** Like [register]; an implementation may skip the metadata lookup when [item] already carries all of it. */
+    fun register(item: PickedContent): Registered = register(item.uri)
 }
 
 /** Starts/stops the user-initiated transfer that uploads in background (`core/background` TransferScheduler). */
@@ -114,7 +117,7 @@ class UploadCoordinator(
             val key = keys.getAndIncrement()
             val fallbackName = SafeNames.file(item.displayName ?: item.uri.substringAfterLast('/'))
             try {
-                val handle = handles.register(item.uri)
+                val handle = handles.register(item)
                 val name = SafeNames.file(item.displayName ?: handle.displayName)
                 Triple(
                     UploadRow(key, name, item.sizeBytes ?: handle.sizeBytes),

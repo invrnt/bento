@@ -260,11 +260,12 @@ class EngineEventTest {
 class ContentImportRegistryTest {
     private class FakeOpener : DescriptorOpener {
         var next = 100
+        var described = 0
         val closed = mutableListOf<Int>()
 
         override fun open(uri: String): Int = next++
 
-        override fun describe(uri: String) = ContentDescription("a.pdf", "application/pdf", 12)
+        override fun describe(uri: String) = ContentDescription("a.pdf", "application/pdf", 12).also { described++ }
 
         override fun close(fd: Int) {
             closed += fd
@@ -284,6 +285,18 @@ class ContentImportRegistryTest {
         } catch (expected: BridgeException) {
             assertEquals(BridgeException.NOT_FOUND, expected.code)
         }
+    }
+
+    @Test
+    fun `a known description skips the provider query`() {
+        val opener = FakeOpener()
+        val registry = ContentImportRegistry(opener)
+        val handle = registry.register("content://x/1", ContentDescription("b.jpg", "image/jpeg", 7))
+        val described = Json.parseToJsonElement(registry.describe(handle)).jsonObject
+        assertEquals("b.jpg", described["display_name"]!!.jsonPrimitive.content)
+        assertEquals(0, opener.described)
+        registry.register("content://x/2")
+        assertEquals(1, opener.described)
     }
 
     @Test
