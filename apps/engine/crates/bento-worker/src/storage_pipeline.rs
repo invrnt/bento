@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
 use bento_application::backup::{BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID, ScanDebouncer};
@@ -221,6 +221,8 @@ pub struct StoragePipelineLoop {
     pub errored_rescan_interval: f64,
     /// Called after debounced scans are queued, so the job loop starts them now instead of at its next idle poll.
     pub on_scans_queued: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Set to `true` after each tick (the first one queues the startup housekeeping).
+    pub ticked: Option<Arc<watch::Sender<bool>>>,
     _last: HashMap<String, f64>,
     _watched: HashMap<String, String>,
     _watch_failures: HashSet<String>,
@@ -247,6 +249,7 @@ impl StoragePipelineLoop {
             ready_interval: 5.0,
             errored_rescan_interval: 300.0,
             on_scans_queued: None,
+            ticked: None,
             _last: HashMap::new(),
             _watched: HashMap::new(),
             _watch_failures: HashSet::new(),
@@ -258,6 +261,11 @@ impl StoragePipelineLoop {
 
     pub fn with_on_scans_queued(mut self, callback: Arc<dyn Fn() + Send + Sync>) -> Self {
         self.on_scans_queued = Some(callback);
+        self
+    }
+
+    pub fn with_ticked(mut self, ticked: Arc<watch::Sender<bool>>) -> Self {
+        self.ticked = Some(ticked);
         self
     }
 
@@ -276,6 +284,9 @@ impl StoragePipelineLoop {
             if let Err(error) = self.tick().await {
                 // Housekeeping must never stop the worker.
                 tracing::warn!(target: LOGGER, "Storage pipeline housekeeping failed: {}", error_kind(&error));
+            }
+            if let Some(ticked) = &self.ticked {
+                ticked.send_if_modified(|done| !std::mem::replace(done, true));
             }
             self._wait(&stop).await;
         }
