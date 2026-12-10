@@ -38,9 +38,11 @@ class ContentImportRegistry(
     private val nextHandle = AtomicLong(1)
     private val entries = HashMap<Long, Entry>()
 
-    /** Opens [uri] now (while the caller holds the URI grant) and returns a one-time handle. */
-    fun register(uri: String): Long {
-        val description = opener.describe(uri)
+    /**
+     * Opens [uri] now (while the caller holds the URI grant) and returns a one-time handle. A caller that already
+     * knows the metadata passes [description] and saves the provider query.
+     */
+    fun register(uri: String, description: ContentDescription = opener.describe(uri)): Long {
         val fd = opener.open(uri)
         val handle = nextHandle.getAndIncrement()
         synchronized(entries) {

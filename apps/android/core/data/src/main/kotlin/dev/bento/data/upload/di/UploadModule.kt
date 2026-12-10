@@ -11,6 +11,7 @@ import dev.bento.background.TransferScheduler
 import dev.bento.data.Invalidations
 import dev.bento.data.upload.ContentHandles
 import dev.bento.data.upload.ImportFailureLog
+import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.TransferControl
 import dev.bento.data.upload.UploadCoordinator
 import dev.bento.data.upload.UploadFailures
@@ -31,8 +32,18 @@ object UploadModule {
     @Provides
     @Singleton
     fun handles(registry: ContentImportRegistry): ContentHandles = object : ContentHandles {
-        override fun register(uri: String): ContentHandles.Registered {
-            val handle = registry.register(uri)
+        override fun register(uri: String): ContentHandles.Registered = registered(registry.register(uri))
+
+        // The share sheet already described its items: on the tap path only the descriptor is opened.
+        override fun register(item: PickedContent): ContentHandles.Registered {
+            val name = item.displayName
+            val mime = item.mimeType
+            val size = item.sizeBytes
+            if (name == null || mime == null || size == null) return register(item.uri)
+            return registered(registry.register(item.uri, ContentDescription(name, mime, size)))
+        }
+
+        private fun registered(handle: Long): ContentHandles.Registered {
             val description = json.decodeFromString(ContentDescription.serializer(), registry.describe(handle))
             return ContentHandles.Registered(
                 handle,

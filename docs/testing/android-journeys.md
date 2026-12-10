@@ -22,7 +22,7 @@ Automated in `app/src/androidTest` (`j01`…`j16`, run by the `feature/*/e2e/run
 3. ⚙ Join by App Link: `https://<site>/join#v=1&c=…` intent opens the join screen with the code filled.
 4. ⚙ Recovery without other device: sign in → recovery code (paste and scan) → bootstrap.
 5. ⚙ Partial media access: only selected photos back up; card explains; granting all later backs up the rest without duplicates.
-6. ⚙ Share to Bento: 3 images + 1 PDF from another app → sheet → saved in chosen folder; sheet dismissed ≤ 200 ms; process killed mid-copy → resumes.
+6. ⚙ Share to Bento: 3 images + 1 PDF from another app → sheet → saved in chosen folder; sheet dismissed ≤ 200 ms (`android-journeys.yml` allows 1 s on its software-GPU emulator, `SHARE_BUDGET_MS`); process killed mid-copy → resumes.
 7. ⚙ Viewer: open from grid (shared element), swipe through 50 items, zoom, info sheet, favorite, delete with undo, video streams a remote file with seeking.
 8. ⚙ Files: create folder, upload folder tree via SAF, move, rename, pin offline, airplane mode → pinned file opens, unpinned shows the offline message.
 9. ⚙ Search: OCR text from a desktop-indexed image found on the phone; filters; no-results state.

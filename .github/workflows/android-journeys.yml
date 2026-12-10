@@ -249,7 +249,8 @@ jobs:
               apps/android/feature/pairing/e2e/run_journeys.sh
               ;;
             files)
-              apps/android/feature/files/e2e/run_journeys.sh
+              # 200 ms is the device budget; this emulator (software GPU) renders 0.2-1.4 s frames right after boot.
+              SHARE_BUDGET_MS=1000 apps/android/feature/files/e2e/run_journeys.sh
               ;;
             *)
               echo "unknown journey lane: $LANE" >&2
