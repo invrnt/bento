@@ -12,7 +12,8 @@ never Telegram-sourced files (Telegram API terms).
    - Peer image OCR (`origin is None`, `kind == AssetKind.IMAGE`) uses **`BlobKind.PREVIEW`** exclusively, materialized through `BlobSourceMaterializerPort` (cached LRU + lease).
    - If `BlobKind.PREVIEW` is missing (not synced yet or absent), peer OCR skips cleanly without error and NEVER falls back to `BlobKind.ORIGINAL`.
    - `TextExtractionService` (`text_extract`) and PDF OCR remain strictly local-device-only (`asset.origin is AssetOrigin.DEVICE`) so originals are never downloaded.
-   - Peer embeddings (`SpaceEmbeddingProviderPort`) read SQLite text (`asset_text` / synced OCR) + enriched metadata only: **0 blob downloads**.
+   - Peer embeddings (`SpaceEmbeddingProviderPort`) read SQLite text (`asset_text` / synced OCR) + enriched metadata: **0 blob downloads** in a text-only space.
+   - When the active space supports images (the optional visual search `mmproj`), peer image embeddings also embed the **`BlobKind.PREVIEW`** pixels (thumbnail only when the asset has no preview), materialized through `BlobSourceMaterializerPort` exactly like peer OCR: never the original. A transient download error (`StorageUnavailableError`) re-raises for retry; any other fetch failure keeps the text chunks and skips the image vector.
 3. **No duplicate OCR / no multi-desktop ping-pong**:
    - An asset's OCR is considered already completed if ANY of:
      - `asset_ocr_checks` (`AssetOCRCheckModel`, migration `0012_peer_indexing_ocr_checked`, device-local, never synced) has a row for `asset_id`, OR

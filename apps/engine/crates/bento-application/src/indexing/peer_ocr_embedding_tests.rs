@@ -16,7 +16,7 @@ use bento_domain::errors::{DomainError, STORAGE_UNAVAILABLE};
 use bento_domain::indexing::{AssetIndexingMetadata, EmbeddingRecord, OCRBlock};
 use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::manifest::ManifestEventType;
-use bento_domain::smart_search::{EmbeddingSpace, Vector, legacy_space_id, space_id_for};
+use bento_domain::smart_search::{EmbeddingSpace, Modality, Vector, legacy_space_id, space_id_for};
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_ports::indexing::{EmbeddingMetadataContextPort, OCRCompletionPort};
 use bento_ports::providers::EmbeddingProviderPort;
@@ -472,6 +472,9 @@ async fn peer_image_ocr_transient_storage_error_reraises_without_marking_failed_
 struct SpaceProvider {
     fail: Option<String>,
     calls: Mutex<Vec<(Vec<String>, Option<String>)>>,
+    /// The space includes images (the `mmproj` add-on is installed).
+    multimodal: bool,
+    images: Mutex<Vec<PathBuf>>,
 }
 
 #[async_trait]
@@ -485,7 +488,11 @@ impl EmbeddingProviderPort for SpaceProvider {
     }
 
     fn space(&self) -> EmbeddingSpace {
-        space()
+        let mut space = space();
+        if self.multimodal {
+            space.modalities = [Modality::Text, Modality::Image].into_iter().collect();
+        }
+        space
     }
 
     async fn embed_query(&self, _: &str) -> Result<Vector, DomainError> {
@@ -500,8 +507,12 @@ impl EmbeddingProviderPort for SpaceProvider {
         Ok(texts.iter().map(|_| vec![1.0, 0.0, 0.0, 0.0]).collect())
     }
 
-    async fn embed_image(&self, _: &Path) -> Result<Vector, DomainError> {
-        Err(DomainError::validation_failed("pixels are never embedded here", None))
+    async fn embed_image(&self, path: &Path) -> Result<Vector, DomainError> {
+        if !self.multimodal {
+            return Err(DomainError::validation_failed("pixels are never embedded here", None));
+        }
+        self.images.lock().push(path.to_path_buf());
+        Ok(vec![0.0, 1.0, 0.0, 0.0])
     }
 }
 
@@ -598,6 +609,7 @@ struct EmbeddingSetup {
     kinds: Vec<AssetSourceKind>,
     allow_peer: bool,
     metadata: Option<AssetIndexingMetadata>,
+    materializer: Option<Arc<Materializer>>,
 }
 
 struct EmbeddingKit {
@@ -644,6 +656,9 @@ fn embedding_kit(setup: EmbeddingSetup) -> EmbeddingKit {
             source_kinds: Some(source_kinds(&setup.kinds)),
             allow_peer_assets: flag(setup.allow_peer),
             metadata_context,
+            materializer: setup
+                .materializer
+                .map(|materializer| materializer as Arc<dyn BlobSourceMaterializerPort>),
             ..EmbeddingIndexingOptions::default()
         },
     );
@@ -669,6 +684,7 @@ fn chunk_index_setup(asset: Asset, provider: &Arc<SpaceProvider>, index: &Arc<Ch
         kinds: vec![AssetSourceKind::PhoneFolder],
         allow_peer: true,
         metadata: None,
+        materializer: None,
     }
 }
 
@@ -753,6 +769,7 @@ async fn peer_image_legacy_embedding_uses_embed_text_with_zero_original_reads() 
             folder_name: Some("Salud".into()),
             ..AssetIndexingMetadata::default()
         }),
+        materializer: None,
     });
 
     let record = kit.run().await.unwrap().expect("an embedding record");
@@ -851,4 +868,84 @@ async fn peer_embedding_transient_error_reraises_without_marking_failed_partial(
         kit.assets.current(ASSET).unwrap().processing_state,
         ProcessingState::Indexed
     );
+}
+
+// Visual search (`mmproj`): peer previews are fetched from the vault ---------------------------------------------------
+
+fn visual_kit(materializer: Materializer) -> (EmbeddingKit, Arc<SpaceProvider>, Arc<ChunkIndex>, Arc<Materializer>) {
+    let provider = Arc::new(SpaceProvider {
+        multimodal: true,
+        ..SpaceProvider::default()
+    });
+    let index = Arc::new(ChunkIndex::default());
+    let materializer = Arc::new(materializer);
+    let kit = embedding_kit(EmbeddingSetup {
+        materializer: Some(materializer.clone()),
+        ..chunk_index_setup(peer_image(), &provider, &index)
+    });
+    (kit, provider, index, materializer)
+}
+
+#[tokio::test]
+async fn peer_image_visual_embedding_downloads_the_preview_never_the_original() {
+    let (kit, provider, index, materializer) = visual_kit(Materializer::default());
+
+    kit.run().await.unwrap().expect("an embedding record");
+
+    let fetched = materializer.calls.lock().clone();
+    assert_eq!(fetched.len(), 1);
+    assert_eq!(fetched[0].kind, BlobKind::Preview);
+    assert_eq!(
+        provider.images.lock().clone(),
+        vec![cache_path(&blob(BlobKind::Preview))]
+    );
+    assert!(kit.resolver.calls.lock().is_empty());
+    let calls = index.calls.lock();
+    let chunks = &calls[0].2;
+    assert_eq!(chunks.len(), 2, "one text chunk plus the image vector");
+    assert_eq!(chunks[1].vector, vec![0.0, 1.0, 0.0, 0.0]);
+}
+
+#[tokio::test]
+async fn peer_image_visual_embedding_reraises_transient_download_errors() {
+    let (kit, provider, index, _) = visual_kit(Materializer {
+        error: Some(DomainError::storage_unavailable("telegram")),
+        ..Materializer::default()
+    });
+
+    let error = kit.run().await.unwrap_err();
+
+    assert_eq!(error.code, STORAGE_UNAVAILABLE);
+    assert!(provider.images.lock().is_empty());
+    assert!(index.calls.lock().is_empty());
+    assert!(kit.assets.saved().is_empty());
+}
+
+#[tokio::test]
+async fn peer_image_visual_embedding_keeps_text_when_the_preview_is_gone() {
+    let (kit, provider, index, _) = visual_kit(Materializer {
+        error: Some(DomainError::validation_failed("blob not found", None)),
+        ..Materializer::default()
+    });
+
+    kit.run().await.unwrap().expect("an embedding record");
+
+    assert!(provider.images.lock().is_empty());
+    assert_eq!(index.calls.lock()[0].2.len(), 1, "text chunk only");
+}
+
+#[tokio::test]
+async fn text_only_space_never_downloads_previews() {
+    let provider = Arc::new(SpaceProvider::default());
+    let index = Arc::new(ChunkIndex::default());
+    let materializer = Arc::new(Materializer::default());
+    let kit = embedding_kit(EmbeddingSetup {
+        materializer: Some(materializer.clone()),
+        ..chunk_index_setup(peer_image(), &provider, &index)
+    });
+
+    kit.run().await.unwrap().expect("an embedding record");
+
+    assert!(materializer.calls.lock().is_empty());
+    kit.assert_no_blob_reads();
 }

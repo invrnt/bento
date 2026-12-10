@@ -523,7 +523,7 @@ export const esOnboarding = {
   "smartSearch.images.ready": "Activada · {size} adicionales en este equipo",
   "smartSearch.images.activate.title": "Activar búsqueda visual en fotos",
   "smartSearch.images.activate.body":
-    "Bento descargará un complemento visual de {size} desde {host} y analizará las vistas previas de tus fotos poco a poco en este equipo. Usa ~550 MB extra de RAM mientras el motor está activo.",
+    "Bento descargará un complemento visual de {size} desde {host} y analizará las vistas previas de tus fotos poco a poco en este equipo. Usa ~800 MB extra de RAM mientras el motor está activo.",
   "smartSearch.images.remove.title": "Quitar búsqueda visual y liberar {size}",
   "smartSearch.images.remove.confirm":
     "La búsqueda por significado en texto, documentos y OCR seguirá funcionando. Puedes volver a activarla cuando quieras.",
