@@ -520,7 +520,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "smartSearch.images.ready": "Enabled · {size} extra on this computer",
   "smartSearch.images.activate.title": "Turn on visual photo search",
   "smartSearch.images.activate.body":
-    "Bento will download a {size} visual add-on from {host} and go through your photo previews little by little on this computer. Uses ~550 MB extra RAM while the engine is running.",
+    "Bento will download a {size} visual add-on from {host} and go through your photo previews little by little on this computer. Uses ~800 MB extra RAM while the engine is running.",
   "smartSearch.images.remove.title": "Remove visual search and free {size}",
   "smartSearch.images.remove.confirm":
     "Search by meaning on text, documents and OCR will keep working. You can turn it back on whenever you like.",

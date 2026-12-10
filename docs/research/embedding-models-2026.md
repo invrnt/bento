@@ -33,7 +33,7 @@ The "Official GGUF" column counts only the publisher's own repo or `ggml-org` (t
 
 | Option | License | Extra download | Spanish | Runtime | Evidence | Cost |
 |---|---|---|---|---|---|---|
-| **EmbeddingGemma 2 mmproj** (same space as the text model) | Apache-2.0 | `mmproj-embeddinggemma-2-Q8_0.gguf` 554,821,056 B. It holds both the vision and audio encoders; a vision-only split would be about 180 MB **(est.)**, and none is published | text side 100+ languages | same `llama-server --mmproj`; `/v1/embeddings` with `input: [{content: [{type: "image_url", …}]}]` | MIEB-lite 65.67, MMEB-v2 Image 57.28 | Lowest complexity: same server, and no re-embedding of text when added later. About 0.3-1 s per photo **(est.)**. **Open issue #30195** (closed as stale): some images produced 3.6k-13k tokens instead of about 280. Must be measured before committing |
+| **EmbeddingGemma 2 mmproj** (same space as the text model) | Apache-2.0 | `mmproj-embeddinggemma-2-Q8_0.gguf` 554,821,056 B. It holds both the vision and audio encoders; a vision-only split would be about 180 MB **(est.)**, and none is published | text side 100+ languages | same `llama-server --mmproj`; `/v1/embeddings` with `input: [{content: [{type: "image_url", …}]}]` | MIEB-lite 65.67, MMEB-v2 Image 57.28 | Lowest complexity: same server, and no re-embedding of text when added later. Measured 2026-12-08: **~1.6 s per photo** at ≤ 512 px, 81–92 tokens (`design/smart-search.md` §Images). Issue #30195 (closed upstream as stale; some images produced 3.6k-13k tokens) **did not reproduce** at b12777 and is closed as a risk |
 | SigLIP2-base-patch16-224 (ONNX, `onnx-community/…-ONNX`) | Apache-2.0 | vision int8 94.6 MB + text int8 283.4 MB (≈378 MB) | **Measured**: Immich Spanish table (XTD-10/Crossmodal-3600), ViT-B-16-SigLIP2 **83.61 %** | onnxruntime, already bundled on desktop; not on Android Chaquopy | Used in production by Immich | Medium: a second vector space, our own preprocessing and tokenizer, and two models in memory. llama.cpp does not support CLIP/SigLIP dual encoders |
 | Captions: Qwen3.5-0.8B (`ggml-org/Qwen3.5-0.8B-GGUF`, Q4_0 563.0 MB + mmproj Q8_0 115.9 MB), then embedded as text | Apache-2.0 | ≈679 MB | yes | llama-server (a second instance in chat mode) | — | High: 4-10 s per photo **(est.)**, hallucinated captions, two models. Conflicts with the "no automatic captions" non-goal |
 | Rejected | | | | | | jina-clip-v2 (NC), MobileCLIP2 (Apple research-only), MetaCLIP 2 (NC), nomic-embed-multimodal-3b (Qwen research), nomic-embed-vision v1.5 (English-only text), OpenAI CLIP (deployed use is out of scope per its card), LFM2-VL (custom license with a US$10M revenue cap) |
@@ -74,7 +74,7 @@ No published CPU benchmark exists for these models. The figures below come from 
 | Model | 16-token query | 512-token chunk | Indexing | RSS |
 |---|---|---|---|---|
 | EmbeddingGemma 2 text (Q8_0) | ~10-30 ms | ~0.2-0.6 s | ~2-5 chunks/s | ~0.45-0.6 GB at `-c 2048` |
-| EmbeddingGemma 2 + mmproj (image) | — | ~0.3-1 s per photo at about 280 image tokens | — | +~0.6 GB |
+| EmbeddingGemma 2 + mmproj (image) | — | ~1.6 s per photo at ≤ 512 px, 81–92 image tokens (measured 2026-12-08) | — | +~0.8 GB (1.10 GiB peak RSS for the whole server) |
 | Qwen3-Embedding-0.6B (Q8_0) | ~30-80 ms | ~0.7-2 s | ~1-3 chunks/s | ~0.8-1.1 GB |
 
 The spike measured them; see §Measured below. The opt-in `real_model` test records further numbers under `research/measurements/`.
@@ -160,7 +160,7 @@ The fixture is 200 synthetic documents shaped like Bento content: invoices for s
 - If the 500 MB ceiling is hard, the in-budget alternative is `nomic-embed-text-v2-moe.Q6_K.gguf` (397,149,152 B, Apache-2.0, official). It is limited to 512-token context, has no MMTEB number, and is text-only.
 - The manifest carries both default and fallback entries. Switching between them is a re-index into a new space, not a migration.
 
-**Images:** ship v1 text-only (OCR + metadata through EG2 text). Offer "Buscar fotos por lo que muestran" as an opt-in add-on with the EG2 mmproj (+555 MB), after a spike measures issue #30195's token counts and the per-photo time. If the spike fails, the next path is SigLIP2-base on onnxruntime (desktop only, +378 MB, a separate space, best measured Spanish image retrieval). Captioning is not recommended.
+**Images:** ship v1 text-only (OCR + metadata through EG2 text). Offer "Buscar fotos por lo que muestran" as an opt-in add-on with the EG2 mmproj (+555 MB), now that the 2026-12-08 spike measured the token counts (#30195 did not reproduce) and the per-photo time. If the spike fails, the next path is SigLIP2-base on onnxruntime (desktop only, +378 MB, a separate space, best measured Spanish image retrieval). Captioning is not recommended.
 
 ## Could not verify
 
@@ -169,7 +169,6 @@ The fixture is 200 synthetic documents shaped like Bento content: invoices for s
 - The MTEB leaderboard Space itself; card numbers were used.
 - Quality of the EG2 Q8_0 GGUF against full precision (Google reports only full-precision scores). The spike measured Q8_0 only.
 - Whether the "Gemma Prohibited Use Policy" line on an Apache-2.0 card binds users. This needs counsel.
-- Whether issue #30195 (image token blow-up) is still present at b12777.
 - Whether a vision-only mmproj could be cut from the 555 MB vision+audio file, and whether llama-server keeps the audio half resident.
 - The ISA baseline of the macOS x64 release build; the per-ABI size of an NDK llama `.so`; whether llama-server's request-level `dimensions` parameter honours MRL (the plan truncates client-side anyway).
 - Jina v5 commercial pricing.
