@@ -239,7 +239,9 @@ jobs:
               apps/android/feature/settings/e2e/run_journeys.sh
               ;;
             photo-backup)
-              CLASS=PhotoBackupJourneysTest apps/android/feature/settings/e2e/run_journeys.sh \
+              # P2's 2 s "photo in Fotos" budget is for real devices; the software-GPU runner emulator measured 3.3 s.
+              INSTRUMENT_ARGS="-e bento.p2.budgetMs 6000" CLASS=PhotoBackupJourneysTest \
+                apps/android/feature/settings/e2e/run_journeys.sh \
                 p01_onlyCameraPreselected p02_firstPhotoOnEmptyRoll p03_whatsappOnlyNew \
                 p08_trashedStaysTrashed p09_pick40AndLeave p12_editedOnPhone
               ;;

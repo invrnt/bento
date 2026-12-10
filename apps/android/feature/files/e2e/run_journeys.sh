@@ -59,6 +59,7 @@ echo "host ports: fake cloud $host_fake, desktop $host_desktop"
 
 "$adb" install -r -t "$app_apk" >/dev/null
 "$adb" install -r -t "$test_apk" >/dev/null
+e2e_validated_network
 
 status=0
 for j in "${journeys[@]}"; do

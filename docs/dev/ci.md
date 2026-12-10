@@ -93,6 +93,10 @@ Runs the Android emulator journeys on GitHub-hosted `ubuntu-24.04` KVM runners, 
 directly through `adb install` and `am instrument` without Gradle; the four feature lanes run their
 `e2e/run_journeys.sh` host harnesses, after installing Bun and building the host engine
 (`cargo build -p bento-cli --bins`: `bento` and `bento-sidecar`, which serves the fake Telegram cloud). Any failing lane uploads its logs and screenshots as a workflow artifact.
+The harnesses turn off the emulator's captive-portal check (`captive_portal_mode 0`) so Wi-Fi counts as validated
+even when the runner's emulator DNS fails: the journeys only talk to the host through `adb reverse`, but JobScheduler
+and the engine treat an unvalidated network as offline. `photo-backup` passes `bento.p2.budgetMs=6000`: P2's 2 s
+budget holds on real devices and the local AVD, not on the software-GPU runner emulator.
 
 ### Desktop native (`desktop-native.yml`)
 
