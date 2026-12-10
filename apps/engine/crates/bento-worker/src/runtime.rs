@@ -421,6 +421,7 @@ impl WorkerRuntime {
             tokio::spawn(async move { runtime._progress_loop(stop).await })
         };
         let mut reason = StoppedReason::Idle;
+        let mut rechecked = false;
         let outcome: anyhow::Result<()> = async {
             loop {
                 let (lanes_ran, lanes_reason) = self._run_lanes(main_types.clone(), lane_types.clone(), deadline).await;
@@ -431,11 +432,15 @@ impl WorkerRuntime {
                 }
                 let backlog = self.backlog(types.clone()).await?;
                 if backlog.runnable > 0 {
-                    if lanes_ran > 0 {
-                        continue; // one lane stopped just before the other queued work for it
+                    // One lane stopped just before the other queued work for it, or the storage pipeline queued jobs
+                    // after both lanes went idle: run them. A pass that still runs nothing ends the run.
+                    if lanes_ran > 0 || !rechecked {
+                        rechecked = lanes_ran == 0;
+                        continue;
                     }
                     break;
                 }
+                rechecked = false;
                 let due = _seconds_until(backlog.next_run_after, (self._wall_clock)());
                 match due {
                     Some(due) if due <= SHORT_WAIT_SECONDS && (self._clock)() + due < deadline => {
