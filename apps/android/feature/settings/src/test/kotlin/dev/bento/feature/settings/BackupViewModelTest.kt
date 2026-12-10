@@ -79,6 +79,51 @@ class BackupViewModelTest {
     }
 
     @Test
+    fun aCameraFolderAddedByTheEngineMeanwhileStillFinishesTheChooser() = runTest(main.dispatcher) {
+        noSources()
+        media.access = MediaAccess.Full
+        // `camera_auto`: the engine added the camera folder while the chooser was open, so the `Add` is a duplicate.
+        api.on("POST /api/backup/sources") {
+            api.on("GET /api/backup/sources") { """{"items":[${SettingsFixtures.source("s_cam", "b_cam")}]}""" }
+            throw dev.bento.api.ApiErrors.from(
+                400,
+                """{"error":{"code":"backup_source_invalid","message":"x","details":{"reason":"duplicate"}}}"""
+            )
+        }
+        val vm = vm()
+        val effects = effects(vm)
+        advanceUntilIdle()
+        vm.turnOn()
+        advanceUntilIdle()
+        vm.applyChooser()
+        advanceUntilIdle()
+        assertEquals(1, api.count("POST /api/backup/sources"))
+        assertEquals(0, api.count("PATCH /api/backup/sources/s_cam"))
+        assertFalse(vm.state.value.failed)
+        assertNull(vm.state.value.chooser)
+        assertTrue(BackupEffect.Finished in effects)
+        assertEquals(1, media.transfers)
+    }
+
+    @Test
+    fun aFailedApplyThatStillDiffersStaysFailed() = runTest(main.dispatcher) {
+        noSources()
+        media.access = MediaAccess.Full
+        api.fail("POST /api/backup/sources", 400, "backup_source_invalid")
+        val vm = vm()
+        val effects = effects(vm)
+        advanceUntilIdle()
+        vm.turnOn()
+        advanceUntilIdle()
+        vm.applyChooser()
+        advanceUntilIdle()
+        assertEquals(1, api.count("POST /api/backup/sources")) // same plan on the fresh folders: no blind retry
+        assertTrue(vm.state.value.failed)
+        assertTrue(vm.state.value.chooser != null)
+        assertFalse(BackupEffect.Finished in effects)
+    }
+
+    @Test
     fun emptyCameraRollStoresTheCameraIntent() = runTest(main.dispatcher) {
         noSources()
         media.access = MediaAccess.Full

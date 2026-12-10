@@ -166,6 +166,19 @@ class BackupChooserTest {
     }
 
     @Test
+    fun `folders that appeared after the draft keep their saved state, the camera takes the placeholder's`() {
+        val draft = ChooserDraft(mapOf(BucketRow.CAMERA_KEY to FolderChoice(on = true), "wa" to FolderChoice(false)))
+        val rows = listOf(
+            row("cam", BucketKind.Camera, 1),
+            row("shots", BucketKind.Screenshots, 5, sourceId = "s_shots", enabled = true),
+            row("wa", BucketKind.Messaging, 9, sourceId = "s_wa", enabled = true)
+        )
+        val kept = BackupChooser.keepUnlisted(draft, rows)
+        assertEquals(listOf("cam", "shots"), rows.filter { kept.on(it) }.map { it.key })
+        assertEquals(draft, BackupChooser.keepUnlisted(draft, rows.filter { it.key == "wa" }))
+    }
+
+    @Test
     fun `today starts at local midnight`() {
         val zone = ZoneId.of("America/Bogota")
         val evening = java.time.ZonedDateTime.of(2026, 11, 29, 21, 30, 0, 0, zone).toInstant().toEpochMilli()

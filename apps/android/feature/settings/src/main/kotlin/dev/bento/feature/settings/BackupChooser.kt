@@ -180,6 +180,19 @@ object BackupChooser {
     fun setSince(draft: ChooserDraft, row: BucketRow, since: BackupSince): ChooserDraft =
         draft.copy(choices = draft.choices + (row.key to draft.choice(row).copy(since = since)))
 
+    /**
+     * [draft] over folders that appeared after it was made: they keep their saved state, except a camera folder that
+     * replaced the `Cámara` placeholder, which takes the placeholder's choice.
+     */
+    fun keepUnlisted(draft: ChooserDraft, rows: List<BucketRow>): ChooserDraft {
+        val camera = draft.choices[BucketRow.CAMERA_KEY]
+        val added = rows.filter { it.key !in draft.choices }.associate { row ->
+            val saved = FolderChoice(row.active, row.since)
+            row.key to if (row.kind == BucketKind.Camera && camera != null) camera else saved
+        }
+        return if (added.isEmpty()) draft else draft.copy(choices = added + draft.choices)
+    }
+
     /** Turning off a folder that is backed up right now asks first (what is already in the cloud stays). */
     fun confirmsOff(row: BucketRow): Boolean = row.active
 

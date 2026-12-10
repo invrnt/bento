@@ -407,12 +407,24 @@ class BackupViewModel internal constructor(
     fun applyChooser() {
         val s = _state.value
         val draft = s.chooser ?: return
-        val ops = BackupChooser.plan(s.buckets, draft, s.policy, BackupChooser.todayStart(clock.now()))
+        val todayStart = BackupChooser.todayStart(clock.now())
+        val ops = BackupChooser.plan(s.buckets, draft, s.policy, todayStart)
         val summary = BackupChooser.summary(s.buckets, draft)
         viewModelScope.launch {
             _state.update { it.copy(saving = true, failed = false) }
-            val result = attempt { ops.forEach { execute(it) } }
+            var result = attempt { ops.forEach { execute(it) } }
             load()
+            if (result is Outcome.Err) {
+                // The folders may have changed under the open chooser (with `camera_auto` the engine adds the camera
+                // folder as its first photo lands, so the `Add` is a duplicate): plan again on what is saved now.
+                val fresh = _state.value
+                val current = BackupChooser.keepUnlisted(draft, fresh.buckets)
+                val again = BackupChooser.plan(fresh.buckets, current, fresh.policy, todayStart)
+                if (again != ops) {
+                    result = attempt { again.forEach { execute(it) } }
+                    if (again.isNotEmpty()) load()
+                }
+            }
             if (result is Outcome.Err) {
                 _state.update { it.copy(saving = false, failed = true) }
                 return@launch
