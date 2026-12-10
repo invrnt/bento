@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -76,6 +78,7 @@ class BackupJourneysTest {
     @After
     fun close() {
         shell("svc wifi enable")
+        runCatching { setWifiMetered(false) }
         shell("locksettings clear --old $PIN")
         journey.scenario?.close()
         inserted.forEach { runCatching { context.contentResolver.delete(it, null, null) } }
@@ -110,14 +113,13 @@ class BackupJourneysTest {
         val done = eventually("uploaded on Wi-Fi", 180_000) { status().takeIf { it.pending == 0 } }
         assertTrue(done.uploadedToday >= 6)
         // Metered network: new photos wait for Wi-Fi and Ajustes › Respaldo says so.
-        shell("svc wifi disable")
-        Thread.sleep(3_000) // the engine hears the network change through the conditions bridge
+        meteredNetwork(true)
         insertPhotos(2)
         eventually("waiting for Wi-Fi", 120_000) { (status().waiting["wifi"] ?: 0) > 0 }
         journey.navigate(Route.Settings("Backup"))
         journey.waitText("esperando Wi-Fi", 60_000, substring = true)
         journey.capture("j01-backup-waiting-wifi")
-        shell("svc wifi enable")
+        meteredNetwork(false)
         eventually("uploaded once Wi-Fi is back", 180_000) { status().pending == 0 }
         journey.waitText("Todo respaldado ✓", 60_000, substring = true)
         journey.capture("j01-backup-done")
@@ -160,8 +162,7 @@ class BackupJourneysTest {
             assertEquals("30 photos uploaded by the background run", 0, after.pending)
         }
         // Metered: the next background run defers uploads and reports "esperando Wi-Fi".
-        shell("svc wifi disable")
-        Thread.sleep(3_000)
+        meteredNetwork(true)
         sawBackgroundRun.set(false)
         insertPhotos(3)
         engine.acquire(EngineHolder.Work("journey-check")).use {
@@ -377,6 +378,35 @@ class BackupJourneysTest {
 
     private fun timelineCount(): Int = runBlocking {
         journey.phone.photosTimeline(limit = 500).groups.sumOf { it.assets.size }
+    }
+
+    /**
+     * Switches to a validated metered network, or back to an unmetered one. The emulator image on CI runners has no
+     * mobile data, so turning Wi-Fi off left the phone offline (the engine then waits for "offline", and
+     * WorkManager's CONNECTED constraint never lets the background run start): mark the emulator's Wi-Fi metered
+     * instead. Marking it metered reconnects it; marking it unmetered again applies in place.
+     */
+    private fun meteredNetwork(metered: Boolean) {
+        setWifiMetered(metered)
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        eventually("a validated ${if (metered) "metered" else "unmetered"} network", 120_000) {
+            val caps = connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities)
+            caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != metered
+        }
+        Thread.sleep(3_000) // the engine hears the network change through the conditions bridge
+    }
+
+    /**
+     * `cmd netpolicy set metered-network` sets the saved Wi-Fi networks' metered override ("undefined" clears it).
+     * executeShellCommand splits on spaces without a shell, so no quoting (the emulator's SSID is "AndroidWifi").
+     */
+    private fun setWifiMetered(metered: Boolean) {
+        val networks = shell("cmd netpolicy list wifi-networks").lines()
+            .map { it.substringBefore(';').trim() }
+            .filter { it.isNotEmpty() }
+        assertTrue("saved Wi-Fi networks to mark metered=$metered", networks.isNotEmpty())
+        networks.forEach { shell("cmd netpolicy set metered-network $it ${if (metered) "true" else "undefined"}") }
     }
 
     private fun shell(command: String): String = InstrumentationRegistry
