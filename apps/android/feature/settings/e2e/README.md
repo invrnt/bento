@@ -4,7 +4,11 @@ Instrumented journeys of `docs/testing/android-journeys.md` for backup, backgrou
 (`app/src/androidTest/.../BackupJourneysTest.kt`), driven through the real UI against the embedded engine and a
 fresh remote fake Telegram cloud per journey (`bento-sidecar fake-telegram-serve` on a free host port, or `BENTO_E2E_FAKE_PORT`, seen by the phone as :8790 through `adb reverse`).
 Every journey starts from a cleared app, creates a new cloud through onboarding and inserts its own camera-roll photos
-(unique JPEGs in `DCIM/Camera`, the default "Camera" bucket).
+(unique JPEGs in `DCIM/Camera`, the default "Camera" bucket). Before each journey the harness deletes the folders
+the journeys seed (`DCIM/Camera`, `Pictures/Screenshots`, `Pictures/WhatsApp Images`, `Pictures/P9 *`), so photos a
+failed journey could not clean up never reach the next one (P2 needs an empty camera roll). It also turns off the
+captive-portal check so the emulator's Wi-Fi is validated without internet (see `e2e_validated_network` in
+`scripts/e2e_host.sh`). `INSTRUMENT_ARGS` adds `am instrument` arguments, e.g. `-e bento.p2.budgetMs 6000`.
 
 | Journey | Test | What runs for real |
 |---|---|---|
