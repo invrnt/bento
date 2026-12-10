@@ -1286,10 +1286,15 @@ impl tracing::field::Visit for LineVisitor {
 }
 
 impl LogCapture {
-    /// Install as the thread-local subscriber. Another test thread can register a shared callsite (with no subscriber
-    /// of its own) while this one installs, caching it as "never" and dropping our events; rebuilding the interest
-    /// cache after installing undoes that.
+    /// Install as the thread-local subscriber.
+    ///
+    /// With a single live dispatcher, tracing-core takes a lock-free shortcut: a callsite first hit on another test
+    /// thread computes its interest from that thread's default (none, so `never`) and caches it, after this capture
+    /// was installed, dropping our events. A second dispatcher kept alive for the whole process turns that shortcut
+    /// off, so every registration asks all live dispatchers, this capture included.
     pub fn install(&self) -> tracing::subscriber::DefaultGuard {
+        static KEEP_REGISTRY_SHARED: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        KEEP_REGISTRY_SHARED.get_or_init(|| tracing::Dispatch::new(Silent));
         let guard = tracing::subscriber::set_default(self.clone());
         tracing::callsite::rebuild_interest_cache();
         guard
@@ -1298,6 +1303,33 @@ impl LogCapture {
     pub fn text(&self) -> String {
         self.lines.lock().join("\n")
     }
+}
+
+/// Records nothing; asks to be consulted per event so it never caches a callsite as `never`.
+struct Silent;
+
+impl tracing::Subscriber for Silent {
+    fn register_callsite(&self, _metadata: &'static tracing::Metadata<'static>) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
 }
 
 impl tracing::Subscriber for LogCapture {
@@ -1322,4 +1354,24 @@ impl tracing::Subscriber for LogCapture {
     fn enter(&self, _span: &tracing::span::Id) {}
 
     fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+#[cfg(test)]
+mod log_capture_tests {
+    use super::LogCapture;
+
+    fn emit(marker: &str) {
+        tracing::info!(target: "bento.log_capture_probe", "probe {marker}");
+    }
+
+    #[test]
+    fn events_survive_a_callsite_first_hit_on_another_thread() {
+        let logs = LogCapture::default();
+        let _guard = logs.install();
+        // Another test thread, with no subscriber of its own, is the first to hit the shared callsite.
+        std::thread::spawn(|| emit("elsewhere")).join().unwrap();
+        emit("here");
+        assert!(logs.text().contains("probe here"), "{}", logs.text());
+        assert!(!logs.text().contains("elsewhere"));
+    }
 }
