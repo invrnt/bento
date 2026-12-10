@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
@@ -102,7 +103,7 @@ class FilesJourneysTest {
         journey.capture("j06-1-sheet")
         journey.tap("Carpeta")
         journey.tap("Compartidos", 30_000)
-        journey.tap("Guardar aquí")
+        confirmFolder("Guardar aquí")
         journey.waitText("Guardar en Bento", 30_000)
         journey.waitText("Compartidos")
         journey.capture("j06-2-destination")
@@ -174,7 +175,7 @@ class FilesJourneysTest {
         // The move sheet is the last window; Archivos' own breadcrumb also offers "Subir un nivel".
         compose.onAllNodes(hasContentDescription("Subir un nivel")).onLast().performClick()
         journey.tap("Viajes")
-        journey.tap("Mover aquí")
+        confirmFolder("Mover aquí")
         journey.waitText("Se movió a «Viajes»")
         // Rename and pin the PDF.
         openMenu("Guia.pdf")
@@ -410,6 +411,16 @@ class FilesJourneysTest {
     private fun tapClickable(text: String, timeoutMs: Long = 60_000) {
         journey.waitText(text, timeoutMs)
         compose.onAllNodes(hasText(text) and hasClickAction())[0].performClick()
+    }
+
+    /**
+     * The picker's confirm button is disabled while the opened folder loads (async, so Compose idling does not wait):
+     * a tap then is silently dropped and the sheet stays on the picker.
+     */
+    private fun confirmFolder(label: String) {
+        val confirm = hasText(label) and hasClickAction() and isEnabled()
+        journey.waitFor(confirm, 30_000, merged = true)
+        compose.onNode(confirm).performClick()
     }
 
     private fun <T : Any> waitFor(what: String, timeoutMs: Long, probe: () -> T?): T {
