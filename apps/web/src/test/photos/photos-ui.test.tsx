@@ -125,9 +125,129 @@ describe("Photos UI", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: "clip.mp4" });
-    expect(dialog).toBeInTheDocument();
-    expect(dialog.querySelector("video")).toHaveAttribute("controls");
-    expect(dialog.querySelector("video")).toHaveAttribute("src", "/api/assets/asset_1/content");
+    const video = dialog.querySelector("video");
+    expect(video).toHaveAttribute("src", "/api/assets/asset_1/content");
+    expect(video?.closest("[data-video-player]")).not.toBeNull();
+    // The box has its final size before any frame loads: 1920x1080 fitted to jsdom's 1024x768 window.
+    const box = dialog.querySelector<HTMLElement>("[data-media-box]");
+    expect(box?.style.width).toBe("864px");
+    expect(box?.style.height).toBe("486px");
+  });
+
+  it("stacks the cached thumbnail under the sharp preview in a sized box", () => {
+    render(<PhotoLightbox asset={asset()} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+
+    const dialog = screen.getByRole("dialog", { name: "playa.jpg" });
+    const box = dialog.querySelector<HTMLElement>("[data-media-box]");
+    expect(box?.style.width).toBe("864px");
+    expect(box?.style.height).toBe("486px");
+
+    const thumbnail = dialog.querySelector('img[data-layer="thumbnail"]');
+    expect(thumbnail?.getAttribute("src")).toContain("size=256");
+    const preview = screen.getByRole("img", { name: "playa.jpg" });
+    expect(preview).toHaveAttribute("data-layer", "preview");
+    expect(preview.getAttribute("src")).toContain("/preview.jpg");
+    expect(preview).toHaveClass("opacity-0");
+
+    fireEvent.load(preview);
+    expect(preview).toHaveClass("opacity-100");
+  });
+
+  it("swaps the photo box for a quarter-turn rotation", () => {
+    render(<PhotoLightbox asset={asset({ rotation: 90 })} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+
+    const box = screen.getByRole("dialog").querySelector<HTMLElement>("[data-media-box]");
+    // On screen 1080x1920 fitted to 864x624 is 351x624; the element is that footprint before the 90° turn.
+    expect(box?.style.width).toBe("624px");
+    expect(box?.style.height).toBe("351px");
+    expect(box?.style.transform).toBe("rotate(90deg)");
+  });
+
+  it("announces a slow preview with a spinner", () => {
+    vi.useFakeTimers();
+    try {
+      render(<PhotoLightbox asset={asset()} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(450);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Cargando foto…");
+
+      fireEvent.load(screen.getByRole("img", { name: "playa.jpg" }));
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pages with the arrow keys except from the video player's sliders", () => {
+    const onNext = vi.fn();
+    const onPrevious = vi.fn();
+    render(
+      <PhotoLightbox
+        asset={asset({ filename: "clip.mp4", kind: "video", mime_type: "video/mp4" })}
+        onClose={vi.fn()}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+
+    const slider = screen
+      .getByRole("dialog")
+      .querySelector<HTMLElement>('[data-video-player] input[type="range"], [data-video-player] [role="slider"]');
+    expect(slider).not.toBeNull();
+    fireEvent.keyDown(slider as HTMLElement, { key: "ArrowRight" });
+    fireEvent.keyDown(slider as HTMLElement, { key: "ArrowLeft" });
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onPrevious).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+  });
+
+  it("warms the neighbours' previews once the current one loads", async () => {
+    const created: string[] = [];
+    class FakeImage {
+      decoding = "";
+      onerror: (() => void) | null = null;
+      onload: (() => void) | null = null;
+      get src() {
+        return created.at(-1) ?? "";
+      }
+      set src(value: string) {
+        created.push(value);
+      }
+      decode() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    try {
+      render(
+        <PhotoLightbox
+          asset={asset()}
+          onClose={vi.fn()}
+          onToggleFavorite={vi.fn()}
+          preload={[
+            asset({ id: "asset_next", preview_url: "/api/assets/asset_next/preview" }),
+            asset({ id: "asset_previous", kind: "video", preview_url: "/api/assets/asset_previous/preview" }),
+          ]}
+        />,
+      );
+      expect(created).toEqual([]);
+
+      fireEvent.load(screen.getByRole("img", { name: "playa.jpg" }));
+
+      await waitFor(() =>
+        expect(created).toEqual(["/api/assets/asset_next/preview", "/api/assets/asset_previous/preview"]),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers Open, sharing and delete from a photo's context menu", async () => {

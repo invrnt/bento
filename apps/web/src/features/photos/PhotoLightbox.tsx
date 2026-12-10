@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, CirclePlay, Download, Heart, Info, RotateCw,
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Asset, PhotosApi } from "../../api/photos";
-import { assetDownloadUrl, assetPreviewUrl, assetThumbnailUrl, photosApi } from "../../api/photos";
+import { assetDownloadUrl, photosApi } from "../../api/photos";
 import { IconButton } from "../../components/IconButton";
 import { Kbd } from "../../components/Kbd";
 import { Tooltip } from "../../components/Tooltip";
@@ -10,11 +10,11 @@ import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage } from "../../lib/format";
 import { isEditableTarget } from "../../lib/shortcuts";
-import { contentUrl } from "../quicklook/quickLookModel";
 import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
 import { InfoPanel } from "./viewer/InfoPanel";
-import { MotionPlayer } from "./viewer/MotionPlayer";
+import { MediaStage } from "./viewer/MediaStage";
+import { usePreloadNeighbors } from "./viewer/usePreloadNeighbors";
 import { useViewerAsset } from "./viewer/useViewerAsset";
 
 export type PhotoLightboxApi = Pick<PhotosApi, "editDate" | "getPhoto" | "rotatePhoto">;
@@ -31,7 +31,11 @@ export type PhotoLightboxProps = {
   onShare?: (asset: Asset) => void;
   onToggleFavorite: (asset: Asset) => void;
   position?: { index: number; total: number };
+  /** Neighbours whose previews are warmed for instant paging, highest priority first. */
+  preload?: Asset[];
 };
+
+const noPreload: Asset[] = [];
 
 const focusableSelector = [
   "a[href]",
@@ -68,6 +72,7 @@ function PhotoViewer({
   onShare,
   onToggleFavorite,
   position,
+  preload = noPreload,
 }: PhotoLightboxProps & { asset: Asset }) {
   const titleId = useId();
   const infoId = useId();
@@ -75,8 +80,10 @@ function PhotoViewer({
   const [infoOpen, setInfoOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [motionOn, setMotionOn] = useState(false);
+  const [settledId, setSettledId] = useState<string | null>(null);
   const { actionError, applyUpdate, asset, rotate, rotating } = useViewerAsset(api, assetProp, infoOpen, onAssetChange);
   const isVideo = asset.kind === "video";
+  usePreloadNeighbors(preload, settledId === asset.id);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: asset.id is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
@@ -109,13 +116,12 @@ function PhotoViewer({
         return;
       }
 
-      if (
-        target instanceof HTMLMediaElement ||
-        isEditableTarget(target) ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey
-      ) {
+      if (isEditableTarget(target) || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+
+      const paging = event.key === "ArrowRight" || event.key === "ArrowLeft";
+      if (paging && isVideoControl(target)) {
         return;
       }
 
@@ -138,8 +144,6 @@ function PhotoViewer({
     };
   }, []);
 
-  const rotation = normalizeRotation(asset.rotation);
-  const quarterTurn = rotation % 180 === 90;
   const details = [
     t(isVideo ? "drive.kind.video" : "drive.kind.image"),
     formatBytes(asset.size_bytes),
@@ -173,38 +177,7 @@ function PhotoViewer({
               }
             }}
           >
-            {isVideo ? (
-              // biome-ignore lint/a11y/useMediaCaption: user media without an available caption track
-              <video
-                aria-label={asset.filename}
-                className="max-h-full max-w-full animate-fade-in rounded-lg bg-black shadow-xl"
-                controls
-                key={asset.id}
-                playsInline
-                poster={assetThumbnailUrl(asset)}
-                preload="metadata"
-                src={contentUrl(asset)}
-              />
-            ) : (
-              <div
-                className="relative flex max-h-full max-w-full items-center justify-center transition-transform duration-200 motion-reduce:transition-none"
-                key={asset.id}
-                style={rotation ? { transform: `rotate(${rotation}deg)` } : undefined}
-              >
-                <img
-                  alt={asset.filename}
-                  className={cx(
-                    "animate-fade-in select-none rounded-lg object-contain shadow-xl",
-                    quarterTurn
-                      ? "max-h-[calc(100vw-10rem)] max-w-[calc(100vh-9rem)]"
-                      : "max-h-[calc(100vh-9rem)] max-w-full",
-                  )}
-                  draggable={false}
-                  src={assetPreviewUrl(asset)}
-                />
-                {asset.motion && motionOn ? <MotionPlayer assetId={asset.id} label={t("viewer.motion")} /> : null}
-              </div>
-            )}
+            <MediaStage asset={asset} motionOn={motionOn} onPreviewSettled={setSettledId} />
           </div>
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-4 bg-linear-to-b from-black/65 to-black/0 px-4 pb-12 pt-4 sm:px-6">
             <div className="pointer-events-auto min-w-0">
@@ -371,11 +344,6 @@ function PhotoViewer({
   );
 }
 
-function normalizeRotation(value: number | null | undefined): number {
-  const degrees = Math.round(value ?? 0) % 360;
-  return degrees < 0 ? degrees + 360 : degrees;
-}
-
 function getFocusable(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(focusableSelector)).filter(
     (element) => !element.hasAttribute("disabled") && element.tabIndex !== -1,
@@ -399,6 +367,15 @@ function trapFocus(event: KeyboardEvent, root: HTMLElement) {
     event.preventDefault();
     first.focus();
   }
+}
+
+/** A seek or volume slider of the video player: ← → adjust it instead of paging. */
+function isVideoControl(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    (target.tagName === "INPUT" || target.getAttribute("role") === "slider") &&
+    target.closest("[data-video-player]") !== null
+  );
 }
 
 function isDocumentLevel(target: Node): boolean {

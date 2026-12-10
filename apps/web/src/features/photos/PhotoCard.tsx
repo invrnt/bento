@@ -8,7 +8,7 @@ import type { MenuItem } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatMessage } from "../../lib/format";
-import { safeThumbHashToDataURL } from "../../lib/thumbhash";
+import { thumbhashPlaceholder } from "../../lib/thumbhashPlaceholder";
 
 /** A tile's right-click menu: the photo's own actions, or the selection's when the tile is part of it. */
 export type PhotoContextMenu = {
@@ -34,17 +34,6 @@ export type PhotoCardProps = {
   size: number;
 };
 
-const placeholderCache = new Map<string, string | null>();
-
-function placeholderFor(hash: string | null): string | null {
-  if (!hash) return null;
-  if (!placeholderCache.has(hash)) {
-    if (placeholderCache.size > 2000) placeholderCache.clear();
-    placeholderCache.set(hash, safeThumbHashToDataURL(hash));
-  }
-  return placeholderCache.get(hash) ?? null;
-}
-
 /**
  * A square timeline tile: thumbhash colour first, then the thumbnail. Click
  * opens (or toggles while selecting); the corner check toggles selection.
@@ -64,7 +53,7 @@ export const PhotoCard = memo(function PhotoCard({
 }: PhotoCardProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const isVideo = asset.kind === "video";
-  const placeholder = placeholderFor(asset.thumbhash);
+  const placeholder = thumbhashPlaceholder(asset.thumbhash);
   const rotation = asset.rotation % 360;
   const transform = rotation ? `rotate(${rotation}deg)` : undefined;
   const label = isVideo ? formatMessage("photos.grid.videoLabel", { name: asset.filename }) : asset.filename;

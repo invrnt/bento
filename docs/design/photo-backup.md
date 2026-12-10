@@ -136,6 +136,8 @@ Android first, then web/desktop.
 
 **Web/desktop Fotos** — cursor-paged virtualised grid (`features/photos/PhotoGrid.tsx`, no virtualization library), month index scrubber on the right, sticky headers, range selection with Shift-click, keyboard navigation (arrows, Enter, Space, Delete, Ctrl+A over the selection token), the same filters as Android, drag-and-drop upload, thumbhash placeholders, Recuerdos card, and the lightbox with arrow-key paging and the info panel with the photo metadata.
 
+**Web/desktop viewer** — the lightbox (`features/photos/PhotoLightbox.tsx`, `viewer/MediaStage.tsx`) gives every item a fixed box from its stored width and height (`viewer/fitBox.ts`: fit to the stage, never upscaled, rotation override swaps it) before any pixel arrives. Photos stack the ThumbHash, the 256 px grid thumbnail (already in the HTTP cache) and the 1600 px preview, which fades in only once loaded; a spinner appears if it takes over 400 ms. Videos use the custom player at the same fixed size with the 1024 px poster. Once the current preview loads, the previews of the next, previous, next + 1 and previous − 1 items are warmed two at a time (`viewer/usePreloadNeighbors.ts`; poster only for videos, never the stream).
+
 **Performance proof** — the `product/android.md` §13 budgets are measured on a physical reference and floor device, plus a **side-by-side comparison** with the phone's stock gallery and Google Photos on the same device and the same 10k-item roll: cold start to grid, fling jank %, fast-scroll jump to 2019, time to first thumbnail after a fling, viewer open, 4K video start. The target is Bento within 1.2× of the best of the two on every row, or an accepted waiver.
 
 ### Spanish copy (source of truth; English by dictionary)
@@ -164,6 +166,15 @@ Android first, then web/desktop.
 | `viewer.info.editedVersion` | Versión editada · la anterior está en la Papelera |
 | `viewer.editDate.title` | Editar fecha y hora |
 | `viewer.editDate.shift` | Mover {count} fotos {delta} |
+| `viewer.loadingPreview` | Cargando foto… |
+| `viewer.video.play` / `.pause` | Reproducir / Pausar |
+| `viewer.video.mute` / `.unmute` / `.volume` | Silenciar / Activar sonido / Volumen |
+| `viewer.video.seek` | Posición del video |
+| `viewer.video.fullscreen` / `.exitFullscreen` | Pantalla completa / Salir de pantalla completa |
+| `viewer.video.speed` / `.speedNormal` | Velocidad / Normal |
+| `viewer.video.buffering` | Cargando video… |
+| `viewer.video.bufferedPercent` | {percent} % cargado |
+| `viewer.video.error` / `.retry` / `.download` | No se pudo reproducir el video / Reintentar / Descargar original |
 | `search.filter.device` | Dispositivo |
 | `memories.card` | Hace {years} años · {count} fotos |
 
