@@ -38,6 +38,7 @@ import { useMemories, useTimeline, useTimelineIndex } from "./timeline/useTimeli
 import { useUploadQueue } from "./timeline/useUploadQueue";
 import { usePhotoActions } from "./usePhotoActions";
 import { usePhotoSearch } from "./usePhotoSearch";
+import { neighborsToPreload } from "./viewer/usePreloadNeighbors";
 
 export type PhotosPageProps = {
   albumsApi?: AlbumsApi;
@@ -312,6 +313,7 @@ export function PhotosPage({
         onShare={(asset) => setShareTarget({ id: asset.id, name: asset.filename })}
         onToggleFavorite={(asset) => void actions.toggleFavorite(asset)}
         position={selectedIndex >= 0 ? { index: selectedIndex, total: assets.length } : undefined}
+        preload={neighborsToPreload(assets, selectedIndex)}
       />
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />

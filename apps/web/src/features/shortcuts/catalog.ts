@@ -55,6 +55,10 @@ export const viewerShortcuts = {
   previousNext: { keys: ["ArrowLeft", "ArrowRight"], label: "shortcuts.viewer.previousNext" },
   info: { keys: ["I"], label: "shortcuts.viewer.info" },
   close: { keys: ["Escape"], label: "shortcuts.viewer.close" },
+  playPause: { keys: ["Space", "K"], label: "shortcuts.viewer.playPause" },
+  seek: { keys: ["J", "L"], label: "shortcuts.viewer.seek" },
+  mute: { keys: ["M"], label: "shortcuts.viewer.mute" },
+  fullscreen: { keys: ["F"], label: "shortcuts.viewer.fullscreen" },
 } as const satisfies Record<string, ShortcutDefinition>;
 
 export const shortcutGroups = [

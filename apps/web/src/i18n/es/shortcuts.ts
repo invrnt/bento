@@ -52,6 +52,10 @@ export const esShortcuts = {
   "shortcuts.photos.toggle": "Añadir o quitar de la selección",
   "shortcuts.title": "Atajos de teclado",
   "shortcuts.viewer.close": "Cerrar el visor",
+  "shortcuts.viewer.fullscreen": "Video a pantalla completa",
   "shortcuts.viewer.info": "Mostrar u ocultar la información",
+  "shortcuts.viewer.mute": "Silenciar o activar el sonido del video",
+  "shortcuts.viewer.playPause": "Reproducir o pausar el video",
   "shortcuts.viewer.previousNext": "Anterior o siguiente",
+  "shortcuts.viewer.seek": "Retroceder o avanzar 5 segundos",
 } as const;
