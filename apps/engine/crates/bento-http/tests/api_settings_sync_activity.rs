@@ -405,7 +405,13 @@ async fn activity_snapshot_for_an_idle_and_a_busy_library() {
     });
     assert_eq!(
         app.get("/api/activity").await.expect(200),
-        json!({"summary": "up_to_date", "uploads": idle, "downloads": idle, "attention": []})
+        json!({
+            "summary": "up_to_date",
+            "uploads": idle,
+            "downloads": idle,
+            "attention": [],
+            "paused_on_battery": false,
+        })
     );
 
     let folder = dir.path().join("Docs");
@@ -436,5 +442,10 @@ async fn activity_snapshot_for_an_idle_and_a_busy_library() {
     app.patch_json("/api/backup/policy", json!({"paused": true}))
         .await
         .expect(200);
-    assert_eq!(app.get("/api/activity").await.expect(200)["summary"], "paused");
+    let paused = app.get("/api/activity").await.expect(200);
+    assert_eq!(paused["summary"], "paused");
+    assert_eq!(
+        paused["paused_on_battery"], false,
+        "paused by the person, not by the battery rule"
+    );
 }
