@@ -45,6 +45,7 @@ pub fn activity_response(activity: &Activity) -> Value {
             "params": item.params,
             "action": item.action.as_str(),
         })).collect::<Vec<_>>(),
+        "paused_on_battery": activity.paused_on_battery,
     })
 }
 
@@ -73,9 +74,11 @@ mod tests {
             uploads: TransferStats::default(),
             downloads: TransferStats::default(),
             attention: Vec::new(),
+            paused_on_battery: false,
         };
         let body = activity_response(&activity);
         assert_eq!(body["summary"], "up_to_date");
+        assert_eq!(body["paused_on_battery"], false);
         assert_eq!(body["attention"], json!([]));
         assert_eq!(
             body["uploads"],

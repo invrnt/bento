@@ -210,6 +210,10 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "bootstrap.progress": "{done} of {total}",
   "bootstrap.starting": "Preparing the download…",
   "bootstrap.finished": "Download complete",
+  "bootstrap.problem.offline": "No connection. The download will continue on its own once it is back.",
+  "bootstrap.problem.waiting": "Telegram asked to wait a moment. The download will continue on its own.",
+  "bootstrap.problem.error": "The download stopped because of an error. Bento will try again on its own.",
+  "bootstrap.problem.paused": "The download is paused. Check your Telegram account in Settings.",
 
   "pairing.sas.label": "Verification emojis: {emojis}",
   "pairing.sas.hint": 'If they don\'t match, choose "Not me".',

@@ -212,6 +212,10 @@ export const esOnboarding = {
   "bootstrap.progress": "{done} de {total}",
   "bootstrap.starting": "Preparando la descarga…",
   "bootstrap.finished": "Descarga completa",
+  "bootstrap.problem.offline": "Sin conexión. La descarga seguirá sola en cuanto vuelva.",
+  "bootstrap.problem.waiting": "Telegram pidió esperar un momento. La descarga seguirá sola.",
+  "bootstrap.problem.error": "La descarga se detuvo por un error. Bento lo vuelve a intentar solo.",
+  "bootstrap.problem.paused": "La descarga está en pausa. Revisa tu cuenta de Telegram en Ajustes.",
 
   "pairing.sas.label": "Emojis de verificación: {emojis}",
   "pairing.sas.hint": "Si no coinciden, elige «No soy yo».",

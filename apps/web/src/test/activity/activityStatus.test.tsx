@@ -50,6 +50,7 @@ describe("describeActivity", () => {
     ],
     [activity({ summary: "syncing" }), "Sincronizando…", "active"],
     [activity({ summary: "paused" }), "Pausado", "idle"],
+    [activity({ paused_on_battery: true, summary: "paused" }), "En pausa por batería", "idle"],
     [activity({ summary: "offline" }), "Sin conexión — se reanudará solo", "warning"],
     [
       activity({

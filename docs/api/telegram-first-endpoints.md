@@ -165,9 +165,13 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
       "params": {},
       "action": "retry|open_settings|save_recovery_kit|open_devices|none"
     }
-  ]
+  ],
+  "paused_on_battery": false
 }
 ```
+
+`paused_on_battery` is `true` when `summary` is `paused` only because the computer runs on battery with "Pause on
+battery" on (not paused by the person), so clients can say why ("En pausa por batería").
 
 `uploads.bytes_per_second` is the live upload speed over the last 10 s, measured as bytes are handed to Telegram in
 the process that serves the request (`bento-adapters/src/upload_meter.rs`); the engine runs API and worker in one
