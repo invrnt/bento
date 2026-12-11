@@ -2,7 +2,8 @@
 //!
 //! [`Database`] is a cheap `Clone` handle over a small pool of
 //! `rusqlite::Connection`s opened with the catalog PRAGMAs (`foreign_keys=ON`, a
-//! 5 s busy timeout). `sqlite-vec` is registered as an auto extension before the first connection opens; FTS5
+//! 5 s busy timeout). Writable handles keep the catalog in WAL mode ([`enable_wal`]) so readers never wait on a
+//! writer. `sqlite-vec` is registered as an auto extension before the first connection opens; FTS5
 //! is compiled into the bundled SQLite.
 //!
 //! A [`Session`] is one write transaction (`session_scope`). Writers that go through its `insert`/`upsert`/
@@ -324,6 +325,9 @@ impl Database {
         };
         let connection = Connection::open_with_flags(&self.inner.path, flags)?;
         configure_connection(&connection, self.inner.options.busy_timeout)?;
+        if !self.inner.options.read_only {
+            enable_wal(&connection);
+        }
         Ok(connection)
     }
 
@@ -455,6 +459,29 @@ pub fn configure_connection(connection: &Connection, busy_timeout: Duration) -> 
     connection.busy_timeout(busy_timeout)?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     Ok(())
+}
+
+/// Put the catalog in WAL mode (persistent in the file) with `synchronous=NORMAL`, the setting SQLite recommends
+/// for WAL.
+///
+/// In the default rollback journal a long write (a sync snapshot applied in chunks) locks out every reader: API
+/// routes and worker queries then fail with `database is locked` after the busy timeout. In WAL readers keep
+/// reading the last committed state while one writer writes.
+///
+/// Best effort: switching needs a moment with no other connection on the file, and some file systems do not
+/// support WAL. The catalog then stays in its current mode and the next connection tries again.
+pub fn enable_wal(connection: &Connection) {
+    match connection.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)) {
+        Ok(mode) if mode.eq_ignore_ascii_case("wal") => {
+            if let Err(err) = connection.pragma_update(None, "synchronous", "NORMAL") {
+                tracing::warn!("Could not set synchronous=NORMAL on the catalog: {err}");
+            }
+        }
+        // In-memory databases (tests) have no journal file.
+        Ok(mode) if mode.eq_ignore_ascii_case("memory") => {}
+        Ok(mode) => tracing::warn!("The catalog stayed in journal mode {mode}: WAL is not available here"),
+        Err(err) => tracing::warn!("Could not switch the catalog to WAL yet: {err}"),
+    }
 }
 
 /// `create_sqlite_engine` + `create_session_factory`: open the catalog of a `sqlite:///` URL (no schema work).
@@ -963,6 +990,68 @@ mod tests {
         // Reopening an at-head database is a no-op.
         drop(database);
         Database::open(dir.path().join("db").join("bento.sqlite3")).unwrap();
+    }
+
+    #[test]
+    fn the_catalog_runs_in_wal_so_readers_do_not_wait_on_a_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bento.sqlite3");
+        {
+            // A catalog created by an earlier version, in the default rollback journal.
+            let conn = Connection::open(&path).unwrap();
+            let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0)).unwrap();
+            assert_eq!(mode, "delete");
+        }
+        let database = Database::open(&path).unwrap();
+        database
+            .with_conn(|conn| {
+                let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
+                assert_eq!(mode, "wal");
+                let synchronous: i64 = conn.query_row("PRAGMA synchronous", [], |row| row.get(0))?;
+                assert_eq!(synchronous, 1, "NORMAL");
+                Ok(())
+            })
+            .unwrap();
+
+        // A writer holds the file exclusively (a large sync snapshot chunk spills its cache to the database file)
+        // while another connection reads. In the rollback journal that reader fails with `database is locked`.
+        let mut writer = database.acquire().unwrap();
+        let transaction = writer
+            .transaction_with_behavior(TransactionBehavior::Exclusive)
+            .unwrap();
+        transaction
+            .execute("UPDATE settings_meta SET revision = revision + 1 WHERE id = 1", [])
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.busy_timeout(Duration::from_millis(50)).unwrap();
+        let revision: i64 = reader
+            .query_row("SELECT revision FROM settings_meta WHERE id = 1", [], |row| row.get(0))
+            .expect("a reader is not locked out by an open write transaction");
+        assert_eq!(revision, 0, "readers see the last committed state");
+        transaction.commit().unwrap();
+    }
+
+    #[test]
+    fn a_read_only_handle_leaves_the_journal_mode_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bento.sqlite3");
+        drop(Connection::open(&path).unwrap());
+        let database = Database::open_with(
+            &path,
+            DatabaseOptions {
+                read_only: true,
+                skip_schema_check: true,
+                ..DatabaseOptions::default()
+            },
+        )
+        .unwrap();
+        database
+            .with_conn(|conn| {
+                let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
+                assert_eq!(mode, "delete");
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

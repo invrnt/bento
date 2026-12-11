@@ -3,6 +3,7 @@
 pub mod cache;
 pub mod local_blob_store;
 pub mod maintenance;
+pub mod stream_chunks;
 pub mod telegram_vault_blob_store;
 
 use std::ffi::OsString;

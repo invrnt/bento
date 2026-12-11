@@ -13,14 +13,14 @@ import { formatMessage, formatPlural } from "../../lib/format";
 import { formatDayLabel, formatDayLong, formatMonthLabel, localDateString } from "./dateGrouping";
 import type { PhotoContextMenu } from "./PhotoCard";
 import { PhotoCard } from "./PhotoCard";
-import type { TimelineLayout, TimelineRow } from "./timeline/rows";
+import type { DaySegment, TimelineLayout, TimelineRow } from "./timeline/rows";
 import {
   buildLayout,
-  columnsFor,
   monthAtOffset,
   moveFocus,
   rowAtOffset,
-  tileSizeFor,
+  rowOfDate,
+  targetRowHeightFor,
   visibleRowRange,
 } from "./timeline/rows";
 import type { SelectionState } from "./timeline/selection";
@@ -28,6 +28,10 @@ import { dayCheckState, hasSelection, isSelected } from "./timeline/selection";
 import type { DayGroup } from "./timeline/types";
 
 const gap = 4;
+/** Extra space between two days that share a row. */
+const dayGap = 20;
+/** Breathing room kept between a day's header and the next day's header in the same row. */
+const headerSpacing = 8;
 const fallbackSize = { height: 800, width: 1024 };
 
 export type PhotoGridSelection = {
@@ -63,8 +67,9 @@ export type PhotoGridProps = {
 };
 
 /**
- * Virtualised timeline: rows are month headers, day headers and tile rows of
- * square thumbnails sized to the container width. Only visible rows mount.
+ * Virtualised timeline: month headers and justified rows of tiles that keep each
+ * photo's aspect ratio. Small days share a row, each with its own header above
+ * its tiles. Only visible rows mount.
  */
 export function PhotoGrid({
   days,
@@ -97,11 +102,9 @@ export function PhotoGrid({
   const frame = useRef<number | null>(null);
   const today = localDateString();
 
-  const columns = columnsFor(width, gap);
-  const tileSize = tileSizeFor(width, columns, gap);
   const layout = useMemo(
-    () => buildLayout(days, { columns, gap, hasMore, showNewer, tileSize }),
-    [columns, days, hasMore, showNewer, tileSize],
+    () => buildLayout(days, { dayGap, gap, hasMore, showNewer, targetRowHeight: targetRowHeightFor(width), width }),
+    [days, hasMore, showNewer, width],
   );
   const orderedIds = useMemo(() => layout.assets.map((asset) => asset.id), [layout.assets]);
   const selecting = hasSelection(selection.state);
@@ -129,7 +132,7 @@ export function PhotoGrid({
   // Scroll to a requested day, loading further pages while it is still older than what is loaded.
   useEffect(() => {
     if (!scrollToDate) return;
-    const rowIndex = layout.rows.findIndex((row) => row.kind === "day" && row.date === scrollToDate);
+    const rowIndex = rowOfDate(layout, scrollToDate);
     if (rowIndex >= 0) {
       const top = headerHeight + layout.offsets[rowIndex];
       if (scrollRef.current) scrollRef.current.scrollTop = top;
@@ -175,11 +178,11 @@ export function PhotoGrid({
       const container = scrollRef.current;
       const rowIndex = layout.rowOfAsset[index];
       if (container && rowIndex !== undefined) {
+        // The row's top includes its day headers, so moving up reveals them too.
         const top = headerHeight + layout.offsets[rowIndex];
         const bottom = top + layout.rows[rowIndex].height;
-        // Keep the day header above the focused row visible when moving up.
-        if (top - rowHeightsAbove(layout.rows, rowIndex) < container.scrollTop) {
-          container.scrollTop = top - rowHeightsAbove(layout.rows, rowIndex);
+        if (top < container.scrollTop) {
+          container.scrollTop = top;
         } else if (bottom > container.scrollTop + container.clientHeight) {
           container.scrollTop = bottom - container.clientHeight;
         }
@@ -345,52 +348,23 @@ export function PhotoGrid({
             </h2>
           </div>
         );
-      case "day": {
-        const dayIds = orderedIds.slice(row.start, row.start + row.count);
-        const check = dayCheckState(selection.state, dayIds);
-        const dayLabel = formatDayLabel(row.date, today);
-        return (
-          // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
-          // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
-          <div className="group/day flex h-full items-center gap-2" role="rowheader">
-            <span
-              className={cx(
-                "transition-opacity duration-150",
-                selecting || check !== "none"
-                  ? "opacity-100"
-                  : "opacity-0 group-hover/day:opacity-100 focus-within:opacity-100",
-              )}
-            >
-              <CheckboxBox
-                aria-label={formatMessage("photos.timeline.selectDay", { day: formatDayLong(row.date) })}
-                checked={check === "all"}
-                onChange={(event) => onSelectDay(row.date, event.currentTarget.checked)}
-                ref={(element) => {
-                  if (element) element.indeterminate = check === "some";
-                }}
-              />
-            </span>
-            <h3 className="text-sm font-medium text-ink-muted first-letter:uppercase">
-              <span aria-hidden="true">{dayLabel}</span>
-              <span className="sr-only">{formatDayLong(row.date)}</span>
-            </h3>
-            <span className="text-xs tabular-nums text-ink-subtle">
-              {formatPlural(row.count, { one: "photos.timeline.count.one", other: "photos.timeline.count.other" })}
-            </span>
-          </div>
-        );
-      }
       case "tiles":
         return (
-          <div className="flex" style={{ gap }}>
-            {layout.assets.slice(row.start, row.start + row.count).map((asset, column) => {
-              const index = row.start + column;
+          <>
+            {row.segments.map((segment, position) =>
+              segment.startsHere ? renderDayHeader(segment, row.segments[position + 1], row.headerHeight) : null,
+            )}
+            {row.tiles.map((tile) => {
+              const asset = layout.assets[tile.index];
+              if (!asset) return null;
               return (
                 <PhotoCard
                   asset={asset}
-                  focused={index === tabIndexTarget}
-                  index={index}
+                  focused={tile.index === tabIndexTarget}
+                  height={tile.height}
+                  index={tile.index}
                   key={asset.id}
+                  left={tile.left}
                   menu={menuFor?.(asset)}
                   onActivate={activate}
                   onFocusIndex={setFocusIndex}
@@ -398,22 +372,60 @@ export function PhotoGrid({
                   selected={isSelected(selection.state, asset.id)}
                   selecting={selecting}
                   showFavoriteMarker={showFavoriteMarkers}
-                  size={tileSize}
+                  top={row.headerHeight}
+                  width={tile.width}
                 />
               );
             })}
-          </div>
+          </>
         );
       default:
         return null;
     }
   }
-}
 
-/** Height of the day header right above a first tile row, so moving up reveals it. */
-function rowHeightsAbove(rows: TimelineRow[], rowIndex: number): number {
-  const previous = rows[rowIndex - 1];
-  return previous && previous.kind === "day" ? previous.height : 0;
+  /** A day's header in its row's header band, as wide as the room before the next day's header. */
+  function renderDayHeader(segment: DaySegment, next: DaySegment | undefined, height: number) {
+    const room = Math.max(segment.width, (next ? next.left - headerSpacing : width) - segment.left);
+    const dayIds = orderedIds.slice(segment.dayStart, segment.dayStart + segment.dayCount);
+    const check = dayCheckState(selection.state, dayIds);
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
+      // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
+      <div
+        className="group/day @container/day absolute top-0 flex items-center gap-2 pr-1"
+        key={`h:${segment.date}`}
+        role="rowheader"
+        style={{ height, left: segment.left, width: room }}
+      >
+        <span
+          className={cx(
+            "flex shrink-0 transition-opacity duration-150",
+            selecting || check !== "none"
+              ? "opacity-100"
+              : "opacity-0 group-hover/day:opacity-100 focus-within:opacity-100",
+          )}
+        >
+          <CheckboxBox
+            aria-label={formatMessage("photos.timeline.selectDay", { day: formatDayLong(segment.date) })}
+            checked={check === "all"}
+            onChange={(event) => onSelectDay(segment.date, event.currentTarget.checked)}
+            ref={(element) => {
+              if (element) element.indeterminate = check === "some";
+            }}
+          />
+        </span>
+        <h3 className="min-w-0 truncate text-sm font-medium text-ink-muted first-letter:uppercase">
+          <span aria-hidden="true">{formatDayLabel(segment.date, today)}</span>
+          <span className="sr-only">{formatDayLong(segment.date)}</span>
+        </h3>
+        {/* The count is the first thing to go when the day's column is narrow. */}
+        <span className="hidden shrink-0 text-xs tabular-nums text-ink-subtle @min-[12rem]/day:inline">
+          {formatPlural(segment.dayCount, { one: "photos.timeline.count.one", other: "photos.timeline.count.other" })}
+        </span>
+      </div>
+    );
+  }
 }
 
 function isMonthRowAtTop(layout: TimelineLayout, top: number): boolean {

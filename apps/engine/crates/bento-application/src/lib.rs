@@ -5,6 +5,7 @@ pub mod account;
 pub mod activity;
 pub mod backup;
 pub mod content;
+mod content_chunks;
 pub mod content_imports;
 pub mod devices;
 pub mod drive;

@@ -31,7 +31,12 @@ export type PhotoCardProps = {
   selected: boolean;
   selecting: boolean;
   showFavoriteMarker?: boolean;
-  size: number;
+  /** Tile box in CSS px; the layout already matches the photo's aspect ratio. */
+  width: number;
+  height: number;
+  /** Absolute position inside the row, when the row lays tiles out itself. */
+  left?: number;
+  top?: number;
 };
 
 const placeholderCache = new Map<string, string | null>();
@@ -46,7 +51,7 @@ function placeholderFor(hash: string | null): string | null {
 }
 
 /**
- * A square timeline tile: thumbhash colour first, then the thumbnail. Click
+ * A justified timeline tile: thumbhash colour first, then the thumbnail. Click
  * opens (or toggles while selecting); the corner check toggles selection.
  */
 export const PhotoCard = memo(function PhotoCard({
@@ -60,13 +65,18 @@ export const PhotoCard = memo(function PhotoCard({
   selected,
   selecting,
   showFavoriteMarker = true,
-  size,
+  width,
+  height,
+  left,
+  top,
 }: PhotoCardProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const isVideo = asset.kind === "video";
   const placeholder = placeholderFor(asset.thumbhash);
   const rotation = asset.rotation % 360;
   const transform = rotation ? `rotate(${rotation}deg)` : undefined;
+  // A quarter turn swaps the axes: size the image to the unrotated box so it fills the tile once turned.
+  const quarterTurn = rotation === 90 || rotation === 270;
   const label = isVideo ? formatMessage("photos.grid.videoLabel", { name: asset.filename }) : asset.filename;
   // When the API explicitly reports `thumbnail_etag: null`, no resolvable thumbnail exists yet
   // (e.g. a peer has not uploaded it); keep the ThumbHash blur without firing doomed 404 requests.
@@ -80,23 +90,32 @@ export const PhotoCard = memo(function PhotoCard({
       aria-label={label}
       aria-selected={selecting ? selected : undefined}
       className={cx(
-        "group/photo focus-ring relative cursor-pointer overflow-hidden rounded-sm bg-sunken bg-cover bg-center outline-offset-2",
-        selected && "ring-2 ring-accent ring-offset-2 ring-offset-surface",
+        "group/photo focus-ring cursor-pointer overflow-hidden bg-cover bg-center outline-offset-2 transition-colors duration-150 focus-visible:z-10",
+        left === undefined ? "relative" : "absolute",
+        selected ? "bg-accent-soft" : "bg-sunken",
       )}
       data-photo-index={index}
       onClick={(event) => onActivate(asset, index, event)}
       onFocus={() => onFocusIndex(index)}
       role="gridcell"
-      style={{ backgroundImage: placeholder ? `url("${placeholder}")` : undefined, height: size, width: size }}
+      style={{
+        // While selected the shrunken thumbnail sits on the accent tint instead of the blur.
+        backgroundImage: placeholder && !selected ? `url("${placeholder}")` : undefined,
+        height,
+        left,
+        top,
+        width,
+      }}
       tabIndex={focused ? 0 : -1}
     >
       {thumbnailSrc ? (
         <img
           alt=""
           className={cx(
-            "block size-full select-none object-cover transition-[opacity,transform] duration-200 ease-out",
+            "block select-none object-cover transition-[opacity,transform] duration-200 ease-out",
+            quarterTurn ? "absolute max-w-none" : "size-full",
             loaded ? "opacity-100" : "opacity-0",
-            selected && "scale-[0.9] rounded-xs",
+            selected && "scale-[0.88] rounded-xs",
           )}
           decoding="async"
           draggable={false}
@@ -104,7 +123,16 @@ export const PhotoCard = memo(function PhotoCard({
           onError={() => setLoadedSrc(null)}
           onLoad={() => setLoadedSrc(thumbnailSrc)}
           src={thumbnailSrc}
-          style={transform ? { transform: selected ? `${transform} scale(0.9)` : transform } : undefined}
+          style={
+            transform
+              ? {
+                  transform: selected ? `${transform} scale(0.88)` : transform,
+                  ...(quarterTurn
+                    ? { height: width, left: (width - height) / 2, top: (height - width) / 2, width: height }
+                    : null),
+                }
+              : undefined
+          }
         />
       ) : null}
       <span
