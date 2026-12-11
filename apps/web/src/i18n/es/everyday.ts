@@ -41,8 +41,8 @@ export const esEveryday = {
 
   "statusFooter.open": "Abrir actividad",
   "statusFooter.thisDevice": "Este equipo",
-  "statusFooter.usageCloud": "{size} en tu nube",
-  "statusFooter.usageDevice": "{size} en este equipo",
+  "statusFooter.usageCloud": "{size} guardados en tu nube",
+  "statusFooter.usageDevice": "{size} guardados en Bento",
 
   "activity.action.failed": "No se pudo completar la acción. Inténtalo otra vez.",
   "activity.action.openSettings": "Abrir ajustes",

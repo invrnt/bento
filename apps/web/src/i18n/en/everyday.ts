@@ -43,8 +43,8 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
 
   "statusFooter.open": "Open Activity",
   "statusFooter.thisDevice": "This computer",
-  "statusFooter.usageCloud": "{size} in your cloud",
-  "statusFooter.usageDevice": "{size} on this computer",
+  "statusFooter.usageCloud": "{size} stored in your cloud",
+  "statusFooter.usageDevice": "{size} stored in Bento",
 
   "activity.action.failed": "The action couldn’t be completed. Please try again.",
   "activity.action.openSettings": "Open settings",
