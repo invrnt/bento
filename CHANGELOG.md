@@ -19,6 +19,9 @@ turns `[Unreleased]` into the dated release section.
 
 - **Backend**: file names that start or end with a mix of dots and spaces (such as `.. name .`) are now cleaned fully,
   so they no longer keep a stray space at either end, and names like `CON .` get the same `_` prefix as `CON`.
+- **Backend**: the library database now runs in WAL mode, so the app keeps reading while sync writes. Joining a cloud
+  with a large library no longer fails with `database is locked` and no longer leaves "Downloading your library…"
+  stuck partway (#225).
 - **Desktop**: the size under your name in the sidebar now reads "26 GB stored in your cloud" (or "stored in Bento"
   without Telegram) instead of "on this computer", which made it look like Bento took that much disk space. It also
   stays labelled as the cloud while the Telegram account is still loading.
