@@ -25,7 +25,7 @@ pub fn sanitize_filename(filename: &str) -> String {
     let replaced = filename.replace('\\', "/");
     let base = posix_name(&replaced);
     let without_controls: String = base.chars().filter(|c| !is_control(*c)).collect();
-    let mut name = without_controls.trim().trim_matches('.').to_string();
+    let mut name = strip_edges(&without_controls).to_string();
     name = name.replace(['/', '\\'], "_");
     if name.is_empty() {
         name = "upload".to_string();
@@ -33,15 +33,27 @@ pub fn sanitize_filename(filename: &str) -> String {
     if is_reserved(&name) {
         name = format!("_{name}");
     }
-    name = fit_byte_limit(&name);
+    // Cutting to the byte limit can leave a space or dot at the new end.
+    name = strip_edges(&fit_byte_limit(&name)).to_string();
     if is_reserved(&name) {
-        name = fit_byte_limit(&format!("_{name}"));
+        name = strip_edges(&fit_byte_limit(&format!("_{name}"))).to_string();
     }
     name
 }
 
+/// Drops any mix of whitespace and dots from both ends ("name ." and ".. name ." both become "name").
+fn strip_edges(name: &str) -> &str {
+    name.trim_matches(|c: char| c.is_whitespace() || c == '.')
+}
+
 fn is_reserved(name: &str) -> bool {
-    let head = name.split('.').next().unwrap_or("").to_uppercase();
+    // Windows ignores spaces before the extension, so "CON .txt" is the device CON too.
+    let head = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_uppercase();
     match head.as_str() {
         "CON" | "PRN" | "AUX" | "NUL" => true,
         _ => {
@@ -224,5 +236,58 @@ mod tests {
             sanitize_filename(&format!("CONxyz.{}", "a".repeat(251))),
             format!("_CO.{}", "a".repeat(251))
         );
+    }
+
+    #[test]
+    fn strips_mixed_leading_and_trailing_dots_and_spaces() {
+        assert_eq!(sanitize_filename("name ."), "name");
+        assert_eq!(sanitize_filename(".. name ."), "name");
+        assert_eq!(sanitize_filename(" .name. "), "name");
+        assert_eq!(sanitize_filename("photo .jpg ."), "photo .jpg");
+        assert_eq!(sanitize_filename("name\u{a0}."), "name");
+    }
+
+    #[test]
+    fn drops_the_leading_dot_of_dotfiles() {
+        assert_eq!(sanitize_filename(".env"), "env");
+        assert_eq!(sanitize_filename("..env"), "env");
+    }
+
+    #[test]
+    fn falls_back_to_upload_when_only_dots_and_spaces_are_left() {
+        for name in ["...", "   ", " . . ", ". .", "\u{3000}."] {
+            assert_eq!(sanitize_filename(name), "upload", "{name:?}");
+        }
+    }
+
+    #[test]
+    fn prefixes_reserved_names_hidden_by_dots_and_spaces() {
+        assert_eq!(sanitize_filename("CON ."), "_CON");
+        assert_eq!(sanitize_filename("con . "), "_con");
+        assert_eq!(sanitize_filename("CON .txt"), "_CON .txt");
+    }
+
+    #[test]
+    fn does_not_end_in_a_space_after_cutting_to_the_byte_limit() {
+        let result = sanitize_filename(&format!("{} b", "a".repeat(254)));
+        assert_eq!(result, "a".repeat(254));
+    }
+
+    #[test]
+    fn is_idempotent() {
+        for name in [
+            "name .".to_string(),
+            ".. name .".to_string(),
+            " . . ".to_string(),
+            "CON .".to_string(),
+            "CON .txt".to_string(),
+            ".env".to_string(),
+            format!("{} b", "a".repeat(254)),
+            format!("CON.{}.txt", "a".repeat(300)),
+            format!("{}.pdf", "é".repeat(126)),
+        ] {
+            let once = sanitize_filename(&name);
+            assert_eq!(sanitize_filename(&once), once, "{name:?}");
+        }
     }
 }

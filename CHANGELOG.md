@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backend**: file names that start or end with a mix of dots and spaces (such as `.. name .`) are now cleaned fully,
+  so they no longer keep a stray space at either end, and names like `CON .` get the same `_` prefix as `CON`.
+
 ## [0.2.1] - 2026-12-09
 
 ### Added
