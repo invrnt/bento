@@ -9,6 +9,7 @@ import { AlbumsPage } from "../../features/albums/AlbumsPage";
 import { PhotoLightbox } from "../../features/photos/PhotoLightbox";
 import { PhotosPage } from "../../features/photos/PhotosPage";
 import { PhotoTimeline } from "../../features/photos/PhotoTimeline";
+import type { SelectionState } from "../../features/photos/timeline/selection";
 import { emptySelection } from "../../features/photos/timeline/selection";
 import type { TimelineQuery } from "../../features/photos/timeline/useTimeline";
 import { makePhotoAsset as asset, makePhotosApi as photosApiMock } from "./fixtures";
@@ -45,6 +46,116 @@ describe("Photos UI", () => {
     expect(screen.getByRole("gridcell", { name: "cena.jpg" })).toBeInTheDocument();
     expect(screen.queryByText("Miniatura lista")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar favorito" })).not.toBeInTheDocument();
+  });
+
+  it("lays tiles out in justified rows that keep each photo's aspect ratio", () => {
+    render(
+      <PhotoTimeline
+        months={[{ count: 2, first_cursor: "cursor_june", month: "2026-06" }]}
+        onOpen={vi.fn()}
+        onSelectDay={vi.fn()}
+        onTrash={vi.fn()}
+        resetKey="all"
+        selection={gridSelection()}
+        timeline={timelineQuery([
+          {
+            assets: [
+              asset({ filename: "paisaje.jpg", height: 1080, id: "asset_wide", width: 1920 }),
+              asset({ filename: "retrato.jpg", height: 1920, id: "asset_tall", width: 1080 }),
+            ],
+            date: "2026-06-20",
+          },
+        ])}
+      />,
+    );
+
+    const wide = screen.getByRole("gridcell", { name: "paisaje.jpg" });
+    const tall = screen.getByRole("gridcell", { name: "retrato.jpg" });
+    const box = (cell: HTMLElement) => ({
+      height: Number.parseFloat(cell.style.height),
+      left: Number.parseFloat(cell.style.left),
+      width: Number.parseFloat(cell.style.width),
+    });
+
+    expect(wide.closest('[role="row"]')).toBe(tall.closest('[role="row"]'));
+    expect(box(wide).height).toBeGreaterThan(0);
+    expect(box(wide).height).toBeCloseTo(box(tall).height, 0);
+    expect(box(wide).width).toBeGreaterThan(box(tall).width);
+    expect(box(wide).width / box(wide).height).toBeCloseTo(1920 / 1080, 1);
+    expect(box(tall).left).toBeGreaterThanOrEqual(box(wide).left + box(wide).width);
+  });
+
+  it("gives small days a shared row, each with its own header", () => {
+    render(
+      <PhotoTimeline
+        months={[{ count: 2, first_cursor: "cursor_june", month: "2026-06" }]}
+        onOpen={vi.fn()}
+        onSelectDay={vi.fn()}
+        onTrash={vi.fn()}
+        resetKey="all"
+        selection={gridSelection()}
+        timeline={timelineQuery([
+          { assets: [asset({ filename: "playa.jpg", id: "asset_1" })], date: "2026-06-20" },
+          {
+            assets: [asset({ filename: "cena.jpg", id: "asset_2", taken_local: "2026-06-19T21:00:00.000000" })],
+            date: "2026-06-19",
+          },
+        ])}
+      />,
+    );
+
+    const first = screen.getByRole("gridcell", { name: "playa.jpg" });
+    const second = screen.getByRole("gridcell", { name: "cena.jpg" });
+    expect(first.closest('[role="row"]')).toBe(second.closest('[role="row"]'));
+    expect(screen.getAllByRole("rowheader")).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: /20 de junio de 2026/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /19 de junio de 2026/i })).toBeInTheDocument();
+  });
+
+  it("selects a whole day from its header even when the day spans several rows", () => {
+    const photos = Array.from({ length: 14 }, (_, index) =>
+      asset({ filename: `foto-${index}.jpg`, id: `asset_${index}` }),
+    );
+    const onSelectDay = vi.fn();
+    const timeline = timelineQuery([{ assets: photos, date: "2026-06-20" }]);
+    const props = {
+      months: [{ count: 14, first_cursor: "cursor_june", month: "2026-06" }],
+      onOpen: vi.fn(),
+      onSelectDay,
+      onTrash: vi.fn(),
+      resetKey: "all",
+      timeline,
+    };
+    const { rerender } = render(
+      <PhotoTimeline {...props} selection={gridSelection(selectionOf(["asset_0", "asset_13"]))} />,
+    );
+
+    const rows = new Set(screen.getAllByRole("gridcell").map((cell) => cell.closest('[role="row"]')));
+    expect(rows.size).toBeGreaterThan(1);
+    const checkboxes = screen.getAllByRole("checkbox", { name: /Seleccionar todo el/ });
+    expect(checkboxes).toHaveLength(1);
+    expect((checkboxes[0] as HTMLInputElement).indeterminate).toBe(true);
+    expect(checkboxes[0]).not.toBeChecked();
+
+    fireEvent.click(checkboxes[0]);
+    expect(onSelectDay).toHaveBeenCalledWith("2026-06-20", true);
+
+    rerender(<PhotoTimeline {...props} selection={gridSelection(selectionOf(photos.map((photo) => photo.id)))} />);
+    expect(screen.getByRole("checkbox", { name: /Seleccionar todo el/ })).toBeChecked();
+  });
+
+  it("packs the Photos header into one toolbar with the filter chips inline", async () => {
+    render(<PhotosPage api={photosApiMock({ getTimeline: twoPhotoTimeline() })} />);
+
+    const header = screen.getByRole("heading", { level: 1, name: "Fotos" }).closest("header") as HTMLElement;
+    expect(within(header).getByRole("group", { name: "Filtrar fotos" })).toBeInTheDocument();
+    expect(within(header).getByLabelText("Buscar en fotos")).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Importar de Telegram…" })).toBeInTheDocument();
+    expect(within(header).getByText("Tus imágenes y videos, ordenados por fecha.")).toHaveClass("sr-only");
+
+    await selectWithCtrl("playa.jpg");
+    expect(within(header).getByRole("toolbar", { name: "Acciones para la selección" })).toBeInTheDocument();
+    expect(within(header).queryByRole("group", { name: "Filtrar fotos" })).not.toBeInTheDocument();
   });
 
   it("closes the lightbox with Escape and restores focus", async () => {
@@ -397,15 +508,19 @@ async function selectWithCtrl(...names: string[]) {
   }
 }
 
-function gridSelection() {
+function gridSelection(state: SelectionState = emptySelection) {
   return {
     clear: vi.fn(),
     click: vi.fn(() => false),
     range: vi.fn(),
     selectAll: vi.fn(),
-    state: emptySelection,
+    state,
     toggle: vi.fn(),
   };
+}
+
+function selectionOf(ids: string[]): SelectionState {
+  return { all: null, anchor: ids[0] ?? null, ids: new Set(ids) };
 }
 
 function timelineQuery(days: PhotoTimelineGroup[]): TimelineQuery {
