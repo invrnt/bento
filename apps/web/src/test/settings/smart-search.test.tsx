@@ -307,7 +307,9 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     expect(await screen.findByText("Descargando… 49,6 MB de 296 MB")).toBeInTheDocument();
     expect(api.callsTo("POST /smart-search/retry")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Reintentar ahora" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pausar" })).toHaveFocus();
+    // "Reintentar ahora" is gone, so focus moves to "Pausar" in an effect once the action settles, not in this render.
+    const pause = screen.getByRole("button", { name: "Pausar" });
+    await waitFor(() => expect(pause).toHaveFocus());
   });
 
   it("shows the ready state with the installed model and an update when one exists", async () => {
