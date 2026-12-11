@@ -99,6 +99,9 @@ pub struct Activity {
     pub downloads: TransferStats,
     #[serde(default)]
     pub attention: Vec<AttentionItem>,
+    /// The backup is paused only because the computer runs on battery ("pause on battery"), not by the person.
+    #[serde(default)]
+    pub paused_on_battery: bool,
 }
 
 impl Activity {
@@ -108,6 +111,7 @@ impl Activity {
             uploads: TransferStats::default(),
             downloads: TransferStats::default(),
             attention: Vec::new(),
+            paused_on_battery: false,
         }
     }
 }

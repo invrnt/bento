@@ -51,6 +51,8 @@ export type AttentionItem = {
 export type Activity = {
   attention: AttentionItem[];
   downloads: TransferStats;
+  /** The backup is paused only because the computer runs on battery ("Pause on battery"); absent on older engines. */
+  paused_on_battery?: boolean;
   summary: ActivitySummary;
   uploads: TransferStats;
 };

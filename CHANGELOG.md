@@ -17,6 +17,12 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Sync**: if the sync process stops because of an error, Bento now logs it and starts it again instead of stopping
+  sync for good without a trace (#225).
+- **Desktop**: "Downloading your library…" now says when the download is not moving (no connection, Telegram asked to
+  wait, an error, or paused) instead of showing the same count forever (#225).
+- **Desktop**: when backup pauses because the computer is on battery, the status now reads "Paused on battery" and
+  explains that it resumes when you plug in, instead of a plain "Paused" (#225).
 - **Backend**: file names that start or end with a mix of dots and spaces (such as `.. name .`) are now cleaned fully,
   so they no longer keep a stray space at either end, and names like `CON .` get the same `_` prefix as `CON`.
 - **Backend**: the library database now runs in WAL mode, so the app keeps reading while sync writes. Joining a cloud

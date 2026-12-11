@@ -283,11 +283,16 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
     } else {
         ActivitySummary::UpToDate
     };
+    let paused_on_battery = summary == ActivitySummary::Paused
+        && !inputs.policy.paused
+        && inputs.policy.pause_on_battery
+        && inputs.policy.on_battery;
     Activity {
         summary,
         uploads,
         downloads: inputs.downloads.clone(),
         attention,
+        paused_on_battery,
     }
 }
 
@@ -663,6 +668,7 @@ mod tests {
             ..Build::default()
         });
         assert_eq!(result.summary.as_str(), "paused");
+        assert!(!result.paused_on_battery, "paused by the person");
         let result = activity(Build {
             snapshot: ActivitySnapshot {
                 uploads_queued: 1,
@@ -677,14 +683,14 @@ mod tests {
             on_battery: true,
             ..BackupPolicy::default()
         };
-        assert_eq!(
-            activity(Build {
-                policy: on_battery,
-                ..Build::default()
-            })
-            .summary
-            .as_str(),
-            "paused"
+        let result = activity(Build {
+            policy: on_battery,
+            ..Build::default()
+        });
+        assert_eq!(result.summary.as_str(), "paused");
+        assert!(
+            result.paused_on_battery,
+            "paused by the battery rule, not by the person"
         );
     }
 
