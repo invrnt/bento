@@ -19,6 +19,9 @@ turns `[Unreleased]` into the dated release section.
 
 - **Backend**: file names that start or end with a mix of dots and spaces (such as `.. name .`) are now cleaned fully,
   so they no longer keep a stray space at either end, and names like `CON .` get the same `_` prefix as `CON`.
+- **Backend**: the library database now runs in WAL mode, so the app keeps reading while sync writes. Joining a cloud
+  with a large library no longer fails with `database is locked` and no longer leaves "Downloading your library…"
+  stuck partway (#225).
 
 ## [0.2.1] - 2026-12-09
 
