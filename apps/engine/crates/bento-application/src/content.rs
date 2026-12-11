@@ -19,6 +19,8 @@ use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort};
 use bento_ports::content::AssetContentPort;
 
+use crate::content_chunks::ChunkedRemoteReader;
+pub use crate::content_chunks::{STREAM_CHUNK_BYTES, StreamChunkCachePort};
 use crate::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider, SourceFilesPort};
 
 /// Remote originals up to this size are downloaded whole on first open; larger ones stream by range.
@@ -123,6 +125,8 @@ pub struct AssetContentOptions {
     pub on_cache_growth: Option<CacheGrowthCallback>,
     /// Default: [`FULL_FETCH_THRESHOLD_BYTES`].
     pub full_fetch_threshold: i64,
+    /// Plaintext chunk cache for ranged reads of remote originals. Default `None`: every range goes to the store.
+    pub stream_chunks: Option<Arc<dyn StreamChunkCachePort>>,
 }
 
 impl Default for AssetContentOptions {
@@ -132,6 +136,7 @@ impl Default for AssetContentOptions {
             tracker: None,
             on_cache_growth: None,
             full_fetch_threshold: FULL_FETCH_THRESHOLD_BYTES,
+            stream_chunks: None,
         }
     }
 }
@@ -152,9 +157,9 @@ impl Drop for PartialFile {
 }
 
 /// Ends a tracked transfer when dropped.
-struct TrackedTransfer<'a> {
-    tracker: &'a TransferTracker,
-    token: Option<i64>,
+pub(crate) struct TrackedTransfer<'a> {
+    pub(crate) tracker: &'a TransferTracker,
+    pub(crate) token: Option<i64>,
 }
 
 impl Drop for TrackedTransfer<'_> {
@@ -177,6 +182,7 @@ pub struct AssetContentService {
     on_cache_growth: Option<CacheGrowthCallback>,
     full_fetch_threshold: i64,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    chunks: Option<ChunkedRemoteReader>,
 }
 
 impl AssetContentService {
@@ -199,6 +205,7 @@ impl AssetContentService {
             on_cache_growth: options.on_cache_growth,
             full_fetch_threshold: options.full_fetch_threshold,
             locks: Mutex::new(HashMap::new()),
+            chunks: options.stream_chunks.map(ChunkedRemoteReader::new),
         }
     }
 
@@ -253,6 +260,20 @@ impl AssetContentService {
                 .map_err(|error| io_error("read", error));
         }
         let store = self.require_remote()?;
+        if let Some(chunks) = &self.chunks {
+            let data = chunks
+                .read(
+                    &*store,
+                    &self.tracker,
+                    &source.blob_ref,
+                    source.size_bytes,
+                    start,
+                    length,
+                )
+                .await?;
+            self.cache.touch(&source.blob_ref.id).await?;
+            return Ok(data);
+        }
         let token = self.tracker.start(length);
         let transfer = TrackedTransfer {
             tracker: &self.tracker,
@@ -367,6 +388,10 @@ impl AssetContentService {
         self.cache
             .register(&blob_ref.id, &destination, blob_ref.size_bytes)
             .await?;
+        if let (Some(chunks), BlobKind::Original) = (&self.chunks, blob_ref.kind) {
+            // The whole plaintext is cached now: its streamed chunks are redundant.
+            chunks.forget(&blob_ref.id).await;
+        }
         Ok(destination)
     }
 
@@ -481,5 +506,361 @@ mod tests {
         });
         assert!(!removed.exists());
         assert!(kept.exists());
+    }
+
+    mod stream_chunks {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        use bento_domain::assets::{AssetKind, AssetMetadata, ProcessingState};
+        use bento_ports::blob_store::{RemoteBlobUpload, StoreOptions};
+
+        use super::*;
+        use crate::media::test_support::{make_asset, make_ref};
+
+        const CHUNK: i64 = STREAM_CHUNK_BYTES;
+        const SIZE: i64 = 3 * CHUNK + 1000;
+
+        struct NoAssets;
+
+        #[async_trait]
+        impl ContentAssetsPort for NoAssets {
+            async fn get(&self, _: &str) -> Result<Option<Asset>, DomainError> {
+                Ok(None)
+            }
+        }
+
+        struct NoBlobs;
+
+        #[async_trait]
+        impl ContentBlobCatalogPort for NoBlobs {
+            async fn latest_for_asset(&self, _: &str, _: BlobKind) -> Result<Option<BlobRef>, DomainError> {
+                Ok(None)
+            }
+        }
+
+        struct NullCache;
+
+        #[async_trait]
+        impl ContentCachePort for NullCache {
+            async fn lookup(&self, _: &str) -> Result<Option<PathBuf>, DomainError> {
+                Ok(None)
+            }
+
+            async fn touch(&self, _: &str) -> Result<(), DomainError> {
+                Ok(())
+            }
+
+            async fn register(&self, _: &str, _: &Path, _: i64) -> Result<(), DomainError> {
+                Ok(())
+            }
+
+            fn path_for(&self, blob_id: &str) -> PathBuf {
+                PathBuf::from(blob_id)
+            }
+
+            fn lease(&self, _: &str) -> ContentLease {
+                Box::new(())
+            }
+        }
+
+        struct NoLocalFiles;
+
+        impl LocalBlobFilesPort for NoLocalFiles {
+            fn resolve(&self, _: &BlobRef) -> Result<PathBuf, DomainError> {
+                Err(DomainError::invalid("No local files in this test"))
+            }
+        }
+
+        #[derive(Default)]
+        struct MemoryChunks {
+            chunks: Mutex<HashMap<(String, u64), Vec<u8>>>,
+            puts: AtomicUsize,
+            removed: Mutex<Vec<String>>,
+        }
+
+        #[async_trait]
+        impl StreamChunkCachePort for MemoryChunks {
+            async fn get(&self, blob_id: &str, index: u64) -> Result<Option<Vec<u8>>, DomainError> {
+                Ok(self.chunks.lock().get(&(blob_id.to_string(), index)).cloned())
+            }
+
+            async fn put(&self, blob_id: &str, index: u64, bytes: &[u8]) -> Result<(), DomainError> {
+                self.puts.fetch_add(1, Ordering::SeqCst);
+                self.chunks.lock().insert((blob_id.to_string(), index), bytes.to_vec());
+                Ok(())
+            }
+
+            async fn remove_blob(&self, blob_id: &str) -> Result<(), DomainError> {
+                self.chunks.lock().retain(|(id, _), _| id != blob_id);
+                self.removed.lock().push(blob_id.to_string());
+                Ok(())
+            }
+        }
+
+        /// Serves `[start, start + length)` of an in-memory plaintext, optionally slowly or failing first.
+        struct RangeStore {
+            data: Vec<u8>,
+            calls: Mutex<Vec<(i64, i64)>>,
+            failures: Mutex<u32>,
+            delay: Duration,
+        }
+
+        impl RangeStore {
+            fn new(delay: Duration) -> Arc<Self> {
+                Arc::new(Self {
+                    data: (0..SIZE).map(|value| (value % 251) as u8).collect(),
+                    calls: Mutex::new(Vec::new()),
+                    failures: Mutex::new(0),
+                    delay,
+                })
+            }
+
+            fn calls(&self) -> Vec<(i64, i64)> {
+                self.calls.lock().clone()
+            }
+
+            fn slice(&self, start: i64, length: i64) -> Vec<u8> {
+                let end = (start + length).min(self.data.len() as i64);
+                self.data[start as usize..end as usize].to_vec()
+            }
+        }
+
+        #[async_trait]
+        impl BlobStorePort for RangeStore {
+            async fn probe(&self) -> Result<bool, DomainError> {
+                Ok(true)
+            }
+
+            async fn store(
+                &self,
+                _: &str,
+                _: Option<&str>,
+                _: BlobKind,
+                _: &AssetMetadata,
+                _: StoreOptions,
+            ) -> Result<BlobRef, DomainError> {
+                Err(DomainError::invalid("Not used in this test"))
+            }
+
+            async fn get(&self, _: &str) -> Result<Option<BlobRef>, DomainError> {
+                Ok(None)
+            }
+
+            async fn download(&self, _: &BlobRef, _: &Path) -> Result<PathBuf, DomainError> {
+                Err(DomainError::invalid("Not used in this test"))
+            }
+
+            async fn delete(&self, _: &str) -> Result<(), DomainError> {
+                Ok(())
+            }
+        }
+
+        #[async_trait]
+        impl RemoteBlobStorePort for RangeStore {
+            async fn store_many(&self, _: &[RemoteBlobUpload]) -> Result<Vec<BlobRef>, DomainError> {
+                Err(DomainError::invalid("Not used in this test"))
+            }
+
+            async fn delete_ref(&self, _: &BlobRef) -> Result<(), DomainError> {
+                Ok(())
+            }
+
+            async fn read_range(&self, _: &BlobRef, start: i64, length: i64) -> Result<Vec<u8>, DomainError> {
+                self.calls.lock().push((start, length));
+                if !self.delay.is_zero() {
+                    tokio::time::sleep(self.delay).await;
+                }
+                {
+                    let mut failures = self.failures.lock();
+                    if *failures > 0 {
+                        *failures -= 1;
+                        return Err(DomainError::storage_unavailable("telegram"));
+                    }
+                }
+                Ok(self.slice(start, length))
+            }
+        }
+
+        fn service(store: &Arc<RangeStore>, chunks: Option<&Arc<MemoryChunks>>) -> AssetContentService {
+            let remote: Arc<dyn RemoteBlobStorePort> = store.clone();
+            let provider: RemoteStoreProvider = Arc::new(move || Some(remote.clone()));
+            AssetContentService::new(
+                Arc::new(NoAssets),
+                Arc::new(NoBlobs),
+                Arc::new(NullCache),
+                Arc::new(NoLocalFiles),
+                provider,
+                AssetContentOptions {
+                    stream_chunks: chunks.map(|chunks| chunks.clone() as Arc<dyn StreamChunkCachePort>),
+                    ..AssetContentOptions::default()
+                },
+            )
+        }
+
+        fn source() -> ContentSource {
+            let mut blob_ref = make_ref(
+                "blob_video",
+                Some("asset_video"),
+                BlobKind::Original,
+                StorageBackend::Telegram,
+            );
+            blob_ref.size_bytes = SIZE;
+            ContentSource {
+                asset: make_asset("asset_video", AssetKind::Video, ProcessingState::Created),
+                blob_ref,
+                size_bytes: SIZE,
+                path: None,
+            }
+        }
+
+        fn inflight(service: &AssetContentService) -> usize {
+            service.chunks.as_ref().map(|chunks| chunks.inflight_len()).unwrap_or(0)
+        }
+
+        #[tokio::test]
+        async fn repeated_ranges_are_served_from_the_chunk_cache() {
+            let store = RangeStore::new(Duration::ZERO);
+            let chunks = Arc::new(MemoryChunks::default());
+            let service = service(&store, Some(&chunks));
+            let source = source();
+
+            let first = service.read_source_range(&source, 10, 100).await.unwrap();
+            assert_eq!(first, store.slice(10, 100));
+            assert_eq!(store.calls(), vec![(0, CHUNK)]);
+
+            let again = service.read_source_range(&source, 10, 100).await.unwrap();
+            assert_eq!(again, first);
+            let inside = service.read_source_range(&source, 5000, 20).await.unwrap();
+            assert_eq!(inside, store.slice(5000, 20));
+            assert_eq!(store.calls().len(), 1);
+            assert_eq!(chunks.puts.load(Ordering::SeqCst), 1);
+            assert_eq!(service.tracker().snapshot().active, 0);
+            assert_eq!(inflight(&service), 0);
+        }
+
+        #[tokio::test]
+        async fn unaligned_ranges_span_whole_chunks_and_the_last_one_is_truncated() {
+            let store = RangeStore::new(Duration::ZERO);
+            let chunks = Arc::new(MemoryChunks::default());
+            let service = service(&store, Some(&chunks));
+            let source = source();
+
+            let start = CHUNK - 10;
+            let length = CHUNK + 20;
+            let data = service.read_source_range(&source, start, length).await.unwrap();
+            assert_eq!(data, store.slice(start, length));
+            assert_eq!(store.calls(), vec![(0, CHUNK), (CHUNK, CHUNK), (2 * CHUNK, CHUNK)]);
+
+            let tail = service.read_source_range(&source, 3 * CHUNK + 10, 5000).await.unwrap();
+            assert_eq!(tail, store.slice(3 * CHUNK + 10, 990));
+            assert_eq!(store.calls().last(), Some(&(3 * CHUNK, 1000)));
+
+            let everything = service.read_source_range(&source, 0, SIZE).await.unwrap();
+            assert_eq!(everything, store.data);
+            assert_eq!(store.calls().len(), 4);
+        }
+
+        #[tokio::test]
+        async fn concurrent_reads_of_one_chunk_fetch_it_once() {
+            let store = RangeStore::new(Duration::from_millis(50));
+            let chunks = Arc::new(MemoryChunks::default());
+            let service = service(&store, Some(&chunks));
+            let source = source();
+
+            let (first, second, third) = tokio::join!(
+                service.read_source_range(&source, 0, 10),
+                service.read_source_range(&source, 100, 10),
+                service.read_source_range(&source, CHUNK - 5, 5),
+            );
+            assert_eq!(first.unwrap(), store.slice(0, 10));
+            assert_eq!(second.unwrap(), store.slice(100, 10));
+            assert_eq!(third.unwrap(), store.slice(CHUNK - 5, 5));
+            assert_eq!(store.calls(), vec![(0, CHUNK)]);
+            assert_eq!(inflight(&service), 0);
+        }
+
+        #[tokio::test]
+        async fn a_failed_fetch_is_retried_by_the_next_read() {
+            let store = RangeStore::new(Duration::ZERO);
+            *store.failures.lock() = 1;
+            let chunks = Arc::new(MemoryChunks::default());
+            let service = service(&store, Some(&chunks));
+            let source = source();
+
+            let error = service.read_source_range(&source, 0, 10).await.unwrap_err();
+            assert_eq!(error.code, DomainError::storage_unavailable("telegram").code);
+            assert!(chunks.chunks.lock().is_empty());
+            assert_eq!(inflight(&service), 0);
+            assert_eq!(service.tracker().snapshot().active, 0);
+
+            assert_eq!(
+                service.read_source_range(&source, 0, 10).await.unwrap(),
+                store.slice(0, 10)
+            );
+            assert_eq!(
+                service.read_source_range(&source, 0, 10).await.unwrap(),
+                store.slice(0, 10)
+            );
+            assert_eq!(store.calls(), vec![(0, CHUNK), (0, CHUNK)]);
+        }
+
+        #[tokio::test]
+        async fn a_cancelled_fetch_leaves_nothing_behind() {
+            let store = RangeStore::new(Duration::from_millis(200));
+            let chunks = Arc::new(MemoryChunks::default());
+            let service = service(&store, Some(&chunks));
+            let source = source();
+
+            let cancelled =
+                tokio::time::timeout(Duration::from_millis(10), service.read_source_range(&source, 0, 10)).await;
+            assert!(cancelled.is_err());
+            assert_eq!(inflight(&service), 0);
+            assert_eq!(service.tracker().snapshot().active, 0);
+
+            assert_eq!(
+                service.read_source_range(&source, 0, 10).await.unwrap(),
+                store.slice(0, 10)
+            );
+            assert_eq!(store.calls().len(), 2);
+        }
+
+        #[tokio::test]
+        async fn truncated_cached_chunks_are_fetched_again() {
+            let store = RangeStore::new(Duration::ZERO);
+            let chunks = Arc::new(MemoryChunks::default());
+            chunks
+                .chunks
+                .lock()
+                .insert(("blob_video".to_string(), 0), vec![1, 2, 3]);
+            let service = service(&store, Some(&chunks));
+
+            let data = service.read_source_range(&source(), 0, 10).await.unwrap();
+            assert_eq!(data, store.slice(0, 10));
+            assert_eq!(store.calls(), vec![(0, CHUNK)]);
+            assert_eq!(chunks.chunks.lock()[&("blob_video".to_string(), 0)].len() as i64, CHUNK);
+        }
+
+        #[tokio::test]
+        async fn without_a_chunk_cache_every_range_goes_to_the_store_as_requested() {
+            let store = RangeStore::new(Duration::ZERO);
+            let service = service(&store, None);
+            let source = source();
+
+            assert_eq!(
+                service.read_source_range(&source, 5, 10).await.unwrap(),
+                store.slice(5, 10)
+            );
+            assert_eq!(
+                service.read_source_range(&source, 5, 10).await.unwrap(),
+                store.slice(5, 10)
+            );
+            assert_eq!(
+                service.read_source_range(&source, SIZE - 4, 100).await.unwrap(),
+                store.slice(SIZE - 4, 4)
+            );
+            assert_eq!(store.calls(), vec![(5, 10), (5, 10), (SIZE - 4, 4)]);
+            assert_eq!(service.tracker().snapshot().active, 0);
+        }
     }
 }

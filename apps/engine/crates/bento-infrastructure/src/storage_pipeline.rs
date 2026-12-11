@@ -51,6 +51,7 @@ use bento_adapters::storage::cache::{
 };
 use bento_adapters::storage::local_blob_store::LocalBlobStoreAdapter;
 use bento_adapters::storage::maintenance::{LocalEphemeralCache, SQLiteStorageInventory};
+use bento_adapters::storage::stream_chunks::FsStreamChunkCache;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_application::activity::{
     ActivityService, ActivityServiceOptions, ActivitySourcePort, DownloadStatsPort, SyncStateAnnouncedStore,
@@ -62,7 +63,7 @@ use bento_application::backup::{
 };
 use bento_application::content::{
     AssetContentOptions, AssetContentService, CacheGrowthCallback, ContentAssetsPort, ContentBlobCatalogPort,
-    ContentCachePort, ContentLease, FULL_FETCH_THRESHOLD_BYTES, TransferTracker,
+    ContentCachePort, ContentLease, FULL_FETCH_THRESHOLD_BYTES, StreamChunkCachePort, TransferTracker,
 };
 use bento_application::drive::DriveUseCases;
 use bento_application::ingestion::assets::{
@@ -280,7 +281,8 @@ pub fn build_storage_pipeline(
     let cache_max_bytes = (settings.cache_max_gb * GIB as f64) as i64;
 
     let local_files = Arc::new(LocalFilesPort(local_resolver.clone()));
-    let cache_port = Arc::new(BlobCachePort(cache.clone()));
+    let stream_chunks = Arc::new(FsStreamChunkCache::new(&data_dir));
+    let cache_port = Arc::new(BlobCachePort(cache.clone(), stream_chunks.clone()));
     let sources_port = Arc::new(SourceLocatorPort(sources.clone()));
     let blob_refs_port = Arc::new(BlobRefsPort(blob_refs.clone()));
 
@@ -319,6 +321,7 @@ pub fn build_storage_pipeline(
             tracker: None,
             on_cache_growth: Some(on_cache_growth),
             full_fetch_threshold: options.full_fetch_threshold,
+            stream_chunks: Some(Arc::new(StreamChunksPort(stream_chunks.clone()))),
         },
     ));
     let resolver = Arc::new(CachedBlobPathResolver::new(
@@ -676,8 +679,9 @@ impl SourceFilesPort for SourceLocatorPort {
     }
 }
 
-/// `SQLiteBlobCache` as the content, pipeline, trash and maintenance cache ports.
-struct BlobCachePort(Arc<SQLiteBlobCache>);
+/// `SQLiteBlobCache` as the content, pipeline, trash and maintenance cache ports. Trash purges also drop the
+/// purged blobs' streamed chunks.
+struct BlobCachePort(Arc<SQLiteBlobCache>, Arc<FsStreamChunkCache>);
 
 #[async_trait]
 impl ContentCachePort for BlobCachePort {
@@ -716,6 +720,11 @@ impl PipelineCachePort for BlobCachePort {
 #[async_trait]
 impl TrashCachePort for BlobCachePort {
     async fn remove(&self, blob_ids: &[String]) -> Result<i64, DomainError> {
+        for blob_id in blob_ids {
+            if let Err(error) = self.1.remove_blob(blob_id).await {
+                tracing::warn!("Stream chunks of a purged blob could not be removed: {}", error.code);
+            }
+        }
         self.0.remove(blob_ids).await
     }
 
@@ -732,6 +741,24 @@ impl BlobCacheMaintenancePort for BlobCachePort {
 
     async fn evict(&self, max_bytes: Option<i64>) -> Result<CacheReclaimResult, DomainError> {
         self.0.evict(max_bytes).await
+    }
+}
+
+/// `FsStreamChunkCache` as the content service's stream chunk cache.
+struct StreamChunksPort(Arc<FsStreamChunkCache>);
+
+#[async_trait]
+impl StreamChunkCachePort for StreamChunksPort {
+    async fn get(&self, blob_id: &str, index: u64) -> Result<Option<Vec<u8>>, DomainError> {
+        self.0.get(blob_id, index).await
+    }
+
+    async fn put(&self, blob_id: &str, index: u64, bytes: &[u8]) -> Result<(), DomainError> {
+        self.0.put(blob_id, index, bytes).await
+    }
+
+    async fn remove_blob(&self, blob_id: &str) -> Result<(), DomainError> {
+        self.0.remove_blob(blob_id).await
     }
 }
 

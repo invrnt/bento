@@ -11,6 +11,14 @@
 - Long videos are not processed deeply by default.
 - Virtualize photo grids, timelines, and long Drive lists.
 - Use cursor/limit pagination for lists and search.
+- Remote originals above 32 MiB stream by range through the stream chunk cache (`AssetContentService` with
+  `StreamChunkCachePort`, adapter `bento_adapters::storage::stream_chunks::FsStreamChunkCache`): remote reads are
+  whole 1 MiB-aligned plaintext chunks stored under `data/cache/stream/<blob_id>/<index>.chunk`, bounded to 512 MiB
+  with least-recently-used eviction (reads bump the file time, so the order survives restarts), single-flighted per
+  chunk, and written atomically. The chunks are plaintext on local disk, like the blob cache; a blob's chunks are
+  dropped once the whole blob is in the blob cache and when it is purged from the trash, and "Liberar espacio" reclaims
+  them. Cache failures only cost a remote read. `GET /assets/{id}/content` reads ahead up to 4 chunks concurrently for
+  remote originals (the MTProto download semaphore still bounds real Telegram concurrency).
 
 ## Security
 
@@ -18,7 +26,8 @@
 - Never commit or log Telegram sessions, login tokens, API hash, raw chat IDs, or local secrets.
 - Validate and normalize upload filenames; never trust client paths.
 - Compute sha256 server-side for deduplication.
-- Prevent path traversal in downloads, cache lookup, extraction, and JSONL export.
+- Prevent path traversal in downloads, cache lookup, extraction, and JSONL export. Stream chunk cache paths accept only
+  blob ids made of ASCII letters, digits, `-`, `_` and `.` (not leading `.`).
 - Treat MIME sniffing as advisory; store declared and detected metadata.
 - Untrusted media is decoded only in allowlisted, content-sniffed formats (`bento_adapters::media::image_formats`), including OCR input: the `bento-ocr` helper decodes its input through the same allowlist (`bento_adapters::ocr::image_input`, full resolution) before the models see it, and the engine checks the format before spawning it. Thumbnail decoding and media tools are bounded; see [`thumbnails.md`](thumbnails.md) §1.
 - Deleting moves items to the trash; remote blobs are removed only by trash purge (`/api/trash/purge`, or when the
