@@ -61,6 +61,9 @@ for j in "${journeys[@]}"; do
   "$adb" shell pm clear dev.bento.app >/dev/null
   "$adb" shell "rm -rf $seeded_media" || true
   "$adb" shell svc wifi enable || true
+  # j01/j10 mark the Wi-Fi metered (the emulator has no mobile data); a journey that died mid-way must not leak it.
+  "$adb" shell 'for n in $(cmd netpolicy list wifi-networks true | cut -d";" -f1); do
+    cmd netpolicy set metered-network "$n" undefined; done' || true
   "$adb" logcat -c || true
   "$adb" shell cmd locale set-app-locales dev.bento.app --locales "${APP_LOCALE:-es-ES}" >/dev/null 2>&1 || true
   options="{\"fake_telegram_url\":\"http://127.0.0.1:$phone_fake\",\"manual_login\":\"true\"}"

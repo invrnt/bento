@@ -76,6 +76,8 @@ impl LocalEphemeralCache {
                 root.join("downloads"),
                 root.join("media"),
                 root.join("ocr").join("pdf-pages"),
+                // Streamed chunks of remote originals (`FsStreamChunkCache`).
+                root.join("stream"),
                 root.join("telegram"),
                 root.join("uploads"),
                 root.join("worker-sources"),
