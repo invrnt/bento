@@ -225,6 +225,12 @@ journey_script() {
       return 75
     }
   fi
+  # The previous lane's AVD may still be shutting down: give it a minute to leave before refusing.
+  local waited=0
+  while _adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$' && (( waited < 60 )); do
+    sleep 2
+    waited=$((waited + 2))
+  done
   if _adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$'; then
     echo "an emulator is already running: the journey scripts boot their own AVD ($AVD); stop it and rerun"
     return 1
@@ -775,6 +781,9 @@ c_journeys() {
   # dev.bento.app kills the app :smoke is driving.
   step journeys connected "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=$skip" || return 1
   step journeys smoke "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :smoke:connectedCheck -Pandroid.testInstrumentationRunnerArguments.notClass=dev.bento.smoke.StartupBenchmark" || return 1
+  # The journey hosts (fake cloud, relay, desktop peers) run the engine's bento-sidecar, as android-journeys.yml does.
+  step journeys host-engine "$MEM_ENGINE" apps/engine "CARGO_BUILD_JOBS=$CARGO_JOBS cargo build --locked -p bento-cli --bins" || return 1
+  export BENTO_ENGINE_BIN_DIR="$CARGO_TARGET/debug"
   local photo="p01_onlyCameraPreselected p02_firstPhotoOnEmptyRoll p03_whatsappOnlyNew p08_trashedStaysTrashed"
   photo+=" p09_pick40AndLeave p12_editedOnPhone"
   step journeys backup "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-backup\" \"$SELF\" __journey-script feature/settings/e2e/run_journeys.sh" || return 1

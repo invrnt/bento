@@ -1,9 +1,9 @@
 /** Running build steps: one log file per step, short status lines on the terminal, toolchain lookup. */
 
 import { spawnSync } from "node:child_process";
-import { closeSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { StepError } from "./errors.ts";
 import { isFile, mkdirp, readText, splitLines, writeText } from "./util.ts";
 
@@ -37,6 +37,33 @@ export const host = {
     return findNodeDir();
   },
 };
+
+/**
+ * A copy of `source` (default: this process's environment) with `directory` first on the search path. Windows names the
+ * variable `Path`, and a spread `process.env` keeps that spelling, so this folds every case variant into one `PATH`:
+ * setting `PATH` beside `Path` left the child with only `directory`, and `bash` then resolved to System32's WSL stub.
+ */
+export function envWithPathFirst(directory: string | null, source: Env = process.env): Env {
+  const env: Env = {};
+  let path: string | undefined;
+  for (const [key, value] of Object.entries(source)) {
+    if (key.toUpperCase() === "PATH") path ??= value;
+    else env[key] = value;
+  }
+  env.PATH = directory ? directory + delimiter + (path ?? "") : (path ?? "");
+  return env;
+}
+
+/**
+ * How to start `executable`. Windows refuses to spawn a `.cmd` or `.bat` file (npm, npx) directly (EINVAL since Node
+ * 20.12.2), so those go through `cmd.exe /d /s /c` with each argument quoted.
+ */
+export function spawnTarget(executable: string, args: string[], env: Env = process.env): [string, string[], boolean] {
+  if (host.platform !== "win32" || !/\.(cmd|bat)$/i.test(executable)) return [executable, args, false];
+  const quote = (value: string) => (/^[\w.:\\/=+@-]+$/.test(value) ? value : `"${value.replace(/"/g, '""')}"`);
+  const line = [executable, ...args].map(quote).join(" ");
+  return [env.ComSpec ?? env.COMSPEC ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true];
+}
 
 export function say(message: string): void {
   process.stderr.write(`[bento-release] ${message}\n`);
@@ -82,12 +109,19 @@ export class Runner implements StepRunner {
     say(`${step}: ${[basename(first), ...command.slice(1)].join(" ")}`);
     const started = performance.now();
     mkdirp(this.logDir); // a rebuild may have discarded logs/ after the constructor
-    writeFileSync(log, `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n\n`);
-    // Streamed so a long step can be followed with `tail -f`; secret values are redacted below.
-    const fd = openSync(log, "a");
+    // Streamed so a long step can be followed with `tail -f`; secret values are redacted below. Opened for writing,
+    // not appending: MSYS programs (Git for Windows' bash) cannot write to an append-only handle, so their output,
+    // error messages included, vanished and the first `echo` under `set -e` ended the script.
+    const fd = openSync(log, "w");
+    writeSync(
+      fd,
+      `# ${step}\n# cwd: ${options.cwd ?? this.root}\n# cmd: ${command.join(" ")}\n# exe: ${executable}\n\n`,
+    );
     let result: ReturnType<typeof spawnSync>;
     try {
-      result = spawnSync(executable, command.slice(1), {
+      const [file, args, verbatim] = spawnTarget(executable, command.slice(1), merged);
+      result = spawnSync(file, args, {
+        windowsVerbatimArguments: verbatim,
         cwd: options.cwd ?? this.root,
         env: merged as NodeJS.ProcessEnv,
         stdio: ["inherit", fd, fd],

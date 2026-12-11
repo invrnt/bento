@@ -139,8 +139,13 @@ class EngineSmokeTest {
             scenario.onActivity { TransferScheduler.start(it) }
             val manager = context.getSystemService(NotificationManager::class.java)
             val shown = withTimeout(30_000) {
-                while (manager.activeNotifications.none { it.id == BentoNotifications.ID_TRANSFER }) delay(50)
-                manager.activeNotifications.first { it.id == BentoNotifications.ID_TRANSFER }
+                // One read per poll: the notification can go between two reads when the transfer ends quickly.
+                var found = manager.activeNotifications.firstOrNull { it.id == BentoNotifications.ID_TRANSFER }
+                while (found == null) {
+                    delay(50)
+                    found = manager.activeNotifications.firstOrNull { it.id == BentoNotifications.ID_TRANSFER }
+                }
+                found
             }
             assertEquals(BentoNotifications.CHANNEL_TRANSFERS, shown.notification.channelId)
             assertTrue(shown.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)

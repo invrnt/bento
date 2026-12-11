@@ -59,6 +59,11 @@ echo "host ports: fake cloud $host_fake, desktop $host_desktop"
 
 "$adb" install -r -t "$app_apk" >/dev/null
 "$adb" install -r -t "$test_apk" >/dev/null
+e2e_validated_network
+
+# The share sheet budget is 200 ms (product/android.md §4.9); a slower shared emulator (CI) sets a looser one.
+budget_args=()
+[[ -n "${SHARE_BUDGET_MS:-}" ]] && budget_args=(-e bento.j06.budgetMs "$SHARE_BUDGET_MS")
 
 status=0
 for j in "${journeys[@]}"; do
@@ -71,7 +76,7 @@ for j in "${journeys[@]}"; do
   options="{\"fake_telegram_url\":\"http://127.0.0.1:$phone_fake\",\"manual_login\":\"true\"}"
   "$adb" shell "run-as dev.bento.app sh -c 'mkdir -p files && echo '\''$options'\'' > files/dev-options.json'"
   echo "== $j"
-  if ! "$adb" shell am instrument -w -r -e class "dev.bento.app.FilesJourneysTest#$j" dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$j.txt" | grep -E "OK \(|FAILURES|Tests run|AssertionError|Exception" ; then status=1; fi
+  if ! "$adb" shell am instrument -w -r "${budget_args[@]}" -e class "dev.bento.app.FilesJourneysTest#$j" dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$j.txt" | grep -E "OK \(|FAILURES|Tests run|AssertionError|Exception" ; then status=1; fi
   grep -q "OK (1 test)" "$OUT/$j.txt" || status=1
   mkdir -p "$OUT/screens-${APP_LOCALE:-es-ES}"
   "$adb" logcat -d -s BentoJourney:I > "$OUT/$j.logcat" 2>/dev/null || true

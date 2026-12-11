@@ -8,7 +8,7 @@ use async_trait::async_trait;
 
 use bento_domain::assets::{Asset, AssetKind, ProcessingState};
 use bento_domain::details;
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, STORAGE_UNAVAILABLE};
 use bento_domain::indexing::{EmbeddingRecord, can_index_asset, format_asset_metadata_text, sha1_hex};
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::smart_search::{
@@ -22,7 +22,7 @@ use bento_ports::providers::EmbeddingProviderPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
 use crate::indexing::{Flag, flag};
-use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort};
+use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort, BlobSourceMaterializerPort};
 use crate::sync::ports::{AssetIndexRecorderPort, EmbeddingIndexRecord};
 use crate::work_budget::{check_safe_boundary, is_work_budget_exceeded};
 
@@ -74,6 +74,9 @@ pub struct EmbeddingIndexingOptions {
     /// Default: `False`.
     pub allow_peer_assets: Flag,
     pub metadata_context: Option<Arc<dyn EmbeddingMetadataContextPort>>,
+    /// Downloads a preview that is only in the vault into the cache before its pixels are embedded. Without it,
+    /// only previews already on disk are embedded.
+    pub materializer: Option<Arc<dyn BlobSourceMaterializerPort>>,
 }
 
 impl Default for EmbeddingIndexingOptions {
@@ -87,6 +90,7 @@ impl Default for EmbeddingIndexingOptions {
             source_kinds: None,
             allow_peer_assets: flag(false),
             metadata_context: None,
+            materializer: None,
         }
     }
 }
@@ -309,7 +313,8 @@ impl EmbeddingIndexingService {
         })
     }
 
-    /// Embed the photo's local preview (never the original) when the active space supports images.
+    /// Embed the photo's preview (never the original) when the active space supports images. A preview that is
+    /// only in the vault is downloaded into the cache first; a transient storage error re-raises so the job retries.
     async fn embed_image_preview(
         &self,
         provider: &SpaceEmbeddingProviderPort,
@@ -322,12 +327,27 @@ impl EmbeddingIndexingService {
         let Some(blob_ref) = preview_ref else {
             return Ok(None);
         };
-        let Ok(path) = self.resolver.resolve(&blob_ref) else {
-            return Ok(None);
+        // Keeps the cache lease (if any) until the pixels are embedded.
+        let (path, _lease) = match &self.options.materializer {
+            Some(materializer) => match materializer.materialize(&blob_ref).await {
+                Ok(source) => (source.path().to_path_buf(), Some(source)),
+                Err(error) if error.code == STORAGE_UNAVAILABLE || is_work_budget_exceeded(&error) => {
+                    return Err(error);
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        asset_id = %asset.id,
+                        code = %error.code,
+                        "Skipped visual embedding: the image preview could not be fetched; text chunks kept"
+                    );
+                    return Ok(None);
+                }
+            },
+            None => match self.resolver.resolve(&blob_ref) {
+                Ok(path) if path.is_file() => (path, None),
+                _ => return Ok(None),
+            },
         };
-        if !path.is_file() {
-            return Ok(None);
-        }
         check_safe_boundary()?;
         match provider.embed_image(&path).await {
             Ok(vector) => Ok(Some(vector)),

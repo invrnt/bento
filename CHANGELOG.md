@@ -15,14 +15,30 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-09
+
 ### Added
 
+- **Desktop**: smart search can also find photos by what they show ("perro en la playa"), not only by their text. It is
+  an optional extra download (about 555 MB) offered once smart search is on, and it reads small previews, never the
+  originals.
 - **Desktop**: after a few days of use, Bento asks once, with a small notice that goes away on its own, whether you
   would like to star the project on GitHub. It never asks again.
 - **Site**: a button in the landing page hero to open the GitHub repository and star it.
 
+### Changed
+
+- **Desktop**, **CLI**, **Android**: the backend is now a single native engine written in Rust instead of Python. Docker
+  runs one service instead of two, and nothing in Bento needs Python any more. Your library, settings and Telegram
+  sign-in carry over without any action.
+
 ### Fixed
 
+- **Backend**: some photos showed no place on the map because their GPS and other camera fields were stored in an
+  unreadable form. They are repaired once on first start, without touching dates you set yourself.
+- **Desktop**, **CLI**: on Apple Silicon Macs the OCR addon uses ONNX Runtime 1.23.2, because 1.31.1 misread text there.
+  The Windows desktop, CLI and OCR addon builds work again. 0.2.0 was tagged but never published for this reason.
+- **Android**: the "Listo: N fotos respaldadas" notice after a first backup sometimes did not appear.
 - **Backend**: when a smart search model download was cut by a connection reset, up to the last 64 KiB received were
   thrown away, and a reset in the first 64 KiB of a request kept nothing, so a flaky link could stop the download from
   making progress. Every byte that arrives is now kept for the resume.
@@ -115,6 +131,7 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.1.1...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0

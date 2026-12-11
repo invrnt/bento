@@ -119,8 +119,8 @@ CLI archives, the `.deb` packages and both installers are assets of the product 
 start/status/stop) and listed in its signed `SHA256SUMS`. The installers read `releases/latest`, which is
 always the product release; there are no `cli-v*` tags. See [releasing](releasing.md).
 
-Windows, macOS and Linux arm64 CLI archives come from the manual `release-build.yml` workflow (unsigned, imported with `bento-release import`) or from those
-machines; see [releasing](releasing.md#building-on-windows-and-macos) and [continuous integration](ci.md).
+Windows, macOS and Linux arm64 CLI archives come from the manual `release-build.yml` workflow (unsigned, staged on a
+Draft release and signed with `bento-release publish-remote`); see [releasing](releasing.md#building-on-windows-and-macos) and [continuous integration](ci.md).
 
 Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.yml` (glibc 2.35), so the bundle runs on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS bookworm. macOS binaries are not signed or notarized ([#67](https://github.com/invrnt/bento/issues/67)): when downloaded through a browser, Gatekeeper may block them (`xattr -d com.apple.quarantine`); the `curl | sh` installer is not affected.
 

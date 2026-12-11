@@ -924,6 +924,8 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
         let worker_runtime = WorkerRuntime::new(services, worker_mode, WorkerRuntimeOptions::default())
             .map_err(|error| EngineError::runtime(format!("worker:{}", error.code)))?;
         let worker_runtime = Arc::new(worker_runtime);
+        // Before `worker_main` runs it: a bounded run that starts right away waits for the pipeline's first tick.
+        worker_runtime.expect_pipeline();
         let stop = CancellationToken::new();
         let generation = engine.next_generation();
         let notifier = engine.host.as_ref().and_then(|host| host.notifier.clone());

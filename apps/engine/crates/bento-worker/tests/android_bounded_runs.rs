@@ -15,7 +15,7 @@ use bento_infrastructure::db::migrate::run_migrations;
 use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::services::Services;
 use bento_infrastructure::settings::Settings;
-use bento_ports::jobs::{ClaimOptions, EnqueueOptions, JobQueuePort, SelectiveJobQueuePort};
+use bento_ports::jobs::{ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort};
 use bento_ports::repositories::ClockPort;
 use bento_worker::dispatch::{MediaJobHandler, WorkerDispatcher, WorkerJobQueue};
 use bento_worker::runtime::{SecondsClock, StoppedReason, WorkerMode, WorkerRuntime, WorkerRuntimeOptions};
@@ -235,6 +235,105 @@ async fn ingestion_waits_for_uploads_to_free_staging_instead_of_ending_the_run()
     assert_eq!((state.main_left, state.uploads_left), (0, 0));
 }
 
+/// Jobs another task queues right after both lanes went idle (the storage pipeline does this): they appear at the
+/// next backlog check. `stuck` jobs are counted as runnable but never claimed.
+#[derive(Default)]
+struct LateQueue {
+    late: Mutex<i64>,
+    visible: Mutex<i64>,
+    stuck: i64,
+    backlog_calls: Mutex<i64>,
+}
+
+#[async_trait]
+impl WorkerJobQueue for LateQueue {
+    async fn claim_next(&self, _worker_id: &str, _options: ClaimOptions) -> Result<Option<Job>, DomainError> {
+        let mut visible = self.visible.lock().unwrap();
+        if *visible == 0 {
+            return Ok(None);
+        }
+        *visible -= 1;
+        let mut late = job("late", JobType::Thumbnail);
+        late.asset_id = Some("asset_late".to_owned());
+        Ok(Some(late))
+    }
+
+    async fn save(&self, _job: &Job) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    async fn release_abandoned(&self, _worker_id: &str) -> Result<Vec<Job>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    async fn backlog(&self, _options: ClaimOptions) -> Result<JobBacklog, DomainError> {
+        *self.backlog_calls.lock().unwrap() += 1;
+        let queued = std::mem::take(&mut *self.late.lock().unwrap());
+        let mut visible = self.visible.lock().unwrap();
+        *visible += queued;
+        Ok(JobBacklog {
+            runnable: *visible + self.stuck,
+            ..JobBacklog::default()
+        })
+    }
+}
+
+struct NoopIngest;
+
+#[async_trait]
+impl MediaJobHandler for NoopIngest {
+    async fn process_asset_media(&self, _asset_id: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+fn late_runtime(dir: &std::path::Path, queue: Arc<LateQueue>) -> Arc<WorkerRuntime> {
+    let dispatcher = WorkerDispatcher::new(queue, Arc::new(NoopIngest), Clock::new(), "w");
+    Arc::new(
+        WorkerRuntime::new(
+            services(dir),
+            WorkerMode::Drain,
+            WorkerRuntimeOptions {
+                dispatcher: Some(Arc::new(dispatcher)),
+                ..WorkerRuntimeOptions::default()
+            },
+        )
+        .unwrap(),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn jobs_queued_after_the_lanes_went_idle_still_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let queue = Arc::new(LateQueue {
+        late: Mutex::new(2),
+        ..LateQueue::default()
+    });
+    let result = late_runtime(dir.path(), queue)
+        .run_until(in_30_seconds(), None)
+        .await
+        .unwrap();
+    assert_eq!((result.ran, result.remaining), (2, 0), "{result:?}");
+    assert_eq!(result.stopped_reason, StoppedReason::Idle);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn runnable_jobs_no_pass_can_claim_end_the_run_instead_of_spinning() {
+    let dir = tempfile::tempdir().unwrap();
+    let queue = Arc::new(LateQueue {
+        stuck: 1,
+        ..LateQueue::default()
+    });
+    let result = late_runtime(dir.path(), queue.clone())
+        .run_until(in_30_seconds(), None)
+        .await
+        .unwrap();
+    assert_eq!((result.ran, result.remaining), (0, 1), "{result:?}");
+    assert!(
+        *queue.backlog_calls.lock().unwrap() <= 4,
+        "one recheck, then the run ends"
+    );
+}
 // Deferral in SQL and deadlines --------------------------------------------------------------------------------
 
 fn sqlite_queue(dir: &std::path::Path, clock: Arc<Clock>) -> Arc<SQLiteJobQueue> {
