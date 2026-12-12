@@ -15,8 +15,32 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- **Desktop**: a new photo viewer. Photos open at their final size straight away and page with the arrow keys without
+  fading from black: a blurred placeholder and the grid thumbnail show at once and the sharp preview fades in over them.
+  The next and previous photos are loaded ahead of time (#222).
+- **Desktop**: videos play in Bento's own player, always at full size, with play, a seek bar that shows what is already
+  loaded, volume, playback speed and fullscreen, and a sign when the video is loading (#222).
+
+### Changed
+
+- **Desktop**: the Photos timeline fills each row with photos at their own shape instead of fixed squares, and small
+  days share a row, each with its own heading. Photos, Favorites and albums have a compact toolbar, so the first photos
+  start much higher on the screen (#219).
+- **Desktop**, **CLI**: videos and other large files stored in Telegram stream much faster. Bento reads ahead several
+  pieces at a time and keeps recently streamed pieces on disk, so a phone video plays without stalling and seeking back
+  does not download it again (#221).
+- **Desktop**: searching photos by what they show now also covers photos backed up from other devices, fetching their
+  small previews (never the originals) when needed. Before, about half of a typical library was skipped (#214).
+
 ### Fixed
 
+- **Android**: choosing what to back up during setup no longer fails with "No se pudo completar la acción" when the
+  first photo is taken while the chooser is open (#217).
+- **Android**: saving from the share sheet closes the sheet faster (#213).
 - **Backend**: text files whose extension is also a video or audio one, such as `go.mod` or TypeScript `.ts` files,
   are now stored as text. They no longer get a video thumbnail attempt that ends in "The file seems to be damaged" (#229).
 - **Sync**: if the sync process stops because of an error, Bento now logs it and starts it again instead of stopping
@@ -150,7 +174,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.2.1...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0
