@@ -4536,6 +4536,84 @@
         "title": "TrashIdsRequest",
         "type": "object"
       },
+      "UploadPlanRequest": {
+        "properties": {
+          "gitignores": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Contents of picked `.gitignore` files by path.",
+            "title": "Gitignores",
+            "type": "object"
+          },
+          "paths": {
+            "description": "POSIX paths of the picked files, relative to the pick.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "title": "UploadPlanRequest",
+        "type": "object"
+      },
+      "UploadPlanResponse": {
+        "description": "Which picked files a folder upload sends (indexes into `paths`) and what it leaves out.",
+        "properties": {
+          "kept": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Kept",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/UploadPlanSkipped"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kept",
+          "skipped"
+        ],
+        "title": "UploadPlanResponse",
+        "type": "object"
+      },
+      "UploadPlanSkipped": {
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "version_control",
+              "dependencies",
+              "python_environment",
+              "build_output",
+              "cache",
+              "gitignore"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason",
+          "files"
+        ],
+        "title": "UploadPlanSkipped",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -7642,6 +7720,44 @@
           }
         },
         "summary": "Drive Tree"
+      }
+    },
+    "/api/drive/upload-plan": {
+      "post": {
+        "operationId": "drive_upload_plan_api_drive_upload_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Drive Upload Plan"
       }
     },
     "/api/events": {

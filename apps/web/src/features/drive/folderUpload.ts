@@ -1,5 +1,5 @@
 import { ApiError } from "../../api/client";
-import type { DriveApi, DriveAsset, DriveFolder } from "../../api/drive";
+import type { DriveApi, DriveAsset, DriveFolder, DriveUploadSkipped } from "../../api/drive";
 import { t } from "../../i18n/dictionary";
 
 /**
@@ -40,6 +40,8 @@ export type UploadFailure = {
 };
 
 export type UploadSummary = {
+  /** Developer folders and `.gitignore`d paths left out of a folder upload. */
+  excluded?: DriveUploadSkipped[];
   failures: UploadFailure[];
   skippedDuplicates: number;
   uploaded: number;

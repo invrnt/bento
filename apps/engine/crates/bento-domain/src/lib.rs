@@ -10,6 +10,7 @@ pub mod activity;
 pub mod asset_sources;
 pub mod assets;
 pub mod backup;
+pub mod dev_content;
 pub mod device;
 pub mod devices;
 pub mod drive;

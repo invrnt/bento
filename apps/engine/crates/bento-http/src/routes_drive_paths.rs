@@ -1,6 +1,7 @@
 //! Path-addressed Drive routes for the CLI
 //! (`api/cli-endpoints.md`). Rules live in `application/drive_paths`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
@@ -15,6 +16,7 @@ use serde_json::{Map, Value, json};
 use bento_application::drive_paths::{
     DEFAULT_TREE_DEPTH, DEFAULT_TREE_NODES, DrivePathUseCases, DriveTreeNode, ResolvedDriveItem,
 };
+use bento_domain::dev_content::plan_upload;
 use bento_domain::drive_paths::{DriveNodeKind, ROOT_PATH, parse_drive_ref};
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::resolve_space;
@@ -43,6 +45,17 @@ pub struct AssetLookupRequest {
     pub sha256: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+pub struct UploadPlanRequest {
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub gitignores: BTreeMap<String, String>,
+}
+
+/// More picked files than this is not a folder upload anyone means.
+pub const MAX_UPLOAD_PLAN_PATHS: usize = 1_000_000;
+
 #[derive(Debug, Clone, Default, Deserialize)]
 struct ResolveParams {
     path: Option<String>,
@@ -63,6 +76,7 @@ pub fn router() -> Router<AppState> {
         .route("/drive/folders/ensure", post(ensure_drive_folder))
         .route("/drive/tree", get(drive_tree))
         .route("/drive/paths", post(drive_paths))
+        .route("/drive/upload-plan", post(drive_upload_plan))
         .route("/assets/lookup", post(lookup_assets))
 }
 
@@ -176,6 +190,25 @@ pub fn drive_path_use_cases(state: &AppState) -> Arc<DrivePathUseCases> {
         let product = _product_dependencies(state);
         DrivePathUseCases::new(product.folders.clone(), product.assets.clone(), product.drive.clone())
     })
+}
+
+/// Which picked files a folder upload sends and which developer folders / `.gitignore`d paths it leaves out
+/// (`bento_domain::dev_content`).
+async fn drive_upload_plan(headers: HeaderMap, body: Bytes) -> Response {
+    let body: UploadPlanRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let result = if body.paths.len() > MAX_UPLOAD_PLAN_PATHS {
+        Err(DomainError {
+            code: "validation_failed".to_owned(),
+            message: "Too many paths".to_owned(),
+            details: Map::new(),
+        })
+    } else {
+        Ok(to_value(&plan_upload(&body.paths, &body.gitignores)))
+    };
+    _handle(&headers, result)
 }
 
 fn _handle(headers: &HeaderMap, result: Result<Value, DomainError>) -> Response {

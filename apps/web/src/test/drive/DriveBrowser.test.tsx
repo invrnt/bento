@@ -177,6 +177,34 @@ describe("DriveBrowser", () => {
     expect(await screen.findByText("Carga finalizada")).toBeInTheDocument();
   });
 
+  it("leaves developer folders out of a folder upload and says what it skipped", async () => {
+    const planUpload = vi.fn(async () => ({
+      kept: [0, 1],
+      skipped: [{ files: 1, path: "Proyecto/node_modules", reason: "dependencies" as const }],
+    }));
+    const api = createApi({ planUpload });
+    render(<DriveBrowser api={api} />);
+    await screen.findByText("factura.pdf");
+
+    const ignore = relativeFile(".gitignore", "Proyecto/.gitignore", "*.log\n");
+    const main = relativeFile("main.go", "Proyecto/main.go");
+    const bulk = relativeFile("index.js", "Proyecto/node_modules/react/index.js");
+    fireEvent.change(screen.getByTestId("drive-folder-input"), { target: { files: [ignore, main, bulk] } });
+
+    await waitFor(() =>
+      expect(planUpload).toHaveBeenCalledWith({
+        gitignores: { "Proyecto/.gitignore": "*.log\n" },
+        paths: ["Proyecto/.gitignore", "Proyecto/main.go", "Proyecto/node_modules/react/index.js"],
+      }),
+    );
+    expect(await screen.findByText("Carga finalizada")).toBeInTheDocument();
+    const uploaded = vi.mocked(api.uploadFiles).mock.calls.flatMap(([input]) => input.files);
+    expect(uploaded).toHaveLength(2);
+    expect(uploaded).not.toContain(bulk);
+    expect(screen.getByTestId("upload-skipped")).toHaveTextContent("1 archivo omitido por ser de desarrollo");
+    expect(screen.getByTestId("upload-skipped")).toHaveTextContent("Proyecto/node_modules · dependencias");
+  });
+
   it("renames assets and folders from the action menu", async () => {
     const api = createApi();
     const assetView = render(<DriveBrowser api={api} />);
@@ -809,4 +837,10 @@ function cardFor(name: string): HTMLElement {
 
 function fakeDataTransfer() {
   return { dropEffect: "none", effectAllowed: "all", files: [], items: [], setData: vi.fn(), types: [] };
+}
+
+function relativeFile(name: string, relativePath: string, contents = "x"): File {
+  const file = new File([contents], name);
+  Object.defineProperty(file, "webkitRelativePath", { value: relativePath });
+  return file;
 }

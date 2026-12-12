@@ -75,3 +75,52 @@ fn folder_sample_counts_camera_exif() {
         .unwrap();
     assert!(pictures.recommended);
 }
+
+#[test]
+fn developer_bulk_and_gitignored_paths_are_not_backed_up() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(tmp.path()).unwrap();
+    let write = |relative: &str, contents: &str| {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    };
+    write("proyecto/.gitignore", "*.log\nout/\n");
+    write("proyecto/go.mod", "module x");
+    write("proyecto/main.go", "package main");
+    write("proyecto/debug.log", "x");
+    write("proyecto/out/report.txt", "x");
+    write("proyecto/web/node_modules/react/index.js", "x");
+    write("proyecto/entorno/pyvenv.cfg", "home = /usr");
+    write("proyecto/entorno/lib/site.py", "x");
+    write("proyecto/rust/Cargo.toml", "[package]");
+    write("proyecto/rust/target/debug/app", "x");
+    write("proyecto/src/__pycache__/m.pyc", "x");
+    write("fotos/target/IMG_1.jpg", "x");
+
+    let scanner = LocalFolderScanner::new();
+    let mut found: Vec<String> = scanner
+        .scan(&root, None, &[])
+        .into_iter()
+        .map(|item| item.relative_path)
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        vec![
+            "fotos/target/IMG_1.jpg",
+            "proyecto/go.mod",
+            "proyecto/main.go",
+            "proyecto/rust/Cargo.toml"
+        ]
+    );
+
+    // Watcher-driven lookups apply the same rules from the backup root down.
+    assert!(scanner.stat(&root, "proyecto/main.go").is_some());
+    assert!(scanner.stat(&root, "proyecto/debug.log").is_none());
+    assert!(scanner.stat(&root, "proyecto/out/report.txt").is_none());
+    assert!(scanner.stat(&root, "proyecto/entorno/lib/site.py").is_none());
+    assert!(scanner.stat(&root, "proyecto/rust/target/debug/app").is_none());
+    assert!(scanner.scan(&root, Some("proyecto/web/node_modules"), &[]).is_empty());
+    assert_eq!(scanner.scan(&root, Some("proyecto/rust"), &[]).len(), 1);
+}

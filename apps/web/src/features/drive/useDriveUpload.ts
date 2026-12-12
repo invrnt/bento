@@ -7,6 +7,7 @@ import { t } from "../../i18n/dictionary";
 import { endDriveDrag, isDriveDragActive } from "./dragMove";
 import type { LocalPathOptions, UploadProgress, UploadSelection, UploadSummary } from "./folderUpload";
 import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "./folderUpload";
+import { withoutDeveloperFiles } from "./uploadExclusions";
 
 export type UseDriveUploadOptions = {
   api: DriveApi;
@@ -50,8 +51,8 @@ export function useDriveUpload({ api, folderId, reload }: UseDriveUploadOptions)
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
 
-  async function startUpload(selection: UploadSelection) {
-    if (selection.files.length === 0 && selection.directories.length === 0 && !selection.unreadable?.length) {
+  async function startUpload(picked: UploadSelection) {
+    if (picked.files.length === 0 && picked.directories.length === 0 && !picked.unreadable?.length) {
       return;
     }
 
@@ -61,17 +62,18 @@ export function useDriveUpload({ api, folderId, reload }: UseDriveUploadOptions)
       completedFiles: 0,
       currentPath: null,
       phase: "preparing",
-      totalDirectories: selection.directories.length,
-      totalFiles: selection.files.length,
+      totalDirectories: picked.directories.length,
+      totalFiles: picked.files.length,
     });
     try {
+      const { selection, skipped } = await withoutDeveloperFiles(api, picked);
       const result = await uploadSelection({
         api,
         destinationFolderId: folderId,
         onProgress: setProgress,
         selection,
       });
-      setSummary(result);
+      setSummary(skipped.length > 0 ? { ...result, excluded: skipped } : result);
       await reload();
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : t("drive.error.action"));

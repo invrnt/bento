@@ -31,6 +31,7 @@ grammers-tl-types = "0.12.0"
 hex = "0.4.3"
 hkdf = "0.13.0"
 hmac = "0.13.0"
+ignore = "0.4.35"
 image = "0.25.10"
 kamadak-exif = "0.6.2"
 libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }

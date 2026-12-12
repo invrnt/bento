@@ -23,6 +23,10 @@ turns `[Unreleased]` into the dated release section.
   are not code-signed yet, this avoids the SmartScreen and Gatekeeper warnings of a browser download.
 - **Site**: the download section leads with those commands; the installer, `.dmg` and `.deb` downloads stay as
   alternatives.
+- **Desktop**: uploading or backing up a folder leaves out developer bulk anywhere inside it (`.git`, `node_modules`,
+  Python environments detected by `pyvenv.cfg` whatever their name, `target`/`build` next to their project file,
+  `__pycache__` and other caches) and whatever the folder's own `.gitignore` files ignore. The upload summary lists
+  what was left out and why.
 - **Desktop**: Actividad shows whether uploads are moving: upload speed, bytes sent of the total, a time left based on
   bytes, the file going up now with its own progress, and a clear state (moving, Telegram asked to wait, disk full,
   or no progress for several minutes).
