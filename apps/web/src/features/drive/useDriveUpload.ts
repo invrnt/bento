@@ -50,7 +50,7 @@ export function useDriveUpload({ api, folderId, reload }: UseDriveUploadOptions)
   const dragDepthRef = useRef(0);
 
   async function startUpload(selection: UploadSelection) {
-    if (selection.files.length === 0 && selection.directories.length === 0) {
+    if (selection.files.length === 0 && selection.directories.length === 0 && !selection.unreadable?.length) {
       return;
     }
 
