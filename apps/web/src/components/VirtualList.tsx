@@ -48,7 +48,9 @@ export function VirtualList<T>({
     // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div
       aria-label={ariaLabel}
-      className={cx("relative overflow-y-auto overscroll-contain", fill && "absolute inset-0", className)}
+      // No overscroll-contain: in Chromium (WebView2 on Windows) it also blocks scroll chaining when this
+      // container has nothing to scroll, so the wheel did nothing over the tiles while the page itself scrolled.
+      className={cx("relative overflow-y-auto", fill && "absolute inset-0", className)}
       onScroll={onScroll}
       ref={containerRef}
       role="list"

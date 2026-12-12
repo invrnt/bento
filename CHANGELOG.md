@@ -31,6 +31,12 @@ turns `[Unreleased]` into the dated release section.
   bytes, the file going up now with its own progress, and a clear state (moving, Telegram asked to wait, disk full,
   or no progress for several minutes).
 
+### Fixed
+
+- **Desktop**: dropping a folder into Drive no longer fails as a whole when one file can't be read (on Windows, a
+  full path over 260 characters): the rest uploads and that file is listed with an explanation.
+- **Desktop**: on Windows, the mouse wheel scrolls Drive again when the pointer is over the files, not only at the edge.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

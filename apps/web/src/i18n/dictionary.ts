@@ -157,6 +157,8 @@ export const esBase = {
   "drive.upload.preparing": "Preparando la estructura…",
   "drive.upload.progressLabel": "Progreso de la carga",
   "drive.upload.readError": "No se pudo leer la carpeta seleccionada.",
+  "drive.upload.unreadableFile":
+    "No se pudo leer el archivo. En Windows suele pasar cuando su ruta completa supera los 260 caracteres: acorta el nombre o la carpeta y vuelve a subirlo.",
   "drive.upload.uploadedCount": "archivos subidos",
   "drive.upload.uploading": "Subiendo…",
   "drive.validation.nameRequired": "Escribe un nombre.",

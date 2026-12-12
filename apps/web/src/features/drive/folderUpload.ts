@@ -1,4 +1,5 @@
 import type { DriveApi, DriveAsset, DriveFolder, DriveUploadSkipped } from "../../api/drive";
+import { t } from "../../i18n/dictionary";
 
 export type UploadFileEntry = {
   file: File;
@@ -8,6 +9,8 @@ export type UploadFileEntry = {
 export type UploadSelection = {
   directories: string[];
   files: UploadFileEntry[];
+  /** Entries the browser listed but couldn't read (e.g. Windows paths over 260 characters). */
+  unreadable?: UploadFailure[];
 };
 
 export type UploadPhase = "preparing" | "uploading";
@@ -66,12 +69,13 @@ export async function selectionFromDataTransfer(dataTransfer: DataTransfer): Pro
 
   const directories = new Set<string>();
   const files: UploadFileEntry[] = [];
+  const unreadable: UploadFailure[] = [];
 
   for (const entry of entries) {
-    await walkEntry(entry, "", directories, files);
+    await walkEntry(entry, "", directories, files, unreadable);
   }
 
-  return normalizedSelection(directories, files);
+  return { ...normalizedSelection(directories, files), unreadable };
 }
 
 export function selectionFromFiles(files: File[]): UploadSelection {
@@ -126,7 +130,7 @@ export async function uploadSelection(input: {
     folderIds.set(directory, folder.id);
   }
 
-  const failures: UploadFailure[] = [];
+  const failures: UploadFailure[] = [...(selection.unreadable ?? [])];
   let completedFiles = 0;
   let skippedDuplicates = 0;
   let uploaded = 0;
@@ -187,12 +191,19 @@ async function walkEntry(
   parentPath: string,
   directories: Set<string>,
   files: UploadFileEntry[],
+  unreadable: UploadFailure[],
 ): Promise<void> {
   const relativePath = normalizeRelativePath(parentPath ? `${parentPath}/${entry.name}` : entry.name);
 
+  // One unreadable entry (a path over Windows' 260-character limit, a cloud-only file that
+  // can't be fetched) must not abort the whole folder: record it and keep walking.
   if (entry.isFile) {
-    const file = await fileFromEntry(entry as FileSystemFileEntryLike);
-    files.push({ file, relativePath });
+    try {
+      const file = await fileFromEntry(entry as FileSystemFileEntryLike);
+      files.push({ file, relativePath });
+    } catch (error) {
+      unreadable.push({ error: asError(error), relativePath });
+    }
     return;
   }
 
@@ -201,9 +212,15 @@ async function walkEntry(
   }
 
   directories.add(relativePath);
-  const children = await entriesFromDirectory(entry as FileSystemDirectoryEntryLike);
+  let children: FileSystemEntryLike[];
+  try {
+    children = await entriesFromDirectory(entry as FileSystemDirectoryEntryLike);
+  } catch (error) {
+    unreadable.push({ error: asError(error), relativePath });
+    return;
+  }
   for (const child of children) {
-    await walkEntry(child, relativePath, directories, files);
+    await walkEntry(child, relativePath, directories, files, unreadable);
   }
 }
 
@@ -294,5 +311,15 @@ function isDuplicateOutsideDestination(asset: DriveAsset | undefined, folderId: 
 }
 
 function asError(error: unknown): Error {
+  // Chromium reports unreadable local files as NotFoundError/NotReadableError with an opaque
+  // English message ("A requested file or directory could not be found…"); explain it instead.
+  if (isUnreadableFileError(error)) {
+    return new Error(t("drive.upload.unreadableFile"));
+  }
   return error instanceof Error ? error : new Error(String(error));
+}
+
+function isUnreadableFileError(error: unknown): boolean {
+  const name = typeof error === "object" && error !== null ? (error as { name?: unknown }).name : undefined;
+  return name === "NotFoundError" || name === "NotReadableError";
 }
