@@ -28,8 +28,8 @@ use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use crate::main_module::AppState;
 use crate::routes_common::{
     _apply_local_state, _asset_dependencies, _asset_response, _check_parent_space, _data_dir, _domain_error_response,
-    _photo_details, _product_dependencies, AssetResponse, QueryParams, json_response, ok_json,
-    request_validation_response,
+    _photo_details, _product_dependencies, AssetResponse, QueryParams, ValidJson, Validate, ValidationIssue,
+    check_opt_str_len, check_str_len, json_response, ok_json, request_validation_response,
 };
 use crate::routes_content::{
     apply_file_hardening_headers, media_type_header, parse_byte_range, pipeline as storage_pipeline,
@@ -60,6 +60,7 @@ const IMMUTABLE_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/assets/upload", post(upload_asset))
+        .route("/assets/upload-local", post(upload_local_asset))
         .route("/assets/{asset_id}", get(asset_detail).delete(delete_asset))
         .route("/assets/{asset_id}/download", get(download_asset))
         .route("/assets/{asset_id}/thumbnail", get(asset_thumbnail))
@@ -126,6 +127,113 @@ pub async fn upload_asset(State(state): State<AppState>, request: Request) -> Re
         }
         Err(error) => _domain_error_response(&headers, &error),
     }
+}
+
+/// A file on this computer, read in place by the engine (never moved or changed). The desktop app sends these
+/// for dropped files the web view can't read, such as Windows paths over 260 characters.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocalUploadRequest {
+    pub path: String,
+    #[serde(default)]
+    pub folder_id: Option<String>,
+    #[serde(default)]
+    pub space_id: Option<String>,
+    #[serde(default)]
+    pub mode: Option<String>,
+}
+
+impl Validate for LocalUploadRequest {
+    fn validate(&self, issues: &mut Vec<ValidationIssue>) {
+        check_str_len(issues, "path", &self.path, Some(1), Some(32_767));
+        check_opt_str_len(issues, "folder_id", self.folder_id.as_deref(), None, Some(64));
+        check_opt_str_len(issues, "space_id", self.space_id.as_deref(), None, Some(64));
+        check_opt_str_len(issues, "mode", self.mode.as_deref(), None, Some(16));
+    }
+}
+
+/// `{path, folder_id?, space_id?, mode?}`: uploads a local file by its absolute path, like `/assets/upload`.
+pub async fn upload_local_asset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<LocalUploadRequest>,
+) -> Response {
+    match upload_local(&state, body).await {
+        Ok((response, duplicate)) => {
+            let mut response = ok_json(&response);
+            response.headers_mut().insert(
+                HeaderName::from_static("x-bento-duplicate"),
+                HeaderValue::from_static(if duplicate { "true" } else { "false" }),
+            );
+            response
+        }
+        Err(error) => _domain_error_response(&headers, &error),
+    }
+}
+
+fn invalid_local_path(reason: &str) -> DomainError {
+    let mut details = Map::new();
+    details.insert("reason".into(), Value::from(reason));
+    DomainError::validation_failed("Local file cannot be uploaded", details)
+}
+
+/// Checks a local path and returns it canonical (on Windows `\\?\`-prefixed, so long paths open) with its
+/// file name and mtime. Bento's own data directory is refused.
+async fn local_upload_file(
+    raw_path: &str,
+    data_dir: &FsPath,
+) -> Result<(PathBuf, String, Option<DateTime<Utc>>), DomainError> {
+    let requested = PathBuf::from(raw_path);
+    if raw_path.contains('\0') || !requested.is_absolute() {
+        return Err(invalid_local_path("not_absolute"));
+    }
+    let data_dir = data_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let path = std::fs::canonicalize(&requested).map_err(|_| invalid_local_path("not_found"))?;
+        let metadata = std::fs::metadata(&path).map_err(|_| invalid_local_path("not_found"))?;
+        if !metadata.is_file() {
+            return Err(invalid_local_path("not_a_file"));
+        }
+        let data_dir = std::fs::canonicalize(&data_dir).unwrap_or(data_dir);
+        if path.starts_with(&data_dir) {
+            return Err(invalid_local_path("inside_data_dir"));
+        }
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| invalid_local_path("not_a_file"))?;
+        let mtime = metadata.modified().ok().map(DateTime::<Utc>::from);
+        Ok((path, name, mtime))
+    })
+    .await
+    .map_err(|_| invalid_local_path("not_found"))?
+}
+
+async fn upload_local(state: &AppState, body: LocalUploadRequest) -> Result<(AssetResponse, bool), DomainError> {
+    let (path, filename, file_mtime) = local_upload_file(&body.path, &_data_dir(&state.settings)).await?;
+    let folder_id = _optional_form_value(body.folder_id.as_deref());
+    let requested_space = _optional_form_value(body.space_id.as_deref());
+    let space_id = resolve_space(requested_space.as_deref(), false)?;
+    if requested_space.is_some() && folder_id.is_some() {
+        _check_parent_space(&_product_dependencies(state), &space_id, folder_id.as_deref(), None).await?;
+    }
+    let mode = _optional_asset_mode(body.mode.as_deref())?;
+    let source = _upload_source(state, None)?;
+    let placement = folder_id.as_ref().map(|_| Placement::Manual);
+    // Ingestion copies from `source_path` (as folder backups do); the person's file is left untouched.
+    let result = _asset_dependencies(state)?
+        .ingestion
+        .upload_file(UploadedAssetFile {
+            folder_id,
+            mode,
+            file_mtime,
+            source,
+            placement,
+            ..UploadedAssetFile::new(path, filename)
+        })
+        .await?;
+    let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate))?;
+    Ok((response, result.duplicate))
 }
 
 async fn read_upload_form(request: Request, state: &AppState, upload_dir: &FsPath) -> Result<UploadForm, FormError> {

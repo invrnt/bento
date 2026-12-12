@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const electron = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(),
+  getPathForFile: vi.fn(),
   invoke: vi.fn(),
   on: vi.fn(),
   removeListener: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock("electron", () => ({
     on: electron.on,
     removeListener: electron.removeListener,
   },
+  webUtils: { getPathForFile: electron.getPathForFile },
 }));
 
 import { readFile } from "node:fs/promises";
@@ -31,6 +33,7 @@ describe("preload allowlisted bridge", () => {
       "onDeepLink",
       "onNavigate",
       "openRepository",
+      "pathForFile",
       "pickDirectory",
       "pickFile",
       "platform",
@@ -51,6 +54,18 @@ describe("preload allowlisted bridge", () => {
     expect(bridge).not.toHaveProperty("fs");
     expect(bridge).not.toHaveProperty("shell");
     expect(bridge).not.toHaveProperty("process");
+  });
+
+  it("returns the local path of a dropped file, or an empty string", () => {
+    const bridge = createBentoBridge(electron, electron);
+    const file = new File(["x"], "Trabajo EVM.pdf");
+    electron.getPathForFile.mockReturnValueOnce("C:\\Users\\grisa\\OneDrive\\Trabajo EVM.pdf");
+    expect(bridge.pathForFile(file)).toBe("C:\\Users\\grisa\\OneDrive\\Trabajo EVM.pdf");
+    electron.getPathForFile.mockImplementationOnce(() => {
+      throw new Error("not a file");
+    });
+    expect(bridge.pathForFile(file)).toBe("");
+    expect(createBentoBridge(electron).pathForFile(file)).toBe("");
   });
 
   it("maps every command to a fixed channel", async () => {

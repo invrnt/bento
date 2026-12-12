@@ -2354,6 +2354,58 @@
         "title": "LocalStorageResponse",
         "type": "object"
       },
+      "LocalUploadRequest": {
+        "description": "A file on this computer, read in place by the engine (never moved or changed). The desktop app sends these\nfor dropped files the web view can't read, such as Windows paths over 260 characters.",
+        "properties": {
+          "folder_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "path": {
+            "maxLength": 32767,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LocalUploadRequest",
+        "type": "object"
+      },
       "OfflinePinResponse": {
         "properties": {
           "asset_id": {
@@ -5743,6 +5795,45 @@
           }
         },
         "summary": "Upload Asset"
+      }
+    },
+    "/api/assets/upload-local": {
+      "post": {
+        "description": "`{path, folder_id?, space_id?, mode?}`: uploads a local file by its absolute path, like `/assets/upload`.\nThe file is copied, never moved; Bento's data directory is refused (`validation_failed`).",
+        "operationId": "upload_local_asset_api_assets_upload_local_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Local Asset"
       }
     },
     "/api/assets/{asset_id}": {

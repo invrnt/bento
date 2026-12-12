@@ -133,6 +133,8 @@ export type DriveApi = {
   thumbnailUrl: (assetId: string) => string;
   unpinFolder: (folderId: string) => Promise<DriveFolder>;
   uploadFiles: (input: { files: File[]; folderId: string | null }) => Promise<DriveAsset[]>;
+  /** Desktop: the engine reads a local file by its path (for files the web view can't read). */
+  uploadLocalFile?: (input: { folderId: string | null; path: string }) => Promise<DriveAsset>;
 };
 
 export const driveApi: DriveApi = {
@@ -241,6 +243,12 @@ export const driveApi: DriveApi = {
     });
 
     return Promise.all(uploads);
+  },
+  uploadLocalFile({ folderId, path }) {
+    return apiClient.request<DriveAsset>("/assets/upload-local", {
+      body: { folder_id: folderId, mode: "drive", path },
+      method: "POST",
+    });
   },
 };
 

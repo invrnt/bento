@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../api/client";
 import type { DriveApi, DriveAsset, DriveFolder, DriveItemsResponse } from "../../api/drive";
 import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "../../features/drive/folderUpload";
 import { explorerApiFakes } from "./explorerApiFakes";
@@ -59,6 +60,71 @@ describe("folder upload", () => {
     expect(uploadFiles).toHaveBeenCalledTimes(1);
     expect(summary.uploaded).toBe(1);
     expect(summary.failures.map((failure) => failure.relativePath)).toEqual([`Semestre 4/${longName}`]);
+  });
+
+  it("on the desktop, has the engine read a dropped file the web view can't", async () => {
+    const photo = new File(["image"], "photo.jpg", { type: "image/jpeg" });
+    const longName = "Trabajo__Ejercicios_EVM.pdf";
+    const unreadableEntry = {
+      file: (_success: (value: File) => void, error?: (reason: DOMException) => void) =>
+        error?.(new DOMException("A requested file or directory could not be found", "NotFoundError")),
+      isDirectory: false,
+      isFile: true,
+      name: longName,
+    };
+    const projectEntry = directoryEntry("Gestión de Proyectos", [[unreadableEntry], []]);
+    const semesterEntry = directoryEntry("Semestre 4", [[fileEntry(photo), projectEntry], []]);
+    const semesterFile = new File([], "Semestre 4");
+    const item = {
+      getAsFile: () => semesterFile,
+      kind: "file",
+      webkitGetAsEntry: () => semesterEntry,
+    } as unknown as DataTransferItem;
+    const dataTransfer = { files: [], items: [item] } as unknown as DataTransfer;
+    const root = "C:\\Users\\grisa\\OneDrive - UNIR\\Ingeniería Informática\\Semestre 4";
+    const pathForFile = vi.fn((file: File) => (file === semesterFile ? root : ""));
+
+    const selection = await selectionFromDataTransfer(dataTransfer, { pathForFile });
+
+    const localPath = `${root}\\Gestión de Proyectos\\${longName}`;
+    expect(selection.unreadable).toEqual([]);
+    expect(selection.files).toContainEqual({ localPath, relativePath: `Semestre 4/Gestión de Proyectos/${longName}` });
+
+    const uploadFiles = vi.fn(async () => [asset("asset_photo", "folder_Semestre 4")]);
+    const uploadLocalFile = vi.fn(async () => asset("asset_long", "folder_Gestión de Proyectos"));
+    const summary = await uploadSelection({
+      api: driveApiMock({ uploadFiles, uploadLocalFile }),
+      destinationFolderId: null,
+      selection,
+    });
+
+    expect(uploadLocalFile).toHaveBeenCalledWith({ folderId: "folder_Gestión de Proyectos", path: localPath });
+    expect(summary).toEqual({ failures: [], skippedDuplicates: 0, uploaded: 2 });
+  });
+
+  it("retries a picked file through the engine only when the page couldn't send it", async () => {
+    const unreadable = relativeFile("largo.pdf", "Semestre 5/largo.pdf");
+    const refused = relativeFile("otro.pdf", "Semestre 5/otro.pdf");
+    const pathForFile = (file: File) => `C:\\Semestre 5\\${file.name}`;
+    const uploadFiles = vi.fn(async ({ files }: { files: File[] }) => {
+      if (files[0] === unreadable) {
+        throw new TypeError("Failed to fetch");
+      }
+      throw new ApiError("Folder not found", 404, null);
+    });
+    const uploadLocalFile = vi.fn(async () => asset("asset_long", "folder_Semestre 5"));
+
+    const summary = await uploadSelection({
+      api: driveApiMock({ uploadFiles, uploadLocalFile }),
+      concurrency: 1,
+      destinationFolderId: null,
+      selection: selectionFromFiles([unreadable, refused], { pathForFile }),
+    });
+
+    expect(uploadLocalFile).toHaveBeenCalledTimes(1);
+    expect(uploadLocalFile).toHaveBeenCalledWith({ folderId: "folder_Semestre 5", path: "C:\\Semestre 5\\largo.pdf" });
+    expect(summary.uploaded).toBe(1);
+    expect(summary.failures.map((failure) => failure.relativePath)).toEqual(["Semestre 5/otro.pdf"]);
   });
 
   it("reuses existing folders and creates nested folders before uploading", async () => {

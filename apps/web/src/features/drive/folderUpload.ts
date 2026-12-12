@@ -1,9 +1,20 @@
+import { ApiError } from "../../api/client";
 import type { DriveApi, DriveAsset, DriveFolder } from "../../api/drive";
 import { t } from "../../i18n/dictionary";
 
+/**
+ * A file to upload: read by the page (`file`) or, on the desktop, by the engine from its local path
+ * (`localPath`). The web view can't read some files the engine can, such as Windows paths over 260 characters.
+ */
 export type UploadFileEntry = {
-  file: File;
+  file?: File;
+  localPath?: string;
   relativePath: string;
+};
+
+export type LocalPathOptions = {
+  /** Desktop bridge: the local path of a dropped or picked File, or "" when it has none. */
+  pathForFile?: (file: File) => string;
 };
 
 export type UploadSelection = {
@@ -55,34 +66,39 @@ type EntryDataTransferItem = DataTransferItem & {
   webkitGetAsEntry?: () => FileSystemEntryLike | null;
 };
 
-export async function selectionFromDataTransfer(dataTransfer: DataTransfer): Promise<UploadSelection> {
-  const entries = Array.from(dataTransfer.items ?? [])
+export async function selectionFromDataTransfer(
+  dataTransfer: DataTransfer,
+  options: LocalPathOptions = {},
+): Promise<UploadSelection> {
+  // Entries and local paths must be taken now: the DataTransfer is emptied once the drop handler awaits.
+  const roots = Array.from(dataTransfer.items ?? [])
     .filter((item) => item.kind === "file")
-    .map((item) => entryFromDataTransferItem(item))
-    .filter((entry): entry is FileSystemEntryLike => entry !== null);
+    .map((item) => ({ entry: entryFromDataTransferItem(item), localPath: localPathOf(item.getAsFile?.(), options) }))
+    .filter((root): root is { entry: FileSystemEntryLike; localPath: string | null } => root.entry !== null);
 
-  if (entries.length === 0) {
-    return selectionFromFiles(Array.from(dataTransfer.files ?? []));
+  if (roots.length === 0) {
+    return selectionFromFiles(Array.from(dataTransfer.files ?? []), options);
   }
 
   const directories = new Set<string>();
   const files: UploadFileEntry[] = [];
   const unreadable: UploadFailure[] = [];
 
-  for (const entry of entries) {
-    await walkEntry(entry, "", directories, files, unreadable);
+  for (const root of roots) {
+    await walkEntry(root.entry, "", root.localPath, directories, files, unreadable);
   }
 
   return { ...normalizedSelection(directories, files), unreadable };
 }
 
-export function selectionFromFiles(files: File[]): UploadSelection {
+export function selectionFromFiles(files: File[], options: LocalPathOptions = {}): UploadSelection {
   const directories = new Set<string>();
-  const entries = files.map((file) => {
+  const entries = files.map((file): UploadFileEntry => {
     const browserPath = "webkitRelativePath" in file ? file.webkitRelativePath : "";
     const relativePath = normalizeRelativePath(browserPath || file.name);
     addParentDirectories(relativePath, directories);
-    return { file, relativePath };
+    const localPath = localPathOf(file, options);
+    return localPath ? { file, localPath, relativePath } : { file, relativePath };
   });
 
   return normalizedSelection(directories, entries);
@@ -154,7 +170,7 @@ export async function uploadSelection(input: {
         if (targetFolderId === undefined) {
           throw new Error(`Missing destination folder for ${entry.relativePath}`);
         }
-        const [asset] = await api.uploadFiles({ files: [entry.file], folderId: targetFolderId });
+        const asset = await uploadEntry(api, entry, targetFolderId);
         if (isDuplicateOutsideDestination(asset, targetFolderId)) {
           skippedDuplicates += 1;
         } else {
@@ -179,6 +195,48 @@ export async function uploadSelection(input: {
   return { failures, skippedDuplicates, uploaded };
 }
 
+/** Uploads through the page; on the desktop falls back to the engine reading the local path. */
+async function uploadEntry(api: DriveApi, entry: UploadFileEntry, folderId: string | null): Promise<DriveAsset> {
+  const local = entry.localPath && api.uploadLocalFile ? { path: entry.localPath, upload: api.uploadLocalFile } : null;
+  if (!entry.file) {
+    if (!local) {
+      throw new Error(t("drive.upload.unreadableFile"));
+    }
+    return local.upload({ folderId, path: local.path });
+  }
+  try {
+    const [asset] = await api.uploadFiles({ files: [entry.file], folderId });
+    return asset;
+  } catch (error) {
+    // An engine answer (ApiError) is final; a failure before it (the page couldn't read the file) gets one
+    // more try with the engine reading it from disk.
+    if (!local || error instanceof ApiError) {
+      throw error;
+    }
+    return local.upload({ folderId, path: local.path });
+  }
+}
+
+function localPathOf(file: File | null | undefined, options: LocalPathOptions): string | null {
+  if (!file || !options.pathForFile) {
+    return null;
+  }
+  try {
+    return options.pathForFile(file) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Joins a child name onto a local path with that path's own separator (`\` on Windows). */
+function childLocalPath(parent: string | null, name: string): string | null {
+  if (!parent) {
+    return null;
+  }
+  const separator = parent.includes("\\") ? "\\" : "/";
+  return parent.endsWith(separator) ? `${parent}${name}` : `${parent}${separator}${name}`;
+}
+
 function entryFromDataTransferItem(item: DataTransferItem): FileSystemEntryLike | null {
   const compatibleItem = item as EntryDataTransferItem;
   return compatibleItem.getAsEntry?.() ?? compatibleItem.webkitGetAsEntry?.() ?? null;
@@ -187,6 +245,7 @@ function entryFromDataTransferItem(item: DataTransferItem): FileSystemEntryLike 
 async function walkEntry(
   entry: FileSystemEntryLike,
   parentPath: string,
+  localPath: string | null,
   directories: Set<string>,
   files: UploadFileEntry[],
   unreadable: UploadFailure[],
@@ -200,7 +259,12 @@ async function walkEntry(
       const file = await fileFromEntry(entry as FileSystemFileEntryLike);
       files.push({ file, relativePath });
     } catch (error) {
-      unreadable.push({ error: asError(error), relativePath });
+      if (localPath) {
+        // The desktop engine reads it from disk instead (no 260-character limit there).
+        files.push({ localPath, relativePath });
+      } else {
+        unreadable.push({ error: asError(error), relativePath });
+      }
     }
     return;
   }
@@ -218,7 +282,7 @@ async function walkEntry(
     return;
   }
   for (const child of children) {
-    await walkEntry(child, relativePath, directories, files, unreadable);
+    await walkEntry(child, relativePath, childLocalPath(localPath, child.name), directories, files, unreadable);
   }
 }
 
