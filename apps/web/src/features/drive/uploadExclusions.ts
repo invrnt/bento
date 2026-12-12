@@ -31,8 +31,11 @@ export async function withoutDeveloperFiles(
   const skippedFolders = plan.skipped.map((entry) => entry.path);
   return {
     selection: {
+      ...selection,
       directories: selection.directories.filter((directory) => !isInside(directory, skippedFolders)),
       files: plan.kept.flatMap((index) => selection.files[index] ?? []),
+      // An entry the browser could not read inside a skipped folder (often a deep `node_modules` path) is no failure.
+      unreadable: selection.unreadable?.filter((entry) => !isInside(entry.relativePath, skippedFolders)),
     },
     skipped: plan.skipped,
   };
