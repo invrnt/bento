@@ -19,7 +19,8 @@ export async function withoutDeveloperFiles(
 
   const gitignores: Record<string, string> = {};
   for (const entry of selection.files) {
-    if (baseName(entry.relativePath) === GITIGNORE && entry.file.size <= MAX_GITIGNORE_BYTES) {
+    // A `.gitignore` only the engine can read (`localPath`, a long Windows path) is not sent: its rules don't apply.
+    if (baseName(entry.relativePath) === GITIGNORE && entry.file && entry.file.size <= MAX_GITIGNORE_BYTES) {
       gitignores[entry.relativePath] = await entry.file.text();
     }
   }
