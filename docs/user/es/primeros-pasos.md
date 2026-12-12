@@ -10,11 +10,30 @@ Bento guarda tus fotos y archivos en tu equipo y, si conectas tu cuenta de Teleg
 
 ## Instalar Bento
 
-- **Windows:** descarga el instalador (`Bento-<versión>-Setup.exe`) y ábrelo. Aún no tiene firma de código, así que SmartScreen puede mostrar «Windows protegió su PC»: elige **Más información** › **Ejecutar de todas formas**. Bento se instala para tu usuario y aparece en Inicio.
-- **macOS:** descarga el `.dmg` de tu procesador (Apple silicon o Intel) y arrastra Bento a Aplicaciones. Aún no está firmado ni notarizado por Apple, así que macOS bloquea la primera apertura: ejecuta `xattr -dr com.apple.quarantine /Applications/Bento.app` en Terminal (o usa Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente** cuando macOS lo ofrezca) y abre Bento. Mientras la app no esté firmada, en macOS se actualiza descargando el nuevo `.dmg`.
-- **Linux:** instala el paquete `.deb` con tu gestor de software o con `sudo apt install ./bento_*.deb`. También hay una versión portátil (`.zip`).
+Lo más sencillo es una línea pegada en una terminal. Descarga Bento de la [página de versiones](https://github.com/invrnt/bento/releases/latest), comprueba por ti la firma de la versión y el SHA-256 del archivo, se detiene si algo no coincide e instala Bento para tu usuario, sin permisos de administrador.
 
-Las descargas están en la [página de versiones](https://github.com/invrnt/bento/releases/latest). Antes de abrir una descarga de Windows o macOS, comprueba que es auténtica: [Verificar tus descargas](verificar-descargas.md).
+- **Windows:** abre **PowerShell** (Inicio › escribe «PowerShell») y pega:
+
+  ```powershell
+  irm https://bentocloud.app/install.ps1 | iex
+  ```
+
+  Bento se instala, se abre y aparece en Inicio. A partir de ahí se actualiza solo.
+- **macOS:** abre **Terminal** y pega:
+
+  ```sh
+  curl -fsSL https://bentocloud.app/install.sh | sh
+  ```
+
+  Bento queda en tu carpeta Aplicaciones (`~/Applications`); ábrelo desde Launchpad o Spotlight. Mientras la app no esté firmada, vuelve a ejecutar la misma línea para actualizarla.
+- **Linux:** la misma línea que en macOS, en una terminal. Funciona en la mayoría de distribuciones y añade Bento a tu menú de aplicaciones. Si prefieres un paquete, instala el `.deb` con tu gestor de software o con `sudo apt install ./bento_*.deb`; también hay una versión portátil (`.zip`).
+
+**¿Por qué un comando y no un botón de descarga?** Los paquetes de Bento para Windows y macOS aún no tienen firma de código (el certificado está en trámite, ver la [política de firma de código](https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md)). Cuando un navegador descarga una app sin firmar, SmartScreen en Windows y Gatekeeper en macOS avisan de que podría ser insegura. El comando hace la comprobación que esos avisos piden: verifica que el archivo es exactamente el que Bento publicó y firmó. Los scripts son cortos y abiertos: si quieres, lee [`install-desktop.ps1`](https://github.com/invrnt/bento/blob/main/scripts/install/install-desktop.ps1) e [`install-desktop.sh`](https://github.com/invrnt/bento/blob/main/scripts/install/install-desktop.sh) antes de ejecutarlos. En Windows 11 con **Control inteligente de aplicaciones** activado, Windows puede seguir bloqueando Bento hasta que esté firmado; en ese caso usa la descarga manual de abajo, solo después de comprobarla.
+
+**Descarga manual.** También puedes descargar tú el instalador de la [página de versiones](https://github.com/invrnt/bento/releases/latest), comprobarlo ([Verificar tus descargas](verificar-descargas.md)) y abrirlo:
+
+- **Windows:** `Bento-<versión>-Setup.exe`. SmartScreen puede mostrar «Windows protegió su PC»: elige **Más información** › **Ejecutar de todas formas**.
+- **macOS:** el `.dmg` de tu procesador (Apple silicon o Intel); arrastra Bento a Aplicaciones. macOS bloquea la primera apertura: ejecuta `xattr -dr com.apple.quarantine /Applications/Bento.app` en Terminal (o usa Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente** cuando macOS lo ofrezca). Mientras la app no esté firmada, en macOS se actualiza descargando el nuevo `.dmg`.
 
 ## Primer inicio
 

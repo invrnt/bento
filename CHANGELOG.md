@@ -15,6 +15,15 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: install Bento with one line that checks the release signature and the SHA-256 before installing, for
+  your user and without administrator rights: `irm https://bentocloud.app/install.ps1 | iex` in PowerShell on
+  Windows and `curl -fsSL https://bentocloud.app/install.sh | sh` on macOS (new) and Linux. Because the installers
+  are not code-signed yet, this avoids the SmartScreen and Gatekeeper warnings of a browser download.
+- **Site**: the download section leads with those commands; the installer, `.dmg` and `.deb` downloads stay as
+  alternatives.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

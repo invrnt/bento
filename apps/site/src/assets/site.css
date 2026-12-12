@@ -5322,6 +5322,12 @@ a.checksums {
   display: none;
 }
 
+/* Desktop install commands: the whole command stays visible, wrapping at spaces. */
+.download-tray .cli-snippet code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .copy-cmd {
   flex-shrink: 0;
   display: inline-flex;

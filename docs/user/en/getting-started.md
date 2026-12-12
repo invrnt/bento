@@ -10,11 +10,30 @@ Bento keeps your photos and files on your computer and, if you connect your Tele
 
 ## Install Bento
 
-- **Windows:** download the installer (`Bento-<version>-Setup.exe`) and open it. It is not code-signed yet, so SmartScreen may show “Windows protected your PC”: choose **More info** › **Run anyway**. Bento installs for your user and appears in Start.
-- **macOS:** download the `.dmg` for your processor (Apple silicon or Intel) and drag Bento to Applications. It is not signed or notarized by Apple yet, so macOS blocks the first launch: run `xattr -dr com.apple.quarantine /Applications/Bento.app` in Terminal (or use System Settings › Privacy & Security › **Open Anyway** when macOS offers it) and open Bento. Until the app is signed, you update it on macOS by downloading the new `.dmg`.
-- **Linux:** install the `.deb` package with your software manager or with `sudo apt install ./bento_*.deb`. A portable version (`.zip`) is also available.
+The simplest way is one line, pasted into a terminal. It downloads Bento from the [releases page](https://github.com/invrnt/bento/releases/latest), checks the release signature and the file's SHA-256 for you, stops if anything doesn't match, and installs Bento for your user without administrator rights.
 
-Downloads are on the [releases page](https://github.com/invrnt/bento/releases/latest). Before opening a Windows or macOS download, check that it is authentic: [Verify your downloads](verify-downloads.md).
+- **Windows:** open **PowerShell** (Start › type “PowerShell”) and paste:
+
+  ```powershell
+  irm https://bentocloud.app/install.ps1 | iex
+  ```
+
+  Bento installs, opens and appears in Start. From then on it updates itself.
+- **macOS:** open **Terminal** and paste:
+
+  ```sh
+  curl -fsSL https://bentocloud.app/install.sh | sh
+  ```
+
+  Bento goes to your Applications folder (`~/Applications`); open it from Launchpad or Spotlight. Until the app is signed, run the same line again to update it.
+- **Linux:** the same line as on macOS, in a terminal. It works on most distributions and adds Bento to your app menu. If you prefer a package, install the `.deb` with your software manager or with `sudo apt install ./bento_*.deb`; a portable `.zip` is also available.
+
+**Why a command and not a download button?** Bento's Windows and macOS packages are not code-signed yet (the certificate is pending, see the [code signing policy](https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md)). When a browser downloads an unsigned app, Windows SmartScreen and macOS Gatekeeper warn that it may be unsafe. The command does the check those warnings ask for: it verifies that the file is exactly the one Bento published and signed. The scripts are short and open: read [`install-desktop.ps1`](https://github.com/invrnt/bento/blob/main/scripts/install/install-desktop.ps1) and [`install-desktop.sh`](https://github.com/invrnt/bento/blob/main/scripts/install/install-desktop.sh) before you run them if you like. On Windows 11 with **Smart App Control** turned on, Windows may still block Bento until it is signed; use the manual download below in that case only after checking it.
+
+**Manual download.** You can still download the installer yourself from the [releases page](https://github.com/invrnt/bento/releases/latest), check it ([Verify your downloads](verify-downloads.md)) and open it:
+
+- **Windows:** `Bento-<version>-Setup.exe`. SmartScreen may show “Windows protected your PC”: choose **More info** › **Run anyway**.
+- **macOS:** the `.dmg` for your processor (Apple silicon or Intel); drag Bento to Applications. macOS blocks the first launch: run `xattr -dr com.apple.quarantine /Applications/Bento.app` in Terminal (or use System Settings › Privacy & Security › **Open Anyway** when macOS offers it). Until the app is signed, you update it on macOS by downloading the new `.dmg`.
 
 ## First run
 

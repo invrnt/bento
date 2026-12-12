@@ -36,3 +36,13 @@
 
 /assets/social/*
   Cache-Control: public, max-age=86400
+
+# Desktop installers copied from scripts/install/ by scripts/build.mjs. PowerShell's `irm` and `curl | sh` need
+# plain text; a short cache so a fix reaches people quickly.
+/install.ps1
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
+
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300

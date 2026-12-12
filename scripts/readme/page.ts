@@ -91,12 +91,12 @@ const EN = {
   pick: [`Linux`, `macOS`, `Windows`, `Android`, `Terminal and AI agents`],
   linux: `Linux: desktop app for any distro, no sudo`,
   macos: `macOS 13 or later, Apple silicon or Intel`,
-  windows: `Windows x64 installer`,
+  windows: `Windows 10 or 11: one line in PowerShell`,
   android: `Android 10 or later, signed APK`,
   terminal: `Terminal and AI agents: the bento CLI`,
   panel_linux: `Paste the line in a terminal, open Bento from your app menu and connect your Telegram.`,
-  panel_macos: `Download the .dmg for your chip, drag Bento to Applications and connect your Telegram.`,
-  panel_windows: `Download the installer, run it and connect your Telegram.`,
+  panel_macos: `Paste the line in Terminal: it checks the download, puts Bento in your Applications and you connect your Telegram.`,
+  panel_windows: `Paste the line in PowerShell: it checks the installer, installs Bento for your user and you connect your Telegram.`,
   panel_android: `Install the signed APK, scan the QR from your computer and your photos back up encrypted.`,
   panel_terminal: `Install the CLI with one line, run bento setup and let your assistant file things for you.`,
   download: `Download for {}`,
@@ -121,12 +121,12 @@ const ES = {
   pick: [`Linux`, `macOS`, `Windows`, `Android`, `Terminal y agentes de IA`],
   linux: `Linux: app de escritorio para cualquier distro, sin sudo`,
   macos: `macOS 13 o posterior, Apple silicon o Intel`,
-  windows: `Windows x64, instalador`,
+  windows: `Windows 10 u 11: una línea en PowerShell`,
   android: `Android 10 o posterior, APK firmado`,
   terminal: `Terminal y agentes de IA: el CLI bento`,
   panel_linux: `Pega la línea en una terminal, abre Bento desde tu menú de aplicaciones y conecta tu Telegram.`,
-  panel_macos: `Descarga el .dmg de tu procesador, arrastra Bento a Aplicaciones y conecta tu Telegram.`,
-  panel_windows: `Descarga el instalador, ejecútalo y conecta tu Telegram.`,
+  panel_macos: `Pega la línea en Terminal: comprueba la descarga, pone Bento en tus Aplicaciones y conectas tu Telegram.`,
+  panel_windows: `Pega la línea en PowerShell: comprueba el instalador, instala Bento para tu usuario y conectas tu Telegram.`,
   panel_android: `Instala el APK firmado, escanea el QR desde tu computador y tus fotos se respaldan cifradas.`,
   panel_terminal: `Instala el CLI con una línea, ejecuta bento setup y deja que tu asistente ordene por ti.`,
   download: `Descargar para {}`,
@@ -147,43 +147,49 @@ const ES = {
 const LINUX: Record<Lang, string> = {
   en: `
 \`\`\`sh
-curl -fsSL ${RAW}/install-desktop.sh | sh
+curl -fsSL ${SITE}/install.sh | sh
 \`\`\`
 
 Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
 installed. Prefer a package?
 The [latest release](${RELEASES}) has a \`.deb\` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
-same line ending in \`| sh -s -- --uninstall\`; your library stays untouched.
+same line ending in \`| sh -s -- --uninstall\`; your library stays untouched. The script is short and open:
+[read it](scripts/install/install-desktop.sh) before you run it.
 [Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
 `,
   es: `
 \`\`\`sh
-curl -fsSL ${RAW}/install-desktop.sh | sh
+curl -fsSL ${SITE}/install.sh | sh
 \`\`\`
 
 Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE y otras. Se comprueban la firma de la versión y el SHA-256 de la descarga antes de instalar nada.
 ¿Prefieres un paquete?
 La [última versión](${RELEASES}) trae un \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
-ejecuta la misma línea terminada en \`| sh -s -- --uninstall\`; tu biblioteca queda intacta.
+ejecuta la misma línea terminada en \`| sh -s -- --uninstall\`; tu biblioteca queda intacta. El script es corto y
+abierto: [léelo](scripts/install/install-desktop.sh) antes de ejecutarlo.
 [Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 `,
 };
 
 const MACOS: Record<Lang, string> = {
   en: `
-From the [latest release](${RELEASES}), pick the \`.dmg\` for your processor (Apple silicon or Intel) and drag Bento
-to Applications. macOS 13 or later. Bento is not signed or notarized by Apple yet, so Gatekeeper blocks the first
-launch: [verify your download](docs/user/en/verify-downloads.md), then run this once in Terminal (or use System
-Settings › Privacy & Security › Open Anyway when macOS offers it):
-
 \`\`\`sh
-xattr -dr com.apple.quarantine /Applications/Bento.app
+curl -fsSL ${SITE}/install.sh | sh
 \`\`\`
 
-Until the app is signed, updates on macOS are manual: download the new \`.dmg\` from the releases page.
-[Getting started](docs/user/en/getting-started.md)
+macOS 13 or later, Apple silicon or Intel. Paste it into Terminal: it checks the release signature and the
+download's SHA-256, then puts Bento in \`~/Applications\` without asking for your password. Bento is not signed or
+notarized by Apple yet, so a \`.dmg\` downloaded with a browser is blocked on its first launch; a download made by
+the script is not, because it does the checks itself. The script is short and open:
+[read it](scripts/install/install-desktop.sh) before you run it. Until the app is signed, updates on macOS are
+manual: run the same line again. [Getting started](docs/user/en/getting-started.md)
+
+Prefer the \`.dmg\`? Pick the one for your processor in the [latest release](${RELEASES}), drag Bento to Applications,
+[verify your download](docs/user/en/verify-downloads.md) and run
+\`xattr -dr com.apple.quarantine /Applications/Bento.app\` once (or use System Settings › Privacy & Security ›
+Open Anyway when macOS offers it).
 
 Only want the terminal? This installs the \`bento\` CLI:
 
@@ -192,17 +198,21 @@ curl -fsSL ${RAW}/install.sh | sh
 \`\`\`
 `,
   es: `
-En la [última versión](${RELEASES}), elige el \`.dmg\` de tu procesador (Apple silicon o Intel) y arrastra Bento a
-Aplicaciones. macOS 13 o posterior. Bento aún no está firmado ni notarizado por Apple, así que Gatekeeper bloquea
-la primera apertura: [verifica tu descarga](docs/user/es/verificar-descargas.md) y luego ejecuta esto una vez en
-Terminal (o usa Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente cuando macOS lo ofrezca):
-
 \`\`\`sh
-xattr -dr com.apple.quarantine /Applications/Bento.app
+curl -fsSL ${SITE}/install.sh | sh
 \`\`\`
 
-Mientras la app no esté firmada, en macOS las actualizaciones son manuales: descarga el nuevo \`.dmg\` de la página
-de versiones. [Primeros pasos](docs/user/es/primeros-pasos.md)
+macOS 13 o posterior, Apple silicon o Intel. Pégala en Terminal: comprueba la firma de la versión y el SHA-256 de
+la descarga y pone Bento en \`~/Applications\` sin pedirte la contraseña. Bento aún no está firmado ni notarizado por
+Apple, así que un \`.dmg\` descargado con el navegador queda bloqueado en la primera apertura; lo que descarga el
+script no, porque hace él mismo las comprobaciones. El script es corto y abierto:
+[léelo](scripts/install/install-desktop.sh) antes de ejecutarlo. Mientras la app no esté firmada, en macOS las
+actualizaciones son manuales: vuelve a ejecutar la misma línea. [Primeros pasos](docs/user/es/primeros-pasos.md)
+
+¿Prefieres el \`.dmg\`? Elige el de tu procesador en la [última versión](${RELEASES}), arrastra Bento a
+Aplicaciones, [verifica tu descarga](docs/user/es/verificar-descargas.md) y ejecuta una vez
+\`xattr -dr com.apple.quarantine /Applications/Bento.app\` (o usa Ajustes del Sistema › Privacidad y seguridad ›
+Abrir igualmente cuando macOS lo ofrezca).
 
 ¿Solo quieres la terminal? Esto instala el CLI \`bento\`:
 
@@ -214,11 +224,22 @@ curl -fsSL ${RAW}/install.sh | sh
 
 const WINDOWS: Record<Lang, string> = {
   en: `
-From the [latest release](${RELEASES}), download \`Bento-<version>-Setup.exe\` and run it. The installer is not
-code-signed yet, so SmartScreen may show “Windows protected your PC”:
-[verify your download](docs/user/en/verify-downloads.md), then choose **More info** › **Run anyway**. Bento
-installs for your user, adds itself to Start and to “Send to” and updates itself from inside the app.
+\`\`\`powershell
+irm ${SITE}/install.ps1 | iex
+\`\`\`
+
+Windows 10 or 11, x64 (Arm through emulation). Paste it into PowerShell: it downloads \`Bento-<version>-Setup.exe\`
+from the [latest release](${RELEASES}), checks the release signature and the installer's SHA-256 and runs it. Bento
+installs for your user, without administrator rights, adds itself to Start and to “Send to” and then updates
+itself from inside the app.
+
+Why a command: the installer is not code-signed yet ([the certificate is pending](CODE_SIGNING.md)), so Windows
+distrusts it when a browser downloads it. The script does the checks you would do by hand and stops if anything
+doesn't match. It is short and open: [read it](scripts/install/install-desktop.ps1) before you run it.
 [Getting started](docs/user/en/getting-started.md)
+
+Prefer the \`.exe\`? Download it from the [latest release](${RELEASES}), [verify it](docs/user/en/verify-downloads.md)
+and, if SmartScreen shows “Windows protected your PC”, choose **More info** › **Run anyway**.
 
 Only want the terminal? In PowerShell, this installs the \`bento\` CLI:
 
@@ -227,11 +248,22 @@ irm ${RAW}/install.ps1 | iex
 \`\`\`
 `,
   es: `
-En la [última versión](${RELEASES}), descarga \`Bento-<versión>-Setup.exe\` y ejecútalo. El instalador aún no tiene
-firma de código, así que SmartScreen puede mostrar «Windows protegió su PC»:
-[verifica tu descarga](docs/user/es/verificar-descargas.md) y luego elige **Más información** › **Ejecutar de todas
-formas**. Bento se instala para tu usuario, se añade a Inicio y a «Enviar a» y se actualiza desde la propia app.
-[Primeros pasos](docs/user/es/primeros-pasos.md)
+\`\`\`powershell
+irm ${SITE}/install.ps1 | iex
+\`\`\`
+
+Windows 10 u 11, x64 (Arm mediante emulación). Pégala en PowerShell: descarga \`Bento-<versión>-Setup.exe\` de la
+[última versión](${RELEASES}), comprueba la firma de la versión y el SHA-256 del instalador y lo ejecuta. Bento se
+instala para tu usuario, sin permisos de administrador, se añade a Inicio y a «Enviar a» y después se actualiza
+desde la propia app.
+
+Por qué un comando: el instalador aún no tiene firma de código ([el certificado está en trámite](CODE_SIGNING.md)),
+así que Windows desconfía de él cuando lo descarga un navegador. El script hace las comprobaciones que harías a mano
+y se detiene si algo no coincide. Es corto y abierto: [léelo](scripts/install/install-desktop.ps1) antes de
+ejecutarlo. [Primeros pasos](docs/user/es/primeros-pasos.md)
+
+¿Prefieres el \`.exe\`? Descárgalo de la [última versión](${RELEASES}), [verifícalo](docs/user/es/verificar-descargas.md)
+y, si SmartScreen muestra «Windows protegió su PC», elige **Más información** › **Ejecutar de todas formas**.
 
 ¿Solo quieres la terminal? En PowerShell, esto instala el CLI \`bento\`:
 
@@ -327,15 +359,16 @@ Get the [latest release](${RELEASES}):
 
 | System | File |
 | --- | --- |
-| Windows x64 | Installer \`Bento-<version>-Setup.exe\` (not code-signed yet) |
-| macOS 13 or later (Apple silicon or Intel) | \`.dmg\` for your processor (not signed or notarized yet) |
-| Linux x64 and arm64 | \`curl -fsSL ${RAW}/install-desktop.sh \\| sh\`, or the \`.deb\` for Ubuntu 22.04 and Debian-based systems |
+| Windows 10 or 11 (x64) | \`irm ${SITE}/install.ps1 \\| iex\` in PowerShell, or the installer \`Bento-<version>-Setup.exe\` (not code-signed yet) |
+| macOS 13 or later (Apple silicon or Intel) | \`curl -fsSL ${SITE}/install.sh \\| sh\` in Terminal, or the \`.dmg\` for your processor (not signed or notarized yet) |
+| Linux x64 and arm64 | \`curl -fsSL ${SITE}/install.sh \\| sh\`, or the \`.deb\` for Ubuntu 22.04 and Debian-based systems |
 | Android 10 or later | Signed APK, \`arm64-v8a\` (recommended) or universal |
 
-Check your download against the signed \`SHA256SUMS\` of each release:
-[how to do it](docs/user/en/verify-downloads.md). The Windows and macOS packages are not code-signed yet, so the
-system warns before the first launch: [Getting started](docs/user/en/getting-started.md#install-bento) shows how to
-open them. Changes per version are in the [changelog](CHANGELOG.md).
+The one-line installers check the signed \`SHA256SUMS\` of the release for you and stop if anything doesn't match;
+their source is in [\`scripts/install/\`](scripts/install/). To check a manual download yourself:
+[how to do it](docs/user/en/verify-downloads.md). The Windows and macOS packages are not code-signed yet, so a
+browser download makes the system warn before the first launch:
+[Getting started](docs/user/en/getting-started.md#install-bento) shows how to open them. Changes per version are in the [changelog](CHANGELOG.md).
 
 ## Bento for Android
 
@@ -427,14 +460,15 @@ Descarga la [última versión](${RELEASES}):
 
 | Sistema | Archivo |
 | --- | --- |
-| Windows x64 | Instalador \`Bento-<versión>-Setup.exe\` (aún sin firma de código) |
-| macOS 13 o posterior (Apple silicon o Intel) | \`.dmg\` de tu procesador (aún sin firmar ni notarizar) |
-| Linux x64 y arm64 | \`curl -fsSL ${RAW}/install-desktop.sh \\| sh\`, o el \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian |
+| Windows 10 u 11 (x64) | \`irm ${SITE}/install.ps1 \\| iex\` en PowerShell, o el instalador \`Bento-<versión>-Setup.exe\` (aún sin firma de código) |
+| macOS 13 o posterior (Apple silicon o Intel) | \`curl -fsSL ${SITE}/install.sh \\| sh\` en Terminal, o el \`.dmg\` de tu procesador (aún sin firmar ni notarizar) |
+| Linux x64 y arm64 | \`curl -fsSL ${SITE}/install.sh \\| sh\`, o el \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian |
 | Android 10 o posterior | APK firmado, \`arm64-v8a\` (recomendado) o universal |
 
-Comprueba la descarga con el \`SHA256SUMS\` firmado de cada versión:
+Los instaladores de una línea comprueban por ti el \`SHA256SUMS\` firmado de la versión y se detienen si algo no
+coincide; su código está en [\`scripts/install/\`](scripts/install/). Para comprobar tú una descarga manual:
 [cómo hacerlo](docs/user/es/verificar-descargas.md). Los paquetes de Windows y macOS aún no tienen firma de
-código, así que el sistema avisa antes de la primera apertura:
+código, así que, descargados con el navegador, el sistema avisa antes de la primera apertura:
 [Primeros pasos](docs/user/es/primeros-pasos.md#instalar-bento) explica cómo abrirlos. Los cambios de cada versión
 están en el [registro de cambios](CHANGELOG.md).
 
@@ -606,20 +640,14 @@ export function renderReadme(lang: Lang): string {
       isOpen: true,
       anchor: "linux",
     }),
-    drawer(
-      "drawer-macos",
-      lang,
-      t.macos as string,
-      `${panel("macos")}\n\n${download("macos", "macOS", RELEASES)}\n${MACOS[lang]}`,
-      { group: "platform", anchor: "macos" },
-    ),
-    drawer(
-      "drawer-windows",
-      lang,
-      t.windows as string,
-      `${panel("windows")}\n\n${download("windows", "Windows", RELEASES)}\n${WINDOWS[lang]}`,
-      { group: "platform", anchor: "windows" },
-    ),
+    drawer("drawer-macos", lang, t.macos as string, `${panel("macos")}\n${MACOS[lang]}`, {
+      group: "platform",
+      anchor: "macos",
+    }),
+    drawer("drawer-windows", lang, t.windows as string, `${panel("windows")}\n${WINDOWS[lang]}`, {
+      group: "platform",
+      anchor: "windows",
+    }),
     drawer(
       "drawer-android",
       lang,

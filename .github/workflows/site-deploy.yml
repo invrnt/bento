@@ -1,6 +1,6 @@
 # Deploys bentocloud.app (apps/site) to Cloudflare Pages. It runs when a release is published, so the download
-# buttons and APK hashes follow every release, and when the site changes on main. It always deploys the site from
-# main and points it at the newest published vX.Y.Z and android-vX.Y.Z releases (scripts/sync-release.mjs).
+# buttons and APK hashes follow every release, and when the site or the desktop installers it serves change on
+# main. It always deploys the site from main and points it at the newest published vX.Y.Z and android-vX.Y.Z releases (scripts/sync-release.mjs).
 # The only secret is a Cloudflare token limited to Pages: Edit, in the `site-deploy` environment. No signing key.
 # See docs/dev/site.md.
 name: Site deploy
@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "apps/site/**"
+      - "scripts/install/install-desktop.*" # served as bentocloud.app/install.{sh,ps1}
       - ".github/workflows/site-deploy.yml"
   workflow_dispatch:
 

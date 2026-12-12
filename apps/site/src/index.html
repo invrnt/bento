@@ -555,34 +555,57 @@
       <div class="section-head" data-reveal>
         <span class="eyebrow">Empieza gratis hoy</span>
         <h2 id="descargar-titulo">Recupera tu nube en dos minutos</h2>
-        <p>Gratis, software libre (AGPL-3.0) y con sumas de verificación firmadas en cada versión. Descarga la app para tu computador o Android, o instala la CLI en una sola línea. <a href="https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md">Política de firma de código</a>.</p>
+        <p>Gratis, software libre (AGPL-3.0) y con sumas de verificación firmadas en cada versión. Instala la app de escritorio con un comando que comprueba la firma de cada descarga, o descarga el instalador; en Android, el APK firmado. <a href="https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md">Política de firma de código</a>.</p>
       </div>
       <div class="download-tray" data-stagger>
         <article class="download-card" data-os="windows">
           <span class="os-badge" data-os-badge hidden>Tu sistema</span>
           <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>Windows</h3>
-          <p class="meta">Windows x64. Instalador (.exe), aún sin firma de código: si SmartScreen te avisa, comprueba el SHA-256 y elige Más información › Ejecutar de todas formas.</p>
+          <p class="meta">Windows 10 u 11 (x64). Pega esto en PowerShell: descarga el instalador desde GitHub, comprueba su firma y su SHA-256 y lo instala para tu usuario, sin permisos de administrador.</p>
+          <div class="cli-snippet">
+            <code id="install-windows-cmd">irm https://bentocloud.app/install.ps1 | iex</code>
+            <button type="button" class="copy-cmd" data-copy-target="install-windows-cmd" data-copied-label="Copiado">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span data-copy-label>Copiar</span>
+            </button>
+          </div>
+          <p class="checksums">El instalador aún no tiene firma de código (está en trámite), y Windows desconfía de él si lo descargas con el navegador. El script es abierto: <a href="https://github.com/invrnt/bento/blob/main/scripts/install/install-desktop.ps1">léelo antes de ejecutarlo</a>.</p>
           <div class="button-row">
-            <a class="button button-primary" data-asset="windows-x64" href="https://github.com/invrnt/bento/releases/latest">Descargar para Windows</a>
+            <a class="button button-secondary" data-asset="windows-x64" href="https://github.com/invrnt/bento/releases/latest">O descarga el instalador (.exe)</a>
           </div>
           <a class="checksums" data-checksums="windows-x64" href="https://github.com/invrnt/bento/releases/latest">Sumas SHA-256 para Windows</a>
         </article>
         <article class="download-card" data-os="macos">
           <span class="os-badge" data-os-badge hidden>Tu sistema</span>
           <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg>macOS</h3>
-          <p class="meta">macOS 13 o posterior (.dmg). Aún no está notarizado, así que macOS bloquea la primera apertura: <a href="https://github.com/invrnt/bento/blob/main/docs/user/es/verificar-descargas.md#firmas-de-la-plataforma-y-primera-apertura">cómo abrirlo</a>.</p>
+          <p class="meta">macOS 13 o posterior, Apple silicon o Intel. Pega esto en Terminal: comprueba la firma y el SHA-256 e instala Bento en tus Aplicaciones, sin contraseña de administrador.</p>
+          <div class="cli-snippet">
+            <code id="install-macos-cmd">curl -fsSL https://bentocloud.app/install.sh | sh</code>
+            <button type="button" class="copy-cmd" data-copy-target="install-macos-cmd" data-copied-label="Copiado">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span data-copy-label>Copiar</span>
+            </button>
+          </div>
+          <p class="checksums">Bento aún no está notarizado por Apple, así que el .dmg descargado con el navegador queda bloqueado en la primera apertura (<a href="https://github.com/invrnt/bento/blob/main/docs/user/es/verificar-descargas.md#firmas-de-la-plataforma-y-primera-apertura">cómo abrirlo</a>). El comando lo evita. <a href="https://github.com/invrnt/bento/blob/main/scripts/install/install-desktop.sh">Lee el script</a>.</p>
           <div class="button-row">
-            <a class="button button-primary" data-asset="macos-arm64" href="https://github.com/invrnt/bento/releases/latest">Apple silicon (M1 o posterior)</a>
-            <a class="button button-secondary" data-asset="macos-x64" href="https://github.com/invrnt/bento/releases/latest">Mac con Intel</a>
+            <a class="button button-secondary" data-asset="macos-arm64" href="https://github.com/invrnt/bento/releases/latest">O descarga el .dmg (Apple silicon)</a>
+            <a class="button button-secondary" data-asset="macos-x64" href="https://github.com/invrnt/bento/releases/latest">.dmg para Mac con Intel</a>
           </div>
           <p class="checksums"><a data-checksums="macos-arm64" href="https://github.com/invrnt/bento/releases/latest">Sumas SHA-256 (Apple silicon)</a> · <a data-checksums="macos-x64" href="https://github.com/invrnt/bento/releases/latest">Sumas SHA-256 (Intel)</a></p>
         </article>
         <article class="download-card" data-os="linux">
           <span class="os-badge" data-os-badge hidden>Tu sistema</span>
           <h3><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>Linux</h3>
-          <p class="meta">Ubuntu 22.04 x64 y compatibles con Debian. Otras distribuciones pueden funcionar sin soporte oficial.</p>
+          <p class="meta">Ubuntu 22.04 x64 y compatibles con Debian; otras distribuciones pueden funcionar sin soporte oficial. El comando lo instala para tu usuario, sin sudo, tras comprobar la firma y el SHA-256.</p>
+          <div class="cli-snippet">
+            <code id="install-linux-cmd">curl -fsSL https://bentocloud.app/install.sh | sh</code>
+            <button type="button" class="copy-cmd" data-copy-target="install-linux-cmd" data-copied-label="Copiado">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span data-copy-label>Copiar</span>
+            </button>
+          </div>
           <div class="button-row">
-            <a class="button button-primary" data-asset="linux-x64-deb" href="https://github.com/invrnt/bento/releases/latest">Paquete .deb</a>
+            <a class="button button-secondary" data-asset="linux-x64-deb" href="https://github.com/invrnt/bento/releases/latest">Paquete .deb</a>
             <a class="button button-secondary" data-asset="linux-x64-zip" href="https://github.com/invrnt/bento/releases/latest">Portátil (.zip)</a>
           </div>
           <a class="checksums" data-checksums="linux-x64" href="https://github.com/invrnt/bento/releases/latest">Sumas SHA-256 para Linux</a>

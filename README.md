@@ -22,14 +22,15 @@
 </p>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install-desktop.sh | sh
+curl -fsSL https://bentocloud.app/install.sh | sh
 ```
 
 Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
 installed. Prefer a package?
 The [latest release](https://github.com/invrnt/bento/releases/latest) has a `.deb` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
-same line ending in `| sh -s -- --uninstall`; your library stays untouched.
+same line ending in `| sh -s -- --uninstall`; your library stays untouched. The script is short and open:
+[read it](scripts/install/install-desktop.sh) before you run it.
 [Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
 
 </details>
@@ -39,23 +40,25 @@ same line ending in `| sh -s -- --uninstall`; your library stays untouched.
 <a id="macos"></a>
 
 <p>
-<a href="docs/assets/readme/panel-macos-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-en-light-m.svg"><img src="docs/assets/readme/panel-macos-en-light.svg" width="100%" align="top" alt="Download the .dmg for your chip, drag Bento to Applications and connect your Telegram."></picture></a>
-<a href="docs/assets/readme/panel-macos-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-en-dark-m.svg"><img src="docs/assets/readme/panel-macos-en-dark.svg" width="100%" align="top" alt="Download the .dmg for your chip, drag Bento to Applications and connect your Telegram."></picture></a>
+<a href="docs/assets/readme/panel-macos-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-en-light-m.svg"><img src="docs/assets/readme/panel-macos-en-light.svg" width="100%" align="top" alt="Paste the line in Terminal: it checks the download, puts Bento in your Applications and you connect your Telegram."></picture></a>
+<a href="docs/assets/readme/panel-macos-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-en-dark-m.svg"><img src="docs/assets/readme/panel-macos-en-dark.svg" width="100%" align="top" alt="Paste the line in Terminal: it checks the download, puts Bento in your Applications and you connect your Telegram."></picture></a>
 </p>
 
-<p><a href="https://github.com/invrnt/bento/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-download-macos-en-m.svg"><img src="docs/assets/readme/key-download-macos-en.svg" width="50%" align="top" alt="Download for macOS"></picture></a></p>
-
-From the [latest release](https://github.com/invrnt/bento/releases/latest), pick the `.dmg` for your processor (Apple silicon or Intel) and drag Bento
-to Applications. macOS 13 or later. Bento is not signed or notarized by Apple yet, so Gatekeeper blocks the first
-launch: [verify your download](docs/user/en/verify-downloads.md), then run this once in Terminal (or use System
-Settings › Privacy & Security › Open Anyway when macOS offers it):
-
 ```sh
-xattr -dr com.apple.quarantine /Applications/Bento.app
+curl -fsSL https://bentocloud.app/install.sh | sh
 ```
 
-Until the app is signed, updates on macOS are manual: download the new `.dmg` from the releases page.
-[Getting started](docs/user/en/getting-started.md)
+macOS 13 or later, Apple silicon or Intel. Paste it into Terminal: it checks the release signature and the
+download's SHA-256, then puts Bento in `~/Applications` without asking for your password. Bento is not signed or
+notarized by Apple yet, so a `.dmg` downloaded with a browser is blocked on its first launch; a download made by
+the script is not, because it does the checks itself. The script is short and open:
+[read it](scripts/install/install-desktop.sh) before you run it. Until the app is signed, updates on macOS are
+manual: run the same line again. [Getting started](docs/user/en/getting-started.md)
+
+Prefer the `.dmg`? Pick the one for your processor in the [latest release](https://github.com/invrnt/bento/releases/latest), drag Bento to Applications,
+[verify your download](docs/user/en/verify-downloads.md) and run
+`xattr -dr com.apple.quarantine /Applications/Bento.app` once (or use System Settings › Privacy & Security ›
+Open Anyway when macOS offers it).
 
 Only want the terminal? This installs the `bento` CLI:
 
@@ -66,21 +69,30 @@ curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/i
 </details>
 
 <details name="platform">
-<summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-en-m.svg"><img src="docs/assets/readme/drawer-windows-en.svg" width="94%" align="middle" alt="Windows x64 installer"></picture></summary>
+<summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-en-m.svg"><img src="docs/assets/readme/drawer-windows-en.svg" width="94%" align="middle" alt="Windows 10 or 11: one line in PowerShell"></picture></summary>
 <a id="windows"></a>
 
 <p>
-<a href="docs/assets/readme/panel-windows-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-light-m.svg"><img src="docs/assets/readme/panel-windows-en-light.svg" width="100%" align="top" alt="Download the installer, run it and connect your Telegram."></picture></a>
-<a href="docs/assets/readme/panel-windows-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-dark-m.svg"><img src="docs/assets/readme/panel-windows-en-dark.svg" width="100%" align="top" alt="Download the installer, run it and connect your Telegram."></picture></a>
+<a href="docs/assets/readme/panel-windows-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-light-m.svg"><img src="docs/assets/readme/panel-windows-en-light.svg" width="100%" align="top" alt="Paste the line in PowerShell: it checks the installer, installs Bento for your user and you connect your Telegram."></picture></a>
+<a href="docs/assets/readme/panel-windows-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-dark-m.svg"><img src="docs/assets/readme/panel-windows-en-dark.svg" width="100%" align="top" alt="Paste the line in PowerShell: it checks the installer, installs Bento for your user and you connect your Telegram."></picture></a>
 </p>
 
-<p><a href="https://github.com/invrnt/bento/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-download-windows-en-m.svg"><img src="docs/assets/readme/key-download-windows-en.svg" width="50%" align="top" alt="Download for Windows"></picture></a></p>
+```powershell
+irm https://bentocloud.app/install.ps1 | iex
+```
 
-From the [latest release](https://github.com/invrnt/bento/releases/latest), download `Bento-<version>-Setup.exe` and run it. The installer is not
-code-signed yet, so SmartScreen may show “Windows protected your PC”:
-[verify your download](docs/user/en/verify-downloads.md), then choose **More info** › **Run anyway**. Bento
-installs for your user, adds itself to Start and to “Send to” and updates itself from inside the app.
+Windows 10 or 11, x64 (Arm through emulation). Paste it into PowerShell: it downloads `Bento-<version>-Setup.exe`
+from the [latest release](https://github.com/invrnt/bento/releases/latest), checks the release signature and the installer's SHA-256 and runs it. Bento
+installs for your user, without administrator rights, adds itself to Start and to “Send to” and then updates
+itself from inside the app.
+
+Why a command: the installer is not code-signed yet ([the certificate is pending](CODE_SIGNING.md)), so Windows
+distrusts it when a browser downloads it. The script does the checks you would do by hand and stops if anything
+doesn't match. It is short and open: [read it](scripts/install/install-desktop.ps1) before you run it.
 [Getting started](docs/user/en/getting-started.md)
+
+Prefer the `.exe`? Download it from the [latest release](https://github.com/invrnt/bento/releases/latest), [verify it](docs/user/en/verify-downloads.md)
+and, if SmartScreen shows “Windows protected your PC”, choose **More info** › **Run anyway**.
 
 Only want the terminal? In PowerShell, this installs the `bento` CLI:
 
@@ -251,15 +263,16 @@ Get the [latest release](https://github.com/invrnt/bento/releases/latest):
 
 | System | File |
 | --- | --- |
-| Windows x64 | Installer `Bento-<version>-Setup.exe` (not code-signed yet) |
-| macOS 13 or later (Apple silicon or Intel) | `.dmg` for your processor (not signed or notarized yet) |
-| Linux x64 and arm64 | `curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install-desktop.sh \| sh`, or the `.deb` for Ubuntu 22.04 and Debian-based systems |
+| Windows 10 or 11 (x64) | `irm https://bentocloud.app/install.ps1 \| iex` in PowerShell, or the installer `Bento-<version>-Setup.exe` (not code-signed yet) |
+| macOS 13 or later (Apple silicon or Intel) | `curl -fsSL https://bentocloud.app/install.sh \| sh` in Terminal, or the `.dmg` for your processor (not signed or notarized yet) |
+| Linux x64 and arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, or the `.deb` for Ubuntu 22.04 and Debian-based systems |
 | Android 10 or later | Signed APK, `arm64-v8a` (recommended) or universal |
 
-Check your download against the signed `SHA256SUMS` of each release:
-[how to do it](docs/user/en/verify-downloads.md). The Windows and macOS packages are not code-signed yet, so the
-system warns before the first launch: [Getting started](docs/user/en/getting-started.md#install-bento) shows how to
-open them. Changes per version are in the [changelog](CHANGELOG.md).
+The one-line installers check the signed `SHA256SUMS` of the release for you and stop if anything doesn't match;
+their source is in [`scripts/install/`](scripts/install/). To check a manual download yourself:
+[how to do it](docs/user/en/verify-downloads.md). The Windows and macOS packages are not code-signed yet, so a
+browser download makes the system warn before the first launch:
+[Getting started](docs/user/en/getting-started.md#install-bento) shows how to open them. Changes per version are in the [changelog](CHANGELOG.md).
 
 ## Bento for Android
 

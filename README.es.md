@@ -22,14 +22,15 @@
 </p>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install-desktop.sh | sh
+curl -fsSL https://bentocloud.app/install.sh | sh
 ```
 
 Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE y otras. Se comprueban la firma de la versión y el SHA-256 de la descarga antes de instalar nada.
 ¿Prefieres un paquete?
 La [última versión](https://github.com/invrnt/bento/releases/latest) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
-ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta.
+ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta. El script es corto y
+abierto: [léelo](scripts/install/install-desktop.sh) antes de ejecutarlo.
 [Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 
 </details>
@@ -39,23 +40,25 @@ ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca que
 <a id="macos"></a>
 
 <p>
-<a href="docs/assets/readme/panel-macos-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-es-light-m.svg"><img src="docs/assets/readme/panel-macos-es-light.svg" width="100%" align="top" alt="Descarga el .dmg de tu procesador, arrastra Bento a Aplicaciones y conecta tu Telegram."></picture></a>
-<a href="docs/assets/readme/panel-macos-es-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-es-dark-m.svg"><img src="docs/assets/readme/panel-macos-es-dark.svg" width="100%" align="top" alt="Descarga el .dmg de tu procesador, arrastra Bento a Aplicaciones y conecta tu Telegram."></picture></a>
+<a href="docs/assets/readme/panel-macos-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-es-light-m.svg"><img src="docs/assets/readme/panel-macos-es-light.svg" width="100%" align="top" alt="Pega la línea en Terminal: comprueba la descarga, pone Bento en tus Aplicaciones y conectas tu Telegram."></picture></a>
+<a href="docs/assets/readme/panel-macos-es-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-es-dark-m.svg"><img src="docs/assets/readme/panel-macos-es-dark.svg" width="100%" align="top" alt="Pega la línea en Terminal: comprueba la descarga, pone Bento en tus Aplicaciones y conectas tu Telegram."></picture></a>
 </p>
 
-<p><a href="https://github.com/invrnt/bento/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-download-macos-es-m.svg"><img src="docs/assets/readme/key-download-macos-es.svg" width="50%" align="top" alt="Descargar para macOS"></picture></a></p>
-
-En la [última versión](https://github.com/invrnt/bento/releases/latest), elige el `.dmg` de tu procesador (Apple silicon o Intel) y arrastra Bento a
-Aplicaciones. macOS 13 o posterior. Bento aún no está firmado ni notarizado por Apple, así que Gatekeeper bloquea
-la primera apertura: [verifica tu descarga](docs/user/es/verificar-descargas.md) y luego ejecuta esto una vez en
-Terminal (o usa Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente cuando macOS lo ofrezca):
-
 ```sh
-xattr -dr com.apple.quarantine /Applications/Bento.app
+curl -fsSL https://bentocloud.app/install.sh | sh
 ```
 
-Mientras la app no esté firmada, en macOS las actualizaciones son manuales: descarga el nuevo `.dmg` de la página
-de versiones. [Primeros pasos](docs/user/es/primeros-pasos.md)
+macOS 13 o posterior, Apple silicon o Intel. Pégala en Terminal: comprueba la firma de la versión y el SHA-256 de
+la descarga y pone Bento en `~/Applications` sin pedirte la contraseña. Bento aún no está firmado ni notarizado por
+Apple, así que un `.dmg` descargado con el navegador queda bloqueado en la primera apertura; lo que descarga el
+script no, porque hace él mismo las comprobaciones. El script es corto y abierto:
+[léelo](scripts/install/install-desktop.sh) antes de ejecutarlo. Mientras la app no esté firmada, en macOS las
+actualizaciones son manuales: vuelve a ejecutar la misma línea. [Primeros pasos](docs/user/es/primeros-pasos.md)
+
+¿Prefieres el `.dmg`? Elige el de tu procesador en la [última versión](https://github.com/invrnt/bento/releases/latest), arrastra Bento a
+Aplicaciones, [verifica tu descarga](docs/user/es/verificar-descargas.md) y ejecuta una vez
+`xattr -dr com.apple.quarantine /Applications/Bento.app` (o usa Ajustes del Sistema › Privacidad y seguridad ›
+Abrir igualmente cuando macOS lo ofrezca).
 
 ¿Solo quieres la terminal? Esto instala el CLI `bento`:
 
@@ -66,21 +69,30 @@ curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/i
 </details>
 
 <details name="platform">
-<summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-es-m.svg"><img src="docs/assets/readme/drawer-windows-es.svg" width="94%" align="middle" alt="Windows x64, instalador"></picture></summary>
+<summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-es-m.svg"><img src="docs/assets/readme/drawer-windows-es.svg" width="94%" align="middle" alt="Windows 10 u 11: una línea en PowerShell"></picture></summary>
 <a id="windows"></a>
 
 <p>
-<a href="docs/assets/readme/panel-windows-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-es-light-m.svg"><img src="docs/assets/readme/panel-windows-es-light.svg" width="100%" align="top" alt="Descarga el instalador, ejecútalo y conecta tu Telegram."></picture></a>
-<a href="docs/assets/readme/panel-windows-es-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-es-dark-m.svg"><img src="docs/assets/readme/panel-windows-es-dark.svg" width="100%" align="top" alt="Descarga el instalador, ejecútalo y conecta tu Telegram."></picture></a>
+<a href="docs/assets/readme/panel-windows-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-es-light-m.svg"><img src="docs/assets/readme/panel-windows-es-light.svg" width="100%" align="top" alt="Pega la línea en PowerShell: comprueba el instalador, instala Bento para tu usuario y conectas tu Telegram."></picture></a>
+<a href="docs/assets/readme/panel-windows-es-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-es-dark-m.svg"><img src="docs/assets/readme/panel-windows-es-dark.svg" width="100%" align="top" alt="Pega la línea en PowerShell: comprueba el instalador, instala Bento para tu usuario y conectas tu Telegram."></picture></a>
 </p>
 
-<p><a href="https://github.com/invrnt/bento/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-download-windows-es-m.svg"><img src="docs/assets/readme/key-download-windows-es.svg" width="50%" align="top" alt="Descargar para Windows"></picture></a></p>
+```powershell
+irm https://bentocloud.app/install.ps1 | iex
+```
 
-En la [última versión](https://github.com/invrnt/bento/releases/latest), descarga `Bento-<versión>-Setup.exe` y ejecútalo. El instalador aún no tiene
-firma de código, así que SmartScreen puede mostrar «Windows protegió su PC»:
-[verifica tu descarga](docs/user/es/verificar-descargas.md) y luego elige **Más información** › **Ejecutar de todas
-formas**. Bento se instala para tu usuario, se añade a Inicio y a «Enviar a» y se actualiza desde la propia app.
-[Primeros pasos](docs/user/es/primeros-pasos.md)
+Windows 10 u 11, x64 (Arm mediante emulación). Pégala en PowerShell: descarga `Bento-<versión>-Setup.exe` de la
+[última versión](https://github.com/invrnt/bento/releases/latest), comprueba la firma de la versión y el SHA-256 del instalador y lo ejecuta. Bento se
+instala para tu usuario, sin permisos de administrador, se añade a Inicio y a «Enviar a» y después se actualiza
+desde la propia app.
+
+Por qué un comando: el instalador aún no tiene firma de código ([el certificado está en trámite](CODE_SIGNING.md)),
+así que Windows desconfía de él cuando lo descarga un navegador. El script hace las comprobaciones que harías a mano
+y se detiene si algo no coincide. Es corto y abierto: [léelo](scripts/install/install-desktop.ps1) antes de
+ejecutarlo. [Primeros pasos](docs/user/es/primeros-pasos.md)
+
+¿Prefieres el `.exe`? Descárgalo de la [última versión](https://github.com/invrnt/bento/releases/latest), [verifícalo](docs/user/es/verificar-descargas.md)
+y, si SmartScreen muestra «Windows protegió su PC», elige **Más información** › **Ejecutar de todas formas**.
 
 ¿Solo quieres la terminal? En PowerShell, esto instala el CLI `bento`:
 
@@ -251,14 +263,15 @@ Descarga la [última versión](https://github.com/invrnt/bento/releases/latest):
 
 | Sistema | Archivo |
 | --- | --- |
-| Windows x64 | Instalador `Bento-<versión>-Setup.exe` (aún sin firma de código) |
-| macOS 13 o posterior (Apple silicon o Intel) | `.dmg` de tu procesador (aún sin firmar ni notarizar) |
-| Linux x64 y arm64 | `curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install-desktop.sh \| sh`, o el `.deb` para Ubuntu 22.04 y sistemas basados en Debian |
+| Windows 10 u 11 (x64) | `irm https://bentocloud.app/install.ps1 \| iex` en PowerShell, o el instalador `Bento-<versión>-Setup.exe` (aún sin firma de código) |
+| macOS 13 o posterior (Apple silicon o Intel) | `curl -fsSL https://bentocloud.app/install.sh \| sh` en Terminal, o el `.dmg` de tu procesador (aún sin firmar ni notarizar) |
+| Linux x64 y arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, o el `.deb` para Ubuntu 22.04 y sistemas basados en Debian |
 | Android 10 o posterior | APK firmado, `arm64-v8a` (recomendado) o universal |
 
-Comprueba la descarga con el `SHA256SUMS` firmado de cada versión:
+Los instaladores de una línea comprueban por ti el `SHA256SUMS` firmado de la versión y se detienen si algo no
+coincide; su código está en [`scripts/install/`](scripts/install/). Para comprobar tú una descarga manual:
 [cómo hacerlo](docs/user/es/verificar-descargas.md). Los paquetes de Windows y macOS aún no tienen firma de
-código, así que el sistema avisa antes de la primera apertura:
+código, así que, descargados con el navegador, el sistema avisa antes de la primera apertura:
 [Primeros pasos](docs/user/es/primeros-pasos.md#instalar-bento) explica cómo abrirlos. Los cambios de cada versión
 están en el [registro de cambios](CHANGELOG.md).
 
