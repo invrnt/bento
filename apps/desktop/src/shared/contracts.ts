@@ -230,4 +230,6 @@ export interface BentoDesktopBridge {
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
   /** Opens the fixed project repository in the default browser; takes no URL. */
   openRepository(): Promise<void>;
+  /** Local path of a dropped or picked File (`webUtils.getPathForFile`), or "" when it has none. */
+  pathForFile(file: File): string;
 }

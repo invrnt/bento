@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
   BentoDesktopBridge,
   DeepLink,
@@ -55,7 +55,11 @@ interface NarrowIpcRenderer {
   removeListener(channel: string, listener: (_event: unknown, payload: unknown) => void): void;
 }
 
-export function createBentoBridge(ipc: NarrowIpcRenderer): BentoDesktopBridge {
+interface NarrowWebUtils {
+  getPathForFile(file: File): string;
+}
+
+export function createBentoBridge(ipc: NarrowIpcRenderer, files?: NarrowWebUtils): BentoDesktopBridge {
   const subscribe = <T>(channel: string, listener: (payload: T) => void): (() => void) => {
     const guarded = (_event: unknown, payload: unknown): void => listener(payload as T);
     ipc.on(channel, guarded);
@@ -121,10 +125,19 @@ export function createBentoBridge(ipc: NarrowIpcRenderer): BentoDesktopBridge {
     savePageAsPdf: (request: SavePdfRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.savePageAsPdf, request) as Promise<SavePdfResult>,
     openRepository: () => ipc.invoke(IPC_CHANNELS.openRepository) as Promise<void>,
+    // Local path of a File the person dropped or picked ("" for files made in the page). Only reveals a path the
+    // person already handed to the page; the engine reads it when the web view can't (Windows paths > 260).
+    pathForFile: (file: File) => {
+      try {
+        return files?.getPathForFile(file) ?? "";
+      } catch {
+        return "";
+      }
+    },
   });
 }
 
-contextBridge.exposeInMainWorld("bento", createBentoBridge(ipcRenderer));
+contextBridge.exposeInMainWorld("bento", createBentoBridge(ipcRenderer, webUtils));
 
 declare global {
   interface Window {
