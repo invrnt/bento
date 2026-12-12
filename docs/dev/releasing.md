@@ -193,18 +193,13 @@ tool on GitHub-hosted runners (`release-build.yml`) and signed with `publish-rem
 
 1. **Changelog and version.** On a branch: `bento-release version bump <kind>` (or `changelog cut`), review
    `CHANGELOG.md`, open the pull request and merge it.
-2. **CI and local CI on the merged commit** of `main`. The CI workflow must be green on that commit
-   (`gh run list --workflow ci.yml --branch main`). Then record the local run, which adds the emulator journeys
-   and is the evidence the release build checks:
-
-   ```sh
-   git switch main && git pull --ff-only
-   scripts/local-ci.sh --full --record ~/.local/state/bento/local-ci.md
-   ```
-
-   The evidence log lives outside the repository (override with `BENTO_LOCAL_CI_LOG`); the release check
-   accepts a PASS for `HEAD` or for another commit with the same tree. Also run `make e2e` (the multi-process
-   journeys, a few minutes): neither CI nor local CI runs them ([multi-device](multi-device.md#automated-tests)).
+2. **CI on the merged commit** of `main`. `ci.yml`, `android.yml` and `android-journeys.yml` must be green on that
+   commit (`gh run list --branch main --commit <sha>`); the emulator journeys run in `android-journeys.yml`, so
+   nothing Android-heavy runs on this machine. `publish-remote` checks those runs and takes them as the release
+   evidence. A local `scripts/local-ci.sh --full --record ~/.local/state/bento/local-ci.md` is only a fallback
+   (`publish-remote` accepts its PASS when the Actions evidence is missing) and is still required by the local
+   `build --release` path. Also run `make e2e` (the multi-process journeys, a few minutes): neither CI nor local CI
+   runs them ([multi-device](multi-device.md#automated-tests)).
 3. **Tags** on the release commit (local only; the release SSH key in an agent):
 
    ```sh
@@ -405,8 +400,9 @@ full procedure, including bumping the model, is in [smart search](smart-search.m
 The repository is public, so GitHub Actions runs; every workflow is described in
 [continuous integration](ci.md). What matters for releases:
 
-- `ci.yml` must be green on the release commit of `main`. The local `--full` run is still required, because it
-  adds the emulator journeys and records the evidence `build --release` checks.
+- `ci.yml`, `android.yml` and `android-journeys.yml` (the emulator journeys) must be green on the release commit of
+  `main`; `publish-remote` checks them. A local `--full` run is needed only as a fallback, or for the local
+  `build --release` path, which checks the local CI log.
 - `release-build.yml` (manual, dispatched on a `v*` tag) builds every unsigned release component in parallel
   (`desktop-cli`, `addons`, `sbom`, `android`) and stages the product assets to a Draft GitHub Release via
   `stage-draft` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and

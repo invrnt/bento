@@ -67,9 +67,10 @@ scripts/local-ci.sh --full      # merge + emulator journeys (maintainers)
 ```
 
 GitHub Actions runs CI on every pull request and push to `main`; the aggregate `CI result` check is required to merge
-([docs/dev/ci.md](docs/dev/ci.md)). `scripts/local-ci.sh` reproduces those checks locally and runs what Actions does
-not: Android emulator journeys, benchmarks and the PASS evidence a signed release needs
-([docs/dev/local-ci.md](docs/dev/local-ci.md)).
+([docs/dev/ci.md](docs/dev/ci.md)). `scripts/local-ci.sh` reproduces those checks locally, plus benchmarks
+([docs/dev/local-ci.md](docs/dev/local-ci.md)). The Android emulator journeys run in `android-journeys.yml`, and those
+Actions runs are the evidence a signed release needs; a local `--full` PASS is only a fallback
+([docs/dev/releasing.md](docs/dev/releasing.md)).
 
 ## Style
 
