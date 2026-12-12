@@ -251,45 +251,65 @@ describe.skipIf(!PWSH || !HAVE_SSH_KEYGEN)("install-desktop.ps1 (PowerShell 7 of
     }
   }
 
-  test("a good signature and checksum reach the install step", async () => {
-    const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
-    const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed });
-    expect(result.stdout).toContain("Release signature OK");
-    expect(result.stdout).toContain("SHA-256 OK");
-    // Off Windows it stops right before running Setup.exe.
-    expect(result.stderr).toContain(`verified ${SETUP}, but it only runs on Windows`);
-  }, PWSH_TIMEOUT_MS);
+  test(
+    "a good signature and checksum reach the install step",
+    async () => {
+      const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
+      const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed });
+      expect(result.stdout).toContain("Release signature OK");
+      expect(result.stdout).toContain("SHA-256 OK");
+      // Off Windows it stops right before running Setup.exe.
+      expect(result.stderr).toContain(`verified ${SETUP}, but it only runs on Windows`);
+    },
+    PWSH_TIMEOUT_MS,
+  );
 
-  test("the embedded release key rejects another key", async () => {
-    const { release } = fakeRelease(t, { [SETUP]: "setup" });
-    const result = await run(release);
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("not signed by the Bento release key");
-    expect(result.stdout).not.toContain("Downloading");
-  }, PWSH_TIMEOUT_MS);
+  test(
+    "the embedded release key rejects another key",
+    async () => {
+      const { release } = fakeRelease(t, { [SETUP]: "setup" });
+      const result = await run(release);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("not signed by the Bento release key");
+      expect(result.stdout).not.toContain("Downloading");
+    },
+    PWSH_TIMEOUT_MS,
+  );
 
-  test("a missing signature is refused", async () => {
-    const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
-    rmSync(join(release, "SHA256SUMS.sig"));
-    const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed });
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("SHA256SUMS.sig");
-  }, PWSH_TIMEOUT_MS);
+  test(
+    "a missing signature is refused",
+    async () => {
+      const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
+      rmSync(join(release, "SHA256SUMS.sig"));
+      const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("SHA256SUMS.sig");
+    },
+    PWSH_TIMEOUT_MS,
+  );
 
-  test("a tampered installer is refused", async () => {
-    const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
-    writeFileSync(join(release, SETUP), "something else");
-    const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed });
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain(`SHA-256 mismatch for ${SETUP}`);
-  }, PWSH_TIMEOUT_MS);
+  test(
+    "a tampered installer is refused",
+    async () => {
+      const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
+      writeFileSync(join(release, SETUP), "something else");
+      const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(`SHA-256 mismatch for ${SETUP}`);
+    },
+    PWSH_TIMEOUT_MS,
+  );
 
-  test("leaves nothing behind in the caller's session", async () => {
-    const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
-    const epilogue = '"fail=$(Test-Path function:Fail) eap=$ErrorActionPreference"';
-    const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed }, epilogue);
-    expect(result.stdout).toContain("fail=False eap=Continue");
-  }, PWSH_TIMEOUT_MS);
+  test(
+    "leaves nothing behind in the caller's session",
+    async () => {
+      const { release, allowed } = fakeRelease(t, { [SETUP]: "setup" });
+      const epilogue = '"fail=$(Test-Path function:Fail) eap=$ErrorActionPreference"';
+      const result = await run(release, { BENTO_ALLOWED_SIGNERS: allowed }, epilogue);
+      expect(result.stdout).toContain("fail=False eap=Continue");
+    },
+    PWSH_TIMEOUT_MS,
+  );
 });
 
 const CAN_FAKE_MACOS = HAVE_SSH_KEYGEN && !!Bun.which("sh") && !!Bun.which("curl") && !!Bun.which("unzip");
