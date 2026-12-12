@@ -107,6 +107,24 @@ fetch() {
   [ "$(sha256_of "$dest")" = "$digest" ] || die "checksum mismatch for $url"
 }
 
+# windows_tar: Windows' own bsdtar. It writes and reads .zip files; Git Bash's GNU tar does neither.
+windows_tar() { echo "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"; }
+
+# unzip_to ARCHIVE DIR [MEMBER STRIP]: extracts a .zip, or only MEMBER without its first STRIP folders. Git for
+# Windows no longer ships unzip (GitHub's windows-2025 image 20261207), so Windows uses its own bsdtar instead.
+unzip_to() {
+  local archive="$1" dir="$2" member="${3:-}" strip="${4:-0}"
+  mkdir -p "$dir"
+  if [ "$WINDOWS" = 1 ]; then
+    "$(windows_tar)" -x -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$dir")" --strip-components "$strip" \
+      ${member:+"$member"} || die "could not extract $archive"
+  elif [ -n "$member" ]; then
+    unzip -q -o -j "$archive" "$member" -d "$dir" || die "could not extract $member from $archive"
+  else
+    unzip -q -o "$archive" -d "$dir" || die "could not extract $archive"
+  fi
+}
+
 # archive_dir PARENT NAME ARCHIVE: NAME/ under PARENT as a .tar.gz, or a .zip on Windows.
 archive_dir() {
   local parent="$1" name="$2" archive="$3"
@@ -114,9 +132,7 @@ archive_dir() {
   if [ "$WINDOWS" = 1 ]; then
     # Windows' own bsdtar writes standard `/` entry names (Windows PowerShell's Compress-Archive wrote
     # `bento-ocr\bento-ocr.exe`, which the release check and strict unzippers do not see as a folder).
-    local bsdtar
-    bsdtar="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
-    "$bsdtar" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" \
+    "$(windows_tar)" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$parent")" "$name" \
       || die "could not write $archive"
   else
     tar -czf "$archive" -C "$parent" "$name"
@@ -143,7 +159,7 @@ build_ocr() {
   local entry name digest
   for entry in "${OCR_MODELS[@]}"; do
     read -r name digest <<<"$entry"
-    unzip -q -o -j "$wheel" "rapidocr/models/$name" -d "$stage/models"
+    unzip_to "$wheel" "$stage/models" "rapidocr/models/$name" 2
     [ "$(sha256_of "$stage/models/$name")" = "$digest" ] || die "checksum mismatch for model $name"
   done
 
@@ -152,7 +168,7 @@ build_ocr() {
   fetch "https://github.com/microsoft/onnxruntime/releases/download/v${ort_version}/${ort_asset}" "$ort_sha" "$ort_archive"
   local ort_root="$work/ort/${ort_asset%.*}"
   case "$ort_asset" in
-    *.zip) unzip -q "$ort_archive" -d "$work/ort" ;;
+    *.zip) unzip_to "$ort_archive" "$work/ort" ;;
     *) tar -xzf "$ort_archive" -C "$work/ort"; ort_root="$work/ort/${ort_asset%.tgz}" ;;
   esac
   [ -d "$ort_root" ] || die "unexpected ONNX Runtime archive layout in $ort_asset"
