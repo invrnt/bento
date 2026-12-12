@@ -15,7 +15,7 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-12
+## [0.3.1] - 2026-12-12
 
 ### Added
 
@@ -75,6 +75,8 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: dropping a folder into Drive no longer fails as a whole when one file can't be read (on Windows, a
   full path over 260 characters): the rest uploads and that file is listed with an explanation.
 - **Desktop**: on Windows, the mouse wheel scrolls Drive again when the pointer is over the files, not only at the edge.
+- **Desktop**, **CLI**: the Windows OCR addon builds again on GitHub's current Windows image, which no longer has
+  `unzip`. 0.3.0 was tagged but never published for this reason.
 
 ## [0.2.1] - 2026-12-09
 
@@ -192,8 +194,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.0
+[unreleased]: https://github.com/invrnt/bento/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0
