@@ -2,6 +2,7 @@ import { Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Activity } from "../../api/activity";
+import type { WorkSummary } from "../../api/work";
 import { StatusDot } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -17,6 +18,8 @@ import type { ActivityStore } from "./activityStore";
 import { activityStore, useActivity } from "./activityStore";
 import { NoticeList } from "./NoticeList";
 import { TechnicalDetails } from "./TechnicalDetails";
+import type { UploadHeadline } from "./uploadModel";
+import { describeUploadHeadline, describeUploads, hasDiskFullFailure, uploadEtaSeconds } from "./uploadModel";
 import type { ActivityPageApi } from "./useActivityActions";
 import { defaultActivityPageApi, useActivityActions } from "./useActivityActions";
 import { FailureList, InProgressSection, SectionTitle, UpToDateSection } from "./WorkSections";
@@ -93,8 +96,18 @@ export function ActivityPage({
 
       {summary ? (
         <>
-          <Headline action={pauseButton} cloud={cloud.activity} headline={describeWorkHeadline(summary)} />
-          <InProgressSection allPaused={summary.paused} groups={visibleGroups(summary)} />
+          <Headline
+            action={pauseButton}
+            cloud={cloud.activity}
+            headline={describeWorkHeadline(summary)}
+            uploads={uploadHeadline(summary, cloud.activity)}
+          />
+          <InProgressSection
+            allPaused={summary.paused}
+            diskFull={hasDiskFullFailure(summary.attention)}
+            groups={visibleGroups(summary)}
+            uploads={cloud.activity?.uploads ?? null}
+          />
           <UpToDateSection groups={upToDateGroups(summary)} />
         </>
       ) : null}
@@ -127,21 +140,37 @@ export function ActivityPage({
   );
 }
 
+/** The uploads' own headline when they lead the work summary (speed, bytes ETA, or why they stopped). */
+function uploadHeadline(summary: WorkSummary, cloud: Activity | null): UploadHeadline | null {
+  const group = summary.groups.find((candidate) => candidate.id === "uploads");
+  if (summary.headline.state !== "working" || summary.headline.group !== "uploads" || !group) {
+    return null;
+  }
+  const stats = cloud?.uploads ?? null;
+  const view = describeUploads(group, stats, {
+    allPaused: summary.paused,
+    diskFull: hasDiskFullFailure(summary.attention),
+  });
+  return describeUploadHeadline(view, stats, uploadEtaSeconds(group, stats));
+}
+
 function Headline({
   action,
   cloud,
   headline,
+  uploads,
 }: {
   action: ReactNode;
   cloud: Activity | null;
   headline: WorkHeadlineText;
+  uploads: UploadHeadline | null;
 }) {
   // A removed device or a lost connection stops everything, so it takes the headline.
   const blocking = cloud ? describeActivity(cloud) : null;
   const override = blocking && (blocking.kind === "removed" || blocking.kind === "offline") ? blocking : null;
-  const title = override?.label ?? headline.title;
-  const detail = override?.detail ?? headline.detail;
-  const tone = override?.tone ?? headlineTones[headline.state];
+  const title = override?.label ?? uploads?.title ?? headline.title;
+  const detail = override?.detail ?? uploads?.detail ?? headline.detail;
+  const tone = override?.tone ?? uploads?.tone ?? headlineTones[headline.state];
 
   return (
     <Card

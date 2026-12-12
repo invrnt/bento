@@ -65,6 +65,17 @@ pub struct TransferStats {
     /// Live upload speed in this process (`upload_meter`); `None` when unknown (desktop API, downloads).
     #[serde(default)]
     pub bytes_per_second: Option<i64>,
+    /// Seconds since uploads last moved (a part sent, a file started or finished); `None` when unknown.
+    #[serde(default)]
+    pub seconds_since_progress: Option<i64>,
+    /// Bytes sent and size of the file being uploaded, when exactly one original is in flight.
+    #[serde(default)]
+    pub current_bytes_done: Option<i64>,
+    #[serde(default)]
+    pub current_bytes_total: Option<i64>,
+    /// Seconds left of a Telegram wait (flood wait) holding the uploads back; `None` when nothing waits.
+    #[serde(default)]
+    pub wait_seconds: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

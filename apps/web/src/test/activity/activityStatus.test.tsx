@@ -202,7 +202,7 @@ describe("describeActivity", () => {
 
   it("normalizes partial payloads and picks the poll interval", () => {
     const normalized = normalizeActivity({ summary: "uploading", uploads: { active: 1 } });
-    expect(normalized.uploads).toEqual({ ...idleStats, active: 1 });
+    expect(normalized.uploads).toMatchObject({ ...idleStats, active: 1, bytes_per_second: null, wait_seconds: null });
     expect(normalizeActivity({}).summary).toBe("up_to_date");
     expect(activityPollInterval(normalized)).toBe(3000);
     expect(activityPollInterval(activity())).toBe(15000);

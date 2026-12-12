@@ -155,7 +155,8 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
 ```json
 {
   "summary": "up_to_date|uploading|downloading|syncing|paused|offline|attention",
-  "uploads": { "active": 1, "queued": 11, "bytes_total": 1000, "bytes_done": 400, "eta_seconds": 180, "bytes_per_second": 2400000 },
+  "uploads": { "active": 1, "queued": 11, "bytes_total": 1000, "bytes_done": 400, "eta_seconds": 180, "bytes_per_second": 2400000,
+               "seconds_since_progress": 2, "current_bytes_done": 120, "current_bytes_total": 480, "wait_seconds": null },
   "downloads": { "active": 0, "queued": 0, "bytes_total": 0, "bytes_done": 0, "eta_seconds": null },
   "attention": [
     {
@@ -178,6 +179,13 @@ the process that serves the request (`bento-adapters/src/upload_meter.rs`); the 
 process on every platform. It is `null` when that process never uploaded and for downloads, and `0` when uploads
 exist but nothing moved lately. Android polls only this endpoint every 2 s while Actividad or the account sheet is on
 screen and something is moving.
+
+`uploads.seconds_since_progress` counts from the last time an upload of that process started, sent bytes or finished
+(`null` when it never uploaded); clients call uploads stuck after a few minutes of it while work is pending (desktop:
+3 min, since encrypting a large file sends nothing for a while). `current_bytes_done`/`current_bytes_total` are the
+plaintext bytes sent and the size of the original going up now, set only while exactly one original upload runs.
+`wait_seconds` is what is left of a Telegram flood wait holding uploads back, of any length (the `flood_wait`
+attention item only appears past 60 s); `null` when nothing waits or no upload is pending.
 
 Security attention items:
 

@@ -82,7 +82,8 @@ the page `GET /api/jobs` returns. The former Python backend did not serve these 
 - `attention`: newest first (at most 50), jobs that failed for good or wait for an automatic retry after an error
   (`next_retry_at`), skipping ones superseded by a later job of the same type for the same file and files that are
   gone or in the trash. `can_retry` says whether `POST /api/jobs/{job_id}/retry` accepts it. `error_code` is one of
-  `file_missing` (the file or its stored copy is gone), `file_corrupt` (it could not be decoded), `job_abandoned_repeatedly`,
+  `file_missing` (the file or its stored copy is gone), `disk_full` (this computer ran out of space: SQLite's
+  "database or disk is full", os error 28 or 112), `file_corrupt` (it could not be decoded), `job_abandoned_repeatedly`,
   or `<group>_failed` (`smart_search_failed`, `uploads_failed`, `downloads_failed`, `text_extraction_failed`,
   `thumbnails_failed`, `sync_failed`, `trash_failed`); `message` is readable English with paths replaced by `<path>`.
 - Pause is global and persisted on the device (`sync_state` key `work.paused`, survives restarts): the worker stops

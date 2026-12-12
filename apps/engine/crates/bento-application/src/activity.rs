@@ -252,7 +252,8 @@ impl ActivityService {
 pub fn build_activity(inputs: &ActivityInputs) -> Activity {
     let snapshot = &inputs.snapshot;
     let paused = inputs.policy.effective_paused();
-    let uploads = upload_stats(snapshot);
+    let mut uploads = upload_stats(snapshot);
+    uploads.wait_seconds = upload_wait_seconds(inputs);
     let attention = attention_items(inputs);
     // Work that cannot move right now: say so instead of "uploading" (a stopped worker uploads nothing).
     let stalled = attention
@@ -329,6 +330,10 @@ fn upload_stats(snapshot: &ActivitySnapshot) -> TransferStats {
         files_done,
         files_total,
         bytes_per_second: snapshot.upload_bytes_per_second,
+        seconds_since_progress: snapshot.upload_seconds_since_progress,
+        current_bytes_done: snapshot.current_upload.map(|(done, _)| done),
+        current_bytes_total: snapshot.current_upload.map(|(_, total)| total),
+        wait_seconds: None,
     }
 }
 
@@ -482,6 +487,30 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
     items
 }
 
+/// Seconds left of a Telegram wait holding the uploads back (any length, unlike the `flood_wait` attention item).
+fn upload_wait_seconds(inputs: &ActivityInputs) -> Option<i64> {
+    let snapshot = &inputs.snapshot;
+    if snapshot.uploads_running + snapshot.uploads_queued + snapshot.derived_pending == 0 {
+        return None;
+    }
+    remaining_seconds(
+        inputs.now?,
+        [snapshot.flood_wait_until, snapshot.telegram_flood_wait_until],
+    )
+}
+
+fn remaining_seconds(now: DateTime<Utc>, candidates: impl IntoIterator<Item = Option<DateTime<Utc>>>) -> Option<i64> {
+    candidates
+        .into_iter()
+        .flatten()
+        .map(|until| {
+            let millis = (until - now).num_milliseconds();
+            (millis as f64 / 1000.0).ceil() as i64
+        })
+        .filter(|value| *value > 0)
+        .max()
+}
+
 fn flood_wait_seconds(inputs: &ActivityInputs) -> Option<i64> {
     let now = inputs.now?;
     // Every source of a wait collapses into one `flood_wait` item showing the longest remaining wait.
@@ -494,15 +523,7 @@ fn flood_wait_seconds(inputs: &ActivityInputs) -> Option<i64> {
             candidates.push(sync.waiting_until);
         }
     }
-    candidates
-        .into_iter()
-        .flatten()
-        .map(|until| {
-            let millis = (until - now).num_milliseconds();
-            (millis as f64 / 1000.0).ceil() as i64
-        })
-        .filter(|value| *value > 0)
-        .max()
+    remaining_seconds(now, candidates)
 }
 
 fn item(
@@ -649,8 +670,35 @@ mod tests {
                 files_done: 0,
                 files_total: 15,
                 bytes_per_second: None,
+                ..TransferStats::default()
             }
         );
+    }
+
+    #[test]
+    fn uploads_report_the_current_file_stall_age_and_any_telegram_wait() {
+        let result = of(ActivitySnapshot {
+            uploads_running: 1,
+            uploads_queued: 2,
+            upload_bytes_total: 1000,
+            upload_seconds_since_progress: Some(42),
+            current_upload: Some((300, 800)),
+            flood_wait_until: Some(now() + Duration::seconds(30)),
+            telegram_flood_wait_until: Some(now() + Duration::seconds(10)),
+            ..ActivitySnapshot::default()
+        });
+        assert_eq!(result.uploads.seconds_since_progress, Some(42));
+        assert_eq!(
+            (result.uploads.current_bytes_done, result.uploads.current_bytes_total),
+            (Some(300), Some(800))
+        );
+        // A 30 s wait is below the attention threshold but still explains why nothing moves.
+        assert_eq!(result.uploads.wait_seconds, Some(30));
+        let idle = of(ActivitySnapshot {
+            flood_wait_until: Some(now() + Duration::seconds(30)),
+            ..ActivitySnapshot::default()
+        });
+        assert_eq!(idle.uploads.wait_seconds, None);
     }
 
     #[test]

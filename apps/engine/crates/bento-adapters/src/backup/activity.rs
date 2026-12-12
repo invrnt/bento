@@ -68,10 +68,16 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
     let (running, waiting): (Vec<&Job>, Vec<&Job>) = uploads.iter().partition(|job| job.status == JobStatus::Running);
     let original = BlobKind::Original.as_str();
     let bytes_total: i64 = uploads.iter().map(size).sum();
-    let mut bytes_done = upload_meter::sending_bytes();
+    let sending = upload_meter::sending_bytes();
+    let mut bytes_done = sending;
     for job in &running {
         bytes_done += progress(conn, job)?;
     }
+    let mut originals = running.iter().filter(|job| kind(job) == original);
+    let current_upload = match (originals.next(), originals.next()) {
+        (Some(job), None) if size(job) > 0 => Some(((progress(conn, job)? + sending).min(size(job)), size(job))),
+        _ => None,
+    };
     let (completed_bytes, completed_files) = batch_completed(conn, &uploads)?;
     let flood_until = waiting
         .iter()
@@ -119,6 +125,8 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         upload_bytes_total: bytes_total,
         upload_bytes_done: bytes_done,
         upload_bytes_per_second: upload_meter::bytes_per_second(),
+        upload_seconds_since_progress: upload_meter::seconds_since_progress(),
+        current_upload,
         upload_bytes_completed: completed_bytes,
         upload_files_completed: completed_files,
         backup_pending_files: backup_files,
