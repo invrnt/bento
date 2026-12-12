@@ -59,6 +59,10 @@ fn _stats(stats: &TransferStats) -> Value {
         "files_done": stats.files_done,
         "files_total": stats.files_total,
         "bytes_per_second": stats.bytes_per_second,
+        "seconds_since_progress": stats.seconds_since_progress,
+        "current_bytes_done": stats.current_bytes_done,
+        "current_bytes_total": stats.current_bytes_total,
+        "wait_seconds": stats.wait_seconds,
     })
 }
 
@@ -83,7 +87,8 @@ mod tests {
         assert_eq!(
             body["uploads"],
             json!({"active": 0, "queued": 0, "bytes_total": 0, "bytes_done": 0, "eta_seconds": null,
-                   "files_done": 0, "files_total": 0, "bytes_per_second": null})
+                   "files_done": 0, "files_total": 0, "bytes_per_second": null, "seconds_since_progress": null,
+                   "current_bytes_done": null, "current_bytes_total": null, "wait_seconds": null})
         );
     }
 }

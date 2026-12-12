@@ -27,6 +27,9 @@ turns `[Unreleased]` into the dated release section.
   Python environments detected by `pyvenv.cfg` whatever their name, `target`/`build` next to their project file,
   `__pycache__` and other caches) and whatever the folder's own `.gitignore` files ignore. The upload summary lists
   what was left out and why.
+- **Desktop**: Actividad shows whether uploads are moving: upload speed, bytes sent of the total, a time left based on
+  bytes, the file going up now with its own progress, and a clear state (moving, Telegram asked to wait, disk full,
+  or no progress for several minutes).
 
 ## [0.3.0] - 2026-12-12
 

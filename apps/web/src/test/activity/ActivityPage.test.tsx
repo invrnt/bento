@@ -154,11 +154,72 @@ describe("ActivityPage", () => {
     expect(bar).toHaveAttribute("aria-valuemin", "0");
     expect(bar).toHaveAttribute("aria-valuemax", "100");
 
-    expect(within(rows[1]).getByText("3 de 8 archivos · ~30 por hora")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("3 de 8 archivos")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("~30 por hora")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Ahora: Viaje.mov")).toBeInTheDocument();
 
     expect(within(rows[2]).getByText("En pausa")).toBeInTheDocument();
     expect(within(rows[2]).getByText("72 de 100 archivos · en pausa por ahora; se reanuda sola")).toBeInTheDocument();
+  });
+
+  it("shows upload speed, bytes, the current file and a moving badge", async () => {
+    const uploading = summary({
+      groups: [group({ current_item: "clase 1.mp4", done: 114, eta_seconds: 21180, id: "uploads", total: 678 })],
+      headline: { eta_seconds: 21180, group: "uploads", state: "working" },
+    });
+    const uploads = {
+      ...idleStats,
+      active: 1,
+      bytes_done: 3 * 1024 ** 3,
+      bytes_per_second: 2.5 * 1024 ** 2,
+      bytes_total: 30 * 1024 ** 3,
+      current_bytes_done: 120 * 1024 ** 2,
+      current_bytes_total: 480 * 1024 ** 2,
+      eta_seconds: 3 * 3600 + 600,
+      queued: 563,
+      seconds_since_progress: 0,
+    };
+    setup(uploading, { activity: activity({ summary: "uploading", uploads }) });
+
+    const row = await screen.findByText("114 de 678 archivos · 3 GB de 30 GB");
+    const item = row.closest("li") as HTMLElement;
+    await waitFor(() => expect(item).toHaveAttribute("data-state", "moving"));
+    expect(within(item).getByText("Avanzando")).toBeInTheDocument();
+    expect(within(item).getByText("2,5 MB/s · quedan ~3 h 10 min")).toBeInTheDocument();
+    expect(within(item).getByText("120 MB de 480 MB")).toBeInTheDocument();
+    expect(within(item).getByRole("progressbar", { name: "Progreso: Subiendo a tu nube" })).toHaveAttribute(
+      "aria-valuenow",
+      "10",
+    );
+    expect(within(item).getByRole("progressbar", { name: "Progreso del archivo actual" })).toHaveAttribute(
+      "aria-valuenow",
+      "25",
+    );
+    expect(screen.getByText("Quedan unos 3 h 10 min · 2,5 MB/s")).toBeInTheDocument();
+  });
+
+  it("says when uploads wait for Telegram", async () => {
+    const uploading = summary({
+      attention: [failure({ error_code: "disk_full", group: "uploads" })],
+      groups: [group({ done: 1, id: "uploads", total: 5 })],
+      headline: { eta_seconds: null, group: "uploads", state: "working" },
+    });
+    const waiting = { ...idleStats, active: 1, bytes_per_second: 0, bytes_total: 100, wait_seconds: 240 };
+    setup({ ...uploading, attention: [] }, { activity: activity({ summary: "uploading", uploads: waiting }) });
+    expect(await screen.findByText("Telegram pidió esperar")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Esperando a Telegram" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Se reanuda sola en ~4 min/).length).toBeGreaterThan(0);
+  });
+
+  it("calls uploads stalled after minutes without progress", async () => {
+    const stalled = { ...idleStats, active: 1, bytes_per_second: 0, bytes_total: 100, seconds_since_progress: 600 };
+    const work = summary({
+      groups: [group({ done: 1, id: "uploads", total: 5 })],
+      headline: { eta_seconds: null, group: "uploads", state: "working" },
+    });
+    setup(work, { activity: activity({ summary: "uploading", uploads: stalled }) });
+    expect(await screen.findByText("Sin avance hace 10 min")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Las subidas no avanzan" })).toBeInTheDocument();
   });
 
   it("shows idle groups as up-to-date pills", async () => {

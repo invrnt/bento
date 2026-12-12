@@ -27,6 +27,12 @@ Mock: [`mocks/activity.html`](mocks/activity.html). Code: `apps/web/src/features
 2. **En curso**: one row per group whose state is not `idle`, in the backend's order: title, `done` of `total` files,
    rate (per minute, or per hour below one a minute), ETA, the current item and a labelled progress bar. A paused
    group shows an "En pausa" badge and a grey bar.
+   The uploads row adds the `/activity` upload stats: files and bytes ("114 de 678 archivos · 3 GB de 45 GB"), live
+   speed and byte-based time left ("2,4 MB/s · quedan ~3 h"), a bar by bytes, the current file with its own bytes and
+   bar, and a state badge (`features/activity/uploadModel.ts`): "Avanzando" (bytes moved in the last 10 s),
+   "Preparando el siguiente", "Telegram pidió esperar" (`wait_seconds`, resumes on its own), "Sin espacio en disco"
+   (a failure with `error_code` `disk_full`) or "Sin avance hace N min" (`seconds_since_progress` ≥ 3 min). When
+   uploads lead the headline it says the same: the time left and speed, or why they stopped.
 3. **Al día**: a pill per idle group (`up_to_date`).
 4. **Necesitan atención · N**: failed files by name (never job ids), the group and a sentence mapped from
    `error_code` (`work.error.<code>`, else `work.error.fallback.<group>`), with "Reintentar" when `can_retry`

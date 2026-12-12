@@ -290,8 +290,15 @@ function normalizeStats(raw: unknown): TransferStats {
     active: finiteOr(raw.active, 0),
     bytes_done: finiteOr(raw.bytes_done, 0),
     bytes_total: finiteOr(raw.bytes_total, 0),
-    eta_seconds: typeof raw.eta_seconds === "number" && Number.isFinite(raw.eta_seconds) ? raw.eta_seconds : null,
+    eta_seconds: finiteOrNull(raw.eta_seconds),
     queued: finiteOr(raw.queued, 0),
+    bytes_per_second: finiteOrNull(raw.bytes_per_second),
+    current_bytes_done: finiteOrNull(raw.current_bytes_done),
+    current_bytes_total: finiteOrNull(raw.current_bytes_total),
+    files_done: finiteOr(raw.files_done, 0),
+    files_total: finiteOr(raw.files_total, 0),
+    seconds_since_progress: finiteOrNull(raw.seconds_since_progress),
+    wait_seconds: finiteOrNull(raw.wait_seconds),
   };
 }
 
@@ -322,6 +329,10 @@ function normalizeAttention(raw: unknown): AttentionItem[] {
 
 function nonEmptyString(value: unknown): boolean {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function finiteOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function finiteOr(value: unknown, fallback: number): number {
