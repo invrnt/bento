@@ -1,14 +1,19 @@
 #!/bin/sh
-# Installs Bento Desktop for the current Linux user (no sudo required).
-# Works on Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy, Manjaro, openSUSE, and other distros.
+# Installs Bento Desktop for the current user on macOS or Linux (no sudo required).
+# macOS 13+ (Apple silicon or Intel): Bento.app goes to ~/Applications.
+# Linux: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy, Manjaro, openSUSE, and other distros.
 #
-#   curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install-desktop.sh | sh
+#   curl -fsSL https://bentocloud.app/install.sh | sh
+#
+# The macOS app is not signed or notarized by Apple yet. A browser download of it is quarantined and Gatekeeper
+# blocks its first launch; this script downloads it with curl, which adds no quarantine, after checking the
+# release signature and the SHA-256 below, so Bento opens normally.
 #
 # Options:
 #   --version <X.Y.Z>    install a specific version (default: latest release)
-#   --local <path>       install from a local .tar.xz, .tar.gz, .zip, or unpacked Bento folder
-#   --dir <path>         install directory (default: $HOME/.local/opt/bento)
-#   --uninstall          remove Bento Desktop (keeps user data in ~/.config/Bento)
+#   --local <path>       install from a local .tar.xz, .tar.gz, .zip, or unpacked Bento folder (Bento.app on macOS)
+#   --dir <path>         install directory (default: $HOME/.local/opt/bento; on macOS $HOME/Applications)
+#   --uninstall          remove Bento Desktop (keeps your library and settings)
 #
 # Environment:
 #   BENTO_DESKTOP_VERSION   same as --version
@@ -22,7 +27,12 @@
 set -eu
 
 REPOSITORY="invrnt/bento"
-INSTALL_DIR="${BENTO_DESKTOP_DIR:-$HOME/.local/opt/bento}"
+OS="$(uname -s)"
+if [ "$OS" = "Darwin" ]; then
+  INSTALL_DIR="${BENTO_DESKTOP_DIR:-$HOME/Applications}"
+else
+  INSTALL_DIR="${BENTO_DESKTOP_DIR:-$HOME/.local/opt/bento}"
+fi
 BIN_DIR="${BENTO_BIN_DIR:-$HOME/.local/bin}"
 XDG_DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 APPS_DIR="$XDG_DATA/applications"
@@ -42,7 +52,7 @@ while [ "$#" -gt 0 ]; do
     --local) LOCAL_SOURCE="${2:?--local requires a path}"; shift 2 ;;
     --dir) INSTALL_DIR="${2:?--dir requires a path}"; shift 2 ;;
     --uninstall) UNINSTALL=1; shift ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) fail "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -56,6 +66,12 @@ refresh_desktop_db() {
   fi
 }
 
+if [ "$UNINSTALL" -eq 1 ] && [ "$OS" = "Darwin" ]; then
+  rm -rf "$INSTALL_DIR/Bento.app"
+  say "Bento Desktop uninstalled. Your library and settings remain untouched in ~/Library/Application Support/Bento."
+  exit 0
+fi
+
 if [ "$UNINSTALL" -eq 1 ]; then
   rm -rf "$INSTALL_DIR"
   rm -f "$BIN_DIR/bento-desktop" "$APPS_DIR/bento-desktop.desktop" "$ICONS_DIR/bento.png" "$ICONS_DIR/bento-desktop.png"
@@ -64,12 +80,25 @@ if [ "$UNINSTALL" -eq 1 ]; then
   exit 0
 fi
 
-[ "$(uname -s)" = "Linux" ] || fail "this installer is for Linux (got $(uname -s))"
+case "$OS" in
+  Linux) PLATFORM="linux" ;;
+  Darwin) PLATFORM="darwin" ;;
+  *) fail "this installer is for macOS and Linux (got $OS); on Windows run: irm https://bentocloud.app/install.ps1 | iex" ;;
+esac
 case "$(uname -m)" in
   x86_64|amd64) ARCH="x64" ;;
   aarch64|arm64) ARCH="arm64" ;;
   *) fail "unsupported architecture: $(uname -m)" ;;
 esac
+# A shell running under Rosetta reports x86_64 on Apple silicon; install the native build anyway.
+if [ "$OS" = "Darwin" ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = "1" ]; then ARCH="arm64"; fi
+if [ "$OS" = "Darwin" ]; then
+  MACOS_MAJOR="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
+  case "$MACOS_MAJOR" in
+    ''|*[!0-9]*) ;;
+    *) [ "$MACOS_MAJOR" -ge 13 ] || say "Warning: Bento needs macOS 13 or later; this Mac runs $(sw_vers -productVersion)." ;;
+  esac
+fi
 
 fetch() {
   if command -v curl >/dev/null 2>&1; then
@@ -99,6 +128,8 @@ fetch_from_base() {
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
   elif command -v openssl >/dev/null 2>&1; then
     openssl dgst -sha256 "$1" | awk '{print $NF}'
   else
@@ -159,7 +190,10 @@ extract_archive() {
     *.tar.zst) need tar; tar --zstd -xf "$archive" -C "$dest" ;;
     *.tar.gz|*.tgz) need tar; tar -xzf "$archive" -C "$dest" ;;
     *.zip)
-      if command -v unzip >/dev/null 2>&1; then
+      if command -v ditto >/dev/null 2>&1; then
+        # macOS: ditto keeps the app bundle's symlinks, permissions and code signature intact.
+        ditto -x -k "$archive" "$dest"
+      elif command -v unzip >/dev/null 2>&1; then
         unzip -q "$archive" -d "$dest"
       elif command -v bsdtar >/dev/null 2>&1; then
         bsdtar -xf "$archive" -C "$dest"
@@ -173,6 +207,13 @@ extract_archive() {
 
 find_app_root() {
   root="$1"
+  if [ "$OS" = "Darwin" ]; then
+    case "$root" in
+      *.app) [ -x "$root/Contents/MacOS/bento" ] && { printf '%s' "$root"; return 0; } ;;
+    esac
+    [ -x "$root/Bento.app/Contents/MacOS/bento" ] && { printf '%s' "$root/Bento.app"; return 0; }
+    return 1
+  fi
   if [ -x "$root/bento" ]; then
     printf '%s' "$root"
     return 0
@@ -224,26 +265,47 @@ else
 
   fetch_from_base "$BASE_URL/SHA256SUMS" "$WORK/SHA256SUMS" || fail "could not download SHA256SUMS"
   verify_signature "$WORK"
-  # Prefer compact .tar.xz if present in the release, otherwise fall back to .zip.
+  # Linux: prefer compact .tar.xz if present in the release, otherwise fall back to .zip. macOS: the .zip
+  # (the same Bento.app as the .dmg).
   ASSET=""
-  for candidate in "Bento-linux-$ARCH-$VERSION.tar.xz" "Bento-linux-$ARCH-$VERSION.zip"; do
+  for candidate in "Bento-$PLATFORM-$ARCH-$VERSION.tar.xz" "Bento-$PLATFORM-$ARCH-$VERSION.zip"; do
     if awk -v name="$candidate" '$2 == name || $2 == "*" name { found=1; exit } END { exit !found }' "$WORK/SHA256SUMS"; then
       ASSET="$candidate"
       break
     fi
   done
-  [ -n "$ASSET" ] || fail "no Linux $ARCH desktop archive found for version $VERSION in SHA256SUMS"
+  [ -n "$ASSET" ] || fail "no $PLATFORM-$ARCH desktop archive found for version $VERSION in SHA256SUMS"
 
-  say "Downloading Bento Desktop $VERSION (linux-$ARCH)..."
+  say "Downloading Bento Desktop $VERSION ($PLATFORM-$ARCH)..."
   fetch_from_base "$BASE_URL/$ASSET" "$WORK/$ASSET" || fail "download failed: $BASE_URL/$ASSET"
 
   EXPECTED="$(awk -v name="$ASSET" '$2 == name || $2 == "*" name { print $1; exit }' "$WORK/SHA256SUMS")"
   ACTUAL="$(sha256_of "$WORK/$ASSET")"
   [ "$EXPECTED" = "$ACTUAL" ] || fail "SHA-256 mismatch for $ASSET; aborting"
+  say "SHA-256 OK ($ACTUAL)."
 
   say "Installing Bento Desktop $VERSION..."
   extract_archive "$WORK/$ASSET" "$WORK/extract"
   STAGED="$(find_app_root "$WORK/extract")" || fail "unexpected archive layout (bento binary missing)"
+fi
+
+if [ "$OS" = "Darwin" ]; then
+  # Swap Bento.app into INSTALL_DIR (~/Applications by default: Launchpad and Spotlight find it there).
+  APP="$INSTALL_DIR/Bento.app"
+  mkdir -p "$INSTALL_DIR"
+  rm -rf "$APP.new" "$APP.old"
+  mv "$STAGED" "$APP.new"
+  # curl adds no quarantine; this only matters for --local files that came from a browser.
+  xattr -dr com.apple.quarantine "$APP.new" 2>/dev/null || true
+  if [ -d "$APP" ]; then mv "$APP" "$APP.old"; fi
+  mv "$APP.new" "$APP"
+  rm -rf "$APP.old"
+  say ""
+  say "Bento Desktop installed cleanly!"
+  say "  App:      $APP"
+  say "  Open it from Launchpad or Spotlight, or run: open \"$APP\""
+  say "  Updates:  run this command again (Bento does not update itself on macOS yet)."
+  exit 0
 fi
 
 # Atomic swap into INSTALL_DIR.

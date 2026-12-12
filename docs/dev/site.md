@@ -48,6 +48,16 @@ Try `/join` locally with `http://127.0.0.1:8788/join/#v=1&c=K7Q2-MXR9-T4WA`.
 
 Both home pages declare Open Graph and Twitter card tags with a 1200×630 image (`src/assets/social/og-es.jpg`, `og-en.jpg`). Link previews need absolute URLs, so `site.config.json` sets `"origin": "https://bentocloud.app"` (https, no trailing slash). The build then turns the `og:url`, `og:image` and `twitter:image` paths into absolute URLs. With `"origin": null` they stay root-relative, which some apps resolve and others ignore.
 
+## One-line installers
+
+The build copies [`scripts/install/install-desktop.ps1`](../../scripts/install/install-desktop.ps1) to `/install.ps1`
+and [`scripts/install/install-desktop.sh`](../../scripts/install/install-desktop.sh) to `/install.sh`, byte for byte
+(`INSTALLERS` in `scripts/build.mjs`), and `_headers` serves both as `text/plain` with a five-minute cache, so
+`irm https://bentocloud.app/install.ps1 | iex` and `curl -fsSL https://bentocloud.app/install.sh | sh` run the
+scripts of `main`. A push to `main` that changes either script redeploys the site. The download cards lead with these
+commands; the `.exe`, `.dmg` and `.deb` buttons stay as alternatives. `test/installers.test.mjs` checks the copies,
+the headers and the commands on both home pages.
+
 ## Download links
 
 Desktop release files carry the version in their names (for example `Bento-0.2.0-Setup.exe`), so GitHub’s `releases/latest/download/<name>` cannot give permanent links. By default every download button opens the [latest release page](https://github.com/invrnt/bento/releases/latest), which always works.

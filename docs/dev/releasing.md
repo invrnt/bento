@@ -107,7 +107,7 @@ git config --global gpg.ssh.allowedSignersFile "$PWD/scripts/release/allowed_sig
 
 Rotation: add the new key line, sign the next release with it, and keep the old line with
 `valid-before="YYYYMMDD"` while older releases are still offered. The installers (`install.sh`,
-`install-desktop.sh`, `install.ps1`) embed the same lines to check `SHA256SUMS.sig` before installing; update
+`install-desktop.sh`, `install.ps1`, `install-desktop.ps1`) embed the same lines to check `SHA256SUMS.sig` before installing; update
 them in the same commit (`scripts/release/test/installers.test.ts` fails until they match). If the key leaks, remove its line, publish a
 release signed with a new key, and say so in the changelog's Security section.
 

@@ -92,13 +92,19 @@ lo saltes.
   `/.well-known/assetlinks.json`. Bento solo se actualiza desde dentro de la app si la nueva versión está
   firmada con el mismo certificado.
 
+Instalada con los instaladores de una línea (`irm https://bentocloud.app/install.ps1 | iex` en Windows,
+`curl -fsSL https://bentocloud.app/install.sh | sh` en macOS y Linux), la app de escritorio no dispara esos avisos:
+lo que descargan PowerShell o `curl` no queda marcado como venido de internet, y el script hace las comprobaciones
+de abajo antes de instalar nada. En Windows 11 con el Control inteligente de aplicaciones activado, Windows puede
+seguir bloqueando una app sin firmar; eso termina cuando Bento tenga firma de código.
+
 En macOS, la herramienta de línea de comandos `bento` instalada con `curl … | sh` no la detiene Gatekeeper. Si en
 cambio la descargas con el navegador, quita el atributo de cuarentena de la misma forma
 (`xattr -d com.apple.quarantine` sobre el archivo) antes de ejecutarla.
 
 Donde Bento se actualiza solo, hace estas comprobaciones por ti: verifica una firma propia antes de descargar
-nada. Los instaladores de `curl … | sh` e `irm … | iex` (`install.sh`, `install-desktop.sh`, `install.ps1`)
-también hacen los pasos 2 y 3 por ti: llevan la clave de las versiones, comprueban `SHA256SUMS.sig` y se detienen
+nada. Los instaladores de `curl … | sh` e `irm … | iex` (`install.sh`, `install-desktop.sh`, `install.ps1`,
+`install-desktop.ps1`) también hacen los pasos 2 y 3 por ti: llevan la clave de las versiones, comprueban `SHA256SUMS.sig` y se detienen
 sin instalar nada si falta o no verifica. Solo donde `ssh-keygen` falta o es anterior a OpenSSH 8.1 omiten la
 firma, lo avisan en una línea y comprueban solo el SHA-256.
 

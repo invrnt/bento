@@ -1,6 +1,7 @@
 // Build = copy src/ to dist/, minify HTML/CSS conservatively, resolve download links, apply the public
 // origin to SEO/share URLs, emit sitemap.xml (and the IndexNow key file) when origin is configured,
-// and generate /.well-known/assetlinks.json from site.config.json.
+// generate /.well-known/assetlinks.json from site.config.json, and publish the desktop installers
+// (`irm https://<site>/install.ps1 | iex`, `curl -fsSL https://<site>/install.sh | sh`).
 // `--production` (used by `npm run deploy`) refuses placeholder Android certificate fingerprints.
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -12,11 +13,18 @@ import { buildSitemap, validateIndexNowKey } from "./lib/seo.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Served path → the repository script it publishes byte for byte (_headers serves them as text/plain). */
+export const INSTALLERS = {
+  "install.ps1": "scripts/install/install-desktop.ps1",
+  "install.sh": "scripts/install/install-desktop.sh",
+};
+
 export async function build({
   source = path.join(root, "src"),
   output = path.join(root, "dist"),
   config,
   production = false,
+  repository = path.resolve(root, "../.."),
 } = {}) {
   const rawConfig = config ?? JSON.parse(await readFile(path.join(root, "site.config.json"), "utf8"));
   const resolvedConfig = validateConfig(rawConfig);
@@ -59,6 +67,10 @@ export async function build({
       await writeFile(path.join(output, `${indexNowKey}.txt`), indexNowKey, "utf8");
       written += 1;
     }
+  }
+  for (const [served, script] of Object.entries(INSTALLERS)) {
+    await copyFile(path.join(repository, script), path.join(output, served));
+    written += 1;
   }
   // Served byte-for-byte at this exact path (no redirect); _headers sets application/json.
   await mkdir(path.join(output, ".well-known"), { recursive: true });

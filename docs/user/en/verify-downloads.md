@@ -91,12 +91,18 @@ certificate yet. That makes the signed `SHA256SUMS` above the way to check them,
   `/.well-known/assetlinks.json`. Bento only updates itself from inside the app if the new version is signed
   with the same certificate.
 
+Installed with the one-line installers (`irm https://bentocloud.app/install.ps1 | iex` on Windows,
+`curl -fsSL https://bentocloud.app/install.sh | sh` on macOS and Linux), the desktop app doesn't trigger those
+warnings: a download made by PowerShell or `curl` is not marked as coming from the internet, and the script does the
+checks below before it installs anything. On Windows 11 with Smart App Control turned on, Windows may still block an
+unsigned app; that ends when Bento is code-signed.
+
 On macOS, the `bento` command-line tool installed with `curl … | sh` is not stopped by Gatekeeper. If you download
 it with a browser instead, remove the quarantine attribute the same way (`xattr -d com.apple.quarantine` on the
 file) before running it.
 
 Where Bento updates itself, it does these checks for you: it verifies a signature of its own before downloading
-anything. The `curl … | sh` and `irm … | iex` installers (`install.sh`, `install-desktop.sh`, `install.ps1`) also
+anything. The `curl … | sh` and `irm … | iex` installers (`install.sh`, `install-desktop.sh`, `install.ps1`, `install-desktop.ps1`) also
 do steps 2 and 3 for you: they carry the release key, check `SHA256SUMS.sig` and stop without installing anything
 if it is missing or doesn't verify. Only where `ssh-keygen` is missing or older than OpenSSH 8.1 do they skip the
 signature, say so in one line and check just the SHA-256.
