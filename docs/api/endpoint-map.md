@@ -19,6 +19,7 @@ All routes are under `/api`. Source of truth: the routers in `apps/engine/crates
 ## Assets And Upload
 
 - `POST /api/assets/upload`: multipart upload, optional `folder_id`, returns asset.
+- `POST /api/assets/upload-local`: JSON `{path, folder_id?}`, the engine reads a local file in place (desktop), returns asset.
 - `GET /api/assets/{asset_id}`: asset detail.
 - `GET /api/assets/{asset_id}/download`: original file download (attachment).
 - `GET|HEAD /api/assets/{asset_id}/content`: decrypted original streamed inline with `Range` support (`telegram-first-endpoints.md`).

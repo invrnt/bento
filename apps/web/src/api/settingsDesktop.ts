@@ -65,6 +65,8 @@ export type BentoDesktopBridge = {
     ): Promise<{ autoDownloadUpdates: boolean; keepRunningInBackground: boolean; launchAtLogin: boolean }>;
   };
   savePageAsPdf?(request?: { suggestedName?: string }): Promise<{ fileName?: string; saved: boolean }>;
+  /** Local path of a dropped or picked File, or "" (desktop only; older desktop builds lack it). */
+  pathForFile?(file: File): string;
   lifecycle: {
     onStatus(listener: (status: { recoveryMode: boolean; state: string }) => void): () => void;
     status(): Promise<{ recoveryMode: boolean; state: string }>;

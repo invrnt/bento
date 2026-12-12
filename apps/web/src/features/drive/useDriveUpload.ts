@@ -2,9 +2,10 @@ import type { DragEvent, RefObject } from "react";
 import { useRef, useState } from "react";
 
 import type { DriveApi } from "../../api/drive";
+import { desktopBridge } from "../../api/settingsDesktop";
 import { t } from "../../i18n/dictionary";
 import { endDriveDrag, isDriveDragActive } from "./dragMove";
-import type { UploadProgress, UploadSelection, UploadSummary } from "./folderUpload";
+import type { LocalPathOptions, UploadProgress, UploadSelection, UploadSummary } from "./folderUpload";
 import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "./folderUpload";
 import { withoutDeveloperFiles } from "./uploadExclusions";
 
@@ -87,7 +88,7 @@ export function useDriveUpload({ api, folderId, reload }: UseDriveUploadOptions)
     setDragActive(false);
     setError(null);
     try {
-      const selection = await selectionFromDataTransfer(event.dataTransfer);
+      const selection = await selectionFromDataTransfer(event.dataTransfer, localPathOptions());
       await startUpload(selection);
     } catch (readError) {
       setError(readError instanceof Error ? readError.message : t("drive.upload.readError"));
@@ -143,7 +144,14 @@ export function useDriveUpload({ api, folderId, reload }: UseDriveUploadOptions)
     pickFolder: () => folderInputRef.current?.click(),
     progress,
     summary,
-    uploadFiles: (files) => void startUpload(selectionFromFiles(files)),
+    uploadFiles: (files) => void startUpload(selectionFromFiles(files, localPathOptions())),
     uploading: progress !== null,
   };
+}
+
+/** On the desktop, files carry their local path so the engine can read what the web view can't. */
+function localPathOptions(): LocalPathOptions {
+  const bridge = desktopBridge();
+  const pathForFile = bridge?.pathForFile;
+  return pathForFile ? { pathForFile: (file) => pathForFile(file) } : {};
 }

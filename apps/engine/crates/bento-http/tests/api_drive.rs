@@ -538,3 +538,52 @@ async fn upload_plan_leaves_out_developer_folders_and_gitignored_files() {
     let empty = app.post_json("/api/drive/upload-plan", json!({})).await.expect(200);
     assert_eq!(empty, json!({"kept": [], "skipped": []}));
 }
+
+// Local file upload (desktop drops the web view can't read) --------------------------------------------------------
+
+#[tokio::test]
+async fn upload_local_reads_a_file_in_place_into_the_chosen_folder() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(dir.path());
+    let semester = folder(&app, "Semestre 4", None).await;
+    let source_dir = dir.path().join("OneDrive").join("Gestión de Proyectos");
+    std::fs::create_dir_all(&source_dir).unwrap();
+    let source = source_dir.join("Trabajo EVM.pdf");
+    std::fs::write(&source, b"%PDF-1.4 trabajo").unwrap();
+
+    let response = app
+        .post_json(
+            "/api/assets/upload-local",
+            json!({"path": source.to_string_lossy(), "folder_id": id(&semester)}),
+        )
+        .await;
+    let asset = response.expect(200);
+
+    assert_eq!(asset["filename"], "Trabajo EVM.pdf");
+    assert_eq!(asset["folder_id"], id(&semester).as_str());
+    assert_eq!(asset["size_bytes"], 16);
+    assert_eq!(response.header("x-bento-duplicate").as_deref(), Some("false"));
+    // The person's file is copied, never moved.
+    assert_eq!(std::fs::read(&source).unwrap(), b"%PDF-1.4 trabajo");
+}
+
+#[tokio::test]
+async fn upload_local_refuses_relative_paths_folders_missing_files_and_bento_data() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(dir.path());
+    let inside = app.data_dir().join("secret.txt");
+    std::fs::write(&inside, b"x").unwrap();
+
+    for path in [
+        "relative/file.txt".to_string(),
+        dir.path().to_string_lossy().into_owned(),
+        dir.path().join("missing.txt").to_string_lossy().into_owned(),
+        inside.to_string_lossy().into_owned(),
+    ] {
+        let response = app.post_json("/api/assets/upload-local", json!({"path": path})).await;
+        assert_ne!(response.code(), 200, "{path}");
+        assert_eq!(response.error_code(), "validation_failed", "{path}");
+    }
+}

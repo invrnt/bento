@@ -429,6 +429,17 @@ export type LocalStorageResponse = {
   thumbs_bytes: number;
 };
 
+/**
+ * A file on this computer, read in place by the engine (never moved or changed). The desktop app sends these
+ * for dropped files the web view can't read, such as Windows paths over 260 characters.
+ */
+export type LocalUploadRequest = {
+  folder_id?: string | null;
+  mode?: string | null;
+  path: string;
+  space_id?: string | null;
+};
+
 export type OfflinePinResponse = {
   asset_id: string;
   downloading: boolean;
