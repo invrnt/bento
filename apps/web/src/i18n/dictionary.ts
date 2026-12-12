@@ -6,6 +6,7 @@ import { enDriveQuick } from "./en/driveQuick";
 import { enDriveRename } from "./en/driveRename";
 import { enDriveTable } from "./en/driveTable";
 import { enDriveToolbar } from "./en/driveToolbar";
+import { enDriveUploadSkip } from "./en/driveUploadSkip";
 import { enEveryday } from "./en/everyday";
 import { enMenusAlbums } from "./en/menusAlbums";
 import { enMenusDrive } from "./en/menusDrive";
@@ -22,6 +23,7 @@ import { esDriveQuick } from "./es/driveQuick";
 import { esDriveRename } from "./es/driveRename";
 import { esDriveTable } from "./es/driveTable";
 import { esDriveToolbar } from "./es/driveToolbar";
+import { esDriveUploadSkip } from "./es/driveUploadSkip";
 import { esEveryday } from "./es/everyday";
 import { esMenusAlbums } from "./es/menusAlbums";
 import { esMenusDrive } from "./es/menusDrive";
@@ -646,6 +648,7 @@ export const es = {
   ...esDrivePane,
   ...esDriveQuick,
   ...esDriveRename,
+  ...esDriveUploadSkip,
   ...esShortcuts,
   ...esWork,
 } as const;
@@ -670,6 +673,7 @@ export const en: Record<MessageKey, string> = {
   ...enDrivePane,
   ...enDriveQuick,
   ...enDriveRename,
+  ...enDriveUploadSkip,
   ...enShortcuts,
   ...enWork,
 };

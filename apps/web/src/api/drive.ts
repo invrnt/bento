@@ -102,6 +102,10 @@ export type DriveSearchResponse = Flat<
   Pick<Api.SearchResponse, "facets" | "next_cursor"> & { items: DriveSearchItem[] }
 >;
 
+/** What a folder upload leaves out: developer folders and `.gitignore`d paths, decided by the engine. */
+export type DriveUploadPlan = Api.UploadPlanResponse;
+export type DriveUploadSkipped = Api.UploadPlanSkipped;
+
 export type DriveApi = {
   createFolder: (input: { name: string; parentId: string | null }) => Promise<DriveFolder>;
   deleteAsset: (assetId: string) => Promise<DriveAsset>;
@@ -118,6 +122,8 @@ export type DriveApi = {
   moveFolder: (input: { folderId: string; parentId: string | null }) => Promise<DriveFolder>;
   /** Pins (or re-positions) a folder; without `position` it goes last. */
   pinFolder: (input: { folderId: string; position?: number }) => Promise<DriveFolder>;
+  /** Which picked files (POSIX paths relative to the pick) to upload, given the picked `.gitignore` contents. */
+  planUpload: (input: { gitignores: Record<string, string>; paths: string[] }) => Promise<DriveUploadPlan>;
   quickAccess: (input?: { recentLimit?: number; starredLimit?: number }) => Promise<DriveQuickAccess>;
   previewUrl: (assetId: string) => string;
   renameAsset: (input: { assetId: string; name: string }) => Promise<DriveAsset>;
@@ -185,6 +191,9 @@ export const driveApi: DriveApi = {
       body: position === undefined ? {} : { position },
       method: "PUT",
     });
+  },
+  planUpload({ gitignores, paths }) {
+    return apiClient.request<DriveUploadPlan>("/drive/upload-plan", { body: { gitignores, paths }, method: "POST" });
   },
   previewUrl(assetId) {
     return absoluteApiPath(`/assets/${encodeURIComponent(assetId)}/preview`);

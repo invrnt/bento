@@ -858,6 +858,25 @@ export type TrashIdsRequest = {
   ids?: string[];
 };
 
+export type UploadPlanRequest = {
+  /** Contents of picked `.gitignore` files by path. */
+  gitignores?: Record<string, string>;
+  /** POSIX paths of the picked files, relative to the pick. */
+  paths?: string[];
+};
+
+/** Which picked files a folder upload sends (indexes into `paths`) and what it leaves out. */
+export type UploadPlanResponse = {
+  kept: number[];
+  skipped: UploadPlanSkipped[];
+};
+
+export type UploadPlanSkipped = {
+  files: number;
+  path: string;
+  reason: "version_control" | "dependencies" | "python_environment" | "build_output" | "cache" | "gitignore";
+};
+
 export type ValidationError = {
   ctx: Record<string, unknown>;
   input: unknown;

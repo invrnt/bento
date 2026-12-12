@@ -500,3 +500,41 @@ async fn lookup_sha256() {
         .await;
     error(&too_many, 400, "validation_failed");
 }
+
+#[tokio::test]
+async fn upload_plan_leaves_out_developer_folders_and_gitignored_files() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(dir.path());
+    let response = app
+        .post_json(
+            "/api/drive/upload-plan",
+            json!({
+                "paths": [
+                    "proyecto/.gitignore",
+                    "proyecto/main.go",
+                    "proyecto/debug.log",
+                    "proyecto/.git/HEAD",
+                    "proyecto/web/node_modules/react/index.js",
+                    "proyecto/env/pyvenv.cfg",
+                ],
+                "gitignores": {"proyecto/.gitignore": "*.log\n"},
+            }),
+        )
+        .await
+        .expect(200);
+    assert_eq!(
+        response,
+        json!({
+            "kept": [0, 1],
+            "skipped": [
+                {"path": "proyecto/.git", "reason": "version_control", "files": 1},
+                {"path": "proyecto/debug.log", "reason": "gitignore", "files": 1},
+                {"path": "proyecto/env", "reason": "python_environment", "files": 1},
+                {"path": "proyecto/web/node_modules", "reason": "dependencies", "files": 1},
+            ],
+        })
+    );
+    let empty = app.post_json("/api/drive/upload-plan", json!({})).await.expect(200);
+    assert_eq!(empty, json!({"kept": [], "skipped": []}));
+}

@@ -16,6 +16,7 @@ use bento_domain::errors::DomainError;
 use bento_ports::backup::{FolderChangeCallback, FolderWatcherPort};
 
 use crate::backup::scanner::is_ignored_name;
+use bento_domain::dev_content::dev_folder_name;
 
 /// Error code of a folder that cannot be watched (missing folder, inotify limits); the caller retries later.
 pub const FOLDER_WATCH_FAILED: &str = "folder_watch_failed";
@@ -125,7 +126,7 @@ pub fn is_ignored_event(kind: &EventKind) -> bool {
 }
 
 /// Paths of an event that are worth a rescan: every path (source and destination of a rename) whose basename is
-/// not an ignored name.
+/// not an ignored name and that is not inside a developer folder known by name (`node_modules`, `__pycache__`...).
 pub fn changed_paths(event: &Event) -> Vec<String> {
     if is_ignored_event(&event.kind) {
         return Vec::new();
@@ -140,6 +141,9 @@ pub fn changed_paths(event: &Event) -> Vec<String> {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
             !is_ignored_name(&name)
+                && !path
+                    .components()
+                    .any(|part| dev_folder_name(&part.as_os_str().to_string_lossy()).is_some())
         })
         .map(|path| path.to_string_lossy().into_owned())
         .collect()

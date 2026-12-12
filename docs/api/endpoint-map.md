@@ -51,6 +51,11 @@ All routes are under `/api`. Source of truth: the routers in `apps/engine/crates
 - `POST /api/drive/folders/ensure`: `{path}` mkdir -p; reuses the oldest same-name sibling, never duplicates.
 - `GET /api/drive/tree?path=&depth=&include_assets=&max_nodes=`: bounded subtree (folders first, name-sorted).
 - `POST /api/drive/paths`: `{ids}` (<= 500) -> canonical paths plus `missing`.
+- `POST /api/drive/upload-plan`: `{paths, gitignores}` (picked files as POSIX paths relative to the pick, and the
+  contents of picked `.gitignore` files by path) -> `{kept, skipped: [{path, reason, files}]}`: indexes of `paths` a
+  folder upload sends, and the outermost folders or files it leaves out (`reason`: `version_control`, `dependencies`,
+  `python_environment`, `build_output`, `cache`, `gitignore`). Rules: `bento_domain::dev_content`, shared with the
+  folder backup scanner.
 
 Path semantics, limits, and the headless `BENTO_API_TOKEN` / desktop `BENTO_DESKTOP_CLI_TOKEN` authentication are specified in `cli-endpoints.md`.
 

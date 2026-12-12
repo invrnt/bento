@@ -1,4 +1,4 @@
-import type { DriveApi, DriveAsset, DriveFolder } from "../../api/drive";
+import type { DriveApi, DriveAsset, DriveFolder, DriveUploadSkipped } from "../../api/drive";
 
 export type UploadFileEntry = {
   file: File;
@@ -26,6 +26,8 @@ export type UploadFailure = {
 };
 
 export type UploadSummary = {
+  /** Developer folders and `.gitignore`d paths left out of a folder upload. */
+  excluded?: DriveUploadSkipped[];
   failures: UploadFailure[];
   skippedDuplicates: number;
   uploaded: number;

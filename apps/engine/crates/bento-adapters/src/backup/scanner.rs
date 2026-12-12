@@ -1,9 +1,11 @@
-//! Filesystem scanning for folder backup; hidden/system/temp files
-//! skipped, symlinks never followed.
+//! Filesystem scanning for folder backup; hidden/system/temp files, developer bulk and `.gitignore`d paths
+//! (`bento_domain::dev_content`) skipped, symlinks never followed.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+use bento_domain::dev_content::{GITIGNORE, IgnoreRules, MAX_GITIGNORE_BYTES, dev_folder_reason};
 use bento_domain::file_io::sha256_file;
 use bento_ports::backup::{PathInfo, ScannedFile};
 
@@ -129,6 +131,12 @@ impl LocalFolderScanner {
                 None => return Vec::new(),
             },
         };
+        let Ok(base_relative) = base.strip_prefix(root).map(posix) else {
+            return Vec::new();
+        };
+        let Some(mut rules) = parent_rules(root, &base_relative) else {
+            return Vec::new();
+        };
         let mut found = Vec::new();
         let mut stack = vec![base];
         while let Some(directory) = stack.pop() {
@@ -137,6 +145,14 @@ impl LocalFolderScanner {
             };
             let mut items: Vec<std::fs::DirEntry> = entries.flatten().collect();
             items.sort_by_key(|entry| entry.file_name());
+            let names: HashSet<String> = items
+                .iter()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect();
+            let directory_relative = directory.strip_prefix(root).map(posix).unwrap_or_default();
+            if names.contains(GITIGNORE) {
+                add_gitignore(&mut rules, &directory, &directory_relative);
+            }
             for entry in items {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if is_ignored_name(&name) {
@@ -149,14 +165,24 @@ impl LocalFolderScanner {
                     continue;
                 }
                 let path = entry.path();
+                let Ok(relative) = path.strip_prefix(root) else {
+                    continue;
+                };
                 if info.is_dir() {
-                    if !exclude.iter().any(|item| path.starts_with(item)) {
+                    let skipped = dev_folder_reason(
+                        &name,
+                        |child| path.join(child).exists(),
+                        |sibling| names.contains(sibling),
+                    )
+                    .is_some()
+                        || rules.is_ignored(&posix(relative), true);
+                    if !skipped && !exclude.iter().any(|item| path.starts_with(item)) {
                         stack.push(path);
                     }
                 } else if info.is_file() {
-                    let Ok(relative) = path.strip_prefix(root) else {
+                    if rules.is_ignored(&posix(relative), false) {
                         continue;
-                    };
+                    }
                     found.push(ScannedFile {
                         relative_path: posix(relative),
                         size_bytes: i64::try_from(info.len()).unwrap_or(i64::MAX),
@@ -180,8 +206,13 @@ impl LocalFolderScanner {
         if !info.file_type().is_file() || hidden_by_attributes(&info) {
             return None;
         }
+        let relative = posix_parts(relative_path).join("/");
+        let parent = relative.rsplit_once('/').map(|(parent, _)| parent).unwrap_or("");
+        if parent_rules(root, parent)?.is_ignored(&relative, false) {
+            return None;
+        }
         Some(ScannedFile {
-            relative_path: posix_parts(relative_path).join("/"),
+            relative_path: relative,
             size_bytes: i64::try_from(info.len()).unwrap_or(i64::MAX),
             mtime_ns: super::repositories::mtime_ns(&info).unwrap_or(0),
         })
@@ -222,6 +253,45 @@ impl LocalFolderScanner {
             return None;
         }
         Some(parts.join("/"))
+    }
+}
+
+/// The `.gitignore` rules in force inside `root/relative_dir`, or None when that folder (or one above it) is
+/// developer bulk or ignored, so nothing under it is backed up.
+fn parent_rules(root: &Path, relative_dir: &str) -> Option<IgnoreRules> {
+    let mut rules = IgnoreRules::new();
+    let mut current = root.to_path_buf();
+    add_gitignore(&mut rules, &current, "");
+    let mut so_far: Vec<&str> = Vec::new();
+    for part in posix_parts(relative_dir) {
+        let parent = current.clone();
+        current.push(part);
+        so_far.push(part);
+        let relative = so_far.join("/");
+        let bulk = dev_folder_reason(
+            part,
+            |child| current.join(child).exists(),
+            |sibling| parent.join(sibling).exists(),
+        )
+        .is_some();
+        if bulk || rules.is_ignored(&relative, true) {
+            return None;
+        }
+        add_gitignore(&mut rules, &current, &relative);
+    }
+    Some(rules)
+}
+
+fn add_gitignore(rules: &mut IgnoreRules, directory: &Path, relative: &str) {
+    let path = directory.join(GITIGNORE);
+    let Ok(info) = std::fs::symlink_metadata(&path) else {
+        return;
+    };
+    if !info.is_file() || info.len() > MAX_GITIGNORE_BYTES {
+        return;
+    }
+    if let Ok(contents) = std::fs::read_to_string(&path) {
+        rules.add(relative, &contents);
     }
 }
 

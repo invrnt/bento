@@ -5,6 +5,7 @@ import { ProgressBar } from "../../components/ProgressBar";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import type { UploadProgress, UploadSummary } from "./folderUpload";
+import { UploadSkippedNotice } from "./UploadSkippedNotice";
 import type { DriveUpload } from "./useDriveUpload";
 
 export function DropOverlay() {
@@ -139,6 +140,7 @@ export function UploadStatusPanel({
               {t("drive.upload.duplicateCount")} · {summary.failures.length} {t("drive.upload.failedCount")}
             </p>
           ) : null}
+          <UploadSkippedNotice skipped={summary?.excluded} />
           {error ? <p className="mt-1 text-sm text-danger-ink">{error}</p> : null}
           {summary?.failures.slice(0, 3).map((failure) => (
             <p className="mt-1 truncate font-mono text-xs text-danger-ink" key={failure.relativePath}>
