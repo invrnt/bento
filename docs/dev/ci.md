@@ -18,7 +18,7 @@ Run times are not documented here: look at a recent run on the
 | Desktop native | `desktop-native.yml` | pull requests and pushes that touch the desktop app, the CLI crate or the engine build scripts, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
 | Site deploy | `site-deploy.yml` | every published release, pushes to `main` that touch `apps/site`, manual | no |
-| CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
+| CodeQL | `codeql.yml` | pull requests (not Markdown-only), pushes to `main`, weekly | no |
 | Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
 | Dependency review | `dependency-review.yml` | pull requests | no |
 | Labeler | `labeler.yml` | pull requests from this repository; hourly for forks and Dependabot | no |
@@ -58,6 +58,10 @@ Clippy runs with `continue-on-error`: on 2026-12-08 the workspace had 329 warnin
 needless `clone`s, test modules not last, complex types) and one deny-by-default lint, so a failing clippy step is
 shown on the run but does not fail `CI result`. Once `make clippy` is clean, drop `continue-on-error` and add clippy
 back to `make lint` and the pre-push hooks.
+
+`Lint`, `Web`, `Desktop` and `Relay` skip pull requests that change only Markdown files (`**/*.md`), and so does
+the CodeQL workflow; `Site and docs` (the docs link checker), `Tooling` (changelog and generated README checks) and
+`DCO` still run. Pushes to `main` and manual runs always run them.
 
 `Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
 fuller superset):
