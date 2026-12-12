@@ -27,6 +27,10 @@ turns `[Unreleased]` into the dated release section.
   bytes, the file going up now with its own progress, and a clear state (moving, Telegram asked to wait, disk full,
   or no progress for several minutes).
 
+### Fixed
+
+- **Desktop**: on Windows, the mouse wheel scrolls Drive again when the pointer is over the files, not only at the edge.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added
