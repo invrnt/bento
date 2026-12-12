@@ -28,7 +28,37 @@ describe("folder upload", () => {
     await expect(selectionFromDataTransfer(dataTransfer)).resolves.toEqual({
       directories: ["Álbum", "Álbum/Vacía"],
       files: [{ file: photo, relativePath: "Álbum/photo.jpg" }],
+      unreadable: [],
     });
+  });
+
+  it("keeps uploading a dropped folder when one file can't be read", async () => {
+    // Chromium can't read Windows paths over 260 characters and rejects with NotFoundError.
+    const photo = new File(["image"], "photo.jpg", { type: "image/jpeg" });
+    const longName = `${"Trabajo de Gestión del Valor Ganado ".repeat(6)}.pdf`;
+    const unreadableEntry = {
+      file: (_success: (value: File) => void, error?: (reason: DOMException) => void) =>
+        error?.(new DOMException("A requested file or directory could not be found", "NotFoundError")),
+      isDirectory: false,
+      isFile: true,
+      name: longName,
+    };
+    const semesterEntry = directoryEntry("Semestre 4", [[fileEntry(photo), unreadableEntry], []]);
+    const item = { kind: "file", webkitGetAsEntry: () => semesterEntry } as unknown as DataTransferItem;
+    const dataTransfer = { files: [], items: [item] } as unknown as DataTransfer;
+
+    const selection = await selectionFromDataTransfer(dataTransfer);
+
+    expect(selection.files).toEqual([{ file: photo, relativePath: "Semestre 4/photo.jpg" }]);
+    expect(selection.unreadable?.map((failure) => failure.relativePath)).toEqual([`Semestre 4/${longName}`]);
+    expect(selection.unreadable?.[0].error.message).toContain("260");
+
+    const uploadFiles = vi.fn(async () => [asset("asset_photo", "folder_Semestre 4")]);
+    const summary = await uploadSelection({ api: driveApiMock({ uploadFiles }), destinationFolderId: null, selection });
+
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+    expect(summary.uploaded).toBe(1);
+    expect(summary.failures.map((failure) => failure.relativePath)).toEqual([`Semestre 4/${longName}`]);
   });
 
   it("reuses existing folders and creates nested folders before uploading", async () => {

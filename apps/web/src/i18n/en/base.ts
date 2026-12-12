@@ -122,6 +122,8 @@ export const enBase: Record<keyof typeof esBase, string> = {
   "drive.upload.preparing": "Preparing the structure…",
   "drive.upload.progressLabel": "Upload progress",
   "drive.upload.readError": "The selected folder couldn’t be read.",
+  "drive.upload.unreadableFile":
+    "The file couldn’t be read. On Windows this usually means its full path is over 260 characters: shorten the name or folder and upload it again.",
   "drive.upload.uploadedCount": "files uploaded",
   "drive.upload.uploading": "Uploading…",
   "drive.validation.nameRequired": "Type a name.",
