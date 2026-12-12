@@ -17,6 +17,8 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Backend**: text files whose extension is also a video or audio one, such as `go.mod` or TypeScript `.ts` files,
+  are now stored as text. They no longer get a video thumbnail attempt that ends in "The file seems to be damaged" (#229).
 - **Sync**: if the sync process stops because of an error, Bento now logs it and starts it again instead of stopping
   sync for good without a trace (#225).
 - **Desktop**: "Downloading your library…" now says when the download is not moving (no connection, Telegram asked to
