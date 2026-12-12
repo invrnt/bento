@@ -23,6 +23,9 @@ turns `[Unreleased]` into the dated release section.
   are not code-signed yet, this avoids the SmartScreen and Gatekeeper warnings of a browser download.
 - **Site**: the download section leads with those commands; the installer, `.dmg` and `.deb` downloads stay as
   alternatives.
+- **Desktop**: Actividad shows whether uploads are moving: upload speed, bytes sent of the total, a time left based on
+  bytes, the file going up now with its own progress, and a clear state (moving, Telegram asked to wait, disk full,
+  or no progress for several minutes).
 
 ## [0.3.0] - 2026-12-12
 
