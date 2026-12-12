@@ -15,8 +15,15 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 
+- **Desktop**: a new photo viewer. Photos open at their final size straight away and page with the arrow keys without
+  fading from black: a blurred placeholder and the grid thumbnail show at once and the sharp preview fades in over them.
+  The next and previous photos are loaded ahead of time (#222).
+- **Desktop**: videos play in Bento's own player, always at full size, with play, a seek bar that shows what is already
+  loaded, volume, playback speed and fullscreen, and a sign when the video is loading (#222).
 - **Desktop**: install Bento with one line that checks the release signature and the SHA-256 before installing, for
   your user and without administrator rights: `irm https://bentocloud.app/install.ps1 | iex` in PowerShell on
   Windows and `curl -fsSL https://bentocloud.app/install.sh | sh` on macOS (new) and Linux. Because the installers
@@ -30,24 +37,6 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: Actividad shows whether uploads are moving: upload speed, bytes sent of the total, a time left based on
   bytes, the file going up now with its own progress, and a clear state (moving, Telegram asked to wait, disk full,
   or no progress for several minutes).
-
-### Fixed
-
-- **Desktop**: files whose Windows path is over 260 characters now upload when you drop or pick their folder: the
-  engine reads them from disk instead of the web view, so you no longer have to shorten their names.
-- **Desktop**: dropping a folder into Drive no longer fails as a whole when one file can't be read (on Windows, a
-  full path over 260 characters): the rest uploads and that file is listed with an explanation.
-- **Desktop**: on Windows, the mouse wheel scrolls Drive again when the pointer is over the files, not only at the edge.
-
-## [0.3.0] - 2026-12-12
-
-### Added
-
-- **Desktop**: a new photo viewer. Photos open at their final size straight away and page with the arrow keys without
-  fading from black: a blurred placeholder and the grid thumbnail show at once and the sharp preview fades in over them.
-  The next and previous photos are loaded ahead of time (#222).
-- **Desktop**: videos play in Bento's own player, always at full size, with play, a seek bar that shows what is already
-  loaded, volume, playback speed and fullscreen, and a sign when the video is loading (#222).
 
 ### Changed
 
@@ -81,6 +70,11 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: the size under your name in the sidebar now reads "26 GB stored in your cloud" (or "stored in Bento"
   without Telegram) instead of "on this computer", which made it look like Bento took that much disk space. It also
   stays labelled as the cloud while the Telegram account is still loading.
+- **Desktop**: files whose Windows path is over 260 characters now upload when you drop or pick their folder: the
+  engine reads them from disk instead of the web view, so you no longer have to shorten their names.
+- **Desktop**: dropping a folder into Drive no longer fails as a whole when one file can't be read (on Windows, a
+  full path over 260 characters): the rest uploads and that file is listed with an explanation.
+- **Desktop**: on Windows, the mouse wheel scrolls Drive again when the pointer is over the files, not only at the edge.
 
 ## [0.2.1] - 2026-12-09
 
