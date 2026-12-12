@@ -178,14 +178,44 @@ pub fn detect_mime_type(filename: &str, declared_mime_type: Option<&str>, header
         return sniffed.to_string();
     }
     if let Some(guessed) = mime_guess::from_path(filename).first_raw() {
+        if is_audio_or_video(guessed) && looks_like_text(header) {
+            // Some extensions are shared by code and media (`go.mod` is not an MPEG `.mod` video, `app.ts` is
+            // not an MPEG transport stream): a text body cannot be audio or video, so it must not go to ffmpeg.
+            return "text/plain".to_string();
+        }
         return guessed.to_string();
     }
     if let Some(declared) = declared_mime_type {
         if !declared.trim().is_empty() && declared != "application/octet-stream" {
+            if is_audio_or_video(declared) && looks_like_text(header) {
+                return "text/plain".to_string();
+            }
             return declared.to_string();
         }
     }
     "application/octet-stream".to_string()
+}
+
+fn is_audio_or_video(mime_type: &str) -> bool {
+    let lower = mime_type.to_ascii_lowercase();
+    lower.starts_with("video/") || lower.starts_with("audio/")
+}
+
+/// True when the first bytes read as UTF-8 text: no NUL and no control characters other than tab, line feed,
+/// form feed and carriage return (a multi-byte character cut at the end of the header still counts as text).
+/// Audio and video containers have binary headers (MPEG sync bytes, `RIFF` sizes, `ftyp` boxes, ...), so text
+/// there means the extension lied. An empty file is not media either.
+pub fn looks_like_text(header: &[u8]) -> bool {
+    let valid = match std::str::from_utf8(header) {
+        Ok(text) => text,
+        Err(error) if error.error_len().is_none() => {
+            std::str::from_utf8(&header[..error.valid_up_to()]).unwrap_or_default()
+        }
+        Err(_) => return false,
+    };
+    valid
+        .chars()
+        .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r' | '\x0c'))
 }
 
 pub fn sniff_mime_type(header: &[u8]) -> Option<&'static str> {
@@ -1106,6 +1136,38 @@ mod tests {
         assert_eq!(
             detect_mime_type("blob", Some("application/octet-stream"), b"??"),
             "application/octet-stream"
+        );
+    }
+
+    #[test]
+    fn text_files_with_media_extensions_are_not_audio_or_video() {
+        let go_mod = b"module github.com/example/app\n\ngo 1.23\n\nrequire (\n\tgolang.org/x/net v0.30.0\n)\n";
+        assert_eq!(detect_mime_type("go.mod", None, go_mod), "text/plain");
+        assert_eq!(
+            detect_mime_type("index.ts", None, b"export const answer = 42;\r\n"),
+            "text/plain"
+        );
+        assert_eq!(detect_mime_type("empty.mod", None, b""), "text/plain");
+        assert_eq!(
+            detect_mime_type("blob", Some("video/mpeg"), b"plain words"),
+            "text/plain"
+        );
+        // A multi-byte character cut by the header limit is still text.
+        assert_eq!(
+            detect_mime_type("notas.mod", None, &"canci\u{f3}n".as_bytes()[..6]),
+            "text/plain"
+        );
+    }
+
+    #[test]
+    fn real_media_with_those_extensions_keeps_its_type() {
+        let mpeg_ps = [0x00, 0x00, 0x01, 0xba, 0x44, 0x00, 0x04, 0x00, 0x04, 0x01];
+        assert_eq!(detect_mime_type("clip.mod", None, &mpeg_ps), "video/mpeg");
+        let mpeg_ts = [0x47, 0x40, 0x00, 0x10, 0x00, 0x00, 0xb0, 0x0d];
+        assert_eq!(detect_mime_type("clip.ts", None, &mpeg_ts), "video/vnd.dlna.mpeg-tts");
+        assert_eq!(
+            detect_mime_type("song.mp3", None, b"ID3\x04\x00\x00\x00\x00\x00\x00"),
+            "audio/mpeg"
         );
     }
 
