@@ -88,6 +88,10 @@ passes the differential suite; Juan validates the app end to end after the last 
   (`launcher::build_runtime`); `TOKIO_WORKER_THREADS` overrides it. Media, OCR, text extraction, crypto and the
   sync adapters run on `spawn_blocking`; most other repositories still run their short SQLite statements inline on a
   worker (as Python ran them on its event loop), bounded by the 5 s busy timeout.
+- **Journal mode.** Writable catalog handles and the migration runner put the catalog in WAL with
+  `synchronous=NORMAL` (`db::engine::enable_wal`, best effort; the mode persists in the file). In the default
+  rollback journal a long write, such as a sync snapshot applied in 500-entity chunks, locked out every reader and
+  API routes failed with `database is locked` (issue #225). Read-only handles leave the mode alone.
 - **Logging.** `bento daemon run` and the sidecar share `launcher::DEFAULT_LOG_FILTER` (`RUST_LOG` overrides it).
   The daemon writes the engine's `tracing` lines to the profile's `daemon.log`, next to its supervisor lines (Python's
   API and worker children wrote to `api.log` / `worker.log`).

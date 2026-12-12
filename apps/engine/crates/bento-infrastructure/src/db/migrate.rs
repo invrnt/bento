@@ -12,7 +12,9 @@ use std::time::Instant;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 
-use bento_adapters::db::engine::{self as db_engine, DbError, register_sqlite_vec, run_data_repairs, upgrade};
+use bento_adapters::db::engine::{
+    self as db_engine, DbError, enable_wal, register_sqlite_vec, run_data_repairs, upgrade,
+};
 
 use crate::settings::{Settings, settings_database_path};
 
@@ -127,6 +129,8 @@ pub fn run_migrations(settings: &Settings) -> Result<MigrationResult, MigrationL
         register_sqlite_vec();
         let mut connection = Connection::open(&database_path)?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        // Migrations run before the API and the worker open the catalog: the switch to WAL never waits on them.
+        enable_wal(&connection);
         run_data_repairs(&mut connection)?;
         drop(connection);
         return Ok(MigrationResult {
@@ -140,6 +144,7 @@ pub fn run_migrations(settings: &Settings) -> Result<MigrationResult, MigrationL
     let mut connection = Connection::open(&database_path)?;
     connection.busy_timeout(std::time::Duration::from_secs(5))?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
+    enable_wal(&connection);
     upgrade(&mut connection)?;
     drop(connection);
     let after = current_revision(&database_path);

@@ -247,6 +247,7 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
             source_kinds: Some(source_kinds.clone()),
             allow_peer_assets: allow_peer_assets.clone(),
             metadata_context: Some(metadata_context),
+            materializer: Some(materializer.clone()),
             ..Default::default()
         },
     );

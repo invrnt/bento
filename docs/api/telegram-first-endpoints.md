@@ -165,9 +165,13 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
       "params": {},
       "action": "retry|open_settings|save_recovery_kit|open_devices|none"
     }
-  ]
+  ],
+  "paused_on_battery": false
 }
 ```
+
+`paused_on_battery` is `true` when `summary` is `paused` only because the computer runs on battery with "Pause on
+battery" on (not paused by the person), so clients can say why ("En pausa por batería").
 
 `uploads.bytes_per_second` is the live upload speed over the last 10 s, measured as bytes are handed to Telegram in
 the process that serves the request (`bento-adapters/src/upload_meter.rs`); the engine runs API and worker in one
@@ -195,7 +199,16 @@ Security attention items:
 
 ## Content streaming
 
-`GET /assets/{id}/content` streams decrypted bytes with `Accept-Ranges: bytes`, `Range` support (206), correct `Content-Type`, and `Content-Disposition: inline`. It downloads only the v2 segments needed (cached under `data/cache/blobs`) and never loads originals into grids. `/assets/{id}/download` stays as the attachment download.
+`GET /assets/{id}/content` streams decrypted bytes with `Accept-Ranges: bytes`, `Range` support (206), correct `Content-Type`, and `Content-Disposition: inline`. It never loads originals into grids. `/assets/{id}/download` stays as the attachment download.
+
+Remote originals up to 32 MiB (`FULL_FETCH_THRESHOLD_BYTES`) are downloaded whole into the blob cache
+(`data/cache/blobs`) on first open and then served from disk. Larger ones stream by range: every remote read covers one
+whole 1 MiB-aligned chunk of the plaintext (`STREAM_CHUNK_BYTES`), downloading only the v2 segments that chunk needs,
+and the chunk is kept in the stream chunk cache (`data/cache/stream/<blob_id>/<index>.chunk`, 512 MiB, least recently
+used first out). A repeated or overlapping range (the browser re-reading an MP4's `moov` box at the end of the file,
+seeking, reopening the viewer) is served from disk without touching Telegram, and concurrent requests for one chunk
+share a single download. For remote originals the response reads ahead up to 4 chunks concurrently (in order) so
+playback is not limited by one chunk's latency; local files are read sequentially.
 
 ## Telegram sharing and import
 

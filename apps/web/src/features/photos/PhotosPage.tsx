@@ -38,6 +38,7 @@ import { useMemories, useTimeline, useTimelineIndex } from "./timeline/useTimeli
 import { useUploadQueue } from "./timeline/useUploadQueue";
 import { usePhotoActions } from "./usePhotoActions";
 import { usePhotoSearch } from "./usePhotoSearch";
+import { neighborsToPreload } from "./viewer/usePreloadNeighbors";
 
 export type PhotosPageProps = {
   albumsApi?: AlbumsApi;
@@ -226,62 +227,70 @@ export function PhotosPage({
   );
 
   return (
-    <div className="relative flex w-full flex-1 flex-col gap-5">
+    <div className="relative flex w-full flex-1 flex-col gap-3">
       <PageHeader
         actions={
-          main ? (
-            <>
-              <Button leadingIcon={<Import />} onClick={() => setImportOpen(true)}>
-                {t("import.action")}
-              </Button>
-              <PhotoUploadButton onFiles={uploads.add} />
-            </>
-          ) : null
+          <>
+            <Input
+              hideLabel
+              label={t("photos.searchLabel")}
+              leadingIcon={<Search />}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              placeholder={t("photos.searchPlaceholder")}
+              trailing={
+                query ? (
+                  <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" />
+                ) : null
+              }
+              type="search"
+              value={query}
+              wrapperClassName="w-full sm:w-72"
+            />
+            {main ? (
+              <>
+                <Button leadingIcon={<Import />} onClick={() => setImportOpen(true)}>
+                  {t("import.action")}
+                </Button>
+                <PhotoUploadButton onFiles={uploads.add} />
+              </>
+            ) : null}
+          </>
         }
-        description={description ?? (isFavorites ? t("favorites.subtitle") : t("photos.subtitle"))}
+        description={
+          description ?? (
+            // The default context line stays for screen readers only; the photos start right under the toolbar.
+            <span className="sr-only">{isFavorites ? t("favorites.subtitle") : t("photos.subtitle")}</span>
+          )
+        }
         eyebrow={eyebrow}
         title={title ?? (isFavorites ? t("favorites.title") : t("photos.title"))}
+        variant="toolbar"
       >
-        <Input
-          hideLabel
-          label={t("photos.searchLabel")}
-          leadingIcon={<Search />}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder={t("photos.searchPlaceholder")}
-          trailing={
-            query ? (
-              <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" />
-            ) : null
-          }
-          type="search"
-          value={query}
-          wrapperClassName="max-w-md"
-        />
+        {/* Same height with chips, the selection bar or nothing, so selecting never shifts the grid. */}
+        <div className="flex min-h-12 w-full min-w-0 items-center">
+          {selectionCount > 0 ? (
+            <div className="w-full min-w-0">
+              <BulkBar
+                albums={albumList.albums}
+                busy={bulkBusy}
+                count={selectionCount}
+                currentAlbumId={albumId}
+                onAddToAlbum={(album) => void actions.addToAlbum(album)}
+                onClear={selection.clear}
+                onFavorite={(favorite) => void actions.bulkFavorite(favorite)}
+                onLoadAlbums={albumList.load}
+                onTrash={() => void actions.trashSelection()}
+              />
+            </div>
+          ) : main ? (
+            <FilterChips onChange={setChosenFilter} value={chosenFilter} />
+          ) : null}
+        </div>
       </PageHeader>
 
       {query.trim() ? (
         <PhotoSearchResults items={search.results} onOpen={actions.openSearchResult} state={search.state} />
       ) : null}
-
-      <div className="flex min-h-12 items-center">
-        {selectionCount > 0 ? (
-          <div className="w-full">
-            <BulkBar
-              albums={albumList.albums}
-              busy={bulkBusy}
-              count={selectionCount}
-              currentAlbumId={albumId}
-              onAddToAlbum={(album) => void actions.addToAlbum(album)}
-              onClear={selection.clear}
-              onFavorite={(favorite) => void actions.bulkFavorite(favorite)}
-              onLoadAlbums={albumList.load}
-              onTrash={() => void actions.trashSelection()}
-            />
-          </div>
-        ) : main ? (
-          <FilterChips onChange={setChosenFilter} value={chosenFilter} />
-        ) : null}
-      </div>
 
       {main ? (
         <UploadDropZone onFiles={uploads.add}>{content}</UploadDropZone>
@@ -304,6 +313,7 @@ export function PhotosPage({
         onShare={(asset) => setShareTarget({ id: asset.id, name: asset.filename })}
         onToggleFavorite={(asset) => void actions.toggleFavorite(asset)}
         position={selectedIndex >= 0 ? { index: selectedIndex, total: assets.length } : undefined}
+        preload={neighborsToPreload(assets, selectedIndex)}
       />
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />

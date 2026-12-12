@@ -154,6 +154,9 @@ export type SidebarStatusApi = {
   getVault: () => Promise<VaultStatus>;
 };
 
+/** Vault states whose library is kept in the Telegram cloud. */
+const cloudVaultStates: ReadonlySet<VaultStatus["state"]> = new Set(["ready", "bootstrapping"]);
+
 const defaultSidebarApi: SidebarStatusApi = { getAccount: () => getAccount(), getVault: () => getVault() };
 
 export function ConnectedSidebarStatus({
@@ -166,9 +169,11 @@ export function ConnectedSidebarStatus({
   const vault = usePolledResource(api.getVault, 60_000);
   const signedIn = account.data?.step === "authorized" ? account.data.account : null;
   // A locked vault (e.g. this device was removed) reports no usage: say nothing rather than "0 B".
+  // The figure is the size of the library (the catalog), never the disk space Bento takes on this computer.
+  // Whether it lives in the cloud comes from the vault, so a slow or failed account poll does not relabel it.
   const usage: SidebarUsage | null =
     vault.data && vault.data.state !== "locked"
-      ? { bytes: vault.data.usage.bytes, scope: signedIn && vault.data.state !== "local_only" ? "cloud" : "device" }
+      ? { bytes: vault.data.usage.bytes, scope: cloudVaultStates.has(vault.data.state) ? "cloud" : "device" }
       : null;
 
   return (

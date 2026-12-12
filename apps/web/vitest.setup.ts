@@ -20,3 +20,13 @@ if ("document" in globalThis && !host.localStorage) {
   };
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
 }
+
+// jsdom has no media playback; the photo viewer's player autoplays on mount. Tests that care spy on these.
+const media = (globalThis as { HTMLMediaElement?: { prototype: Record<string, unknown> } }).HTMLMediaElement;
+if (media) {
+  Object.assign(media.prototype, {
+    load: () => undefined,
+    pause: () => undefined,
+    play: () => Promise.resolve(),
+  });
+}

@@ -221,7 +221,52 @@ pub fn start_sync_loop(services: &Services, stop: CancellationToken) -> Option<J
 }
 
 async fn _run_loops(loops: Vec<Arc<SyncLoop>>, stop: CancellationToken) {
-    join_all(loops.iter().map(|space_loop| space_loop.run(stop.clone()))).await;
+    join_all(loops.iter().map(|space_loop| {
+        let (space_loop, run_stop) = (space_loop.clone(), stop.clone());
+        let run = move || {
+            let (space_loop, stop) = (space_loop.clone(), run_stop.clone());
+            async move { space_loop.run(stop).await }
+        };
+        supervise(run, stop.clone(), RESTART_INITIAL, RESTART_MAX)
+    }))
+    .await;
+}
+
+/// First wait before a sync loop that ended with an error starts again; doubles up to [`RESTART_MAX`].
+const RESTART_INITIAL: Duration = Duration::from_secs(2);
+const RESTART_MAX: Duration = Duration::from_secs(120);
+
+/// Run a sync loop until `stop`, starting it again when it ends with an error.
+///
+/// `SyncLoop::run` retries failed cycles itself and only returns an error when it cannot record one (the sync state
+/// store failing, such as `database is locked`). Without this, that error was dropped: sync stopped for good with no
+/// log line while the status kept its last state, such as a library download stuck partway (issue #225).
+async fn supervise<F, Fut>(run: F, stop: CancellationToken, initial: Duration, max: Duration)
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = Result<(), DomainError>>,
+{
+    let mut delay = initial;
+    loop {
+        let error = match run().await {
+            Ok(()) => return,
+            Err(error) => error,
+        };
+        if stop.is_cancelled() {
+            return;
+        }
+        tracing::error!(
+            target: LOGGER,
+            "Sync loop stopped ({}); starting it again in {} s",
+            error.code,
+            delay.as_secs_f64()
+        );
+        tokio::select! {
+            () = stop.cancelled() => return,
+            () = tokio::time::sleep(delay) => {}
+        }
+        delay = (delay * 2).min(max);
+    }
 }
 
 /// Wait up to `timeout_seconds` (default 10 s) for the loops to notice the stop, then abort them.
@@ -274,6 +319,50 @@ impl SyncSnapshotJobHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_sync_loop_that_ends_with_an_error_starts_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let runs = Arc::new(AtomicUsize::new(0));
+        let counter = runs.clone();
+        super::supervise(
+            move || {
+                let counter = counter.clone();
+                async move {
+                    if counter.fetch_add(1, Ordering::SeqCst) < 2 {
+                        Err(DomainError::simple("internal_error", "database is locked"))
+                    } else {
+                        Ok(())
+                    }
+                }
+            },
+            CancellationToken::new(),
+            Duration::from_millis(1),
+            Duration::from_millis(2),
+        )
+        .await;
+        assert_eq!(runs.load(Ordering::SeqCst), 3, "two failed runs, then a clean stop");
+    }
+
+    #[tokio::test]
+    async fn a_stopped_worker_does_not_restart_its_sync_loop() {
+        let stop = CancellationToken::new();
+        stop.cancel();
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = runs.clone();
+        super::supervise(
+            move || {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { Err(DomainError::simple("internal_error", "stopping")) }
+            },
+            stop,
+            Duration::from_secs(60),
+            Duration::from_secs(60),
+        )
+        .await;
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn only_mock_is_a_legacy_embedding_provider() {

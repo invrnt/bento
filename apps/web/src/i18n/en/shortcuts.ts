@@ -53,6 +53,10 @@ export const enShortcuts: Record<keyof typeof esShortcuts, string> = {
   "shortcuts.photos.toggle": "Add to or remove from the selection",
   "shortcuts.title": "Keyboard shortcuts",
   "shortcuts.viewer.close": "Close the viewer",
+  "shortcuts.viewer.fullscreen": "Video full screen",
   "shortcuts.viewer.info": "Show or hide info",
+  "shortcuts.viewer.mute": "Mute or unmute the video",
+  "shortcuts.viewer.playPause": "Play or pause the video",
   "shortcuts.viewer.previousNext": "Previous or next",
+  "shortcuts.viewer.seek": "Back or forward 5 seconds",
 };

@@ -9,6 +9,7 @@ import { AlbumsPage } from "../../features/albums/AlbumsPage";
 import { PhotoLightbox } from "../../features/photos/PhotoLightbox";
 import { PhotosPage } from "../../features/photos/PhotosPage";
 import { PhotoTimeline } from "../../features/photos/PhotoTimeline";
+import type { SelectionState } from "../../features/photos/timeline/selection";
 import { emptySelection } from "../../features/photos/timeline/selection";
 import type { TimelineQuery } from "../../features/photos/timeline/useTimeline";
 import { makePhotoAsset as asset, makePhotosApi as photosApiMock } from "./fixtures";
@@ -45,6 +46,116 @@ describe("Photos UI", () => {
     expect(screen.getByRole("gridcell", { name: "cena.jpg" })).toBeInTheDocument();
     expect(screen.queryByText("Miniatura lista")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar favorito" })).not.toBeInTheDocument();
+  });
+
+  it("lays tiles out in justified rows that keep each photo's aspect ratio", () => {
+    render(
+      <PhotoTimeline
+        months={[{ count: 2, first_cursor: "cursor_june", month: "2026-06" }]}
+        onOpen={vi.fn()}
+        onSelectDay={vi.fn()}
+        onTrash={vi.fn()}
+        resetKey="all"
+        selection={gridSelection()}
+        timeline={timelineQuery([
+          {
+            assets: [
+              asset({ filename: "paisaje.jpg", height: 1080, id: "asset_wide", width: 1920 }),
+              asset({ filename: "retrato.jpg", height: 1920, id: "asset_tall", width: 1080 }),
+            ],
+            date: "2026-06-20",
+          },
+        ])}
+      />,
+    );
+
+    const wide = screen.getByRole("gridcell", { name: "paisaje.jpg" });
+    const tall = screen.getByRole("gridcell", { name: "retrato.jpg" });
+    const box = (cell: HTMLElement) => ({
+      height: Number.parseFloat(cell.style.height),
+      left: Number.parseFloat(cell.style.left),
+      width: Number.parseFloat(cell.style.width),
+    });
+
+    expect(wide.closest('[role="row"]')).toBe(tall.closest('[role="row"]'));
+    expect(box(wide).height).toBeGreaterThan(0);
+    expect(box(wide).height).toBeCloseTo(box(tall).height, 0);
+    expect(box(wide).width).toBeGreaterThan(box(tall).width);
+    expect(box(wide).width / box(wide).height).toBeCloseTo(1920 / 1080, 1);
+    expect(box(tall).left).toBeGreaterThanOrEqual(box(wide).left + box(wide).width);
+  });
+
+  it("gives small days a shared row, each with its own header", () => {
+    render(
+      <PhotoTimeline
+        months={[{ count: 2, first_cursor: "cursor_june", month: "2026-06" }]}
+        onOpen={vi.fn()}
+        onSelectDay={vi.fn()}
+        onTrash={vi.fn()}
+        resetKey="all"
+        selection={gridSelection()}
+        timeline={timelineQuery([
+          { assets: [asset({ filename: "playa.jpg", id: "asset_1" })], date: "2026-06-20" },
+          {
+            assets: [asset({ filename: "cena.jpg", id: "asset_2", taken_local: "2026-06-19T21:00:00.000000" })],
+            date: "2026-06-19",
+          },
+        ])}
+      />,
+    );
+
+    const first = screen.getByRole("gridcell", { name: "playa.jpg" });
+    const second = screen.getByRole("gridcell", { name: "cena.jpg" });
+    expect(first.closest('[role="row"]')).toBe(second.closest('[role="row"]'));
+    expect(screen.getAllByRole("rowheader")).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: /20 de junio de 2026/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /19 de junio de 2026/i })).toBeInTheDocument();
+  });
+
+  it("selects a whole day from its header even when the day spans several rows", () => {
+    const photos = Array.from({ length: 14 }, (_, index) =>
+      asset({ filename: `foto-${index}.jpg`, id: `asset_${index}` }),
+    );
+    const onSelectDay = vi.fn();
+    const timeline = timelineQuery([{ assets: photos, date: "2026-06-20" }]);
+    const props = {
+      months: [{ count: 14, first_cursor: "cursor_june", month: "2026-06" }],
+      onOpen: vi.fn(),
+      onSelectDay,
+      onTrash: vi.fn(),
+      resetKey: "all",
+      timeline,
+    };
+    const { rerender } = render(
+      <PhotoTimeline {...props} selection={gridSelection(selectionOf(["asset_0", "asset_13"]))} />,
+    );
+
+    const rows = new Set(screen.getAllByRole("gridcell").map((cell) => cell.closest('[role="row"]')));
+    expect(rows.size).toBeGreaterThan(1);
+    const checkboxes = screen.getAllByRole("checkbox", { name: /Seleccionar todo el/ });
+    expect(checkboxes).toHaveLength(1);
+    expect((checkboxes[0] as HTMLInputElement).indeterminate).toBe(true);
+    expect(checkboxes[0]).not.toBeChecked();
+
+    fireEvent.click(checkboxes[0]);
+    expect(onSelectDay).toHaveBeenCalledWith("2026-06-20", true);
+
+    rerender(<PhotoTimeline {...props} selection={gridSelection(selectionOf(photos.map((photo) => photo.id)))} />);
+    expect(screen.getByRole("checkbox", { name: /Seleccionar todo el/ })).toBeChecked();
+  });
+
+  it("packs the Photos header into one toolbar with the filter chips inline", async () => {
+    render(<PhotosPage api={photosApiMock({ getTimeline: twoPhotoTimeline() })} />);
+
+    const header = screen.getByRole("heading", { level: 1, name: "Fotos" }).closest("header") as HTMLElement;
+    expect(within(header).getByRole("group", { name: "Filtrar fotos" })).toBeInTheDocument();
+    expect(within(header).getByLabelText("Buscar en fotos")).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Importar de Telegram…" })).toBeInTheDocument();
+    expect(within(header).getByText("Tus imágenes y videos, ordenados por fecha.")).toHaveClass("sr-only");
+
+    await selectWithCtrl("playa.jpg");
+    expect(within(header).getByRole("toolbar", { name: "Acciones para la selección" })).toBeInTheDocument();
+    expect(within(header).queryByRole("group", { name: "Filtrar fotos" })).not.toBeInTheDocument();
   });
 
   it("closes the lightbox with Escape and restores focus", async () => {
@@ -125,9 +236,129 @@ describe("Photos UI", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: "clip.mp4" });
-    expect(dialog).toBeInTheDocument();
-    expect(dialog.querySelector("video")).toHaveAttribute("controls");
-    expect(dialog.querySelector("video")).toHaveAttribute("src", "/api/assets/asset_1/content");
+    const video = dialog.querySelector("video");
+    expect(video).toHaveAttribute("src", "/api/assets/asset_1/content");
+    expect(video?.closest("[data-video-player]")).not.toBeNull();
+    // The box has its final size before any frame loads: 1920x1080 fitted to jsdom's 1024x768 window.
+    const box = dialog.querySelector<HTMLElement>("[data-media-box]");
+    expect(box?.style.width).toBe("864px");
+    expect(box?.style.height).toBe("486px");
+  });
+
+  it("stacks the cached thumbnail under the sharp preview in a sized box", () => {
+    render(<PhotoLightbox asset={asset()} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+
+    const dialog = screen.getByRole("dialog", { name: "playa.jpg" });
+    const box = dialog.querySelector<HTMLElement>("[data-media-box]");
+    expect(box?.style.width).toBe("864px");
+    expect(box?.style.height).toBe("486px");
+
+    const thumbnail = dialog.querySelector('img[data-layer="thumbnail"]');
+    expect(thumbnail?.getAttribute("src")).toContain("size=256");
+    const preview = screen.getByRole("img", { name: "playa.jpg" });
+    expect(preview).toHaveAttribute("data-layer", "preview");
+    expect(preview.getAttribute("src")).toContain("/preview.jpg");
+    expect(preview).toHaveClass("opacity-0");
+
+    fireEvent.load(preview);
+    expect(preview).toHaveClass("opacity-100");
+  });
+
+  it("swaps the photo box for a quarter-turn rotation", () => {
+    render(<PhotoLightbox asset={asset({ rotation: 90 })} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+
+    const box = screen.getByRole("dialog").querySelector<HTMLElement>("[data-media-box]");
+    // On screen 1080x1920 fitted to 864x624 is 351x624; the element is that footprint before the 90° turn.
+    expect(box?.style.width).toBe("624px");
+    expect(box?.style.height).toBe("351px");
+    expect(box?.style.transform).toBe("rotate(90deg)");
+  });
+
+  it("announces a slow preview with a spinner", () => {
+    vi.useFakeTimers();
+    try {
+      render(<PhotoLightbox asset={asset()} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(450);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Cargando foto…");
+
+      fireEvent.load(screen.getByRole("img", { name: "playa.jpg" }));
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pages with the arrow keys except from the video player's sliders", () => {
+    const onNext = vi.fn();
+    const onPrevious = vi.fn();
+    render(
+      <PhotoLightbox
+        asset={asset({ filename: "clip.mp4", kind: "video", mime_type: "video/mp4" })}
+        onClose={vi.fn()}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+
+    const slider = screen
+      .getByRole("dialog")
+      .querySelector<HTMLElement>('[data-video-player] input[type="range"], [data-video-player] [role="slider"]');
+    expect(slider).not.toBeNull();
+    fireEvent.keyDown(slider as HTMLElement, { key: "ArrowRight" });
+    fireEvent.keyDown(slider as HTMLElement, { key: "ArrowLeft" });
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onPrevious).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+  });
+
+  it("warms the neighbours' previews once the current one loads", async () => {
+    const created: string[] = [];
+    class FakeImage {
+      decoding = "";
+      onerror: (() => void) | null = null;
+      onload: (() => void) | null = null;
+      get src() {
+        return created.at(-1) ?? "";
+      }
+      set src(value: string) {
+        created.push(value);
+      }
+      decode() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    try {
+      render(
+        <PhotoLightbox
+          asset={asset()}
+          onClose={vi.fn()}
+          onToggleFavorite={vi.fn()}
+          preload={[
+            asset({ id: "asset_next", preview_url: "/api/assets/asset_next/preview" }),
+            asset({ id: "asset_previous", kind: "video", preview_url: "/api/assets/asset_previous/preview" }),
+          ]}
+        />,
+      );
+      expect(created).toEqual([]);
+
+      fireEvent.load(screen.getByRole("img", { name: "playa.jpg" }));
+
+      await waitFor(() =>
+        expect(created).toEqual(["/api/assets/asset_next/preview", "/api/assets/asset_previous/preview"]),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers Open, sharing and delete from a photo's context menu", async () => {
@@ -397,15 +628,19 @@ async function selectWithCtrl(...names: string[]) {
   }
 }
 
-function gridSelection() {
+function gridSelection(state: SelectionState = emptySelection) {
   return {
     clear: vi.fn(),
     click: vi.fn(() => false),
     range: vi.fn(),
     selectAll: vi.fn(),
-    state: emptySelection,
+    state,
     toggle: vi.fn(),
   };
+}
+
+function selectionOf(ids: string[]): SelectionState {
+  return { all: null, anchor: ids[0] ?? null, ids: new Set(ids) };
 }
 
 function timelineQuery(days: PhotoTimelineGroup[]): TimelineQuery {

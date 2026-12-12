@@ -7,7 +7,8 @@ pub mod models;
 
 pub use engine::{
     Database, DatabaseOptions, DbError, RowChange, RowOp, Session, SessionFactoryHook, SessionHook,
-    add_session_factory_hook, create_session_factory, remove_session_factory_hook, session_scope, sqlite_url,
+    add_session_factory_hook, create_session_factory, enable_wal, remove_session_factory_hook, session_scope,
+    sqlite_url,
 };
 
 #[cfg(test)]

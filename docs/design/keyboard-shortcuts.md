@@ -46,3 +46,16 @@ File-explorer and Google Drive conventions. Desktop keyboards only; nothing here
 
 Photos keep their grid keys (arrows, Shift+arrows, Home/End, Enter, Space selects, Mod+A, Esc, Delete). The photo
 viewer and Quick Look use ←/→, `I` (info, photo viewer) and Esc.
+
+Videos in the photo viewer (`features/photos/viewer/VideoPlayer.tsx`) add player keys, listened on the whole viewer:
+
+| Keys      | Action                          |
+| --------- | ------------------------------- |
+| Space / K | Play or pause                   |
+| J / L     | Back or forward 5 seconds       |
+| M         | Mute or unmute                  |
+| F         | Full screen (double-click too)  |
+
+They skip text fields, modified keys and dialogs opened above the viewer; Space keeps its native press on a focused
+button or link. ←/→ and Esc stay with the viewer, except that a focused seek or volume slider keeps its own arrows
+(the viewer does not page while one has focus).

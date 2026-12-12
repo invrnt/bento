@@ -50,6 +50,7 @@ describe("describeActivity", () => {
     ],
     [activity({ summary: "syncing" }), "Sincronizando…", "active"],
     [activity({ summary: "paused" }), "Pausado", "idle"],
+    [activity({ paused_on_battery: true, summary: "paused" }), "En pausa por batería", "idle"],
     [activity({ summary: "offline" }), "Sin conexión — se reanudará solo", "warning"],
     [
       activity({
@@ -302,7 +303,7 @@ describe("status surfaces", () => {
 
     const link = screen.getByRole("link", { name: /Ana Pérez/ });
     expect(link).toHaveTextContent("AP");
-    expect(link).toHaveTextContent("1,2 TB en tu nube");
+    expect(link).toHaveTextContent("1,2 TB guardados en tu nube");
     expect(link).toHaveTextContent("Todo al día");
     fireEvent.click(link);
     expect(onNavigate).toHaveBeenCalledWith("/activity");
@@ -338,7 +339,7 @@ describe("status surfaces", () => {
     );
 
     const link = await screen.findByRole("link", { name: /Ana/ });
-    await waitFor(() => expect(link).toHaveTextContent("48,8 GB en tu nube"));
+    await waitFor(() => expect(link).toHaveTextContent("48,8 GB guardados en tu nube"));
     await waitFor(() => expect(link).toHaveTextContent("Subiendo 2 archivos · 1 min"));
     expect(link.querySelector("img")).toHaveAttribute("src", "/api/account/avatar");
   });
@@ -380,12 +381,38 @@ describe("status surfaces", () => {
     expect(link).not.toHaveTextContent("0 B");
   });
 
-  it("speaks of this device when there is no Telegram account", () => {
+  it("keeps calling a cloud library the cloud when the account poll fails", async () => {
+    const vault: VaultStatus = {
+      created_at: null,
+      devices_count: 1,
+      other_vaults: 0,
+      reason: null,
+      recovery_kit_saved: true,
+      recovery_kit_stale: false,
+      state: "ready",
+      usage: { bytes: 26 * 1024 ** 3, files: 900 },
+      vault_id: "vlt_1",
+    };
+    const store = createActivityStore(async () => activity());
+
+    render(
+      <ConnectedSidebarStatus
+        api={{ getAccount: async () => Promise.reject(new Error("offline")), getVault: async () => vault }}
+        store={store}
+      />,
+    );
+
+    const link = await screen.findByRole("link", { name: /Este equipo/ });
+    await waitFor(() => expect(link).toHaveTextContent("26 GB guardados en tu nube"));
+    expect(link).not.toHaveTextContent("en este equipo");
+  });
+
+  it("speaks of the Bento library when there is no Telegram account", () => {
     render(
       <SidebarStatus account={null} status={describeActivity(activity())} usage={{ bytes: 1536, scope: "device" }} />,
     );
 
-    expect(screen.getByRole("link", { name: /Este equipo/ })).toHaveTextContent("1,5 KB en este equipo");
+    expect(screen.getByRole("link", { name: /Este equipo/ })).toHaveTextContent("1,5 KB guardados en Bento");
   });
 });
 

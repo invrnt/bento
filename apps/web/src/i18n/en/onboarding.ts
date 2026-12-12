@@ -210,6 +210,10 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "bootstrap.progress": "{done} of {total}",
   "bootstrap.starting": "Preparing the download…",
   "bootstrap.finished": "Download complete",
+  "bootstrap.problem.offline": "No connection. The download will continue on its own once it is back.",
+  "bootstrap.problem.waiting": "Telegram asked to wait a moment. The download will continue on its own.",
+  "bootstrap.problem.error": "The download stopped because of an error. Bento will try again on its own.",
+  "bootstrap.problem.paused": "The download is paused. Check your Telegram account in Settings.",
 
   "pairing.sas.label": "Verification emojis: {emojis}",
   "pairing.sas.hint": 'If they don\'t match, choose "Not me".',
@@ -520,7 +524,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "smartSearch.images.ready": "Enabled · {size} extra on this computer",
   "smartSearch.images.activate.title": "Turn on visual photo search",
   "smartSearch.images.activate.body":
-    "Bento will download a {size} visual add-on from {host} and go through your photo previews little by little on this computer. Uses ~550 MB extra RAM while the engine is running.",
+    "Bento will download a {size} visual add-on from {host} and go through your photo previews little by little on this computer. Uses ~800 MB extra RAM while the engine is running.",
   "smartSearch.images.remove.title": "Remove visual search and free {size}",
   "smartSearch.images.remove.confirm":
     "Search by meaning on text, documents and OCR will keep working. You can turn it back on whenever you like.",

@@ -23,6 +23,9 @@ export const esEveryday = {
   "activity.status.offlineDetail": "Bento seguirá donde lo dejó en cuanto vuelva la conexión.",
   "activity.status.paused": "Pausado",
   "activity.status.pausedDetail": "El respaldo está en pausa. Reanúdalo cuando quieras.",
+  "activity.status.pausedOnBattery": "En pausa por batería",
+  "activity.status.pausedOnBatteryDetail":
+    "El respaldo se reanuda solo al conectar el cargador. Puedes cambiarlo en Ajustes › Respaldo.",
   "activity.status.removed": "Este equipo se quitó de tu nube",
   "activity.status.removedDetail": "Tu biblioteca local sigue aquí. Vuelve a unirlo para sincronizar.",
   "activity.status.syncing": "Sincronizando…",
@@ -41,8 +44,8 @@ export const esEveryday = {
 
   "statusFooter.open": "Abrir actividad",
   "statusFooter.thisDevice": "Este equipo",
-  "statusFooter.usageCloud": "{size} en tu nube",
-  "statusFooter.usageDevice": "{size} en este equipo",
+  "statusFooter.usageCloud": "{size} guardados en tu nube",
+  "statusFooter.usageDevice": "{size} guardados en Bento",
 
   "activity.action.failed": "No se pudo completar la acción. Inténtalo otra vez.",
   "activity.action.openSettings": "Abrir ajustes",

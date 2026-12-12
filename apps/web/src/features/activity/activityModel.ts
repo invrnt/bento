@@ -66,6 +66,7 @@ export function normalizeActivity(raw: unknown): Activity {
   return {
     attention: Array.isArray(record.attention) ? record.attention.flatMap(normalizeAttention) : [],
     downloads: normalizeStats(record.downloads),
+    paused_on_battery: record.paused_on_battery === true,
     summary,
     uploads: normalizeStats(record.uploads),
   };
@@ -134,7 +135,9 @@ export function describeActivity(activity: Activity | null, error: Error | null 
   }
 
   if (activity.summary === "paused") {
-    return status("paused", "idle", t("activity.status.paused"), t("activity.status.pausedDetail"));
+    return activity.paused_on_battery
+      ? status("paused", "idle", t("activity.status.pausedOnBattery"), t("activity.status.pausedOnBatteryDetail"))
+      : status("paused", "idle", t("activity.status.paused"), t("activity.status.pausedDetail"));
   }
 
   const flood = floodWaitItem(activity);

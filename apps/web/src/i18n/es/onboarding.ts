@@ -212,6 +212,10 @@ export const esOnboarding = {
   "bootstrap.progress": "{done} de {total}",
   "bootstrap.starting": "Preparando la descarga…",
   "bootstrap.finished": "Descarga completa",
+  "bootstrap.problem.offline": "Sin conexión. La descarga seguirá sola en cuanto vuelva.",
+  "bootstrap.problem.waiting": "Telegram pidió esperar un momento. La descarga seguirá sola.",
+  "bootstrap.problem.error": "La descarga se detuvo por un error. Bento lo vuelve a intentar solo.",
+  "bootstrap.problem.paused": "La descarga está en pausa. Revisa tu cuenta de Telegram en Ajustes.",
 
   "pairing.sas.label": "Emojis de verificación: {emojis}",
   "pairing.sas.hint": "Si no coinciden, elige «No soy yo».",
@@ -523,7 +527,7 @@ export const esOnboarding = {
   "smartSearch.images.ready": "Activada · {size} adicionales en este equipo",
   "smartSearch.images.activate.title": "Activar búsqueda visual en fotos",
   "smartSearch.images.activate.body":
-    "Bento descargará un complemento visual de {size} desde {host} y analizará las vistas previas de tus fotos poco a poco en este equipo. Usa ~550 MB extra de RAM mientras el motor está activo.",
+    "Bento descargará un complemento visual de {size} desde {host} y analizará las vistas previas de tus fotos poco a poco en este equipo. Usa ~800 MB extra de RAM mientras el motor está activo.",
   "smartSearch.images.remove.title": "Quitar búsqueda visual y liberar {size}",
   "smartSearch.images.remove.confirm":
     "La búsqueda por significado en texto, documentos y OCR seguirá funcionando. Puedes volver a activarla cuando quieras.",

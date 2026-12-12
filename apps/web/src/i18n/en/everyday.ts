@@ -25,6 +25,9 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "activity.status.offlineDetail": "Bento will pick up where it left off as soon as the connection is back.",
   "activity.status.paused": "Paused",
   "activity.status.pausedDetail": "Backup is paused. Resume it whenever you like.",
+  "activity.status.pausedOnBattery": "Paused on battery",
+  "activity.status.pausedOnBatteryDetail":
+    "Backup resumes on its own when you plug in the charger. You can change this in Settings › Backup.",
   "activity.status.removed": "This computer was removed from your cloud",
   "activity.status.removedDetail": "Your local library is still here. Join it again to sync.",
   "activity.status.syncing": "Syncing…",
@@ -43,8 +46,8 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
 
   "statusFooter.open": "Open Activity",
   "statusFooter.thisDevice": "This computer",
-  "statusFooter.usageCloud": "{size} in your cloud",
-  "statusFooter.usageDevice": "{size} on this computer",
+  "statusFooter.usageCloud": "{size} stored in your cloud",
+  "statusFooter.usageDevice": "{size} stored in Bento",
 
   "activity.action.failed": "The action couldn’t be completed. Please try again.",
   "activity.action.openSettings": "Open settings",
