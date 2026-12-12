@@ -402,6 +402,10 @@ async fn activity_snapshot_for_an_idle_and_a_busy_library() {
         "files_done": 0,
         "files_total": 0,
         "bytes_per_second": null,
+        "seconds_since_progress": null,
+        "current_bytes_done": null,
+        "current_bytes_total": null,
+        "wait_seconds": null,
     });
     assert_eq!(
         app.get("/api/activity").await.expect(200),

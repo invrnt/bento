@@ -18,8 +18,15 @@ export type TransferStats = {
   bytes_done: number;
   bytes_total: number;
   eta_seconds: number | null;
-  /** Live upload speed (bytes/s) when the API process is the uploader (Android); null on desktop and for downloads. */
+  /** Live upload speed (bytes/s) over the last 10 s; null when unknown and for downloads, 0 when nothing moved. */
   bytes_per_second?: number | null;
+  /** Bytes sent and size of the file going up now, when exactly one is in flight. */
+  current_bytes_done?: number | null;
+  current_bytes_total?: number | null;
+  /** Seconds since an upload last started, sent bytes or finished; null when unknown. */
+  seconds_since_progress?: number | null;
+  /** Seconds left of a Telegram wait (flood wait) holding the uploads back; null when nothing waits. */
+  wait_seconds?: number | null;
   /** Original uploads of the current batch that reached the remote; downloads report 0. */
   files_done?: number;
   /** Files in the current batch: uploaded + uploading + queued + not yet prepared; downloads report 0. */

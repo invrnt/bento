@@ -416,6 +416,11 @@ static MISSING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)asset_not_found|path_not_found|blob_not_found|no such file|not found|does not exist|missing file")
         .expect("valid regex")
 });
+/// SQLite's "database or disk is full", ENOSPC (os error 28) and Windows' ERROR_DISK_FULL (os error 112).
+static DISK_FULL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)disk is full|disk full|no space left|not enough space|os error 28\b|os error 112\b|storage ?full")
+        .expect("valid regex")
+});
 static CORRUPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)corrupt|damaged|truncated|invalid (?:image|data|header|file)|bad header|cannot decode|could not decode|failed to decode|decod(?:e|ing) error|unsupported (?:image|format)|malformed|not a valid",
@@ -426,10 +431,12 @@ static CORRUPT: LazyLock<Regex> = LazyLock::new(|| {
 /// Codes `attention[].error_code` can take besides `<group>_failed`.
 pub const FILE_MISSING: &str = "file_missing";
 pub const FILE_CORRUPT: &str = "file_corrupt";
+pub const DISK_FULL_CODE: &str = "disk_full";
 
 /// The code the UI maps to a message:
 /// - `job_abandoned_repeatedly` (the worker stopped during the job too often);
 /// - `file_missing` (the file or its stored copy is gone: `asset_not_found`, `path_not_found`, "No such file", ...);
+/// - `disk_full` (this computer ran out of disk space: SQLite, staging or the cache could not write);
 /// - `file_corrupt` (the file could not be decoded or read);
 /// - otherwise `<group>_failed` (`smart_search_failed`, `uploads_failed`, `downloads_failed`,
 ///   `text_extraction_failed`, `thumbnails_failed`, `sync_failed`, `trash_failed`).
@@ -437,6 +444,9 @@ pub fn error_code(error: Option<&str>, group: WorkGroup) -> String {
     let text = error.map(str::trim).unwrap_or("");
     if text == bento_domain::jobs::JOB_ABANDONED_REPEATEDLY {
         return text.to_owned();
+    }
+    if DISK_FULL.is_match(text) {
+        return DISK_FULL_CODE.to_owned();
     }
     if MISSING.is_match(text) {
         return FILE_MISSING.to_owned();
@@ -836,6 +846,13 @@ mod tests {
         assert_eq!(code("image decoding error: truncated"), "file_corrupt");
         assert_eq!(code("job_abandoned_repeatedly"), "job_abandoned_repeatedly");
         assert_eq!(code("sqlite error: database is locked"), "thumbnails_failed");
+        assert_eq!(code("sqlite error: database or disk is full"), "disk_full");
+        assert_eq!(code("No space left on device (os error 28)"), "disk_full");
+        assert_eq!(
+            code("There is not enough space on the disk. (os error 112)"),
+            "disk_full"
+        );
+        assert_eq!(code("connection reset (os error 2810)"), "thumbnails_failed");
         assert_eq!(error_code(None, WorkGroup::Sync), "sync_failed");
     }
 

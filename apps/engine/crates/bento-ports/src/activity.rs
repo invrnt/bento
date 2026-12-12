@@ -61,6 +61,10 @@ pub struct ActivitySnapshot {
     pub recent_window_seconds: f64,
     /// Live speed of the uploads this process is sending (`upload_meter.bytes_per_second`).
     pub upload_bytes_per_second: Option<i64>,
+    /// Seconds since an upload of this process last started, sent bytes or finished (`upload_meter`).
+    pub upload_seconds_since_progress: Option<i64>,
+    /// (plaintext bytes sent, file size) of the original being uploaded, when exactly one is running.
+    pub current_upload: Option<(i64, i64)>,
     /// Latest `run_after` of uploads rescheduled for a Telegram flood wait.
     pub flood_wait_until: Option<DateTime<Utc>>,
     /// `sync_state["telegram.flood_wait_until"]`: any long wait the Telegram client of this device reported.

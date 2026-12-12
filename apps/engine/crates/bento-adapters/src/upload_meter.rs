@@ -28,6 +28,8 @@ struct MeterState {
     sending: HashMap<i64, i64>,
     samples: VecDeque<(f64, i64)>,
     active_since: Option<f64>,
+    /// Last time an upload started, sent bytes or finished: what "still moving" means for the stall check.
+    last_progress: Option<f64>,
     used: bool,
 }
 
@@ -62,6 +64,7 @@ impl UploadMeter {
             state.active_since = Some(at); // a fresh burst: do not average it over an idle window
         }
         state.used = true;
+        state.last_progress = Some(at);
         state.next_id += 1;
         let token = state.next_id;
         state.sending.insert(token, 0);
@@ -75,13 +78,21 @@ impl UploadMeter {
             if let Some(sent) = state.sending.get_mut(&token) {
                 *sent += size_bytes;
                 state.samples.push_back((at, size_bytes));
+                state.last_progress = Some(at);
                 state.prune(at);
             }
         }
     }
 
     pub fn finish(&self, token: i64) {
-        self.state.lock().sending.remove(&token);
+        self.finish_at(token, None);
+    }
+
+    fn finish_at(&self, token: i64, now: Option<f64>) {
+        let mut state = self.state.lock();
+        if state.sending.remove(&token).is_some() {
+            state.last_progress = Some(now.unwrap_or_else(monotonic));
+        }
     }
 
     pub fn sending_bytes(&self) -> i64 {
@@ -104,6 +115,14 @@ impl UploadMeter {
         let since = state.active_since.unwrap_or(at - RATE_WINDOW_SECONDS);
         let span = RATE_WINDOW_SECONDS.min(MIN_RATE_SPAN_SECONDS.max(at - since));
         Some((sent as f64 / span) as i64)
+    }
+
+    /// Whole seconds since an upload last started, sent bytes or finished; `None` when this process never uploaded.
+    /// The UI reads a long value while uploads are pending as "stuck" (encrypting a big file sends nothing for a bit).
+    pub fn seconds_since_progress(&self, now: Option<f64>) -> Option<i64> {
+        let at = now.unwrap_or_else(monotonic);
+        let last = self.state.lock().last_progress?;
+        Some((at - last).max(0.0) as i64)
     }
 }
 
@@ -132,6 +151,10 @@ pub fn sending_bytes() -> i64 {
 
 pub fn bytes_per_second() -> Option<i64> {
     METER.bytes_per_second(None)
+}
+
+pub fn seconds_since_progress() -> Option<i64> {
+    METER.seconds_since_progress(None)
 }
 
 #[cfg(test)]
@@ -192,5 +215,19 @@ mod tests {
         assert_eq!(meter.bytes_per_second(Some(30.0)), Some(0));
         meter.add(token, 999, Some(31.0)); // late progress of a finished upload is not speed
         assert_eq!(meter.bytes_per_second(Some(31.0)), Some(0));
+    }
+
+    #[test]
+    fn seconds_since_progress_counts_from_the_last_start_byte_or_finish() {
+        let meter = UploadMeter::new();
+        assert_eq!(meter.seconds_since_progress(Some(10.0)), None);
+        let token = meter.start(Some(10.0));
+        assert_eq!(meter.seconds_since_progress(Some(15.5)), Some(5));
+        meter.add(token, 100, Some(20.0));
+        assert_eq!(meter.seconds_since_progress(Some(80.0)), Some(60));
+        meter.finish_at(token, Some(90.0));
+        assert_eq!(meter.seconds_since_progress(Some(300.0)), Some(210));
+        meter.add(token, 100, Some(301.0)); // late progress of a finished upload does not count
+        assert_eq!(meter.seconds_since_progress(Some(301.0)), Some(211));
     }
 }
