@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use bento_domain::asset_sources::AssetSourceKind;
@@ -143,6 +144,7 @@ impl TelegramImportService {
                         entry.insert("message_id".to_string(), Value::from(item.message_id));
                         entry.insert("filename".to_string(), Value::from(item.filename.clone()));
                         entry.insert("mime_type".to_string(), Value::from(item.mime_type.clone()));
+                        entry.insert("date".to_string(), Value::from(item.date.to_rfc3339()));
                         Value::Object(entry)
                     })
                     .collect(),
@@ -197,15 +199,17 @@ impl TelegramImportService {
                     Some(Value::String(mime)) if !mime.is_empty() => Some(mime.clone()),
                     _ => None,
                 };
-                ingestion
-                    .upload_file(telegram_upload(
-                        temp_path.clone(),
-                        filename,
-                        mime_type,
-                        AssetOrigin::TelegramImport,
-                        source_hint(AssetSourceKind::Telegram, None, None, ""),
-                    ))
-                    .await
+                let mut upload = telegram_upload(
+                    temp_path.clone(),
+                    filename,
+                    mime_type,
+                    AssetOrigin::TelegramImport,
+                    source_hint(AssetSourceKind::Telegram, None, None, ""),
+                );
+                // Telegram strips EXIF from compressed photos; without the message date every item would land
+                // on the import day. The file's own metadata (EXIF, video tags, file name) still wins.
+                upload.file_mtime = message_date(entry);
+                ingestion.upload_file(upload).await
             }
             .await;
             remove_temp_file(&temp_path).await;
@@ -236,6 +240,16 @@ impl TelegramImportService {
     fn require_chats(&self) -> Result<Arc<dyn TelegramChatsPort>, DomainError> {
         (self.chats)()?.ok_or_else(|| DomainError::storage_unavailable("telegram"))
     }
+}
+
+/// The `date` the listing gave the item (RFC 3339); jobs queued before it was recorded have none.
+fn message_date(entry: &Map<String, Value>) -> Option<DateTime<Utc>> {
+    let Some(Value::String(raw)) = entry.get("date") else {
+        return None;
+    };
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|date| date.with_timezone(&Utc))
 }
 
 fn reason(value: &str) -> Map<String, Value> {
@@ -352,6 +366,68 @@ mod tests {
         let mut sorted = ids.clone();
         sorted.sort();
         assert_eq!(sorted, vec![3, 5]);
+    }
+
+    /// Records the capture-time evidence each file brings, then refuses it (no asset needed).
+    #[derive(Default)]
+    struct RecordingIngestion {
+        mtimes: std::sync::Mutex<Vec<Option<DateTime<Utc>>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl IngestionPort for RecordingIngestion {
+        async fn upload_file(
+            &self,
+            file: crate::ingestion::assets::UploadedAssetFile,
+        ) -> Result<crate::upload::UploadAssetResult, DomainError> {
+            self.mtimes.lock().unwrap().push(file.file_mtime);
+            Err(DomainError::simple("refused", "refused"))
+        }
+    }
+
+    #[tokio::test]
+    async fn imported_items_keep_the_date_of_their_message() {
+        let chats = Arc::new(FakeChats::with_media(7, 3));
+        let jobs = Arc::new(MemoryJobs::default());
+        import_service(chats.clone(), jobs.clone(), None)
+            .enqueue(7, &[2], false)
+            .await
+            .unwrap();
+        let (_, payload) = jobs.enqueued().remove(0);
+        assert_eq!(
+            payload["items"][0]["date"],
+            Value::from(crate::vault::tests_support::start().to_rfc3339())
+        );
+
+        let mut legacy = payload.clone();
+        legacy.insert(
+            "items".to_string(),
+            serde_json::json!([payload["items"][0].clone(), {"message_id": 1, "filename": "old.jpg"}]),
+        );
+        let ingestion = Arc::new(RecordingIngestion::default());
+        let job = jobs.make_job(JobType::TelegramImport, legacy);
+        let temp = tempfile::tempdir().unwrap();
+        let run = import_service(chats, jobs, Some((ingestion.clone(), temp.path().to_path_buf())))
+            .run(&job)
+            .await;
+        assert_eq!(run.unwrap_err().code, "refused");
+        assert_eq!(
+            *ingestion.mtimes.lock().unwrap(),
+            vec![Some(crate::vault::tests_support::start()), None]
+        );
+    }
+
+    fn import_service(
+        chats: Arc<FakeChats>,
+        jobs: Arc<MemoryJobs>,
+        ingestion: Option<(Arc<RecordingIngestion>, PathBuf)>,
+    ) -> TelegramImportService {
+        let resolver: ChatsResolver = Arc::new(move || Ok(Some(chats.clone() as Arc<dyn TelegramChatsPort>)));
+        let (ingestion, temp_dir) = match ingestion {
+            Some((ingestion, dir)) => (Some(ingestion as Arc<dyn IngestionPort>), Some(dir)),
+            None => (None, None),
+        };
+        TelegramImportService::new(resolver, jobs, ingestion, temp_dir)
     }
 
     #[tokio::test]

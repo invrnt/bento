@@ -250,6 +250,18 @@ impl RawMessage {
         }
     }
 
+    /// When the content was first sent: a forward keeps the original message's date (when it is earlier), so
+    /// photos forwarded today from an old chat still carry the day they were taken or shared.
+    pub fn original_date(&self) -> i32 {
+        match self {
+            Self::Message(message) => match &message.fwd_from {
+                Some(tl::enums::MessageFwdHeader::Header(header)) if header.date > 0 => header.date.min(message.date),
+                _ => message.date,
+            },
+            Self::Service(message) => message.date,
+        }
+    }
+
     pub fn regular(&self) -> Option<&tl::types::Message> {
         match self {
             Self::Message(message) => Some(message),

@@ -902,6 +902,34 @@ fn error_kind(error: &MtprotoError) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_forward_keeps_the_date_it_was_first_sent() {
+        let mut message = text_message(1, "", None);
+        assert_eq!(message.original_date(), 1_700_000_000);
+        let RawMessage::Message(inner) = &mut message else {
+            unreachable!()
+        };
+        inner.fwd_from = Some(
+            tl::types::MessageFwdHeader {
+                imported: false,
+                saved_out: false,
+                from_id: None,
+                from_name: None,
+                date: 1_600_000_000,
+                channel_post: None,
+                post_author: None,
+                saved_from_peer: None,
+                saved_from_msg_id: None,
+                saved_from_id: None,
+                saved_from_name: None,
+                saved_date: None,
+                psa_type: None,
+            }
+            .into(),
+        );
+        assert_eq!(message.original_date(), 1_600_000_000);
+    }
+
     fn text_message(id: i32, text: &str, edit_date: Option<i32>) -> RawMessage {
         RawMessage::Message(Box::new(tl::types::Message {
             out: true,

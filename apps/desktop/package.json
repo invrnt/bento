@@ -64,6 +64,9 @@
     },
     "electron-installer-common": {
       "@electron/asar": "4.3.4"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "13.2.0"
     }
   },
   "allowScripts": {

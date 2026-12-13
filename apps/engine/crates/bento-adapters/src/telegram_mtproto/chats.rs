@@ -247,7 +247,7 @@ impl TelegramChatsPort for MtprotoTelegramChats {
                             filename: media.filename,
                             mime_type: media.mime_type,
                             size_bytes: media.size_bytes,
-                            date: timestamp(message.date()),
+                            date: timestamp(message.original_date()),
                         });
                         if items.len() >= wanted {
                             return Ok(items);
