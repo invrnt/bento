@@ -236,6 +236,7 @@ mod tests {
                     display_name: None,
                     mime_type: None,
                     size_bytes: None,
+                    date_taken_ms: None,
                 })
                 .collect(),
             folder_id: None,
