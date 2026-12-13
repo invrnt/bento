@@ -137,6 +137,7 @@ The best path is three taps and zero typing.
 
 - Bento appears in the share sheet for any MIME type, single or multiple (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`), plus Direct Share targets for the 4 most recent destination folders.
 - A translucent bottom sheet over the sending app (not a full app launch): thumbnails strip, "3 archivos · 18 MB", destination row (last used folder, tap to pick), optional `Añadir a álbum` for media, primary `Guardar en Bento`.
+- Photos and videos shared from a gallery (every readable item is `image/*` or `video/*`, no Direct Share folder, the URIs are not from a file manager or `*.documents` provider, not `ACTION_VIEW`) go to Fotos like the phone backup: the destination row reads `Fotos · Por fecha`, no folder is sent, and the engine places each item in `Fotos/<año>/<mes>` by its capture date (EXIF, else the MediaStore `DATE_TAKEN` the app sends). Tapping the row picks a folder instead. Anything else, or the same photos from a file manager, keeps the folder destination. Fotos is not remembered as a recent folder.
 - On tap the sheet closes within 200 ms; content is copied from the content URIs into Bento's local store under a user-initiated job, then encrypted and uploaded in background. A single silent progress notification appears only if the copy takes over 3 s. Revoked or unreadable URIs are reported in Activity with the filename, never silently dropped.
 - Text and URLs shared alone are saved as a `.txt` note named from the first line.
 

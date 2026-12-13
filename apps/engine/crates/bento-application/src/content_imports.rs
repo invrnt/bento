@@ -79,6 +79,8 @@ pub struct ContentImportItem {
     pub display_name: Option<String>,
     pub mime_type: Option<String>,
     pub size_bytes: Option<i64>,
+    /// MediaStore `DATE_TAKEN` (epoch ms) the host read for a gallery item, as the gallery backup sends it.
+    pub date_taken_ms: Option<i64>,
 }
 
 /// Why one item failed (a domain error, then a content handle or OS error).
@@ -419,6 +421,7 @@ async fn import_one(
         declared_mime_type: mime,
         folder_id,
         allow_duplicate: true,
+        mediastore_taken_ms: item.date_taken_ms,
         source: Some(source_hint(AssetSourceKind::Share, None, None, "")),
         ..UploadedAssetFile::new(staged.clone(), name)
     };
@@ -577,6 +580,7 @@ mod tests {
     #[derive(Default)]
     struct Ingestion {
         uploads: Mutex<Vec<(String, Option<String>, Vec<u8>)>>,
+        taken: Mutex<Vec<Option<i64>>>,
     }
 
     #[async_trait]
@@ -587,6 +591,7 @@ mod tests {
                 return Err(DomainError::upload_too_large(7, 1));
             }
             let duplicate = self.uploads.lock().iter().any(|(_, _, existing)| existing == &bytes);
+            self.taken.lock().push(file.mediastore_taken_ms);
             self.uploads
                 .lock()
                 .push((file.original_filename.clone(), file.declared_mime_type.clone(), bytes));
@@ -653,6 +658,7 @@ mod tests {
             display_name: None,
             mime_type: None,
             size_bytes: None,
+            date_taken_ms: None,
         }
     }
 
@@ -693,6 +699,21 @@ mod tests {
         assert_eq!(last.payload["count"], serde_json::json!(2));
         assert_eq!(last.payload["failed"], serde_json::json!(2));
         assert!(world.store.jobs.lock()[&job.id].2);
+    }
+
+    #[tokio::test]
+    async fn gallery_capture_time_reaches_ingestion() {
+        let world = world(vec![Some(b"one"), Some(b"two")], None);
+        let items = vec![
+            ContentImportItem {
+                date_taken_ms: Some(1_600_000_000_000),
+                ..item(0)
+            },
+            item(1),
+        ];
+        let job = world.service.start(items, None, None).await.unwrap();
+        finished(&world.service, &job.id).await;
+        assert_eq!(*world.ingestion.taken.lock(), vec![Some(1_600_000_000_000), None]);
     }
 
     #[tokio::test]

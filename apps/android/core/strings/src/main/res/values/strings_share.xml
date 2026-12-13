@@ -6,6 +6,9 @@
     <string name="share_summary">%1$s · %2$s</string>
     <string name="share_destination">Carpeta</string>
     <string name="share_destination_change">Cambiar la carpeta, ahora «%1$s»</string>
+    <string name="share_library">Fotos</string>
+    <string name="share_library_by_date">Por fecha</string>
+    <string name="share_library_change">Se guardará en Fotos según la fecha en que se tomó. Toca para elegir una carpeta.</string>
     <string name="share_album">Añadir a álbum</string>
     <string name="share_album_none">Ninguno</string>
     <string name="share_album_title">Elegir álbum</string>

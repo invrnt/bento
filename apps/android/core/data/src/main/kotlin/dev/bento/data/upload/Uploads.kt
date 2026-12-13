@@ -28,7 +28,9 @@ data class PickedContent(
     val uri: String,
     val displayName: String? = null,
     val mimeType: String? = null,
-    val sizeBytes: Long? = null
+    val sizeBytes: Long? = null,
+    /** MediaStore `DATE_TAKEN` (epoch ms) of a gallery item, so it lands on its capture date even without EXIF. */
+    val dateTakenMs: Long? = null
 )
 
 /** Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. */
@@ -119,27 +121,25 @@ class UploadCoordinator(
             try {
                 val handle = handles.register(item)
                 val name = SafeNames.file(item.displayName ?: handle.displayName)
-                Triple(
+                Registration(
                     UploadRow(key, name, item.sizeBytes ?: handle.sizeBytes),
-                    handle,
-                    item.mimeType ?: handle.mimeType
+                    Pending(handle, item.mimeType ?: handle.mimeType, item.dateTakenMs)
                 )
             } catch (error: RuntimeException) {
                 failures.record(fallbackName, UploadFailures.REASON_UNREADABLE)
-                Triple(
+                Registration(
                     UploadRow(key, fallbackName, item.sizeBytes, UploadStatus.Failed, UploadFailures.REASON_UNREADABLE),
-                    null,
                     null
                 )
             }
         }
-        val rows = registered.map { it.first }
+        val rows = registered.map { it.row }
         _state.update { it.copy(rows = it.rows + rows) }
-        val ready = registered.filter { it.second != null }
+        val ready = registered.mapNotNull { registration -> registration.pending?.let { registration.row to it } }
         if (ready.isNotEmpty()) {
             transfers.start(ready.sumOf { it.first.sizeBytes ?: 0L })
             scope.launch {
-                mutex.withLock { runBatches(ready.map { Triple(it.first, it.second!!, it.third!!) }, target) }
+                mutex.withLock { runBatches(ready, target) }
             }
         } else {
             scheduleClear()
@@ -183,22 +183,25 @@ class UploadCoordinator(
         )
     }
 
-    private suspend fun runBatches(
-        items: List<Triple<UploadRow, ContentHandles.Registered, String>>,
-        target: UploadTarget
-    ) {
+    /** A registered item waiting for its batch: the handle, its MIME type and the gallery capture time. */
+    private data class Pending(val handle: ContentHandles.Registered, val mimeType: String, val dateTakenMs: Long?)
+
+    private data class Registration(val row: UploadRow, val pending: Pending?)
+
+    private suspend fun runBatches(items: List<Pair<UploadRow, Pending>>, target: UploadTarget) {
         for (chunk in items.chunked(MAX_BATCH)) {
             val journalId = failures.journalStart(chunk.map { it.first.name })
             mark(chunk.map { it.first.key }, UploadStatus.Copying)
             val request = BentoInterfacesHttpRoutesAndroidImportRequest(
                 albumId = target.albumId,
                 folderId = target.folderId,
-                items = chunk.map { (row, handle, mime) ->
+                items = chunk.map { (row, pending) ->
                     ImportItemRequest(
                         displayName = row.name,
-                        fdHandle = handle.handle,
-                        mimeType = mime,
-                        sizeBytes = row.sizeBytes
+                        fdHandle = pending.handle.handle,
+                        mimeType = pending.mimeType,
+                        sizeBytes = row.sizeBytes,
+                        dateTakenMs = pending.dateTakenMs
                     )
                 }
             )

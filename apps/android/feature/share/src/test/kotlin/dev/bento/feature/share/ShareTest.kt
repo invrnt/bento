@@ -100,6 +100,22 @@ class ShareTest {
         assertTrue(ShareIntents.parse(null).empty)
     }
 
+    @Test
+    fun fileManagersAndOpenWithAreFilesButGalleriesAreNot() {
+        fun send(uri: String) =
+            ShareIntents.parse(
+                Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, Uri.parse(uri))
+            )
+        assertFalse(send("content://media/external/images/media/12").fromFiles)
+        assertFalse(send("content://com.google.android.apps.photos.contentprovider/-1/1/x/ORIGINAL").fromFiles)
+        assertTrue(send("content://com.android.externalstorage.documents/document/primary%3ADCIM%2Fa.jpg").fromFiles)
+        assertTrue(send("content://com.google.android.apps.nbu.files.provider/1/a.jpg").fromFiles)
+        assertTrue(send("content://com.sec.android.app.myfiles.FileProvider/device_storage/a.jpg").fromFiles)
+        val gallery = Uri.parse("content://media/external/images/media/12")
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(gallery, "image/jpeg")
+        assertTrue(ShareIntents.parse(view).fromFiles)
+    }
+
     // ViewModel ----------------------------------------------------------------------------------------------------
 
     private val api = FakeApiTransport().apply {
@@ -130,7 +146,8 @@ class ShareTest {
                 dev.bento.feature.files.DisplayNames.file(entry.first),
                 entry.second,
                 6_000_000,
-                readable = true
+                readable = true,
+                dateTakenMs = if (item.uri == "content://p/1") TAKEN_MS else null
             )
         }
     }
@@ -201,6 +218,7 @@ class ShareTest {
         assertEquals(Destination("f_last", "Recibos"), vm.state.value.destination)
         assertEquals(4, vm.state.value.count)
         assertFalse(vm.state.value.canAddToAlbum)
+        assertFalse(vm.state.value.library)
         assertTrue(vm.save())
         settle()
         val body = BentoJson.decodeFromString(
@@ -231,6 +249,50 @@ class ShareTest {
         assertTrue(vm.save())
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
         assertTrue("save took $elapsedMs ms", elapsedMs < 200)
+    }
+
+    private fun importRequest() = BentoJson.decodeFromString(
+        BentoInterfacesHttpRoutesAndroidImportRequest.serializer(),
+        api.calls.first { it.method == "POST" }.body!!
+    )
+
+    @Test
+    fun galleryPhotosGoToFotosByCaptureDateWithoutAFolder() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start(payload("content://p/1", "content://p/3"), "Archivos", "Nota")
+        await { !vm.state.value.loading }
+        assertTrue(vm.state.value.library)
+        assertTrue(vm.save())
+        settle()
+        val body = importRequest()
+        assertNull(body.folderId)
+        assertEquals(listOf(TAKEN_MS, null), body.items.map { it.dateTakenMs })
+        // Fotos is not a folder: the recent folders and Direct Share targets stay as they were.
+        assertEquals(listOf(Destination("f_last", "Recibos")), preferences.recentDestinations.value)
+        assertTrue(published.isEmpty())
+    }
+
+    @Test
+    fun choosingAFolderTakesGalleryPhotosOutOfFotos() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start(payload("content://p/1"), "Archivos", "Nota")
+        await { !vm.state.value.loading }
+        vm.setDestination(Destination("f_work", "Trabajo"))
+        assertFalse(vm.state.value.library)
+        vm.save()
+        settle()
+        assertEquals("f_work", importRequest().folderId)
+    }
+
+    @Test
+    fun photosFromAFileManagerStillAskForAFolder() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start(SharePayload(listOf(SharedItem("content://p/1")), fromFiles = true), "Archivos", "Nota")
+        await { !vm.state.value.loading }
+        assertFalse(vm.state.value.library)
+        vm.save()
+        settle()
+        assertEquals("f_last", importRequest().folderId)
     }
 
     @Test
@@ -296,8 +358,9 @@ class ShareTest {
         }
         val vm = vm()
         vm.start(SharePayload(listOf(SharedItem("content://p/1")), shortcutFolderId = "f_work"), "Archivos", "Nota")
-        await { vm.state.value.destination.name == "Trabajo" }
+        await { vm.state.value.destination.name == "Trabajo" && !vm.state.value.loading }
         assertEquals(Destination("f_work", "Trabajo"), vm.state.value.destination)
+        assertFalse(vm.state.value.library)
     }
 
     @Test
@@ -307,5 +370,9 @@ class ShareTest {
         await { !vm.state.value.loading }
         assertFalse(vm.state.value.canSave)
         assertFalse(vm.save())
+    }
+
+    private companion object {
+        const val TAKEN_MS = 1_600_000_000_000L
     }
 }

@@ -39,6 +39,9 @@ pub struct ImportItemRequest {
     pub mime_type: Option<String>,
     #[serde(default)]
     pub size_bytes: Option<i64>,
+    /// MediaStore `DATE_TAKEN` (epoch ms) of a gallery item: the capture time when the file carries no EXIF date.
+    #[serde(default)]
+    pub date_taken_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -75,6 +78,9 @@ impl Validate for ImportRequest {
             );
             if let Some(size) = item.size_bytes {
                 check_int_range(&mut item_issues, "size_bytes", size, Some(0), None);
+            }
+            if let Some(taken) = item.date_taken_ms {
+                check_int_range(&mut item_issues, "date_taken_ms", taken, Some(0), None);
             }
             for mut issue in item_issues {
                 // ["body", field] → ["body", "items", index, field]
@@ -127,6 +133,7 @@ pub async fn start_import(
                 display_name: item.display_name.clone(),
                 mime_type: item.mime_type.clone(),
                 size_bytes: item.size_bytes,
+                date_taken_ms: item.date_taken_ms,
             })
             .collect();
         _service(&state)?
