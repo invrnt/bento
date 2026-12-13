@@ -47,6 +47,16 @@ class NavigatorTest {
         assertEquals(Route.Files("f1"), nav.current)
         assertEquals(TopLevel.FILES, nav.currentTopLevel)
     }
+
+    @Test
+    fun `a root location from search stacks on top instead of switching tabs`() {
+        val nav = Navigator()
+        nav.navigate(Route.Search())
+        nav.navigate(Route.Files(null, revealId = "a1"))
+        assertEquals(Route.Files(null, "a1"), nav.current)
+        assertTrue(nav.back())
+        assertEquals(Route.Search(), nav.current)
+    }
 }
 
 class DeepLinksTest {

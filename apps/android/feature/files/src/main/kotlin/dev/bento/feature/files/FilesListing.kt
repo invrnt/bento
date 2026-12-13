@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -114,11 +115,12 @@ internal fun FilesList(state: FilesState, actions: FilesActions, listState: Lazy
 }
 
 @Composable
-internal fun FilesGrid(state: FilesState, actions: FilesActions, minDp: Int) {
+internal fun FilesGrid(state: FilesState, actions: FilesActions, minDp: Int, gridState: LazyGridState) {
     val callbacks = remember(actions) { callbacks(actions) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minDp.dp),
         modifier = Modifier.fillMaxSize().testTag("files-grid"),
+        state = gridState,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 160.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)

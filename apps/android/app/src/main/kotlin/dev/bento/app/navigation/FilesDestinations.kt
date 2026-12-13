@@ -9,6 +9,7 @@ import dev.bento.feature.search.SearchScreen
 internal fun FilesDestination(navigator: Navigator, key: Route.Files) {
     FilesScreen(
         folderId = key.folderId,
+        revealId = key.revealId,
         onOpenViewer = { navigator.navigate(Route.Viewer(it)) },
         onOpenDocument = { navigator.navigate(Route.Document(it)) },
         onSearch = { folderId, folderName ->
@@ -30,6 +31,7 @@ internal fun SearchDestination(navigator: Navigator, key: Route.Search) {
         onOpenViewer = { navigator.navigate(Route.Viewer(it)) },
         onOpenDocument = { navigator.navigate(Route.Document(it)) },
         onOpenFolder = { navigator.navigate(Route.Files(it)) },
-        onOpenAlbum = { navigator.navigate(Route.Album(it)) }
+        onOpenAlbum = { navigator.navigate(Route.Album(it)) },
+        onOpenLocation = { location -> navigator.navigate(Route.Files(location.folderId, location.itemId)) }
     )
 }

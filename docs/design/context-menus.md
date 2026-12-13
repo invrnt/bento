@@ -44,6 +44,8 @@ focus; when nothing took focus it goes back to the item. The menu is non-modal f
 Drive and focuses and selects the entry, like a file manager's "Open file location". The Drive route remounts the
 explorer per folder, so the entry to reveal travels in `history.state` (`features/drive/driveLocation.ts`); a result
 already in the open folder only drops the search and the filters.
+Android has the same entry on a long press of a Buscar result: Archivos opens on that folder (not the last one opened
+from it) with the item selected and scrolled into view (`Route.Files(folderId, revealId)`).
 
 Album rename and delete use `PATCH`/`DELETE /api/photos/albums/{id}` ([android-endpoints](../api/android-endpoints.md)).
 

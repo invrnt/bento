@@ -210,5 +210,6 @@ internal fun filesActions(viewModel: FilesViewModel, onSearch: () -> Unit) = Fil
     onDismissUploads = viewModel.uploads::clearFinished,
     onToggleAudio = viewModel.audio::toggle,
     onCloseAudio = viewModel.audio::close,
-    onCancelPreparing = viewModel::cancelPreparing
+    onCancelPreparing = viewModel::cancelPreparing,
+    onRevealShown = viewModel::revealShown
 )

@@ -16,12 +16,13 @@ object SearchFixtures {
         state: String = "indexed",
         reasons: List<String> = emptyList(),
         snippet: String? = null,
-        origin: String? = null
+        origin: String? = null,
+        folderId: String? = null
     ) = """{"id":"$id","type":"$type","asset_id":${str(assetId)},"title":"$title","subtitle":${str(subtitle)},""" +
         """"thumbnail_url":null,"score":0.9,"reason":"$reason","processing_state":"$state",""" +
         """"match_reasons":[${reasons.joinToString(",") {
             "\"$it\""
-        }}],"snippet":${snippet ?: "null"},"origin":${str(origin)}}"""
+        }}],"snippet":${snippet ?: "null"},"origin":${str(origin)},"folder_id":${str(folderId)}}"""
 
     /** `snippet` JSON: [text] with `[start, end)` [highlights] from [source]. */
     fun snippet(text: String, vararg highlights: Pair<Int, Int>, source: String = "ocr_text") =
