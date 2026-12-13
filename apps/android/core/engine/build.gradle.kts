@@ -145,6 +145,10 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.mlkit.text.recognition)
+    // Video playback copies (architecture/video-playback-copies.md): Media3 Transformer with the hardware encoder.
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.muxer)
     // The AAR carries libjnidispatch.so for every Android ABI; the plain jar has only desktop natives.
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     // JVM unit tests need the jar: it carries the desktop libjnidispatch the AAR lacks.

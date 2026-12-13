@@ -1,5 +1,6 @@
 //! `GET /assets/{id}/content`: decrypted, range-capable streaming of an asset's original; `GET /assets/{id}/motion`:
-//! the same for the video trailing a Motion Photo. Also the storage-pipeline accessor (`pipeline`) and the error
+//! the same for the video trailing a Motion Photo; `GET /assets/{id}/playback`: a video's playback copy
+//! (`docs/architecture/video-playback-copies.md` §5). Also the storage-pipeline accessor (`pipeline`) and the error
 //! mapping (`error_response`) that the backup, activity and Android routes share.
 //!
 //! Bodies are read on the plaintext `IO_CHUNK_BYTES` grid (so the content service can cache whole chunks). The first
@@ -19,10 +20,11 @@ use axum::routing::get;
 use futures::future::{BoxFuture, FutureExt};
 use futures::stream::{self, BoxStream, StreamExt};
 
-use bento_application::content::{AssetContentService, ContentSource};
+use bento_application::content::{AssetContentService, ContentSource, PLAYBACK_UNAVAILABLE};
 use bento_domain::assets::MediaSubtype;
 use bento_domain::errors::DomainError;
 use bento_domain::file_io::IO_CHUNK_BYTES;
+use bento_domain::playback::{PLAYBACK_MIME_TYPE, playback_filename};
 use bento_infrastructure::storage_pipeline::{StoragePipelineComponents, get_storage_pipeline};
 
 use crate::main_module::AppState;
@@ -142,7 +144,7 @@ pub fn error_response(headers: &HeaderMap, error: &DomainError) -> Response {
 
 pub fn _status_code(error: &DomainError) -> StatusCode {
     let code = error.code.as_str();
-    if code.ends_with("_not_found") && code != "vault_not_found" {
+    if (code.ends_with("_not_found") && code != "vault_not_found") || code == PLAYBACK_UNAVAILABLE {
         return StatusCode::NOT_FOUND;
     }
     match code {
@@ -163,6 +165,7 @@ pub fn router() -> Router<AppState> {
         // axum answers HEAD on GET routes (outside the schema).
         .route("/assets/{asset_id}/content", get(asset_content))
         .route("/assets/{asset_id}/motion", get(asset_motion_video))
+        .route("/assets/{asset_id}/playback", get(asset_playback))
 }
 
 pub async fn asset_content(
@@ -234,6 +237,37 @@ pub async fn asset_motion_video(
         base,
         length,
         "video/mp4",
+        &filename,
+    )
+    .await
+}
+
+/// A video's playback copy (720p H.264 MP4), range-capable like `/content`; 404 `playback_unavailable` without one.
+/// A copy that is not on this device always streams by ranges, never fetched whole.
+pub async fn asset_playback(
+    Path(asset_id): Path<String>,
+    State(state): State<AppState>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let content = match pipeline(&state) {
+        Ok(components) => components.content.clone(),
+        Err(error) => return error_response(&headers, &error),
+    };
+    let source = match content.open_playback(&asset_id).await {
+        Ok(source) => source,
+        Err(error) => return error_response(&headers, &error),
+    };
+    let size = source.size_bytes;
+    let filename = playback_filename(&source.asset.filename);
+    _range_response(
+        &method,
+        &headers,
+        content,
+        Arc::new(source),
+        0,
+        size,
+        PLAYBACK_MIME_TYPE,
         &filename,
     )
     .await
@@ -496,6 +530,7 @@ mod tests {
             StatusCode::UNSUPPORTED_MEDIA_TYPE
         );
         assert_eq!(_status_code(&error("backup_source_invalid")), StatusCode::BAD_REQUEST);
+        assert_eq!(_status_code(&error("playback_unavailable")), StatusCode::NOT_FOUND);
     }
 
     #[test]

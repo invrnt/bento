@@ -37,9 +37,10 @@ use bento_domain::jobs::{JobType, claimable_types};
 use bento_infrastructure::services::{JobEligibilitySource, Services};
 use bento_infrastructure::settings::Settings;
 use bento_ports::jobs::{ClaimOptions, JobBacklog, WorkPausePort};
+use bento_ports::playback::OrphanBlobSweeperPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
-use crate::dispatch::{DispatchError, ProcessOptions, WorkerDispatcher};
+use crate::dispatch::{DispatchError, PlaybackJobHandler, ProcessOptions, WorkerDispatcher};
 use crate::storage_pipeline::StoragePipelineLoop;
 use crate::sync_loop::{start_sync_loop, stop_sync_loop};
 use crate::telegram::run_inbox_loop;
@@ -60,6 +61,11 @@ pub const PROGRESS_INTERVAL_SECONDS: f64 = 2.0;
 /// it back to the queue. Well inside the desktop's 5 s between SIGTERM and SIGKILL, so a restart never leaves a job
 /// to be recovered as abandoned.
 pub const SHUTDOWN_GRACE_SECONDS: f64 = 2.0;
+/// Video playback copies: the backfill runs when the worker starts and then at most this often.
+pub const PLAYBACK_BACKFILL_SECONDS: f64 = 30.0 * 60.0;
+pub const PLAYBACK_BACKFILL_LIMIT: i64 = 50;
+/// The local blob store sweep runs when the worker starts and then at most this often.
+pub const ORPHAN_SWEEP_SECONDS: f64 = 24.0 * 60.0 * 60.0;
 
 /// Seconds on some clock; the same type `work_budget` uses.
 pub type SecondsClock = MonotonicFn;
@@ -328,6 +334,20 @@ impl WorkerRuntime {
             let progress_stop = stop.clone();
             tasks.push(tokio::spawn(async move { runtime._progress_loop(progress_stop).await }));
         }
+        {
+            let runtime = self.clone();
+            let backfill_stop = stop.clone();
+            tasks.push(tokio::spawn(async move {
+                runtime._playback_backfill_loop(backfill_stop).await
+            }));
+        }
+        {
+            let runtime = self.clone();
+            let sweep_stop = stop.clone();
+            tasks.push(tokio::spawn(
+                async move { runtime._orphan_sweep_loop(sweep_stop).await },
+            ));
+        }
 
         let result: anyhow::Result<()> = async {
             let mut healthy_after = Some((self._clock)() + HEALTHY_RUN_SECONDS);
@@ -384,6 +404,53 @@ impl WorkerRuntime {
         if let Err(error) = self.services.storage_pipeline.activity.announce().await {
             // Notifications are best effort.
             tracing::debug!(target: LOGGER, "Attention announcement skipped: {}", error.code);
+        }
+    }
+
+    /// Queue playback copies of videos that still need one (`VideoPlaybackService::enqueue_backfill`): now, then
+    /// every `PLAYBACK_BACKFILL_SECONDS`. A disabled setting queues nothing.
+    async fn _playback_backfill_loop(&self, stop: CancellationToken) {
+        let Some(playback) = self.dispatcher.playback.clone() else {
+            return;
+        };
+        while !stop.is_cancelled() {
+            match playback.enqueue_backfill(PLAYBACK_BACKFILL_LIMIT).await {
+                Ok(0) => {}
+                Ok(queued) => {
+                    tracing::info!(target: LOGGER, "Queued {} video playback copies", queued);
+                    self._wake_jobs();
+                }
+                Err(error) => tracing::warn!(target: LOGGER, "Playback copy backfill failed: {}", error.code),
+            }
+            tokio::select! {
+                () = stop.cancelled() => {}
+                () = tokio::time::sleep(Duration::from_secs_f64(PLAYBACK_BACKFILL_SECONDS)) => {}
+            }
+        }
+    }
+
+    /// Delete local blob files whose content is already in Telegram and that nothing points to: now, then every
+    /// `ORPHAN_SWEEP_SECONDS`. Errors are logged by code only (never a path).
+    async fn _orphan_sweep_loop(&self, stop: CancellationToken) {
+        let sweeper = self.services.storage_pipeline.orphan_sweeper.clone();
+        while !stop.is_cancelled() {
+            tokio::select! {
+                () = stop.cancelled() => break,
+                result = sweeper.sweep() => match result {
+                    Ok(swept) if swept.files_deleted > 0 => tracing::info!(
+                        target: LOGGER,
+                        "Removed {} unused local blob files ({} bytes)",
+                        swept.files_deleted,
+                        swept.bytes_freed
+                    ),
+                    Ok(_) => {}
+                    Err(error) => tracing::warn!(target: LOGGER, "Local blob sweep failed: {}", error.code),
+                },
+            }
+            tokio::select! {
+                () = stop.cancelled() => {}
+                () = tokio::time::sleep(Duration::from_secs_f64(ORPHAN_SWEEP_SECONDS)) => {}
+            }
         }
     }
 
@@ -785,7 +852,11 @@ impl LowBatteryPort for PowerStateFile {
 }
 
 /// The host's deferral plus the desktop power state: while `low_battery`, OCR and embedding jobs (the `indexing`
-/// class) wait with reason `battery`. Uploads, thumbnails and the rest keep running.
+/// class) and video playback copies (`transcode`) wait with reason `battery`. Uploads, thumbnails and the rest keep
+/// running.
+/// Job classes held back while the desktop battery is low.
+pub const BATTERY_DEFERRED_CLASSES: &[JobClass] = &[JobClass::Indexing, JobClass::Transcode];
+
 pub struct PowerAwareEligibility {
     _inner: Arc<dyn JobEligibilitySource>,
     _power: Arc<dyn LowBatteryPort>,
@@ -804,12 +875,14 @@ impl JobEligibilitySource for PowerAwareEligibility {
     fn current(&self) -> JobDeferral {
         let base = self._inner.current();
         // An unreadable power state means "on AC" (the adapter reports `false` then).
-        let low = self._power.low_battery();
-        if !low || base.reasons.contains_key(&JobClass::Indexing) {
+        if !self._power.low_battery() {
             return base;
         }
         let mut reasons = base.reasons.clone();
-        reasons.insert(JobClass::Indexing, WaitReason::Battery);
+        for class in BATTERY_DEFERRED_CLASSES {
+            // A reason the host already gave wins.
+            reasons.entry(*class).or_insert(WaitReason::Battery);
+        }
         JobDeferral {
             reasons,
             wifi_override_before: base.wifi_override_before,
@@ -984,7 +1057,7 @@ mod tests {
     }
 
     #[test]
-    fn low_battery_defers_indexing_only() {
+    fn low_battery_defers_indexing_and_transcoding_only() {
         let base = JobDeferral {
             reasons: Default::default(),
             wifi_override_before: None,
@@ -996,11 +1069,13 @@ mod tests {
         battery.0.store(true, Ordering::SeqCst);
         let deferred = eligibility.current();
         assert_eq!(deferred.reasons.get(&JobClass::Indexing), Some(&WaitReason::Battery));
-        assert_eq!(deferred.reasons.len(), 1);
+        assert_eq!(deferred.reasons.get(&JobClass::Transcode), Some(&WaitReason::Battery));
+        assert_eq!(deferred.reasons.len(), 2);
 
-        // A reason the host already gave for indexing wins.
+        // A reason the host already gave wins.
         let mut offline = base;
         offline.reasons.insert(JobClass::Indexing, WaitReason::Offline);
+        offline.reasons.insert(JobClass::Transcode, WaitReason::Charging);
         let host = PowerAwareEligibility::new(Arc::new(Fixed(offline.clone())), battery);
         assert_eq!(host.current(), offline);
     }

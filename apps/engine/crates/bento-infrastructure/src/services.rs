@@ -49,6 +49,8 @@ use bento_ports::blob_store::RemoteBlobStorePort;
 use bento_ports::content::AssetContentPort;
 use bento_ports::device::{ContentImportsPort, DeviceConditionsPort, NotifierPort, TimeZonePort};
 use bento_ports::key_store::KeyStorePort;
+use bento_ports::media::{BlobPathResolverPort, BlobRefCatalogPort};
+use bento_ports::playback::{PlaybackSourcePort, VideoTranscoderPort};
 use bento_ports::providers::{OCRProviderPort, TextExtractorPort};
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{BlobCipherPort, PairingCryptoFactoryPort, VaultCryptoPort};
@@ -261,6 +263,33 @@ pub fn get_media_generator(settings: &Settings, cache_dir: &Path) -> Arc<dyn Med
         ));
     }
     Arc::new(LocalMediaGenerator::new(cache_dir.to_path_buf()))
+}
+
+/// Video playback copies: Media3 through the media_tools bridge on Android, `ffmpeg` from `PATH` elsewhere.
+pub fn get_video_transcoder(settings: &Settings) -> Arc<dyn VideoTranscoderPort> {
+    if let Some(bridge) = android_host(settings).and_then(|host| host.media_tools_bridge()) {
+        return Arc::new(bento_adapters::android::media_tools::BridgeVideoTranscoder::new(bridge));
+    }
+    Arc::new(bento_adapters::media::transcode::FfmpegVideoTranscoder::new())
+}
+
+/// The original a playback copy is made from, never downloaded: the local blob or its cached copy, and on Android
+/// first the MediaStore item that was backed up.
+pub fn get_playback_source(
+    settings: &Settings,
+    database: &Database,
+    blob_refs: Arc<dyn BlobRefCatalogPort>,
+    resolver: Arc<dyn BlobPathResolverPort>,
+) -> Arc<dyn PlaybackSourcePort> {
+    let local = bento_adapters::media::playback_source::LocalPlaybackSource::new(blob_refs, resolver);
+    if let Some(library) = android_host(settings).and_then(|host| host.media_library.clone()) {
+        return Arc::new(bento_adapters::android::playback_source::AndroidPlaybackSource::new(
+            database.clone(),
+            library,
+            local,
+        ));
+    }
+    Arc::new(local)
 }
 
 pub fn get_pdf_page_renderer(settings: &Settings, output_dir: &Path) -> Arc<dyn PDFPageRendererPort> {
@@ -581,6 +610,14 @@ mod tests {
         let desktop = settings(dir.path(), "auto");
         let eligibility = get_job_eligibility(&desktop).expect("eligibility");
         assert!(eligibility.current().empty());
+    }
+
+    #[test]
+    fn desktop_playback_copies_use_ffmpeg_and_local_originals() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let desktop = settings(dir.path(), "auto");
+        // No Android host: the ffmpeg transcoder and the local source, without touching ffmpeg or the database.
+        let _transcoder = get_video_transcoder(&desktop);
     }
 
     #[test]

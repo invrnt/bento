@@ -18,6 +18,9 @@ open class BridgeException(
         const val IO = "io"
         const val CANCELLED = "cancelled"
         const val KEY_LOST = "key_lost"
+
+        /** This phone cannot make a playback copy of this video (architecture/video-playback-copies.md §3). */
+        const val TRANSCODE_UNSUPPORTED = "transcode_unsupported"
     }
 }
 
@@ -59,6 +62,15 @@ interface MediaTools {
      *    exif:{make,model,lens,f_number,exposure_time,iso,focal_length,gps:{lat,lon}?}}`.
      */
     fun metadata(source: String, mime: String): String
+
+    /**
+     * → `{width,height,duration_ms,size_bytes}`: writes the playback copy of a video to [output]
+     * (architecture/video-playback-copies.md). [source] is an absolute path or a `content://` URI, [spec] the
+     * `PlaybackSpec` JSON. Blocks until the file is written, the export fails, or [timeoutMs] passes (then it
+     * cancels). Code [BridgeException.TRANSCODE_UNSUPPORTED] when this phone cannot make the copy (the default).
+     */
+    fun transcodeVideo(source: String, output: String, spec: String, timeoutMs: Long): String =
+        throw BridgeException(BridgeException.TRANSCODE_UNSUPPORTED, "no transcoder")
 }
 
 /** Bridge key `ocr`. */

@@ -23,6 +23,8 @@ str_enum! {
         ThumbnailPack = "thumbnail_pack",
         Preview = "preview",
         Journal = "journal",
+        /// The 720p H.264 MP4 a video plays from on other devices (`architecture/video-playback-copies.md`).
+        Playback = "playback",
     }
 }
 
@@ -178,6 +180,7 @@ pub const UPLOADABLE_KINDS: &[BlobKind] = &[
     BlobKind::Thumbnail,
     BlobKind::ThumbnailPack,
     BlobKind::Preview,
+    BlobKind::Playback,
 ];
 
 #[cfg(test)]

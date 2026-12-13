@@ -11,4 +11,5 @@ pub mod media_store;
 pub mod media_tools;
 pub mod notifier;
 pub mod ocr_mlkit;
+pub mod playback_source;
 pub mod time_zone;

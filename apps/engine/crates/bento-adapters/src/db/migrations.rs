@@ -43,6 +43,7 @@ pub const MIGRATIONS: &[Migration] = &[
     step("0013_thumbnail_packs", "0014_job_abandoned_count", apply_0014),
     step("0014_job_abandoned_count", "0015_spaces", apply_0015),
     step("0015_spaces", "0016_folder_pin_position", apply_0016),
+    step("0016_folder_pin_position", "0017_playback_copies", apply_0017),
 ];
 
 /// Data repairs that run after the Alembic head, in order, once per catalog. `PRAGMA user_version` (unused by
@@ -200,6 +201,10 @@ fn apply_0015(connection: &Connection) -> Result<(), DbError> {
 
 fn apply_0016(connection: &Connection) -> Result<(), DbError> {
     run_script(connection, include_str!("migrations/0016_folder_pin_position.sql"), &[])
+}
+
+fn apply_0017(connection: &Connection) -> Result<(), DbError> {
+    run_script(connection, include_str!("migrations/0017_playback_copies.sql"), &[])
 }
 
 // ---- 0009_smart_search ----------------------------------------------------------------------------------------

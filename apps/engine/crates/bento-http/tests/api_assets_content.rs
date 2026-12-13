@@ -6,10 +6,13 @@ use base64::Engine as _;
 use serde_json::Value;
 
 use bento_application::content::FULL_FETCH_THRESHOLD_BYTES;
+use bento_domain::assets::AssetMetadata;
+use bento_domain::file_io::sha256_file;
+use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_http::routes_content::CONTENT_SECURITY_POLICY;
 use bento_infrastructure::settings::Settings;
 use common::{
-    App, cached_path, cut_network, make_remote_only, migrated_local_settings, restore_network, serial,
+    App, cached_path, cut_network, make_remote_only, migrated_local_settings, pipeline, restore_network, serial,
     upload_originals, vault_app,
 };
 
@@ -285,4 +288,165 @@ async fn download_and_thumbnail_fetch_remote_blobs_lazily_into_the_cache() {
     assert_eq!(app.post("/api/account/logout").await.code(), 200); // no session: the vault is not available
     let unavailable = app.get(&format!("/api/assets/{asset_id}/download")).await;
     unavailable.expect_error(503, "storage_unavailable");
+}
+
+// Playback copies (`architecture/video-playback-copies.md` §5) --------------------------------------------------------
+
+/// Stores `bytes` as the playback copy of `asset_id` in the local blob store, as the `video_playback` job does.
+async fn add_playback(settings: &Settings, asset_id: &str, bytes: &[u8]) -> BlobRef {
+    let components = pipeline(settings);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("clip.playback.mp4");
+    std::fs::write(&path, bytes).unwrap();
+    let sha256 = sha256_file(&path).unwrap();
+    let metadata = AssetMetadata::new("clip.playback.mp4", "video/mp4", bytes.len() as i64, sha256).unwrap();
+    let blob_ref = components
+        .local_store
+        .store(
+            &path.to_string_lossy(),
+            Some(asset_id),
+            BlobKind::Playback,
+            &metadata,
+            None,
+        )
+        .await
+        .expect("store playback");
+    components.blob_refs.add(&blob_ref).await.expect("playback ref");
+    blob_ref
+}
+
+/// Bytes that differ from the original's at every offset checked.
+fn playback_bytes(size: usize) -> Vec<u8> {
+    (0..size).map(|index| (index % 253) as u8 ^ 0x5a).collect()
+}
+
+#[tokio::test]
+async fn playback_serves_a_local_copy_with_ranges_and_headers() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = local_app(dir.path());
+    let asset = app.upload("clip.mp4", &content(), "video/mp4").await;
+    let asset_id = asset["id"].as_str().unwrap();
+    let url = format!("/api/assets/{asset_id}/playback");
+
+    assert_eq!(asset["playback_url"], Value::Null);
+    app.get(&url).await.expect_error(404, "playback_unavailable");
+    app.get("/api/assets/asset_missing/playback")
+        .await
+        .expect_error(404, "asset_not_found");
+
+    let copy = playback_bytes(20_000);
+    add_playback(&app.settings, asset_id, &copy).await;
+    let full = app.get(&url).await;
+    assert_eq!(full.code(), 200);
+    assert!(full.body[..] == copy[..]);
+    assert_eq!(full.header("content-type").as_deref(), Some("video/mp4"));
+    assert_eq!(full.header("content-length"), Some(copy.len().to_string()));
+    assert_eq!(full.header("accept-ranges").as_deref(), Some("bytes"));
+    assert_eq!(full.header("cache-control").as_deref(), Some("private, no-store"));
+    assert!(
+        full.header("content-disposition")
+            .unwrap()
+            .starts_with("inline; filename=\"clip.playback.mp4\"")
+    );
+    assert_eq!(full.header("x-content-type-options").as_deref(), Some("nosniff"));
+    assert_eq!(
+        full.header("content-security-policy").as_deref(),
+        Some(CONTENT_SECURITY_POLICY)
+    );
+
+    let part = app.call("GET", &url).header("range", "bytes=100-4195").send().await;
+    assert_eq!(part.code(), 206);
+    assert!(part.body[..] == copy[100..=4195]);
+    assert_eq!(part.header("content-range").as_deref(), Some("bytes 100-4195/20000"));
+    let past = app.call("GET", &url).header("range", "bytes=20000-").send().await;
+    assert_eq!(past.code(), 416);
+    assert_eq!(past.header("content-range").as_deref(), Some("bytes */20000"));
+
+    let head = app.call("HEAD", &url).header("range", "bytes=0-9").send().await;
+    assert_eq!(head.code(), 206);
+    assert!(head.body.is_empty());
+    assert_eq!(head.header("content-length").as_deref(), Some("10"));
+    assert_eq!(head.header("content-type").as_deref(), Some("video/mp4"));
+
+    // The original is untouched: `/content` still serves it.
+    assert!(app.get(&format!("/api/assets/{asset_id}/content")).await.body[..] == content()[..]);
+}
+
+#[tokio::test]
+async fn asset_responses_carry_a_playback_url_only_when_a_copy_exists() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = local_app(dir.path());
+    let video = app.upload("clip.mp4", &content(), "video/mp4").await;
+    let video_id = video["id"].as_str().unwrap();
+    let photo = app.upload("scan.png", &png_bytes(), "image/png").await;
+    let photo_id = photo["id"].as_str().unwrap();
+    let playback_url = |body: &Value| body["playback_url"].clone();
+
+    for path in [format!("/api/assets/{video_id}"), format!("/api/photos/{video_id}")] {
+        assert_eq!(playback_url(&app.get(&path).await.expect(200)), Value::Null, "{path}");
+    }
+    add_playback(&app.settings, video_id, &playback_bytes(1000)).await;
+    let expected = Value::String(format!("/api/assets/{video_id}/playback"));
+    for path in [format!("/api/assets/{video_id}"), format!("/api/photos/{video_id}")] {
+        assert_eq!(playback_url(&app.get(&path).await.expect(200)), expected, "{path}");
+    }
+    let detail = app.get(&format!("/api/assets/{photo_id}")).await.expect(200);
+    assert_eq!(playback_url(&detail), Value::Null);
+}
+
+#[tokio::test]
+async fn remote_only_playback_streams_ranges_from_the_vault() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let app = vault_app(dir.path()).await;
+    let settings = app.settings.clone();
+    let asset = app.upload("clip.mp4", &content(), "video/mp4").await;
+    let asset_id = asset["id"].as_str().unwrap();
+    // Far below the full-fetch threshold: an original this size would be downloaded whole on first open.
+    let copy = playback_bytes(150_000);
+    assert!((copy.len() as i64) < FULL_FETCH_THRESHOLD_BYTES);
+    let local = add_playback(&settings, asset_id, &copy).await;
+    let components = pipeline(&settings);
+    components.pipeline.upload(&local.id).await.expect("upload playback");
+    let remote = components
+        .blob_refs
+        .latest_for_asset(asset_id, BlobKind::Playback)
+        .await
+        .unwrap()
+        .expect("playback ref");
+    assert_eq!(remote.backend, StorageBackend::Telegram);
+    components
+        .cache
+        .remove(std::slice::from_ref(&remote.id))
+        .await
+        .expect("cache remove");
+    assert!(cached_path(&settings, &remote.id).await.is_none());
+    let url = format!("/api/assets/{asset_id}/playback");
+    let size = copy.len();
+
+    for (start, end) in [(0, 0), (4095, 4096), (100_000, 140_000), (size - 7, size - 1)] {
+        let response = app
+            .call("GET", &url)
+            .header("range", &format!("bytes={start}-{end}"))
+            .send()
+            .await;
+        assert_eq!(response.code(), 206, "{start}-{end}");
+        assert!(response.body[..] == copy[start..=end], "{start}-{end}");
+        assert_eq!(
+            response.header("content-range"),
+            Some(format!("bytes {start}-{end}/{size}"))
+        );
+        assert_eq!(response.header("content-type").as_deref(), Some("video/mp4"));
+    }
+    let whole = app.get(&url).await;
+    assert_eq!(whole.code(), 200);
+    assert!(whole.body[..] == copy[..]);
+    assert!(
+        cached_path(&settings, &remote.id).await.is_none(),
+        "a playback copy is streamed by ranges, never fetched whole"
+    );
+    let detail = app.get(&format!("/api/assets/{asset_id}")).await.expect(200);
+    assert_eq!(detail["playback_url"], format!("/api/assets/{asset_id}/playback"));
 }

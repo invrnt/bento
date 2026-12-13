@@ -15,6 +15,7 @@ use bento_application::indexing::OCRIndexingService;
 use bento_application::indexing::embedding::EmbeddingIndexingService;
 use bento_application::indexing::reindex::ReindexService;
 use bento_application::indexing::text::TextExtractionService;
+use bento_application::media::playback::VideoPlaybackService;
 use bento_application::media::{MediaProcessingService, PROCESSING_JOB_TYPES, ProcessingCompletionService};
 use bento_application::smart_search::reembed::{ReembedProgress, ReembedService};
 use bento_application::work_budget::{self, WorkBudgetExceeded};
@@ -90,6 +91,33 @@ impl MediaJobHandler for MediaProcessingService {
     async fn process_asset_media(&self, asset_id: &str) -> anyhow::Result<()> {
         MediaProcessingService::process_asset_media(self, asset_id).await?;
         Ok(())
+    }
+}
+
+/// Video playback copies (`VideoPlaybackService`): the `video_playback` job, the follow-up of a video's media
+/// processing, and the periodic backfill.
+#[async_trait]
+pub trait PlaybackJobHandler: Send + Sync {
+    async fn process(&self, asset_id: &str) -> anyhow::Result<()>;
+
+    async fn enqueue_for(&self, asset_id: &str) -> Result<bool, DomainError>;
+
+    async fn enqueue_backfill(&self, limit: i64) -> Result<i64, DomainError>;
+}
+
+#[async_trait]
+impl PlaybackJobHandler for VideoPlaybackService {
+    async fn process(&self, asset_id: &str) -> anyhow::Result<()> {
+        VideoPlaybackService::process(self, asset_id).await?;
+        Ok(())
+    }
+
+    async fn enqueue_for(&self, asset_id: &str) -> Result<bool, DomainError> {
+        VideoPlaybackService::enqueue_for(self, asset_id).await
+    }
+
+    async fn enqueue_backfill(&self, limit: i64) -> Result<i64, DomainError> {
+        VideoPlaybackService::enqueue_backfill(self, limit).await
     }
 }
 
@@ -204,6 +232,7 @@ pub struct WorkerDispatcher {
     pub model_download: Option<Arc<ModelDownloadJobHandler>>,
     pub reembed: Option<Arc<dyn ReembedJobHandler>>,
     pub text: Option<Arc<dyn TextJobHandler>>,
+    pub playback: Option<Arc<dyn PlaybackJobHandler>>,
 }
 
 /// Keyword arguments of `process_one` (all default to "not set").
@@ -240,6 +269,7 @@ impl WorkerDispatcher {
             model_download: None,
             reembed: None,
             text: None,
+            playback: None,
         }
     }
 
@@ -351,6 +381,14 @@ impl WorkerDispatcher {
         }
     }
 
+    /// After a media job: queue the playback copy of a video that needs one. Never fails the media job.
+    async fn _queue_playback_copy(&self, asset_id: &str) {
+        let Some(playback) = &self.playback else { return };
+        if let Err(error) = playback.enqueue_for(asset_id).await {
+            tracing::warn!(target: LOGGER, "Could not queue the playback copy of {}: {}", asset_id, error.code);
+        }
+    }
+
     async fn _handle(&self, job: &Job) -> anyhow::Result<()> {
         if let Some(telegram) = &self.telegram {
             if telegram.handles(job) {
@@ -365,7 +403,17 @@ impl WorkerDispatcher {
         match job.type_ {
             JobType::Thumbnail | JobType::PdfThumbnail | JobType::VideoThumbnail => {
                 let asset_id = media_asset_id(job)?;
-                return self.media.process_asset_media(&asset_id).await;
+                self.media.process_asset_media(&asset_id).await?;
+                self._queue_playback_copy(&asset_id).await;
+                return Ok(());
+            }
+            JobType::VideoPlayback => {
+                let playback = self
+                    .playback
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("No playback copy handler registered"))?;
+                let asset_id = media_asset_id(job)?;
+                return playback.process(&asset_id).await;
             }
             JobType::TextExtract => {
                 let text = self
@@ -675,6 +723,81 @@ mod tests {
             "w",
         );
         assert!(!dispatcher.process_one(ProcessOptions::default()).await.expect("idle"));
+    }
+
+    struct OkMedia;
+
+    #[async_trait]
+    impl MediaJobHandler for OkMedia {
+        async fn process_asset_media(&self, _asset_id: &str) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakePlayback {
+        processed: Mutex<Vec<String>>,
+        queued: Mutex<Vec<String>>,
+        fail_queue: bool,
+    }
+
+    #[async_trait]
+    impl PlaybackJobHandler for FakePlayback {
+        async fn process(&self, asset_id: &str) -> anyhow::Result<()> {
+            self.processed.lock().unwrap().push(asset_id.into());
+            Ok(())
+        }
+
+        async fn enqueue_for(&self, asset_id: &str) -> Result<bool, DomainError> {
+            if self.fail_queue {
+                return Err(DomainError::storage_unavailable("local"));
+            }
+            self.queued.lock().unwrap().push(asset_id.into());
+            Ok(true)
+        }
+
+        async fn enqueue_backfill(&self, _limit: i64) -> Result<i64, DomainError> {
+            Ok(0)
+        }
+    }
+
+    #[tokio::test]
+    async fn playback_jobs_run_and_media_jobs_queue_the_copy() {
+        let jobs = Arc::new(FakeJobs::default());
+        let playback = Arc::new(FakePlayback::default());
+        let mut dispatcher = WorkerDispatcher::new(jobs.clone(), Arc::new(OkMedia), Arc::new(FakeClock), "w");
+        dispatcher.playback = Some(playback.clone());
+
+        *jobs.claimable.lock().unwrap() = Some(job("job_1", JobStatus::Running, "asset_1"));
+        assert!(dispatcher.process_one(ProcessOptions::default()).await.expect("media"));
+        assert_eq!(*playback.queued.lock().unwrap(), vec!["asset_1".to_owned()]);
+
+        let mut copy = job("job_2", JobStatus::Running, "asset_2");
+        copy.type_ = JobType::VideoPlayback;
+        *jobs.claimable.lock().unwrap() = Some(copy);
+        assert!(
+            dispatcher
+                .process_one(ProcessOptions::default())
+                .await
+                .expect("playback")
+        );
+        assert_eq!(*playback.processed.lock().unwrap(), vec!["asset_2".to_owned()]);
+        let saved = jobs.saved.lock().unwrap().last().cloned().expect("saved");
+        assert_eq!(saved.status, JobStatus::Succeeded);
+    }
+
+    #[tokio::test]
+    async fn a_failed_playback_enqueue_never_fails_the_media_job() {
+        let jobs = Arc::new(FakeJobs::default());
+        let mut dispatcher = WorkerDispatcher::new(jobs.clone(), Arc::new(OkMedia), Arc::new(FakeClock), "w");
+        dispatcher.playback = Some(Arc::new(FakePlayback {
+            fail_queue: true,
+            ..Default::default()
+        }));
+        *jobs.claimable.lock().unwrap() = Some(job("job_1", JobStatus::Running, "asset_1"));
+        assert!(dispatcher.process_one(ProcessOptions::default()).await.expect("media"));
+        let saved = jobs.saved.lock().unwrap().last().cloned().expect("saved");
+        assert_eq!(saved.status, JobStatus::Succeeded);
     }
 
     #[test]

@@ -1554,6 +1554,9 @@ mod tests {
         fn metadata(&self, _: String, _: String) -> Result<String, HostBridgeError> {
             Err(failed("unsupported"))
         }
+        fn transcode_video(&self, _: String, _: String, _: String, _: i64) -> Result<String, HostBridgeError> {
+            Err(failed("transcode_unsupported"))
+        }
     }
 
     struct FakeOcr;

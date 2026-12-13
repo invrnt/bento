@@ -60,7 +60,7 @@ object EngineModule {
 
     @Provides
     @Singleton
-    fun mediaTools(): AndroidMediaTools = AndroidMediaTools()
+    fun mediaTools(@ApplicationContext context: Context): AndroidMediaTools = AndroidMediaTools(context)
 
     @Provides
     @Singleton

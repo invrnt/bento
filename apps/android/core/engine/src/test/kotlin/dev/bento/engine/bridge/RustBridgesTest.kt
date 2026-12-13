@@ -25,6 +25,11 @@ class RustBridgesTest {
             throw BridgeException(BridgeException.UNSUPPORTED, "no pdf renderer for /secret/file.pdf")
 
         override fun metadata(source: String, mime: String): String = throw IOException("disk on fire at /secret")
+
+        override fun transcodeVideo(source: String, output: String, spec: String, timeoutMs: Long): String {
+            calls += "transcodeVideo:$source:$output:$spec:$timeoutMs"
+            return """{"width":1280,"height":720,"duration_ms":2000,"size_bytes":10}"""
+        }
     }
 
     private val ocr = object : Ocr {
@@ -113,6 +118,40 @@ class RustBridgesTest {
         host.notifier!!.emit("attention", "{}")
         assertEquals("emit:attention:{}", calls.last())
         assertEquals("describe:5", host.contentImports!!.describe(5L))
+    }
+
+    @Test
+    fun `transcode video is forwarded and keeps the unsupported code`() {
+        val host = set.toHostBridges()
+        assertEquals(
+            """{"width":1280,"height":720,"duration_ms":2000,"size_bytes":10}""",
+            host.mediaTools!!.transcodeVideo("content://media/external/video/media/7", "/out.mp4", "{}", 120_000L)
+        )
+        assertEquals("transcodeVideo:content://media/external/video/media/7:/out.mp4:{}:120000", calls.last())
+        val noTranscoder = object : MediaTools by mediaTools {
+            override fun transcodeVideo(source: String, output: String, spec: String, timeoutMs: Long): String =
+                throw BridgeException(BridgeException.TRANSCODE_UNSUPPORTED, "no encoder for /secret.mp4")
+        }
+        val unsupported = failure {
+            BridgeSet(noTranscoder, ocr, mediaStore, conditions, notifier, contentImports).toHostBridges()
+                .mediaTools!!.transcodeVideo("/a.mp4", "/b.mp4", "{}", 1L)
+        }
+        assertEquals("transcode_unsupported", unsupported.code)
+    }
+
+    @Test
+    fun `bridges without a transcoder report it as unsupported`() {
+        val bare = object : MediaTools {
+            override fun thumbnail(source: String, output: String, maxSide: Int, quality: Int, format: String) = "{}"
+
+            override fun videoFrame(source: String, output: String, maxSide: Int, quality: Int, atMs: Long) = "{}"
+
+            override fun pdfPage(source: String, output: String, page: Int, maxSide: Int) = "{}"
+
+            override fun metadata(source: String, mime: String) = "{}"
+        }
+        val failed = failure { RustMediaTools(bare).transcodeVideo("/a.mp4", "/b.mp4", "{}", 1L) }
+        assertEquals(BridgeException.TRANSCODE_UNSUPPORTED, failed.code)
     }
 
     @Test

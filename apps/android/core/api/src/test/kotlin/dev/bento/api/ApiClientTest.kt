@@ -275,6 +275,20 @@ class MediaAndImageKeysTest {
         val ready = EngineState.Ready(4321, "t", "k", WorkerMode.FULL)
         assertEquals("http://127.0.0.1:4321/api/assets/a1/content", resolveBentoMediaUri("bento://asset/a1", ready))
         assertNull(resolveBentoMediaUri("https://example.com/v.mp4", ready))
+        assertEquals(
+            "http://127.0.0.1:4321/api/assets/a1/playback",
+            resolveBentoMediaUri("bento://asset/a1/playback", ready)
+        )
+        assertEquals(
+            "http://127.0.0.1:4321/api/assets/a1/playback",
+            resolveBentoMediaUri("bento://asset/a1/playback?x", ready)
+        )
+        try {
+            resolveBentoMediaUri("bento://asset/a1/secrets", ready)
+            fail("expected an unknown route to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
         try {
             resolveBentoMediaUri("bento://asset/a1", null)
             fail("expected EngineUnavailable")

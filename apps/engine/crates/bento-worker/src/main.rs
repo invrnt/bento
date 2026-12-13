@@ -47,7 +47,7 @@ use bento_ports::providers::EmbeddingProviderPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::AssetIndexRecorderPort;
 
-use crate::dispatch::WorkerDispatcher;
+use crate::dispatch::{PlaybackJobHandler, WorkerDispatcher};
 use crate::handlers_models::{ModelDownloadHandlerOptions, build_model_download_handler};
 use crate::runtime::{SHUTDOWN_GRACE_SECONDS, WorkerHandle, WorkerMode, WorkerRuntime, WorkerRuntimeOptions};
 use crate::smart_search::{
@@ -302,6 +302,7 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
     dispatcher.embedding = Some(Arc::new(embedding));
     dispatcher.model_download = Some(model_download);
     dispatcher.telegram = Some(Arc::new(TelegramJobHandlers::new(settings.clone())));
+    dispatcher.playback = Some(pipeline.playback.clone() as Arc<dyn PlaybackJobHandler>);
     dispatcher.storage_pipeline = Some(Arc::new(StoragePipelineJobHandler::new(pipeline)));
     dispatcher.sync_snapshot = Some(Arc::new(SyncSnapshotJobHandler::new(session_factory)));
     dispatcher.processing = Some(Arc::new(ProcessingCompletionService::new(

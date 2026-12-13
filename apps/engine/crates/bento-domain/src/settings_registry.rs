@@ -580,6 +580,15 @@ fn build_registry() -> Vec<SettingDefinition> {
             Value::from(false),
             o(),
         ),
+        // Lighter 720p copies of large videos for streaming on other devices (`video-playback-copies.md`).
+        field(
+            "video_playback_copies",
+            &["BENTO_VIDEO_PLAYBACK_COPIES"],
+            "backup",
+            Type::Boolean,
+            Value::from(true),
+            o(),
+        ),
         field(
             "ocr_requires_charging",
             &["BENTO_OCR_REQUIRES_CHARGING"],
@@ -815,6 +824,14 @@ mod tests {
                 Some(1_000_000.0),
             ),
             ("fake_telegram_dir", "advanced", Type::Path, Value::from(""), None, None),
+            (
+                "video_playback_copies",
+                "backup",
+                Type::Boolean,
+                Value::from(true),
+                None,
+                None,
+            ),
         ];
         for (key, group, value_type, default, minimum, maximum) in cases {
             let definition = SETTINGS_BY_KEY[*key];
@@ -832,6 +849,7 @@ mod tests {
             ("BENTO_RELAY_URL", "relay_url"),
             ("BENTO_PUBLIC_SITE_URL", "public_site_url"),
             ("BENTO_FAKE_TELEGRAM_DIR", "fake_telegram_dir"),
+            ("BENTO_VIDEO_PLAYBACK_COPIES", "video_playback_copies"),
             ("STORAGE_BACKEND", "storage_backend"),
             ("JINA_MODEL_PATH", "custom_model_path"),
             ("BENTO_EMBEDDING_MODEL_PATH", "custom_model_path"),

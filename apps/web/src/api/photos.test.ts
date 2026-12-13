@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PhotoTimelineGroup } from "./photos";
-import { createPhotosApi, mergeTimelineGroups, motionVideoUrl } from "./photos";
+import { assetPlaybackUrl, createPhotosApi, mergeTimelineGroups, motionVideoUrl, videoSourceFor } from "./photos";
 
 type Call = { options?: { body?: unknown; method?: string }; path: string };
 
@@ -85,8 +85,10 @@ describe("photos api", () => {
     expect(page.groups[0].assets[0]).toMatchObject({
       date_estimated: false,
       duration_ms: null,
+      locally_available: false,
       motion: false,
       placement: "auto",
+      playback_url: null,
       previous_version_id: null,
       replaced_by: null,
       rotation: 0,
@@ -147,6 +149,40 @@ describe("photos api", () => {
 
     await expect(createPhotosApi(request).getMemories("2026-11-29")).resolves.toEqual([item]);
     expect(calls[0].path).toBe("/photos/memories?today=2026-11-29");
+  });
+
+  it("keeps the playback copy URL and whether the original is on this device", async () => {
+    const { request } = fakeRequest({
+      ...rawAsset,
+      kind: "video",
+      locally_available: true,
+      playback_url: "/api/assets/ast_1/playback",
+    });
+
+    await expect(createPhotosApi(request).getPhoto("ast_1")).resolves.toMatchObject({
+      locally_available: true,
+      playback_url: "/api/assets/ast_1/playback",
+    });
+  });
+
+  it("plays the local original, else the playback copy with the original as fallback, else the original", () => {
+    const original = "/api/assets/ast_1/content";
+    const playback = "/api/assets/ast_1/playback";
+
+    expect(videoSourceFor({ id: "ast_1", locally_available: true, playback_url: playback })).toEqual({
+      fallbackSrc: null,
+      src: original,
+    });
+    expect(videoSourceFor({ id: "ast_1", locally_available: false, playback_url: playback })).toEqual({
+      fallbackSrc: original,
+      src: playback,
+    });
+    expect(videoSourceFor({ id: "ast_1", locally_available: false, playback_url: null })).toEqual({
+      fallbackSrc: null,
+      src: original,
+    });
+    expect(videoSourceFor({ id: "ast_1" })).toEqual({ fallbackSrc: null, src: original });
+    expect(assetPlaybackUrl({ playback_url: null })).toBeNull();
   });
 
   it("builds the motion video URL", () => {

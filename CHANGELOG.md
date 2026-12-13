@@ -20,6 +20,21 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**, **Android**: search results have an "Open file location" action (right-click or `…` in Drive and
   Documents, long press in Android's Search). It opens the folder that holds the file or folder and selects it there,
   like a file manager.
+- **Desktop**, **Android**: videos watched on another device start at once and no longer stall. Like Google Photos,
+  Bento plays a light 720p copy of each phone video; the phone makes it while it charges, including for the videos it
+  already backed up, and the computer makes one with ffmpeg when it is installed. Downloads, sharing and "save" still
+  use the original. Copies take about a fifth of the space of the originals in your Telegram.
+- **Android**: the diagnostic report lists how much space each of Bento's own folders uses.
+
+### Changed
+
+- **Sync**: update every device to this version. Devices on 0.3 or older cannot permanently delete videos that have a
+  light copy until they update.
+
+### Fixed
+
+- **Android**, **Desktop**: Bento deletes local copies of photos and videos that versions before 0.2 could leave behind
+  after backing them up. The cleanup only removes copies that nothing uses and that are safely in your Telegram.
 
 ## [0.3.2] - 2026-12-13
 

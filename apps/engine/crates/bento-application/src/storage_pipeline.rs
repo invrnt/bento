@@ -33,7 +33,8 @@ pub const REMOTE_UPLOAD_PRIORITY_DERIVED: i64 = REMOTE_UPLOAD_PRIORITY_PREVIEW;
 pub const REMOTE_UPLOAD_MAX_ATTEMPTS: i64 = 8;
 /// Offline uploads wait for the network without consuming attempts; short so they resume promptly.
 pub const OFFLINE_RETRY_SECONDS: i64 = 15;
-/// Derived blobs: small, so several pending ones share one album request.
+/// Derived blobs: small, so several pending ones share one album request. Playback copies are large videos and
+/// always go up on their own.
 pub const SMALL_BLOB_KINDS: [BlobKind; 2] = [BlobKind::Thumbnail, BlobKind::Preview];
 
 /// Returns the remote store when the vault is ready on this device, otherwise None. Never fails.
@@ -623,6 +624,7 @@ pub fn upload_priority(kind: BlobKind) -> i64 {
     match kind {
         BlobKind::Thumbnail => REMOTE_UPLOAD_PRIORITY_THUMBNAIL,
         BlobKind::Original => REMOTE_UPLOAD_PRIORITY_ORIGINAL,
+        BlobKind::Playback => REMOTE_UPLOAD_PRIORITY_DERIVED,
         _ => REMOTE_UPLOAD_PRIORITY_PREVIEW,
     }
 }
@@ -654,7 +656,9 @@ async fn upload_metadata(blob_ref: &BlobRef, asset: &AssetMetadata, path: &Path)
         || path
             .extension()
             .is_some_and(|extension| extension.to_string_lossy().to_lowercase() == "webp");
-    let (ext, mime) = if is_webp {
+    let (ext, mime) = if blob_ref.kind == BlobKind::Playback {
+        ("mp4", bento_domain::playback::PLAYBACK_MIME_TYPE)
+    } else if is_webp {
         ("webp", "image/webp")
     } else {
         ("jpg", "image/jpeg")
@@ -942,6 +946,22 @@ mod tests {
         let stored = kit.store.stored.lock();
         assert_eq!(stored[0].3.original_filename, "thumbnail.webp");
         assert_eq!(stored[0].3.mime_type, "image/webp");
+    }
+
+    #[tokio::test]
+    async fn playback_copies_upload_as_mp4_videos_on_their_own() {
+        let mut playback = local("play", BlobKind::Playback);
+        playback.object_key = "blobs/playback/aa/aa/clip".into();
+        let kit = kit(vec![playback.clone()], false);
+        assert!(kit.service.schedule(&playback).await.unwrap());
+        assert_eq!(kit.jobs.queued.lock()[0].priority, REMOTE_UPLOAD_PRIORITY_PREVIEW);
+        assert!(!SMALL_BLOB_KINDS.contains(&BlobKind::Playback));
+
+        kit.service.upload("play").await.unwrap();
+        let stored = kit.store.stored.lock();
+        assert_eq!(stored[0].2, BlobKind::Playback);
+        assert_eq!(stored[0].3.original_filename, "playback.mp4");
+        assert_eq!(stored[0].3.mime_type, "video/mp4");
     }
 
     #[tokio::test]

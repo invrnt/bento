@@ -137,6 +137,10 @@ impl MediaToolsBridge for FakeMediaTools {
         })
         .to_string())
     }
+
+    fn transcode_video(&self, _: String, _: String, _: String, _: i64) -> Result<String, BridgeException> {
+        Err(BridgeException::new("transcode_unsupported", ""))
+    }
 }
 
 struct FakeDeviceConditions(Value);

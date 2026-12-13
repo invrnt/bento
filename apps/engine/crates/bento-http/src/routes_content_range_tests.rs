@@ -11,12 +11,13 @@ use axum::response::Response;
 
 use bento_application::content::{
     AssetContentOptions, AssetContentService, ContentAssetsPort, ContentBlobCatalogPort, ContentCachePort,
-    ContentLease, ContentSource,
+    ContentLease, ContentSource, PLAYBACK_UNAVAILABLE,
 };
 use bento_application::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider};
 use bento_domain::assets::{Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState};
 use bento_domain::errors::DomainError;
 use bento_domain::file_io::IO_CHUNK_BYTES;
+use bento_domain::playback::{PLAYBACK_MIME_TYPE, playback_filename};
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
 
@@ -431,4 +432,90 @@ async fn local_files_stream_byte_exact_without_the_remote_store() {
     assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
     assert!(body(response).await.unwrap()[..] == data[(MIB - 1) as usize..]);
     assert!(remote.reads().is_empty());
+}
+
+/// One video (`asset_stream`) whose only blob is a remote playback copy of `.0` bytes.
+struct PlaybackCatalog(i64);
+
+impl PlaybackCatalog {
+    fn copy(&self) -> ContentSource {
+        let mut source = Arc::unwrap_or_clone(source(self.0, None));
+        source.blob_ref.id = "blob_playback".to_string();
+        source.blob_ref.kind = BlobKind::Playback;
+        source
+    }
+}
+
+#[async_trait]
+impl ContentAssetsPort for PlaybackCatalog {
+    async fn get(&self, asset_id: &str) -> Result<Option<Asset>, DomainError> {
+        Ok((asset_id == "asset_stream").then(|| self.copy().asset))
+    }
+}
+
+#[async_trait]
+impl ContentBlobCatalogPort for PlaybackCatalog {
+    async fn latest_for_asset(&self, asset_id: &str, kind: BlobKind) -> Result<Option<BlobRef>, DomainError> {
+        Ok((asset_id == "asset_stream" && kind == BlobKind::Playback).then(|| self.copy().blob_ref))
+    }
+}
+
+#[tokio::test]
+async fn remote_playback_copies_stream_by_ranges_even_when_small() {
+    // Under FULL_FETCH_THRESHOLD_BYTES: an original this size would be downloaded whole on open.
+    let size = 2 * MIB + 5;
+    let data = bytes(size);
+    let remote = FakeRemote::new(data.clone(), Duration::ZERO, None);
+    let store = remote.clone();
+    let provider: RemoteStoreProvider = Arc::new(move || Some(store.clone() as Arc<dyn RemoteBlobStorePort>));
+    let catalog = Arc::new(PlaybackCatalog(size));
+    let content = Arc::new(AssetContentService::new(
+        catalog.clone(),
+        catalog,
+        Arc::new(EmptyCache),
+        Arc::new(NoAssets),
+        provider,
+        AssetContentOptions::default(),
+    ));
+
+    // The fake store cannot download whole blobs: opening succeeds only because nothing is fetched.
+    let source = content.open_playback("asset_stream").await.unwrap();
+    assert_eq!(source.blob_ref.kind, BlobKind::Playback);
+    assert!(source.path.is_none());
+    let filename = playback_filename(&source.asset.filename);
+    let mut headers = HeaderMap::new();
+    headers.insert(header::RANGE, HeaderValue::from_static("bytes=1048573-1048578"));
+    let response = _range_response(
+        &Method::GET,
+        &headers,
+        content.clone(),
+        Arc::new(source),
+        0,
+        size,
+        PLAYBACK_MIME_TYPE,
+        &filename,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "video/mp4");
+    assert_eq!(
+        response.headers()[header::CONTENT_RANGE],
+        format!("bytes {}-{}/{size}", MIB - 3, MIB + 2).as_str()
+    );
+    let disposition = response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        disposition.starts_with("inline; filename=\"clip.playback.mp4\""),
+        "{disposition}"
+    );
+    assert!(body(response).await.unwrap()[..] == data[(MIB - 3) as usize..=(MIB + 2) as usize]);
+    assert_on_grid(&remote.reads());
+
+    let missing = content.open_playback("asset_other").await.unwrap_err();
+    assert_eq!(missing.code, "asset_not_found");
+    let unavailable = bento_application::content::playback_unavailable("asset_stream");
+    assert_eq!(unavailable.code, PLAYBACK_UNAVAILABLE);
+    assert_eq!(super::_status_code(&unavailable), StatusCode::NOT_FOUND);
 }

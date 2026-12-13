@@ -89,6 +89,7 @@ export type AssetResponse = {
   motion: boolean;
   offline_pinned: boolean;
   placement: string;
+  playback_url: string | null;
   preview_url: string | null;
   previous_version_id: string | null;
   processing_state: string;

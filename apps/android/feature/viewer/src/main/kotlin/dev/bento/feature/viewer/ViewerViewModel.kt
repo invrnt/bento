@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -346,7 +347,10 @@ class ViewerViewModel @AssistedInject constructor(
 
     private var exo: ExoPlayer? = null
 
-    /** One player for the viewer (survives rotation and PiP), streaming `/content` with Range through the loopback. */
+    /**
+     * One player for the viewer (survives rotation and PiP), streaming `/content` or the playback copy with Range
+     * through the loopback.
+     */
     val player: ExoPlayer
         get() = exo ?: ExoPlayer.Builder(context)
             .setMediaSourceFactory(
@@ -362,24 +366,52 @@ class ViewerViewModel @AssistedInject constructor(
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-            .also { exo = it }
+            .also {
+                it.addListener(playbackFallback)
+                exo = it
+            }
 
-    private var playingId: String? = null
+    private var playingAsset: AssetResponse? = null
+    private var playingSource: VideoSource? = null
+
+    /** Videos whose playback copy failed to load in this viewer: they play the original from then on. */
+    private val failedCopies = mutableSetOf<String>()
+
+    /** A copy that fails to load (missing, corrupt, unsupported) falls back to the original once, where it was. */
+    private val playbackFallback = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            val asset = playingAsset ?: return
+            val next = VideoSources.fallback(playingSource) ?: return
+            failedCopies += asset.id
+            val current = exo ?: return
+            loadVideo(asset, next, startMs = current.currentPosition, autoplay = current.playWhenReady)
+        }
+    }
 
     fun prepareVideo(asset: AssetResponse, autoplay: Boolean) {
-        if (playingId == asset.id) return
-        playingId = asset.id
-        player.setMediaItem(
-            MediaItem.Builder().setUri(
-                BentoMediaUris.asset(asset.id)
-            ).setMimeType(asset.mimeType).setMediaId(asset.id).build()
-        )
+        if (playingAsset?.id == asset.id) return
+        val source = VideoSources.choose(asset.locallyAvailable, asset.playbackUrl, asset.id in failedCopies)
+        loadVideo(asset, source, startMs = 0, autoplay = autoplay)
+    }
+
+    private fun loadVideo(asset: AssetResponse, source: VideoSource, startMs: Long, autoplay: Boolean) {
+        playingAsset = asset
+        playingSource = source
+        val item = when (source) {
+            VideoSource.ORIGINAL ->
+                MediaItem.Builder().setUri(BentoMediaUris.asset(asset.id)).setMimeType(asset.mimeType)
+
+            VideoSource.PLAYBACK ->
+                MediaItem.Builder().setUri(BentoMediaUris.playback(asset.id)).setMimeType(MimeTypes.VIDEO_MP4)
+        }
+        player.setMediaItem(item.setMediaId(asset.id).build(), startMs.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady = autoplay
     }
 
     fun stopVideo() {
-        playingId = null
+        playingAsset = null
+        playingSource = null
         exo?.stop()
         exo?.clearMediaItems()
     }

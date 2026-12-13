@@ -75,7 +75,8 @@ Purpose codes: `1=sync`, `2=snapshot`, `3=device-record`, `4=pairing`. Payloads 
 
 ### Blob format v2 (streaming AEAD)
 
-Used for every original, thumbnail, and preview uploaded to Telegram.
+Used for every original, thumbnail, preview and video playback copy
+([video-playback-copies.md](video-playback-copies.md)) uploaded to Telegram.
 
 ```txt
 header = "BNT2" | version u8 = 2 | epoch u32 BE | file_salt 16B | segment_size u32 BE | nonce_prefix 7B   (36 bytes)
