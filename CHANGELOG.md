@@ -15,17 +15,24 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-13
+
 ### Changed
 
 - **Android**: photos and videos shared to Bento from the gallery now go straight to Photos on the date they were taken,
   like the gallery backup, instead of asking for a folder. Other files, and photos shared from a file manager, still
-  ask where to save them; you can also pick a folder for gallery photos from the same sheet.
+  ask where to save them; you can also pick a folder for gallery photos from the same sheet (#245).
 
 ### Fixed
 
 - **Desktop**, **Android**: photos and videos imported from Telegram land on the day their message was sent, or on the
   day of the original message when they were forwarded, instead of all on the import day. A date the file itself
-  carries (EXIF, video tags, file name) still comes first.
+  carries (EXIF, video tags, file name) still comes first (#244).
+
+### Security
+
+- **Desktop**: the desktop build now uses `tar` 8.1.7, which fixes five high-severity advisories in the version the
+  packaging tools pulled in before. It only affects how Bento is built, not the installed app (#238).
 
 ## [0.3.1] - 2026-12-12
 
@@ -206,7 +213,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.3.1...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
