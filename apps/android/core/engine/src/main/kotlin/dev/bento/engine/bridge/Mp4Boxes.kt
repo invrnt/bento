@@ -29,28 +29,32 @@ object Mp4Boxes {
         var offset = 0L
         val header = ByteArray(LARGE_HEADER)
         while (offset + HEADER <= length) {
-            raf.seek(offset)
-            raf.readFully(header, 0, HEADER)
-            val buf = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
-            var size = buf.getInt(0).toLong() and U32_MAX
-            val type = String(header, 4, 4, Charsets.ISO_8859_1)
-            when (size) {
-                1L -> {
-                    if (offset + LARGE_HEADER > length) break
-                    raf.readFully(header, HEADER, HEADER)
-                    size = buf.getLong(HEADER)
-                    if (size < LARGE_HEADER) break
-                }
-
-                0L -> size = length - offset
-
-                else -> if (size < HEADER) break
-            }
-            if (offset + size > length) break
-            boxes += Mp4Box(type, offset, size)
-            offset += size
+            val box = readTopLevelBox(raf, offset, length, header) ?: break
+            boxes += box
+            offset += box.size
         }
         boxes
+    }
+
+    /** The box whose header starts at [offset], or null when the header is malformed or the box overruns the file. */
+    private fun readTopLevelBox(raf: RandomAccessFile, offset: Long, length: Long, header: ByteArray): Mp4Box? {
+        raf.seek(offset)
+        raf.readFully(header, 0, HEADER)
+        val declared = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN).getInt(0).toLong() and U32_MAX
+        val type = String(header, 4, 4, Charsets.ISO_8859_1)
+        val size = when (declared) {
+            1L -> readLargeSize(raf, offset, length, header)
+            0L -> length - offset
+            else -> declared.takeIf { it >= HEADER }
+        }
+        return size?.takeIf { offset + it <= length }?.let { Mp4Box(type, offset, it) }
+    }
+
+    /** The 64-bit size that follows a size-1 header, or null when it is missing or too small. */
+    private fun readLargeSize(raf: RandomAccessFile, offset: Long, length: Long, header: ByteArray): Long? {
+        if (offset + LARGE_HEADER > length) return null
+        raf.readFully(header, HEADER, HEADER)
+        return ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN).getLong(HEADER).takeIf { it >= LARGE_HEADER }
     }
 
     /** True when the first `moov` comes before the first `mdat` (a streamable, "fast start" file). */
@@ -69,38 +73,62 @@ object Mp4Boxes {
      */
     fun relocateMoov(input: File, output: File): Boolean {
         val boxes = topLevel(input)
-        if (boxes.sumOf { it.size } != input.length()) return false
+        val layout = relocatableLayout(boxes, input.length()) ?: return false
+        val moov = readBytes(input, layout.moov)
+        // Everything between the first mdat and the moov moves forward by the moov's size.
+        if (!shiftChunkOffsets(moov, layout.mdat.offset, layout.moov.offset, layout.moov.size)) return false
+        writeRelocated(input, output, boxes.filter { it !== layout.moov }, layout.mdat, moov)
+        return true
+    }
+
+    /** The single `moov` and the first `mdat` before it. */
+    private class MoovLayout(val moov: Mp4Box, val mdat: Mp4Box)
+
+    /** The layout [relocateMoov] can handle, or null when `moov` is already first or the layout is not simple. */
+    private fun relocatableLayout(boxes: List<Mp4Box>, fileLength: Long): MoovLayout? {
         val moovIndex = boxes.indexOfFirst { it.type == "moov" }
         val mdatIndex = boxes.indexOfFirst { it.type == "mdat" }
-        if (moovIndex < 0 || mdatIndex < 0 || moovIndex < mdatIndex) return false
-        if (boxes.count { it.type == "moov" } != 1) return false
-        val moovBox = boxes[moovIndex]
-        if (moovBox.size > Int.MAX_VALUE) return false
-        val mdatStart = boxes[mdatIndex].offset
-        val moov = ByteArray(moovBox.size.toInt())
-        RandomAccessFile(input, "r").use { raf ->
-            raf.seek(moovBox.offset)
-            raf.readFully(moov)
+        val simple = boxes.sumOf { it.size } == fileLength && boxes.count { it.type == "moov" } == 1
+        if (!simple) return null
+        if (moovIndex < 0 || mdatIndex < 0 || moovIndex < mdatIndex) return null
+        val moov = boxes[moovIndex]
+        return MoovLayout(moov, boxes[mdatIndex]).takeIf { moov.size <= Int.MAX_VALUE }
+    }
+
+    private fun readBytes(file: File, box: Mp4Box): ByteArray {
+        val bytes = ByteArray(box.size.toInt())
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(box.offset)
+            raf.readFully(bytes)
         }
-        // Everything between the first mdat and the moov moves forward by the moov's size.
-        if (!shiftChunkOffsets(moov, mdatStart, moovBox.offset, moovBox.size)) return false
-        val order = boxes.filterIndexed { index, _ -> index != moovIndex }
+        return bytes
+    }
+
+    /** Writes [order] from [input] to [output], with [moov] inserted right before [mdat]. */
+    private fun writeRelocated(input: File, output: File, order: List<Mp4Box>, mdat: Mp4Box, moov: ByteArray) {
         output.delete()
         FileChannel.open(input.toPath()).use { source ->
             FileOutputStream(output).channel.use { sink ->
-                for (box in order) {
-                    if (box === boxes[mdatIndex]) sink.write(ByteBuffer.wrap(moov))
-                    var copied = 0L
-                    while (copied < box.size) {
-                        val n = source.transferTo(box.offset + copied, box.size - copied, sink)
-                        if (n <= 0) throw IOException("short copy")
-                        copied += n
-                    }
-                }
+                copyBoxes(source, sink, order, mdat, moov)
                 sink.force(false)
             }
         }
-        return true
+    }
+
+    private fun copyBoxes(source: FileChannel, sink: FileChannel, order: List<Mp4Box>, mdat: Mp4Box, moov: ByteArray) {
+        for (box in order) {
+            if (box === mdat) sink.write(ByteBuffer.wrap(moov))
+            copyBox(source, sink, box)
+        }
+    }
+
+    private fun copyBox(source: FileChannel, sink: FileChannel, box: Mp4Box) {
+        var copied = 0L
+        while (copied < box.size) {
+            val n = source.transferTo(box.offset + copied, box.size - copied, sink)
+            if (n <= 0) throw IOException("short copy")
+            copied += n
+        }
     }
 
     /**
@@ -115,30 +143,39 @@ object Mp4Boxes {
     private fun walk(buf: ByteBuffer, start: Int, end: Int, from: Long, until: Long, delta: Long): Boolean {
         var offset = start
         while (offset + HEADER <= end) {
-            var size = buf.getInt(offset).toLong() and U32_MAX
-            val type = fourcc(buf, offset + 4)
-            var header = HEADER
-            when (size) {
-                1L -> {
-                    if (offset + LARGE_HEADER > end) return false
-                    size = buf.getLong(offset + HEADER)
-                    header = LARGE_HEADER
-                }
-
-                0L -> size = (end - offset).toLong()
-            }
-            if (size < header || offset + size > end) return false
-            val bodyStart = offset + header
-            val boxEnd = (offset + size).toInt()
-            when (type) {
-                in CONTAINERS -> if (!walk(buf, bodyStart, boxEnd, from, until, delta)) return false
-                "stco" -> if (!patch(buf, bodyStart, boxEnd, wide = false, from, until, delta)) return false
-                "co64" -> if (!patch(buf, bodyStart, boxEnd, wide = true, from, until, delta)) return false
-            }
-            offset = boxEnd
+            val box = innerBox(buf, offset, end) ?: return false
+            if (!visit(buf, box, from, until, delta)) return false
+            offset = box.end
         }
         return true
     }
+
+    /** A box inside `moov`: [type] (fourcc), where its body starts and where it ends (exclusive). */
+    private class InnerBox(val type: String, val bodyStart: Int, val end: Int)
+
+    /** The box whose header starts at [offset], or null when it is malformed or overruns [end]. */
+    private fun innerBox(buf: ByteBuffer, offset: Int, end: Int): InnerBox? {
+        val declared = buf.getInt(offset).toLong() and U32_MAX
+        val large = declared == 1L
+        if (large && offset + LARGE_HEADER > end) return null
+        val header = if (large) LARGE_HEADER else HEADER
+        val size = when (declared) {
+            1L -> buf.getLong(offset + HEADER)
+            0L -> (end - offset).toLong()
+            else -> declared
+        }
+        if (size < header || offset + size > end) return null
+        return InnerBox(fourcc(buf, offset + 4), offset + header, (offset + size).toInt())
+    }
+
+    /** Recurses into containers and patches `stco`/`co64`; other boxes are left as they are. */
+    private fun visit(buf: ByteBuffer, box: InnerBox, from: Long, until: Long, delta: Long): Boolean =
+        when (box.type) {
+            in CONTAINERS -> walk(buf, box.bodyStart, box.end, from, until, delta)
+            "stco" -> patch(buf, box.bodyStart, box.end, wide = false, from, until, delta)
+            "co64" -> patch(buf, box.bodyStart, box.end, wide = true, from, until, delta)
+            else -> true
+        }
 
     private fun fourcc(buf: ByteBuffer, at: Int): String =
         String(ByteArray(4) { i -> buf.get(at + i) }, Charsets.ISO_8859_1)

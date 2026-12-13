@@ -35,7 +35,12 @@ object Diagnostics {
         .replace(email, "[redacted]")
         .replace(phone, "[redacted]")
 
-    fun report(facts: DiagnosticFacts, device: String, logs: List<String>): String = buildString {
+    fun report(
+        facts: DiagnosticFacts,
+        device: String,
+        logs: List<String>,
+        storage: List<String> = emptyList()
+    ): String = buildString {
         appendLine("Bento diagnostic report")
         appendLine("app_version: ${facts.appVersion}")
         appendLine("device: $device")
@@ -48,6 +53,11 @@ object Diagnostics {
         appendLine("[settings]")
         facts.settings?.let(::settingsLines)?.forEach(::appendLine)
         appendLine()
+        if (storage.isNotEmpty()) {
+            appendLine("[storage]")
+            storage.forEach(::appendLine)
+            appendLine()
+        }
         appendLine("[engine log, redacted, last ${logs.size} lines]")
         logs.forEach { appendLine(scrub(it)) }
     }
@@ -87,6 +97,37 @@ object Diagnostics {
         }
         return lines.toList()
     }
+
+    /** Folders opened one level further in [storageUsage]; deeper levels and file names are never listed. */
+    private val EXPANDED = setOf("bento", "bento/uploads", "bento/uploads/blobs", "bento/cache")
+
+    /** Space used by the app's private folders, by folder (names are Bento's own, never the user's files). */
+    fun storageUsage(context: Context): List<String> =
+        usageLines(context.noBackupFilesDir, "no_backup", "") +
+            usageLines(context.filesDir, "files", "") +
+            usageLines(context.cacheDir, "cache", "")
+
+    internal fun usageLines(dir: File, label: String, relative: String): List<String> {
+        val children = dir.listFiles().orEmpty().sortedBy { it.name }
+        return children.flatMap { child ->
+            val path = if (relative.isEmpty()) child.name else "$relative/${child.name}"
+            val (bytes, files) = sizeOf(child)
+            val line = "$label/$path: ${bytes / BYTES_PER_MB} MB, $files files"
+            if (child.isDirectory && path in EXPANDED) listOf(line) + usageLines(child, label, path) else listOf(line)
+        }
+    }
+
+    private fun sizeOf(file: File): Pair<Long, Int> {
+        var bytes = 0L
+        var files = 0
+        file.walkTopDown().onFail { _, _ -> }.filter { it.isFile }.forEach {
+            bytes += it.length()
+            files += 1
+        }
+        return bytes to files
+    }
+
+    private const val BYTES_PER_MB = 1_000_000L
 
     fun write(context: Context, uri: Uri, text: String): Boolean = runCatching {
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null

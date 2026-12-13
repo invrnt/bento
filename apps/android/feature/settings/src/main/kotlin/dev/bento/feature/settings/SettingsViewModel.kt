@@ -202,7 +202,12 @@ class SettingsViewModel @Inject constructor(
                 Diagnostics.write(
                     context,
                     uri,
-                    Diagnostics.report(facts, Diagnostics.deviceLine(), Diagnostics.logTail(context))
+                    Diagnostics.report(
+                        facts,
+                        Diagnostics.deviceLine(),
+                        Diagnostics.logTail(context),
+                        Diagnostics.storageUsage(context)
+                    )
                 )
             }
             _state.update { it.copy(diagnostic = if (ok) DiagnosticResult.Saved else DiagnosticResult.Failed) }

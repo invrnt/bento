@@ -93,7 +93,8 @@ object TranscodeMath {
         } catch (bad: IllegalArgumentException) {
             throw BridgeException(BridgeException.UNSUPPORTED, "bad transcode spec", bad)
         }
-        if (spec.shortSide <= 0 || spec.maxFps <= 0 || spec.videoBitrate <= 0 || spec.audioBitrate <= 0) {
+        val positive = listOf(spec.shortSide, spec.maxFps, spec.videoBitrate, spec.audioBitrate).all { it > 0 }
+        if (!positive) {
             throw BridgeException(BridgeException.UNSUPPORTED, "bad transcode spec")
         }
         return spec
@@ -143,8 +144,9 @@ object TranscodeMath {
 
     /** Average frame rate from `METADATA_KEY_VIDEO_FRAME_COUNT` and the duration; null when either is missing. */
     fun averageFrameRate(frameCount: Int?, durationMs: Long?): Float? {
-        if (frameCount == null || frameCount <= 0 || durationMs == null || durationMs <= 0) return null
-        return frameCount * 1000f / durationMs
+        val frames = frameCount?.takeIf { it > 0 } ?: return null
+        val duration = durationMs?.takeIf { it > 0 } ?: return null
+        return frames * 1000f / duration
     }
 
     /** Bridge error code for a Media3 [ExportException.errorCode]. */
@@ -204,27 +206,22 @@ class Media3VideoTranscoder(private val context: Context) {
     }
 
     private fun probe(uri: Uri): SourceProbe {
-        var width = 0
-        var height = 0
-        var frameRate: Float? = null
-        var audioMime: String? = null
-        var audioBitrate: Int? = null
-        var audioChannels: Int? = null
+        val tracks = probeTracks(uri)
+        if (tracks.width <= 0 || tracks.height <= 0) {
+            throw BridgeException(BridgeException.TRANSCODE_UNSUPPORTED, "no video track")
+        }
+        val timing = probeTiming(uri)
+        return tracks.copy(frameRate = timing.frameRate ?: tracks.frameRate, durationMs = timing.durationMs)
+    }
+
+    /** The first video and first audio track as the system extractor reads them (no duration). */
+    private fun probeTracks(uri: Uri): SourceProbe {
+        var probe = SourceProbe(0, 0, null, null, null, null, null)
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
             for (index in 0 until extractor.trackCount) {
-                val format = extractor.getTrackFormat(index)
-                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("video/") && width == 0) {
-                    width = format.intOrNull(MediaFormat.KEY_WIDTH) ?: 0
-                    height = format.intOrNull(MediaFormat.KEY_HEIGHT) ?: 0
-                    frameRate = format.getNumber(MediaFormat.KEY_FRAME_RATE)?.toFloat()
-                } else if (mime.startsWith("audio/") && audioMime == null) {
-                    audioMime = mime
-                    audioBitrate = format.intOrNull(MediaFormat.KEY_BIT_RATE)
-                    audioChannels = format.intOrNull(MediaFormat.KEY_CHANNEL_COUNT)
-                }
+                probe = withTrack(probe, extractor.getTrackFormat(index))
             }
         } catch (missing: java.io.FileNotFoundException) {
             throw BridgeException(BridgeException.NOT_FOUND, "source not found", missing)
@@ -234,22 +231,49 @@ class Media3VideoTranscoder(private val context: Context) {
         } finally {
             extractor.release()
         }
-        if (width <= 0 || height <= 0) throw BridgeException(BridgeException.TRANSCODE_UNSUPPORTED, "no video track")
+        return probe
+    }
+
+    /** [probe] with [format] taken in when it is the first video (with a width) or first audio track. */
+    private fun withTrack(probe: SourceProbe, format: MediaFormat): SourceProbe {
+        val mime = format.getString(MediaFormat.KEY_MIME) ?: return probe
+        return when {
+            mime.startsWith("video/") && probe.width == 0 -> probe.copy(
+                width = format.intOrNull(MediaFormat.KEY_WIDTH) ?: 0,
+                height = format.intOrNull(MediaFormat.KEY_HEIGHT) ?: 0,
+                frameRate = format.getNumber(MediaFormat.KEY_FRAME_RATE)?.toFloat()
+            )
+
+            mime.startsWith("audio/") && probe.audioMime == null -> probe.copy(
+                audioMime = mime,
+                audioBitrate = format.intOrNull(MediaFormat.KEY_BIT_RATE),
+                audioChannels = format.intOrNull(MediaFormat.KEY_CHANNEL_COUNT)
+            )
+
+            else -> probe
+        }
+    }
+
+    /** Duration and average frame rate from the metadata retriever; null where it cannot tell. */
+    private class SourceTiming(val durationMs: Long?, val frameRate: Float?)
+
+    private fun probeTiming(uri: Uri): SourceTiming {
         val retriever = MediaMetadataRetriever()
         var durationMs: Long? = null
+        var frameRate: Float? = null
         try {
             retriever.setDataSource(context, uri)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             // The container's nominal rate is often missing or the capture rate; frames over time is what plays.
             val frameCount = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
                 ?.toIntOrNull()
-            TranscodeMath.averageFrameRate(frameCount, durationMs)?.let { frameRate = it }
+            frameRate = TranscodeMath.averageFrameRate(frameCount, durationMs)
         } catch (_: RuntimeException) {
             // Keep the extractor's values.
         } finally {
             retriever.release()
         }
-        return SourceProbe(width, height, frameRate, durationMs, audioMime, audioBitrate, audioChannels)
+        return SourceTiming(durationMs, frameRate)
     }
 
     private fun export(uri: Uri, tmp: File, plan: TranscodePlan, spec: TranscodeSpec, timeoutMs: Long): ExportResult {
