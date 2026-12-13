@@ -20,6 +20,8 @@ export type SearchHit = Override<
   >,
   {
     asset_id?: string | null;
+    /** The folder holding the result (null is Root); optional for fixtures. */
+    folder_id?: string | null;
     // MISMATCH, kept so the results list compiles: see `SearchProcessingState`.
     processing_state: SearchProcessingState;
     score?: number | null;

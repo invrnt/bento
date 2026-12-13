@@ -16,7 +16,7 @@ export type UseDriveListingOptions = {
   initialFolderId: string | null;
   /** Another folder is shown (navigation or the URL changed): drop what belonged to the old one. */
   onFolderShown?: () => void;
-  onNavigate?: (folderId: string | null) => void;
+  onNavigate?: (folderId: string | null, revealKey?: string) => void;
   /** The folder listing's sort (a preference); results keep their relevance order unless sorted while shown. */
   sort: DriveSortState;
 };
@@ -38,8 +38,8 @@ export type DriveListing = {
   itemsState: AsyncState<DriveItemsResponse>;
   /** The search results while a search is shown, else the folder listing; before the filters. */
   listedEntries: DriveEntry[];
-  /** Opens a folder, drops the search and filters, and tells `onNavigate`. */
-  navigate: (folderId: string | null) => void;
+  /** Opens a folder, drops the search and filters, and tells `onNavigate` (with the entry to reveal there, if any). */
+  navigate: (folderId: string | null, revealKey?: string) => void;
   query: string;
   reload: () => Promise<void>;
   reloadKey: number;
@@ -132,9 +132,9 @@ export function useDriveListing({
     hiddenByFilters: listedEntries.length - visibleEntries.length,
     itemsState,
     listedEntries,
-    navigate: (nextFolderId) => {
+    navigate: (nextFolderId, revealKey) => {
       showFolder(nextFolderId);
-      onNavigate?.(nextFolderId);
+      onNavigate?.(nextFolderId, revealKey);
     },
     query,
     reload,

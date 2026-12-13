@@ -9,6 +9,7 @@ import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { copyText } from "../../lib/clipboard";
 import { formatMessage } from "../../lib/format";
+import { openDriveFolder } from "../drive/driveLocation";
 import { QuickLook } from "../quicklook/QuickLook";
 import type { QuickLookItem } from "../quicklook/quickLookModel";
 import { downloadUrl, quickLookKind, useQuickLook } from "../quicklook/quickLookModel";
@@ -51,6 +52,14 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
     return quickLookItems.find((item) => item.id === hit.asset_id);
   }
 
+  /** The hit's handlers, with "Abrir ubicación" when the search reported its folder. */
+  function handlersFor(hit: SearchHit): DocumentActionHandlers {
+    const folderId = hit.folder_id;
+    return folderId === undefined
+      ? handlers
+      : { ...handlers, onOpenLocation: (item) => openDriveFolder(folderId, `asset:${item.id}`) };
+  }
+
   return (
     <>
       <SearchResultsList
@@ -64,7 +73,7 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
           const item = itemFor(hit);
           return item ? (
             <Menu
-              items={documentActions(item, handlers)}
+              items={documentActions(item, handlersFor(hit))}
               label={formatMessage("documents.actions", { name: hit.title })}
               trigger={<MoreHorizontal aria-hidden="true" />}
               triggerVariant="ghost"
@@ -75,7 +84,7 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
           const item = itemFor(hit);
           return item ? (
             <ActionContextMenu
-              items={() => documentActions(item, handlers)}
+              items={() => documentActions(item, handlersFor(hit))}
               label={formatMessage("documents.actions", { name: hit.title })}
             >
               {row}

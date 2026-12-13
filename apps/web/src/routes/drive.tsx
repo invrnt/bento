@@ -1,4 +1,5 @@
 import { DriveBrowser } from "../features/drive/DriveBrowser";
+import { openDriveFolder, revealKeyFromHistory } from "../features/drive/driveLocation";
 
 export type DriveRouteProps = {
   pathname?: string;
@@ -8,14 +9,7 @@ export function DriveRoute({ pathname = window.location.pathname }: DriveRoutePr
   const initialFolderId = folderIdFromPath(pathname);
 
   return (
-    <DriveBrowser
-      initialFolderId={initialFolderId}
-      onNavigate={(folderId) => {
-        const path = folderId ? `/drive/folders/${encodeURIComponent(folderId)}` : "/drive";
-        window.history.pushState({}, "", path);
-        window.dispatchEvent(new Event("popstate"));
-      }}
-    />
+    <DriveBrowser initialFolderId={initialFolderId} onNavigate={openDriveFolder} revealKey={revealKeyFromHistory()} />
   );
 }
 

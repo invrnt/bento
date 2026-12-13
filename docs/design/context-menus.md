@@ -27,7 +27,7 @@ focus; when nothing took focus it goes back to the item. The menu is non-modal f
 
 | Surface                 | Entries                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| Drive entry             | Open (folders) or Quick look, Open in new tab†, Share, Download, Favorite (files), Pin to quick access (folders), Add to album ▸ (photos and videos), Copy name, Copy link†, Select, Rename (F2), Cut (Ctrl+X), Move, Delete (Supr) |
+| Drive entry             | Open (folders) or Quick look, Open in new tab†, Open file/folder location‡, Share, Download, Favorite (files), Pin to quick access (folders), Add to album ▸ (photos and videos), Copy name, Copy link†, Select, Rename (F2), Cut (Ctrl+X), Move, Delete (Supr) |
 | Drive selection         | Download, Cut, Move, Delete, Clear selection (Esc)                                             |
 | Drive empty space       | Paste here (after a cut), New folder, Upload files, Upload folder, Select all, Grid/List view, Refresh (not in search) |
 | Drive tree / breadcrumb | Open, Open in new tab†, Pin / Unpin, New subfolder, Rename, Move, Copy link†, Delete (Root: Open, New folder) |
@@ -36,9 +36,14 @@ focus; when nothing took focus it goes back to the item. The menu is non-modal f
 | Pinned folder (nav pane, root cards) | Open, folder entries, Unpin |
 | Album card / album page | Open, Rename, Copy name, Delete album (photos stay)                                            |
 | Trash entry / selection | Restore, Delete forever; list background: Empty trash                                          |
-| Document                | Quick look, Share, Download, Copy name (same as its `…` menu)                                  |
+| Document                | Quick look, Open file location‡, Share, Download, Copy name (same as its `…` menu)             |
 
 † Browser only: the desktop host denies `window.open`, and its URLs are not shareable.
+
+‡ Search results only, when the search reports the result's folder (`folder_id`; null is Root). It opens that folder in
+Drive and focuses and selects the entry, like a file manager's "Open file location". The Drive route remounts the
+explorer per folder, so the entry to reveal travels in `history.state` (`features/drive/driveLocation.ts`); a result
+already in the open folder only drops the search and the filters.
 
 Album rename and delete use `PATCH`/`DELETE /api/photos/albums/{id}` ([android-endpoints](../api/android-endpoints.md)).
 

@@ -8,6 +8,7 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  FolderSearch,
   FolderUp,
   HardDrive,
   Images,
@@ -68,6 +69,8 @@ export type DriveMenuActions = {
   move: (entry: DriveEntry) => void;
   navigate: (folderId: string | null) => void;
   openInNewTab: (folderId: string) => void;
+  /** Search results: opens the folder that holds the entry and selects it there. */
+  openLocation: (entry: DriveEntry) => void;
   quickLook: (entry: DriveEntry) => void;
   rename: (entry: DriveEntry) => void;
   share: (entry: DriveEntry) => void;
@@ -154,6 +157,18 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
           onSelect: () => actions.download(entry),
         },
       ];
+  // Search results know their folder: "Abrir ubicación" takes the user there, like a file manager.
+  const location: MenuItem[] =
+    entry.parentId === undefined
+      ? []
+      : [
+          {
+            icon: <FolderSearch />,
+            id: "open-location",
+            label: isFolder ? t("drive.menu.openFolderLocation") : t("drive.menu.openFileLocation"),
+            onSelect: () => actions.openLocation(entry),
+          },
+        ];
   const favorite = entry.asset?.favorite === true;
   const media: MenuItem[] = isFolder
     ? [pinItem({ id: entry.id, name: entry.name }, actions, true)]
@@ -173,6 +188,7 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
 
   return [
     ...opening,
+    ...location,
     ...media,
     {
       icon: <Copy />,
