@@ -46,7 +46,13 @@ data class ShareState(
     val albums: List<AlbumResponse> = emptyList(),
     val albumsLoading: Boolean = false,
     val picker: SharePicker? = null,
-    val saved: Boolean = false
+    val saved: Boolean = false,
+    /**
+     * Photos and videos shared from a gallery go to Fotos like the gallery backup: placed by capture date, no folder
+     * to choose. Picking a folder turns it off; anything else (other files, a file manager, a Direct Share folder)
+     * goes to a folder as before.
+     */
+    val library: Boolean = false
 ) {
     val readable: List<SharedDescription> get() = items.filter { it.readable }
     val unreadable: List<SharedDescription> get() = items.filterNot { it.readable }
@@ -57,10 +63,10 @@ data class ShareState(
 }
 
 /**
- * Share to Bento sheet: describes what arrived (readable or not), picks the destination (last used folder, or the
- * Direct Share target), optionally an album for media, and hands everything to [UploadCoordinator] on
- * `Guardar en Bento` — which only opens descriptors, so the sheet can close right away (≤ 200 ms) while the copy
- * runs in background.
+ * Share to Bento sheet: describes what arrived (readable or not), picks the destination (Fotos by date for gallery
+ * photos and videos, else the last used folder or the Direct Share target), optionally an album for media, and hands
+ * everything to [UploadCoordinator] on `Guardar en Bento` — which only opens descriptors, so the sheet can close right
+ * away (≤ 200 ms) while the copy runs in background.
  */
 @HiltViewModel
 class ShareViewModel @Inject constructor(
@@ -102,8 +108,15 @@ class ShareViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val described = withContext(Dispatchers.IO) { payload.items.map { describer.describe(it) } }
-            _state.update { it.copy(loading = false, items = described) }
+            _state.update { it.copy(loading = false, items = described, library = goesToFotos(payload, described)) }
         }
+    }
+
+    /** Only photos and videos from a gallery, with no folder asked for (Direct Share) and no note. */
+    private fun goesToFotos(payload: SharePayload, described: List<SharedDescription>): Boolean {
+        if (payload.fromFiles || payload.shortcutFolderId != null || payload.noteOnly) return false
+        val readable = described.filter { it.readable }
+        return readable.isNotEmpty() && readable.all { it.media }
     }
 
     private fun resolveName(folderId: String) = viewModelScope.launch {
@@ -137,7 +150,8 @@ class ShareViewModel @Inject constructor(
         }
     }
 
-    fun setDestination(destination: Destination) = _state.update { it.copy(destination = destination, picker = null) }
+    fun setDestination(destination: Destination) =
+        _state.update { it.copy(destination = destination, picker = null, library = false) }
 
     fun setAlbum(album: AlbumResponse?) = _state.update { it.copy(album = album, picker = null) }
 
@@ -150,7 +164,13 @@ class ShareViewModel @Inject constructor(
         if (!state.canSave) return false
         val picked =
             state.items.map {
-                PickedContent(it.uri, displayName = it.name, mimeType = it.mimeType, sizeBytes = it.sizeBytes)
+                PickedContent(
+                    it.uri,
+                    displayName = it.name,
+                    mimeType = it.mimeType,
+                    sizeBytes = it.sizeBytes,
+                    dateTakenMs = it.dateTakenMs
+                )
             } +
                 listOfNotNull(
                     state.note?.let { text ->
@@ -163,9 +183,14 @@ class ShareViewModel @Inject constructor(
                         )
                     }
                 )
-        uploads.submit(picked, UploadTarget(state.destination.id, state.album?.id))
-        preferences.rememberDestination(state.destination)
-        runCatching { directShare.publish(preferences.recentDestinations.value.take(DIRECT_SHARE_TARGETS)) }
+        if (state.library) {
+            // No folder: the engine places each item in Fotos by its capture date (EXIF, else MediaStore).
+            uploads.submit(picked, UploadTarget(folderId = null, albumId = state.album?.id))
+        } else {
+            uploads.submit(picked, UploadTarget(state.destination.id, state.album?.id))
+            preferences.rememberDestination(state.destination)
+            runCatching { directShare.publish(preferences.recentDestinations.value.take(DIRECT_SHARE_TARGETS)) }
+        }
         _state.update { it.copy(saved = true) }
         return true
     }

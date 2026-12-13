@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Changed
+
+- **Android**: photos and videos shared to Bento from the gallery now go straight to Photos on the date they were taken,
+  like the gallery backup, instead of asking for a folder. Other files, and photos shared from a file manager, still
+  ask where to save them; you can also pick a folder for gallery photos from the same sheet.
+
 ### Fixed
 
 - **Desktop**, **Android**: photos and videos imported from Telegram land on the day their message was sent, or on the

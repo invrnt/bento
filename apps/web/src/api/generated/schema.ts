@@ -386,6 +386,7 @@ export type HealthResponse = {
 };
 
 export type ImportItemRequest = {
+  date_taken_ms?: number | null;
   display_name?: string | null;
   fd_handle: number;
   mime_type?: string | null;

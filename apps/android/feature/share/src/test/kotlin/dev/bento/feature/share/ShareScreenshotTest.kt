@@ -56,6 +56,8 @@ class ShareScreenshotTest {
 
     @Test fun media() = shot("media", ShareFixtures.media.copy(album = ShareFixtures.album))
 
+    @Test fun mediaToFotos() = shot("media-library", ShareFixtures.media.copy(library = true))
+
     @Test fun mixedWithUnreadable() = shot("mixed-unreadable", ShareFixtures.mixed)
 
     @Test fun note() = shot("note", ShareFixtures.note)

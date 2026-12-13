@@ -3,6 +3,7 @@ package dev.bento.feature.share
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -18,7 +19,9 @@ data class SharePayload(
     val text: String? = null,
     val subject: String? = null,
     /** Direct Share target chosen in the system sheet (`folder:<id>` shortcut), or null. */
-    val shortcutFolderId: String? = null
+    val shortcutFolderId: String? = null,
+    /** Came from a file manager or "Abrir con" (not a gallery): it goes to a folder like any file, never to Fotos. */
+    val fromFiles: Boolean = false
 ) {
     val empty: Boolean get() = items.isEmpty() && text.isNullOrBlank()
     val noteOnly: Boolean get() = items.isEmpty() && !text.isNullOrBlank()
@@ -39,14 +42,14 @@ object ShareIntents {
         }
             ?.removePrefix(SHORTCUT_PREFIX)?.ifEmpty { null }
         val declared = intent.type
-        val items = when (intent.action) {
+        val uris = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(stream(intent))
             Intent.ACTION_SEND_MULTIPLE -> streams(intent)
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             else -> emptyList()
-        }.filter(::acceptable).distinct().map {
-            SharedItem(it.toString(), declared?.takeUnless { type -> type.endsWith("/*") })
-        }
+        }.filter(::acceptable).distinct()
+        val items = uris.map { SharedItem(it.toString(), declared?.takeUnless { type -> type.endsWith("/*") }) }
+        val fromFiles = intent.action == Intent.ACTION_VIEW || uris.any { fileManager(it.authority) }
         val text = if (intent.action ==
             Intent.ACTION_SEND
         ) {
@@ -60,9 +63,29 @@ object ShareIntents {
                 it.isNotBlank()
             },
             intent.getStringExtra(Intent.EXTRA_SUBJECT),
-            shortcut
+            shortcut,
+            fromFiles
         )
     }
+
+    /**
+     * Providers of file managers and document pickers, as opposed to galleries (MediaStore, Google Fotos, the OEM
+     * gallery). Android does not say which app shared, so the authority is the best signal there is: the system
+     * Files app hands out `*.documents` URIs, and the usual file managers have their own providers.
+     */
+    fun fileManager(authority: String?): Boolean {
+        val value = authority?.lowercase() ?: return false
+        return value.endsWith(".documents") || FILE_MANAGER_AUTHORITIES.any { value.contains(it) }
+    }
+
+    private val FILE_MANAGER_AUTHORITIES = listOf(
+        "nbu.files", // Files by Google
+        "myfiles", // Samsung My Files
+        "fileexplorer", // Xiaomi, Huawei
+        "filemanager",
+        "apps.docs", // Google Drive
+        "documentsui"
+    )
 
     private fun stream(intent: Intent): Uri? =
         IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
@@ -85,7 +108,9 @@ data class SharedDescription(
     val name: String,
     val mimeType: String,
     val sizeBytes: Long?,
-    val readable: Boolean
+    val readable: Boolean,
+    /** MediaStore `DATE_TAKEN` (epoch ms) when the item comes from the device gallery. */
+    val dateTakenMs: Long? = null
 ) {
     val media: Boolean get() = mimeType.startsWith("image/") || mimeType.startsWith("video/")
 }
@@ -116,7 +141,14 @@ class ResolverDescriber(private val resolver: ContentResolver) : ContentDescribe
                 }
             }
             val mime = resolver.getType(uri) ?: item.declaredMime ?: "application/octet-stream"
-            SharedDescription(item.uri, DisplayNames.file(name ?: uri.lastPathSegment), mime, size, readable = true)
+            SharedDescription(
+                item.uri,
+                DisplayNames.file(name ?: uri.lastPathSegment),
+                mime,
+                size,
+                readable = true,
+                dateTakenMs = dateTaken(uri, mime)
+            )
         } catch (error: SecurityException) {
             unreadable(item, uri)
         } catch (error: IllegalArgumentException) {
@@ -124,6 +156,18 @@ class ResolverDescriber(private val resolver: ContentResolver) : ContentDescribe
         } catch (error: IllegalStateException) {
             unreadable(item, uri)
         }
+    }
+
+    /** Capture time MediaStore keeps for its own photos and videos (other providers do not have the column). */
+    private fun dateTaken(uri: Uri, mime: String): Long? {
+        val media = mime.startsWith("image/") || mime.startsWith("video/")
+        if (!media || uri.authority != MediaStore.AUTHORITY) return null
+        return runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN)
+                if (cursor.moveToFirst() && index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else null
+            }
+        }.getOrNull()?.takeIf { it > 0 }
     }
 
     private fun unreadable(item: SharedItem, uri: Uri) =

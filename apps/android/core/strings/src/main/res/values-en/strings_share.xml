@@ -5,6 +5,9 @@
     <string name="share_summary">%1$s · %2$s</string>
     <string name="share_destination">Folder</string>
     <string name="share_destination_change">Change the folder, now “%1$s”</string>
+    <string name="share_library">Photos</string>
+    <string name="share_library_by_date">By date</string>
+    <string name="share_library_change">It goes to Photos by the date it was taken. Tap to choose a folder instead.</string>
     <string name="share_album">Add to album</string>
     <string name="share_album_none">None</string>
     <string name="share_album_title">Choose an album</string>

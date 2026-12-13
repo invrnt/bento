@@ -183,16 +183,28 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
                 icon = BentoIcons.TriangleAlert
             )
         }
-        SettingsRow(
-            title = stringResource(StringsR.string.share_destination),
-            onClick = { actions.onPicker(SharePicker.Folder) },
-            value = state.destination.name,
-            icon = BentoIcons.FolderClosed,
-            modifier = Modifier.padding(top = 8.dp).semantics {
-                contentDescription =
-                    resources.getString(StringsR.string.share_destination_change, state.destination.name)
-            }
-        )
+        if (state.library) {
+            SettingsRow(
+                title = stringResource(StringsR.string.share_library),
+                onClick = { actions.onPicker(SharePicker.Folder) },
+                value = stringResource(StringsR.string.share_library_by_date),
+                icon = BentoIcons.Images,
+                modifier = Modifier.padding(top = 8.dp).semantics {
+                    contentDescription = resources.getString(StringsR.string.share_library_change)
+                }
+            )
+        } else {
+            SettingsRow(
+                title = stringResource(StringsR.string.share_destination),
+                onClick = { actions.onPicker(SharePicker.Folder) },
+                value = state.destination.name,
+                icon = BentoIcons.FolderClosed,
+                modifier = Modifier.padding(top = 8.dp).semantics {
+                    contentDescription =
+                        resources.getString(StringsR.string.share_destination_change, state.destination.name)
+                }
+            )
+        }
         if (state.canAddToAlbum) {
             SettingsRow(
                 title = stringResource(StringsR.string.share_album),
