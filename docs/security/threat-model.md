@@ -41,7 +41,8 @@ data. The only hosted component is a stateless pairing relay, used for a few min
 - Pairing: SPAKE2 over the 40-bit secret, key confirmation, then AES-256-GCM with counter nonces, plus a 24-bit
   emoji SAS. The fallback through the Sync channel uses commit-then-reveal X25519 and a mandatory SAS confirmation
   on the new device.
-- Libraries: pyca/`cryptography` and `spake2`. Android currently uses an older `cryptography` (42.0.8).
+- Libraries: the RustCrypto crates (`aes-gcm`, `hkdf`, `hmac`, `sha2`, `subtle`), `x25519-dalek` and `spake2`, the
+  same build on desktop, CLI and Android.
 
 ## Adversaries
 
@@ -201,12 +202,11 @@ a UI, and the plain headless mode only on a single-user machine you trust. Keep 
 7. Availability depends entirely on Telegram: no SLA, possible bans, possible revocation of the API id, and account
    deletion after inactivity.
 8. Desktop builds for Windows and macOS are not code-signed yet; verify them with the signed `SHA256SUMS`.
-9. Android uses an older `cryptography` build than desktop.
-10. No external audit yet.
-11. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
+9. No external audit yet.
+10. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
     (adversary 4).
-12. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
-13. Confirming a saved recovery kit only asks for its last group, so a kit copied with mistakes can pass the check
+11. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
+12. Confirming a saved recovery kit only asks for its last group, so a kit copied with mistakes can pass the check
     ([#154](https://github.com/invrnt/bento/issues/154)).
 
 ## Reporting
