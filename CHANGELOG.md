@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop**, **Android**: photos and videos imported from Telegram land on the day their message was sent, or on the
+  day of the original message when they were forwarded, instead of all on the import day. A date the file itself
+  carries (EXIF, video tags, file name) still comes first.
+
 ## [0.3.1] - 2026-12-12
 
 ### Added
