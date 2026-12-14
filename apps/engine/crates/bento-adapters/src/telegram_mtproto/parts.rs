@@ -26,7 +26,7 @@ use super::messages::{
 };
 use super::session::{MtprotoSession, TransferLimiter};
 use super::transport::download_location;
-use super::upload::{BoxFuture, PARALLEL_PARTS, Progress, upload_input_file};
+use super::upload::{BoxFuture, Progress, upload_input_file, upload_input_file_pooled};
 use crate::storage::telegram_vault_blob_store::{FastLanePartDownloader, PartBatchUploader, PartLocator};
 use crate::upload_meter;
 
@@ -522,16 +522,18 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
                 let transfers = Arc::clone(&transfers);
                 async move {
                     let channel = session.input_peer(&client, channel_id).await?;
+                    // Parts spread over several connections; the document is sent on the main one.
+                    let connections = session.upload_clients(&client).await;
                     let token = upload_meter::start();
-                    let handle = upload_input_file(
-                        &client,
+                    let handle = upload_input_file_pooled(
+                        connections.clients(),
                         source,
                         Some(filename),
-                        PARALLEL_PARTS,
                         Some(progress(Some(token), &transfers)),
                     )
                     .await;
                     upload_meter::finish(token);
+                    drop(connections);
                     send_document(
                         &client,
                         &channel,

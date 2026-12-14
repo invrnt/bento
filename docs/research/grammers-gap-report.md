@@ -33,7 +33,7 @@ Everything else Bento needs is written against raw TL.
 | Sessions list / terminate / log out | — | Raw `account.getAuthorizations`, `account.resetAuthorization`, `auth.logOut`. |
 | `*_MIGRATE` during login | `Client` follows `USER/PHONE/NETWORK_MIGRATE` only in some helpers | `MtprotoClient::invoke` retries once after switching the home DC (`MemorySession::set_home_dc_id`, old connection dropped), as Telethon `_switch_dc`. |
 | Exported authorizations in other DCs | `copy_auth_to_dc` is `pub(crate)` | `auth.exportAuthorization` + `auth.importAuthorization`, cached per DC, re-exported on `AUTH_KEY_UNREGISTERED`. |
-| Big file upload with parallel parts | `upload_stream` is sequential and has no progress/budget hooks | `upload.rs`: `saveFilePart`/`saveBigFilePart` (> 10 MiB), 512 KiB parts, 8 parts in flight, 2 retries per part, MD5 for small files (inline RFC 1321, no crate), progress callback feeding the token bucket and the upload meter. |
+| Big file upload with parallel parts | `upload_stream` is sequential and has no progress/budget hooks | `upload.rs`: `saveFilePart`/`saveBigFilePart` (> 10 MiB), 512 KiB parts, 8 parts in flight on one connection (4 on each of 4 connections for blob parts), 2 retries per part, MD5 for small files (inline RFC 1321, no crate), progress callback feeding the token bucket and the upload meter. |
 | Ranged / resumable download | `iter_download` has no start offset | `transport::download_location`: `upload.getFile` from any 512 KiB-aligned offset, `FILE_MIGRATE_X` → that DC with exported auth; parts resume at the same byte after a file-reference refresh. CDN redirects are not supported (Telethon was not asked for them either: `cdn_supported=false`). |
 | Messages, albums, pin/unpin, delete, reactions, search, history, dialogs, full channel, folders, mute, archive | Typed helpers exist but return grammers' own types and hide fields Bento reads (`edit_date`, `pinned_msg_id`, `about`, service message ids) | `messages.rs` wraps the raw functions (`messages.sendMessage/sendMedia/uploadMedia/sendMultiMedia/getHistory/search/getDialogs/updatePinnedMessage/sendReaction/getDialogFilters/updateDialogFilter/deleteMessages`, `channels.getMessages/getFullChannel/createChannel/deleteMessages`, `account.updateNotifySettings`, `folders.editPeerFolders`). |
 | Entity cache (`get_input_entity`) | grammers keeps peers in its session, not exposed the Telethon way | `MtprotoClient` caches `InputPeer`s from every answer's `chats`/`users`; `MtprotoSession::input_peer` falls back to a dialog walk. |
@@ -68,8 +68,11 @@ Everything else Bento needs is written against raw TL.
 4. **QR updates.** `updateLoginToken` arrives only on a connection Telegram pushes updates to. Bento's client
    issues requests on the home DC, which makes it the update connection; the timed re-export every token lifetime
    is the safety net (as Telethon).
-5. **Parallel uploads on one connection.** 8 `saveBigFilePart` in flight on one sender matches Telethon's
-   behavior, but grammers' per-DC sender queueing has not been measured on slow links.
+5. **Parallel uploads over several connections.** One MTProto connection was measured at ~2.5 MB/s from a fast
+   cloud VM with 8 `saveBigFilePart` in flight, far below the link. Blob parts now spread over
+   `UPLOAD_CONNECTIONS` (4) connections on the same authorization key, each its own grammers `SenderPool` with
+   its own MTProto session and 4 parts in flight (as Pyrogram's media sessions and Telegram's apps do); the extras
+   close after a minute without uploads. Up to `telegram_parallel_transfers` files go up at once.
 6. **File references.** Refresh logic (re-fetch the message, resume at the same byte) is ported; the exact error
    names grammers surfaces (`FILE_REFERENCE_EXPIRED` vs the `_X` variants) are matched by prefix.
 

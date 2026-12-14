@@ -198,7 +198,7 @@ When resolving a micro-thumbnail (`size <= 256` or default) for `asset_id`:
 ### 5.1 Two-lane download semaphore (`TransferLimits`)
 
 Replaces the single shared `_downloads` semaphore with two independent lanes:
-- **Heavy lane (`download_slot`):** `originals` and `previews`, concurrency = `telegram_parallel_transfers` (default `1`, max `4`).
+- **Heavy lane (`download_slot`):** `originals` and `previews`, concurrency = `telegram_parallel_transfers` (default `3`, max `4`).
 - **Fast thumbnail lane (`thumbnail_slot`):** `thumbnails` and `thumbnail_packs`, concurrency = `min(max(telegram_parallel_transfers, 3), 4)` (default **3**).
 
 A large video or original download never starves thumbnail fetches. Both lanes still obey `FLOOD_WAIT_X` backoffs.

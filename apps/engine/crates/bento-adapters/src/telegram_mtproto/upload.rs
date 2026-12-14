@@ -2,9 +2,11 @@
 //!
 //! Sending one 512 KiB part, waiting for the answer, then sending the next runs a transfer at
 //! `part / (transmit time + round trip)`; on a phone ~70-200 ms from its data center that is a third of the link
-//! or less. Pipelining `PARALLEL_PARTS` parts on the same connection keeps the link busy; the result is a regular
-//! `InputFile`/`InputFileBig` handle that `messages.sendMedia` (single documents) and `messages.uploadMedia`
-//! (albums) accept as is.
+//! or less. Pipelining parts keeps the link busy, and one connection still tops out far below a fast link (a
+//! single MTProto session is served at a few MB/s), so big blobs spread their parts over several connections on
+//! the same authorization ([`super::session::MtprotoSession::upload_clients`]), as Telegram's own apps and
+//! Pyrogram do. The result is a regular `InputFile`/`InputFileBig` handle that `messages.sendMedia` (single
+//! documents) and `messages.uploadMedia` (albums) accept as is: parts belong to the account, not the connection.
 
 use std::future::Future;
 use std::io::{Read, Seek, SeekFrom};
@@ -21,15 +23,20 @@ use tokio::sync::Mutex as AsyncMutex;
 use bento_domain::file_io::IO_CHUNK_BYTES;
 
 use super::client::MtprotoClient;
-use super::errors::MtprotoError;
+use super::errors::{MtprotoError, flood_wait_seconds};
 use super::messages::random_long;
 
 /// The largest part Telegram accepts (`524288 % part_size == 0`, divisible by 1024).
 pub const PART_SIZE: i64 = 512 * 1024;
 /// Above this, Telegram wants `saveBigFilePart` + `InputFileBig` (Telethon's threshold too).
 pub const BIG_FILE_BYTES: i64 = 10 * 1024 * 1024;
+/// Parts in flight on one connection (8 when a file has a single connection).
 pub const PARALLEL_PARTS: usize = 8;
+/// Parts in flight on each connection when a file spreads over several ([`upload_input_file_over`]).
+pub const PARTS_PER_CONNECTION: usize = 4;
 pub const PART_RETRIES: u32 = 2;
+/// A part answered with a flood wait up to this long waits and goes again instead of failing the whole file.
+pub const PART_FLOOD_WAIT_MAX_SECONDS: i64 = 30;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -117,6 +124,23 @@ pub async fn upload_input_file(
     upload_input_file_with(client, path, name, parallel, progress, BIG_FILE_BYTES).await
 }
 
+/// Upload `path` with its parts spread over `clients` (`PARTS_PER_CONNECTION` in flight on each), or
+/// `PARALLEL_PARTS` on one when there is a single client.
+pub async fn upload_input_file_pooled(
+    clients: &[MtprotoClient],
+    path: &Path,
+    name: Option<&str>,
+    progress: Option<Progress>,
+) -> Result<tl::enums::InputFile, MtprotoError> {
+    let senders: Vec<&dyn PartSender> = clients.iter().map(|client| client as &dyn PartSender).collect();
+    let parallel = if senders.len() > 1 {
+        PARTS_PER_CONNECTION
+    } else {
+        PARALLEL_PARTS
+    };
+    upload_input_file_over(&senders, path, name, parallel, progress, BIG_FILE_BYTES).await
+}
+
 /// [`upload_input_file`] over any [`PartSender`], with the big-file threshold as a parameter (tests keep files
 /// small).
 pub async fn upload_input_file_with(
@@ -127,6 +151,22 @@ pub async fn upload_input_file_with(
     progress: Option<Progress>,
     big_file_bytes: i64,
 ) -> Result<tl::enums::InputFile, MtprotoError> {
+    upload_input_file_over(&[sender], path, name, parallel, progress, big_file_bytes).await
+}
+
+/// Upload over several senders: `parallel` parts in flight on each. A part that fails on one sender is retried
+/// on the next, so one dropped connection does not fail the file.
+pub async fn upload_input_file_over(
+    senders: &[&dyn PartSender],
+    path: &Path,
+    name: Option<&str>,
+    parallel: usize,
+    progress: Option<Progress>,
+    big_file_bytes: i64,
+) -> Result<tl::enums::InputFile, MtprotoError> {
+    if senders.is_empty() {
+        return Err(MtprotoError::Io(std::io::Error::other("no connection to upload over")));
+    }
     let source = path.to_path_buf();
     let size = tokio::fs::metadata(&source).await?.len() as i64;
     let file_name = name.map(str::to_string).unwrap_or_else(|| {
@@ -162,7 +202,7 @@ pub async fn upload_input_file_with(
         }
     };
 
-    let send_parts = || {
+    let send_parts = |worker: usize| {
         let next = &next;
         let report = &report;
         let source = source.clone();
@@ -198,14 +238,14 @@ pub async fn upload_input_file_with(
                         bytes: data,
                     }
                 };
-                send_part(sender, request).await?;
+                send_part(senders, worker, request).await?;
                 report(length).await;
             }
         }
     };
 
-    let workers = parallel.max(1).min(total_parts as usize);
-    futures::future::try_join_all((0..workers).map(|_| send_parts())).await?;
+    let workers = (parallel.max(1) * senders.len()).min(total_parts as usize);
+    futures::future::try_join_all((0..workers).map(send_parts)).await?;
     if big {
         return Ok(tl::types::InputFileBig {
             id: file_id,
@@ -253,7 +293,7 @@ pub async fn upload_bytes(
                 bytes,
             }
         };
-        send_part(sender, request).await?;
+        send_part(&[sender], 0, request).await?;
     }
     if big {
         return Ok(tl::types::InputFileBig {
@@ -274,19 +314,28 @@ pub async fn upload_bytes(
     .into())
 }
 
-/// One part, retried a couple of times on a transient failure (a lost answer re-sends the same bytes).
-async fn send_part(sender: &dyn PartSender, request: PartRequest) -> Result<(), MtprotoError> {
+/// One part, retried a couple of times on a transient failure (a lost answer re-sends the same bytes). Worker
+/// `worker` starts on sender `worker % len` and moves to the next one on each retry; a short flood wait is slept.
+async fn send_part(senders: &[&dyn PartSender], worker: usize, request: PartRequest) -> Result<(), MtprotoError> {
     for attempt in 0..=PART_RETRIES {
-        let failure = match sender.send_part(request.clone()).await {
+        let sender = senders[(worker + attempt as usize) % senders.len()];
+        let (failure, wait) = match sender.send_part(request.clone()).await {
             Ok(true) => return Ok(()),
-            Ok(false) => MtprotoError::Io(std::io::Error::other("Telegram did not accept the file part")),
-            Err(error) if error.is_connection() || matches!(error, MtprotoError::Io(_)) => error,
-            Err(error) => return Err(error),
+            Ok(false) => (
+                MtprotoError::Io(std::io::Error::other("Telegram did not accept the file part")),
+                None,
+            ),
+            Err(error) if error.is_connection() || matches!(error, MtprotoError::Io(_)) => (error, None),
+            Err(error) => match flood_wait_seconds(&error) {
+                Some(seconds) if seconds <= PART_FLOOD_WAIT_MAX_SECONDS => (error, Some(seconds)),
+                _ => return Err(error),
+            },
         };
         if attempt == PART_RETRIES {
             return Err(failure);
         }
-        tokio::time::sleep(Duration::from_secs_f64(0.5 * f64::from(attempt + 1))).await;
+        let pause = wait.map_or(0.5 * f64::from(attempt + 1), |seconds| seconds.max(1) as f64);
+        tokio::time::sleep(Duration::from_secs_f64(pause)).await;
     }
     Ok(())
 }
@@ -544,6 +593,83 @@ mod tests {
         let mut sorted = log.clone();
         sorted.sort();
         assert_eq!(*log, sorted);
+    }
+
+    #[test]
+    fn parts_spread_over_every_connection_and_move_off_a_broken_one() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("blob");
+        let data: Vec<u8> = (0..=255u8).cycle().take((PART_SIZE * 8) as usize).collect();
+        std::fs::write(&source, &data).unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let upload = |senders: &[&dyn PartSender]| {
+            runtime
+                .block_on(upload_input_file_over(senders, &source, None, 2, None, PART_SIZE * 2))
+                .unwrap()
+        };
+        let joined = |recorders: &[&Recorder]| -> Vec<u8> {
+            (0..8)
+                .flat_map(|index| {
+                    recorders
+                        .iter()
+                        .find_map(|recorder| recorder.parts.lock().get(&index).cloned())
+                        .unwrap()
+                })
+                .collect()
+        };
+
+        let (first, second) = (Recorder::new(0, 0), Recorder::new(0, 0));
+        let handle = upload(&[&first, &second]);
+        assert!(matches!(handle, tl::enums::InputFile::Big(ref big) if big.parts == 8));
+        assert_eq!(joined(&[&first, &second]), data);
+        for recorder in [&first, &second] {
+            assert!(!recorder.parts.lock().is_empty());
+            assert!(recorder.max_in_flight.load(Ordering::SeqCst) <= 2);
+        }
+
+        let (broken, healthy) = (Recorder::new(usize::MAX / 2, 0), Recorder::new(0, 0));
+        upload(&[&broken, &healthy]);
+        assert!(broken.parts.lock().is_empty());
+        assert_eq!(joined(&[&healthy]), data);
+    }
+
+    #[test]
+    fn a_short_flood_wait_on_a_part_waits_and_goes_again() {
+        struct FloodOnce(AtomicUsize);
+
+        #[async_trait]
+        impl PartSender for FloodOnce {
+            async fn send_part(&self, _request: PartRequest) -> Result<bool, MtprotoError> {
+                if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return Err(super::super::errors::rpc_error(420, "FLOOD_WAIT_1", None));
+                }
+                Ok(true)
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("small");
+        std::fs::write(&source, b"tiny").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let sender = FloodOnce(AtomicUsize::new(0));
+        runtime
+            .block_on(upload_input_file_with(&sender, &source, None, 1, None, BIG_FILE_BYTES))
+            .unwrap();
+        assert_eq!(sender.0.load(Ordering::SeqCst), 2);
+
+        let long = rpc_long_flood();
+        assert!(flood_wait_seconds(&long).unwrap() > PART_FLOOD_WAIT_MAX_SECONDS);
+    }
+
+    fn rpc_long_flood() -> MtprotoError {
+        super::super::errors::rpc_error(420, "FLOOD_WAIT_600", None)
     }
 
     #[test]

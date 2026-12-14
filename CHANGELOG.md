@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Changed
+
+- **Backend**: uploads to Telegram are several times faster on a fast connection. Bento now sends up to three files
+  at once (Settings → Simultaneous transfers, now 3 by default) and spreads each large file over four connections,
+  as Telegram's own apps do. Downloads of originals also run three at a time.
+
 ## [0.4.3] - 2026-12-13
 
 ### Fixed

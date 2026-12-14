@@ -27,6 +27,12 @@ use super::messages::iter_dialogs;
 /// hanging (a lost `get_me` once froze a worker's sync loop for good).
 pub const SHORT_REQUEST_TIMEOUT_SECONDS: f64 = 30.0;
 
+/// Connections a big upload spreads its parts over (the main client plus extra ones on the same authorization).
+/// One MTProto connection is served at a few MB/s, so a fast link needs several, as Telegram's own apps use.
+pub const UPLOAD_CONNECTIONS: usize = 4;
+/// Extra upload connections close after this long without an upload.
+pub const UPLOAD_POOL_IDLE: Duration = Duration::from_secs(60);
+
 /// Retries/flood-wait handling around one Telegram request (see `bento_infrastructure::mtproto::flood`).
 ///
 /// The session runs the operation; after attempt `attempt` (0-based) fails, the policy either waits and returns
@@ -125,6 +131,77 @@ struct ClientSlot {
     session_string: Option<String>,
 }
 
+/// The extra upload connections, built from the same stored session as the main client.
+#[derive(Default)]
+struct UploadPool {
+    session_string: Option<String>,
+    clients: Vec<MtprotoClient>,
+    /// Uploads holding [`UploadClients`] now.
+    users: usize,
+    /// Bumped whenever the pool goes idle or is replaced; an idle timer only closes the generation it saw.
+    generation: u64,
+}
+
+impl UploadPool {
+    /// Live extras built from `session_string`.
+    fn serves(&self, session_string: &str) -> bool {
+        self.session_string.as_deref() == Some(session_string)
+            && !self.clients.is_empty()
+            && self.clients.iter().all(MtprotoClient::is_connected)
+    }
+
+    fn close(&mut self) {
+        for client in self.clients.drain(..) {
+            client.disconnect();
+        }
+        self.session_string = None;
+        self.generation = self.generation.wrapping_add(1);
+    }
+}
+
+/// The connections one upload spreads its parts over (the main client first). Dropping it lets the extra
+/// connections close after [`UPLOAD_POOL_IDLE`] if no other upload takes them.
+pub struct UploadClients {
+    clients: Vec<MtprotoClient>,
+    pool: Option<Arc<parking_lot::Mutex<UploadPool>>>,
+    idle_after: Duration,
+}
+
+impl UploadClients {
+    pub fn clients(&self) -> &[MtprotoClient] {
+        &self.clients
+    }
+}
+
+impl Drop for UploadClients {
+    fn drop(&mut self) {
+        let Some(pool) = self.pool.take() else {
+            return;
+        };
+        let generation = {
+            let mut state = pool.lock();
+            state.users = state.users.saturating_sub(1);
+            if state.users > 0 {
+                return;
+            }
+            state.generation = state.generation.wrapping_add(1);
+            state.generation
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            pool.lock().close();
+            return;
+        };
+        let idle_after = self.idle_after;
+        runtime.spawn(async move {
+            tokio::time::sleep(idle_after).await;
+            let mut state = pool.lock();
+            if state.users == 0 && state.generation == generation {
+                state.close();
+            }
+        });
+    }
+}
+
 #[derive(Default)]
 struct AuthState {
     authorized: Option<bool>,
@@ -141,6 +218,9 @@ pub struct MtprotoSession {
     peers: parking_lot::Mutex<HashMap<i64, tl::enums::InputPeer>>,
     dialogs_lock: AsyncMutex<()>,
     short_request_timeout_ms: AtomicU64,
+    uploads: Arc<parking_lot::Mutex<UploadPool>>,
+    upload_connections: usize,
+    upload_idle: Duration,
 }
 
 impl MtprotoSession {
@@ -160,7 +240,85 @@ impl MtprotoSession {
             peers: parking_lot::Mutex::new(HashMap::new()),
             dialogs_lock: AsyncMutex::new(()),
             short_request_timeout_ms: AtomicU64::new((SHORT_REQUEST_TIMEOUT_SECONDS * 1000.0) as u64),
+            uploads: Arc::new(parking_lot::Mutex::new(UploadPool::default())),
+            upload_connections: UPLOAD_CONNECTIONS,
+            upload_idle: UPLOAD_POOL_IDLE,
         }
+    }
+
+    /// Spread uploads over `connections` connections (1: the main client only), closing idle extras after `idle`.
+    pub fn with_upload_connections(mut self, connections: usize, idle: Duration) -> Self {
+        self.upload_connections = connections.max(1);
+        self.upload_idle = idle;
+        self
+    }
+
+    /// `main` (the signed-in client a call runs on) plus the extra upload connections on the same stored session.
+    ///
+    /// Each extra client is its own MTProto session on the same authorization key, so Telegram serves them side by
+    /// side; uploaded parts belong to the account, so the handle `main` sends can name parts any of them saved.
+    /// When the extras cannot be built (no stored session for `main`), the upload runs on `main` alone.
+    pub async fn upload_clients(&self, main: &MtprotoClient) -> UploadClients {
+        let alone = |main: &MtprotoClient| UploadClients {
+            clients: vec![main.clone()],
+            pool: None,
+            idle_after: self.upload_idle,
+        };
+        let wanted = self.upload_connections.saturating_sub(1);
+        if wanted == 0 {
+            return alone(main);
+        }
+        let session_string = {
+            let slot = self.slot.lock().await;
+            match (&slot.client, &slot.session_string) {
+                (Some(current), Some(stored)) if current.same(main) && !stored.is_empty() => stored.clone(),
+                _ => return alone(main),
+            }
+        };
+        if let Some(clients) = self.take_pooled(main, &session_string) {
+            return clients;
+        }
+        let mut built = Vec::with_capacity(wanted);
+        for _ in 0..wanted {
+            match self.factory.create(&session_string).await {
+                Ok(client) => {
+                    if client.connect().await.is_ok() {
+                        built.push(client);
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        {
+            let mut state = self.uploads.lock();
+            if !state.serves(&session_string) && !built.is_empty() {
+                state.close();
+                state.clients = std::mem::take(&mut built);
+                state.session_string = Some(session_string.clone());
+            }
+        }
+        // Another upload installed its own extras meanwhile: ours are not needed.
+        for client in built {
+            client.disconnect();
+        }
+        self.take_pooled(main, &session_string).unwrap_or_else(|| alone(main))
+    }
+
+    fn take_pooled(&self, main: &MtprotoClient, session_string: &str) -> Option<UploadClients> {
+        let mut state = self.uploads.lock();
+        if !state.serves(session_string) {
+            return None;
+        }
+        state.users += 1;
+        state.generation = state.generation.wrapping_add(1);
+        let mut clients = Vec::with_capacity(state.clients.len() + 1);
+        clients.push(main.clone());
+        clients.extend(state.clients.iter().cloned());
+        Some(UploadClients {
+            clients,
+            pool: Some(Arc::clone(&self.uploads)),
+            idle_after: self.upload_idle,
+        })
     }
 
     pub fn short_request_timeout_seconds(&self) -> f64 {
@@ -392,6 +550,7 @@ impl MtprotoSession {
     }
 
     fn disconnect_locked(&self, slot: &mut ClientSlot) {
+        self.uploads.lock().close();
         let client = slot.client.take();
         slot.session_string = None;
         *self.state.lock() = AuthState::default();
