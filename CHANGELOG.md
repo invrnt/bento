@@ -15,61 +15,44 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
-### Fixed
-
-- **Desktop**: "Space you can free" in Settings now shows only what "Free up space" actually deletes, so
-  both numbers match. Cached preview chunks no longer count (and are no longer deleted), and neither do files kept for
-  offline use, files opened in the last few minutes or files still being processed.
-
-## [0.4.0] - 2026-12-13
+## [0.4.1] - 2026-12-13
 
 ### Added
 
-- **Desktop**, **Android**: search results have an "Open file location" action (right-click or `…` in Drive and
-  Documents, long press in Android's Search). It opens the folder that holds the file or folder and selects it there,
-  like a file manager (#248).
 - **Desktop**, **Android**: videos watched on another device start at once and no longer stall. Like Google Photos,
   Bento plays a light 720p copy of each phone video; the phone makes it while it charges, including for the videos it
   already backed up, and the computer makes one with ffmpeg when it is installed. Downloads, sharing and "save" still
   use the original. Copies take about a fifth of the space of the originals in your Telegram (#247).
+- **Desktop**, **Android**: search results have an "Open file location" action (right-click or `…` in Drive and
+  Documents, long press in Android's Search). It opens the folder that holds the file or folder and selects it there,
+  like a file manager (#248).
 - **Android**: the diagnostic report lists how much space each of Bento's own folders uses (#247).
 
 ### Changed
 
 - **Sync**: update every device to this version. Devices on 0.3 or older cannot permanently delete videos that have a
   light copy until they update (#247).
+- **Android**: photos and videos shared to Bento from the gallery now go straight to Photos on the date they were taken,
+  like the gallery backup, instead of asking for a folder. Other files, and photos shared from a file manager, still
+  ask where to save them; you can also pick a folder for gallery photos from the same sheet (#245).
+- **Desktop**: removing a downloaded search model is no longer one click away in Settings › Smart search. The option now
+  sits behind a closed "Manage the downloaded model" section, and both removals (search by meaning and visual photo
+  search, also when turned off from their switch) ask you to tick that you understand it downloads and goes through
+  your files again before the button works (#249).
 
 ### Fixed
 
 - **Android**, **Desktop**: Bento deletes local copies of photos and videos that versions before 0.2 could leave behind
   after backing them up. The cleanup only removes copies that nothing uses and that are safely in your Telegram
   (#247).
-
-### Changed
-
-- **Desktop**: removing a downloaded search model is no longer one click away in Settings › Smart search. The option now
-  sits behind a closed "Manage the downloaded model" section, and both removals (search by meaning and visual photo
-  search, also when turned off from their switch) ask you to tick that you understand it downloads and goes through
-  your files again before the button works.
-
-### Fixed
-
-- **Desktop**: Settings fits the window instead of scrolling sideways. In narrower windows the section tabs wrap onto
-  a second row and every tab's cards, fields and buttons shrink to the available width.
-
-## [0.3.2] - 2026-12-13
-
-### Changed
-
-- **Android**: photos and videos shared to Bento from the gallery now go straight to Photos on the date they were taken,
-  like the gallery backup, instead of asking for a folder. Other files, and photos shared from a file manager, still
-  ask where to save them; you can also pick a folder for gallery photos from the same sheet (#245).
-
-### Fixed
-
 - **Desktop**, **Android**: photos and videos imported from Telegram land on the day their message was sent, or on the
   day of the original message when they were forwarded, instead of all on the import day. A date the file itself
   carries (EXIF, video tags, file name) still comes first (#244).
+- **Desktop**: "Space you can free" in Settings now shows only what "Free up space" actually deletes, so
+  both numbers match. Cached preview chunks no longer count (and are no longer deleted), and neither do files kept for
+  offline use, files opened in the last few minutes or files still being processed (#250).
+- **Desktop**: Settings fits the window instead of scrolling sideways. In narrower windows the section tabs wrap onto
+  a second row and every tab's cards, fields and buttons shrink to the available width (#252).
 
 ### Security
 
@@ -255,9 +238,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/invrnt/bento/compare/v0.3.2...v0.4.0
-[0.3.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.3.2
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/invrnt/bento/compare/v0.3.1...v0.4.1
 [0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
