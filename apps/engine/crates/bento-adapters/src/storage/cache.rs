@@ -278,7 +278,6 @@ impl SQLiteBlobCache {
         let (freed, deleted, skipped_recent, to_delete) = self.db.write(|conn| {
             let mut freed: i64 = 0;
             let mut deleted: i64 = 0;
-            let mut skipped_recent: i64 = 0;
             let mut to_delete: Vec<PathBuf> = Vec::new();
 
             let orphans: Vec<(String, String)> = {
@@ -305,75 +304,18 @@ impl SQLiteBlobCache {
                 }
             }
 
-            let kinds = EVICTABLE_KINDS.iter().map(|kind| kind.as_str()).collect::<Vec<_>>();
-            let sql = format!(
-                "SELECT cache_entries.blob_ref_id, cache_entries.path, cache_entries.size_bytes, \
-                 cache_entries.last_accessed_at, cache_entries.pinned, blob_refs.asset_id \
-                 FROM cache_entries JOIN blob_refs ON blob_refs.id = cache_entries.blob_ref_id \
-                 WHERE blob_refs.kind IN ({}) AND blob_refs.backend = ? \
-                 ORDER BY cache_entries.last_accessed_at ASC, cache_entries.blob_ref_id ASC",
-                placeholders(kinds.len())
-            );
-            let mut params = text_values(&kinds);
-            params.push(Value::Text(StorageBackend::Telegram.as_str().to_owned()));
-            let rows: Vec<EvictionRow> = {
-                let mut statement = conn.prepare(&sql).map_err(sql_err)?;
-                statement
-                    .query_map(rusqlite::params_from_iter(params.iter()), |row| {
-                        Ok(EvictionRow {
-                            blob_ref_id: row.get(0)?,
-                            path: row.get(1)?,
-                            size_bytes: row.get(2)?,
-                            last_accessed_at: req_time(row, "last_accessed_at")?,
-                            pinned: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
-                            asset_id: row.get(5)?,
-                        })
-                    })
-                    .map_err(sql_err)?
-                    .collect::<rusqlite::Result<_>>()
-                    .map_err(sql_err)?
-            };
-            let mut total: i64 = rows.iter().map(|row| row.size_bytes).sum();
-            let busy_assets = assets_with_pending_processing(conn)?;
-            for entry in rows {
-                if let Some(limit) = max_bytes {
-                    if total <= limit {
-                        break;
-                    }
-                }
-                if entry.pinned {
-                    // "Disponible sin conexión": never evicted
-                    continue;
-                }
-                if entry.last_accessed_at > cutoff {
-                    skipped_recent += 1;
-                    continue;
-                }
-                if self.is_leased(&entry.blob_ref_id)
-                    || entry
-                        .asset_id
-                        .as_ref()
-                        .is_some_and(|asset_id| busy_assets.contains(asset_id))
-                {
-                    continue;
-                }
-                let path = PathBuf::from(&entry.path);
-                if !self.is_managed(&path) {
-                    continue;
-                }
-                if self.path_in_use(conn, &path, std::slice::from_ref(&entry.blob_ref_id))? {
-                    continue;
-                }
+            let selection = self.select_evictions(conn, cutoff, max_bytes)?;
+            let skipped_recent = selection.skipped_recent;
+            for entry in selection.entries {
                 conn.delete_where(
                     "cache_entries",
                     "blob_ref_id = ?",
                     &[Value::Text(entry.blob_ref_id.clone())],
                 )
                 .map_err(db_err)?;
-                total -= entry.size_bytes;
                 freed += entry.size_bytes;
                 deleted += 1;
-                to_delete.push(path);
+                to_delete.push(PathBuf::from(entry.path));
             }
             Ok((freed, deleted, skipped_recent, to_delete))
         })?;
@@ -386,6 +328,94 @@ impl SQLiteBlobCache {
             retained: self.evictable_usage().await?,
             skipped_recent_files: skipped_recent,
         })
+    }
+
+    /// What `evict(None)` would free right now: same rules, nothing deleted ("Liberar espacio" shows this).
+    pub async fn reclaimable_usage(&self) -> Result<CacheUsage, DomainError> {
+        let cutoff = self.clock.now() - self.grace;
+        self.db.read(|conn| {
+            let selection = self.select_evictions(conn, cutoff, None)?;
+            Ok(CacheUsage {
+                bytes: selection.entries.iter().map(|entry| entry.size_bytes).sum(),
+                files: selection.entries.len() as i64,
+            })
+        })
+    }
+
+    /// Entries `evict` deletes, oldest access first. Read-only, so `reclaimable_usage` and `evict` cannot drift.
+    fn select_evictions(
+        &self,
+        conn: &Connection,
+        cutoff: chrono::DateTime<chrono::Utc>,
+        max_bytes: Option<i64>,
+    ) -> Result<EvictionSelection, DomainError> {
+        let kinds = EVICTABLE_KINDS.iter().map(|kind| kind.as_str()).collect::<Vec<_>>();
+        let sql = format!(
+            "SELECT cache_entries.blob_ref_id, cache_entries.path, cache_entries.size_bytes, \
+             cache_entries.last_accessed_at, cache_entries.pinned, blob_refs.asset_id \
+             FROM cache_entries JOIN blob_refs ON blob_refs.id = cache_entries.blob_ref_id \
+             WHERE blob_refs.kind IN ({}) AND blob_refs.backend = ? \
+             ORDER BY cache_entries.last_accessed_at ASC, cache_entries.blob_ref_id ASC",
+            placeholders(kinds.len())
+        );
+        let mut params = text_values(&kinds);
+        params.push(Value::Text(StorageBackend::Telegram.as_str().to_owned()));
+        let rows: Vec<EvictionRow> = {
+            let mut statement = conn.prepare(&sql).map_err(sql_err)?;
+            statement
+                .query_map(rusqlite::params_from_iter(params.iter()), |row| {
+                    Ok(EvictionRow {
+                        blob_ref_id: row.get(0)?,
+                        path: row.get(1)?,
+                        size_bytes: row.get(2)?,
+                        last_accessed_at: req_time(row, "last_accessed_at")?,
+                        pinned: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
+                        asset_id: row.get(5)?,
+                    })
+                })
+                .map_err(sql_err)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(sql_err)?
+        };
+        let mut total: i64 = rows.iter().map(|row| row.size_bytes).sum();
+        let busy_assets = assets_with_pending_processing(conn)?;
+        let mut selection = EvictionSelection {
+            entries: Vec::new(),
+            skipped_recent: 0,
+        };
+        for entry in rows {
+            if let Some(limit) = max_bytes {
+                if total <= limit {
+                    break;
+                }
+            }
+            if entry.pinned {
+                // "Disponible sin conexión": never evicted
+                continue;
+            }
+            if entry.last_accessed_at > cutoff {
+                selection.skipped_recent += 1;
+                continue;
+            }
+            if self.is_leased(&entry.blob_ref_id)
+                || entry
+                    .asset_id
+                    .as_ref()
+                    .is_some_and(|asset_id| busy_assets.contains(asset_id))
+            {
+                continue;
+            }
+            let path = PathBuf::from(&entry.path);
+            if !self.is_managed(&path) {
+                continue;
+            }
+            if self.path_in_use(conn, &path, std::slice::from_ref(&entry.blob_ref_id))? {
+                continue;
+            }
+            total -= entry.size_bytes;
+            selection.entries.push(entry);
+        }
+        Ok(selection)
     }
 
     fn is_managed(&self, path: &Path) -> bool {
@@ -441,6 +471,11 @@ impl SQLiteBlobCache {
     fn is_leased(&self, blob_id: &str) -> bool {
         self.leases.lock().get(blob_id).copied().unwrap_or(0) > 0
     }
+}
+
+struct EvictionSelection {
+    entries: Vec<EvictionRow>,
+    skipped_recent: i64,
 }
 
 struct EvictionRow {
@@ -879,6 +914,44 @@ mod tests {
         assert!(library.cache.register("tg_x", &outside, 7).await.is_err());
         assert!(!library.cache.release_local_copy(&outside, &[]).await.unwrap());
         assert!(outside.exists());
+    }
+
+    #[tokio::test]
+    async fn reclaimable_usage_matches_what_a_full_eviction_frees() {
+        let mut library = Library::new();
+        let old = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 300, None)
+            .await;
+        let pinned = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 300, None)
+            .await;
+        library.cache.set_pinned(&pinned.0, true).await.unwrap();
+        let recent = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 1, None)
+            .await;
+        let leased = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 300, None)
+            .await;
+        let _lease = library.cache.lease(&leased.0);
+        library
+            .cached(BlobKind::Thumbnail, StorageBackend::Telegram, 300, None)
+            .await;
+        library
+            .cached(BlobKind::Preview, StorageBackend::Telegram, 300, None)
+            .await;
+
+        assert_eq!(library.cache.evictable_usage().await.unwrap().bytes, 4 * MB);
+        let reclaimable = library.cache.reclaimable_usage().await.unwrap();
+        assert_eq!(reclaimable, CacheUsage { bytes: MB, files: 1 });
+
+        let result = library.cache.evict(None).await.unwrap();
+
+        assert_eq!(
+            (result.freed_bytes, result.deleted_files),
+            (reclaimable.bytes, reclaimable.files)
+        );
+        assert!(!old.1.exists() && pinned.1.exists() && recent.1.exists() && leased.1.exists());
+        assert_eq!(library.cache.reclaimable_usage().await.unwrap().bytes, 0);
     }
 
     #[test]

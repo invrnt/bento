@@ -76,8 +76,7 @@ impl LocalEphemeralCache {
                 root.join("downloads"),
                 root.join("media"),
                 root.join("ocr").join("pdf-pages"),
-                // Streamed chunks of remote originals (`FsStreamChunkCache`).
-                root.join("stream"),
+                // Not `stream/`: streamed chunks back previews and playback; that cache bounds itself (LRU).
                 root.join("telegram"),
                 root.join("uploads"),
                 root.join("worker-sources"),
@@ -96,7 +95,25 @@ impl LocalEphemeralCache {
         to_thread(move || this.reclaim_sync()).await
     }
 
+    /// What `reclaim` would delete right now: files past the recent-use grace period.
     fn usage_sync(&self) -> CacheUsage {
+        let cutoff = self.cutoff();
+        let mut usage = CacheUsage { bytes: 0, files: 0 };
+        for path in self.files() {
+            let Ok(info) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if is_recent(&info, cutoff) {
+                continue;
+            }
+            usage.bytes += i64::try_from(info.len()).unwrap_or(i64::MAX);
+            usage.files += 1;
+        }
+        usage
+    }
+
+    /// Everything still under the roots, recent files included.
+    fn total_usage_sync(&self) -> CacheUsage {
         let files = self.files();
         CacheUsage {
             bytes: files.iter().map(|path| safe_size(path)).sum(),
@@ -104,8 +121,12 @@ impl LocalEphemeralCache {
         }
     }
 
+    fn cutoff(&self) -> Option<SystemTime> {
+        SystemTime::now().checked_sub(Duration::from_secs(self.recent_grace_seconds))
+    }
+
     fn reclaim_sync(&self) -> CacheReclaimResult {
-        let cutoff = SystemTime::now().checked_sub(Duration::from_secs(self.recent_grace_seconds));
+        let cutoff = self.cutoff();
         let mut freed_bytes: i64 = 0;
         let mut deleted_files: i64 = 0;
         let mut skipped_recent_files: i64 = 0;
@@ -113,11 +134,7 @@ impl LocalEphemeralCache {
             let Ok(info) = std::fs::symlink_metadata(&path) else {
                 continue;
             };
-            let recent = match (info.modified(), cutoff) {
-                (Ok(modified), Some(cutoff)) => modified > cutoff,
-                _ => false,
-            };
-            if recent {
+            if is_recent(&info, cutoff) {
                 skipped_recent_files += 1;
                 continue;
             }
@@ -131,7 +148,7 @@ impl LocalEphemeralCache {
         CacheReclaimResult {
             freed_bytes,
             deleted_files,
-            retained: self.usage_sync(),
+            retained: self.total_usage_sync(),
             skipped_recent_files,
         }
     }
@@ -185,6 +202,13 @@ impl EphemeralCachePort for LocalEphemeralCache {
 
     async fn reclaim(&self) -> Result<CacheReclaimResult, DomainError> {
         LocalEphemeralCache::reclaim(self).await
+    }
+}
+
+fn is_recent(info: &std::fs::Metadata, cutoff: Option<SystemTime>) -> bool {
+    match (info.modified(), cutoff) {
+        (Ok(modified), Some(cutoff)) => modified > cutoff,
+        _ => false,
     }
 }
 
@@ -248,6 +272,41 @@ mod tests {
                 files: 1
             }
         );
+    }
+
+    #[tokio::test]
+    async fn usage_counts_only_what_reclaim_deletes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let old_download = root.join("cache/downloads/old");
+        let recent_download = root.join("cache/downloads/active");
+        let stream_chunk = root.join("cache/stream/blob/0.chunk");
+        for (path, content) in [
+            (&old_download, &b"old-download"[..]),
+            (&recent_download, &b"active"[..]),
+            (&stream_chunk, &b"preview-chunk"[..]),
+        ] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        age(&old_download, 3600);
+        age(&stream_chunk, 3600);
+
+        let cache = LocalEphemeralCache::new(root, 300);
+        let usage = cache.usage().await.unwrap();
+        let result = cache.reclaim().await.unwrap();
+
+        assert_eq!(
+            usage,
+            CacheUsage {
+                bytes: b"old-download".len() as i64,
+                files: 1
+            }
+        );
+        assert_eq!((result.freed_bytes, result.deleted_files), (usage.bytes, usage.files));
+        assert!(stream_chunk.is_file());
+        assert!(recent_download.is_file());
+        assert_eq!(cache.usage().await.unwrap().bytes, 0);
     }
 
     #[cfg(unix)]
