@@ -1,4 +1,4 @@
-import { Folder, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import type { SearchDeviceFacet, SearchResultType } from "../../api/search";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
@@ -64,15 +64,6 @@ export function SearchFiltersBar({ devices = [], filters, onChange, scope }: Sea
           options={typeOptions}
           value={filters.type}
           wrapperClassName="w-full sm:w-44"
-        />
-        <Input
-          className="font-mono text-sm"
-          label={t("search.filter.folder")}
-          leadingIcon={<Folder />}
-          onChange={(event) => updateFilter("folderId", event.currentTarget.value)}
-          placeholder={t("search.filter.folderPlaceholder")}
-          value={filters.folderId}
-          wrapperClassName="w-full sm:w-48"
         />
         {deviceOptions.length > 1 ? (
           <Select

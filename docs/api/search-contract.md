@@ -34,6 +34,8 @@ Parameters:
       "folder_id": "folder-id",
       "folder_name": "Impuestos",
       "mime_type": "image/jpeg",
+      "size_bytes": 48213,
+      "updated_at": "2026-04-01T09:30:00+00:00",
       "origin": "device"
     }
   ],
@@ -45,6 +47,8 @@ Parameters:
 - `reason` stays the Spanish sentence for the web UI; clients that localize use `match_reasons`, strongest first: `ocr_text`, `filename`, `folder_name` (the file's folder, or the folder hit itself), `album` (an album holding the photo, or the album hit itself), `semantic`, `metadata`, `document_type`, `exif_date` (capture date), `date` (added date, no capture date known), `indexed_text`, `recent`.
 - `snippet`: excerpt of the matched text (OCR text, file name, folder name, or album title, in that preference) with `highlights` as `[start, end)` offsets in UTF-16 code units; `null` when nothing textual matched.
 - `folder_id`/`folder_name`: the containing folder (for folder hits, the parent). `origin` is `null` for folders and albums.
+- `size_bytes`: file size, `null` for folders and albums. `updated_at`: last change of the file, folder or album (ISO 8601), `null` when unknown.
+- A folder or album whose name matches the query is always a candidate (not only the most recent ones) and is scored so it is not buried under the files it contains; see `docs/product/search.md`.
 
 ## Requirements
 

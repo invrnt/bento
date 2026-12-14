@@ -509,6 +509,8 @@ fn hit_from_row(row: &FtsRow, requested_type: Option<&SearchResultType>) -> Sear
         folder_name: None,
         mime_type: None,
         origin: None,
+        size_bytes: None,
+        updated_at: None,
     }
 }
 

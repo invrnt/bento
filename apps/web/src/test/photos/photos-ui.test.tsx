@@ -149,7 +149,8 @@ describe("Photos UI", () => {
 
     const header = screen.getByRole("heading", { level: 1, name: "Fotos" }).closest("header") as HTMLElement;
     expect(within(header).getByRole("group", { name: "Filtrar fotos" })).toBeInTheDocument();
-    expect(within(header).getByLabelText("Buscar en fotos")).toBeInTheDocument();
+    // The app's search box is the only one: the page has none of its own.
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     expect(within(header).getByRole("button", { name: "Importar de Telegram…" })).toBeInTheDocument();
     expect(within(header).getByText("Tus imágenes y videos, ordenados por fecha.")).toHaveClass("sr-only");
 
@@ -658,17 +659,56 @@ describe("Photos UI", () => {
     expect(await screen.findByText("Todavía no hay chats recientes.")).toBeInTheDocument();
   });
 
-  it("runs searches scoped to photos", async () => {
+  it("shows what a search finds in the photo grid, in place of the timeline, and opens it in the viewer", async () => {
+    const beach = asset({ filename: "playa.jpg", id: "asset_beach" });
+    const sunset = asset({ filename: "atardecer.jpg", id: "asset_sunset", taken_local: "2026-05-02T19:00:00.000000" });
     const api = photosApiMock({
-      getTimeline: vi.fn().mockResolvedValue({ groups: [], next_cursor: null }),
-      searchPhotos: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      getPhoto: vi.fn(async (id: string) => (id === "asset_beach" ? beach : sunset)),
+      getTimeline: twoPhotoTimeline(),
+      searchPhotos: vi.fn().mockResolvedValue({
+        items: [
+          { asset_id: "asset_sunset", id: "hit_sunset", title: "atardecer.jpg", type: "photo" },
+          { asset_id: "asset_beach", id: "hit_beach", title: "playa.jpg", type: "photo" },
+        ],
+        next_cursor: null,
+      }),
     });
+    const onClearSearch = vi.fn();
 
-    render(<PhotosPage api={api} />);
+    render(<PhotosPage api={api} onClearSearch={onClearSearch} query=" playa " />);
 
-    fireEvent.change(screen.getByLabelText("Buscar en fotos"), { target: { value: "playa" } });
+    const results = await screen.findByRole("region", { name: "Resultados de búsqueda en fotos" });
+    expect(within(results).getByRole("heading", { name: "Resultados de «playa»" })).toBeInTheDocument();
+    expect(await within(results).findByText("2 fotos")).toBeInTheDocument();
+    expect(api.searchPhotos).toHaveBeenCalledWith("playa", { limit: 100 });
+    // The same grid as the timeline: tiles under their day, newest first; the timeline's other photo is not shown.
+    const cells = screen.getAllByRole("gridcell").map((cell) => cell.getAttribute("aria-label"));
+    expect(cells).toEqual(["playa.jpg", "atardecer.jpg"]);
+    expect(screen.queryByRole("gridcell", { name: "cena.jpg" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filtrar fotos" })).not.toBeInTheDocument();
 
-    await waitFor(() => expect(api.searchPhotos).toHaveBeenCalledWith("playa"));
+    fireEvent.click(screen.getByRole("gridcell", { name: "playa.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "playa.jpg" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(within(results).getByRole("button", { name: "Limpiar búsqueda" }));
+    expect(onClearSearch).toHaveBeenCalledOnce();
+  });
+
+  it("says so when no photo matches, and offers the search over everything", async () => {
+    const onSearchEverywhere = vi.fn();
+    render(
+      <PhotosPage
+        api={photosApiMock({ getTimeline: twoPhotoTimeline() })}
+        onSearchEverywhere={onSearchEverywhere}
+        query="factura"
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Sin resultados en fotos" })).toBeInTheDocument();
+    expect(screen.queryByRole("gridcell")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar en todo Bento" }));
+    expect(onSearchEverywhere).toHaveBeenCalledOnce();
   });
 
   it("requests 256px thumbnails with etag and skips img when thumbnail_etag is null", () => {

@@ -34,6 +34,8 @@ type DriveEntriesProps = {
   focus: DriveFocus;
   /** Below the listing: the status bar. */
   footer: ReactNode;
+  /** The results page of the app's search box: there is no folder to go back to, so its empty state says so. */
+  globalSearch?: boolean;
   gridLayout: { gap: number; minColumnWidth: number; rowHeight: number };
   handlers: EntryHandlers;
   /** Above the listing: the root's "Acceso rápido". */
@@ -56,6 +58,7 @@ export function DriveEntries({
   emptyActions,
   focus,
   footer,
+  globalSearch = false,
   gridLayout,
   handlers,
   header,
@@ -101,7 +104,9 @@ export function DriveEntries({
           title={t("drive.error.title")}
         />
       ) : null}
-      {searchState.loading ? <LoadingState label={t("drive.search.loading")} /> : null}
+      {searchState.loading ? (
+        <LoadingState label={t(globalSearch ? "search.loading" : "drive.search.loading")} />
+      ) : null}
       {searchState.error ? (
         <ErrorState
           body={searchState.error.message}
@@ -110,7 +115,10 @@ export function DriveEntries({
         />
       ) : null}
 
-      {!itemsState.loading && !itemsState.error && visibleEntries.length === 0 ? (
+      {!itemsState.loading &&
+      !itemsState.error &&
+      !(showingSearch && (searchState.loading || searchState.error)) &&
+      visibleEntries.length === 0 ? (
         <ActionContextMenu disabled={showingSearch} items={backgroundMenu} label={t("drive.menu.background")}>
           <div className="flex flex-1 flex-col" data-testid="drive-empty">
             <EmptyState
@@ -119,7 +127,7 @@ export function DriveEntries({
                   <Button leadingIcon={<X />} onClick={() => listing.setFilters(emptyDriveFilters)}>
                     {t("drive.empty.clearFilters")}
                   </Button>
-                ) : showingSearch ? (
+                ) : globalSearch ? null : showingSearch ? (
                   <Button leadingIcon={<X />} onClick={onClearSearch}>
                     {t("drive.search.clear")}
                   </Button>
@@ -131,7 +139,7 @@ export function DriveEntries({
                 filtered
                   ? t("drive.empty.filteredBody")
                   : showingSearch
-                    ? t("drive.empty.searchBody")
+                    ? t(globalSearch ? "search.empty.global" : "drive.empty.searchBody")
                     : t("drive.empty.body")
               }
               className="flex-1"
@@ -157,7 +165,7 @@ export function DriveEntries({
               onToggleAll={selection.toggleAllVisible}
               searchMode={showingSearch}
               someSelected={selection.someVisibleSelected}
-              sort={listing.activeSort}
+              sort={showingSearch && !listing.searchSorted ? null : listing.activeSort}
             />
           ) : (
             <SelectAllBar

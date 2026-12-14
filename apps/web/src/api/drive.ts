@@ -97,8 +97,13 @@ export type DriveSearchItem = Pick<
   Api.SearchItemResponse,
   "asset_id" | "id" | "processing_state" | "reason" | "score" | "subtitle" | "thumbnail_url" | "title" | "type"
 > &
-  /** The folder holding the result (null is Root); absent in fixtures that predate it. */
-  Partial<Pick<Api.SearchItemResponse, "folder_id">>;
+  /** The folder holding the result (null is Root) and what the listing shows; absent in fixtures that predate them. */
+  Partial<
+    Pick<
+      Api.SearchItemResponse,
+      "folder_id" | "folder_name" | "match_reasons" | "mime_type" | "size_bytes" | "updated_at"
+    >
+  >;
 
 export type DriveSearchResponse = Flat<
   Pick<Api.SearchResponse, "facets" | "next_cursor"> & { items: DriveSearchItem[] }
@@ -221,7 +226,7 @@ export const driveApi: DriveApi = {
   resolvePath(path) {
     return apiClient.request<DriveResolved>(`/drive/resolve?${new URLSearchParams({ path }).toString()}`);
   },
-  search({ cursor, folderId, limit = 50, query }) {
+  search({ cursor, folderId, limit = 100, query }) {
     const params = new URLSearchParams({ limit: String(limit), q: query });
     if (folderId) {
       params.set("folder_id", folderId);

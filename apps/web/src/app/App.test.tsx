@@ -45,7 +45,7 @@ describe("App", () => {
 
     await waitFor(() => expect(window.location.pathname).toBe("/photos"));
     expect(await screen.findByRole("navigation", { name: "Navegación principal" })).toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Búsqueda global" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar en Fotos" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Fotos" })).toBeInTheDocument();
   });
 
@@ -62,7 +62,7 @@ describe("App", () => {
 
   it("focuses global search with the keyboard shortcut", async () => {
     window.localStorage.setItem("bento:gate", "app");
-    window.history.pushState({}, "", "/photos");
+    window.history.pushState({}, "", "/drive");
 
     render(<App />);
     const search = await screen.findByRole("searchbox", { name: "Búsqueda global" });
@@ -71,9 +71,9 @@ describe("App", () => {
     expect(search).toHaveFocus();
   });
 
-  it("submits global search to the search route", async () => {
+  it("submits global search to the results page, which keeps the query in the one search box", async () => {
     window.localStorage.setItem("bento:gate", "app");
-    window.history.pushState({}, "", "/photos");
+    window.history.pushState({}, "", "/drive");
 
     render(<App />);
     const search = await screen.findByRole("searchbox", { name: "Búsqueda global" });
@@ -83,7 +83,30 @@ describe("App", () => {
 
     expect(window.location.pathname).toBe("/search");
     expect(window.location.search).toBe("?q=factura");
-    expect(screen.getByRole("heading", { name: "Búsqueda" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Resultados de «factura»" })).toBeInTheDocument();
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    expect(screen.getByRole("searchbox", { name: "Búsqueda global" })).toHaveValue("factura");
+  });
+
+  it("searches the Photos grid from Photos, and goes back to the timeline when the search is cleared", async () => {
+    window.localStorage.setItem("bento:gate", "app");
+    window.history.pushState({}, "", "/photos");
+
+    render(<App />);
+    const search = await screen.findByRole("searchbox", { name: "Buscar en Fotos" });
+
+    fireEvent.change(search, { target: { value: "playa" } });
+    fireEvent.submit(search.closest("form")!);
+
+    expect(window.location.pathname).toBe("/photos");
+    expect(window.location.search).toBe("?q=playa");
+    expect(screen.getByRole("heading", { name: "Resultados de «playa»" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Borrar búsqueda" }));
+
+    expect(window.location.pathname).toBe("/photos");
+    expect(window.location.search).toBe("");
+    expect(screen.queryByRole("heading", { name: "Resultados de «playa»" })).not.toBeInTheDocument();
   });
 });
 

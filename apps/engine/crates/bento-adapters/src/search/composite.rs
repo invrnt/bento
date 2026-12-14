@@ -17,7 +17,9 @@ use bento_domain::search::{
     SearchSnippet, build_snippet,
 };
 use bento_domain::search_parser::{ParsedSearchQuery, QueryIntent, parse_search_query};
-use bento_domain::search_scoring::{ScoreParts, fuse_scores, hybrid_text_score, recency_score, weights_for_intent};
+use bento_domain::search_scoring::{
+    ScoreParts, collection_score, fuse_scores, hybrid_text_score, recency_score, weights_for_intent,
+};
 use bento_domain::search_terms::{LexicalQuery, lexical_query, match_score, sql_needles};
 use bento_domain::smart_search::{
     EmbeddingSpace, ModelSpec, legacy_space_id, parse_space_id, relevant_semantic_scores, semantic_strength,
@@ -110,6 +112,7 @@ struct Candidate {
     folder_id: Option<String>,
     mime_type: Option<String>,
     origin: Option<String>,
+    size_bytes: Option<i64>,
     has_taken_at: bool,
     /// Matched text per internal reason (`ocr`, `filename`, `folder`, `album`), for the snippet.
     texts: HashMap<&'static str, String>,
@@ -139,6 +142,7 @@ impl Candidate {
             folder_id: None,
             mime_type: None,
             origin: None,
+            size_bytes: None,
             has_taken_at: false,
             texts: HashMap::new(),
         }
@@ -172,11 +176,12 @@ struct AssetRow {
     updated_at: DateTime<Utc>,
     deleted_at: Option<String>,
     origin: Option<String>,
+    size_bytes: Option<i64>,
 }
 
 const ASSET_COLUMNS: &str = "assets.id, assets.kind, assets.filename, assets.original_filename, assets.mime_type, \
     assets.exif, assets.processing_state, assets.folder_id, assets.taken_at, assets.created_at, assets.updated_at, \
-    assets.deleted_at, assets.origin";
+    assets.deleted_at, assets.origin, assets.size_bytes";
 
 fn asset_from_row(row: &Row<'_>, start: usize) -> rusqlite::Result<AssetRow> {
     let exif: Option<String> = row.get(start + 5)?;
@@ -197,6 +202,7 @@ fn asset_from_row(row: &Row<'_>, start: usize) -> rusqlite::Result<AssetRow> {
         updated_at: timestamp_or_epoch(updated_at.as_deref()),
         deleted_at: row.get(start + 11)?,
         origin: row.get(start + 12)?,
+        size_bytes: row.get(start + 13)?,
     })
 }
 
@@ -273,7 +279,7 @@ impl CompositeSearchIndex {
         let vector_available = self
             .add_vector_hits(&mut candidates, &effective, candidate_limit)
             .await?;
-        self.finalize_scores(&mut candidates.items, &parsed, vector_available);
+        self.finalize_scores(&mut candidates.items, &parsed, !lexical.is_empty(), vector_available);
 
         let mut sorted_candidates = candidates.items;
         sorted_candidates.sort_by(|left, right| {
@@ -601,6 +607,7 @@ impl CompositeSearchIndex {
                 candidate.folder_id = asset.folder_id.clone();
                 candidate.mime_type = Some(asset.mime_type.clone());
                 candidate.origin = asset.origin.clone();
+                candidate.size_bytes = asset.size_bytes;
                 candidate.has_taken_at = asset.taken_at.is_some();
                 candidate.texts.insert("ocr", text);
                 merge_candidate(candidates, candidate);
@@ -634,8 +641,7 @@ impl CompositeSearchIndex {
                     sql.push_str(" AND parent_id = ?");
                     values.push(SqlValue::Text(folder_id.clone()));
                 }
-                sql.push_str(" ORDER BY updated_at DESC, id DESC LIMIT ?");
-                values.push(SqlValue::Integer(limit));
+                sql.push_str(" ORDER BY updated_at DESC, id DESC");
                 let folders: Vec<(String, String, Option<String>, Option<String>)> = {
                     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
                     let rows = statement
@@ -645,11 +651,7 @@ impl CompositeSearchIndex {
                         .map_err(sql_err)?;
                     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
                 };
-                for (id, name, parent_id, updated_at) in folders {
-                    let score = name_match_score(&name, lexical);
-                    if score <= 0.0 && !lexical.is_empty() {
-                        continue;
-                    }
+                for (score, (id, name, parent_id, updated_at)) in best_named(folders, lexical, limit, |row| &row.1) {
                     let mut candidate = Candidate::new(
                         id,
                         SearchResultType::Folder,
@@ -672,19 +674,15 @@ impl CompositeSearchIndex {
                     let mut statement = conn
                         .prepare(
                             "SELECT id, title, updated_at FROM albums WHERE deleted_at IS NULL
-                             ORDER BY updated_at DESC, id DESC LIMIT ?1",
+                             ORDER BY updated_at DESC, id DESC",
                         )
                         .map_err(sql_err)?;
                     let rows = statement
-                        .query_map(params![limit], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
                         .map_err(sql_err)?;
                     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
                 };
-                for (id, title, updated_at) in albums {
-                    let score = name_match_score(&title, lexical);
-                    if score <= 0.0 && !lexical.is_empty() {
-                        continue;
-                    }
+                for (score, (id, title, updated_at)) in best_named(albums, lexical, limit, |row| &row.1) {
                     let mut candidate = Candidate::new(
                         id,
                         SearchResultType::Album,
@@ -805,7 +803,13 @@ impl CompositeSearchIndex {
         Ok(projected.map(|vector| (target, vector)))
     }
 
-    fn finalize_scores(&self, candidates: &mut [Candidate], parsed: &ParsedSearchQuery, vector_available: bool) {
+    fn finalize_scores(
+        &self,
+        candidates: &mut [Candidate],
+        parsed: &ParsedSearchQuery,
+        has_text: bool,
+        vector_available: bool,
+    ) {
         if vector_available {
             let best_fts = candidates
                 .iter()
@@ -836,6 +840,13 @@ impl CompositeSearchIndex {
                 },
                 weights,
             );
+            if has_text && is_collection(&candidate.type_) && candidate.name_score > 0.0 {
+                // A folder or album has only its name: fused like a file, smart search would bury it under the
+                // files that mention the query (their text and meaning both count).
+                candidate.final_score = candidate
+                    .final_score
+                    .max(collection_score(candidate.name_score, candidate.recency_score));
+            }
             if candidate.final_score == 0.0 && !candidate.reasons.is_empty() {
                 candidate.final_score = 0.01;
             }
@@ -1045,6 +1056,7 @@ fn asset_candidate(
     candidate.folder_id = model.folder_id.clone();
     candidate.mime_type = Some(model.mime_type.clone());
     candidate.origin = model.origin.clone();
+    candidate.size_bytes = model.size_bytes;
     candidate.has_taken_at = model.taken_at.is_some();
     candidate.texts.insert("filename", model.filename.clone());
     Ok(candidate)
@@ -1195,6 +1207,26 @@ fn metadata_conditions(tokens: &[String]) -> (String, Vec<SqlValue>) {
         return (String::new(), values);
     }
     (format!("({})", parts.join(" OR ")), values)
+}
+
+fn is_collection(result_type: &SearchResultType) -> bool {
+    matches!(result_type, SearchResultType::Folder | SearchResultType::Album)
+}
+
+/// The rows whose name matches the query, with their score: the best `limit` of all of them (the newest `limit`
+/// when there is no query text). Matching happens here, not in SQL, so an old folder is found like a new one.
+fn best_named<T>(rows: Vec<T>, lexical: &LexicalQuery, limit: i64, name: impl Fn(&T) -> &String) -> Vec<(f64, T)> {
+    let mut scored: Vec<(f64, T)> = rows
+        .into_iter()
+        .filter_map(|row| {
+            let score = name_match_score(name(&row), lexical);
+            (score > 0.0).then_some((score, row))
+        })
+        .collect();
+    // Stable: equal scores keep the newest-first order of `rows`.
+    scored.sort_by(|left, right| right.0.total_cmp(&left.0));
+    scored.truncate(limit.max(0) as usize);
+    scored
 }
 
 fn name_match_score(name: &str, lexical: &LexicalQuery) -> f64 {
@@ -1358,6 +1390,8 @@ fn hit(candidate: &Candidate, tokens: &[String], folder_names: &HashMap<String, 
             .and_then(|folder_id| folder_names.get(folder_id).cloned()),
         mime_type: candidate.mime_type.clone(),
         origin: origin(candidate.origin.as_deref(), candidate),
+        size_bytes: candidate.size_bytes,
+        updated_at: Some(candidate.updated_at),
     }
 }
 
@@ -1636,6 +1670,57 @@ mod tests {
         assert_eq!(results.items[0].id, "folder_work");
         assert_eq!(results.items[0].type_, SearchResultType::Folder);
         assert!(!results.items[0].reason.is_empty());
+    }
+
+    /// A folder older than the candidate window is still found by its name, and it tops the files inside it.
+    #[tokio::test]
+    async fn folder_named_like_the_query_is_found_among_many_and_ranks_first() {
+        let fixture = fixture();
+        add_folder(&fixture.db, "folder_course", "Introducción a la contabilidad");
+        let later = format_timestamp(&Utc.with_ymd_and_hms(2026, 2, 1, 0, 0, 0).unwrap());
+        session(&fixture.db, |conn| {
+            for index in 0..260 {
+                conn.execute(
+                    "INSERT INTO folders (id, name, parent_id, created_at, updated_at) VALUES (?1, ?2, NULL, ?3, ?3)",
+                    params![format!("folder_other_{index:03}"), format!("Apuntes {index}"), later],
+                )
+                .map_err(sql_err)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        for index in 0..3 {
+            let mut lesson = test_asset(&format!("asset_tema_{index}"), &format!("tema{index}.pdf"));
+            lesson.folder_id = Some("folder_course".to_string());
+            add_and_index(&fixture, &lesson);
+            fixture
+                .search
+                .index_ocr(&ocr(
+                    &format!("ocr_tema_{index}"),
+                    &lesson.id,
+                    "Introducción a la contabilidad: el patrimonio y las cuentas",
+                ))
+                .await
+                .unwrap();
+        }
+
+        let results = fixture
+            .search
+            .search(&query("introducción a la contabilidad"))
+            .await
+            .unwrap();
+        assert_eq!(results.items[0].id, "folder_course");
+        assert_eq!(results.items[0].type_, SearchResultType::Folder);
+        assert!(results.items[0].updated_at.is_some());
+        assert_eq!(results.items[0].size_bytes, None);
+        let lesson = results
+            .items
+            .iter()
+            .find(|item| item.asset_id.as_deref() == Some("asset_tema_0") && item.type_ == SearchResultType::PdfPage)
+            .unwrap();
+        assert!(lesson.size_bytes.is_some());
+        assert!(lesson.updated_at.is_some());
+        assert!(results.items[0].score > lesson.score);
     }
 
     #[tokio::test]

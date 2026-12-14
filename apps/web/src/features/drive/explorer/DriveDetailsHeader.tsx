@@ -16,8 +16,8 @@ export const detailsColumns =
   "grid-cols-[1rem_minmax(0,1fr)_4rem_2rem] sm:grid-cols-[1rem_minmax(0,1fr)_8.5rem_6rem_4rem_6.5rem] lg:grid-cols-[1rem_minmax(0,1fr)_8.5rem_8rem_6rem_4rem_6.5rem]";
 
 /** Clicking the active column flips the order; another column starts ascending (newest first for Modificado). */
-export function nextDriveSort(current: DriveSortState, sort: DriveSort): DriveSortState {
-  if (current.sort === sort) {
+export function nextDriveSort(current: DriveSortState | null, sort: DriveSort): DriveSortState {
+  if (current?.sort === sort) {
     return { order: current.order === "asc" ? "desc" : "asc", sort };
   }
   return { order: sort === "modified" ? "desc" : "asc", sort };
@@ -30,7 +30,8 @@ export type DriveDetailsHeaderProps = {
   /** Search results are sorted client side; the header behaves the same. */
   searchMode: boolean;
   someSelected: boolean;
-  sort: DriveSortState;
+  /** Null: no column is the order (search results by relevance, until one is clicked). */
+  sort: DriveSortState | null;
 };
 
 export function DriveDetailsHeader({
@@ -53,12 +54,12 @@ export function DriveDetailsHeader({
   function column(field: DriveSort, label: MessageKey, className?: string, align: "end" | "start" = "start") {
     return (
       <SortableColumn
-        active={sort.sort === field}
+        active={sort?.sort === field}
         align={align}
         className={className}
         label={t(label)}
         onSort={() => onSortChange(nextDriveSort(sort, field))}
-        order={sort.order}
+        order={sort?.order ?? "asc"}
       />
     );
   }

@@ -1,7 +1,7 @@
 import { Heart, SquareLibrary, SquareMinus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Album, AlbumsApi } from "../../api/albums";
-import type { PhotoAsset, PhotosApi, SearchPhotoResult } from "../../api/photos";
+import type { PhotoAsset, PhotosApi } from "../../api/photos";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { formatMessage, formatNumber, formatPlural } from "../../lib/format";
@@ -13,8 +13,8 @@ import type { TimelineQuery } from "./timeline/useTimeline";
 export type UsePhotoActionsOptions = {
   albumId: string | null;
   albumsApi: Pick<AlbumsApi, "removeAlbumItem">;
-  api: Pick<PhotosApi, "bulkAction" | "getPhoto" | "toggleFavorite">;
-  /** Loaded timeline assets in display order (the lightbox pages through them). */
+  api: Pick<PhotosApi, "bulkAction" | "toggleFavorite">;
+  /** The shown assets in display order: the timeline's, or a search's results (the lightbox pages through them). */
   assets: PhotoAsset[];
   /** Favoritos drops a photo from the list as soon as it stops being a favorite. */
   isFavorites: boolean;
@@ -24,6 +24,7 @@ export type UsePhotoActionsOptions = {
   reloadIndex: () => void;
   restoreFromTrash: (ids: string[]) => Promise<unknown>;
   selection: SelectionController;
+  /** The list on screen: the timeline, or the search results in its shape. */
   timeline: TimelineQuery;
 };
 
@@ -33,7 +34,6 @@ export type PhotoActions = {
   bulkFavorite: (favorite: boolean) => Promise<void>;
   nextAsset: PhotoAsset | null;
   onSelectDay: (date: string, checked: boolean) => void;
-  openSearchResult: (result: SearchPhotoResult) => Promise<void>;
   previousAsset: PhotoAsset | null;
   removeFromAlbum: (asset: PhotoAsset) => Promise<void>;
   replaceAsset: (updated: PhotoAsset) => void;
@@ -226,11 +226,6 @@ export function usePhotoActions({
     else void trashIds([focused.id]);
   }
 
-  async function openSearchResult(result: SearchPhotoResult) {
-    if (!result.asset_id) return;
-    setSelectedAsset(await api.getPhoto(result.asset_id));
-  }
-
   async function toggleFavoriteFromMenu(asset: PhotoAsset) {
     try {
       await toggleFavorite(asset);
@@ -255,7 +250,6 @@ export function usePhotoActions({
     bulkFavorite,
     nextAsset,
     onSelectDay,
-    openSearchResult,
     previousAsset,
     removeFromAlbum,
     replaceAsset,

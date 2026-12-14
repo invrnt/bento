@@ -49,6 +49,10 @@ pub const HYBRID_WEIGHTS_BY_INTENT: [(QueryIntent, ScoreWeights); 4] = [
 /// evidence in the file's own text (a name is a few words; a body match is the content).
 pub const NAME_ONLY_TEXT_WEIGHT: f64 = 0.5;
 
+/// A folder or album has no content to compare, so its name is all the evidence there is: the share of the query
+/// found in the name counts this much of its score, and how recent it is the rest (`collection_score`).
+pub const COLLECTION_NAME_WEIGHT: f64 = 0.9;
+
 fn lookup(table: &[(QueryIntent, ScoreWeights); 4], intent: QueryIntent) -> ScoreWeights {
     table
         .iter()
@@ -81,6 +85,12 @@ pub fn fuse_scores(parts: ScoreParts, weights: ScoreWeights) -> f64 {
         + clamp(parts.vector) * weights.vector
         + clamp(parts.metadata) * weights.metadata
         + clamp(parts.recency) * weights.recency
+}
+
+/// The score of a folder or album found by its name (`name` is the share of the query found in it): a folder
+/// named like the query ranks above the files that merely mention it, with or without smart search.
+pub fn collection_score(name: f64, recency: f64) -> f64 {
+    clamp(name) * COLLECTION_NAME_WEIGHT + clamp(recency) * (1.0 - COLLECTION_NAME_WEIGHT)
 }
 
 pub fn recency_score(now: DateTime<Utc>, item_date: Option<DateTime<Utc>>) -> f64 {
@@ -140,6 +150,25 @@ mod tests {
         let older = recency_score(now, Some(Utc.with_ymd_and_hms(2025, 6, 1, 0, 0, 0).unwrap()));
         assert!(recent > older);
         assert_eq!(recency_score(now, None), 0.0);
+    }
+
+    #[test]
+    fn collection_named_like_the_query_outranks_fused_content_scores() {
+        let hybrid = weights_for_intent(QueryIntent::General, true);
+        // A file whose text and meaning both match well, but not perfectly.
+        let file = fuse_scores(
+            ScoreParts {
+                text: 0.8,
+                vector: 0.8,
+                metadata: 0.6,
+                recency: 1.0,
+            },
+            hybrid,
+        );
+        assert!(collection_score(1.0, 0.0) > file);
+        // Half the query in the name is weaker than that file.
+        assert!(collection_score(0.5, 1.0) < file);
+        assert_eq!(collection_score(0.0, 0.0), 0.0);
     }
 
     #[test]

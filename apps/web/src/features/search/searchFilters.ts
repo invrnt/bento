@@ -6,6 +6,7 @@ export type SearchFilters = {
   dateTo: string;
   /** Only assets added from this device ("" = any). */
   deviceId: string;
+  /** From the URL only (`?folder_id=`): there is no field for a raw id. */
   folderId: string;
   q: string;
   type: SearchResultType | "";
@@ -69,17 +70,9 @@ export function toUrlSearch(filters: SearchFilters): string {
   return params.toString();
 }
 
-export function groupSearchHits(items: SearchHit[]): Array<{ items: SearchHit[]; type: SearchResultType }> {
-  const sortedItems = [...items].sort(compareSearchHits);
-  const grouped = new Map<SearchResultType, SearchHit[]>();
-
-  for (const item of sortedItems) {
-    const group = grouped.get(item.type) ?? [];
-    group.push(item);
-    grouped.set(item.type, group);
-  }
-
-  return Array.from(grouped, ([type, groupItems]) => ({ items: groupItems, type }));
+/** Most relevant first; the score orders the list and is never shown. */
+export function sortSearchHits(items: SearchHit[]): SearchHit[] {
+  return [...items].sort(compareSearchHits);
 }
 
 function compareSearchHits(left: SearchHit, right: SearchHit): number {

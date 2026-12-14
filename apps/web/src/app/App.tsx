@@ -23,7 +23,14 @@ import { JoinRoute } from "../routes/join";
 import { PhotosRoute } from "../routes/photos";
 import { PhotoDetailRoute } from "../routes/photosDetail";
 import { RoutePlaceholder } from "../routes/RoutePlaceholder";
-import { navItems, redirectFor, resolveRoute } from "../routes/routeConfig";
+import {
+  navItems,
+  redirectFor,
+  resolveRoute,
+  searchContextFor,
+  searchHref,
+  shownSearchQuery,
+} from "../routes/routeConfig";
 import { SearchRoute } from "../routes/search";
 import { SettingsRoute } from "../routes/settings";
 import { TrashRoute } from "../routes/trash";
@@ -76,8 +83,7 @@ export function App() {
   }, [route.titleKey, showingFirstRun]);
 
   function submitSearch(query: string) {
-    const params = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
-    navigate(`/search${params}`);
+    navigate(searchHref(pathname, query));
   }
 
   async function enterLibrary() {
@@ -181,6 +187,8 @@ export function App() {
       navItems={navItems}
       onNavigate={navigate}
       onSearch={submitSearch}
+      searchContext={searchContextFor(pathname)}
+      searchQuery={shownSearchQuery(pathname, location.search)}
       sidebarStatus={<ConnectedSidebarStatus onNavigate={navigate} />}
       status={<ConnectedActivityStatusPill onNavigate={navigate} />}
     >
@@ -230,9 +238,9 @@ function RouteContent({
 }) {
   switch (routeKey) {
     case "route.search.title":
-      return <SearchRoute key={urlKey} />;
+      return <SearchRoute key={urlKey} search={search} />;
     case "route.photos.title":
-      return <PhotosRoute />;
+      return <PhotosRoute onNavigate={navigate} search={search} />;
     case "route.photoDetail.title":
       return <PhotoDetailRoute key={pathname} />;
     case "route.albums.title":
