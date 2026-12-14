@@ -66,8 +66,9 @@ the CodeQL workflow; `Site and docs` (the docs link checker), `Tooling` (changel
 `Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
 fuller superset):
 
-- Pull requests touching Android, the engine (`apps/engine/**`, which Android embeds as `bento-ffi`),
-  `scripts/build-android-engine.sh`, design tokens, `.github/actions/android-setup` or `ci.yml` (and manual
+- Pull requests touching Android, the part of the engine the app embeds (`bento-ffi` and the crates it links, the
+  workspace `Cargo.toml`/`Cargo.lock` and `apps/engine/contracts`; not `bento-cli`, `bento-ocr` or the conformance
+  vectors, kept in step by `scripts/ci/android-filter.test.ts`), `scripts/build-android-engine.sh`, design tokens, `.github/actions/android-setup` or `ci.yml` (and manual
   dispatches) pull the Git LFS screenshot goldens and run the fast Android check above.
 - All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
   skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
