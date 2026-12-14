@@ -180,6 +180,15 @@ bento addons install llama-server  # for smart search
 If the download is slow, `--timeout SECONDS` changes the wait (30 minutes by default) and `--no-wait`
 returns at once; the download keeps going in the background. `bento addons remove ocr` removes it.
 
+## Update
+
+```sh
+bento upgrade            # or: bento update
+bento upgrade --check    # only say whether a newer version exists
+```
+
+It installs the latest release into the same folder, with the same signature and SHA-256 checks as the install script. If the daemon is running, restart it afterwards with `bento daemon restart`. On Windows the update finishes in a new PowerShell window, because Windows cannot replace a program while it runs; the daemon is stopped and started again for you. With the `.deb` package, `bento upgrade` shows the `apt` command to run instead.
+
 ## If something isn’t working
 
 - `bento status`: a one-screen summary and, if something is missing, which command to type.

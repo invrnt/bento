@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI**: `bento upgrade` (also `bento update`) updates the CLI to the latest release with the same checks as the
+  install script, and `bento upgrade --check` only says whether a newer version exists. On Windows the update finishes
+  in a new PowerShell window; with the `.deb` package it shows the `apt` command to run.
+
 ### Changed
 
 - **Desktop**: search results now look and work like Drive: the same grid or list with the view switch, right-click

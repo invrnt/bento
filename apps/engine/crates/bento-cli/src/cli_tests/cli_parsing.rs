@@ -153,6 +153,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
     ("addons remove", &["addons", "remove", "llama-server", "--yes"]),
     ("doctor", &["doctor"]),
     ("version", &["version"]),
+    ("upgrade", &["upgrade", "0.4.6", "--check"]),
     ("daemon", &["daemon"]),
     ("daemon status", &["daemon", "status"]),
     ("daemon start", &["daemon", "start"]),
@@ -364,4 +365,64 @@ async fn version_flag() {
     let (result, _home) = offline_cli(&["--version"], &[]).await;
     assert_eq!(result.code, 0, "{}", result.stderr);
     assert!(result.stdout.starts_with("bento "), "{}", result.stdout);
+}
+
+/// Serves `body` as the answer to every HTTP request (the release `VERSION` file).
+fn serve_text(body: &'static str) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut buffer = [0u8; 2048];
+            let _ = stream.read(&mut buffer);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+    url
+}
+
+#[test]
+fn update_is_an_alias_of_upgrade() {
+    let (path, ns) = parse("en", &["update", "0.4.6", "--check"]).unwrap();
+    assert_eq!(path, vec!["update"]);
+    assert_eq!(ns["release"], "0.4.6");
+    assert_eq!(ns["check"], true);
+    assert!(crate::commands::has_handler(&["update"]));
+}
+
+#[tokio::test]
+async fn upgrade_check_compares_with_the_published_version() {
+    let newer = serve_text("999.0.0\n");
+    let (result, _home) = offline_cli(&["upgrade", "--check", "--json"], &[("BENTO_CLI_BASE_URL", &newer)]).await;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    let doc: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(doc["status"], "available");
+    assert_eq!(doc["latest"], "999.0.0");
+    assert_eq!(doc["update_available"], true);
+
+    let older = serve_text("v0.0.1");
+    let (result, _home) = offline_cli(&["update", "--json"], &[("BENTO_CLI_BASE_URL", &older)]).await;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    let doc: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(doc["status"], "up_to_date");
+    assert_eq!(doc["current"], crate::app::cli_version());
+}
+
+#[tokio::test]
+async fn upgrade_rejects_an_invalid_version_and_reports_unreachable_releases() {
+    let (result, _home) = offline_cli(&["upgrade", "latest; rm", "--json"], &[]).await;
+    assert_eq!(result.code, 2, "{}", result.stderr);
+    let (result, _home) = offline_cli(
+        &["upgrade", "--check", "--json"],
+        &[("BENTO_CLI_BASE_URL", "http://127.0.0.1:9")],
+    )
+    .await;
+    assert_eq!(result.code, 5, "{}", result.stderr);
+    assert_eq!(result.error()["code"], "upgrade_unreachable");
 }

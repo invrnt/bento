@@ -128,6 +128,17 @@ Errors: `addon_install_failed` (exit `1`; `details: {addon, state, error, status
 
 `bento daemon start|stop|restart|status|logs [-f]|run` · `bento daemon install-service` / `uninstall-service` (systemd user unit on Linux, launchd agent on macOS; Windows: not supported, `start` on demand works) · `bento completion bash|zsh|fish|powershell`.
 
+`bento upgrade [VERSION] [--check]` (hidden alias `bento update`): installs the latest release (or `VERSION`) by
+running that release's own installer (`scripts/install/install.sh` / `install.ps1`, fetched from the `vX.Y.Z` tag)
+into the folder this `bento` runs from, so signature and SHA-256 checks are the installer's. The latest version comes
+from `BENTO_CLI_BASE_URL/VERSION` when set, else GitHub `releases/latest`; `BENTO_CLI_INSTALLER_URL` overrides the
+installer URL. Install method from the executable path: `<dir>/app/bento[.exe]` → `script`, `/opt/bento-cli` → `deb`,
+anything else → `unknown`; `deb` and `unknown` only report the command to run (`status: "manual"`). On Windows the
+installer runs in a new PowerShell window after this process exits; the profile's daemon is stopped first and started
+again after. Result `Upgrade`: `{current, latest, method, update_available, status, daemon_running?, command?}` with
+`status` one of `up_to_date`, `available` (`--check`), `upgraded`, `started` (Windows), `manual`. Errors:
+`upgrade_unreachable` (exit `5`), `upgrade_failed` (exit `1`; the previous version stays installed).
+
 ### Agent helpers
 
 - `bento commands --json`: catalog.

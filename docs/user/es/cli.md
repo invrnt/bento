@@ -179,6 +179,15 @@ bento addons install llama-server  # para la búsqueda inteligente
 Si la descarga tarda, `--timeout SEGUNDOS` cambia la espera (por defecto 30 minutos) y `--no-wait` vuelve
 enseguida; la descarga sigue en segundo plano. `bento addons remove ocr` lo quita.
 
+## Actualizar
+
+```sh
+bento upgrade            # o: bento update
+bento upgrade --check    # solo dice si hay una versión más reciente
+```
+
+Instala la última versión en la misma carpeta, con las mismas comprobaciones de firma y SHA-256 que el script de instalación. Si el daemon está en marcha, reinícialo después con `bento daemon restart`. En Windows la actualización termina en una ventana nueva de PowerShell, porque Windows no deja reemplazar un programa mientras se ejecuta; el daemon se detiene y se vuelve a iniciar solo. Con el paquete `.deb`, `bento upgrade` te muestra el comando de `apt` que debes ejecutar.
+
 ## Si algo no va
 
 - `bento status`: resumen de una pantalla y, si falta algo, qué orden escribir.
