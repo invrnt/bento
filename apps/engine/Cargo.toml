@@ -91,3 +91,11 @@ inherits = "release"
 opt-level = 2
 lto = false
 codegen-units = 16
+
+# Fast optimized profile for desktop-native CI validation: skips thin LTO and uses parallel codegen
+# so Windows and macOS runners link much faster; release-build.yml keeps the full `release` profile.
+[profile.ci-release]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16

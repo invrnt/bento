@@ -40,7 +40,8 @@ runs:
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         workspaces: apps/engine -> target
-        key: desktop-${{ inputs.cache-key }}
+        # shared-key drops the job id so desktop-native.yml and release-build.yml share the per-platform cache.
+        shared-key: desktop-${{ inputs.cache-key }}
         save-if: ${{ inputs.save-cache }}
 
     - name: libheif build tools (Linux)

@@ -73,7 +73,8 @@ jobs:
       - name: Rust engine toolchain and libheif
         uses: ./.github/actions/rust-engine-setup
         with:
-          cache-key: native-${{ matrix.id }}
+          cache-key: ${{ matrix.id }}
+          save-cache: ${{ github.event_name != 'pull_request' }}
       - name: Install locked dependencies
         shell: bash
         run: |
@@ -120,6 +121,9 @@ jobs:
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
         run: node apps/desktop/scripts/write-build-config.mjs
       - name: Native sidecar and makers
+        env:
+          # Validation packages skip thin LTO for faster links; release-build.yml uses the full `release` profile.
+          BENTO_CARGO_PROFILE: ci-release
         run: npm --prefix apps/desktop run make
       - name: Smoke the packaged app twice
         run: npm --prefix apps/desktop run smoke:packaged

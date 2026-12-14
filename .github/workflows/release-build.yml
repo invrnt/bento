@@ -103,7 +103,7 @@ jobs:
       - name: Rust engine toolchain and libheif
         uses: ./.github/actions/rust-engine-setup
         with:
-          cache-key: release-${{ matrix.id }}
+          cache-key: ${{ matrix.id }}
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: bento-release build --for-import
         shell: bash
@@ -276,6 +276,8 @@ jobs:
     environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
     steps:
       - name: Check the tag name
         if: inputs.release
