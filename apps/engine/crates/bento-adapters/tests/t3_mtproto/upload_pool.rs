@@ -1,5 +1,5 @@
-//! The extra upload connections: built from the stored session, shared while uploads hold them, closed when idle
-//! or when the session changes. Clients connect lazily, so nothing here touches the network.
+//! Dedicated fast upload connections: built from the stored session's home DC endpoint, shared while uploads hold
+//! them, closed when idle or when the session changes, and never touching the network until the first part is sent.
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -36,64 +36,75 @@ async fn session(connections: usize, idle: Duration) -> (Arc<RecordingFactory>, 
 }
 
 #[tokio::test]
-async fn uploads_share_extra_connections_on_the_stored_session() {
-    let (factory, session) = session(4, Duration::from_secs(60)).await;
+async fn uploads_share_dedicated_connections_and_leave_main_free() {
+    let (factory, session) = session(8, Duration::from_secs(60)).await;
     let main = session.client().await.unwrap();
     assert_eq!(factory.built_count(), 1);
 
-    let first = session.upload_clients(&main).await;
-    assert_eq!(first.clients().len(), 4);
-    assert!(first.clients()[0].same(&main));
-    assert_eq!(factory.built_count(), 4);
-    assert!(factory.built.lock().iter().all(|built| *built == stored_session()));
+    let first = session.upload_senders(&main).await;
+    assert_eq!(first.senders().len(), 8);
+    assert_eq!(first.dedicated().len(), 8);
+    assert_eq!(
+        factory.built_count(),
+        1,
+        "dedicated uploaders do not build extra full clients"
+    );
 
-    // A second upload at the same time reuses the same extras.
-    let second = session.upload_clients(&main).await;
-    assert_eq!(factory.built_count(), 4);
-    assert!(second.clients()[1].same(&first.clients()[1]));
+    // Concurrent uploads reuse the same dedicated pool without racing to rebuild it.
+    let second = session.upload_senders(&main).await;
+    assert_eq!(second.dedicated().len(), 8);
+    assert!(second.dedicated()[0].same(&first.dedicated()[0]));
+    assert!(second.dedicated()[7].same(&first.dedicated()[7]));
 }
 
 #[tokio::test]
-async fn idle_extras_close_and_are_rebuilt_on_the_next_upload() {
-    let (factory, session) = session(3, Duration::from_millis(30)).await;
+async fn idle_dedicated_connections_close_and_are_rebuilt_on_the_next_upload() {
+    let (_factory, session) = session(4, Duration::from_millis(30)).await;
     let main = session.client().await.unwrap();
-    let extra = {
-        let held = session.upload_clients(&main).await;
-        held.clients()[1].clone()
+    let first_sender = {
+        let held = session.upload_senders(&main).await;
+        held.dedicated()[0].clone()
     };
-    assert_eq!(factory.built_count(), 3);
+    assert!(first_sender.is_alive());
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!extra.is_connected());
+    assert!(!first_sender.is_alive());
 
-    let again = session.upload_clients(&main).await;
-    assert_eq!(again.clients().len(), 3);
-    assert_eq!(factory.built_count(), 5);
+    let again = session.upload_senders(&main).await;
+    assert_eq!(again.dedicated().len(), 4);
+    assert!(again.dedicated()[0].is_alive());
+    assert!(!again.dedicated()[0].same(&first_sender));
     assert!(main.is_connected());
 }
 
 #[tokio::test]
-async fn a_new_upload_before_the_idle_timeout_keeps_the_extras() {
-    let (factory, session) = session(2, Duration::from_millis(80)).await;
+async fn a_new_upload_before_the_idle_timeout_keeps_the_pool() {
+    let (_factory, session) = session(3, Duration::from_millis(80)).await;
     let main = session.client().await.unwrap();
-    drop(session.upload_clients(&main).await);
-    let held = session.upload_clients(&main).await;
+    let first = {
+        let held = session.upload_senders(&main).await;
+        held.dedicated()[0].clone()
+    };
+    let held = session.upload_senders(&main).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(held.clients()[1].is_connected());
-    assert_eq!(factory.built_count(), 2);
+    assert!(held.dedicated()[0].is_alive());
+    assert!(held.dedicated()[0].same(&first));
 }
 
 #[tokio::test]
-async fn a_reload_closes_the_extras_and_one_connection_means_none() {
-    let (_, session) = session(3, Duration::from_secs(60)).await;
+async fn a_reload_closes_dedicated_connections_and_one_connection_uses_main_alone() {
+    let (_, session) = session(4, Duration::from_secs(60)).await;
     let main = session.client().await.unwrap();
-    let held = session.upload_clients(&main).await;
-    let extra = held.clients()[2].clone();
+    let held = session.upload_senders(&main).await;
+    let sender = held.dedicated()[2].clone();
     session.reload().await;
-    assert!(!extra.is_connected());
+    tokio::task::yield_now().await;
+    assert!(!sender.is_alive());
 
     let (factory, single) = session_alone().await;
     let main = single.client().await.unwrap();
-    assert_eq!(single.upload_clients(&main).await.clients().len(), 1);
+    let alone = single.upload_senders(&main).await;
+    assert_eq!(alone.senders().len(), 1);
+    assert!(alone.dedicated().is_empty());
     assert_eq!(factory.built_count(), 1);
 }
 
@@ -103,9 +114,10 @@ async fn session_alone() -> (Arc<RecordingFactory>, MtprotoSession) {
 
 #[tokio::test]
 async fn a_client_that_is_no_longer_current_uploads_alone() {
-    let (factory, session) = session(4, Duration::from_secs(60)).await;
+    let (_factory, session) = session(4, Duration::from_secs(60)).await;
     let main = session.client().await.unwrap();
     session.reload().await;
-    assert_eq!(session.upload_clients(&main).await.clients().len(), 1);
-    assert_eq!(factory.built_count(), 1);
+    let fallback = session.upload_senders(&main).await;
+    assert_eq!(fallback.senders().len(), 1);
+    assert!(fallback.dedicated().is_empty());
 }

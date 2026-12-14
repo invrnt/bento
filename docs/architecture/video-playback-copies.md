@@ -23,9 +23,10 @@ untouched; downloads, "save", sharing and exports always use it.
 | Audio | AAC-LC; AAC sources up to 320 kbps pass through, anything else is encoded at 128 kbps stereo |
 | Blob kind | `playback` (`BlobKind::Playback`), MIME `video/mp4`, file name `<stem>.playback.mp4` |
 
-**Which videos get one** (`needs_playback_copy`): live videos of at least 1 s whose shorter side is over 720 px, or
-whose average rate is over 600 KB/s, or whose size is unknown. A finished copy is kept only when it is at most 70 % of
-the original (`copy_is_worth_keeping`); otherwise the video is marked `skipped` (`not_smaller`).
+**Which videos get one** (`needs_playback_copy`): live videos of at least 1 s whose average rate is over 600 KB/s
+(~4.8 Mbps). Lighter videos (including compressed 1080p lectures or screencasts) already stream without stalling on
+Telegram and cannot shrink by 30 % at 2.5 Mbps. A finished copy is kept only when it is at most 70 % of the original
+(`copy_is_worth_keeping`); otherwise the video is marked `skipped` (`not_smaller`).
 
 ## 3. Who makes it
 

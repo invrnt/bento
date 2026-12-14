@@ -26,8 +26,10 @@ use super::messages::{
 };
 use super::session::{MtprotoSession, TransferLimiter};
 use super::transport::download_location;
-use super::upload::{BoxFuture, Progress, upload_input_file, upload_input_file_pooled};
-use crate::storage::telegram_vault_blob_store::{FastLanePartDownloader, PartBatchUploader, PartLocator};
+use super::upload::{BoxFuture, Progress, upload_input_file, upload_input_file_range_pooled};
+use crate::storage::telegram_vault_blob_store::{
+    FastLanePartDownloader, PartBatchUploader, PartLocator, PartSliceUploader,
+};
 use crate::upload_meter;
 
 pub const REQUEST_SIZE: i64 = 512 * 1024;
@@ -503,12 +505,12 @@ impl Inner {
     }
 }
 
-#[async_trait]
-impl RemotePartStorePort for MtprotoRemotePartStore {
-    async fn upload_part(
+impl MtprotoRemotePartStore {
+    async fn upload_part_with_range(
         &self,
         layout: &VaultLayout,
         source: &Path,
+        range: Option<(i64, i64)>,
         filename: &str,
     ) -> Result<RemotePart, DomainError> {
         let _slot = self.0.session.transfers.upload_slot().await;
@@ -522,12 +524,13 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
                 let transfers = Arc::clone(&transfers);
                 async move {
                     let channel = session.input_peer(&client, channel_id).await?;
-                    // Parts spread over several connections; the document is sent on the main one.
-                    let connections = session.upload_clients(&client).await;
+                    // Parts spread over dedicated zero-gzip connections; the document is sent on the main one.
+                    let connections = session.upload_senders(&client).await;
                     let token = upload_meter::start();
-                    let handle = upload_input_file_pooled(
-                        connections.clients(),
+                    let handle = upload_input_file_range_pooled(
+                        connections.senders(),
                         source,
+                        range,
                         Some(filename),
                         Some(progress(Some(token), &transfers)),
                     )
@@ -550,6 +553,18 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
         // A send (even one whose answer was lost) makes the cached history stale.
         self.0.recent.lock().clear();
         part(channel_id, &result?)
+    }
+}
+
+#[async_trait]
+impl RemotePartStorePort for MtprotoRemotePartStore {
+    async fn upload_part(
+        &self,
+        layout: &VaultLayout,
+        source: &Path,
+        filename: &str,
+    ) -> Result<RemotePart, DomainError> {
+        self.upload_part_with_range(layout, source, None, filename).await
     }
 
     async fn download_part(&self, part: &RemotePart, destination: &Path) -> Result<PathBuf, DomainError> {
@@ -641,6 +656,21 @@ impl FastLanePartDownloader for MtprotoRemotePartStore {
         fast_lane: bool,
     ) -> Result<PathBuf, DomainError> {
         self.download_part_lane(part, destination, fast_lane).await
+    }
+}
+
+#[async_trait]
+impl PartSliceUploader for MtprotoRemotePartStore {
+    async fn upload_part_slice(
+        &self,
+        layout: &VaultLayout,
+        source: &Path,
+        offset: i64,
+        length: i64,
+        filename: &str,
+    ) -> Result<RemotePart, DomainError> {
+        self.upload_part_with_range(layout, source, Some((offset, length)), filename)
+            .await
     }
 }
 

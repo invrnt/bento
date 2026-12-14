@@ -163,12 +163,27 @@ pub trait FastLanePartDownloader: Send + Sync {
     ) -> Result<PathBuf, DomainError>;
 }
 
+/// Optional capability of a part store: upload a byte slice `[offset, offset + length)` directly from a ciphertext
+/// file without copying it into a separate `.bpart` temporary file on disk.
+#[async_trait]
+pub trait PartSliceUploader: Send + Sync {
+    async fn upload_part_slice(
+        &self,
+        layout: &VaultLayout,
+        source: &Path,
+        offset: i64,
+        length: i64,
+        filename: &str,
+    ) -> Result<RemotePart, DomainError>;
+}
+
 /// The optional capabilities of the part store.
 #[derive(Clone, Default)]
 pub struct PartStoreCapabilities {
     pub batch: Option<Arc<dyn PartBatchUploader>>,
     pub locator: Option<Arc<dyn PartLocator>>,
     pub fast_lane: Option<Arc<dyn FastLanePartDownloader>>,
+    pub slice: Option<Arc<dyn PartSliceUploader>>,
 }
 
 /// Upload `(path, filename)` pairs, in albums of up to 10 when the part store supports it.
@@ -616,8 +631,15 @@ impl TelegramVaultBlobStore {
         let mut session = session;
         if session.state != UploadState::COMPLETED {
             let ciphertext = self.temp_file(".bcipher")?;
-            self.encrypt(&context.keyring, source, ciphertext.path(), &session, metadata)
-                .await?;
+            if let Err(error) = self
+                .encrypt(&context.keyring, source, ciphertext.path(), &session, metadata)
+                .await
+            {
+                if !session.resumed {
+                    let _ = self.sessions.delete(&session.id).await;
+                }
+                return Err(error);
+            }
             session = self.upload_missing_parts(context, session, ciphertext.path()).await?;
         }
         Ok(self.blob_ref(&session, &metadata.sha256))
@@ -632,15 +654,19 @@ impl TelegramVaultBlobStore {
         metadata: &AssetMetadata,
     ) -> Result<UploadSession, DomainError> {
         let path = source.to_path_buf();
-        let (size, digest) = to_thread(move || size_and_sha256(&path)).await??;
-        // Resume safety (GCM nonce reuse): saved salts are only reused for the very same content.
-        if digest != metadata.sha256 || size != metadata.size_bytes {
+        let size = to_thread(move || {
+            std::fs::metadata(&path)
+                .map(|info| info.len() as i64)
+                .map_err(|_| local_unavailable())
+        })
+        .await??;
+        if size != metadata.size_bytes {
             return Err(DomainError::validation_failed(
                 "Blob sha256 does not match metadata",
                 None,
             ));
         }
-        let session_id = session_id(asset_id, kind, &digest, size, &context.space_id);
+        let session_id = session_id(asset_id, kind, &metadata.sha256, size, &context.space_id);
         let mut existing = self.sessions.get(&session_id).await?;
         let keyring = &context.keyring;
         if existing
@@ -650,6 +676,17 @@ impl TelegramVaultBlobStore {
             existing = None; // never resume (or delete the parts of) another space's upload
         }
         if let Some(session) = existing {
+            // Resume/dedup safety (GCM nonce reuse): verify the file bytes match `metadata.sha256` before reusing
+            // a saved salt or returning an already-completed session. Fresh uploads verify sha256 during `encrypt`,
+            // avoiding a redundant full-file disk read.
+            let verify_path = source.to_path_buf();
+            let (actual_size, digest) = to_thread(move || size_and_sha256(&verify_path)).await??;
+            if digest != metadata.sha256 || actual_size != metadata.size_bytes {
+                return Err(DomainError::validation_failed(
+                    "Blob sha256 does not match metadata",
+                    None,
+                ));
+            }
             if session.state == UploadState::COMPLETED && keyring.keys.contains_key(&session.params.epoch) {
                 return Ok(session);
             }
@@ -738,14 +775,22 @@ impl TelegramVaultBlobStore {
             if remote.is_none() && count == 1 {
                 remote = Some(self.parts.upload_part(&context.layout, ciphertext, &filename).await?);
             } else if remote.is_none() {
-                let part_file = self.temp_file(PART_SUFFIX)?;
-                let (source, target) = (ciphertext.to_path_buf(), part_file.path().to_path_buf());
-                to_thread(move || copy_range(&source, &target, start, length)).await??;
-                remote = Some(
-                    self.parts
-                        .upload_part(&context.layout, part_file.path(), &filename)
-                        .await?,
-                );
+                if let Some(slicer) = &self.capabilities.slice {
+                    remote = Some(
+                        slicer
+                            .upload_part_slice(&context.layout, ciphertext, start, length, &filename)
+                            .await?,
+                    );
+                } else {
+                    let part_file = self.temp_file(PART_SUFFIX)?;
+                    let (source, target) = (ciphertext.to_path_buf(), part_file.path().to_path_buf());
+                    to_thread(move || copy_range(&source, &target, start, length)).await??;
+                    remote = Some(
+                        self.parts
+                            .upload_part(&context.layout, part_file.path(), &filename)
+                            .await?,
+                    );
+                }
             }
             let Some(remote) = remote else {
                 return Err(DomainError::storage_unavailable(StorageBackend::Telegram.as_str()));

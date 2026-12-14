@@ -74,8 +74,9 @@ str_enum! {
     }
 }
 
-/// Does this video need a playback copy? Larger than 720p on its short side, or heavier than
-/// [`MIN_SOURCE_BYTES_PER_SECOND`]; unknown dimensions count as large.
+/// Does this video need a playback copy? Live videos of at least 1 s whose average rate is over
+/// [`MIN_SOURCE_BYTES_PER_SECOND`]: lighter videos (including compressed 1080p lectures or screencasts) already
+/// stream without stalling on Telegram and cannot shrink by 30 % at `PLAYBACK_SPEC`'s 2.5 Mbps target.
 pub fn needs_playback_copy(asset: &Asset) -> bool {
     if asset.kind != AssetKind::Video || asset.deleted_at.is_some() {
         return false;
@@ -85,11 +86,7 @@ pub fn needs_playback_copy(asset: &Asset) -> bool {
         return false;
     };
     let bytes_per_second = meta.size_bytes as f64 / (duration_ms as f64 / 1000.0);
-    let short_side = match (meta.width, meta.height) {
-        (Some(width), Some(height)) if width > 0 && height > 0 => Some(width.min(height)),
-        _ => None,
-    };
-    short_side.is_none_or(|side| side > PLAYBACK_SPEC.short_side) || bytes_per_second > MIN_SOURCE_BYTES_PER_SECOND
+    bytes_per_second > MIN_SOURCE_BYTES_PER_SECOND
 }
 
 /// Keep a finished copy only when it saves enough to matter.
@@ -159,6 +156,15 @@ mod tests {
             9_000_000,
             Some(60_000)
         )));
+        // Compressed 1080p lecture/screencast (200 MB over 45 min ≈ 74 KB/s): already streams cleanly and
+        // transcoding at 2.5 Mbps would inflate it.
+        assert!(!needs_playback_copy(&video(
+            Some(1920),
+            Some(1080),
+            200_000_000,
+            Some(2_700_000)
+        )));
+        assert!(!needs_playback_copy(&video(None, None, 9_000_000, Some(60_000))));
         assert!(!needs_playback_copy(&video(
             Some(1920),
             Some(1080),
@@ -176,7 +182,7 @@ mod tests {
             90_000_000,
             Some(60_000)
         )));
-        assert!(needs_playback_copy(&video(None, None, 9_000_000, Some(60_000))));
+        assert!(needs_playback_copy(&video(None, None, 90_000_000, Some(60_000))));
     }
 
     #[test]

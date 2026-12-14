@@ -25,6 +25,7 @@ flate2 = "1.1.11"
 fs4 = "1.1.1"
 futures = "0.3.34"
 grammers-client = "0.12.0"
+grammers-mtproto = "0.12.0"
 grammers-mtsender = "0.12.0"
 grammers-session = { version = "0.12.0", default-features = false }
 grammers-tl-types = "0.12.0"

@@ -68,11 +68,15 @@ Everything else Bento needs is written against raw TL.
 4. **QR updates.** `updateLoginToken` arrives only on a connection Telegram pushes updates to. Bento's client
    issues requests on the home DC, which makes it the update connection; the timed re-export every token lifetime
    is the safety net (as Telethon).
-5. **Parallel uploads over several connections.** One MTProto connection was measured at ~2.5 MB/s from a fast
-   cloud VM with 8 `saveBigFilePart` in flight, far below the link. Blob parts now spread over
-   `UPLOAD_CONNECTIONS` (4) connections on the same authorization key, each its own grammers `SenderPool` with
-   its own MTProto session and 4 parts in flight (as Pyrogram's media sessions and Telegram's apps do); the extras
-   close after a minute without uploads. Up to `telegram_parallel_transfers` files go up at once.
+5. **Parallel uploads over dedicated zero-gzip connections.** One grammers `SenderPool` connection was measured at
+   ~2.5 MB/s from a fast cloud VM with 8 `saveBigFilePart` in flight: besides TCP/per-session ceilings,
+   `grammers-mtproto` defaults to `compression_threshold = Some(512)` (running DEFLATE on every 512 KiB of
+   incompressible AES-256-GCM ciphertext only to discard it) and `SenderPool` wraps packets with CRC32
+   (`transport::Full`) and clones every 512 KiB body in its retry loop. Blob parts now spread over
+   `UPLOAD_CONNECTIONS` (8 on desktop/CLI, 4 on Android) dedicated `FastUploadSender` connections on the same
+   authorization key (`compression_threshold(None)`, `transport::Abridged`, `TCP_NODELAY`, least-loaded routing with
+   immediate failover and 45 s per-part/stall timeouts), leaving the main connection free for `send_document`, Sync
+   and Inbox; idle upload connections close after a minute. Up to `telegram_parallel_transfers` files go up at once.
 6. **File references.** Refresh logic (re-fetch the message, resume at the same byte) is ported; the exact error
    names grammers surfaces (`FILE_REFERENCE_EXPIRED` vs the `_X` variants) are matched by prefix.
 

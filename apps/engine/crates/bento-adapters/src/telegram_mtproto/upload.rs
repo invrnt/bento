@@ -3,18 +3,20 @@
 //! Sending one 512 KiB part, waiting for the answer, then sending the next runs a transfer at
 //! `part / (transmit time + round trip)`; on a phone ~70-200 ms from its data center that is a third of the link
 //! or less. Pipelining parts keeps the link busy, and one connection still tops out far below a fast link (a
-//! single MTProto session is served at a few MB/s), so big blobs spread their parts over several connections on
-//! the same authorization ([`super::session::MtprotoSession::upload_clients`]), as Telegram's own apps and
-//! Pyrogram do. The result is a regular `InputFile`/`InputFileBig` handle that `messages.sendMedia` (single
-//! documents) and `messages.uploadMedia` (albums) accept as is: parts belong to the account, not the connection.
+//! single MTProto session is served at a few MB/s), so big blobs spread their parts over dedicated zero-gzip
+//! connections on the same authorization ([`super::session::MtprotoSession::upload_senders`]), as Telegram's own
+//! apps and Pyrogram do. The result is a regular `InputFile`/`InputFileBig` handle that `messages.sendMedia`
+//! (single documents) and `messages.uploadMedia` (albums) accept as is: parts belong to the account, not the
+//! connection.
 
 use std::future::Future;
+#[cfg(not(any(unix, windows)))]
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use grammers_tl_types as tl;
@@ -32,11 +34,13 @@ pub const PART_SIZE: i64 = 512 * 1024;
 pub const BIG_FILE_BYTES: i64 = 10 * 1024 * 1024;
 /// Parts in flight on one connection (8 when a file has a single connection).
 pub const PARALLEL_PARTS: usize = 8;
-/// Parts in flight on each connection when a file spreads over several ([`upload_input_file_over`]).
+/// Parts in flight per connection when a file spreads over dedicated connections ([`upload_input_file_over`]).
 pub const PARTS_PER_CONNECTION: usize = 4;
-pub const PART_RETRIES: u32 = 2;
+pub const PART_RETRIES: u32 = 4;
 /// A part answered with a flood wait up to this long waits and goes again instead of failing the whole file.
 pub const PART_FLOOD_WAIT_MAX_SECONDS: i64 = 30;
+/// After a connection-level failure, prefer healthier connections for this long before trying it again.
+const SENDER_COOLDOWN: Duration = Duration::from_secs(2);
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -124,21 +128,33 @@ pub async fn upload_input_file(
     upload_input_file_with(client, path, name, parallel, progress, BIG_FILE_BYTES).await
 }
 
-/// Upload `path` with its parts spread over `clients` (`PARTS_PER_CONNECTION` in flight on each), or
-/// `PARALLEL_PARTS` on one when there is a single client.
+/// Upload `path` with its parts spread over `senders` (`PARTS_PER_CONNECTION` in flight on each), or
+/// `PARALLEL_PARTS` on one when there is a single sender.
 pub async fn upload_input_file_pooled(
-    clients: &[MtprotoClient],
+    senders: &[Arc<dyn PartSender>],
     path: &Path,
     name: Option<&str>,
     progress: Option<Progress>,
 ) -> Result<tl::enums::InputFile, MtprotoError> {
-    let senders: Vec<&dyn PartSender> = clients.iter().map(|client| client as &dyn PartSender).collect();
-    let parallel = if senders.len() > 1 {
+    upload_input_file_range_pooled(senders, path, None, name, progress).await
+}
+
+/// Upload an optional byte slice `(offset, length)` of `path` (or the whole file when `range` is `None`) with its
+/// parts spread over `senders`. Avoids copying multi-part ciphertext segments to temporary files.
+pub async fn upload_input_file_range_pooled(
+    senders: &[Arc<dyn PartSender>],
+    path: &Path,
+    range: Option<(i64, i64)>,
+    name: Option<&str>,
+    progress: Option<Progress>,
+) -> Result<tl::enums::InputFile, MtprotoError> {
+    let refs: Vec<&dyn PartSender> = senders.iter().map(Arc::as_ref).collect();
+    let parallel = if refs.len() > 1 {
         PARTS_PER_CONNECTION
     } else {
         PARALLEL_PARTS
     };
-    upload_input_file_over(&senders, path, name, parallel, progress, BIG_FILE_BYTES).await
+    upload_input_file_range_over(&refs, path, range, name, parallel, progress, BIG_FILE_BYTES).await
 }
 
 /// [`upload_input_file`] over any [`PartSender`], with the big-file threshold as a parameter (tests keep files
@@ -154,11 +170,24 @@ pub async fn upload_input_file_with(
     upload_input_file_over(&[sender], path, name, parallel, progress, big_file_bytes).await
 }
 
-/// Upload over several senders: `parallel` parts in flight on each. A part that fails on one sender is retried
-/// on the next, so one dropped connection does not fail the file.
+/// Upload over several senders: `parallel` parts in flight on each, dynamically routed to the least-loaded healthy
+/// sender. A part that fails on one sender fails over to another healthy sender immediately.
 pub async fn upload_input_file_over(
     senders: &[&dyn PartSender],
     path: &Path,
+    name: Option<&str>,
+    parallel: usize,
+    progress: Option<Progress>,
+    big_file_bytes: i64,
+) -> Result<tl::enums::InputFile, MtprotoError> {
+    upload_input_file_range_over(senders, path, None, name, parallel, progress, big_file_bytes).await
+}
+
+/// Upload an optional byte slice `(offset, length)` of `path` over `senders`.
+pub async fn upload_input_file_range_over(
+    senders: &[&dyn PartSender],
+    path: &Path,
+    range: Option<(i64, i64)>,
     name: Option<&str>,
     parallel: usize,
     progress: Option<Progress>,
@@ -168,7 +197,16 @@ pub async fn upload_input_file_over(
         return Err(MtprotoError::Io(std::io::Error::other("no connection to upload over")));
     }
     let source = path.to_path_buf();
-    let size = tokio::fs::metadata(&source).await?.len() as i64;
+    let file_size = tokio::fs::metadata(&source).await?.len() as i64;
+    let (base_offset, size) = match range {
+        Some((offset, length)) => {
+            if offset < 0 || length < 0 || offset.saturating_add(length) > file_size {
+                return Err(MtprotoError::Io(std::io::Error::other("upload slice out of bounds")));
+            }
+            (offset, length)
+        }
+        None => (0, file_size),
+    };
     let file_name = name.map(str::to_string).unwrap_or_else(|| {
         source
             .file_name()
@@ -179,11 +217,12 @@ pub async fn upload_input_file_over(
     let total_parts = ((size + PART_SIZE - 1) / PART_SIZE).max(1);
     let total_parts_i32 = i32::try_from(total_parts).map_err(|_| std::io::Error::other("file is too large"))?;
     let big = size > big_file_bytes;
+    let file = Arc::new(open(&source).await?);
     let md5 = if big {
         String::new()
     } else {
-        let path = source.clone();
-        tokio::task::spawn_blocking(move || md5_file(&path))
+        let md5_file_handle = Arc::clone(&file);
+        tokio::task::spawn_blocking(move || md5_slice(&md5_file_handle, base_offset, size))
             .await
             .map_err(std::io::Error::other)??
     };
@@ -201,28 +240,25 @@ pub async fn upload_input_file_over(
             }
         }
     };
+    let balancer = SenderBalancer::new(senders.len());
 
-    let send_parts = |worker: usize| {
+    let send_parts = |_worker: usize| {
         let next = &next;
         let report = &report;
-        let source = source.clone();
+        let balancer = &balancer;
+        let file = Arc::clone(&file);
         async move {
-            let mut handle = Some(open(&source).await?);
             loop {
                 let index = next.fetch_add(1, Ordering::SeqCst);
                 if index >= total_parts {
                     return Ok::<(), MtprotoError>(());
                 }
-                let file = handle.take().ok_or_else(|| std::io::Error::other("part reader lost"))?;
-                let (file, data) = tokio::task::spawn_blocking(move || {
-                    let mut file = file;
-                    let data = read_part(&mut file, index);
-                    (file, data)
-                })
-                .await
-                .map_err(std::io::Error::other)?;
-                handle = Some(file);
-                let data = data?;
+                let part_offset = base_offset + index * PART_SIZE;
+                let part_len = PART_SIZE.min((size - index * PART_SIZE).max(0)) as usize;
+                let reader = Arc::clone(&file);
+                let data = tokio::task::spawn_blocking(move || read_part_at(&reader, part_offset as u64, part_len))
+                    .await
+                    .map_err(std::io::Error::other)??;
                 let length = data.len() as i64;
                 let request = if big {
                     PartRequest::Big {
@@ -238,7 +274,7 @@ pub async fn upload_input_file_over(
                         bytes: data,
                     }
                 };
-                send_part(senders, worker, request).await?;
+                send_part_balanced(senders, balancer, request).await?;
                 report(length).await;
             }
         }
@@ -314,18 +350,92 @@ pub async fn upload_bytes(
     .into())
 }
 
-/// One part, retried a couple of times on a transient failure (a lost answer re-sends the same bytes). Worker
-/// `worker` starts on sender `worker % len` and moves to the next one on each retry; a short flood wait is slept.
-async fn send_part(senders: &[&dyn PartSender], worker: usize, request: PartRequest) -> Result<(), MtprotoError> {
+/// Least-loaded healthy sender picker across a pool of connections. Tracks in-flight counts and puts
+/// connections that just errored on a brief cooldown so fast healthy connections absorb the work.
+struct SenderBalancer {
+    started: Instant,
+    in_flight: Vec<AtomicUsize>,
+    cooldown_until_ms: Vec<AtomicU64>,
+    cursor: AtomicUsize,
+}
+
+impl SenderBalancer {
+    fn new(count: usize) -> Self {
+        Self {
+            started: Instant::now(),
+            in_flight: (0..count).map(|_| AtomicUsize::new(0)).collect(),
+            cooldown_until_ms: (0..count).map(|_| AtomicU64::new(0)).collect(),
+            cursor: AtomicUsize::new(0),
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+
+    fn pick(&self, exclude: Option<usize>) -> usize {
+        let len = self.in_flight.len();
+        if len <= 1 {
+            self.in_flight[0].fetch_add(1, Ordering::Relaxed);
+            return 0;
+        }
+        let now = self.now_ms();
+        let start = self.cursor.fetch_add(1, Ordering::Relaxed) % len;
+        let mut best_healthy: Option<(usize, usize)> = None;
+        let mut best_any: Option<(usize, usize)> = None;
+        for offset in 0..len {
+            let idx = (start + offset) % len;
+            if exclude == Some(idx) {
+                continue;
+            }
+            let load = self.in_flight[idx].load(Ordering::Relaxed);
+            if best_any.is_none_or(|(_, best_load)| load < best_load) {
+                best_any = Some((idx, load));
+            }
+            if self.cooldown_until_ms[idx].load(Ordering::Relaxed) <= now
+                && best_healthy.is_none_or(|(_, best_load)| load < best_load)
+            {
+                best_healthy = Some((idx, load));
+            }
+        }
+        let chosen = best_healthy.or(best_any).map_or(0, |(idx, _)| idx);
+        self.in_flight[chosen].fetch_add(1, Ordering::Relaxed);
+        chosen
+    }
+
+    fn release(&self, idx: usize) {
+        self.in_flight[idx].fetch_sub(1, Ordering::Relaxed);
+    }
+
+    fn penalize(&self, idx: usize) {
+        let until = self.now_ms().saturating_add(SENDER_COOLDOWN.as_millis() as u64);
+        self.cooldown_until_ms[idx].store(until, Ordering::Relaxed);
+    }
+}
+
+/// One part, routed to the least-loaded healthy sender and failed over immediately onto another healthy sender on
+/// a connection error; a short flood wait is slept.
+async fn send_part_balanced(
+    senders: &[&dyn PartSender],
+    balancer: &SenderBalancer,
+    request: PartRequest,
+) -> Result<(), MtprotoError> {
+    let mut last_failed: Option<usize> = None;
     for attempt in 0..=PART_RETRIES {
-        let sender = senders[(worker + attempt as usize) % senders.len()];
-        let (failure, wait) = match sender.send_part(request.clone()).await {
+        let idx = balancer.pick(last_failed);
+        let outcome = senders[idx].send_part(request.clone()).await;
+        balancer.release(idx);
+        let (failure, wait) = match outcome {
             Ok(true) => return Ok(()),
             Ok(false) => (
                 MtprotoError::Io(std::io::Error::other("Telegram did not accept the file part")),
                 None,
             ),
-            Err(error) if error.is_connection() || matches!(error, MtprotoError::Io(_)) => (error, None),
+            Err(error) if error.is_connection() || matches!(error, MtprotoError::Io(_)) => {
+                balancer.penalize(idx);
+                last_failed = Some(idx);
+                (error, None)
+            }
             Err(error) => match flood_wait_seconds(&error) {
                 Some(seconds) if seconds <= PART_FLOOD_WAIT_MAX_SECONDS => (error, Some(seconds)),
                 _ => return Err(error),
@@ -334,36 +444,88 @@ async fn send_part(senders: &[&dyn PartSender], worker: usize, request: PartRequ
         if attempt == PART_RETRIES {
             return Err(failure);
         }
-        let pause = wait.map_or(0.5 * f64::from(attempt + 1), |seconds| seconds.max(1) as f64);
-        tokio::time::sleep(Duration::from_secs_f64(pause)).await;
+        // Fail over immediately when another connection is available; only back off on single-connection retries
+        // or an explicit Telegram flood wait.
+        let pause = match wait {
+            Some(seconds) => Some(Duration::from_secs(seconds.max(1) as u64)),
+            None if senders.len() > 1 && attempt == 0 => None,
+            None => Some(Duration::from_secs_f64(0.25 * f64::from(attempt + 1))),
+        };
+        if let Some(pause) = pause {
+            tokio::time::sleep(pause).await;
+        }
     }
     Ok(())
 }
 
+/// One part over a fixed slice (used by `upload_bytes`).
+async fn send_part(senders: &[&dyn PartSender], worker: usize, request: PartRequest) -> Result<(), MtprotoError> {
+    let balancer = SenderBalancer::new(senders.len());
+    let _ = worker;
+    send_part_balanced(senders, &balancer, request).await
+}
+
 async fn open(path: &Path) -> Result<std::fs::File, MtprotoError> {
-    let path: PathBuf = path.to_path_buf();
+    let path = path.to_path_buf();
     Ok(tokio::task::spawn_blocking(move || std::fs::File::open(path))
         .await
         .map_err(std::io::Error::other)??)
 }
 
-fn read_part(handle: &mut std::fs::File, index: i64) -> std::io::Result<Vec<u8>> {
-    handle.seek(SeekFrom::Start((index * PART_SIZE) as u64))?;
-    let mut data = Vec::with_capacity(PART_SIZE as usize);
-    handle.take(PART_SIZE as u64).read_to_end(&mut data)?;
-    Ok(data)
-}
-
-fn md5_file(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let mut digest = Md5::new();
-    let mut buffer = vec![0u8; IO_CHUNK_BYTES as usize];
-    loop {
-        let read = file.read(&mut buffer)?;
+#[cfg(unix)]
+fn read_part_at(handle: &std::fs::File, offset: u64, length: usize) -> std::io::Result<Vec<u8>> {
+    use std::os::unix::fs::FileExt;
+    let mut data = vec![0u8; length];
+    let mut filled = 0;
+    while filled < length {
+        let read = handle.read_at(&mut data[filled..], offset + filled as u64)?;
         if read == 0 {
             break;
         }
-        digest.update(&buffer[..read]);
+        filled += read;
+    }
+    data.truncate(filled);
+    Ok(data)
+}
+
+#[cfg(windows)]
+fn read_part_at(handle: &std::fs::File, offset: u64, length: usize) -> std::io::Result<Vec<u8>> {
+    use std::os::windows::fs::FileExt;
+    let mut data = vec![0u8; length];
+    let mut filled = 0;
+    while filled < length {
+        let read = handle.seek_read(&mut data[filled..], offset + filled as u64)?;
+        if read == 0 {
+            break;
+        }
+        filled += read;
+    }
+    data.truncate(filled);
+    Ok(data)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn read_part_at(handle: &std::fs::File, offset: u64, length: usize) -> std::io::Result<Vec<u8>> {
+    let mut cloned = handle.try_clone()?;
+    cloned.seek(SeekFrom::Start(offset))?;
+    let mut data = Vec::with_capacity(length);
+    cloned.take(length as u64).read_to_end(&mut data)?;
+    Ok(data)
+}
+
+fn md5_slice(handle: &std::fs::File, offset: i64, length: i64) -> std::io::Result<String> {
+    let mut digest = Md5::new();
+    let mut pos = offset as u64;
+    let mut remaining = length.max(0) as usize;
+    while remaining > 0 {
+        let step = remaining.min(IO_CHUNK_BYTES as usize);
+        let chunk = read_part_at(handle, pos, step)?;
+        if chunk.is_empty() {
+            break;
+        }
+        digest.update(&chunk);
+        pos += chunk.len() as u64;
+        remaining -= chunk.len();
     }
     Ok(hex::encode(digest.finalize()))
 }
@@ -635,6 +797,48 @@ mod tests {
         upload(&[&broken, &healthy]);
         assert!(broken.parts.lock().is_empty());
         assert_eq!(joined(&[&healthy]), data);
+    }
+
+    #[test]
+    fn a_range_upload_sends_only_the_requested_slice_without_copying() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("blob");
+        let prefix = vec![b'a'; 123];
+        let slice: Vec<u8> = (0..=255u8).cycle().take((PART_SIZE * 2 + 77) as usize).collect();
+        let suffix = vec![b'z'; 456];
+        let mut all = Vec::new();
+        all.extend_from_slice(&prefix);
+        all.extend_from_slice(&slice);
+        all.extend_from_slice(&suffix);
+        std::fs::write(&source, &all).unwrap();
+
+        let recorder = Recorder::new(0, 0);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let handle = runtime
+            .block_on(upload_input_file_range_over(
+                &[&recorder],
+                &source,
+                Some((prefix.len() as i64, slice.len() as i64)),
+                Some("part-1.bpart"),
+                2,
+                None,
+                PART_SIZE,
+            ))
+            .unwrap();
+        match handle {
+            tl::enums::InputFile::Big(big) => {
+                assert_eq!(big.parts, 3);
+                assert_eq!(big.name, "part-1.bpart");
+            }
+            other => panic!("unexpected handle {other:?}"),
+        }
+        let parts = recorder.parts.lock();
+        let joined: Vec<u8> = (0..3).flat_map(|index| parts[&index].clone()).collect();
+        assert_eq!(joined, slice);
     }
 
     #[test]
