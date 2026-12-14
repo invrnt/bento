@@ -145,6 +145,42 @@ describe("VideoPlayer", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("switches once to the fallback when the source fails, keeping the position and playing on", () => {
+    const { video } = renderPlayer({
+      autoPlay: true,
+      downloadUrl: "/assets/a1/download",
+      fallbackSrc: "/assets/a1/content",
+      src: "/assets/a1/playback",
+    });
+    expect(video).toHaveAttribute("src", "/assets/a1/playback");
+    expect(play).toHaveBeenCalledTimes(1);
+    video.currentTime = 7;
+
+    fireEvent.error(video);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(video).toHaveAttribute("src", "/assets/a1/content");
+    expect(play).toHaveBeenCalledTimes(2);
+    video.currentTime = 0;
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(7);
+
+    // The fallback failing too shows the error as usual.
+    fireEvent.error(video);
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo reproducir el video");
+    expect(video).toHaveAttribute("src", "/assets/a1/content");
+  });
+
+  it("does not resume a paused video after switching to the fallback", () => {
+    const { video } = renderPlayer({ fallbackSrc: "/assets/a1/content", src: "/assets/a1/playback" });
+
+    fireEvent.error(video);
+
+    expect(video).toHaveAttribute("src", "/assets/a1/content");
+    expect(play).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows buffering progress after a short delay while waiting", () => {
     vi.useFakeTimers();
     const { video } = renderPlayer();

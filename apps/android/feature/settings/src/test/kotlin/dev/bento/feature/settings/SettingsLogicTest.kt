@@ -1,6 +1,7 @@
 package dev.bento.feature.settings
 
 import android.Manifest
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -213,6 +214,31 @@ class SettingsLogicTest {
         )
         assertTrue("app_version: 0.1.0" in report)
         assertFalse("0123456789abcdef0123456789abcdef0123" in report)
+        assertFalse("[storage]" in report)
+    }
+
+    @Test
+    fun storageUsageListsBentoFoldersOnlyToAFixedDepth() {
+        val root = kotlin.io.path.createTempDirectory("usage").toFile()
+        try {
+            val original = File(root, "bento/uploads/blobs/original/ab/cd").apply { mkdirs() }
+            File(original, "abcd" + "0".repeat(60)).writeBytes(ByteArray(2_500_000))
+            File(root, "bento/db").apply { mkdirs() }.resolve("bento.sqlite3").writeBytes(ByteArray(10))
+            val lines = Diagnostics.usageLines(root, "no_backup", "")
+            assertTrue("no_backup/bento: 2 MB, 2 files" in lines)
+            assertTrue("no_backup/bento/uploads/blobs/original: 2 MB, 1 files" in lines)
+            assertTrue("no_backup/bento/db: 0 MB, 1 files" in lines)
+            assertFalse(lines.any { "/ab" in it || "abcd" in it })
+            val report = Diagnostics.report(
+                DiagnosticFacts("0.4.0", "ready", null, null, null, null, null),
+                "Phone",
+                emptyList(),
+                lines
+            )
+            assertTrue("[storage]\nno_backup/bento: 2 MB, 2 files" in report)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

@@ -29,6 +29,7 @@ pub mod pairing;
 pub mod photo_layout;
 pub mod photo_time;
 pub mod photos;
+pub mod playback;
 pub mod search;
 pub mod search_parser;
 pub mod search_scoring;

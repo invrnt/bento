@@ -37,6 +37,7 @@ use bento_adapters::db::clock::SystemClock;
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::manifest::SQLiteManifestJournal;
 use bento_adapters::media::generator::transcode_micro_webp;
+use bento_adapters::media::playback_state::SQLitePlaybackStateRepository;
 use bento_adapters::media::{LocalBlobPathResolver, SQLiteBlobRefCatalog};
 use bento_adapters::repositories::ids::new_id;
 use bento_adapters::repositories::thumbnail_packs::SQLiteThumbnailPackCatalog;
@@ -51,6 +52,7 @@ use bento_adapters::storage::cache::{
 };
 use bento_adapters::storage::local_blob_store::LocalBlobStoreAdapter;
 use bento_adapters::storage::maintenance::{LocalEphemeralCache, SQLiteStorageInventory};
+use bento_adapters::storage::orphan_sweep::LocalOrphanBlobSweeper;
 use bento_adapters::storage::stream_chunks::FsStreamChunkCache;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_application::activity::{
@@ -70,7 +72,8 @@ use bento_application::ingestion::assets::{
     AssetFileQueryService, AssetIngestionService, IndexingPolicySourcePort, LiveIndexingPolicy,
     RemoteUploadSchedulerPort as IngestionUploadSchedulerPort, UploadExecutorPort,
 };
-use bento_application::media::service::BlobRefCatalogPort;
+use bento_application::media::playback::VideoPlaybackService;
+use bento_application::media::service::{BlobRefCatalogPort, RemoteUploadSchedulerPort as MediaUploadSchedulerPort};
 use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photo_versions::PhotoVersionService;
 use bento_application::storage_maintenance::{
@@ -100,6 +103,8 @@ use bento_ports::backup::{MediaRead, PathInfo, ScannedFile};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort};
 use bento_ports::device::DeviceConditionsPort;
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
+use bento_ports::media::BlobPathResolverPort;
+use bento_ports::playback::OrphanBlobSweeperPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 use bento_ports::search::SearchIndexPort;
 use bento_ports::storage_maintenance::{CacheReclaimResult, CacheUsage};
@@ -141,6 +146,10 @@ pub struct StoragePipelineComponents {
     pub thumbnail_packs: Arc<SQLiteThumbnailPackCatalog>,
     pub pack_reader: Arc<ThumbnailPackReader>,
     pub pack_builder: Arc<ThumbnailPackBuilder>,
+    /// Video playback copies (`docs/architecture/video-playback-copies.md`).
+    pub playback: Arc<VideoPlaybackService>,
+    /// Deletes local blob files whose content is already in Telegram and that nothing points to.
+    pub orphan_sweeper: Arc<dyn OrphanBlobSweeperPort>,
 }
 
 impl StoragePipelineComponents {
@@ -514,6 +523,31 @@ pub fn build_storage_pipeline(
         clock_port.clone(),
     ));
 
+    let playback = Arc::new(VideoPlaybackService::new(
+        assets.clone(),
+        blob_refs.clone(),
+        local_store.clone(),
+        manifest.clone(),
+        clock_port.clone(),
+        services::get_playback_source(
+            settings,
+            &factory,
+            blob_refs.clone() as Arc<dyn BlobRefCatalogPort>,
+            resolver.clone() as Arc<dyn BlobPathResolverPort>,
+        ),
+        services::get_video_transcoder(settings),
+        Arc::new(SQLitePlaybackStateRepository::new(factory.clone(), clock_port.clone())),
+        jobs.clone(),
+        Some(pipeline.clone() as Arc<dyn MediaUploadSchedulerPort>),
+        data_dir.join("cache").join("media").join("playback"),
+        settings.video_playback_copies,
+    ));
+    // The local blob store writes `<data_dir>/uploads/blobs/<kind>/…`.
+    let orphan_sweeper: Arc<dyn OrphanBlobSweeperPort> = Arc::new(LocalOrphanBlobSweeper::new(
+        factory.clone(),
+        data_dir.join("uploads").join("blobs"),
+    ));
+
     let components = Arc::new(StoragePipelineComponents {
         settings: settings.clone(),
         data_dir,
@@ -543,6 +577,8 @@ pub fn build_storage_pipeline(
         thumbnail_packs,
         pack_reader,
         pack_builder,
+        playback,
+        orphan_sweeper,
     });
     let _ = holder.set(Arc::downgrade(&components));
     Ok(components)

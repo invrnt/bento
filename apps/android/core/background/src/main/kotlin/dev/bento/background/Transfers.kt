@@ -158,7 +158,11 @@ class TransferJobService : JobService() {
             val outcome = runCatching { runTransfer(engine) }
             if (outcome.exceptionOrNull() is kotlinx.coroutines.CancellationException) return@launch
             val drained = outcome.getOrNull() == TransferOutcome.DRAINED
-            if (drained) BackupPrefsMirror.setTransferPending(this@TransferJobService, false)
+            if (drained) {
+                BackupPrefsMirror.setTransferPending(this@TransferJobService, false)
+                // Playback copies of the new videos, the next time the phone charges.
+                runCatching { BackgroundEntryPoint.get(this@TransferJobService).scheduler().enqueueTranscode() }
+            }
             // Not drained (stalled, time cap, failure): JobScheduler runs the same user-initiated job again,
             // screen off included. Finishing without a reschedule left the rest to WorkManager, which Doze and
             // Battery Saver hold back for hours.
@@ -211,6 +215,9 @@ class TransferForegroundService : Service() {
                 val outcome = runCatching { runTransfer(engine) }
                 if (outcome.getOrNull() == TransferOutcome.DRAINED) {
                     BackupPrefsMirror.setTransferPending(this@TransferForegroundService, false)
+                    runCatching {
+                        BackgroundEntryPoint.get(this@TransferForegroundService).scheduler().enqueueTranscode()
+                    }
                 } else if (outcome.exceptionOrNull() !is kotlinx.coroutines.CancellationException) {
                     // A foreground service cannot restart itself from the background: continue as WorkManager runs.
                     runCatching {

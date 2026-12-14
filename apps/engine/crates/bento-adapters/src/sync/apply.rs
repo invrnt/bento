@@ -830,6 +830,7 @@ impl<'c> ApplyContext<'c> {
             "asset_sources",
             "asset_text",
             "asset_ocr_checks",
+            "playback_copies",
             "ocr_blocks",
             "pdf_pages",
             "asset_embedding_chunks",
@@ -1961,6 +1962,55 @@ mod tests {
                 "SELECT hlc FROM sync_purged WHERE space_id = 'personal' AND entity = 'asset'"
             ),
             Some(peer(50))
+        );
+    }
+
+    #[tokio::test]
+    async fn playback_blobs_sync_like_previews_and_a_purge_clears_the_local_copy_state() {
+        let test = setup();
+        let video = with(asset_fields(), json!({"kind": "video", "mime_type": "video/mp4"}));
+        apply(
+            &test,
+            &[
+                op(SyncEntity::Asset, "asset_1", &peer(10), video),
+                op(
+                    SyncEntity::Blob,
+                    "blob_p",
+                    &peer(11),
+                    json!({
+                        "asset_id": "asset_1",
+                        "kind": "playback",
+                        "size_bytes": 5,
+                        "sha256": null,
+                        "encryption_mode": "aes_gcm_stream",
+                        "key_epoch": 1,
+                        "format_version": 2,
+                        "parts": [{"index": 0, "channel_id": -100, "message_id": 4, "size_bytes": 5}],
+                    }),
+                ),
+            ],
+        )
+        .await;
+        assert_eq!(
+            text(&test, "SELECT kind FROM blob_refs WHERE id = 'blob_p'").as_deref(),
+            Some("playback")
+        );
+        assert_eq!(
+            test.count("SELECT count(*) FROM blob_parts WHERE blob_ref_id = 'blob_p'"),
+            1
+        );
+        assert!(test.outbox().is_empty());
+        test.exec(&format!(
+            "INSERT INTO playback_copies (asset_id, state, attempts, updated_at) VALUES ('asset_1', 'ready', 0, '{}')",
+            iso()
+        ));
+
+        assert_eq!(apply(&test, &[purge(SyncEntity::Asset, "asset_1", &peer(50))]).await, 1);
+
+        assert_eq!(test.count("SELECT count(*) FROM playback_copies"), 0);
+        assert_eq!(
+            test.count("SELECT count(*) FROM blob_refs WHERE id = 'blob_p' AND asset_id IS NULL"),
+            1
         );
     }
 

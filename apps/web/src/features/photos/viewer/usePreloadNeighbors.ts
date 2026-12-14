@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Asset } from "../../../api/photos";
-import { assetPreviewUrl } from "../../../api/photos";
+import { assetPreviewUrl, videoSourceFor } from "../../../api/photos";
 
 /** Previews warmed at once. */
 export const preloadConcurrency = 2;
@@ -8,22 +8,81 @@ export const preloadConcurrency = 2;
 export const preloadMemory = 8;
 /** Start anyway when the current item never reports ready (videos, slow or failed previews). */
 export const preloadFallbackDelayMs = 500;
+/** How much of a neighbour video's playback copy is requested ahead: its first 1 MiB. */
+export const playbackWarmBytes = 1024 * 1024;
+export const playbackWarmRange = `bytes=0-${playbackWarmBytes - 1}`;
 
 type Warmed = { done: boolean; image: HTMLImageElement };
 
-/** What to warm for an asset: the preview for a photo, the poster preview (never the stream) for a video. */
+/**
+ * What to warm as an image: the preview for a photo, the poster preview for a video (its stream is never loaded whole;
+ * see `playbackWarmUrl` for the first bytes of a playback copy).
+ */
 export function preloadUrl(asset: Pick<Asset, "id" | "preview_url">): string {
   return assetPreviewUrl(asset);
 }
 
+/** Offsets from the current item in `neighborsToPreload` order. */
+const neighborOffsets = [1, -1, 2, -2] as const;
+
+function presentOffsets(index: number, total: number): number[] {
+  return index < 0 ? [] : neighborOffsets.filter((offset) => index + offset >= 0 && index + offset < total);
+}
+
 /** The items around `index` worth warming, nearest first: next, previous, next + 1, previous - 1. */
 export function neighborsToPreload<A>(assets: readonly A[], index: number): A[] {
-  if (index < 0) {
+  return presentOffsets(index, assets.length).map((offset) => assets[index + offset]);
+}
+
+/**
+ * The next and previous items of a `neighborsToPreload(assets, index)` list, given the `index` and `assets.length` it
+ * was built with. Without a position nothing is known to be adjacent.
+ */
+export function adjacentNeighbors<A>(preload: readonly A[], position?: { index: number; total: number }): A[] {
+  if (!position) {
     return [];
   }
-  return [index + 1, index - 1, index + 2, index - 2]
-    .filter((at) => at >= 0 && at < assets.length)
-    .map((at) => assets[at]);
+  const offsets = presentOffsets(position.index, position.total);
+  return preload.filter((_, at) => Math.abs(offsets[at] ?? 0) === 1);
+}
+
+/** The playback copy of a video that will stream from it (not local, has a copy), else null. */
+export function playbackWarmUrl(
+  asset: Pick<Asset, "id" | "kind" | "locally_available" | "playback_url">,
+): string | null {
+  if (asset.kind !== "video") {
+    return null;
+  }
+  const source = videoSourceFor(asset);
+  return source.fallbackSrc ? source.src : null;
+}
+
+/** The distinct playback copies worth starting for these (adjacent) neighbours, in order. */
+export function playbackWarmUrls(assets: readonly Asset[]): string[] {
+  const urls = assets.map(playbackWarmUrl).filter((url): url is string => url !== null);
+  return Array.from(new Set(urls));
+}
+
+/**
+ * Requests the first `playbackWarmBytes` of a playback copy at low priority, so the engine has fetched its first chunks
+ * (the response is `no-store`, so the warm-up lives in the engine's stream chunk cache, not the browser's). Reads the
+ * partial body to the end; a full (non-206) response is cancelled. Never throws.
+ */
+export async function warmPlaybackStart(
+  url: string,
+  signal: AbortSignal,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  try {
+    const response = await fetcher(url, { headers: { Range: playbackWarmRange }, priority: "low", signal });
+    if (response.status === 206) {
+      await response.arrayBuffer();
+    } else {
+      await response.body?.cancel();
+    }
+  } catch {
+    // Aborted, offline or no copy after all: the player loads it on its own.
+  }
 }
 
 function warm(url: string, onDone: () => void): Warmed {
@@ -130,6 +189,84 @@ export function usePreloadNeighbors(assets: readonly Asset[], ready: boolean): v
       }
       if (preloader.pump === pump) {
         preloader.pump = idle;
+      }
+    };
+  }, [key, ready]);
+}
+
+/** Finished warm-ups remembered so paging back and forth does not request them again. */
+const warmedMemory = 16;
+
+type WarmRun = { controller: AbortController; key: string; started: Set<string> };
+
+function remember(warmed: Set<string>, url: string) {
+  warmed.delete(url);
+  warmed.add(url);
+  for (const old of warmed) {
+    if (warmed.size <= warmedMemory) {
+      return;
+    }
+    warmed.delete(old);
+  }
+}
+
+/**
+ * Starts the first megabyte of the adjacent (±1) neighbours' playback copies, alongside the poster previews, so
+ * arrowing onto a video that streams from its copy starts at once. Same gate as `usePreloadNeighbors` (the current
+ * item ready, or a short delay); requests still running are aborted when the neighbours change or on unmount.
+ */
+export function usePlaybackWarmup(adjacent: readonly Asset[], ready: boolean): void {
+  const warmedRef = useRef<Set<string>>(new Set());
+  const runRef = useRef<WarmRun | null>(null);
+  const key = playbackWarmUrls(adjacent).join("\n");
+
+  useEffect(() => {
+    if (!key) {
+      return;
+    }
+    const run: WarmRun = { controller: new AbortController(), key, started: new Set() };
+    runRef.current = run;
+    return () => {
+      run.controller.abort();
+      if (runRef.current === run) {
+        runRef.current = null;
+      }
+    };
+  }, [key]);
+
+  useEffect(() => {
+    const run = runRef.current;
+    if (!run || run.key !== key) {
+      return;
+    }
+    const warmed = warmedRef.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    function start() {
+      if (!run) {
+        return;
+      }
+      for (const url of key.split("\n")) {
+        if (run.started.has(url) || warmed.has(url)) {
+          continue;
+        }
+        run.started.add(url);
+        void warmPlaybackStart(url, run.controller.signal).then(() => {
+          if (!run.controller.signal.aborted) {
+            remember(warmed, url);
+          }
+        });
+      }
+    }
+
+    if (ready) {
+      start();
+    } else {
+      timer = setTimeout(start, preloadFallbackDelayMs);
+    }
+    return () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
       }
     };
   }, [key, ready]);

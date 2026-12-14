@@ -89,7 +89,7 @@ async fn resolve_drive_path(State(state): State<AppState>, headers: HeaderMap, u
     let result = async {
         let use_cases = drive_path_use_cases(&state);
         let item = use_cases.resolve(parse_drive_ref(&path)?).await?;
-        _resolved(&state, &item)
+        _resolved(&state, &item).await
     }
     .await;
     _handle(&headers, result)
@@ -173,7 +173,7 @@ async fn lookup_assets(State(state): State<AppState>, headers: HeaderMap, body: 
             .map(|(sha256, found)| (sha256.clone(), found.path.clone(), _asset_response(&found.asset, false)))
             .collect();
         let responses: Vec<AssetResponse> = ordered.iter().map(|(_, _, response)| response.clone()).collect();
-        let responses = _apply_local_states(&state, responses)?;
+        let responses = _apply_local_states(&state, responses).await?;
         let mut items = Map::new();
         for ((sha256, path, _), response) in ordered.into_iter().zip(responses) {
             items.insert(sha256, json!({"asset": to_value(&response), "path": path}));
@@ -219,12 +219,11 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Result<Value, DomainError> {
-    let asset = item
-        .asset
-        .as_ref()
-        .map(|asset| _apply_local_state(state, _asset_response(asset, false)))
-        .transpose()?;
+async fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Result<Value, DomainError> {
+    let asset = match &item.asset {
+        Some(asset) => Some(_apply_local_state(state, _asset_response(asset, false)).await?),
+        None => None,
+    };
     Ok(json!({
         "kind": item.kind.as_str(),
         "path": item.path,

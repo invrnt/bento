@@ -706,6 +706,21 @@ mod tests {
     }
 
     #[test]
+    fn playback_blobs_are_captured_like_previews_once_remote() {
+        let test = setup();
+        test.write(|session| add_asset(session, "asset_1"));
+        test.clear_outbox();
+        test.write(|session| add_blob(session, "local_playback_p", "asset_1", "local", "playback", 0));
+        assert!(test.outbox().is_empty());
+        test.write(|session| add_blob(session, "blob_p", "asset_1", "telegram", "playback", 1));
+        let recorded = test.outbox();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!((recorded[0].0.as_str(), recorded[0].1.as_str()), ("blob", "blob_p"));
+        assert_eq!(recorded[0].3["kind"], json!("playback"));
+        assert_eq!(recorded[0].3["parts"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
     fn raw_sql_below_the_session_helpers_is_never_captured() {
         let test = setup();
         test.write(|session| {

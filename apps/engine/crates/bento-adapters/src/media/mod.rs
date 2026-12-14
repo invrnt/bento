@@ -6,7 +6,10 @@ pub mod generator;
 pub mod image_formats;
 pub mod metadata;
 pub mod pdfium_library;
+pub mod playback_source;
+pub mod playback_state;
 pub mod thumbhash;
+pub mod transcode;
 pub mod video_tags;
 pub mod xmp;
 

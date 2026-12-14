@@ -209,6 +209,9 @@ Security attention items:
 
 `GET /assets/{id}/content` streams decrypted bytes with `Accept-Ranges: bytes`, `Range` support (206), correct `Content-Type`, and `Content-Disposition: inline`. It never loads originals into grids. `/assets/{id}/download` stays as the attachment download.
 
+`GET /assets/{id}/playback` serves a video's playback copy the same way (`video/mp4`), but a remote copy always streams
+by ranges through the stream chunk cache, whatever its size (`architecture/video-playback-copies.md` §5).
+
 Remote originals up to 32 MiB (`FULL_FETCH_THRESHOLD_BYTES`) are downloaded whole into the blob cache
 (`data/cache/blobs`) on first open and then served from disk. Larger ones stream by range: every remote read covers one
 whole 1 MiB-aligned chunk of the plaintext (`STREAM_CHUNK_BYTES`), downloading only the v2 segments that chunk needs,

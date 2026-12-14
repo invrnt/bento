@@ -57,6 +57,15 @@ class FakeMediaTools : MediaTools {
         calls += "metadata:$mime"
         return """{"width":4000,"height":3000,"duration_ms":null,"taken_at":null,"orientation":1,"exif":{}}"""
     }
+
+    /** When set, [transcodeVideo] fails with this bridge code (e.g. `transcode_unsupported`). */
+    var transcodeFailure: String? = null
+
+    override fun transcodeVideo(source: String, output: String, spec: String, timeoutMs: Long): String {
+        calls += "transcodeVideo:$timeoutMs"
+        transcodeFailure?.let { throw BridgeException(it, "fake transcode failure") }
+        return """{"width":1280,"height":720,"duration_ms":1000,"size_bytes":4096}"""
+    }
 }
 
 class FakeOcr(var text: String = "Factura 123") : Ocr {

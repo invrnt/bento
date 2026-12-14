@@ -1,4 +1,4 @@
--- SQLite schema of the Bento catalog at Alembic head `0016_folder_pin_position` (apps/api/migrations), generated
+-- SQLite schema of the Bento catalog at Alembic head `0017_playback_copies` (apps/api/migrations), generated
 -- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
 -- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
 -- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
@@ -573,6 +573,15 @@ CREATE TABLE "sync_applied_batches" (
 	PRIMARY KEY (space_id, batch_id)
 );
 CREATE INDEX ix_folders_pin_position ON folders (pin_position);
+CREATE TABLE playback_copies (
+	asset_id VARCHAR(64) NOT NULL, 
+	state VARCHAR(16) NOT NULL, 
+	reason VARCHAR(64), 
+	attempts INTEGER DEFAULT 0 NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (asset_id), 
+	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
+);
 
 -- Seed rows written by the migrations (0003, 0009, 0015). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);

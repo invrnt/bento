@@ -45,6 +45,8 @@ Use consistent JSON errors:
 - `duplicate_asset`
 - `invalid_folder_move`
 - `unsupported_media_type`
+- `playback_unavailable` (`404`, `details: {asset_id}`): `GET /api/assets/{id}/playback` on an asset without a video
+  playback copy (`../architecture/video-playback-copies.md` §5).
 - `upload_too_large`
 - `storage_unavailable`
 - `telegram_not_configured`

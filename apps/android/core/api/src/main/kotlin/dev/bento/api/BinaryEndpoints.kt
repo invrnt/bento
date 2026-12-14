@@ -63,6 +63,9 @@ object AssetPaths {
 
     fun content(assetId: String) = "/api/assets/${segment(assetId)}/content"
 
+    /** A video's 720p playback copy (`video/mp4`, Range; 404 `playback_unavailable` without one). */
+    fun playback(assetId: String) = "/api/assets/${segment(assetId)}/playback"
+
     fun download(assetId: String) = "/api/assets/${segment(assetId)}/download"
 
     /** Motion Photo's embedded MP4 (`video/mp4`, Range supported; 404 when the asset is not a Motion Photo). */

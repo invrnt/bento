@@ -486,6 +486,17 @@
             "title": "Placement",
             "type": "string"
           },
+          "playback_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playback Url"
+          },
           "preview_url": {
             "anyOf": [
               {
@@ -6189,6 +6200,73 @@
           }
         },
         "summary": "Pin Asset Offline"
+      }
+    },
+    "/api/assets/{asset_id}/playback": {
+      "get": {
+        "description": "The video's playback copy (720p H.264/AAC MP4, `docs/architecture/video-playback-copies.md`), range-capable with the same headers as `/content` (`HEAD` too). A copy that is not on this device always streams by ranges from the vault. 404 `playback_unavailable` when the asset has no copy.",
+        "operationId": "asset_playback_api_assets__asset_id__playback_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "required": false,
+            "schema": {
+              "title": "Range",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The whole copy"
+          },
+          "206": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The requested byte range"
+          },
+          "404": {
+            "description": "`asset_not_found` or `playback_unavailable`"
+          },
+          "416": {
+            "description": "Range not satisfiable (`Content-Range: bytes */{size}`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asset Playback"
       }
     },
     "/api/assets/{asset_id}/preview": {

@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Asset } from "../../../api/photos";
-import { assetDownloadUrl, assetPreviewUrl, assetThumbnailUrl } from "../../../api/photos";
+import { assetDownloadUrl, assetPreviewUrl, assetThumbnailUrl, videoSourceFor } from "../../../api/photos";
 import { Spinner } from "../../../components/Spinner";
 import { useElementSize } from "../../../components/useElementSize";
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { thumbhashPlaceholder } from "../../../lib/thumbhashPlaceholder";
-import { contentUrl } from "../../quicklook/quickLookModel";
 import type { BoxSize } from "./fitBox";
 import { fitBox, normalizeRotation } from "./fitBox";
 import { MotionPlayer } from "./MotionPlayer";
@@ -35,7 +34,8 @@ function viewportStage(): BoxSize {
 /**
  * The viewer's media area. The media gets a fixed box from its known size before any pixel arrives, so paging never
  * collapses or reflows: photos stack the ThumbHash, the cached grid thumbnail and the sharp preview; videos get the
- * player at its final size. Clicks outside the box fall through to the lightbox backdrop.
+ * player at its final size, playing the original when it is on this device and else the lighter playback copy (back
+ * to the original once if the copy fails). Clicks outside the box fall through to the lightbox backdrop.
  */
 export function MediaStage({ asset, className, motionOn, onPreviewSettled }: MediaStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -172,6 +172,7 @@ function PhotoStage({
 
 function VideoStage({ asset, stage }: { asset: Asset; stage: BoxSize }) {
   const box = fitBox({ fallbackAspect: videoFallbackAspect, media: asset, stage });
+  const source = videoSourceFor(asset);
 
   return (
     <div
@@ -184,12 +185,13 @@ function VideoStage({ asset, stage }: { asset: Asset; stage: BoxSize }) {
         className="size-full"
         downloadUrl={assetDownloadUrl(asset)}
         durationMs={asset.duration_ms}
+        fallbackSrc={source.fallbackSrc}
         globalShortcuts
         height={box.height}
         label={asset.filename}
         placeholder={thumbhashPlaceholder(asset.thumbhash)}
         poster={assetPreviewUrl(asset)}
-        src={contentUrl(asset)}
+        src={source.src}
         width={box.width}
       />
     </div>

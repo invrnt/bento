@@ -3,6 +3,7 @@
 //! plumbing every route module shares : the error-model JSON (`error_json`),
 //! request ids, ISO-8601 datetime rendering, the FastAPI-compatible `422` (`ValidJson`, `QueryParams`).
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ use serde_json::{Map, Value, json};
 
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::media::LocalBlobPathResolver;
+use bento_adapters::media::playback_state::SQLitePlaybackStateRepository;
 use bento_adapters::repositories::photo_details::SQLitePhotoDetails;
 use bento_adapters::repositories::{SQLiteAssetRepository, SQLiteFolderRepository};
 use bento_adapters::storage::local_blob_store::LocalBlobStoreAdapter;
@@ -33,6 +35,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::exif::summarize_exif;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_infrastructure::settings::Settings;
+use bento_ports::playback::PlaybackStateRepositoryPort;
 use bento_ports::repositories::FolderRepositoryPort;
 
 use crate::main_module::AppState;
@@ -638,6 +641,8 @@ pub struct AssetResponse {
     pub replaced_by: Option<String>,
     /// A Motion Photo: `GET /assets/{id}/motion` streams its video.
     pub motion: bool,
+    /// `/api/assets/{id}/playback` when the video has a playback copy (`architecture/video-playback-copies.md` §5).
+    pub playback_url: Option<String>,
     /// Detail only (`GET /photos/{id}`).
     pub sources: Vec<AssetSourceResponse>,
     /// Detail only: the trashed asset this edited version replaced.
@@ -813,6 +818,7 @@ pub fn _asset_response(asset: &Asset, duplicate: bool) -> AssetResponse {
         replaced_by: asset.replaced_by.clone(),
         motion: metadata.media_subtype == Some(MediaSubtype::MotionPhoto)
             && metadata.motion_video_bytes.is_some_and(|bytes| bytes != 0),
+        playback_url: None,
         sources: Vec::new(),
         previous_version_id: None,
     }
@@ -836,7 +842,7 @@ pub fn _exif_response(asset: &Asset) -> Option<ExifSummaryResponse> {
 
 /// Grid overlays for a page (`api/android-endpoints.md` §5): remote state, thumbnail etag, and the thumbnail's
 /// dimensions when the asset has none of its own; then the local states. Batched queries only.
-pub fn _apply_grid_details(
+pub async fn _apply_grid_details(
     state: &AppState,
     mut responses: Vec<AssetResponse>,
 ) -> Result<Vec<AssetResponse>, DomainError> {
@@ -858,28 +864,47 @@ pub fn _apply_grid_details(
             response.thumbnail_url = Some(format!("/api/assets/{}/thumbnail?size=256&etag={etag}", response.id));
         }
     }
-    _apply_local_states(state, responses)
+    _apply_local_states(state, responses).await
 }
 
-/// Fills `offline_pinned`/`locally_available` for a page of assets with one batched lookup.
-pub fn _apply_local_states(
+/// Fills `offline_pinned`/`locally_available` and `playback_url` for a page of assets: one batched lookup each.
+pub async fn _apply_local_states(
     state: &AppState,
     mut responses: Vec<AssetResponse>,
 ) -> Result<Vec<AssetResponse>, DomainError> {
     let ids: Vec<String> = responses.iter().map(|response| response.id.clone()).collect();
     let states = _photo_details(state)?.local_states(&ids)?;
+    let with_playback = _playback_ids(state, &responses).await?;
     for response in &mut responses {
         if let Some(local) = states.get(&response.id) {
             response.offline_pinned = local.offline_pinned;
             response.locally_available = local.locally_available;
         }
+        if with_playback.contains(&response.id) {
+            response.playback_url = Some(format!("/api/assets/{}/playback", response.id));
+        }
     }
     Ok(responses)
 }
 
+/// The videos among `responses` that have a playback copy: one query for the page, none without videos.
+async fn _playback_ids(state: &AppState, responses: &[AssetResponse]) -> Result<HashSet<String>, DomainError> {
+    let videos: Vec<String> = responses
+        .iter()
+        .filter(|response| response.kind == AssetKind::Video.as_str())
+        .map(|response| response.id.clone())
+        .collect();
+    if videos.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let components = storage_pipeline(state)?;
+    let repository = SQLitePlaybackStateRepository::new(components.session_factory.clone(), components.clock.clone());
+    Ok(repository.with_playback(&videos).await?.into_iter().collect())
+}
+
 /// One asset with its local states (`_apply_local_states(request, [response])[0]`).
-pub fn _apply_local_state(state: &AppState, response: AssetResponse) -> Result<AssetResponse, DomainError> {
-    let mut responses = _apply_local_states(state, vec![response])?;
+pub async fn _apply_local_state(state: &AppState, response: AssetResponse) -> Result<AssetResponse, DomainError> {
+    let mut responses = _apply_local_states(state, vec![response]).await?;
     responses
         .pop()
         .ok_or_else(|| DomainError::new("internal_error", "Empty response page", Map::new()))

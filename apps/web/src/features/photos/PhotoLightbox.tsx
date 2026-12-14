@@ -14,7 +14,7 @@ import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
 import { InfoPanel } from "./viewer/InfoPanel";
 import { MediaStage } from "./viewer/MediaStage";
-import { usePreloadNeighbors } from "./viewer/usePreloadNeighbors";
+import { adjacentNeighbors, usePlaybackWarmup, usePreloadNeighbors } from "./viewer/usePreloadNeighbors";
 import { useViewerAsset } from "./viewer/useViewerAsset";
 
 export type PhotoLightboxApi = Pick<PhotosApi, "editDate" | "getPhoto" | "rotatePhoto">;
@@ -31,7 +31,10 @@ export type PhotoLightboxProps = {
   onShare?: (asset: Asset) => void;
   onToggleFavorite: (asset: Asset) => void;
   position?: { index: number; total: number };
-  /** Neighbours whose previews are warmed for instant paging, highest priority first. */
+  /**
+   * Neighbours whose previews are warmed for instant paging, highest priority first (`neighborsToPreload`). With
+   * `position`, the next and previous videos that stream from a playback copy also get its first megabyte requested.
+   */
   preload?: Asset[];
 };
 
@@ -84,6 +87,7 @@ function PhotoViewer({
   const { actionError, applyUpdate, asset, rotate, rotating } = useViewerAsset(api, assetProp, infoOpen, onAssetChange);
   const isVideo = asset.kind === "video";
   usePreloadNeighbors(preload, settledId === asset.id);
+  usePlaybackWarmup(adjacentNeighbors(preload, position), settledId === asset.id);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: asset.id is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {

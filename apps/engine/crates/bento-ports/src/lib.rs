@@ -18,6 +18,7 @@ pub mod manifest;
 pub mod media;
 pub mod models;
 pub mod pairing;
+pub mod playback;
 pub mod providers;
 pub mod repositories;
 pub mod search;

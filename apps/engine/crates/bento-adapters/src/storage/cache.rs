@@ -1,4 +1,5 @@
-//! Local plaintext copies of remote blobs (`cache_entries`) with LRU eviction of uploaded originals.
+//! Local plaintext copies of remote blobs (`cache_entries`) with LRU eviction of uploaded originals and video
+//! playback copies.
 //!
 //! Entries point either at the file ingestion stored under `uploads/` (kept after upload) or at a download
 //! under `cache/blobs/`. Files are content-addressed and never modified in place; a file is only deleted
@@ -23,7 +24,9 @@ use super::{is_relative_to, resolve_path, to_thread};
 use crate::backup::sql::{DbExt, db_err, placeholders, req_time, sql_err, text_values, to_db_time};
 use crate::db::Database;
 
-pub const EVICTABLE_KINDS: [BlobKind; 1] = [BlobKind::Original];
+pub const EVICTABLE_KINDS: [BlobKind; 2] = [BlobKind::Original, BlobKind::Playback];
+/// Jobs that keep an asset's cached blobs from eviction. Not `video_playback`: it waits for charging and would pin
+/// originals for hours; a copy is only made from what is still local.
 pub const PROCESSING_JOB_TYPES: [JobType; 7] = [
     JobType::Thumbnail,
     JobType::PdfThumbnail,
@@ -265,7 +268,7 @@ impl SQLiteBlobCache {
         Ok(self.evictable_usage().await?.bytes > max_bytes)
     }
 
-    /// LRU-evict uploaded originals until their total is at most `max_bytes` (None evicts all eligible).
+    /// LRU-evict uploaded originals and playback copies until their total is at most `max_bytes` (None evicts all eligible).
     ///
     /// Never touches thumbnails/previews, blobs not uploaded yet, recently read or leased files, or originals
     /// whose asset still has local processing pending. Orphaned entries are always cleaned up.
@@ -850,6 +853,38 @@ mod tests {
             .into_iter()
             .collect();
         assert_eq!(remaining, expected);
+    }
+
+    #[tokio::test]
+    async fn playback_copies_are_evicted_like_originals_and_transcodes_do_not_pin_them() {
+        let mut library = Library::new();
+        let playback = library
+            .cached(BlobKind::Playback, StorageBackend::Telegram, 999, None)
+            .await;
+        let original = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 999, None)
+            .await;
+        let at = to_db_time(&now());
+        library
+            .db
+            .write(|conn| {
+                conn.execute(
+                    "INSERT INTO jobs (id, type, status, priority, payload, attempts, max_attempts, abandoned, \
+                     asset_id, created_at, updated_at) VALUES ('job_1', 'video_playback', 'queued', 4, '{}', 0, 3, \
+                     0, 'asset_2', ?1, ?1)",
+                    [&at],
+                )
+                .map_err(sql_err)?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(library.cache.evictable_usage().await.unwrap().bytes, 2 * MB);
+
+        let result = library.cache.evict(Some(0)).await.unwrap();
+
+        assert_eq!((result.freed_bytes, result.deleted_files), (2 * MB, 2));
+        assert!(!playback.1.exists() && !original.1.exists());
+        assert!(!PROCESSING_JOB_TYPES.contains(&JobType::VideoPlayback));
     }
 
     #[tokio::test]

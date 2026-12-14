@@ -47,13 +47,14 @@ fn deferral(reasons: &[(JobClass, WaitReason)], wifi_override_before: Option<Dat
 }
 
 #[test]
-fn low_battery_adds_an_indexing_deferral_on_top_of_the_host_rules() {
+fn low_battery_adds_indexing_and_transcode_deferrals_on_top_of_the_host_rules() {
     let low = Arc::new(Low(AtomicBool::new(true)));
     let now = Utc::now();
     let host = deferral(
         &[
             (JobClass::VideoUpload, WaitReason::Wifi),
             (JobClass::Indexing, WaitReason::Thermal),
+            (JobClass::Transcode, WaitReason::Thermal),
         ],
         None,
     );
@@ -66,7 +67,8 @@ fn low_battery_adds_an_indexing_deferral_on_top_of_the_host_rules() {
         merged.reasons,
         BTreeMap::from([
             (JobClass::VideoUpload, WaitReason::Wifi),
-            (JobClass::Indexing, WaitReason::Battery)
+            (JobClass::Indexing, WaitReason::Battery),
+            (JobClass::Transcode, WaitReason::Battery)
         ])
     );
     assert_eq!(merged.wifi_override_before, Some(now));

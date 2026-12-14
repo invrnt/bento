@@ -14,6 +14,7 @@ use serde_json::{Map, Value as JsonValue};
 use bento_domain::device::{JobClass, JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobStatus, JobType, default_base_delay};
+use bento_domain::storage::BlobKind;
 use bento_ports::jobs::{
     ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, JobWakePort, NewJob, SelectiveJobQueuePort,
 };
@@ -77,6 +78,7 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
     let kind = "json_extract(jobs.payload, '$.kind')";
     let videos = "SELECT assets.id FROM assets WHERE assets.kind = 'video'";
     let remote = format!("jobs.type = '{}'", JobType::RemoteUpload.as_str());
+    let playback = BlobKind::Playback.as_str();
     let mut condition: Condition = match job_class {
         JobClass::OriginalUpload => (
             format!(
@@ -84,11 +86,15 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
             ),
             vec![],
         ),
+        // Playback copies are video-sized: they follow the video rules, whatever the asset row says.
         JobClass::VideoUpload => (
-            format!("{remote} AND {kind} = 'original' AND jobs.asset_id IN ({videos})"),
+            format!("{remote} AND (({kind} = 'original' AND jobs.asset_id IN ({videos})) OR {kind} = '{playback}')"),
             vec![],
         ),
-        JobClass::DerivedUpload => (format!("{remote} AND ({kind} IS NULL OR {kind} != 'original')"), vec![]),
+        JobClass::DerivedUpload => (
+            format!("{remote} AND ({kind} IS NULL OR {kind} NOT IN ('original', '{playback}'))"),
+            vec![],
+        ),
         JobClass::Indexing => (
             format!(
                 "jobs.type IN ('{}', '{}')",
@@ -98,6 +104,7 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
             vec![],
         ),
         JobClass::BulkLocal => (format!("jobs.type = '{}'", JobType::BackupUpload.as_str()), vec![]),
+        JobClass::Transcode => (format!("jobs.type = '{}'", JobType::VideoPlayback.as_str()), vec![]),
         JobClass::Other => return None,
     };
     if let Some(cutoff) = deferral.wifi_override_before {
@@ -135,19 +142,15 @@ fn deferred_condition(deferral: &JobDeferral) -> Option<Condition> {
 /// Mirror of `class_condition` for one job (asset kind supplied by the caller).
 pub fn job_class(job: &Job, is_video: bool) -> JobClass {
     match job.type_ {
-        JobType::RemoteUpload => {
-            if job.payload.get("kind") == Some(&JsonValue::String("original".into())) {
-                if is_video {
-                    JobClass::VideoUpload
-                } else {
-                    JobClass::OriginalUpload
-                }
-            } else {
-                JobClass::DerivedUpload
-            }
-        }
+        JobType::RemoteUpload => match job.payload.get("kind").and_then(JsonValue::as_str) {
+            Some("original") if is_video => JobClass::VideoUpload,
+            Some("original") => JobClass::OriginalUpload,
+            Some(kind) if kind == BlobKind::Playback.as_str() => JobClass::VideoUpload,
+            _ => JobClass::DerivedUpload,
+        },
         JobType::Ocr | JobType::Embedding => JobClass::Indexing,
         JobType::BackupUpload => JobClass::BulkLocal,
+        JobType::VideoPlayback => JobClass::Transcode,
         _ => JobClass::Other,
     }
 }
@@ -853,5 +856,78 @@ mod tests {
         job.payload.insert("kind".into(), JsonValue::String("original".into()));
         assert_eq!(job_class(&job, true), JobClass::VideoUpload);
         assert_eq!(job_class(&job, false), JobClass::OriginalUpload);
+        job.payload.insert("kind".into(), JsonValue::String("playback".into()));
+        assert_eq!(job_class(&job, true), JobClass::VideoUpload);
+        assert_eq!(job_class(&job, false), JobClass::VideoUpload);
+        job.payload.insert("kind".into(), JsonValue::String("preview".into()));
+        assert_eq!(job_class(&job, true), JobClass::DerivedUpload);
+        job.type_ = JobType::VideoPlayback;
+        job.payload = Map::new();
+        assert_eq!(job_class(&job, true), JobClass::Transcode);
+    }
+
+    #[tokio::test]
+    async fn transcodes_and_playback_uploads_follow_their_own_classes() {
+        let (_dir, queue, _clock) = queue();
+        queue
+            .db
+            .with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
+                     processing_state, favorite, created_at, updated_at, placement, rotation, space_id) \
+                     VALUES ('v', 'video', 'photos', 'v.mp4', 'v.mp4', 'video/mp4', 1, 'sha', 'ready', 0, ?1, ?1, \
+                     'auto', 0, 'personal')",
+                    [format_datetime(&now())],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let for_video = || EnqueueOptions {
+            asset_id: Some("v".into()),
+            ..EnqueueOptions::default()
+        };
+        let upload = |kind: &str| {
+            let mut map = payload(Some("v"));
+            map.insert("kind".into(), JsonValue::String(kind.into()));
+            map
+        };
+        queue
+            .enqueue(JobType::VideoPlayback, 4, payload(Some("v")), for_video())
+            .await
+            .unwrap();
+        queue
+            .enqueue(JobType::RemoteUpload, 0, upload("playback"), for_video())
+            .await
+            .unwrap();
+        queue
+            .enqueue(JobType::RemoteUpload, 0, upload("preview"), for_video())
+            .await
+            .unwrap();
+        let held = |classes: &[(JobClass, WaitReason)]| ClaimOptions {
+            types: None,
+            deferral: Some(JobDeferral {
+                reasons: classes.iter().copied().collect(),
+                wifi_override_before: None,
+            }),
+        };
+
+        let backlog = queue
+            .backlog(held(&[
+                (JobClass::Transcode, WaitReason::Charging),
+                (JobClass::VideoUpload, WaitReason::Wifi),
+            ]))
+            .await
+            .unwrap();
+        assert_eq!(backlog.deferred.get(&WaitReason::Charging), Some(&1));
+        assert_eq!(backlog.deferred.get(&WaitReason::Wifi), Some(&1));
+        assert_eq!(backlog.runnable, 1);
+
+        let only_derived = held(&[(JobClass::DerivedUpload, WaitReason::Wifi)]);
+        let mut claimed = Vec::new();
+        while let Some(job) = queue.claim_next("worker-1", only_derived.clone()).await.unwrap() {
+            claimed.push(job.payload.get("kind").and_then(JsonValue::as_str).map(str::to_owned));
+        }
+        claimed.sort();
+        assert_eq!(claimed, vec![None, Some("playback".to_owned())]);
     }
 }

@@ -245,6 +245,64 @@ describe("Photos UI", () => {
     expect(box?.style.height).toBe("486px");
   });
 
+  it("plays a video's playback copy unless its original is on this device", () => {
+    const video = { filename: "clip.mp4", kind: "video" as const, mime_type: "video/mp4" };
+    const playback_url = "/api/assets/asset_1/playback";
+    const { rerender } = render(
+      <PhotoLightbox
+        asset={asset({ ...video, locally_available: false, playback_url })}
+        onClose={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    const player = () => screen.getByRole("dialog").querySelector("video");
+    expect(player()).toHaveAttribute("src", "/api/assets/asset_1/playback");
+
+    rerender(
+      <PhotoLightbox
+        asset={asset({ ...video, locally_available: true, playback_url })}
+        onClose={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    expect(player()).toHaveAttribute("src", "/api/assets/asset_1/content");
+
+    rerender(
+      <PhotoLightbox
+        asset={asset({ ...video, locally_available: false, playback_url: null })}
+        onClose={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    expect(player()).toHaveAttribute("src", "/api/assets/asset_1/content");
+  });
+
+  it("falls back to the original when the playback copy fails, and downloads the original", () => {
+    render(
+      <PhotoLightbox
+        asset={asset({
+          filename: "clip.mp4",
+          kind: "video",
+          locally_available: false,
+          mime_type: "video/mp4",
+          playback_url: "/api/assets/asset_1/playback",
+        })}
+        onClose={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "clip.mp4" });
+    const video = dialog.querySelector("video") as HTMLVideoElement;
+
+    fireEvent.error(video);
+
+    expect(video).toHaveAttribute("src", "/api/assets/asset_1/content");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    const downloads = Array.from(dialog.querySelectorAll("a[href]")).map((link) => link.getAttribute("href"));
+    expect(downloads).toContain("/api/assets/asset_1/download");
+    expect(downloads.some((href) => href?.includes("/playback"))).toBe(false);
+  });
+
   it("stacks the cached thumbnail under the sharp preview in a sized box", () => {
     render(<PhotoLightbox asset={asset()} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
 
@@ -356,6 +414,56 @@ describe("Photos UI", () => {
       await waitFor(() =>
         expect(created).toEqual(["/api/assets/asset_next/preview", "/api/assets/asset_previous/preview"]),
       );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("requests the first megabyte of the next and previous videos' playback copies", async () => {
+    class FakeImage {
+      decoding = "";
+      onerror: (() => void) | null = null;
+      onload: (() => void) | null = null;
+      src = "";
+      decode() {
+        return Promise.resolve();
+      }
+    }
+    const fetchMock = vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(0), status: 206 }));
+    vi.stubGlobal("Image", FakeImage);
+    vi.stubGlobal("fetch", fetchMock);
+    const streaming = (id: string) =>
+      asset({ id, kind: "video", locally_available: false, playback_url: `/api/assets/${id}/playback` });
+    try {
+      render(
+        <PhotoLightbox
+          asset={asset()}
+          onClose={vi.fn()}
+          onToggleFavorite={vi.fn()}
+          position={{ index: 2, total: 5 }}
+          preload={[
+            streaming("asset_next"),
+            streaming("asset_previous"),
+            streaming("asset_after_next"),
+            streaming("asset_before_previous"),
+          ]}
+        />,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      fireEvent.load(screen.getByRole("img", { name: "playa.jpg" }));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(fetchMock.mock.calls).toEqual([
+        [
+          "/api/assets/asset_next/playback",
+          expect.objectContaining({ headers: { Range: "bytes=0-1048575" }, priority: "low" }),
+        ],
+        [
+          "/api/assets/asset_previous/playback",
+          expect.objectContaining({ headers: { Range: "bytes=0-1048575" }, priority: "low" }),
+        ],
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }

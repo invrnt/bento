@@ -1,5 +1,6 @@
 package dev.bento.engine.bridge
 
+import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -92,12 +93,15 @@ object MediaMath {
 
 /**
  * [MediaTools] over the platform decoders: `ImageDecoder` (HEIC/AVIF/DNG/animated, EXIF orientation applied),
- * `MediaMetadataRetriever` for video posters and duration, `PdfRenderer` for PDF pages, `ExifInterface`.
+ * `MediaMetadataRetriever` for video posters and duration, `PdfRenderer` for PDF pages, `ExifInterface`, and
+ * Media3 Transformer for video playback copies ([Media3VideoTranscoder]).
  * One coarse call per file; outputs are written atomically.
  */
-class AndroidMediaTools : MediaTools {
+class AndroidMediaTools(context: Context) : MediaTools {
     /** Calls served (instrumented tests check the backend really uses the bridge). */
     val calls = AtomicInteger()
+
+    private val transcoder = Media3VideoTranscoder(context.applicationContext)
 
     override fun thumbnail(
         source: String,
@@ -198,6 +202,12 @@ class AndroidMediaTools : MediaTools {
                 }
             }
         }
+    }
+
+    override fun transcodeVideo(source: String, output: String, spec: String, timeoutMs: Long): String = bridgeCall {
+        calls.incrementAndGet()
+        val result = transcoder.transcode(source, File(output), TranscodeMath.parseSpec(spec), timeoutMs)
+        BridgeJson.encodeToString(TranscodeResult.serializer(), result)
     }
 
     override fun metadata(source: String, mime: String): String = bridgeCall {

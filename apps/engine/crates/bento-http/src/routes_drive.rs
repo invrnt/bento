@@ -196,7 +196,7 @@ async fn drive_items(State(state): State<AppState>, headers: HeaderMap, uri: Uri
             .filter_map(|&index| items[index].asset.take())
             .collect();
         // Remote state, thumbnail etag and local states for the page's files: batched queries, not per item.
-        let assets = _apply_grid_details(&state, assets)?;
+        let assets = _apply_grid_details(&state, assets).await?;
         for (index, asset) in positions.into_iter().zip(assets) {
             items[index].asset = Some(asset);
         }
@@ -357,8 +357,8 @@ async fn drive_quick_access(State(state): State<AppState>, headers: HeaderMap, u
                     item_count: item.item_count,
                 })
                 .collect(),
-            recent: _apply_grid_details(&state, recent)?,
-            starred: _apply_grid_details(&state, starred)?,
+            recent: _apply_grid_details(&state, recent).await?,
+            starred: _apply_grid_details(&state, starred).await?,
         })
     }
     .await;
