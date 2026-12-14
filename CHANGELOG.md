@@ -20,6 +20,15 @@ turns `[Unreleased]` into the dated release section.
 - **Android**: removing a device no longer hides the Remove button once your other devices load: the sheet
   scrolls, and its title shows once.
 
+## [0.4.5] - 2026-12-14
+
+### Fixed
+
+- **Backend**: uploading several large files no longer loops without finishing. When Telegram asks Bento to slow
+  down (it limits upload speed, more for accounts without Premium), Bento now pauses and sends fewer pieces at once
+  instead of uploading the whole file again, and a wait while posting a finished file retries only the post. 0.4.4
+  was withdrawn because of this.
+
 ## [0.4.4] - 2026-12-14
 
 ### Changed
@@ -269,7 +278,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.4...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/invrnt/bento/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/invrnt/bento/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/invrnt/bento/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.4.2
