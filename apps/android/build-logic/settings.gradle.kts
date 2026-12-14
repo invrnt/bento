@@ -1,3 +1,13 @@
+pluginManagement {
+    repositories {
+        google()
+        // Google's GCS mirror of Maven Central avoids 429s when gradlePluginPortal() redirects there.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
 dependencyResolutionManagement {
     repositories {
         google()
