@@ -23,7 +23,7 @@ concurrency:
 env:
   BUN_VERSION: "1.4.5"
   RUST_TOOLCHAIN: "1.98.0" # keep equal to RUST_TOOLCHAIN in ci.yml
-  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
 
 jobs:
   build-apks:

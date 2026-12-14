@@ -3,16 +3,18 @@
 # (cargo-ndk, release profile: thin LTO, stripped) and/or the uniffi Kotlin bindings (package dev.bento.engine.ffi).
 # :core:engine calls this script on every build (docs/architecture/android-runtime.md, §11).
 #
-#   scripts/build-android-engine.sh [--jni-libs DIR] [--bindings DIR] [--abis LIST] [--platform N] [--ndk DIR]
-#                                   [--jobs N]
+#   scripts/build-android-engine.sh [--jni-libs DIR] [--bindings DIR] [--host-lib-dir DIR] [--abis LIST]
+#                                   [--profile NAME] [--platform N] [--ndk DIR] [--jobs N]
 #
-#   --jni-libs DIR   build libbento_ffi.so for each ABI into DIR/<abi>/ (DIR is emptied first)
-#   --bindings DIR   generate the Kotlin bindings into DIR (emptied first) from the host debug library
-#   --abis LIST      comma-separated Android ABIs (default arm64-v8a,x86_64; also armeabi-v7a, x86)
-#   --platform N     Android API level the .so files link against (default 26; the app's minSdk is higher)
-#   --ndk DIR        Android NDK (default $ANDROID_NDK_HOME, else $ANDROID_HOME/ndk/<ndk from
-#                    apps/android/gradle/libs.versions.toml>)
-#   --jobs N         CARGO_BUILD_JOBS (rustc peaks at ~1 GB per job on the larger crates)
+#   --jni-libs DIR      build libbento_ffi.so for each ABI into DIR/<abi>/ (DIR is emptied first)
+#   --bindings DIR      generate the Kotlin bindings into DIR (emptied first) from the host debug library
+#   --host-lib-dir DIR  with --bindings, copy the host debug library into DIR (emptied first) for JVM tests
+#   --abis LIST         comma-separated Android ABIs (default arm64-v8a,x86_64; also armeabi-v7a, x86)
+#   --profile NAME      Cargo profile for --jni-libs (default release; e.g. android-dev for fast debug/CI builds)
+#   --platform N        Android API level the .so files link against (default 26; the app's minSdk is higher)
+#   --ndk DIR           Android NDK (default $ANDROID_NDK_HOME, else $ANDROID_HOME/ndk/<ndk from
+#                       apps/android/gradle/libs.versions.toml>)
+#   --jobs N            CARGO_BUILD_JOBS (rustc peaks at ~1 GB per job on the larger crates)
 #
 # With neither --jni-libs nor --bindings it builds both into apps/android/core/engine/build/rust-engine/.
 # Needs: cargo (stable), `cargo install cargo-ndk --version 4.1.2 --locked`, and the Rust targets of the ABIs
@@ -23,7 +25,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENGINE="$ROOT/apps/engine"
 JNI_OUT=""
 BINDINGS_OUT=""
+HOST_LIB_OUT=""
 ABIS="arm64-v8a,x86_64"
+PROFILE="release"
 PLATFORM=26
 NDK="${ANDROID_NDK_HOME:-}"
 
@@ -34,11 +38,13 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --jni-libs) JNI_OUT="${2:?--jni-libs needs a directory}"; shift 2 ;;
     --bindings) BINDINGS_OUT="${2:?--bindings needs a directory}"; shift 2 ;;
+    --host-lib-dir) HOST_LIB_OUT="${2:?--host-lib-dir needs a directory}"; shift 2 ;;
     --abis) ABIS="${2:?--abis needs a list}"; shift 2 ;;
+    --profile) PROFILE="${2:?--profile needs a name}"; shift 2 ;;
     --platform) PLATFORM="${2:?--platform needs an API level}"; shift 2 ;;
     --ndk) NDK="${2:?--ndk needs a directory}"; shift 2 ;;
     --jobs) export CARGO_BUILD_JOBS="${2:?--jobs needs a number}"; shift 2 ;;
-    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -89,12 +95,17 @@ if [ -n "$JNI_OUT" ]; then
   done
   [ ${#TARGETS[@]} -gt 0 ] || die "no ABI given"
 
+  PROFILE_ARGS=(--release)
+  if [ "$PROFILE" != "release" ]; then
+    PROFILE_ARGS=(--profile "$PROFILE")
+  fi
+
   reset_dir "$JNI_OUT"
-  say "cargo ndk ${TARGETS[*]} --platform $PLATFORM -o $JNI_OUT build -p bento-ffi --release --locked"
+  say "cargo ndk ${TARGETS[*]} --platform $PLATFORM -o $JNI_OUT build -p bento-ffi ${PROFILE_ARGS[*]} --locked"
   (
     cd "$ENGINE"
     ANDROID_NDK_HOME="$NDK" cargo ndk "${TARGETS[@]}" --platform "$PLATFORM" -o "$JNI_OUT" \
-      build -p bento-ffi --release --locked
+      build -p bento-ffi "${PROFILE_ARGS[@]}" --locked
   )
   for abi in "${ABI_LIST[@]}"; do
     abi="$(echo "$abi" | tr -d '[:space:]')"
@@ -113,21 +124,34 @@ if [ -n "$BINDINGS_OUT" ]; then
     MINGW* | MSYS* | CYGWIN*) HOST_LIB="bento_ffi.dll"; EXE=".exe" ;;
     *) HOST_LIB="libbento_ffi.so"; EXE="" ;;
   esac
+  UNIFFI_BINDGEN="${BENTO_UNIFFI_BINDGEN:-}"
   (
     cd "$ENGINE"
-    say "cargo build -p bento-ffi --features bindgen --bin uniffi-bindgen"
-    cargo build -p bento-ffi --features bindgen --bin uniffi-bindgen --locked
+    if [ -n "$UNIFFI_BINDGEN" ] && [ -x "$UNIFFI_BINDGEN" ]; then
+      say "using cached uniffi-bindgen: $UNIFFI_BINDGEN"
+    else
+      say "cargo build -p bento-ffi --features bindgen --bin uniffi-bindgen"
+      cargo build -p bento-ffi --features bindgen --bin uniffi-bindgen --locked
+      UNIFFI_BINDGEN="$TARGET_DIR/debug/uniffi-bindgen$EXE"
+    fi
     say "cargo build -p bento-ffi --lib"
     cargo build -p bento-ffi --lib --locked
   )
+  if [ -z "$UNIFFI_BINDGEN" ] || [ ! -x "$UNIFFI_BINDGEN" ]; then
+    UNIFFI_BINDGEN="$TARGET_DIR/debug/uniffi-bindgen$EXE"
+  fi
   [ -f "$TARGET_DIR/debug/$HOST_LIB" ] || die "missing $TARGET_DIR/debug/$HOST_LIB after the build"
   reset_dir "$BINDINGS_OUT"
   # uniffi.toml (package dev.bento.engine.ffi) is found through the crate's manifest; run from the workspace.
   (
     cd "$ENGINE"
-    "$TARGET_DIR/debug/uniffi-bindgen$EXE" generate --library "$TARGET_DIR/debug/$HOST_LIB" \
+    "$UNIFFI_BINDGEN" generate --library "$TARGET_DIR/debug/$HOST_LIB" \
       --language kotlin --out-dir "$BINDINGS_OUT" --no-format
   )
   [ -n "$(find "$BINDINGS_OUT" -name '*.kt' -print -quit)" ] || die "uniffi-bindgen wrote no Kotlin file"
+  if [ -n "$HOST_LIB_OUT" ]; then
+    reset_dir "$HOST_LIB_OUT"
+    cp "$TARGET_DIR/debug/$HOST_LIB" "$HOST_LIB_OUT/$HOST_LIB"
+  fi
   say "bindings: $(cd "$BINDINGS_OUT" && find . -name '*.kt' | sort | tr '\n' ' ')"
 fi

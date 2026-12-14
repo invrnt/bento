@@ -252,7 +252,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      GRADLE_OPTS: -Dorg.gradle.daemon=false
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -269,7 +269,7 @@ jobs:
           ./gradlew --console=plain
           :core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift
           ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug
-          -PbentoCargoJobs=2
+          -PbentoCargoJobs=4
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
