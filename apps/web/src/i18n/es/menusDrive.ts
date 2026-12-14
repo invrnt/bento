@@ -17,6 +17,8 @@ export const esMenusDrive = {
   "drive.menu.nameCopied": "Nombre copiado",
   "drive.menu.newAlbum": "Nuevo álbum…",
   "drive.menu.newSubfolder": "Nueva subcarpeta",
+  "drive.menu.openFileLocation": "Abrir ubicación del archivo",
+  "drive.menu.openFolderLocation": "Abrir ubicación de la carpeta",
   "drive.menu.openInNewTab": "Abrir en una pestaña nueva",
   "drive.menu.pasteOne": "Pegar aquí 1 elemento",
   "drive.menu.pasteOther": "Pegar aquí {count} elementos",

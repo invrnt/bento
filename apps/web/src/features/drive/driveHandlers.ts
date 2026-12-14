@@ -49,6 +49,8 @@ export type DriveHandlersInput = {
   dialog: DriveActionDialog;
   mutations: DriveMutations;
   navigate: (folderId: string | null) => void;
+  /** A search result's "Abrir ubicación": its folder opens with the entry focused and selected. */
+  openLocation: (entry: DriveEntry) => void;
   openQuickLook: (id: string) => void;
   quickAccess: Pick<QuickAccessState, "isPinned" | "pin" | "unpin">;
   /** Inline in the listing when the entry is listed, else the rename dialog. */
@@ -76,6 +78,7 @@ export function buildDriveHandlers({
   dialog,
   mutations,
   navigate,
+  openLocation,
   openQuickLook,
   quickAccess,
   rename,
@@ -103,6 +106,7 @@ export function buildDriveHandlers({
     move: (entry) => dialog.open({ entry, type: "move" }),
     navigate,
     openInNewTab: (id) => openInNewTab(folderHref(id)),
+    openLocation,
     quickLook: (entry) => openQuickLook(entry.id),
     rename,
     share: (entry) => share({ id: entry.id, name: entry.name }),

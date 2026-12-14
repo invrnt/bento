@@ -14,7 +14,8 @@ sealed interface Route : NavKey {
     // Top-level (navigation bar / rail): product/android.md §3.
     @Serializable data object Photos : Route
 
-    @Serializable data class Files(val folderId: String? = null) : Route
+    /** [revealId]: an item of the folder to select and scroll to ("Abrir ubicación" from Buscar). */
+    @Serializable data class Files(val folderId: String? = null, val revealId: String? = null) : Route
 
     @Serializable data object Collections : Route
 
@@ -111,7 +112,7 @@ enum class TopLevel(val route: Route, val labelRes: Int, val icon: ImageVector) 
     companion object {
         fun of(route: Route): TopLevel? = entries.firstOrNull {
             it.route::class == route::class &&
-                (route !is Route.Files || route.folderId == null)
+                (route !is Route.Files || (route.folderId == null && route.revealId == null))
         }
     }
 }

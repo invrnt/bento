@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,6 +41,16 @@ internal fun FilesPane(
     gridColumnsMin: Int
 ) {
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    // "Abrir ubicación" from Buscar: bring the selected item into view.
+    LaunchedEffect(state.reveal) {
+        val id = state.reveal ?: return@LaunchedEffect
+        val index = state.items.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            if (state.layout == FilesLayout.Grid) gridState.scrollToItem(index) else listState.scrollToItem(index)
+        }
+        actions.onRevealShown()
+    }
     val fabExpanded by remember {
         derivedStateOf { isFabExpanded(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
@@ -54,7 +67,7 @@ internal fun FilesPane(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            FilesPaneBody(state, actions, listState, gridColumnsMin)
+            FilesPaneBody(state, actions, listState, gridState, gridColumnsMin)
         }
     }
     FilesOverlays(state, uploads, audio, actions, snackbar, fabExpanded)
@@ -75,7 +88,13 @@ private fun FilesTopBar(layout: FilesLayout, actions: FilesActions, avatar: @Com
 
 /** Loading, failure, empty folder, or the items as a grid or a list. */
 @Composable
-private fun FilesPaneBody(state: FilesState, actions: FilesActions, listState: LazyListState, gridColumnsMin: Int) {
+private fun FilesPaneBody(
+    state: FilesState,
+    actions: FilesActions,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    gridColumnsMin: Int
+) {
     when {
         state.loading -> LoadingState(Modifier.fillMaxSize())
 
@@ -87,7 +106,7 @@ private fun FilesPaneBody(state: FilesState, actions: FilesActions, listState: L
 
         state.empty -> FilesEmpty(root = state.folderId == null, onNew = actions.onNew)
 
-        state.layout == FilesLayout.Grid -> FilesGrid(state, actions, gridColumnsMin)
+        state.layout == FilesLayout.Grid -> FilesGrid(state, actions, gridColumnsMin, gridState)
 
         else -> FilesList(state, actions, listState)
     }

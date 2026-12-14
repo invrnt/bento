@@ -76,4 +76,6 @@
     <string name="search_empty_body_filters">Prueba a quitar algunos filtros.</string>
     <string name="search_empty_remove_filters">Quitar filtros</string>
     <string name="search_empty_everywhere">Buscar en todas las carpetas</string>
+    <string name="search_open_file_location">Abrir ubicación del archivo</string>
+    <string name="search_open_folder_location">Abrir ubicación de la carpeta</string>
 </resources>

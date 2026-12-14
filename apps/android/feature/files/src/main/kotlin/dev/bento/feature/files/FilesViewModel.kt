@@ -96,7 +96,9 @@ data class FilesState(
     val tree: Map<String?, List<DriveItemResponse>> = emptyMap(),
     val expanded: Set<String> = emptySet(),
     /** The folder this screen was opened on (back from it leaves the screen). */
-    val startFolderId: String? = null
+    val startFolderId: String? = null,
+    /** An item "Abrir ubicación" (Buscar) selected that the listing still has to scroll to. */
+    val reveal: String? = null
 ) {
     val canGoUp: Boolean get() = folderId != startFolderId
     val selecting: Boolean get() = selection.isNotEmpty()
@@ -146,6 +148,9 @@ class FilesViewModel @Inject constructor(
     private var prepareJob: Job? = null
     private var started = false
 
+    /** "Abrir ubicación": the item to select once the listing holds it. */
+    private var pendingReveal: String? = null
+
     /** The move sheet's folder browser (blocked = the folders being moved). */
     var moveBrowser: FolderBrowser = FolderBrowser(repository, preferences, viewModelScope)
         private set
@@ -156,15 +161,22 @@ class FilesViewModel @Inject constructor(
         invalidations.topics.filter { Topic.DRIVE in it }.onEach { load(quiet = true) }.launchIn(viewModelScope)
     }
 
-    fun start(folderId: String?) {
+    /** [revealId]: open exactly [folderId] (not the last folder opened from it) and select that item there. */
+    fun start(folderId: String?, revealId: String? = null) {
         if (started) return
         started = true
         _state.update { it.copy(startFolderId = folderId) }
-        navigateTo(repository.lastOpen(folderId))
+        if (revealId != null) navigateTo(folderId, revealId) else navigateTo(repository.lastOpen(folderId))
     }
 
     /** Drill-in/out inside Archivos (the navigation bar stays; back goes up one level). */
-    fun navigateTo(folderId: String?) {
+    fun navigateTo(folderId: String?) = navigateTo(folderId, reveal = null)
+
+    /** The list scrolled to the revealed item. */
+    fun revealShown() = _state.update { it.copy(reveal = null) }
+
+    private fun navigateTo(folderId: String?, reveal: String?) {
+        pendingReveal = reveal
         loadJob?.cancel()
         repository.rememberOpen(_state.value.startFolderId, folderId)
         val cached = repository.cached(folderId) ?: if (folderId == null) repository.cachedRoot() else null
@@ -179,10 +191,19 @@ class FilesViewModel @Inject constructor(
                 fromCache = cached != null,
                 truncated = cached?.truncated ?: false,
                 selection = emptySet(),
-                focused = null
-            )
+                focused = null,
+                reveal = null
+            ).revealed()
         }
         load()
+    }
+
+    /** Selects and marks for scrolling the pending "Abrir ubicación" item once the listing holds it. */
+    private fun FilesState.revealed(): FilesState {
+        val id = pendingReveal ?: return this
+        if (items.none { it.id == id }) return this
+        pendingReveal = null
+        return copy(selection = setOf(id), reveal = id)
     }
 
     /** Back: the parent folder; false when this screen's start folder is showing (the shell handles back). */
@@ -230,7 +251,7 @@ class FilesViewModel @Inject constructor(
                         breadcrumbs = listing.breadcrumbs,
                         truncated = listing.truncated,
                         selection = state.selection.intersect(listing.items.map { it.id }.toSet())
-                    )
+                    ).revealed()
                 }
             } catch (error: ApiException) {
                 val offline = !connectivity.online()

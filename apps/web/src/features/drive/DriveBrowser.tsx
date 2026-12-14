@@ -36,7 +36,7 @@ import { DriveQuickAccess } from "./explorer/DriveQuickAccess";
 import { DriveStatusBar } from "./explorer/DriveStatusBar";
 import { DriveToolbar } from "./explorer/DriveToolbar";
 import type { DriveLayout, DriveSortState } from "./explorer/types";
-import { gridLayoutFor, listRowHeightFor } from "./explorer/types";
+import { emptyDriveFilters, gridLayoutFor, listRowHeightFor } from "./explorer/types";
 import { useDrivePreferences } from "./explorer/useDrivePreferences";
 import { useFolderHistory } from "./explorer/useFolderHistory";
 import { useQuickAccess } from "./explorer/useQuickAccess";
@@ -61,10 +61,13 @@ export type DriveBrowserProps = {
   copyToClipboard?: (text: string) => Promise<boolean>;
   importApi?: ImportApi;
   initialFolderId?: string | null;
-  onNavigate?: (folderId: string | null) => void;
+  /** Another folder opens; `revealKey` is an entry to focus and select there ("Abrir ubicación" on a search result). */
+  onNavigate?: (folderId: string | null, revealKey?: string) => void;
   photosApi?: Pick<PhotosApi, "toggleFavorite">;
   /** Undo for deletes (`POST /trash/restore`). */
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
+  /** An entry (`asset:<id>` or `folder:<id>`) to focus and select once the folder lists it. */
+  revealKey?: string | null;
   shareApi?: ShareApi;
 };
 
@@ -79,6 +82,7 @@ export function DriveBrowser({
   onNavigate,
   photosApi = defaultPhotosApi,
   restoreFromTrash = restoreTrash,
+  revealKey = null,
   shareApi,
 }: DriveBrowserProps) {
   const { preferences, update: updatePreference } = useDrivePreferences();
@@ -117,9 +121,11 @@ export function DriveBrowser({
   const focus = useDriveFocus({
     areaRef: selection.areaRef,
     gridLayout,
+    initialReveal: revealKey,
     layout,
     listRowHeight,
     openQuickLook: quickLook.open,
+    select: selection.selectOnly,
     visibleEntries,
   });
   const navigate = listing.navigate;
@@ -180,6 +186,7 @@ export function DriveBrowser({
     dialog,
     mutations,
     navigate,
+    openLocation,
     openQuickLook: quickLook.open,
     quickAccess,
     rename: rename.start,
@@ -214,8 +221,24 @@ export function DriveBrowser({
       quickLook.open(asset.id);
       return;
     }
-    focus.focusWhenListed(key, asset.id);
+    focus.focusWhenListed(key, { quickLookAssetId: asset.id });
     navigate(asset.folder_id);
+  }
+
+  /** A search result's "Abrir ubicación": open the folder that holds it, then focus and select it there. */
+  function openLocation(entry: DriveEntry) {
+    if (entry.parentId === undefined) {
+      return;
+    }
+    const key = entryKey(entry);
+    focus.focusWhenListed(key, { select: true });
+    if (entry.parentId === folderId) {
+      // A search over the open folder: its listing is loaded, so only the search and the filters go.
+      clearSearch();
+      listing.setFilters(emptyDriveFilters);
+    } else {
+      navigate(entry.parentId, key);
+    }
   }
 
   function goUp(): boolean {

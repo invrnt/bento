@@ -51,6 +51,7 @@ function handlers(): EntryHandlers {
     navigate: vi.fn(),
     onContextOpen: vi.fn(),
     openInNewTab: vi.fn(),
+    openLocation: vi.fn(),
     quickLook: vi.fn(),
     rename: vi.fn(),
     share: vi.fn(),

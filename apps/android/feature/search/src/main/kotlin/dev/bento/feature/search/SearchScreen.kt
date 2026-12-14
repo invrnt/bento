@@ -51,6 +51,8 @@ data class SearchActions(
     val onSheet: (FilterSheet?) -> Unit = {},
     val onOpen: (SearchItemResponse) -> Unit = {},
     val onOpenAlbum: (String) -> Unit = {},
+    /** Long press on a result: "Abrir ubicación" opens its folder in Archivos with it selected. */
+    val onOpenLocation: (FileLocation) -> Unit = {},
     val onClearFilters: () -> Unit = {},
     val onEverywhere: () -> Unit = {},
     val onRetry: () -> Unit = {},
@@ -73,6 +75,7 @@ fun SearchScreen(
     onOpenFolder: (String?) -> Unit,
     onOpenAlbum: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLocation: (FileLocation) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -112,6 +115,7 @@ fun SearchScreen(
         onSheet = viewModel::showSheet,
         onOpen = viewModel::open,
         onOpenAlbum = onOpenAlbum,
+        onOpenLocation = onOpenLocation,
         onClearFilters = viewModel::clearFilters,
         onEverywhere = viewModel::searchEverywhere,
         onRetry = viewModel::retry,
