@@ -150,6 +150,7 @@ object TranscodeMath {
     }
 
     /** Bridge error code for a Media3 [ExportException.errorCode]. */
+    @OptIn(UnstableApi::class)
     fun errorCode(exportErrorCode: Int): String = when (exportErrorCode) {
         ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED -> BridgeException.TRANSCODE_UNSUPPORTED
