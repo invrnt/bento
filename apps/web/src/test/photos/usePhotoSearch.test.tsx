@@ -29,7 +29,9 @@ describe("usePhotoSearch", () => {
   });
 
   it("searches the trimmed query and loads the found photos as day groups", async () => {
-    const searchPhotos = vi.fn<PhotosApi["searchPhotos"]>().mockResolvedValue({ items: [hit, { ...hit, id: "hit_1_text" }], next_cursor: null });
+    const searchPhotos = vi
+      .fn<PhotosApi["searchPhotos"]>()
+      .mockResolvedValue({ items: [hit, { ...hit, id: "hit_1_text" }], next_cursor: null });
     const client = api(searchPhotos);
     const { result } = renderHook(() => usePhotoSearch(client, " playa "));
 
@@ -43,7 +45,9 @@ describe("usePhotoSearch", () => {
 
   it("leaves out a found photo that can no longer be loaded", async () => {
     const gone = { ...hit, asset_id: "asset_gone", id: "hit_gone" };
-    const searchPhotos = vi.fn<PhotosApi["searchPhotos"]>().mockResolvedValue({ items: [gone, hit], next_cursor: null });
+    const searchPhotos = vi
+      .fn<PhotosApi["searchPhotos"]>()
+      .mockResolvedValue({ items: [gone, hit], next_cursor: null });
     const client = api(searchPhotos);
     const { result } = renderHook(() => usePhotoSearch(client, "playa"));
 
