@@ -161,7 +161,7 @@ androidComponents {
         engineAbis.forEach { abi ->
             variant.sources.jniLibs?.addGeneratedSourceDirectory(
                 jniTaskFor(variantProfile, abi),
-                BuildRustEngine::outputDir,
+                BuildRustEngine::outputDir
             )
         }
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateRustEngineBindings, BuildRustEngine::outputDir)
