@@ -15,10 +15,15 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-13
+
 ### Fixed
 
 - **Android**: Bento no longer keeps growing when the phone stops it in the middle of an upload or download. The
-  temporary copies such a transfer leaves behind (12 GB on one phone) are deleted when Bento starts and once a day.
+  temporary copies such a transfer leaves behind (12 GB on one phone) are deleted when Bento starts and once a day
+  (#259).
+- **Desktop**: downloading a smart search model starts right away instead of waiting behind the light video copies,
+  and Settings › Smart search shows "Starting the download…" and then the speed and time left (#258).
 
 ## [0.4.2] - 2026-12-13
 
@@ -243,7 +248,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.2...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/invrnt/bento/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.4.2
 [0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
