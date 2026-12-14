@@ -93,16 +93,16 @@ export function posixLauncherScript(executable: string): string {
 
 export function macQuickActionPlan(home: string, executable: string, label: string): IntegrationPlan {
   checkExecutable(executable);
-  const services = path.join(home, "Library", "Services");
-  const bundle = path.join(services, `${label}.workflow`, "Contents");
+  const services = path.posix.join(home, "Library", "Services");
+  const bundle = path.posix.join(services, `${label}.workflow`, "Contents");
   return {
     files: [
-      { path: path.join(bundle, "Info.plist"), contents: macInfoPlist(label), mode: 0o644 },
-      { path: path.join(bundle, "document.wflow"), contents: macWorkflow(executable), mode: 0o644 },
+      { path: path.posix.join(bundle, "Info.plist"), contents: macInfoPlist(label), mode: 0o644 },
+      { path: path.posix.join(bundle, "document.wflow"), contents: macWorkflow(executable), mode: 0o644 },
     ],
     remove: Object.values(MENU_LABELS)
       .filter((other) => other !== label)
-      .map((other) => path.join(services, `${other}.workflow`)),
+      .map((other) => path.posix.join(services, `${other}.workflow`)),
   };
 }
 
