@@ -211,6 +211,44 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun openLocationSelectsTheItemInExactlyThatFolder() = runTest(main.dispatcher) {
+        val endpoints = api.endpoints()
+        val cache = UiCache(tmp, "1")
+        val repo =
+            FilesRepository(
+                endpoints,
+                null,
+                DriveRepository(endpoints, Invalidations(), cache, backgroundScope),
+                Invalidations(),
+                cache
+            )
+        // The last folder opened from Archivos does not win over the one "Abrir ubicación" asks for.
+        val earlier = vm(repo)
+        earlier.start(null)
+        settle()
+        earlier.navigateTo("f_work")
+        settle()
+
+        val vm = vm(repo)
+        vm.start(null, revealId = "a_t")
+        settle()
+        assertNull(vm.state.value.folderId)
+        assertEquals(setOf("a_t"), vm.state.value.selection)
+        assertEquals("a_t", vm.state.value.reveal)
+        vm.revealShown()
+        assertNull(vm.state.value.reveal)
+        assertEquals(setOf("a_t"), vm.state.value.selection)
+
+        // Moving on drops a reveal that never arrived.
+        val other = vm(repo)
+        other.start("f_work", revealId = "missing")
+        settle()
+        assertEquals("f_work", other.state.value.folderId)
+        assertTrue(other.state.value.selection.isEmpty())
+        assertNull(other.state.value.reveal)
+    }
+
+    @Test
     fun opensEachKindTheRightWay() = runTest(main.dispatcher) {
         val vm = vm()
         vm.start(null)

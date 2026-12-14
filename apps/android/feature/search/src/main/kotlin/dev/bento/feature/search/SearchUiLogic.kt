@@ -101,3 +101,18 @@ private fun imageTextCopy(item: SearchItemResponse): ReasonCopy {
     val res = if (image) StringsR.string.search_reason_image_text else StringsR.string.search_reason_document_text
     return pageCopy(item) ?: ReasonCopy(res, quotesQuery = true)
 }
+
+/** Where a result lives in Archivos: the folder that holds it (null = root) and the item to select there. */
+data class FileLocation(val folderId: String?, val itemId: String)
+
+/** A file's or folder's location for "Abrir ubicación"; null for albums, which live in no folder. */
+fun fileLocation(item: SearchItemResponse): FileLocation? = when (item.type) {
+    "album" -> null
+    "folder" -> FileLocation(item.folderId, item.id)
+    else -> item.assetId?.let { FileLocation(item.folderId, it) }
+}
+
+internal fun openLocationLabelRes(item: SearchItemResponse): Int = when (item.type) {
+    "folder" -> StringsR.string.search_open_folder_location
+    else -> StringsR.string.search_open_file_location
+}

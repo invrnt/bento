@@ -19,6 +19,8 @@ export const enMenusDrive: Record<keyof typeof esMenusDrive, string> = {
   "drive.menu.nameCopied": "Name copied",
   "drive.menu.newAlbum": "New album…",
   "drive.menu.newSubfolder": "New subfolder",
+  "drive.menu.openFileLocation": "Open file location",
+  "drive.menu.openFolderLocation": "Open folder location",
   "drive.menu.openInNewTab": "Open in new tab",
   "drive.menu.pasteOne": "Paste 1 item here",
   "drive.menu.pasteOther": "Paste {count} items here",

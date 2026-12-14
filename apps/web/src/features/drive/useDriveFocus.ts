@@ -10,10 +10,14 @@ export type UseDriveFocusOptions = {
   /** The entries wrapper; its first child is the virtualized scroll container. */
   areaRef: RefObject<HTMLDivElement | null>;
   gridLayout: { gap: number; minColumnWidth: number; rowHeight: number };
+  /** An entry key to reveal (focus and select) once the first listing holds it. */
+  initialReveal?: string | null;
   layout: DriveLayout;
   listRowHeight: number;
   /** An entry focused after it arrived through `focusWhenListed` with a Quick Look id. */
   openQuickLook: (assetId: string) => void;
+  /** Selects an entry that arrived through `focusWhenListed` with `select`. */
+  select: (entry: DriveEntry, index: number) => void;
   visibleEntries: DriveEntry[];
 };
 
@@ -26,23 +30,32 @@ export type DriveFocus = {
   focusedKey: string | null;
   /** The entry `target` belongs to (else the focused element's); -1 for none. */
   focusedIndex: (target: EventTarget | null) => number;
-  /** Focuses `key` once a listing that holds it arrives (the folder we came from, a recent file), and may open it. */
-  focusWhenListed: (key: string, quickLookAssetId?: string) => void;
+  /**
+   * Focuses `key` once a listing that holds it arrives (the folder we came from, a recent file, a search result's
+   * location), and may open it in Quick Look or select it.
+   */
+  focusWhenListed: (key: string, then?: PendingAction) => void;
   /** `onFocusCapture` for the entries wrapper: remembers the focused entry. */
   onFocusCapture: (event: FocusEvent<HTMLElement>) => void;
 };
+
+type PendingAction = { quickLookAssetId?: string; select?: boolean };
 
 /** Keyboard focus inside the virtualized grid or details list (`data-entry-index` buttons). */
 export function useDriveFocus({
   areaRef,
   gridLayout,
+  initialReveal,
   layout,
   listRowHeight,
   openQuickLook,
+  select,
   visibleEntries,
 }: UseDriveFocusOptions): DriveFocus {
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  const pendingRef = useRef<{ key: string; quickLookAssetId?: string } | null>(null);
+  const pendingRef = useRef<({ key: string } & PendingAction) | null>(
+    initialReveal ? { key: initialReveal, select: true } : null,
+  );
 
   function scroller(): HTMLElement | null {
     const first = areaRef.current?.firstElementChild;
@@ -90,7 +103,7 @@ export function useDriveFocus({
     return button && areaRef.current?.contains(button) ? Number(button.dataset.entryIndex) : -1;
   }
 
-  // A pending entry (after going up a level, or a recent file in another folder) gets focus once it is listed.
+  // A pending entry (after going up a level, a recent file or a search result's location) gets focus once it is listed.
   useEffect(() => {
     const pending = pendingRef.current;
     if (!pending) {
@@ -99,6 +112,9 @@ export function useDriveFocus({
     const index = visibleEntries.findIndex((entry) => entryKey(entry) === pending.key);
     if (index >= 0) {
       pendingRef.current = null;
+      if (pending.select) {
+        select(visibleEntries[index], index);
+      }
       focusAt(index);
       if (pending.quickLookAssetId) {
         openQuickLook(pending.quickLookAssetId);
@@ -111,8 +127,8 @@ export function useDriveFocus({
     focusAt,
     focusedIndex,
     focusedKey,
-    focusWhenListed: (key, quickLookAssetId) => {
-      pendingRef.current = { key, quickLookAssetId };
+    focusWhenListed: (key, then) => {
+      pendingRef.current = { key, ...then };
     },
     onFocusCapture: (event) => {
       const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-entry-index]") : null;

@@ -7,11 +7,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.feature.files.Destination
 import org.junit.Assert.assertEquals
@@ -78,6 +80,32 @@ class SearchUiTest {
         compose.onNodeWithText("Facturas").performClick()
         compose.onNodeWithContentDescription("Foto, IMG_2041.jpg").performClick()
         assertEquals(listOf("f1", "p1"), opened)
+    }
+
+    @Test
+    fun longPressOffersOpeningTheResultsLocation() {
+        val located = mutableListOf<FileLocation>()
+        val results = listOf(
+            SearchFixtures.d(
+                SearchFixtures.hit(
+                    "f1",
+                    "folder",
+                    "Facturas",
+                    "Coincidio por nombre",
+                    assetId = null,
+                    folderId = "f_docs"
+                )
+            ),
+            SearchFixtures.d(SearchFixtures.hit("al", "album", "Viaje", "Coincidio por album", assetId = null))
+        )
+        content(SearchState(query = "factura", results = results), SearchActions(onOpenLocation = { located += it }))
+        compose.onNodeWithText("Facturas").performTouchInput { longClick() }
+        compose.onNodeWithText("Abrir ubicación de la carpeta").performClick()
+        assertEquals(listOf(FileLocation("f_docs", "f1")), located)
+
+        // Albums live in no folder: no long-press menu.
+        compose.onNodeWithText("Viaje").performTouchInput { longClick() }
+        compose.onNodeWithTag(OPEN_LOCATION_TAG).assertDoesNotExist()
     }
 
     @Test
