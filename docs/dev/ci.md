@@ -42,7 +42,7 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Lint` | Biome | `make lint` (also runs `cargo fmt --check`) |
 | `Web` | generated API types match the OpenAPI snapshot (`npm run check:api`), vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
-| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) and `cargo test --workspace --locked` in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
+| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo test --workspace --locked`, and `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
 | `Tooling (Bun)` | `bun test` over `scripts/` (release tool, README generator, setup, seed, doctor, smoke helpers), `bento-release version check`, `bento-release changelog check`, `bun scripts/readme/build.ts --check` | `scripts/local-ci.sh --release` |
@@ -94,12 +94,14 @@ locally via `--journeys`); benchmarks (`--benchmarks`) run only locally.
 
 Runs the Android emulator journeys on GitHub-hosted `ubuntu-24.04` KVM runners, mirroring
 `scripts/local-ci.sh --journeys`. `build-apks` builds the `x86_64` debug, `androidTest` and `:smoke` APKs once
-(without pulling Git LFS screenshot goldens) and uploads them as a short-lived artifact. `journeys` then fans out
-6 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`) on a fresh API 35
+(without pulling Git LFS screenshot goldens) and uploads them as a short-lived artifact; in parallel,
+`build-host-engine` builds the host engine (`cargo build -p bento-cli --bins`: `bento` and `bento-sidecar`, which
+serves the fake Telegram cloud) once and uploads the binaries as `android-journey-host-engine`. `journeys` then fans
+out 6 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`) on a fresh API 35
 `google_apis` `x86_64` AVD (`bento_spike_api35`, software GPU `swiftshader_indirect`). `connected` and `smoke` run
-directly through `adb install` and `am instrument` without Gradle; the four feature lanes run their
-`e2e/run_journeys.sh` host harnesses, after installing Bun and building the host engine
-(`cargo build -p bento-cli --bins`: `bento` and `bento-sidecar`, which serves the fake Telegram cloud). Any failing lane uploads its logs and screenshots as a workflow artifact.
+directly through `adb install` and `am instrument` without Gradle; the four feature lanes install Bun and runtime
+`libheif1`, download the prebuilt host engine binaries and run their `e2e/run_journeys.sh` host harnesses. Any failing
+lane uploads its logs and screenshots as a workflow artifact.
 The harnesses turn off the emulator's captive-portal check (`captive_portal_mode 0`) so Wi-Fi counts as validated
 even when the runner's emulator DNS fails: the journeys only talk to the host through `adb reverse`, but JobScheduler
 and the engine treat an unvalidated network as offline. `photo-backup` passes `bento.p2.budgetMs=6000`: P2's 2 s
@@ -151,7 +153,9 @@ Every desktop job in `release-build.yml` and `desktop-native.yml` (and the CLI-o
 `.github/actions/rust-engine-setup`, then the usual build; `build-sidecar.mjs` calls `scripts/build-engine.sh`:
 
 - Rust toolchain pinned to the same version as `Engine (Rust)` in `ci.yml` (keep both in step), with
-  `Swatinem/rust-cache` keyed per target.
+  `Swatinem/rust-cache` using `shared-key: desktop-<id>` so `desktop-native.yml` and `release-build.yml` share the
+  per-platform Rust, `libheif` and `vcpkg` caches (`desktop-native.yml` saves caches only on non-PR runs and compiles
+  with the fast `ci-release` Cargo profile, while `release-build.yml` uses `release` with thin LTO).
 - libheif >= 1.17 with libde265, bundled next to `bento-sidecar` through `BENTO_LIBHEIF_PREFIX`. Linux (Ubuntu 22.04
   ships 1.12) and macOS build it with `scripts/build-libheif.sh` from pinned, SHA-256-checked release tarballs, cached
   per target and script hash; macOS compiles for `MACOSX_DEPLOYMENT_TARGET=12.0`. Windows installs

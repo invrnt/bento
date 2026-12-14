@@ -3,11 +3,13 @@
 # machine with `cargo build --release -p bento-cli --locked`. The desktop bundles `bento-sidecar`
 # (apps/desktop/scripts/build-sidecar.mjs calls this script with --sidecar-only); the CLI release ships `bento`.
 #
-#   scripts/build-engine.sh [--out DIR] [--sidecar-only] [--target TRIPLE] [--libheif-prefix DIR] [--pdfium FILE]
+#   scripts/build-engine.sh [--out DIR] [--sidecar-only] [--target TRIPLE] [--profile NAME]
+#                           [--libheif-prefix DIR] [--pdfium FILE]
 #
 #   --out DIR             copy the binaries into DIR (default: leave them in apps/engine/target/<profile path>)
-#   --sidecar-only        copy only bento-sidecar (the desktop bundle)
+#   --sidecar-only        build and copy only bento-sidecar (the desktop bundle)
 #   --target TRIPLE       cross-compile target (default: the host)
+#   --profile NAME        Cargo profile (default $BENTO_CARGO_PROFILE or release; e.g. ci-release for fast CI)
 #   --libheif-prefix DIR  build against the libheif under DIR (or BENTO_LIBHEIF_PREFIX) and, with --out, bundle it:
 #                         Linux/macOS: a prefix from scripts/build-libheif.sh; libheif and libde265 are copied next
 #                           to the binaries, which get an $ORIGIN / @loader_path rpath, and the result is checked
@@ -36,6 +38,7 @@ ENGINE="$ROOT/apps/engine"
 OUT=""
 SIDECAR_ONLY=0
 TARGET=""
+PROFILE="${BENTO_CARGO_PROFILE:-release}"
 LIBHEIF_PREFIX="${BENTO_LIBHEIF_PREFIX:-}"
 PDFIUM="${BENTO_PDFIUM_LIBRARY:-}"
 
@@ -47,9 +50,10 @@ while [ $# -gt 0 ]; do
     --out) OUT="${2:?--out needs a directory}"; shift 2 ;;
     --sidecar-only) SIDECAR_ONLY=1; shift ;;
     --target) TARGET="${2:?--target needs a triple}"; shift 2 ;;
+    --profile) PROFILE="${2:?--profile needs a name}"; shift 2 ;;
     --libheif-prefix) LIBHEIF_PREFIX="${2:?--libheif-prefix needs a directory}"; shift 2 ;;
     --pdfium) PDFIUM="${2:?--pdfium needs a file}"; shift 2 ;;
-    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
@@ -211,7 +215,13 @@ download_pdfium() {
   echo "$dir/$member"
 }
 
-CARGO_ARGS=(build --release -p bento-cli --locked)
+CARGO_ARGS=(build -p bento-cli --locked)
+if [ "$PROFILE" = "release" ]; then
+  CARGO_ARGS+=(--release)
+else
+  CARGO_ARGS+=(--profile "$PROFILE")
+fi
+(( SIDECAR_ONLY )) && CARGO_ARGS+=(--bin bento-sidecar)
 [ -n "$TARGET" ] && CARGO_ARGS+=(--target "$TARGET")
 say "cargo ${CARGO_ARGS[*]}"
 (
@@ -221,7 +231,7 @@ say "cargo ${CARGO_ARGS[*]}"
 )
 
 TARGET_DIR="${CARGO_TARGET_DIR:-$ENGINE/target}"
-BUILT="$TARGET_DIR/${TARGET:+$TARGET/}release"
+BUILT="$TARGET_DIR/${TARGET:+$TARGET/}$PROFILE"
 BINS=(bento-sidecar)
 (( SIDECAR_ONLY )) || BINS+=(bento)
 for bin in "${BINS[@]}"; do [ -x "$BUILT/$bin$EXE" ] || die "missing $BUILT/$bin$EXE after the build"; done

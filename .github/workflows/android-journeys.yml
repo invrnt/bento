@@ -55,9 +55,45 @@ jobs:
             apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             apps/android/smoke/build/outputs/apk/debug/smoke-debug.apk
 
+  # Built once in parallel with build-apks so the 4 host-backed emulator lanes do not each compile bento-cli.
+  build-host-engine:
+    name: Build host engine (bento, bento-sidecar)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain (host engine)
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends pkg-config libheif-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/engine -> target
+          shared-key: journeys-host
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: Build the host engine (bento, bento-sidecar)
+        working-directory: apps/engine
+        run: cargo build --locked -p bento-cli --bins
+      - name: Upload host engine binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-journey-host-engine
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            apps/engine/target/debug/bento
+            apps/engine/target/debug/bento-sidecar
+
   journeys:
     name: Journey (${{ matrix.id }})
-    needs: build-apks
+    needs: [build-apks, build-host-engine]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -135,30 +171,27 @@ jobs:
           } > "$cfg"
           rm -f "$cfg.tmp"
 
-      # The host side of the journeys (fake cloud, relay, desktop peers) is the Rust engine's bento-sidecar plus the
-      # Bun host helpers in each feature's e2e/ folder.
+      # The host side of the journeys (fake cloud, relay, desktop peers) is the prebuilt Rust engine (`bento` and
+      # `bento-sidecar` from build-host-engine) plus the Bun host helpers in each feature's e2e/ folder.
       - name: Install Bun
         if: matrix.needs_host
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - name: Rust toolchain (host engine)
+      - name: Install runtime libheif for host engine
         if: matrix.needs_host
         run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
-          rustup default "$RUST_TOOLCHAIN"
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends pkg-config libheif-dev
-      - if: matrix.needs_host
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/engine -> target
-          key: journeys-host
-          save-if: ${{ matrix.id == 'backup' }}
-      - name: Build the host engine (bento, bento-sidecar)
+          sudo apt-get install -y -q --no-install-recommends libheif1
+      - name: Download host engine binaries
         if: matrix.needs_host
-        working-directory: apps/engine
-        run: cargo build --locked -p bento-cli --bins
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-journey-host-engine
+          path: apps/engine/target/debug
+      - name: Mark host engine binaries executable
+        if: matrix.needs_host
+        run: chmod +x apps/engine/target/debug/bento apps/engine/target/debug/bento-sidecar
 
       - name: Download journey APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

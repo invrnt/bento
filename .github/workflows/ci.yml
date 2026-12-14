@@ -163,17 +163,14 @@ jobs:
       - name: cargo fmt
         working-directory: apps/engine
         run: cargo fmt --all --check
-      - name: cargo check
+      - name: cargo test
         working-directory: apps/engine
-        run: cargo check --workspace --all-targets --locked
+        run: cargo test --workspace --locked
       # Not a gate yet: 329 warnings on 2026-12-08 (docs/dev/ci.md). Drop continue-on-error once it is clean.
       - name: cargo clippy (non-blocking)
         continue-on-error: true
         working-directory: apps/engine
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: cargo test
-        working-directory: apps/engine
-        run: cargo test --workspace --locked
 
   relay:
     name: Relay
