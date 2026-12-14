@@ -4,8 +4,8 @@ Choose folders on your computer and Bento uploads everything in them, plus anyth
 
 ## Choose folders
 
-- On the first run, Bento suggests folders that already exist on your computer, such as Pictures, Documents, Desktop or Downloads. Turn them on with one click.
-- Later, in Settings › Backup, you can turn folders on or off, remove them and add others with **Add folder…**.
+- Bento backs up no folder until you ask: the first run does not propose any. In Settings › Backup you can turn folders on or off, remove them and add others with **Add folder…**.
+- From your file manager: right-click a folder › **Back up with Bento**. Bento asks before adding it. On Windows it is in the right-click menu (on Windows 11, under **Show more options**); on macOS, under Finder’s **Quick Actions** or **Services**; on Linux, in Folio (Omarchy), under **Scripts** in Files (Nautilus), and in Dolphin.
 - For safety, Bento does not accept the root of a drive, Bento’s own data folder, or repeated or nested folders.
 
 Backup **copies**: your original files stay where they were. Removing a folder from backup does not delete anything already uploaded.

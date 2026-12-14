@@ -40,9 +40,8 @@ Lo más sencillo es una línea pegada en una terminal. Descarga Bento de la [pá
 1. **Bienvenida.** Pulsa **Empezar**. Si ya usas Bento en otro equipo, elige **Ya uso Bento en otro dispositivo** y sigue [Añadir un dispositivo](anadir-dispositivo.md).
 2. **Conecta tu Telegram.** Abre Telegram en tu móvil › Ajustes › Dispositivos › Vincular dispositivo de escritorio y escanea el QR. También puedes usar tu número de teléfono. Más detalles en [Conectar tu Telegram](conectar-telegram.md).
 3. **Creando tu nube.** En unos segundos Bento crea tus canales privados y tus llaves, y te muestra «Conectado como» y tu nombre.
-4. **Elige qué respaldar.** Activa las carpetas que quieras subir (Bento te sugiere Imágenes, Documentos y Escritorio) o añade otras con **Añadir carpeta…**. Pulsa **Continuar** y el respaldo empieza en segundo plano. Puedes elegir **Ahora no**. Más en [Respaldo automático](respaldo-automatico.md).
-5. **Guarda tu kit de recuperación.** Es la llave de repuesto de tu nube. Guárdalo en PDF, imprímelo o cópialo, y confirma escribiendo su último grupo. Puedes pulsar **Más tarde**, pero Bento te lo recordará hasta que lo guardes. Más en [Kit de recuperación](kit-de-recuperacion.md).
-6. **Listo.** Todo lo que guardes en Bento estará también en tu Telegram, cifrado.
+4. **Guarda tu kit de recuperación.** Es la llave de repuesto de tu nube. Guárdalo en PDF, imprímelo o cópialo, y confirma escribiendo su último grupo. Puedes pulsar **Más tarde**, pero Bento te lo recordará hasta que lo guardes. Más en [Kit de recuperación](kit-de-recuperacion.md).
+5. **Listo.** Todo lo que guardes en Bento estará también en tu Telegram, cifrado.
 
 ### Usar Bento solo en este equipo
 

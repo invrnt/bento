@@ -104,6 +104,14 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
   run. Packaged builds set the `GrantFileProtocolExtraPrivileges` fuse to `false`; no page is ever loaded from `file://`.
 - Quick Look builds PDF blobs with the type `application/pdf`, never with the type the server sent.
 - `/api` proxy responses carry `X-Content-Type-Options: nosniff` and a `default-src 'none'; sandbox` CSP; redirects are never followed or handed to the renderer.
+- File manager hand-offs: Send to (Windows) and Open with (macOS/Linux) pass files to upload. "Back up with Bento"
+  passes folders with `--backup-folder <paths…>` (`folder-backup.ts`, `file-manager-integration.ts`): Windows HKCU
+  verbs on `Directory` and `Directory\Background` written by the Squirrel install/update hooks and deleted on
+  uninstall; a Finder Quick Action in `~/Library/Services`; on Linux a Folio plugin (`<XDG_DATA_HOME>/folio/plugins/bento`),
+  a Nautilus script and a Dolphin service menu, each written only when that file manager has a folder for the user and
+  rewritten only when changed. Main gathers a burst of folders, validates them (absolute, existing directory, not a
+  root), always asks in a native dialog, then calls `POST /api/backup/sources`, which applies the engine's own checks.
+  Setup never proposes folders to back up (`bento setup` asks nothing about them).
 - Validate selected paths, prevent traversal, and never allow the data directory to be a filesystem root. A data-directory migration target must be owned by the current user and not world-writable.
 
 ## Packaging

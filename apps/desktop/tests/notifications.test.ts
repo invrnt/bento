@@ -119,6 +119,27 @@ describe("native notifications", () => {
     expect(activate).toHaveBeenCalledWith({ target: "drive" });
   });
 
+  it("reports backup folders added from the file manager, explaining a single failure", async () => {
+    const { activate, notifier, shown } = await fixture();
+    notifier.folderBackupSummary({ added: ["/home/ana/Fotos"], failed: [] });
+    notifier.folderBackupSummary({ added: [], failed: [{ path: "/home/ana/Fotos/2024", reason: "overlap" }] });
+    notifier.folderBackupSummary({
+      added: ["/a", "/b"],
+      failed: [
+        { path: "/c", reason: "duplicate" },
+        { path: "/d", reason: "failed" },
+      ],
+    });
+    notifier.folderBackupSummary({ added: [], failed: [] });
+    expect(shown.map((entry) => [entry.title, entry.body])).toEqual([
+      ["Bento respaldará esta carpeta", "Verás el avance en Actividad."],
+      ["No se pudo respaldar la carpeta", "«2024» está dentro de una carpeta que ya respaldas, o la contiene."],
+      ["Bento respaldará 2 carpetas", "No se pudieron respaldar 2 carpetas"],
+    ]);
+    shown[0]!.click();
+    expect(activate).toHaveBeenCalledWith({ target: "activity" });
+  });
+
   it("shows the background notice only once", async () => {
     const { notifier, shown } = await fixture({ locale: "en-GB" });
     await notifier.backgroundNotice();

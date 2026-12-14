@@ -25,7 +25,7 @@ These journeys must be covered before release.
 
 ## Telegram-First Journeys
 
-20. First run end to end: welcome → QR sign-in → vault created → backup folders chosen → recovery kit saved (PDF on desktop) → library ready; the Telegram account shows the `Bento` chat folder with three muted channels.
+20. First run end to end: welcome → QR sign-in → vault created (no folder step) → recovery kit saved (PDF on desktop) → library ready; the Telegram account shows the `Bento` chat folder with three muted channels.
 21. Second device by code: device A shows a code; device B (not signed in to Telegram) enters it; emojis match; A approves; B is signed in to Telegram and unlocked without the phone; B bootstraps and shows A's library.
 22. Second device fallback: relay unavailable; B signs in with its own QR, requests access; A reviews emojis and approves via the Sync channel.
 23. Convergence: concurrent rename/move/favorite/album edits and delete/restore on A and B converge identically; purge removes the item everywhere and deletes its Telegram parts.

@@ -4,8 +4,8 @@ Elige carpetas de tu equipo y Bento sube a tu nube, cifrado, todo lo que hay en 
 
 ## Elegir carpetas
 
-- En el primer inicio, Bento te sugiere las carpetas que ya existen en tu equipo, como Imágenes, Documentos, Escritorio o Descargas. Actívalas con un toque.
-- Después, en Ajustes › Respaldo, puedes activar, desactivar o quitar carpetas y añadir otras con **Añadir carpeta…**.
+- Bento no respalda ninguna carpeta hasta que tú lo pides: el primer inicio no propone ninguna. En Ajustes › Respaldo puedes activar, desactivar o quitar carpetas y añadir otras con **Añadir carpeta…**.
+- Desde tu explorador de archivos: clic derecho en una carpeta › **Respaldar con Bento**. Bento te pregunta antes de añadirla. En Windows está en el menú del clic derecho (en Windows 11, en **Mostrar más opciones**); en macOS, en **Acciones rápidas** o **Servicios** de Finder; en Linux, en Folio (Omarchy), en **Scripts** de Archivos (Nautilus) y en Dolphin.
 - Por seguridad, Bento no acepta la raíz del disco, la propia carpeta de datos de Bento ni carpetas repetidas o metidas unas dentro de otras.
 
 El respaldo **copia**: tus archivos originales se quedan donde estaban. Quitar una carpeta del respaldo no borra nada de lo que ya se subió.

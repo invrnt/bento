@@ -41,6 +41,8 @@ import { CliEndpointFile } from "./cli-endpoint";
 import { applicationMenuTemplate, debuggingSwitches } from "./debugging";
 import { argumentsFromAdditionalData, DEEP_LINK_SCHEME, userArguments } from "./deep-links";
 import { provisionDeviceWrappingKey } from "./device-key";
+import { installFileManagerIntegration } from "./file-manager-integration";
+import { FolderBackupController } from "./folder-backup";
 import { createStrings, type MainStrings } from "./i18n";
 import { registerIpcHandlers } from "./ipc";
 import { LaunchRouter } from "./launch-router";
@@ -108,6 +110,8 @@ if (refusedSwitches.length) {
         appDataDirectory: app.getPath("appData"),
         description:
           createStrings(app.getPreferredSystemLanguages()).language === "en" ? "Send to Bento" : "Enviar a Bento",
+        contextMenuLabel: createStrings(app.getPreferredSystemLanguages()).folderBackup.menuLabel,
+        runRegistry: (args) => runQuietly("reg.exe", args),
         runUpdate: (args) => runSquirrelUpdate(args),
         writeShortcutLink: (shortcutPath, operation, options) =>
           shell.writeShortcutLink(shortcutPath, operation, options),
@@ -134,8 +138,9 @@ if (refusedSwitches.length) {
   });
   app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
     const request = launches.arguments(argumentsFromAdditionalData(additionalData) ?? userArguments(argv, defaultApp));
-    // A plain relaunch focuses Bento; Send-to hand-offs and hidden starts stay in the background.
-    if (!request.hidden && !request.deepLinks.length && !request.files.length) showMainWindow();
+    // A plain relaunch focuses Bento; Send-to and backup-folder hand-offs and hidden starts stay in the background.
+    if (!request.hidden && !request.deepLinks.length && !request.files.length && !request.backupFolders.length)
+      showMainWindow();
   });
   app.on("activate", () => showMainWindow());
   app.on("before-quit", (event) => {
@@ -433,6 +438,13 @@ async function startDesktop(): Promise<void> {
     onComplete: (summary) => notifier.sendToSummary(summary),
     log,
   });
+  const folderBackups = new FolderBackupController({
+    client: sidecars,
+    waitUntilReady: () => sidecars.waitUntilReady(),
+    confirm: (folders) => confirmFolderBackup(folders),
+    onComplete: (summary) => notifier.folderBackupSummary(summary),
+    log,
+  });
   launches.attach({
     deepLink: (link) => {
       deepLinks.push(link);
@@ -442,6 +454,7 @@ async function startDesktop(): Promise<void> {
     files: (paths) => {
       void uploader.enqueue(paths);
     },
+    backupFolders: (paths) => folderBackups.request(paths),
   });
 
   activity.start();
@@ -450,6 +463,20 @@ async function startDesktop(): Promise<void> {
   void scheduler?.start();
   if (app.isPackaged && !smoke) {
     registerProtocolClient();
+    if (process.platform === "darwin" || process.platform === "linux") {
+      void (process.platform === "linux" ? loginItems.linuxExecutable() : Promise.resolve(process.execPath))
+        .then((executable) =>
+          installFileManagerIntegration({
+            platform: process.platform,
+            home: os.homedir(),
+            environment: process.env,
+            executable,
+            label: strings.folderBackup.menuLabel,
+            refreshServices: () => runQuietly("/System/Library/CoreServices/pbs", ["-update"]),
+          }),
+        )
+        .catch(() => log.write("warn", "file manager entries could not be installed"));
+    }
     if (state.preferences.launchAtLogin) {
       // Re-register so the login item follows the current executable (updates, AppImage moves).
       void loginItems.apply(true).catch(() => log.write("warn", "launch at login could not be refreshed"));
@@ -519,6 +546,27 @@ function showMainWindow(): void {
   windowLifecycle?.show(mainWindow);
 }
 
+/** Shows Bento and asks before backing up folders handed over by the file manager. */
+async function confirmFolderBackup(folders: string[]): Promise<boolean> {
+  showMainWindow();
+  const copy = strings.folderBackup;
+  const listed = folders.slice(0, 5).join("\n");
+  const more = folders.length > 5 ? "\n…" : "";
+  const options: Electron.MessageBoxOptions = {
+    type: "question",
+    title: "Bento",
+    message: copy.confirmTitle(folders.length),
+    detail: `${listed}${more}\n\n${copy.confirmDetail}`,
+    buttons: [copy.confirm, copy.cancel],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  };
+  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const result = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  return result.response === 0;
+}
+
 function registerProtocolClient(): void {
   try {
     if (process.platform === "win32") {
@@ -533,6 +581,20 @@ function registerProtocolClient(): void {
   } catch {
     // Registration is best effort; packaged metadata (Info.plist, .desktop MimeType) also declares the scheme.
   }
+}
+
+/** Runs a helper program without a window; resolves on exit, error or after 10 s. */
+function runQuietly(command: string, args: string[]): Promise<void> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
+    const timeout = setTimeout(resolve, 10_000);
+    const done = (): void => {
+      clearTimeout(timeout);
+      resolve();
+    };
+    child.once("error", done);
+    child.once("close", done);
+  });
 }
 
 function runSquirrelUpdate(args: string[]): Promise<void> {
