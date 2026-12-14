@@ -39,6 +39,28 @@ export const routeDefinitions: RouteDefinition[] = [
   { bodyKey: "route.trash.body", pattern: /^\/trash\/?$/, titleKey: "route.trash.title" },
 ];
 
+/** Where the app's search box searches from a page: Photos searches its own grid, every other page all of Bento. */
+export type SearchContext = "everything" | "photos";
+
+export function searchContextFor(pathname: string): SearchContext {
+  return /^\/photos\/?$/.test(pathname) ? "photos" : "everything";
+}
+
+/** The URL that shows what `query` finds from `pathname`; a blank query in Photos goes back to the timeline. */
+export function searchHref(pathname: string, query: string): string {
+  const trimmed = query.trim();
+  const params = trimmed ? `?q=${encodeURIComponent(trimmed)}` : "";
+  return `${searchContextFor(pathname) === "photos" ? "/photos" : "/search"}${params}`;
+}
+
+/** The query a page is showing results for (`?q=` on the results page and on Photos), else "". */
+export function shownSearchQuery(pathname: string, search: string): string {
+  if (!/^\/(?:search|photos)\/?$/.test(pathname)) {
+    return "";
+  }
+  return new URLSearchParams(search).get("q")?.trim() ?? "";
+}
+
 /** Retired paths and where they live now; the old URL is replaced, so Back does not bounce. */
 export const routeRedirects: Record<string, string> = {
   "/jobs": "/activity",

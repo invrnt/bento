@@ -1,18 +1,16 @@
 import { Heart, Images, Import, Search, SquareLibrary, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
 import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, TimelineFilter } from "../../api/photos";
 import { assetDownloadUrl, photosApi } from "../../api/photos";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
-import { IconButton } from "../../components/IconButton";
-import { Input } from "../../components/Input";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
-import { formatPlural } from "../../lib/format";
+import { formatMessage, formatPlural } from "../../lib/format";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
@@ -20,7 +18,6 @@ import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { assetLocalDate, localDateString, monthOf } from "./dateGrouping";
 import type { PhotoContextMenu } from "./PhotoCard";
 import { PhotoLightbox } from "./PhotoLightbox";
-import { PhotoSearchResults } from "./PhotoSearchResults";
 import { PhotoTimeline } from "./PhotoTimeline";
 import { PhotoUploadButton } from "./PhotoUploadButton";
 import { photoMenuItems, selectionMenuItems } from "./photoMenus";
@@ -29,7 +26,7 @@ import { BulkBar } from "./timeline/BulkBar";
 import { FilterChips } from "./timeline/FilterChips";
 import { MemoriesCard, memoriesEnabled } from "./timeline/MemoriesCard";
 import { isSelected } from "./timeline/selection";
-import type { MemoryItem } from "./timeline/types";
+import type { MemoryItem, TimelineMonth } from "./timeline/types";
 import { UploadDropZone } from "./timeline/UploadDropZone";
 import { UploadTray } from "./timeline/UploadTray";
 import { useAlbumList } from "./timeline/useAlbumList";
@@ -50,14 +47,21 @@ export type PhotosPageProps = {
   /** A fixed server-side view (Favoritos, an album…); hides the filter chips, uploads and Recuerdos. */
   fixedFilter?: TimelineFilter;
   importApi?: ImportApi;
-  initialQuery?: string;
+  /** Leaves the search results for the timeline (the route drops `?q=`). */
+  onClearSearch?: () => void;
+  /** Runs the shown query over all of Bento (the results page). */
+  onSearchEverywhere?: () => void;
   /** Called after assets are taken out of the album shown by an `album:<id>` filter. */
   onRemovedFromAlbum?: (assetIds: string[]) => void;
+  /** A search from the app's search box: the grid shows the photos it finds in place of the timeline. */
+  query?: string;
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
   shareApi?: ShareApi;
   /** Replaces the page title (an album shows its name). */
   title?: ReactNode;
 };
+
+const noMonths: TimelineMonth[] = [];
 
 export function PhotosPage({
   albumsApi = defaultAlbumsApi,
@@ -66,8 +70,10 @@ export function PhotosPage({
   eyebrow,
   fixedFilter,
   importApi,
-  initialQuery = "",
+  onClearSearch,
   onRemovedFromAlbum,
+  onSearchEverywhere,
+  query = "",
   restoreFromTrash = restoreTrash,
   shareApi,
   title,
@@ -79,26 +85,46 @@ export function PhotosPage({
   const albumId = albumIdOf(filter);
   const today = localDateString();
 
-  const timeline = useTimeline(api, filter);
+  const searchQuery = query.trim();
+  const searching = searchQuery !== "";
+  const library = useTimeline(api, filter);
+  const found = usePhotoSearch(api, searchQuery);
+  // The search results take the timeline's place, in its shape: the grid, selection, menus and viewer are the same.
+  const timeline = searching ? found : library;
   const index = useTimelineIndex(api, filter);
-  const memories = useMemories(api, today, main && filter === "all" && memoriesEnabled());
+  const memories = useMemories(api, today, main && filter === "all" && memoriesEnabled() && !searching);
   const assets = useMemo(() => timeline.days.flatMap((day) => day.assets), [timeline.days]);
   const orderedIds = useMemo(() => assets.map((asset) => asset.id), [assets]);
-  const selection = useSelection(api, filter, orderedIds);
+  const librarySelection = useSelection(api, filter, orderedIds);
+  const { clear: clearSelection, setDay: selectIds } = librarySelection;
+  // "Select all" over results is the results, not the server-side selection of the whole library.
+  const selection = searching
+    ? { ...librarySelection, selectAll: async () => selectIds(orderedIds, true) }
+    : librarySelection;
   const albumList = useAlbumList(albumsApi);
 
   const [scrollToDate, setScrollToDate] = useState<string | null>(null);
-  const [query, setQuery] = useState(initialQuery);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const search = usePhotoSearch(api, query);
 
-  const { refresh: refreshTimeline } = timeline;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: searchQuery is a deliberate re-run trigger; the effect does not read it
+  useEffect(() => {
+    clearSelection();
+  }, [clearSelection, searchQuery]);
+
+  const { refresh: refreshLibrary } = library;
+  const { refresh: refreshFound } = found;
+  // Changes made on the results (a favorite, a rotation) show in the timeline once the search is left.
+  const wasSearching = useRef(searching);
+  useEffect(() => {
+    if (wasSearching.current && !searching) void refreshLibrary();
+    wasSearching.current = searching;
+  }, [refreshLibrary, searching]);
   const { reload: reloadIndex } = index;
   const refreshAll = useCallback(async () => {
     reloadIndex();
-    await refreshTimeline();
-  }, [refreshTimeline, reloadIndex]);
+    await Promise.all([refreshLibrary(), searching ? refreshFound() : Promise.resolve()]);
+  }, [refreshFound, refreshLibrary, reloadIndex, searching]);
 
   const uploads = useUploadQueue(api, () => void refreshAll());
   const actions = usePhotoActions({
@@ -117,19 +143,24 @@ export function PhotosPage({
   const { bulkBusy, nextAsset, previousAsset, selectedAsset, selectedIndex, setSelectedAsset } = actions;
 
   function openMemory(item: MemoryItem) {
-    timeline.jumpTo(item.cursor);
+    library.jumpTo(item.cursor);
     setScrollToDate(item.day);
   }
 
   function showUploaded(asset: PhotoAsset) {
     const day = assetLocalDate(asset);
+    if (searching) {
+      onClearSearch?.();
+      setScrollToDate(day);
+      return;
+    }
     if (filter !== "all") {
       setChosenFilter("all");
       setScrollToDate(day);
       return;
     }
     const month = index.months.find((entry) => entry.month === monthOf(day));
-    timeline.jumpTo(month && index.months[0]?.month !== month.month ? month.first_cursor : null);
+    library.jumpTo(month && index.months[0]?.month !== month.month ? month.first_cursor : null);
     setScrollToDate(day);
   }
 
@@ -185,17 +216,38 @@ export function PhotosPage({
   const ready = timeline.status === "ready";
   const empty = ready && timeline.days.length === 0 && timeline.startCursor === null;
   const emptyCopy = timelineEmptyCopy(filter, isFavorites);
+  const clearSearchButton = onClearSearch ? (
+    <Button leadingIcon={<X />} onClick={onClearSearch} size="sm" variant="ghost">
+      {t("photos.searchClear")}
+    </Button>
+  ) : null;
 
   const content = (
     <>
-      {timeline.status === "loading" ? <LoadingState label={t("photos.loading")} /> : null}
+      {timeline.status === "loading" ? (
+        <LoadingState label={t(searching ? "photos.searching" : "photos.loading")} />
+      ) : null}
       {timeline.status === "error" ? (
         <ErrorState
-          body={timeline.error ?? t("photos.loadError")}
-          onRetry={() => timeline.jumpTo(timeline.startCursor)}
+          body={searching ? t("photos.searchError") : (timeline.error ?? t("photos.loadError"))}
+          onRetry={() => (searching ? void found.refresh() : library.jumpTo(library.startCursor))}
         />
       ) : null}
-      {empty ? (
+      {empty && searching ? (
+        <EmptyState
+          action={
+            onSearchEverywhere ? (
+              <Button leadingIcon={<Search />} onClick={onSearchEverywhere} variant="secondary">
+                {t("photos.searchEverywhere")}
+              </Button>
+            ) : null
+          }
+          body={t("photos.searchEmptyBody")}
+          icon={<Search />}
+          title={t("photos.searchEmptyTitle")}
+        />
+      ) : null}
+      {empty && !searching ? (
         <EmptyState
           action={
             main && filter === "all" ? (
@@ -209,14 +261,14 @@ export function PhotosPage({
       ) : null}
       {ready && !empty ? (
         <PhotoTimeline
-          header={main ? <MemoriesCard items={memories} onOpen={openMemory} today={today} /> : null}
+          header={main && !searching ? <MemoriesCard items={memories} onOpen={openMemory} today={today} /> : null}
           menuFor={menuFor}
-          months={index.months}
+          months={searching ? noMonths : index.months}
           onOpen={setSelectedAsset}
           onScrollTargetDone={() => setScrollToDate(null)}
           onSelectDay={actions.onSelectDay}
           onTrash={actions.trashFromGrid}
-          resetKey={filter}
+          resetKey={searching ? `search:${searchQuery}` : filter}
           scrollToDate={timeline.reloading ? null : scrollToDate}
           selection={selection}
           showFavoriteMarkers={!isFavorites && filter !== "favorites"}
@@ -230,31 +282,14 @@ export function PhotosPage({
     <div className="relative flex w-full flex-1 flex-col gap-3">
       <PageHeader
         actions={
-          <>
-            <Input
-              hideLabel
-              label={t("photos.searchLabel")}
-              leadingIcon={<Search />}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder={t("photos.searchPlaceholder")}
-              trailing={
-                query ? (
-                  <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" />
-                ) : null
-              }
-              type="search"
-              value={query}
-              wrapperClassName="w-full sm:w-72"
-            />
-            {main ? (
-              <>
-                <Button leadingIcon={<Import />} onClick={() => setImportOpen(true)}>
-                  {t("import.action")}
-                </Button>
-                <PhotoUploadButton onFiles={uploads.add} />
-              </>
-            ) : null}
-          </>
+          main ? (
+            <>
+              <Button leadingIcon={<Import />} onClick={() => setImportOpen(true)}>
+                {t("import.action")}
+              </Button>
+              <PhotoUploadButton onFiles={uploads.add} />
+            </>
+          ) : null
         }
         description={
           description ?? (
@@ -282,15 +317,26 @@ export function PhotosPage({
                 onTrash={() => void actions.trashSelection()}
               />
             </div>
+          ) : searching ? (
+            <section
+              aria-label={t("photos.searchResultsLabel")}
+              className="flex min-w-0 flex-wrap items-center gap-x-3"
+            >
+              <h2 className="min-w-0 truncate text-base font-medium text-ink">
+                {formatMessage("search.results.title", { query: searchQuery })}
+              </h2>
+              {ready ? (
+                <span className="text-sm tabular-nums text-ink-subtle">
+                  {formatPlural(assets.length, { one: "photos.searchCount.one", other: "photos.searchCount.other" })}
+                </span>
+              ) : null}
+              {clearSearchButton}
+            </section>
           ) : main ? (
             <FilterChips onChange={setChosenFilter} value={chosenFilter} />
           ) : null}
         </div>
       </PageHeader>
-
-      {query.trim() ? (
-        <PhotoSearchResults items={search.results} onOpen={actions.openSearchResult} state={search.state} />
-      ) : null}
 
       {main ? (
         <UploadDropZone onFiles={uploads.add}>{content}</UploadDropZone>

@@ -12,6 +12,7 @@ import { Sidebar } from "./Sidebar";
 import { StatusIndicator } from "./StatusIndicator";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { ToastViewport } from "./Toast";
+import type { TopSearchProps } from "./TopSearch";
 import { TopSearch } from "./TopSearch";
 
 export type AppShellProps = {
@@ -20,6 +21,10 @@ export type AppShellProps = {
   navItems: SidebarItem[];
   onNavigate: (href: string) => void;
   onSearch: (query: string) => void;
+  /** What the search box searches from this page (Photos searches its own grid). */
+  searchContext?: TopSearchProps["context"];
+  /** The query whose results the page shows, kept in the search box. */
+  searchQuery?: string;
   /** Sidebar footer above the theme switcher: account, usage and a one-line status. */
   sidebarStatus?: ReactNode;
   /** Top-bar status pill. */
@@ -36,6 +41,8 @@ export function AppShell({
   navItems,
   onNavigate,
   onSearch,
+  searchContext,
+  searchQuery,
   sidebarStatus,
   status,
 }: AppShellProps) {
@@ -125,7 +132,7 @@ export function AppShell({
               tooltipSide="bottom"
             />
             <BrandMark className="size-6 md:hidden" />
-            <TopSearch onSubmit={onSearch} />
+            <TopSearch context={searchContext} onSubmit={onSearch} query={searchQuery} />
             <div className="ml-auto flex items-center gap-1">
               <IconButton
                 className="hidden md:inline-flex"

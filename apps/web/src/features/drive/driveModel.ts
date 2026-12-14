@@ -1,5 +1,7 @@
 import type { DriveAsset, DriveFolder, DriveItem, DriveSearchItem } from "../../api/drive";
 import { absoluteApiPath } from "../../api/drive";
+import { t } from "../../i18n/dictionary";
+import { formatMessage } from "../../lib/format";
 
 export type DriveEntryKind = "asset" | "folder";
 
@@ -18,6 +20,7 @@ export type DriveEntry = {
    */
   parentId?: string | null;
   processingState?: string | null;
+  /** Search results: where the entry is and, when it was not found by a name, why it matched. */
   reason?: string;
   sizeBytes?: number;
   thumbnailUrl?: string | null;
@@ -65,23 +68,79 @@ export function entryFromSearchItem(item: DriveSearchItem): DriveEntry {
       name: item.title,
       parentId,
       processingState: item.processing_state,
-      reason: item.reason,
-      thumbnailUrl: item.thumbnail_url,
-      updatedAt: "",
+      reason: searchResultContext(item),
+      thumbnailUrl: null,
+      updatedAt: item.updated_at ?? "",
     };
   }
 
   return {
     id: item.asset_id ?? item.id,
     kind: "asset",
+    mimeType: item.mime_type ?? undefined,
     name: item.title,
-    // An album hit carries no asset and lives in no folder.
-    parentId: item.asset_id ? parentId : undefined,
+    parentId,
     processingState: item.processing_state,
-    reason: item.reason,
+    reason: searchResultContext(item),
+    sizeBytes: item.size_bytes ?? undefined,
     thumbnailUrl: item.thumbnail_url ? absoluteApiPath(item.thumbnail_url) : null,
-    updatedAt: "",
+    updatedAt: item.updated_at ?? "",
   };
+}
+
+/**
+ * The entries of a search response: one per file or folder (a PDF found by its name and by a text block is one file),
+ * folders first like a folder listing, each group in the server's relevance order. Album hits are left out: an album
+ * is not a Drive entry (`albumsFromSearchItems` lists them).
+ */
+export function entriesFromSearchItems(items: DriveSearchItem[]): DriveEntry[] {
+  const seen = new Set<string>();
+  const folders: DriveEntry[] = [];
+  const files: DriveEntry[] = [];
+  for (const item of items) {
+    if (item.type !== "folder" && !item.asset_id) {
+      continue;
+    }
+    const entry = entryFromSearchItem(item);
+    const key = `${entry.kind}:${entry.id}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    (entry.kind === "folder" ? folders : files).push(entry);
+  }
+  return [...folders, ...files];
+}
+
+/** The albums a search found by their title. */
+export function albumsFromSearchItems(items: DriveSearchItem[]): Array<{ id: string; title: string }> {
+  return items.filter((item) => item.type === "album").map((item) => ({ id: item.id, title: item.title }));
+}
+
+/**
+ * The line under a result's name: its folder and, when the name is not what matched, what did. Built from the
+ * response's codes (`match_reasons`), not from its Spanish `reason` sentence, so it follows the app's language.
+ */
+export function searchResultContext(
+  item: Pick<DriveSearchItem, "folder_id" | "folder_name" | "match_reasons" | "type">,
+): string | undefined {
+  const location =
+    item.folder_id === undefined
+      ? ""
+      : item.folder_id === null
+        ? t("drive.search.inRoot")
+        : item.folder_name
+          ? formatMessage("drive.search.inFolder", { folder: item.folder_name })
+          : "";
+  const reasons = item.match_reasons ?? [];
+  const byName = reasons.includes("filename") || item.type === "folder";
+  const match =
+    reasons.includes("ocr_text") || reasons.includes("indexed_text")
+      ? t("drive.search.match.text")
+      : reasons.includes("semantic") && !byName
+        ? t("drive.search.match.related")
+        : "";
+  return [location, match].filter(Boolean).join(" · ") || undefined;
 }
 
 export function isIndexingState(state: string | null | undefined): boolean {

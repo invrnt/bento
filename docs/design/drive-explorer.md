@@ -75,6 +75,7 @@ i18n: one es/en pair per area, `i18n/{es,en}/drive{Nav,Toolbar,Filters,Table,Pan
 - Preferences (layout, density, details pane, sort, quick-access collapsed) are per viewer in `localStorage`
   (`bento.drive.prefs`), read and written inside `try/catch`.
 - Sorting the listing is server side (`/drive/items?sort=&order=`); search results are sorted client side.
+- Global search (`/search?q=`) is `DriveBrowser` with the `globalSearch` prop: no nav pane, path bar, upload UI or details pane; a page header with the query and `DriveViewControls` (the grid/list toggle exported from `DriveToolbar.tsx`). Results keep the engine's relevance order (`DriveDetailsHeader` takes `sort: null`) until a column is sorted. Opening a folder or "Abrir ubicación" navigates to Drive.
   Filters apply to the loaded listing or results; the status bar says how many are hidden.
 - Rename is inline (F2, menu, or the details pane); the dialog is gone. Errors show as a toast and keep the old name.
 - Recent and starred files open their folder with the file focused and Quick Look open.

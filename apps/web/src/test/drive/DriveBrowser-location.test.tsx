@@ -140,18 +140,29 @@ describe("Abrir ubicación on Drive search results", () => {
     expect(within(menu).getByRole("menuitem", { name: "Abrir ubicación de la carpeta" })).toBeInTheDocument();
   });
 
-  it("leaves the action out where the location is unknown: folder listings and albums", async () => {
-    const api = createApi([hit({ id: "album_trip", title: "Viaje", type: "album" })]);
-    render(<DriveBrowser api={api} browserTabs />);
+  it("leaves the action out of folder listings, where the open folder is the location", async () => {
+    render(<DriveBrowser api={createApi([])} browserTabs />);
     await screen.findByText("factura.pdf");
 
-    let menu = await entryMenu("factura.pdf");
+    const menu = await entryMenu("factura.pdf");
     expect(within(menu).queryByRole("menuitem", { name: /Abrir ubicación/ })).not.toBeInTheDocument();
-    fireEvent.keyDown(menu, { key: "Escape" });
+  });
 
-    await search("viaje");
-    menu = await entryMenu("Viaje");
-    expect(within(menu).queryByRole("menuitem", { name: /Abrir ubicación/ })).not.toBeInTheDocument();
+  it("lists a file once however many of its parts matched, folders first, and no albums", async () => {
+    const api = createApi([
+      hit({ asset_id: "asset_readme", folder_id: "folder_docs", id: "asset_readme", title: "README.md" }),
+      hit({ asset_id: "asset_readme", folder_id: "folder_docs", id: "ocr_1", title: "README.md", type: "ocr_block" }),
+      hit({ id: "album_trip", title: "Viaje", type: "album" }),
+      hit({ folder_id: null, id: "folder_docs", title: "Documentos", type: "folder" }),
+    ]);
+    render(<DriveBrowser api={api} browserTabs />);
+    await screen.findByText("factura.pdf");
+    await search("readme");
+    await waitFor(() => expect(screen.queryByText("factura.pdf")).not.toBeInTheDocument());
+
+    const opens = screen.getAllByRole("button", { name: /^Abrir / }).map((button) => button.getAttribute("aria-label"));
+    expect(opens).toEqual(["Abrir Documentos", "Abrir README.md"]);
+    expect(screen.queryByText("Viaje")).not.toBeInTheDocument();
   });
 
   it("selects the entry the route asks to reveal once its folder lists it", async () => {

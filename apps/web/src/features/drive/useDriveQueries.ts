@@ -33,21 +33,26 @@ export type AsyncState<T> = {
   refetch: () => Promise<void>;
 };
 
+/** `enabled: false` lists nothing (the global results page shows no folder). */
 export function useDriveItems(
   api: DriveApi,
   folderId: string | null,
   reloadKey: number,
   sort?: { order: SortOrder; sort: DriveSort },
+  enabled = true,
 ): AsyncState<DriveItemsResponse> {
   const sortField = sort?.sort;
   const sortOrder = sort?.order;
   const [state, setState] = useState<Omit<AsyncState<DriveItemsResponse>, "refetch">>({
     data: null,
     error: null,
-    loading: true,
+    loading: enabled,
   });
 
   const refetch = useCallback(async () => {
+    if (!enabled) {
+      return;
+    }
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
       const data = await listAll(
@@ -59,7 +64,7 @@ export function useDriveItems(
     } catch (error) {
       setState({ data: null, error: asError(error), loading: false });
     }
-  }, [api, folderId, sortField, sortOrder]);
+  }, [api, enabled, folderId, sortField, sortOrder]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DriveApi, DriveBreadcrumb, DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
 import { normalizeBreadcrumbs } from "./driveBrowserModel";
 import type { DriveEntry } from "./driveModel";
-import { entryFromItem, entryFromSearchItem } from "./driveModel";
+import { entriesFromSearchItems, entryFromItem } from "./driveModel";
 import { applyDriveFilters } from "./explorer/driveFilters";
 import { sortDriveEntries } from "./explorer/driveSort";
 import type { DriveFilters, DriveSortState, SearchScope } from "./explorer/types";
@@ -13,6 +13,11 @@ import { useDriveItems, useDriveSearch } from "./useDriveQueries";
 
 export type UseDriveListingOptions = {
   api: DriveApi;
+  /**
+   * The results page of the app's search box: the listing is what this query finds in all of Drive, and no folder is
+   * listed. Undefined in the explorer.
+   */
+  globalSearch?: string;
   initialFolderId: string | null;
   /** Another folder is shown (navigation or the URL changed): drop what belonged to the old one. */
   onFolderShown?: () => void;
@@ -44,6 +49,8 @@ export type DriveListing = {
   reload: () => Promise<void>;
   reloadKey: number;
   searchScope: SearchScope;
+  /** A sort was chosen for the results on screen; otherwise they keep their relevance order. */
+  searchSorted: boolean;
   searchState: AsyncState<DriveSearchResponse>;
   setFilters: (filters: DriveFilters) => void;
   setQuery: (query: string) => void;
@@ -60,6 +67,7 @@ export type DriveListing = {
 /** The open folder, its sorted and filtered listing and breadcrumbs, and the search over it or over all of Drive. */
 export function useDriveListing({
   api,
+  globalSearch,
   initialFolderId,
   onFolderShown,
   onNavigate,
@@ -68,17 +76,17 @@ export function useDriveListing({
   const [folderId, setFolderId] = useState<string | null>(initialFolderId);
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState("");
-  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState(globalSearch ?? "");
   const [filters, setFilters] = useState<DriveFilters>(emptyDriveFilters);
-  const [searchScope, setSearchScope] = useState<SearchScope>("folder");
+  const [searchScope, setSearchScope] = useState<SearchScope>(globalSearch === undefined ? "folder" : "everywhere");
   const [searchSort, setSearchSort] = useState<DriveSortState | null>(null);
   const onFolderShownRef = useRef(onFolderShown);
   onFolderShownRef.current = onFolderShown;
 
-  const itemsState = useDriveItems(api, folderId, reloadKey, sort);
+  const itemsState = useDriveItems(api, folderId, reloadKey, sort, globalSearch === undefined);
   const searchState = useDriveSearch(api, searchScope === "everywhere" ? null : folderId, submittedQuery, reloadKey);
   const entries = useMemo(() => (itemsState.data?.items ?? []).map(entryFromItem), [itemsState.data]);
-  const searchEntries = useMemo(() => (searchState.data?.items ?? []).map(entryFromSearchItem), [searchState.data]);
+  const searchEntries = useMemo(() => entriesFromSearchItems(searchState.data?.items ?? []), [searchState.data]);
   const showingSearch = submittedQuery.trim().length > 0;
   const listedEntries = useMemo(
     () => (showingSearch ? (searchSort ? sortDriveEntries(searchEntries, searchSort) : searchEntries) : entries),
@@ -140,6 +148,7 @@ export function useDriveListing({
     reload,
     reloadKey,
     searchScope,
+    searchSorted: searchSort !== null,
     searchState,
     setFilters,
     setQuery,

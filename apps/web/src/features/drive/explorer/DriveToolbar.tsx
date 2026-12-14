@@ -21,6 +21,7 @@ import { Menu } from "../../../components/Menu";
 import { SegmentedControl } from "../../../components/SegmentedControl";
 import type { MessageKey } from "../../../i18n/dictionary";
 import { t } from "../../../i18n/dictionary";
+import { cx } from "../../../lib/cx";
 import { formatMessage } from "../../../lib/format";
 import { formatShortcut } from "../../../lib/shortcuts";
 import { PathBar } from "./PathBar";
@@ -128,31 +129,56 @@ export function DriveToolbar({
         resolvePath={resolvePath}
       />
       <ToolbarSearch search={search} />
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <SortMenu onSortChange={onSortChange} sort={sort} />
-        <SegmentedControl
-          ariaLabel={t("drive.toolbar.layout.label")}
-          iconOnly
-          onChange={onLayoutChange}
-          options={[
-            { icon: <LayoutGrid />, label: t("drive.toolbar.layout.grid"), value: "grid" },
-            { icon: <List />, label: t("drive.toolbar.layout.list"), value: "list" },
-          ]}
-          size="sm"
-          value={layout}
-        />
+      <DriveViewControls
+        className="ml-auto"
+        details={{ onToggle: onDetailsToggle, open: detailsOpen }}
+        layout={layout}
+        onLayoutChange={onLayoutChange}
+        sorting={{ onChange: onSortChange, sort }}
+      />
+    </div>
+  );
+}
+
+export type DriveViewControlsProps = {
+  className?: string;
+  /** The details pane toggle; left out where there is no pane (the search results page). */
+  details?: { onToggle: () => void; open: boolean };
+  layout: DriveLayout;
+  onLayoutChange: (layout: DriveLayout) => void;
+  /** The sort menu; left out where the listing keeps another order (search results, by relevance). */
+  sorting?: { onChange: (sort: DriveSortState) => void; sort: DriveSortState };
+};
+
+/** Sort, grid or list, and the details pane: the view controls of the explorer and of the search results. */
+export function DriveViewControls({ className, details, layout, onLayoutChange, sorting }: DriveViewControlsProps) {
+  return (
+    <div className={cx("flex shrink-0 items-center gap-1.5", className)}>
+      {sorting ? <SortMenu onSortChange={sorting.onChange} sort={sorting.sort} /> : null}
+      <SegmentedControl
+        ariaLabel={t("drive.toolbar.layout.label")}
+        iconOnly
+        onChange={onLayoutChange}
+        options={[
+          { icon: <LayoutGrid />, label: t("drive.toolbar.layout.grid"), value: "grid" },
+          { icon: <List />, label: t("drive.toolbar.layout.list"), value: "list" },
+        ]}
+        size="sm"
+        value={layout}
+      />
+      {details ? (
         <IconButton
           aria-keyshortcuts="Alt+P"
           aria-label={t("drive.toolbar.details")}
-          aria-pressed={detailsOpen}
+          aria-pressed={details.open}
           className="aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
           icon={<PanelRight />}
           label={withShortcut("drive.toolbar.details", "Alt+P")}
-          onClick={onDetailsToggle}
+          onClick={details.onToggle}
           tooltipAlign="end"
           tooltipSide="bottom"
         />
-      </div>
+      ) : null}
     </div>
   );
 }

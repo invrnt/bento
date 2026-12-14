@@ -343,7 +343,24 @@ type Hits = Vec<(String, BTreeSet<MatchReason>)>;
 
 /// A fresh library of `files` (OCR off: images have no text row), searched once for `text`.
 async fn search_library(files: &[File], text: &str, smart: bool) -> Hits {
+    search_library_in(None, files, text, smart).await
+}
+
+/// `search_library` with every file inside a folder named `folder`.
+async fn search_library_in(folder: Option<&str>, files: &[File], text: &str, smart: bool) -> Hits {
     let (_dir, db) = test_db();
+    if let Some(name) = folder {
+        session(&db, |conn| {
+            conn.execute(
+                "INSERT INTO folders (id, name, parent_id, created_at, updated_at)
+                 VALUES ('folder_00', ?1, NULL, '2020-01-01T00:00:00+00:00', '2020-01-01T00:00:00+00:00')",
+                params![name],
+            )
+            .map_err(sql_err)?;
+            Ok(())
+        })
+        .unwrap();
+    }
     let fts = Arc::new(SQLiteFTSSearchIndex::new(db.clone(), clock()));
     let vectors = fallback_vectors(&db);
     let spec = ranking_spec();
@@ -362,6 +379,7 @@ async fn search_library(files: &[File], text: &str, smart: bool) -> Hits {
             other => panic!("unexpected extension {other}"),
         }
         .to_string();
+        asset.folder_id = folder.map(|_| "folder_00".to_string());
         add_asset(&db, &asset);
         if asset.kind != "image" && !file.text.is_empty() {
             let page = ExtractedPage {
@@ -527,6 +545,36 @@ async fn an_exact_file_name_is_still_found_first_with_smart_search_on() {
     assert_eq!(titles(&hits)[0], "endesa-recibo-abril.png");
     let hits = search_library(&files, "endesa-recibo-abril.png", true).await;
     assert_eq!(titles(&hits)[0], "endesa-recibo-abril.png");
+}
+
+/// The reported case: the folder is named exactly like the query, and its files match by text, meaning and folder.
+#[tokio::test]
+async fn a_folder_named_like_the_query_ranks_above_its_files() {
+    let files = [
+        file("tema1.pdf", "Introducción a la contabilidad: el patrimonio.", 0.86),
+        file("tema3.pdf", "Introducción a la contabilidad: las cuentas.", 0.84),
+        file(
+            "ensayo.pdf",
+            "Origen, evolución e importancia de la contabilidad.",
+            0.80,
+        ),
+    ];
+    for smart in [true, false] {
+        let hits = search_library_in(
+            Some("Introducción a la contabilidad"),
+            &files,
+            "introducción a la contabilidad",
+            smart,
+        )
+        .await;
+        assert_eq!(
+            titles(&hits)[0],
+            "Introducción a la contabilidad",
+            "smart search: {smart}"
+        );
+        assert_eq!(hits[0].1, BTreeSet::from([MatchReason::FolderName]));
+        assert_eq!(hits.len(), 4);
+    }
 }
 
 #[tokio::test]

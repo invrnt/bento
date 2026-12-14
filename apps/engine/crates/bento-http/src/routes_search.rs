@@ -32,7 +32,9 @@ use bento_ports::providers::EmbeddingProviderPort;
 use bento_ports::repositories::ClockPort;
 
 use crate::main_module::AppState;
-use crate::routes_common::{QueryParams, ValidationIssue, internal_server_error, ok_json, request_validation_response};
+use crate::routes_common::{
+    QueryParams, ValidationIssue, internal_server_error, isoformat_opt, ok_json, request_validation_response,
+};
 use crate::routes_content::error_response;
 use crate::routes_smart_search::live_embedding_key;
 
@@ -74,6 +76,10 @@ pub struct SearchItemResponse {
     pub mime_type: Option<String>,
     /// Assets only: `device`, `peer` (synced from another device), `telegram_inbox`, `telegram_import`.
     pub origin: Option<String>,
+    /// Assets only.
+    pub size_bytes: Option<i64>,
+    /// When the asset, folder or album last changed (RFC 3339).
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -471,6 +477,8 @@ pub fn _item_response(item: &SearchHit) -> SearchItemResponse {
         folder_name: item.folder_name.clone(),
         mime_type: item.mime_type.clone(),
         origin: item.origin.map(|origin| origin.as_str().to_string()),
+        size_bytes: item.size_bytes,
+        updated_at: isoformat_opt(item.updated_at.as_ref()),
     }
 }
 
@@ -567,6 +575,8 @@ mod tests {
             folder_name: None,
             mime_type: Some("application/pdf".into()),
             origin: Some(SearchOrigin::Device),
+            size_bytes: Some(128),
+            updated_at: Some(chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 4, 1, 9, 30, 0).unwrap()),
         };
         assert_eq!(
             serde_json::to_value(_item_response(&hit)).unwrap(),
@@ -587,6 +597,8 @@ mod tests {
                 "folder_name": null,
                 "mime_type": "application/pdf",
                 "origin": "device",
+                "size_bytes": 128,
+                "updated_at": "2026-04-01T09:30:00+00:00",
             })
         );
         let facet = SearchFacet {

@@ -644,12 +644,14 @@ export type SearchItemResponse = {
   processing_state: string | null;
   reason: string;
   score: number;
+  size_bytes: number | null;
   snippet: SearchSnippetResponse | null;
   space_id: string;
   subtitle: string | null;
   thumbnail_url: string | null;
   title: string;
   type: string;
+  updated_at: string | null;
 };
 
 /** `GET /search?origin=`: how this device obtained the asset (`assets.origin`, device-local). */

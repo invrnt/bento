@@ -22,7 +22,10 @@ export type SearchHit = Override<
     asset_id?: string | null;
     /** The folder holding the result (null is Root); optional for fixtures. */
     folder_id?: string | null;
-    // MISMATCH, kept so the results list compiles: see `SearchProcessingState`.
+    folder_name?: string | null;
+    /** Why it matched, as codes (`ocr_text`, `filename`, `semantic`, …); optional for fixtures. */
+    match_reasons?: string[];
+    // MISMATCH: the backend sends the asset's `ProcessingState` or null; see `SearchProcessingState`.
     processing_state: SearchProcessingState;
     score?: number | null;
     subtitle?: string | null;

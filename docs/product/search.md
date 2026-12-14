@@ -28,9 +28,10 @@ Global search finds assets, folders, photos, videos, documents, PDF pages, OCR b
 - Filter/boost by date.
 - Filter by type.
 - Search by meaning when smart search is on (images through their OCR text and metadata).
-- Grouped UI results.
+- Results shown with the Drive components (grid or list, context menu, preview); a search from Photos shows the Photos grid.
+- Folders whose name matches the query appear in the results and open in Drive.
 - Type filters.
-- Match explanation for every result.
+- Short match context for every result (where it lives and, when the name did not match, that its text or meaning did). No relevance percentage is shown.
 - Thumbnail preview when available.
 - Show "indexing" state when OCR/embeddings are missing.
 - Documents sidebar view as a filtered search/list for document and PDF assets.
@@ -53,6 +54,7 @@ Rules:
 - If embeddings are disabled/unavailable, vector score is omitted.
 - With smart search the weights are `HYBRID_WEIGHTS_BY_INTENT` (general: text 0.35, vector 0.45, metadata 0.10, recency 0.10). Without it, text-only search uses `WEIGHTS_BY_INTENT` without `vector`, renormalised. Both are in `bento-domain/src/search_scoring.rs`.
 - With smart search, text found only in a file, folder or album name counts `NAME_ONLY_TEXT_WEIGHT` (0.5) of text found in the file's content.
+- A folder or album has no content or vector to fuse, so when its name matches the query it scores at least `collection_score(name, recency)` (`COLLECTION_NAME_WEIGHT` 0.9 of the name match plus recency). A folder named like the query ranks above the files inside it. All folders and albums are matched by name before the result limit is applied, not only the newest ones.
 
 ### Lexical matching (`bento-domain/src/search_terms.rs`)
 
@@ -76,6 +78,15 @@ Contract: `api/smart-search-contract.md`. Design: `design/smart-search.md`.
 ## Explanation
 
 Every result includes a human-readable reason, such as `Coincidio por OCR y tipo de documento`.
+
+The web UI does not show that sentence. It builds a short localized line from `folder_name` and `match_reasons` (`searchResultContext` in `apps/web/src/features/drive/driveModel.ts`): the location, plus "Coincide con su texto" or "Contenido relacionado" when the name is not what matched.
+
+## Web UI
+
+- One search box, in the top bar. From Photos it searches photos and stays in Photos (`/photos?q=`); from anywhere else it opens `/search?q=`.
+- `/search` renders `DriveBrowser` in global search mode: the same cards and rows as Drive, the grid/list toggle, the context menu (open, open file location, share, download…), Quick Look, selection and the Tipo / Modificado / Tamaño chips. Results keep relevance order until a list column is sorted. Album hits are links to the album above the results.
+- Photos shows the matching photos in its own grid and viewer, with a results bar to clear the search or search all of Bento.
+- The page scrolls as a whole; there are no per-group scroll areas.
 
 ## Ownership
 

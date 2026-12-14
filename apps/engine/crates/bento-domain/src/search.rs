@@ -126,6 +126,10 @@ pub struct SearchHit {
     pub folder_name: Option<String>,
     pub mime_type: Option<String>,
     pub origin: Option<SearchOrigin>,
+    /// Assets only: the file's size.
+    pub size_bytes: Option<i64>,
+    /// When the asset, folder or album last changed.
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl SearchHit {
@@ -153,6 +157,8 @@ impl SearchHit {
             folder_name: None,
             mime_type: None,
             origin: None,
+            size_bytes: None,
+            updated_at: None,
         }
     }
 }

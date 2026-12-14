@@ -15,7 +15,19 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop**: search results now look and work like Drive: the same grid or list with the view switch, right-click
+  menu (open, open file location, share, download and the rest), and a click opens the same preview. Searching from
+  Photos shows the matching photos in the Photos grid and opens them in the photo viewer. There is a single search
+  box, in the top bar, and the relevance percentage, the "Indexed" and type labels and the "Folder ID" filter are
+  gone.
+
 ### Fixed
+
+- **Desktop**, **Backend**: searching for a folder by its name now finds it, first in the results, and you can open
+  it from there. Before, folders were pushed out of the results by the files that matched, and only the most recent
+  folders were considered at all.
 
 - **Desktop**: in Drive and the Trash, Shift-clicking a checkbox now selects every item from the last checkbox you
   clicked to this one, in the order shown, instead of only the one clicked. Shift-clicking an item also starts the
