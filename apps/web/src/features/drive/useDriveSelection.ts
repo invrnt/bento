@@ -21,6 +21,8 @@ export type DriveSelection = {
   /** Selects the visible entries from `from` to `to` (either order), replacing the selection. */
   selectRange: (from: number, to: number) => void;
   selectedEntries: DriveEntry[];
+  /** Selects `entry` alone and anchors Shift ranges at `index`. */
+  selectOnly: (entry: DriveEntry, index: number) => void;
   selectedKeys: Set<string>;
   /** Some entry is selected: cards show their checkboxes and the selection bar is up. */
   selectionMode: boolean;
@@ -92,6 +94,10 @@ export function useDriveSelection(visibleEntries: DriveEntry[], layout: MarqueeL
       setSelectedKeys(new Set(visibleEntries.slice(start, end + 1).map(entryKey)));
     },
     selectedEntries,
+    selectOnly: (entry, index) => {
+      anchorRef.current = index;
+      setSelectedKeys(new Set([entryKey(entry)]));
+    },
     selectedKeys,
     selectionMode: selectedEntries.length > 0,
     someVisibleSelected,

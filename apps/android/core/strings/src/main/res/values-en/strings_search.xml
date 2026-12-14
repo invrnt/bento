@@ -75,4 +75,6 @@
     <string name="search_empty_body_filters">Try removing some filters.</string>
     <string name="search_empty_remove_filters">Remove filters</string>
     <string name="search_empty_everywhere">Search all folders</string>
+    <string name="search_open_file_location">Open file location</string>
+    <string name="search_open_folder_location">Open folder location</string>
 </resources>

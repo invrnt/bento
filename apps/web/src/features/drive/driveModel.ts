@@ -12,6 +12,11 @@ export type DriveEntry = {
   kind: DriveEntryKind;
   mimeType?: string;
   name: string;
+  /**
+   * Search results: the folder that holds the entry (null is Root), for "Abrir ubicación". `undefined` in a folder
+   * listing, where the open folder is the location, and for results whose folder the search did not report.
+   */
+  parentId?: string | null;
   processingState?: string | null;
   reason?: string;
   sizeBytes?: number;
@@ -52,11 +57,13 @@ export function entryFromItem(item: DriveItem): DriveEntry {
 }
 
 export function entryFromSearchItem(item: DriveSearchItem): DriveEntry {
+  const parentId = item.folder_id;
   if (item.type === "folder") {
     return {
       id: item.id,
       kind: "folder",
       name: item.title,
+      parentId,
       processingState: item.processing_state,
       reason: item.reason,
       thumbnailUrl: item.thumbnail_url,
@@ -68,6 +75,8 @@ export function entryFromSearchItem(item: DriveSearchItem): DriveEntry {
     id: item.asset_id ?? item.id,
     kind: "asset",
     name: item.title,
+    // An album hit carries no asset and lives in no folder.
+    parentId: item.asset_id ? parentId : undefined,
     processingState: item.processing_state,
     reason: item.reason,
     thumbnailUrl: item.thumbnail_url ? absoluteApiPath(item.thumbnail_url) : null,

@@ -96,7 +96,9 @@ export type DriveResolved = {
 export type DriveSearchItem = Pick<
   Api.SearchItemResponse,
   "asset_id" | "id" | "processing_state" | "reason" | "score" | "subtitle" | "thumbnail_url" | "title" | "type"
->;
+> &
+  /** The folder holding the result (null is Root); absent in fixtures that predate it. */
+  Partial<Pick<Api.SearchItemResponse, "folder_id">>;
 
 export type DriveSearchResponse = Flat<
   Pick<Api.SearchResponse, "facets" | "next_cursor"> & { items: DriveSearchItem[] }

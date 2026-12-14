@@ -115,6 +115,25 @@ describe("DocumentsView", () => {
     }
   });
 
+  it("opens the folder of a document in Drive with the file selected", async () => {
+    window.history.pushState({}, "", "/documents");
+    const listener = vi.fn();
+    window.addEventListener("popstate", listener);
+
+    try {
+      const located: SearchHit = { ...invoice, folder_id: "folder_tax" };
+      render(<DocumentsView client={makeClient([], [located])} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Acciones para factura.pdf" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Abrir ubicación del archivo" }));
+
+      expect(window.location.pathname).toBe("/drive/folders/folder_tax");
+      expect(window.history.state).toEqual({ bentoDriveReveal: "asset:asset_invoice" });
+      expect(listener).toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("popstate", listener);
+    }
+  });
+
   it("collapses several hits of one file into a single Quick Look item", () => {
     const items = documentQuickLookItems([
       { ...invoice, id: "p1", type: "pdf_page" },

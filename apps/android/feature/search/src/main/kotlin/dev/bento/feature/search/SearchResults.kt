@@ -1,7 +1,8 @@
 package dev.bento.feature.search
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,13 +16,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -149,23 +159,64 @@ private fun PhotoHit(item: SearchItemResponse, actions: SearchActions) {
     } else {
         null
     }
+    val location = remember(item) { fileLocation(item) }
+    val locationLabel = stringResource(openLocationLabelRes(item))
+    var menu by remember { mutableStateOf(false) }
     Box(
-        Modifier.size(112.dp).padding(2.dp).semantics(mergeDescendants = true) {}
+        Modifier.size(112.dp).padding(2.dp).semantics(mergeDescendants = true) {
+            locationAction(location, locationLabel, actions)
+        }
     ) {
         Thumbnail(
             painter = painter,
             contentDescription = label,
-            modifier = Modifier.fillMaxSize().clickableHit { actions.onOpen(item) },
+            modifier = Modifier.fillMaxSize().clickableHit(
+                onLongClick = location?.let { { menu = true } }
+            ) { actions.onOpen(item) },
             placeholder = {
                 Box(Modifier.fillMaxSize().background(BentoTheme.colors.subtle)) {
                     KindIcon(FileKind.Image, Modifier.align(Alignment.Center))
                 }
             }
         )
+        if (location != null) LocationMenu(menu, locationLabel, { menu = false }) { actions.onOpenLocation(location) }
     }
 }
 
-private fun Modifier.clickableHit(onClick: () -> Unit): Modifier = clip(BentoShapes.xs).clickable(onClick = onClick)
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.clickableHit(onLongClick: (() -> Unit)?, onClick: () -> Unit): Modifier =
+    clip(BentoShapes.xs).combinedClickable(onLongClick = onLongClick, onClick = onClick)
+
+/** TalkBack reaches "Abrir ubicación" as a custom action (the long press has no label of its own). */
+private fun SemanticsPropertyReceiver.locationAction(location: FileLocation?, label: String, actions: SearchActions) {
+    if (location == null) return
+    customActions = listOf(
+        CustomAccessibilityAction(label) {
+            actions.onOpenLocation(location)
+            true
+        }
+    )
+}
+
+/** The long-press menu of a result: "Abrir ubicación del archivo" (or "de la carpeta"). */
+@Composable
+private fun LocationMenu(expanded: Boolean, label: String, onDismiss: () -> Unit, onOpenLocation: () -> Unit) {
+    val c = BentoTheme.colors
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, containerColor = c.raised) {
+        DropdownMenuItem(
+            text = { Text(label, color = c.ink, style = BentoTheme.typography.body) },
+            leadingIcon = { BentoIcon(BentoIcons.Folder, null, tint = c.kindFolder) },
+            onClick = {
+                onDismiss()
+                onOpenLocation()
+            },
+            modifier = Modifier.testTag(OPEN_LOCATION_TAG)
+        )
+    }
+}
+
+/** Test tag of the "Abrir ubicación" menu entry. */
+const val OPEN_LOCATION_TAG = "search-open-location"
 
 @Composable
 private fun ResultRow(item: SearchItemResponse, query: String, actions: SearchActions) {
@@ -184,16 +235,27 @@ private fun ResultRow(item: SearchItemResponse, query: String, actions: SearchAc
             resultSubtitle(item)
         }
     ).joinToString()
+    val location = remember(item) { fileLocation(item) }
+    val locationLabel = stringResource(openLocationLabelRes(item))
+    var menu by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
     ) {
-        ListRow(
-            headline = item.title,
-            supporting = supporting.ifEmpty { null },
-            leading = { KindIcon(kind) },
-            onClick = { actions.onOpen(item) },
-            modifier = Modifier.semantics(mergeDescendants = true) {}
-        )
+        Box {
+            ListRow(
+                headline = item.title,
+                supporting = supporting.ifEmpty { null },
+                leading = { KindIcon(kind) },
+                onClick = { actions.onOpen(item) },
+                onLongClick = location?.let { { menu = true } },
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    locationAction(location, locationLabel, actions)
+                }
+            )
+            if (location != null) {
+                LocationMenu(menu, locationLabel, { menu = false }) { actions.onOpenLocation(location) }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(start = 70.dp, end = 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
