@@ -32,6 +32,7 @@ import {
   useThrottledAnnouncement,
 } from "./model";
 import { SmartSearchProgress, SmartSearchUpdateProgress } from "./SmartSearchProgress";
+import { formatPace, useTransferPace } from "./transferPace";
 import { useSmartSearchMutations, useSmartSearchStatus } from "./useSmartSearch";
 
 export type SemanticSearchPanelProps = {
@@ -83,6 +84,10 @@ export function SemanticSearchPanel({
   const imagesAvailable = Boolean(images) && (state === "starting" || state === "indexing" || state === "ready");
   const imagesState = images?.state ?? "off";
   const imagesSize = formatBytes(images?.size_bytes);
+  const imagesStarted = imagesState === "downloading" && (images?.bytes_done ?? 0) > 0;
+  const imagesPace = formatPace(
+    useTransferPace(images, images?.bytes_done ?? 0, images?.bytes_total ?? 0, imagesStarted),
+  );
   const imagesFree = status?.free_bytes;
   const imagesShortOnSpace =
     images != null && typeof imagesFree === "number" && imagesFree < Math.ceil(images.size_bytes * 1.1);
@@ -342,12 +347,14 @@ export function SemanticSearchPanel({
                 <span>
                   {imagesState === "verifying"
                     ? t("smartSearch.state.verifying")
-                    : formatMessage("smartSearch.state.downloading", {
-                        done: formatBytes(images.bytes_done),
-                        total: formatBytes(images.bytes_total),
-                      })}
+                    : imagesStarted
+                      ? formatMessage("smartSearch.state.downloading", {
+                          done: formatBytes(images.bytes_done),
+                          total: formatBytes(images.bytes_total),
+                        })
+                      : t("smartSearch.state.downloadStarting")}
                 </span>
-                {imagesState === "downloading" && images.bytes_total > 0 ? (
+                {imagesStarted && images.bytes_total > 0 ? (
                   <span>
                     {formatMessage("smartSearch.progress.percent", {
                       percent: Math.min(100, Math.round((images.bytes_done * 100) / images.bytes_total)),
@@ -375,6 +382,11 @@ export function SemanticSearchPanel({
                   }}
                 />
               </div>
+              {imagesStarted && imagesPace ? (
+                <p className="text-xs text-ink-muted tabular-nums" data-testid="smart-search-images-pace">
+                  {imagesPace}
+                </p>
+              ) : null}
             </div>
           ) : null}
 

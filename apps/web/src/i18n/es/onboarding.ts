@@ -539,6 +539,8 @@ export const esOnboarding = {
   "smartSearch.badge.paused": "En pausa",
   "smartSearch.badge.error": "Con problemas",
   "smartSearch.state.off": "Apagada",
+  "smartSearch.state.downloadStarting": "Preparando la descarga…",
+  "smartSearch.pace.stalled": "Sin avance por ahora",
   "smartSearch.state.downloading": "Descargando… {done} de {total}",
   "smartSearch.state.paused": "En pausa · {done} de {total}",
   "smartSearch.state.waitingNetwork": "Esperando conexión · se reanudará sola",

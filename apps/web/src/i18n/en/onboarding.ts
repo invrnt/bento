@@ -536,6 +536,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "smartSearch.badge.paused": "Paused",
   "smartSearch.badge.error": "Needs attention",
   "smartSearch.state.off": "Off",
+  "smartSearch.state.downloadStarting": "Starting the download…",
+  "smartSearch.pace.stalled": "No progress right now",
   "smartSearch.state.downloading": "Downloading… {done} of {total}",
   "smartSearch.state.paused": "Paused · {done} of {total}",
   "smartSearch.state.waitingNetwork": "Waiting for a connection · it will resume by itself",

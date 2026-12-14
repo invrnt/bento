@@ -94,9 +94,10 @@ export function describeSmartSearch(status: SmartSearchStatus): SmartSearchView 
 
   switch (status.state) {
     case "downloading":
-      return status.waiting_network
-        ? view(t("smartSearch.state.waitingNetwork"), download)
-        : view(formatMessage("smartSearch.state.downloading", bytes), download);
+      if (status.waiting_network) return view(t("smartSearch.state.waitingNetwork"), download);
+      // Nothing arrived yet: "0 B" would read as a stuck bar.
+      if (status.download.bytes_done <= 0) return view(t("smartSearch.state.downloadStarting"), null, true);
+      return view(formatMessage("smartSearch.state.downloading", bytes), download);
     case "paused":
       return view(formatMessage("smartSearch.state.paused", bytes), download);
     case "verifying":
