@@ -22,6 +22,7 @@ use async_trait::async_trait;
 use grammers_tl_types as tl;
 use tokio::sync::Mutex as AsyncMutex;
 
+use bento_domain::errors::DomainError;
 use bento_domain::file_io::IO_CHUNK_BYTES;
 
 use super::client::MtprotoClient;
@@ -38,7 +39,12 @@ pub const PARALLEL_PARTS: usize = 8;
 pub const PARTS_PER_CONNECTION: usize = 4;
 pub const PART_RETRIES: u32 = 4;
 /// A part answered with a flood wait up to this long waits and goes again instead of failing the whole file.
-pub const PART_FLOOD_WAIT_MAX_SECONDS: i64 = 30;
+pub const PART_FLOOD_WAIT_MAX_SECONDS: i64 = 60;
+/// Total flood wait one file may sit through before it gives up with `telegram_flood_wait` (the storage pipeline
+/// then reschedules the upload after the wait instead of re-sending it at once).
+pub const PART_FLOOD_BUDGET_SECONDS: i64 = 900;
+/// Successful parts after which a flood-halved in-flight limit grows by one again.
+const FLOOD_RECOVERY_PARTS: usize = 16;
 /// After a connection-level failure, prefer healthier connections for this long before trying it again.
 const SENDER_COOLDOWN: Duration = Duration::from_secs(2);
 
@@ -281,6 +287,7 @@ pub async fn upload_input_file_range_over(
     };
 
     let workers = (parallel.max(1) * senders.len()).min(total_parts as usize);
+    balancer.limit_in_flight(workers);
     futures::future::try_join_all((0..workers).map(send_parts)).await?;
     if big {
         return Ok(tl::types::InputFileBig {
@@ -352,11 +359,23 @@ pub async fn upload_bytes(
 
 /// Least-loaded healthy sender picker across a pool of connections. Tracks in-flight counts and puts
 /// connections that just errored on a brief cooldown so fast healthy connections absorb the work.
+///
+/// It is also the file's flood gate. Telegram answers parts sent too fast with `FLOOD_WAIT_X` or (accounts without
+/// Premium) `FLOOD_PREMIUM_WAIT_X`. One such answer pauses every part of the file until the wait is over and halves
+/// how many parts may be in flight; the limit grows back by one every `FLOOD_RECOVERY_PARTS` accepted parts. Waits
+/// are not failed attempts: a file only gives up once it has waited `PART_FLOOD_BUDGET_SECONDS` in total.
 struct SenderBalancer {
     started: Instant,
     in_flight: Vec<AtomicUsize>,
     cooldown_until_ms: Vec<AtomicU64>,
     cursor: AtomicUsize,
+    resume_at_ms: AtomicU64,
+    limit: AtomicUsize,
+    max_limit: AtomicUsize,
+    active: AtomicUsize,
+    accepted: AtomicUsize,
+    flood_waited_seconds: AtomicI64,
+    changed: tokio::sync::Notify,
 }
 
 impl SenderBalancer {
@@ -366,7 +385,82 @@ impl SenderBalancer {
             in_flight: (0..count).map(|_| AtomicUsize::new(0)).collect(),
             cooldown_until_ms: (0..count).map(|_| AtomicU64::new(0)).collect(),
             cursor: AtomicUsize::new(0),
+            resume_at_ms: AtomicU64::new(0),
+            limit: AtomicUsize::new(usize::MAX),
+            max_limit: AtomicUsize::new(usize::MAX),
+            active: AtomicUsize::new(0),
+            accepted: AtomicUsize::new(0),
+            flood_waited_seconds: AtomicI64::new(0),
+            changed: tokio::sync::Notify::new(),
         }
+    }
+
+    /// At most `limit` parts in flight at once (the number of workers).
+    fn limit_in_flight(&self, limit: usize) {
+        let limit = limit.max(1);
+        self.limit.store(limit, Ordering::SeqCst);
+        self.max_limit.store(limit, Ordering::SeqCst);
+    }
+
+    /// Wait until no flood wait is pending and the in-flight limit has room, then take a slot.
+    async fn admit(&self) {
+        loop {
+            let notified = self.changed.notified();
+            let resume_at = self.resume_at_ms.load(Ordering::SeqCst);
+            let now = self.now_ms();
+            if resume_at > now {
+                tokio::time::sleep(Duration::from_millis(resume_at - now)).await;
+                continue;
+            }
+            let active = self.active.load(Ordering::SeqCst);
+            if active < self.limit.load(Ordering::SeqCst)
+                && self
+                    .active
+                    .compare_exchange(active, active + 1, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+            {
+                return;
+            }
+            // Woken when a slot frees or the limit grows; the timeout is only a safety net.
+            let _ = tokio::time::timeout(Duration::from_millis(250), notified).await;
+        }
+    }
+
+    /// Give back the slot [`Self::admit`] took; an accepted part may grow a flood-halved limit back by one.
+    fn finish(&self, accepted: bool) {
+        self.active.fetch_sub(1, Ordering::SeqCst);
+        if accepted {
+            let count = self.accepted.fetch_add(1, Ordering::SeqCst) + 1;
+            let max = self.max_limit.load(Ordering::SeqCst);
+            if count % FLOOD_RECOVERY_PARTS == 0 {
+                let _ = self.limit.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |limit| {
+                    (limit < max).then_some(limit + 1)
+                });
+            }
+        }
+        self.changed.notify_waiters();
+    }
+
+    /// Telegram asked this file to wait `seconds`: pause every part and halve the in-flight limit. `false` once
+    /// the file has used up its flood budget (or the single wait is too long to sit through).
+    fn flooded(&self, seconds: i64) -> bool {
+        let seconds = seconds.max(1);
+        if seconds > PART_FLOOD_WAIT_MAX_SECONDS {
+            return false;
+        }
+        let resume_at = self.now_ms().saturating_add(seconds as u64 * 1000);
+        let previous = self.resume_at_ms.fetch_max(resume_at, Ordering::SeqCst);
+        // Several parts flooded together share one wait: only a new wait counts against the budget.
+        if previous < resume_at.saturating_sub(1000) {
+            let total = self.flood_waited_seconds.fetch_add(seconds, Ordering::SeqCst) + seconds;
+            let _ = self
+                .limit
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |limit| Some((limit / 2).max(1)));
+            if total > PART_FLOOD_BUDGET_SECONDS {
+                return false;
+            }
+        }
+        true
     }
 
     fn now_ms(&self) -> u64 {
@@ -414,48 +508,45 @@ impl SenderBalancer {
 }
 
 /// One part, routed to the least-loaded healthy sender and failed over immediately onto another healthy sender on
-/// a connection error; a short flood wait is slept.
+/// a connection error. A flood wait goes through the file's flood gate ([`SenderBalancer`]) and is not a failed
+/// attempt; once the file's flood budget is used up it fails with the domain `telegram_flood_wait`, which the call
+/// policy does not retry, so the storage pipeline reschedules the upload after the wait instead of re-sending it.
 async fn send_part_balanced(
     senders: &[&dyn PartSender],
     balancer: &SenderBalancer,
     request: PartRequest,
 ) -> Result<(), MtprotoError> {
     let mut last_failed: Option<usize> = None;
-    for attempt in 0..=PART_RETRIES {
+    let mut attempt = 0u32;
+    loop {
+        balancer.admit().await;
         let idx = balancer.pick(last_failed);
         let outcome = senders[idx].send_part(request.clone()).await;
         balancer.release(idx);
-        let (failure, wait) = match outcome {
+        balancer.finish(matches!(outcome, Ok(true)));
+        let failure = match outcome {
             Ok(true) => return Ok(()),
-            Ok(false) => (
-                MtprotoError::Io(std::io::Error::other("Telegram did not accept the file part")),
-                None,
-            ),
+            Ok(false) => MtprotoError::Io(std::io::Error::other("Telegram did not accept the file part")),
             Err(error) if error.is_connection() || matches!(error, MtprotoError::Io(_)) => {
                 balancer.penalize(idx);
                 last_failed = Some(idx);
-                (error, None)
+                error
             }
             Err(error) => match flood_wait_seconds(&error) {
-                Some(seconds) if seconds <= PART_FLOOD_WAIT_MAX_SECONDS => (error, Some(seconds)),
-                _ => return Err(error),
+                Some(seconds) if balancer.flooded(seconds) => continue,
+                Some(seconds) => return Err(MtprotoError::Domain(DomainError::telegram_flood_wait(seconds))),
+                None => return Err(error),
             },
         };
         if attempt == PART_RETRIES {
             return Err(failure);
         }
-        // Fail over immediately when another connection is available; only back off on single-connection retries
-        // or an explicit Telegram flood wait.
-        let pause = match wait {
-            Some(seconds) => Some(Duration::from_secs(seconds.max(1) as u64)),
-            None if senders.len() > 1 && attempt == 0 => None,
-            None => Some(Duration::from_secs_f64(0.25 * f64::from(attempt + 1))),
-        };
-        if let Some(pause) = pause {
-            tokio::time::sleep(pause).await;
+        // Fail over immediately when another connection is available; only back off on single-connection retries.
+        if senders.len() == 1 || attempt > 0 {
+            tokio::time::sleep(Duration::from_secs_f64(0.25 * f64::from(attempt + 1))).await;
         }
+        attempt += 1;
     }
-    Ok(())
 }
 
 /// One part over a fixed slice (used by `upload_bytes`).
@@ -870,6 +961,106 @@ mod tests {
 
         let long = rpc_long_flood();
         assert!(flood_wait_seconds(&long).unwrap() > PART_FLOOD_WAIT_MAX_SECONDS);
+    }
+
+    /// Answers `FLOOD_PREMIUM_WAIT_1` to the first `floods` parts, then accepts everything.
+    struct PremiumFlood {
+        floods: AtomicUsize,
+        calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl PartSender for PremiumFlood {
+        async fn send_part(&self, _request: PartRequest) -> Result<bool, MtprotoError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let left = self.floods.load(Ordering::SeqCst);
+            if left > 0
+                && self
+                    .floods
+                    .compare_exchange(left, left - 1, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+            {
+                return Err(super::super::errors::rpc_error(420, "FLOOD_PREMIUM_WAIT_1", None));
+            }
+            Ok(true)
+        }
+    }
+
+    #[test]
+    fn repeated_flood_waits_are_not_failed_attempts() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("blob");
+        std::fs::write(&source, vec![7u8; (PART_SIZE * 3) as usize]).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let floods = PART_RETRIES as usize + 2;
+        let sender = PremiumFlood {
+            floods: AtomicUsize::new(floods),
+            calls: AtomicUsize::new(0),
+        };
+        runtime
+            .block_on(upload_input_file_with(&sender, &source, None, 1, None, PART_SIZE))
+            .unwrap();
+        assert_eq!(sender.calls.load(Ordering::SeqCst), 3 + floods);
+    }
+
+    #[test]
+    fn a_flood_wait_too_long_to_sit_through_is_a_domain_flood_wait() {
+        struct LongFlood;
+
+        #[async_trait]
+        impl PartSender for LongFlood {
+            async fn send_part(&self, _request: PartRequest) -> Result<bool, MtprotoError> {
+                Err(rpc_long_flood())
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("blob");
+        std::fs::write(&source, b"tiny").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = runtime
+            .block_on(upload_input_file_with(
+                &LongFlood,
+                &source,
+                None,
+                1,
+                None,
+                BIG_FILE_BYTES,
+            ))
+            .unwrap_err();
+        match error {
+            MtprotoError::Domain(domain) => {
+                assert_eq!(domain.code, bento_domain::errors::TELEGRAM_FLOOD_WAIT);
+                assert_eq!(domain.retry_after_seconds(), Some(600));
+            }
+            other => panic!("unexpected error {other:?}"),
+        }
+        // Not an RPC flood: the call policy hands it to the storage pipeline instead of re-running the upload.
+        assert!(flood_wait_seconds(&MtprotoError::Domain(DomainError::telegram_flood_wait(600))).is_none());
+    }
+
+    #[test]
+    fn a_flood_halves_the_parts_in_flight_and_accepted_parts_grow_it_back() {
+        let balancer = SenderBalancer::new(4);
+        balancer.limit_in_flight(16);
+        assert!(balancer.flooded(5));
+        assert_eq!(balancer.limit.load(Ordering::SeqCst), 8);
+        // Parts flooded together share one wait: the limit and the budget move once.
+        assert!(balancer.flooded(5));
+        assert_eq!(balancer.limit.load(Ordering::SeqCst), 8);
+        assert_eq!(balancer.flood_waited_seconds.load(Ordering::SeqCst), 5);
+        for _ in 0..FLOOD_RECOVERY_PARTS * 2 {
+            balancer.active.fetch_add(1, Ordering::SeqCst);
+            balancer.finish(true);
+        }
+        assert_eq!(balancer.limit.load(Ordering::SeqCst), 10);
+        assert!(!balancer.flooded(PART_FLOOD_WAIT_MAX_SECONDS + 1));
     }
 
     fn rpc_long_flood() -> MtprotoError {

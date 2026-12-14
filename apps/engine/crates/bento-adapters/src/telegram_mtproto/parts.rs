@@ -184,13 +184,14 @@ impl MtprotoRemotePartStore {
             let _slot = self.0.session.transfers.upload_slot().await;
             let session = &self.0.session;
             let transfers = Arc::clone(&self.0.session.transfers);
-            let result = self
+            // Upload, then send in a call of its own: a flood wait on the send retries only the send, never the
+            // upload (the uploaded parts stay valid on Telegram).
+            let handles = self
                 .0
                 .session
                 .call(|client| {
                     let transfers = Arc::clone(&transfers);
                     async move {
-                        let channel = session.input_peer(&client, channel_id).await?;
                         // Small blobs side by side (each has its own byte counter for the bandwidth budget).
                         let token = upload_meter::start();
                         let uploads = futures::future::try_join_all(chunk.iter().map(|file| {
@@ -198,14 +199,22 @@ impl MtprotoRemotePartStore {
                         }))
                         .await;
                         upload_meter::finish(token);
-                        let handles = uploads?;
-                        let files = handles
-                            .into_iter()
-                            .zip(chunk)
-                            .map(|(handle, path)| (handle, file_name(path)))
-                            .collect();
-                        send_album(&client, &channel, files, true).await
+                        uploads
                     }
+                })
+                .await?;
+            let files: Vec<_> = handles
+                .into_iter()
+                .zip(chunk)
+                .map(|(handle, path)| (handle, file_name(path)))
+                .collect();
+            let files = &files;
+            let result = self
+                .0
+                .session
+                .call(|client| async move {
+                    let channel = session.input_peer(&client, channel_id).await?;
+                    send_album(&client, &channel, files.clone(), true).await
                 })
                 .await;
             self.0.recent.lock().clear();
@@ -517,13 +526,14 @@ impl MtprotoRemotePartStore {
         let session = &self.0.session;
         let transfers = Arc::clone(&self.0.session.transfers);
         let channel_id = layout.files_channel_id;
-        let result = self
+        // Upload, then send in a call of its own: a flood wait on the send (several lanes finishing together)
+        // retries only the send, never the upload (the uploaded parts stay valid on Telegram).
+        let handle = self
             .0
             .session
             .call(|client| {
                 let transfers = Arc::clone(&transfers);
                 async move {
-                    let channel = session.input_peer(&client, channel_id).await?;
                     // Parts spread over dedicated zero-gzip connections; the document is sent on the main one.
                     let connections = session.upload_senders(&client).await;
                     let token = upload_meter::start();
@@ -537,17 +547,26 @@ impl MtprotoRemotePartStore {
                     .await;
                     upload_meter::finish(token);
                     drop(connections);
-                    send_document(
-                        &client,
-                        &channel,
-                        handle?,
-                        filename,
-                        "application/octet-stream",
-                        "",
-                        true,
-                    )
-                    .await
+                    handle
                 }
+            })
+            .await?;
+        let handle = &handle;
+        let result = self
+            .0
+            .session
+            .call(|client| async move {
+                let channel = session.input_peer(&client, channel_id).await?;
+                send_document(
+                    &client,
+                    &channel,
+                    handle.clone(),
+                    filename,
+                    "application/octet-stream",
+                    "",
+                    true,
+                )
+                .await
             })
             .await;
         // A send (even one whose answer was lost) makes the cached history stale.
