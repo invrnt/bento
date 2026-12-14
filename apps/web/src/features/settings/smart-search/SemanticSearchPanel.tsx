@@ -1,4 +1,15 @@
-import { Download, FastForward, Image as ImageIcon, Pause, Play, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FastForward,
+  Image as ImageIcon,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ApiClient } from "../../../api/client";
@@ -6,7 +17,7 @@ import { apiClient } from "../../../api/client";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Callout } from "../../../components/Callout";
-import { CheckboxBox } from "../../../components/Checkbox";
+import { Checkbox, CheckboxBox } from "../../../components/Checkbox";
 import { Dialog } from "../../../components/Dialog";
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
@@ -46,6 +57,9 @@ export function SemanticSearchPanel({
   const [switchOpen, setSwitchOpen] = useState(false);
   const [imagesActivateOpen, setImagesActivateOpen] = useState(false);
   const [imagesRemoveOpen, setImagesRemoveOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [removeAcknowledged, setRemoveAcknowledged] = useState(false);
+  const [imagesRemoveAcknowledged, setImagesRemoveAcknowledged] = useState(false);
   const [focusAfter, setFocusAfter] = useState<RefObject<HTMLElement | null> | null>(null);
   const switchRef = useRef<HTMLInputElement | null>(null);
   const imagesSwitchRef = useRef<HTMLInputElement | null>(null);
@@ -54,6 +68,7 @@ export function SemanticSearchPanel({
   const removeRef = useRef<HTMLButtonElement | null>(null);
   const switchNowRef = useRef<HTMLButtonElement | null>(null);
   const descriptionId = useId();
+  const manageId = useId();
   const imagesDescriptionId = useId();
 
   const status = live.status;
@@ -82,6 +97,14 @@ export function SemanticSearchPanel({
     if (active && active !== document.body && active.isConnected) return;
     (focusAfter.current ?? switchRef.current)?.focus();
   }, [actions.pending, focusAfter, status]);
+
+  // Every confirmation starts unticked, so an earlier tick never carries over.
+  useEffect(() => {
+    if (removeOpen) setRemoveAcknowledged(false);
+  }, [removeOpen]);
+  useEffect(() => {
+    if (imagesRemoveOpen) setImagesRemoveAcknowledged(false);
+  }, [imagesRemoveOpen]);
 
   function run(action: () => Promise<unknown>, trigger: RefObject<HTMLElement | null>) {
     if (busy) return;
@@ -112,6 +135,7 @@ export function SemanticSearchPanel({
   }
 
   function confirmRemove() {
+    if (!removeAcknowledged) return;
     setRemoveOpen(false);
     run(actions.remove, removeRef);
   }
@@ -134,6 +158,7 @@ export function SemanticSearchPanel({
   }
 
   function confirmRemoveImages() {
+    if (!imagesRemoveAcknowledged) return;
     setImagesRemoveOpen(false);
     run(actions.removeImages, imagesSwitchRef);
   }
@@ -146,7 +171,13 @@ export function SemanticSearchPanel({
         : state === "error"
           ? { icon: <RotateCcw />, label: t("smartSearch.action.retry"), onClick: () => run(actions.retry, primaryRef) }
           : null;
-  const showActions = Boolean(status) && !locked && state !== "off";
+  const showActions =
+    Boolean(status) &&
+    !locked &&
+    (primary !== null || cancellableStates.has(state) || (state === "downloading" && Boolean(status?.waiting_network)));
+  // Removing the model is tucked behind a closed disclosure and a confirmation with an explicit
+  // acknowledgement, so it takes intent to reach and is very hard to do by accident.
+  const showManage = Boolean(status) && !locked && removableStates.has(state);
   const actionError = actions.error && actions.error.action !== "activate" ? actions.error.error : null;
 
   return (
@@ -262,18 +293,6 @@ export function SemanticSearchPanel({
               {t("smartSearch.action.cancel")}
             </Button>
           ) : null}
-          {removableStates.has(state) ? (
-            <Button
-              aria-busy={actions.pending === "remove" || undefined}
-              leadingIcon={<Trash2 />}
-              onClick={() => !busy && setRemoveOpen(true)}
-              ref={removeRef}
-              size="sm"
-              variant="danger-ghost"
-            >
-              {formatMessage("smartSearch.action.remove", { size: modelSize })}
-            </Button>
-          ) : null}
         </div>
       ) : null}
 
@@ -382,6 +401,39 @@ export function SemanticSearchPanel({
         </div>
       ) : null}
 
+      {showManage ? (
+        <div className="mt-1 border-t border-line/70 pt-2" data-testid="semantic-search-manage">
+          <button
+            aria-controls={manageId}
+            aria-expanded={manageOpen}
+            className="focus-ring inline-flex items-center gap-1 rounded-xs text-xs font-medium text-ink-muted hover:text-ink"
+            onClick={() => setManageOpen((open) => !open)}
+            type="button"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={cx("size-3.5 transition-transform duration-150", manageOpen ? "rotate-0" : "-rotate-90")}
+            />
+            {t("smartSearch.manage.toggle")}
+          </button>
+          {manageOpen ? (
+            <div className="mt-2 grid justify-items-start gap-2" id={manageId}>
+              <p className="text-xs text-ink-muted">{t("smartSearch.manage.body")}</p>
+              <Button
+                aria-busy={actions.pending === "remove" || undefined}
+                leadingIcon={<Trash2 />}
+                onClick={() => !busy && setRemoveOpen(true)}
+                ref={removeRef}
+                size="sm"
+                variant="danger-ghost"
+              >
+                {formatMessage("smartSearch.action.remove", { size: modelSize })}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {actionError ? (
         <Callout role="alert" tone="danger">
           {actionErrorMessage(actionError)}
@@ -443,7 +495,7 @@ export function SemanticSearchPanel({
             <Button data-autofocus onClick={() => setRemoveOpen(false)} variant="ghost">
               {t("smartSearch.remove.keep")}
             </Button>
-            <Button leadingIcon={<Trash2 />} onClick={confirmRemove} variant="danger">
+            <Button disabled={!removeAcknowledged} leadingIcon={<Trash2 />} onClick={confirmRemove} variant="danger">
               {t("smartSearch.remove.action")}
             </Button>
           </>
@@ -454,7 +506,14 @@ export function SemanticSearchPanel({
         title={formatMessage("smartSearch.action.remove", { size: modelSize })}
         tone="danger"
       >
-        <p>{t("smartSearch.remove.confirm")}</p>
+        <div className="grid gap-3">
+          <p>{t("smartSearch.remove.confirm")}</p>
+          <Checkbox
+            checked={removeAcknowledged}
+            label={formatMessage("smartSearch.remove.acknowledge", { size: modelSize })}
+            onChange={(event) => setRemoveAcknowledged(event.target.checked)}
+          />
+        </div>
       </Dialog>
 
       <Dialog
@@ -508,7 +567,12 @@ export function SemanticSearchPanel({
             <Button data-autofocus onClick={() => setImagesRemoveOpen(false)} variant="ghost">
               {t("smartSearch.remove.keep")}
             </Button>
-            <Button leadingIcon={<Trash2 />} onClick={confirmRemoveImages} variant="danger">
+            <Button
+              disabled={!imagesRemoveAcknowledged}
+              leadingIcon={<Trash2 />}
+              onClick={confirmRemoveImages}
+              variant="danger"
+            >
               {t("smartSearch.remove.action")}
             </Button>
           </>
@@ -519,7 +583,14 @@ export function SemanticSearchPanel({
         title={formatMessage("smartSearch.images.remove.title", { size: imagesSize })}
         tone="danger"
       >
-        <p>{t("smartSearch.images.remove.confirm")}</p>
+        <div className="grid gap-3">
+          <p>{t("smartSearch.images.remove.confirm")}</p>
+          <Checkbox
+            checked={imagesRemoveAcknowledged}
+            label={formatMessage("smartSearch.images.remove.acknowledge", { size: imagesSize })}
+            onChange={(event) => setImagesRemoveAcknowledged(event.target.checked)}
+          />
+        </div>
       </Dialog>
     </div>
   );

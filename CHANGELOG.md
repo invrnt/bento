@@ -39,6 +39,13 @@ turns `[Unreleased]` into the dated release section.
   after backing them up. The cleanup only removes copies that nothing uses and that are safely in your Telegram
   (#247).
 
+### Changed
+
+- **Desktop**: removing a downloaded search model is no longer one click away in Settings › Smart search. The option now
+  sits behind a closed "Manage the downloaded model" section, and both removals (search by meaning and visual photo
+  search, also when turned off from their switch) ask you to tick that you understand it downloads and goes through
+  your files again before the button works.
+
 ## [0.3.2] - 2026-12-13
 
 ### Changed
