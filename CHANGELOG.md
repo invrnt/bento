@@ -46,6 +46,11 @@ turns `[Unreleased]` into the dated release section.
   search, also when turned off from their switch) ask you to tick that you understand it downloads and goes through
   your files again before the button works.
 
+### Fixed
+
+- **Desktop**: Settings fits the window instead of scrolling sideways. In narrower windows the section tabs wrap onto
+  a second row and every tab's cards, fields and buttons shrink to the available width.
+
 ## [0.3.2] - 2026-12-13
 
 ### Changed

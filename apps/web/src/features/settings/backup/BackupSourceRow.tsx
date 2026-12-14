@@ -77,8 +77,14 @@ export function BackupSourceRow({
           icon={<RefreshCw />}
           label={tf("backup.source.scan", { name: source.label })}
           onClick={onScan}
+          tooltipAlign="end"
         />
-        <IconButton icon={<Trash2 />} label={tf("backup.source.remove", { name: source.label })} onClick={onRemove} />
+        <IconButton
+          icon={<Trash2 />}
+          label={tf("backup.source.remove", { name: source.label })}
+          onClick={onRemove}
+          tooltipAlign="end"
+        />
       </div>
     </div>
   );

@@ -64,9 +64,11 @@ export function SettingsPage({
     <div className="mx-auto w-full max-w-6xl pb-28">
       <PageHeader className="mb-6" description={t("settingsNav.description")} title={t("settings.header.title")} />
 
-      <div className="grid gap-6 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
-        <nav aria-label={t("settings.categories.label")} className="-mx-1 lg:sticky lg:top-0 lg:mx-0 lg:self-start">
-          <ul className="flex gap-1 overflow-x-auto px-1 pb-1 lg:grid lg:gap-0.5 lg:overflow-visible lg:p-0">
+      {/* minmax(0,1fr): an `auto` track would grow to the tabs' min-content and scroll the page sideways. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+        <nav aria-label={t("settings.categories.label")} className="min-w-0 lg:sticky lg:top-0 lg:self-start">
+          {/* Narrow windows: the tabs wrap onto more rows instead of scrolling sideways. */}
+          <ul className="flex flex-wrap gap-1 lg:grid lg:gap-0.5">
             {settingsSections.map((item) => {
               const Icon = item.icon;
               const current = item.id === section;
