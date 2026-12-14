@@ -15,26 +15,29 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
 ### Added
 
 - **Desktop**, **Android**: search results have an "Open file location" action (right-click or `…` in Drive and
   Documents, long press in Android's Search). It opens the folder that holds the file or folder and selects it there,
-  like a file manager.
+  like a file manager (#248).
 - **Desktop**, **Android**: videos watched on another device start at once and no longer stall. Like Google Photos,
   Bento plays a light 720p copy of each phone video; the phone makes it while it charges, including for the videos it
   already backed up, and the computer makes one with ffmpeg when it is installed. Downloads, sharing and "save" still
-  use the original. Copies take about a fifth of the space of the originals in your Telegram.
-- **Android**: the diagnostic report lists how much space each of Bento's own folders uses.
+  use the original. Copies take about a fifth of the space of the originals in your Telegram (#247).
+- **Android**: the diagnostic report lists how much space each of Bento's own folders uses (#247).
 
 ### Changed
 
 - **Sync**: update every device to this version. Devices on 0.3 or older cannot permanently delete videos that have a
-  light copy until they update.
+  light copy until they update (#247).
 
 ### Fixed
 
 - **Android**, **Desktop**: Bento deletes local copies of photos and videos that versions before 0.2 could leave behind
-  after backing them up. The cleanup only removes copies that nothing uses and that are safely in your Telegram.
+  after backing them up. The cleanup only removes copies that nothing uses and that are safely in your Telegram
+  (#247).
 
 ## [0.3.2] - 2026-12-13
 
@@ -234,7 +237,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.3.2...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/invrnt/bento/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
