@@ -731,11 +731,6 @@ pub static ES: &[(&str, &str)] = &[
     ("setup.locked_option_recovery", "  3) Usar mi código de recuperación"),
     ("setup.locked_choice", "Elige 1, 2 o 3:"),
     ("setup.code_prompt", "Código (p. ej. K7Q2-MXR9-T4WA):"),
-    (
-        "setup.backup_intro",
-        "¿Quieres que Bento respalde automáticamente alguna carpeta?",
-    ),
-    ("setup.backup_question", "¿Respaldar «{label}» ({path})?"),
     ("setup.ready", "Tu nube Bento está lista en este dispositivo."),
     (
         "setup.ready_hint",
@@ -1239,11 +1234,6 @@ pub static EN: &[(&str, &str)] = &[
     ("setup.locked_option_recovery", "  3) Use my recovery code"),
     ("setup.locked_choice", "Choose 1, 2 or 3:"),
     ("setup.code_prompt", "Code (e.g. K7Q2-MXR9-T4WA):"),
-    (
-        "setup.backup_intro",
-        "Do you want Bento to back up some folders automatically?",
-    ),
-    ("setup.backup_question", "Back up “{label}” ({path})?"),
     ("setup.ready", "Your Bento cloud is ready on this device."),
     (
         "setup.ready_hint",

@@ -104,12 +104,35 @@ describe("launch arguments", () => {
   });
 });
 
+describe("backup folder hand-offs", () => {
+  it("turns the paths of a --backup-folder launch into folders to back up, not files to upload", () => {
+    expect(parseLaunchArguments(["--backup-folder", "/home/ana/Fotos", "/home/ana/Notas", "relative"])).toEqual({
+      hidden: false,
+      deepLinks: [],
+      files: [],
+      backupFolders: ["/home/ana/Fotos", "/home/ana/Notas"],
+    });
+    // Chromium may move switches after the paths.
+    expect(parseLaunchArguments(["/home/ana/Fotos", "--backup-folder"]).backupFolders).toEqual(["/home/ana/Fotos"]);
+    expect(parseLaunchArguments(["/home/ana/a.jpg"]).backupFolders).toEqual([]);
+  });
+
+  it("routes folders to their own handler, buffering them until attach", () => {
+    const router = new LaunchRouter();
+    router.arguments(["--backup-folder", "/home/ana/Fotos"]);
+    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn(), backupFolders: vi.fn() };
+    router.attach(handlers);
+    expect(handlers.backupFolders).toHaveBeenCalledExactlyOnceWith(["/home/ana/Fotos"]);
+    expect(handlers.files).not.toHaveBeenCalled();
+  });
+});
+
 describe("cold start buffering", () => {
   it("buffers hand-offs that arrive before the desktop runtime is ready", () => {
     const router = new LaunchRouter();
     router.arguments([`bento://join?v=1&c=${CODE}`, "/tmp/a.jpg"]);
     router.deepLink("bento://join?v=9&c=nope");
-    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn() };
+    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn(), backupFolders: vi.fn() };
     router.attach(handlers);
     expect(handlers.deepLink).toHaveBeenCalledWith({ kind: "join", code: CODE });
     expect(handlers.rejectedDeepLink).toHaveBeenCalledTimes(1);
@@ -122,7 +145,7 @@ describe("cold start buffering", () => {
   it("bounds what it buffers before attach", () => {
     const router = new LaunchRouter();
     for (let index = 0; index < 50; index += 1) router.deepLink(`bento://join?v=1&c=${CODE}`);
-    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn() };
+    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn(), backupFolders: vi.fn() };
     router.attach(handlers);
     expect(handlers.deepLink).toHaveBeenCalledTimes(16);
   });
@@ -136,7 +159,7 @@ describe("cold start buffering", () => {
         return cancel;
       },
     });
-    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn() };
+    const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn(), backupFolders: vi.fn() };
     router.attach(handlers);
     router.openFile("/tmp/a.jpg");
     router.openFile("/tmp/b.jpg");

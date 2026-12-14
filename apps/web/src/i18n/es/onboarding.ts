@@ -51,15 +51,6 @@ export const esOnboarding = {
   "firstRun.creating.failed": "No se pudo crear tu nube. Tu cuenta sigue intacta.",
   "firstRun.creating.failedHint": "Comprueba tu conexión a internet e inténtalo otra vez.",
 
-  "firstRun.backup.title": "Elige qué respaldar",
-  "firstRun.backup.body":
-    "Bento guardará estas carpetas en tu nube y seguirá añadiendo lo nuevo. Nunca borra nada de tu equipo.",
-  "firstRun.backup.listLabel": "Carpetas para respaldar",
-  "firstRun.backup.empty": "No encontramos carpetas habituales. Añade las que quieras respaldar.",
-  "firstRun.backup.added": "En respaldo",
-  "firstRun.backup.skip": "Ahora no",
-  "firstRun.backup.someFailed": "Algunas carpetas no se pudieron añadir. Desmárcalas o elige otras para continuar.",
-
   "firstRun.kit.title": "Guarda tu kit de recuperación",
   "firstRun.kit.body":
     "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube.",

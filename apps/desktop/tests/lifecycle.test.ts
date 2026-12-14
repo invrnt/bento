@@ -348,6 +348,8 @@ describe("Windows Squirrel events and Send To", () => {
       removeFile: vi.fn(async () => undefined),
       removeLoginItem: vi.fn(),
       removeProtocolClient: vi.fn(),
+      contextMenuLabel: "Respaldar con Bento",
+      runRegistry: vi.fn(async (_args: string[]) => undefined),
     };
   }
 
@@ -373,6 +375,28 @@ describe("Windows Squirrel events and Send To", () => {
     );
   });
 
+  it.each(["install", "updated"] as const)("registers Explorer's backup verbs for the stub on %s", async (event) => {
+    const deps = dependencies();
+    await handleSquirrelEvent(event, deps);
+    const stub = "C:\\Users\\Ana\\AppData\\Local\\bento\\bento.exe";
+    expect(deps.runRegistry).toHaveBeenCalledWith([
+      "add",
+      "HKCU\\Software\\Classes\\Directory\\shell\\BentoBackup\\command",
+      "/ve",
+      "/d",
+      `"${stub}" --backup-folder "%V"`,
+      "/f",
+    ]);
+    expect(deps.runRegistry).toHaveBeenCalledWith([
+      "add",
+      "HKCU\\Software\\Classes\\Directory\\Background\\shell\\BentoBackup",
+      "/ve",
+      "/d",
+      "Respaldar con Bento",
+      "/f",
+    ]);
+  });
+
   it("removes shortcuts, the login item, and the protocol handler on uninstall", async () => {
     const deps = dependencies();
     await expect(handleSquirrelEvent("uninstall", deps)).resolves.toBe(true);
@@ -380,6 +404,11 @@ describe("Windows Squirrel events and Send To", () => {
     expect(deps.removeFile).toHaveBeenCalledWith(sendToShortcutPath(appData));
     expect(deps.removeLoginItem).toHaveBeenCalledWith(squirrelStubExecutable(execPath));
     expect(deps.removeProtocolClient).toHaveBeenCalledWith(squirrelStubExecutable(execPath));
+    expect(deps.runRegistry).toHaveBeenCalledWith([
+      "delete",
+      "HKCU\\Software\\Classes\\Directory\\shell\\BentoBackup",
+      "/f",
+    ]);
   });
 
   it("continues normal startup on first run and quits when obsolete", async () => {

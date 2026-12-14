@@ -37,7 +37,15 @@ export interface LaunchRequest {
   deepLinks: string[];
   /** Absolute local paths (from argv paths or `file://` URLs); validate before use. */
   files: string[];
+  /**
+   * With `--backup-folder` (the file manager's "Back up with Bento" entry) the paths are folders to back up
+   * instead of files to upload; still unvalidated.
+   */
+  backupFolders: string[];
 }
+
+/** Marks every path of this launch as a folder to back up (Explorer, Finder and Linux file manager entries). */
+export const BACKUP_FOLDER_ARGUMENT = "--backup-folder";
 
 /** Arguments supplied by the user/OS, excluding the executable and (in development) the app path. */
 export function userArguments(argv: readonly string[], defaultApp: boolean): string[] {
@@ -45,11 +53,17 @@ export function userArguments(argv: readonly string[], defaultApp: boolean): str
 }
 
 export function parseLaunchArguments(args: readonly unknown[]): LaunchRequest {
-  const request: LaunchRequest = { hidden: false, deepLinks: [], files: [] };
+  const request: LaunchRequest = { hidden: false, deepLinks: [], files: [], backupFolders: [] };
+  const paths: string[] = [];
+  let backupFolders = false;
   for (const candidate of args.slice(0, MAX_ARGUMENTS)) {
     if (typeof candidate !== "string" || candidate.length === 0 || candidate.length > MAX_ARGUMENT_LENGTH) continue;
     if (candidate === "--hidden") {
       request.hidden = true;
+      continue;
+    }
+    if (candidate === BACKUP_FOLDER_ARGUMENT) {
+      backupFolders = true;
       continue;
     }
     if (candidate.startsWith("-")) continue;
@@ -60,14 +74,16 @@ export function parseLaunchArguments(args: readonly unknown[]): LaunchRequest {
     if (/^file:/iu.test(candidate)) {
       try {
         const filePath = fileURLToPath(candidate);
-        if (path.isAbsolute(filePath) && !filePath.includes("\0")) request.files.push(filePath);
+        if (path.isAbsolute(filePath) && !filePath.includes("\0")) paths.push(filePath);
       } catch {
         // Ignore non-local or malformed file URLs.
       }
       continue;
     }
-    if (path.isAbsolute(candidate) && !candidate.includes("\0")) request.files.push(candidate);
+    if (path.isAbsolute(candidate) && !candidate.includes("\0")) paths.push(candidate);
   }
+  if (backupFolders) request.backupFolders = paths;
+  else request.files = paths;
   return request;
 }
 

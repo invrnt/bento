@@ -22,7 +22,6 @@ import { t } from "../../i18n/dictionary";
 import { AccountAvatar } from "../account/AccountAvatar";
 import { TelegramSignIn } from "../account/TelegramSignIn";
 import { RecoveryKit } from "../recovery/RecoveryKit";
-import { BackupStep } from "./BackupStep";
 import { isLaunchAtLoginError, setDesktopPreferences } from "./desktopHost";
 import { tf } from "./format";
 import { chooseLocalMode, forgetLocalMode } from "./localMode";
@@ -30,7 +29,7 @@ import { HeroIcon, SetupFrame } from "./SetupFrame";
 import { SmartSearchSuggestion } from "./SmartSearchSuggestion";
 import { useCreateVault } from "./useCreateVault";
 
-export type FirstRunStep = "welcome" | "telegram" | "creating" | "backup" | "kit" | "done";
+export type FirstRunStep = "welcome" | "telegram" | "creating" | "kit" | "done";
 
 export type FirstRunProps = {
   client?: ApiClient;
@@ -47,10 +46,13 @@ export type FirstRunProps = {
   reconnect?: ReconnectReason;
 };
 
-const numbered: Partial<Record<FirstRunStep, number>> = { backup: 3, creating: 2, done: 5, kit: 4, telegram: 1 };
-const totalSteps = 5;
+const numbered: Partial<Record<FirstRunStep, number>> = { creating: 2, done: 4, kit: 3, telegram: 1 };
+const totalSteps = 4;
 
-/** Bienvenida → Conecta tu Telegram → Creando tu nube → Elige qué respaldar → Kit de recuperación → Listo. */
+/**
+ * Bienvenida → Conecta tu Telegram → Creando tu nube → Kit de recuperación → Listo. Setup never proposes folders to
+ * back up: people add them in Ajustes › Respaldo or from the file manager ("Respaldar con Bento").
+ */
 export function FirstRun({
   client = apiClient,
   initialStep = "welcome",
@@ -139,16 +141,12 @@ export function FirstRun({
           setVault(created);
           setRecoveryCode(code);
           setRecoveryQr(qr);
-          setStep("backup");
+          setStep(code ? "kit" : "done");
         }}
         onExistingVault={onExistingVault}
         steps={steps!}
       />
     );
-  }
-
-  if (step === "backup") {
-    return <BackupStep client={client} onNext={() => setStep(recoveryCode ? "kit" : "done")} steps={steps!} />;
   }
 
   if (step === "kit" && recoveryCode) {

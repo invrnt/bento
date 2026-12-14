@@ -1,7 +1,8 @@
 //! `bento setup`: the one command a person runs. Resumable from any step.
 //!
 //! start/locate Bento → Telegram sign-in → create the vault (first device) or join it (pairing code, Sync
-//! fallback, or recovery code) → backup suggestions. Off a TTY (or with --json) it never prompts: it performs
+//! fallback, or recovery code). It never proposes folders to back up: that stays an explicit `bento backup add`.
+//! Off a TTY (or with --json) it never prompts: it performs
 //! only the steps whose inputs were given and returns the current `step` with the `next` commands.
 
 use serde_json::{Map, Value, json};
@@ -54,72 +55,10 @@ fn choose_unlock(ctx: &mut Context) -> Result<String, CliError> {
     }
 }
 
-fn items(value: &Value) -> Vec<Value> {
-    value
-        .get("items")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-}
-
-async fn offer_backups(ctx: &mut Context) -> Result<Vec<Value>, CliError> {
-    let t = ctx.t;
-    let mut added: Vec<Value> = Vec::new();
-    let api = match ctx.api().await {
-        Ok(api) => api,
-        Err(_) => return Ok(added),
-    };
-    let sources = match api.get("/backup/sources", None).await {
-        Ok(data) => data,
-        Err(_) => return Ok(added),
-    };
-    let existing: Vec<Value> = items(&sources)
-        .iter()
-        .map(|source| source.get("path").cloned().unwrap_or(Value::Null))
-        .collect();
-    let suggestions_doc = match api.get("/backup/suggestions", None).await {
-        Ok(data) => data,
-        Err(_) => return Ok(added),
-    };
-    let suggestions: Vec<Value> = items(&suggestions_doc)
-        .into_iter()
-        .filter(|item| !existing.contains(item.get("path").unwrap_or(&Value::Null)))
-        .collect();
-    if suggestions.is_empty() {
-        return Ok(added);
-    }
-    ctx.out.line("");
-    ctx.out.line(&t.t("setup.backup_intro"));
-    for item in suggestions {
-        let question = t.t_with(
-            "setup.backup_question",
-            &[
-                ("label", display_str(item.get("label"))),
-                ("path", display_str(item.get("path"))),
-            ],
-        );
-        if ctx.out.confirm(&question, false)? {
-            let body = json!({
-                "path": item.get("path").cloned().unwrap_or(Value::Null),
-                "label": item.get("label").cloned().unwrap_or(Value::Null),
-            });
-            match ctx.api().await?.post("/backup/sources", Some(body)).await {
-                Ok(source) => added.push(source),
-                Err(error) => {
-                    let message = t.error_message(&error.code, &error.message, &error.details);
-                    ctx.out.note(&message);
-                }
-            }
-        }
-    }
-    Ok(added)
-}
-
 pub async fn setup(ctx: &mut Context) -> Result<i32, CliError> {
     let t = ctx.t;
     let phone = ctx.flag_str("phone");
     let code = ctx.flag_str("code");
-    let no_backup = ctx.flag_bool("no_backup");
     let timeout = ctx.flag_f64("timeout");
     let target = ctx.target().await?;
     let health = ctx.api().await?.get("/health", None).await?;
@@ -247,10 +186,6 @@ pub async fn setup(ctx: &mut Context) -> Result<i32, CliError> {
     document.insert("complete".into(), json!(complete));
     document.insert("next".into(), json!(next_commands(&step)));
     document.insert("vault".into(), Value::Object(vault));
-    if complete && interactive(ctx) && !no_backup {
-        let added = offer_backups(ctx).await?;
-        document.insert("backup_added".into(), Value::Array(added));
-    }
     ctx.out.result(&Value::Object(document), render);
     Ok(0)
 }
@@ -282,8 +217,8 @@ pub fn commands() -> Vec<Command> {
     };
     vec![Command {
         path: vec!["setup"],
-        summary_en: "Guided setup: sign in, create or join your vault, backups",
-        summary_es: "Configuración guiada: inicia sesión, crea o únete a tu bóveda, respaldos",
+        summary_en: "Guided setup: sign in, create or join your vault",
+        summary_es: "Configuración guiada: inicia sesión, crea o únete a tu bóveda",
         runnable: true,
         args: vec![
             value(
@@ -310,15 +245,6 @@ pub fn commands() -> Vec<Command> {
                 "Desbloquea con el código de recuperación",
                 "CODE",
             ),
-            arg(
-                &["--no-backup"],
-                "Do not offer backup folders",
-                "No ofrece carpetas para respaldar",
-                ArgOptions {
-                    action: Some("store_true"),
-                    ..Default::default()
-                },
-            ),
         ],
         output: "SetupState",
         hidden: false,
@@ -342,9 +268,6 @@ mod tests {
     fn setup_catalog_has_the_expected_flags() {
         let all = commands();
         let flags: Vec<&str> = all[0].args.iter().map(|item| item.flags[0]).collect();
-        assert_eq!(
-            flags,
-            vec!["--phone", "--code", "--join", "--recovery-code", "--no-backup"]
-        );
+        assert_eq!(flags, vec!["--phone", "--code", "--join", "--recovery-code"]);
     }
 }
