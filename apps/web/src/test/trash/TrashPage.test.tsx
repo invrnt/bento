@@ -94,6 +94,24 @@ describe("TrashPage", () => {
     expect(screen.queryByRole("region", { name: "Selección de la papelera" })).not.toBeInTheDocument();
   });
 
+  it("checks a range with Shift+click from the last checkbox clicked", async () => {
+    renderTrash(
+      createApi([
+        item(),
+        item({ id: "asset_2", name: "playa.jpg" }),
+        item({ id: "asset_3", name: "nota.txt" }),
+        item({ id: "asset_4", name: "resumen.docx" }),
+      ]),
+    );
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Seleccionar playa.jpg" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar resumen.docx" }), { shiftKey: true });
+
+    expect(screen.getByRole("region", { name: "Selección de la papelera" })).toHaveTextContent("3 seleccionados");
+    expect(screen.getByRole("checkbox", { name: "Seleccionar factura.pdf" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Deseleccionar nota.txt" })).toBeChecked();
+  });
+
   it("explains the consequence before deleting forever", async () => {
     const api = createApi([item(), item({ id: "asset_2", name: "playa.jpg" })]);
     renderTrash(api);

@@ -80,7 +80,7 @@ export function DriveEntries({
     index,
     onRenameCancel: () => rename.cancel(entry),
     onRenameSubmit: (name: string) => void rename.submit(entry, name),
-    onToggleSelection: selection.toggle,
+    onToggleSelection: selection.check,
     renaming: rename.renamingKey === entryKey(entry),
     searchMode: showingSearch,
     selected: selection.isSelected(entry),

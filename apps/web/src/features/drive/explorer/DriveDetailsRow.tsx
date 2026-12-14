@@ -101,6 +101,7 @@ export function DriveDetailsRow({
         <EntrySelectionCheckbox
           className={selected || selectionMode ? undefined : revealOnRow}
           entry={entry}
+          index={index}
           onToggle={onToggleSelection}
           selected={selected}
         />

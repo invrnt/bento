@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { useMemo, useRef, useState } from "react";
 
+import { checkRange } from "../../lib/checkRange";
 import { downloadableDriveEntries } from "./bulkOperations";
 import { entryKey } from "./driveBrowserModel";
 import type { DriveEntry } from "./driveModel";
@@ -11,6 +12,11 @@ export type DriveSelection = {
   allVisibleSelected: boolean;
   /** Shift+click and Shift+arrows extend from here; -1 until an entry is focused, clicked or toggled. */
   anchorRef: RefObject<number>;
+  /**
+   * Checkbox click: toggles `entry` and anchors Shift ranges at `index`. With Shift (and an anchor) the visible
+   * entries from the anchor to `index` all take the clicked box's new state; the rest of the selection stays.
+   */
+  check: (entry: DriveEntry, index: number, shift: boolean) => void;
   /** The wrapper the marquee measures; its first child must be the scroll container. */
   areaRef: RefObject<HTMLDivElement | null>;
   clear: () => void;
@@ -59,6 +65,16 @@ export function useDriveSelection(visibleEntries: DriveEntry[], layout: MarqueeL
     });
   }
 
+  function check(entry: DriveEntry, index: number, shift: boolean) {
+    const anchor = anchorRef.current;
+    if (!shift || anchor < 0 || anchor >= visibleEntries.length || anchor === index) {
+      anchorRef.current = index;
+      toggle(entry);
+      return;
+    }
+    setSelectedKeys((current) => checkRange(current, visibleEntries.map(entryKey), anchor, index));
+  }
+
   function clear() {
     setSelectedKeys(new Set());
   }
@@ -84,6 +100,7 @@ export function useDriveSelection(visibleEntries: DriveEntry[], layout: MarqueeL
     allVisibleSelected,
     anchorRef,
     areaRef,
+    check,
     clear,
     downloadableEntries,
     isSelected: (entry) => selectedKeys.has(entryKey(entry)),

@@ -71,6 +71,8 @@ When you close the window, Bento keeps backing up and syncing in the background;
 - To select several items with the mouse, click on empty space in the list or grid and drag: a rectangle appears and
   the items it touches are selected. Hold Ctrl (Cmd on macOS) or Shift to add to the current selection; Escape cancels;
   a click on empty space clears the selection.
+- To select a run of items, tick the checkbox of the first one, then hold Shift and tick the last one: everything in
+  between is selected too, in the order you see. Shift-clicking an item (not its checkbox) selects the same range.
 - Drag files or folders onto another folder, in the list, in the folder tree on the left or in the path at the top (to move them up), to move them. If you drag a selected item, the whole selection moves. Hold the pointer over a closed folder in the tree to open it.
 - Or use **Move** in the item’s menu and choose the destination folder.
 - Right after moving, **Undo** in the notice (or <kbd>Ctrl</kbd> + <kbd>Z</kbd>) puts everything back.

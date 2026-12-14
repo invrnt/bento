@@ -19,7 +19,7 @@ DriveToolbar: ← → ↑ · PathBar · search [scope ▾] · Ordenar ▾ · Cua
 ```
 
 `DriveBrowser.tsx` composes the panes and wires the Drive hooks: `useDriveListing` (folder, URL follow, sort, filters,
-search scope), `useDriveSelection` (checkboxes, Mod/Shift+click, marquee), `useDriveClipboard` (cut and paste),
+search scope), `useDriveSelection` (checkboxes with Shift ranges, Mod/Shift+click, marquee), `useDriveClipboard` (cut and paste),
 `useDriveFocus` (keyboard focus in the virtualized views), `useInlineRename`, `useDriveMutations`,
 `useDriveActionDialog` and `useDriveKeyboard`; `buildDriveHandlers` (`driveHandlers.ts`) turns them into the menus and
 `EntryHandlers`. Explorer pieces live in `apps/web/src/features/drive/explorer/` and are presentational or own a narrow

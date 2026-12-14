@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { showToast } from "../../components/Toast";
 import { VirtualList } from "../../components/VirtualList";
 import { t } from "../../i18n/dictionary";
+import { checkRange } from "../../lib/checkRange";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
@@ -37,6 +38,7 @@ const soonMs = 3 * 24 * 60 * 60 * 1000;
 export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
   const trash = useTrash(api);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const anchorRef = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);
   const items = trash.items;
@@ -48,7 +50,16 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
   const someSelected = selectedIds.length > 0 && !allSelected;
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + (item.size_bytes || 0), 0), [items]);
 
-  function toggle(id: string) {
+  /** Checkbox click: toggles `id` and anchors Shift ranges there; Shift+click applies the box's state from the anchor. */
+  function check(id: string, shift: boolean) {
+    const ids = items.map((item) => item.id);
+    const anchor = anchorRef.current ? ids.indexOf(anchorRef.current) : -1;
+    const index = ids.indexOf(id);
+    if (shift && anchor >= 0 && index >= 0 && anchor !== index) {
+      setSelected((current) => checkRange(current, ids, anchor, index));
+      return;
+    }
+    anchorRef.current = id;
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(id)) {
@@ -204,7 +215,7 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
                     now={now}
                     onPurge={() => setConfirmation({ ids: [item.id], type: "purge" })}
                     onRestore={() => void restore([item.id])}
-                    onToggle={() => toggle(item.id)}
+                    onToggle={(shift) => check(item.id, shift)}
                     selected={selected.has(item.id)}
                   />
                 )}
@@ -336,7 +347,8 @@ function TrashRow({
   now?: Date;
   onPurge: () => void;
   onRestore: () => void;
-  onToggle: () => void;
+  /** `shift`: the click held Shift, to check a range. */
+  onToggle: (shift: boolean) => void;
   selected: boolean;
 }) {
   const purgeTime = new Date(item.purge_at).getTime();
@@ -365,7 +377,7 @@ function TrashRow({
         <CheckboxBox
           aria-label={formatMessage(selected ? "trash.unselect" : "trash.select", { name: item.name })}
           checked={selected}
-          onChange={onToggle}
+          onChange={(event) => onToggle((event.nativeEvent as MouseEvent).shiftKey === true)}
         />
         <FileTypeIcon
           name={item.name}
