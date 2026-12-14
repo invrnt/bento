@@ -15,7 +15,7 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
-## [0.4.1] - 2026-12-13
+## [0.4.2] - 2026-12-13
 
 ### Added
 
@@ -238,8 +238,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.1...HEAD
-[0.4.1]: https://github.com/invrnt/bento/compare/v0.3.1...v0.4.1
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.4.2
 [0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
 [0.2.1]: https://github.com/invrnt/bento/compare/v0.1.1...v0.2.1
 [0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
