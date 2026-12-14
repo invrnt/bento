@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android**: removing a device no longer hides the Remove button once your other devices load: the sheet
+  scrolls, and its title shows once.
+
 ## [0.4.4] - 2026-12-14
 
 ### Changed
