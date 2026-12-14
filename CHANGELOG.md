@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android**: Bento no longer keeps growing when the phone stops it in the middle of an upload or download. The
+  temporary copies such a transfer leaves behind (12 GB on one phone) are deleted when Bento starts and once a day.
+
 ## [0.4.2] - 2026-12-13
 
 ### Added

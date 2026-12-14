@@ -102,3 +102,8 @@ deletes a file only when all of these hold:
 - its mtime is at least one hour old, checked again right before deleting.
 
 Symlinks, temp files and names that are not 64 lowercase hex characters are never touched. It logs counts only.
+
+The same sweep also clears the Telegram store's scratch directory (`cache/remote-blobs`): each upload or download
+writes encrypted temporary files there (`blob-*`, `bento-crypto-*`, `batch-*` directories) and deletes them when it
+ends, but a process killed mid-transfer (common on Android) leaves them behind. Entries untouched for six hours are
+deleted; a resumed upload re-encrypts from its source and never reuses them. Other names are left alone.

@@ -12,6 +12,12 @@
 //!   right before deleting it.
 //!
 //! Anything else (other names, depths, temporary files, symlinks) is left alone. Paths are never logged.
+//!
+//! It also empties the Telegram store's scratch directory (`cache/remote-blobs`, [`with_temp_dir`]) of temporary
+//! files a killed process left behind: `blob-*` and `bento-crypto-*` files and `batch-*` directories untouched for
+//! [`STALE_TEMP_AGE`]. A resumed upload re-encrypts from its source, so nothing reuses them.
+//!
+//! [`with_temp_dir`]: LocalOrphanBlobSweeper::with_temp_dir
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::DirEntry;
@@ -34,6 +40,10 @@ use crate::db::{Database, DbError};
 
 /// Files younger than this may belong to an ingestion or upload in flight.
 pub const MIN_FILE_AGE: Duration = Duration::from_secs(60 * 60);
+/// Scratch files untouched this long belong to no transfer in flight (a long upload rewrites none of them, but a
+/// part is read for at most a few minutes; six hours leaves a wide margin).
+pub const STALE_TEMP_AGE: Duration = Duration::from_secs(6 * 60 * 60);
+const TEMP_PREFIXES: [&str; 3] = ["blob-", "batch-", "bento-crypto-"];
 const BATCH_SIZE: usize = 256;
 const SWEPT_KINDS: [BlobKind; 5] = [
     BlobKind::Original,
@@ -48,6 +58,8 @@ pub struct LocalOrphanBlobSweeper {
     db: Database,
     blobs_root: PathBuf,
     min_age: Duration,
+    temp_dirs: Vec<PathBuf>,
+    temp_min_age: Duration,
 }
 
 impl LocalOrphanBlobSweeper {
@@ -57,11 +69,24 @@ impl LocalOrphanBlobSweeper {
             db: database,
             blobs_root,
             min_age: MIN_FILE_AGE,
+            temp_dirs: Vec::new(),
+            temp_min_age: STALE_TEMP_AGE,
         }
     }
 
     pub fn with_min_age(mut self, min_age: Duration) -> Self {
         self.min_age = min_age;
+        self
+    }
+
+    /// Also clear stale scratch files from `dir` (the Telegram store's `temp_dir`).
+    pub fn with_temp_dir(mut self, dir: PathBuf) -> Self {
+        self.temp_dirs.push(dir);
+        self
+    }
+
+    pub fn with_temp_min_age(mut self, min_age: Duration) -> Self {
+        self.temp_min_age = min_age;
         self
     }
 
@@ -105,6 +130,19 @@ impl LocalOrphanBlobSweeper {
         }
         if let Some(kind) = stopped {
             tracing::warn!(error_kind = ?kind, "Orphan blob sweep stopped early");
+        }
+        for dir in &self.temp_dirs {
+            let (dir, min_age) = (dir.clone(), self.temp_min_age);
+            let freed = to_thread(move || sweep_temp_dir(&dir, min_age)).await?;
+            if freed.files > 0 {
+                tracing::info!(
+                    files_deleted = freed.files,
+                    bytes_freed = freed.bytes,
+                    "Removed temporary transfer files left behind"
+                );
+            }
+            result.files_deleted += freed.files;
+            result.bytes_freed += freed.bytes;
         }
         if result.files_deleted > 0 {
             tracing::info!(
@@ -427,6 +465,80 @@ fn remove_empty_dirs(root: &Path, shards: &BTreeSet<PathBuf>) {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Freed {
+    files: i64,
+    bytes: i64,
+}
+
+/// Delete stale scratch entries directly under `dir` (never following symlinks); a missing `dir` frees nothing.
+fn sweep_temp_dir(dir: &Path, min_age: Duration) -> Freed {
+    let mut freed = Freed::default();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return freed;
+    };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !TEMP_PREFIXES.iter().any(|prefix| name.starts_with(prefix)) {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else { continue };
+        let path = entry.path();
+        if kind.is_file() {
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if is_stale(meta.modified().ok(), now, min_age) && std::fs::remove_file(&path).is_ok() {
+                freed.files += 1;
+                freed.bytes += i64::try_from(meta.len()).unwrap_or(i64::MAX);
+            }
+        } else if kind.is_dir() {
+            let (newest, files, bytes) = tree_stats(&path);
+            if is_stale(newest, now, min_age) && std::fs::remove_dir_all(&path).is_ok() {
+                freed.files += files;
+                freed.bytes += bytes;
+            }
+        }
+    }
+    freed
+}
+
+fn is_stale(modified: Option<SystemTime>, now: SystemTime, min_age: Duration) -> bool {
+    modified
+        .and_then(|time| now.duration_since(time).ok())
+        .is_some_and(|age| age >= min_age)
+}
+
+/// Newest modification time (the directory's own included), file count and bytes of a tree; symlinks are counted
+/// as entries but never followed.
+fn tree_stats(dir: &Path) -> (Option<SystemTime>, i64, i64) {
+    let mut newest = std::fs::symlink_metadata(dir).and_then(|meta| meta.modified()).ok();
+    let (mut files, mut bytes) = (0, 0);
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if let Ok(time) = meta.modified() {
+                newest = Some(newest.map_or(time, |seen| seen.max(time)));
+            }
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else {
+                files += 1;
+                bytes += i64::try_from(meta.len()).unwrap_or(i64::MAX);
+            }
+        }
+    }
+    (newest, files, bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -531,6 +643,50 @@ mod tests {
                 })
                 .unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn clears_stale_transfer_scratch_files_only() {
+        let fx = fixture();
+        let scratch = fx._tmp.path().join("data").join("cache").join("remote-blobs");
+        std::fs::create_dir_all(&scratch).unwrap();
+        let stale_cipher = scratch.join("blob-0123456789abcdef.bcipher");
+        std::fs::write(&stale_cipher, [0u8; 7]).unwrap();
+        set_age(&stale_cipher, Duration::from_secs(7 * 60 * 60));
+        let fresh_part = scratch.join("blob-fedcba9876543210.bpart");
+        std::fs::write(&fresh_part, [0u8; 3]).unwrap();
+        let stale_batch = scratch.join("batch-0011223344556677");
+        std::fs::create_dir(&stale_batch).unwrap();
+        let batch_file = stale_batch.join("blob-aaaaaaaaaaaaaaaa.bcipher");
+        std::fs::write(&batch_file, [0u8; 5]).unwrap();
+        set_age(&batch_file, Duration::from_secs(7 * 60 * 60));
+        let busy_batch = scratch.join("batch-8899aabbccddeeff");
+        std::fs::create_dir(&busy_batch).unwrap();
+        std::fs::write(busy_batch.join("blob-bbbbbbbbbbbbbbbb.bpart"), [0u8; 2]).unwrap();
+        let other = scratch.join("keep-me.txt");
+        std::fs::write(&other, [0u8; 1]).unwrap();
+        set_age(&other, Duration::from_secs(7 * 60 * 60));
+        // Directory mtimes are "now"; age the stale batch directory itself too.
+        std::fs::File::open(&stale_batch)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(7 * 60 * 60))
+            .unwrap();
+
+        let sweeper = LocalOrphanBlobSweeper::new(fx.db.clone(), fx.root.clone()).with_temp_dir(scratch.clone());
+        let result = sweeper.sweep().await.unwrap();
+
+        assert_eq!((result.files_deleted, result.bytes_freed), (2, 12));
+        assert!(!stale_cipher.exists());
+        assert!(!stale_batch.exists());
+        assert!(fresh_part.is_file());
+        assert!(busy_batch.is_dir());
+        assert!(other.is_file());
+        let missing = LocalOrphanBlobSweeper::new(fx.db.clone(), fx.root.clone())
+            .with_temp_dir(scratch.join("missing"))
+            .sweep()
+            .await
+            .unwrap();
+        assert_eq!(missing.files_deleted, 0);
     }
 
     #[tokio::test]

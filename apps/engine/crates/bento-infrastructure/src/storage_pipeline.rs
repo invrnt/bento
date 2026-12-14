@@ -542,11 +542,12 @@ pub fn build_storage_pipeline(
         data_dir.join("cache").join("media").join("playback"),
         settings.video_playback_copies,
     ));
-    // The local blob store writes `<data_dir>/uploads/blobs/<kind>/…`.
-    let orphan_sweeper: Arc<dyn OrphanBlobSweeperPort> = Arc::new(LocalOrphanBlobSweeper::new(
-        factory.clone(),
-        data_dir.join("uploads").join("blobs"),
-    ));
+    // The local blob store writes `<data_dir>/uploads/blobs/<kind>/…`; the Telegram store's scratch files go to
+    // `<data_dir>/cache/remote-blobs` (`mtproto::wiring`), where a killed process leaves them behind.
+    let orphan_sweeper: Arc<dyn OrphanBlobSweeperPort> = Arc::new(
+        LocalOrphanBlobSweeper::new(factory.clone(), data_dir.join("uploads").join("blobs"))
+            .with_temp_dir(data_dir.join("cache").join("remote-blobs")),
+    );
 
     let components = Arc::new(StoragePipelineComponents {
         settings: settings.clone(),
