@@ -180,6 +180,25 @@ function pressWithKeyboard(element: HTMLElement) {
   fireEvent.click(element);
 }
 
+/** The model removal lives behind a closed disclosure: open it and return the remove button. */
+function openManage() {
+  const toggle = screen.getByRole("button", { name: "Gestionar el modelo descargado" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("button", { name: /Quitar el modelo/ })).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return screen.getByRole("button", { name: "Quitar el modelo y liberar 296 MB" });
+}
+
+/** The destructive button stays disabled until the acknowledgement is ticked. */
+function acknowledge(dialog: HTMLElement) {
+  const confirm = within(dialog).getByRole("button", { name: "Quitar el modelo" });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /^Entiendo que/ }));
+  expect(confirm).toBeEnabled();
+  return confirm;
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -269,7 +288,8 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "41");
     expect(bar).toHaveAttribute("aria-valuemax", "100");
     expect(screen.getByText("Revisando tus archivos · 1.240 de 3.000")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Quitar el modelo y liberar 296 MB" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quitar el modelo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gestionar el modelo descargado" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument();
   });
 
@@ -287,7 +307,7 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
       "indexing before the backlog is counted",
       statusOf({ space_id: spaceId, state: "indexing" }),
       "Revisando tus archivos…",
-      ["Quitar el modelo y liberar 296 MB"],
+      ["Gestionar el modelo descargado"],
     ],
   ])("shows %s with its actions", async (_name, status, text, buttons) => {
     renderSection(status);
@@ -350,7 +370,7 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
       "50",
     );
     expect(screen.queryByRole("button", { name: "Actualizar" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Quitar el modelo y liberar 296 MB" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gestionar el modelo descargado" })).toBeInTheDocument();
     cleanup();
 
     renderSection(
@@ -458,10 +478,10 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     await waitFor(() => expect(announcer).toHaveTextContent("Comprobando el archivo…"));
   });
 
-  it("asks before removing the model and returns focus", async () => {
+  it("hides removing the model behind a disclosure, asks with an acknowledgement and returns focus", async () => {
     const { api } = renderSection(ready());
     const control = await semanticSwitch();
-    const remove = screen.getByRole("button", { name: "Quitar el modelo y liberar 296 MB" });
+    const remove = openManage();
 
     pressWithKeyboard(remove);
     let dialog = screen.getByRole("dialog", { name: "Quitar el modelo y liberar 296 MB" });
@@ -479,6 +499,8 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     pressWithKeyboard(remove);
     dialog = screen.getByRole("dialog", { name: "Quitar el modelo y liberar 296 MB" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Quitar el modelo" }));
+    expect(api.callsTo("DELETE /smart-search/model")).toHaveLength(0);
+    fireEvent.click(acknowledge(dialog));
 
     await waitFor(() => expect(control).not.toBeChecked());
     await waitFor(() => expect(control).toHaveFocus());
@@ -697,7 +719,7 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     expect(readySwitch).toBeChecked();
     fireEvent.click(readySwitch);
     const removeDialog = screen.getByRole("dialog", { name: /Quitar búsqueda visual/ });
-    fireEvent.click(within(removeDialog).getByRole("button", { name: "Quitar el modelo" }));
+    fireEvent.click(acknowledge(removeDialog));
     await waitFor(() => expect(readyVisual.api.callsTo("DELETE /smart-search/images")).toHaveLength(1));
   });
 });

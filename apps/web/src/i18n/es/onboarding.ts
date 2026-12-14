@@ -577,6 +577,13 @@ export const esOnboarding = {
     "La búsqueda por nombre, fecha y texto seguirá funcionando. Puedes volver a activarla cuando quieras.",
   "smartSearch.remove.action": "Quitar el modelo",
   "smartSearch.remove.keep": "Conservar",
+  "smartSearch.remove.acknowledge":
+    "Entiendo que para volver a activarla hay que descargar de nuevo {size} y revisar otra vez todos mis archivos.",
+  "smartSearch.images.remove.acknowledge":
+    "Entiendo que para volver a activarla hay que descargar de nuevo {size} y revisar otra vez todas mis fotos.",
+  "smartSearch.manage.toggle": "Gestionar el modelo descargado",
+  "smartSearch.manage.body":
+    "Solo si necesitas recuperar el espacio. La búsqueda por significado deja de funcionar hasta que vuelvas a descargar el modelo.",
   "smartSearch.update.available": "Hay una versión nueva del modelo ({size})",
   "smartSearch.progress.update": "Progreso de la actualización",
   "smartSearch.update.downloading": "Descargando la versión nueva… {done} de {total}",

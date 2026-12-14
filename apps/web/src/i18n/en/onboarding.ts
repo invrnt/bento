@@ -574,6 +574,13 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
     "Searching by name, date and text will keep working. You can turn it back on whenever you like.",
   "smartSearch.remove.action": "Remove the model",
   "smartSearch.remove.keep": "Keep it",
+  "smartSearch.remove.acknowledge":
+    "I understand that turning it back on downloads {size} again and goes through all my files again.",
+  "smartSearch.images.remove.acknowledge":
+    "I understand that turning it back on downloads {size} again and goes through all my photos again.",
+  "smartSearch.manage.toggle": "Manage the downloaded model",
+  "smartSearch.manage.body":
+    "Only if you need the space back. Search by meaning stops working until you download the model again.",
   "smartSearch.update.available": "There's a new version of the model ({size})",
   "smartSearch.progress.update": "Update progress",
   "smartSearch.update.downloading": "Downloading the new version… {done} of {total}",
