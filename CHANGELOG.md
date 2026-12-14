@@ -15,19 +15,21 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-14
+
 ### Changed
 
 - **Backend**: uploads to Telegram are much faster on fast connections. Bento sends up to three files at once
   (Settings → Simultaneous transfers, now 3 by default) over dedicated zero-gzip, `TCP_NODELAY` upload connections
   (8 on desktop/CLI, 4 on Android) that leave the main connection free, load-balance parts dynamically with fast
   failover and 45 s stall timeouts, skip redundant full-file hashing on fresh uploads, and stream multi-part slices
-  without copying them to disk. Downloads of originals also run three at a time.
+  without copying them to disk. Downloads of originals also run three at a time (#261).
 
 ### Fixed
 
 - **Desktop**, **CLI**, **Android**: light videos (such as compressed 1080p lectures or screencasts under 600 KB/s)
   are no longer transcoded into 720p playback copies only to be discarded as larger than the original, which used to
-  stall the queue for minutes per video on slow CPUs.
+  stall the queue for minutes per video on slow CPUs (#261).
 
 ## [0.4.3] - 2026-12-13
 
@@ -262,7 +264,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.3...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/invrnt/bento/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/invrnt/bento/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/invrnt/bento/compare/v0.3.1...v0.4.2
 [0.3.1]: https://github.com/invrnt/bento/compare/v0.2.1...v0.3.1
