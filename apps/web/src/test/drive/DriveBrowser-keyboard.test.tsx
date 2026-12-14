@@ -130,6 +130,32 @@ describe("DriveBrowser keyboard", () => {
     expect(checkbox("notas.txt")).toBeChecked();
   });
 
+  it("Shift+click on a checkbox checks the whole range from the last checkbox clicked", async () => {
+    await renderDrive();
+
+    fireEvent.click(checkbox("Documentos"));
+    fireEvent.click(checkbox("notas.txt"), { shiftKey: true });
+    expect(checkbox("Documentos")).toBeChecked();
+    expect(checkbox("factura.pdf")).toBeChecked();
+    expect(checkbox("notas.txt")).toBeChecked();
+
+    // Shift+click on a checked box clears the range from the anchor.
+    fireEvent.click(checkbox("factura.pdf"), { shiftKey: true });
+    expect(checkbox("Documentos")).not.toBeChecked();
+    expect(checkbox("factura.pdf")).not.toBeChecked();
+    expect(checkbox("notas.txt")).toBeChecked();
+  });
+
+  it("Shift+click on an entry selects the range from the last checkbox clicked", async () => {
+    await renderDrive();
+
+    fireEvent.click(checkbox("notas.txt"));
+    fireEvent.click(entry("Documentos"), { shiftKey: true });
+    expect(checkbox("Documentos")).toBeChecked();
+    expect(checkbox("factura.pdf")).toBeChecked();
+    expect(checkbox("notas.txt")).toBeChecked();
+  });
+
   it("renames with F2 and trashes with Delete", async () => {
     const api = await renderDrive();
 

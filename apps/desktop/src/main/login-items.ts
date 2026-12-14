@@ -98,7 +98,7 @@ export class LoginItemController {
    * (`APPDIR`) and it names an absolute regular file owned by the current user and not writable by
    * everyone; anything else is refused rather than written into the autostart entry.
    */
-  private async linuxExecutable(): Promise<string> {
+  async linuxExecutable(): Promise<string> {
     const { environment, execPath } = this.options;
     const appImage = environment.APPIMAGE;
     if (!appImage || !isDescendant(environment.APPDIR, execPath)) return execPath;

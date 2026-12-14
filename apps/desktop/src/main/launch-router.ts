@@ -1,12 +1,14 @@
 import type { DeepLink } from "../shared/contracts";
 import type { Scheduler } from "./activity";
 import { type LaunchRequest, parseDeepLink, parseLaunchArguments } from "./deep-links";
+import { MAX_BACKUP_FOLDERS } from "./folder-backup";
 import { MAX_SEND_TO_FILES } from "./send-to";
 
 export interface LaunchHandlers {
   deepLink(link: DeepLink): void;
   rejectedDeepLink(): void;
   files(paths: string[]): void;
+  backupFolders(paths: string[]): void;
 }
 
 const MAX_PENDING_DEEP_LINKS = 16;
@@ -21,6 +23,7 @@ export class LaunchRouter {
   private handlers: LaunchHandlers | null = null;
   private pendingLinks: string[] = [];
   private pendingBatches: string[][] = [];
+  private pendingFolders: string[][] = [];
   private openFileBatch: string[] = [];
   private cancelOpenFileFlush: (() => void) | null = null;
   private readonly schedule: Scheduler;
@@ -39,7 +42,15 @@ export class LaunchRouter {
     const request = parseLaunchArguments(args);
     for (const link of request.deepLinks) this.deepLink(link);
     if (request.files.length) this.files(request.files);
+    if (request.backupFolders.length) this.backupFolders(request.backupFolders);
     return request;
+  }
+
+  backupFolders(paths: readonly string[]): void {
+    const batch = paths.slice(0, MAX_BACKUP_FOLDERS);
+    if (!batch.length) return;
+    if (this.handlers) this.handlers.backupFolders(batch);
+    else if (this.pendingFolders.length < 8) this.pendingFolders.push(batch);
   }
 
   deepLink(raw: unknown): void {
@@ -70,10 +81,13 @@ export class LaunchRouter {
     this.handlers = handlers;
     const links = this.pendingLinks;
     const batches = this.pendingBatches;
+    const folders = this.pendingFolders;
     this.pendingLinks = [];
     this.pendingBatches = [];
+    this.pendingFolders = [];
     for (const link of links) this.deepLink(link);
     for (const batch of batches) handlers.files(batch);
+    for (const batch of folders) handlers.backupFolders(batch);
   }
 
   private flushOpenFiles(): void {

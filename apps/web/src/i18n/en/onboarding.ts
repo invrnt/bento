@@ -53,15 +53,6 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "firstRun.creating.failed": "Your cloud could not be created. Your account is untouched.",
   "firstRun.creating.failedHint": "Check your internet connection and try again.",
 
-  "firstRun.backup.title": "Choose what to back up",
-  "firstRun.backup.body":
-    "Bento will keep these folders in your cloud and keep adding what's new. It never deletes anything from your computer.",
-  "firstRun.backup.listLabel": "Folders to back up",
-  "firstRun.backup.empty": "We didn't find the usual folders. Add the ones you want to back up.",
-  "firstRun.backup.added": "Backing up",
-  "firstRun.backup.skip": "Not now",
-  "firstRun.backup.someFailed": "Some folders could not be added. Unselect them or pick others to continue.",
-
   "firstRun.kit.title": "Save your recovery kit",
   "firstRun.kit.body":
     "If you lose all your devices, your Telegram and this code are the only way to recover your cloud.",

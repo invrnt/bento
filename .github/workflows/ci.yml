@@ -44,9 +44,24 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
+            # Android embeds the engine through bento-ffi: only that crate, the crates it links and the HTTP
+            # contract can change the app. bento-cli (CLI, desktop sidecar), bento-ocr (downloaded addon) and the
+            # conformance vectors (engine tests) do not. scripts/ci/android-filter.test.ts keeps this list equal
+            # to bento-ffi's path dependencies.
             android:
               - 'apps/android/**'
-              - 'apps/engine/**'
+              - 'apps/engine/Cargo.toml'
+              - 'apps/engine/Cargo.lock'
+              - 'apps/engine/.cargo/**'
+              - 'apps/engine/contracts/**'
+              - 'apps/engine/crates/bento-adapters/**'
+              - 'apps/engine/crates/bento-application/**'
+              - 'apps/engine/crates/bento-domain/**'
+              - 'apps/engine/crates/bento-ffi/**'
+              - 'apps/engine/crates/bento-http/**'
+              - 'apps/engine/crates/bento-infrastructure/**'
+              - 'apps/engine/crates/bento-ports/**'
+              - 'apps/engine/crates/bento-worker/**'
               - 'scripts/build-android-engine.sh'
               - 'apps/web/src/styles/tokens.css'
               - '.github/actions/android-setup/**'

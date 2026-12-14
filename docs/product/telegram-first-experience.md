@@ -14,9 +14,10 @@ Audience: non-technical people who want "una nube sin límite" using the Telegra
 1. **Bienvenida** — "Tu nube privada, sin límite de espacio, guardada en tu Telegram." Buttons: `Empezar` (primary), `Ya uso Bento en otro dispositivo`, small link `Usar solo en este equipo` (local mode, Advanced choice).
 2. **Conecta tu Telegram** — QR (refreshes automatically every ~25 s) + steps: "Abre Telegram en tu móvil › Ajustes › Dispositivos › Vincular dispositivo de escritorio y escanea." Secondary: `Usar mi número de teléfono` (phone → code → 2FA password if needed). Errors in human words with retry.
 3. **Creando tu nube** — progress while channels/folder/keys are created (≤ 10 s). Shows avatar + name: "Conectado como Ana".
-4. **Elige qué respaldar** — suggested existing folders (Imágenes, Documentos, Escritorio) as toggles with sizes when cheap to compute; `Añadir carpeta…` (native picker). `Continuar` starts backup in background; `Ahora no` allowed.
-5. **Guarda tu kit de recuperación** — explains in one sentence why; shows the code in 9 groups; buttons `Guardar PDF` (desktop) / `Imprimir`, `Copiar`; checkbox-free confirmation by typing the last group. `Más tarde` allowed but the app keeps a gentle attention item until saved.
-6. **Listo** — "Todo lo que guardes aquí estará también en tu Telegram, cifrado." Tips: Bandeja de Telegram, arrastrar archivos, atajo de búsqueda.
+4. **Guarda tu kit de recuperación** — explains in one sentence why; shows the code in 9 groups; buttons `Guardar PDF` (desktop) / `Imprimir`, `Copiar`; checkbox-free confirmation by typing the last group. `Más tarde` allowed but the app keeps a gentle attention item until saved.
+5. **Listo** — "Todo lo que guardes aquí estará también en tu Telegram, cifrado." Tips: Bandeja de Telegram, arrastrar archivos, atajo de búsqueda.
+
+First run proposes no folders to back up (people did not want many GB uploading by default): folders are added in Ajustes › Respaldo or with the file manager's **Respaldar con Bento**.
 
 AI/OCR choices and data location are not part of first run. OCR turns on automatically when the device has ≥ 4 CPU cores and ≥ 8 GB RAM; "Búsqueda inteligente" (embeddings) is an opt-in single toggle in Ajustes that downloads the model in the background; on capable machines the **Listo** step suggests it, and nothing downloads without the person's confirmation (`design/smart-search.md` D8).
 

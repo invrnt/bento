@@ -102,7 +102,7 @@ fn pairing(state: &str, extra: Value) -> Value {
 }
 
 #[tokio::test]
-async fn setup_creates_the_vault_confirms_the_kit_and_offers_backups() {
+async fn setup_creates_the_vault_confirms_the_kit_and_suggests_no_folders() {
     let api = FakeApi::start().await;
     status_api(&api);
     api.on("GET", "/vault", vec![vault("no_vault").into(), ready().into()]);
@@ -114,26 +114,8 @@ async fn setup_creates_the_vault_confirms_the_kit_and_offers_backups() {
         one(json!({"vault": unsaved, "recovery_code": "ABCD-EFGH-JKLM", "recovery_qr": {"size": 1, "rows": ["1"]}})),
     );
     api.on("POST", "/vault/recovery-code/confirm", one(ready()));
-    api.on("GET", "/backup/sources", one(json!({"items": []})));
-    api.on(
-        "GET",
-        "/backup/suggestions",
-        one(json!({"items": [
-            {"path": "/home/ana/Imágenes", "label": "Imágenes", "kind": "pictures"},
-            {"path": "/home/ana/Descargas", "label": "Descargas", "kind": "downloads"},
-        ]})),
-    );
-    api.on(
-        "POST",
-        "/backup/sources",
-        vec![FakeApi::func(|request| {
-            let mut created = request.json();
-            created["id"] = json!("src_1");
-            created.into()
-        })],
-    );
-    // create? (Enter = yes) · last group: wrong, then right · back up Imágenes: s · Descargas: n
-    let (code, stdout, stderr) = run_tty(&["setup"], &api, "\nXXXX\njklm\ns\nn\n").await;
+    // create? (Enter = yes) · last group: wrong, then right
+    let (code, stdout, stderr) = run_tty(&["setup"], &api, "\nXXXX\njklm\n").await;
     assert_eq!(code, 0, "{stderr}");
     assert!(stdout.contains("ABCD-EFGH-JKLM"), "{stdout}");
     assert!(stdout.contains("no se volverá a mostrar"), "{stdout}");
@@ -142,12 +124,9 @@ async fn setup_creates_the_vault_confirms_the_kit_and_offers_backups() {
         api.calls("POST", "/vault/recovery-code/confirm")[0].json(),
         json!({"last_group": "JKLM"})
     );
-    let created: Vec<Value> = api
-        .calls("POST", "/backup/sources")
-        .iter()
-        .map(|request| request.json())
-        .collect();
-    assert_eq!(created, [json!({"path": "/home/ana/Imágenes", "label": "Imágenes"})]);
+    assert!(api.calls("GET", "/backup/suggestions").is_empty());
+    assert!(api.calls("POST", "/backup/sources").is_empty());
+    assert!(!stdout.contains("Respaldar"), "{stdout}");
     assert!(stdout.contains("Tu nube Bento está lista"), "{stdout}");
 }
 
@@ -163,8 +142,6 @@ async fn setup_on_a_locked_device_joins_with_a_typed_code() {
     let guest = json!({"role": "guest", "code": null, "link": null, "qr": null});
     api.on("POST", "/pairing/join", one(pairing("connected", guest.clone())));
     api.on("GET", "/pairing/pair_1", one(pairing("completed", guest)));
-    api.on("GET", "/backup/sources", one(json!({"items": []})));
-    api.on("GET", "/backup/suggestions", one(json!({"items": []})));
     let (code, stdout, stderr) = run_tty(&["setup"], &api, "4\n1\nK7Q2-MXR9-T4WA\n").await;
     assert_eq!(code, 0, "{stderr}");
     assert!(stdout.contains("1) Tengo un código"), "{stdout}");

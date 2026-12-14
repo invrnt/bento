@@ -308,6 +308,8 @@ if [[ -n "$AUTO_BASE" ]]; then
       apps/site/*|docs/*|README.md|*/README.md) want site ;;
       apps/relay/*) want relay ;;
       apps/engine/Cargo.toml|apps/engine/crates/bento-cli/Cargo.toml) want engine android-fast release ;;
+      # Not linked into the Android app (see the android filter in ci.yml).
+      apps/engine/crates/bento-cli/*|apps/engine/crates/bento-ocr/*|apps/engine/conformance/*) want engine ;;
       apps/engine/*) want engine android-fast ;;
       apps/android/app/build.gradle.kts) want android-fast release ;;
       apps/android/core/api/openapi.json) want web android-fast ;;
@@ -706,6 +708,7 @@ affected_android_tasks() {
   local fallback=0 p mod
   while IFS= read -r p; do
     case "$p" in
+      apps/engine/crates/bento-cli/*|apps/engine/crates/bento-ocr/*|apps/engine/conformance/*) ;;
       apps/android/build-logic/*|apps/android/gradle/*|apps/android/build.gradle.kts|apps/android/settings.gradle.kts|apps/android/gradle.properties|apps/engine/*|scripts/build-android-engine.sh|apps/web/src/styles/tokens.css)
         fallback=1; break ;;
       apps/android/app/*) mods[":app"]=1 ;;

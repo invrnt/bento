@@ -1,3 +1,5 @@
+import type { FolderBackupFailure } from "./folder-backup";
+
 export type MainLanguage = "es" | "en";
 
 export type AttentionCopyKind =
@@ -51,6 +53,18 @@ export interface MainStrings {
     dialogTitle: string;
     defaultFileName: string;
     filterName: string;
+  };
+  /** The file manager's "Back up with Bento" entry and what follows it. */
+  folderBackup: {
+    menuLabel: string;
+    confirmTitle(count: number): string;
+    confirmDetail: string;
+    confirm: string;
+    cancel: string;
+    added(count: number): string;
+    addedBody: string;
+    failedTitle(count: number): string;
+    failure(reason: FolderBackupFailure, name: string): string;
   };
 }
 
@@ -160,6 +174,42 @@ function spanish(locale: string): MainStrings {
       defaultFileName: "Kit de recuperación de Bento.pdf",
       filterName: "Documento PDF",
     },
+    folderBackup: {
+      menuLabel: "Respaldar con Bento",
+      confirmTitle: (value) =>
+        value === 1 ? "¿Respaldar esta carpeta con Bento?" : `¿Respaldar estas ${count(value)} carpetas con Bento?`,
+      confirmDetail:
+        "Bento subirá a tu nube todo lo que contiene y lo que añadas después. Si es mucho, puede tardar y ocupar " +
+        "espacio en tu Telegram. Puedes quitarla cuando quieras en Ajustes › Respaldo.",
+      confirm: "Respaldar",
+      cancel: "Cancelar",
+      added: (value) => (value === 1 ? "Bento respaldará esta carpeta" : `Bento respaldará ${count(value)} carpetas`),
+      addedBody: "Verás el avance en Actividad.",
+      failedTitle: (value) =>
+        value === 1 ? "No se pudo respaldar la carpeta" : `No se pudieron respaldar ${count(value)} carpetas`,
+      failure: (reason, name) => {
+        switch (reason) {
+          case "duplicate":
+            return `«${name}» ya se está respaldando.`;
+          case "overlap":
+            return `«${name}» está dentro de una carpeta que ya respaldas, o la contiene.`;
+          case "missing":
+          case "not_directory":
+          case "invalid":
+            return `«${name}» no es una carpeta disponible.`;
+          case "root":
+            return "No se puede respaldar un disco entero; elige una carpeta.";
+          case "unreadable":
+            return `Bento no tiene permiso para leer «${name}».`;
+          case "data_dir":
+            return `«${name}» es parte de los datos de Bento.`;
+          case "not_ready":
+            return "Abre Bento y termina de configurarlo, luego vuelve a intentarlo.";
+          default:
+            return `No se pudo añadir «${name}».`;
+        }
+      },
+    },
   };
 }
 
@@ -233,6 +283,42 @@ function english(locale: string): MainStrings {
       dialogTitle: "Save recovery kit",
       defaultFileName: "Bento recovery kit.pdf",
       filterName: "PDF document",
+    },
+    folderBackup: {
+      menuLabel: "Back up with Bento",
+      confirmTitle: (value) =>
+        value === 1 ? "Back up this folder with Bento?" : `Back up these ${count(value)} folders with Bento?`,
+      confirmDetail:
+        "Bento will upload everything in it to your cloud, and whatever you add later. If it is a lot, it can take " +
+        "a while and use space in your Telegram. You can remove it any time in Settings › Backup.",
+      confirm: "Back up",
+      cancel: "Cancel",
+      added: (value) => (value === 1 ? "Bento will back up this folder" : `Bento will back up ${count(value)} folders`),
+      addedBody: "You can follow it in Activity.",
+      failedTitle: (value) =>
+        value === 1 ? "The folder could not be backed up" : `${count(value)} folders could not be backed up`,
+      failure: (reason, name) => {
+        switch (reason) {
+          case "duplicate":
+            return `“${name}” is already backed up.`;
+          case "overlap":
+            return `“${name}” is inside a folder you already back up, or contains one.`;
+          case "missing":
+          case "not_directory":
+          case "invalid":
+            return `“${name}” is not an available folder.`;
+          case "root":
+            return "A whole drive cannot be backed up; choose a folder.";
+          case "unreadable":
+            return `Bento is not allowed to read “${name}”.`;
+          case "data_dir":
+            return `“${name}” is part of Bento's own data.`;
+          case "not_ready":
+            return "Open Bento and finish setting it up, then try again.";
+          default:
+            return `“${name}” could not be added.`;
+        }
+      },
     },
   };
 }

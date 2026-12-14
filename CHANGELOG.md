@@ -17,6 +17,9 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Desktop**: in Drive and the Trash, Shift-clicking a checkbox now selects every item from the last checkbox you
+  clicked to this one, in the order shown, instead of only the one clicked. Shift-clicking an item also starts the
+  range from that last checkbox.
 - **Android**: removing a device no longer hides the Remove button once your other devices load: the sheet
   scrolls, and its title shows once.
 

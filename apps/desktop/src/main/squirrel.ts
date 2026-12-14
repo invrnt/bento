@@ -1,4 +1,5 @@
 import path from "node:path";
+import { windowsContextMenuCommands, windowsContextMenuRemoval } from "./file-manager-integration";
 
 export type SquirrelEvent = "install" | "updated" | "uninstall" | "obsolete" | "firstrun";
 
@@ -47,6 +48,10 @@ export interface SquirrelDependencies {
   removeFile(filePath: string): Promise<void>;
   removeLoginItem(stubExecutable: string): void;
   removeProtocolClient(stubExecutable: string): void;
+  /** Explorer's "Back up with Bento" entry, in the system language. */
+  contextMenuLabel: string;
+  /** Runs `reg.exe` with these arguments; resolves whatever its exit. */
+  runRegistry(args: string[]): Promise<void>;
 }
 
 /**
@@ -68,10 +73,13 @@ export async function handleSquirrelEvent(event: SquirrelEvent, dependencies: Sq
       iconIndex: 0,
       appUserModelId: `com.squirrel.bento.${executableName.replace(/\.exe$/iu, "")}`,
     });
+    for (const args of windowsContextMenuCommands(stub, dependencies.contextMenuLabel))
+      await dependencies.runRegistry(args).catch(() => undefined);
     return true;
   }
   await dependencies.runUpdate(["--removeShortcut", executableName]).catch(() => undefined);
   await dependencies.removeFile(shortcut).catch(() => undefined);
+  for (const args of windowsContextMenuRemoval()) await dependencies.runRegistry(args).catch(() => undefined);
   try {
     dependencies.removeLoginItem(stub);
   } catch {

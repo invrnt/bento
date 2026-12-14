@@ -41,49 +41,12 @@ const vault = (overrides: Partial<VaultStatus> = {}): VaultStatus => ({
   vault_id: "vlt_1",
   ...overrides,
 });
-const source = (path: string, label: string) => ({
-  bytes_pending: 0,
-  enabled: true,
-  error: null,
-  files_done: 0,
-  files_pending: 0,
-  files_total: 0,
-  id: `src_${label}`,
-  label,
-  last_scan_at: null,
-  path,
-  state: "scanning",
-});
 
 function setup(routes: Record<string, unknown> = {}, reconnect?: "session_closed" | "device_removed") {
   const api = fakeApi({
     "GET /account": sequence(status(), status({ qr: qrMatrix, step: "qr_pending" }), authorized),
-    "GET /backup/sources": { items: [] },
-    "GET /backup/suggestions": {
-      items: [
-        {
-          bucket_kind: "camera",
-          is_new: false,
-          kind: "pictures",
-          label: "Imágenes",
-          path: "/home/ana/Imágenes",
-          recommended: true,
-          size_bytes: 0,
-        },
-        {
-          bucket_kind: "other",
-          is_new: false,
-          kind: "documents",
-          label: "Documentos",
-          path: "/home/ana/Documentos",
-          recommended: false,
-          size_bytes: 0,
-        },
-      ],
-    },
     "GET /vault": vault({ state: "no_vault" }),
     "POST /account/login/qr": status({ qr: qrMatrix, qr_url: "tg://login?token=abc", step: "qr_pending" }),
-    "POST /backup/sources": ({ body }: { body: { label: string; path: string } }) => source(body.path, body.label),
     "POST /vault": { recovery_code: recoveryCode, vault: vault() },
     "POST /vault/recovery-code/confirm": vault({ recovery_kit_saved: true }),
     ...routes,
@@ -105,7 +68,7 @@ afterEach(() => {
 });
 
 describe("first run", () => {
-  it("signs in with the QR, creates the vault, picks folders, confirms the kit and finishes", async () => {
+  it("signs in with the QR, creates the vault, confirms the kit and finishes without proposing folders", async () => {
     const bridge = installBridge();
     let releaseVault: () => void = () => undefined;
     const { api, onFinish } = setup({
@@ -129,18 +92,10 @@ describe("first run", () => {
     expect(await screen.findByText("Conectado como Ana")).toBeInTheDocument();
     releaseVault();
 
-    expect(await screen.findByRole("heading", { name: "Elige qué respaldar" })).toBeInTheDocument();
-    const pictures = await screen.findByRole("checkbox", { name: "Imágenes" });
-    const documents = screen.getByRole("checkbox", { name: "Documentos" });
-    expect(pictures).toBeChecked();
-    expect(documents).not.toBeChecked();
-    expect(screen.getAllByText("Recomendada")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-
     expect(await screen.findByRole("heading", { name: "Guarda tu kit de recuperación" })).toBeInTheDocument();
-    expect(api.callsTo("POST /backup/sources").map((call) => call.body)).toEqual([
-      { label: "Imágenes", path: "/home/ana/Imágenes" },
-    ]);
+    expect(screen.queryByRole("heading", { name: "Elige qué respaldar" })).not.toBeInTheDocument();
+    expect(api.callsTo("GET /backup/suggestions")).toHaveLength(0);
+    expect(api.callsTo("POST /backup/sources")).toHaveLength(0);
     const groups = within(screen.getByTestId("recovery-code"));
     expect(groups.getByText("K7QM")).toBeInTheDocument();
     expect(groups.getByText("R2KD")).toBeInTheDocument();
@@ -207,7 +162,7 @@ describe("first run", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
 
-    expect(await screen.findByRole("heading", { name: "Elige qué respaldar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Guarda tu kit de recuperación" })).toBeInTheDocument();
     expect(api.callsTo("POST /account/login/phone")[0].body).toEqual({ phone: "+573001234567" });
     expect(api.callsTo("POST /account/login/code")[0].body).toEqual({ code: "12345" });
     expect(api.callsTo("POST /account/login/password")[0].body).toEqual({ password: "secreta" });
@@ -300,9 +255,8 @@ describe("first run", () => {
   });
 
   it("lets the person save the kit later", async () => {
-    setup({ "GET /account": authorized, "GET /backup/suggestions": { items: [] } });
+    setup({ "GET /account": authorized });
     fireEvent.click(screen.getByRole("button", { name: "Empezar" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
     fireEvent.click(await screen.findByRole("button", { name: "Más tarde" }));
     expect(await screen.findByRole("heading", { name: "Todo listo" })).toBeInTheDocument();
   });

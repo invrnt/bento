@@ -48,9 +48,8 @@ Bento protege la llave de cada equipo con el almacén seguro del escritorio (Sec
 1. **Bienvenida:** **Empezar**, **Ya uso Bento en otro dispositivo** o el enlace **Usar solo en este equipo** (sin Telegram ni sincronización).
 2. **Conecta tu Telegram:** QR desde Telegram en el móvil (Ajustes › Dispositivos › Vincular dispositivo de escritorio) o número de teléfono. Bento usa su propia identidad de aplicación de Telegram; no hay que crear bots, canales ni claves.
 3. **Creando tu nube:** Bento crea sus canales privados y las llaves en unos segundos.
-4. **Elige qué respaldar:** carpetas sugeridas y **Añadir carpeta…**; el respaldo corre en segundo plano.
-5. **Guarda tu kit de recuperación:** PDF, impresión o copia; se confirma escribiendo el último grupo.
-6. **Listo.**
+4. **Guarda tu kit de recuperación:** PDF, impresión o copia; se confirma escribiendo el último grupo.
+5. **Listo.**
 
 Bento migra la base local, inicia el motor (API y worker en un solo proceso) en un puerto efímero de loopback y abre la interfaz solo cuando está listo. El reconocimiento de texto se activa automáticamente en equipos con al menos 4 núcleos y 8 GB de RAM; la búsqueda inteligente es opcional en Ajustes. La ubicación de datos se cambia en Ajustes › Avanzado.
 

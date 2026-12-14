@@ -1,5 +1,6 @@
 import type { NavigateRequest, NavigationTarget } from "../shared/contracts";
 import type { AttentionItem } from "./activity";
+import type { FolderBackupSummary } from "./folder-backup";
 import type { AttentionCopyKind, MainStrings } from "./i18n";
 import type { SendToSummary } from "./send-to";
 
@@ -91,6 +92,28 @@ export class DesktopNotifier {
     }
   }
 
+  /** Result of the file manager's "Back up with Bento"; one failure is explained, several are counted. */
+  folderBackupSummary(summary: FolderBackupSummary): void {
+    const { folderBackup } = this.options.strings;
+    const [first] = summary.failed;
+    const failure = first
+      ? summary.failed.length === 1
+        ? folderBackup.failure(first.reason, folderName(first.path))
+        : folderBackup.failedTitle(summary.failed.length)
+      : "";
+    if (summary.added.length > 0) {
+      this.show(
+        { title: folderBackup.added(summary.added.length), body: failure || folderBackup.addedBody },
+        { target: "activity" },
+      );
+    } else if (first) {
+      this.show(
+        { title: folderBackup.failedTitle(summary.failed.length), body: summary.failed.length === 1 ? failure : "" },
+        { target: "settings" },
+      );
+    }
+  }
+
   /** Shown the first time closing the window keeps Bento running. */
   async backgroundNotice(): Promise<void> {
     if (this.options.memory.backgroundNoticeShown) return;
@@ -121,4 +144,8 @@ export class DesktopNotifier {
   get liveCount(): number {
     return this.live.size;
   }
+}
+
+function folderName(folder: string): string {
+  return folder.split(/[\\/]/u).filter(Boolean).at(-1) ?? folder;
 }

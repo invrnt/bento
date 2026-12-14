@@ -174,7 +174,7 @@ describe("DriveDetailsRow", () => {
     const checkbox = screen.getByRole("checkbox", { name: "Deseleccionar factura.pdf" });
     expect(checkbox).toBeChecked();
     fireEvent.click(checkbox);
-    expect(props.onToggleSelection).toHaveBeenCalledWith(fileEntry);
+    expect(props.onToggleSelection).toHaveBeenCalledWith(fileEntry, 3, false);
   });
 
   it("sizes the row by density", () => {

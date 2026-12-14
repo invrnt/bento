@@ -40,9 +40,8 @@ The simplest way is one line, pasted into a terminal. It downloads Bento from th
 1. **Welcome.** Press **Get started**. If you already use Bento on another computer, choose **I already use Bento on another device** and follow [Add a device](add-a-device.md).
 2. **Connect your Telegram.** Open Telegram on your phone › Settings › Devices › Link Desktop Device and scan the QR code. You can also use your phone number. More in [Connect your Telegram](connect-telegram.md).
 3. **Creating your cloud.** In a few seconds Bento creates your private channels and your keys, and shows “Connected as” with your name.
-4. **Choose what to back up.** Turn on the folders you want to upload (Bento suggests Pictures, Documents and Desktop) or add others with **Add folder…**. Press **Continue** and the backup starts in the background. You can choose **Not now**. More in [Automatic backup](automatic-backup.md).
-5. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing its last group. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
-6. **Done.** Everything you keep in Bento will also be in your Telegram, encrypted.
+4. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing its last group. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
+5. **Done.** Everything you keep in Bento will also be in your Telegram, encrypted.
 
 ### Use Bento only on this computer
 
@@ -72,6 +71,8 @@ When you close the window, Bento keeps backing up and syncing in the background;
 - To select several items with the mouse, click on empty space in the list or grid and drag: a rectangle appears and
   the items it touches are selected. Hold Ctrl (Cmd on macOS) or Shift to add to the current selection; Escape cancels;
   a click on empty space clears the selection.
+- To select a run of items, tick the checkbox of the first one, then hold Shift and tick the last one: everything in
+  between is selected too, in the order you see. Shift-clicking an item (not its checkbox) selects the same range.
 - Drag files or folders onto another folder, in the list, in the folder tree on the left or in the path at the top (to move them up), to move them. If you drag a selected item, the whole selection moves. Hold the pointer over a closed folder in the tree to open it.
 - Or use **Move** in the item’s menu and choose the destination folder.
 - Right after moving, **Undo** in the notice (or <kbd>Ctrl</kbd> + <kbd>Z</kbd>) puts everything back.

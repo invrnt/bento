@@ -40,9 +40,8 @@ Lo más sencillo es una línea pegada en una terminal. Descarga Bento de la [pá
 1. **Bienvenida.** Pulsa **Empezar**. Si ya usas Bento en otro equipo, elige **Ya uso Bento en otro dispositivo** y sigue [Añadir un dispositivo](anadir-dispositivo.md).
 2. **Conecta tu Telegram.** Abre Telegram en tu móvil › Ajustes › Dispositivos › Vincular dispositivo de escritorio y escanea el QR. También puedes usar tu número de teléfono. Más detalles en [Conectar tu Telegram](conectar-telegram.md).
 3. **Creando tu nube.** En unos segundos Bento crea tus canales privados y tus llaves, y te muestra «Conectado como» y tu nombre.
-4. **Elige qué respaldar.** Activa las carpetas que quieras subir (Bento te sugiere Imágenes, Documentos y Escritorio) o añade otras con **Añadir carpeta…**. Pulsa **Continuar** y el respaldo empieza en segundo plano. Puedes elegir **Ahora no**. Más en [Respaldo automático](respaldo-automatico.md).
-5. **Guarda tu kit de recuperación.** Es la llave de repuesto de tu nube. Guárdalo en PDF, imprímelo o cópialo, y confirma escribiendo su último grupo. Puedes pulsar **Más tarde**, pero Bento te lo recordará hasta que lo guardes. Más en [Kit de recuperación](kit-de-recuperacion.md).
-6. **Listo.** Todo lo que guardes en Bento estará también en tu Telegram, cifrado.
+4. **Guarda tu kit de recuperación.** Es la llave de repuesto de tu nube. Guárdalo en PDF, imprímelo o cópialo, y confirma escribiendo su último grupo. Puedes pulsar **Más tarde**, pero Bento te lo recordará hasta que lo guardes. Más en [Kit de recuperación](kit-de-recuperacion.md).
+5. **Listo.** Todo lo que guardes en Bento estará también en tu Telegram, cifrado.
 
 ### Usar Bento solo en este equipo
 
@@ -72,6 +71,9 @@ Al cerrar la ventana, Bento sigue respaldando y sincronizando en segundo plano; 
 - Para seleccionar varios elementos con el ratón, haz clic en un espacio vacío de la lista o la cuadrícula y arrastra: se
   dibuja un recuadro y se seleccionan los elementos que toca. Con Ctrl (Cmd en macOS) o Mayús se añaden a la selección
   actual; Esc cancela; un clic en un espacio vacío limpia la selección.
+- Para seleccionar varios elementos seguidos, marca la casilla del primero y luego, con Mayús pulsada, la del último:
+  también se seleccionan todos los que hay en medio, en el orden en que los ves. Mayús+clic sobre un elemento (no su
+  casilla) selecciona el mismo rango.
 - Arrastra archivos o carpetas sobre otra carpeta, en la lista, en el árbol de carpetas de la izquierda o en la ruta de arriba (para subirlos de nivel), para moverlos. Si arrastras un elemento seleccionado, se mueve toda la selección. Mantén el puntero sobre una carpeta cerrada del árbol para abrirla.
 - O usa **Mover** en el menú del elemento y elige la carpeta de destino.
 - Justo después de mover, **Deshacer** en el aviso (o <kbd>Ctrl</kbd> + <kbd>Z</kbd>) lo devuelve todo a su sitio.
