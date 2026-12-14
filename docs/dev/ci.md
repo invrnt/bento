@@ -72,17 +72,20 @@ fuller superset):
 - All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
   skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
   CI with `Android` enabled).
-- `android-setup` installs the Rust toolchain with the Android targets, cargo-ndk and the NDK pinned as `ndk`;
-  Gradle builds `libbento_ffi.so` with `-PbentoCargoJobs=2`.
+- `android-setup` installs the Rust toolchain (plus the Android targets, `cargo-ndk` and the NDK pinned as `ndk` when
+  `ndk: "true"`), caches the `uniffi-bindgen` binary, and restores the shared `android` Rust cache; Gradle builds
+  `libbento_ffi.so` with the fast `android-dev` Cargo profile for debug builds (`release` with thin LTO for release
+  builds) and `-PbentoCargoJobs=4`.
 
 ### Android (`android.yml`)
 
 The fuller Android check, still without an emulator, split into two parallel jobs:
 
-- `checks` (with Git LFS goldens): generator tests, build-logic tests, `check` (Android lint included) and
-  design-system lint tests.
+- `checks` (with Git LFS goldens, `ndk: "false"`): generator tests, build-logic tests, `check` (Android lint included)
+  and design-system lint tests.
 - `assemble` (without Git LFS): debug, unsigned release and instrumented-test APKs for both ABIs (`arm64-v8a`,
-  `x86_64`).
+  `x86_64`). Manual dispatches accept optional `abis`, `skip_release` and `skip_checks` inputs for faster debug/test
+  APK runs.
 
 Local equivalent: `scripts/local-ci.sh --android-full`. The emulator journeys run in `android-journeys.yml` (and
 locally via `--journeys`); benchmarks (`--benchmarks`) run only locally.
@@ -168,7 +171,9 @@ push. The other workflows report status but do not block merging.
 
 ## Caching
 
-- Gradle: `gradle/actions/setup-gradle` caches the Gradle user home (dependencies, wrapper, build cache).
+- Gradle: `gradle/actions/setup-gradle` caches the Gradle user home (dependencies, wrapper, build cache). The
+  `:core:engine` Rust build tasks (`BuildRustEngine`) are `@CacheableTask` per `(profile, ABI)` and cache the host debug
+  library alongside the Kotlin bindings, so runs that do not touch `apps/engine` skip Cargo entirely.
 - npm: `actions/setup-node` caches the npm cache, keyed by the `package-lock.json` of each app.
 - Git LFS: the Roborazzi goldens are cached, keyed by the list of LFS objects, so screenshot tests do not download
   them on every run.
@@ -178,8 +183,8 @@ push. The other workflows report status but do not block merging.
   Only pushes to `main` and manual runs save it; pull requests restore it without writing their own. Desktop builds
   use their own per-target keys, plus caches for the libheif prefix (Linux, macOS) and vcpkg's binary cache
   (Windows). `release-build.yml`'s `addons` job uses `addons-<id>`, the journeys host engine `journeys-host`. The
-  Android engine (`android-setup`) uses the `android` key, and caches the `cargo-ndk` binary separately, keyed by its
-  version and the toolchain.
+  Android engine (`android-setup`) uses `shared-key: android` (saved by non-PR jobs with `ndk: "true"` so `ci.yml` PRs
+  reuse `android.yml`'s cache), and caches `cargo-ndk` and `uniffi-bindgen` separately.
 - `llama-server`: `release-build.yml`'s `addons` job caches `dist/llama-server` per platform and mode, keyed strictly
   by `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key).
 

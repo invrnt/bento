@@ -37,10 +37,11 @@ android {
 }
 
 /**
- * Runs scripts/build-android-engine.sh: `--jni-libs` builds libbento_ffi.so per ABI with cargo-ndk (release profile)
- * and `--bindings` generates the uniffi Kotlin bindings from the host debug library. Cargo does the incremental work;
- * the declared inputs let Gradle skip the call entirely when the engine sources did not change.
+ * Runs scripts/build-android-engine.sh: `--jni-libs` builds libbento_ffi.so per ABI with cargo-ndk and `--bindings`
+ * generates the uniffi Kotlin bindings (plus a copy of the host debug library for JVM unit tests). Annotated
+ * `@CacheableTask` so Gradle's build cache skips Cargo entirely when `apps/engine` did not change.
  */
+@CacheableTask
 abstract class BuildRustEngine : DefaultTask() {
     @get:Input
     abstract val mode: Property<String>
@@ -59,7 +60,15 @@ abstract class BuildRustEngine : DefaultTask() {
 
     @get:Input
     @get:Optional
+    abstract val profile: Property<String>
+
+    @get:Input
+    @get:Optional
     abstract val ndkVersion: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val hostOsArch: Property<String>
 
     @get:Internal
     abstract val ndkDirectory: DirectoryProperty
@@ -71,6 +80,10 @@ abstract class BuildRustEngine : DefaultTask() {
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    @get:Optional
+    @get:OutputDirectory
+    abstract val hostLibOutputDir: DirectoryProperty
+
     @get:javax.inject.Inject
     abstract val execOps: ExecOperations
 
@@ -80,6 +93,10 @@ abstract class BuildRustEngine : DefaultTask() {
             mutableListOf(script.get().asFile.absolutePath, "--${mode.get()}", outputDir.get().asFile.absolutePath)
         if (mode.get() == "jni-libs") {
             args += listOf("--abis", abis.get().joinToString(","), "--ndk", ndkDirectory.get().asFile.absolutePath)
+            if (profile.isPresent) args += listOf("--profile", profile.get())
+        }
+        if (hostLibOutputDir.isPresent) {
+            args += listOf("--host-lib-dir", hostLibOutputDir.get().asFile.absolutePath)
         }
         if (cargoJobs.isPresent) args += listOf("--jobs", cargoJobs.get())
         // IDE-launched daemons often lack ~/.cargo/bin on PATH; cargo and cargo-ndk live there with rustup.
@@ -98,42 +115,63 @@ val rustSources =
         include("crates/*/Cargo.toml", "crates/*/build.rs", "crates/*/uniffi.toml", "crates/*/src/**")
     }
 val rustCargoJobs = providers.gradleProperty("bentoCargoJobs")
+val rustProfileOverride = providers.gradleProperty("bentoRustProfile")
 val buildScript = rootProject.layout.projectDirectory.file("../../scripts/build-android-engine.sh")
 
-val buildRustEngineJniLibs = tasks.register<BuildRustEngine>("buildRustEngineJniLibs") {
-    group = "build"
-    description = "Builds libbento_ffi.so for -PbentoAbis with cargo-ndk (release profile)."
-    mode.set("jni-libs")
-    script.set(buildScript)
-    engineSources.from(rustSources)
-    abis.set(engineAbis)
-    ndkVersion.set(libs.versions.ndk)
-    ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
-    cargoJobs.set(rustCargoJobs)
-    outputDir.set(layout.buildDirectory.dir("generated/rust-engine/jniLibs"))
-}
+// One cacheable task per (profile, ABI) so a single-ABI debug build (CI PRs, journeys) hits the cache entries
+// populated by a multi-ABI build on main, and release builds keep full LTO while debug builds use `android-dev`.
+val jniTasks = mutableMapOf<Pair<String, String>, TaskProvider<BuildRustEngine>>()
+
+fun jniTaskFor(rustProfile: String, abi: String): TaskProvider<BuildRustEngine> =
+    jniTasks.getOrPut(rustProfile to abi) {
+        val profileToken =
+            rustProfile.split("-", "_").joinToString("") { part -> part.replaceFirstChar { it.uppercaseChar() } }
+        val abiToken = abi.split("-", "_").joinToString("") { part -> part.replaceFirstChar { it.uppercaseChar() } }
+        tasks.register<BuildRustEngine>("buildRustEngineJniLibs$profileToken$abiToken") {
+            group = "build"
+            description = "Builds libbento_ffi.so for $abi with cargo-ndk ($rustProfile profile)."
+            mode.set("jni-libs")
+            script.set(buildScript)
+            engineSources.from(rustSources)
+            abis.set(listOf(abi))
+            profile.set(rustProfile)
+            ndkVersion.set(libs.versions.ndk)
+            ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
+            cargoJobs.set(rustCargoJobs)
+            outputDir.set(layout.buildDirectory.dir("generated/rust-engine/jniLibs/$rustProfile/$abi"))
+        }
+    }
+
+val hostLibDir = layout.buildDirectory.dir("generated/rust-engine/hostLib")
 val generateRustEngineBindings = tasks.register<BuildRustEngine>("generateRustEngineBindings") {
     group = "build"
     description = "Generates the uniffi Kotlin bindings of bento-ffi (package dev.bento.engine.ffi)."
     mode.set("bindings")
     script.set(buildScript)
     engineSources.from(rustSources)
+    hostOsArch.set("${System.getProperty("os.name")}-${System.getProperty("os.arch")}")
     cargoJobs.set(rustCargoJobs)
     outputDir.set(layout.buildDirectory.dir("generated/rust-engine/kotlin"))
+    hostLibOutputDir.set(hostLibDir)
 }
 androidComponents {
     onVariants { variant ->
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustEngineJniLibs, BuildRustEngine::outputDir)
+        val variantProfile =
+            rustProfileOverride.orNull ?: if (variant.buildType == "debug") "android-dev" else "release"
+        engineAbis.forEach { abi ->
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(
+                jniTaskFor(variantProfile, abi),
+                BuildRustEngine::outputDir,
+            )
+        }
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateRustEngineBindings, BuildRustEngine::outputDir)
     }
 }
-// JVM unit tests: the bindings load bento_ffi through JNA; the host debug library that generated them sits in
-// <cargo target>/debug (built by generateRustEngineBindings).
-val hostLibDir =
-    System.getenv("CARGO_TARGET_DIR")?.let { File(it, "debug") } ?: engineRoot.dir("target/debug").asFile
+// JVM unit tests: the bindings load bento_ffi through JNA; generateRustEngineBindings copies the host debug library
+// into hostLibDir so it is restored alongside the bindings when Gradle serves the task from its build cache.
 tasks.withType<Test>().configureEach {
     dependsOn(generateRustEngineBindings)
-    systemProperty("jna.library.path", hostLibDir.absolutePath)
+    systemProperty("jna.library.path", hostLibDir.get().asFile.absolutePath)
 }
 
 dependencies {

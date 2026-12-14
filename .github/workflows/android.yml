@@ -17,6 +17,22 @@ on:
   schedule:
     - cron: "17 6 * * 1" # Mondays: catches toolchain and dependency drift
   workflow_dispatch:
+    inputs:
+      abis:
+        description: Comma-separated Android ABIs to build in assemble (default arm64-v8a,x86_64)
+        required: false
+        default: "arm64-v8a,x86_64"
+        type: string
+      skip_release:
+        description: Skip :app:assembleRelease (R8) on manual runs for faster debug/test APKs
+        required: false
+        default: false
+        type: boolean
+      skip_checks:
+        description: Skip the lint, tests and screenshots job on manual runs
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -26,11 +42,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
 
 jobs:
   checks:
     name: Lint, tests and screenshots
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_checks }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -40,6 +57,7 @@ jobs:
       - uses: ./.github/actions/android-setup
         with:
           lfs: "true"
+          ndk: "false"
       - name: Generator tests
         run: npm test --prefix apps/android/scripts
       - name: Build-logic tests
@@ -72,19 +90,28 @@ jobs:
         with:
           lfs: "false"
       # Release packaging needs a non-placeholder site host; CI uses a reserved .test host that never ships.
-      - name: Debug, release and androidTest builds (both ABIs, unsigned)
+      - name: Debug, release and androidTest builds (unsigned)
         working-directory: apps/android
-        run: >-
-          ./gradlew --console=plain
-          :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
-          -PbentoAbis=arm64-v8a,x86_64
-          -PbentoSiteHost=ci.bento.test -PbentoSiteUrl=https://ci.bento.test
+        env:
+          BENTO_ABIS: ${{ inputs.abis || 'arm64-v8a,x86_64' }}
+          SKIP_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_release }}
+        run: |
+          tasks=(:app:assembleDebug :app:assembleDebugAndroidTest)
+          if [ "$SKIP_RELEASE" != "true" ]; then
+            tasks+=(:app:assembleRelease)
+          fi
+          ./gradlew --console=plain \
+            "${tasks[@]}" \
+            "-PbentoAbis=$BENTO_ABIS" \
+            -PbentoSiteHost=ci.bento.test -PbentoSiteUrl=https://ci.bento.test
       # Manual runs only: the core/engine instrumentation APK (its own test package) for on-device checks such as
       # TranscodeDeviceTest on a physical phone (docs/architecture/video-playback-copies.md).
       - name: core/engine androidTest APK
         if: github.event_name == 'workflow_dispatch'
         working-directory: apps/android
-        run: ./gradlew --console=plain :core:engine:assembleDebugAndroidTest -PbentoAbis=arm64-v8a,x86_64
+        env:
+          BENTO_ABIS: ${{ inputs.abis || 'arm64-v8a,x86_64' }}
+        run: ./gradlew --console=plain :core:engine:assembleDebugAndroidTest "-PbentoAbis=$BENTO_ABIS"
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

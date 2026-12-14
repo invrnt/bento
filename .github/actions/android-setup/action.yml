@@ -9,6 +9,9 @@ inputs:
   lfs:
     description: Pull the Git LFS screenshot goldens.
     default: "true"
+  ndk:
+    description: Install the Android NDK, Android Rust targets and cargo-ndk (not needed for host-only checks).
+    default: "true"
   rust-toolchain:
     description: Rust toolchain for the engine (keep in sync with ci.yml's Engine job).
     default: "1.98.0"
@@ -43,37 +46,63 @@ runs:
       shell: bash
       run: git lfs install --local && git lfs pull
 
-    - name: Rust toolchain with the Android targets
+    - name: Rust toolchain
       shell: bash
       env:
         RUST_TOOLCHAIN: ${{ inputs.rust-toolchain }}
+        INSTALL_NDK: ${{ inputs.ndk }}
       run: |
-        rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+        if [ "$INSTALL_NDK" = "true" ]; then
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+        else
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+        fi
         rustup default "$RUST_TOOLCHAIN"
         echo "CARGO_TERM_COLOR=always" >> "$GITHUB_ENV"
         echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
     - name: Cache cargo-ndk
+      if: inputs.ndk == 'true'
       id: cargo-ndk
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cargo/bin/cargo-ndk
         key: cargo-ndk-4.1.2-${{ runner.os }}-${{ inputs.rust-toolchain }}
     - name: Install cargo-ndk (cache miss)
-      if: steps.cargo-ndk.outputs.cache-hit != 'true'
+      if: inputs.ndk == 'true' && steps.cargo-ndk.outputs.cache-hit != 'true'
       shell: bash
       run: cargo install cargo-ndk --version 4.1.2 --locked
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         workspaces: apps/engine -> target
-        key: android
+        # shared-key drops the job id so ci.yml's `android` job reuses the cache saved by android.yml's `assemble`.
+        shared-key: android
         cache-bin: "false"
-        # Pull requests restore the cache that main saves; they never write their own.
-        save-if: ${{ github.event_name != 'pull_request' }}
+        # Only non-PR jobs that compile Android targets save the shared cache, so host-only `checks` never overwrites it.
+        save-if: ${{ github.event_name != 'pull_request' && inputs.ndk == 'true' }}
+    - name: Cache uniffi-bindgen
+      id: uniffi-bindgen
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/bento/uniffi-bindgen
+        key: uniffi-bindgen-${{ runner.os }}-${{ inputs.rust-toolchain }}-${{ hashFiles('apps/engine/Cargo.lock', 'apps/engine/crates/bento-ffi/Cargo.toml', 'apps/engine/crates/bento-ffi/src/bin/uniffi-bindgen.rs') }}
+    - name: Build uniffi-bindgen (cache miss)
+      if: steps.uniffi-bindgen.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cargo build --manifest-path apps/engine/Cargo.toml -p bento-ffi --features bindgen --bin uniffi-bindgen --locked
+        mkdir -p ~/.cache/bento
+        cp apps/engine/target/debug/uniffi-bindgen ~/.cache/bento/uniffi-bindgen
+    - name: Export cached uniffi-bindgen path
+      shell: bash
+      run: echo "BENTO_UNIFFI_BINDGEN=$HOME/.cache/bento/uniffi-bindgen" >> "$GITHUB_ENV"
     - name: Android NDK for the Rust engine
+      if: inputs.ndk == 'true'
       shell: bash
       run: |
         version="$(sed -n 's/^ndk *= *"\(.*\)"/\1/p' apps/android/gradle/libs.versions.toml)"
-        (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$version" > /dev/null
+        if [ ! -d "$ANDROID_HOME/ndk/$version/toolchains/llvm" ]; then
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$version" > /dev/null
+        fi
 
     - name: Design-system generator dependencies
       shell: bash
