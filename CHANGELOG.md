@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**, **Android**: search results have an "Open file location" action (right-click or `…` in Drive and
+  Documents, long press in Android's Search). It opens the folder that holds the file or folder and selects it there,
+  like a file manager.
+
 ### Changed
 
 - **Desktop**: removing a downloaded search model is no longer one click away in Settings › Smart search. The option now

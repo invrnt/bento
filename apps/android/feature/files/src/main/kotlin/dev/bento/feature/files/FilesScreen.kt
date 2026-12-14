@@ -75,7 +75,9 @@ data class FilesActions(
     val onDismissUploads: () -> Unit = {},
     val onToggleAudio: () -> Unit = {},
     val onCloseAudio: () -> Unit = {},
-    val onCancelPreparing: () -> Unit = {}
+    val onCancelPreparing: () -> Unit = {},
+    /** The list scrolled to the item "Abrir ubicación" selected. */
+    val onRevealShown: () -> Unit = {}
 )
 
 /**
@@ -91,6 +93,8 @@ fun FilesScreen(
     onSearch: (folderId: String?, folderName: String?) -> Unit,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
+    /** An item of [folderId] to select and scroll to ("Abrir ubicación" from Buscar). */
+    revealId: String? = null,
     // The shell passes the status avatar (agent 41's `AccountAvatar`); the plain icon is only a fallback.
     avatar: (@Composable () -> Unit)? = null,
     viewModel: FilesViewModel = hiltViewModel()
@@ -104,7 +108,7 @@ fun FilesScreen(
     val entry = remember(context) { runCatching { FilesEntryPoint.get(context) }.getOrNull() }
     val launchers = rememberFilesLaunchers(viewModel, entry?.contentFiles())
 
-    LaunchedEffect(folderId) { viewModel.start(folderId) }
+    LaunchedEffect(folderId) { viewModel.start(folderId, revealId) }
     BackHandler(enabled = state.selecting || state.canGoUp) {
         if (state.selecting) viewModel.clearSelection() else viewModel.up()
     }

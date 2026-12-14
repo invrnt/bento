@@ -109,4 +109,16 @@ class SearchUiLogicTest {
         assertFalse(canSearchEverywhere(SearchState(scope = folder)))
         assertFalse(canSearchEverywhere(SearchState(filters = SearchFilters(folder = folder))))
     }
+
+    @Test
+    fun locationIsTheResultsFolderAndItsItem() {
+        val file = d(hit("o2", "ocr_block", "Recibo.jpg", "r", assetId = "a_rec", folderId = "f_tax"))
+        assertEquals(FileLocation("f_tax", "a_rec"), fileLocation(file))
+        val folder = d(hit("f2", "folder", "Facturas", "r", assetId = null, folderId = null))
+        assertEquals(FileLocation(null, "f2"), fileLocation(folder))
+        assertNull(fileLocation(d(hit("al", "album", "Viaje", "r", assetId = null))))
+        assertNull(fileLocation(d(hit("x", "document", "Sin asset", "r", assetId = null))))
+        assertEquals(StringsR.string.search_open_folder_location, openLocationLabelRes(folder))
+        assertEquals(StringsR.string.search_open_file_location, openLocationLabelRes(file))
+    }
 }
