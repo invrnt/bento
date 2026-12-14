@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -437,10 +442,12 @@ private fun RenameSheet(device: DeviceResponse, busy: Boolean, failed: Boolean, 
  */
 @Composable
 fun RemovalSheet(removal: RemovalState, actions: DevicesActions) {
-    BentoSheet(
-        onDismissRequest = actions.onCancelRemoval,
-        title = stringResource(StringsR.string.devices_remove_title, removal.device.name)
-    ) {
+    // The body draws its own title, so the sheet gets none: only the pane title for screen readers.
+    val title = stringResource(
+        StringsR.string.devices_remove_title,
+        deviceDisplayName(removal.device.name, removal.device.platform)
+    )
+    BentoSheet(onDismissRequest = actions.onCancelRemoval, modifier = Modifier.semantics { paneTitle = title }) {
         RemovalSheetBody(removal, actions)
     }
 }
@@ -450,8 +457,9 @@ fun RemovalSheet(removal: RemovalState, actions: DevicesActions) {
 fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
     ObscuredTouchGuard() // SEC-09: the sheet's own window drops touches through overlays
     val c = BentoTheme.colors
+    // Scrolls: with a few other devices the list pushes the confirm button past the bottom of the screen.
     Column(
-        Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -460,7 +468,8 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
                 deviceDisplayName(removal.device.name, removal.device.platform)
             ),
             color = c.ink,
-            style = BentoTheme.typography.sectionTitle
+            style = BentoTheme.typography.sectionTitle,
+            modifier = Modifier.semantics { heading() }
         )
         listOf(
             StringsR.string.devices_remove_consequence_sync,

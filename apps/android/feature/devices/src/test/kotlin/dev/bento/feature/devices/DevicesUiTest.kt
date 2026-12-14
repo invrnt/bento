@@ -1,8 +1,14 @@
 package dev.bento.feature.devices
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.DeviceResponse
 import dev.bento.designsystem.theme.BentoTheme
@@ -64,6 +70,32 @@ class DevicesUiTest {
         compose.onNodeWithText("También se quitará 1 dispositivo más").assertExists()
         compose.onNodeWithText("Este teléfono: siempre conserva el acceso").assertExists()
         compose.onNodeWithText("Quitar 2 dispositivos").performClick()
+        assertEquals(true, confirmed)
+    }
+
+    @Test
+    fun removalConfirmScrollsIntoViewWithManyDevices() {
+        val removal = RemovalState(
+            device = d(TrustFixtures.device("d_old", "Portátil viejo", platform = "linux")),
+            loadingPreview = false,
+            recipients = listOf(
+                d(TrustFixtures.device("d_me", "Pixel 8", platform = "android", current = true)),
+                d(TrustFixtures.device("d_a", "Portátil", platform = "linux")),
+                d(TrustFixtures.device("d_b", "Servidor", platform = "linux")),
+                d(TrustFixtures.device("d_c", "Equipo raro", platform = "windows", needsReview = true))
+            ),
+            excluded = setOf("d_c")
+        )
+        var confirmed = false
+        compose.setContent {
+            BentoTheme {
+                // A sheet on a short screen: shorter than the body.
+                Box(Modifier.height(400.dp)) {
+                    RemovalSheetBody(removal, DevicesActions(onConfirmRemoval = { confirmed = true }))
+                }
+            }
+        }
+        compose.onNodeWithText("Quitar 2 dispositivos").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(true, confirmed)
     }
 
