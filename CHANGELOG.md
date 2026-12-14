@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop**: "Space you can free" in Settings now shows only what "Free up space" actually deletes, so
+  both numbers match. Cached preview chunks no longer count (and are no longer deleted), and neither do files kept for
+  offline use, files opened in the last few minutes or files still being processed.
+
 ## [0.3.2] - 2026-12-13
 
 ### Changed

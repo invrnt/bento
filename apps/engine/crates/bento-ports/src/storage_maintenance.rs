@@ -31,6 +31,7 @@ pub trait StorageInventoryPort: Send + Sync {
 
 #[async_trait]
 pub trait EphemeralCachePort: Send + Sync {
+    /// Bytes and files `reclaim` would delete right now (recently used files excluded).
     async fn usage(&self) -> Result<CacheUsage, DomainError>;
 
     async fn reclaim(&self) -> Result<CacheReclaimResult, DomainError>;

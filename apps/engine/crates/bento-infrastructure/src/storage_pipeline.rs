@@ -735,8 +735,8 @@ impl TrashCachePort for BlobCachePort {
 
 #[async_trait]
 impl BlobCacheMaintenancePort for BlobCachePort {
-    async fn evictable_usage(&self) -> Result<CacheUsage, DomainError> {
-        self.0.evictable_usage().await
+    async fn reclaimable_usage(&self) -> Result<CacheUsage, DomainError> {
+        self.0.reclaimable_usage().await
     }
 
     async fn evict(&self, max_bytes: Option<i64>) -> Result<CacheReclaimResult, DomainError> {

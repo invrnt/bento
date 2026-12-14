@@ -3,7 +3,8 @@
 //! Like the blob cache under `cache/blobs/`, chunks are plaintext on local disk. The total size is bounded (default
 //! [`STREAM_CHUNK_CACHE_MAX_BYTES`]); when a write exceeds the budget the least recently used chunks go first. Reads
 //! bump the file's modification time, so the order survives restarts (the in-memory index is rebuilt lazily from a
-//! directory scan) and "Liberar espacio" keeps recently used chunks. Writes are atomic (temporary file + rename).
+//! directory scan). "Liberar espacio" leaves this cache alone: it backs previews and playback, not full files.
+//! Writes are atomic (temporary file + rename).
 //! Files removed behind the cache's back are tolerated: they read as misses.
 
 use std::collections::HashMap;

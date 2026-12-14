@@ -34,7 +34,8 @@ pub struct StorageReclaimResult {
 /// Local copies of uploaded originals (`cache_entries`), evictable because they can be downloaded again.
 #[async_trait]
 pub trait BlobCacheMaintenancePort: Send + Sync {
-    async fn evictable_usage(&self) -> Result<CacheUsage, DomainError>;
+    /// What `evict(None)` would free right now (pinned, recent, leased and busy entries excluded).
+    async fn reclaimable_usage(&self) -> Result<CacheUsage, DomainError>;
 
     /// `max_bytes`: None evicts every evictable entry.
     async fn evict(&self, max_bytes: Option<i64>) -> Result<CacheReclaimResult, DomainError>;
@@ -77,7 +78,7 @@ impl StorageMaintenanceService {
         let inventory = self.inventory.summarize().await?;
         let usage = self.cache.usage().await?;
         let cached = match &self.blob_cache {
-            Some(blob_cache) => blob_cache.evictable_usage().await?,
+            Some(blob_cache) => blob_cache.reclaimable_usage().await?,
             None => empty_usage(),
         };
         let connection_state = self.connection_state().await;
