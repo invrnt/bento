@@ -589,12 +589,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_copy_that_saves_too_little_is_skipped() {
-        let kit = kit(
-            vec![video("asset_1", 1200)],
-            local_source(),
-            Transcoder::writing(1000),
-            true,
-        );
+        let mut heavy = video("asset_1", 1_000_000);
+        heavy.metadata.duration_ms = Some(1_000);
+        let kit = kit(vec![heavy], local_source(), Transcoder::writing(800_000), true);
         assert_eq!(kit.service.process("asset_1").await.unwrap(), PlaybackState::Skipped);
         let record = kit.states.current("asset_1").unwrap();
         assert_eq!(record.reason.as_deref(), Some(REASON_NOT_SMALLER));

@@ -369,7 +369,7 @@ fn field_default(name: &str) -> Value {
             .map(|definition| definition.default.clone())
             .unwrap_or_else(|| Value::from(1)),
         "data_dir" => Value::from("/app/data"),
-        "telegram_parallel_transfers" => Value::from(1),
+        "telegram_parallel_transfers" => Value::from(3),
         "telegram_part_size_mb" => Value::from(512),
         "inbox_keep_hours" => Value::from(24),
         "trash_retention_days" => Value::from(30),

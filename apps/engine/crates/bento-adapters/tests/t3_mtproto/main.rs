@@ -11,3 +11,4 @@ mod part_layout;
 mod session_codec;
 mod session_offline;
 mod support;
+mod upload_pool;

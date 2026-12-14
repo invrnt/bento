@@ -53,7 +53,7 @@ impl TokenBucket {
     }
 
     pub async fn consume(&self, size_bytes: i64) {
-        if size_bytes <= 0 {
+        if size_bytes <= 0 || (self.limit)() <= 0 {
             return;
         }
         let mut state = self.state.lock().await;

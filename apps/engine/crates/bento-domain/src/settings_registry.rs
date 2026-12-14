@@ -446,7 +446,7 @@ fn build_registry() -> Vec<SettingDefinition> {
                 &["BENTO_TELEGRAM_PARALLEL_TRANSFERS"],
                 "performance",
                 Type::Integer,
-                Value::from(1),
+                Value::from(3),
                 FieldOptions {
                     minimum,
                     maximum,
@@ -769,7 +769,7 @@ mod tests {
                 "telegram_parallel_transfers",
                 "performance",
                 Type::Integer,
-                Value::from(1),
+                Value::from(3),
                 Some(1.0),
                 Some(4.0),
             ),

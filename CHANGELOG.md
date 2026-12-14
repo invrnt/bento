@@ -15,6 +15,20 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Changed
+
+- **Backend**: uploads to Telegram are much faster on fast connections. Bento sends up to three files at once
+  (Settings → Simultaneous transfers, now 3 by default) over dedicated zero-gzip, `TCP_NODELAY` upload connections
+  (8 on desktop/CLI, 4 on Android) that leave the main connection free, load-balance parts dynamically with fast
+  failover and 45 s stall timeouts, skip redundant full-file hashing on fresh uploads, and stream multi-part slices
+  without copying them to disk. Downloads of originals also run three at a time.
+
+### Fixed
+
+- **Desktop**, **CLI**, **Android**: light videos (such as compressed 1080p lectures or screencasts under 600 KB/s)
+  are no longer transcoded into 720p playback copies only to be discarded as larger than the original, which used to
+  stall the queue for minutes per video on slow CPUs.
+
 ## [0.4.3] - 2026-12-13
 
 ### Fixed

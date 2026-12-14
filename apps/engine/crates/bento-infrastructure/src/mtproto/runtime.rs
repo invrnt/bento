@@ -13,13 +13,15 @@ use tokio::sync::OnceCell;
 use bento_adapters::db::clock::SystemClock;
 use bento_adapters::security::VaultCrypto;
 use bento_adapters::storage::telegram_vault_blob_store::{
-    FastLanePartDownloader, PartBatchUploader, PartLocator, PartStoreCapabilities,
+    FastLanePartDownloader, PartBatchUploader, PartLocator, PartSliceUploader, PartStoreCapabilities,
 };
 use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_adapters::telegram_mtproto::account::MtprotoTelegramAccount;
 use bento_adapters::telegram_mtproto::chats::MtprotoTelegramChats;
 use bento_adapters::telegram_mtproto::parts::MtprotoRemotePartStore;
-use bento_adapters::telegram_mtproto::session::{CallPolicy, MtprotoSession, TransferLimiter};
+use bento_adapters::telegram_mtproto::session::{
+    ANDROID_UPLOAD_CONNECTIONS, CallPolicy, MtprotoSession, TransferLimiter, UPLOAD_CONNECTIONS, UPLOAD_POOL_IDLE,
+};
 use bento_adapters::telegram_mtproto::transport::MtprotoVaultTransport;
 use bento_application::devices::telegram_device_model;
 use bento_application::vault::DeviceIdentityStore;
@@ -91,12 +93,20 @@ pub fn create_mtproto_runtime(
             LIVE_SETTING_TTL_SECONDS,
         ))),
     ));
-    let session = Arc::new(MtprotoSession::new(
-        Arc::new(MtprotoClientFactory::new(credentials, identity)),
-        key_store,
-        Some(policy),
-        Some(transfers),
-    ));
+    let upload_connections = if settings.platform == "android" {
+        ANDROID_UPLOAD_CONNECTIONS
+    } else {
+        UPLOAD_CONNECTIONS
+    };
+    let session = Arc::new(
+        MtprotoSession::new(
+            Arc::new(MtprotoClientFactory::new(credentials, identity)),
+            key_store,
+            Some(policy),
+            Some(transfers),
+        )
+        .with_upload_connections(upload_connections, UPLOAD_POOL_IDLE),
+    );
     let store = Arc::new(MtprotoRemotePartStore::new(Arc::clone(&session)));
     let account: Arc<dyn TelegramAccountPort> = Arc::new(MtprotoTelegramAccount::new(Arc::clone(&session)));
     let parts: Arc<dyn RemotePartStorePort> = store.clone();
@@ -183,7 +193,8 @@ pub fn part_store_capabilities(parts: &Arc<dyn RemotePartStorePort>) -> PartStor
         Some(store) => PartStoreCapabilities {
             batch: Some(store.clone() as Arc<dyn PartBatchUploader>),
             locator: Some(store.clone() as Arc<dyn PartLocator>),
-            fast_lane: Some(store as Arc<dyn FastLanePartDownloader>),
+            fast_lane: Some(store.clone() as Arc<dyn FastLanePartDownloader>),
+            slice: Some(store as Arc<dyn PartSliceUploader>),
         },
         None => PartStoreCapabilities::default(),
     }

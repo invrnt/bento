@@ -178,7 +178,7 @@ async fn world() -> World {
         capabilities: PartStoreCapabilities {
             batch: Some(parts.clone()),
             locator: Some(parts.clone()),
-            fast_lane: None,
+            ..PartStoreCapabilities::default()
         },
         part_size_bytes: 64 * KIB,
         ..StoreOptions::default()

@@ -59,6 +59,7 @@ fs4 = { workspace = true }
 sysinfo = { workspace = true }
 dirs = { workspace = true }
 grammers-client = { workspace = true }
+grammers-mtproto = { workspace = true }
 grammers-session = { workspace = true }
 grammers-mtsender = { workspace = true }
 grammers-tl-types = { workspace = true }

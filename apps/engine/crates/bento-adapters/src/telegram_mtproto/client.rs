@@ -31,6 +31,7 @@ use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc};
 use tokio::task::JoinHandle;
 
 use super::errors::MtprotoError;
+use super::fast_upload::FastUploadConfig;
 use super::session_string::{self, SessionStringError};
 
 /// Offset Telegram's Bot API (and Telethon's marked ids) add to channel ids: `-100xxxxxxxxxx`.
@@ -304,6 +305,30 @@ impl MtprotoClient {
 
     pub fn home_dc_id(&self) -> i32 {
         self.0.session.home_dc_id().unwrap_or(2)
+    }
+
+    /// Home DC address, permanent authorization key, and `initConnection` metadata for a dedicated fast upload
+    /// connection (`FastUploadSender`), or `None` when the client has no authorization key or usable address yet.
+    pub fn upload_endpoint(&self) -> Option<FastUploadConfig> {
+        let dc_id = self.home_dc_id();
+        let dc = self.0.session.dc_option(dc_id).ok()??;
+        let auth_key = dc.auth_key?;
+        let address = if self.0.options.use_ipv6 {
+            std::net::SocketAddr::V6(dc.ipv6)
+        } else {
+            std::net::SocketAddr::V4(dc.ipv4)
+        };
+        if address.ip().is_unspecified() || address.port() == 0 {
+            return None;
+        }
+        Some(FastUploadConfig {
+            address,
+            auth_key: zeroize::Zeroizing::new(auth_key),
+            api_id: self.0.options.api_id,
+            device_model: self.0.options.device_model.clone(),
+            system_version: self.0.options.system_version.clone(),
+            app_version: self.0.options.app_version.clone(),
+        })
     }
 
     /// Telethon `client.session.save()`: the `StringSession` of the current home DC and its auth key.

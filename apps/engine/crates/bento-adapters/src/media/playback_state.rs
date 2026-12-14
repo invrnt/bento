@@ -13,9 +13,7 @@ use rusqlite::{OptionalExtension, params};
 use bento_domain::assets::AssetKind;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobStatus, JobType};
-use bento_domain::playback::{
-    MAX_ATTEMPTS, MIN_DURATION_MS, MIN_SOURCE_BYTES_PER_SECOND, PLAYBACK_SPEC, PlaybackState,
-};
+use bento_domain::playback::{MAX_ATTEMPTS, MIN_DURATION_MS, MIN_SOURCE_BYTES_PER_SECOND, PlaybackState};
 use bento_domain::storage::BlobKind;
 use bento_ports::playback::{PlaybackRecord, PlaybackStateRepositoryPort};
 use bento_ports::repositories::ClockPort;
@@ -45,9 +43,7 @@ fn candidates_sql() -> String {
         "SELECT assets.id FROM assets \
          WHERE assets.kind = '{video}' AND assets.deleted_at IS NULL \
          AND assets.duration_ms >= {min_duration} \
-         AND (assets.width IS NULL OR assets.height IS NULL OR assets.width <= 0 OR assets.height <= 0 \
-              OR min(assets.width, assets.height) > {short_side} \
-              OR assets.size_bytes * 1000.0 / assets.duration_ms > {min_rate}) \
+         AND assets.size_bytes * 1000.0 / assets.duration_ms > {min_rate} \
          AND NOT EXISTS (SELECT 1 FROM blob_refs WHERE blob_refs.asset_id = assets.id \
               AND blob_refs.kind = '{playback}' AND blob_refs.remote_deleted_at IS NULL) \
          AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.type = '{job}' \
@@ -59,7 +55,6 @@ fn candidates_sql() -> String {
          LIMIT ?",
         video = AssetKind::Video.as_str(),
         min_duration = MIN_DURATION_MS,
-        short_side = PLAYBACK_SPEC.short_side,
         min_rate = MIN_SOURCE_BYTES_PER_SECOND,
         playback = BlobKind::Playback.as_str(),
         job = JobType::VideoPlayback.as_str(),
@@ -305,7 +300,7 @@ mod tests {
             &Video {
                 width: None,
                 height: None,
-                size_bytes: 1_000,
+                size_bytes: 60_000_000,
                 ..phone_video("unknown_size", 700)
             },
             "video",
@@ -323,7 +318,19 @@ mod tests {
             "video",
             false,
         );
-        // Not needed: light 720p, too short, unknown duration, an image, a trashed video.
+        // Not needed: light 1080p lecture, light 720p, too short, unknown duration, an image, a trashed video.
+        add_video(
+            &database,
+            &Video {
+                width: Some(1920),
+                height: Some(1080),
+                size_bytes: 200_000_000,
+                duration_ms: Some(2_700_000),
+                ..phone_video("light_1080p", 2)
+            },
+            "video",
+            false,
+        );
         add_video(
             &database,
             &Video {

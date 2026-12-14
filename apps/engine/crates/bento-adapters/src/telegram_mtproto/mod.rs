@@ -3,6 +3,7 @@ pub mod account;
 pub mod chats;
 pub mod client;
 pub mod errors;
+pub mod fast_upload;
 pub mod media;
 pub mod messages;
 pub mod parts;

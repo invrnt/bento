@@ -30,7 +30,7 @@ fn new_registry_entries_match_settings_model() {
             "telegram_parallel_transfers",
             "performance",
             Integer,
-            json!(1),
+            json!(3),
             Some(1.0),
             Some(4.0),
         ),

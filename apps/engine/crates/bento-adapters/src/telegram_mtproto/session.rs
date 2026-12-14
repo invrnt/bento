@@ -20,12 +20,23 @@ use bento_ports::key_store::{KeyStorePort, TELEGRAM_SESSION};
 
 use super::client::MtprotoClient;
 use super::errors::{MtprotoError, not_authorized, storage_unavailable, to_domain_error};
+use super::fast_upload::FastUploadSender;
 use super::messages::iter_dialogs;
+use super::upload::PartSender;
 
 /// Bound for small account requests (connect, auth check, `get_me`). An answer can be lost (e.g. right after
 /// "Server resent the older message"); a timeout surfaces as `telegram_network`, so callers retry instead of
 /// hanging (a lost `get_me` once froze a worker's sync loop for good).
 pub const SHORT_REQUEST_TIMEOUT_SECONDS: f64 = 30.0;
+
+/// Dedicated upload connections a big upload spreads its parts over (zero-gzip, `Abridged`, `TCP_NODELAY`,
+/// keeping the main client free for `send_document`, Sync and Inbox). One MTProto connection tops out at a few
+/// MB/s on a high-latency link, so desktop/CLI opens 8; Android configures 4.
+pub const UPLOAD_CONNECTIONS: usize = 8;
+/// Upload connections on mobile hosts (smaller memory/radio footprint).
+pub const ANDROID_UPLOAD_CONNECTIONS: usize = 4;
+/// Extra upload connections close after this long without an upload.
+pub const UPLOAD_POOL_IDLE: Duration = Duration::from_secs(60);
 
 /// Retries/flood-wait handling around one Telegram request (see `bento_infrastructure::mtproto::flood`).
 ///
@@ -125,6 +136,83 @@ struct ClientSlot {
     session_string: Option<String>,
 }
 
+/// Dedicated zero-gzip upload connections, built from the main client's home DC authorization key.
+#[derive(Default)]
+struct UploadPool {
+    session_string: Option<String>,
+    senders: Vec<FastUploadSender>,
+    /// Uploads holding [`UploadSenders`] now.
+    users: usize,
+    /// Bumped whenever the pool goes idle or is replaced; an idle timer only closes the generation it saw.
+    generation: u64,
+}
+
+impl UploadPool {
+    /// Live dedicated senders built from `session_string`.
+    fn serves(&self, session_string: &str) -> bool {
+        self.session_string.as_deref() == Some(session_string)
+            && !self.senders.is_empty()
+            && self.senders.iter().all(FastUploadSender::is_alive)
+    }
+
+    fn close(&mut self) {
+        for sender in self.senders.drain(..) {
+            sender.disconnect();
+        }
+        self.session_string = None;
+        self.generation = self.generation.wrapping_add(1);
+    }
+}
+
+/// The connections one upload spreads its parts over. Dropping it lets dedicated connections close after
+/// [`UPLOAD_POOL_IDLE`] if no other upload holds them.
+pub struct UploadSenders {
+    senders: Vec<Arc<dyn PartSender>>,
+    dedicated: Vec<FastUploadSender>,
+    pool: Option<Arc<parking_lot::Mutex<UploadPool>>>,
+    idle_after: Duration,
+}
+
+impl UploadSenders {
+    pub fn senders(&self) -> &[Arc<dyn PartSender>] {
+        &self.senders
+    }
+
+    /// Dedicated fast upload connections (empty when falling back to the main client alone).
+    pub fn dedicated(&self) -> &[FastUploadSender] {
+        &self.dedicated
+    }
+}
+
+impl Drop for UploadSenders {
+    fn drop(&mut self) {
+        let Some(pool) = self.pool.take() else {
+            return;
+        };
+        let generation = {
+            let mut state = pool.lock();
+            state.users = state.users.saturating_sub(1);
+            if state.users > 0 {
+                return;
+            }
+            state.generation = state.generation.wrapping_add(1);
+            state.generation
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            pool.lock().close();
+            return;
+        };
+        let idle_after = self.idle_after;
+        runtime.spawn(async move {
+            tokio::time::sleep(idle_after).await;
+            let mut state = pool.lock();
+            if state.users == 0 && state.generation == generation {
+                state.close();
+            }
+        });
+    }
+}
+
 #[derive(Default)]
 struct AuthState {
     authorized: Option<bool>,
@@ -141,6 +229,10 @@ pub struct MtprotoSession {
     peers: parking_lot::Mutex<HashMap<i64, tl::enums::InputPeer>>,
     dialogs_lock: AsyncMutex<()>,
     short_request_timeout_ms: AtomicU64,
+    uploads: Arc<parking_lot::Mutex<UploadPool>>,
+    uploads_init: AsyncMutex<()>,
+    upload_connections: usize,
+    upload_idle: Duration,
 }
 
 impl MtprotoSession {
@@ -160,7 +252,81 @@ impl MtprotoSession {
             peers: parking_lot::Mutex::new(HashMap::new()),
             dialogs_lock: AsyncMutex::new(()),
             short_request_timeout_ms: AtomicU64::new((SHORT_REQUEST_TIMEOUT_SECONDS * 1000.0) as u64),
+            uploads: Arc::new(parking_lot::Mutex::new(UploadPool::default())),
+            uploads_init: AsyncMutex::new(()),
+            upload_connections: UPLOAD_CONNECTIONS,
+            upload_idle: UPLOAD_POOL_IDLE,
         }
+    }
+
+    /// Spread uploads over `connections` dedicated connections (1: the main client only), closing idle ones after
+    /// `idle`.
+    pub fn with_upload_connections(mut self, connections: usize, idle: Duration) -> Self {
+        self.upload_connections = connections.max(1);
+        self.upload_idle = idle;
+        self
+    }
+
+    /// Dedicated zero-gzip upload connections on `main`'s authorization key (keeping `main` free for
+    /// `send_document`, Sync and Inbox). Falls back to `main` alone when `upload_connections == 1`, `main` is no
+    /// longer the active session client, or its endpoint has no authorization key yet.
+    pub async fn upload_senders(&self, main: &MtprotoClient) -> UploadSenders {
+        let alone = |main: &MtprotoClient| UploadSenders {
+            senders: vec![Arc::new(main.clone())],
+            dedicated: Vec::new(),
+            pool: None,
+            idle_after: self.upload_idle,
+        };
+        if self.upload_connections <= 1 {
+            return alone(main);
+        }
+        let session_string = {
+            let slot = self.slot.lock().await;
+            match (&slot.client, &slot.session_string) {
+                (Some(current), Some(stored)) if current.same(main) && !stored.is_empty() => stored.clone(),
+                _ => return alone(main),
+            }
+        };
+        if let Some(senders) = self.take_pooled(&session_string) {
+            return senders;
+        }
+        let _init = self.uploads_init.lock().await;
+        if let Some(senders) = self.take_pooled(&session_string) {
+            return senders;
+        }
+        let Some(endpoint) = main.upload_endpoint() else {
+            return alone(main);
+        };
+        let built: Vec<FastUploadSender> = (0..self.upload_connections)
+            .map(|_| FastUploadSender::new(endpoint.clone()))
+            .collect();
+        {
+            let mut state = self.uploads.lock();
+            state.close();
+            state.senders = built;
+            state.session_string = Some(session_string.clone());
+        }
+        self.take_pooled(&session_string).unwrap_or_else(|| alone(main))
+    }
+
+    fn take_pooled(&self, session_string: &str) -> Option<UploadSenders> {
+        let mut state = self.uploads.lock();
+        if !state.serves(session_string) {
+            return None;
+        }
+        state.users += 1;
+        state.generation = state.generation.wrapping_add(1);
+        let dedicated = state.senders.clone();
+        let senders: Vec<Arc<dyn PartSender>> = dedicated
+            .iter()
+            .map(|sender| Arc::new(sender.clone()) as Arc<dyn PartSender>)
+            .collect();
+        Some(UploadSenders {
+            senders,
+            dedicated,
+            pool: Some(Arc::clone(&self.uploads)),
+            idle_after: self.upload_idle,
+        })
     }
 
     pub fn short_request_timeout_seconds(&self) -> f64 {
@@ -392,6 +558,7 @@ impl MtprotoSession {
     }
 
     fn disconnect_locked(&self, slot: &mut ClientSlot) {
+        self.uploads.lock().close();
         let client = slot.client.take();
         slot.session_string = None;
         *self.state.lock() = AuthState::default();

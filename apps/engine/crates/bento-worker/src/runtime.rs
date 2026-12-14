@@ -11,7 +11,7 @@
 //! `run_until(deadline, kinds)` runs eligible jobs until the deadline or until nothing eligible is left, stopping
 //! only between jobs or at a handler's safe boundary (`application/work_budget.rs`). Jobs held back by device
 //! conditions are skipped, and the result says so. One job runs at a time (`worker_concurrency` stays 1); only
-//! uploads (network bound) run in their own lane beside it.
+//! uploads (network bound) run in their own lanes beside it (`full` mode: one per `telegram_parallel_transfers`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::str::FromStr;
@@ -326,7 +326,9 @@ impl WorkerRuntime {
         let sync_task = start_sync_loop(&self.services, stop.clone());
         let (main_types, lane_types, model_types) = _full_mode_lanes();
         if self.mode == WorkerMode::Full {
-            for types in [lane_types, model_types] {
+            // Several files go up side by side (`telegram_parallel_transfers`, the transfer limiter's upload slots).
+            let uploads = std::iter::repeat_n(lane_types, upload_lanes(settings.telegram_parallel_transfers));
+            for types in uploads.chain([model_types]) {
                 let runtime = self.clone();
                 let lane_stop = stop.clone();
                 tasks.push(tokio::spawn(
@@ -716,7 +718,11 @@ impl WorkerRuntime {
         let lock = tokio::sync::Mutex::new(());
         while !stop.is_cancelled() {
             match self._process_one(Some(types.clone()), Some(&lock)).await {
-                Ok(true) => continue,
+                Ok(true) => {
+                    // More may be queued: wake a sibling lane rather than leave it to its idle poll.
+                    self._lane_wake.notify_one();
+                    continue;
+                }
                 Ok(false) => {}
                 Err(DispatchError::Cancelled) => break,
                 Err(error) => tracing::error!(target: LOGGER, "Upload lane step failed: {}", error),
@@ -935,6 +941,11 @@ pub fn _split_lanes(types: Option<&HashSet<JobType>>) -> (Option<HashSet<JobType
     }
 }
 
+/// Upload lanes of the `full` worker loop: one per upload slot of the transfer limiter (1 to 4).
+pub fn upload_lanes(parallel_transfers: i64) -> usize {
+    parallel_transfers.clamp(1, 4) as usize
+}
+
 /// The `full` worker loop's lanes: (main, uploads, model downloads).
 pub fn _full_mode_lanes() -> (Option<HashSet<JobType>>, HashSet<JobType>, HashSet<JobType>) {
     let (main, uploads) = _split_lanes(None);
@@ -1011,6 +1022,14 @@ mod tests {
         // Bounded runs keep model downloads in their main lane.
         let (bounded, _) = _split_lanes(None);
         assert!(bounded.expect("main").contains(&JobType::ModelDownload));
+    }
+
+    #[test]
+    fn upload_lanes_follow_the_transfer_slots() {
+        assert_eq!(upload_lanes(0), 1);
+        assert_eq!(upload_lanes(1), 1);
+        assert_eq!(upload_lanes(3), 3);
+        assert_eq!(upload_lanes(9), 4);
     }
 
     #[test]
