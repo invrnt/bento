@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop**: in Drive and the Trash, Shift-clicking a checkbox now selects every item from the last checkbox you
+  clicked to this one, in the order shown, instead of only the one clicked. Shift-clicking an item also starts the
+  range from that last checkbox.
+
 ## [0.4.5] - 2026-12-14
 
 ### Fixed

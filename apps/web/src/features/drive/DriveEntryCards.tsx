@@ -27,7 +27,8 @@ export type EntryCardProps = {
   handlers: EntryHandlers;
   /** Position in the listing, for keyboard focus (`data-entry-index`) and Shift+click ranges. */
   index: number;
-  onToggleSelection: (entry: DriveEntry) => void;
+  /** Checkbox click; `shift` extends the range from the selection anchor. */
+  onToggleSelection: (entry: DriveEntry, index: number, shift: boolean) => void;
   searchMode: boolean;
   selected: boolean;
   selectionMode: boolean;
@@ -142,6 +143,7 @@ export function DriveGridCard({
               : "opacity-0 focus-within:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100",
           )}
           entry={entry}
+          index={index}
           onToggle={onToggleSelection}
           selected={selected}
         />
@@ -165,12 +167,14 @@ function PinnedMarker() {
 export function EntrySelectionCheckbox({
   className,
   entry,
+  index,
   onToggle,
   selected,
 }: {
   className?: string;
   entry: DriveEntry;
-  onToggle: (entry: DriveEntry) => void;
+  index: number;
+  onToggle: (entry: DriveEntry, index: number, shift: boolean) => void;
   selected: boolean;
 }) {
   return (
@@ -181,7 +185,8 @@ export function EntrySelectionCheckbox({
         aria-label={`${selected ? t("drive.selection.unselect") : t("drive.selection.select")} ${entry.name}`}
         boxClassName="rounded-[5px] shadow-sm"
         checked={selected}
-        onChange={() => onToggle(entry)}
+        // A pointer or Space toggle reaches onChange as a click, which carries Shift.
+        onChange={(event) => onToggle(entry, index, (event.nativeEvent as MouseEvent).shiftKey === true)}
       />
     </span>
   );
