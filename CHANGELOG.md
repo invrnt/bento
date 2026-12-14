@@ -15,6 +15,13 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backend**: uploading several large files no longer loops without finishing. When Telegram asks Bento to slow
+  down (it limits upload speed, more for accounts without Premium), Bento now pauses and sends fewer pieces at once
+  instead of uploading the whole file again, and a wait while posting a finished file retries only the post. 0.4.4
+  was withdrawn because of this.
+
 ## [0.4.4] - 2026-12-14
 
 ### Changed
