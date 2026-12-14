@@ -4,6 +4,7 @@ import { Spinner } from "../../../components/Spinner";
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { describeSmartSearch, describeUpdate, formatPercent } from "./model";
+import { formatPace, useTransferPace } from "./transferPace";
 
 /**
  * The state line ("Descargando… 100 MB de 296 MB · 33 %") with its progressbar. The visible text
@@ -12,6 +13,8 @@ import { describeSmartSearch, describeUpdate, formatPercent } from "./model";
 export function SmartSearchProgress({ status }: { status: SmartSearchStatus }) {
   const view = describeSmartSearch(status);
   const danger = status.state === "error";
+  const measuring = status.state === "downloading" && !status.waiting_network && status.download.bytes_done > 0;
+  const pace = formatPace(useTransferPace(status, status.download.bytes_done, status.download.bytes_total, measuring));
 
   return (
     <div className="grid gap-2" data-testid="smart-search-progress">
@@ -34,6 +37,11 @@ export function SmartSearchProgress({ status }: { status: SmartSearchStatus }) {
           )}
           value={Math.floor(view.progress.percent)}
         />
+      ) : null}
+      {measuring && pace ? (
+        <p className="text-xs text-ink-muted tabular-nums" data-testid="smart-search-pace">
+          {pace}
+        </p>
       ) : null}
     </div>
   );

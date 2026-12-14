@@ -53,6 +53,9 @@ pub const SHORT_WAIT_SECONDS: f64 = 10.0;
 /// How long a bounded run waits for the storage pipeline's first tick when the worker loop is (being) started.
 pub const PIPELINE_FIRST_TICK_SECONDS: f64 = 5.0;
 pub const UPLOAD_LANE_TYPES: &[JobType] = &[JobType::RemoteUpload];
+/// `full` mode: model downloads (network bound, possibly hours on a slow link) run in a lane of their own, so they
+/// neither wait behind CPU work such as video playback copies nor hold it up.
+pub const MODEL_LANE_TYPES: &[JobType] = &[JobType::ModelDownload];
 /// Clean running after which a recorded crash no longer shows in Activity.
 pub const HEALTHY_RUN_SECONDS: f64 = 60.0;
 pub const ANNOUNCE_INTERVAL_SECONDS: f64 = 30.0;
@@ -321,13 +324,15 @@ impl WorkerRuntime {
         let pipeline_stop = stop.clone();
         let pipeline_loop = tokio::spawn(async move { pipeline.run(pipeline_stop).await });
         let sync_task = start_sync_loop(&self.services, stop.clone());
-        let (main_types, lane_types) = _split_lanes(None);
+        let (main_types, lane_types, model_types) = _full_mode_lanes();
         if self.mode == WorkerMode::Full {
-            let runtime = self.clone();
-            let lane_stop = stop.clone();
-            tasks.push(tokio::spawn(async move {
-                runtime._upload_lane(lane_types, lane_stop).await
-            }));
+            for types in [lane_types, model_types] {
+                let runtime = self.clone();
+                let lane_stop = stop.clone();
+                tasks.push(tokio::spawn(
+                    async move { runtime._upload_lane(types, lane_stop).await },
+                ));
+            }
         }
         {
             let runtime = self.clone();
@@ -705,7 +710,8 @@ impl WorkerRuntime {
         }
     }
 
-    /// `full` mode: uploads (network bound) run while the main loop hashes, encrypts and indexes.
+    /// `full` mode: uploads and model downloads (network bound) each run in a lane of their own while the main loop
+    /// hashes, encrypts, transcodes and indexes.
     async fn _upload_lane(&self, types: HashSet<JobType>, stop: CancellationToken) {
         let lock = tokio::sync::Mutex::new(());
         while !stop.is_cancelled() {
@@ -929,6 +935,14 @@ pub fn _split_lanes(types: Option<&HashSet<JobType>>) -> (Option<HashSet<JobType
     }
 }
 
+/// The `full` worker loop's lanes: (main, uploads, model downloads).
+pub fn _full_mode_lanes() -> (Option<HashSet<JobType>>, HashSet<JobType>, HashSet<JobType>) {
+    let (main, uploads) = _split_lanes(None);
+    let models: HashSet<JobType> = MODEL_LANE_TYPES.iter().copied().collect();
+    let main = main.map(|types| types.difference(&models).copied().collect());
+    (main, uploads, models)
+}
+
 pub fn _job_types(kinds: Option<&[String]>) -> anyhow::Result<Option<HashSet<JobType>>> {
     let Some(kinds) = kinds else { return Ok(None) };
     let mut types = HashSet::new();
@@ -982,6 +996,21 @@ mod tests {
 
         let (_, lane) = _split_lanes(Some(&HashSet::from([JobType::Thumbnail])));
         assert!(lane.is_empty());
+    }
+
+    #[test]
+    fn model_downloads_get_their_own_lane_in_full_mode() {
+        let (main, uploads, models) = _full_mode_lanes();
+        let main = main.expect("all but uploads and model downloads");
+        assert!(!main.contains(&JobType::ModelDownload));
+        assert!(!main.contains(&JobType::RemoteUpload));
+        assert!(main.contains(&JobType::VideoPlayback));
+        assert_eq!(main.len(), JobType::ALL.len() - 2);
+        assert_eq!(uploads, HashSet::from([JobType::RemoteUpload]));
+        assert_eq!(models, HashSet::from([JobType::ModelDownload]));
+        // Bounded runs keep model downloads in their main lane.
+        let (bounded, _) = _split_lanes(None);
+        assert!(bounded.expect("main").contains(&JobType::ModelDownload));
     }
 
     #[test]

@@ -51,7 +51,10 @@ Partial failures must preserve usable asset access whenever the original blob is
 
 - Queue lives in SQLite.
 - Workers claim jobs with locking fields: `locked_by`, `locked_at`, `attempts`, `max_attempts`.
-- Default concurrency is `1`.
+- Default concurrency is `1`. The `full` worker loop (desktop, CLI daemon, Docker) runs two network-bound lanes beside
+  the main one, each one job at a time: `remote_upload`, and `model_download` (a smart search model on a slow link can
+  take hours, and must not wait behind CPU work such as video playback copies). Bounded runs (Android) keep model
+  downloads in the main lane.
 - Priority order: P0 blob/asset, P1 thumbnail, P2 enriched metadata, P3 OCR, P4 embedding.
 - Retries use bounded exponential backoff and persist final error.
 - A job left `running` by a worker that died (crash, OOM, native fault, the OS killing the process) is recovered at the

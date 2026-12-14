@@ -254,7 +254,11 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     expect(api.callsTo("POST /smart-search/activate")).toEqual([
       { body: {}, method: "POST", path: "/smart-search/activate" },
     ]);
-    expect(screen.getByText("Descargando… 0 B de 296 MB")).toBeInTheDocument();
+    // Nothing arrived yet: no "0 B" bar.
+    expect(
+      within(screen.getByTestId("smart-search-progress")).getByText("Preparando la descarga…"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 
     pressWithKeyboard(screen.getByRole("button", { name: "Pausar" }));
     const resume = await screen.findByRole("button", { name: "Reanudar" });
@@ -450,12 +454,12 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     const total = 2000;
     const at = (done: number, state: SmartSearchState = "downloading") =>
       statusOf({ download: { bytes_done: done, bytes_total: total }, space_id: spaceId, state });
-    const { api, set } = renderSection(at(0), {}, { idlePollIntervalMs: 10, pollIntervalMs: 10 });
+    const { api, set } = renderSection(at(1), {}, { idlePollIntervalMs: 10, pollIntervalMs: 10 });
     const announcer = screen.getByTestId("smart-search-announcer");
     expect(announcer).toHaveAttribute("role", "status");
     expect(announcer).toHaveAttribute("aria-live", "polite");
 
-    await screen.findByText("Descargando… 0 B de 2 KB");
+    await screen.findByText("Descargando… 1 B de 2 KB");
     expect(announcer).toBeEmptyDOMElement();
 
     set(at(100));
@@ -540,7 +544,7 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
 
   it.each<[SmartSearchErrorCode, SmartSearchState, string, string]>([
     ["download", "downloading", "No se pudo descargar el modelo.", "Descargando… 49,6 MB de 296 MB"],
-    ["checksum", "downloading", "El archivo descargado no es correcto y se borró.", "Descargando… 0 B de 296 MB"],
+    ["checksum", "downloading", "El archivo descargado no es correcto y se borró.", "Preparando la descarga…"],
     ["space", "downloading", "No hay espacio suficiente en este equipo.", "Descargando… 49,6 MB de 296 MB"],
     ["runtime", "starting", "El motor de búsqueda no pudo iniciar en este equipo.", "Preparando…"],
   ])("explains a %s error and retries the step that failed", async (code, failedStep, message, after) => {
@@ -554,7 +558,8 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
 
     pressWithKeyboard(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByText(after)).toBeInTheDocument();
+    // The polite announcer may repeat the state line: read the line itself.
+    expect(await within(await screen.findByTestId("smart-search-progress")).findByText(after)).toBeInTheDocument();
     expect(screen.queryByText(message)).not.toBeInTheDocument();
     expect(api.callsTo("POST /smart-search/retry")).toHaveLength(1);
     // The retry button turns into "Pausar" in place; when no action is left, focus falls back to the switch.
@@ -658,6 +663,36 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     await semanticSwitch();
     fireEvent.click(screen.getByRole("checkbox", { name: "Texto en imágenes (OCR)" }));
     expect(state.setValue).toHaveBeenCalledWith("ocr_provider", "rapidocr");
+  });
+
+  it("says the visual download is starting, then shows its speed and the time left", async () => {
+    const MB = 1024 * 1024;
+    const images = (done: number) => ({
+      bytes_done: done,
+      bytes_total: 529 * MB,
+      download_host: "huggingface.co",
+      error_code: null,
+      size_bytes: 529 * MB,
+      state: "downloading" as const,
+    });
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const { set } = renderSection(ready({ images: images(0) }), {}, { idlePollIntervalMs: 10, pollIntervalMs: 10 });
+      expect(await screen.findByText("Preparando la descarga…")).toBeInTheDocument();
+      expect(screen.queryByTestId("smart-search-images-pace")).not.toBeInTheDocument();
+
+      set(ready({ images: images(9 * MB) }));
+      await screen.findByText("Descargando… 9 MB de 529 MB");
+      now = 10_000;
+      set(ready({ images: images(29 * MB) }));
+      // A poll between the clock move and the new status reads "no progress" first: wait for the measured pace.
+      await waitFor(() =>
+        expect(screen.getByTestId("smart-search-images-pace")).toHaveTextContent("2 MB/s · quedan ~5 min"),
+      );
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("shows the visual photo search sub-toggle only when smart search is active and wires activate/remove", async () => {
