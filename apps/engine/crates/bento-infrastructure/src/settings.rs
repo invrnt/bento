@@ -86,6 +86,8 @@ pub struct Settings {
     pub backup_wifi_only: bool,
     pub backup_videos_on_metered: bool,
     pub backup_only_charging: bool,
+    /// Make 720p playback copies of large videos (`docs/architecture/video-playback-copies.md`).
+    pub video_playback_copies: bool,
     pub ocr_requires_charging: bool,
     pub index_peer_assets: bool,
     pub fake_telegram_dir: String,
@@ -318,6 +320,11 @@ const FIELDS: &[FieldSpec] = &[
         FieldKind::Bool,
     ),
     field(
+        "video_playback_copies",
+        &["BENTO_VIDEO_PLAYBACK_COPIES", "video_playback_copies"],
+        FieldKind::Bool,
+    ),
+    field(
         "ocr_requires_charging",
         &["BENTO_OCR_REQUIRES_CHARGING", "ocr_requires_charging"],
         FieldKind::Bool,
@@ -367,7 +374,7 @@ fn field_default(name: &str) -> Value {
         "inbox_keep_hours" => Value::from(24),
         "trash_retention_days" => Value::from(30),
         "cache_max_gb" => Value::from(10.0),
-        "backup_pause_on_battery" | "index_peer_assets" => Value::Bool(true),
+        "backup_pause_on_battery" | "index_peer_assets" | "video_playback_copies" => Value::Bool(true),
         "backup_bandwidth_limit_kbps" => Value::from(0),
         "backup_wifi_only" | "backup_videos_on_metered" | "backup_only_charging" | "ocr_requires_charging" => {
             Value::Bool(false)
@@ -852,6 +859,25 @@ pub fn live_index_peer_assets(settings: &Settings) -> LiveSetting<bool> {
     })
 }
 
+/// `video_playback_copies` as in effect now (Apply.LIVE): the saved row when unlocked, so turning it off stops the
+/// worker's backfill without a restart.
+pub fn live_video_playback_copies(settings: &Settings) -> LiveSetting<bool> {
+    let startup = settings.video_playback_copies;
+    if setting_locked(settings, "video_playback_copies") {
+        return Arc::new(move || startup);
+    }
+    let database_path = settings_database_path(settings);
+    Arc::new(move || {
+        let Some(raw) = load_persisted_setting(&database_path, "video_playback_copies") else {
+            return startup;
+        };
+        match deserialize_setting_value("video_playback_copies", &raw) {
+            Ok(Value::Bool(value)) => value,
+            _ => startup,
+        }
+    })
+}
+
 /// Non-secret build configuration that desktop main forwards from `resources/build-config.json`
 /// (setting key, environment name).
 pub const DESKTOP_BUILD_SETTINGS: &[(&str, &str)] = &[
@@ -1232,6 +1258,7 @@ mod tests {
         assert_eq!(settings.data_dir, "/app/data");
         assert_eq!(settings.cache_max_gb, 10.0);
         assert!(settings.backup_pause_on_battery);
+        assert!(settings.video_playback_copies);
         assert_eq!(settings.telegram_api_hash, None);
         assert!(!settings.telegram_configured());
         assert!(settings.effective_snapshot().is_none());
@@ -1450,6 +1477,30 @@ mod tests {
         )
         .unwrap();
         assert!(!live_index_peer_assets(&android)());
+    }
+
+    #[test]
+    fn video_playback_copies_reads_the_environment_and_the_saved_row() {
+        let off = Settings::from_sources(&Map::new(), &environ(&[("BENTO_VIDEO_PLAYBACK_COPIES", "false")])).unwrap();
+        assert!(!off.video_playback_copies);
+        let directory = tempfile::tempdir().unwrap();
+        let data_dir = directory.path().join("data");
+        std::fs::create_dir_all(data_dir.join("db")).unwrap();
+        let init = json!({"data_dir": data_dir.to_string_lossy()})
+            .as_object()
+            .cloned()
+            .unwrap();
+        let settings = Settings::from_sources(&init, &HashMap::new()).unwrap();
+        let live = live_video_playback_copies(&settings);
+        assert!(live());
+        Connection::open(settings_database_path(&settings))
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 INSERT INTO settings VALUES ('video_playback_copies', 'false');",
+            )
+            .unwrap();
+        assert!(!live());
     }
 
     #[test]

@@ -148,6 +148,8 @@ crate::str_enum! {
         DerivedUpload = "derived_upload",
         Indexing = "indexing",
         BulkLocal = "bulk_local",
+        /// Video playback copies: CPU/encoder heavy and optional, so they run only while charging and cool.
+        Transcode = "transcode",
         Other = "other",
     }
 }
@@ -218,6 +220,17 @@ pub fn wait_reason(
         // Battery saver only holds back optional indexing: a backup costs ~0.5-1 % battery per GB, so it keeps going.
         if job_class == Indexing && conditions.power_save && !conditions.charging {
             return Some(WaitReason::Battery);
+        }
+    }
+    if job_class == Transcode {
+        if conditions.hot() {
+            return Some(WaitReason::Thermal);
+        }
+        if conditions.low_battery() || (conditions.power_save && !conditions.charging) {
+            return Some(WaitReason::Battery);
+        }
+        if !conditions.charging {
+            return Some(WaitReason::Charging);
         }
     }
     if job_class == Indexing && policy.ocr_requires_charging && !conditions.charging {
@@ -341,6 +354,15 @@ mod tests {
         let bulk = [OriginalUpload, VideoUpload, Indexing, BulkLocal];
         if uploads.contains(&job_class) && !c.online {
             return Some(WaitReason::Offline);
+        }
+        if job_class == Transcode {
+            if c.thermal.order() >= Thermal::Moderate.order() {
+                return Some(WaitReason::Thermal);
+            }
+            if !c.charging && (c.battery_pct < 15 || c.power_save) {
+                return Some(WaitReason::Battery);
+            }
+            return (!c.charging).then_some(WaitReason::Charging);
         }
         if bulk.contains(&job_class) && c.thermal == Thermal::Severe {
             return Some(WaitReason::Thermal);

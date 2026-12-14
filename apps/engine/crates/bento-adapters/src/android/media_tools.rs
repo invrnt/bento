@@ -14,11 +14,16 @@ use sha2::{Digest, Sha256};
 
 use bento_domain::assets::{Asset, AssetKind};
 use bento_domain::errors::DomainError;
+use bento_domain::playback::{PlaybackSpec, TRANSCODE_UNSUPPORTED};
 use bento_domain::storage::BlobKind;
 use bento_ports::media::GeneratedMediaFile;
+use bento_ports::playback::{PlaybackSource, TranscodeOutcome, VideoTranscoderPort};
 
 use crate::android::bridge::{BridgeError, BridgeException, call_json, json_int};
 use crate::media::generator::{LocalMediaGenerator, thumbhash_of_file};
+use bento_domain::playback::transcode_timeout;
+
+use crate::media::transcode::TRANSCODE_FAILED;
 use crate::media::video_tags::{VideoTagReaderPort, VideoTags, parse_tag_datetime};
 use crate::ocr::pdf::PDFPageRender;
 
@@ -73,6 +78,16 @@ pub trait MediaToolsBridge: Send + Sync {
     fn pdf_page(&self, source: String, output: String, index: i64, max_side: i64) -> Result<String, BridgeException>;
 
     fn metadata(&self, source: String, mime_type: String) -> Result<String, BridgeException>;
+
+    /// Kotlin `transcodeVideo`: writes the playback copy (`spec_json` is the JSON of `PlaybackSpec`) and returns
+    /// `{width, height, duration_ms, size_bytes}`. Code `transcode_unsupported` when this phone cannot make it.
+    fn transcode_video(
+        &self,
+        source: String,
+        output: String,
+        spec_json: String,
+        timeout_ms: i64,
+    ) -> Result<String, BridgeException>;
 }
 
 fn unsupported_media_type(mime_type: &str) -> DomainError {
@@ -477,6 +492,95 @@ impl VideoTagReaderPort for BridgeMediaMetadataReader {
     }
 }
 
+/// `VideoTranscoderPort` on the `MediaTools` bridge (Media3 Transformer). The source may be a path or a
+/// `content://` URI; the timeout is `transcode_timeout` of the duration the bridge's `metadata` reports.
+pub struct BridgeVideoTranscoder {
+    bridge: Arc<dyn MediaToolsBridge>,
+}
+
+impl BridgeVideoTranscoder {
+    pub fn new(bridge: Arc<dyn MediaToolsBridge>) -> Self {
+        Self { bridge }
+    }
+}
+
+fn transcode_with(
+    bridge: &dyn MediaToolsBridge,
+    source: String,
+    output: &Path,
+    spec: &PlaybackSpec,
+) -> Result<TranscodeOutcome, DomainError> {
+    let spec_json =
+        serde_json::to_string(spec).map_err(|_| DomainError::simple(TRANSCODE_FAILED, "cannot encode the spec"))?;
+    let duration_ms = bridge
+        .metadata(source.clone(), "video/mp4".to_string())
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|data| json_int(data.get("duration_ms")))
+        .filter(|ms| *ms > 0);
+    let timeout_ms = i64::try_from(transcode_timeout(duration_ms).as_millis()).unwrap_or(i64::MAX);
+    let raw = bridge
+        .transcode_video(source, path_text(output), spec_json, timeout_ms)
+        .map_err(|exc| transcode_error(&exc))?;
+    let Ok(Value::Object(data)) = serde_json::from_str::<Value>(&raw) else {
+        return Err(DomainError::simple(
+            TRANSCODE_FAILED,
+            "transcodeVideo returned malformed JSON",
+        ));
+    };
+    let size_bytes = json_int(data.get("size_bytes"))
+        .filter(|size| *size > 0)
+        .or_else(|| std::fs::metadata(output).ok().map(|meta| meta.len() as i64))
+        .unwrap_or(0);
+    match (json_int(data.get("width")), json_int(data.get("height"))) {
+        (Some(width), Some(height)) if width > 0 && height > 0 && size_bytes > 0 => Ok(TranscodeOutcome {
+            width,
+            height,
+            duration_ms: json_int(data.get("duration_ms")).filter(|ms| *ms > 0),
+            size_bytes,
+        }),
+        _ => Err(DomainError::simple(
+            TRANSCODE_FAILED,
+            "transcodeVideo wrote no usable copy",
+        )),
+    }
+}
+
+/// `transcode_unsupported` passes through; every other bridge failure is a failed attempt (its message, which may
+/// name a path or URI, is dropped and only the bridge code is kept).
+fn transcode_error(exc: &BridgeException) -> DomainError {
+    match exc.code.as_deref() {
+        Some(TRANSCODE_UNSUPPORTED) => DomainError::simple(TRANSCODE_UNSUPPORTED, "this phone cannot make the copy"),
+        code => {
+            let code = code.filter(|code| !code.is_empty()).unwrap_or("unexpected");
+            let mut details = Map::new();
+            details.insert("bridge_code".to_string(), Value::from(code));
+            DomainError::new(TRANSCODE_FAILED, format!("transcodeVideo failed: {code}"), details)
+        }
+    }
+}
+
+#[async_trait]
+impl VideoTranscoderPort for BridgeVideoTranscoder {
+    async fn transcode(
+        &self,
+        source: &PlaybackSource,
+        output: &Path,
+        spec: &PlaybackSpec,
+    ) -> Result<TranscodeOutcome, DomainError> {
+        let bridge = Arc::clone(&self.bridge);
+        let source = match source {
+            PlaybackSource::Path(path) => path_text(path),
+            PlaybackSource::ContentUri(uri) => uri.clone(),
+        };
+        let output = output.to_path_buf();
+        let spec = *spec;
+        tokio::task::spawn_blocking(move || transcode_with(&*bridge, source, &output, &spec))
+            .await
+            .map_err(join_error)?
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::{TimeZone, Utc};
@@ -489,6 +593,8 @@ mod tests {
         unsupported: bool,
         page_count: i64,
         metadata: Value,
+        /// The bridge error code `transcode_video` fails with, if any.
+        transcode_error: Option<&'static str>,
         calls: Mutex<Vec<String>>,
     }
 
@@ -501,6 +607,7 @@ mod tests {
                     "width": 4000, "height": 3000, "taken_at": "2024-03-05T10:11:12Z", "orientation": 1,
                     "exif": {"model": "Pixel 7a", "lens": null}
                 }),
+                transcode_error: None,
                 calls: Mutex::default(),
             }
         }
@@ -548,6 +655,23 @@ mod tests {
         fn metadata(&self, _source: String, mime_type: String) -> Result<String, BridgeException> {
             self.calls.lock().push(format!("metadata:{mime_type}"));
             Ok(self.metadata.to_string())
+        }
+
+        fn transcode_video(
+            &self,
+            source: String,
+            output: String,
+            spec_json: String,
+            timeout_ms: i64,
+        ) -> Result<String, BridgeException> {
+            self.calls
+                .lock()
+                .push(format!("transcode:{source}:{timeout_ms}:{spec_json}"));
+            if let Some(code) = self.transcode_error {
+                return Err(BridgeException::new(code, format!("cannot open {source}")));
+            }
+            std::fs::write(&output, b"mp4 copy").map_err(|_| BridgeException::new("io", output))?;
+            Ok(json!({"width": 720, "height": 1280, "duration_ms": 29_545, "size_bytes": 8}).to_string())
         }
     }
 
@@ -679,6 +803,76 @@ mod tests {
             .unwrap();
         assert_eq!(empty.creation_utc, None);
         assert_eq!(empty.duration_ms, None);
+    }
+
+    #[tokio::test]
+    async fn bridge_transcoder_passes_the_spec_and_a_duration_based_timeout() {
+        use bento_domain::playback::PLAYBACK_SPEC;
+
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = Arc::new(FakeMediaTools {
+            metadata: json!({"width": 1080, "height": 1920, "duration_ms": 100_000}),
+            ..FakeMediaTools::new()
+        });
+        let output = dir.path().join("clip.playback.mp4");
+        let outcome = BridgeVideoTranscoder::new(bridge.clone())
+            .transcode(
+                &PlaybackSource::ContentUri("content://media/external/video/media/42".into()),
+                &output,
+                &PLAYBACK_SPEC,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            outcome,
+            TranscodeOutcome {
+                width: 720,
+                height: 1280,
+                duration_ms: Some(29_545),
+                size_bytes: 8
+            }
+        );
+        let calls = bridge.calls.lock();
+        assert_eq!(calls[0], "metadata:video/mp4");
+        let spec_json = serde_json::to_string(&PLAYBACK_SPEC).unwrap();
+        assert_eq!(
+            calls[1],
+            format!("transcode:content://media/external/video/media/42:300000:{spec_json}")
+        );
+    }
+
+    #[tokio::test]
+    async fn bridge_transcoder_maps_unsupported_and_drops_other_messages() {
+        use bento_domain::playback::PLAYBACK_SPEC;
+
+        let dir = tempfile::tempdir().unwrap();
+        let source = PlaybackSource::Path(dir.path().join("private.mp4"));
+        let unsupported = Arc::new(FakeMediaTools {
+            transcode_error: Some("transcode_unsupported"),
+            metadata: json!({}),
+            ..FakeMediaTools::new()
+        });
+        let error = BridgeVideoTranscoder::new(unsupported.clone())
+            .transcode(&source, &dir.path().join("a.mp4"), &PLAYBACK_SPEC)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, TRANSCODE_UNSUPPORTED);
+        assert!(
+            unsupported.calls.lock()[1].contains(":1200000:"),
+            "an unknown duration gets the 20 minute timeout"
+        );
+
+        let failing = Arc::new(FakeMediaTools {
+            transcode_error: Some("io"),
+            ..FakeMediaTools::new()
+        });
+        let error = BridgeVideoTranscoder::new(failing)
+            .transcode(&source, &dir.path().join("b.mp4"), &PLAYBACK_SPEC)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, TRANSCODE_FAILED);
+        assert!(!error.message.contains("private.mp4"), "{}", error.message);
+        assert_eq!(error.details.get("bridge_code"), Some(&Value::from("io")));
     }
 
     fn asset(kind: AssetKind, mime_type: &str) -> Asset {

@@ -27,6 +27,8 @@ crate::str_enum! {
         Reembed = "reembed",
         TextExtract = "text_extract",
         PackThumbnails = "pack_thumbnails",
+        /// Make the 720p playback copy of one video (`architecture/video-playback-copies.md`).
+        VideoPlayback = "video_playback",
     }
 }
 
@@ -384,6 +386,7 @@ pub fn work_group(job_type: JobType) -> Option<WorkGroup> {
         | JobType::PdfThumbnail
         | JobType::VideoThumbnail
         | JobType::PackThumbnails
+        | JobType::VideoPlayback
         | JobType::Metadata => Some(WorkGroup::Thumbnails),
         JobType::SyncSnapshot | JobType::JournalExport | JobType::AccountReload => Some(WorkGroup::Sync),
         JobType::TrashPurge | JobType::CacheEvict => Some(WorkGroup::Trash),

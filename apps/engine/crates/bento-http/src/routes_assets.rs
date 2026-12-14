@@ -22,6 +22,7 @@ use bento_domain::asset_sources::{AssetSource, AssetSourceKind};
 use bento_domain::assets::AssetMode;
 use bento_domain::errors::DomainError;
 use bento_domain::photo_layout::Placement;
+use bento_domain::playback::PLAYBACK_MIME_TYPE;
 use bento_domain::spaces::resolve_space;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 
@@ -232,7 +233,7 @@ async fn upload_local(state: &AppState, body: LocalUploadRequest) -> Result<(Ass
             ..UploadedAssetFile::new(path, filename)
         })
         .await?;
-    let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate))?;
+    let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate)).await?;
     Ok((response, result.duplicate))
 }
 
@@ -328,7 +329,7 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
             )
         })
         .await?;
-    let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate))?;
+    let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate)).await?;
     Ok((response, result.duplicate))
 }
 
@@ -350,7 +351,7 @@ fn io_error(code: &str, error: &std::io::Error) -> DomainError {
 pub async fn asset_detail(Path(asset_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
         let asset = _asset_dependencies(&state)?.files.get_asset(&asset_id).await?;
-        _apply_local_state(&state, _asset_response(&asset, false))
+        _apply_local_state(&state, _asset_response(&asset, false)).await
     }
     .await;
     match result {
@@ -817,7 +818,9 @@ fn sniff_image_head(head: &[u8]) -> Option<&'static str> {
 
 pub fn _blob_media_type(blob_ref: &BlobRef) -> String {
     let key = blob_ref.object_key.to_lowercase();
-    let media_type = if key.ends_with(".webp") {
+    let media_type = if blob_ref.kind == BlobKind::Playback {
+        PLAYBACK_MIME_TYPE
+    } else if key.ends_with(".webp") {
         "image/webp"
     } else if matches!(blob_ref.kind, BlobKind::Thumbnail | BlobKind::Preview) {
         "image/jpeg"
@@ -860,6 +863,28 @@ mod tests {
         let error = _optional_asset_mode(Some("nope")).unwrap_err();
         assert_eq!(error.code, "validation_failed");
         assert_eq!(error.details["mode"], "nope");
+    }
+
+    #[test]
+    fn blob_media_types_follow_the_kind_and_key() {
+        let blob =
+            |kind: BlobKind, key: &str| BlobRef::new("blob_1", None, StorageBackend::Local, kind, key, 1).unwrap();
+        assert_eq!(
+            _blob_media_type(&blob(BlobKind::Playback, "playback/ab/cd")),
+            "video/mp4"
+        );
+        assert_eq!(
+            _blob_media_type(&blob(BlobKind::Preview, "preview/ab/cd")),
+            "image/jpeg"
+        );
+        assert_eq!(
+            _blob_media_type(&blob(BlobKind::Thumbnail, "thumbnail/ab.webp")),
+            "image/webp"
+        );
+        assert_eq!(
+            _blob_media_type(&blob(BlobKind::Original, "original/ab/cd")),
+            "application/octet-stream"
+        );
     }
 
     #[test]

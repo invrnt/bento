@@ -19,6 +19,7 @@ bentoOpenApi {
             "assetThumbnail",
             "assetPreview",
             "assetContent",
+            "assetPlayback",
             "downloadAsset",
             "avatar",
             "libraryEvents"

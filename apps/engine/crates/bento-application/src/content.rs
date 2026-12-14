@@ -26,6 +26,18 @@ use crate::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider, SourceFil
 /// Remote originals up to this size are downloaded whole on first open; larger ones stream by range.
 pub const FULL_FETCH_THRESHOLD_BYTES: i64 = 32 * 1024 * 1024;
 
+/// Error code when an asset has no playback copy (`GET /assets/{id}/playback` answers 404).
+pub const PLAYBACK_UNAVAILABLE: &str = "playback_unavailable";
+
+/// The asset has no playback copy (`docs/architecture/video-playback-copies.md` §5).
+pub fn playback_unavailable(asset_id: &str) -> DomainError {
+    DomainError::new(
+        PLAYBACK_UNAVAILABLE,
+        "This video has no playback copy",
+        bento_domain::details! {"asset_id" => asset_id.to_string()},
+    )
+}
+
 /// Background grid fetches that must not inflate the user-visible 'Downloading N files' counter.
 fn is_background_download(kind: &BlobKind) -> bool {
     matches!(kind, BlobKind::Thumbnail | BlobKind::ThumbnailPack)
@@ -238,6 +250,24 @@ impl AssetContentService {
         })
     }
 
+    /// The asset's playback copy (`video/mp4`). Unlike [`Self::open_original`] it is never fetched whole: when the
+    /// copy is not on this device every range streams from the remote store through the stream chunk cache. Fails
+    /// with [`PLAYBACK_UNAVAILABLE`] when the asset has no copy.
+    pub async fn open_playback(&self, asset_id: &str) -> Result<ContentSource, DomainError> {
+        let asset = self.asset(asset_id).await?;
+        let Some(blob_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Playback).await? else {
+            return Err(playback_unavailable(asset_id));
+        };
+        let path = self.local_path(&blob_ref).await?;
+        let size_bytes = blob_ref.size_bytes;
+        Ok(ContentSource {
+            asset,
+            blob_ref,
+            size_bytes,
+            path,
+        })
+    }
+
     pub async fn read_source_range(
         &self,
         source: &ContentSource,
@@ -388,17 +418,22 @@ impl AssetContentService {
         self.cache
             .register(&blob_ref.id, &destination, blob_ref.size_bytes)
             .await?;
-        if let (Some(chunks), BlobKind::Original) = (&self.chunks, blob_ref.kind) {
+        if let (Some(chunks), BlobKind::Original | BlobKind::Playback) = (&self.chunks, blob_ref.kind) {
             // The whole plaintext is cached now: its streamed chunks are redundant.
             chunks.forget(&blob_ref.id).await;
         }
         Ok(destination)
     }
 
+    async fn asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
+        self.assets
+            .get(asset_id)
+            .await?
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))
+    }
+
     async fn original(&self, asset_id: &str) -> Result<(Asset, BlobRef), DomainError> {
-        let Some(asset) = self.assets.get(asset_id).await? else {
-            return Err(DomainError::asset_not_found(asset_id));
-        };
+        let asset = self.asset(asset_id).await?;
         let Some(blob_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Original).await? else {
             return Err(DomainError::asset_not_found(asset_id));
         };
@@ -839,6 +874,95 @@ mod tests {
             assert_eq!(data, store.slice(0, 10));
             assert_eq!(store.calls(), vec![(0, CHUNK)]);
             assert_eq!(chunks.chunks.lock()[&("blob_video".to_string(), 0)].len() as i64, CHUNK);
+        }
+
+        struct OneVideo;
+
+        #[async_trait]
+        impl ContentAssetsPort for OneVideo {
+            async fn get(&self, asset_id: &str) -> Result<Option<Asset>, DomainError> {
+                Ok((asset_id == "asset_video")
+                    .then(|| make_asset("asset_video", AssetKind::Video, ProcessingState::Created)))
+            }
+        }
+
+        struct Catalog(Vec<BlobRef>);
+
+        #[async_trait]
+        impl ContentBlobCatalogPort for Catalog {
+            async fn latest_for_asset(&self, asset_id: &str, kind: BlobKind) -> Result<Option<BlobRef>, DomainError> {
+                Ok(self
+                    .0
+                    .iter()
+                    .find(|blob_ref| blob_ref.asset_id.as_deref() == Some(asset_id) && blob_ref.kind == kind)
+                    .cloned())
+            }
+        }
+
+        fn remote_ref(id: &str, kind: BlobKind) -> BlobRef {
+            let mut blob_ref = make_ref(id, Some("asset_video"), kind, StorageBackend::Telegram);
+            blob_ref.size_bytes = SIZE;
+            blob_ref
+        }
+
+        fn video_service(
+            store: &Arc<RangeStore>,
+            chunks: Option<&Arc<MemoryChunks>>,
+            blobs: Vec<BlobRef>,
+        ) -> AssetContentService {
+            let remote: Arc<dyn RemoteBlobStorePort> = store.clone();
+            let provider: RemoteStoreProvider = Arc::new(move || Some(remote.clone()));
+            AssetContentService::new(
+                Arc::new(OneVideo),
+                Arc::new(Catalog(blobs)),
+                Arc::new(NullCache),
+                Arc::new(NoLocalFiles),
+                provider,
+                AssetContentOptions {
+                    stream_chunks: chunks.map(|chunks| chunks.clone() as Arc<dyn StreamChunkCachePort>),
+                    ..AssetContentOptions::default()
+                },
+            )
+        }
+
+        #[tokio::test]
+        async fn playback_copies_always_stream_by_ranges_through_the_chunk_cache() {
+            // SIZE is under FULL_FETCH_THRESHOLD_BYTES: an original of this size is fetched whole when it is opened.
+            let store = RangeStore::new(Duration::ZERO);
+            let chunks = Arc::new(MemoryChunks::default());
+            let blobs = vec![
+                remote_ref("blob_original", BlobKind::Original),
+                remote_ref("blob_playback", BlobKind::Playback),
+            ];
+            let service = video_service(&store, Some(&chunks), blobs);
+
+            let source = service.open_playback("asset_video").await.unwrap();
+            assert_eq!(source.blob_ref.id, "blob_playback");
+            assert_eq!(source.size_bytes, SIZE);
+            assert_eq!(source.path, None);
+            let data = service.read_source_range(&source, 10, 100).await.unwrap();
+            assert_eq!(data, store.slice(10, 100));
+            assert_eq!(service.read_source_range(&source, 10, 100).await.unwrap(), data);
+            assert_eq!(store.calls(), vec![(0, CHUNK)]);
+            assert!(chunks.chunks.lock().contains_key(&("blob_playback".to_string(), 0)));
+
+            // The original keeps its whole-file fetch (this store cannot download, so opening it fails).
+            assert!(service.open_original("asset_video").await.is_err());
+            assert_eq!(store.calls().len(), 1);
+            assert_eq!(service.tracker().snapshot().active, 0);
+        }
+
+        #[tokio::test]
+        async fn assets_without_a_playback_copy_are_unavailable() {
+            let store = RangeStore::new(Duration::ZERO);
+            let service = video_service(&store, None, vec![remote_ref("blob_original", BlobKind::Original)]);
+
+            let error = service.open_playback("asset_video").await.unwrap_err();
+            assert_eq!(error.code, PLAYBACK_UNAVAILABLE);
+            assert_eq!(error.details["asset_id"], "asset_video");
+            let missing = service.open_playback("asset_missing").await.unwrap_err();
+            assert_eq!(missing.code, DomainError::asset_not_found("asset_missing").code);
+            assert!(store.calls().is_empty());
         }
 
         #[tokio::test]

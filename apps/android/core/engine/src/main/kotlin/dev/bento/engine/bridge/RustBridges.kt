@@ -51,6 +51,9 @@ internal class RustMediaTools(private val bridge: MediaTools) : FfiMediaTools {
         hostCall { bridge.pdfPage(source, output, page, maxSide) }
 
     override fun metadata(source: String, mime: String): String = hostCall { bridge.metadata(source, mime) }
+
+    override fun transcodeVideo(source: String, output: String, spec: String, timeoutMs: Long): String =
+        hostCall { bridge.transcodeVideo(source, output, spec, timeoutMs) }
 }
 
 internal class RustOcr(private val bridge: Ocr) : FfiOcr {

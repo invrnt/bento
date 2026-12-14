@@ -22,6 +22,13 @@ Every media asset (`image`, `video`, `pdf`) produces at most **two** derived blo
 | Micro | `thumbnail` | **256 px** | **WebP lossy Q=65** (fallback JPEG Q=72) | **3–6 KB** | Photo grids, album covers, search, Drive list, viewer first-paint |
 | Preview | `preview` | **1600 px** (image/PDF), **1024 px** (video poster) | **WebP lossy Q=78** (image/PDF), **Q=75** (video); fallback JPEG Q=80 | **45–120 KB** | Lightbox / QuickLook / Android viewer, peer OCR |
 
+Videos that need one also get a third, optional tier: the **playback copy** (`BlobKind::Playback`), a 720p H.264/AAC
+MP4 at about 2.5 Mbps that other devices stream instead of the original. It is made later by its own
+`video_playback` job (queued after the video's media processing succeeds, and by a backfill), only from an original
+this device can read locally, and only while the device is charging and cool. It is stored like a preview (local blob,
+`blob_refs` row, manifest `BlobStored`, `remote_upload` as `video/mp4`). See
+[video-playback-copies.md](video-playback-copies.md).
+
 Rules:
 - The legacy `thumb-lg` (1024 px `BlobKind.THUMBNAIL` on Android) and `thumb-md` (512 px `BlobKind.THUMBNAIL` on desktop) variants are **retired** for new media generation. Existing 512 px / 1024 px JPEG rows in libraries remain readable.
 - **Android (`AndroidMediaTools` bridge):**
@@ -43,7 +50,10 @@ Lower priority integer runs first (`JobModel.priority ASC`):
 |---|---|---|
 | `REMOTE_UPLOAD_PRIORITY_THUMBNAIL` | `1` | `BlobKind.THUMBNAIL`, `BlobKind.THUMBNAIL_PACK` |
 | `REMOTE_UPLOAD_PRIORITY_ORIGINAL` | `2` | `BlobKind.ORIGINAL` |
-| `REMOTE_UPLOAD_PRIORITY_PREVIEW` | `3` | `BlobKind.PREVIEW` |
+| `REMOTE_UPLOAD_PRIORITY_PREVIEW` | `3` | `BlobKind.PREVIEW`, `BlobKind.PLAYBACK` |
+
+Thumbnails and previews waiting together go up in albums of up to 10; playback copies are large videos and always go
+up on their own, under the video upload rules.
 
 Within the same priority level, pending uploads order by the parent asset's **`taken_local DESC`** (newest first, falling back to `created_at DESC`) so the top of the timeline becomes visible on peer devices first.
 

@@ -92,6 +92,17 @@ pub trait MediaTools: Send + Sync {
     fn pdf_page(&self, source: String, output: String, page: i32, max_side: i32) -> Result<String, HostBridgeError>;
     /// → `{width,height,duration_ms,taken_at,orientation,exif:{…}}`.
     fn metadata(&self, source: String, mime: String) -> Result<String, HostBridgeError>;
+    /// → `{width,height,duration_ms,size_bytes}`. Writes the 720p playback copy of a video
+    /// (`architecture/video-playback-copies.md`): `source` is an absolute path or a `content://` URI, `spec` the JSON
+    /// of `PlaybackSpec`. Blocks until done, failed or `timeout_ms` (then cancels). Code `transcode_unsupported` when
+    /// this phone cannot make the copy.
+    fn transcode_video(
+        &self,
+        source: String,
+        output: String,
+        spec: String,
+        timeout_ms: i64,
+    ) -> Result<String, HostBridgeError>;
 }
 
 /// Bridge key `ocr` (Kotlin `Ocr`, ML Kit).
@@ -266,6 +277,18 @@ impl MediaToolsBridge for ForeignMediaTools {
 
     fn metadata(&self, source: String, mime_type: String) -> Result<String, BridgeException> {
         self.0.metadata(source, mime_type).map_err(bridge_exception)
+    }
+
+    fn transcode_video(
+        &self,
+        source: String,
+        output: String,
+        spec_json: String,
+        timeout_ms: i64,
+    ) -> Result<String, BridgeException> {
+        self.0
+            .transcode_video(source, output, spec_json, timeout_ms)
+            .map_err(bridge_exception)
     }
 }
 

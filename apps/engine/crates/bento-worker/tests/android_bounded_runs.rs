@@ -434,6 +434,7 @@ async fn queue_skips_deferred_classes_and_counts_them_by_reason() {
             (JobClass::OriginalUpload, WaitReason::Wifi),
             (JobClass::VideoUpload, WaitReason::Wifi),
             (JobClass::Indexing, WaitReason::Charging),
+            (JobClass::Transcode, WaitReason::Charging),
         ])
     );
     let deferred = ClaimOptions {

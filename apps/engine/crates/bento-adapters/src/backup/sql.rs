@@ -124,18 +124,22 @@ pub(crate) const BLOB_REF_COLUMNS: &str = "blob_refs.id, blob_refs.asset_id, blo
      blob_refs.encryption_nonce, blob_refs.encryption_tag, blob_refs.key_epoch, blob_refs.format_version, \
      blob_refs.cipher_header_sha256, blob_refs.space_id, blob_refs.created_at, blob_refs.remote_deleted_at";
 
-/// A `blob_refs` row selected with `BLOB_REF_COLUMNS` (parts loaded separately with `load_blob_parts`).
-pub(crate) fn blob_ref_from_row(row: &Row<'_>) -> rusqlite::Result<BlobRef> {
-    let backend: String = row.get("backend")?;
+/// A `blob_refs` row selected with `BLOB_REF_COLUMNS` (parts loaded separately with `load_blob_parts`), or None for
+/// a kind this version does not know (a newer device synced it): readers skip such rows instead of failing.
+pub(crate) fn blob_ref_from_row(row: &Row<'_>) -> rusqlite::Result<Option<BlobRef>> {
     let kind: String = row.get("kind")?;
+    let Ok(kind) = kind.parse::<BlobKind>() else {
+        return Ok(None);
+    };
+    let backend: String = row.get("backend")?;
     let mode: String = row.get("encryption_mode")?;
     let format_version: Option<i64> = row.get("format_version")?;
     let space_id: Option<String> = row.get("space_id")?;
-    Ok(BlobRef {
+    Ok(Some(BlobRef {
         id: row.get("id")?,
         asset_id: row.get("asset_id")?,
         backend: parse_enum::<StorageBackend>(&backend)?,
-        kind: parse_enum::<BlobKind>(&kind)?,
+        kind,
         object_key: row.get("object_key")?,
         size_bytes: row.get("size_bytes")?,
         sha256: row.get("sha256")?,
@@ -156,7 +160,7 @@ pub(crate) fn blob_ref_from_row(row: &Row<'_>) -> rusqlite::Result<BlobRef> {
         space_id: space_id
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
-    })
+    }))
 }
 
 pub(crate) fn load_blob_parts(conn: &Connection, blob_ref: &mut BlobRef) -> rusqlite::Result<()> {
@@ -180,7 +184,7 @@ pub(crate) fn load_blob_parts(conn: &Connection, blob_ref: &mut BlobRef) -> rusq
 
 pub(crate) fn get_blob_ref(conn: &Connection, blob_id: &str) -> rusqlite::Result<Option<BlobRef>> {
     let sql = format!("SELECT {BLOB_REF_COLUMNS} FROM blob_refs WHERE blob_refs.id = ?");
-    let found = conn.query_row(&sql, [blob_id], blob_ref_from_row).optional()?;
+    let found = conn.query_row(&sql, [blob_id], blob_ref_from_row).optional()?.flatten();
     match found {
         Some(mut blob_ref) => {
             load_blob_parts(conn, &mut blob_ref)?;
@@ -190,7 +194,8 @@ pub(crate) fn get_blob_ref(conn: &Connection, blob_id: &str) -> rusqlite::Result
     }
 }
 
-/// Every ref matching `where_sql` (a clause on `blob_refs`, with `params`), parts loaded.
+/// Every ref matching `where_sql` (a clause on `blob_refs`, with `params`), parts loaded. Rows of a kind this
+/// version does not know are left out.
 pub(crate) fn query_blob_refs(
     conn: &Connection,
     from_where_sql: &str,
@@ -200,6 +205,7 @@ pub(crate) fn query_blob_refs(
     let mut statement = conn.prepare(&sql)?;
     let mut refs = statement
         .query_map(rusqlite::params_from_iter(params.iter()), blob_ref_from_row)?
+        .filter_map(Result::transpose)
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for blob_ref in &mut refs {
         load_blob_parts(conn, blob_ref)?;
@@ -400,6 +406,30 @@ mod tests {
             parse_db_time("2026-01-02 03:04:05"),
             Some(at - chrono::Duration::microseconds(7))
         );
+    }
+
+    #[test]
+    fn blob_refs_of_an_unknown_kind_are_skipped() {
+        let (_dir, db) = crate::db::test_support::migrated_database();
+        db.with_conn(|conn| {
+            for (id, kind) in [("blob_known", "preview"), ("blob_future", "hologram")] {
+                conn.execute(
+                    "INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, encryption_mode, \
+                     format_version, created_at, space_id) \
+                     VALUES (?1, NULL, 'telegram', ?2, 'k', 1, 'none', 1, '2026-01-01 00:00:00', 'personal')",
+                    rusqlite::params![id, kind],
+                )?;
+            }
+            assert!(get_blob_ref(conn, "blob_future")?.is_none());
+            assert_eq!(get_blob_ref(conn, "blob_known")?.unwrap().kind, BlobKind::Preview);
+            let refs = query_blob_refs(conn, "FROM blob_refs ORDER BY blob_refs.id", &[])?;
+            assert_eq!(
+                refs.iter().map(|blob_ref| blob_ref.id.as_str()).collect::<Vec<_>>(),
+                vec!["blob_known"]
+            );
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

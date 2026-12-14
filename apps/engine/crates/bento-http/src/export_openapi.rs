@@ -73,11 +73,16 @@ mod tests {
         assert!(first.ends_with("}\n"));
         let schema = openapi_schema();
         assert_eq!(schema["info"]["title"], "Bento");
-        assert!(
-            schema["paths"]
-                .as_object()
-                .is_some_and(|paths| paths.contains_key("/api/assets/{asset_id}/content"))
-        );
+        for path in ["/api/assets/{asset_id}/content", "/api/assets/{asset_id}/playback"] {
+            assert!(
+                schema["paths"]
+                    .as_object()
+                    .is_some_and(|paths| paths.contains_key(path)),
+                "{path}"
+            );
+        }
+        let asset = &schema["components"]["schemas"]["AssetResponse"]["properties"];
+        assert!(asset.get("playback_url").is_some());
     }
 
     #[test]

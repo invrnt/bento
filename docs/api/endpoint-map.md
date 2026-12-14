@@ -24,6 +24,10 @@ All routes are under `/api`. Source of truth: the routers in `apps/engine/crates
 - `GET /api/assets/{asset_id}/download`: original file download (attachment).
 - `GET|HEAD /api/assets/{asset_id}/content`: decrypted original streamed inline with `Range` support (`telegram-first-endpoints.md`).
 - `GET|HEAD /api/assets/{asset_id}/motion`: the MP4 trailing a Motion Photo's original, range-capable; `404` otherwise.
+- `GET|HEAD /api/assets/{asset_id}/playback`: a video's playback copy (720p H.264 MP4, `video/mp4`, inline as
+  `<stem>.playback.mp4`), with `Range` and the same headers as `/content`. A copy that is not on this device always
+  streams by ranges through the stream chunk cache, never fetched whole. `404 playback_unavailable` without a copy.
+  `AssetResponse.playback_url` points here when the copy exists (`architecture/video-playback-copies.md` §5).
 - `GET /api/assets/{asset_id}/thumbnail`: best available thumbnail; `?size=256|512|1024` returns the nearest stored size not smaller than requested (else the largest) with `ETag` (thumbnail id), `Cache-Control: private, max-age=31536000, immutable`, and `304` on `If-None-Match`.
 - `PUT /api/assets/{asset_id}/offline`: `202 {asset_id, pinned, downloading}`; keeps the original on this device, excluded from cache eviction (downloads it first when only remote). `DELETE` unpins.
 - `GET /api/assets/{asset_id}/preview`: preview image/video/document render when available.

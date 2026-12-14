@@ -1,6 +1,7 @@
 import { absoluteApiPath, apiClient } from "./client";
 import type { Flat, Narrow, Override } from "./derive";
 import type * as Api from "./generated/schema";
+import { assetContentPath } from "./telegram";
 
 export type PhotoAssetKind = "image" | "video";
 
@@ -54,7 +55,9 @@ export type ExifSummary = Api.ExifSummaryResponse;
  * Detail only: `exif`, `previous_version_id` (the trashed original this edited version replaced) and `sources`.
  * `rotation` is display-only (0, 90, 180 or 270); `taken_local` is naive local wall time "YYYY-MM-DDTHH:MM:SS.ffffff",
  * the timeline sort key; `thumbhash` is a Base64 ThumbHash (decode with `lib/thumbhash`); `thumbnail_etag` is non-null
- * once a resolvable thumbnail (local, remote, or packed) exists. Optional keys are optional for fixtures.
+ * once a resolvable thumbnail (local, remote, or packed) exists. `locally_available` says the original is on this
+ * device; `playback_url` is the video's lighter playback copy, when one exists (see `videoSourceFor`). Optional keys
+ * are optional for fixtures.
  */
 export type PhotoAsset = Narrow<
   Pick<
@@ -68,10 +71,12 @@ export type PhotoAsset = Narrow<
     | "height"
     | "id"
     | "kind"
+    | "locally_available"
     | "media_subtype"
     | "mime_type"
     | "motion"
     | "placement"
+    | "playback_url"
     | "previous_version_id"
     | "processing_state"
     | "preview_url"
@@ -92,8 +97,10 @@ export type PhotoAsset = Narrow<
   {
     exif?: ExifSummary | null;
     kind: PhotoAssetKind;
+    locally_available?: boolean;
     media_subtype: PhotoMediaSubtype | null;
     placement: PhotoPlacement;
+    playback_url?: string | null;
     preview_url?: string | null;
     processing_state: PhotoProcessingState;
     sources: PhotoAssetSource[];
@@ -325,6 +332,24 @@ export function assetDownloadUrl(asset: Pick<PhotoAsset, "id">): string {
   return `${apiClient.baseUrl}/assets/${encodeURIComponent(asset.id)}/download`;
 }
 
+/** The video's playback copy (`GET /assets/{id}/playback`, Range supported), or null when it has none. */
+export function assetPlaybackUrl(asset: Pick<PhotoAsset, "playback_url">): string | null {
+  return asset.playback_url ? absoluteApiPath(asset.playback_url) : null;
+}
+
+/** What the viewer plays: `src`, and the original to switch to once if `src` (the playback copy) fails to load. */
+export type VideoSource = { fallbackSrc: string | null; src: string };
+
+/**
+ * The streamed original when it is on this device, else the lighter playback copy when one exists (with the original
+ * as its fallback), else the original. There is no quality choice; downloads always use the original.
+ */
+export function videoSourceFor(asset: Pick<PhotoAsset, "id" | "locally_available" | "playback_url">): VideoSource {
+  const original = absoluteApiPath(assetContentPath(asset.id));
+  const playback = asset.locally_available === true ? null : assetPlaybackUrl(asset);
+  return playback ? { fallbackSrc: original, src: playback } : { fallbackSrc: null, src: original };
+}
+
 /** The Motion Photo's embedded MP4 (`GET /assets/{id}/motion`, Range supported; 404 when not a Motion Photo). */
 export function motionVideoUrl(assetId: string): string {
   return `${apiClient.baseUrl}/assets/${encodeURIComponent(assetId)}/motion`;
@@ -427,10 +452,12 @@ export function normalizePhotoAsset(raw: unknown): PhotoAsset {
     height: optionalNumber(raw.height),
     id,
     kind,
+    locally_available: raw.locally_available === true,
     media_subtype: subtype && mediaSubtypes.has(subtype) ? (subtype as PhotoMediaSubtype) : null,
     mime_type: stringValue(raw.mime_type, kind === "video" ? "video/mp4" : "image/jpeg"),
     motion: raw.motion === true,
     placement: raw.placement === "manual" ? "manual" : "auto",
+    playback_url: optionalString(raw.playback_url),
     preview_url: optionalString(raw.preview_url),
     previous_version_id: optionalString(raw.previous_version_id),
     processing_state: stringValue(raw.processing_state, "created") as PhotoProcessingState,

@@ -414,8 +414,13 @@ pub fn load_blob_parts(conn: &Connection, blob_ref_ids: &[String]) -> Result<Vec
     Ok(found)
 }
 
-/// Domain refs for ref rows, loading their parts in one batch (`lazy="selectin"`).
+/// Domain refs for ref rows, loading their parts in one batch (`lazy="selectin"`). Rows of a blob kind this version
+/// does not know (a newer device synced them) are skipped, not an error.
 pub fn blob_refs_with_parts(conn: &Connection, models: &[BlobRefModel]) -> Result<Vec<BlobRef>, DbError> {
+    let models: Vec<&BlobRefModel> = models
+        .iter()
+        .filter(|model| model.kind.parse::<BlobKind>().is_ok())
+        .collect();
     let ids: Vec<String> = models.iter().map(|model| model.id.clone()).collect();
     let parts = load_blob_parts(conn, &ids)?;
     let mut by_ref: HashMap<&str, Vec<BlobPartModel>> = HashMap::new();

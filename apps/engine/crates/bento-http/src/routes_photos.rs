@@ -273,7 +273,7 @@ async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri:
         // Overlays for the whole page in one batch, then put back into their groups.
         let sizes: Vec<usize> = groups.iter().map(|group| group.assets.len()).collect();
         let flat: Vec<AssetResponse> = groups.iter().flat_map(|group| group.assets.iter().cloned()).collect();
-        let flat = _apply_grid_details(&state, flat)?;
+        let flat = _apply_grid_details(&state, flat).await?;
         let mut flat = flat.into_iter();
         let groups = groups
             .into_iter()
@@ -540,7 +540,7 @@ async fn add_album_item(
 async fn photo_detail(State(state): State<AppState>, Path(asset_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
         let asset = _asset_dependencies(&state)?.files.get_asset(&asset_id).await?;
-        let mut responses = _apply_grid_details(&state, vec![_asset_response(&asset, false)])?;
+        let mut responses = _apply_grid_details(&state, vec![_asset_response(&asset, false)]).await?;
         let mut response = responses
             .pop()
             .ok_or_else(|| DomainError::new("internal_error", "Empty response page", Default::default()))?;
@@ -578,15 +578,18 @@ async fn edit_photo_date(
     if let Err(response) = check_max_length(&["body", "taken_local"], Some(&body.taken_local), 26) {
         return response;
     }
-    let result = _product_dependencies(&state)
-        .photos
-        .edit_date(&EditPhotoDateCommand {
-            asset_id,
-            taken_local: body.taken_local,
-            offset_min: body.offset_min,
-        })
-        .await
-        .and_then(|asset| _with_local_state(&state, &asset));
+    let result = async {
+        let asset = _product_dependencies(&state)
+            .photos
+            .edit_date(&EditPhotoDateCommand {
+                asset_id,
+                taken_local: body.taken_local,
+                offset_min: body.offset_min,
+            })
+            .await?;
+        _with_local_state(&state, &asset).await
+    }
+    .await;
     respond(result, error(&headers))
 }
 
@@ -609,11 +612,11 @@ async fn rotate_photo(
             body.degrees.clone(),
         );
     };
-    let result = _product_dependencies(&state)
-        .photos
-        .rotate(&asset_id, degrees)
-        .await
-        .and_then(|asset| _with_local_state(&state, &asset));
+    let result = async {
+        let asset = _product_dependencies(&state).photos.rotate(&asset_id, degrees).await?;
+        _with_local_state(&state, &asset).await
+    }
+    .await;
     respond(result, error(&headers))
 }
 
@@ -635,7 +638,7 @@ async fn set_photo_favorite(
         if asset.favorite != body.favorite {
             asset = dependencies.photos.toggle_favorite(&asset_id).await?;
         }
-        _with_local_state(&state, &asset)
+        _with_local_state(&state, &asset).await
     }
     .await;
     respond(result, error(&headers))
@@ -659,8 +662,8 @@ fn literal_error(loc: &[&str], allowed: &[&str], input: Value) -> Response {
     invalid("literal_error", loc, &format!("Input should be {expected}"), input)
 }
 
-fn _with_local_state(state: &AppState, asset: &Asset) -> Result<AssetResponse, DomainError> {
-    _apply_local_state(state, _asset_response(asset, false))
+async fn _with_local_state(state: &AppState, asset: &Asset) -> Result<AssetResponse, DomainError> {
+    _apply_local_state(state, _asset_response(asset, false)).await
 }
 
 fn _timeline_group_response(found: &HashMap<String, Asset>, group: &TimelineGroup) -> PhotoTimelineGroupResponse {

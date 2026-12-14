@@ -3,6 +3,7 @@
 pub mod cache;
 pub mod local_blob_store;
 pub mod maintenance;
+pub mod orphan_sweep;
 pub mod stream_chunks;
 pub mod telegram_vault_blob_store;
 

@@ -1,4 +1,5 @@
 pub mod completion;
+pub mod playback;
 pub mod service;
 
 pub use completion::{PROCESSING_JOB_TYPES, ProcessingCompletionService, processing_job_types};

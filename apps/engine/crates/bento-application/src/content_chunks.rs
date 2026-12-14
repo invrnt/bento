@@ -1,10 +1,10 @@
-//! Ranged reads of remote originals through a local cache of aligned plaintext chunks.
+//! Ranged reads of remote blobs through a local cache of aligned plaintext chunks.
 //!
-//! Remote originals above the full-fetch threshold are streamed by range. Every remote read covers one whole
-//! [`STREAM_CHUNK_BYTES`]-aligned chunk of the plaintext (the last one truncated at the blob end), so repeated and
-//! overlapping ranges (a browser re-reading an MP4's `moov` box, seeking, reopening) are served from the chunk cache.
-//! Concurrent requests for one chunk share a single remote fetch; a failed or cancelled fetch leaves nothing behind,
-//! so the next request simply tries again.
+//! Remote originals above the full-fetch threshold, and every remote video playback copy, are streamed by range.
+//! Every remote read covers one whole [`STREAM_CHUNK_BYTES`]-aligned chunk of the plaintext (the last one truncated
+//! at the blob end), so repeated and overlapping ranges (a browser re-reading an MP4's `moov` box, seeking,
+//! reopening) are served from the chunk cache. Concurrent requests for one chunk share a single remote fetch; a
+//! failed or cancelled fetch leaves nothing behind, so the next request simply tries again.
 
 use std::collections::HashMap;
 use std::sync::Arc;

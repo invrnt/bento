@@ -32,8 +32,10 @@ import {
 } from "./videoPlayerModel";
 
 export type VideoPlayerProps = {
-  /** Streamed original (`contentUrl(asset)`). */
+  /** The stream to play (`videoSourceFor(asset).src`): the original, or its lighter playback copy. */
   src: string;
+  /** Played instead, once, when `src` fails to load (the original behind a playback copy); keeps position and play. */
+  fallbackSrc?: string | null;
   /** Accessible name (the filename). */
   label: string;
   /** The fitted box in CSS px, computed by the stage; the player fills exactly this box. */
@@ -60,7 +62,7 @@ export type VideoPlayerProps = {
  */
 export function VideoPlayer(props: VideoPlayerProps) {
   // A new source starts from a clean slate (position, buffering, error, first frame).
-  return <Player key={props.src} {...props} />;
+  return <Player key={`${props.src}\n${props.fallbackSrc ?? ""}`} {...props} />;
 }
 
 function Player({
@@ -68,6 +70,7 @@ function Player({
   className,
   downloadUrl,
   durationMs,
+  fallbackSrc,
   globalShortcuts = false,
   height,
   label,
@@ -102,6 +105,8 @@ function Player({
   const [focusVisibleInside, setFocusVisibleInside] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showLoading, setShowLoading] = useState(false);
+  const [activeSrc, setActiveSrc] = useState(src);
+  const resumePlay = useRef(false);
 
   const duration = resolveDuration(mediaDuration, durationMs);
   const durationRef = useRef(duration);
@@ -241,6 +246,14 @@ function Player({
       play();
     }
   }, [autoPlay, play]);
+
+  // Switched to the fallback after the first source failed: carry on playing if it was.
+  useEffect(() => {
+    if (activeSrc !== src && resumePlay.current) {
+      resumePlay.current = false;
+      play();
+    }
+  }, [activeSrc, play, src]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -401,6 +414,14 @@ function Player({
             syncMedia();
           }}
           onError={() => {
+            const video = videoRef.current;
+            if (fallbackSrc && activeSrc !== fallbackSrc) {
+              resumeAt.current = video?.currentTime || currentTimeRef.current;
+              resumePlay.current = wantsPlay;
+              setWaiting(false);
+              setActiveSrc(fallbackSrc);
+              return;
+            }
             setError(true);
             setWantsPlay(false);
           }}
@@ -450,7 +471,7 @@ function Player({
           playsInline
           preload="metadata"
           ref={videoRef}
-          src={src}
+          src={activeSrc}
         />
       </div>
 
