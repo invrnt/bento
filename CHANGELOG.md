@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop**: Settings fits the window instead of scrolling sideways. In narrower windows the section tabs wrap onto
+  a second row and every tab's cards, fields and buttons shrink to the available width.
+
 ## [0.3.2] - 2026-12-13
 
 ### Changed

@@ -101,12 +101,14 @@ export function DeviceRow({
               icon={<PencilLine />}
               label={tf("devices.rename.action", { name: device.name })}
               onClick={rename.startEditing}
+              tooltipAlign="end"
             />
             {device.current ? null : (
               <IconButton
                 icon={<Trash2 />}
                 label={tf("devices.remove.action", { name: device.name })}
                 onClick={onRemove}
+                tooltipAlign="end"
               />
             )}
           </div>
