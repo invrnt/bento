@@ -133,7 +133,7 @@ running that release's own installer (`scripts/install/install.sh` / `install.ps
 into the folder this `bento` runs from, so signature and SHA-256 checks are the installer's. The latest version comes
 from `BENTO_CLI_BASE_URL/VERSION` when set, else GitHub `releases/latest`; `BENTO_CLI_INSTALLER_URL` overrides the
 installer URL. Install method from the executable path: `<dir>/app/bento[.exe]` → `script`, `/opt/bento-cli` → `deb`,
-anything else → `unknown`; `deb` and `unknown` only report the command to run (`status: "manual"`). On Windows the
+anything else → `unknown`. `deb` runs the same installer with `BENTO_CLI_PACKAGE=deb` (download, verify, `sudo apt-get install`) when stdin is a terminal or the process is root and that release's installer knows the mode; otherwise, and for `unknown`, it only reports the command to run (`status: "manual"`). With stderr on a terminal the installer gets `BENTO_INSTALL_PROGRESS=1` and draws a download progress bar. On Windows the
 installer runs in a new PowerShell window after this process exits; the profile's daemon is stopped first and started
 again after. Result `Upgrade`: `{current, latest, method, update_available, status, daemon_running?, command?}` with
 `status` one of `up_to_date`, `available` (`--check`), `upgraded`, `started` (Windows), `manual`. Errors:

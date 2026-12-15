@@ -126,6 +126,67 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun oneTapDownloadsThenInstallsWithoutAnotherTap() = runTest {
+        feedResult = { signedRelease() }
+        val checker = checker()
+        val available = checker.check() as UpdateState.Available
+        assertTrue(checker.showPrompt.value)
+        server.enqueue(MockResponse.Builder().body(Buffer().write(apk)).build())
+        checker.installNow()
+        advanceUntilIdle()
+        assertEquals(UpdateState.Installing(available.release), checker.state.value)
+        assertEquals(1, installer.installed.size)
+        // Android's own confirmation window takes over: the prompt steps aside.
+        assertFalse(checker.showPrompt.value)
+    }
+
+    @Test
+    fun oneTapWaitsForTheInstallPermissionAndCarriesOn() = runTest {
+        feedResult = { signedRelease() }
+        packages.canInstall = false
+        val checker = checker()
+        val available = checker.check() as UpdateState.Available
+        server.enqueue(MockResponse.Builder().body(Buffer().write(apk)).build())
+        checker.installNow()
+        advanceUntilIdle()
+        assertEquals(UpdateState.Ready(available.release, needsPermission = true), checker.state.value)
+        assertTrue(checker.showPrompt.value)
+        packages.canInstall = true
+        checker.refreshPermission()
+        advanceUntilIdle()
+        assertEquals(UpdateState.Installing(available.release), checker.state.value)
+    }
+
+    @Test
+    fun laterClosesThePromptForThisProcessOnly() = runTest {
+        feedResult = { signedRelease() }
+        val checker = checker()
+        checker.check()
+        checker.dismissPrompt()
+        assertFalse(checker.showPrompt.value)
+        // The calm card and Ajustes keep their own, persisted dismissal.
+        assertEquals(null, preferences.dismissedVersion)
+        assertTrue(checker().also { it.check() }.showPrompt.value)
+    }
+
+    @Test
+    fun launchCheckSkipsOnlyWhatThisProcessAlreadyKnows() = runTest {
+        var calls = 0
+        feedResult = {
+            calls += 1
+            null
+        }
+        preferences.lastCheckedAt = 42L
+        val fresh = checker()
+        fresh.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        fresh.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun downloadVerifyAndInstall() = runTest {
         feedResult = { signedRelease() }
         val checker = checker()

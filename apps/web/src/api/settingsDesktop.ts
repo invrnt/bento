@@ -43,6 +43,8 @@ export type UpdateState = {
   availableVersion?: string;
   currentVersion: string;
   error?: UpdateError;
+  /** Linux: how Bento was installed; `portable` and `deb` update in place, the others through their own manager. */
+  installKind?: "portable" | "deb" | "pacman" | "rpm" | "appimage" | "flatpak" | "snap" | "system";
   installMode: "automatic" | "manual" | "unsupported";
   progress?: UpdateProgress;
   releaseDate?: string;

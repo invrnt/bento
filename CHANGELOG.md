@@ -15,6 +15,23 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: when Bento opens and a new version is out, a dialog installs it with one click: it downloads, verifies
+  and installs the update, then restarts. An update found while you are using Bento downloads in the background and
+  leaves a notice that stays until you install it.
+- **Android**: when Bento opens and a new version is out, a dialog installs it with one tap: it downloads, verifies
+  and hands the APK to Android's installer, carrying on by itself after you allow Bento to install apps.
+- **CLI**: `bento upgrade` (and `bento update`) shows a progress bar while it downloads, and on a `.deb` install it now
+  downloads, verifies and installs the package with `sudo apt` instead of printing the command.
+
+### Fixed
+
+- **Desktop**: on Linux the updater now installs the update itself. It used to download the `.deb` on every
+  distribution and open it, which on Arch and Omarchy ended up in the browser. Installs from the install script are
+  replaced in place, `.deb` installs go through `pkexec apt-get`, and installs owned by another package manager (AUR,
+  AppImage, Flatpak, Snap) open the release page instead.
+
 ## [0.4.6] - 2026-12-14
 
 ### Added

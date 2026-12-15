@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { DesktopPlatform, UpdateState } from "../../api/settingsDesktop";
+import type { UpdateState } from "../../api/settingsDesktop";
 import { desktopBridge } from "../../api/settingsDesktop";
 
 export type UpdateController = {
@@ -10,10 +10,11 @@ export type UpdateController = {
   supported: boolean;
 };
 
-export function useUpdateController(desktop: DesktopPlatform): UpdateController {
+/** Desktop updater state and commands (Ajustes › General and the update prompt). */
+export function useUpdateController(currentVersion: string): UpdateController {
   const updater = desktopBridge()?.updates;
   const [state, setState] = useState<UpdateState>({
-    currentVersion: desktop.version,
+    currentVersion,
     installMode: "unsupported",
     status: "idle",
   });
@@ -66,11 +67,11 @@ export function useUpdateController(desktop: DesktopPlatform): UpdateController 
   }, [updater]);
 
   const install = useCallback(async () => {
-    if (state.status !== "downloaded" || !updater) return;
+    if (!updater || !canInstall(state)) return;
     try {
-      setState((current) => ({ ...current, status: "installing" }));
-      const result = await updater.install();
-      if (result.action === "manual") setState((current) => ({ ...current, status: "downloaded" }));
+      // "manual" only opens the release page: the state does not change.
+      if (state.installMode !== "manual") setState((current) => ({ ...current, status: "installing" }));
+      await updater.install();
     } catch {
       try {
         setState(await updater.getState());
@@ -78,10 +79,16 @@ export function useUpdateController(desktop: DesktopPlatform): UpdateController 
         setState((current) => ({ ...current, error: { code: "install_failed" }, status: "error" }));
       }
     }
-  }, [state.status, updater]);
+  }, [state, updater]);
 
   return useMemo(
     () => ({ check, download, install, state, supported: Boolean(updater) }),
     [check, download, install, state, updater],
   );
+}
+
+/** Downloaded (or, when a package manager owns the install, merely available): the install button applies. */
+export function canInstall(state: UpdateState): boolean {
+  if (state.installMode === "manual") return state.status === "available" || state.status === "downloaded";
+  return state.status === "downloaded";
 }

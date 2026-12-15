@@ -12,11 +12,12 @@ import { ProgressBar } from "../../components/ProgressBar";
 import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { formatBytes, formatPercent } from "../../lib/format";
+import { formatBytes, formatMessage, formatPercent } from "../../lib/format";
+import { managerLabelKey } from "../updates/updatePrompt";
 import { useUpdateController } from "./useUpdateController";
 
 export function UpdatePanel({ desktop }: { desktop: DesktopPlatform }) {
-  const updater = useUpdateController(desktop);
+  const updater = useUpdateController(desktop.version);
   const [confirmInstall, setConfirmInstall] = useState(false);
   const { state } = updater;
   const downloading = state.status === "downloading";
@@ -81,7 +82,11 @@ export function UpdatePanel({ desktop }: { desktop: DesktopPlatform }) {
         open={confirmInstall}
         title={manual ? t("settings.update.manualTitle") : t("settings.update.installTitle")}
       >
-        <p>{manual ? t("settings.update.manualBody") : t("settings.update.installBody")}</p>
+        <p>
+          {manual
+            ? formatMessage("settings.update.manualBody", { manager: t(managerLabelKey(state)) })
+            : t("settings.update.installBody")}
+        </p>
         <p className="mt-3 font-medium text-ink">
           {manual ? t("settings.update.manualReminder") : t("settings.update.installReminder")}
         </p>
@@ -103,6 +108,13 @@ function UpdateAction({
   state: UpdateState;
   supported: boolean;
 }) {
+  if (state.status === "available" && state.installMode === "manual") {
+    return (
+      <Button className="self-start" leadingIcon={<Rocket />} onClick={onInstall} size="sm" variant="primary">
+        {t("updatePrompt.installManual")}
+      </Button>
+    );
+  }
   if (state.status === "available") {
     return (
       <Button

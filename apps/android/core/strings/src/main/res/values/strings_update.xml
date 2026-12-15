@@ -40,4 +40,11 @@
     <string name="update_row_ready">Bento %1$s está lista para instalar</string>
     <string name="update_row_installing">Esperando tu confirmación</string>
     <string name="update_row_version">Versión %1$s</string>
+    <!-- One-tap prompt at launch -->
+    <string name="update_prompt_title">Bento %1$s está disponible</string>
+    <string name="update_prompt_body">Con un toque se descarga (%1$s), se verifica y Android te pide confirmar la instalación. Tus fotos y archivos no cambian.</string>
+    <string name="update_prompt_install">Instalar ahora</string>
+    <string name="update_prompt_later">Más tarde</string>
+    <string name="update_prompt_background">Seguir en segundo plano</string>
+    <string name="update_prompt_permission">Para instalarla, permite que Bento instale apps. Al volver, la instalación sigue sola.</string>
 </resources>

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { vi } from "vitest";
+import type { LinuxInstall } from "../../src/main/linux-install";
 import { encodeUpdatePublicKey, encodeUpdateSignature, signUpdateManifest } from "../../src/main/update-signature";
 import { UpdateController } from "../../src/main/updater";
 
@@ -49,6 +50,10 @@ export interface FixtureOptions {
   updatePublicKey?: string | null;
   /** Builds the controller without any update public key (and publishes no signature). */
   withoutUpdateKey?: boolean;
+  /** Linux install the controller detects (default: a `.deb` it can install with pkexec). */
+  linuxInstall?: LinuxInstall | null;
+  /** More manifest assets (same bytes), e.g. kinds a newer release adds. */
+  extraAssets?: Array<{ kind: string; filename: string }>;
 }
 
 export async function setup(options: FixtureOptions = {}) {
@@ -82,6 +87,17 @@ export async function setup(options: FixtureOptions = {}) {
       kind: "installer",
       filename: installerName,
       url: `https://github.com/invrnt/bento/releases/download/v0.2.0/${encodeURIComponent(installerName)}`,
+      sha256: artifactHash,
+      size: artifactBytes.length,
+    });
+  }
+  for (const extra of options.extraAssets ?? []) {
+    assets.push({
+      platform,
+      arch: "x64",
+      kind: extra.kind,
+      filename: extra.filename,
+      url: `https://github.com/invrnt/bento/releases/download/v${version}/${encodeURIComponent(extra.filename)}`,
       sha256: artifactHash,
       size: artifactBytes.length,
     });
@@ -162,7 +178,20 @@ export async function setup(options: FixtureOptions = {}) {
     throw new Error("unexpected request");
   });
   const autoUpdater = new FakeAutoUpdater();
-  const openPath = vi.fn(async () => "");
+  const openExternal = vi.fn(async (_url: string) => undefined);
+  const linuxInstall: LinuxInstall | null =
+    options.linuxInstall === undefined
+      ? { kind: "deb", installDir: "/usr/lib/bento-desktop", installer: ["/usr/bin/pkexec", "/usr/bin/apt-get"] }
+      : options.linuxInstall;
+  const linuxSteps = {
+    preparePortable: vi.fn(
+      async (_archive: string, installDir: string, _executable: string) => `${installDir}.update/x`,
+    ),
+    swapPortable: vi.fn(async (_prepared: string, _installDir: string) => undefined),
+    cleanupPortable: vi.fn(async (_installDir: string) => undefined),
+    installDeb: vi.fn(async (_installer: string[], _file: string) => undefined),
+  };
+  const relaunch = vi.fn();
   const beforeInstall = vi.fn(async () => undefined);
   const recoverAfterInstallFailure = vi.fn(async () => undefined);
   const watchdogs: Array<() => void> = [];
@@ -178,7 +207,10 @@ export async function setup(options: FixtureOptions = {}) {
     isPackaged: options.isPackaged ?? true,
     stagingRoot: root,
     autoUpdater,
-    openPath,
+    openExternal,
+    detectLinuxInstall: linuxInstall ? async () => linuxInstall : undefined,
+    linuxSteps,
+    relaunch,
     beforeInstall,
     recoverAfterInstallFailure,
     fetch: fetch as typeof globalThis.fetch,
@@ -196,7 +228,9 @@ export async function setup(options: FixtureOptions = {}) {
     createController,
     fetch,
     autoUpdater,
-    openPath,
+    openExternal,
+    linuxSteps,
+    relaunch,
     beforeInstall,
     recoverAfterInstallFailure,
     scheduleInstallWatchdog,

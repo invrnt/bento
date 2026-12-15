@@ -176,6 +176,12 @@ export type UpdateStatus =
 
 export type UpdateInstallMode = "automatic" | "manual" | "unsupported";
 
+/**
+ * Linux: how this copy was installed. `portable` (the install.sh folder) and `deb` install automatically; the others
+ * are updated by their own package manager, so Bento opens the release page instead.
+ */
+export type UpdateInstallKind = "portable" | "deb" | "pacman" | "rpm" | "appimage" | "flatpak" | "snap" | "system";
+
 export interface UpdateProgress {
   percent: number;
   transferredBytes: number;
@@ -186,6 +192,7 @@ export interface UpdateProgress {
 export interface UpdateState {
   status: UpdateStatus;
   installMode: UpdateInstallMode;
+  installKind?: UpdateInstallKind;
   currentVersion: string;
   availableVersion?: string;
   releaseName?: string;

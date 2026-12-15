@@ -92,6 +92,58 @@ describe.skipIf(!CAN_INSTALL)("install.sh signature", () => {
     expect(result.stdout).not.toContain("signature was not checked");
   });
 
+  test("with progress on, the archive still installs", () => {
+    setUp();
+    signing.sign(release, key);
+    const result = install({ BENTO_ALLOWED_SIGNERS: allowed, BENTO_INSTALL_PROGRESS: "1" });
+    expect([result.status, result.stderr]).toEqual([0, result.stderr]);
+    expect(installed()).toBe(true);
+    expect(result.stdout).toContain("Verified (SHA-256");
+  });
+
+  test.skipIf(OS_NAME !== "linux")("deb mode verifies the .deb and hands it to apt", () => {
+    setUp();
+    const debArch = ARCH === "x64" ? "amd64" : "arm64";
+    const deb = `bento-cli_${VERSION}_${debArch}.deb`;
+    writeFileSync(join(release, deb), "not really a deb");
+    signing.writeSums(release);
+    signing.sign(release, key);
+    const bin = t.path("fake-bin");
+    const log = t.path("apt.log");
+    // Root runs apt-get itself; anyone else goes through sudo: both fakes log their arguments.
+    makeExecutable(join(bin, "apt-get"), `#!/bin/sh\necho "apt-get $*" >> "${log}"\n`);
+    makeExecutable(join(bin, "sudo"), `#!/bin/sh\necho "sudo" >> "${log}"\nexec "$@"\n`);
+    const result = install({
+      BENTO_ALLOWED_SIGNERS: allowed,
+      BENTO_CLI_PACKAGE: "deb",
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+    });
+    expect([result.status, result.stderr]).toEqual([0, result.stderr]);
+    expect(readFileSync(log, "utf8")).toMatch(new RegExp(`apt-get install -y --allow-downgrades \\S+/${deb}`));
+    expect(installed()).toBe(false);
+  });
+
+  test.skipIf(OS_NAME !== "linux")("deb mode refuses a .deb that does not match SHA256SUMS", () => {
+    setUp();
+    const debArch = ARCH === "x64" ? "amd64" : "arm64";
+    const deb = `bento-cli_${VERSION}_${debArch}.deb`;
+    writeFileSync(join(release, deb), "signed bytes");
+    signing.writeSums(release);
+    signing.sign(release, key);
+    writeFileSync(join(release, deb), "swapped bytes");
+    const bin = t.path("fake-bin");
+    const log = t.path("apt.log");
+    makeExecutable(join(bin, "apt-get"), `#!/bin/sh\necho "apt-get $*" >> "${log}"\n`);
+    const result = install({
+      BENTO_ALLOWED_SIGNERS: allowed,
+      BENTO_CLI_PACKAGE: "deb",
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("checksum mismatch");
+    expect(existsSync(log)).toBe(false);
+  });
+
   test("a missing signature is refused", () => {
     setUp();
     const result = install({ BENTO_ALLOWED_SIGNERS: allowed });

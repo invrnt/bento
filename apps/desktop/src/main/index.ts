@@ -46,6 +46,7 @@ import { FolderBackupController } from "./folder-backup";
 import { createStrings, type MainStrings } from "./i18n";
 import { registerIpcHandlers } from "./ipc";
 import { LaunchRouter } from "./launch-router";
+import { detectLinuxInstall } from "./linux-install";
 import { LoginItemController } from "./login-items";
 import { DesktopNotifier } from "./notifications";
 import { PdfSaver } from "./pdf";
@@ -262,7 +263,12 @@ async function startDesktop(): Promise<void> {
       : buildConfig.updatePublicKey,
     warn: (message) => log.write("warn", message),
     autoUpdater,
-    openPath: (filePath) => shell.openPath(filePath),
+    openExternal: (url) => shell.openExternal(url),
+    detectLinuxInstall: () => detectLinuxInstall({ execPath: process.execPath, env: process.env }),
+    relaunch: () => {
+      app.relaunch();
+      app.exit(0);
+    },
     beforeInstall: () =>
       prepareForUpdateInstall(
         () => {
