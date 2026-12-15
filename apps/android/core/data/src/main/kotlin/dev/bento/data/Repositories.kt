@@ -15,6 +15,7 @@ import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.DeviceRemovalPreviewResponse
 import dev.bento.api.generated.DeviceRemovalRequest
 import dev.bento.api.generated.DeviceRemovalResponse
+import dev.bento.api.generated.DeviceRemovalStatusResponse
 import dev.bento.api.generated.DeviceRenameRequest
 import dev.bento.api.generated.DeviceResponse
 import dev.bento.api.generated.DriveItemResponse
@@ -364,6 +365,9 @@ class DevicesRepository(private val api: BentoEndpoints, private val invalidatio
         api.renameDevice(deviceId, DeviceRenameRequest(name)).also { invalidations.invalidate(Topic.DEVICES) }
 
     suspend fun removalPreview(deviceId: String): DeviceRemovalPreviewResponse = api.previewDeviceRemoval(deviceId)
+
+    /** The step the running removal is on; `remove` only answers once every step is done. */
+    suspend fun removalStatus(): DeviceRemovalStatusResponse = api.deviceRemovalStatus()
 
     suspend fun remove(deviceId: String, excludeDeviceIds: List<String>? = null): DeviceRemovalResponse =
         api.removeDevice(deviceId, DeviceRemovalRequest(excludeDeviceIds)).also {

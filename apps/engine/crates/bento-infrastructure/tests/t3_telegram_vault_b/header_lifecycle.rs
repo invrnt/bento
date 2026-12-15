@@ -174,6 +174,7 @@ async fn rotation_leaves_no_header_the_old_code_can_open() {
 
     let new_code = first.vault.rotate_recovery_code().await.unwrap();
 
+    // No wait for the background catch-up: the header just replaced is deleted before the rotation returns.
     let headers = header_messages(&first, &layout);
     let pinned = first
         .cloud()
@@ -240,6 +241,7 @@ async fn header_cleanup_is_best_effort_and_catches_up_later() {
 
     first.hooks().fail_delete_sync = true;
     let rotated_code = first.vault.rotate_recovery_code().await.unwrap();
+    first.vault.settle_header_cleanup().await;
     assert_eq!(header_messages(&first, &layout).len(), 2);
     let logged = records.text();
     assert!(logged.contains("superseded vault header"), "{logged}");
@@ -250,6 +252,8 @@ async fn header_cleanup_is_best_effort_and_catches_up_later() {
     // The next header update (any device) deletes what the failed cleanup left behind.
     first.hooks().fail_delete_sync = false;
     second.vault.rotate_recovery_code().await.unwrap();
+    // The header it replaced goes at once; the older leftover goes in the background catch-up.
+    second.vault.settle_header_cleanup().await;
     let newest = second
         .cloud()
         .chat(layout.sync_channel_id, None)

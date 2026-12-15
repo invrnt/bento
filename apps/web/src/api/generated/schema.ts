@@ -243,6 +243,18 @@ export type DeviceRemovalPreviewResponse = {
   recipients: DeviceResponse[];
 };
 
+export type DeviceRemovalProgressResponse = {
+  device_id: string;
+  error_code: string | null;
+  started_at: string;
+  /** running, done or failed. */
+  state: string;
+  /** The step running now, or where it stopped: keys, grants or recovery_kit. */
+  step: string;
+  /** Every step, in order. */
+  steps: string[];
+};
+
 export type DeviceRemovalRequest = {
   exclude_device_ids?: string[];
 };
@@ -253,6 +265,11 @@ export type DeviceRemovalResponse = {
   recovery_qr: QrMatrix;
   removed_device_ids: string[];
   telegram_session_closed: boolean;
+};
+
+export type DeviceRemovalStatusResponse = {
+  /** Null when no removal ran in this engine process. */
+  removal: DeviceRemovalProgressResponse | null;
 };
 
 export type DeviceRenameRequest = {

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Device } from "../../api/devices";
-import { useDeviceRemoval, useDeviceRename } from "../../features/devices/useDevices";
+import { useDeviceRemoval, useDeviceRename, useRemovalStep } from "../../features/devices/useDevices";
 import { FakeHttpError, fakeApi } from "../core/testkit";
 
 const device = (overrides: Partial<Device>): Device => ({
@@ -81,5 +81,26 @@ describe("useDeviceRemoval", () => {
     expect(result.current.busy).toBe(false);
     expect(onRemoved).not.toHaveBeenCalled();
     await waitFor(() => expect(api.callsTo("GET /devices/dev_mac/removal-preview")).toHaveLength(2));
+  });
+});
+
+describe("useRemovalStep", () => {
+  const progress = (deviceId: string, step: string, state = "running") => ({
+    removal: { device_id: deviceId, error_code: null, started_at: "", state, step, steps: [] },
+  });
+
+  it("follows the running removal of this device and ignores others", async () => {
+    const api = fakeApi({ "GET /devices/removal": progress("dev_other", "recovery_kit") });
+    const { rerender, result } = renderHook(({ active }) => useRemovalStep(api.client, "dev_mac", active, 5), {
+      initialProps: { active: false },
+    });
+    expect(api.callsTo("GET /devices/removal")).toHaveLength(0);
+
+    rerender({ active: true });
+    await waitFor(() => expect(api.callsTo("GET /devices/removal").length).toBeGreaterThan(0));
+    expect(result.current).toBe("keys");
+
+    api.on("GET /devices/removal", progress("dev_mac", "grants"));
+    await waitFor(() => expect(result.current).toBe("grants"));
   });
 });

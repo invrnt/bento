@@ -77,11 +77,12 @@ Error codes: `telegram_not_available` (no build credentials), `telegram_login_ex
 | PATCH | `/devices/{id}` | `{name}` | `Device` |
 | GET | `/devices/{id}/removal-preview` | – | `{recipients: [Device]}`: the active devices that would receive the new keys if `{id}` were removed now (this device first). `409 device_is_current`, `404 device_not_found` |
 | DELETE | `/devices/{id}` | optional `{exclude_device_ids: [string]}` (≤ 256) | `{device: Device, telegram_session_closed: bool, recovery_code, recovery_qr: QR, removed_device_ids: [string]}` (mandatory new kit; `removed_device_ids` = `{id}` then every excluded id). Excluded devices are removed too, get no key grant, and keep their Telegram sessions. `400 device_exclusion_invalid` for unknown ids or this device |
+| GET | `/devices/removal` | – | `{removal: {device_id, state: "running|done|failed", step: "keys|grants|recovery_kit", steps, started_at, error_code} \| null}`: the last removal of this engine process, polled while `DELETE /devices/{id}` runs. Never carries the recovery code |
 | POST | `/devices/{id}/acknowledge` | – | `Device` with `needs_review: false` (the person reviewed a device first seen through sync) |
 
 `Device`: `{id, name, platform: "linux|macos|windows|other", added_at, last_seen_at, current, removed_at, introduced_by: string|null, first_seen_at: string|null, needs_review: bool}`. `introduced_by` is the device whose sync data introduced this one on this device (null when it was added here, e.g. as pairing host); `needs_review` is true for active devices first seen through sync and not acknowledged yet (they also appear as Activity `new_device` items).
 
-Web flow for removal: fetch the preview, show the recipients, let the person tick unknown ones (`needs_review` ones first), then `DELETE` with `exclude_device_ids`.
+Removal flow (web and Android): fetch the preview; offer the other devices (not this one) as "remove at the same time", unfolded only when one `needs_review`; then `DELETE` with `exclude_device_ids` and poll `GET /devices/removal` for the current step until it answers. The engine runs the removal on its own task, so a client that stops waiting does not cut a rotation in half.
 
 ## Pairing
 

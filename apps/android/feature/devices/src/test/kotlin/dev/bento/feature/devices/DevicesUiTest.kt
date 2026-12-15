@@ -66,9 +66,11 @@ class DevicesUiTest {
         compose.setContent {
             BentoTheme { RemovalSheetBody(removal, DevicesActions(onConfirmRemoval = { confirmed = true })) }
         }
-        compose.onNodeWithText("Dejará de sincronizarse y se cerrará su sesión de Telegram.").assertExists()
-        compose.onNodeWithText("También se quitará 1 dispositivo más").assertExists()
-        compose.onNodeWithText("Este teléfono: siempre conserva el acceso").assertExists()
+        compose.onNodeWithText("se cerrará su sesión de Telegram", substring = true).assertExists()
+        // An unreviewed device keeps the "remove at the same time" list open; this phone is never offered.
+        compose.onNodeWithText("Quitar otros dispositivos a la vez").assertExists()
+        compose.onNodeWithText("Equipo raro", substring = true).assertExists()
+        compose.onNodeWithText("Pixel 8", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Quitar 2 dispositivos").performClick()
         assertEquals(true, confirmed)
     }
@@ -113,5 +115,20 @@ class DevicesUiTest {
         compose.onNodeWithText("Este teléfono").assertExists()
         compose.onNodeWithText("Revisar").performClick()
         assertEquals("req_1", reviewed)
+    }
+
+    @Test
+    fun removalShowsItsStepsWhileRunning() {
+        val removal = RemovalState(
+            device = d(TrustFixtures.device("d_lap", "Portátil")),
+            loadingPreview = false,
+            removing = true,
+            step = RemovalStep.RecoveryKit
+        )
+        compose.setContent { BentoTheme { RemovalSheetBody(removal, DevicesActions()) } }
+        compose.onNodeWithText("Creando claves nuevas").assertExists()
+        compose.onNodeWithText("Preparando tu nuevo kit de recuperación").assertExists()
+        compose.onNodeWithText("Mantén Bento abierto", substring = true).assertExists()
+        compose.onNodeWithText("Cancelar").assertDoesNotExist()
     }
 }

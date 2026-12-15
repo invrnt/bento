@@ -33,20 +33,17 @@
 
     <string name="devices_remove_action">Remove device</string>
     <string name="devices_remove_title">Remove “%1$s”?</string>
-    <string name="devices_remove_consequence_sync">It will stop syncing and its Telegram session will be closed.</string>
-    <string name="devices_remove_consequence_local">What it already downloaded stays on that device: it can’t be erased remotely.</string>
+    <string name="devices_remove_summary">It will stop syncing and its Telegram session will be closed. What it already downloaded stays on it.</string>
+    <string name="devices_remove_others_toggle">Remove other devices at the same time</string>
+    <string name="devices_remove_others_body">Devices you leave off get the new keys. Turn on any you no longer use or don’t recognize.</string>
+    <string name="devices_remove_progress_keys">Creating new keys</string>
+    <string name="devices_remove_progress_grants">Sending them to your other devices</string>
+    <string name="devices_remove_progress_recovery_kit">Preparing your new recovery kit</string>
+    <string name="devices_remove_progress_hint">This usually takes a few seconds, sometimes up to a minute if Telegram is slow. Keep Bento open.</string>
     <string name="devices_remove_consequence_kit">Bento will change your cloud’s keys and give you a new recovery kit. The current one will stop working.</string>
-    <string name="devices_remove_keep_title">They keep access</string>
-    <string name="devices_remove_keep_body">They receive the new keys. Turn off the ones you don’t recognize to remove them too.</string>
     <string name="devices_remove_keep_loading">Looking for your other devices…</string>
     <string name="devices_remove_keep_failed">The device list couldn’t be loaded. You can still remove this device.</string>
-    <string name="devices_remove_this_keeps">This phone: always keeps access</string>
     <string name="devices_remove_unreviewed">Not reviewed</string>
-    <plurals name="devices_remove_excluded">
-        <item quantity="one">%1$d more device will also be removed</item>
-        <item quantity="other">%1$d more devices will also be removed</item>
-    </plurals>
-    <string name="devices_remove_excluded_body">They won’t receive the new keys, so they can’t open what you upload from now on. Their Telegram session stays open until you close it from Telegram › Settings › Devices.</string>
     <string name="devices_remove_confirm">Remove device</string>
     <plurals name="devices_remove_confirm_many">
         <item quantity="one">Remove %1$d device</item>

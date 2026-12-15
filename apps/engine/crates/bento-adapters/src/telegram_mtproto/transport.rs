@@ -299,6 +299,18 @@ impl VaultTransportPort for MtprotoVaultTransport {
             .await
     }
 
+    async fn pinned_message_id(&self, layout: &VaultLayout) -> Result<Option<i64>, DomainError> {
+        let session = &self.session;
+        let channel_id = layout.sync_channel_id;
+        self.session
+            .call(move |client| async move {
+                let channel = session.input_peer(&client, channel_id).await?;
+                let full = full_channel(&client, &channel).await?;
+                Ok(full.pinned_msg_id.filter(|id| *id != 0).map(i64::from))
+            })
+            .await
+    }
+
     async fn publish_header_text(&self, layout: &VaultLayout, text: &str) -> Result<i64, DomainError> {
         check_text(text)?;
         let session = &self.session;

@@ -18,12 +18,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use bento_domain::account::TelegramAuthorization;
-use bento_domain::devices::{Device, DeviceRemoval};
+use bento_domain::devices::{Device, DeviceRemoval, DeviceRemovalProgress, DeviceRemovalStep};
 use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
 use bento_domain::sync::SyncMessageKind;
@@ -144,6 +145,7 @@ pub struct DeviceService {
     crypto: Arc<dyn VaultCryptoPort>,
     clock: DeviceClock,
     removal_lock: tokio::sync::Mutex<()>,
+    progress: parking_lot::Mutex<Option<DeviceRemovalProgress>>,
 }
 
 impl std::fmt::Debug for DeviceService {
@@ -169,6 +171,7 @@ impl DeviceService {
             crypto,
             clock: clock.unwrap_or_else(|| Arc::new(Utc::now)),
             removal_lock: tokio::sync::Mutex::new(()),
+            progress: parking_lot::Mutex::new(None),
         }
     }
 
@@ -250,8 +253,45 @@ impl DeviceService {
         Ok(plan.recipients)
     }
 
+    /// The last removal of this process (`GET /devices/removal`), so a screen can show its steps while it runs.
+    pub fn removal_progress(&self) -> Option<DeviceRemovalProgress> {
+        self.progress.lock().clone()
+    }
+
+    fn mark(&self, step: DeviceRemovalStep) {
+        let mut progress = self.progress.lock();
+        if let Some(current) = progress.as_ref() {
+            *progress = Some(current.at(step));
+        }
+    }
+
     pub async fn remove(&self, device_id: &str, exclude_device_ids: &[String]) -> Result<DeviceRemoval, DomainError> {
         let _guard = self.removal_lock.lock().await;
+        *self.progress.lock() = Some(DeviceRemovalProgress::started(device_id, self.now()));
+        let started = Instant::now();
+        let result = self.remove_locked(device_id, exclude_device_ids).await;
+        let mut progress = self.progress.lock();
+        if let Some(current) = progress.as_ref() {
+            *progress = Some(match &result {
+                Ok(_) => current.finished(),
+                Err(error) => current.failed(error.code.clone()),
+            });
+        }
+        tracing::info!(
+            target: LOG_TARGET,
+            "device removal of {} {} in {} ms",
+            device_id,
+            if result.is_ok() { "finished" } else { "failed" },
+            started.elapsed().as_millis()
+        );
+        result
+    }
+
+    async fn remove_locked(
+        &self,
+        device_id: &str,
+        exclude_device_ids: &[String],
+    ) -> Result<DeviceRemoval, DomainError> {
         let mut device = self.require(device_id).await?;
         if device.current {
             return Err(device_is_current_error(device_id));
@@ -281,9 +321,13 @@ impl DeviceService {
             device_id,
             excluded.len()
         );
-        let closed = self.close_telegram_session(&device).await;
         let also_removed: BTreeSet<String> = excluded.iter().map(|other| other.id.clone()).collect();
-        let recovery_code = self.rotate(&context, device_id, &also_removed).await?;
+        // Independent Telegram work: closing the session does not wait for the rotation, nor the other way round.
+        let (closed, rotated) = tokio::join!(
+            self.close_telegram_session(&device),
+            self.rotate(&context, device_id, &also_removed)
+        );
+        let recovery_code = rotated?;
         Ok(DeviceRemoval {
             device,
             telegram_session_closed: closed,
@@ -356,11 +400,18 @@ impl DeviceService {
     ) -> Result<String, DomainError> {
         let mut removed_device_ids = also_removed.clone();
         removed_device_ids.insert(removed_device_id.to_owned());
+        let step = Instant::now();
         // Verified at the epoch that is still current, so the new header may keep its snapshot pointer.
         self.vault.read_header().await?;
         let keyring = self.crypto.rotate_keyring(&context.keyring)?;
+        tracing::info!(target: LOG_TARGET, "removal step keys took {} ms", step.elapsed().as_millis());
+        self.mark(DeviceRemovalStep::Grants);
+        let step = Instant::now();
         self.publish_grants(context, &keyring, &removed_device_ids).await?;
         self.vault.update_keyring(&keyring).await?;
+        tracing::info!(target: LOG_TARGET, "removal step grants took {} ms", step.elapsed().as_millis());
+        self.mark(DeviceRemovalStep::RecoveryKit);
+        let step = Instant::now();
         let recovery_code = self.crypto.generate_recovery_code();
         let wrap = self.crypto.wrap_for_recovery(&keyring, &recovery_code)?;
 
@@ -384,6 +435,7 @@ impl DeviceService {
         if let Some(recorder) = self.vault.as_recovery_kit_recorder() {
             recorder.remember_recovery_kit(&recovery_code, &wrap).await?;
         }
+        tracing::info!(target: LOG_TARGET, "removal step recovery_kit took {} ms", step.elapsed().as_millis());
         tracing::info!(target: LOG_TARGET, "vault keys rotated to epoch {}", keyring.current_epoch);
         Ok(recovery_code)
     }
@@ -459,7 +511,7 @@ mod tests {
         FakeVaultCrypto, LAYOUT_VAULT_ID, MemoryDevices, MemoryTransport, MemoryVault, StubAccount, layout,
     };
     use bento_domain::account::TelegramAuthorization;
-    use bento_domain::devices::DevicePlatform;
+    use bento_domain::devices::{DevicePlatform, DeviceRemovalState};
     use bento_domain::sync_codec::b64url_encode;
     use chrono::TimeZone;
 
@@ -577,8 +629,14 @@ mod tests {
             Arc::clone(&transport),
         );
 
+        assert_eq!(devices_service.removal_progress(), None);
         let incomplete = devices_service.remove(&other.device_id, &[]).await.unwrap_err();
         assert_eq!(incomplete.code, DEVICE_ROTATION_INCOMPLETE);
+        let failed = devices_service.removal_progress().unwrap();
+        assert_eq!(failed.device_id, other.device_id);
+        assert_eq!(failed.state, DeviceRemovalState::Failed);
+        assert_eq!(failed.step, DeviceRemovalStep::RecoveryKit, "it stopped at the header");
+        assert_eq!(failed.error_code.as_deref(), Some(DEVICE_ROTATION_INCOMPLETE));
         assert_eq!(account.terminated(), vec![55]);
         assert_eq!(devices.item(&other.device_id).unwrap().removed_at, Some(now()));
         assert_eq!(vault.keyring().unwrap().current_epoch, 2);
@@ -596,6 +654,8 @@ mod tests {
         let retry = devices_service.remove(&other.device_id, &[]).await.unwrap();
         assert_eq!(retry.device.removed_at, Some(now()));
         assert!(!retry.recovery_code.is_empty());
+        let done = devices_service.removal_progress().unwrap();
+        assert_eq!((done.state, done.error_code), (DeviceRemovalState::Done, None));
         let header = vault.last_header().unwrap();
         assert_eq!(header.current_epoch, 3);
         assert!(header.mac.is_none());

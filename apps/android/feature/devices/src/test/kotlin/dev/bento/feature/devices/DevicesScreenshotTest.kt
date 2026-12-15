@@ -84,6 +84,20 @@ class DevicesScreenshotTest {
         )
     }
 
+    @Test fun removalOthersFolded() = shot("removal-others-folded") {
+        RemovalSheetBody(
+            RemovalState(devices[2], loadingPreview = false, recipients = listOf(devices[0], devices[3])),
+            DevicesActions()
+        )
+    }
+
+    @Test fun removalProgress() = shot("removal-progress") {
+        RemovalSheetBody(
+            RemovalState(devices[2], loadingPreview = false, removing = true, step = RemovalStep.Grants),
+            DevicesActions()
+        )
+    }
+
     @Test fun removalFailed() = shot("removal-failed") {
         RemovalSheetBody(
             RemovalState(devices[2], loadingPreview = false, previewFailed = true, failed = RemovalFailure.Generic),

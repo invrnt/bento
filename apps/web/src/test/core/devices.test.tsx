@@ -74,17 +74,34 @@ describe("devices", () => {
     await waitFor(() => expect(api.callsTo("PATCH /devices/dev_mac")[0]?.body).toEqual({ name: "MacBook de Ana" }));
   });
 
-  it("removes a device after explaining the consequences and requires the new kit", async () => {
+  it("removes a device after explaining the consequences, shows its steps and requires the new kit", async () => {
     const onChanged = vi.fn();
+    let finish: () => void = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const api = fakeApi({
-      "DELETE /devices/dev_mac": {
-        device: device({ id: "dev_mac", name: "Portátil de Ana" }),
-        recovery_code: recoveryCode,
-        removed_device_ids: ["dev_mac"],
-        telegram_session_closed: false,
+      "DELETE /devices/dev_mac": async () => {
+        await finished;
+        return {
+          device: device({ id: "dev_mac", name: "Portátil de Ana" }),
+          recovery_code: recoveryCode,
+          removed_device_ids: ["dev_mac"],
+          telegram_session_closed: false,
+        };
       },
       "GET /devices": { items: devices },
       "GET /devices/dev_mac/removal-preview": { recipients: [devices[2]] },
+      "GET /devices/removal": {
+        removal: {
+          device_id: "dev_mac",
+          error_code: null,
+          started_at: "2026-10-01T10:00:00Z",
+          state: "running",
+          step: "grants",
+          steps: ["keys", "grants", "recovery_kit"],
+        },
+      },
       "POST /vault/recovery-code/confirm": vault("ready"),
     });
     render(<DevicesSection accountName="Ana" client={api.client} onChanged={onChanged} vault={vault("ready")} />);
@@ -92,14 +109,19 @@ describe("devices", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Quitar «Portátil de Ana»" }));
     const confirm = screen.getByRole("dialog", { name: "¿Quitar «Portátil de Ana»?" });
     expect(within(confirm).getByText(/se cerrará su sesión de Telegram/)).toBeInTheDocument();
-    expect(within(confirm).getByText(/no se puede borrar a distancia/)).toBeInTheDocument();
+    expect(within(confirm).getByText(/Lo que ya descargó se queda en ese equipo/)).toBeInTheDocument();
     expect(within(confirm).getByText(/kit de recuperación nuevo/)).toBeInTheDocument();
-    // This device always keeps access: it is listed, ticked and locked.
-    const keep = within(confirm).getByRole("group", { name: "Seguirán teniendo acceso" });
-    const me = await within(keep).findByRole("checkbox", { name: /Torre/ });
-    expect(me).toBeChecked();
-    expect(me).toBeDisabled();
+    await waitFor(() => expect(api.callsTo("GET /devices/dev_mac/removal-preview")).toHaveLength(1));
+    // Only this device would keep access, and it cannot be removed: nothing else to offer.
+    expect(within(confirm).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(confirm).queryByText("Quitar otros dispositivos a la vez")).not.toBeInTheDocument();
     fireEvent.click(within(confirm).getByRole("button", { name: "Quitar dispositivo" }));
+
+    // While the keys change, the dialog says which step it is on.
+    expect(await within(confirm).findByText("Enviándolas a tus otros dispositivos")).toBeInTheDocument();
+    expect(within(confirm).getByText("Creando claves nuevas")).toBeInTheDocument();
+    expect(within(confirm).getByText(/Mantén Bento abierto/)).toBeInTheDocument();
+    finish();
 
     const kit = await screen.findByRole("dialog", { name: "Guarda tu nuevo kit de recuperación" });
     expect(within(kit).getByText("Quitaste «Portátil de Ana» de tu nube.")).toBeInTheDocument();
@@ -187,24 +209,20 @@ describe("devices", () => {
     const row = (await screen.findByRole("heading", { name: "Equipo nuevo" })).closest("li")!;
     fireEvent.click(within(row).getByRole("button", { name: "No lo reconozco" }));
     const confirm = screen.getByRole("dialog", { name: "¿Quitar «Equipo nuevo»?" });
-    const keep = within(confirm).getByRole("group", { name: "Seguirán teniendo acceso" });
-    const boxes = await within(keep).findAllByRole("checkbox");
+    // An unknown device would keep access: the list is open from the start. This device is not offered.
+    const others = await within(confirm).findByRole("group", {
+      name: /Los que no marques recibirán las claves nuevas/,
+    });
+    const boxes = within(others).getAllByRole("checkbox");
     expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual([
-      expect.stringContaining("Torre"),
       expect.stringContaining("Otro desconocido"),
       expect.stringContaining("Portátil de Ana"),
     ]);
-    expect(within(boxes[1].closest("label")!).getByText("Nuevo")).toBeInTheDocument();
-    expect(boxes.every((box) => (box as HTMLInputElement).checked)).toBe(true);
-    expect(within(confirm).queryByText(/También se quitará/)).not.toBeInTheDocument();
+    expect(within(boxes[0].closest("label")!).getByText("Nuevo")).toBeInTheDocument();
+    expect(boxes.some((box) => (box as HTMLInputElement).checked)).toBe(false);
 
-    fireEvent.click(boxes[1]);
-    expect(boxes[1]).not.toBeChecked();
-    expect(within(confirm).getByText("También se quitará 1 dispositivo más")).toBeInTheDocument();
-    expect(within(confirm).getByText(/no podrán abrir lo que subas a partir de ahora/)).toBeInTheDocument();
-    expect(
-      within(confirm).getByText(/Lo que ya descargaron seguirá en esos equipos: no se puede borrar a distancia/),
-    ).toBeInTheDocument();
+    fireEvent.click(boxes[0]);
+    expect(boxes[0]).toBeChecked();
     fireEvent.click(within(confirm).getByRole("button", { name: "Quitar 2 dispositivos" }));
 
     const kit = await screen.findByRole("dialog", { name: "Guarda tu nuevo kit de recuperación" });
@@ -229,7 +247,9 @@ describe("devices", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Quitar «Portátil de Ana»" }));
     const confirm = screen.getByRole("dialog", { name: "¿Quitar «Portátil de Ana»?" });
-    fireEvent.click(await within(confirm).findByRole("checkbox", { name: /Otro desconocido/ }));
+    // Known devices: the list stays folded until the person opens it.
+    fireEvent.click(await within(confirm).findByRole("button", { name: "Quitar otros dispositivos a la vez" }));
+    fireEvent.click(within(confirm).getByRole("checkbox", { name: /Otro desconocido/ }));
     fireEvent.click(within(confirm).getByRole("button", { name: "Quitar 2 dispositivos" }));
 
     expect(await within(confirm).findByRole("alert")).toHaveTextContent(

@@ -7,6 +7,7 @@ import dev.bento.testing.MainDispatcherRule
 import dev.bento.testing.TrustFixtures
 import dev.bento.trust.PairingRepository
 import dev.bento.trust.VaultRepository
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -116,5 +117,32 @@ class DevicesTest {
         vm.confirmRemoval()
         advanceUntilIdle()
         assertEquals(2, api.count("GET /api/devices/d_lap/removal-preview"))
+    }
+
+    @Test
+    fun removalFollowsTheEngineSteps() = runTest(main.dispatcher) {
+        api.on("GET /api/devices/d_lap/removal-preview") { """{"recipients":[]}""" }
+        api.on("GET /api/devices/removal") {
+            """{"removal":{"device_id":"d_lap","state":"running","step":"grants",""" +
+                """"steps":["keys","grants","recovery_kit"],"started_at":"2026-11-20T10:00:00+00:00","error_code":null}}"""
+        }
+        val vm = vm()
+        var stepWhileRemoving: RemovalStep? = null
+        api.on("DELETE /api/devices/d_lap") {
+            stepWhileRemoving = vm.state.value.removal?.step
+            """{"device":${TrustFixtures.device("d_lap", "Portátil")},"telegram_session_closed":true,""" +
+                """"recovery_code":"${TrustFixtures.RECOVERY_CODE}","recovery_qr":${TrustFixtures.QR},""" +
+                """"removed_device_ids":["d_lap"]}"""
+        }
+        advanceUntilIdle()
+        vm.startRemoval(vm.state.value.devices.first { it.id == "d_lap" })
+        advanceUntilIdle()
+        vm.confirmRemoval()
+        advanceUntilIdle()
+        assertEquals(RemovalStep.Grants, stepWhileRemoving)
+        assertNull(vm.state.value.removal)
+        val polls = api.count("GET /api/devices/removal")
+        advanceTimeBy(5_000)
+        assertEquals("polling stops with the removal", polls, api.count("GET /api/devices/removal"))
     }
 }
