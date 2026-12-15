@@ -112,3 +112,7 @@ Actions runs are the evidence a signed release needs; a local `--full` PASS is o
 
 Small, focused changes. PRs are squash-merged (mechanical multi-commit PRs are fast-forwarded) once the CI checks
 are green. Commits carry a DCO sign-off (`git commit -s`), which CI checks. Do not bump `VERSION`.
+
+Commit messages: `type(scope)emoji: imperative summary` (≤ 72 chars, no final period, scope optional), then optional
+`* ` bullets with the concrete changes. Types: `feat`✨ `fix`🐛 `refactor`♻️ `style`🎨 `chore`🔧 `docs`📝 `test`🧪
+`perf`⚡ `ci`🚀 `revert`⏪ `security`🔒 `i18n`🌐. Example: `fix(sync)🐛: resume uploads after a dropped connection`.
