@@ -31,6 +31,12 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Backend**: fixed a fast upload connection failure that could affect every file on some Telegram sessions
+  when Bento misread a short reply during connection setup.
+
+- **Backend**: persistent storage and network errors now stop after eight upload attempts and offer a manual retry
+  in Activity. Rescheduled uploads no longer inflate completed bytes or file counts.
+
 - **Desktop**, **Backend**: searching for a folder by its name now finds it, first in the results, and you can open
   it from there. Before, folders were pushed out of the results by the files that matched, and only the most recent
   folders were considered at all.

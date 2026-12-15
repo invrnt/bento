@@ -74,7 +74,7 @@ Everything else Bento needs is written against raw TL.
    incompressible AES-256-GCM ciphertext only to discard it) and `SenderPool` wraps packets with CRC32
    (`transport::Full`) and clones every 512 KiB body in its retry loop. Blob parts now spread over
    `UPLOAD_CONNECTIONS` (8 on desktop/CLI, 4 on Android) dedicated `FastUploadSender` connections on the same
-   authorization key (`compression_threshold(None)`, `transport::Abridged`, `TCP_NODELAY`, least-loaded routing with
+   authorization key (`compression_threshold(None)`, `transport::Full`, `TCP_NODELAY`, least-loaded routing with
    immediate failover and 45 s per-part/stall timeouts), leaving the main connection free for `send_document`, Sync
    and Inbox; idle upload connections close after a minute. Up to `telegram_parallel_transfers` files go up at once.
 6. **File references.** Refresh logic (re-fetch the message, resume at the same byte) is ported; the exact error

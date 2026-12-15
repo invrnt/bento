@@ -48,6 +48,19 @@ impl SQLiteActivitySource {
     }
 }
 
+// Older workers completed a job whenever they scheduled a replacement. Count only the latest
+// completion per blob, and exclude blobs that are still local (including parked failures).
+fn completed_uploads_sql() -> String {
+    let blob = job_payload_value("blob_id");
+    let local = StorageBackend::Local.as_str();
+    format!(
+        "SELECT payload, max(updated_at) AS updated_at FROM jobs \
+         WHERE type = ? AND status = ? AND updated_at >= ? \
+         AND NOT EXISTS (SELECT 1 FROM blob_refs WHERE id = {blob} AND backend = '{local}') \
+         GROUP BY coalesce({blob}, jobs.id)"
+    )
+}
+
 fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, DomainError> {
     let upload_type = JobType::RemoteUpload.as_str();
     let sql = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE jobs.type = ? AND jobs.status IN (?, ?, ?)");
@@ -86,9 +99,7 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         .max();
 
     let window_start = now - Duration::seconds(THROUGHPUT_WINDOW_SECONDS);
-    let mut statement = conn
-        .prepare("SELECT payload, updated_at FROM jobs WHERE type = ? AND status = ? AND updated_at >= ?")
-        .map_err(sql_err)?;
+    let mut statement = conn.prepare(&completed_uploads_sql()).map_err(sql_err)?;
     let recent = statement
         .query_map(
             [
@@ -191,7 +202,8 @@ fn batch_completed(conn: &Connection, uploads: &[Job]) -> Result<(i64, i64), Dom
                 "SELECT coalesce(sum(json_extract(payload, '$.size_bytes')), 0), \
                  coalesce(sum(CASE WHEN coalesce(json_extract(payload, '$.kind'), '{original}') = '{original}' \
                  THEN 1 ELSE 0 END), 0) \
-                 FROM jobs WHERE type = ? AND status = ? AND updated_at >= ?"
+                 FROM ({})",
+                completed_uploads_sql()
             ),
             [upload_type.to_owned(), succeeded.to_owned(), to_db_time(&start)],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -638,9 +650,17 @@ mod tests {
             &db,
             "done",
             "succeeded",
-            json!({"size_bytes": 40}),
+            json!({"size_bytes": 40, "blob_id": "same"}),
             at - TimeDelta::minutes(2),
             at + TimeDelta::seconds(1),
+        );
+        insert_job(
+            &db,
+            "replaced",
+            "succeeded",
+            json!({"size_bytes": 40, "blob_id": "same"}),
+            at - TimeDelta::minutes(2),
+            at,
         );
         // Finished long before: outside the batch and the throughput window.
         insert_job(

@@ -174,6 +174,9 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
 `paused_on_battery` is `true` when `summary` is `paused` only because the computer runs on battery with "Pause on
 battery" on (not paused by the person), so clients can say why ("En pausa por batería").
 
+Activity counts each completed blob once in batch totals and ETA. A job closed to schedule a replacement while
+the blob is still local contributes zero completed bytes and files.
+
 `uploads.bytes_per_second` is the live upload speed over the last 10 s, measured as bytes are handed to Telegram in
 the process that serves the request (`bento-adapters/src/upload_meter.rs`); the engine runs API and worker in one
 process on every platform. It is `null` when that process never uploaded and for downloads, and `0` when uploads

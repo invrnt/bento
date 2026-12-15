@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use bento_application::backup::{BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID, ScanDebouncer};
 use bento_application::thumbnail_packs::{PREFETCH_MAX_BYTES, PREFETCH_MAX_PACKS};
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, STORAGE_UNAVAILABLE};
 use bento_domain::jobs::{Job, JobType, default_base_delay};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, job_space_id, with_space};
 use bento_domain::storage::StorageBackend;
@@ -112,7 +112,7 @@ impl StoragePipelineJobHandler {
         if companions.is_empty() {
             if let Err(error) = pipeline.upload(&blob_id).await {
                 // Any upload failure goes to the retry/exhausted policy.
-                self._exhausted_or_raise(job, &blob_id, error.into()).await?;
+                self._exhausted_or_raise(job, &blob_id, error).await?;
             }
             return Ok(());
         }
@@ -142,7 +142,7 @@ impl StoragePipelineJobHandler {
             .collect();
         for (companion, companion_blob) in &batch {
             let outcome = match items.get(companion_blob).cloned().flatten() {
-                Some(error) => self._exhausted_or_raise(companion, companion_blob, error.into()).await,
+                Some(error) => self._exhausted_or_raise(companion, companion_blob, error).await,
                 None => Ok(()),
             };
             match outcome {
@@ -155,12 +155,13 @@ impl StoragePipelineJobHandler {
             }
         }
         if let Some(own) = items.remove(&blob_id).flatten() {
-            self._exhausted_or_raise(job, &blob_id, own.into()).await?;
+            self._exhausted_or_raise(job, &blob_id, own).await?;
         }
         Ok(())
     }
 
-    async fn _exhausted_or_raise(&self, job: &Job, blob_id: &str, error: anyhow::Error) -> anyhow::Result<()> {
+    async fn _exhausted_or_raise(&self, job: &Job, blob_id: &str, error: DomainError) -> anyhow::Result<()> {
+        let error = upload_error(error);
         if job.attempts + 1 < job.max_attempts {
             return Err(error);
         }
@@ -170,6 +171,18 @@ impl StoragePipelineJobHandler {
         self.components.pipeline.park_failure(blob_id, &safe).await?;
         Ok(())
     }
+}
+
+// Preserve the symbolic RPC reason in job diagnostics without copying request data or arbitrary details.
+fn upload_error(error: DomainError) -> anyhow::Error {
+    if error.code == STORAGE_UNAVAILABLE
+        && let Some(reason) = error.details.get("reason").and_then(Value::as_str)
+        && (1..=64).contains(&reason.len())
+        && reason.bytes().all(|c| c.is_ascii_uppercase() || c == b'_')
+    {
+        return anyhow::anyhow!("{} ({reason})", error.message);
+    }
+    error.into()
 }
 
 fn _blob_id(job: &Job) -> anyhow::Result<String> {
@@ -559,6 +572,17 @@ mod tests {
         now.store(600.0f64.to_bits(), Ordering::SeqCst);
         assert!(due("cache", 600.0));
         assert!(due("retention", 3600.0));
+    }
+
+    #[test]
+    fn upload_diagnostics_only_include_symbolic_rpc_errors() {
+        let mut error = DomainError::storage_unavailable("telegram");
+        error.details.insert("reason".into(), Value::from("FILE_PART_MISSING"));
+        assert!(upload_error(error.clone()).to_string().contains("FILE_PART_MISSING"));
+        error
+            .details
+            .insert("reason".into(), Value::from("unexpected request data"));
+        assert_eq!(upload_error(error.clone()).to_string(), error.message);
     }
 
     #[test]

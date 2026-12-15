@@ -7,7 +7,7 @@
 //!
 //! [`FastUploadSender`] speaks MTProto 2.0 directly over `grammers_mtproto::connection::State` with:
 //! - `compression_threshold(None)` (zero wasted DEFLATE on ciphertext),
-//! - `transport::Abridged` (4-byte framing, no redundant CRC32),
+//! - `transport::Full` (same framing as the main client),
 //! - `TCP_NODELAY`,
 //! - zero-clone request handoff, pipelined writes/reads, and a bounded per-part / stall timeout so a dead socket
 //!   never freezes an upload.
@@ -33,6 +33,10 @@ use zeroize::Zeroizing;
 
 use super::errors::MtprotoError;
 use super::upload::{PartRequest, PartSender};
+
+// grammers-mtproto 0.12 Abridged treats a negative first payload word in short replies as a
+// transport status, even when the word belongs to the encrypted envelope's auth_key_id.
+type UploadTransport = transport::Full;
 
 /// Connect + `initConnection` timeout for a dedicated upload socket.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -291,7 +295,7 @@ async fn run_connection(
         };
 
         let mut state = State::new(
-            transport::Abridged::new(),
+            UploadTransport::new(),
             mtp::Encrypted::build()
                 .compression_threshold(None)
                 .finish(*config.auth_key),
@@ -410,7 +414,7 @@ enum Step {
 /// Complete `InvokeWithLayer(InitConnection(help::GetConfig))` before sending file parts.
 async fn run_handshake(
     stream: &mut TcpStream,
-    state: &mut State<transport::Abridged, mtp::Encrypted>,
+    state: &mut State<UploadTransport, mtp::Encrypted>,
     init_body: Vec<u8>,
     timeout: Duration,
 ) -> Result<(), MtprotoError> {
@@ -460,7 +464,7 @@ enum HandshakeIo {
     Read(usize),
 }
 
-fn try_fill_write(state: &mut State<transport::Abridged, mtp::Encrypted>, requests: &mut [InFlight]) {
+fn try_fill_write(state: &mut State<UploadTransport, mtp::Encrypted>, requests: &mut [InFlight]) {
     if !state.can_buffer_requests() {
         return;
     }
@@ -483,7 +487,7 @@ fn try_fill_write(state: &mut State<transport::Abridged, mtp::Encrypted>, reques
     }
 }
 
-fn on_net_write(state: &mut State<transport::Abridged, mtp::Encrypted>, requests: &mut [InFlight], n: usize) {
+fn on_net_write(state: &mut State<UploadTransport, mtp::Encrypted>, requests: &mut [InFlight], n: usize) {
     if state.handle_net_write(n) {
         for req in requests.iter_mut() {
             if let ReqState::Serialized(pair) = req.state {
@@ -494,7 +498,7 @@ fn on_net_write(state: &mut State<transport::Abridged, mtp::Encrypted>, requests
 }
 
 fn on_net_read(
-    state: &mut State<transport::Abridged, mtp::Encrypted>,
+    state: &mut State<UploadTransport, mtp::Encrypted>,
     requests: &mut Vec<InFlight>,
     n: usize,
 ) -> Result<(), MtprotoError> {
@@ -611,6 +615,21 @@ mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn short_handshake_reply_can_start_with_a_negative_word() {
+        use grammers_mtproto::{DequeBuffer, transport::Transport};
+
+        let mut payload = [0x42_u8; 88];
+        payload[3] = 0x80;
+        let mut frame = DequeBuffer::with_capacity(128, 8);
+        frame.extend_back(&payload);
+        transport::Full::new().pack(&mut frame);
+        let mut bytes = frame.as_ref().to_vec();
+        let mut reader = UploadTransport::new();
+        let packet = reader.unpack(&mut bytes).unwrap();
+        assert_eq!(&bytes[packet.data_range], &payload);
+    }
 
     fn test_config(address: SocketAddr) -> FastUploadConfig {
         FastUploadConfig {

@@ -31,8 +31,6 @@ pub const REMOTE_UPLOAD_PRIORITY_ORIGINAL: i64 = 2;
 pub const REMOTE_UPLOAD_PRIORITY_PREVIEW: i64 = 3;
 pub const REMOTE_UPLOAD_PRIORITY_DERIVED: i64 = REMOTE_UPLOAD_PRIORITY_PREVIEW;
 pub const REMOTE_UPLOAD_MAX_ATTEMPTS: i64 = 8;
-/// Offline uploads wait for the network without consuming attempts; short so they resume promptly.
-pub const OFFLINE_RETRY_SECONDS: i64 = 15;
 /// Derived blobs: small, so several pending ones share one album request. Playback copies are large videos and
 /// always go up on their own.
 pub const SMALL_BLOB_KINDS: [BlobKind; 2] = [BlobKind::Thumbnail, BlobKind::Preview];
@@ -196,7 +194,7 @@ impl StoragePipelineService {
         if self.catalog.has_active_upload(&blob_ref.id).await? {
             return Ok(false);
         }
-        self.enqueue(blob_ref, None, None).await?;
+        self.enqueue(blob_ref, None).await?;
         Ok(true)
     }
 
@@ -218,7 +216,7 @@ impl StoragePipelineService {
         }
         let refs = self.catalog.unscheduled_local_blobs(limit).await?;
         for blob_ref in &refs {
-            self.enqueue(blob_ref, None, None).await?;
+            self.enqueue(blob_ref, None).await?;
         }
         Ok(refs.len() as i64)
     }
@@ -252,9 +250,7 @@ impl StoragePipelineService {
             Err(error) if error.code == VAULT_LOCKED || error.code == VAULT_NOT_FOUND => {
                 Ok(RemoteUploadResult::new(UploadOutcome::NotReady))
             }
-            Err(error) if error.code == STORAGE_UNAVAILABLE => self.reschedule_offline(blob_ref).await,
             Err(error) if error.code == TELEGRAM_NOT_AUTHORIZED => Ok(RemoteUploadResult::new(UploadOutcome::NotReady)),
-            Err(error) if error.code == TELEGRAM_NETWORK => self.reschedule_offline(blob_ref).await,
             Err(error) => Err(error),
         }
     }
@@ -372,10 +368,9 @@ impl StoragePipelineService {
                 }
                 return Ok(Vec::new());
             }
-            Err(error) if is_offline(&error) => {
+            Err(error) if matches!(error.code.as_str(), STORAGE_UNAVAILABLE | TELEGRAM_NETWORK) => {
                 for item in &pending {
-                    let result = self.reschedule_offline(&item.blob_ref).await?;
-                    results.insert(item.blob_ref.id.clone(), result);
+                    errors.insert(item.blob_ref.id.clone(), error.clone());
                 }
                 return Ok(Vec::new());
             }
@@ -445,21 +440,11 @@ impl StoragePipelineService {
         blob_ref: &BlobRef,
         retry_after_seconds: i64,
     ) -> Result<RemoteUploadResult, DomainError> {
-        self.enqueue(blob_ref, Some(retry_after_seconds), None).await?;
+        self.enqueue(blob_ref, Some(retry_after_seconds)).await?;
         Ok(RemoteUploadResult {
             outcome: UploadOutcome::Rescheduled,
             remote_ref: None,
             retry_after_seconds: Some(retry_after_seconds),
-            dropped_local_copy: false,
-        })
-    }
-
-    async fn reschedule_offline(&self, blob_ref: &BlobRef) -> Result<RemoteUploadResult, DomainError> {
-        self.enqueue(blob_ref, None, Some(OFFLINE_RETRY_SECONDS)).await?;
-        Ok(RemoteUploadResult {
-            outcome: UploadOutcome::Rescheduled,
-            remote_ref: None,
-            retry_after_seconds: Some(OFFLINE_RETRY_SECONDS),
             dropped_local_copy: false,
         })
     }
@@ -518,7 +503,7 @@ impl StoragePipelineService {
         if blob_ref.backend != StorageBackend::Local {
             return Ok(None);
         }
-        let mut parked = self.enqueue(&blob_ref, None, None).await?;
+        let mut parked = self.enqueue(&blob_ref, None).await?;
         parked.status = JobStatus::Failed;
         parked.attempts = 0;
         parked.error = Some(error.chars().take(500).collect());
@@ -527,12 +512,7 @@ impl StoragePipelineService {
         Ok(Some(parked))
     }
 
-    async fn enqueue(
-        &self,
-        blob_ref: &BlobRef,
-        flood_wait_seconds: Option<i64>,
-        delay_seconds: Option<i64>,
-    ) -> Result<Job, DomainError> {
+    async fn enqueue(&self, blob_ref: &BlobRef, flood_wait_seconds: Option<i64>) -> Result<Job, DomainError> {
         let mut payload: Map<String, Value> = Map::new();
         payload.insert("blob_id".into(), json!(blob_ref.id));
         payload.insert("kind".into(), json!(blob_ref.kind.as_str()));
@@ -544,8 +524,6 @@ impl StoragePipelineService {
             payload.insert("flood_wait_until".into(), json!(utc_isoformat(at)));
             payload.insert("retry_after_seconds".into(), json!(flood_wait_seconds));
             run_after = Some(at);
-        } else if let Some(delay_seconds) = delay_seconds {
-            run_after = Some(self.clock.now() + Duration::seconds(delay_seconds));
         }
         // `with_space`: the job payload names the blob's space.
         payload.insert(SPACE_ID_PARAM.into(), json!(blob_ref.space_id));
@@ -679,10 +657,6 @@ async fn delete_orphan(store: &dyn RemoteBlobStorePort, remote_ref: &BlobRef) {
             error.code
         );
     }
-}
-
-fn is_offline(error: &DomainError) -> bool {
-    error.code == STORAGE_UNAVAILABLE || error.code == TELEGRAM_NETWORK
 }
 
 #[cfg(test)]
@@ -965,7 +939,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn not_ready_offline_and_flood_waits_never_fail_the_job() {
+    async fn only_explicit_waits_reschedule_uploads() {
         let kit = kit(vec![local("orig", BlobKind::Original)], false);
         kit.store.store_errors.lock().push(DomainError::vault_locked());
         assert_eq!(
@@ -977,11 +951,8 @@ mod tests {
             .store_errors
             .lock()
             .push(DomainError::storage_unavailable("telegram"));
-        let offline = kit.service.upload("orig").await.unwrap();
-        assert_eq!(offline.outcome, UploadOutcome::Rescheduled);
-        assert_eq!(offline.retry_after_seconds, Some(OFFLINE_RETRY_SECONDS));
-        let saved = kit.jobs.saved.lock()[0].clone();
-        assert_eq!(saved.run_after, Some(now() + Duration::seconds(OFFLINE_RETRY_SECONDS)));
+        assert_eq!(kit.service.upload("orig").await.unwrap_err().code, STORAGE_UNAVAILABLE);
+        assert!(kit.jobs.saved.lock().is_empty());
 
         kit.store
             .store_errors
@@ -989,7 +960,7 @@ mod tests {
             .push(DomainError::telegram_flood_wait(600));
         let flood = kit.service.upload("orig").await.unwrap();
         assert_eq!(flood.retry_after_seconds, Some(600));
-        let job = kit.jobs.saved.lock()[1].clone();
+        let job = kit.jobs.saved.lock()[0].clone();
         assert_eq!(job.run_after, Some(now() + Duration::seconds(602)));
         assert_eq!(job.payload["retry_after_seconds"], json!(600));
         assert_eq!(job.payload["flood_wait_until"], json!("2026-11-27T00:10:02+00:00"));
@@ -1073,6 +1044,22 @@ mod tests {
         );
         assert!(kit.store.albums.lock().is_empty());
         assert_eq!(kit.store.stored.lock().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn network_errors_reach_each_album_job_without_creating_new_jobs() {
+        let kit = kit(
+            vec![local("t1", BlobKind::Thumbnail), local("t2", BlobKind::Thumbnail)],
+            false,
+        );
+        *kit.store.album_error.lock() = Some(DomainError::simple(TELEGRAM_NETWORK, "unreachable"));
+        let items = kit.service.upload_many(&["t1".into(), "t2".into()]).await.unwrap();
+        assert_eq!(items.len(), 2);
+        for item in items {
+            assert_eq!(item.error.unwrap().code, TELEGRAM_NETWORK);
+        }
+        assert!(kit.jobs.saved.lock().is_empty());
+        assert!(kit.store.stored.lock().is_empty());
     }
 
     #[tokio::test]
