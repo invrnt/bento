@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-14
+
 ### Added
 
 - **CLI**: `bento upgrade` (also `bento update`) updates the CLI to the latest release with the same checks as the
@@ -305,7 +307,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.5...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/invrnt/bento/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/invrnt/bento/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/invrnt/bento/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/invrnt/bento/compare/v0.4.2...v0.4.3
