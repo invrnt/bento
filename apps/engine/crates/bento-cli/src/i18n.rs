@@ -800,6 +800,31 @@ pub static ES: &[(&str, &str)] = &[
     ("service.removed", "Servicio eliminado: {path}. Desactívalo con:"),
     ("service.absent", "No había servicio en {path}."),
     ("version.api", "API {version} ({kind})"),
+    ("upgrade.up_to_date", "La CLI de bento ya está al día ({current})."),
+    (
+        "upgrade.available",
+        "Hay una versión nueva de bento: {latest} (tienes {current}).",
+    ),
+    ("upgrade.run_upgrade", "Actualiza con: bento upgrade"),
+    ("upgrade.installing", "Actualizando bento {current} → {latest}…"),
+    ("upgrade.done", "bento se actualizó a {latest} (antes {current})."),
+    (
+        "upgrade.restart_daemon",
+        "El daemon sigue con la versión anterior; reinícialo con: bento daemon restart",
+    ),
+    (
+        "upgrade.started_window",
+        "La actualización a {latest} sigue en una ventana nueva de PowerShell; ciérrala cuando termine.",
+    ),
+    ("upgrade.press_enter", "Pulsa Enter para cerrar"),
+    (
+        "upgrade.manual_deb",
+        "bento {current} se instaló con el paquete .deb. Para pasar a {latest}, ejecuta:",
+    ),
+    (
+        "upgrade.manual_unknown",
+        "Esta copia de bento no la instaló el instalador, así que no se puede actualizar sola. Para instalar {latest}, ejecuta:",
+    ),
     ("config.saved", "Preferencia guardada."),
     ("doctor.cli", "CLI"),
     ("doctor.target", "Conexión con Bento"),
@@ -1300,6 +1325,31 @@ pub static EN: &[(&str, &str)] = &[
     ("service.removed", "Service removed: {path}. Disable it with:"),
     ("service.absent", "There was no service at {path}."),
     ("version.api", "API {version} ({kind})"),
+    ("upgrade.up_to_date", "The bento CLI is up to date ({current})."),
+    (
+        "upgrade.available",
+        "A new bento version is available: {latest} (you have {current}).",
+    ),
+    ("upgrade.run_upgrade", "Update with: bento upgrade"),
+    ("upgrade.installing", "Updating bento {current} → {latest}…"),
+    ("upgrade.done", "bento was updated to {latest} (was {current})."),
+    (
+        "upgrade.restart_daemon",
+        "The daemon still runs the previous version; restart it with: bento daemon restart",
+    ),
+    (
+        "upgrade.started_window",
+        "The update to {latest} continues in a new PowerShell window; close it when it finishes.",
+    ),
+    ("upgrade.press_enter", "Press Enter to close"),
+    (
+        "upgrade.manual_deb",
+        "bento {current} was installed with the .deb package. To move to {latest}, run:",
+    ),
+    (
+        "upgrade.manual_unknown",
+        "This copy of bento was not set up by the installer, so it cannot update itself. To install {latest}, run:",
+    ),
     ("config.saved", "Preference saved."),
     ("doctor.cli", "CLI"),
     ("doctor.target", "Connection to Bento"),
@@ -1321,6 +1371,14 @@ pub static EN: &[(&str, &str)] = &[
 ];
 
 pub static ERRORS_ES: &[(&str, &str)] = &[
+    (
+        "upgrade_unreachable",
+        "No se pudo consultar las versiones de Bento ({reason})",
+    ),
+    (
+        "upgrade_failed",
+        "La actualización no terminó ({reason}); tu versión actual sigue instalada",
+    ),
     ("path_not_found", "No existe: {path}"),
     ("path_ambiguous", "Hay varios elementos llamados así en {path}; usa id:"),
     ("path_exists", "Ya existe: {path}"),
@@ -1407,6 +1465,11 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
 ];
 
 pub static ERRORS_EN: &[(&str, &str)] = &[
+    ("upgrade_unreachable", "Could not check the Bento releases ({reason})"),
+    (
+        "upgrade_failed",
+        "The update did not finish ({reason}); your current version is still installed",
+    ),
     ("path_not_found", "Not found: {path}"),
     ("path_ambiguous", "Several items match {path}; use id:"),
     ("path_exists", "Already exists: {path}"),

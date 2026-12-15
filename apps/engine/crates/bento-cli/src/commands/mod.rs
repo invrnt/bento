@@ -19,6 +19,7 @@ pub mod telegram;
 pub mod test_support;
 pub mod transfer_cmds;
 pub mod trash;
+pub mod upgrade;
 pub mod vault;
 
 use std::collections::BTreeSet;
@@ -37,7 +38,7 @@ pub fn registry() -> &'static [Command] {
 }
 
 fn build_registry() -> Vec<Command> {
-    let groups: [fn() -> Vec<Command>; 17] = [
+    let groups: [fn() -> Vec<Command>; 18] = [
         setup::commands,
         account::commands,
         vault::commands,
@@ -54,6 +55,7 @@ fn build_registry() -> Vec<Command> {
         settings::commands,
         addons::commands,
         runtime::commands,
+        upgrade::commands,
         agent::commands,
     ];
     let commands: Vec<Command> = groups.iter().flat_map(|group| group()).collect();
@@ -177,6 +179,8 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["version"] => runtime::version(ctx).await,
         ["completion"] => runtime::completion(ctx).await,
         ["config", "lang"] => runtime::config_lang(ctx).await,
+        // upgrade
+        ["upgrade"] | ["update"] => upgrade::upgrade(ctx).await,
         // agent
         ["commands"] => agent::commands_handler(ctx).await,
         ["guide"] => agent::guide(ctx).await,
