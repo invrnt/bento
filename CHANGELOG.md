@@ -31,6 +31,9 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Backend**: fixed a fast upload connection failure that could affect every file on some Telegram sessions
+  when Bento misread a short reply during connection setup.
+
 - **Backend**: persistent storage and network errors now stop after eight upload attempts and offer a manual retry
   in Activity. Rescheduled uploads no longer inflate completed bytes or file counts.
 

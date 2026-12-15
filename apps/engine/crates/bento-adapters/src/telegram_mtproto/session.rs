@@ -29,7 +29,7 @@ use super::upload::PartSender;
 /// hanging (a lost `get_me` once froze a worker's sync loop for good).
 pub const SHORT_REQUEST_TIMEOUT_SECONDS: f64 = 30.0;
 
-/// Dedicated upload connections a big upload spreads its parts over (zero-gzip, `Abridged`, `TCP_NODELAY`,
+/// Dedicated upload connections a big upload spreads its parts over (zero-gzip, `Full`, `TCP_NODELAY`,
 /// keeping the main client free for `send_document`, Sync and Inbox). One MTProto connection tops out at a few
 /// MB/s on a high-latency link, so desktop/CLI opens 8; Android configures 4.
 pub const UPLOAD_CONNECTIONS: usize = 8;
