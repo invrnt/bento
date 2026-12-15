@@ -96,7 +96,8 @@ describe("Linux install detection", () => {
     });
   });
 
-  it("finds executables only in absolute PATH entries", async () => {
+  // A POSIX PATH lookup (`:`-separated, executable bits); the Linux updater is its only caller.
+  it.skipIf(process.platform === "win32")("finds executables only in absolute PATH entries", async () => {
     expect(await findInPath("sh", "relative:/bin:/usr/bin")).toMatch(/\/sh$/u);
     expect(await findInPath("definitely-not-a-bento-command", "/bin")).toBeNull();
   });

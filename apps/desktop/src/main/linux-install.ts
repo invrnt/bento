@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
-import path from "node:path";
+// Linux-only paths: posix even when the tests run on Windows.
+import { posix as path } from "node:path";
 
 /**
  * How Bento Desktop was installed on Linux, read from where its executable lives. It decides how an update is
