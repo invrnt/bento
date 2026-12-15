@@ -10,7 +10,7 @@ import { ProgressBar } from "../../components/ProgressBar";
 import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
 import { formatBytes, formatMessage, formatPercent } from "../../lib/format";
-import { managerLabelKey, toastReady } from "./updatePrompt";
+import { managerLabelKey, toastReady } from "./updatePromptRules";
 import { useUpdatePrompt } from "./useUpdatePrompt";
 
 /** The desktop update prompt; renders nothing outside Bento Desktop. Mounted once by `AppShell`. */

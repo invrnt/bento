@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { canInstall, useUpdateController } from "../settings/useUpdateController";
-import { nextStep, offeredVersion, type PromptSurface, surfaceFor } from "./updatePrompt";
+import { nextStep, offeredVersion, type PromptSurface, surfaceFor } from "./updatePromptRules";
 
 const launchedAt = Date.now();
 

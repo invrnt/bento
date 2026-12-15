@@ -9,7 +9,7 @@ import {
   offeredVersion,
   surfaceFor,
   toastReady,
-} from "../../features/updates/updatePrompt";
+} from "../../features/updates/updatePromptRules";
 
 vi.hoisted(() => Object.defineProperty(navigator, "language", { configurable: true, value: "es-ES" }));
 

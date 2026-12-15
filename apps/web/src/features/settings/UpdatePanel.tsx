@@ -13,7 +13,7 @@ import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage, formatPercent } from "../../lib/format";
-import { managerLabelKey } from "../updates/updatePrompt";
+import { managerLabelKey } from "../updates/updatePromptRules";
 import { useUpdateController } from "./useUpdateController";
 
 export function UpdatePanel({ desktop }: { desktop: DesktopPlatform }) {
