@@ -11,6 +11,7 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
 - [`desktop/`](desktop/): desktop app installation and operation.
   - [`install-first-run.md`](desktop/install-first-run.md): installing and first launch.
   - [`settings-recovery.md`](desktop/settings-recovery.md): settings, recovery and device management.
+  - [`settings-recovery.en.md`](desktop/settings-recovery.en.md): settings, recovery and device management (English).
   - [`releasing.md`](desktop/releasing.md): desktop packaging, signing and updates.
 - [`legal/`](legal/README.md): privacy policy, terms and third-party notices (`es/` and `en/`).
 - [`../SUPPORT.md`](../SUPPORT.md): where to ask for help and how to report a problem.

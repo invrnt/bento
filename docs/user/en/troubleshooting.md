@@ -77,4 +77,4 @@ If it seems stuck on “Going through your files”, the computer may be on batt
 
 ## Bento doesn’t open
 
-Follow [Settings, data and recovery](../../desktop/settings-recovery.md#recuperación) (in Spanish). If you need help, you can export a diagnostic report in Settings › Advanced; it does not include your files or your keys.
+Follow [Settings, data, backups and recovery](../../desktop/settings-recovery.en.md#recovery). If you need help, you can export a diagnostic report in Settings › Advanced; it does not include your files or your keys.

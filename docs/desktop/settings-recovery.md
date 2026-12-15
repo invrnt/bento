@@ -1,5 +1,7 @@
 # Ajustes, datos, copias de seguridad y recuperación
 
+**Español** · [English](settings-recovery.en.md)
+
 ## Ajustes
 
 Ajustes se organiza en seis apartados:
