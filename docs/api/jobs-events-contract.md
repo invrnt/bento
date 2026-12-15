@@ -38,7 +38,7 @@ attempt, so it stays retryable).
 
 ## Activity (Rust engine only)
 
-The Activity screen (replaces "Jobs"; mock `docs/design/mocks/activity.html`) reads real server-side totals, never
+The Activity screen (replaces "Jobs") reads real server-side totals, never
 the page `GET /api/jobs` returns. The former Python backend did not serve these endpoints.
 
 `GET /api/work/summary`, and `POST /api/work/pause` / `POST /api/work/resume` (which return the summary):

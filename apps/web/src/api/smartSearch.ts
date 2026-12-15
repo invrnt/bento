@@ -56,7 +56,7 @@ export type SmartSearchStatus = Override<
     state: SmartSearchState;
     /**
      * Client-only: the backend has no `update` field and reports progress as `update_available.progress`; kept so
-     * `smartSearchUpdateProgress()` reads either (see the API types report in `api-integration.md`).
+     * `smartSearchUpdateProgress()` reads either.
      */
     update?: { progress?: SmartSearchUpdateProgress | null } | null;
     update_available: SmartSearchUpdateOffer | null;

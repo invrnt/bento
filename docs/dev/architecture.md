@@ -40,13 +40,12 @@ Browser ──► public site (static, /join hands codes to bento://)
 
 ## Maintained contracts
 
-- [System overview](../architecture/system-overview.md) and [boundaries and layers](../architecture/boundaries-layers.md)
+- [System overview](../architecture/system-overview.md)
 - [Telegram-first architecture](../architecture/telegram-first.md): vault layout, cryptography, sync, pairing, devices, inbox
 - [Telegram-first HTTP endpoints](../api/telegram-first-endpoints.md)
 - [Pairing relay contract](../api/pairing-relay-contract.md)
 - [Telegram-first product experience](../product/telegram-first-experience.md)
 - [Desktop runtime and settings](../architecture/desktop-runtime-settings.md)
-- [Performance and security](../architecture/performance-security.md)
 - [Brand and design language](../design-system/brand.md)
-- [Testing layers](../testing/test-layers.md) and [critical journeys](../testing/critical-journeys.md)
+- [Critical journeys](../testing/critical-journeys.md)
 - [Telegram-first design record](../design/telegram-first.md)

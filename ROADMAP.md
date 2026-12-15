@@ -30,8 +30,7 @@ small team has. There are no dates on purpose.
   [what it will look like](docs/product/shared-spaces.md)).
 - Search by meaning on Android, embedding only the query on the phone
   ([smart search, Android decision](docs/design/smart-search.md#android-decision)).
-- An external security audit of the encryption and pairing protocols before 1.0
-  ([launch checklist](docs/dev/launch-checklist.md#recommended)).
+- An external security audit of the encryption and pairing protocols before 1.0 ([threat model](docs/security/threat-model.md)).
 
 ## Later
 
@@ -51,7 +50,7 @@ The docs rule these out on purpose. A proposal that changes one of them needs a 
 design documents first.
 
 - Cloud AI services: text recognition and search run only on your devices
-  ([performance and security](docs/architecture/performance-security.md)).
+  ([threat model](docs/security/threat-model.md)).
 - Analytics or ads ([privacy and security](docs/user/en/privacy-and-security.md), [FAQ](docs/user/en/faq.md)).
 - Using what comes from Telegram (inbox, imported chats) for text recognition or search by meaning, as the Telegram
   API terms require ([Telegram-first design](docs/design/telegram-first.md)).

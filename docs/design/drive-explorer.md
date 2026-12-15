@@ -2,7 +2,7 @@
 
 Drive as a file manager: a navigation pane with pinned folders, a toolbar with history and an editable path, sort and
 filters, a details view, a details pane, a status bar, inline rename and a root "Acceso rápido". Keyboard rules:
-[keyboard-shortcuts](keyboard-shortcuts.md). Context menus: [context-menus](context-menus.md).
+`apps/web/src/features/shortcuts/catalog.ts`.
 
 ## Layout
 

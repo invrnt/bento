@@ -5,9 +5,8 @@ import type * as Api from "./generated/schema";
 import type { QrMatrix } from "./qr";
 
 /**
- * `DevicePlatform` as the desktop renders it. The backend enum also has `android`, which is missing here (see the API
- * types report in `docs/architecture/api-integration.md`), so an Android device reaches the UI with a value outside
- * this union.
+ * `DevicePlatform` as the desktop renders it. The backend enum also has `android`, which is missing here, so an
+ * Android device reaches the UI with a value outside this union.
  */
 export type DevicePlatform = "linux" | "macos" | "windows" | "other";
 

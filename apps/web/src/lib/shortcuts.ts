@@ -1,5 +1,5 @@
 /**
- * Shared keyboard-shortcut helpers. Contract: docs/design/keyboard-shortcuts.md.
+ * Shared keyboard-shortcut helpers.
  *
  * Shortcuts are written as `+`-joined tokens, e.g. "Mod+A", "Shift+F", "Alt+ArrowUp", "F2", "Delete". `Mod` is Ctrl
  * everywhere except Apple platforms, where it is ⌘.

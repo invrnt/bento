@@ -2,7 +2,7 @@
 //!
 //! This plays the role of Telethon's `TelegramClient` for the adapters. grammers' high-level `Client` covers
 //! the connection, raw `invoke`, and 2FA (SRP); everything Bento needs beyond that is raw TL here or in the
-//! adapters (see `docs/research/grammers-gap-report.md`):
+//! adapters:
 //!
 //! - DC migration on `PHONE_MIGRATE`/`NETWORK_MIGRATE`/`USER_MIGRATE` (Telethon `_switch_dc`), on QR login
 //!   `auth.loginTokenMigrateTo`, and for files (`FILE_MIGRATE`, document `dc_id`), exporting the authorization to

@@ -42,7 +42,7 @@ export type DriveKeyboardCommands = {
 
 const typeAheadResetMs = 900;
 
-/** File-explorer keys for the Drive listing. See docs/design/keyboard-shortcuts.md. */
+/** File-explorer keys for the Drive listing. */
 export function useDriveKeyboard(commands: DriveKeyboardCommands) {
   const commandsRef = useRef(commands);
   commandsRef.current = commands;

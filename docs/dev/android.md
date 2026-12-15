@@ -50,7 +50,7 @@ The wrapper pins the Gradle distribution by checksum (`distributionSha256Sum` in
 
 Gradle and the emulator are memory-hungry: on a machine with little free RAM, run one build at a time and keep `org.gradle.jvmargs` modest. Do not run `gradle --stop` while someone else's build shares the daemon.
 
-When the engine's HTTP contract (`apps/engine/contracts/openapi.json`) changes, copy it into the snapshot with `./gradlew :core:api:updateOpenApiSnapshot`, then the web types generated from it: `npm --prefix apps/web run generate:api` ([api-integration.md](../architecture/api-integration.md#generated-types)).
+When the engine's HTTP contract (`apps/engine/contracts/openapi.json`) changes, copy it into the snapshot with `./gradlew :core:api:updateOpenApiSnapshot`, then the web types generated from it: `npm --prefix apps/web run generate:api`.
 
 ## Screenshot tests (Roborazzi)
 

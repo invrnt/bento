@@ -1,5 +1,4 @@
-//! The image formats Bento decodes (SEC-02,
-//! `docs/security/android-security-review-2026-11.md`).
+//! The image formats Bento decodes (SEC-02 of the 2026-11 Android security review).
 //!
 //! Uploads come from the share sheet of any app, so their MIME type and name are attacker-chosen. Every decode goes
 //! through [`identify`] / [`open_image`] with an explicit format list: the content is sniffed, and a format outside
