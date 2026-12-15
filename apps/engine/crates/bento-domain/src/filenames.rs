@@ -274,6 +274,27 @@ mod tests {
     }
 
     #[test]
+    fn keeps_only_the_last_path_component_whatever_the_separator() {
+        assert_eq!(sanitize_filename("a\\b\\report.pdf"), "report.pdf");
+        assert_eq!(sanitize_filename("/etc/passwd"), "passwd");
+        assert_eq!(sanitize_filename("./dir/./file.txt"), "file.txt");
+        assert_eq!(sanitize_filename("dir//file.txt"), "file.txt");
+        assert_eq!(sanitize_filename("dir/file.txt/"), "file.txt");
+    }
+
+    #[test]
+    fn falls_back_to_upload_for_empty_dot_and_control_only_names() {
+        for name in ["", "/", "\\", "./", "..", "dir/..", "\u{0}", "\u{7f}", "\t\n"] {
+            assert_eq!(sanitize_filename(name), "upload", "{name:?}");
+        }
+    }
+
+    #[test]
+    fn removes_control_characters_inside_the_name() {
+        assert_eq!(sanitize_filename("ta\tb\nc\u{7f}d.txt"), "tabcd.txt");
+    }
+
+    #[test]
     fn is_idempotent() {
         for name in [
             "name .".to_string(),
