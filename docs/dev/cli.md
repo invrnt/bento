@@ -128,8 +128,7 @@ Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.
 
 ```sh
 (cd apps/engine && cargo test -p bento-cli)                 # CLI unit/integration tests
-export PATH="$HOME/.local/share/mise/installs/node/24.19.0/bin:$PATH"   # or any Node 24
-npm --prefix apps/desktop ci && npm --prefix apps/desktop test          # includes cli-endpoint tests
+npm --prefix apps/desktop ci && npm --prefix apps/desktop test          # Node 24; includes cli-endpoint tests
 sh -n scripts/install/install.sh && sh -n scripts/install/build_deb.sh
 (cd scripts/release && bun test test/installers.test.ts)    # embedded release key + signature checks
 ```

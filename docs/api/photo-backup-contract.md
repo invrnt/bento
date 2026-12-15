@@ -5,7 +5,7 @@ binding; change them in the same pull request as the code. Section numbers are r
 
 Paths: backend modules are named by crate under `apps/engine/crates` (e.g. `bento-domain/src/photo_time.rs`),
 `AND` = `apps/android`, `WEB` = `apps/web/src`. Code blocks keep the original Python notation of the contract; the
-Rust names mirror it (`docs/architecture/rust-migration.md`, porting conventions).
+Rust names mirror it (the engine kept the names of the Python backend it was ported from).
 
 ## 0. Product decisions
 

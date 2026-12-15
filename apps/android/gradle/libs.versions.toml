@@ -1,7 +1,7 @@
-# Every version is pinned. Toolchain pins come from the Android spike (docs/dev/android-spike.md);
+# Every version is pinned. Toolchain pins were set when the Android app started (JDK 27 is too new for AGP);
 # libraries were the latest stable releases when the Android app started (2026-11).
 [versions]
-# Toolchain (spike pins)
+# Toolchain
 agp = "9.5.3"
 kotlin = "2.5.0"
 jdk = "17"

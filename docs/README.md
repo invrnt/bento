@@ -15,13 +15,12 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
 - [`legal/`](legal/README.md): privacy policy, terms and third-party notices (`es/` and `en/`).
 - [`../SUPPORT.md`](../SUPPORT.md): where to ask for help and how to report a problem.
 - [`../ROADMAP.md`](../ROADMAP.md): where Bento is heading.
-- [`telegram-setup.md`](telegram-setup.md): why there is nothing to configure by hand in Telegram.
 
 ## Contributing
 
 - [`../CONTRIBUTING.md`](../CONTRIBUTING.md): how to propose and submit changes.
-- [`dev/good-first-issues.md`](dev/good-first-issues.md): small, well-scoped tasks to start with.
-- [`dev/README.md`](dev/README.md): developer guide index, build-time configuration, code style (Ruff and Biome) and Git LFS.
+- [Good first issues](https://github.com/invrnt/bento/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22): small, well-scoped tasks to start with.
+- [`dev/README.md`](dev/README.md): developer guide index, build-time configuration, code style (rustfmt and Biome) and Git LFS.
 - [`dev/ci.md`](dev/ci.md): continuous integration on GitHub Actions: workflows, the required check and security.
 - [`dev/local-ci.md`](dev/local-ci.md): `scripts/local-ci.sh`, which reproduces CI locally and runs the emulator
   journeys and release evidence.

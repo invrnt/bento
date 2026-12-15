@@ -8,7 +8,7 @@ Everything here runs on a developer machine; no step needs GitHub Actions ([CI](
 
 | Tool | Version / where | Notes |
 |---|---|---|
-| JDK | **17** (Temurin) | AGP does not run on newer JDKs. With mise: `export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-17`. |
+| JDK | **17** (Temurin) | AGP does not run on newer JDKs. Point `JAVA_HOME` at it. |
 | Rust | stable toolchain (`rustup`), targets `aarch64-linux-android` and `x86_64-linux-android`, `cargo install cargo-ndk --version 4.1.2 --locked` | `:core:engine` builds `libbento_ffi.so` per ABI and the uniffi Kotlin bindings through `scripts/build-android-engine.sh`. `~/.cargo/bin` does not have to be on the IDE's `PATH`. |
 | Android SDK | `ANDROID_HOME` (default `~/Android/Sdk`) | Platform 37 (compileSdk), build-tools, platform-tools, emulator, and the NDK pinned as `ndk` in `apps/android/gradle/libs.versions.toml` (`sdkmanager "ndk;<version>"`). |
 | Emulator image | API 35 `google_apis` x86_64 | AVD `bento_spike_api35` (Pixel 7 profile) is what the e2e scripts expect (`AVD=…` to override). |
@@ -39,7 +39,7 @@ Passed with `-P<name>=<value>` or in `~/.gradle/gradle.properties`:
 
 ```sh
 cd apps/android
-export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-17
+export JAVA_HOME=/path/to/temurin-17   # any JDK 17
 
 ./gradlew :app:assembleDebug -PbentoCargoJobs=2
 ./gradlew check                                        # unit tests, ktlint, detekt, lint

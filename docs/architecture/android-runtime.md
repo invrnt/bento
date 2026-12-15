@@ -4,7 +4,7 @@ Status: binding for the Android app. Product contract: `product/android.md`. Pro
 
 ## 1. Decision
 
-**Native Kotlin + Jetpack Compose UI on top of the Bento engine, embedded in the app process as a native library.** The phone runs the same Rust engine as the desktop sidecar (`apps/engine`, through `crates/bento-ffi`: uniffi Kotlin bindings over JNA, §4): the same domain, sync engine, crypto, pairing, MTProto transport, SQLite schema, and migrations. Kotlin owns everything the user touches and everything that is an Android system API; the engine owns everything that is Bento. Until Wave 5 of `architecture/rust-migration.md` the phone embedded the Python backend with Chaquopy; that runtime is gone (history: `rust-migration-android.md`, `dev/android-spike.md`).
+**Native Kotlin + Jetpack Compose UI on top of the Bento engine, embedded in the app process as a native library.** The phone runs the same Rust engine as the desktop sidecar (`apps/engine`, through `crates/bento-ffi`: uniffi Kotlin bindings over JNA, §4): the same domain, sync engine, crypto, pairing, MTProto transport, SQLite schema, and migrations. Kotlin owns everything the user touches and everything that is an Android system API; the engine owns everything that is Bento. Earlier builds embedded a Python backend with Chaquopy; that runtime is gone.
 
 Why:
 
