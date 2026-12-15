@@ -34,6 +34,8 @@ import dev.bento.feature.settings.LocalSettings
 import dev.bento.feature.settings.darkThemeFor
 import dev.bento.feature.settings.di.SettingsEntryPoint
 import dev.bento.trust.AppGateResolver
+import dev.bento.update.UpdateChecker
+import dev.bento.update.ui.UpdatePrompt
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
@@ -48,6 +50,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var localSettings: LocalSettings
 
     @Inject lateinit var appLock: AppLockState
+
+    @Inject lateinit var updates: UpdateChecker
 
     private var resetFailed by mutableStateOf(false)
 
@@ -65,6 +69,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleLink(intent)
             handleOpenTarget(intent)
+            // A new version found now gets the one-tap prompt (core/update UpdatePrompt).
+            updates.checkOnLaunch()
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { gate.updates().collect(startRouter::apply) }
@@ -84,6 +90,7 @@ class MainActivity : ComponentActivity() {
                             onResetDevice = ::resetDevice,
                             resetFailed = resetFailed
                         )
+                        UpdatePrompt()
                     }
                 }
             }

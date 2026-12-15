@@ -16,13 +16,12 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
 - [`legal/`](legal/README.md): privacy policy, terms and third-party notices (`es/` and `en/`).
 - [`../SUPPORT.md`](../SUPPORT.md): where to ask for help and how to report a problem.
 - [`../ROADMAP.md`](../ROADMAP.md): where Bento is heading.
-- [`telegram-setup.md`](telegram-setup.md): why there is nothing to configure by hand in Telegram.
 
 ## Contributing
 
 - [`../CONTRIBUTING.md`](../CONTRIBUTING.md): how to propose and submit changes.
-- [`dev/good-first-issues.md`](dev/good-first-issues.md): small, well-scoped tasks to start with.
-- [`dev/README.md`](dev/README.md): developer guide index, build-time configuration, code style (Ruff and Biome) and Git LFS.
+- [Good first issues](https://github.com/invrnt/bento/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22): small, well-scoped tasks to start with.
+- [`dev/README.md`](dev/README.md): developer guide index, build-time configuration, code style (rustfmt and Biome) and Git LFS.
 - [`dev/ci.md`](dev/ci.md): continuous integration on GitHub Actions: workflows, the required check and security.
 - [`dev/local-ci.md`](dev/local-ci.md): `scripts/local-ci.sh`, which reproduces CI locally and runs the emulator
   journeys and release evidence.
@@ -42,12 +41,10 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
   - [`shared-spaces.md`](design/shared-spaces.md): shared spaces (the family cloud): design, decisions and program plan. Planned, not built; contracts in [`architecture/shared-spaces.md`](architecture/shared-spaces.md) and [`api/shared-spaces-contract.md`](api/shared-spaces-contract.md), screens in [`product/shared-spaces.md`](product/shared-spaces.md).
   - [`android.md`](design/android.md): the Android app and its embedded backend.
   - [`cli.md`](design/cli.md): the `bento` command line client and daemon.
-  - [`context-menus.md`](design/context-menus.md): right-click menus in the web UI.
-  - [`activity.md`](design/activity.md): the Activity screen (background work by purpose) and the search index repair.
   - [`readme.md`](design/readme.md): the generated README, its scenes and GitHub constraints.
 - [`testing/`](testing/): test layers, TDD method, merge gates, and the critical and Android journeys.
 - [`research/`](research/): source-cited technology research ([`embedding-models-2026.md`](research/embedding-models-2026.md)) and dated measurement reports in [`research/measurements/`](research/measurements/).
-- [`security/`](security/): the [threat model](security/threat-model.md) and security audit reports ([`android-security-review-2026-11.md`](security/android-security-review-2026-11.md)).
+- [`security/`](security/): the [threat model](security/threat-model.md).
 
 ## Principles
 

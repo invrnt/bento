@@ -75,7 +75,6 @@ describe("documentation links", () => {
     const relative = files.map((file) => path.relative(repoRoot, file));
     for (const expected of [
       "README.md",
-      "docs/telegram-setup.md",
       "docs/user/es/primeros-pasos.md",
       "docs/user/en/getting-started.md",
       "docs/legal/es/privacidad.md",

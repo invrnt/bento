@@ -73,14 +73,14 @@ export function trayModel(input: TrayInput, strings: MainStrings): TrayModel {
   }
   const policy = input.activity.policy;
   const backupAction = input.lifecycle === "ready" && policy ? (policy.paused ? "resume" : "pause") : null;
+  const update = input.update;
+  // "manual" (a package manager owns the install) has nothing to download: it offers the release page right away.
   const updateAction =
-    input.update?.status === "downloaded"
-      ? input.update.installMode === "automatic"
-        ? "restart"
-        : input.update.installMode === "manual"
-          ? "install"
-          : null
-      : null;
+    update?.installMode === "automatic" && update.status === "downloaded"
+      ? "restart"
+      : update?.installMode === "manual" && (update.status === "available" || update.status === "downloaded")
+        ? "install"
+        : null;
   const tooltip = strings.tray.tooltip(status);
   return {
     icon,

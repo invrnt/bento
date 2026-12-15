@@ -15,6 +15,7 @@ import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
+import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
 import { esDriveFilters } from "./es/driveFilters";
 import { esDriveNav } from "./es/driveNav";
@@ -32,6 +33,7 @@ import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
+import { esUpdatePrompt } from "./es/updatePrompt";
 import { esWork } from "./es/work";
 import { detectLocale } from "./locale";
 
@@ -458,10 +460,10 @@ export const esBase = {
   "settings.update.installReminder": "Guarda cualquier trabajo en curso antes de continuar.",
   "settings.update.installConfirm": "Actualizar y reiniciar",
   "settings.update.installLater": "Ahora no",
-  "settings.update.showPackage": "Mostrar instalador",
-  "settings.update.manualTitle": "Instalar la actualización en Linux",
+  "settings.update.showPackage": "Abrir la página de la versión",
+  "settings.update.manualTitle": "Actualiza Bento con tu gestor de paquetes",
   "settings.update.manualBody":
-    "Bento abrirá la ubicación del paquete descargado y verificado. Tu gestor de paquetes te pedirá confirmación para instalarlo.",
+    "Instalaste Bento con {manager}, así que la actualización se instala desde ahí. Te abrimos la página de la versión con los archivos.",
   "settings.update.manualReminder": "Tus datos y ajustes permanecerán en su ubicación actual.",
   "settings.update.upToDate": "Bento está actualizado.",
   "settings.update.idle":
@@ -655,6 +657,7 @@ export const es = {
   ...esDriveUploadSkip,
   ...esShortcuts,
   ...esWork,
+  ...esUpdatePrompt,
 } as const;
 
 export type MessageKey = keyof typeof es;
@@ -680,6 +683,7 @@ export const en: Record<MessageKey, string> = {
   ...enDriveUploadSkip,
   ...enShortcuts,
   ...enWork,
+  ...enUpdatePrompt,
 };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {

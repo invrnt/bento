@@ -2,7 +2,7 @@ import type { ApiClient } from "./client";
 import { apiClient } from "./client";
 
 // `GET /activity` returns an untyped dict (no `response_model`), so the OpenAPI snapshot has no schema for these
-// shapes; they stay hand-written until the backend declares one (`docs/architecture/api-integration.md`).
+// shapes; they stay hand-written until the backend declares one.
 
 export type ActivitySummary =
   | "up_to_date"

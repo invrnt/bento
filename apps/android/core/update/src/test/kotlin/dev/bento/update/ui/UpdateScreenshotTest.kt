@@ -35,6 +35,18 @@ class UpdateScreenshotTest {
         UpdateRowContent(state, "1.2.0", UpdateActions())
     }
 
+    private fun prompt(name: String, state: UpdateState) = shot("prompt-$name") {
+        UpdatePromptCard(state, UpdatePromptActions())
+    }
+
+    @Test fun promptAvailable() = prompt("available", UpdateState.Available(release130))
+
+    @Test fun promptDownloading() = prompt("downloading", UpdateState.Downloading(release130, 0.42f))
+
+    @Test fun promptPermission() = prompt("permission", UpdateState.Ready(release130, needsPermission = true))
+
+    @Test fun promptFailed() = prompt("failed-network", UpdateState.Failed(UpdateFailure.Network, release130))
+
     @Test fun cardAvailable() = card("available", UpdateState.Available(release130))
 
     @Test fun cardDownloading() = card("downloading", UpdateState.Downloading(release130, 0.42f))

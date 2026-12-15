@@ -8,7 +8,7 @@ export type SearchResultType = Api.SearchResultType;
 /**
  * The states the results list labels. MISMATCH: the backend sends the asset's `ProcessingState` (`thumbnail_ready`,
  * `ocr_pending`, …) or null, never `indexing`/`pending`/`partial`/`disabled`; the list falls back to `partial` for
- * them (see the API types report in `docs/architecture/api-integration.md`).
+ * them.
  */
 export type SearchProcessingState = "indexed" | "indexing" | "pending" | "partial" | "disabled" | "failed";
 

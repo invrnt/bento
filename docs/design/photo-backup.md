@@ -10,7 +10,7 @@ Goal: phone and computer photo backup that a non-technical person trusts on day 
 4. **Tidy organisation**: backed-up media lands in one predictable folder layout in Archivos, the same on every device and backup source.
 5. **Gallery excellence**: newest-first timeline grouped by the day the person lived, instant scrolling through 100k items, and the everyday gestures and views people expect from a modern gallery, on Android first, then web/desktop.
 
-Implementation contract (names, fields, signatures, routes): [`api/photo-backup-contract.md`](../api/photo-backup-contract.md). Binding docs this design amends: `product/android.md` §3, §4.3, §4.4, §4.7, §4.8, §5, `product/photos.md`, `product/upload.md`, `api/android-endpoints.md` §3/§5, `api/asset-upload-contract.md`, `architecture/telegram-first.md` (manifest fields), `testing/android-journeys.md`. It shipped before any release, so it has no migration of pre-existing libraries and no legacy fallbacks (D2).
+Implementation contract (names, fields, signatures, routes): [`api/photo-backup-contract.md`](../api/photo-backup-contract.md). Binding docs this design amends: `product/android.md` §3, §4.3, §4.4, §4.7, §4.8, §5, `api/android-endpoints.md` §3/§5, `api/asset-upload-contract.md`, `architecture/telegram-first.md` (manifest fields), `testing/android-journeys.md`. It shipped before any release, so it has no migration of pre-existing libraries and no legacy fallbacks (D2).
 
 ## Product contract
 

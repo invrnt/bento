@@ -79,7 +79,7 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
 ## Living in a shared space
 
 - **Adding**: drag and drop, `Subir`, the Android share sheet and "Enviar a Bento" all go to the current space and say so ("Se guardará en Familia"). The share sheet and Send-to offer a destination line `Guardar en: Mi espacio ▾` that remembers the last choice.
-- **Copy or move between spaces** (context menus, selection bars, `docs/design/context-menus.md`):
+- **Copy or move between spaces** (context menus, selection bars):
   - In Mi espacio: `Copiar a Familia`, `Mover a Familia` (a submenu when there are several spaces).
   - In a shared space: `Guardar en mi espacio`, `Mover a mi espacio`.
   - Toast "Copiando 24 elementos a Familia…" with progress in Actividad, then "24 elementos copiados a Familia · Ver". A move ends with "· Deshacer" (restores the originals from the trash).

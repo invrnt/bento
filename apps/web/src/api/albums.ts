@@ -5,7 +5,7 @@ import type { PhotoAsset } from "./photos";
 
 /**
  * `AlbumResponse` as `normalizeAlbum` returns it. `cover_asset` is client-only: the backend sends `cover_asset_id`
- * and never an embedded asset, so it is always null today (see the API types report in `api-integration.md`).
+ * and never an embedded asset, so it is always null today.
  */
 export type Album = Flat<
   Pick<Api.AlbumResponse, "asset_ids" | "created_at" | "id" | "title" | "updated_at"> & {

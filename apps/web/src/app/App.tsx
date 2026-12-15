@@ -12,6 +12,7 @@ import { useAppGate } from "../features/onboarding/useAppGate";
 import { JoinScreen } from "../features/pairing/JoinScreen";
 import { PairingRequestsBanner } from "../features/pairing/PairingRequestsBanner";
 import { KeyboardShortcutsHelp } from "../features/shortcuts/KeyboardShortcutsDialog";
+import { UpdatePrompt } from "../features/updates/UpdatePrompt";
 import { t } from "../i18n/dictionary";
 import { ActivityRoute } from "../routes/activity";
 import { AlbumsRoute } from "../routes/albums";
@@ -203,6 +204,7 @@ export function App() {
         urlKey={`${pathname}${location.search}`}
       />
       <KeyboardShortcutsHelp />
+      <UpdatePrompt />
     </AppShell>
   );
 }

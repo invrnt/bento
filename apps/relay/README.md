@@ -52,7 +52,7 @@ The binding contract is [`docs/api/pairing-relay-contract.md`](../../docs/api/pa
 
 ## Requirements
 
-Node.js 22 or later (the repository uses Node 24: `export PATH=$HOME/.local/share/mise/installs/node/24.19.0/bin:$PATH`).
+Node.js 22 or later (CI uses Node 24).
 
 ```sh
 cd apps/relay

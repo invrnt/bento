@@ -32,7 +32,7 @@ async function scheduled(options: FixtureOptions = {}, autoDownload = true) {
 
 describe("background update scheduling", () => {
   it("checks at startup, then downloads and verifies automatically into a ready state", async () => {
-    const { controller, fetch, scheduler, statuses, timers, autoUpdater, openPath } = await scheduled();
+    const { controller, fetch, scheduler, statuses, timers, autoUpdater, linuxSteps } = await scheduled();
     await scheduler.start();
     expect(statuses).toEqual(expect.arrayContaining(["checking", "available", "downloading", "downloaded"]));
     expect(statuses.indexOf("available")).toBeLessThan(statuses.indexOf("downloaded"));
@@ -46,7 +46,7 @@ describe("background update scheduling", () => {
     expect(UPDATE_CHECK_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
     // Installation stays an explicit user action.
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
-    expect(openPath).not.toHaveBeenCalled();
+    expect(linuxSteps.installDeb).not.toHaveBeenCalled();
   });
 
   it("only checks metadata when automatic downloads are off, and downloads once re-enabled", async () => {

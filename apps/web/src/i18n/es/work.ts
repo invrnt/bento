@@ -1,5 +1,5 @@
 // Spanish copy for Actividad (work summary, grouped by purpose) and Ajustes › Búsqueda › Reparar índice; merged
-// into `es` in ../dictionary.ts. Keep parity with ../en/work.ts. Contract: docs/design/activity.md.
+// into `es` in ../dictionary.ts. Keep parity with ../en/work.ts.
 export const esWork = {
   "work.pauseAll": "Pausar todo",
   "work.resume": "Reanudar",

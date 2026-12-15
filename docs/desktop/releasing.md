@@ -67,7 +67,26 @@ El renderer nunca descarga binarios. El proceso principal consulta únicamente e
 
 Con `BENTO_UPDATE_PUBLIC_KEY` configurada, cada manifiesto viaja con su firma `bento-update-<destino>.json.sig` y el runtime la verifica antes de leer el manifiesto (ver la sección siguiente).
 
-No hay actualización silenciosa ni downgrade automático. Una descarga terminada persiste con metadata privada, sobrevive al relanzamiento y vuelve a validar ruta, destino, tamaño y hashes antes de ofrecer instalación; el staging conserva solo ese candidato válido y purga parciales/versiones antiguas. Los requests y streams inactivos abortan con un error reintentable. macOS requiere aplicación firmada para `autoUpdater`; Windows requiere la cadena Squirrel firmada. Si la firma, el hash, el tamaño, el feed local o la instalación fallan, Bento conserva la versión y datos actuales, recupera los sidecars y muestra recuperación manual. Linux entrega instalador/archivo verificado, sin prometer reemplazo transaccional por el updater.
+No hay actualización silenciosa ni downgrade automático. Una descarga terminada persiste con metadata privada, sobrevive al relanzamiento y vuelve a validar ruta, destino, tamaño y hashes antes de ofrecer instalación; el staging conserva solo ese candidato válido y purga parciales/versiones antiguas. Los requests y streams inactivos abortan con un error reintentable. macOS requiere aplicación firmada para `autoUpdater`; Windows requiere la cadena Squirrel firmada. Si la firma, el hash, el tamaño, el feed local o la instalación fallan, Bento conserva la versión y datos actuales, recupera los sidecars y muestra recuperación manual.
+
+### Linux install kinds
+
+On Linux the main process first works out how this copy was installed (`apps/desktop/src/main/linux-install.ts`)
+and only then picks the manifest asset:
+
+- `portable`: the `install.sh` folder (`~/.local/opt/bento` by default) or any folder the user can write that no
+  package manager owns. Bento downloads the `portable-archive` (`.zip`), unpacks it next to the install with `unzip`
+  or `bsdtar` while it keeps running, stops its services, swaps the two folders with renames and relaunches. The
+  previous folder (`<dir>.old`) is removed on the next launch.
+- `deb`: the executable is listed in `/var/lib/dpkg/info/bento-desktop.list` and `pkexec` plus `apt-get` (or
+  `dpkg`) exist. Bento downloads the `installer` (`.deb`), stops its services, runs
+  `pkexec apt-get install -y <file>` (the desktop's polkit agent asks for the password) and relaunches. A dismissed
+  prompt reports `updates_install_cancelled` and the services start again.
+- Anything else (an AUR package owned by pacman, RPM, AppImage, Flatpak, Snap or a read-only folder) is updated by
+  its own manager: `installMode` is `manual`, nothing is downloaded and the install button opens the release page.
+
+Manifest asset kinds a version does not know are ignored, so a release can add new Linux kinds (an AppImage, a pacman
+package) without breaking older clients' checks.
 
 ## Firma de manifiestos del updater
 

@@ -2,7 +2,7 @@
 
 Authoritative contract for derivative media formats, upload priority, sync visibility, encrypted thumbnail packs (`.tpack`), HTTP serving, and MTProto download scheduling.
 
-Related contracts: [`telegram-first.md`](telegram-first.md) (v2 blob encryption, Sync protocol, rate limits), [`performance-security.md`](performance-security.md), [`../api/android-endpoints.md`](../api/android-endpoints.md) §5, [`../api/photo-backup-contract.md`](../api/photo-backup-contract.md).
+Related contracts: [`telegram-first.md`](telegram-first.md) (v2 blob encryption, Sync protocol, rate limits), [`../api/android-endpoints.md`](../api/android-endpoints.md) §5, [`../api/photo-backup-contract.md`](../api/photo-backup-contract.md).
 
 ## Goals and Budgets
 
