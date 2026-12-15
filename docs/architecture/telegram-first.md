@@ -321,6 +321,9 @@ These rules bind contributors working on the vault, sync, pairing and backup cod
 
 - Ingestion (web upload, Send-to, inbox, import, folder backup) always writes the plaintext original to the local blob store first and responds immediately. When the vault is ready, the backup pipeline enqueues `remote_upload` with priority `thumbnail / thumbnail_pack (1) > original (2) > preview (3)` and newest-first (`taken_local DESC`) ordering (see [`thumbnails.md`](thumbnails.md)).
 - `remote_upload` uses `RemoteBlobStorePort.store` (MTProto adapter): v2-encrypt with the current epoch, split into parts, upload, persist `upload_sessions` progress for resume, then update the blob ref to `backend=telegram` with `parts`, `key_epoch`, `format_version=2`. The local plaintext file becomes a cache entry (`cache_entries`) eligible for LRU eviction.
+- Storage and transport failures use the upload job’s bounded retry policy (eight attempts with backoff), including
+  each member of a failed album. Exhaustion leaves the local copy and a manual retry in Activity. Explicit Telegram
+  flood waits schedule a delayed job without consuming an attempt.
 - Small blobs (thumbnails/previews) are uploaded in albums of up to 10 documents per request (`RemotePartStorePort` batch helper) to reduce message count.
 - Downloads (`/download`, `/content`, thumbnails on other devices, sharing) go through `AssetContentPort`, which serves the local cache or fetches from Telegram (full or by range) and records cache access.
 - Bandwidth limiting (`backup_bandwidth_limit_kbps`) is a token bucket inside the MTProto transfer layer. `Pausar respaldo` pauses folder-backup scanning and `backup_upload` jobs only; manual uploads continue.

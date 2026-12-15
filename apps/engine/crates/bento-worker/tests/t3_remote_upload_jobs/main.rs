@@ -450,34 +450,25 @@ async fn failures_retry_with_backoff_and_exhausted_uploads_stay_retryable() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn offline_uploads_wait_for_the_network_without_consuming_attempts() {
+async fn unavailable_storage_retries_the_same_job_with_backoff() {
     let (store, library) = remote_library();
     let result = library.ingest("a.txt", b"alpha").await;
     for _ in 0..3 {
         store.fail_next(Some(DomainError::storage_unavailable("telegram")));
     }
 
-    for _ in 0..3 {
+    let id = library.upload_jobs().await[0].id.clone();
+    for attempt in 1..=3 {
         library.run_all(None).await;
-        let waiting: Vec<Job> = library
-            .upload_jobs()
-            .await
-            .into_iter()
-            .filter(|job| matches!(job.status, JobStatus::Queued | JobStatus::Retrying))
-            .collect();
-        assert!(!waiting.is_empty());
-        assert!(waiting.iter().all(|job| job.attempts == 0 && job.run_after.is_some()));
-        for job in &waiting {
-            library.make_due(job).await;
-        }
+        let jobs = library.upload_jobs().await;
+        assert_eq!(jobs.len(), 1);
+        let job = &jobs[0];
+        assert_eq!(job.id, id);
+        assert_eq!(job.status, JobStatus::Retrying);
+        assert_eq!(job.attempts, attempt);
+        assert!(job.run_after.is_some());
+        library.make_due(job).await;
     }
-    assert!(
-        !library
-            .upload_jobs()
-            .await
-            .iter()
-            .any(|job| job.status == JobStatus::Failed)
-    );
 
     library.run_all(None).await;
     assert_eq!(
@@ -507,6 +498,8 @@ async fn flood_wait_reschedules_without_consuming_an_attempt() {
     assert_eq!(rescheduled.payload["retry_after_seconds"], json!(600));
     let activity = library.components.activity.current().await.unwrap();
     assert_eq!(activity.summary.as_str(), "attention");
+    assert_eq!(activity.uploads.bytes_done, 0);
+    assert_eq!(activity.uploads.bytes_total, 5);
     assert_eq!(activity.attention.len(), 1);
     let item = &activity.attention[0];
     assert_eq!(item.kind, AttentionKind::FloodWait);

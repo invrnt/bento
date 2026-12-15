@@ -192,6 +192,8 @@ impl MtprotoRemotePartStore {
                 .call(|client| {
                     let transfers = Arc::clone(&transfers);
                     async move {
+                        // Resolve the destination before transferring bytes. The send reuses the cached peer.
+                        session.input_peer(&client, channel_id).await?;
                         // Small blobs side by side (each has its own byte counter for the bandwidth budget).
                         let token = upload_meter::start();
                         let uploads = futures::future::try_join_all(chunk.iter().map(|file| {
@@ -534,6 +536,8 @@ impl MtprotoRemotePartStore {
             .call(|client| {
                 let transfers = Arc::clone(&transfers);
                 async move {
+                    // Resolve the destination before transferring bytes. The send reuses the cached peer.
+                    session.input_peer(&client, channel_id).await?;
                     // Parts spread over dedicated zero-gzip connections; the document is sent on the main one.
                     let connections = session.upload_senders(&client).await;
                     let token = upload_meter::start();
