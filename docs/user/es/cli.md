@@ -186,7 +186,7 @@ bento upgrade            # o: bento update
 bento upgrade --check    # solo dice si hay una versión más reciente
 ```
 
-Instala la última versión en la misma carpeta, con las mismas comprobaciones de firma y SHA-256 que el script de instalación. Si el daemon está en marcha, reinícialo después con `bento daemon restart`. En Windows la actualización termina en una ventana nueva de PowerShell, porque Windows no deja reemplazar un programa mientras se ejecuta; el daemon se detiene y se vuelve a iniciar solo. Con el paquete `.deb`, `bento upgrade` te muestra el comando de `apt` que debes ejecutar.
+Instala la última versión en la misma carpeta, con las mismas comprobaciones de firma y SHA-256 que el script de instalación. Si el daemon está en marcha, reinícialo después con `bento daemon restart`. En Windows la actualización termina en una ventana nueva de PowerShell, porque Windows no deja reemplazar un programa mientras se ejecuta; el daemon se detiene y se vuelve a iniciar solo. En una terminal muestra una barra de progreso mientras descarga. Con el paquete `.deb` descarga y verifica el `.deb` nuevo y lo instala con `sudo apt` (te pide la contraseña); si no hay terminal donde pedirla, te muestra el comando de `apt` que debes ejecutar.
 
 ## Si algo no va
 

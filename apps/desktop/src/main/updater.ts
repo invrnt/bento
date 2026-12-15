@@ -6,6 +6,14 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import type { UpdateInstallMode, UpdateInstallResult, UpdateState } from "../shared/contracts";
 import {
+  cleanupPortable,
+  installDeb,
+  type LinuxInstall,
+  LinuxInstallError,
+  preparePortable,
+  swapPortable,
+} from "./linux-install";
+import {
   MAX_UPDATE_SIGNATURE_BYTES,
   parseUpdatePublicKey,
   UPDATE_SIGNATURE_SUFFIX,
@@ -113,7 +121,14 @@ export interface UpdateControllerOptions {
   isPackaged: boolean;
   stagingRoot: string;
   autoUpdater: AutoUpdaterLike;
-  openPath: (filePath: string) => Promise<string>;
+  /** Opens the release page when Bento cannot install the update itself (a package manager owns the install). */
+  openExternal: (url: string) => Promise<void>;
+  /** Linux only: how this copy was installed (`detectLinuxInstall`). Missing means "updated by someone else". */
+  detectLinuxInstall?: () => Promise<LinuxInstall>;
+  /** Linux steps, replaceable in tests. */
+  linuxSteps?: Partial<LinuxSteps>;
+  /** Starts the new version once a Linux install finished (`app.relaunch()` + `app.exit()`). */
+  relaunch?: () => void;
   beforeInstall: () => Promise<void>;
   recoverAfterInstallFailure?: () => Promise<void>;
   fetch?: typeof globalThis.fetch;
@@ -131,6 +146,20 @@ export interface UpdateControllerOptions {
   scheduleInstallWatchdog?: (callback: () => void, delayMs: number) => () => void;
 }
 
+export interface LinuxSteps {
+  preparePortable: (archive: string, installDir: string, executable: string) => Promise<string>;
+  swapPortable: (prepared: string, installDir: string) => Promise<void>;
+  cleanupPortable: (installDir: string) => Promise<void>;
+  installDeb: (installer: string[], file: string) => Promise<void>;
+}
+
+const DEFAULT_LINUX_STEPS: LinuxSteps = {
+  preparePortable: (archive, installDir, executable) => preparePortable(archive, installDir, executable),
+  swapPortable,
+  cleanupPortable,
+  installDeb: (installer, file) => installDeb(installer, file),
+};
+
 export class UpdateController extends EventEmitter {
   private stateValue: UpdateState;
   private candidate: Candidate | null = null;
@@ -141,6 +170,9 @@ export class UpdateController extends EventEmitter {
   private readonly now: () => number;
   private readonly trust: { key: KeyObject } | { key: null; configured: boolean };
   private warnedMissingKey = false;
+  private linux: LinuxInstall | null = null;
+  private linuxDetection: Promise<void> | null = null;
+  private readonly linuxSteps: LinuxSteps;
 
   constructor(private readonly options: UpdateControllerOptions) {
     super();
@@ -150,6 +182,7 @@ export class UpdateController extends EventEmitter {
     this.now = options.now ?? Date.now;
     const key = typeof options.updatePublicKey === "string" ? parseUpdatePublicKey(options.updatePublicKey) : null;
     this.trust = key ? { key } : { key: null, configured: options.updatePublicKey !== undefined };
+    this.linuxSteps = { ...DEFAULT_LINUX_STEPS, ...options.linuxSteps };
     this.stateValue = {
       status: "idle",
       currentVersion: options.currentVersion,
@@ -168,8 +201,9 @@ export class UpdateController extends EventEmitter {
 
   private async initializeOnce(): Promise<UpdateState> {
     if (!this.options.isPackaged || !supportedPlatform(this.options.platform, this.options.arch)) return this.state;
+    await this.linuxReady();
     try {
-      const restored = await restoreDownloaded(this.options);
+      const restored = await restoreDownloaded(this.options, this.artifactKind());
       if (restored) {
         this.downloaded = restored;
         this.candidate = restored;
@@ -181,8 +215,37 @@ export class UpdateController extends EventEmitter {
     return this.state;
   }
 
+  /** Linux install detection, once; check/download/install wait for it even before `initialize`. */
+  private linuxReady(): Promise<void> {
+    if (this.options.platform !== "linux" || !this.options.isPackaged) return Promise.resolve();
+    this.linuxDetection ??= this.detectLinux();
+    return this.linuxDetection;
+  }
+
+  private async detectLinux(): Promise<void> {
+    try {
+      this.linux = (await this.options.detectLinuxInstall?.()) ?? null;
+    } catch {
+      this.linux = null;
+    }
+    const linux = this.linux;
+    if (linux?.kind === "portable") await this.linuxSteps.cleanupPortable(linux.installDir).catch(() => undefined);
+    this.update({
+      installMode: linux && linux.kind !== "managed" ? "automatic" : "manual",
+      installKind: linux ? (linux.kind === "managed" ? linux.manager : linux.kind) : "system",
+    });
+  }
+
+  /** The manifest asset this install updates from. */
+  private artifactKind(): string {
+    if (this.options.platform === "darwin") return "update-archive";
+    if (this.options.platform === "win32") return "squirrel-package";
+    return this.linux?.kind === "portable" ? "portable-archive" : "installer";
+  }
+
   async check(): Promise<UpdateState> {
     await this.initialization;
+    await this.linuxReady();
     this.begin("check");
     this.candidate = null;
     this.update({ status: "checking", progress: undefined, error: undefined });
@@ -229,9 +292,11 @@ export class UpdateController extends EventEmitter {
 
   async download(): Promise<UpdateState> {
     await this.initialization;
+    await this.linuxReady();
     this.begin("download");
     try {
       if (!this.candidate || this.stateValue.status !== "available") throw updaterError("updates_nothing_to_download");
+      if (this.stateValue.installMode !== "automatic") throw updaterError("updates_install_manual");
       const candidate = this.candidate;
       const destinationDirectory = path.join(this.options.stagingRoot, candidate.version);
       await mkdir(destinationDirectory, { recursive: true, mode: 0o700 });
@@ -264,19 +329,25 @@ export class UpdateController extends EventEmitter {
 
   async install(): Promise<UpdateInstallResult> {
     await this.initialization;
+    await this.linuxReady();
     this.begin("install");
     try {
+      if (this.stateValue.installMode === "manual") {
+        // Another package manager owns this install: point to the release instead of handing over a package
+        // it cannot open (a .deb on Arch used to land in the browser).
+        const status = this.stateValue.status;
+        const url = this.stateValue.releaseUrl;
+        if ((status !== "available" && status !== "downloaded") || !url) throw updaterError("updates_not_downloaded");
+        await this.options.openExternal(url).catch(() => {
+          throw updaterError("updates_open_release_failed");
+        });
+        return { action: "manual", packageManager: this.stateValue.installKind ?? "system" };
+      }
       if (!this.downloaded || this.stateValue.status !== "downloaded") throw updaterError("updates_not_downloaded");
       if (!(await verifyDownloadedFile(this.downloaded))) throw updaterError("updates_staging_invalid");
-      if (this.stateValue.installMode === "manual") {
-        this.update({ status: "installing", error: undefined });
-        const failure = await this.options.openPath(this.downloaded.filePath);
-        if (failure) throw updaterError("updates_package_manager_failed");
-        this.update({ status: "downloaded" });
-        return { action: "manual", packageManager: "system-package-installer" };
-      }
       if (this.stateValue.installMode !== "automatic") throw updaterError("updates_install_unsupported");
       this.update({ status: "installing", error: undefined });
+      if (this.options.platform === "linux") return await this.installLinux(this.downloaded);
       await this.stageWithAutoUpdater(this.downloaded);
       const updater = this.options.autoUpdater;
       let quitObserved = false;
@@ -312,6 +383,34 @@ export class UpdateController extends EventEmitter {
     }
   }
 
+  /**
+   * Portable: unpack beside the install while Bento keeps running, then stop the services, swap the folders and
+   * relaunch. deb: stop the services and run `pkexec apt-get install` on the verified package, then relaunch.
+   */
+  private async installLinux(downloaded: DownloadedCandidate): Promise<UpdateInstallResult> {
+    const linux = this.linux;
+    if (!linux || linux.kind === "managed") throw updaterError("updates_install_unsupported");
+    let prepared: string | null = null;
+    try {
+      if (linux.kind === "portable")
+        prepared = await this.linuxSteps.preparePortable(downloaded.filePath, linux.installDir, linux.executable);
+    } catch (error) {
+      throw linuxError(error, "updates_extract_failed");
+    }
+    await this.options.beforeInstall();
+    try {
+      if (linux.kind === "portable") await this.linuxSteps.swapPortable(prepared!, linux.installDir);
+      else await this.linuxSteps.installDeb(linux.installer, downloaded.filePath);
+    } catch (error) {
+      if (linux.kind === "portable") await this.linuxSteps.cleanupPortable(linux.installDir).catch(() => undefined);
+      await Promise.resolve(this.options.recoverAfterInstallFailure?.()).catch(() => undefined);
+      throw linuxError(error, "updates_install_failed");
+    }
+    await rm(path.dirname(downloaded.filePath), { recursive: true, force: true }).catch(() => undefined);
+    this.options.relaunch?.();
+    return { action: "restarting" };
+  }
+
   private async validateRelease(release: GitHubRelease): Promise<Candidate> {
     if (
       !release ||
@@ -338,7 +437,7 @@ export class UpdateController extends EventEmitter {
       throw updaterError("updates_manifest_invalid");
     }
     const validated = validateManifest(manifest, version, this.options.platform, this.options.arch);
-    const artifact = selectArtifact(validated.assets, this.options.platform);
+    const artifact = selectArtifact(validated.assets, this.artifactKind());
     const asset = uniqueAsset(release.assets, artifact.filename);
     validateAssetMetadata(asset, MAX_RELEASE_BYTES, version);
     if (
@@ -581,9 +680,15 @@ function updaterError(code: string): UpdateError {
   return new UpdateError(code);
 }
 
+function linuxError(error: unknown, fallback: string): UpdateError {
+  if (error instanceof UpdateError) return error;
+  return updaterError(error instanceof LinuxInstallError ? error.code : fallback);
+}
+
 function installMode(platform: NodeJS.Platform, packaged: boolean): UpdateInstallMode {
   if (!packaged) return "unsupported";
   if (platform === "darwin" || platform === "win32") return "automatic";
+  // Linux: decided once the install is detected (`initialize`).
   if (platform === "linux") return "manual";
   return "unsupported";
 }
@@ -660,7 +765,10 @@ async function persistDownloaded(stagingRoot: string, downloaded: DownloadedCand
   }
 }
 
-async function restoreDownloaded(options: UpdateControllerOptions): Promise<DownloadedCandidate | null> {
+async function restoreDownloaded(
+  options: UpdateControllerOptions,
+  artifactKind: string,
+): Promise<DownloadedCandidate | null> {
   await mkdir(options.stagingRoot, { recursive: true, mode: 0o700 });
   const rootInfo = await lstat(options.stagingRoot);
   if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw updaterError("updates_staging_invalid");
@@ -674,6 +782,10 @@ async function restoreDownloaded(options: UpdateControllerOptions): Promise<Down
     }
     try {
       const candidate = await restoreDirectory(entryPath, entry.name, options);
+      if (candidate && candidate.artifact.kind !== artifactKind) {
+        await rm(entryPath, { recursive: true, force: true });
+        continue;
+      }
       if (candidate) restored.push(candidate);
       else await rm(entryPath, { recursive: true, force: true });
     } catch {
@@ -872,11 +984,15 @@ function validateManifest(
     !/^[a-f0-9]{40}$/u.test(manifest.commit) ||
     !Array.isArray(manifest.assets) ||
     manifest.assets.length === 0 ||
-    manifest.assets.length > 8
+    manifest.assets.length > 16
   ) {
     throw updaterError("updates_manifest_invalid");
   }
-  const assets = manifest.assets.map((item) => {
+  // Kinds this version does not know (a newer release may add, say, an AppImage) are skipped, not rejected.
+  const known = manifest.assets.filter(
+    (item) => !item || typeof item.kind !== "string" || KNOWN_KINDS[platform]?.includes(item.kind),
+  );
+  const assets = known.map((item) => {
     if (
       !item ||
       item.platform !== platform ||
@@ -907,9 +1023,13 @@ function validateManifest(
   return { ...manifest, schemaVersion: 1, version: releaseVersion, assets } as UpdateManifest;
 }
 
-function selectArtifact(artifacts: UpdateArtifact[], platform: NodeJS.Platform): UpdateArtifact {
-  const expectedKind =
-    platform === "darwin" ? "update-archive" : platform === "win32" ? "squirrel-package" : "installer";
+const KNOWN_KINDS: Partial<Record<NodeJS.Platform, string[]>> = {
+  darwin: ["update-archive", "installer"],
+  win32: ["squirrel-package", "squirrel-releases", "installer"],
+  linux: ["installer", "portable-archive"],
+};
+
+function selectArtifact(artifacts: UpdateArtifact[], expectedKind: string): UpdateArtifact {
   const matches = artifacts.filter((item) => item.kind === expectedKind);
   if (matches.length !== 1) throw updaterError("updates_artifact_unavailable");
   return matches[0]!;

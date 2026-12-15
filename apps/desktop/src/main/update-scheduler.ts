@@ -61,7 +61,9 @@ export class UpdateScheduler {
 
   /** Called when the preference changes; downloads right away if an update is already waiting. */
   async autoDownloadChanged(): Promise<void> {
-    if (this.options.autoDownload() && this.options.updates.state.status === "available") await this.download();
+    const state = this.options.updates.state;
+    if (this.options.autoDownload() && state.status === "available" && state.installMode === "automatic")
+      await this.download();
   }
 
   private async tick(): Promise<void> {
@@ -78,7 +80,9 @@ export class UpdateScheduler {
       // Never overlap a running download or install.
       if (state.status === "downloading" || state.status === "installing") return;
       const checked = await this.options.updates.check();
-      if (checked.status === "available" && this.options.autoDownload()) await this.download();
+      // A package manager owns a "manual" install: nothing to download, Bento only points to the release.
+      if (checked.status === "available" && checked.installMode === "automatic" && this.options.autoDownload())
+        await this.download();
     } catch {
       // The controller exposes a bounded error code in its state; the next cycle retries.
     }

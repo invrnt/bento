@@ -1,6 +1,7 @@
 import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LinuxInstallError } from "../src/main/linux-install";
 import { compareSemver, isStrictSemver, prepareForUpdateInstall } from "../src/main/updater";
 import { artifactBytes, artifactName, cleanupUpdateFixtures, manifestUrl, setup } from "./support/update-fixture";
 
@@ -33,7 +34,8 @@ describe("controlled desktop updater", () => {
       status: "available",
       currentVersion: "0.1.0",
       availableVersion: "0.2.0",
-      installMode: "manual",
+      installMode: "automatic",
+      installKind: "deb",
     });
     expect(fixture.fetch).toHaveBeenCalledTimes(3);
     expect(fixture.fetch.mock.calls.map((call) => call[0])).toEqual([
@@ -74,10 +76,7 @@ describe("controlled desktop updater", () => {
     expect(relaunched.state.status).toBe("idle");
     await expect(initializing).resolves.toMatchObject({ status: "downloaded", availableVersion: "0.2.0" });
     expect(fixture.fetch).not.toHaveBeenCalled();
-    await expect(relaunched.install()).resolves.toEqual({
-      action: "manual",
-      packageManager: "system-package-installer",
-    });
+    await expect(relaunched.install()).resolves.toEqual({ action: "restarting" });
   });
 
   it("rejects and removes a tampered persisted package on relaunch", async () => {
@@ -178,16 +177,80 @@ describe("controlled desktop updater", () => {
     await expect(access(path.join(fixture.root, "0.2.0", `${artifactName}.part`))).rejects.toThrow();
   });
 
-  it("opens a verified Linux package honestly instead of claiming an in-app restart", async () => {
+  it("installs a verified .deb with pkexec after stopping the services, then relaunches", async () => {
     const fixture = await setup();
     await fixture.controller.check();
     await fixture.controller.download();
-    await expect(fixture.controller.install()).resolves.toEqual({
-      action: "manual",
-      packageManager: "system-package-installer",
+    const debPath = path.join(fixture.root, "0.2.0", artifactName);
+    await expect(fixture.controller.install()).resolves.toEqual({ action: "restarting" });
+    expect(fixture.linuxSteps.installDeb).toHaveBeenCalledWith(["/usr/bin/pkexec", "/usr/bin/apt-get"], debPath);
+    expect(fixture.beforeInstall.mock.invocationCallOrder[0]).toBeLessThan(
+      fixture.linuxSteps.installDeb.mock.invocationCallOrder[0]!,
+    );
+    expect(fixture.relaunch).toHaveBeenCalledTimes(1);
+    expect(fixture.openExternal).not.toHaveBeenCalled();
+  });
+
+  it("swaps a portable install from the portable archive and relaunches", async () => {
+    const fixture = await setup({
+      artifactKind: "portable-archive",
+      artifactName: "Bento-linux-x64-0.2.0.zip",
+      linuxInstall: {
+        kind: "portable",
+        installDir: "/home/jc/.local/opt/bento",
+        executable: "/home/jc/.local/opt/bento/bento",
+      },
     });
-    expect(fixture.openPath).toHaveBeenCalledWith(path.join(fixture.root, "0.2.0", artifactName));
+    expect(await fixture.controller.check()).toMatchObject({ installMode: "automatic", installKind: "portable" });
+    expect((await fixture.controller.download()).status).toBe("downloaded");
+    await expect(fixture.controller.install()).resolves.toEqual({ action: "restarting" });
+    const archive = path.join(fixture.root, "0.2.0", "Bento-linux-x64-0.2.0.zip");
+    expect(fixture.linuxSteps.preparePortable).toHaveBeenCalledWith(
+      archive,
+      "/home/jc/.local/opt/bento",
+      "/home/jc/.local/opt/bento/bento",
+    );
+    expect(fixture.linuxSteps.swapPortable).toHaveBeenCalledWith(
+      "/home/jc/.local/opt/bento.update/x",
+      "/home/jc/.local/opt/bento",
+    );
+    // Unpacking happens while Bento still runs; only the swap waits for the services to stop.
+    expect(fixture.linuxSteps.preparePortable.mock.invocationCallOrder[0]).toBeLessThan(
+      fixture.beforeInstall.mock.invocationCallOrder[0]!,
+    );
+    expect(fixture.relaunch).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts the services and reports the code when the person cancels the password prompt", async () => {
+    const fixture = await setup();
+    fixture.linuxSteps.installDeb.mockRejectedValueOnce(new LinuxInstallError("updates_install_cancelled"));
+    await fixture.controller.check();
+    await fixture.controller.download();
+    await expect(fixture.controller.install()).rejects.toThrow("updates_install_cancelled");
+    expect(fixture.recoverAfterInstallFailure).toHaveBeenCalledTimes(1);
+    expect(fixture.relaunch).not.toHaveBeenCalled();
+    expect(fixture.controller.state.error?.code).toBe("updates_install_cancelled");
+  });
+
+  it("points installs owned by another package manager to the release page without downloading", async () => {
+    const fixture = await setup({ linuxInstall: { kind: "managed", manager: "pacman", installDir: "/opt/bento" } });
+    expect(await fixture.controller.check()).toMatchObject({
+      status: "available",
+      installMode: "manual",
+      installKind: "pacman",
+    });
+    expect((await fixture.controller.download()).error?.code).toBe("updates_install_manual");
+    await expect(fixture.controller.install()).rejects.toThrow("updates_not_downloaded");
+    await fixture.controller.check();
+    await expect(fixture.controller.install()).resolves.toEqual({ action: "manual", packageManager: "pacman" });
+    expect(fixture.openExternal).toHaveBeenCalledWith("https://github.com/invrnt/bento/releases/tag/v0.2.0");
+    expect(fixture.linuxSteps.installDeb).not.toHaveBeenCalled();
     expect(fixture.beforeInstall).not.toHaveBeenCalled();
+  });
+
+  it("ignores manifest asset kinds it does not know yet", async () => {
+    const fixture = await setup({ extraAssets: [{ kind: "appimage", filename: "Bento-0.2.0-x86_64.AppImage" }] });
+    expect(await fixture.controller.check()).toMatchObject({ status: "available", availableVersion: "0.2.0" });
   });
 
   it("revalidates persisted bytes immediately before install", async () => {
@@ -196,7 +259,7 @@ describe("controlled desktop updater", () => {
     await fixture.controller.download();
     await writeFile(path.join(fixture.root, "0.2.0", artifactName), "changed after verification");
     await expect(fixture.controller.install()).rejects.toThrow("updates_staging_invalid");
-    expect(fixture.openPath).not.toHaveBeenCalled();
+    expect(fixture.linuxSteps.installDeb).not.toHaveBeenCalled();
   });
 
   it("reports current or older releases as unavailable and never stages them", async () => {

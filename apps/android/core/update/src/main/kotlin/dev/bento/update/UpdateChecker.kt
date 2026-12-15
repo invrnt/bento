@@ -84,6 +84,22 @@ class UpdateChecker(
     private val lock = Mutex()
     private var job: Job? = null
 
+    /** "Instalar ahora" was tapped: install as soon as the download is verified (and the permission granted). */
+    @Volatile private var installWhenReady = false
+
+    /** Versions whose launch prompt was closed with "Más tarde" in this process; the next launch asks again. */
+    private val promptDismissed = MutableStateFlow<String?>(null)
+
+    /** Whether the one-tap prompt (the dialog at launch) should be visible. */
+    val showPrompt: StateFlow<Boolean> = combine(mutable, promptDismissed) { state, dismissedVersion ->
+        val release = state.release ?: return@combine false
+        when (state) {
+            is UpdateState.Failed -> installWhenReady && state.reason != UpdateFailure.Incompatible
+            is UpdateState.Installing -> false
+            else -> release.version != dismissedVersion
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, false)
+
     private fun initial(): UpdateState =
         if (config.enabled) UpdateState.Idle(preferences.lastCheckedAt, upToDate = false) else UpdateState.Unavailable
 
@@ -143,13 +159,39 @@ class UpdateChecker(
         scope.launch { check() }
     }
 
+    /** At app start: look for a new version, unless this process already knows the answer from a recent check. */
+    fun checkOnLaunch() {
+        val current = mutable.value
+        val recent = preferences.lastCheckedAt?.let { now() - it in 0 until LAUNCH_CHECK_INTERVAL_MS } == true
+        val known = current !is UpdateState.Idle || current.upToDate
+        if (known && recent) return
+        checkInBackground()
+    }
+
+    /** The prompt's one tap: download if needed, then hand the verified APK to Android's installer. */
+    fun installNow() {
+        installWhenReady = true
+        when (mutable.value) {
+            is UpdateState.Ready -> install()
+            is UpdateState.Available -> download()
+            is UpdateState.Failed -> retry()
+            else -> Unit
+        }
+    }
+
+    /** "Más tarde" on the prompt: it stays closed until the next launch; Ajustes › Acerca de still offers it. */
+    fun dismissPrompt() {
+        installWhenReady = false
+        promptDismissed.value = mutable.value.release?.version
+    }
+
     /** User tapped "Descargar" (or "Reintentar" after a download failure). */
     fun download() {
         val release = mutable.value.release ?: return
         if (job?.isActive == true) return
         job = scope.launch {
             mutable.value = UpdateState.Downloading(release, progress = null)
-            mutable.value = try {
+            val next = try {
                 var lastPercent = -1
                 val apk = downloader.download(release.asset) { progress ->
                     val percent = (progress.coerceIn(0f, 1f) * 100).toInt()
@@ -173,6 +215,8 @@ class UpdateChecker(
             } catch (_: IOException) {
                 UpdateState.Failed(UpdateFailure.Network, release)
             }
+            mutable.value = next
+            if (next is UpdateState.Ready && installWhenReady) installReady(next)
         }
     }
 
@@ -184,27 +228,30 @@ class UpdateChecker(
     fun install() {
         val current = mutable.value as? UpdateState.Ready ?: return
         if (job?.isActive == true) return
-        job = scope.launch {
-            val release = current.release
-            if (!packages.canRequestInstalls()) {
-                mutable.value = current.copy(needsPermission = true)
-                return@launch
-            }
-            val apk = downloader.existing(release.asset)
-            val failure = if (apk == null) UpdateFailure.Checksum else withContext(io) { verifySigner(apk, release) }
-            if (apk == null || failure != null) {
-                apk?.delete()
-                mutable.value = UpdateState.Failed(failure ?: UpdateFailure.Checksum, release)
-                return@launch
-            }
-            mutable.value = UpdateState.Installing(release)
-            try {
-                installer.install(apk)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                mutable.value = UpdateState.Failed(UpdateFailure.Install, release)
-            }
+        job = scope.launch { installReady(current) }
+    }
+
+    private suspend fun installReady(current: UpdateState.Ready) {
+        val release = current.release
+        if (!packages.canRequestInstalls()) {
+            mutable.value = current.copy(needsPermission = true)
+            return
+        }
+        val apk = downloader.existing(release.asset)
+        val failure = if (apk == null) UpdateFailure.Checksum else withContext(io) { verifySigner(apk, release) }
+        if (apk == null || failure != null) {
+            apk?.delete()
+            mutable.value = UpdateState.Failed(failure ?: UpdateFailure.Checksum, release)
+            return
+        }
+        installWhenReady = false
+        mutable.value = UpdateState.Installing(release)
+        try {
+            installer.install(apk)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            mutable.value = UpdateState.Failed(UpdateFailure.Install, release)
         }
     }
 
@@ -214,7 +261,10 @@ class UpdateChecker(
         if (current.needsPermission &&
             packages.canRequestInstalls()
         ) {
-            mutable.value = current.copy(needsPermission = false)
+            val granted = current.copy(needsPermission = false)
+            mutable.value = granted
+            // Back from "Instalar apps desconocidas" after tapping "Instalar ahora": carry on by itself.
+            if (installWhenReady) install()
         }
     }
 
@@ -262,8 +312,11 @@ class UpdateChecker(
         return if (ok) null else UpdateFailure.Signer
     }
 
-    private companion object {
-        val DOWNLOAD_FAILURES =
+    companion object {
+        /** A launch within this long of the last check does not ask the feed again. */
+        const val LAUNCH_CHECK_INTERVAL_MS: Long = 15 * 60 * 1000L
+
+        private val DOWNLOAD_FAILURES =
             setOf(UpdateFailure.Network, UpdateFailure.Checksum, UpdateFailure.Storage, UpdateFailure.Install)
     }
 }

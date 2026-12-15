@@ -1,0 +1,30 @@
+// Spanish copy for the desktop update prompt (modal at launch, persistent toast) and the Linux package-manager
+// names; merged into `es` in ../dictionary.ts. Keep parity with ../en/updatePrompt.ts.
+export const esUpdatePrompt = {
+  "updatePrompt.title": "Bento {version} está disponible",
+  "updatePrompt.body": "Se descarga, se verifica y se instala sola. Bento se reiniciará al terminar.",
+  "updatePrompt.bodyManual":
+    "Instalaste Bento con {manager}, así que la actualización se instala desde ahí. Te abrimos la página de la versión.",
+  "updatePrompt.current": "Tienes la {version}.",
+  "updatePrompt.install": "Instalar ahora",
+  "updatePrompt.installManual": "Ver cómo actualizar",
+  "updatePrompt.later": "Más tarde",
+  "updatePrompt.background": "Seguir en segundo plano",
+  "updatePrompt.downloading": "Descargando Bento {version}…",
+  "updatePrompt.installing": "Instalando. Bento se reiniciará en unos segundos…",
+  "updatePrompt.passwordHint": "Tu sistema puede pedirte la contraseña para instalar el paquete.",
+  "updatePrompt.failed": "No se pudo actualizar. Tu versión actual sigue intacta.",
+  "updatePrompt.cancelled": "Cancelaste la instalación. Puedes intentarlo de nuevo cuando quieras.",
+  "updatePrompt.retry": "Reintentar",
+  "updatePrompt.toastReady": "Bento {version} está lista para instalarse.",
+  "updatePrompt.toastManual": "Bento {version} está disponible.",
+  "updatePrompt.toastInstall": "Instalar y reiniciar",
+  "updatePrompt.toastRegion": "Actualización de Bento",
+  "updatePrompt.manager.pacman": "pacman (un paquete de AUR)",
+  "updatePrompt.manager.deb": "un paquete .deb",
+  "updatePrompt.manager.rpm": "un paquete RPM",
+  "updatePrompt.manager.appimage": "una AppImage",
+  "updatePrompt.manager.flatpak": "Flatpak",
+  "updatePrompt.manager.snap": "Snap",
+  "updatePrompt.manager.system": "el gestor de paquetes del sistema",
+} as const;

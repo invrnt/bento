@@ -421,10 +421,10 @@ export const enBase: Record<keyof typeof esBase, string> = {
   "settings.update.installReminder": "Save any work in progress before you continue.",
   "settings.update.installConfirm": "Restart to update",
   "settings.update.installLater": "Not now",
-  "settings.update.showPackage": "Show installer",
-  "settings.update.manualTitle": "Install the update on Linux",
+  "settings.update.showPackage": "Open the release page",
+  "settings.update.manualTitle": "Update Bento with your package manager",
   "settings.update.manualBody":
-    "Bento will open the location of the downloaded, verified package. Your package manager will ask you to confirm the installation.",
+    "You installed Bento with {manager}, so the update is installed from there. We will open the release page with the files.",
   "settings.update.manualReminder": "Your data and settings will stay where they are.",
   "settings.update.upToDate": "Bento is up to date.",
   "settings.update.idle":

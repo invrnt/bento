@@ -252,7 +252,7 @@ private fun Primary(label: Int, onClick: () -> Unit) =
 private fun Ghost(label: Int, onClick: () -> Unit) =
     BentoButton(stringResource(label), onClick, variant = BentoButtonVariant.Ghost, size = BentoButtonSize.Small)
 
-private fun failureText(reason: UpdateFailure): Int = when (reason) {
+internal fun failureText(reason: UpdateFailure): Int = when (reason) {
     UpdateFailure.Network -> StringsR.string.update_failed_network
     UpdateFailure.Signature -> StringsR.string.update_failed_signature
     UpdateFailure.Manifest -> StringsR.string.update_failed_manifest
@@ -263,7 +263,7 @@ private fun failureText(reason: UpdateFailure): Int = when (reason) {
     UpdateFailure.Install -> StringsR.string.update_failed_install
 }
 
-private fun size(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
+internal fun size(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
 
 private fun percent(progress: Float): String = NumberFormat.getPercentInstance().format(
     progress.coerceIn(0f, 1f).toDouble()

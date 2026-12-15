@@ -3,7 +3,9 @@
 //! The CLI is installed by `scripts/install/install.sh` (Linux, macOS), `scripts/install/install.ps1` (Windows) or
 //! the `.deb` package. An upgrade reuses the same installer, pinned to the release's tag, so it checks the release
 //! signature and the archive's SHA-256 exactly like a first install, and installs into the same folder this `bento`
-//! runs from. A `.deb` install (or a build that no installer made) gets the command to run instead.
+//! runs from. A `.deb` install runs the same installer in its `.deb` mode (`BENTO_CLI_PACKAGE=deb`: download, verify,
+//! then `sudo apt-get install`) when there is a terminal for the password; without one, and for a build that no
+//! installer made, it gets the command to run instead. On a terminal the installer shows a download progress bar.
 //!
 //! Windows cannot replace a running `bento.exe`, so there the installer runs in a new PowerShell window that first
 //! waits for this process to exit (and for the daemon of this profile, which it stops, to restart it afterwards).
@@ -329,21 +331,21 @@ pub async fn upgrade(ctx: &mut Context) -> Result<i32, CliError> {
         return Ok(0);
     }
 
+    let windows = cfg!(windows);
     let install_dir = match &method {
-        InstallMethod::Script { install_dir } => install_dir.clone(),
-        other => {
-            doc.insert("status".into(), json!("manual"));
-            doc.insert("command".into(), json!(manual_command(other, &latest)));
-            ctx.out.result(&Value::Object(doc), render);
-            return Ok(0);
-        }
+        InstallMethod::Script { install_dir } => Some(install_dir.clone()),
+        InstallMethod::Deb if !windows && can_ask_password() => None,
+        other => return Ok(manual(ctx, doc, other, &latest)),
     };
 
-    let daemon_running = daemon_status(&ctx.profile).await.get("running").is_some_and(truthy);
-    doc.insert("daemon_running".into(), json!(daemon_running));
-    let windows = cfg!(windows);
     let url = installer_url(ctx, &latest, windows);
     let script = get_text(&client, &url).await?;
+    if install_dir.is_none() && !supports_deb(&script) {
+        // That release's installer predates its .deb mode.
+        return Ok(manual(ctx, doc, &method, &latest));
+    }
+    let daemon_running = daemon_status(&ctx.profile).await.get("running").is_some_and(truthy);
+    doc.insert("daemon_running".into(), json!(daemon_running));
     let work = scratch_dir()?;
     let installer = work.join(if windows { "install.ps1" } else { "install.sh" });
     std::fs::write(&installer, script).map_err(|error| failed(&error.to_string()))?;
@@ -351,6 +353,15 @@ pub async fn upgrade(ctx: &mut Context) -> Result<i32, CliError> {
         "upgrade.installing",
         &[("current", current.clone()), ("latest", latest.clone())],
     ));
+
+    let Some(install_dir) = install_dir else {
+        let result = run_unix_installer(ctx, &installer, &latest, Target::Deb);
+        let _ = std::fs::remove_dir_all(&work);
+        result?;
+        doc.insert("status".into(), json!("upgraded"));
+        ctx.out.result(&Value::Object(doc), render);
+        return Ok(0);
+    };
 
     if windows {
         if daemon_running {
@@ -376,7 +387,7 @@ pub async fn upgrade(ctx: &mut Context) -> Result<i32, CliError> {
         return Ok(0);
     }
 
-    let result = run_unix_installer(ctx, &installer, &latest, &install_dir);
+    let result = run_unix_installer(ctx, &installer, &latest, Target::Folder(&install_dir));
     let _ = std::fs::remove_dir_all(&work);
     result?;
     doc.insert("status".into(), json!("upgraded"));
@@ -384,12 +395,63 @@ pub async fn upgrade(ctx: &mut Context) -> Result<i32, CliError> {
     Ok(0)
 }
 
-fn run_unix_installer(ctx: &Context, installer: &Path, version: &str, install_dir: &Path) -> Result<(), CliError> {
+fn manual(ctx: &mut Context, mut doc: Map<String, Value>, method: &InstallMethod, latest: &str) -> i32 {
+    doc.insert("status".into(), json!("manual"));
+    doc.insert("command".into(), json!(manual_command(method, latest)));
+    ctx.out.result(&Value::Object(doc), render);
+    0
+}
+
+/// `sudo` needs a terminal to ask for the password (root needs none).
+fn can_ask_password() -> bool {
+    crate::output::is_tty_stdin() || running_as_root()
+}
+
+#[cfg(unix)]
+fn running_as_root() -> bool {
+    std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == "0")
+}
+
+#[cfg(not(unix))]
+fn running_as_root() -> bool {
+    false
+}
+
+/// Whether a release's `install.sh` knows `BENTO_CLI_PACKAGE=deb` (0.4.7 and later).
+pub fn supports_deb(script: &str) -> bool {
+    script.contains("BENTO_CLI_PACKAGE")
+}
+
+/// Where the installer puts the new CLI.
+pub enum Target<'a> {
+    /// The `install.sh` folder this `bento` runs from.
+    Folder(&'a Path),
+    /// The release's `.deb`, through apt.
+    Deb,
+}
+
+/// Environment for the release's `install.sh`.
+pub fn installer_env(version: &str, target: &Target, progress: bool) -> Vec<(&'static str, String)> {
+    let mut env = vec![("BENTO_CLI_VERSION", version.to_string())];
+    match target {
+        Target::Folder(dir) => env.push(("BENTO_INSTALL_DIR", dir.to_string_lossy().into_owned())),
+        Target::Deb => env.push(("BENTO_CLI_PACKAGE", "deb".to_string())),
+    }
+    if progress {
+        env.push(("BENTO_INSTALL_PROGRESS", "1".to_string()));
+    }
+    env
+}
+
+fn run_unix_installer(ctx: &Context, installer: &Path, version: &str, target: Target) -> Result<(), CliError> {
     let mut command = std::process::Command::new("sh");
-    command
-        .arg(installer)
-        .env("BENTO_CLI_VERSION", version)
-        .env("BENTO_INSTALL_DIR", install_dir);
+    command.arg(installer);
+    // The progress bar goes to stderr; only draw it where a person watches.
+    let progress = crate::output::is_tty_stderr();
+    command.envs(installer_env(version, &target, progress));
     if ctx.out.json_mode {
         // stdout carries one JSON document; the installer's progress goes to stderr.
         command.stdout(std::process::Stdio::from(std::io::stderr()));
@@ -531,6 +593,30 @@ mod tests {
             ..plan
         });
         assert!(!without_daemon.contains("daemon start"));
+    }
+
+    #[test]
+    fn installer_env_picks_the_folder_or_the_deb_and_the_progress_bar() {
+        let folder = installer_env(
+            "0.4.7",
+            &Target::Folder(Path::new("/home/jc/.local/share/bento-cli")),
+            true,
+        );
+        assert!(folder.contains(&("BENTO_CLI_VERSION", "0.4.7".to_string())));
+        assert!(folder.contains(&("BENTO_INSTALL_DIR", "/home/jc/.local/share/bento-cli".to_string())));
+        assert!(folder.contains(&("BENTO_INSTALL_PROGRESS", "1".to_string())));
+        let deb = installer_env("0.4.7", &Target::Deb, false);
+        assert!(deb.contains(&("BENTO_CLI_PACKAGE", "deb".to_string())));
+        assert!(
+            !deb.iter()
+                .any(|(key, _)| *key == "BENTO_INSTALL_DIR" || *key == "BENTO_INSTALL_PROGRESS")
+        );
+    }
+
+    #[test]
+    fn deb_mode_needs_an_installer_that_knows_it() {
+        assert!(supports_deb("PACKAGE=\"${BENTO_CLI_PACKAGE:-archive}\""));
+        assert!(!supports_deb("ASSET=\"bento-cli-$VERSION-$OS-$ARCH.tar.gz\""));
     }
 
     #[test]

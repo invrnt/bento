@@ -15,8 +15,12 @@
 #
 #   BENTO_ALLOWED_SIGNERS  an allowed_signers file to check SHA256SUMS.sig against instead of the
 #                       built-in release key (for signed dry-run builds)
+#   BENTO_INSTALL_PROGRESS  1: show a progress bar while the archive downloads (`bento upgrade` sets it on a
+#                       terminal)
+#   BENTO_CLI_PACKAGE   deb: install the release's .deb with apt (sudo) instead of the archive (`bento upgrade` on a
+#                       .deb install; Linux only)
 #
-# Nothing runs with sudo. Before anything is installed, SHA256SUMS.sig is checked against the Bento release key
+# Nothing runs with sudo, except apt for BENTO_CLI_PACKAGE=deb. Before anything is installed, SHA256SUMS.sig is checked against the Bento release key
 # (when ssh-keygen 8.1+ is available, which macOS and current Linux distributions ship) and the archive's SHA-256
 # against SHA256SUMS.
 set -eu
@@ -45,6 +49,19 @@ allow_insecure_base() {
     http://127.0.0.1*|http://localhost*|file://*) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+fetch_with_progress() {
+  # fetch_with_progress URL DESTINATION: like fetch_from_base, with curl's progress bar on stderr when asked.
+  if [ "${BENTO_INSTALL_PROGRESS:-}" = "1" ] && command -v curl >/dev/null 2>&1; then
+    if allow_insecure_base "$BASE_URL"; then
+      curl -fL --progress-bar -o "$2" "$1"
+    else
+      curl --proto '=https' --tlsv1.2 -fL --progress-bar --retry 3 -o "$2" "$1"
+    fi
+  else
+    fetch_from_base "$1" "$2"
+  fi
 }
 
 fetch_from_base() {
@@ -157,9 +174,18 @@ case "$VERSION" in
   ''|*[!0-9A-Za-z.+-]*) fail "invalid version '$VERSION'" ;;
 esac
 
-ASSET="bento-cli-$VERSION-$OS-$ARCH.tar.gz"
+PACKAGE="${BENTO_CLI_PACKAGE:-archive}"
+case "$PACKAGE" in
+  archive) ASSET="bento-cli-$VERSION-$OS-$ARCH.tar.gz" ;;
+  deb)
+    [ "$OS" = "linux" ] || fail "BENTO_CLI_PACKAGE=deb is only for Linux"
+    case "$ARCH" in x64) DEB_ARCH="amd64" ;; *) DEB_ARCH="arm64" ;; esac
+    ASSET="bento-cli_${VERSION}_${DEB_ARCH}.deb"
+    ;;
+  *) fail "unknown BENTO_CLI_PACKAGE '$PACKAGE' (archive or deb)" ;;
+esac
 say "Downloading Bento CLI $VERSION ($OS-$ARCH)..."
-fetch_from_base "$BASE_URL/$ASSET" "$WORK/$ASSET" || fail "download failed: $BASE_URL/$ASSET"
+fetch_with_progress "$BASE_URL/$ASSET" "$WORK/$ASSET" || fail "download failed: $BASE_URL/$ASSET"
 fetch_from_base "$BASE_URL/SHA256SUMS" "$WORK/SHA256SUMS" || fail "checksum list download failed: $BASE_URL/SHA256SUMS"
 verify_signature "$WORK"
 
@@ -167,6 +193,27 @@ EXPECTED="$(awk -v name="$ASSET" '$2 == name || $2 == "*" name { print $1; exit 
 [ -n "$EXPECTED" ] || fail "$ASSET is not listed in SHA256SUMS"
 ACTUAL="$(sha256_of "$WORK/$ASSET")"
 [ "$EXPECTED" = "$ACTUAL" ] || fail "checksum mismatch for $ASSET; nothing was installed"
+say "Verified (SHA-256 $ACTUAL)."
+
+if [ "$PACKAGE" = "deb" ]; then
+  if command -v apt-get >/dev/null 2>&1; then
+    set -- apt-get install -y --allow-downgrades "$WORK/$ASSET"
+  else
+    need dpkg
+    set -- dpkg -i "$WORK/$ASSET"
+  fi
+  # apt reads the package as root; the scratch folder is private to this user.
+  chmod 755 "$WORK" && chmod 644 "$WORK/$ASSET"
+  say "Installing $ASSET (your password may be asked)..."
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@" || fail "$1 could not install $ASSET"
+  else
+    need sudo
+    sudo "$@" || fail "$1 could not install $ASSET"
+  fi
+  say "Bento CLI $VERSION installed from $ASSET."
+  exit 0
+fi
 
 mkdir -p "$WORK/extract"
 tar -xzf "$WORK/$ASSET" -C "$WORK/extract"

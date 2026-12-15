@@ -82,17 +82,19 @@ describe("desktop update experience", () => {
     await waitFor(() => expect(install).toHaveBeenCalledOnce());
   });
 
-  it("explains the controlled manual Linux installation", async () => {
-    const install = vi.fn(async () => ({ action: "manual" as const, packageManager: "deb" }));
+  it("sends installs owned by a package manager to the release page without downloading", async () => {
+    const install = vi.fn(async () => ({ action: "manual" as const, packageManager: "pacman" }));
+    const download = vi.fn();
     installBridge({
       check: vi.fn(),
-      download: vi.fn(),
+      download,
       getState: vi.fn(
         async (): Promise<UpdateState> => ({
           availableVersion: "0.5.0",
           currentVersion: "0.4.0",
+          installKind: "pacman",
           installMode: "manual",
-          status: "downloaded",
+          status: "available",
         }),
       ),
       install,
@@ -100,13 +102,14 @@ describe("desktop update experience", () => {
     });
     render(<UpdatePanel desktop={{ ...platform, platform: "linux" }} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Instalar actualización…" }));
-    expect(screen.getByRole("dialog", { name: "Instalar la actualización en Linux" })).toHaveTextContent(
-      "paquete descargado y verificado",
+    fireEvent.click(await screen.findByRole("button", { name: "Ver cómo actualizar" }));
+    expect(screen.getByRole("dialog", { name: "Actualiza Bento con tu gestor de paquetes" })).toHaveTextContent(
+      "Instalaste Bento con pacman (un paquete de AUR)",
     );
     expect(install).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Mostrar instalador" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir la página de la versión" }));
     await waitFor(() => expect(install).toHaveBeenCalledOnce());
+    expect(download).not.toHaveBeenCalled();
   });
 
   it("shows a safe error code and lets the user retry", async () => {
