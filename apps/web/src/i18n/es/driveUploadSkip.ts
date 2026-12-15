@@ -1,5 +1,5 @@
 // Spanish copy for what a folder upload leaves out (developer folders, `.gitignore`); merged into `es` in
-// ../dictionary.ts. Keep parity with ../en/driveUploadSkip.ts. Contract: docs/api/endpoint-map.md (upload-plan).
+// ../dictionary.ts. Keep parity with ../en/driveUploadSkip.ts.
 export const esDriveUploadSkip = {
   "drive.upload.skipped.one": "{count} archivo omitido por ser de desarrollo",
   "drive.upload.skipped.other": "{count} archivos omitidos por ser de desarrollo",

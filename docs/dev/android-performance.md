@@ -21,7 +21,7 @@ The app emits these trace slices (`core/designsystem` `InteractionTrace`): `bent
 
 ```sh
 cd apps/android
-export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-17
+export JAVA_HOME=/path/to/temurin-17   # any JDK 17
 G="-PbentoCargoJobs=2 -Dorg.gradle.jvmargs=-Xmx2g --max-workers=3"   # needs the Rust engine toolchain (android.md, Setup)
 
 # Regenerate the profiles (seeding 2,000 photos is enough: the code paths do not depend on library size)

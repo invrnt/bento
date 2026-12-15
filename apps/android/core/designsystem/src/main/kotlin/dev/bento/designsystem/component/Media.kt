@@ -317,7 +317,7 @@ public data class FloatingAction(
 )
 
 /**
- * Selection reveals this bar instead of shifting the layout (motion-interaction.md). It slides up (fades with reduced
+ * Selection reveals this bar instead of shifting the layout. It slides up (fades with reduced
  * motion), floats with `shadow-lg`, shows up to four icon actions with tooltips and puts the rest in an overflow menu.
  * When [title] ("12 seleccionados") does not fit beside the actions (200 % font, compact width) the bar shows
  * [compactTitle] ("12") instead and keeps [title] for TalkBack.

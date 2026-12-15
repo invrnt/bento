@@ -111,7 +111,7 @@ Scoping of every listing, search and creating route; `space_mismatch`; photo pla
 
 ### Stages 37–39. Clients (one wide wave once Stage 36 freezes the OpenAPI)
 
-- **37 Web and desktop**: switcher, `/spaces/<id>/…` routes, create, invite and admit, join screen, Personas, transfer menus, trash rows, attribution, Novedades, Ajustes › Espacios, `bento://invite`, Send-to destination, `space-*` tokens in `docs/design-system/tokens.md`.
+- **37 Web and desktop**: switcher, `/spaces/<id>/…` routes, create, invite and admit, join screen, Personas, transfer menus, trash rows, attribution, Novedades, Ajustes › Espacios, `bento://invite`, Send-to destination, `space-*` tokens in `apps/web/src/styles/tokens.css`.
 - **38 Android**: space chip and sheet, the same flows in Compose, backup destination, share-sheet destination, notifications, App Link `/invite`, Roborazzi goldens, emulator journeys.
 - **39 CLI, site, user docs**: `bento spaces …` and `--space`, `/invite` page, guides in `docs/user/{es,en}/`.
 

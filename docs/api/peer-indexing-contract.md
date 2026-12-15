@@ -28,7 +28,7 @@ never Telegram-sourced files (Telegram API terms).
 ## Shared Types & Ports
 
 Paths are under `apps/engine/crates/`. Signatures keep the original Python notation; the Rust names mirror them
-(`docs/architecture/rust-migration.md`, porting conventions).
+(the engine kept the module paths and names of the Python backend it was ported from).
 
 ### `bento-domain/src/indexing.rs`
 - `PEER_INDEXABLE_SOURCE_KINDS: frozenset[AssetSourceKind]` = `{PHONE_FOLDER, FOLDER_BACKUP, UPLOAD, SHARE}`

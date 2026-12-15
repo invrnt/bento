@@ -127,7 +127,7 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
 
   /**
    * Right-click menu of one row: the whole selection when the row is part of a multi-selection, otherwise that item.
-   * Right-clicking a row outside the selection replaces the selection with it (see docs/design/context-menus.md).
+   * Right-clicking a row outside the selection replaces the selection with it.
    */
   function rowContextMenu(item: TrashItem): RowContextMenu {
     const onOpenChange = (open: boolean) => {

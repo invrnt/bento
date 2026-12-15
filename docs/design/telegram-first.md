@@ -65,4 +65,4 @@ An independent security review covered crypto, key store, pairing, relay and IPC
 - Concurrent key rotations by two devices can diverge; rare (manual removals on two devices at once).
 - An external audit of the crypto and pairing protocols is pending before 1.0.
 
-**Maintainer actions**: [`dev/launch-checklist.md`](../dev/launch-checklist.md). **Deferred features**: [`product/telegram-first-experience.md`](../product/telegram-first-experience.md) § Deferred.
+**Deferred features**: [`product/telegram-first-experience.md`](../product/telegram-first-experience.md) § Deferred.

@@ -10,10 +10,8 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 | [Public site](site.md)                              | Building and deploying `apps/site` to Cloudflare Pages and setting `BENTO_PUBLIC_SITE_URL`.                                                                            |
 | [Android](android.md)                               | Building and testing `apps/android` (JDK 17, Rust + cargo-ndk, emulator e2e with the remote fake cloud), signing fingerprint, local release.                           |
 | [Multi-device development](multi-device.md)         | Running two local Bento instances against the fake Telegram cloud.                                                                                                     |
-| [Launch checklist](launch-checklist.md)             | What is still pending for the owner: code signing, counsel review, manual device checks; deferred features. |
 | [Android release](android-release.md)               | Local signed APK builds, the Android update-manifest entry, the dry run and the in-app updater.                                                                        |
 | [Android performance](android-performance.md)       | Baseline Profiles, Macrobenchmarks and the budget report measured on the 10,000-photo library, with the emulator caveats.                                                |
-| [Android engine spike](android-spike.md)            | The report on running the unchanged `apps/api/src/bento` package inside an APK through Chaquopy within the Android budgets.                                              |
 | [CLI](cli.md)                                       | The `bento` command: profiles, daemon, desktop discovery, packaging and tests.                                                                                         |
 | [Continuous integration](ci.md)                     | The GitHub Actions workflows, the required `CI result` check, caching, security posture and how to re-run or reproduce a job.                                          |
 | [Local CI](local-ci.md)                             | `scripts/local-ci.sh`: reproducing CI locally, emulator journeys, RAM budget, the evidence log for releases, reaching `main`.                                            |
@@ -23,7 +21,7 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 ## Code style
 
 - Rust is formatted with rustfmt (`apps/engine/rustfmt.toml`, edition 2024) and linted with clippy (`make clippy`, not a CI gate yet); TypeScript, JavaScript and CSS with Biome (`biome.json`). Line width is 120 everywhere.
-- The engine's layer rules are enforced by the crate graph: each crate in `apps/engine/crates` can only use the crates its `Cargo.toml` depends on ([boundaries](../architecture/boundaries-layers.md)). `.editorconfig` mirrors the formatter defaults for editors.
+- The engine's layer rules are enforced by the crate graph: each crate in `apps/engine/crates` can only use the crates its `Cargo.toml` depends on. `.editorconfig` mirrors the formatter defaults for editors.
 - `make lint` checks (`cargo fmt --check` + Biome) and `make format` fixes. `make lint` is part of CI (the `Lint` job): run it before pushing.
 - `make pre-commit-install` installs the git hooks (rustfmt and Biome on commit, engine, tooling and web tests on push).
 

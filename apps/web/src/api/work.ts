@@ -2,7 +2,7 @@ import type { ApiClient } from "./client";
 import { apiClient } from "./client";
 
 // `GET /work/summary` is new with the Rust engine and not in the OpenAPI snapshot yet; these shapes are hand-written
-// from the contract in `docs/design/activity.md` until the generated schema carries them.
+// from the engine's work routes until the generated schema carries them.
 
 export const workGroupIds = [
   "smart_search",

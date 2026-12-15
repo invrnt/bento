@@ -57,5 +57,5 @@ restrictions, Telegram apps); those go to [Telegram support](https://telegram.or
 ## Contributing
 
 Want to fix something yourself? Read [CONTRIBUTING.md](CONTRIBUTING.md); the
-[good first issues](docs/dev/good-first-issues.md) are a gentle place to start. Where the project is heading is in the
+[good first issues](https://github.com/invrnt/bento/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22) are a gentle place to start. Where the project is heading is in the
 [roadmap](ROADMAP.md).
