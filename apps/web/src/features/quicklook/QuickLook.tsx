@@ -124,7 +124,7 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
         <div
           className={
             immersive
-              ? "absolute inset-x-0 bottom-0 top-18 flex"
+              ? "absolute inset-x-0 bottom-0 top-12 flex"
               : "absolute inset-0 flex items-center justify-center px-4 pb-16 pt-20 sm:px-20"
           }
           onClick={(event) => {
@@ -136,20 +136,27 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
           <QuickLookContent item={item} key={item.id} />
         </div>
         <div
-          className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-4 px-4 pt-4 sm:px-6 ${
-            immersive ? "h-18" : "bg-linear-to-b from-black/65 to-black/0 pb-12"
+          className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-between gap-4 px-4 sm:px-6 ${
+            immersive ? "h-12 items-center" : "items-start bg-linear-to-b from-black/65 to-black/0 pb-12 pt-4"
           }`}
         >
-          <div className="pointer-events-auto min-w-0">
-            <h2 className="truncate text-md font-semibold text-white" id={titleId}>
+          <div className={`pointer-events-auto min-w-0 ${immersive ? "flex items-baseline gap-3" : ""}`}>
+            <h2 className={`truncate font-semibold text-white ${immersive ? "text-sm" : "text-md"}`} id={titleId}>
               {item.name}
             </h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <span className="text-sm tabular-nums text-white/70">{details}</span>
+            <div className={`flex items-center gap-2 ${immersive ? "shrink-0" : "mt-1.5 flex-wrap"}`}>
+              <span className={`tabular-nums ${immersive ? "text-xs text-white/60" : "text-sm text-white/70"}`}>
+                {details}
+              </span>
               {meta}
             </div>
           </div>
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          <div
+            className={`pointer-events-auto flex shrink-0 items-center gap-1.5 ${
+              // A slimmer bar leaves more room for the document: shrink every header button to 32px.
+              immersive ? "[&_a]:size-8 [&_button]:size-8 [&_svg]:size-4" : ""
+            }`}
+          >
             {actions}
             <Tooltip label={t("quicklook.download")} side="bottom">
               <a
