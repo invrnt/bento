@@ -20,6 +20,11 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: zoom photos and videos in the viewer with the mouse wheel, a trackpad pinch, a double click (photos)
   or the `+` `-` `0` keys, and drag to move around while zoomed. Zoomed photos switch to the full-resolution original.
 
+### Fixed
+
+- **Desktop**, **Backend**: SVG images get a thumbnail and a preview, and their text is found by OCR, instead of
+  showing up under "Needs attention" after upload. Retry those items to process them again.
+
 ## [0.4.8] - 2026-12-16
 
 ### Changed
