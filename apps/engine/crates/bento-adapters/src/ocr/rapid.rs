@@ -16,6 +16,8 @@ use bento_ports::providers::OCRProviderPort;
 use serde_json::{Map, Value};
 
 use super::image_input::{HELPER_UNSUPPORTED_EXIT_CODE, UNIDENTIFIED_MEDIA_TYPE, ensure_ocr_image_format};
+use crate::media::image_formats::ImageOpenError;
+use crate::media::svg::{is_svg, render_svg};
 use crate::media::{harden_command, run_with_timeout, runtime_error};
 use crate::runtime::addon_manager::resolve_ocr_binary;
 
@@ -54,9 +56,15 @@ impl RapidOCRAdapter {
         resolve_ocr_binary(self.data_dir.as_deref(), None)
     }
 
-    fn extract_via_helper(helper: &Path, asset_id: &str, source_ref: &str) -> Result<Vec<OCRBlock>, DomainError> {
+    /// Runs the helper on `input`; block ids are derived from `source_ref` (the file OCR was asked for).
+    fn extract_via_helper(
+        helper: &Path,
+        asset_id: &str,
+        input: &str,
+        source_ref: &str,
+    ) -> Result<Vec<OCRBlock>, DomainError> {
         let mut command = Command::new(helper);
-        command.arg(source_ref);
+        command.arg(input);
         harden_command(&mut command);
         let completed = match run_with_timeout(command, Duration::from_secs(HELPER_TIMEOUT_S)) {
             Ok(Some(completed)) => completed,
@@ -140,14 +148,56 @@ impl OCRProviderPort for RapidOCRAdapter {
             .resolve_helper()
             .ok_or_else(|| runtime_error("RapidOCR is not available: the bento-ocr helper is not installed"))?;
         let source = PathBuf::from(source_ref);
-        tokio::task::spawn_blocking(move || ensure_ocr_image_format(&source))
-            .await
-            .map_err(|error| runtime_error(error.to_string()))??;
         let asset_id = asset_id.to_string();
         let source_ref = source_ref.to_string();
-        tokio::task::spawn_blocking(move || Self::extract_via_helper(&helper, &asset_id, &source_ref))
-            .await
-            .map_err(|error| runtime_error(error.to_string()))?
+        tokio::task::spawn_blocking(move || {
+            // The helper reads raster images only: an SVG is drawn to a temporary PNG first.
+            let raster = if is_svg(&source) {
+                Some(SvgRaster::render(&source)?)
+            } else {
+                ensure_ocr_image_format(&source)?;
+                None
+            };
+            let input = raster.as_ref().map_or(source_ref.as_str(), |raster| raster.path_str());
+            Self::extract_via_helper(&helper, &asset_id, input, &source_ref)
+        })
+        .await
+        .map_err(|error| runtime_error(error.to_string()))?
+    }
+}
+
+/// Longest side of an SVG drawn for OCR: large enough for small labels in a diagram.
+pub const SVG_OCR_MAX_SIDE: u32 = 2400;
+
+/// A temporary PNG of an SVG, deleted when dropped.
+struct SvgRaster {
+    path: PathBuf,
+    path_str: String,
+}
+
+impl SvgRaster {
+    fn render(source: &Path) -> Result<Self, DomainError> {
+        let image = render_svg(source, SVG_OCR_MAX_SIDE).map_err(|error| match error {
+            ImageOpenError::Unidentified => DomainError::unsupported_media_type(UNIDENTIFIED_MEDIA_TYPE),
+            other => runtime_error(other.to_string()),
+        })?;
+        let path = std::env::temp_dir().join(format!("bento-ocr-svg-{}.png", uuid::Uuid::new_v4()));
+        let path_str = path.to_string_lossy().into_owned();
+        let raster = Self { path, path_str };
+        image
+            .save_with_format(&raster.path, image::ImageFormat::Png)
+            .map_err(|error| runtime_error(format!("SVG raster for OCR: {error}")))?;
+        Ok(raster)
+    }
+
+    fn path_str(&self) -> &str {
+        &self.path_str
+    }
+}
+
+impl Drop for SvgRaster {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -230,6 +280,36 @@ mod tests {
         assert_eq!(blocks[0].confidence, Some(0.97));
         assert_eq!(blocks[0].asset_id, "ast_1");
         assert_eq!(std::fs::read_to_string(&received).unwrap(), source.to_str().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rapid_adapter_draws_svg_to_a_temporary_png_for_the_helper() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("diagram.svg");
+        std::fs::write(
+            &source,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="50" height="50"/></svg>"#,
+        )
+        .unwrap();
+        let received = dir.path().join("received");
+        let copy = dir.path().join("copy.png");
+        let body = format!(
+            "printf '%s' \"$1\" > '{}'\ncp \"$1\" '{}'\n",
+            received.display(),
+            copy.display()
+        ) + r#"echo '{"lines": [{"text": "Start", "confidence": 0.9}]}'"#;
+        let adapter = RapidOCRAdapter::new(None, None, None, Some(script(dir.path(), &body)));
+
+        let blocks = adapter.extract_text("ast_1", source.to_str().unwrap()).await.unwrap();
+
+        assert_eq!(blocks[0].text, "Start");
+        assert_eq!(blocks[0].id, ocr_block_id("ast_1", source.to_str().unwrap(), 0));
+        let handed = std::fs::read_to_string(&received).unwrap();
+        assert!(handed.ends_with(".png") && handed != source.to_str().unwrap());
+        assert!(!Path::new(&handed).exists(), "the temporary PNG is removed");
+        let png = image::open(&copy).unwrap();
+        assert_eq!((png.width(), png.height()), (SVG_OCR_MAX_SIDE, SVG_OCR_MAX_SIDE / 2));
     }
 
     #[cfg(unix)]

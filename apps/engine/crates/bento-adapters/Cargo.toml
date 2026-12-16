@@ -65,6 +65,7 @@ grammers-mtsender = { workspace = true }
 grammers-tl-types = { workspace = true }
 unicode-normalization = { workspace = true }
 qrcode = { workspace = true }
+resvg = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
