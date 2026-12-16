@@ -1,6 +1,6 @@
 {
   "name": "bento-desktop",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "private": true,
   "description": "Secure cross-platform desktop host for Bento",
   "productName": "Bento",

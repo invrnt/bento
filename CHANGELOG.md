@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-16
+
 ### Changed
 
 - **Desktop**, **Android**: removing a device is much faster (the cleanup of old recovery headers no longer holds it)
@@ -332,7 +334,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.7...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.8...HEAD
+[0.4.8]: https://github.com/invrnt/bento/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/invrnt/bento/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/invrnt/bento/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/invrnt/bento/compare/v0.4.4...v0.4.5
