@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 const electron = vi.hoisted(() => ({ netFetch: vi.fn() }));
 vi.mock("electron", () => ({ net: { fetch: electron.netFetch } }));
 
-import { API_CSP, CSP, isAllowedNavigation, registerBentoProtocol } from "../src/main/protocol";
+import {
+  API_CSP,
+  CSP,
+  isAllowedFrameNavigation,
+  isAllowedNavigation,
+  registerBentoProtocol,
+} from "../src/main/protocol";
 
 function setup() {
   let handler: ((request: Request) => Promise<Response>) | undefined;
@@ -33,6 +39,23 @@ describe("bento protocol", () => {
     ["not a URL", false],
   ])("navigation allowlist: %s => %s", (url, expected) => {
     expect(isAllowedNavigation(url)).toBe(expected);
+  });
+
+  it.each([
+    ["bento://app/settings", true],
+    ["blob:bento://app/3f084f7b-dd38-4062-a0c0-3e1a1b207eeb", true],
+    ["chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", true],
+    ["blob:bento://evil/3f084f7b", false],
+    ["blob:https://attacker.example/3f084f7b", false],
+    ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/index.html", false],
+    ["https://attacker.example", false],
+    ["javascript:alert(1)", false],
+  ])("subframe allowlist (Quick Look PDFs): %s => %s", (url, expected) => {
+    expect(isAllowedFrameNavigation(url)).toBe(expected);
+  });
+
+  it("only lets Quick Look PDFs (blob: URLs) into frames", () => {
+    expect(CSP.split("; ")).toContain("frame-src 'self' blob:");
   });
 
   it("rejects other hosts without touching disk or API", async () => {

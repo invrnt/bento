@@ -16,6 +16,8 @@ const CSP = [
   "font-src 'self'",
   "connect-src 'self'",
   "media-src 'self' blob:",
+  // Quick Look shows PDFs as a `blob:` iframe (type pinned to application/pdf) rendered by Chromium's PDF viewer.
+  "frame-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -109,6 +111,24 @@ export function isAllowedNavigation(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === "bento:" && url.host === "app" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
+/** Chromium's built-in PDF viewer, which Electron ships as a component extension with this fixed id. */
+const PDF_VIEWER_EXTENSION_ID = "mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+/**
+ * Subframes may also show renderer-made `blob:` URLs (Quick Look PDFs) and the PDF viewer that renders them. The top
+ * frame stays on {@link isAllowedNavigation}.
+ */
+export function isAllowedFrameNavigation(value: string): boolean {
+  if (isAllowedNavigation(value)) return true;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "blob:") return isAllowedNavigation(url.pathname);
+    return url.protocol === "chrome-extension:" && url.host === PDF_VIEWER_EXTENSION_ID;
   } catch {
     return false;
   }

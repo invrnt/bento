@@ -1,7 +1,7 @@
 import path from "node:path";
 import { BrowserWindow, nativeTheme, session } from "electron";
 import { BENTO_ORIGIN } from "../shared/contracts";
-import { isAllowedNavigation } from "./protocol";
+import { isAllowedFrameNavigation, isAllowedNavigation } from "./protocol";
 
 export interface WindowOptions {
   preloadPath?: string;
@@ -45,7 +45,8 @@ export function createMainWindow(options: WindowOptions = {}): BrowserWindow {
   });
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());
   window.webContents.on("will-frame-navigate", (event) => {
-    if (!isAllowedNavigation(event.url)) event.preventDefault();
+    const allowed = event.isMainFrame ? isAllowedNavigation(event.url) : isAllowedFrameNavigation(event.url);
+    if (!allowed) event.preventDefault();
   });
   if (options.showOnReady !== false) window.once("ready-to-show", () => window.show());
   void window.loadURL(`${BENTO_ORIGIN}/${options.recoveryMode ? "?recovery=1" : ""}`);
