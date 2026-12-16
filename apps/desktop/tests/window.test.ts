@@ -82,6 +82,16 @@ describe("BrowserWindow security", () => {
       else handlers[eventName]?.({ preventDefault }, "https://attacker.example");
       expect(preventDefault).toHaveBeenCalledOnce();
     }
+    const frameEvent = (url: string, isMainFrame: boolean) => {
+      const preventDefault = vi.fn();
+      handlers["will-frame-navigate"]?.({ url, isMainFrame, preventDefault });
+      return preventDefault;
+    };
+    // Quick Look PDFs: a blob: subframe rendered by Chromium's PDF viewer, never as the top frame.
+    expect(frameEvent("blob:bento://app/3f084f7b", false)).not.toHaveBeenCalled();
+    expect(frameEvent("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/x", false)).not.toHaveBeenCalled();
+    expect(frameEvent("blob:bento://app/3f084f7b", true)).toHaveBeenCalledOnce();
+    expect(frameEvent("https://attacker.example", false)).toHaveBeenCalledOnce();
     const preventWebview = vi.fn();
     handlers["will-attach-webview"]?.({ preventDefault: preventWebview });
     expect(preventWebview).toHaveBeenCalledOnce();
