@@ -1,4 +1,4 @@
-//! Thumbnails and previews (`generator`), upload metadata (`metadata`, `xmp`,
+//! Thumbnails and previews (`generator`, `svg`), upload metadata (`metadata`, `xmp`,
 //! `video_tags`), the decoder allowlist (`image_formats`), ThumbHash placeholders and the blob catalogs.
 
 pub mod catalog;
@@ -8,6 +8,7 @@ pub mod metadata;
 pub mod pdfium_library;
 pub mod playback_source;
 pub mod playback_state;
+pub mod svg;
 pub mod thumbhash;
 pub mod transcode;
 pub mod video_tags;

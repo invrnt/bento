@@ -46,6 +46,7 @@ parking_lot = "0.13.0"
 pdfium-render = "0.9.7"
 percent-encoding = "2.3.2"
 qrcode = "0.15.0"
+resvg = "0.51.0"
 rand = "0.10.4"
 rand_core_06 = { package = "rand_core", version = "0.6.4", features = ["getrandom"] }
 regex = "1.13.2"

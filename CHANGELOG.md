@@ -23,6 +23,8 @@ turns `[Unreleased]` into the dated release section.
 ### Fixed
 
 - **Desktop**: PDFs open in the viewer again instead of showing a blank page.
+- **Desktop**, **Backend**: SVG images get a thumbnail and a preview, and their text is found by OCR, instead of
+  showing up under "Needs attention" after upload. Retry those items to process them again.
 
 ## [0.4.8] - 2026-12-16
 

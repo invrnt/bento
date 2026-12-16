@@ -38,6 +38,7 @@ Rules:
 - **Desktop / CLI engine (`LocalMediaGenerator`, `bento_adapters::media::generator`):**
   - Writes WebP when lossy WebP encoding is available, otherwise JPEG (`quality=72` for micro, `quality=80` for preview). The `image` crate has only a lossless WebP encoder, so the current engine reports WebP as unsupported and writes JPEG; clients accept both MIME types.
   - Video posters via `ffmpeg` follow the same rule for the 256 px `thumbnail` and the 1024 px `preview`.
+  - SVG images (recognised by content, plain or gzip) are rasterized with `resvg` on a white background at the tier's longest side; `<image>` elements may only embed `data:` URLs, never local files. Desktop OCR draws the SVG to a temporary 2400 px PNG for the `bento-ocr` helper the same way.
   - Decoding is bounded for hostile files without changing normal output: images open only through the format allowlist (`bento_adapters::media::image_formats`); an image above the pixel limit is refused from its header and the decoder's allocation limit bounds the rest (there is no scaled JPEG decode); the first PDF page renders at `min(2, 1600 / longest page side in points)`, so a huge page never produces a bitmap larger than the preview; `ffmpeg` runs with `-nostdin`, and `ffmpeg`/`ffprobe` are killed after 300 s (the job then fails and retries like any tool failure).
 
 ## 2. Upload Priority, Backup Ordering, and Sync Hold Rule

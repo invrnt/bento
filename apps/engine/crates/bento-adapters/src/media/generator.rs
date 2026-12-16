@@ -1,4 +1,4 @@
-//! Micro thumbnails and previews of images, PDFs (first page, pdfium)
+//! Micro thumbnails and previews of images (SVG rasterized by resvg), PDFs (first page, pdfium)
 //! and videos (one ffmpeg frame).
 //!
 //! Output encoding: WebP when lossy WebP encoding is available, JPEG otherwise. The `image` crate only has a
@@ -21,6 +21,7 @@ use image::DynamicImage;
 use pdfium_render::prelude::PdfRenderConfig;
 
 use super::image_formats::{ImageOpenError, open_formats, open_image, pdfium, thumbnail};
+use super::svg::{is_svg, render_svg};
 use super::thumbhash::{MAX_SIDE as THUMBHASH_MAX_SIDE, rgba_to_thumbhash};
 use super::{CompletedProcess, format_g, harden_command, run_with_timeout, runtime_error, tool_path};
 
@@ -125,9 +126,13 @@ impl LocalMediaGenerator {
     fn generate_image(&self, asset_id: &str, source_path: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError> {
         let target_dir = self.asset_cache_dir(asset_id)?;
         let webp = webp_supported();
-        let image = open_image(source_path, &open_formats(), true)
-            .map_err(image_error)?
-            .image;
+        let image = if is_svg(source_path) {
+            render_svg(source_path, PREVIEW_IMAGE_MAX_SIDE).map_err(image_error)?
+        } else {
+            open_image(source_path, &open_formats(), true)
+                .map_err(image_error)?
+                .image
+        };
         let specs = [
             (
                 "thumb-sm",
@@ -535,6 +540,35 @@ mod tests {
         );
         cleanup_paths(&outputs.iter().map(|item| item.path.clone()).collect::<Vec<_>>());
         assert!(!dir.join("cache").join("asset_bounded").exists());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn svg_images_get_a_thumbnail_and_a_preview() {
+        let dir = temp_dir("bento-gen-svg");
+        let source = dir.join("original");
+        std::fs::write(
+            &source,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"><circle cx="75" cy="75" r="60"/></svg>"#,
+        )
+        .unwrap();
+
+        let outputs = LocalMediaGenerator::new(dir.join("cache"))
+            .generate_image("asset_svg", &source)
+            .unwrap();
+
+        let shapes: Vec<_> = outputs
+            .iter()
+            .map(|item| (item.kind, item.width, item.height))
+            .collect();
+        assert_eq!(
+            shapes,
+            vec![
+                (BlobKind::Thumbnail, Some(256), Some(128)),
+                (BlobKind::Preview, Some(1600), Some(800))
+            ]
+        );
+        assert!(outputs[0].thumbhash.is_some());
         std::fs::remove_dir_all(dir).ok();
     }
 

@@ -42,7 +42,7 @@ Rules for AI coding agents working in this repository, and a quick reference for
 - AI Lite: the `bento-ocr` OCR addon (ONNX Runtime with the PaddleOCR models) and a managed GGUF embedding model
   served by a bundled llama.cpp `llama-server`; mock and disabled providers. See `docs/design/smart-search.md` and
   `docs/research/embedding-models-2026.md`.
-- Media: ffmpeg, the `image` crate, kamadak-exif, libheif (desktop/CLI), pdfium-render.
+- Media: ffmpeg, the `image` crate, kamadak-exif, libheif (desktop/CLI), pdfium-render, resvg (SVG thumbnails and OCR).
 - Do not introduce a new framework, state library, ORM, queue, vector DB or design system without updating
   `docs/architecture/` first.
 
