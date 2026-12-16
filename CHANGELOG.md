@@ -15,11 +15,19 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-16
+
 ### Added
 
 - **Desktop**: an option in Settings to ask where to save each download (several files ask for one folder).
 - **Desktop**: zoom photos and videos in the viewer with the mouse wheel, a trackpad pinch, a double click (photos)
   or the `+` `-` `0` keys, and drag to move around while zoomed. Zoomed photos switch to the full-resolution original.
+
+### Changed
+
+- **Desktop**, **Android**: removing a device is much faster (the cleanup of old recovery headers no longer holds it)
+  and shows each step while the keys change. Removing other devices at the same time is now an optional list,
+  opened on its own only when a device is unreviewed, with shorter explanations.
 
 ### Fixed
 
@@ -30,6 +38,8 @@ turns `[Unreleased]` into the dated release section.
   showing up under "Needs attention" after upload. Retry those items to process them again.
 
 ## [0.4.8] - 2026-12-16
+
+Tagged but never published: its changes shipped in 0.4.9.
 
 ### Changed
 
@@ -348,7 +358,8 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.8...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.4.9...HEAD
+[0.4.9]: https://github.com/invrnt/bento/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/invrnt/bento/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/invrnt/bento/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/invrnt/bento/compare/v0.4.5...v0.4.6
