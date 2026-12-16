@@ -1,0 +1,17 @@
+# F-Droid metadata for Bento's own F-Droid repository (https://bentocloud.app/fdroid/repo).
+# apps/android/scripts/fdroid-repo.sh copies it next to the Fastlane listing (fastlane/metadata/android), which
+# supplies the name, descriptions, icon and screenshots. Format: https://f-droid.org/docs/Build_Metadata_Reference/
+License: AGPL-3.0-only
+AuthorName: Bento
+WebSite: https://bentocloud.app
+SourceCode: https://github.com/invrnt/bento
+IssueTracker: https://github.com/invrnt/bento/issues
+Changelog: https://github.com/invrnt/bento/blob/main/CHANGELOG.md
+Categories:
+  - Internet
+  - Multimedia
+AntiFeatures:
+  # Telegram's servers run non-free software, and Bento stores everything there.
+  NonFreeNet: {}
+  # Google ML Kit through Play services: on-device OCR, the pairing QR scanner and the document scanner.
+  NonFreeDep: {}
