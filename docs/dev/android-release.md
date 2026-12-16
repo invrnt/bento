@@ -163,3 +163,13 @@ shortcuts), Compose test/tooling manifests, `debuggable`. Still present but runt
 file, only written when `EngineBuildInfo.debugTools`, which is `BuildConfig.DEBUG`) and the engine's fake
 Telegram backend (part of `libbento_ffi.so`; `bento-ffi`'s `configure` refuses it when the environment is
 `production`). `release.sh` also checks that every APK carries `lib/<abi>/libbento_ffi.so` for its ABIs.
+
+## Store listing (IzzyOnDroid, F-Droid)
+
+The listing lives in [`fastlane/metadata/android/`](../../fastlane/metadata/android/) in the Fastlane layout that
+F-Droid-compatible repositories read: `title.txt`, `short_description.txt` (≤ 80 characters) and
+`full_description.txt` (≤ 4000, simple HTML) per locale (`en-US`, `es`), plus `en-US/images/icon.png` (512 × 512) and
+`en-US/images/phoneScreenshots/` (shared by every locale). The screenshots are copies of Roborazzi goldens
+(`feature/*/screenshots/*/light.png`) and are plain PNGs, not Git LFS, so the repositories can fetch them. Update the
+text when a user-facing feature changes. IzzyOnDroid picks up the signed APK from each `android-vX.Y.Z` GitHub
+release, so nothing else changes in the steps above.

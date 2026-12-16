@@ -1,0 +1,24 @@
+<p>Bento backs up your photos and files to your own Telegram account, encrypted before they leave your phone, and keeps them in order on all your devices. Free and open source. No accounts, no Bento servers, no analytics, no ads.</p>
+
+<p><b>What you get</b></p>
+<ul>
+<li>Photo backup in the background, with your photos grouped by date.</li>
+<li>Files and folders, favorites, albums and a 30-day trash.</li>
+<li>Search by name and by the text inside photos and PDFs.</li>
+<li>Bring in photos and files you already have in Telegram.</li>
+<li>Add your computer or another phone with one code and four emojis.</li>
+<li>A recovery kit: with your Telegram and that code you can get everything back.</li>
+</ul>
+
+<p><b>Privacy</b></p>
+<p>Content, names, folders, dates, location and recognized text are encrypted with AES-256-GCM on your device. Telegram only sees sizes, times and your device sessions. The only network connections are Telegram, the pairing relay (only while you add a device) and the update check.</p>
+
+<p><b>Good to know</b></p>
+<ul>
+<li>You need a Telegram account. Bento uses the Telegram API and is not affiliated with Telegram.</li>
+<li>"No storage limit" is not a contract: Telegram can change its terms. Keep another copy of anything irreplaceable.</li>
+<li>If you lose every device and your recovery kit, nobody can open your cloud.</li>
+<li>On the phone, text recognition in photos, the QR scanner and the document scanner use Google Play services when they are installed. Without them Bento still backs up, browses and searches by name, and you can type the pairing code instead of scanning it.</li>
+</ul>
+
+<p>Bento also runs on Linux, macOS and Windows. Website: https://bentocloud.app</p>

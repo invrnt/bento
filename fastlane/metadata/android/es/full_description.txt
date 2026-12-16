@@ -1,0 +1,24 @@
+<p>Bento guarda tus fotos y archivos en tu propia cuenta de Telegram, cifrados antes de salir del teléfono, y los mantiene en orden en todos tus dispositivos. Software libre y de código abierto. Sin cuentas, sin servidores de Bento, sin analíticas y sin anuncios.</p>
+
+<p><b>Qué tienes</b></p>
+<ul>
+<li>Respaldo de fotos en segundo plano, ordenadas por fecha.</li>
+<li>Archivos y carpetas, favoritos, álbumes y una papelera de 30 días.</li>
+<li>Búsqueda por nombre y por el texto dentro de fotos y PDF.</li>
+<li>Trae las fotos y archivos que ya tienes en Telegram.</li>
+<li>Añade tu computador u otro teléfono con un código y cuatro emojis.</li>
+<li>Un kit de recuperación: con tu Telegram y ese código recuperas todo.</li>
+</ul>
+
+<p><b>Privacidad</b></p>
+<p>El contenido, los nombres, las carpetas, las fechas, la ubicación y el texto reconocido se cifran con AES-256-GCM en tu dispositivo. Telegram solo ve tamaños, horas y las sesiones de tus dispositivos. Las únicas conexiones de red son Telegram, el relé de emparejamiento (solo mientras añades un dispositivo) y la comprobación de actualizaciones.</p>
+
+<p><b>Bueno saber</b></p>
+<ul>
+<li>Necesitas una cuenta de Telegram. Bento usa la API de Telegram y no está afiliado a Telegram.</li>
+<li>«Sin límite de espacio» no es un contrato: Telegram puede cambiar sus condiciones. Guarda otra copia de lo que no puedas perder.</li>
+<li>Si pierdes todos tus dispositivos y tu kit de recuperación, nadie podrá abrir tu nube.</li>
+<li>En el teléfono, el reconocimiento de texto en fotos, el lector de QR y el escáner de documentos usan los servicios de Google Play si están instalados. Sin ellos Bento igual respalda, navega y busca por nombre, y puedes escribir el código de emparejamiento en vez de escanearlo.</li>
+</ul>
+
+<p>Bento también funciona en Linux, macOS y Windows. Web: https://bentocloud.app</p>
