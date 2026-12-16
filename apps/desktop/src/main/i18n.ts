@@ -49,6 +49,11 @@ export interface MainStrings {
     filesFailed(count: number): string;
     filesNoneAdded: string;
   };
+  downloads: {
+    saveTitle: string;
+    folderTitle: string;
+    folderButton: string;
+  };
   pdf: {
     dialogTitle: string;
     defaultFileName: string;
@@ -169,6 +174,11 @@ function spanish(locale: string): MainStrings {
         value === 1 ? "1 archivo no se pudo añadir." : `${count(value)} archivos no se pudieron añadir.`,
       filesNoneAdded: "No se pudieron añadir los archivos",
     },
+    downloads: {
+      saveTitle: "Guardar archivo",
+      folderTitle: "Elegir dónde guardar los archivos",
+      folderButton: "Guardar aquí",
+    },
     pdf: {
       dialogTitle: "Guardar kit de recuperación",
       defaultFileName: "Kit de recuperación de Bento.pdf",
@@ -278,6 +288,11 @@ function english(locale: string): MainStrings {
       filesFailed: (value) =>
         value === 1 ? "1 file could not be added." : `${count(value)} files could not be added.`,
       filesNoneAdded: "The files could not be added",
+    },
+    downloads: {
+      saveTitle: "Save file",
+      folderTitle: "Choose where to save the files",
+      folderButton: "Save here",
     },
     pdf: {
       dialogTitle: "Save recovery kit",

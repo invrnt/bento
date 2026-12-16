@@ -2,6 +2,7 @@ import path from "node:path";
 import type {
   DesktopPreferencesPatch,
   DirectoryPickerRequest,
+  DownloadRequest,
   FilePickerRequest,
   ProbeRequest,
   SavePdfRequest,
@@ -142,7 +143,12 @@ export function validateProbe(value: unknown): ProbeRequest {
   return result;
 }
 
-const PREFERENCE_KEYS = ["keepRunningInBackground", "launchAtLogin", "autoDownloadUpdates"] as const;
+const PREFERENCE_KEYS = [
+  "keepRunningInBackground",
+  "launchAtLogin",
+  "autoDownloadUpdates",
+  "askWhereToSaveDownloads",
+] as const;
 
 export function validatePreferencesPatch(value: unknown): DesktopPreferencesPatch {
   const input = record(value, "preferences patch");
@@ -184,4 +190,38 @@ export function validateSafePath(value: unknown): string {
   const resolved = path.resolve(value);
   if (resolved === path.parse(resolved).root) throw new TypeError("filesystem root is not allowed");
   return resolved;
+}
+
+const DOWNLOAD_ASSET_ID = /^[A-Za-z0-9._:-]{1,200}$/u;
+const DOWNLOAD_ENTRY_ID = /^[a-z0-9-]{1,40}$/u;
+const MAX_DOWNLOAD_ITEMS = 500;
+
+export function validateDownloadRequest(value: unknown): DownloadRequest {
+  const input = record(value, "download request");
+  onlyKeys(input, ["items"], "download request");
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > MAX_DOWNLOAD_ITEMS) {
+    throw new TypeError("download items are invalid");
+  }
+  return {
+    items: input.items.map((raw) => {
+      const item = record(raw, "download item");
+      onlyKeys(item, ["assetId", "name", "sizeBytes"], "download item");
+      if (typeof item.assetId !== "string" || !DOWNLOAD_ASSET_ID.test(item.assetId)) {
+        throw new TypeError("download asset id is invalid");
+      }
+      if (typeof item.name !== "string" || item.name.length < 1 || item.name.length > 1024) {
+        throw new TypeError("download name is invalid");
+      }
+      const size = item.sizeBytes;
+      if (size !== undefined && (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)) {
+        throw new TypeError("download size is invalid");
+      }
+      return { assetId: item.assetId, name: item.name, ...(size === undefined ? {} : { sizeBytes: size }) };
+    }),
+  };
+}
+
+export function validateDownloadId(value: unknown): string {
+  if (typeof value !== "string" || !DOWNLOAD_ENTRY_ID.test(value)) throw new TypeError("download id is invalid");
+  return value;
 }

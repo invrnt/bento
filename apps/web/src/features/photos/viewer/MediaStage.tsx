@@ -7,6 +7,7 @@ import { useElementSize } from "../../../components/useElementSize";
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { thumbhashPlaceholder } from "../../../lib/thumbhashPlaceholder";
+import { interceptDownloadClick } from "../../downloads/assetDownloads";
 import type { BoxSize } from "./fitBox";
 import { fitBox, normalizeRotation } from "./fitBox";
 import { MotionPlayer } from "./MotionPlayer";
@@ -256,6 +257,7 @@ function VideoStage({ asset, stage }: { asset: Asset; stage: BoxSize }) {
         autoPlay
         className="size-full"
         downloadUrl={assetDownloadUrl(asset)}
+        onDownloadClick={interceptDownloadClick({ id: asset.id, name: asset.filename, sizeBytes: asset.size_bytes })}
         durationMs={asset.duration_ms}
         fallbackSrc={source.fallbackSrc}
         globalShortcuts

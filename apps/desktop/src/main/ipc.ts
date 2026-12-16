@@ -3,6 +3,9 @@ import {
   BENTO_ORIGIN,
   type DesktopPreferences,
   type DesktopPreferencesPatch,
+  type DownloadEntry,
+  type DownloadRequest,
+  type DownloadStartResult,
   IPC_CHANNELS,
   type LifecycleStatus,
   type PlatformMetadata,
@@ -18,6 +21,8 @@ import type { RendererTarget } from "./renderer-events";
 import { assertMainWindowFrame } from "./sender";
 import {
   validateDirectoryPicker,
+  validateDownloadId,
+  validateDownloadRequest,
   validateFilePicker,
   validatePreferencesPatch,
   validateProbe,
@@ -50,6 +55,13 @@ export interface IpcDependencies {
   navigation: RendererSubscription;
   savePageAsPdf(event: IpcMainInvokeEvent, request: SavePdfRequest): Promise<SavePdfResult>;
   openRepository(): Promise<void>;
+  downloads: {
+    start(request: DownloadRequest): Promise<DownloadStartResult>;
+    readonly entries: DownloadEntry[];
+    cancel(id: string): void;
+    showInFolder(id: string): void;
+    clear(): void;
+  };
 }
 
 export interface RendererSubscription {
@@ -76,6 +88,11 @@ const COMMAND_CHANNELS = [
   IPC_CHANNELS.navigateUnsubscribe,
   IPC_CHANNELS.savePageAsPdf,
   IPC_CHANNELS.openRepository,
+  IPC_CHANNELS.downloadsStart,
+  IPC_CHANNELS.downloadsList,
+  IPC_CHANNELS.downloadsCancel,
+  IPC_CHANNELS.downloadsShowInFolder,
+  IPC_CHANNELS.downloadsClear,
 ] as const;
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
@@ -165,6 +182,24 @@ export function registerIpcHandlers(dependencies: IpcDependencies): () => void {
   handle(IPC_CHANNELS.openRepository, (_event, payload) => {
     assertNoPayload(payload);
     return dependencies.openRepository();
+  });
+  handle(IPC_CHANNELS.downloadsStart, (event, payload) => {
+    assertMainWindowFrame(event, dependencies.window());
+    return dependencies.downloads.start(validateDownloadRequest(payload));
+  });
+  handle(IPC_CHANNELS.downloadsList, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.downloads.entries;
+  });
+  handle(IPC_CHANNELS.downloadsCancel, (_event, payload) => {
+    dependencies.downloads.cancel(validateDownloadId(payload));
+  });
+  handle(IPC_CHANNELS.downloadsShowInFolder, (_event, payload) => {
+    dependencies.downloads.showInFolder(validateDownloadId(payload));
+  });
+  handle(IPC_CHANNELS.downloadsClear, (_event, payload) => {
+    assertNoPayload(payload);
+    dependencies.downloads.clear();
   });
 
   return () => {

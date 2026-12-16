@@ -1,4 +1,5 @@
 import type { DriveApi } from "../../api/drive";
+import { downloadAssets } from "../downloads/assetDownloads";
 import { settleDeletes } from "../trash/undoableDelete";
 import type { DriveEntry, DriveEntryKind } from "./driveModel";
 
@@ -18,10 +19,15 @@ export function downloadableDriveEntries(entries: DriveEntry[]): DriveEntry[] {
   return entries.filter((entry) => entry.kind === "asset");
 }
 
-export function downloadDriveEntries(api: DriveApi, entries: DriveEntry[], open: (url: string) => void): void {
-  for (const entry of downloadableDriveEntries(entries)) {
-    open(api.downloadUrl(entry.id));
-  }
+export function downloadDriveEntries(api: DriveApi, entries: DriveEntry[]): void {
+  void downloadAssets(
+    downloadableDriveEntries(entries).map((entry) => ({
+      href: api.downloadUrl(entry.id),
+      id: entry.id,
+      name: entry.name,
+      sizeBytes: entry.sizeBytes,
+    })),
+  );
 }
 
 export type MoveTarget = { id: string; kind: DriveEntryKind };

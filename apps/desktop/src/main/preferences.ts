@@ -8,6 +8,7 @@ export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
   // Off until onboarding completes; the renderer then enables it through the bridge.
   launchAtLogin: false,
   autoDownloadUpdates: true,
+  askWhereToSaveDownloads: false,
 });
 
 const MAX_REMEMBERED_ATTENTION = 500;

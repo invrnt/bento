@@ -119,6 +119,8 @@ function normalizePreferences(value: unknown): DesktopPreferences | null {
     return null;
   }
   return {
+    // Older desktop builds lack it: they always save to the Downloads folder.
+    askWhereToSaveDownloads: record.askWhereToSaveDownloads === true,
     autoDownloadUpdates: record.autoDownloadUpdates,
     keepRunningInBackground: record.keepRunningInBackground,
     launchAtLogin: record.launchAtLogin,

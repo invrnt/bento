@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "../components/AppShell";
 import { ErrorState, LoadingState } from "../components/States";
+import { DownloadsTray } from "../features/downloads/DownloadsTray";
 import { useStarPrompt } from "../features/feedback/starPrompt";
 import { BootstrapBanner } from "../features/onboarding/BootstrapProgress";
 import { onDeepLink } from "../features/onboarding/desktopHost";
@@ -205,6 +206,7 @@ export function App() {
       />
       <KeyboardShortcutsHelp />
       <UpdatePrompt />
+      <DownloadsTray />
     </AppShell>
   );
 }

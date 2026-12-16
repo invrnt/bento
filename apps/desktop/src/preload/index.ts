@@ -5,6 +5,9 @@ import type {
   DesktopPreferences,
   DesktopPreferencesPatch,
   DirectoryPickerRequest,
+  DownloadEntry,
+  DownloadRequest,
+  DownloadStartResult,
   FilePickerRequest,
   LifecycleStatus,
   NavigateRequest,
@@ -47,6 +50,12 @@ export const IPC_CHANNELS: typeof SharedChannels = {
   navigateRequested: "bento:navigate",
   savePageAsPdf: "bento:save-page-as-pdf",
   openRepository: "bento:open-repository",
+  downloadsStart: "bento:downloads-start",
+  downloadsList: "bento:downloads-list",
+  downloadsCancel: "bento:downloads-cancel",
+  downloadsShowInFolder: "bento:downloads-show-in-folder",
+  downloadsClear: "bento:downloads-clear",
+  downloadsChanged: "bento:downloads-changed",
 };
 
 interface NarrowIpcRenderer {
@@ -125,6 +134,15 @@ export function createBentoBridge(ipc: NarrowIpcRenderer, files?: NarrowWebUtils
     savePageAsPdf: (request: SavePdfRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.savePageAsPdf, request) as Promise<SavePdfResult>,
     openRepository: () => ipc.invoke(IPC_CHANNELS.openRepository) as Promise<void>,
+    downloads: Object.freeze({
+      start: (request: DownloadRequest) =>
+        ipc.invoke(IPC_CHANNELS.downloadsStart, request) as Promise<DownloadStartResult>,
+      list: () => ipc.invoke(IPC_CHANNELS.downloadsList) as Promise<DownloadEntry[]>,
+      cancel: (id: string) => ipc.invoke(IPC_CHANNELS.downloadsCancel, id) as Promise<void>,
+      showInFolder: (id: string) => ipc.invoke(IPC_CHANNELS.downloadsShowInFolder, id) as Promise<void>,
+      clear: () => ipc.invoke(IPC_CHANNELS.downloadsClear) as Promise<void>,
+      onChanged: (listener: (entries: DownloadEntry[]) => void) => subscribe(IPC_CHANNELS.downloadsChanged, listener),
+    }),
     // Local path of a File the person dropped or picked ("" for files made in the page). Only reveals a path the
     // person already handed to the page; the engine reads it when the web view can't (Windows paths > 260).
     pathForFile: (file: File) => {

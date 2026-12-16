@@ -11,6 +11,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { formatMessage, formatPlural } from "../../lib/format";
+import { downloadAssets } from "../downloads/assetDownloads";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
@@ -165,7 +166,9 @@ export function PhotosPage({
   }
 
   function downloadAsset(asset: PhotoAsset) {
-    window.open(assetDownloadUrl(asset), "_blank", "noopener,noreferrer");
+    void downloadAssets([
+      { href: assetDownloadUrl(asset), id: asset.id, name: asset.filename, sizeBytes: asset.size_bytes },
+    ]);
   }
 
   const selectionCount = selection.state.all ? selection.state.all.count : selection.state.ids.size;

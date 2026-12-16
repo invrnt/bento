@@ -32,6 +32,7 @@ export interface DesktopPreferences {
   keepRunningInBackground: boolean;    // default true
   launchAtLogin: boolean;              // default false until onboarding enables it
   autoDownloadUpdates: boolean;        // default true
+  askWhereToSaveDownloads: boolean;    // default false: downloads go to the system Downloads folder
 }
 export type DesktopPreferencesPatch = Partial<DesktopPreferences>;
 
@@ -43,6 +44,16 @@ export interface NavigateRequest { target: NavigationTarget; attentionId?: strin
 
 export interface SavePdfRequest { suggestedName?: string }
 export interface SavePdfResult { saved: boolean; fileName?: string }
+
+export interface DownloadRequestItem { assetId: string; name: string; sizeBytes?: number }
+export interface DownloadRequest { items: DownloadRequestItem[] }
+export interface DownloadStartResult { canceled: boolean; started: number }
+export type DownloadState = "queued" | "preparing" | "downloading" | "completed" | "failed" | "cancelled";
+export interface DownloadEntry {
+  id: string; name: string; state: DownloadState;
+  receivedBytes: number; totalBytes: number | null;
+  error?: string; // disk_full | not_writable | not_found | name_conflict | failed
+}
 ```
 
 ## Telegram-First Members
@@ -58,17 +69,29 @@ interface BentoDesktopBridge {
   onNavigate(listener: (request: NavigateRequest) => void): () => void;
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
   openRepository(): Promise<void>;
+  downloads: {
+    start(request: DownloadRequest): Promise<DownloadStartResult>;
+    list(): Promise<DownloadEntry[]>;
+    cancel(id: string): Promise<void>;
+    showInFolder(id: string): Promise<void>;
+    clear(): Promise<void>;
+    onChanged(listener: (entries: DownloadEntry[]) => void): () => void;
+  };
 }
 ```
 
 | Member | IPC channel(s) | Payload validation (main) |
 |---|---|---|
 | `preferences.get` | `bento:preferences-get` | no payload |
-| `preferences.set` | `bento:preferences-set` | plain object; only the three keys; booleans; at least one key |
+| `preferences.set` | `bento:preferences-set` | plain object; only the four keys; booleans; at least one key |
 | `onDeepLink` | event `bento:deep-link`; commands `bento:deep-link-subscribe` / `-unsubscribe` | no payload; sender must be the main window's top-level frame |
 | `onNavigate` | event `bento:navigate`; commands `bento:navigate-subscribe` / `-unsubscribe` | same as above |
 | `savePageAsPdf` | `bento:save-page-as-pdf` | optional `suggestedName` only: 1–120 chars, no path separators, control or reserved characters, no leading dot, not a Windows reserved name |
 | `openRepository` | `bento:open-repository` | no payload |
+| `downloads.start` | `bento:downloads-start` | `{ items }` only, 1–500 items; each `{ assetId, name, sizeBytes? }`: id `[A-Za-z0-9._:-]{1,200}`, name 1–1024 chars, size a non-negative safe integer; main window top-level frame only |
+| `downloads.list` / `clear` | `bento:downloads-list` / `bento:downloads-clear` | no payload |
+| `downloads.cancel` / `showInFolder` | `bento:downloads-cancel` / `bento:downloads-show-in-folder` | a download id `[a-z0-9-]{1,40}` |
+| `downloads.onChanged` | event `bento:downloads-changed` | the whole list after every change |
 
 All channels also require the `bento://app` origin.
 
@@ -112,6 +135,23 @@ Unknown targets from a newer desktop build should fall back to Actividad.
 - The renderer never supplies HTML, URLs, or paths.
 
 **Renderer must:** render the recovery kit as a dedicated print view before calling it (A4 `@page` rules, `@media print` hiding app chrome, kit title, account name, vault date, code in 9 groups, QR of `bento-recovery:<code>`, warning copy from `product/telegram-first-experience.md`), then restore the normal view. Offer `Imprimir` (`window.print()`) as the browser/headless alternative.
+
+### `downloads`
+
+- The desktop web view cannot save attachments (it denies `window.open`, and `<a download>` links are not saved), so
+  every "Download" in the app goes through this member on desktop (`apps/web/src/features/downloads`).
+- Main streams `GET /api/assets/{id}/download` from the engine into a hidden partial file and renames it when it is
+  complete. Files go to the system Downloads folder (`app.getPath("downloads")`); an existing file is never replaced:
+  the name becomes `<name> (2).<ext>`, `(3)`, … The vault name is made safe for every OS (no separators, control or
+  reserved characters, no leading dot, not a Windows reserved name, at most 200 characters).
+- With `askWhereToSaveDownloads`, one file opens a native "Save as" dialog (which confirms any replacement) and
+  several files open one folder picker. Closing the dialog resolves `{ canceled: true, started: 0 }`.
+- Up to 3 files transfer at once; the rest stay `queued`. Progress events are throttled (~200 ms per file).
+  `showInFolder` reveals a completed file with `shell.showItemInFolder`; the renderer never sees a path.
+  Quitting aborts running downloads.
+
+**Renderer shows:** a bottom-right tray (`DownloadsTray`) with overall and per-file progress, cancel, "show in folder"
+and the failure reason. In a browser the same actions open the attachment URL instead.
 
 ### `openRepository`
 

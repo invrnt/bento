@@ -8,6 +8,7 @@ import { Kbd } from "../../components/Kbd";
 import { Tooltip } from "../../components/Tooltip";
 import { t } from "../../i18n/dictionary";
 import { formatBytes, formatMessage } from "../../lib/format";
+import { interceptDownloadClick } from "../downloads/assetDownloads";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
 import { DocumentPreview } from "./DocumentPreview";
 import type { QuickLookController, QuickLookItem } from "./quickLookModel";
@@ -146,6 +147,7 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
                 className={overlayButton}
                 download={item.name}
                 href={downloadUrl(item)}
+                onClick={interceptDownloadClick({ id: item.id, name: item.name, sizeBytes: item.sizeBytes })}
               >
                 <Download aria-hidden="true" className="size-5" />
               </a>
@@ -269,6 +271,7 @@ function QuickLookContent({ item }: { item: QuickLookItem }) {
         className="focus-ring mt-6 inline-flex h-9 items-center gap-2 rounded-md bg-accent px-3.5 text-base font-medium text-on-accent shadow-sheen-accent transition-colors duration-150 hover:bg-accent-hover"
         download={item.name}
         href={downloadUrl(item)}
+        onClick={interceptDownloadClick({ id: item.id, name: item.name, sizeBytes: item.sizeBytes })}
       >
         <Download aria-hidden="true" className="size-4" />
         {t("quicklook.download")}
