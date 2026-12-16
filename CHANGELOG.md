@@ -15,6 +15,10 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.
+
 ## [0.4.9] - 2026-12-16
 
 ### Added

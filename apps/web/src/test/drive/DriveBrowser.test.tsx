@@ -674,7 +674,10 @@ describe("DriveBrowser", () => {
       await screen.findByText("factura.pdf");
       fireEvent.click(screen.getByRole("button", { name: "Abrir factura.pdf" }));
 
-      expect(await screen.findByTitle("factura.pdf · Vista rápida")).toHaveAttribute("src", "blob:pdf-preview");
+      expect(await screen.findByTitle("factura.pdf · Vista rápida")).toHaveAttribute(
+        "src",
+        "blob:pdf-preview#navpanes=0",
+      );
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/assets/asset_invoice/content",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
