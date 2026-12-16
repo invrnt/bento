@@ -20,6 +20,10 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: zoom photos and videos in the viewer with the mouse wheel, a trackpad pinch, a double click (photos)
   or the `+` `-` `0` keys, and drag to move around while zoomed. Zoomed photos switch to the full-resolution original.
 
+### Fixed
+
+- **Desktop**: PDFs open in the viewer again instead of showing a blank page.
+
 ## [0.4.8] - 2026-12-16
 
 ### Changed
