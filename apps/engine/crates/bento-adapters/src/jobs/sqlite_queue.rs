@@ -647,6 +647,9 @@ mod tests {
         assert_eq!(last.status, JobStatus::Failed);
         assert_eq!(last.attempts, 2);
         assert_eq!(last.error.as_deref(), Some("still failed"));
+        // A person can still run it again, with fresh attempts.
+        let again = queue.retry(&last.id).await.unwrap().unwrap();
+        assert_eq!((again.status, again.attempts), (JobStatus::Queued, 0));
         let error = queue.retry(&last.id).await.unwrap_err();
         assert_eq!(error.code, JOB_NOT_RETRYABLE);
     }

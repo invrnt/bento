@@ -69,7 +69,7 @@ async fn retry_requeues_only_retryable_failed_jobs() {
     let retried = use_cases.retry_failed_job("job-1").await.unwrap();
     assert_eq!(retried.status, JobStatus::Queued);
     assert_eq!(retried.error, None);
-    assert_eq!(retried.attempts, 1);
+    assert_eq!(retried.attempts, 0);
     assert_eq!(jobs.0.lock()[0].status, JobStatus::Queued);
 
     let again = use_cases.retry_failed_job("job-1").await.unwrap_err();
@@ -77,7 +77,7 @@ async fn retry_requeues_only_retryable_failed_jobs() {
 }
 
 #[tokio::test]
-async fn retry_of_an_unknown_or_exhausted_job_fails() {
+async fn an_exhausted_job_can_be_retried_and_an_unknown_one_cannot() {
     let mut exhausted = make_job("job-2", JobType::Embedding, Map::new(), None);
     exhausted.status = JobStatus::Failed;
     exhausted.attempts = 3;
@@ -85,8 +85,8 @@ async fn retry_of_an_unknown_or_exhausted_job_fails() {
     let jobs = Arc::new(StoredJobs(Mutex::new(vec![exhausted])));
     let use_cases = JobsUseCases::new(jobs.clone(), Arc::new(FakeClock::default()));
 
-    let error = use_cases.retry_failed_job("job-2").await.unwrap_err();
-    assert_eq!(error.code, JOB_NOT_RETRYABLE);
-    assert_eq!(jobs.0.lock()[0].status, JobStatus::Failed);
+    let retried = use_cases.retry_failed_job("job-2").await.unwrap();
+    assert_eq!((retried.status, retried.attempts), (JobStatus::Queued, 0));
+    assert_eq!(jobs.0.lock()[0].status, JobStatus::Queued);
     assert!(use_cases.retry_failed_job("missing").await.is_err());
 }
