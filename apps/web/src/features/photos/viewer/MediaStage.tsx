@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Asset } from "../../../api/photos";
 import { assetDownloadUrl, assetPreviewUrl, assetThumbnailUrl, videoSourceFor } from "../../../api/photos";
 import { Spinner } from "../../../components/Spinner";
@@ -9,7 +10,9 @@ import { thumbhashPlaceholder } from "../../../lib/thumbhashPlaceholder";
 import type { BoxSize } from "./fitBox";
 import { fitBox, normalizeRotation } from "./fitBox";
 import { MotionPlayer } from "./MotionPlayer";
+import { useZoomPan } from "./useZoomPan";
 import { VideoPlayer } from "./VideoPlayer";
+import type { ZoomGeometry } from "./zoomMath";
 
 export type MediaStageProps = {
   asset: Asset;
@@ -36,6 +39,7 @@ function viewportStage(): BoxSize {
  * collapses or reflows: photos stack the ThumbHash, the cached grid thumbnail and the sharp preview; videos get the
  * player at its final size, playing the original when it is on this device and else the lighter playback copy (back
  * to the original once if the copy fails). Clicks outside the box fall through to the lightbox backdrop.
+ * Photos zoom and pan inside the stage's parent (the viewer's media area); videos zoom inside their player.
  */
 export function MediaStage({ asset, className, motionOn, onPreviewSettled }: MediaStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +61,7 @@ export function MediaStage({ asset, className, motionOn, onPreviewSettled }: Med
           motionOn={motionOn}
           onPreviewSettled={onPreviewSettled}
           stage={stage}
+          stageRef={stageRef}
         />
       )}
     </div>
@@ -70,11 +75,13 @@ function PhotoStage({
   motionOn,
   onPreviewSettled,
   stage,
+  stageRef,
 }: {
   asset: Asset;
   motionOn: boolean;
   onPreviewSettled?: (assetId: string) => void;
   stage: BoxSize;
+  stageRef: RefObject<HTMLDivElement | null>;
 }) {
   const previewRef = useRef<HTMLImageElement | null>(null);
   const [preview, setPreview] = useState<PreviewState>("loading");
@@ -90,6 +97,38 @@ function PhotoStage({
   const thumbnailSrc = asset.thumbnail_etag === null ? null : assetThumbnailUrl(asset, 256);
   const hasSize = Boolean(asset.width && asset.height);
   const shown = preview === "instant" || preview === "loaded";
+
+  const zoomRef = useRef<HTMLDivElement | null>(null);
+  const quarterTurn = rotation % 180 === 90;
+  const measure = useCallback((): ZoomGeometry | null => {
+    const stageElement = stageRef.current;
+    if (!stageElement) {
+      return null;
+    }
+    const rect = stageElement.getBoundingClientRect();
+    const area = (stageElement.parentElement ?? stageElement).getBoundingClientRect();
+    return {
+      center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      size: quarterTurn ? { height: box.width, width: box.height } : { height: box.height, width: box.width },
+      viewport: { bottom: area.bottom, left: area.left, right: area.right, top: area.top },
+    };
+  }, [box.height, box.width, quarterTurn, stageRef]);
+  const zoom = useZoomPan({
+    doubleClick: true,
+    keyboard: true,
+    measure,
+    resetKey: `${box.width}x${box.height}@${rotation}`,
+    surfaceRef: zoomRef,
+  });
+  // Zooming past the preview's pixels swaps in the original once, like Android's progressive viewer.
+  const [wantsOriginal, setWantsOriginal] = useState(false);
+  const [originalLoaded, setOriginalLoaded] = useState(false);
+  const originalEligible = canZoomIntoOriginal(asset);
+  useEffect(() => {
+    if (zoom.zoomed && originalEligible) {
+      setWantsOriginal(true);
+    }
+  }, [originalEligible, zoom.zoomed]);
 
   // A preview already in the memory cache (warmed by the preloader) shows at once, without the fade.
   useLayoutEffect(() => {
@@ -117,45 +156,78 @@ function PhotoStage({
   return (
     <>
       <div
-        className="pointer-events-auto relative shrink-0 overflow-hidden rounded-lg bg-white/5 bg-cover bg-center shadow-xl transition-transform duration-200 motion-reduce:transition-none"
-        data-media-box=""
+        className={cx(
+          "pointer-events-auto relative flex shrink-0 touch-none items-center justify-center",
+          zoom.dragging ? "cursor-grabbing" : zoom.zoomed ? "cursor-grab" : "cursor-zoom-in",
+        )}
+        data-zoom-layer=""
+        data-zoomed={zoom.zoomed ? "" : undefined}
+        ref={zoomRef}
         style={{
-          backgroundImage: placeholder ? `url("${placeholder}")` : undefined,
-          height: box.height,
-          transform: rotation ? `rotate(${rotation}deg)` : undefined,
-          width: box.width,
+          height: quarterTurn ? box.width : box.height,
+          width: quarterTurn ? box.height : box.width,
+          ...zoom.style,
         }}
       >
-        {thumbnailSrc ? (
+        <div
+          className={cx(
+            "relative shrink-0 overflow-hidden bg-white/5 bg-cover bg-center shadow-xl transition-transform duration-200 motion-reduce:transition-none",
+            // Scaled up, the rounded corners would grow into visible bites at the edges.
+            !zoom.zoomed && "rounded-lg",
+          )}
+          data-media-box=""
+          style={{
+            backgroundImage: placeholder ? `url("${placeholder}")` : undefined,
+            height: box.height,
+            transform: rotation ? `rotate(${rotation}deg)` : undefined,
+            width: box.width,
+          }}
+        >
+          {thumbnailSrc ? (
+            <img
+              alt=""
+              className="absolute inset-0 size-full select-none object-contain"
+              data-layer="thumbnail"
+              decoding="async"
+              draggable={false}
+              onLoad={(event) => learnAspect(event.currentTarget)}
+              src={thumbnailSrc}
+            />
+          ) : null}
           <img
-            alt=""
-            className="absolute inset-0 size-full select-none object-contain"
-            data-layer="thumbnail"
+            alt={asset.filename}
+            className={cx(
+              "absolute inset-0 size-full select-none object-contain",
+              preview === "loaded" && "transition-opacity duration-150 ease-out motion-reduce:transition-none",
+              shown ? "opacity-100" : "opacity-0",
+            )}
+            data-layer="preview"
             decoding="async"
             draggable={false}
-            onLoad={(event) => learnAspect(event.currentTarget)}
-            src={thumbnailSrc}
+            onError={() => setPreview((current) => (current === "loading" ? "error" : current))}
+            onLoad={(event) => {
+              learnAspect(event.currentTarget);
+              setPreview((current) => (current === "instant" ? current : "loaded"));
+            }}
+            ref={previewRef}
+            src={assetPreviewUrl(asset)}
           />
-        ) : null}
-        <img
-          alt={asset.filename}
-          className={cx(
-            "absolute inset-0 size-full select-none object-contain",
-            preview === "loaded" && "transition-opacity duration-150 ease-out motion-reduce:transition-none",
-            shown ? "opacity-100" : "opacity-0",
-          )}
-          data-layer="preview"
-          decoding="async"
-          draggable={false}
-          onError={() => setPreview((current) => (current === "loading" ? "error" : current))}
-          onLoad={(event) => {
-            learnAspect(event.currentTarget);
-            setPreview((current) => (current === "instant" ? current : "loaded"));
-          }}
-          ref={previewRef}
-          src={assetPreviewUrl(asset)}
-        />
-        {asset.motion && motionOn ? <MotionPlayer assetId={asset.id} label={t("viewer.motion")} /> : null}
+          {wantsOriginal ? (
+            <img
+              alt=""
+              className={cx(
+                "absolute inset-0 size-full select-none object-contain transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                originalLoaded ? "opacity-100" : "opacity-0",
+              )}
+              data-layer="original"
+              decoding="async"
+              draggable={false}
+              onLoad={() => setOriginalLoaded(true)}
+              src={assetDownloadUrl(asset)}
+            />
+          ) : null}
+          {asset.motion && motionOn ? <MotionPlayer assetId={asset.id} label={t("viewer.motion")} /> : null}
+        </div>
       </div>
       {slow && preview === "loading" ? (
         <div
@@ -193,7 +265,23 @@ function VideoStage({ asset, stage }: { asset: Asset; stage: BoxSize }) {
         poster={assetPreviewUrl(asset)}
         src={source.src}
         width={box.width}
+        zoomable
       />
     </div>
   );
+}
+
+/** The preview tops out at this side (`PREVIEW_IMAGE_MAX_SIDE` in the engine). */
+const previewMaxSide = 1600;
+/** Same ceiling as Android's `ProgressiveQuality.MAX_ORIGINAL_MEGAPIXELS`. */
+const maxOriginalMegapixels = 40;
+const browserDecodable = new Set(["image/avif", "image/bmp", "image/jpeg", "image/png", "image/webp"]);
+
+/** True when zooming should load the original: the browser can draw it and it has more pixels than the preview. */
+export function canZoomIntoOriginal(asset: Pick<Asset, "height" | "mime_type" | "width">): boolean {
+  const { height, width } = asset;
+  if (!width || !height || !browserDecodable.has(asset.mime_type.toLowerCase())) {
+    return false;
+  }
+  return Math.max(width, height) > previewMaxSide && (width * height) / 1_000_000 <= maxOriginalMegapixels;
 }

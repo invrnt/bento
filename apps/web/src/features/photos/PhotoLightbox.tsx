@@ -54,7 +54,8 @@ const overlayLink =
   "focus-ring inline-flex size-10 items-center justify-center rounded-md border border-white/10 bg-black/35 text-white backdrop-blur-md transition-colors duration-150 hover:bg-white/15";
 
 /**
- * Full-screen photo viewer, always dark. ← → page, Esc closes, `i` toggles the info panel.
+ * Full-screen photo viewer, always dark. ← → page, Esc closes, `i` toggles the info panel, `+` `-` `0` zoom (also
+ * wheel, trackpad pinch, double click on photos; drag pans).
  * Rotation is a metadata override shown with a CSS transform; Motion Photos play their clip on demand.
  */
 export function PhotoLightbox(props: PhotoLightboxProps) {
@@ -170,7 +171,7 @@ function PhotoViewer({
         role="dialog"
         tabIndex={-1}
       >
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard) */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path */}
           <div
@@ -320,6 +321,11 @@ function PhotoViewer({
                 {t("quicklook.hint.navigate")}
               </span>
             ) : null}
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd className={overlayKbd}>+</Kbd>
+              <Kbd className={overlayKbd}>−</Kbd>
+              {t("viewer.hint.zoom")}
+            </span>
             <span className="inline-flex items-center gap-1.5">
               <Kbd className={overlayKbd}>i</Kbd>
               {t("viewer.hint.info")}

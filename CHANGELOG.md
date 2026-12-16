@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: zoom photos and videos in the viewer with the mouse wheel, a trackpad pinch, a double click (photos)
+  or the `+` `-` `0` keys, and drag to move around while zoomed. Zoomed photos switch to the full-resolution original.
+
 ## [0.4.8] - 2026-12-16
 
 ### Changed

@@ -10,6 +10,7 @@ import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { formatMessage, formatNumber, formatPercent } from "../../../lib/format";
 import { isEditableTarget } from "../../../lib/shortcuts";
+import { useZoomPan } from "./useZoomPan";
 import {
   audioStorageKey,
   type BufferedSegment,
@@ -30,6 +31,7 @@ import {
   shortcutAction,
   toSegments,
 } from "./videoPlayerModel";
+import type { ZoomGeometry } from "./zoomMath";
 
 export type VideoPlayerProps = {
   /** The stream to play (`videoSourceFor(asset).src`): the original, or its lighter playback copy. */
@@ -53,6 +55,8 @@ export type VideoPlayerProps = {
   autoPlay?: boolean;
   /** Listen to Space/K, M, F, J, L on the document (not only while focus is inside the player). */
   globalShortcuts?: boolean;
+  /** Wheel / pinch zoom and drag-to-pan on the picture (with `globalShortcuts`, also `+` `-` `0`). */
+  zoomable?: boolean;
   className?: string;
 };
 
@@ -60,6 +64,8 @@ export type VideoPlayerProps = {
  * Lightbox video player: custom overlay controls, placeholder and poster until the first frame, visible buffering
  * (originals stream slowly from Telegram) and Space/K, M, F, J/L shortcuts. Arrows and Escape stay with the host.
  */
+const noSurface = { current: null };
+
 export function VideoPlayer(props: VideoPlayerProps) {
   // A new source starts from a clean slate (position, buffering, error, first frame).
   return <Player key={`${props.src}\n${props.fallbackSrc ?? ""}`} {...props} />;
@@ -78,6 +84,7 @@ function Player({
   poster,
   src,
   width,
+  zoomable = false,
 }: VideoPlayerProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -113,6 +120,35 @@ function Player({
   durationRef.current = duration;
   currentTimeRef.current = currentTime;
   const shownTime = scrubTime ?? currentTime;
+
+  const measureZoom = useCallback((): ZoomGeometry | null => {
+    const root = rootRef.current;
+    if (!root) {
+      return null;
+    }
+    const rect = root.getBoundingClientRect();
+    const video = videoRef.current;
+    const aspect = video && video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 0;
+    // The picture inside `object-contain`: letterbox bars are not panned into view.
+    const size =
+      aspect > 0
+        ? rect.width / rect.height > aspect
+          ? { height: rect.height, width: rect.height * aspect }
+          : { height: rect.width / aspect, width: rect.width }
+        : { height: rect.height, width: rect.width };
+    return {
+      center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      size,
+      viewport: { bottom: rect.bottom, left: rect.left, right: rect.right, top: rect.top },
+    };
+  }, []);
+  const zoom = useZoomPan({
+    keyboard: zoomable && globalShortcuts,
+    measure: measureZoom,
+    resetKey: zoomable ? `${activeSrc}\n${width}x${height}\n${fullscreen}` : "off",
+    // The whole player, so the wheel also zooms over the play button and controls; drags skip the controls.
+    surfaceRef: zoomable ? rootRef : noSurface,
+  });
 
   const syncMedia = useCallback(() => {
     const video = videoRef.current;
@@ -396,7 +432,12 @@ function Player({
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (click toggles playback); Space/K is the keyboard path */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (click toggles playback); keyboard has its own path */}
       <div
-        className="absolute inset-0"
+        className={cx(
+          "absolute inset-0",
+          zoomable && "touch-none",
+          zoom.dragging ? "cursor-grabbing" : zoom.zoomed && "cursor-grab",
+        )}
+        data-zoomed={zoom.zoomed ? "" : undefined}
         onClick={() => {
           togglePlay();
           reveal();
@@ -472,6 +513,7 @@ function Player({
           preload="metadata"
           ref={videoRef}
           src={activeSrc}
+          style={zoom.style}
         />
       </div>
 

@@ -223,4 +223,32 @@ describe("VideoPlayer", () => {
     unmount();
     expect(pause).toHaveBeenCalled();
   });
+
+  it("zooms the picture with the wheel and keys, and a drag pans without toggling playback", () => {
+    const { video } = renderPlayer({ globalShortcuts: true, zoomable: true });
+    const surface = video.closest("[data-video-player]") as HTMLElement;
+
+    expect(fireEvent.wheel(surface, { deltaY: -100 })).toBe(false);
+    expect(video.style.transform).toMatch(/scale\(1\.16/);
+    expect(video.parentElement).toHaveAttribute("data-zoomed");
+
+    fireEvent.pointerDown(surface, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(surface, { clientX: 40, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(surface, { clientX: 40, clientY: 10, pointerId: 1 });
+    fireEvent.click(video);
+    expect(play).not.toHaveBeenCalled();
+
+    expect(fireEvent.keyDown(document.body, { key: "0" })).toBe(false);
+    expect(video.style.transform).toBe("");
+    fireEvent.keyDown(document.body, { key: "+" });
+    expect(video.style.transform).toMatch(/scale\(1\.5\)/);
+  });
+
+  it("does not zoom unless asked", () => {
+    const { video } = renderPlayer({ globalShortcuts: true });
+
+    expect(fireEvent.wheel(video.parentElement as HTMLElement, { deltaY: -100 })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: "+" })).toBe(true);
+    expect(video.style.transform).toBe("");
+  });
 });
