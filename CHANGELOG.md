@@ -23,6 +23,13 @@ turns `[Unreleased]` into the dated release section.
 
 - **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.
 
+### Fixed
+
+- **Desktop**: files under "Needs attention" can always be retried, even after Bento gave up on them;
+  before, a file that had failed three times had no Retry button.
+- **Desktop**: text in SVG thumbnails no longer disappears when the SVG asks for a font this computer lacks (such as
+  Helvetica on Linux).
+
 ## [0.4.9] - 2026-12-16
 
 ### Added

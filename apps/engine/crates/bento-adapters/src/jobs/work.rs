@@ -489,7 +489,7 @@ mod tests {
         assert_eq!(failed[0].job_id, thumb.id);
         assert_eq!(failed[0].file_name.as_deref(), Some("IMG_2041.HEIC"));
         assert_eq!(failed[0].error.as_deref(), Some("boom"));
-        assert!(!failed[0].can_retry); // attempts spent; still listed
+        assert!(failed[0].can_retry); // attempts spent, but a person may run it again
 
         assert_eq!(
             world

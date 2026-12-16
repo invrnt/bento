@@ -218,8 +218,11 @@ impl Job {
         Ok(self)
     }
 
+    /// Whether a person may run this job again. A job fails for good only once its attempts are spent (or its worker
+    /// died too often), so a manual retry starts over with fresh attempts: a fix in a newer version, more disk space
+    /// or a file put back can make it succeed.
     pub fn can_retry(&self) -> bool {
-        self.status == JobStatus::Failed && self.attempts < self.max_attempts
+        self.status == JobStatus::Failed
     }
 
     pub fn claim(&self, worker_id: &str, at: DateTime<Utc>) -> Result<Job, DomainError> {
@@ -320,6 +323,7 @@ impl Job {
         }
         Ok(Job {
             status: JobStatus::Queued,
+            attempts: 0,
             run_after: None,
             error: None,
             abandoned: 0,
@@ -531,14 +535,22 @@ mod tests {
     }
 
     #[test]
-    fn job_retry_eligibility_requires_failed_with_attempts_remaining() {
-        let failed = job(JobStatus::Failed, 1, 3);
+    fn failed_jobs_can_be_retried_with_fresh_attempts() {
         let exhausted = job(JobStatus::Failed, 3, 3);
-        assert!(failed.can_retry());
-        assert_eq!(failed.retry(now()).unwrap().status, JobStatus::Queued);
-        assert!(!exhausted.can_retry());
-        let error = exhausted.retry(now()).unwrap_err();
-        assert_eq!(error.code, "job_not_retryable");
+        assert!(exhausted.can_retry());
+        let retried = exhausted.retry(now()).unwrap();
+        assert_eq!((retried.status, retried.attempts), (JobStatus::Queued, 0));
+
+        for status in [
+            JobStatus::Queued,
+            JobStatus::Running,
+            JobStatus::Retrying,
+            JobStatus::Succeeded,
+        ] {
+            let other = job(status, 1, 3);
+            assert!(!other.can_retry());
+            assert_eq!(other.retry(now()).unwrap_err().code, "job_not_retryable");
+        }
     }
 
     #[test]

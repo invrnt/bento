@@ -81,7 +81,8 @@ the page `GET /api/jobs` returns. The former Python backend did not serve these 
   `attention` when there are failures; else `idle`.
 - `attention`: newest first (at most 50), jobs that failed for good or wait for an automatic retry after an error
   (`next_retry_at`), skipping ones superseded by a later job of the same type for the same file and files that are
-  gone or in the trash. `can_retry` says whether `POST /api/jobs/{job_id}/retry` accepts it. `error_code` is one of
+  gone or in the trash. `can_retry` says whether `POST /api/jobs/{job_id}/retry` accepts it: every job that failed for good does, and the
+  retry starts over with fresh attempts (`attempts` back to 0). `error_code` is one of
   `file_missing` (the file or its stored copy is gone), `disk_full` (this computer ran out of space: SQLite's
   "database or disk is full", os error 28 or 112), `file_corrupt` (it could not be decoded), `job_abandoned_repeatedly`,
   or `<group>_failed` (`smart_search_failed`, `uploads_failed`, `downloads_failed`, `text_extraction_failed`,
