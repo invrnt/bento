@@ -46,3 +46,7 @@
 /install.sh
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
+
+# Own F-Droid repository (scripts/fdroid-repo.mjs): the signed index changes with each Android release.
+/fdroid/repo/*
+  Cache-Control: public, max-age=300

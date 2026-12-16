@@ -54,10 +54,12 @@ jobs:
       - name: Build, deploy and ping IndexNow
         working-directory: apps/site
         env:
+          GITHUB_TOKEN: ${{ github.token }} # fdroid-repo.mjs reads the release assets
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: >-
           node scripts/build.mjs --production &&
           node scripts/check-placeholders.mjs &&
+          node scripts/fdroid-repo.mjs &&
           npx --yes wrangler@4.151.3 pages deploy --branch main &&
           node scripts/indexnow.mjs

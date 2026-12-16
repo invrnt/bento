@@ -15,6 +15,10 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Android**: Bento has its own F-Droid repository at bentocloud.app/fdroid/repo, so F-Droid clients can install and update it. It serves the same signed APK as the GitHub release.
+
 ### Changed
 
 - **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.
