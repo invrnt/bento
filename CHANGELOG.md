@@ -25,6 +25,7 @@ turns `[Unreleased]` into the dated release section.
 
 - **Desktop**: "Download" now saves files, one or several, to your Downloads folder and shows their progress in a
   panel where you can cancel them or open their folder. Before, the button did nothing.
+- **Desktop**: PDFs open in the viewer again instead of showing a blank page.
 
 ## [0.4.8] - 2026-12-16
 
