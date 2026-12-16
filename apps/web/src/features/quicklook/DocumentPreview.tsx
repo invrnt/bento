@@ -6,6 +6,9 @@ import { formatMessage } from "../../lib/format";
 import type { QuickLookItem } from "./quickLookModel";
 import { contentUrl } from "./quickLookModel";
 
+/** Open PDFs without the thumbnail sidebar so the pages sit centered; the viewer's menu still toggles it. */
+export const pdfViewerParams = "#navpanes=0";
+
 /** Text previews read only the first 256 KB through a Range request. */
 export const textPreviewBytes = 256 * 1024;
 
@@ -88,8 +91,8 @@ export function DocumentPreview({ item }: { item: QuickLookItem }) {
   if (state.status === "pdf") {
     return (
       <iframe
-        className="size-full max-w-5xl animate-fade-in rounded-lg border border-line bg-sunken shadow-xl"
-        src={state.url}
+        className="size-full animate-fade-in border-0 bg-media"
+        src={`${state.url}${pdfViewerParams}`}
         title={formatMessage("quicklook.frameTitle", { name: item.name })}
       />
     );

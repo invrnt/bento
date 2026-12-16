@@ -175,7 +175,9 @@ describe("Quick Look", () => {
     });
     try {
       const { container } = render(<DocumentPreview item={{ id: "asset_pdf", kind: "pdf", name: "informe.pdf" }} />);
-      await waitFor(() => expect(container.querySelector("iframe")).toHaveAttribute("src", "blob:bento://app/pdf"));
+      await waitFor(() =>
+        expect(container.querySelector("iframe")).toHaveAttribute("src", "blob:bento://app/pdf#navpanes=0"),
+      );
       expect(fetchMock).toHaveBeenCalledWith("/api/assets/asset_pdf/content", expect.anything());
       expect(blobs).toHaveLength(1);
       expect(blobs[0].type).toBe("application/pdf");
