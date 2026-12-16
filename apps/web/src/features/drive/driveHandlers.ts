@@ -100,7 +100,7 @@ export function buildDriveHandlers({
     createFolder: (parent: FolderRef) =>
       dialog.open({ parentId: parent.id, parentName: parent.name, type: "create-folder" }),
     delete: (entry) => void mutations.removeEntry(entry),
-    download: (entry) => openInNewTab(api.downloadUrl(entry.id)),
+    download: (entry) => downloadDriveEntries(api, [entry]),
     isPinned: quickAccess.isPinned,
     isSelected: selection.isSelected,
     move: (entry) => dialog.open({ entry, type: "move" }),
@@ -122,7 +122,7 @@ export function buildDriveHandlers({
       selection.clear();
       void mutations.removeEntries(selectedEntries);
     },
-    download: () => downloadDriveEntries(api, selectedEntries, openInNewTab),
+    download: () => downloadDriveEntries(api, selectedEntries),
     move: () => dialog.open({ entries: selectedEntries, type: "bulk-move" }),
   };
 

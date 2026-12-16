@@ -31,6 +31,12 @@ export const IPC_CHANNELS = {
   navigateRequested: "bento:navigate",
   savePageAsPdf: "bento:save-page-as-pdf",
   openRepository: "bento:open-repository",
+  downloadsStart: "bento:downloads-start",
+  downloadsList: "bento:downloads-list",
+  downloadsCancel: "bento:downloads-cancel",
+  downloadsShowInFolder: "bento:downloads-show-in-folder",
+  downloadsClear: "bento:downloads-clear",
+  downloadsChanged: "bento:downloads-changed",
 } as const;
 
 export type ApplyPhase =
@@ -87,6 +93,8 @@ export interface DesktopPreferences {
   keepRunningInBackground: boolean;
   launchAtLogin: boolean;
   autoDownloadUpdates: boolean;
+  /** Ask where to save each download instead of saving to the system Downloads folder. */
+  askWhereToSaveDownloads: boolean;
 }
 
 export type DesktopPreferencesPatch = Partial<DesktopPreferences>;
@@ -208,6 +216,37 @@ export interface UpdateInstallResult {
   packageManager?: string;
 }
 
+export interface DownloadRequestItem {
+  assetId: string;
+  /** Suggested file name; the host makes it safe for the OS. */
+  name: string;
+  /** Known size, shown until the engine reports the real length. */
+  sizeBytes?: number;
+}
+
+export interface DownloadRequest {
+  items: DownloadRequestItem[];
+}
+
+export interface DownloadStartResult {
+  /** True when the person closed the "Save as" or folder dialog. */
+  canceled: boolean;
+  started: number;
+}
+
+export type DownloadState = "queued" | "preparing" | "downloading" | "completed" | "failed" | "cancelled";
+
+export interface DownloadEntry {
+  id: string;
+  /** Final file name on disk (it can differ from the vault name to avoid replacing a file). */
+  name: string;
+  state: DownloadState;
+  receivedBytes: number;
+  totalBytes: number | null;
+  /** `disk_full`, `not_writable`, `not_found`, `name_conflict` or `failed`. */
+  error?: string;
+}
+
 export interface BentoDesktopBridge {
   platform(): Promise<PlatformMetadata>;
   pickDirectory(request?: DirectoryPickerRequest): Promise<PickerResult>;
@@ -237,6 +276,16 @@ export interface BentoDesktopBridge {
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
   /** Opens the fixed project repository in the default browser; takes no URL. */
   openRepository(): Promise<void>;
+  /** Saves vault files to the computer (system Downloads folder, or where the person chooses) with progress. */
+  downloads: {
+    start(request: DownloadRequest): Promise<DownloadStartResult>;
+    list(): Promise<DownloadEntry[]>;
+    cancel(id: string): Promise<void>;
+    showInFolder(id: string): Promise<void>;
+    /** Forgets finished downloads. */
+    clear(): Promise<void>;
+    onChanged(listener: (entries: DownloadEntry[]) => void): () => void;
+  };
   /** Local path of a dropped or picked File (`webUtils.getPathForFile`), or "" when it has none. */
   pathForFile(file: File): string;
 }

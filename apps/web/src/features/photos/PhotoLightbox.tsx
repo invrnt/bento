@@ -10,6 +10,7 @@ import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage } from "../../lib/format";
 import { isEditableTarget } from "../../lib/shortcuts";
+import { interceptDownloadClick } from "../downloads/assetDownloads";
 import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
 import { InfoPanel } from "./viewer/InfoPanel";
@@ -268,6 +269,11 @@ function PhotoViewer({
                   className={overlayLink}
                   download={asset.filename}
                   href={assetDownloadUrl(asset)}
+                  onClick={interceptDownloadClick({
+                    id: asset.id,
+                    name: asset.filename,
+                    sizeBytes: asset.size_bytes,
+                  })}
                 >
                   <Download aria-hidden="true" className="size-5" />
                 </a>

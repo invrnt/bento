@@ -58,6 +58,13 @@ function setup() {
     navigation: { subscribe: vi.fn(), unsubscribe: vi.fn() },
     savePageAsPdf: vi.fn(async () => ({ saved: true, fileName: "kit.pdf" })),
     openRepository: vi.fn(async () => undefined),
+    downloads: {
+      start: vi.fn(async () => ({ canceled: false, started: 1 })),
+      entries: [],
+      cancel: vi.fn(),
+      showInFolder: vi.fn(),
+      clear: vi.fn(),
+    },
   };
   const dispose = registerIpcHandlers(dependencies);
   const trustedEvent = {
@@ -93,10 +100,15 @@ describe("main IPC handlers", () => {
         IPC_CHANNELS.navigateUnsubscribe,
         IPC_CHANNELS.savePageAsPdf,
         IPC_CHANNELS.openRepository,
+        IPC_CHANNELS.downloadsStart,
+        IPC_CHANNELS.downloadsList,
+        IPC_CHANNELS.downloadsCancel,
+        IPC_CHANNELS.downloadsShowInFolder,
+        IPC_CHANNELS.downloadsClear,
       ].sort(),
     );
     dispose();
-    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(18);
+    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(23);
     expect(handlers.size).toBe(0);
   });
 
@@ -237,5 +249,30 @@ describe("main IPC handlers", () => {
     expect(dependencies.openRepository).not.toHaveBeenCalled();
     await open(trustedEvent);
     expect(dependencies.openRepository).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts downloads by asset id only and validates every field", async () => {
+    const { dependencies, handlers, trustedEvent } = setup();
+    const start = handlers.get(IPC_CHANNELS.downloadsStart)!;
+    const items = [{ assetId: "asset_1", name: "Factura.pdf", sizeBytes: 42 }];
+    await expect(start(trustedEvent, { items })).resolves.toEqual({ canceled: false, started: 1 });
+    expect(dependencies.downloads.start).toHaveBeenCalledWith({ items });
+
+    for (const payload of [
+      { items: [] },
+      { items: [{ assetId: "../etc", name: "x" }] },
+      { items: [{ assetId: "a1", name: "" }] },
+      { items: [{ assetId: "a1", name: "x", sizeBytes: -1 }] },
+      { items: [{ assetId: "a1", name: "x", url: "https://attacker.example" }] },
+      { items: [{ assetId: "a1", name: "x" }], path: "/tmp" },
+    ]) {
+      await expect(start(trustedEvent, payload)).rejects.toThrow();
+    }
+    expect(dependencies.downloads.start).toHaveBeenCalledTimes(1);
+
+    const cancel = handlers.get(IPC_CHANNELS.downloadsCancel)!;
+    await expect(cancel(trustedEvent, "../x")).rejects.toThrow();
+    await cancel(trustedEvent, "abc-1");
+    expect(dependencies.downloads.cancel).toHaveBeenCalledWith("abc-1");
   });
 });

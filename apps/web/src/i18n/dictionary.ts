@@ -1,4 +1,5 @@
 import { enBase } from "./en/base";
+import { enDownloads } from "./en/downloads";
 import { enDriveFilters } from "./en/driveFilters";
 import { enDriveNav } from "./en/driveNav";
 import { enDrivePane } from "./en/drivePane";
@@ -17,6 +18,7 @@ import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
 import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
+import { esDownloads } from "./es/downloads";
 import { esDriveFilters } from "./es/driveFilters";
 import { esDriveNav } from "./es/driveNav";
 import { esDrivePane } from "./es/drivePane";
@@ -658,6 +660,7 @@ export const es = {
   ...esShortcuts,
   ...esWork,
   ...esUpdatePrompt,
+  ...esDownloads,
 } as const;
 
 export type MessageKey = keyof typeof es;
@@ -684,6 +687,7 @@ export const en: Record<MessageKey, string> = {
   ...enShortcuts,
   ...enWork,
   ...enUpdatePrompt,
+  ...enDownloads,
 };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {

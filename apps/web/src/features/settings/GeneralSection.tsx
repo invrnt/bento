@@ -129,6 +129,11 @@ function DesktopPreferencesCard({ desktop }: { desktop: DesktopPlatform | null }
     { body: t("prefs.launchAtLogin.body"), key: "launchAtLogin", label: t("prefs.launchAtLogin.label") },
     { body: t("prefs.background.body"), key: "keepRunningInBackground", label: t("prefs.background.label") },
     { body: t("prefs.autoUpdate.body"), key: "autoDownloadUpdates", label: t("prefs.autoUpdate.label") },
+    {
+      body: t("prefs.askWhereToSave.body"),
+      key: "askWhereToSaveDownloads",
+      label: t("prefs.askWhereToSave.label"),
+    },
   ];
 
   return (

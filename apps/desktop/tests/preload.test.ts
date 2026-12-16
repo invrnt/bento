@@ -29,6 +29,7 @@ describe("preload allowlisted bridge", () => {
   it("exposes only the documented narrow surface", () => {
     const bridge = createBentoBridge(electron);
     expect(Object.keys(bridge).sort()).toEqual([
+      "downloads",
       "lifecycle",
       "onDeepLink",
       "onNavigate",
@@ -43,6 +44,15 @@ describe("preload allowlisted bridge", () => {
       "updates",
     ]);
     expect(Object.keys(bridge.preferences).sort()).toEqual(["get", "set"]);
+    expect(Object.keys(bridge.downloads).sort()).toEqual([
+      "cancel",
+      "clear",
+      "list",
+      "onChanged",
+      "showInFolder",
+      "start",
+    ]);
+    expect(Object.isFrozen(bridge.downloads)).toBe(true);
     expect(Object.isFrozen(bridge.preferences)).toBe(true);
     expect(Object.keys(bridge.settings).sort()).toEqual(["apply", "onProgress", "probe"]);
     expect(Object.keys(bridge.lifecycle).sort()).toEqual(["onStatus", "status"]);
@@ -89,6 +99,12 @@ describe("preload allowlisted bridge", () => {
     await bridge.savePageAsPdf();
     await bridge.savePageAsPdf({ suggestedName: "Kit.pdf" });
     await bridge.openRepository();
+    const download = { items: [{ assetId: "a1", name: "one.txt" }] };
+    await bridge.downloads.start(download);
+    await bridge.downloads.list();
+    await bridge.downloads.cancel("d-1");
+    await bridge.downloads.showInFolder("d-1");
+    await bridge.downloads.clear();
 
     expect(electron.invoke.mock.calls).toEqual([
       [IPC_CHANNELS.platform],
@@ -106,6 +122,11 @@ describe("preload allowlisted bridge", () => {
       [IPC_CHANNELS.savePageAsPdf, {}],
       [IPC_CHANNELS.savePageAsPdf, { suggestedName: "Kit.pdf" }],
       [IPC_CHANNELS.openRepository],
+      [IPC_CHANNELS.downloadsStart, download],
+      [IPC_CHANNELS.downloadsList],
+      [IPC_CHANNELS.downloadsCancel, "d-1"],
+      [IPC_CHANNELS.downloadsShowInFolder, "d-1"],
+      [IPC_CHANNELS.downloadsClear],
     ]);
   });
 

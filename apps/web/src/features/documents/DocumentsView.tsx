@@ -9,6 +9,7 @@ import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { copyText } from "../../lib/clipboard";
 import { formatMessage } from "../../lib/format";
+import { downloadAssets } from "../downloads/assetDownloads";
 import { openDriveFolder } from "../drive/driveLocation";
 import { QuickLook } from "../quicklook/QuickLook";
 import type { QuickLookItem } from "../quicklook/quickLookModel";
@@ -43,7 +44,8 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
 
   const handlers: DocumentActionHandlers = {
     onCopyName: (item) => void copyName(item.name),
-    onDownload: (item) => window.open(downloadUrl(item), "_blank", "noopener,noreferrer"),
+    onDownload: (item) =>
+      void downloadAssets([{ href: downloadUrl(item), id: item.id, name: item.name, sizeBytes: item.sizeBytes }]),
     onQuickLook: (item) => quickLook.open(item.id),
     onShare: (item) => setShareTarget({ id: item.id, name: item.name }),
   };

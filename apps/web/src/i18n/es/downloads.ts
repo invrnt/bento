@@ -1,0 +1,31 @@
+// Spanish copy for desktop downloads (the progress tray and the "ask where to save" preference); merged into `es` in
+// ../dictionary.ts. Keep parity with ../en/downloads.ts.
+export const esDownloads = {
+  "downloads.trayLabel": "Descargas",
+  "downloads.progress": "Descargando {done} de {total}",
+  "downloads.done.one": "{count} archivo descargado",
+  "downloads.done.other": "{count} archivos descargados",
+  "downloads.failed.one": "{count} descarga falló",
+  "downloads.failed.other": "{count} descargas fallaron",
+  "downloads.cancelledSummary": "Descargas canceladas",
+  "downloads.state.queued": "En espera",
+  "downloads.state.preparing": "Preparando…",
+  "downloads.state.downloading": "{done} de {total}",
+  "downloads.state.downloadingUnknown": "{done}",
+  "downloads.state.completed": "Listo · {size}",
+  "downloads.state.cancelled": "Cancelada",
+  "downloads.error.disk_full": "No hay espacio en el disco",
+  "downloads.error.not_writable": "No se puede escribir en esa carpeta",
+  "downloads.error.not_found": "El archivo ya no está en tu nube",
+  "downloads.error.name_conflict": "Ya hay demasiados archivos con ese nombre",
+  "downloads.error.failed": "No se pudo descargar",
+  "downloads.cancel": "Cancelar descarga de {name}",
+  "downloads.showInFolder": "Mostrar {name} en la carpeta",
+  "downloads.collapse": "Contraer descargas",
+  "downloads.expand": "Mostrar descargas",
+  "downloads.close": "Cerrar descargas",
+  "downloads.startFailed": "No se pudo iniciar la descarga",
+  "prefs.askWhereToSave.label": "Preguntar dónde guardar cada descarga",
+  "prefs.askWhereToSave.body":
+    "Si está apagado, los archivos van directo a tu carpeta Descargas. Si eliges varios, Bento te pide una carpeta.",
+};

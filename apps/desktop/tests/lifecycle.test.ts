@@ -32,6 +32,7 @@ describe("desktop preferences", () => {
       keepRunningInBackground: true,
       launchAtLogin: false,
       autoDownloadUpdates: true,
+      askWhereToSaveDownloads: false,
     });
     expect(DEFAULT_PREFERENCES).toEqual(store.preferences);
   });

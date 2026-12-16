@@ -17,8 +17,14 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Desktop**: an option in Settings to ask where to save each download (several files ask for one folder).
 - **Desktop**: zoom photos and videos in the viewer with the mouse wheel, a trackpad pinch, a double click (photos)
   or the `+` `-` `0` keys, and drag to move around while zoomed. Zoomed photos switch to the full-resolution original.
+
+### Fixed
+
+- **Desktop**: "Download" now saves files, one or several, to your Downloads folder and shows their progress in a
+  panel where you can cancel them or open their folder. Before, the button did nothing.
 
 ## [0.4.8] - 2026-12-16
 

@@ -41,6 +41,7 @@ import { CliEndpointFile } from "./cli-endpoint";
 import { applicationMenuTemplate, debuggingSwitches } from "./debugging";
 import { argumentsFromAdditionalData, DEEP_LINK_SCHEME, userArguments } from "./deep-links";
 import { provisionDeviceWrappingKey } from "./device-key";
+import { DownloadManager } from "./downloads";
 import { installFileManagerIntegration } from "./file-manager-integration";
 import { FolderBackupController } from "./folder-backup";
 import { createStrings, type MainStrings } from "./i18n";
@@ -63,6 +64,7 @@ import { handleSquirrelEvent, squirrelEvent, squirrelStubExecutable, squirrelUpd
 import { TrayController, trayModel } from "./tray";
 import { UpdateScheduler } from "./update-scheduler";
 import { prepareForUpdateInstall, UpdateController } from "./updater";
+import { validateSafePath } from "./validation";
 import { createMainWindow, lockDownSession } from "./window";
 
 protocol.registerSchemesAsPrivileged([
@@ -92,6 +94,7 @@ let mainWindow: BrowserWindow | null = null;
 let supervisor: SidecarSupervisor | null = null;
 let cliEndpoint: CliEndpointFile | null = null;
 let windowLifecycle: WindowLifecycle | null = null;
+let downloads: DownloadManager | null = null;
 let quitting = false;
 let startHidden = false;
 /** Resolves once every log line written so far is on disk; `app.exit` does not wait for pending writes. */
@@ -145,6 +148,7 @@ if (refusedSwitches.length) {
   });
   app.on("activate", () => showMainWindow());
   app.on("before-quit", (event) => {
+    downloads?.abortAll();
     if (quitting || !supervisor) {
       quitting = true;
       return;
@@ -394,6 +398,43 @@ async function startDesktop(): Promise<void> {
     filterName: strings.pdf.filterName,
     showSaveDialog: (window, options) => dialog.showSaveDialog(window as BrowserWindow, options),
   });
+  const downloadManager = new DownloadManager({
+    client: sidecars,
+    waitUntilReady: () => sidecars.waitUntilReady(),
+    downloadsDirectory: () => app.getPath("downloads"),
+    askWhereToSave: () => state.preferences.askWhereToSaveDownloads,
+    chooseFile: async (defaultPath) => {
+      const options = {
+        title: strings.downloads.saveTitle,
+        defaultPath,
+        properties: ["createDirectory", "showOverwriteConfirmation"] as Array<
+          "createDirectory" | "showOverwriteConfirmation"
+        >,
+      };
+      const result = mainWindow
+        ? await dialog.showSaveDialog(mainWindow, options)
+        : await dialog.showSaveDialog(options);
+      return result.canceled || !result.filePath ? null : validateSafePath(result.filePath);
+    },
+    chooseDirectory: async (defaultPath) => {
+      const options = {
+        title: strings.downloads.folderTitle,
+        buttonLabel: strings.downloads.folderButton,
+        defaultPath,
+        properties: ["openDirectory", "createDirectory", "promptToCreate"] as Array<
+          "openDirectory" | "createDirectory" | "promptToCreate"
+        >,
+      };
+      const result = mainWindow
+        ? await dialog.showOpenDialog(mainWindow, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled || result.filePaths.length !== 1 ? null : validateSafePath(result.filePaths[0]);
+    },
+    showItemInFolder: (filePath) => shell.showItemInFolder(filePath),
+    onChange: (entries) => mainWindow?.webContents.send(IPC_CHANNELS.downloadsChanged, entries),
+    log: (message, details) => log.write("warn", message, details),
+  });
+  downloads = downloadManager;
   const preferences = {
     get: (): DesktopPreferences => state.preferences,
     set: async (patch: DesktopPreferencesPatch): Promise<DesktopPreferences> => {
@@ -430,6 +471,7 @@ async function startDesktop(): Promise<void> {
     navigation,
     savePageAsPdf: (event, request) => pdf.save(event, request),
     openRepository: () => shell.openExternal(BENTO_REPOSITORY_URL),
+    downloads: downloadManager,
   });
 
   mainWindow = createMainWindow({ showOnReady: !startHidden, devTools });

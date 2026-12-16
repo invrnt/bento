@@ -56,15 +56,20 @@ export type UpdateState = {
 
 export type DesktopNavigationTarget = "activity" | "drive" | "settings" | "recovery-kit";
 
+type DesktopPreferenceValues = {
+  askWhereToSaveDownloads?: boolean;
+  autoDownloadUpdates: boolean;
+  keepRunningInBackground: boolean;
+  launchAtLogin: boolean;
+};
+
 /** Telegram-first bridge additions (docs/architecture/desktop-bridge-telegram-first.md). */
 export type BentoDesktopBridge = {
   onDeepLink?(listener: (link: { code: string; kind: "join" }) => void): () => void;
   onNavigate?(listener: (event: { attentionId?: string; target: DesktopNavigationTarget }) => void): () => void;
   preferences?: {
-    get(): Promise<{ autoDownloadUpdates: boolean; keepRunningInBackground: boolean; launchAtLogin: boolean }>;
-    set(
-      patch: Partial<{ autoDownloadUpdates: boolean; keepRunningInBackground: boolean; launchAtLogin: boolean }>,
-    ): Promise<{ autoDownloadUpdates: boolean; keepRunningInBackground: boolean; launchAtLogin: boolean }>;
+    get(): Promise<DesktopPreferenceValues>;
+    set(patch: Partial<DesktopPreferenceValues>): Promise<DesktopPreferenceValues>;
   };
   savePageAsPdf?(request?: { suggestedName?: string }): Promise<{ fileName?: string; saved: boolean }>;
   /** Local path of a dropped or picked File, or "" (desktop only; older desktop builds lack it). */

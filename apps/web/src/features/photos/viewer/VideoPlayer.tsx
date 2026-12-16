@@ -1,5 +1,5 @@
 import { Check, Download, Maximize, Minimize, Pause, Play, RotateCw, Volume1, Volume2, VolumeX } from "lucide-react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "../../../components/Button";
@@ -51,6 +51,8 @@ export type VideoPlayerProps = {
   durationMs?: number | null;
   /** Shown in the error overlay. */
   downloadUrl?: string;
+  /** Click on that download link (the desktop host saves the file itself). */
+  onDownloadClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   /** Start playing on mount (falls back to paused if the browser refuses). */
   autoPlay?: boolean;
   /** Listen to Space/K, M, F, J, L on the document (not only while focus is inside the player). */
@@ -77,6 +79,7 @@ function Player({
   downloadUrl,
   durationMs,
   fallbackSrc,
+  onDownloadClick,
   globalShortcuts = false,
   height,
   label,
@@ -671,6 +674,7 @@ function Player({
                 className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-sm border border-white/15 bg-white/10 px-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-white/20"
                 download
                 href={downloadUrl}
+                onClick={onDownloadClick}
               >
                 <Download aria-hidden="true" className="size-3.5" />
                 {t("viewer.video.download")}
