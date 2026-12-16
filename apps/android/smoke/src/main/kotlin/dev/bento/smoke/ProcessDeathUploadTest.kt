@@ -123,14 +123,16 @@ class ProcessDeathUploadTest {
         }
         val digest = expected.digest().joinToString("") { "%02x".format(it) }
 
-        // Kill while the upload job runs.
+        // Kill as soon as the upload job runs: on a fast runner the fake cloud takes the whole file in about a second,
+        // so any extra wait here lets the job finish before the kill.
         val runningDeadline = System.currentTimeMillis() + 120_000
-        while (jobsFor(first, assetId).none { it["status"]!!.jsonPrimitive.content == "running" }) {
+        var statusAtKill: String
+        while (true) {
+            statusAtKill = jobsFor(first, assetId).singleOrNull()?.get("status")?.jsonPrimitive?.content ?: "queued"
+            if (statusAtKill != "queued") break
             check(System.currentTimeMillis() < runningDeadline) { "remote_upload never started" }
-            Thread.sleep(100)
+            Thread.sleep(50)
         }
-        Thread.sleep(1_500)
-        val statusAtKill = jobsFor(first, assetId).single()["status"]!!.jsonPrimitive.content
         AppDriver.kill(first.pid)
 
         AppDriver.launch()
