@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop**, **Android**: removing a device is much faster (the cleanup of old recovery headers no longer holds it)
+  and shows each step while the keys change. Removing other devices at the same time is now an optional list,
+  opened on its own only when a device is unreviewed, with shorter explanations.
+
 ## [0.4.7] - 2026-12-15
 
 ### Added

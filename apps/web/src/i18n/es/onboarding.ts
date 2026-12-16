@@ -302,8 +302,16 @@ export const esOnboarding = {
   "devices.rename.failed": "No se pudo cambiar el nombre. Inténtalo otra vez.",
   "devices.remove.action": "Quitar «{name}»",
   "devices.remove.title": "¿Quitar «{name}»?",
-  "devices.remove.consequence.sync": "Dejará de sincronizarse y se cerrará su sesión de Telegram.",
-  "devices.remove.consequence.local": "Lo que ya descargó seguirá en ese equipo: no se puede borrar a distancia.",
+  "devices.remove.summary":
+    "Dejará de sincronizarse y se cerrará su sesión de Telegram. Lo que ya descargó se queda en ese equipo.",
+  "devices.remove.others.toggle": "Quitar otros dispositivos a la vez",
+  "devices.remove.others.body":
+    "Los que no marques recibirán las claves nuevas. Marca los que ya no uses o no reconozcas.",
+  "devices.remove.progress.keys": "Creando claves nuevas",
+  "devices.remove.progress.grants": "Enviándolas a tus otros dispositivos",
+  "devices.remove.progress.recoveryKit": "Preparando tu nuevo kit de recuperación",
+  "devices.remove.progress.hint":
+    "Suele tardar unos segundos, a veces hasta un minuto si Telegram va lento. Mantén Bento abierto.",
   "devices.remove.consequence.kit":
     "Bento cambiará las claves de tu nube y te dará un kit de recuperación nuevo. El actual dejará de funcionar.",
   "devices.remove.confirm": "Quitar dispositivo",
@@ -318,15 +326,8 @@ export const esOnboarding = {
   "devices.review.mine": "Es mío",
   "devices.review.unknown": "No lo reconozco",
   "devices.review.failed": "No se pudo guardar tu respuesta. Inténtalo otra vez.",
-  "devices.remove.keepTitle": "Seguirán teniendo acceso",
-  "devices.remove.keepBody": "Recibirán las claves nuevas. Desmarca los que no reconozcas para quitarlos también.",
   "devices.remove.keepLoading": "Buscando tus otros dispositivos…",
   "devices.remove.keepFailed": "No se pudo cargar la lista de dispositivos.",
-  "devices.remove.thisDeviceKeeps": "Este dispositivo: siempre conserva el acceso",
-  "devices.remove.excluded.one": "También se quitará 1 dispositivo más",
-  "devices.remove.excluded.other": "También se quitarán {count} dispositivos más",
-  "devices.remove.excluded.body":
-    "No recibirán las claves nuevas, así que no podrán abrir lo que subas a partir de ahora. Lo que ya descargaron seguirá en esos equipos: no se puede borrar a distancia. Su sesión de Telegram seguirá abierta hasta que la cierres desde Telegram.",
   "devices.remove.confirmMany": "Quitar {count} dispositivos",
   "devices.remove.exclusionInvalid":
     "La lista de dispositivos cambió mientras la revisabas. Revísala otra vez y vuelve a intentarlo.",

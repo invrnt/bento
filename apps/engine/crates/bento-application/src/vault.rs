@@ -267,6 +267,10 @@ pub struct VaultService {
     monotonic: Monotonic,
     caches: Mutex<Caches>,
     creation: Arc<Mutex<Option<VaultCreationProgress>>>,
+    /// The background catch-up of superseded headers (`update_header`), if one was started.
+    header_cleanup: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// One catch-up at a time, so two of them never race on the cleanup cursor.
+    header_cleanup_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl VaultService {
@@ -301,6 +305,8 @@ impl VaultService {
             monotonic: options.monotonic.unwrap_or_else(default_monotonic),
             caches: Mutex::new(Caches::default()),
             creation: Arc::new(Mutex::new(None)),
+            header_cleanup: Mutex::new(None),
+            header_cleanup_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -626,15 +632,56 @@ impl VaultService {
         if signed == header {
             return Ok(header);
         }
+        // The header this one replaces (the pinned message `pinned_header` just verified), when the transport can
+        // tell its id cheaply.
+        let previous = match ports.transport.pinned_message_id(&context.layout).await {
+            Ok(previous) => previous,
+            Err(error) => {
+                tracing::info!("Could not read the pinned vault header id: {}", error.code);
+                None
+            }
+        };
         let message_id = ports
             .transport
             .publish_header_text(&context.layout, &signed.to_json())
             .await?;
         self.caches.lock().current_header = Some(signed.clone());
         self.mirror_kit(&signed).await?;
-        self.delete_superseded_headers(&ports, &context.layout, message_id)
-            .await?;
+        match previous.filter(|previous| *previous < message_id) {
+            Some(previous) => {
+                // Fast path: the header just replaced goes now (one request); older leftovers from failed cleanups
+                // are caught up in the background, since a first scan can walk the whole Sync channel.
+                if let Err(error) = ports.transport.delete_sync_messages(&context.layout, &[previous]).await {
+                    tracing::warn!("Could not delete the superseded vault header: {}", error.code);
+                }
+                self.spawn_header_cleanup(&ports, &context.layout, message_id);
+            }
+            None => delete_superseded_headers(&self.state, &ports.transport, &context.layout, message_id).await?,
+        }
         Ok(signed)
+    }
+
+    /// Waits for the background header catch-up started by the last `update_header`, if any (tests, shutdown).
+    pub async fn settle_header_cleanup(&self) {
+        let handle = self.header_cleanup.lock().take();
+        if let Some(handle) = handle {
+            let _ = handle.await;
+        }
+    }
+
+    fn spawn_header_cleanup(&self, ports: &TelegramPorts, layout: &VaultLayout, current_message_id: i64) {
+        let state = self.state.clone();
+        let transport = ports.transport.clone();
+        let layout = layout.clone();
+        let lock = self.header_cleanup_lock.clone();
+        let handle = tokio::spawn(async move {
+            let _guard = lock.lock().await;
+            if let Err(error) = delete_superseded_headers(&state, &transport, &layout, current_message_id).await {
+                tracing::warn!("Could not record the vault header cleanup: {}", error.code);
+            }
+        });
+        // A newer catch-up supersedes the previous handle; the lock keeps them in order.
+        *self.header_cleanup.lock() = Some(handle);
     }
 
     /// Record the check of a recovery code this process generated elsewhere (key rotation), so the person can
@@ -1293,64 +1340,6 @@ impl VaultService {
         Ok(saved)
     }
 
-    /// Best effort: older headers carry the keyring wrapped by older recovery codes, so they must not linger.
-    ///
-    /// Scans the Sync channel from where this device's last cleanup stopped and deletes every header posted before
-    /// `current_message_id`; the current header and anything newer (another device's) are never touched.
-    async fn delete_superseded_headers(
-        &self,
-        ports: &TelegramPorts,
-        layout: &VaultLayout,
-        current_message_id: i64,
-    ) -> Result<(), DomainError> {
-        let cursor_key = format!("{HEADER_CLEANUP_KEY_PREFIX}{}", layout.vault_id);
-        let mut cursor = parse_count(self.state.get_value(&cursor_key).await?);
-        let mut scanned_through = current_message_id - 1;
-        let mut stale: Vec<i64> = Vec::new();
-        let outcome: Result<(), DomainError> = async {
-            let mut finished = false;
-            for _ in 0..HEADER_SCAN_MAX_PAGES {
-                let refs = ports
-                    .transport
-                    .list_sync_messages(layout, cursor, HEADER_SCAN_PAGE)
-                    .await?;
-                stale.extend(
-                    refs.iter()
-                        .filter(|item| item.kind == SyncMessageKind::Header && item.message_id < current_message_id)
-                        .map(|item| item.message_id),
-                );
-                let last = refs.last().map(|item| item.message_id);
-                if (refs.len() as i64) < HEADER_SCAN_PAGE || last.map(|id| id >= current_message_id).unwrap_or(true) {
-                    finished = true;
-                    break;
-                }
-                cursor = last.unwrap_or(cursor);
-            }
-            if !finished {
-                scanned_through = cursor;
-            }
-            for chunk in stale.chunks(DELETE_CHUNK) {
-                ports.transport.delete_sync_messages(layout, chunk).await?;
-            }
-            Ok(())
-        }
-        .await;
-        if let Err(error) = outcome {
-            // The new header is already published; cleanup retries next time.
-            tracing::warn!(
-                "Could not delete {} superseded vault header(s): {}",
-                stale.len(),
-                error.code
-            );
-            return Ok(());
-        }
-        if !stale.is_empty() {
-            tracing::info!("Deleted {} superseded vault header(s)", stale.len());
-        }
-        // The current header stays above the cursor, so the next update finds and deletes it.
-        self.state.set_value(&cursor_key, &scanned_through.to_string()).await
-    }
-
     async fn register_device(&self) -> Result<(), DomainError> {
         let identity = self.device_identity().await?;
         let existing = self.devices.get(&identity.device_id).await?;
@@ -1438,6 +1427,61 @@ impl RecoveryKitRecorderPort for VaultService {
     async fn remember_recovery_kit(&self, recovery_code: &str, wrap: &RecoveryWrap) -> Result<(), DomainError> {
         VaultService::remember_recovery_kit(self, recovery_code, wrap).await
     }
+}
+
+/// Best effort: older headers carry the keyring wrapped by older recovery codes, so they must not linger.
+///
+/// Scans the Sync channel from where this device's last cleanup stopped and deletes every header posted before
+/// `current_message_id`; the current header and anything newer (another device's) are never touched.
+async fn delete_superseded_headers(
+    state: &Arc<dyn VaultStatePort>,
+    transport: &Arc<dyn VaultTransportPort>,
+    layout: &VaultLayout,
+    current_message_id: i64,
+) -> Result<(), DomainError> {
+    let cursor_key = format!("{HEADER_CLEANUP_KEY_PREFIX}{}", layout.vault_id);
+    let mut cursor = parse_count(state.get_value(&cursor_key).await?);
+    let mut scanned_through = current_message_id - 1;
+    let mut stale: Vec<i64> = Vec::new();
+    let outcome: Result<(), DomainError> = async {
+        let mut finished = false;
+        for _ in 0..HEADER_SCAN_MAX_PAGES {
+            let refs = transport.list_sync_messages(layout, cursor, HEADER_SCAN_PAGE).await?;
+            stale.extend(
+                refs.iter()
+                    .filter(|item| item.kind == SyncMessageKind::Header && item.message_id < current_message_id)
+                    .map(|item| item.message_id),
+            );
+            let last = refs.last().map(|item| item.message_id);
+            if (refs.len() as i64) < HEADER_SCAN_PAGE || last.map(|id| id >= current_message_id).unwrap_or(true) {
+                finished = true;
+                break;
+            }
+            cursor = last.unwrap_or(cursor);
+        }
+        if !finished {
+            scanned_through = cursor;
+        }
+        for chunk in stale.chunks(DELETE_CHUNK) {
+            transport.delete_sync_messages(layout, chunk).await?;
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(error) = outcome {
+        // The new header is already published; cleanup retries next time.
+        tracing::warn!(
+            "Could not delete {} superseded vault header(s): {}",
+            stale.len(),
+            error.code
+        );
+        return Ok(());
+    }
+    if !stale.is_empty() {
+        tracing::info!("Deleted {} superseded vault header(s)", stale.len());
+    }
+    // The current header stays above the cursor, so the next update finds and deletes it.
+    state.set_value(&cursor_key, &scanned_through.to_string()).await
 }
 
 fn mark_creation_step(

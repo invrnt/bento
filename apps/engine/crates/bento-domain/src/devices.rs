@@ -80,6 +80,67 @@ pub struct DeviceRemoval {
     pub excluded: Vec<Device>,
 }
 
+crate::str_enum! {
+    /// Steps of a device removal, in order. The Telegram session of the removed device is closed alongside them.
+    pub enum DeviceRemovalStep {
+        /// Verify the current header and derive the next key epoch.
+        Keys = "keys",
+        /// Post the new keys for every device that keeps access (`.bkeys`).
+        Grants = "grants",
+        /// Wrap the new keys with a new recovery code and publish the new header.
+        RecoveryKit = "recovery_kit",
+    }
+}
+
+crate::str_enum! {
+    pub enum DeviceRemovalState {
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+    }
+}
+
+/// The last device removal of this process, step by step (also while it runs). It never carries the recovery code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceRemovalProgress {
+    pub device_id: String,
+    pub state: DeviceRemovalState,
+    pub step: DeviceRemovalStep,
+    pub started_at: DateTime<Utc>,
+    pub error_code: Option<String>,
+}
+
+impl DeviceRemovalProgress {
+    pub fn started(device_id: impl Into<String>, at: DateTime<Utc>) -> Self {
+        Self {
+            device_id: device_id.into(),
+            state: DeviceRemovalState::Running,
+            step: DeviceRemovalStep::Keys,
+            started_at: at,
+            error_code: None,
+        }
+    }
+
+    pub fn at(&self, step: DeviceRemovalStep) -> Self {
+        Self { step, ..self.clone() }
+    }
+
+    pub fn finished(&self) -> Self {
+        Self {
+            state: DeviceRemovalState::Done,
+            ..self.clone()
+        }
+    }
+
+    pub fn failed(&self, error_code: impl Into<String>) -> Self {
+        Self {
+            state: DeviceRemovalState::Failed,
+            error_code: Some(error_code.into()),
+            ..self.clone()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

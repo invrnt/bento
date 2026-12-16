@@ -1,4 +1,4 @@
-import type { Device, DeviceRemoval } from "../../api/devices";
+import type { Device, DeviceRemoval, RemovalStep } from "../../api/devices";
 import type { VaultStatus } from "../../api/vault";
 
 /** The device belongs to a cloud vault (ready or still downloading it): devices, backup and the kit apply. */
@@ -61,4 +61,18 @@ export function toggleKept(unticked: ReadonlySet<string>, id: string, keep: bool
   if (keep) next.delete(id);
   else next.add(id);
   return next;
+}
+
+/** The devices a removal can also take out: every recipient but this one (it always keeps access). */
+export function otherDevices(recipients: Device[]): Device[] {
+  return recipients.filter((recipient) => !recipient.current);
+}
+
+/** The steps of a removal, in the order the engine runs them. */
+export const REMOVAL_STEPS: readonly RemovalStep[] = ["keys", "grants", "recovery_kit"];
+
+/** Whether `step` is done, running or still to come while the removal is on `current`. */
+export function removalStepState(step: RemovalStep, current: RemovalStep): "done" | "running" | "pending" {
+  const order = REMOVAL_STEPS.indexOf(step) - REMOVAL_STEPS.indexOf(current);
+  return order < 0 ? "done" : order === 0 ? "running" : "pending";
 }

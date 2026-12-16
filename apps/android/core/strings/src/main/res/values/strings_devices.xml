@@ -33,21 +33,17 @@
 
     <string name="devices_remove_action">Quitar dispositivo</string>
     <string name="devices_remove_title">¿Quitar «%1$s»?</string>
-    <string name="devices_remove_consequence_sync">Dejará de sincronizarse y se cerrará su sesión de Telegram.</string>
-    <string name="devices_remove_consequence_local">Lo que ya descargó seguirá en ese dispositivo: no se puede borrar a distancia.</string>
+    <string name="devices_remove_summary">Dejará de sincronizarse y se cerrará su sesión de Telegram. Lo que ya descargó se queda en ese dispositivo.</string>
+    <string name="devices_remove_others_toggle">Quitar otros dispositivos a la vez</string>
+    <string name="devices_remove_others_body">Los que no actives recibirán las claves nuevas. Activa los que ya no uses o no reconozcas.</string>
+    <string name="devices_remove_progress_keys">Creando claves nuevas</string>
+    <string name="devices_remove_progress_grants">Enviándolas a tus otros dispositivos</string>
+    <string name="devices_remove_progress_recovery_kit">Preparando tu nuevo kit de recuperación</string>
+    <string name="devices_remove_progress_hint">Suele tardar unos segundos, a veces hasta un minuto si Telegram va lento. Mantén Bento abierto.</string>
     <string name="devices_remove_consequence_kit">Bento cambiará las claves de tu nube y te dará un kit de recuperación nuevo. El actual dejará de funcionar.</string>
-    <string name="devices_remove_keep_title">Seguirán teniendo acceso</string>
-    <string name="devices_remove_keep_body">Recibirán las claves nuevas. Desactiva los que no reconozcas para quitarlos también.</string>
     <string name="devices_remove_keep_loading">Buscando tus otros dispositivos…</string>
     <string name="devices_remove_keep_failed">No se pudo cargar la lista de dispositivos. Puedes quitar este dispositivo igualmente.</string>
-    <string name="devices_remove_this_keeps">Este teléfono: siempre conserva el acceso</string>
     <string name="devices_remove_unreviewed">Sin revisar</string>
-    <plurals name="devices_remove_excluded">
-        <item quantity="one">También se quitará %1$d dispositivo más</item>
-        <item quantity="many">También se quitarán %1$d de dispositivos más</item>
-        <item quantity="other">También se quitarán %1$d dispositivos más</item>
-    </plurals>
-    <string name="devices_remove_excluded_body">No recibirán las claves nuevas, así que no podrán abrir lo que subas a partir de ahora. Su sesión de Telegram seguirá abierta hasta que la cierres desde Telegram › Ajustes › Dispositivos.</string>
     <string name="devices_remove_confirm">Quitar dispositivo</string>
     <plurals name="devices_remove_confirm_many">
         <item quantity="one">Quitar %1$d dispositivo</item>

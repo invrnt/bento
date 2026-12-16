@@ -7,7 +7,9 @@ import {
   excludedRecipientIds,
   hasCloudVault,
   needsReview,
+  otherDevices,
   removalRecipients,
+  removalStepState,
   renamedName,
   toggleKept,
 } from "../../features/devices/deviceModel";
@@ -92,5 +94,21 @@ describe("deviceModel", () => {
     expect(renamedName("  Torre ", "Torre")).toBeNull();
     expect(renamedName("   ", "Torre")).toBeNull();
     expect(renamedName(" Torre 2 ", "Torre")).toBe("Torre 2");
+  });
+});
+
+describe("removal steps", () => {
+  it("marks earlier steps done, the current one running and the rest pending", () => {
+    expect(["keys", "grants", "recovery_kit"].map((step) => removalStepState(step as never, "grants"))).toEqual([
+      "done",
+      "running",
+      "pending",
+    ]);
+  });
+
+  it("never offers this device as one to remove too", () => {
+    const me = { current: true, id: "dev_me" } as Device;
+    const other = { current: false, id: "dev_other" } as Device;
+    expect(otherDevices([me, other])).toEqual([other]);
   });
 });

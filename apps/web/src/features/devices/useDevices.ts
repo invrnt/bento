@@ -1,7 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import type { Device, DeviceRemoval, RemovalPreview } from "../../api/devices";
-import { acknowledgeDevice, getRemovalPreview, listDevices, removeDevice, renameDevice } from "../../api/devices";
+import type { Device, DeviceRemoval, RemovalPreview, RemovalStep } from "../../api/devices";
+import {
+  acknowledgeDevice,
+  getRemovalPreview,
+  getRemovalStatus,
+  listDevices,
+  removeDevice,
+  renameDevice,
+} from "../../api/devices";
 import type { PolledResource } from "../../lib/usePolledResource";
 import { usePolledResource } from "../../lib/usePolledResource";
 import { errorCode } from "../onboarding/apiErrors";
@@ -95,6 +102,8 @@ export type DeviceRemovalFlow = {
   problem: RemovalProblem | null;
   recipients: Device[];
   remove: () => Promise<void>;
+  /** The step the running removal is on (`keys` until the engine reports one). */
+  step: RemovalStep;
   toggle: (id: string, keep: boolean) => void;
   unticked: ReadonlySet<string>;
 };
@@ -109,6 +118,7 @@ export function useDeviceRemoval(
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<RemovalProblem | null>(null);
+  const step = useRemovalStep(client, device.id, busy);
   const recipients = removalRecipients(preview.data?.recipients ?? [], device.id);
   const excluded = excludedRecipientIds(recipients, unticked);
 
@@ -141,7 +151,45 @@ export function useDeviceRemoval(
     problem,
     recipients,
     remove,
+    step,
     toggle,
     unticked,
   };
+}
+
+export const REMOVAL_STEP_POLL_MS = 800;
+
+/** Polls `GET /devices/removal` while `active`; a failed poll just keeps the last known step. */
+export function useRemovalStep(
+  client: ApiClient,
+  deviceId: string,
+  active: boolean,
+  intervalMs = REMOVAL_STEP_POLL_MS,
+): RemovalStep {
+  const [step, setStep] = useState<RemovalStep>("keys");
+
+  useEffect(() => {
+    if (!active) {
+      setStep("keys");
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function tick() {
+      try {
+        const { removal } = await getRemovalStatus(client);
+        if (!cancelled && removal?.device_id === deviceId && removal.state === "running") setStep(removal.step);
+      } catch {
+        // Keep the last step: the removal itself reports failures.
+      }
+      if (!cancelled) timer = setTimeout(() => void tick(), intervalMs);
+    }
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [active, client, deviceId, intervalMs]);
+
+  return step;
 }

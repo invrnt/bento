@@ -298,9 +298,16 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "devices.rename.failed": "The name couldn't be changed. Try again.",
   "devices.remove.action": 'Remove "{name}"',
   "devices.remove.title": 'Remove "{name}"?',
-  "devices.remove.consequence.sync": "It will stop syncing and its Telegram session will be closed.",
-  "devices.remove.consequence.local":
-    "Whatever it already downloaded stays on that computer: it can't be erased remotely.",
+  "devices.remove.summary":
+    "It will stop syncing and its Telegram session will be closed. What it already downloaded stays on it.",
+  "devices.remove.others.toggle": "Remove other devices at the same time",
+  "devices.remove.others.body":
+    "Devices you leave unticked get the new keys. Tick any you no longer use or don't recognize.",
+  "devices.remove.progress.keys": "Creating new keys",
+  "devices.remove.progress.grants": "Sending them to your other devices",
+  "devices.remove.progress.recoveryKit": "Preparing your new recovery kit",
+  "devices.remove.progress.hint":
+    "This usually takes a few seconds, sometimes up to a minute if Telegram is slow. Keep Bento open.",
   "devices.remove.consequence.kit":
     "Bento will change your cloud's keys and give you a new recovery kit. The current one will stop working.",
   "devices.remove.confirm": "Remove device",
@@ -315,15 +322,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "devices.review.mine": "It's mine",
   "devices.review.unknown": "I don't recognize it",
   "devices.review.failed": "Your answer couldn't be saved. Try again.",
-  "devices.remove.keepTitle": "These will keep access",
-  "devices.remove.keepBody": "They'll receive the new keys. Untick any you don't recognize to remove them too.",
   "devices.remove.keepLoading": "Looking for your other devices…",
   "devices.remove.keepFailed": "The list of devices couldn't be loaded.",
-  "devices.remove.thisDeviceKeeps": "This device: always keeps access",
-  "devices.remove.excluded.one": "1 more device will be removed too",
-  "devices.remove.excluded.other": "{count} more devices will be removed too",
-  "devices.remove.excluded.body":
-    "They won't receive the new keys, so they can't open anything you upload from now on. Whatever they already downloaded stays on those computers: it can't be erased remotely. Their Telegram session stays open until you close it from Telegram.",
   "devices.remove.confirmMany": "Remove {count} devices",
   "devices.remove.exclusionInvalid":
     "The list of devices changed while you were reviewing it. Check it again and retry.",

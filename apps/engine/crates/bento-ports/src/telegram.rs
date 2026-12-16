@@ -60,6 +60,12 @@ pub trait VaultTransportPort: Send + Sync {
     /// Post and pin a new header (unpinning the previous one). Returns its message id.
     async fn publish_header_text(&self, layout: &VaultLayout, text: &str) -> Result<i64, DomainError>;
 
+    /// Id of the currently pinned Sync message (the header), if any. `None` when the transport cannot tell cheaply:
+    /// callers then fall back to scanning the Sync channel.
+    async fn pinned_message_id(&self, _layout: &VaultLayout) -> Result<Option<i64>, DomainError> {
+        Ok(None)
+    }
+
     async fn post_sync_document(
         &self,
         layout: &VaultLayout,

@@ -15,6 +15,7 @@ import dev.bento.trust.VaultRepository
 import dev.bento.trust.toMatrix
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,8 +32,28 @@ data class RemovalState(
     val recipients: List<DeviceResponse> = emptyList(),
     val excluded: Set<String> = emptySet(),
     val removing: Boolean = false,
-    val failed: RemovalFailure? = null
-)
+    val failed: RemovalFailure? = null,
+    /** While removing: the step the engine reports (`keys`, `grants`, `recovery_kit`). */
+    val step: RemovalStep = RemovalStep.Keys,
+    /** "Quitar otros dispositivos a la vez" unfolded by the person (always open with an unreviewed device). */
+    val othersOpen: Boolean = false
+) {
+    /** Devices that can be removed along with this one: every recipient but this phone. */
+    val others: List<DeviceResponse> get() = recipients.filterNot { it.current }
+
+    val showOthers: Boolean get() = othersOpen || excluded.isNotEmpty() || others.any { it.needsReview }
+}
+
+/** The steps of a removal, in the order the engine runs them. */
+enum class RemovalStep(val wire: String) {
+    Keys("keys"),
+    Grants("grants"),
+    RecoveryKit("recovery_kit");
+
+    companion object {
+        fun fromWire(value: String): RemovalStep? = entries.firstOrNull { it.wire == value }
+    }
+}
 
 enum class RemovalFailure { Generic, ExclusionInvalid }
 
@@ -231,19 +252,23 @@ class DevicesViewModel @Inject constructor(
         )
     }
 
+    fun toggleOthers() = _state.update { s ->
+        s.copy(removal = s.removal?.let { it.copy(othersOpen = !it.othersOpen) })
+    }
+
     fun cancelRemoval() = _state.update { if (it.removal?.removing == true) it else it.copy(removal = null) }
 
     fun confirmRemoval() {
         val removal = _state.value.removal ?: return
         if (removal.removing) return
-        _state.update { it.copy(removal = removal.copy(removing = true, failed = null)) }
+        _state.update { it.copy(removal = removal.copy(removing = true, failed = null, step = RemovalStep.Keys)) }
+        val progress = viewModelScope.launch { followRemovalSteps(removal.device.id) }
         viewModelScope.launch {
-            when (
-                val result =
-                    attempt {
-                        devicesRepo.remove(removal.device.id, removal.excluded.toList().takeIf { it.isNotEmpty() })
-                    }
-            ) {
+            val outcome = attempt {
+                devicesRepo.remove(removal.device.id, removal.excluded.toList().takeIf { it.isNotEmpty() })
+            }
+            progress.cancel()
+            when (val result = outcome) {
                 is Outcome.Ok -> onRemoved(removal, result.value)
 
                 is Outcome.Err -> {
@@ -258,6 +283,17 @@ class DevicesViewModel @Inject constructor(
                     if (failure == RemovalFailure.ExclusionInvalid) startRemoval(removal.device)
                 }
             }
+        }
+    }
+
+    /** Polls the engine's removal steps until cancelled; a failed poll keeps the last step. */
+    private suspend fun followRemovalSteps(deviceId: String) {
+        while (currentCoroutineContext().isActive) {
+            (attempt { devicesRepo.removalStatus() } as? Outcome.Ok)?.value?.removal
+                ?.takeIf { it.deviceId == deviceId && it.state == "running" }
+                ?.let { RemovalStep.fromWire(it.step) }
+                ?.let { step -> _state.update { s -> s.copy(removal = s.removal?.copy(step = step)) } }
+            delay(REMOVAL_STEP_POLL_MS)
         }
     }
 
@@ -297,6 +333,7 @@ class DevicesViewModel @Inject constructor(
 
     companion object {
         private const val REQUESTS_POLL_MS = 5_000L
+        private const val REMOVAL_STEP_POLL_MS = 800L
 
         /** This phone first, then pending reviews, then most recently seen. */
         fun sortDevices(

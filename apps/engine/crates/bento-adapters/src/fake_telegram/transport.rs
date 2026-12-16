@@ -95,6 +95,15 @@ impl FakeVaultTransport {
         Ok(pinned.text)
     }
 
+    pub async fn pinned_message_id(&self, layout: &VaultLayout) -> Result<Option<i64>, DomainError> {
+        let channel_id = layout.sync_channel_id;
+        let (chat, _) = self
+            .session
+            .call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor)))
+            .await?;
+        Ok(chat.pinned_message_id)
+    }
+
     pub async fn publish_header_text(&self, layout: &VaultLayout, text: &str) -> Result<i64, DomainError> {
         let channel_id = layout.sync_channel_id;
         let options = PostMessageOptions {
@@ -494,6 +503,9 @@ impl VaultTransportPort for FakeVaultTransport {
     }
     async fn publish_header_text(&self, layout: &VaultLayout, text: &str) -> Result<i64, DomainError> {
         FakeVaultTransport::publish_header_text(self, layout, text).await
+    }
+    async fn pinned_message_id(&self, layout: &VaultLayout) -> Result<Option<i64>, DomainError> {
+        FakeVaultTransport::pinned_message_id(self, layout).await
     }
     async fn post_sync_document(
         &self,

@@ -4,6 +4,9 @@
 //! rotated vault (and its kit QR), returned exactly once. `GET /devices/{id}/removal-preview` lists who would
 //! receive the new keys, and the optional `exclude_device_ids` body of the removal leaves unknown devices out of
 //! them (they are removed as well).
+//!
+//! The removal runs on its own task, so a client that gives up waiting (or leaves the screen) never cuts a key
+//! rotation in half; `GET /devices/removal` reports its current step meanwhile (never the recovery code).
 
 use axum::Router;
 use axum::extract::{Path, State};
@@ -12,7 +15,8 @@ use axum::response::Response;
 use axum::routing::{get, patch, post};
 use serde::{Deserialize, Serialize};
 
-use bento_domain::devices::Device;
+use bento_domain::devices::{Device, DeviceRemovalProgress, DeviceRemovalStep};
+use bento_domain::errors::DomainError;
 
 use crate::main_module::AppState;
 use crate::qr::{QrMatrix, recovery_qr_matrix};
@@ -87,9 +91,29 @@ pub struct DeviceRemovalResponse {
     pub removed_device_ids: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceRemovalProgressResponse {
+    pub device_id: String,
+    /// `running`, `done` or `failed`.
+    pub state: String,
+    /// The step running now (or where it stopped): `keys`, `grants` or `recovery_kit`.
+    pub step: String,
+    /// Every step, in order.
+    pub steps: Vec<String>,
+    pub started_at: String,
+    pub error_code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceRemovalStatusResponse {
+    /// The last removal of this engine process; null when none ran.
+    pub removal: Option<DeviceRemovalProgressResponse>,
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/devices", get(list_devices))
+        .route("/devices/removal", get(device_removal_status))
         .route("/devices/{device_id}", patch(rename_device).delete(remove_device))
         .route("/devices/{device_id}/removal-preview", get(preview_device_removal))
         .route("/devices/{device_id}/acknowledge", post(acknowledge_device))
@@ -151,7 +175,14 @@ pub async fn remove_device(
     OptionalValidJson(body): OptionalValidJson<DeviceRemovalRequest>,
 ) -> Response {
     let exclude = body.map(|body| body.exclude_device_ids).unwrap_or_default();
-    match async { get_device_service(&state)?.remove(&device_id, &exclude).await }.await {
+    let outcome = async {
+        let service = get_device_service(&state)?;
+        tokio::spawn(async move { service.remove(&device_id, &exclude).await })
+            .await
+            .map_err(|error| DomainError::simple("internal_error", format!("device removal task: {error}")))?
+    }
+    .await;
+    match outcome {
         Ok(removal) => {
             let mut removed_device_ids = vec![removal.device.id.clone()];
             removed_device_ids.extend(removal.excluded.iter().map(|device| device.id.clone()));
@@ -164,6 +195,29 @@ pub async fn remove_device(
             })
         }
         Err(error) => domain_error_response(&headers, &error),
+    }
+}
+
+pub async fn device_removal_status(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    match get_device_service(&state) {
+        Ok(service) => ok_json(&DeviceRemovalStatusResponse {
+            removal: service.removal_progress().as_ref().map(removal_progress_response),
+        }),
+        Err(error) => domain_error_response(&headers, &error),
+    }
+}
+
+pub fn removal_progress_response(progress: &DeviceRemovalProgress) -> DeviceRemovalProgressResponse {
+    DeviceRemovalProgressResponse {
+        device_id: progress.device_id.clone(),
+        state: progress.state.as_str().to_string(),
+        step: progress.step.as_str().to_string(),
+        steps: DeviceRemovalStep::ALL
+            .iter()
+            .map(|step| step.as_str().to_string())
+            .collect(),
+        started_at: isoformat(&progress.started_at),
+        error_code: progress.error_code.clone(),
     }
 }
 

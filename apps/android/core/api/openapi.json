@@ -1402,6 +1402,57 @@
         "title": "DeviceRemovalPreviewResponse",
         "type": "object"
       },
+      "DeviceRemovalProgressResponse": {
+        "properties": {
+          "device_id": {
+            "title": "Device Id",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "description": "running, done or failed.",
+            "title": "State",
+            "type": "string"
+          },
+          "step": {
+            "description": "The step running now, or where it stopped: keys, grants or recovery_kit.",
+            "title": "Step",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Every step, in order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_id",
+          "state",
+          "step",
+          "steps",
+          "started_at",
+          "error_code"
+        ],
+        "title": "DeviceRemovalProgressResponse",
+        "type": "object"
+      },
       "DeviceRemovalRequest": {
         "properties": {
           "exclude_device_ids": {
@@ -1448,6 +1499,26 @@
           "removed_device_ids"
         ],
         "title": "DeviceRemovalResponse",
+        "type": "object"
+      },
+      "DeviceRemovalStatusResponse": {
+        "properties": {
+          "removal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceRemovalProgressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no removal ran in this engine process."
+          }
+        },
+        "required": [
+          "removal"
+        ],
+        "title": "DeviceRemovalStatusResponse",
         "type": "object"
       },
       "DeviceRenameRequest": {
@@ -6938,6 +7009,28 @@
           }
         },
         "summary": "List Devices",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/removal": {
+      "get": {
+        "description": "The last device removal of this engine process, step by step (also while it runs). Never carries the recovery code.",
+        "operationId": "device_removal_status_api_devices_removal_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRemovalStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Device Removal Status",
         "tags": [
           "devices"
         ]

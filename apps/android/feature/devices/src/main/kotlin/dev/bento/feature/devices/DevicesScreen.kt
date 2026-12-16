@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -51,6 +52,7 @@ import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.ProgressRing
 import dev.bento.designsystem.component.SectionHeader
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
@@ -114,6 +116,7 @@ fun DevicesScreen(
             onRenameCancel = viewModel::cancelRename,
             onRemove = viewModel::startRemoval,
             onToggleKeep = viewModel::toggleKeep,
+            onToggleOthers = viewModel::toggleOthers,
             onConfirmRemoval = viewModel::confirmRemoval,
             onCancelRemoval = viewModel::cancelRemoval,
             onAcknowledge = viewModel::acknowledge,
@@ -134,6 +137,7 @@ data class DevicesActions(
     val onRenameCancel: () -> Unit = {},
     val onRemove: (DeviceResponse) -> Unit = {},
     val onToggleKeep: (String, Boolean) -> Unit = { _, _ -> },
+    val onToggleOthers: () -> Unit = {},
     val onConfirmRemoval: () -> Unit = {},
     val onCancelRemoval: () -> Unit = {},
     val onAcknowledge: (DeviceResponse) -> Unit = {},
@@ -471,26 +475,29 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
             style = BentoTheme.typography.sectionTitle,
             modifier = Modifier.semantics { heading() }
         )
-        listOf(
-            StringsR.string.devices_remove_consequence_sync,
-            StringsR.string.devices_remove_consequence_local,
-            StringsR.string.devices_remove_consequence_kit
-        ).forEach {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BentoIcon(
-                    BentoIcons.Info,
-                    contentDescription = null,
-                    tint = c.inkMuted,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-                Text(stringResource(it), color = c.ink, style = BentoTheme.typography.body)
-            }
+        val count = 1 + removal.excluded.size
+        val confirmLabel = if (count > 1) {
+            pluralStringResource(StringsR.plurals.devices_remove_confirm_many, count, count)
+        } else {
+            stringResource(StringsR.string.devices_remove_confirm)
         }
-        Spacer(Modifier.height(4.dp))
+        if (removal.removing) {
+            RemovalProgress(removal.step)
+            BentoButton(
+                text = confirmLabel,
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                variant = BentoButtonVariant.Danger,
+                size = BentoButtonSize.Large,
+                loading = true
+            )
+            return@Column
+        }
+        Text(stringResource(StringsR.string.devices_remove_summary), color = c.ink, style = BentoTheme.typography.body)
         Text(
-            stringResource(StringsR.string.devices_remove_keep_title),
+            stringResource(StringsR.string.devices_remove_consequence_kit),
             color = c.ink,
-            style = BentoTheme.typography.labelStrong
+            style = BentoTheme.typography.body
         )
         when {
             removal.loadingPreview -> Text(
@@ -504,47 +511,7 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
                 body = stringResource(StringsR.string.devices_remove_keep_failed)
             )
 
-            else -> {
-                Text(
-                    stringResource(StringsR.string.devices_remove_keep_body),
-                    color = c.inkMuted,
-                    style = BentoTheme.typography.metadata
-                )
-                removal.recipients.forEach { recipient ->
-                    if (recipient.current) {
-                        ListRow(
-                            headline = deviceDisplayName(recipient.name, recipient.platform),
-                            supporting = stringResource(StringsR.string.devices_remove_this_keeps),
-                            leading = { BentoIcon(BentoIcons.Smartphone, contentDescription = null, tint = c.inkMuted) }
-                        )
-                    } else {
-                        dev.bento.designsystem.component.SwitchRow(
-                            title = deviceDisplayName(recipient.name, recipient.platform),
-                            summary = if (recipient.needsReview) {
-                                stringResource(
-                                    StringsR.string.devices_remove_unreviewed
-                                )
-                            } else {
-                                null
-                            },
-                            checked = recipient.id !in removal.excluded,
-                            onCheckedChange = { keep -> actions.onToggleKeep(recipient.id, keep) },
-                            icon = DeviceLabels.icon(recipient.platform)
-                        )
-                    }
-                }
-            }
-        }
-        if (removal.excluded.isNotEmpty()) {
-            Callout(
-                tone = CalloutTone.Warning,
-                title = pluralStringResource(
-                    StringsR.plurals.devices_remove_excluded,
-                    removal.excluded.size,
-                    removal.excluded.size
-                ),
-                body = stringResource(StringsR.string.devices_remove_excluded_body)
-            )
+            removal.others.isNotEmpty() -> OtherDevices(removal, actions)
         }
         removal.failed?.let {
             Callout(
@@ -561,15 +528,8 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
                 announce = BentoAnnounce.Assertive
             )
         }
-        val count = 1 + removal.excluded.size
         BentoButton(
-            text = if (count >
-                1
-            ) {
-                pluralStringResource(StringsR.plurals.devices_remove_confirm_many, count, count)
-            } else {
-                stringResource(StringsR.string.devices_remove_confirm)
-            },
+            text = confirmLabel,
             onClick = actions.onConfirmRemoval,
             modifier = Modifier.fillMaxWidth(),
             variant = BentoButtonVariant.Danger,
@@ -583,6 +543,91 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
             Modifier.fillMaxWidth(),
             variant = BentoButtonVariant.Ghost,
             enabled = !removal.removing
+        )
+    }
+}
+
+/** "Quitar otros dispositivos a la vez": folded unless a device is unreviewed or already ticked. On = remove too. */
+@Composable
+private fun OtherDevices(removal: RemovalState, actions: DevicesActions) {
+    val c = BentoTheme.colors
+    val open = removal.showOthers
+    val locked = removal.excluded.isNotEmpty() || removal.others.any { it.needsReview }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(BentoShapes.md)
+            .border(1.dp, c.line, BentoShapes.md)
+    ) {
+        ListRow(
+            headline = stringResource(StringsR.string.devices_remove_others_toggle),
+            trailing = if (locked) {
+                null
+            } else {
+                {
+                    BentoIcon(
+                        BentoIcons.ChevronDown,
+                        contentDescription = null,
+                        tint = c.inkMuted,
+                        modifier = Modifier.rotate(if (open) 180f else 0f)
+                    )
+                }
+            },
+            onClick = if (locked) null else actions.onToggleOthers
+        )
+        if (open) {
+            Text(
+                stringResource(StringsR.string.devices_remove_others_body),
+                color = c.inkMuted,
+                style = BentoTheme.typography.metadata,
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)
+            )
+            removal.others.forEach { other ->
+                dev.bento.designsystem.component.SwitchRow(
+                    title = deviceDisplayName(other.name, other.platform),
+                    summary = stringResource(StringsR.string.devices_remove_unreviewed).takeIf { other.needsReview },
+                    checked = other.id in removal.excluded,
+                    onCheckedChange = { remove -> actions.onToggleKeep(other.id, !remove) },
+                    icon = DeviceLabels.icon(other.platform)
+                )
+            }
+        }
+    }
+}
+
+/** The removal's steps while the keys change: done, running (spinner) or still to come. */
+@Composable
+fun RemovalProgress(current: RemovalStep) {
+    val c = BentoTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+        RemovalStep.entries.forEach { step ->
+            val done = step.ordinal < current.ordinal
+            val running = step == current
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        done -> BentoIcon(BentoIcons.Check, contentDescription = null, tint = c.successInk)
+                        running -> ProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+                        else -> Box(Modifier.size(8.dp).clip(BentoShapes.full).background(c.line))
+                    }
+                }
+                Text(
+                    stringResource(
+                        when (step) {
+                            RemovalStep.Keys -> StringsR.string.devices_remove_progress_keys
+                            RemovalStep.Grants -> StringsR.string.devices_remove_progress_grants
+                            RemovalStep.RecoveryKit -> StringsR.string.devices_remove_progress_recovery_kit
+                        }
+                    ),
+                    color = if (done || running) c.ink else c.inkMuted,
+                    style = BentoTheme.typography.body
+                )
+            }
+        }
+        Text(
+            stringResource(StringsR.string.devices_remove_progress_hint),
+            color = c.inkMuted,
+            style = BentoTheme.typography.metadata
         )
     }
 }
