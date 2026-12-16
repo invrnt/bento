@@ -107,6 +107,7 @@ export const esPhotos = {
   "memories.years": "Hace {years} años",
   "viewer.actionError": "No se pudo completar la acción.",
   "viewer.hint.info": "información",
+  "viewer.hint.zoom": "zoom",
   "viewer.info.date": "Fecha",
   "viewer.info.file": "Archivo",
   "viewer.info.camera": "Cámara",

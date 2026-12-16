@@ -108,6 +108,7 @@ export const enPhotos: Record<keyof typeof esPhotos, string> = {
   "memories.years": "{years} years ago",
   "viewer.actionError": "Couldn't complete the action.",
   "viewer.hint.info": "info",
+  "viewer.hint.zoom": "zoom",
   "viewer.info.date": "Date",
   "viewer.info.file": "File",
   "viewer.info.camera": "Camera",

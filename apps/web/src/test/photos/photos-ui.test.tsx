@@ -323,6 +323,56 @@ describe("Photos UI", () => {
     expect(preview).toHaveClass("opacity-100");
   });
 
+  it("zooms a photo with the wheel, double click and keys, loading the original once zoomed", () => {
+    render(<PhotoLightbox asset={asset()} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
+
+    const dialog = screen.getByRole("dialog", { name: "playa.jpg" });
+    const layer = dialog.querySelector<HTMLElement>("[data-zoom-layer]") as HTMLElement;
+    expect(layer.style.transform).toBe("");
+    expect(dialog.querySelector('img[data-layer="original"]')).toBeNull();
+
+    expect(fireEvent.wheel(layer, { ctrlKey: true, deltaY: -50 })).toBe(false);
+    expect(layer).toHaveAttribute("data-zoomed");
+    const original = dialog.querySelector('img[data-layer="original"]') as HTMLImageElement;
+    expect(original.getAttribute("src")).toBe("/api/assets/asset_1/download");
+    expect(original).toHaveClass("opacity-0");
+    fireEvent.load(original);
+    expect(original).toHaveClass("opacity-100");
+
+    fireEvent.doubleClick(layer);
+    expect(layer.style.transform).toBe("");
+    fireEvent.doubleClick(layer);
+    expect(layer.style.transform).toMatch(/scale\(2\.5\)/);
+    fireEvent.keyDown(document, { key: "0" });
+    expect(layer).not.toHaveAttribute("data-zoomed");
+    fireEvent.keyDown(document, { key: "+" });
+    expect(layer.style.transform).toMatch(/scale\(1\.5\)/);
+    fireEvent.keyDown(document, { key: "-" });
+    expect(layer.style.transform).toBe("");
+  });
+
+  it("starts the next photo at fit and keeps small or undecodable originals unloaded", () => {
+    const { rerender } = render(
+      <PhotoLightbox asset={asset({ height: 900, width: 1200 })} onClose={vi.fn()} onToggleFavorite={vi.fn()} />,
+    );
+    const layer = () => screen.getByRole("dialog").querySelector<HTMLElement>("[data-zoom-layer]") as HTMLElement;
+
+    fireEvent.keyDown(document, { key: "+" });
+    expect(layer()).toHaveAttribute("data-zoomed");
+    expect(screen.getByRole("dialog").querySelector('img[data-layer="original"]')).toBeNull();
+
+    rerender(
+      <PhotoLightbox
+        asset={asset({ filename: "foto.heic", id: "asset_2", mime_type: "image/heic" })}
+        onClose={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    expect(layer()).not.toHaveAttribute("data-zoomed");
+    fireEvent.keyDown(document, { key: "+" });
+    expect(screen.getByRole("dialog").querySelector('img[data-layer="original"]')).toBeNull();
+  });
+
   it("swaps the photo box for a quarter-turn rotation", () => {
     render(<PhotoLightbox asset={asset({ rotation: 90 })} onClose={vi.fn()} onToggleFavorite={vi.fn()} />);
 
