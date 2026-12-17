@@ -8,19 +8,23 @@
 //! - entry problems: `content_unreadable` with `details.reason` in [`ENTRY_ERROR_REASONS`], `details.source_index` and
 //!   `details.path`. They fail one item, never the whole import.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use bento_domain::errors::DomainError;
 use bento_domain::imports::CONTENT_UNREADABLE;
+use bento_domain::takeout_import::{TakeoutImport, TakeoutImportItem, TakeoutImportStatus, TakeoutItemError};
 
 /// At most this many entries (files) across all the sources of one import.
-pub const MAX_TAKEOUT_ENTRIES: usize = 500_000;
+pub const MAX_TAKEOUT_ENTRIES: usize = bento_domain::takeout::MAX_ENTRIES;
 /// Largest sidecar / `metadata.json` read with `read_small`.
-pub const MAX_TAKEOUT_JSON_BYTES: u64 = 1024 * 1024;
+pub const MAX_TAKEOUT_JSON_BYTES: u64 = bento_domain::takeout::MAX_JSON_BYTES;
 /// Largest media entry `extract` accepts.
-pub const MAX_TAKEOUT_MEDIA_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+pub const MAX_TAKEOUT_MEDIA_BYTES: u64 = bento_domain::takeout::MAX_MEDIA_BYTES;
 
 /// `details.reason` of source errors (`validation_failed`).
 pub const REASON_NOT_ABSOLUTE: &str = "not_absolute";
@@ -138,6 +142,62 @@ pub trait TakeoutArchivePort: Send + Sync {
         path: &str,
         dest: &Path,
     ) -> Result<u64, DomainError>;
+}
+
+/// Takeout imports and their items (device-local, never synced).
+///
+/// Writes are targeted so a batch running in the worker and a pause/cancel arriving over HTTP never overwrite each
+/// other: the status only changes through [`TakeoutImportRepositoryPort::set_status`] (compare and set).
+#[async_trait]
+pub trait TakeoutImportRepositoryPort: Send + Sync {
+    /// Stores the import and all its items in one transaction.
+    async fn create(&self, import: &TakeoutImport, items: &[TakeoutImportItem]) -> Result<(), DomainError>;
+
+    /// Removes an import and its items (a start whose planning failed).
+    async fn delete(&self, import_id: &str) -> Result<(), DomainError>;
+
+    async fn get(&self, import_id: &str) -> Result<Option<TakeoutImport>, DomainError>;
+
+    /// Newest first.
+    async fn list(&self, limit: usize) -> Result<Vec<TakeoutImport>, DomainError>;
+
+    /// Imports in one of `statuses`, newest first.
+    async fn with_status(&self, statuses: &[TakeoutImportStatus]) -> Result<Vec<TakeoutImport>, DomainError>;
+
+    /// Moves the import to `to` when its status is one of `from`; returns whether it moved. `finished_at` is written
+    /// as given (None clears it); `current` is cleared unless `to` is `importing`.
+    async fn set_status(
+        &self,
+        import_id: &str,
+        from: &[TakeoutImportStatus],
+        to: TakeoutImportStatus,
+        finished_at: Option<DateTime<Utc>>,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    /// Replaces the album title → album id map.
+    async fn set_albums(
+        &self,
+        import_id: &str,
+        albums: &BTreeMap<String, String>,
+        at: DateTime<Utc>,
+    ) -> Result<(), DomainError>;
+
+    /// Open items (`pending` or `importing`) in plan order.
+    async fn open_items(&self, import_id: &str, limit: usize) -> Result<Vec<TakeoutImportItem>, DomainError>;
+
+    /// Writes an item's status, asset and error; a settled status also bumps the import's counter. `current` is
+    /// written to the import.
+    async fn record_item(
+        &self,
+        import_id: &str,
+        item: &TakeoutImportItem,
+        current: Option<&str>,
+        at: DateTime<Utc>,
+    ) -> Result<(), DomainError>;
+
+    /// The first `limit` failed items, in plan order.
+    async fn errors(&self, import_id: &str, limit: usize) -> Result<Vec<TakeoutItemError>, DomainError>;
 }
 
 /// Whether `path` is an acceptable entry path: relative, `/`-separated, no empty, `.` or `..` components, no NUL, no

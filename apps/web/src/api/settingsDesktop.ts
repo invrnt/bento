@@ -83,6 +83,11 @@ export type BentoDesktopBridge = {
     filters?: { extensions: string[]; name: string }[];
     title?: string;
   }): Promise<{ canceled: boolean; path?: string }>;
+  /** Several files at once; older desktop builds lack it. */
+  pickFiles?(options?: {
+    filters?: { extensions: string[]; name: string }[];
+    title?: string;
+  }): Promise<{ canceled: boolean; paths?: string[] }>;
   platform(): Promise<DesktopPlatform>;
   settings: {
     apply(input: {

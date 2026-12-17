@@ -767,6 +767,26 @@ pub static ES: &[(&str, &str)] = &[
         "import.queued",
         "Importación en cola: {count} archivo(s) (tarea {job}).",
     ),
+    (
+        "takeout.preview",
+        "{photos} fotos · {videos} videos · {albums} álbumes · {favorites} favoritas",
+    ),
+    (
+        "takeout.preview_trash",
+        "{count} en la papelera de Google Fotos (no se importan)",
+    ),
+    (
+        "takeout.progress",
+        "{done}/{total} · {imported} importadas · {duplicates} ya estaban en Bento · {failed} con error",
+    ),
+    ("takeout.status.done", "Importación terminada."),
+    ("takeout.status.cancelled", "Importación cancelada."),
+    ("takeout.status.failed", "La importación falló."),
+    ("takeout.status.paused", "Importación en pausa."),
+    (
+        "takeout.status.source_missing",
+        "Falta un archivo del Takeout: vuelve a conectarlo y reanuda la importación.",
+    ),
     ("settings.saved", "Guardado: {keys}"),
     ("settings.restart", "Se reiniciará: {services}"),
     ("addons.state.not_installed", "sin instalar"),
@@ -1292,6 +1312,26 @@ pub static EN: &[(&str, &str)] = &[
     ("share.confirm", "Send {path} to chat {chat}?"),
     ("share.sent", "Sent: {path}"),
     ("import.queued", "Import queued: {count} file(s) (job {job})."),
+    (
+        "takeout.preview",
+        "{photos} photos · {videos} videos · {albums} albums · {favorites} favorites",
+    ),
+    (
+        "takeout.preview_trash",
+        "{count} in the Google Photos trash (not imported)",
+    ),
+    (
+        "takeout.progress",
+        "{done}/{total} · {imported} imported · {duplicates} already in Bento · {failed} failed",
+    ),
+    ("takeout.status.done", "Import finished."),
+    ("takeout.status.cancelled", "Import cancelled."),
+    ("takeout.status.failed", "The import failed."),
+    ("takeout.status.paused", "Import paused."),
+    (
+        "takeout.status.source_missing",
+        "A Takeout file is missing: connect it again and resume the import.",
+    ),
     ("settings.saved", "Saved: {keys}"),
     ("settings.restart", "Restarting: {services}"),
     ("addons.state.not_installed", "not installed"),

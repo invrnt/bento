@@ -40,6 +40,7 @@ use bento_adapters::media::generator::transcode_micro_webp;
 use bento_adapters::media::playback_state::SQLitePlaybackStateRepository;
 use bento_adapters::media::{LocalBlobPathResolver, SQLiteBlobRefCatalog};
 use bento_adapters::repositories::ids::new_id;
+use bento_adapters::repositories::takeout_imports::SQLiteTakeoutImportRepository;
 use bento_adapters::repositories::thumbnail_packs::SQLiteThumbnailPackCatalog;
 use bento_adapters::repositories::{
     SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository, SqlAssetSourceRepository,
@@ -55,6 +56,7 @@ use bento_adapters::storage::maintenance::{LocalEphemeralCache, SQLiteStorageInv
 use bento_adapters::storage::orphan_sweep::LocalOrphanBlobSweeper;
 use bento_adapters::storage::stream_chunks::FsStreamChunkCache;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
+use bento_adapters::takeout::TakeoutArchiveReader;
 use bento_application::activity::{
     ActivityService, ActivityServiceOptions, ActivitySourcePort, DownloadStatsPort, SyncStateAnnouncedStore,
     SyncStatusFn, VaultStatusFn,
@@ -76,6 +78,7 @@ use bento_application::media::playback::VideoPlaybackService;
 use bento_application::media::service::{BlobRefCatalogPort, RemoteUploadSchedulerPort as MediaUploadSchedulerPort};
 use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photo_versions::PhotoVersionService;
+use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
 use bento_application::storage_maintenance::{
     BlobCacheMaintenancePort, MaintenanceStoreProvider, StorageMaintenanceService,
 };
@@ -83,6 +86,7 @@ use bento_application::storage_pipeline::{
     LocalBlobFilesPort, PipelineCachePort, PipelineCatalogPort, RemoteStoreProvider, SourceFilesPort,
     StoragePipelineService,
 };
+use bento_application::takeout_import::TakeoutImportService;
 use bento_application::thumbnail_packs::{PackContentPort, ThumbnailPackBuilder, ThumbnailPackReader};
 use bento_application::trash::{TrashCachePort, TrashCatalogPort, TrashService};
 use bento_application::upload::{DeviceIdResolver, UploadAssetOptions, UploadAssetUseCase};
@@ -96,6 +100,7 @@ use bento_domain::search::{SearchQuery, SearchResults};
 use bento_domain::settings::SettingSource;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_domain::sync::SyncStatus;
+use bento_domain::takeout_import::TAKEOUT_IMPORT_ID_PREFIX;
 use bento_domain::trash::TrashItem;
 use bento_domain::vault::VaultStatus;
 use bento_ports::activity::ActivitySnapshot;
@@ -150,6 +155,8 @@ pub struct StoragePipelineComponents {
     pub playback: Arc<VideoPlaybackService>,
     /// Deletes local blob files whose content is already in Telegram and that nothing points to.
     pub orphan_sweeper: Arc<dyn OrphanBlobSweeperPort>,
+    /// Google Takeout imports (`docs/api/takeout-import-contract.md`).
+    pub takeout: Arc<TakeoutImportService>,
 }
 
 impl StoragePipelineComponents {
@@ -549,6 +556,26 @@ pub fn build_storage_pipeline(
             .with_temp_dir(data_dir.join("cache").join("remote-blobs")),
     );
 
+    // Favorites and albums of Takeout imports go through the photo use cases (no manifest needed for either).
+    let takeout_library = Arc::new(PhotosUseCases::new(
+        assets.clone(),
+        Arc::new(SQLiteAlbumRepository::new(factory.clone())),
+        clock_port.clone(),
+        PhotosUseCasesOptions::default(),
+    ));
+    let takeout = Arc::new(TakeoutImportService::new(
+        Arc::new(TakeoutArchiveReader::new()),
+        Arc::new(SQLiteTakeoutImportRepository::new(factory.clone())),
+        ingestion.clone(),
+        takeout_library,
+        jobs.clone(),
+        Arc::new(BackupJobs(backup_jobs.clone())),
+        clock_port.clone(),
+        data_dir.clone(),
+        data_dir.join("cache").join("takeout"),
+        Arc::new(|| new_id(TAKEOUT_IMPORT_ID_PREFIX)),
+    ));
+
     let components = Arc::new(StoragePipelineComponents {
         settings: settings.clone(),
         data_dir,
@@ -580,6 +607,7 @@ pub fn build_storage_pipeline(
         pack_builder,
         playback,
         orphan_sweeper,
+        takeout,
     });
     let _ = holder.set(Arc::downgrade(&components));
     Ok(components)

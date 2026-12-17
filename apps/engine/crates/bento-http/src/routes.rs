@@ -19,6 +19,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::routes_devices::router())
         .merge(crate::routes_content::router())
         .merge(crate::routes_backup::router())
+        .merge(crate::routes_takeout::router())
         .merge(crate::routes_trash::router())
         .merge(crate::routes_activity::router())
         .merge(crate::routes_sync::router())

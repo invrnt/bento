@@ -31,6 +31,7 @@ pub const PIPELINE_JOB_TYPES: &[JobType] = &[
     JobType::TrashPurge,
     JobType::CacheEvict,
     JobType::PackThumbnails,
+    JobType::TakeoutImport,
 ];
 
 /// `trash.purge_expired` and `pipeline.backfill` batch sizes (defaults).
@@ -73,6 +74,10 @@ impl StoragePipelineJobHandler {
             }
             JobType::BackupUpload => {
                 components.backup.upload_pending(BACKUP_UPLOAD_BATCH).await?;
+            }
+            JobType::TakeoutImport => {
+                // One batch; the service queues the next one while items remain.
+                components.takeout.run_job().await?;
             }
             JobType::TrashPurge => {
                 if truthy(payload.get("expired")) {
@@ -529,6 +534,7 @@ mod tests {
             JobType::TrashPurge,
             JobType::CacheEvict,
             JobType::PackThumbnails,
+            JobType::TakeoutImport,
         ];
         assert_eq!(PIPELINE_JOB_TYPES, &expected);
         assert!(!PIPELINE_JOB_TYPES.contains(&JobType::Thumbnail));

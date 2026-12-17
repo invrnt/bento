@@ -28,6 +28,7 @@ export const esPhotos = {
   "photos.upload.drop": "Suelta para subir {count} fotos",
   "photos.upload.duplicates": "{count} ya estaban en Bento",
   "photos.upload.progress": "Subiendo {done} de {total}",
+  "photos.import.menu": "Importar",
   "photos.filter.all": "Todo",
   "photos.filter.favorites": "Favoritos",
   "photos.filter.videos": "Videos",

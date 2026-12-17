@@ -37,6 +37,7 @@ describe("preload allowlisted bridge", () => {
       "pathForFile",
       "pickDirectory",
       "pickFile",
+      "pickFiles",
       "platform",
       "preferences",
       "savePageAsPdf",
@@ -87,6 +88,7 @@ describe("preload allowlisted bridge", () => {
     await bridge.platform();
     await bridge.pickDirectory();
     await bridge.pickFile({ title: "Modelo" });
+    await bridge.pickFiles({ filters: [{ name: "Zip", extensions: ["zip"] }] });
     await bridge.settings.apply(apply);
     await bridge.settings.probe(probe);
     await bridge.lifecycle.status();
@@ -110,6 +112,7 @@ describe("preload allowlisted bridge", () => {
       [IPC_CHANNELS.platform],
       [IPC_CHANNELS.pickDirectory, {}],
       [IPC_CHANNELS.pickFile, { title: "Modelo" }],
+      [IPC_CHANNELS.pickFiles, { filters: [{ name: "Zip", extensions: ["zip"] }] }],
       [IPC_CHANNELS.settingsApply, apply],
       [IPC_CHANNELS.settingsProbe, probe],
       [IPC_CHANNELS.lifecycleStatus],

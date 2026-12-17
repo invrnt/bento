@@ -68,6 +68,13 @@ pub trait IngestionPort: Send + Sync {
     async fn upload_file(&self, file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError>;
 }
 
+#[async_trait]
+impl IngestionPort for crate::ingestion::assets::AssetIngestionService {
+    async fn upload_file(&self, file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError> {
+        crate::ingestion::assets::AssetIngestionService::upload_file(self, file).await
+    }
+}
+
 /// Resolves the vault transport port, if any. `Err` is what the resolver returns; it reaches the caller.
 pub type TransportResolver = Arc<dyn Fn() -> Result<Option<Arc<dyn VaultTransportPort>>, DomainError> + Send + Sync>;
 

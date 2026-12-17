@@ -142,6 +142,16 @@ const SAMPLES: &[(&str, &[&str])] = &[
     ),
     ("import", &["import", "--chat", "42", "--message-ids", "1", "2"]),
     ("import list", &["import", "list", "--chat", "42", "--kind", "photo"]),
+    (
+        "import takeout",
+        &[
+            "import",
+            "takeout",
+            "/a/takeout-001.zip",
+            "/a/takeout-002.zip",
+            "--preview",
+        ],
+    ),
     ("settings", &["settings"]),
     ("settings ls", &["settings", "ls"]),
     ("settings get", &["settings", "get", "ocr_provider"]),

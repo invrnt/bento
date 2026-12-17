@@ -48,6 +48,9 @@ Use consistent JSON errors:
 - `playback_unavailable` (`404`, `details: {asset_id}`): `GET /api/assets/{id}/playback` on an asset without a video
   playback copy (`../architecture/video-playback-copies.md` §5).
 - `upload_too_large`
+- `conflict` (`409`, `details.reason`): a state conflict of the Google Takeout import (`import_running`,
+  `invalid_state`; [`takeout-import-contract.md`](takeout-import-contract.md)).
+- `not_found` (`404`, `details.import_id`): an unknown Google Takeout import id.
 - `storage_unavailable`
 - `telegram_not_configured`
 - `ocr_disabled`

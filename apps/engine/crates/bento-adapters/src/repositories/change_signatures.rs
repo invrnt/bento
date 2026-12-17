@@ -60,6 +60,8 @@ fn signature(conn: &Connection, topic: ChangeTopic) -> Result<String, DbError> {
             )?;
             parts.push(total);
             parts.push(settled);
+            // Google Takeout imports: every item that settles moves `updated_at`.
+            parts.extend(row(conn, "takeout_imports", "updated_at")?);
         }
         ChangeTopic::Sync => {
             parts.extend(row(conn, "sync_state", "updated_at")?);

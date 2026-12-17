@@ -14,6 +14,7 @@ pub mod search;
 pub mod settings;
 pub mod setup;
 pub mod sync;
+pub mod takeout;
 pub mod telegram;
 #[cfg(test)]
 pub mod test_support;
@@ -38,7 +39,7 @@ pub fn registry() -> &'static [Command] {
 }
 
 fn build_registry() -> Vec<Command> {
-    let groups: [fn() -> Vec<Command>; 18] = [
+    let groups: [fn() -> Vec<Command>; 19] = [
         setup::commands,
         account::commands,
         vault::commands,
@@ -52,6 +53,7 @@ fn build_registry() -> Vec<Command> {
         backup::commands,
         sync::commands,
         telegram::commands,
+        takeout::commands,
         settings::commands,
         addons::commands,
         runtime::commands,
@@ -157,6 +159,7 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["share"] => telegram::share(ctx).await,
         ["import"] => telegram::import_media(ctx).await,
         ["import", "list"] => telegram::import_list(ctx).await,
+        ["import", "takeout"] => takeout::import_takeout(ctx).await,
         // settings
         ["settings", "ls"] => settings::ls(ctx).await,
         ["settings", "get"] => settings::get(ctx).await,

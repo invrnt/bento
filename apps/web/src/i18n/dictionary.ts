@@ -16,6 +16,7 @@ import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
+import { enTakeout } from "./en/takeout";
 import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
 import { esDownloads } from "./es/downloads";
@@ -35,6 +36,7 @@ import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
+import { esTakeout } from "./es/takeout";
 import { esUpdatePrompt } from "./es/updatePrompt";
 import { esWork } from "./es/work";
 import { detectLocale } from "./locale";
@@ -661,6 +663,7 @@ export const es = {
   ...esWork,
   ...esUpdatePrompt,
   ...esDownloads,
+  ...esTakeout,
 } as const;
 
 export type MessageKey = keyof typeof es;
@@ -688,6 +691,7 @@ export const en: Record<MessageKey, string> = {
   ...enWork,
   ...enUpdatePrompt,
   ...enDownloads,
+  ...enTakeout,
 };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {

@@ -305,6 +305,14 @@ impl WorkerRuntime {
         if !recovered.is_empty() {
             tracing::info!(target: LOGGER, "Recovered {} jobs left running by a previous worker", recovered.len());
         }
+        if self.mode == WorkerMode::Full {
+            // A Takeout import left importing by a crash or a restart continues where it stopped.
+            match self.services.storage_pipeline.takeout.resume_after_restart().await {
+                Ok(0) => {}
+                Ok(queued) => tracing::info!(target: LOGGER, "Resumed {queued} Google Takeout import(s)"),
+                Err(error) => tracing::warn!(target: LOGGER, "Could not resume Takeout imports: {}", error.code),
+            }
+        }
         let mut tasks: Vec<JoinHandle<()>> = Vec::new();
         if self.mode == WorkerMode::Full {
             tasks.push(tokio::spawn(run_inbox_loop(settings.clone(), stop.clone(), None)));

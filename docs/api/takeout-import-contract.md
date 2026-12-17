@@ -8,12 +8,14 @@ Implementation contract for [`design/takeout-import.md`](../design/takeout-impor
 | Layer | Module | Role |
 | --- | --- | --- |
 | domain | `bento-domain/src/takeout.rs` | Sidecar JSON model and parsing, media ↔ sidecar matching, album/year/trash folder classification, plan building. Pure, no IO. |
+| domain | `bento-domain/src/takeout_import.rs` | The stored import and items, statuses and their transitions, counters, error codes. |
 | ports | `bento-ports/src/takeout.rs` | `TakeoutArchivePort`: list entries of the sources, read a small entry, extract one entry to a path. `TakeoutImportRepositoryPort`: persist imports and their items. |
-| adapters | `bento-adapters/src/takeout/` | Folder and zip readers (multi-zip, path traversal and size guards); SQLite repository (migration `0018_takeout_imports.sql`). |
+| adapters | `bento-adapters/src/takeout/` | Folder and zip readers (multi-zip, path traversal and size guards). |
+| adapters | `bento-adapters/src/repositories/takeout_imports.rs` | SQLite repository, tables `takeout_imports` and `takeout_import_items` (migration `0018_takeout_imports`; device-local, never synced). |
 | application | `bento-application/src/takeout_import.rs` | Preview, start, run a batch, cancel, resume; applies favorites and albums after ingest. |
-| worker | `takeout_import` job type | Runs one batch (default 20 items) and re-enqueues itself until the plan is done. |
+| worker | `takeout_import` job type | Runs one batch (20 items) and re-enqueues itself until the plan is done. |
 | http | `routes_takeout.rs` | Routes below. |
-| cli | `bento import takeout` | Preview + start + follow progress. |
+| cli | `bento import takeout PATH… [--preview]` | Preview + start + follow progress (polls every 2 s); `--preview` only previews. Exit 0 when the import ends `done`, 1 when it stops otherwise. |
 
 Ingestion additions (`UploadedAssetFile`): `sidecar_taken_ms: Option<i64>` (capture source `sidecar`, ranked after file
 metadata and before MediaStore/file name/mtime) and `sidecar_gps: Option<(f64, f64)>` (used only when the file has no
@@ -29,7 +31,7 @@ per import; a zip entry whose declared size does not match the bytes read fails 
 ## Routes
 
 All bodies are JSON. `paths` are absolute local paths (desktop/CLI) of `.zip` files or one folder; Android passes fd
-handles through `bento-ffi` instead (same application service).
+handles through `bento-ffi` instead (same application service; not wired yet).
 
 ### `POST /api/imports/takeout/preview`
 
@@ -52,13 +54,20 @@ Response `200`:
 }
 ```
 
+`sources[].path` is the canonical path; repeated paths are dropped. `albums` is sorted by title.
+
 Errors: `422 validation_failed` with `details.reason` in `not_absolute`, `not_found`, `not_a_takeout` (no Google Photos
-folder found), `unreadable_zip`, `inside_data_dir`, `too_many_entries`.
+folder found), `unreadable_zip`, `inside_data_dir` (the path is inside Bento's data directory, or contains it),
+`too_many_entries`; source reasons also carry `details.source_index`. A body without 1–200 non-empty paths is the
+standard request validation `422` (`{"detail": [...]}`).
 
 ### `POST /api/imports/takeout`
 
-Request `{ "paths": [...] }`. Plans again (the preview is not cached) and starts. Response `202` with the import (below).
-`409 conflict` (`details.reason = "import_running"`) while another Takeout import is `planning` or `importing`.
+Request `{ "paths": [...] }`. Plans again (the preview is not cached), stores the plan and queues the first batch.
+Response `202` with the import (below), `status` `importing` (or `done` right away when the plan holds no media).
+Planning happens inside this request, so `planning` is never seen through the API today (an import a crash left
+`planning` becomes `failed` on the next engine start). Same errors as the preview, plus `409 conflict`
+(`details.reason = "import_running"`) while another Takeout import is `planning` or `importing`.
 
 ### `GET /api/imports/takeout`
 
@@ -86,15 +95,44 @@ Request `{ "paths": [...] }`. Plans again (the preview is not cached) and starts
 ```
 
 `status`: `planning`, `importing`, `paused` (person paused), `source_missing`, `done`, `cancelled`, `failed`.
-`errors` holds at most the first 50 failed items. `404 not_found` for an unknown id.
+`total` counts the plan's media files plus the trashed files left out, which count as `skipped` from the start, so
+`imported + duplicates + failed + skipped` reaches `total` when the import is `done`. `duplicates`: the bytes were
+already in Bento (sha256). `skipped`: trashed in Google Photos, or the bytes are in Bento's trash (a deliberate delete is
+never brought back). `albums`: Bento albums this import made. `current`: the path (inside the Google Photos folder) of
+the file being imported. Timestamps are UTC (`…Z`, microseconds when not zero). `sources[].available` says whether the
+path still exists. `errors` holds at most the first 50 failed items, in plan order: `path` inside the Google Photos
+folder, `error` an error code (`content_unreadable` for a truncated or unreadable entry, `storage_unavailable`, ...).
+`404 not_found` for an unknown id.
 
 ### `POST /api/imports/takeout/{import_id}/pause` · `/resume` · `/cancel`
 
-Return the import. `resume` re-checks the sources (status back to `importing`, or `source_missing` again). `cancel`
-keeps what was already imported. Invalid transitions return `409 conflict` with `details.reason = "invalid_state"`.
+Return the import. `pause` (from `importing`) takes effect between two files. `resume` (from `paused` or
+`source_missing`) re-checks the sources: back to `importing` with a batch queued, or `source_missing` again; it answers
+`409 conflict` (`import_running`) while another import runs. `cancel` (from any unfinished status) keeps what was
+already imported; the rest stays pending and is never imported. Invalid transitions return `409 conflict` with
+`details.reason = "invalid_state"`.
+
+## Import rules
+
+- Each file is extracted to a temporary file under `<data_dir>/cache/takeout/` (removed after the file, and the folder
+  cleared on engine start), then ingested as a photo upload: photo layout with AUTO placement, asset source kind
+  `takeout` (label `Google Photos`), `sidecar_taken_ms` and `sidecar_gps` from the sidecar, no file mtime.
+- Favorites: `favorited` marks the asset favorite, also when it was already in Bento; a favorite is never removed.
+- Albums: one Bento album per album title, made the first time a file of it is imported and remembered on the import
+  (title → album id), so batches and resumes reuse it; if the person deleted it meanwhile, it is made again. Files
+  already in Bento are added too. Albums made by other imports or by hand are never reused.
+- A failed favorite or album step is logged and leaves the file imported. A failed file is recorded (`failed`) and the
+  import goes on. A source error while extracting (`validation_failed` from the archive port, for example the zip is
+  gone) puts the file back to pending and stops the import as `source_missing`.
+- A crash during a file leaves it `importing`; the next batch takes it again (sha256 dedup makes that safe).
 
 ## Events and activity
 
-Progress changes publish the existing `/api/events` stream event `takeout_import` with the import as payload (throttled
-to one per second); clients that do not listen poll `GET /api/imports/takeout/{id}` every 2 s while the dialog is open.
-The job appears in Actividad as "Importando desde Google Fotos".
+The `/api/events` stream carries topics, never data: every file an import settles (and every status change) moves the
+`imports` topic, which the stream checks once per second, so clients refetch `GET /api/imports/takeout/{id}` when it
+changes. Clients that do not listen poll that route every 2 s while the dialog is open.
+
+The `takeout_import` job (payload `{"import_id"}`, priority 5, 5 attempts) runs one batch of the import that is
+`importing` (at most one is), then queues the next while files remain. It belongs to the Activity group `uploads`, so
+the global pause holds it too. On engine start, an import left `importing` without a waiting job gets one. Its
+Actividad label is "Importando desde Google Fotos" / "Importing from Google Photos".

@@ -86,6 +86,7 @@ describe("main IPC handlers", () => {
         IPC_CHANNELS.lifecycleStatus,
         IPC_CHANNELS.pickDirectory,
         IPC_CHANNELS.pickFile,
+        IPC_CHANNELS.pickFiles,
         IPC_CHANNELS.settingsApply,
         IPC_CHANNELS.settingsProbe,
         IPC_CHANNELS.updatesState,
@@ -108,7 +109,7 @@ describe("main IPC handlers", () => {
       ].sort(),
     );
     dispose();
-    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(23);
+    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(24);
     expect(handlers.size).toBe(0);
   });
 
@@ -156,6 +157,47 @@ describe("main IPC handlers", () => {
 
     electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path.parse(process.cwd()).root] });
     await expect(handlers.get(IPC_CHANNELS.pickFile)!(trustedEvent, {})).rejects.toThrow(/root/i);
+  });
+
+  it("picks several zip files at once and validates every returned path", async () => {
+    const { handlers, trustedEvent } = setup();
+    const handler = handlers.get(IPC_CHANNELS.pickFiles)!;
+    const root = path.parse(process.cwd()).root;
+    const first = path.join(root, "tmp", "takeout-001.zip");
+    const second = path.join(root, "tmp", "takeout-002.zip");
+    const filters = [{ name: "Zip", extensions: ["zip"] }];
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, second] });
+    await expect(handler(trustedEvent, { title: "Takeout", filters })).resolves.toEqual({
+      canceled: false,
+      paths: [first, second],
+    });
+    expect(electron.showOpenDialog).toHaveBeenCalledWith(expect.anything(), {
+      title: "Takeout",
+      filters,
+      properties: ["openFile", "multiSelections"],
+    });
+
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+    await expect(handler(trustedEvent, {})).resolves.toEqual({ canceled: true });
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [] });
+    await expect(handler(trustedEvent, {})).resolves.toEqual({ canceled: true });
+
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, root] });
+    await expect(handler(trustedEvent, {})).rejects.toThrow(/root/i);
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, "relative/takeout.zip"] });
+    await expect(handler(trustedEvent, {})).rejects.toThrow(TypeError);
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: Array(201).fill(first) });
+    await expect(handler(trustedEvent, {})).rejects.toThrow(RangeError);
+  });
+
+  it("rejects hostile multi-file picker payloads and untrusted senders before opening a dialog", async () => {
+    const { handlers, trustedEvent } = setup();
+    const handler = handlers.get(IPC_CHANNELS.pickFiles)!;
+    await expect(handler(trustedEvent, { properties: ["openDirectory"] })).rejects.toThrow(TypeError);
+    await expect(handler(trustedEvent, { filters: [{ name: "Any", extensions: ["*"] }] })).rejects.toThrow(TypeError);
+    const url = "https://attacker.example";
+    await expect(handler({ senderFrame: { url }, sender: { getURL: () => url } }, {})).rejects.toThrow();
+    expect(electron.showOpenDialog).not.toHaveBeenCalled();
   });
 
   it("never forwards hostile probes", async () => {

@@ -15,6 +15,13 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Backend**, **CLI**: import a Google Photos library from Google Takeout (the `takeout-*.zip` files or the extracted
+  folder, read in place) with its capture dates, locations, favorites and albums, skipping duplicates and the trash.
+  The import runs in the background, survives a restart and can be paused, resumed or cancelled
+  (`bento import takeout PATH…`).
+
 ### Changed
 
 - **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.

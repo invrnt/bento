@@ -11,6 +11,7 @@ export const IPC_CHANNELS = {
   platform: "bento:platform",
   pickDirectory: "bento:pick-directory",
   pickFile: "bento:pick-file",
+  pickFiles: "bento:pick-files",
   settingsApply: "bento:settings-apply",
   settingsProbe: "bento:settings-probe",
   settingsProgress: "bento:settings-progress",
@@ -125,6 +126,12 @@ export interface SavePdfResult {
 export interface PickerResult {
   canceled: boolean;
   path?: string;
+}
+
+/** Several files picked at once (`pickFiles`); `paths` is set when not canceled. */
+export interface MultiPickerResult {
+  canceled: boolean;
+  paths?: string[];
 }
 
 export interface FilePickerRequest {
@@ -251,6 +258,8 @@ export interface BentoDesktopBridge {
   platform(): Promise<PlatformMetadata>;
   pickDirectory(request?: DirectoryPickerRequest): Promise<PickerResult>;
   pickFile(request?: FilePickerRequest): Promise<PickerResult>;
+  /** Picks one or more files (multi-selection), e.g. the zips of a Google Takeout export. */
+  pickFiles(request?: FilePickerRequest): Promise<MultiPickerResult>;
   settings: {
     apply(request: SettingsApplyRequest): Promise<SettingsApplyResult>;
     probe(request: ProbeRequest): Promise<ProbeResult>;

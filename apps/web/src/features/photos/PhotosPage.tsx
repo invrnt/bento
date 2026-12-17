@@ -1,12 +1,14 @@
-import { Heart, Images, Import, Search, SquareLibrary, X } from "lucide-react";
+import { ChevronDown, Heart, ImageDown, Images, Import, Search, Send, SquareLibrary, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
 import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, TimelineFilter } from "../../api/photos";
 import { assetDownloadUrl, photosApi } from "../../api/photos";
+import type { TakeoutApi } from "../../api/takeout";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
+import { Menu } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
@@ -16,6 +18,7 @@ import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import { TakeoutImportDialog } from "../takeout/TakeoutImportDialog";
 import { assetLocalDate, localDateString, monthOf } from "./dateGrouping";
 import type { PhotoContextMenu } from "./PhotoCard";
 import { PhotoLightbox } from "./PhotoLightbox";
@@ -58,6 +61,8 @@ export type PhotosPageProps = {
   query?: string;
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
   shareApi?: ShareApi;
+  /** Google Takeout import API (tests pass a fake). */
+  takeoutApi?: TakeoutApi;
   /** Replaces the page title (an album shows its name). */
   title?: ReactNode;
 };
@@ -77,6 +82,7 @@ export function PhotosPage({
   query = "",
   restoreFromTrash = restoreTrash,
   shareApi,
+  takeoutApi,
   title,
 }: PhotosPageProps) {
   const [chosenFilter, setChosenFilter] = useState<TimelineFilter>("all");
@@ -107,6 +113,7 @@ export function PhotosPage({
   const [scrollToDate, setScrollToDate] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [takeoutOpen, setTakeoutOpen] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: searchQuery is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
@@ -287,9 +294,26 @@ export function PhotosPage({
         actions={
           main ? (
             <>
-              <Button leadingIcon={<Import />} onClick={() => setImportOpen(true)}>
-                {t("import.action")}
-              </Button>
+              <Menu
+                items={[
+                  { icon: <Send />, id: "telegram", label: t("import.action"), onSelect: () => setImportOpen(true) },
+                  {
+                    icon: <ImageDown />,
+                    id: "takeout",
+                    label: t("takeout.action"),
+                    onSelect: () => setTakeoutOpen(true),
+                  },
+                ]}
+                label={t("photos.import.menu")}
+                trigger={
+                  <>
+                    <Import aria-hidden="true" />
+                    <span>{t("photos.import.menu")}</span>
+                    <ChevronDown aria-hidden="true" />
+                  </>
+                }
+                triggerClassName="h-9 rounded-md px-3.5"
+              />
               <PhotoUploadButton onFiles={uploads.add} />
             </>
           ) : null
@@ -366,6 +390,7 @@ export function PhotosPage({
       />
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />
+      <TakeoutImportDialog api={takeoutApi} onClose={() => setTakeoutOpen(false)} open={takeoutOpen} />
     </div>
   );
 }

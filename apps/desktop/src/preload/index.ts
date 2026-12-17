@@ -10,6 +10,7 @@ import type {
   DownloadStartResult,
   FilePickerRequest,
   LifecycleStatus,
+  MultiPickerResult,
   NavigateRequest,
   PlatformMetadata,
   ProbeRequest,
@@ -30,6 +31,7 @@ export const IPC_CHANNELS: typeof SharedChannels = {
   platform: "bento:platform",
   pickDirectory: "bento:pick-directory",
   pickFile: "bento:pick-file",
+  pickFiles: "bento:pick-files",
   settingsApply: "bento:settings-apply",
   settingsProbe: "bento:settings-probe",
   settingsProgress: "bento:settings-progress",
@@ -99,6 +101,8 @@ export function createBentoBridge(ipc: NarrowIpcRenderer, files?: NarrowWebUtils
       ipc.invoke(IPC_CHANNELS.pickDirectory, request) as Promise<{ canceled: boolean; path?: string }>,
     pickFile: (request: FilePickerRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.pickFile, request) as Promise<{ canceled: boolean; path?: string }>,
+    pickFiles: (request: FilePickerRequest = {}) =>
+      ipc.invoke(IPC_CHANNELS.pickFiles, request) as Promise<MultiPickerResult>,
     settings: Object.freeze({
       apply: (request: SettingsApplyRequest) =>
         ipc.invoke(IPC_CHANNELS.settingsApply, request) as Promise<SettingsApplyResult>,

@@ -33,6 +33,13 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(appLocale()).format(value);
 }
 
+/** A count grouped from the thousands on (`8.412`; Spanish `Intl` leaves four digits ungrouped). */
+export function formatCount(value: number): string {
+  // `"always"` is ES2023 `Intl`; the app's TypeScript lib (ES2022) still types `useGrouping` as a boolean.
+  const options = { useGrouping: "always" } as unknown as Intl.NumberFormatOptions;
+  return new Intl.NumberFormat(appLocale(), options).format(value);
+}
+
 const byteUnits = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
 
 /** Human file size with local decimals: `1,5 KB`, `48,8 GB`, `512 MB`. Empty for unknown sizes. */

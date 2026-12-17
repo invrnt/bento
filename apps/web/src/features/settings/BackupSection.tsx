@@ -1,8 +1,19 @@
-import { BatteryLow, FolderInput, FolderPlus, Gauge, HardDriveUpload, Pause, Star, Trash2 } from "lucide-react";
-import { useState } from "react";
+import {
+  BatteryLow,
+  FolderInput,
+  FolderPlus,
+  Gauge,
+  HardDriveUpload,
+  ImageDown,
+  Pause,
+  Star,
+  Trash2,
+} from "lucide-react";
+import { useMemo, useState } from "react";
 import type { BackupSource } from "../../api/backup";
 import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
+import { createTakeoutApi } from "../../api/takeout";
 import type { VaultStatus } from "../../api/vault";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
@@ -14,6 +25,7 @@ import { t } from "../../i18n/dictionary";
 import { hasCloudVault } from "../devices/deviceModel";
 import { backupKindIcon, backupSuggestionLabel } from "../onboarding/backupSources";
 import { tf } from "../onboarding/format";
+import { TakeoutImportDialog } from "../takeout/TakeoutImportDialog";
 import { BackupSourceRow } from "./backup/BackupSourceRow";
 import { quickAddSuggestions, speedOptions } from "./backup/backupModel";
 import { FolderPickerButton } from "./backup/FolderPickerButton";
@@ -31,6 +43,8 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
   const backup = useBackupSettings(client, pollIntervalMs);
   const { currentPolicy, policy, sources } = backup;
   const [removing, setRemoving] = useState<BackupSource | null>(null);
+  const [takeoutOpen, setTakeoutOpen] = useState(false);
+  const takeoutApi = useMemo(() => createTakeoutApi(client), [client]);
   const localOnly = !hasCloudVault(vault);
   const items = sources.data?.items ?? [];
   const quickAdds = quickAddSuggestions(backup.suggestions.data?.items ?? [], items);
@@ -43,6 +57,9 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
       <SettingsCard
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <Button leadingIcon={<ImageDown />} onClick={() => setTakeoutOpen(true)} variant="ghost">
+              {t("takeout.title")}
+            </Button>
             <FolderPickerButton
               icon={<FolderInput />}
               label={t("backup.importOnce")}
@@ -202,6 +219,7 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
       >
         <p>{t("backup.remove.body")}</p>
       </Dialog>
+      <TakeoutImportDialog api={takeoutApi} onClose={() => setTakeoutOpen(false)} open={takeoutOpen} />
     </div>
   );
 }

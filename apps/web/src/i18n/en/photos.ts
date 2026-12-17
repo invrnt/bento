@@ -29,6 +29,7 @@ export const enPhotos: Record<keyof typeof esPhotos, string> = {
   "photos.upload.drop": "Drop to upload {count} photos",
   "photos.upload.duplicates": "{count} were already in Bento",
   "photos.upload.progress": "Uploading {done} of {total}",
+  "photos.import.menu": "Import",
   "photos.filter.all": "All",
   "photos.filter.favorites": "Favorites",
   "photos.filter.videos": "Videos",

@@ -74,6 +74,7 @@ const COMMAND_CHANNELS = [
   IPC_CHANNELS.lifecycleStatus,
   IPC_CHANNELS.pickDirectory,
   IPC_CHANNELS.pickFile,
+  IPC_CHANNELS.pickFiles,
   IPC_CHANNELS.settingsApply,
   IPC_CHANNELS.settingsProbe,
   IPC_CHANNELS.updatesState,
@@ -94,6 +95,9 @@ const COMMAND_CHANNELS = [
   IPC_CHANNELS.downloadsShowInFolder,
   IPC_CHANNELS.downloadsClear,
 ] as const;
+
+/** Matches the largest request the engine takes (a Google Takeout import accepts 1–200 paths). */
+const MAX_PICKED_FILES = 200;
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
   const url = event.senderFrame?.url ?? event.sender.getURL();
@@ -133,6 +137,19 @@ export function registerIpcHandlers(dependencies: IpcDependencies): () => void {
     const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
     if (result.canceled || result.filePaths.length !== 1) return { canceled: true };
     return { canceled: false, path: validateSafePath(result.filePaths[0]) };
+  });
+  handle(IPC_CHANNELS.pickFiles, async (_event, payload) => {
+    const request = validateFilePicker(payload);
+    const options: OpenDialogOptions = {
+      title: request.title,
+      filters: request.filters,
+      properties: ["openFile", "multiSelections"],
+    };
+    const owner = dependencies.window();
+    const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+    if (result.filePaths.length > MAX_PICKED_FILES) throw new RangeError("Too many files were picked");
+    return { canceled: false, paths: result.filePaths.map((filePath) => validateSafePath(filePath)) };
   });
   handle(IPC_CHANNELS.settingsApply, async (_event, payload) => {
     const request = validateSettingsApply(payload);

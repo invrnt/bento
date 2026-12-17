@@ -30,6 +30,7 @@ pub mod spaces;
 pub mod storage_maintenance;
 pub mod storage_pipeline;
 pub mod sync;
+pub mod takeout_import;
 pub mod telegram_import;
 pub mod thumbnail_packs;
 pub mod trash;

@@ -60,7 +60,7 @@ export interface DownloadEntry {
 
 ```ts
 interface BentoDesktopBridge {
-  // also: platform, pickDirectory, pickFile, settings, lifecycle, updates
+  // also: platform, pickDirectory, pickFile, pickFiles (multi-select), settings, lifecycle, updates
   preferences: {
     get(): Promise<DesktopPreferences>;
     set(patch: DesktopPreferencesPatch): Promise<DesktopPreferences>;

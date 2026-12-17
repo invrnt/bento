@@ -855,6 +855,66 @@ export type SyncStatusResponse = {
   waiting_until: string | null;
 };
 
+export type TakeoutAlbumCountResponse = {
+  items: number;
+  title: string;
+};
+
+export type TakeoutImportResponse = {
+  albums: number;
+  created_at: string;
+  current: string | null;
+  duplicates: number;
+  errors: TakeoutItemErrorResponse[];
+  failed: number;
+  finished_at: string | null;
+  id: string;
+  imported: number;
+  skipped: number;
+  sources: TakeoutImportSourceResponse[];
+  status: "planning" | "importing" | "paused" | "source_missing" | "done" | "cancelled" | "failed";
+  total: number;
+  updated_at: string;
+};
+
+export type TakeoutImportSourceResponse = {
+  available: boolean;
+  kind: "zip" | "folder";
+  path: string;
+};
+
+export type TakeoutImportsResponse = {
+  imports: TakeoutImportResponse[];
+};
+
+export type TakeoutItemErrorResponse = {
+  error: string;
+  path: string;
+};
+
+export type TakeoutPathsRequest = {
+  paths: string[];
+};
+
+export type TakeoutPreviewResponse = {
+  albums: TakeoutAlbumCountResponse[];
+  edited_copies: number;
+  favorites: number;
+  photos: number;
+  skipped_trash: number;
+  sources: TakeoutPreviewSourceResponse[];
+  total_bytes: number;
+  videos: number;
+  with_location: number;
+  without_sidecar: number;
+};
+
+export type TakeoutPreviewSourceResponse = {
+  entries: number;
+  kind: "zip" | "folder";
+  path: string;
+};
+
 export type TelegramAccountResponse = {
   display_name: string;
   phone_masked: string | null;

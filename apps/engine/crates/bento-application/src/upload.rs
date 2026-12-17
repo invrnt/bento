@@ -129,8 +129,12 @@ pub struct UploadAssetResult {
 /// Device id recorded on sources while this device has no vault device id (local-only).
 pub const LOCAL_DEVICE_ID: &str = "local";
 
+/// Sources that bring files in bulk: they never bring back what the person deleted in Bento.
 fn is_backup_source_kind(kind: &AssetSourceKind) -> bool {
-    matches!(kind, AssetSourceKind::PhoneFolder | AssetSourceKind::FolderBackup)
+    matches!(
+        kind,
+        AssetSourceKind::PhoneFolder | AssetSourceKind::FolderBackup | AssetSourceKind::Takeout
+    )
 }
 
 fn placeholder_at() -> DateTime<Utc> {

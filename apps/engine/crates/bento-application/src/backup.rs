@@ -351,7 +351,7 @@ pub struct UpdatePolicyOptions {
 // Pure rules ------------------------------------------------------------------------------------------
 
 /// `Path.resolve()` (non-strict): canonical when the path exists, else made absolute as given.
-fn resolve_lenient(path: &Path) -> PathBuf {
+pub(crate) fn resolve_lenient(path: &Path) -> PathBuf {
     match std::fs::canonicalize(path) {
         Ok(resolved) => resolved,
         Err(_) if path.is_absolute() => path.to_path_buf(),
@@ -362,7 +362,7 @@ fn resolve_lenient(path: &Path) -> PathBuf {
 }
 
 /// `path.is_relative_to(other)` (component-wise; equal paths included).
-fn is_relative_to(path: &Path, other: &Path) -> bool {
+pub(crate) fn is_relative_to(path: &Path, other: &Path) -> bool {
     path.starts_with(other)
 }
 
