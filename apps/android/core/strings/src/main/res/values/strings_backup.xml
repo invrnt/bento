@@ -117,7 +117,7 @@
     <string name="takeout_preview_size">Tamaño</string>
     <plurals name="takeout_preview_trash">
         <item quantity="one">%1$s elemento de la papelera de Google no se importará.</item>
-        <item quantity="many">%1$s elementos de la papelera de Google no se importarán.</item>
+        <item quantity="many">%1$s de elementos de la papelera de Google no se importarán.</item>
         <item quantity="other">%1$s elementos de la papelera de Google no se importarán.</item>
     </plurals>
     <string name="takeout_preview_note">Lo que ya está en Bento no se duplicará. Puedes salir de esta pantalla mientras se importa; el avance se ve en Actividad.</string>
@@ -140,23 +140,23 @@
     <string name="takeout_stop">Cancelar importación</string>
     <string name="takeout_done">Listo</string>
     <plurals name="takeout_summary_imported">
-        <item quantity="one">%1$s importada</item>
-        <item quantity="many">%1$s importadas</item>
-        <item quantity="other">%1$s importadas</item>
+        <item quantity="one">Importada: %1$s</item>
+        <item quantity="many">Importadas: %1$s</item>
+        <item quantity="other">Importadas: %1$s</item>
     </plurals>
     <plurals name="takeout_summary_duplicates">
-        <item quantity="one">%1$s ya estaba en Bento</item>
-        <item quantity="many">%1$s ya estaban en Bento</item>
-        <item quantity="other">%1$s ya estaban en Bento</item>
+        <item quantity="one">Ya estaba en Bento: %1$s</item>
+        <item quantity="many">Ya estaban en Bento: %1$s</item>
+        <item quantity="other">Ya estaban en Bento: %1$s</item>
     </plurals>
     <plurals name="takeout_summary_failed">
-        <item quantity="one">%1$s con error</item>
-        <item quantity="many">%1$s con error</item>
-        <item quantity="other">%1$s con error</item>
+        <item quantity="one">Con error: %1$s</item>
+        <item quantity="many">Con error: %1$s</item>
+        <item quantity="other">Con error: %1$s</item>
     </plurals>
     <plurals name="takeout_summary_albums">
         <item quantity="one">%1$s álbum creado</item>
-        <item quantity="many">%1$s álbumes creados</item>
+        <item quantity="many">%1$s de álbumes creados</item>
         <item quantity="other">%1$s álbumes creados</item>
     </plurals>
     <string name="takeout_error_not_a_takeout">Estos archivos no parecen una exportación de Google Fotos.</string>
@@ -166,7 +166,7 @@
     <string name="takeout_error_storage_full">La importación está en pausa porque no queda espacio en el teléfono. Libera espacio y toca Reanudar.</string>
     <plurals name="takeout_retry_failed">
         <item quantity="one">Reintentar %1$s archivo con error</item>
-        <item quantity="many">Reintentar %1$s archivos con error</item>
+        <item quantity="many">Reintentar %1$s de archivos con error</item>
         <item quantity="other">Reintentar %1$s archivos con error</item>
     </plurals>
     <string name="takeout_error_running">Ya hay una importación de Google Fotos en curso.</string>
