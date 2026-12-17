@@ -129,7 +129,9 @@ export BENTO_ANDROID_CERT_SHA256=…  BENTO_SITE_HOST=…
 Bun 1.4.5 (`mise install bun`; it runs the release tool, see [The tool](#the-tool)), the Rust toolchain
 (`rustup`; the desktop engine, the CLI and the OCR addon), Node.js 24 (`mise install node@24`; desktop packaging
 refuses Node 26), `ssh-keygen`, `gh`, JDK 17, the Android SDK and `cargo-ndk` for Android, and `dpkg-deb` +
-`fakeroot` for the `.deb` packages (Arch: `sudo pacman -S dpkg fakeroot`). The engine links libheif: see
+`fakeroot` for the `.deb` packages (Arch: `sudo pacman -S dpkg fakeroot`), and the pinned `appimagetool` and AppImage
+runtime for the AppImage (`scripts/install-appimagetool.sh --dir DIR`, then put `DIR/bin` on `PATH` and set
+`BENTO_APPIMAGE_RUNTIME=DIR/runtime-x86_64`; `desktop-file-utils` validates its desktop entry). The engine links libheif: see
 [CI](ci.md#desktop-builds) for `scripts/build-libheif.sh` and `BENTO_LIBHEIF_PREFIX`. The `addons` component (and a desktop or CLI build with
 `BENTO_BUNDLE_LLAMA_SERVER=1`) compiles `llama-server` for smart search, so it also needs CMake and a C/C++
 toolchain ([smart search](smart-search.md#llama-server)). `npx` downloads `@cyclonedx/cyclonedx-npm@6.0.1` on first use; Gradle
@@ -142,7 +144,7 @@ downloads the CycloneDX plugin 3.6.1.
 | CycloneDX 1.5 SBOMs: Cargo (the crates `bento-cli` links, read from `apps/engine/Cargo.lock` with the same `pkg:cargo` purls as the desktop app's embedded SBOM), npm (`@cyclonedx/cyclonedx-npm` 6.0.1 on the web and desktop lock files) | `sbom` | `bento-X.Y.Z-cargo.cdx.json`, `bento-X.Y.Z-npm-{web,desktop}.cdx.json` |
 | CLI: the Rust `bento` binary from [`scripts/build-engine.sh`](../../scripts/build-engine.sh) with its libheif libraries and a `build-config.json` of the public build values, smoke-tested (`--version`, daemon start/status/stop), `.deb`, installers | `cli` | `bento-cli-X.Y.Z-linux-x64.tar.gz`, `bento-cli_X.Y.Z_amd64.deb`, `install.sh`, `install.ps1` |
 | Runtime addons the slim desktop and CLI download on demand (see [Runtime addons](#runtime-addons)) | `addons` | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
-| Desktop Linux x64 (Electron Forge), smoke-tested, verified | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package), `Bento-linux-x64-X.Y.Z.zip`, `Bento-linux-x64-X.Y.Z.tar.xz`, `bento-update-linux-x64.json`, `SHA256SUMS-linux-x64` |
+| Desktop Linux x64 (Electron Forge), smoke-tested, verified; the AppImage is packaged from the same bundle by [`scripts/install/build_appimage.sh`](../../scripts/install/build_appimage.sh) and smoke-tested through its runtime (`--appimage-extract-and-run`) | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package), `Bento-linux-x64-X.Y.Z.zip`, `Bento-linux-x64-X.Y.Z.tar.xz`, `Bento-X.Y.Z-x86_64.AppImage`, `bento-update-linux-x64.json` (kinds `installer`, `portable-archive`, `appimage`), `SHA256SUMS-linux-x64` |
 | Android APKs via [`apps/android/scripts/release.sh`](android-release.md) | `android` | `bento-android-X.Y.Z-{arm64-v8a,universal}.apk`, `bento-update-android-*.json(.sig)`, `SHA256SUMS-android-X.Y.Z.txt` |
 | Android SBOMs: Gradle (CycloneDX plugin 3.6.1 through an init script, `releaseRuntimeClasspath`) and Cargo (the crates `bento-ffi` links, from `Cargo.lock`) | `android-sbom` | `bento-X.Y.Z-android-{gradle,cargo}.cdx.json` |
 
@@ -182,7 +184,9 @@ the archives into `vX.Y.Z/`, where they are listed in the signed `SHA256SUMS` li
 `BENTO_SKIP_LLAMA_SERVER=1` builds only the OCR addon in a dry run; a release build refuses it.
 
 Without `dpkg-deb` and `fakeroot` a dry run builds the desktop `.zip` only (no `.deb`, so no Linux update
-manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses.
+manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses. Likewise without
+`appimagetool` and `BENTO_APPIMAGE_RUNTIME` a dry run skips the AppImage and the Linux update manifest that lists it;
+a release build refuses.
 
 **Windows and macOS are not cross-built.** The desktop app embeds the Rust engine with native libraries (libheif,
 libde265) built for the host; Squirrel.Windows needs Windows (or Wine and Mono), and macOS signing and notarization

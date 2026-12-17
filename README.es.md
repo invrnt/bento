@@ -28,8 +28,8 @@ curl -fsSL https://bentocloud.app/install.sh | sh
 Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE y otras. Se comprueban la firma de la versión y el SHA-256 de la descarga antes de instalar nada.
 ¿Prefieres un paquete?
-La [última versión](https://github.com/invrnt/bento/releases/latest) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
-ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta. El script es corto y
+La [última versión](https://github.com/invrnt/bento/releases/latest) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian y un
+`.AppImage` portátil para x64 (hazlo ejecutable y ábrelo). Para quitar la app instalada, ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta. El script es corto y
 abierto: [léelo](scripts/install/install-desktop.sh) antes de ejecutarlo.
 [Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 
@@ -265,7 +265,7 @@ Descarga la [última versión](https://github.com/invrnt/bento/releases/latest):
 | --- | --- |
 | Windows 10 u 11 (x64) | `irm https://bentocloud.app/install.ps1 \| iex` en PowerShell, o el instalador `Bento-<versión>-Setup.exe` (aún sin firma de código) |
 | macOS 13 o posterior (Apple silicon o Intel) | `curl -fsSL https://bentocloud.app/install.sh \| sh` en Terminal, o el `.dmg` de tu procesador (aún sin firmar ni notarizar) |
-| Linux x64 y arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, o el `.deb` para Ubuntu 22.04 y sistemas basados en Debian |
+| Linux x64 y arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, el `.deb` para Ubuntu 22.04 y sistemas basados en Debian, o el `.AppImage` x64 |
 | Android 10 o posterior | APK firmado, `arm64-v8a` (recomendado) o universal |
 
 Los instaladores de una línea comprueban por ti el `SHA256SUMS` firmado de la versión y se detienen si algo no

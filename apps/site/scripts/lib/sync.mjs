@@ -2,7 +2,7 @@
 // so the download buttons follow every release without anyone copying file names or hashes by hand.
 // Pure functions only: scripts/sync-release.mjs does the network calls.
 import { ANDROID_ASSET_IDS } from "./android.mjs";
-import { ASSET_IDS } from "./release.mjs";
+import { ASSET_IDS, OPTIONAL_ASSET_IDS } from "./release.mjs";
 
 const PRODUCT_TAG = /^v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/u;
 const ANDROID_TAG = /^android-v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/u;
@@ -15,6 +15,7 @@ const PRODUCT_ASSETS = Object.freeze({
   "macos-x64": (v) => [`Bento-${v}-x64.dmg`],
   "linux-x64-deb": (v) => [`bento-desktop_${v}_amd64.deb`, `bento_${v}_amd64.deb`],
   "linux-x64-zip": (v) => [`Bento-linux-x64-${v}.zip`],
+  "linux-x64-appimage": (v) => [`Bento-${v}-x86_64.AppImage`],
 });
 const ANDROID_ASSETS = Object.freeze({
   "android-arm64": (v) => [`bento-android-${v}-arm64-v8a.apk`],
@@ -55,10 +56,14 @@ function assetNamed(release, names) {
   return asset;
 }
 
-/** The `release` block for the newest published vX.Y.Z release; every desktop download must exist. */
+/** The `release` block for the newest published vX.Y.Z release; every required desktop download must exist. */
 export function productBlock({ release, version }) {
   const assets = {};
   for (const id of ASSET_IDS) assets[id] = assetNamed(release, PRODUCT_ASSETS[id](version)).name;
+  for (const id of OPTIONAL_ASSET_IDS) {
+    const name = PRODUCT_ASSETS[id](version).find((wanted) => (release.assets ?? []).some((a) => a.name === wanted));
+    if (name) assets[id] = name;
+  }
   return { tag: release.tag_name, assets };
 }
 

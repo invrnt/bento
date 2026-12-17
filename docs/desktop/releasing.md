@@ -85,8 +85,9 @@ and only then picks the manifest asset:
 - Anything else (an AUR package owned by pacman, RPM, AppImage, Flatpak, Snap or a read-only folder) is updated by
   its own manager: `installMode` is `manual`, nothing is downloaded and the install button opens the release page.
 
-Manifest asset kinds a version does not know are ignored, so a release can add new Linux kinds (an AppImage, a pacman
-package) without breaking older clients' checks.
+Manifest asset kinds a version does not know are ignored, so a release can add new Linux kinds without breaking older
+clients' checks. The Linux x64 manifest lists `installer` (`.deb`), `portable-archive` (`.zip`) and `appimage`
+(`Bento-X.Y.Z-x86_64.AppImage`).
 
 ## Firma de manifiestos del updater
 

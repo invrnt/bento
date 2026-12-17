@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: Linux x64 releases include a portable AppImage (`Bento-X.Y.Z-x86_64.AppImage`) that runs without
+  installing, listed in the signed Linux update manifest. Where the system blocks the user namespaces Chromium's
+  sandbox needs (Ubuntu 24.04 and later), it starts without that sandbox and says so; the `.deb` keeps it.
+
 ### Changed
 
 - **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.
