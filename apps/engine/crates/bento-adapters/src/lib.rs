@@ -24,6 +24,7 @@ pub mod security;
 pub mod settings;
 pub mod storage;
 pub mod sync;
+pub mod takeout;
 pub mod telegram_mtproto;
 pub mod text;
 pub mod upload_meter;

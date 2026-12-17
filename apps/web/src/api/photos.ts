@@ -35,6 +35,7 @@ export type PhotoCaptureSource =
   | "exif_gps"
   | "exif_zone"
   | "video_tag"
+  | "sidecar"
   | "mediastore"
   | "filename"
   | "file_mtime"
@@ -42,7 +43,7 @@ export type PhotoCaptureSource =
 
 export type PhotoPlacement = "auto" | "manual";
 
-export type AssetSourceKind = "phone_folder" | "folder_backup" | "upload" | "share" | "telegram";
+export type AssetSourceKind = "phone_folder" | "folder_backup" | "upload" | "share" | "telegram" | "takeout";
 
 /** `AssetSourceResponse`: where an asset came from ("Añadido desde <device>"). */
 export type PhotoAssetSource = Narrow<Api.AssetSourceResponse, { kind: AssetSourceKind }>;
@@ -428,7 +429,7 @@ const mediaSubtypes = new Set<string>([
   "panorama",
   "burst",
 ]);
-const sourceKinds = new Set<string>(["phone_folder", "folder_backup", "upload", "share", "telegram"]);
+const sourceKinds = new Set<string>(["phone_folder", "folder_backup", "upload", "share", "telegram", "takeout"]);
 
 export function normalizePhotoAsset(raw: unknown): PhotoAsset {
   if (!isRecord(raw)) {

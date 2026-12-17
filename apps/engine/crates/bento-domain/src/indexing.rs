@@ -172,6 +172,7 @@ pub const PEER_INDEXABLE_SOURCE_KINDS: &[AssetSourceKind] = &[
     AssetSourceKind::FolderBackup,
     AssetSourceKind::Upload,
     AssetSourceKind::Share,
+    AssetSourceKind::Takeout,
 ];
 
 /// Whether this device may run OCR or embeddings on `asset` (fail-closed Telegram ToS guard).
@@ -517,7 +518,7 @@ mod tests {
 
     #[test]
     fn peer_indexable_source_kinds_exclude_telegram() {
-        assert_eq!(PEER_INDEXABLE_SOURCE_KINDS.len(), 4);
+        assert_eq!(PEER_INDEXABLE_SOURCE_KINDS.len(), 5);
         assert!(!PEER_INDEXABLE_SOURCE_KINDS.contains(&AssetSourceKind::Telegram));
     }
 

@@ -45,6 +45,7 @@ pub mod sync_codec;
 pub mod sync_index;
 pub mod sync_merge;
 pub mod sync_state;
+pub mod takeout;
 pub mod telegram;
 pub mod thumbnail_pack;
 pub mod trash;

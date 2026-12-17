@@ -1660,6 +1660,8 @@ impl BackupService {
                     duration_ms: None,
                     source: Some(self.asset_source("", AssetSourceKind::FolderBackup, source).await?),
                     placement: None,
+                    sidecar_taken_ms: None,
+                    sidecar_gps: None,
                 })
                 .await?;
             Ok(self.ingested(&result, AssetSourceKind::FolderBackup, source).await?)
@@ -2258,6 +2260,8 @@ impl BackupService {
                         duration_ms: item.duration_ms,
                         source: Some(self.asset_source("", AssetSourceKind::PhoneFolder, source).await?),
                         placement: Some(Placement::Auto),
+                        sidecar_taken_ms: None,
+                        sidecar_gps: None,
                     })
                     .await?;
                 let linked = self.ingested(&result, AssetSourceKind::PhoneFolder, source).await?;

@@ -41,6 +41,7 @@ crate::str_enum! {
         ExifGps = "exif_gps",
         ExifZone = "exif_zone",
         VideoTag = "video_tag",
+        Sidecar = "sidecar",
         Mediastore = "mediastore",
         Filename = "filename",
         FileMtime = "file_mtime",
@@ -86,6 +87,9 @@ pub struct CaptureEvidence {
     pub video_creation_utc: Option<DateTime<Utc>>,
     #[serde(default)]
     pub video_offset_min: Option<i64>,
+    /// Capture instant (epoch ms, UTC) from a metadata file next to the media (Google Takeout `photoTakenTime`).
+    #[serde(default)]
+    pub sidecar_taken_ms: Option<i64>,
     #[serde(default)]
     pub mediastore_taken_ms: Option<i64>,
     #[serde(default)]
@@ -105,6 +109,7 @@ impl CaptureEvidence {
             gps_datetime_utc: None,
             video_creation_utc: None,
             video_offset_min: None,
+            sidecar_taken_ms: None,
             mediastore_taken_ms: None,
             file_mtime: None,
         }
@@ -238,6 +243,14 @@ pub fn resolve_capture_time(evidence: &CaptureEvidence) -> CaptureTime {
                 _ => zone_offset_at(zone, instant),
             };
             if let Some(capture) = from_instant(instant, offset, CaptureSource::VideoTag) {
+                return capture;
+            }
+        }
+    }
+
+    if let Some(sidecar) = from_ms(evidence.sidecar_taken_ms) {
+        if plausible(sidecar) {
+            if let Some(capture) = from_instant(sidecar, zone_offset_at(zone, sidecar), CaptureSource::Sidecar) {
                 return capture;
             }
         }
@@ -1176,6 +1189,7 @@ mod tests {
         gps: Option<DateTime<Utc>>,
         video: Option<DateTime<Utc>>,
         video_offset: Option<i64>,
+        sidecar: Option<i64>,
         mediastore: Option<i64>,
         mtime: Option<DateTime<Utc>>,
     }
@@ -1191,6 +1205,7 @@ mod tests {
             gps_datetime_utc: ev.gps,
             video_creation_utc: ev.video,
             video_offset_min: ev.video_offset,
+            sidecar_taken_ms: ev.sidecar,
             mediastore_taken_ms: ev.mediastore,
             file_mtime: ev.mtime,
         }
@@ -1635,6 +1650,127 @@ mod tests {
                 S::Mediastore,
             ),
             (
+                "sidecar-bogota-evening",
+                Ev {
+                    sidecar: Some(ms(utc(2024, 6, 16, 2, 30, 0))),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 2, 30, 0),
+                Some(-300),
+                "2024-06-15T21:30:00.000000",
+                S::Sidecar,
+            ),
+            (
+                "sidecar-beats-mediastore-filename-mtime",
+                Ev {
+                    sidecar: Some(ms(utc(2019, 7, 4, 22, 22, 22))),
+                    mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))),
+                    filename: Some("IMG_20240615_103045.jpg"),
+                    mtime: Some(utc(2024, 2, 1, 0, 0, 0)),
+                    ..Default::default()
+                },
+                utc(2019, 7, 4, 22, 22, 22),
+                None,
+                "2019-07-04T22:22:22.000000",
+                S::Sidecar,
+            ),
+            (
+                "exif-offset-beats-sidecar",
+                Ev {
+                    sidecar: Some(ms(utc(2019, 7, 4, 22, 22, 22))),
+                    ..x("2024:06:15 10:00:00", "+05:00")
+                },
+                utc(2024, 6, 15, 5, 0, 0),
+                Some(300),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-gps-beats-sidecar",
+                Ev {
+                    exif: Some("2024:06:15 10:00:00"),
+                    gps: Some(utc(2024, 6, 15, 15, 0, 0)),
+                    sidecar: Some(ms(utc(2019, 7, 4, 22, 22, 22))),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 15, 0, 0),
+                Some(-300),
+                "2024-06-15T10:00:00.000000",
+                S::ExifGps,
+            ),
+            (
+                "exif-zone-beats-sidecar",
+                Ev {
+                    exif: Some("2024:06:15 21:30:00"),
+                    zone: Some("America/Bogota"),
+                    sidecar: Some(ms(utc(2019, 7, 4, 22, 22, 22))),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 2, 30, 0),
+                Some(-300),
+                "2024-06-15T21:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "video-tag-beats-sidecar",
+                Ev {
+                    video: Some(utc(2024, 1, 15, 17, 0, 0)),
+                    sidecar: Some(ms(utc(2019, 7, 4, 22, 22, 22))),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                None,
+                "2024-01-15T17:00:00.000000",
+                S::VideoTag,
+            ),
+            (
+                "sidecar-zero-sentinel-falls-to-mediastore",
+                Ev {
+                    sidecar: Some(0),
+                    mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                None,
+                "2024-01-15T17:00:00.000000",
+                S::Mediastore,
+            ),
+            (
+                "sidecar-future-falls-to-filename",
+                Ev {
+                    sidecar: Some(ms(uploaded() + TimeDelta::days(3))),
+                    filename: Some("IMG_20240615_103045.jpg"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 10, 30, 45),
+                None,
+                "2024-06-15T10:30:45.000000",
+                S::Filename,
+            ),
+            (
+                "sidecar-before-1990-falls-to-upload",
+                Ev {
+                    sidecar: Some(ms(utc(1985, 1, 1, 0, 0, 0))),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "sidecar-out-of-range-falls-to-upload",
+                Ev {
+                    sidecar: Some(i64::MAX),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
                 "mediastore-ny-winter",
                 Ev {
                     mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))),
@@ -2046,8 +2182,9 @@ mod tests {
     #[test]
     fn capture_source_rank_and_estimated() {
         let ranks: Vec<i64> = CaptureSource::ALL.iter().map(|source| source.rank()).collect();
-        assert_eq!(ranks, (0..10).collect::<Vec<_>>());
-        assert!(S::User.rank() == 0 && S::Upload.rank() == 9);
+        assert_eq!(ranks, (0..11).collect::<Vec<_>>());
+        assert!(S::User.rank() == 0 && S::Upload.rank() == 10);
+        assert!(S::VideoTag.rank() < S::Sidecar.rank() && S::Sidecar.rank() < S::Mediastore.rank());
         assert!(S::ExifOffset.rank() < S::ExifMediastore.rank());
         assert!(S::ExifMediastore.rank() < S::ExifGps.rank() && S::ExifGps.rank() < S::ExifZone.rank());
         let estimated: Vec<CaptureSource> = CaptureSource::ALL.iter().copied().filter(|s| s.estimated()).collect();

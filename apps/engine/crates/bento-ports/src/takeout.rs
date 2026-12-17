@@ -1,0 +1,221 @@
+//! Reading Google Takeout sources (`api/takeout-import-contract.md`, "Entries").
+//!
+//! `TakeoutArchivePort` is blocking (file IO, zip decompression): async callers wrap each call in
+//! `tokio::task::spawn_blocking`.
+//!
+//! Errors are `DomainError`s:
+//! - source problems: `validation_failed` with `details.reason` in [`SOURCE_ERROR_REASONS`] and `details.source_index`;
+//! - entry problems: `content_unreadable` with `details.reason` in [`ENTRY_ERROR_REASONS`], `details.source_index` and
+//!   `details.path`. They fail one item, never the whole import.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use bento_domain::errors::DomainError;
+use bento_domain::imports::CONTENT_UNREADABLE;
+
+/// At most this many entries (files) across all the sources of one import.
+pub const MAX_TAKEOUT_ENTRIES: usize = 500_000;
+/// Largest sidecar / `metadata.json` read with `read_small`.
+pub const MAX_TAKEOUT_JSON_BYTES: u64 = 1024 * 1024;
+/// Largest media entry `extract` accepts.
+pub const MAX_TAKEOUT_MEDIA_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+
+/// `details.reason` of source errors (`validation_failed`).
+pub const REASON_NOT_ABSOLUTE: &str = "not_absolute";
+pub const REASON_NOT_FOUND: &str = "not_found";
+pub const REASON_UNREADABLE_ZIP: &str = "unreadable_zip";
+pub const REASON_TOO_MANY_ENTRIES: &str = "too_many_entries";
+/// `source_index` is not a position of `sources`.
+pub const REASON_UNKNOWN_SOURCE: &str = "unknown_source";
+/// The source variant cannot be opened on this platform.
+pub const REASON_UNSUPPORTED_SOURCE: &str = "unsupported_source";
+pub const SOURCE_ERROR_REASONS: &[&str] = &[
+    REASON_NOT_ABSOLUTE,
+    REASON_NOT_FOUND,
+    REASON_UNREADABLE_ZIP,
+    REASON_TOO_MANY_ENTRIES,
+    REASON_UNKNOWN_SOURCE,
+    REASON_UNSUPPORTED_SOURCE,
+];
+
+/// `details.reason` of entry errors (`content_unreadable`).
+/// The path has `..`, `.` or empty components, is absolute, or holds NUL or a backslash.
+pub const REASON_UNSAFE_PATH: &str = "unsafe_path";
+pub const REASON_ENTRY_NOT_FOUND: &str = "entry_not_found";
+/// The entry is larger than the limit of the call.
+pub const REASON_TOO_LARGE: &str = "too_large";
+/// The bytes read differ from the entry's declared size (truncated entry or zip bomb).
+pub const REASON_SIZE_MISMATCH: &str = "size_mismatch";
+/// Read/decompress/write failure.
+pub const REASON_IO: &str = "io";
+pub const ENTRY_ERROR_REASONS: &[&str] = &[
+    REASON_UNSAFE_PATH,
+    REASON_ENTRY_NOT_FOUND,
+    REASON_TOO_LARGE,
+    REASON_SIZE_MISMATCH,
+    REASON_IO,
+];
+
+/// One source of an import.
+///
+/// Only absolute paths for now. Android hands over a file descriptor of a zip opened through SAF; an `Fd` variant
+/// (opened as `/proc/self/fd/N`, no `unsafe`) can be added here when `bento-ffi` wires it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TakeoutSourceRef {
+    /// An absolute path to a `.zip` file or to an extracted folder.
+    Path(PathBuf),
+}
+
+impl TakeoutSourceRef {
+    pub fn path(path: impl Into<PathBuf>) -> Self {
+        Self::Path(path.into())
+    }
+}
+
+bento_domain::str_enum! {
+    pub enum TakeoutSourceKind {
+        Zip = "zip",
+        Folder = "folder",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakeoutSourceInfo {
+    /// A missing path is reported as `zip`.
+    pub kind: TakeoutSourceKind,
+    /// Files that `list` returns (directories, symlinks and refused paths excluded).
+    pub entries: u64,
+    /// Sum of the declared sizes of those files.
+    pub total_bytes: u64,
+    /// Files left out because their path is unsafe (see `REASON_UNSAFE_PATH`) or not UTF-8.
+    pub refused_entries: u64,
+    pub readable: bool,
+    /// One of [`SOURCE_ERROR_REASONS`] when `readable` is false.
+    pub problem: Option<String>,
+}
+
+/// A file inside a source, addressed by `(source_index, path)`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TakeoutEntry {
+    /// Position of the source in the import's `sources`.
+    pub source_index: usize,
+    /// `/`-separated, relative to the zip root or the folder.
+    pub path: String,
+    /// Declared (uncompressed) size.
+    pub size_bytes: u64,
+}
+
+/// Reads Takeout zips and extracted folders. Blocking; safe to call from several threads at once.
+pub trait TakeoutArchivePort: Send + Sync {
+    /// One info per source, same order. Never fails for a single bad source: it is reported as `readable: false`.
+    fn inspect(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutSourceInfo>, DomainError>;
+
+    /// Every file of every source, in source order. Fails on the first unreadable source or past
+    /// [`MAX_TAKEOUT_ENTRIES`] in total. Unsafe paths are left out.
+    fn list(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutEntry>, DomainError>;
+
+    /// The whole entry, refused (`too_large`) when it is larger than `max_bytes` (capped at
+    /// [`MAX_TAKEOUT_JSON_BYTES`]).
+    fn read_small(
+        &self,
+        sources: &[TakeoutSourceRef],
+        source_index: usize,
+        path: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, DomainError>;
+
+    /// Streams the entry into `dest` (created or truncated) and returns the bytes written, which always equal the
+    /// declared size: a shorter or longer stream fails with `size_mismatch`. Entries above
+    /// [`MAX_TAKEOUT_MEDIA_BYTES`] fail with `too_large`. On failure `dest` may hold partial content; the caller
+    /// removes it.
+    fn extract(
+        &self,
+        sources: &[TakeoutSourceRef],
+        source_index: usize,
+        path: &str,
+        dest: &Path,
+    ) -> Result<u64, DomainError>;
+}
+
+/// Whether `path` is an acceptable entry path: relative, `/`-separated, no empty, `.` or `..` components, no NUL, no
+/// backslash, no drive prefix (`C:`).
+pub fn is_safe_entry_path(path: &str) -> bool {
+    if path.is_empty() || path.contains('\0') || path.contains('\\') || path.starts_with('/') {
+        return false;
+    }
+    let first = path.split('/').next().unwrap_or_default().as_bytes();
+    if first.len() == 2 && first[0].is_ascii_alphabetic() && first[1] == b':' {
+        return false;
+    }
+    path.split('/')
+        .all(|component| !component.is_empty() && component != "." && component != "..")
+}
+
+/// `validation_failed` for a source.
+pub fn takeout_source_error(source_index: usize, reason: &str, message: impl Into<String>) -> DomainError {
+    DomainError::validation_failed(
+        message,
+        bento_domain::details! {"reason" => reason, "source_index" => source_index},
+    )
+}
+
+/// `content_unreadable` for an entry.
+pub fn takeout_entry_error(source_index: usize, path: &str, reason: &str, message: impl Into<String>) -> DomainError {
+    DomainError::new(
+        CONTENT_UNREADABLE,
+        message,
+        bento_domain::details! {"reason" => reason, "source_index" => source_index, "path" => path},
+    )
+}
+
+/// `details.reason` of an error built by [`takeout_source_error`] or [`takeout_entry_error`].
+pub fn takeout_error_reason(error: &DomainError) -> Option<&str> {
+    error.details.get("reason").and_then(|value| value.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_entry_paths() {
+        for path in [
+            "a.jpg",
+            "Takeout/Google Fotos/Año 2019/niño.jpg",
+            "a/b/c.json",
+            "..a/b..",
+            "a/.hidden",
+        ] {
+            assert!(is_safe_entry_path(path), "{path}");
+        }
+        for path in [
+            "",
+            "/etc/passwd",
+            "../evil",
+            "a/../../evil",
+            "a/..",
+            "./a",
+            "a//b",
+            "a/",
+            "a\\b",
+            "a\0b",
+            "C:/x",
+            "c:",
+        ] {
+            assert!(!is_safe_entry_path(path), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn error_reasons() {
+        let error = takeout_entry_error(1, "a.jpg", REASON_SIZE_MISMATCH, "Size mismatch");
+        assert_eq!(error.code, CONTENT_UNREADABLE);
+        assert_eq!(takeout_error_reason(&error), Some(REASON_SIZE_MISMATCH));
+        let error = takeout_source_error(0, REASON_NOT_FOUND, "Missing");
+        assert!(error.is(bento_domain::errors::VALIDATION_FAILED));
+        assert_eq!(takeout_error_reason(&error), Some(REASON_NOT_FOUND));
+    }
+}

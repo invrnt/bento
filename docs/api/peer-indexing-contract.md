@@ -31,7 +31,7 @@ Paths are under `apps/engine/crates/`. Signatures keep the original Python notat
 (the engine kept the module paths and names of the Python backend it was ported from).
 
 ### `bento-domain/src/indexing.rs`
-- `PEER_INDEXABLE_SOURCE_KINDS: frozenset[AssetSourceKind]` = `{PHONE_FOLDER, FOLDER_BACKUP, UPLOAD, SHARE}`
+- `PEER_INDEXABLE_SOURCE_KINDS: frozenset[AssetSourceKind]` = `{PHONE_FOLDER, FOLDER_BACKUP, UPLOAD, SHARE, TAKEOUT}`
 - `can_index_asset(asset: Asset, source_kinds: Iterable[AssetSourceKind] = (), *, allow_peer_assets: bool = False) -> bool`
 - `@dataclass(frozen=True, slots=True) class AssetIndexingMetadata`:
   - `folder_name: str | None = None`

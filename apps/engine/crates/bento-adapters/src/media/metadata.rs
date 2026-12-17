@@ -111,6 +111,7 @@ impl LocalUploadMetadataExtractor {
             gps_datetime_utc: image.gps_datetime_utc,
             video_creation_utc: video.as_ref().and_then(|tags| tags.creation_utc),
             video_offset_min: video.as_ref().and_then(|tags| tags.offset_min),
+            sidecar_taken_ms: None,
             mediastore_taken_ms: None,
             file_mtime: None,
         };

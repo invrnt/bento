@@ -204,6 +204,13 @@ fn positive(value: Option<&Value>) -> Option<f64> {
     number(value).filter(|n| *n > 0.0).map(|n| round_half_even(n, 2))
 }
 
+/// A position from outside the file (a Google Takeout sidecar), rounded to 6 decimals like EXIF positions.
+/// `None` when it is not finite, out of range, or `0, 0` (Google's placeholder for "no location").
+pub fn external_gps_position(lat: f64, lon: f64) -> Option<(f64, f64)> {
+    let usable = lat.is_finite() && lon.is_finite() && lat.abs() <= 90.0 && lon.abs() <= 180.0;
+    (usable && (lat, lon) != (0.0, 0.0)).then(|| (round_half_even(lat, 6), round_half_even(lon, 6)))
+}
+
 /// Round half to even at `digits` decimals (correctly rounded through the decimal representation).
 pub(crate) fn round_half_even(value: f64, digits: usize) -> f64 {
     format!("{value:.digits$}").parse().unwrap_or(value)
@@ -283,6 +290,24 @@ fn coordinate(value: Option<&Value>, reference: Option<&Value>, negative: &str, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_gps_position_rounds_and_rejects_placeholders() {
+        assert_eq!(
+            external_gps_position(4.60971234567, -74.08175987654),
+            Some((4.609712, -74.08176))
+        );
+        assert_eq!(external_gps_position(-90.0, 180.0), Some((-90.0, 180.0)));
+        for (lat, lon) in [
+            (0.0, 0.0),
+            (90.5, 0.0),
+            (0.0, -180.5),
+            (f64::NAN, 1.0),
+            (1.0, f64::INFINITY),
+        ] {
+            assert_eq!(external_gps_position(lat, lon), None, "{lat}, {lon}");
+        }
+    }
     use serde_json::json;
 
     fn map(value: Value) -> Map<String, Value> {
