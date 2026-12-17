@@ -173,28 +173,3 @@ F-Droid-compatible repositories read: `title.txt`, `short_description.txt` (≤ 
 (`feature/*/screenshots/*/light.png`) and are plain PNGs, not Git LFS, so the repositories can fetch them. Update the
 text when a user-facing feature changes. IzzyOnDroid picks up the signed APK from each `android-vX.Y.Z` GitHub
 release, so nothing else changes in the steps above.
-
-## Own F-Droid repository
-
-Bento serves its own F-Droid repository at `https://bentocloud.app/fdroid/repo`. It lists the same signed
-`arm64-v8a` APK as the GitHub release (the universal APK is over Cloudflare Pages' 25 MiB file limit), with the
-Fastlane listing above and the metadata in [`packaging/fdroid/dev.bento.app.yml`](../../packaging/fdroid/dev.bento.app.yml)
-(anti-features `NonFreeNet` for Telegram and `NonFreeDep` for ML Kit). Only the newest version is listed.
-
-The repository index is signed with its own key (not the APK keystore), on the release machine:
-
-1. Once: install [fdroidserver](https://f-droid.org/docs/Installing_the_Server_and_Repo_Tools/) (2.3 or later,
-   e.g. `pipx install fdroidserver`), add `BENTO_FDROID_KEYSTORE`, `BENTO_FDROID_KEYSTORE_PASSWORD` (and optionally
-   `BENTO_FDROID_KEY_ALIAS`, default `bento-fdroid`) to `release.env`, then run `scripts/fdroid-repo.sh --init-key`.
-   Back the keystore up with the APK keystore: a new key means every user has to remove and re-add the repository.
-2. After each Android release is published: `cd apps/android && source ~/secure/release.env && scripts/fdroid-repo.sh`
-   (`ANDROID_HOME` must point at an SDK with build-tools). It downloads the release's `arm64-v8a` APK, checks it
-   against `SHA256SUMS-android-X.Y.Z.txt`, runs `fdroid update`, attaches `bento-fdroid-repo.tar.gz` (the signed index,
-   icons and screenshots, without the APK) to the release and starts the Site deploy workflow. `--no-upload` stops
-   after signing (output in `build/fdroid-repo/`). It prints the repository fingerprint and the add link
-   (`https://bentocloud.app/fdroid/repo?fingerprint=…`).
-
-On every deploy, `apps/site/scripts/fdroid-repo.mjs` takes `bento-fdroid-repo.tar.gz` from the newest published
-release that has one, unpacks it into `dist/fdroid/`, downloads the APK that `index-v2.json` names from the same
-release and fails the deploy unless its size and SHA-256 match the signed index. No release with the asset means no
-`/fdroid` folder. The repository key never reaches GitHub Actions.
