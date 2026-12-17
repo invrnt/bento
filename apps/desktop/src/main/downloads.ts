@@ -199,6 +199,11 @@ export class DownloadManager {
       if (entry.totalBytes === null) entry.totalBytes = entry.receivedBytes;
       entry.state = "completed";
     } catch (error) {
+      // The partial file goes before the entry turns cancelled or failed, so a finished entry never has one left.
+      await handle?.close().catch(() => undefined);
+      handle = null;
+      if (partial) await unlink(partial).catch(() => undefined);
+      partial = null;
       if (controller.signal.aborted) {
         entry.state = "cancelled";
       } else {
