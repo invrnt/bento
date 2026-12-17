@@ -25,6 +25,7 @@ turns `[Unreleased]` into the dated release section.
   before, a file that had failed three times had no Retry button.
 - **Desktop**: text in SVG thumbnails no longer disappears when the SVG asks for a font this computer lacks (such as
   Helvetica on Linux).
+- **Android**: Collections › Documents loads again; it always showed "We couldn't load your documents."
 
 ## [0.4.9] - 2026-12-16
 
