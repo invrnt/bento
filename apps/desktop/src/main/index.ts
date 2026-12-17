@@ -270,8 +270,9 @@ async function startDesktop(): Promise<void> {
     autoUpdater,
     openExternal: (url) => shell.openExternal(url),
     detectLinuxInstall: () => detectLinuxInstall({ execPath: process.execPath, env: process.env }),
-    relaunch: () => {
-      app.relaunch();
+    relaunch: (target) => {
+      // An updated AppImage restarts from the new file: a plain relaunch would start the old AppImage's mount.
+      app.relaunch(target ? { execPath: target.execPath, args: process.argv.slice(1) } : undefined);
       app.exit(0);
     },
     beforeInstall: () =>

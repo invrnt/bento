@@ -1,0 +1,19 @@
+name: appimagetool setup
+description: >-
+  Installs the pinned, checksum-verified appimagetool and AppImage type2 runtime (x86_64) with
+  scripts/install-appimagetool.sh, puts appimagetool on PATH and exports BENTO_APPIMAGE_RUNTIME for
+  scripts/install/build_appimage.sh, plus desktop-file-utils, which build_appimage.sh uses to validate the desktop
+  entry. Linux x64 only; expects the repository checked out.
+
+runs:
+  using: composite
+  steps:
+    - name: Desktop entry validator
+      shell: bash
+      run: sudo apt-get install -y -q --no-install-recommends desktop-file-utils
+    - name: Install appimagetool and the type2 runtime
+      shell: bash
+      # Downloaded fresh each run (about 15 MB) and checked against the pinned SHA-256 values: no cache to trust.
+      run: >-
+        bash scripts/install-appimagetool.sh --dir "$RUNNER_TEMP/appimagetool"
+        --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH"

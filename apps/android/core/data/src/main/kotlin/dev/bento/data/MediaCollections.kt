@@ -179,8 +179,16 @@ class DocumentsRepository(private val api: BentoEndpoints) {
     data class Result(val items: List<DocumentEntry>, val truncated: Boolean)
 
     suspend fun documents(maxNodes: Int = 2_000): Result = parseDocuments(
-        api.driveTree(depth = 32, includeAssets = true, maxNodes = maxNodes.toLong())
+        api.driveTree(depth = MAX_TREE_DEPTH.toLong(), includeAssets = true, maxNodes = maxNodes.toLong())
     )
+
+    companion object {
+        /**
+         * The engine rejects `GET /drive/tree` with a validation error above this depth (`MAX_TREE_DEPTH` in
+         * bento-application's drive_paths.rs), so asking for more fails the whole list.
+         */
+        const val MAX_TREE_DEPTH = 20
+    }
 }
 
 internal fun parseDocuments(element: JsonElement): DocumentsRepository.Result {

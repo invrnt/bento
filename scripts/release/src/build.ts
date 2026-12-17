@@ -150,6 +150,19 @@ export function hostId(): string {
   return `${systems[host.platform] ?? host.platform}-${arches[machine] ?? machine}`;
 }
 
+/** Env var naming the pinned AppImage type2 runtime (scripts/install-appimagetool.sh); passed to appimagetool. */
+export const APPIMAGE_RUNTIME_ENV = "BENTO_APPIMAGE_RUNTIME";
+
+/** What this host lacks to build the Linux x64 AppImage, or null when appimagetool and its pinned runtime are there. */
+export function appImageToolsProblem(): string | null {
+  const missing: string[] = [];
+  if (!host.which("appimagetool")) missing.push("appimagetool on PATH");
+  const runtime = process.env[APPIMAGE_RUNTIME_ENV];
+  if (!runtime || !isFile(runtime)) missing.push(`${APPIMAGE_RUNTIME_ENV} naming the type2 runtime`);
+  if (!missing.length) return null;
+  return `${missing.join(" and ")} (scripts/install-appimagetool.sh --dir DIR installs the pinned pair)`;
+}
+
 /** Every host that builds the desktop app or the CLI also builds the runtime addons they download. */
 export function defaultComponents(): string[] {
   if (host.platform === "linux" && hostId() === "linux-x64") return [...COMPONENTS];
@@ -416,6 +429,10 @@ export class Build {
           problems.push(`${missingTools.join(" and ")} needed for the .deb packages (Arch: pacman -S dpkg fakeroot)`);
         }
       }
+      if (hostId() === "linux-x64" && this.has("desktop")) {
+        const appImage = appImageToolsProblem();
+        if (appImage) problems.push(`the Linux AppImage needs ${appImage}`);
+      }
       if (this.has("desktop", "android")) {
         if (!process.env.BENTO_UPDATE_PUBLIC_KEY) problems.push("BENTO_UPDATE_PUBLIC_KEY is not set");
         if (updateKeyText() === null && !o.forImport) {
@@ -591,6 +608,13 @@ export class Build {
     if (zipOnly && this.o.release) {
       throw new StepError("desktop", "the .deb maker needs dpkg-deb and fakeroot (Arch: pacman -S dpkg fakeroot)");
     }
+    // The AppImage is listed in the Linux update manifest, so a build without it writes no manifest either.
+    const appImageProblem = platformName === "linux" && arch === "x64" ? appImageToolsProblem() : null;
+    if (appImageProblem && this.o.release)
+      throw new StepError("desktop", `the Linux AppImage needs ${appImageProblem}`);
+    if (appImageProblem) {
+      this.report.notes.push(`desktop AppImage skipped: it needs ${appImageProblem}; no linux update manifest`);
+    }
     const npmCi = ["npm", "ci", "--prefer-offline", "--no-audit", "--no-fund"];
     this.runner.run("desktop-npm-ci-web", npmCi, { cwd: join(this.root, "apps/web") });
     this.runner.run("desktop-npm-ci", npmCi, { cwd: join(this.root, "apps/desktop") });
@@ -603,11 +627,19 @@ export class Build {
       );
     }
     this.runner.run("desktop-make", make, { timeout: 10800 });
-    let smoke = ["npm", "--prefix", "apps/desktop", "run", "smoke:packaged"];
-    if (host.platform === "linux" && !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY) && host.which("xvfb-run")) {
-      smoke = ["xvfb-run", "-a", ...smoke];
-    }
-    this.runner.run("desktop-smoke", smoke);
+    const smoke = (...args: string[]): string[] => {
+      const command = [
+        "npm",
+        "--prefix",
+        "apps/desktop",
+        "run",
+        "smoke:packaged",
+        ...(args.length ? ["--", ...args] : []),
+      ];
+      const headless = !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY) && host.which("xvfb-run");
+      return host.platform === "linux" && headless ? ["xvfb-run", "-a", ...command] : command;
+    };
+    this.runner.run("desktop-smoke", smoke());
     this.runner.run("desktop-verify", [
       "node",
       "apps/desktop/scripts/verify-artifacts.mjs",
@@ -630,14 +662,17 @@ export class Build {
             stage,
           ]);
         }
-        if (host.which("appimagetool")) {
-          this.runner.run("desktop-appimage", [
-            "bash",
-            "scripts/install/build_appimage.sh",
-            unpacked,
-            this.version,
-            stage,
-          ]);
+        if (arch === "x64" && !appImageProblem) {
+          // The commit time fixes the squashfs timestamps and the AppStream release date.
+          const epoch = git(this.root, ["log", "-1", "--format=%ct", this.commit]);
+          this.runner.run(
+            "desktop-appimage",
+            ["bash", "scripts/install/build_appimage.sh", unpacked, this.version, stage],
+            { env: { SOURCE_DATE_EPOCH: epoch } },
+          );
+          const appImage = join(stage, `Bento-${this.version}-x86_64.AppImage`);
+          if (!isFile(appImage)) throw new StepError("desktop", `${basename(appImage)} was not produced`);
+          this.runner.run("desktop-appimage-smoke", smoke("--appimage", appImage));
         }
       }
       copyFile(join(this.root, "scripts/install/install-desktop.sh"), join(stage, "install-desktop.sh"));
@@ -648,7 +683,7 @@ export class Build {
     for (const name of readdirSync(stage)) {
       if (name.includes(" ")) renameSync(join(stage, name), join(stage, name.replaceAll(" ", "-")));
     }
-    if (!zipOnly) {
+    if (!zipOnly && !appImageProblem) {
       const publishedAt = git(this.root, ["log", "-1", "--format=%cI", this.commit]);
       this.runner.run("desktop-update-manifest", [
         "node",

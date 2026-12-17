@@ -61,11 +61,12 @@ export const TARGETS: readonly Target[] = [
       "bento(?:-desktop)?_{v}_amd64\\.deb",
       "Bento-linux-x64-{v}\\.zip",
       "Bento-linux-x64-{v}\\.tar\\.xz",
+      "Bento-{v}-x86_64\\.AppImage",
       "install-desktop\\.sh",
       "bento-update-linux-x64\\.json",
       "SHA256SUMS-linux-x64",
     ],
-    ["bento-desktop-{v}-\\d+-x86_64\\.pkg\\.tar\\.zst", "Bento-{v}-x86_64\\.AppImage"],
+    ["bento-desktop-{v}-\\d+-x86_64\\.pkg\\.tar\\.zst"],
   ),
   new Target("desktop-windows-x64", PRODUCT, "Windows x64", [
     "Bento-{v}-Setup\\.exe",

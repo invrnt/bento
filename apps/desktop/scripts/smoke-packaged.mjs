@@ -6,9 +6,18 @@ import { basename, dirname, join, resolve } from "node:path";
 import { LLAMA_RESOURCE_DIR, llamaServerExecutable, readLlamaPin, skipLlamaServer } from "./llama-server.mjs";
 import { apiStartupMs, findLogFiles, formatLogDiagnostics } from "./smoke-diagnostics.mjs";
 
+// `--appimage FILE` smokes a Linux AppImage instead of the unpacked bundle. It runs with --appimage-extract-and-run
+// (CI runners have no FUSE), so the AppImage runtime, AppRun and its sandbox probe are exercised as users run them.
+const appImageIndex = process.argv.indexOf("--appimage");
+const appImage = appImageIndex === -1 ? undefined : process.argv[appImageIndex + 1];
+if (appImageIndex !== -1 && !appImage) throw new Error("--appimage needs the AppImage file");
 const roots = [resolve(import.meta.dirname, "../out"), resolve(import.meta.dirname, "../../../dist/desktop")];
 let executable;
-for (const root of roots) {
+if (appImage) {
+  executable = resolve(appImage);
+  await access(executable, constants.X_OK);
+}
+for (const root of appImage ? [] : roots) {
   try {
     const directories = await readdir(root, { withFileTypes: true });
     const packaged = directories.find(
@@ -59,7 +68,7 @@ async function runWithDiagnostics(run) {
 
 async function runPackaged() {
   const command = process.platform === "linux" && process.env.DISPLAY === undefined ? "xvfb-run" : executable;
-  const executableArgs = [`--user-data-dir=${profile}`];
+  const executableArgs = [...(appImage ? ["--appimage-extract-and-run"] : []), `--user-data-dir=${profile}`];
   const args = command === executable ? executableArgs : ["-a", executable, ...executableArgs];
   const child = spawn(command, args, {
     env: { ...process.env, BENTO_DESKTOP_SMOKE: "1", XDG_CONFIG_HOME: profile, XDG_CACHE_HOME: join(profile, "cache") },
@@ -93,6 +102,10 @@ async function runPackaged() {
 
 /** The bundled llama-server must start on this machine and report the pinned build (no model, no network). */
 async function smokeLlamaServer() {
+  if (appImage) {
+    console.log("AppImage: llama-server smoke skipped (run on the unpacked bundle it was built from)");
+    return;
+  }
   if (skipLlamaServer()) {
     console.log("Slim desktop package: llama-server smoke skipped (installed on demand)");
     return;

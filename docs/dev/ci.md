@@ -121,6 +121,13 @@ locking and process problems that a Linux machine cannot. Local equivalent for `
 The smoke starts the app twice on one new profile and prints each run's time and how long the API sidecar took to
 report its port; when a run fails it prints which one and the redacted tail of the profile's `desktop.jsonl`, which
 holds the sidecars' output.
+On `linux-x64` it also packages the unpacked bundle as an AppImage with
+[`scripts/install/build_appimage.sh`](../../scripts/install/build_appimage.sh) and runs the same smoke on it
+(`smoke:packaged -- --appimage FILE`), through the AppImage runtime with `--appimage-extract-and-run` because runners
+have no FUSE. `.github/actions/appimagetool-setup` (also used by the `linux-x64` job of `release-build.yml`) installs
+the pinned, checksum-verified `appimagetool` and type2 runtime with
+[`scripts/install-appimagetool.sh`](../../scripts/install-appimagetool.sh); the build passes the runtime with
+`--runtime-file`, so nothing fetches the moving `continuous` releases.
 
 ### Release build (`release-build.yml`)
 

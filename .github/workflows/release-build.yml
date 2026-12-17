@@ -100,6 +100,9 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q fakeroot dpkg-dev xvfb
+      - name: Pinned appimagetool and AppImage runtime (Linux x64 desktop)
+        if: matrix.id == 'linux-x64'
+        uses: ./.github/actions/appimagetool-setup
       - name: Rust engine toolchain and libheif
         uses: ./.github/actions/rust-engine-setup
         with:

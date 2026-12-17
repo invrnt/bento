@@ -28,8 +28,8 @@ curl -fsSL https://bentocloud.app/install.sh | sh
 Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
 installed. Prefer a package?
-The [latest release](https://github.com/invrnt/bento/releases/latest) has a `.deb` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
-same line ending in `| sh -s -- --uninstall`; your library stays untouched. The script is short and open:
+The [latest release](https://github.com/invrnt/bento/releases/latest) has a `.deb` for Ubuntu 22.04 and Debian-based systems and a portable
+`.AppImage` for x64 (make it executable and run it). To remove the installed app, run the same line ending in `| sh -s -- --uninstall`; your library stays untouched. The script is short and open:
 [read it](scripts/install/install-desktop.sh) before you run it.
 [Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
 
@@ -265,7 +265,7 @@ Get the [latest release](https://github.com/invrnt/bento/releases/latest):
 | --- | --- |
 | Windows 10 or 11 (x64) | `irm https://bentocloud.app/install.ps1 \| iex` in PowerShell, or the installer `Bento-<version>-Setup.exe` (not code-signed yet) |
 | macOS 13 or later (Apple silicon or Intel) | `curl -fsSL https://bentocloud.app/install.sh \| sh` in Terminal, or the `.dmg` for your processor (not signed or notarized yet) |
-| Linux x64 and arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, or the `.deb` for Ubuntu 22.04 and Debian-based systems |
+| Linux x64 and arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, the `.deb` for Ubuntu 22.04 and Debian-based systems, or the x64 `.AppImage` |
 | Android 10 or later | Signed APK, `arm64-v8a` (recommended) or universal |
 
 The one-line installers check the signed `SHA256SUMS` of the release for you and stop if anything doesn't match;

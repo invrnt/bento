@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "../scripts/build.mjs";
 import { findPlaceholders } from "../scripts/check-placeholders.mjs";
 import { headersFor, parseCsp, parseHeaders } from "../scripts/lib/headers.mjs";
-import { ASSET_IDS, applyRelease, validateConfig } from "../scripts/lib/release.mjs";
+import { ASSET_IDS, applyRelease, OPTIONAL_ASSET_IDS, validateConfig } from "../scripts/lib/release.mjs";
 import { elementText, tags, textContent } from "./lib/html.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -407,7 +407,7 @@ describe("downloads", () => {
         .filter((tag) => tag.attrs["data-asset"])
         .map((tag) => tag.attrs["data-asset"])
         .sort();
-      assert.deepEqual(assets, [...ASSET_IDS].sort(), urlPath);
+      assert.deepEqual(assets, [...ASSET_IDS, ...OPTIONAL_ASSET_IDS].sort(), urlPath);
       for (const tag of page.tags.filter(
         (candidate) => candidate.attrs["data-asset"] || candidate.attrs["data-checksums"],
       )) {
@@ -444,6 +444,14 @@ describe("downloads", () => {
     );
     assert.match(output, /<a href="\/x\/">keep<\/a>/u);
     assert.equal(applyRelease(html, { repository: "invrnt/bento", release: null }), html);
+    // The AppImage button keeps the "latest release" link until the configured release has one.
+    const appImage = '<a data-asset="linux-x64-appimage" href="https://github.com/invrnt/bento/releases/latest">A</a>';
+    assert.equal(applyRelease(appImage, config), appImage);
+    config.release.assets["linux-x64-appimage"] = "Bento-1.2.3-x86_64.AppImage";
+    assert.match(
+      applyRelease(appImage, config),
+      /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/v1\.2\.3\/Bento-1\.2\.3-x86_64\.AppImage"/u,
+    );
   });
 
   it("rejects incomplete or unsafe release configuration", () => {

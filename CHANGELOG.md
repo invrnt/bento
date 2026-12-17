@@ -17,7 +17,7 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
-- **Backend**, **CLI**: import a Google Photos library from Google Takeout (the `takeout-*.zip` files or the extracted
+- **Desktop**, **Backend**, **CLI**: import a Google Photos library from Google Takeout (the `takeout-*.zip` files or the extracted
   folder, read in place) with its capture dates, locations, favorites and albums, skipping duplicates and the trash.
   The import runs in the background, survives a restart and can be paused, resumed or cancelled, and files that
   failed can be tried again (`bento import takeout PATH…`, `--status`, `--pause`, `--resume`, `--retry-failed`,
@@ -26,9 +26,15 @@ turns `[Unreleased]` into the dated release section.
 - **Android**: Ajustes › Respaldo › "Importar desde Google Fotos": pick the Takeout `.zip` files, see what will be
   imported, then follow, pause, resume or cancel the import (and retry the files that failed), which continues after
   the app is closed.
+- **Desktop**: Linux x64 releases include a portable AppImage (`Bento-X.Y.Z-x86_64.AppImage`) that runs without
+  installing, listed in the signed Linux update manifest. Where the system blocks the user namespaces Chromium's
+  sandbox needs (Ubuntu 24.04 and later), it starts without that sandbox and says so; the `.deb` keeps it.
 
 ### Changed
 
+- **Desktop**: an AppImage in a folder you can write now updates itself in place, like the install script's copy:
+  Bento downloads and verifies the new AppImage, replaces the old file at the same path and restarts. Before, it only
+  opened the release page.
 - **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.
 
 ### Fixed
@@ -37,6 +43,7 @@ turns `[Unreleased]` into the dated release section.
   before, a file that had failed three times had no Retry button.
 - **Desktop**: text in SVG thumbnails no longer disappears when the SVG asks for a font this computer lacks (such as
   Helvetica on Linux).
+- **Android**: Collections › Documents loads again; it always showed "We couldn't load your documents."
 
 ## [0.4.9] - 2026-12-16
 

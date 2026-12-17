@@ -6,7 +6,7 @@ import path from "node:path";
 import { vi } from "vitest";
 import type { LinuxInstall } from "../../src/main/linux-install";
 import { encodeUpdatePublicKey, encodeUpdateSignature, signUpdateManifest } from "../../src/main/update-signature";
-import { UpdateController } from "../../src/main/updater";
+import { type LinuxSteps, UpdateController } from "../../src/main/updater";
 
 // Shared release/manifest fixture for the controlled updater and its background scheduler.
 const roots: string[] = [];
@@ -54,6 +54,8 @@ export interface FixtureOptions {
   linuxInstall?: LinuxInstall | null;
   /** More manifest assets (same bytes), e.g. kinds a newer release adds. */
   extraAssets?: Array<{ kind: string; filename: string }>;
+  /** Linux steps to use instead of the mocks (the AppImage steps default to the real ones). */
+  linuxStepOverrides?: Partial<LinuxSteps>;
 }
 
 export async function setup(options: FixtureOptions = {}) {
@@ -209,7 +211,7 @@ export async function setup(options: FixtureOptions = {}) {
     autoUpdater,
     openExternal,
     detectLinuxInstall: linuxInstall ? async () => linuxInstall : undefined,
-    linuxSteps,
+    linuxSteps: { ...linuxSteps, ...options.linuxStepOverrides },
     relaunch,
     beforeInstall,
     recoverAfterInstallFailure,

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mountedAppImage, trustedAppImage } from "./appimage";
 import { squirrelStubExecutable } from "./squirrel";
 
 export const HIDDEN_ARGUMENT = "--hidden";
@@ -32,9 +33,6 @@ export interface LoginItemOptions {
   /** Current POSIX user id (defaults to `process.getuid()`). */
   uid?: number;
 }
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 
 /** Registers Bento to start in the tray at login (macOS/Windows login items, Linux XDG autostart). */
 export class LoginItemController {
@@ -100,22 +98,11 @@ export class LoginItemController {
    */
   async linuxExecutable(): Promise<string> {
     const { environment, execPath } = this.options;
-    const appImage = environment.APPIMAGE;
-    if (!appImage || !isDescendant(environment.APPDIR, execPath)) return execPath;
-    if (!(await this.trustedAppImage(appImage))) throw new TypeError("The AppImage path cannot be used for autostart");
+    const appImage = mountedAppImage(environment, execPath);
+    if (!appImage) return execPath;
+    if (!(await trustedAppImage(appImage, (file) => this.fs.lstat(file), this.options.uid ?? process.getuid?.())))
+      throw new TypeError("The AppImage path cannot be used for autostart");
     return appImage;
-  }
-
-  private async trustedAppImage(candidate: string): Promise<boolean> {
-    if (!path.isAbsolute(candidate) || path.normalize(candidate) !== candidate || CONTROL_CHARACTERS.test(candidate))
-      return false;
-    try {
-      const info = await this.fs.lstat(candidate);
-      const uid = this.options.uid ?? process.getuid?.();
-      return info.isFile() && (uid === undefined || info.uid === uid) && (info.mode & 0o002) === 0;
-    } catch {
-      return false;
-    }
   }
 
   private windowsExecutable(): string {
@@ -146,12 +133,6 @@ export function linuxAutostartEntry(executable: string): string {
 export function desktopExecArgument(value: string): string {
   const quoted = /^[A-Za-z0-9_@+=:,./-]+$/u.test(value) ? value : `"${value.replace(/["`$\\]/gu, "\\$&")}"`;
   return quoted.replace(/%/gu, "%%").replace(/\\/gu, "\\\\");
-}
-
-function isDescendant(root: string | undefined, candidate: string): boolean {
-  if (!root || !path.isAbsolute(root)) return false;
-  const child = path.relative(root, candidate);
-  return child !== "" && !child.startsWith("..") && !path.isAbsolute(child);
 }
 
 const defaultFileSystem: LoginItemFileSystem = {

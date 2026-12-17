@@ -161,6 +161,31 @@ describe("preflight", () => {
     expect(b.report.notes).toContain("built from a working tree with uncommitted changes");
   });
 
+  test("a Linux x64 desktop release needs appimagetool and the pinned AppImage runtime", () => {
+    const root = t.gitFixture();
+    host.platform = "linux";
+    host.arch = "x64";
+    host.which = (command: string) => (command === "appimagetool" ? null : `/usr/bin/${command}`);
+    host.findNodeDir = () => "/usr/bin";
+    process.env[build.APPIMAGE_RUNTIME_ENV] = "";
+    const b = new build.Build({
+      root,
+      version: REPO_VERSION,
+      out: t.path("out"),
+      release: true,
+      components: ["desktop"],
+    });
+    expect(throwsType(() => b.preflight(), ReleaseError)).toContain(
+      `the Linux AppImage needs appimagetool on PATH and ${build.APPIMAGE_RUNTIME_ENV} naming the type2 runtime`,
+    );
+    host.which = (command: string) => `/usr/bin/${command}`;
+    process.env[build.APPIMAGE_RUNTIME_ENV] = t.path("runtime-x86_64");
+    expect(build.appImageToolsProblem()).toContain(build.APPIMAGE_RUNTIME_ENV);
+    writeFile(t.path("runtime-x86_64"), "runtime");
+    expect(build.appImageToolsProblem()).toBeNull();
+    delete process.env[build.APPIMAGE_RUNTIME_ENV];
+  });
+
   test("a version mismatch fails even in a dry run", () => {
     const root = t.gitFixture();
     throwsType(
