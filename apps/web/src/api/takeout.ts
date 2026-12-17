@@ -9,7 +9,8 @@ import { apiClient } from "./client";
 export type TakeoutSourceKind = "zip" | "folder";
 
 export type TakeoutPreview = {
-  albums: { items: number; title: string }[];
+  /** `key` is the album's Takeout folder: titles may repeat, keys do not. */
+  albums: { items: number; key: string; title: string }[];
   edited_copies: number;
   favorites: number;
   photos: number;
@@ -42,10 +43,23 @@ export type TakeoutImport = {
   imported: number;
   skipped: number;
   sources: { available: boolean; kind: TakeoutSourceKind; path: string }[];
+  /** Why the engine stopped it (`paused` or `failed`); `null` otherwise, also for a pause by the person. */
+  reason: TakeoutImportReason | null;
   status: TakeoutImportStatus;
   total: number;
   updated_at: string;
 };
+
+/** `reason` of an import the engine paused (storage) or failed (planning). */
+export type TakeoutImportReason =
+  | "storage_full"
+  | "storage_unavailable"
+  | "not_a_takeout"
+  | "not_found"
+  | "unreadable_zip"
+  | "too_many_entries"
+  | "unsupported_source"
+  | "planning_failed";
 
 /** `details.reason` of a `422 validation_failed` from preview or start. */
 export type TakeoutPreviewErrorReason =
@@ -54,9 +68,11 @@ export type TakeoutPreviewErrorReason =
   | "not_a_takeout"
   | "unreadable_zip"
   | "inside_data_dir"
-  | "too_many_entries";
+  | "too_many_entries"
+  | "unsupported_source";
 
-export type TakeoutAction = "pause" | "resume" | "cancel";
+/** `POST /imports/takeout/{id}/{action}`. */
+export type TakeoutAction = "pause" | "resume" | "cancel" | "retry-failed";
 
 export type TakeoutApi = {
   act: (id: string, action: TakeoutAction) => Promise<TakeoutImport>;
@@ -65,6 +81,17 @@ export type TakeoutApi = {
   preview: (paths: string[]) => Promise<TakeoutPreview>;
   start: (paths: string[]) => Promise<TakeoutImport>;
 };
+
+/** Statuses from which the failed items can be retried (`retry-failed`). */
+export function canRetryFailedTakeout(item: Pick<TakeoutImport, "failed" | "status">): boolean {
+  return (
+    item.failed > 0 &&
+    (item.status === "importing" ||
+      item.status === "paused" ||
+      item.status === "source_missing" ||
+      item.status === "done")
+  );
+}
 
 /** Statuses that still need the person (running, paused or waiting for the sources). */
 export function isUnfinishedTakeout(status: TakeoutImportStatus): boolean {

@@ -85,7 +85,7 @@ describe("TakeoutImportDialog", () => {
     const stat = (label: string) => within(summary).getByText(label).nextElementSibling?.textContent;
     expect(stat("Fotos")).toBe("8.412");
     expect(stat("Videos")).toBe("1.203");
-    expect(stat("Álbumes")).toBe("2");
+    expect(stat("Álbumes")).toBe("3");
     expect(stat("Favoritas")).toBe("312");
     expect(stat("Con ubicación")).toBe("6.120");
     expect(stat("Tamaño")).toBe("48,7 GB");
@@ -176,6 +176,73 @@ describe("TakeoutImportDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ver en Fotos" }));
     expect(onClose).toHaveBeenCalled();
     expect(onNavigate).toHaveBeenCalledWith("/photos");
+  });
+
+  it("shows a started import as preparing, with cancel but no pause", async () => {
+    const planning = takeoutImport({
+      current: null,
+      duplicates: 0,
+      failed: 0,
+      imported: 0,
+      skipped: 0,
+      status: "planning",
+      total: 0,
+    });
+    const { pickers, takeout } = takeoutFakes({
+      "GET /imports/takeout/tki_1": planning,
+      "POST /imports/takeout": planning,
+      "POST /imports/takeout/preview": preview,
+    });
+    renderDialog(takeout, pickers);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Elegir archivos .zip" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Importar" }));
+    expect(await screen.findByRole("heading", { name: "Preparando la importación…" })).toBeInTheDocument();
+    const bar = screen.getByRole("progressbar", { name: "Progreso de la importación" });
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+    expect(screen.queryByText("0 de 0")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pausar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancelar importación" })).toBeInTheDocument();
+  });
+
+  it("says the disk is full when the engine paused the import", async () => {
+    const paused = takeoutImport({ failed: 0, reason: "storage_full", status: "paused" });
+    const { pickers, takeout } = takeoutFakes({
+      "GET /imports/takeout": { imports: [paused] },
+      "GET /imports/takeout/tki_1": paused,
+    });
+    renderDialog(takeout, pickers);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("está lleno. Libera espacio y toca Reanudar.");
+    expect(screen.getByRole("button", { name: "Reanudar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /con error/ })).not.toBeInTheDocument();
+  });
+
+  it("says why planning failed", async () => {
+    const planning = takeoutImport({ failed: 0, status: "planning", total: 0 });
+    const failed = takeoutImport({ failed: 0, reason: "unreadable_zip", status: "failed", total: 0 });
+    const { pickers, takeout } = takeoutFakes({
+      "GET /imports/takeout": { imports: [planning] },
+      "GET /imports/takeout/tki_1": failed,
+    });
+    renderDialog(takeout, pickers);
+
+    expect(await screen.findByRole("heading", { name: "La importación se detuvo por un error" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Uno de los archivos .zip está dañado o incompleto.");
+    expect(screen.getByRole("button", { name: "Importar otra exportación" })).toBeInTheDocument();
+  });
+
+  it("retries the failed files of a finished import", async () => {
+    const done = takeoutImport({ current: null, failed: 3, finished_at: "2026-12-17T02:00:00Z", status: "done" });
+    const { api, pickers, takeout } = takeoutFakes({
+      "GET /imports/takeout": { imports: [takeoutImport()] },
+      "GET /imports/takeout/tki_1": done,
+      "POST /imports/takeout/tki_1/retry-failed": takeoutImport({ failed: 0, status: "importing" }),
+    });
+    renderDialog(takeout, pickers);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar 3 con error" }));
+    await waitFor(() => expect(api.callsTo("POST /imports/takeout/tki_1/retry-failed")).toHaveLength(1));
   });
 
   it("keeps keyboard focus inside the dialog when the step changes", async () => {

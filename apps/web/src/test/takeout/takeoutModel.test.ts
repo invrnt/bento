@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api/client";
-import { isUnfinishedTakeout } from "../../api/takeout";
+import { canRetryFailedTakeout, isUnfinishedTakeout } from "../../api/takeout";
 import {
   entryName,
   takeoutDone,
   takeoutErrorKey,
   takeoutPercent,
+  takeoutReasonKey,
   takeoutSummary,
 } from "../../features/takeout/takeoutModel";
 import { t } from "../../i18n/dictionary";
@@ -24,6 +25,7 @@ describe("takeoutErrorKey", () => {
     ["unreadable_zip", "Uno de los archivos .zip está dañado o incompleto. Vuelve a descargarlo desde Google Takeout."],
     ["inside_data_dir", "Los archivos están dentro de la carpeta de datos de Bento. Muévelos a otra carpeta."],
     ["too_many_entries", "La exportación es demasiado grande para importarla de una vez. Elige menos archivos .zip."],
+    ["unsupported_source", "Estos archivos no se pueden abrir aquí. Elígelos desde la aplicación de escritorio."],
   ])("maps the preview reason %s", (reason, message) => {
     expect(t(takeoutErrorKey(refused(422, "validation_failed", { reason })))).toBe(message);
   });
@@ -31,6 +33,9 @@ describe("takeoutErrorKey", () => {
   it("maps conflicts, network failures and anything else", () => {
     expect(takeoutErrorKey(refused(409, "conflict", { reason: "import_running" }))).toBe("takeout.error.importRunning");
     expect(takeoutErrorKey(refused(409, "conflict", { reason: "invalid_state" }))).toBe("takeout.error.invalidState");
+    expect(takeoutErrorKey(refused(409, "conflict", { reason: "nothing_to_retry" }))).toBe(
+      "takeout.error.nothingToRetry",
+    );
     expect(takeoutErrorKey(new TypeError("Failed to fetch"))).toBe("takeout.error.network");
     expect(takeoutErrorKey(refused(422, "validation_failed", { reason: "toString" }))).toBe("takeout.error.generic");
     expect(takeoutErrorKey(refused(500, "internal"))).toBe("takeout.error.generic");
@@ -61,6 +66,27 @@ describe("takeout progress", () => {
       true,
     );
     expect(["done", "cancelled", "failed"].some((s) => isUnfinishedTakeout(s as never))).toBe(false);
+  });
+
+  it("explains why the engine paused or failed an import", () => {
+    expect(takeoutReasonKey({ reason: "storage_full", status: "paused" })).toBe("takeout.reason.storage_full");
+    expect(takeoutReasonKey({ reason: "storage_unavailable", status: "paused" })).toBe(
+      "takeout.reason.storage_unavailable",
+    );
+    expect(takeoutReasonKey({ reason: null, status: "paused" })).toBeNull();
+    expect(takeoutReasonKey({ reason: "not_a_takeout", status: "failed" })).toBe("takeout.error.not_a_takeout");
+    expect(takeoutReasonKey({ reason: "planning_failed", status: "failed" })).toBe("takeout.error.planning_failed");
+    expect(takeoutReasonKey({ reason: "storage_full", status: "importing" })).toBeNull();
+  });
+
+  it("offers to retry failed files only where the engine allows it", () => {
+    for (const status of ["importing", "paused", "source_missing", "done"] as const) {
+      expect(canRetryFailedTakeout({ failed: 2, status })).toBe(true);
+      expect(canRetryFailedTakeout({ failed: 0, status })).toBe(false);
+    }
+    for (const status of ["planning", "cancelled", "failed"] as const) {
+      expect(canRetryFailedTakeout({ failed: 2, status })).toBe(false);
+    }
   });
 
   it("names the current entry by its file name", () => {

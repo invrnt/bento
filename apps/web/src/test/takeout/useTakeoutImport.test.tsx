@@ -106,6 +106,7 @@ describe("useTakeoutImport", () => {
       "POST /imports/takeout/tki_1/cancel": takeoutImport({ status: "cancelled" }),
       "POST /imports/takeout/tki_1/pause": takeoutImport({ status: "paused" }),
       "POST /imports/takeout/tki_1/resume": takeoutImport({ status: "source_missing" }),
+      "POST /imports/takeout/tki_1/retry-failed": takeoutImport({ failed: 0, status: "source_missing" }),
     });
     const { result } = renderHook(() => useTakeoutImport({ api: takeout, pickers, pollIntervalMs: 60_000 }));
     await waitFor(() => expect(result.current.step).toBe("progress"));
@@ -114,12 +115,15 @@ describe("useTakeoutImport", () => {
     expect(result.current.current?.status).toBe("paused");
     await act(() => result.current.act("resume"));
     expect(result.current.current?.status).toBe("source_missing");
+    await act(() => result.current.act("retry-failed"));
+    expect(result.current.current?.failed).toBe(0);
     await act(() => result.current.act("cancel"));
     expect(result.current.current?.status).toBe("cancelled");
     expect(result.current.acting).toBeNull();
     expect(api.calls.filter((call) => call.method === "POST").map((call) => call.path)).toEqual([
       "/imports/takeout/tki_1/pause",
       "/imports/takeout/tki_1/resume",
+      "/imports/takeout/tki_1/retry-failed",
       "/imports/takeout/tki_1/cancel",
     ]);
 

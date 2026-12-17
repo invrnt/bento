@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import type { TakeoutApi, TakeoutImport, TakeoutImportStatus, TakeoutPreview } from "../../api/takeout";
-import { isUnfinishedTakeout } from "../../api/takeout";
+import { canRetryFailedTakeout, isUnfinishedTakeout } from "../../api/takeout";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Dialog } from "../../components/Dialog";
@@ -20,7 +20,14 @@ import { LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { formatBytes, formatCount, formatMessage, formatPlural } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
-import { entryName, takeoutDone, takeoutPercent, takeoutStatusKeys, takeoutSummary } from "./takeoutModel";
+import {
+  entryName,
+  takeoutDone,
+  takeoutPercent,
+  takeoutReasonKey,
+  takeoutStatusKeys,
+  takeoutSummary,
+} from "./takeoutModel";
 import type { TakeoutImportState, TakeoutPickers } from "./useTakeoutImport";
 import { useTakeoutImport } from "./useTakeoutImport";
 
@@ -158,13 +165,36 @@ function DialogActions({
         {t("takeout.stop")}
       </Button>
     );
+    const retryFailed = canRetryFailedTakeout(current) ? (
+      <Button
+        disabled={busy && acting !== "retry-failed"}
+        leadingIcon={<RotateCw />}
+        loading={acting === "retry-failed"}
+        onClick={() => void state.act("retry-failed")}
+        variant="secondary"
+      >
+        {formatPlural(
+          current.failed,
+          { one: "takeout.retryFailed.one", other: "takeout.retryFailed.other" },
+          { count: formatCount(current.failed) },
+        )}
+      </Button>
+    ) : null;
     switch (current.status) {
       case "planning":
+        // The engine refuses a pause while it plans: only cancel.
+        return (
+          <>
+            {stop}
+            {closeButton()}
+          </>
+        );
       case "importing":
         return (
           <>
             {stop}
             {closeButton()}
+            {retryFailed}
             <Button
               disabled={busy && acting !== "pause"}
               leadingIcon={<Pause />}
@@ -181,6 +211,7 @@ function DialogActions({
           <>
             {stop}
             {closeButton()}
+            {retryFailed}
             <Button
               disabled={busy && acting !== "resume"}
               leadingIcon={current.status === "paused" ? <Play /> : <RotateCw />}
@@ -196,6 +227,7 @@ function DialogActions({
         return (
           <>
             {closeButton()}
+            {retryFailed}
             <Button data-autofocus leadingIcon={<Images />} onClick={onViewPhotos} variant="primary">
               {t("takeout.viewPhotos")}
             </Button>
@@ -308,6 +340,8 @@ function PreviewStep({ paths, preview }: { paths: string[]; preview: TakeoutPrev
 
 function ProgressStep({ item }: { item: TakeoutImport }) {
   const unfinished = isUnfinishedTakeout(item.status);
+  const planning = item.status === "planning";
+  const reasonKey = takeoutReasonKey(item);
   const headingId = useId();
 
   return (
@@ -316,28 +350,39 @@ function ProgressStep({ item }: { item: TakeoutImport }) {
         {t(takeoutStatusKeys[item.status])}
       </h3>
       <div className="grid gap-1.5">
-        <ProgressBar
-          label={t("takeout.progress.label")}
-          tone={progressTone(item.status)}
-          value={takeoutPercent(item)}
-        />
-        <div className="flex flex-wrap justify-between gap-x-3 text-sm tabular-nums text-ink-muted">
-          <span>
-            {formatMessage("takeout.progress.count", {
-              done: formatCount(takeoutDone(item)),
-              total: formatCount(item.total),
-            })}
-          </span>
-          {item.current && unfinished ? (
-            <span className="min-w-0 max-w-full truncate text-ink-subtle" title={item.current}>
-              {formatMessage("takeout.progress.current", { name: entryName(item.current) })}
+        {planning ? (
+          <IndeterminateBar label={t("takeout.progress.label")} />
+        ) : (
+          <ProgressBar
+            label={t("takeout.progress.label")}
+            tone={progressTone(item.status)}
+            value={takeoutPercent(item)}
+          />
+        )}
+        {planning ? null : (
+          <div className="flex flex-wrap justify-between gap-x-3 text-sm tabular-nums text-ink-muted">
+            <span>
+              {formatMessage("takeout.progress.count", {
+                done: formatCount(takeoutDone(item)),
+                total: formatCount(item.total),
+              })}
             </span>
-          ) : null}
-        </div>
+            {item.current && unfinished ? (
+              <span className="min-w-0 max-w-full truncate text-ink-subtle" title={item.current}>
+                {formatMessage("takeout.progress.current", { name: entryName(item.current) })}
+              </span>
+            ) : null}
+          </div>
+        )}
       </div>
       {item.status === "source_missing" ? (
         <Callout role="alert" tone="warning">
           {t("takeout.sourceMissing.body")}
+        </Callout>
+      ) : null}
+      {reasonKey ? (
+        <Callout role="alert" tone={item.status === "failed" ? "danger" : "warning"}>
+          {t(reasonKey)}
         </Callout>
       ) : null}
       {unfinished ? (
@@ -356,6 +401,15 @@ function progressTone(status: TakeoutImportStatus): "accent" | "danger" | "neutr
   if (status === "failed") return "danger";
   if (status === "done") return "success";
   return status === "planning" || status === "importing" ? "accent" : "neutral";
+}
+
+/** The plan has no total yet: a bar that moves without a value (screen readers hear no percentage). */
+function IndeterminateBar({ label }: { label: string }) {
+  return (
+    <div aria-label={label} className="h-1.5 w-full overflow-hidden rounded-full bg-sunken" role="progressbar">
+      <div className="h-full w-1/3 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+    </div>
+  );
 }
 
 function ErrorList({ errors }: { errors: TakeoutImport["errors"] }) {

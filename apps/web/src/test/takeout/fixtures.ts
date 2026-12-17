@@ -7,8 +7,9 @@ export const zips = ["/home/ana/takeout-001.zip", "/home/ana/takeout-002.zip"];
 
 export const preview: TakeoutPreview = {
   albums: [
-    { items: 214, title: "Vacaciones en Cartagena" },
-    { items: 12, title: "Cumpleaños" },
+    { items: 214, key: "Vacaciones en Cartagena", title: "Vacaciones en Cartagena" },
+    { items: 12, key: "Cumpleaños", title: "Cumpleaños" },
+    { items: 3, key: "Cumpleaños(1)", title: "Cumpleaños" },
   ],
   edited_copies: 88,
   favorites: 312,
@@ -32,6 +33,7 @@ export function takeoutImport(overrides: Partial<TakeoutImport> = {}): TakeoutIm
     finished_at: null,
     id: "tki_1",
     imported: 4012,
+    reason: null,
     skipped: 40,
     sources: zips.map((path) => ({ available: true, kind: "zip" as const, path })),
     status: "importing",

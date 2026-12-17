@@ -51,6 +51,8 @@ export const esTakeout = {
   "takeout.pause": "Pausar",
   "takeout.resume": "Reanudar",
   "takeout.retry": "Reintentar",
+  "takeout.retryFailed.one": "Reintentar 1 con error",
+  "takeout.retryFailed.other": "Reintentar {count} con error",
   "takeout.stop": "Cancelar importación",
   "takeout.viewPhotos": "Ver en Fotos",
   "takeout.again": "Importar otra exportación",
@@ -75,4 +77,12 @@ export const esTakeout = {
   "takeout.error.network": "No se pudo conectar con Bento. Revisa que siga abierto.",
   "takeout.error.generic": "No se pudo completar la acción. Inténtalo de nuevo.",
   "takeout.error.tooManyFiles": "Elige como máximo {count} archivos.",
+  "takeout.error.unsupported_source":
+    "Estos archivos no se pueden abrir aquí. Elígelos desde la aplicación de escritorio.",
+  "takeout.error.planning_failed":
+    "No se pudo preparar la importación. Vuelve a elegir los archivos e inténtalo de nuevo.",
+  "takeout.error.nothingToRetry": "Ya no quedan archivos con error para reintentar.",
+  "takeout.reason.storage_full": "El disco donde Bento guarda tus archivos está lleno. Libera espacio y toca Reanudar.",
+  "takeout.reason.storage_unavailable":
+    "Bento no pudo guardar en su almacenamiento. Revisa que el disco esté conectado y tenga espacio, y toca Reanudar.",
 } as const;

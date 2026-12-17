@@ -52,6 +52,8 @@ export const enTakeout: Record<keyof typeof esTakeout, string> = {
   "takeout.pause": "Pause",
   "takeout.resume": "Resume",
   "takeout.retry": "Retry",
+  "takeout.retryFailed.one": "Retry 1 failed",
+  "takeout.retryFailed.other": "Retry {count} failed",
   "takeout.stop": "Cancel import",
   "takeout.viewPhotos": "View in Photos",
   "takeout.again": "Import another export",
@@ -74,4 +76,11 @@ export const enTakeout: Record<keyof typeof esTakeout, string> = {
   "takeout.error.network": "Couldn't reach Bento. Check that it's still open.",
   "takeout.error.generic": "Couldn't complete the action. Try again.",
   "takeout.error.tooManyFiles": "Choose at most {count} files.",
+  "takeout.error.unsupported_source": "These files can't be opened here. Choose them from the desktop app.",
+  "takeout.error.planning_failed": "The import couldn't be prepared. Choose the files again and try once more.",
+  "takeout.error.nothingToRetry": "There are no failed files left to retry.",
+  "takeout.reason.storage_full":
+    "The disk where Bento keeps your files is full. Free up some space, then select Resume.",
+  "takeout.reason.storage_unavailable":
+    "Bento couldn't write to its storage. Check that the disk is connected and has space, then select Resume.",
 };

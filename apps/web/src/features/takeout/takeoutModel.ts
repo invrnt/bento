@@ -1,4 +1,9 @@
-import type { TakeoutImport, TakeoutImportStatus, TakeoutPreviewErrorReason } from "../../api/takeout";
+import type {
+  TakeoutImport,
+  TakeoutImportReason,
+  TakeoutImportStatus,
+  TakeoutPreviewErrorReason,
+} from "../../api/takeout";
 import type { MessageKey } from "../../i18n/dictionary";
 import { formatCount, formatPlural } from "../../lib/format";
 import { apiErrorBody } from "../onboarding/apiErrors";
@@ -10,9 +15,27 @@ const previewReasons: Record<TakeoutPreviewErrorReason, MessageKey> = {
   not_found: "takeout.error.not_found",
   too_many_entries: "takeout.error.too_many_entries",
   unreadable_zip: "takeout.error.unreadable_zip",
+  unsupported_source: "takeout.error.unsupported_source",
 };
 
-/** Plain-language message for a failed preview, start or pause/resume/cancel (`details.reason` first). */
+const importReasons: Record<TakeoutImportReason, MessageKey> = {
+  not_a_takeout: "takeout.error.not_a_takeout",
+  not_found: "takeout.error.not_found",
+  planning_failed: "takeout.error.planning_failed",
+  storage_full: "takeout.reason.storage_full",
+  storage_unavailable: "takeout.reason.storage_unavailable",
+  too_many_entries: "takeout.error.too_many_entries",
+  unreadable_zip: "takeout.error.unreadable_zip",
+  unsupported_source: "takeout.error.unsupported_source",
+};
+
+/** Why the engine paused or failed the import, in plain language; `null` when it did not (or the person paused). */
+export function takeoutReasonKey(item: Pick<TakeoutImport, "reason" | "status">): MessageKey | null {
+  if (item.status !== "paused" && item.status !== "failed") return null;
+  return item.reason && Object.hasOwn(importReasons, item.reason) ? importReasons[item.reason] : null;
+}
+
+/** Plain-language message for a failed preview, start or pause/resume/cancel/retry-failed (`details.reason` first). */
 export function takeoutErrorKey(error: unknown): MessageKey {
   const body = apiErrorBody(error);
   const reason =
@@ -22,6 +45,7 @@ export function takeoutErrorKey(error: unknown): MessageKey {
   }
   if (reason === "import_running") return "takeout.error.importRunning";
   if (reason === "invalid_state") return "takeout.error.invalidState";
+  if (reason === "nothing_to_retry") return "takeout.error.nothingToRetry";
   if (body?.code === "network_error") return "takeout.error.network";
   return "takeout.error.generic";
 }
