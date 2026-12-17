@@ -23,6 +23,9 @@ turns `[Unreleased]` into the dated release section.
 
 ### Changed
 
+- **Desktop**: an AppImage in a folder you can write now updates itself in place, like the install script's copy:
+  Bento downloads and verifies the new AppImage, replaces the old file at the same path and restarts. Before, it only
+  opened the release page.
 - **Desktop**: PDFs in Quick Look now fill the window below the title bar, with the pages centered and no thumbnail sidebar, like a browser's built-in reader.
 
 ### Fixed

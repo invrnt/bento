@@ -82,12 +82,23 @@ and only then picks the manifest asset:
   `dpkg`) exist. Bento downloads the `installer` (`.deb`), stops its services, runs
   `pkexec apt-get install -y <file>` (the desktop's polkit agent asks for the password) and relaunches. A dismissed
   prompt reports `updates_install_cancelled` and the services start again.
-- Anything else (an AUR package owned by pacman, RPM, AppImage, Flatpak, Snap or a read-only folder) is updated by
-  its own manager: `installMode` is `manual`, nothing is downloaded and the install button opens the release page.
+- `appimage`: `APPIMAGE` is an absolute path to a regular file (not a link) owned by the user and not writable by
+  everyone, this executable runs from its mount (`APPDIR`) and the file's folder is writable. Bento downloads the
+  `appimage` asset (`Bento-<version>-x86_64.AppImage`), copies it next to the old file as
+  `.<name>.update` while it keeps running (mode `0755`, `fsync`, checked again against the manifest's size and
+  SHA-256), stops its services, renames it over the old AppImage (same path, so desktop entries and autostart keep
+  working) and relaunches the AppImage file itself (`app.relaunch({ execPath })`): a plain relaunch would start the
+  executable inside the old AppImage's mount. A failed step removes the staged copy and leaves the old AppImage alone;
+  a copy an interrupted update left behind is removed on the next launch. A release whose manifest has no `appimage`
+  asset (or an `arm64` build) is offered the manual way, like the next point.
+- Anything else (an AUR package owned by pacman, RPM, an AppImage Bento cannot replace, Flatpak, Snap or a read-only
+  folder) is updated by its own manager: `installMode` is `manual`, nothing is downloaded and the install button opens
+  the release page.
 
 Manifest asset kinds a version does not know are ignored, so a release can add new Linux kinds without breaking older
 clients' checks. The Linux x64 manifest lists `installer` (`.deb`), `portable-archive` (`.zip`) and `appimage`
-(`Bento-X.Y.Z-x86_64.AppImage`).
+(`Bento-X.Y.Z-x86_64.AppImage`); versions before the `appimage` kind skip it and keep pointing AppImages to the
+release page.
 
 ## Firma de manifiestos del updater
 
