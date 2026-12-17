@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
 ### Added
 
 - **Desktop**, **Backend**, **CLI**: import a Google Photos library from Google Takeout (the `takeout-*.zip` files or the extracted
@@ -388,7 +390,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.4.9...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/invrnt/bento/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/invrnt/bento/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/invrnt/bento/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/invrnt/bento/compare/v0.4.6...v0.4.7
