@@ -94,4 +94,6 @@ internal class RustContentImports(private val bridge: ContentImports) : FfiConte
     override fun describe(handle: Long): String = hostCall { bridge.describe(handle) }
 
     override fun adopt(handle: Long): Int = hostCall { bridge.adopt(handle) }
+
+    override fun openDocument(uri: String): Int = hostCall { bridge.openDocument(uri) }
 }

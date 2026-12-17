@@ -79,6 +79,15 @@ impl ContentImportsBridge for FakeContentImports {
             .ok_or_else(|| BridgeException::new("not_found", ""))?;
         Ok(i64::from(std::fs::File::open(path).unwrap().into_raw_fd()))
     }
+
+    /// `content://fake<absolute path>` stands for a document the app holds a persisted grant for.
+    fn open_document(&self, uri: String) -> Result<i64, BridgeException> {
+        let path = uri
+            .strip_prefix("content://fake")
+            .ok_or_else(|| BridgeException::new("permission_denied", ""))?;
+        let file = std::fs::File::open(path).map_err(|_| BridgeException::new("not_found", ""))?;
+        Ok(i64::from(file.into_raw_fd()))
+    }
 }
 
 #[derive(Default)]
@@ -788,4 +797,65 @@ fn export_is_deterministic_and_covers_the_android_contract() {
             .all(|key| asset.contains_key(*key))
     );
     assert_eq!(schema["info"]["version"], "0.0.0");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn takeout_zips_picked_as_documents_import_through_the_bridge() {
+    use std::io::Write;
+
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let android = android(dir.path());
+    let app = &android.app;
+    let zip_path = dir.path().join("takeout-001.zip");
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+    let year = "Takeout/Google Fotos/Photos from 2019";
+    for (name, bytes) in [
+        (format!("{year}/IMG_0001.jpg"), jpeg(0)),
+        (
+            format!("{year}/IMG_0001.jpg.supplemental-metadata.json"),
+            json!({"title": "IMG_0001.jpg", "photoTakenTime": {"timestamp": "1562235072"}, "favorited": true})
+                .to_string()
+                .into_bytes(),
+        ),
+        (format!("{year}/IMG_0002.jpg"), jpeg(1)),
+    ] {
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&bytes).unwrap();
+    }
+    writer.finish().unwrap();
+    let uri = format!("content://fake{}", zip_path.display());
+
+    let preview = app
+        .post_json("/api/imports/takeout/preview", json!({"paths": [uri]}))
+        .await
+        .expect(200);
+    assert_eq!(preview["photos"], 2);
+    assert_eq!(preview["favorites"], 1);
+    assert_eq!(preview["sources"][0]["path"], uri.as_str());
+    let denied = app
+        .post_json(
+            "/api/imports/takeout/preview",
+            json!({"paths": ["content://other/document/1"]}),
+        )
+        .await;
+    assert_eq!(
+        denied.expect_error(422, "validation_failed")["error"]["details"]["reason"],
+        "not_found"
+    );
+
+    let started = app
+        .post_json("/api/imports/takeout", json!({"paths": [uri]}))
+        .await
+        .expect(202);
+    let id = started["id"].as_str().unwrap().to_string();
+    assert_eq!(started["sources"][0]["available"], true);
+    let takeout = common::pipeline(&app.settings).takeout.clone();
+    while takeout.run_batch(&id).await.unwrap() {}
+    let done = app.get(&format!("/api/imports/takeout/{id}")).await.expect(200);
+    assert_eq!(done["status"], "done", "{done}");
+    assert_eq!(done["imported"], 2);
+    assert_eq!(done["failed"], 0);
 }

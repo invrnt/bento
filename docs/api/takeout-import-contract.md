@@ -30,8 +30,8 @@ per import; a zip entry whose declared size does not match the bytes read fails 
 
 ## Routes
 
-All bodies are JSON. `paths` are absolute local paths (desktop/CLI) of `.zip` files or one folder; Android passes fd
-handles through `bento-ffi` instead (same application service; not wired yet).
+All bodies are JSON. `paths` are absolute local paths (desktop/CLI) of `.zip` files or one folder; on Android they are
+the `content://` URIs of the picked zips (see "Android" below).
 
 ### `POST /api/imports/takeout/preview`
 
@@ -58,7 +58,7 @@ Response `200`:
 
 Errors: `422 validation_failed` with `details.reason` in `not_absolute`, `not_found`, `not_a_takeout` (no Google Photos
 folder found), `unreadable_zip`, `inside_data_dir` (the path is inside Bento's data directory, or contains it),
-`too_many_entries`; source reasons also carry `details.source_index`. A body without 1–200 non-empty paths is the
+`too_many_entries`, `unsupported_source` (a `content://` URI where the engine cannot open documents: desktop and CLI); source reasons also carry `details.source_index`. A body without 1–200 non-empty paths is the
 standard request validation `422` (`{"detail": [...]}`).
 
 ### `POST /api/imports/takeout`
@@ -100,7 +100,8 @@ Planning happens inside this request, so `planning` is never seen through the AP
 already in Bento (sha256). `skipped`: trashed in Google Photos, or the bytes are in Bento's trash (a deliberate delete is
 never brought back). `albums`: Bento albums this import made. `current`: the path (inside the Google Photos folder) of
 the file being imported. Timestamps are UTC (`…Z`, microseconds when not zero). `sources[].available` says whether the
-path still exists. `errors` holds at most the first 50 failed items, in plan order: `path` inside the Google Photos
+path still exists; a `content://` source is not opened to check (its provider might download it), so it reads `true`
+unless the import is `source_missing`. `errors` holds at most the first 50 failed items, in plan order: `path` inside the Google Photos
 folder, `error` an error code (`content_unreadable` for a truncated or unreadable entry, `storage_unavailable`, ...).
 `404 not_found` for an unknown id.
 
@@ -111,6 +112,21 @@ Return the import. `pause` (from `importing`) takes effect between two files. `r
 `409 conflict` (`import_running`) while another import runs. `cancel` (from any unfinished status) keeps what was
 already imported; the rest stays pending and is never imported. Invalid transitions return `409 conflict` with
 `details.reason = "invalid_state"`.
+
+## Android
+
+The zips are picked with the system document picker (`ACTION_OPEN_DOCUMENT`, several, `application/zip`) and named by
+their `content://` URIs in `paths`; the app takes a persisted read grant on each. A path that starts with `content://`
+is a document source (`TakeoutSourceRef::Document`, always a zip): it is kept as given (no canonicalization; repeats
+dropped; a URI without an authority and a path, or with whitespace or control characters, is `not_found`) and stored
+as the source's `path`. The archive reader opens it through `TakeoutDocumentOpener`, which on Android is the
+`content_imports` bridge's `openDocument(uri)`: Kotlin checks the persisted read grant and returns a new detached fd,
+the engine adopts it (`File`) and keeps the parsed archive in its pool while the process lives. Because the URI, not an
+fd, is stored, a batch after a process restart reopens the zip without the picker. A refused or missing document
+(grant revoked, file deleted) is `not_found`, so a running import stops as `source_missing`; a document that is not a
+regular file (a streaming provider's pipe) is `unreadable_zip`. The `inside_data_dir` rule does not apply: the host
+only opens documents the person granted through the picker, never the app's own files. The app gives the grants back
+when the import ends. Where no opener is configured (desktop, CLI) `content://` paths fail with `unsupported_source`.
 
 ## Import rules
 

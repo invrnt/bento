@@ -6,13 +6,15 @@ mod zip;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::sync::Arc;
 
 use bento_domain::errors::DomainError;
 use bento_ports::takeout::{
     MAX_TAKEOUT_ENTRIES, MAX_TAKEOUT_JSON_BYTES, MAX_TAKEOUT_MEDIA_BYTES, REASON_IO, REASON_NOT_ABSOLUTE,
     REASON_NOT_FOUND, REASON_SIZE_MISMATCH, REASON_TOO_LARGE, REASON_TOO_MANY_ENTRIES, REASON_UNKNOWN_SOURCE,
-    REASON_UNSAFE_PATH, TakeoutArchivePort, TakeoutEntry, TakeoutSourceInfo, TakeoutSourceKind, TakeoutSourceRef,
-    is_safe_entry_path, takeout_entry_error, takeout_error_reason, takeout_source_error,
+    REASON_UNSAFE_PATH, REASON_UNSUPPORTED_SOURCE, TakeoutArchivePort, TakeoutDocumentOpener, TakeoutEntry,
+    TakeoutSourceInfo, TakeoutSourceKind, TakeoutSourceRef, is_safe_entry_path, takeout_entry_error,
+    takeout_error_reason, takeout_source_error,
 };
 
 use self::zip::ZipPool;
@@ -22,10 +24,12 @@ const COPY_BUFFER_BYTES: usize = 256 * 1024;
 /// Reads Takeout zips in place (no unzipping) and extracted folders (symlinks are never followed).
 ///
 /// Zips are opened per call; a small pool keeps parsed archives so per-item reads of a large zip do not re-read its
-/// central directory. Each archive is used by one call at a time, so concurrent calls are safe.
+/// central directory. Each archive is used by one call at a time, so concurrent calls are safe. Android documents
+/// (`content://` zips) are opened through the [`TakeoutDocumentOpener`] given with [`Self::with_documents`].
 pub struct TakeoutArchiveReader {
     zips: ZipPool,
     max_entries: usize,
+    documents: Option<Arc<dyn TakeoutDocumentOpener>>,
 }
 
 impl Default for TakeoutArchiveReader {
@@ -39,7 +43,14 @@ impl TakeoutArchiveReader {
         Self {
             zips: ZipPool::default(),
             max_entries: MAX_TAKEOUT_ENTRIES,
+            documents: None,
         }
+    }
+
+    /// Reads [`TakeoutSourceRef::Document`] sources (always zips) through `opener`.
+    pub fn with_documents(mut self, opener: Arc<dyn TakeoutDocumentOpener>) -> Self {
+        self.documents = Some(opener);
+        self
     }
 
     /// Lowers the entry limit (tests).
@@ -53,14 +64,27 @@ impl TakeoutArchiveReader {
     }
 }
 
-/// A source resolved to a local path.
+/// Where a resolved source is read from.
+enum Location<'a> {
+    Path(&'a Path),
+    Document {
+        uri: &'a str,
+        opener: &'a dyn TakeoutDocumentOpener,
+    },
+}
+
+/// A resolved source.
 struct Source<'a> {
     index: usize,
-    path: &'a Path,
+    location: Location<'a>,
     kind: TakeoutSourceKind,
 }
 
-fn resolve(sources: &[TakeoutSourceRef], index: usize) -> Result<Source<'_>, DomainError> {
+fn resolve<'a>(
+    sources: &'a [TakeoutSourceRef],
+    index: usize,
+    documents: Option<&'a dyn TakeoutDocumentOpener>,
+) -> Result<Source<'a>, DomainError> {
     let Some(source) = sources.get(index) else {
         return Err(takeout_source_error(
             index,
@@ -90,7 +114,25 @@ fn resolve(sources: &[TakeoutSourceRef], index: usize) -> Result<Source<'_>, Dom
                     "Takeout source is not a file or folder",
                 ));
             };
-            Ok(Source { index, path, kind })
+            Ok(Source {
+                index,
+                location: Location::Path(path),
+                kind,
+            })
+        }
+        TakeoutSourceRef::Document(uri) => {
+            let Some(opener) = documents else {
+                return Err(takeout_source_error(
+                    index,
+                    REASON_UNSUPPORTED_SOURCE,
+                    "Takeout documents cannot be opened here",
+                ));
+            };
+            Ok(Source {
+                index,
+                location: Location::Document { uri, opener },
+                kind: TakeoutSourceKind::Zip,
+            })
         }
     }
 }
@@ -139,9 +181,9 @@ impl EntrySink<'_> {
 
 impl TakeoutArchiveReader {
     fn walk(&self, source: &Source<'_>, sink: &mut EntrySink<'_>) -> Result<(), DomainError> {
-        match source.kind {
-            TakeoutSourceKind::Zip => self.zips.list(source, sink),
-            TakeoutSourceKind::Folder => folder::list(source, sink),
+        match (&source.location, source.kind) {
+            (Location::Path(root), TakeoutSourceKind::Folder) => folder::list(root, sink),
+            _ => self.zips.list(source, sink),
         }
     }
 
@@ -153,7 +195,7 @@ impl TakeoutArchiveReader {
         path: &str,
         f: impl FnOnce(&mut dyn Read, u64) -> Result<T, DomainError>,
     ) -> Result<T, DomainError> {
-        let source = resolve(sources, source_index)?;
+        let source = resolve(sources, source_index, self.documents.as_deref())?;
         if !is_safe_entry_path(path) {
             return Err(takeout_entry_error(
                 source_index,
@@ -162,9 +204,9 @@ impl TakeoutArchiveReader {
                 "Unsafe Takeout entry path",
             ));
         }
-        match source.kind {
-            TakeoutSourceKind::Zip => self.zips.with_entry(&source, path, f),
-            TakeoutSourceKind::Folder => folder::with_entry(&source, path, f),
+        match (&source.location, source.kind) {
+            (Location::Path(root), TakeoutSourceKind::Folder) => folder::with_entry(source.index, root, path, f),
+            _ => self.zips.with_entry(&source, path, f),
         }
     }
 }
@@ -173,7 +215,7 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
     fn inspect(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutSourceInfo>, DomainError> {
         let mut infos = Vec::with_capacity(sources.len());
         for index in 0..sources.len() {
-            let source = match resolve(sources, index) {
+            let source = match resolve(sources, index, self.documents.as_deref()) {
                 Ok(source) => source,
                 Err(error) => {
                     infos.push(unreadable(TakeoutSourceKind::Zip, &error));
@@ -213,7 +255,7 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
         let mut entries = Vec::new();
         let limit = self.entry_limit();
         for index in 0..sources.len() {
-            let source = resolve(sources, index)?;
+            let source = resolve(sources, index, self.documents.as_deref())?;
             let mut sink = EntrySink {
                 limit,
                 count: entries.len(),
@@ -279,6 +321,10 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
             output.flush().map_err(|error| io_error(source_index, path, &error))?;
             Ok(written)
         })
+    }
+
+    fn opens_documents(&self) -> bool {
+        self.documents.is_some()
     }
 }
 

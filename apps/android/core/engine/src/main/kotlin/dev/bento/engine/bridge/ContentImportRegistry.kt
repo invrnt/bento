@@ -21,7 +21,18 @@ interface DescriptorOpener {
     fun describe(uri: String): ContentDescription
 
     fun close(fd: Int)
+
+    /** A new detached descriptor on a document the app holds a persisted read grant for. */
+    fun openDocument(uri: String): Int = throw BridgeException(BridgeException.UNSUPPORTED, "documents not supported")
 }
+
+/**
+ * Whether [uri] may be opened as a document: a `content://` URI the app holds a persisted read grant for ([grants]:
+ * URI → read granted). Nothing else, so the engine cannot be asked to open the app's own files or arbitrary
+ * providers.
+ */
+fun hasPersistedReadGrant(uri: String, grants: Map<String, Boolean>): Boolean =
+    uri.startsWith("content://") && grants[uri] == true
 
 /**
  * [ContentImports]: Kotlin registers a content URI (share sheet, SAF) and passes the returned handle to
@@ -59,6 +70,8 @@ class ContentImportRegistry(
         } ?: throw BridgeException(BridgeException.NOT_FOUND, "unknown import handle")
         return BridgeJson.encodeToString(ContentDescription.serializer(), entry.description)
     }
+
+    override fun openDocument(uri: String): Int = opener.openDocument(uri)
 
     override fun adopt(handle: Long): Int {
         val entry = synchronized(entries) {
@@ -129,5 +142,16 @@ class ContentResolverDescriptorOpener(private val resolver: ContentResolver) : D
 
     override fun close(fd: Int) {
         android.os.ParcelFileDescriptor.adoptFd(fd).close()
+    }
+
+    override fun openDocument(uri: String): Int = bridgeCall {
+        val grants = resolver.persistedUriPermissions.associate { it.uri.toString() to it.isReadPermission }
+        if (!hasPersistedReadGrant(uri, grants)) {
+            throw BridgeException(BridgeException.PERMISSION_DENIED, "no persisted read grant")
+        }
+        val pfd =
+            resolver.openFileDescriptor(Uri.parse(uri), "r")
+                ?: throw BridgeException(BridgeException.NOT_FOUND, "document not found")
+        pfd.detachFd()
     }
 }

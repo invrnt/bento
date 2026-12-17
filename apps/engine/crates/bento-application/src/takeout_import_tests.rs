@@ -19,6 +19,10 @@ use crate::vault::tests_support::MemoryJobs;
 
 const ROOT: &str = "Takeout/Google Fotos";
 
+fn path_text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
 fn sidecar(title: &str, seconds: i64, location: Option<(f64, f64)>, favorited: bool, trashed: bool) -> Vec<u8> {
     let (lat, lon) = location.unwrap_or((0.0, 0.0));
     serde_json::json!({
@@ -37,6 +41,8 @@ fn sidecar(title: &str, seconds: i64, location: Option<(f64, f64)>, favorited: b
 struct FakeArchive {
     files: Vec<BTreeMap<String, Vec<u8>>>,
     missing: AtomicBool,
+    /// Opens `content://` documents (Android).
+    documents: AtomicBool,
 }
 
 impl FakeArchive {
@@ -49,6 +55,10 @@ impl FakeArchive {
 }
 
 impl TakeoutArchivePort for FakeArchive {
+    fn opens_documents(&self) -> bool {
+        self.documents.load(Ordering::SeqCst)
+    }
+
     fn inspect(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutSourceInfo>, DomainError> {
         let missing = self.missing.load(Ordering::SeqCst);
         Ok(sources
@@ -377,7 +387,7 @@ impl Harness {
         }
         let archive = Arc::new(FakeArchive {
             files,
-            missing: AtomicBool::new(false),
+            ..FakeArchive::default()
         });
         let repo = Arc::new(MemoryRepo::default());
         let ingestion = Arc::new(FakeIngestion::default());
@@ -719,4 +729,60 @@ async fn paths_must_be_absolute_existing_takeouts_outside_the_data_dir() {
         "not_found"
     );
     assert!(other.repo.imports.lock().is_empty());
+}
+
+#[tokio::test]
+async fn android_documents_are_sources_kept_as_their_uri() {
+    let h = Harness::new(library_zips());
+    let uris: Vec<String> = vec![
+        "content://com.android.providers.downloads.documents/document/msf%3A31".into(),
+        "content://com.android.externalstorage.documents/document/primary%3ADownload%2Ftakeout-2.zip".into(),
+    ];
+    let reason = |error: DomainError| error.details["reason"].as_str().unwrap().to_string();
+    // Desktop and CLI: no document opener.
+    assert_eq!(
+        reason(h.service.preview(&uris).await.unwrap_err()),
+        REASON_UNSUPPORTED_SOURCE
+    );
+
+    h.archive.documents.store(true, Ordering::SeqCst);
+    for bad in [
+        "content://",
+        "content:///x",
+        "content://auth",
+        "content://auth/a b",
+        "content://auth/a\nb",
+    ] {
+        assert_eq!(
+            reason(h.service.preview(&[bad.to_string()]).await.unwrap_err()),
+            "not_found",
+            "{bad:?}"
+        );
+    }
+    let mut repeated = uris.clone();
+    repeated.push(uris[0].clone());
+    let preview = h.service.preview(&repeated).await.unwrap();
+    let shown: Vec<&str> = preview.sources.iter().map(|source| source.path.as_str()).collect();
+    assert_eq!(shown, [uris[0].as_str(), uris[1].as_str()]);
+    assert_eq!(preview.preview.photos, 5);
+
+    let view = h.service.start(&uris).await.unwrap();
+    assert_eq!(view.import.sources[0].path, uris[0]);
+    assert_eq!(view.available, [true, true]);
+    let id = view.import.id;
+    h.service.run_batch(&id).await.unwrap();
+    h.archive.missing.store(true, Ordering::SeqCst);
+    h.service.run_batch(&id).await.unwrap();
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::SourceMissing);
+    assert_eq!(view.available, [false, false]);
+    h.archive.missing.store(false, Ordering::SeqCst);
+    assert_eq!(
+        h.service.resume(&id).await.unwrap().import.status,
+        TakeoutImportStatus::Importing
+    );
+    h.run_all(&id).await;
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::Done);
+    assert_eq!(view.import.counters.imported, 4);
 }

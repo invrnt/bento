@@ -563,8 +563,14 @@ pub fn build_storage_pipeline(
         clock_port.clone(),
         PhotosUseCasesOptions::default(),
     ));
+    // On Android the person picks the zips with the system picker: they are read as `content://` documents through
+    // the `content_imports` bridge.
+    let mut takeout_archive = TakeoutArchiveReader::new();
+    if let Some(documents) = services::android_host(settings).and_then(|host| host.content_imports.clone()) {
+        takeout_archive = takeout_archive.with_documents(documents);
+    }
     let takeout = Arc::new(TakeoutImportService::new(
-        Arc::new(TakeoutArchiveReader::new()),
+        Arc::new(takeout_archive),
         Arc::new(SQLiteTakeoutImportRepository::new(factory.clone())),
         ingestion.clone(),
         takeout_library,

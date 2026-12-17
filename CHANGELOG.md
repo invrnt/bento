@@ -21,6 +21,8 @@ turns `[Unreleased]` into the dated release section.
   folder, read in place) with its capture dates, locations, favorites and albums, skipping duplicates and the trash.
   The import runs in the background, survives a restart and can be paused, resumed or cancelled
   (`bento import takeout PATH…`).
+- **Android**: Ajustes › Respaldo › "Importar desde Google Fotos": pick the Takeout `.zip` files, see what will be
+  imported, then follow, pause, resume or cancel the import, which continues after the app is closed.
 
 ### Changed
 

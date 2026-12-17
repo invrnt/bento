@@ -62,21 +62,49 @@ pub const ENTRY_ERROR_REASONS: &[&str] = &[
     REASON_IO,
 ];
 
+/// Prefix of the Android document URIs a source may be (`content://<authority>/...`).
+pub const CONTENT_URI_PREFIX: &str = "content://";
+
 /// One source of an import.
-///
-/// Only absolute paths for now. Android hands over a file descriptor of a zip opened through SAF; an `Fd` variant
-/// (opened as `/proc/self/fd/N`, no `unsafe`) can be added here when `bento-ffi` wires it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TakeoutSourceRef {
     /// An absolute path to a `.zip` file or to an extracted folder.
     Path(PathBuf),
+    /// An Android document (`content://` URI of a `.zip` the person picked with the system picker), opened through
+    /// [`TakeoutDocumentOpener`] each time it is needed, so it can be read again after the process restarts.
+    Document(String),
 }
 
 impl TakeoutSourceRef {
     pub fn path(path: impl Into<PathBuf>) -> Self {
         Self::Path(path.into())
     }
+
+    /// The source a stored import names: a `content://` URI is a document, anything else a path.
+    pub fn from_stored(text: &str) -> Self {
+        if is_content_uri(text) {
+            Self::Document(text.to_string())
+        } else {
+            Self::Path(PathBuf::from(text))
+        }
+    }
+}
+
+/// Whether `text` starts with `content://` (ASCII case-insensitive scheme).
+pub fn is_content_uri(text: &str) -> bool {
+    text.get(..CONTENT_URI_PREFIX.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(CONTENT_URI_PREFIX))
+}
+
+/// Opens Android documents ([`TakeoutSourceRef::Document`]) for reading. Blocking.
+///
+/// The host only opens URIs the app holds a persisted read grant for, so a document can be opened again after a
+/// process restart, and nothing else (the app's own files included) can be named this way.
+pub trait TakeoutDocumentOpener: Send + Sync {
+    /// A new read-only handle on the document; the caller owns and closes it. `NotFound` when the document is gone,
+    /// `PermissionDenied` when the grant was revoked.
+    fn open(&self, uri: &str) -> std::io::Result<std::fs::File>;
 }
 
 bento_domain::str_enum! {
@@ -142,6 +170,12 @@ pub trait TakeoutArchivePort: Send + Sync {
         path: &str,
         dest: &Path,
     ) -> Result<u64, DomainError>;
+
+    /// Whether [`TakeoutSourceRef::Document`] sources can be opened here (Android, with the host bridge). Elsewhere
+    /// they fail with [`REASON_UNSUPPORTED_SOURCE`].
+    fn opens_documents(&self) -> bool {
+        false
+    }
 }
 
 /// Takeout imports and their items (device-local, never synced).
@@ -267,6 +301,20 @@ mod tests {
         ] {
             assert!(!is_safe_entry_path(path), "{path:?}");
         }
+    }
+
+    #[test]
+    fn stored_sources() {
+        assert_eq!(
+            TakeoutSourceRef::from_stored("content://com.android.providers.downloads.documents/document/12"),
+            TakeoutSourceRef::Document("content://com.android.providers.downloads.documents/document/12".into())
+        );
+        assert!(is_content_uri("CONTENT://a/b"));
+        assert_eq!(
+            TakeoutSourceRef::from_stored("/home/a/takeout.zip"),
+            TakeoutSourceRef::path("/home/a/takeout.zip")
+        );
+        assert!(!is_content_uri("/content://x") && !is_content_uri("content:/"));
     }
 
     #[test]

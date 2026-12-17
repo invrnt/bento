@@ -92,4 +92,78 @@
     <string name="backup_stall_title">El respaldo lleva un día detenido</string>
     <string name="backup_stall_body">Tu teléfono puede estar deteniendo Bento en segundo plano. Hay pasos para tu marca.</string>
     <string name="backup_stall_help">Ver cómo arreglarlo</string>
+    <!-- Ajustes › Respaldo › Importar desde Google Fotos (design/takeout-import.md) -->
+    <string name="takeout_title">Importar desde Google Fotos</string>
+    <string name="takeout_entry_summary">Trae tus fotos, videos, álbumes y favoritas desde Google Takeout.</string>
+    <string name="takeout_description">Trae tus fotos, videos, álbumes y favoritas desde una exportación de Google.</string>
+    <string name="takeout_how_title">Cómo conseguir tu exportación</string>
+    <string name="takeout_how_open">Abre Google Takeout en takeout.google.com.</string>
+    <string name="takeout_how_choose">Elige solo Google Fotos y el formato .zip.</string>
+    <string name="takeout_how_download">Descarga en este teléfono todos los archivos .zip que te envíe Google y elígelos aquí.</string>
+    <string name="takeout_open_takeout">Abrir Google Takeout</string>
+    <string name="takeout_pick">Elegir archivos .zip</string>
+    <string name="takeout_checking">Revisando la exportación…</string>
+    <plurals name="takeout_files_chosen">
+        <item quantity="one">%d archivo elegido</item>
+        <item quantity="many">%d archivos elegidos</item>
+        <item quantity="other">%d archivos elegidos</item>
+    </plurals>
+    <string name="takeout_preview_title">Lo que se importará</string>
+    <string name="takeout_preview_photos">Fotos</string>
+    <string name="takeout_preview_videos">Videos</string>
+    <string name="takeout_preview_albums">Álbumes</string>
+    <string name="takeout_preview_favorites">Favoritas</string>
+    <string name="takeout_preview_location">Con ubicación</string>
+    <string name="takeout_preview_size">Tamaño</string>
+    <plurals name="takeout_preview_trash">
+        <item quantity="one">%1$s elemento de la papelera de Google no se importará.</item>
+        <item quantity="many">%1$s elementos de la papelera de Google no se importarán.</item>
+        <item quantity="other">%1$s elementos de la papelera de Google no se importarán.</item>
+    </plurals>
+    <string name="takeout_preview_note">Lo que ya está en Bento no se duplicará. Puedes salir de esta pantalla mientras se importa; el avance se ve en Actividad.</string>
+    <string name="takeout_preview_empty">Esta exportación no tiene fotos ni videos para importar.</string>
+    <string name="takeout_start">Importar</string>
+    <string name="takeout_choose_other">Elegir otros archivos</string>
+    <string name="takeout_status_planning">Preparando la importación…</string>
+    <string name="takeout_status_importing">Importando desde Google Fotos…</string>
+    <string name="takeout_status_paused">Importación en pausa</string>
+    <string name="takeout_status_source_missing">No se pueden leer los archivos de la exportación</string>
+    <string name="takeout_status_done">Importación terminada</string>
+    <string name="takeout_status_cancelled">Importación cancelada</string>
+    <string name="takeout_status_failed">La importación se detuvo por un error</string>
+    <string name="takeout_source_missing_body">Deja los archivos .zip donde estaban (sin moverlos ni borrarlos) y toca Reintentar. Si ya no están, cancela e impórtalos de nuevo: lo que ya se importó no se duplica.</string>
+    <string name="takeout_progress_count">%1$s de %2$s</string>
+    <string name="takeout_progress_label">Progreso de la importación: %1$s de %2$s</string>
+    <string name="takeout_progress_current">Importando %1$s</string>
+    <string name="takeout_cancel_hint">Si cancelas, lo que ya se importó se queda en Bento.</string>
+    <string name="takeout_pause">Pausar</string>
+    <string name="takeout_stop">Cancelar importación</string>
+    <string name="takeout_done">Listo</string>
+    <plurals name="takeout_summary_imported">
+        <item quantity="one">%1$s importada</item>
+        <item quantity="many">%1$s importadas</item>
+        <item quantity="other">%1$s importadas</item>
+    </plurals>
+    <plurals name="takeout_summary_duplicates">
+        <item quantity="one">%1$s ya estaba en Bento</item>
+        <item quantity="many">%1$s ya estaban en Bento</item>
+        <item quantity="other">%1$s ya estaban en Bento</item>
+    </plurals>
+    <plurals name="takeout_summary_failed">
+        <item quantity="one">%1$s con error</item>
+        <item quantity="many">%1$s con error</item>
+        <item quantity="other">%1$s con error</item>
+    </plurals>
+    <plurals name="takeout_summary_albums">
+        <item quantity="one">%1$s álbum creado</item>
+        <item quantity="many">%1$s álbumes creados</item>
+        <item quantity="other">%1$s álbumes creados</item>
+    </plurals>
+    <string name="takeout_error_not_a_takeout">Estos archivos no parecen una exportación de Google Fotos.</string>
+    <string name="takeout_error_unreadable">Uno de los archivos .zip está dañado, incompleto o no está en este teléfono. Descárgalo de nuevo desde Google Takeout.</string>
+    <string name="takeout_error_not_found">No se pudieron abrir algunos de los archivos elegidos. Elígelos de nuevo.</string>
+    <string name="takeout_error_too_large">La exportación es demasiado grande para importarla de una vez. Elige menos archivos .zip.</string>
+    <string name="takeout_error_running">Ya hay una importación de Google Fotos en curso.</string>
+    <string name="takeout_error_invalid_state">La importación cambió de estado. Inténtalo de nuevo.</string>
+    <string name="takeout_error_network">No se pudo conectar con Bento. Inténtalo de nuevo.</string>
 </resources>

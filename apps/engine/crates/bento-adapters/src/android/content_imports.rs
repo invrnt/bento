@@ -1,12 +1,19 @@
-//! `ContentImportsPort` over the `ContentImports` bridge (`describe(handle)`, `adopt(handle): Int`).
+//! `ContentImportsPort` over the `ContentImports` bridge (`describe(handle)`, `adopt(handle): Int`), and
+//! `TakeoutDocumentOpener` over its `open_document(uri): Int`.
 
+use std::fs::File;
+use std::io;
 use std::sync::Arc;
 
 use serde_json::Value;
 
 use bento_ports::device::{ContentDescription, ContentHandleError, ContentImportsPort};
+use bento_ports::takeout::{TakeoutDocumentOpener, is_content_uri};
 
-use crate::android::bridge::{BridgeException, call, call_json, descriptor_is_open, json_str_or_empty};
+use crate::android::bridge::{
+    BRIDGE_UNSUPPORTED, BridgeException, adopt_descriptor, bridge_error, call, call_json, descriptor_is_open,
+    json_str_or_empty,
+};
 
 /// The Kotlin `ContentImports` bridge.
 pub trait ContentImportsBridge: Send + Sync {
@@ -15,6 +22,13 @@ pub trait ContentImportsBridge: Send + Sync {
 
     /// Detach the handle's file descriptor (one-time); ownership passes to the caller.
     fn adopt(&self, handle: i64) -> Result<i64, BridgeException>;
+
+    /// A new detached read-only descriptor on a `content://` document the app holds a persisted read grant for
+    /// (Takeout zips); ownership passes to the caller. `permission_denied` without the grant, `not_found` when the
+    /// document is gone.
+    fn open_document(&self, _uri: String) -> Result<i64, BridgeException> {
+        Err(BridgeException::new(BRIDGE_UNSUPPORTED, String::new()))
+    }
 }
 
 pub struct BridgeContentImports {
@@ -57,6 +71,29 @@ impl BridgeContentImports {
             return Err(ContentHandleError::new("io"));
         }
         Ok(descriptor)
+    }
+}
+
+impl TakeoutDocumentOpener for BridgeContentImports {
+    fn open(&self, uri: &str) -> io::Result<File> {
+        if !is_content_uri(uri) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a content URI"));
+        }
+        let descriptor = self.bridge.open_document(uri.to_string()).map_err(|error| {
+            let error = bridge_error(&error);
+            let kind = if error.is_not_found() {
+                io::ErrorKind::NotFound
+            } else if error.is_permission_denied() {
+                io::ErrorKind::PermissionDenied
+            } else if error.is_unsupported() {
+                io::ErrorKind::Unsupported
+            } else {
+                io::ErrorKind::Other
+            };
+            // The bridge code only: the URI and the host message never reach errors or logs.
+            io::Error::new(kind, error.code)
+        })?;
+        adopt_descriptor(descriptor)
     }
 }
 
@@ -117,6 +154,45 @@ mod tests {
             let file = std::fs::File::open(path).map_err(|_| BridgeException::new("io", "open"))?;
             Ok(i64::from(file.into_raw_fd()))
         }
+
+        fn open_document(&self, uri: String) -> Result<i64, BridgeException> {
+            let path = uri
+                .strip_prefix("content://fake/")
+                .ok_or_else(|| BridgeException::new("permission_denied", "no grant for content://secret"))?;
+            let file = std::fs::File::open(path).map_err(|_| BridgeException::new("not_found", "gone"))?;
+            Ok(i64::from(file.into_raw_fd()))
+        }
+    }
+
+    #[test]
+    fn documents_open_again_and_again_and_map_bridge_codes() {
+        use std::io::ErrorKind;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("takeout.zip");
+        std::fs::write(&file, b"PK zip").unwrap();
+        let imports = BridgeContentImports::new(Arc::new(FakeContentImports::default()));
+        let uri = format!("content://fake/{}", file.display());
+        for _ in 0..2 {
+            let mut body = Vec::new();
+            TakeoutDocumentOpener::open(&imports, &uri)
+                .unwrap()
+                .read_to_end(&mut body)
+                .unwrap();
+            assert_eq!(body, b"PK zip");
+        }
+        let denied = TakeoutDocumentOpener::open(&imports, "content://other/1").unwrap_err();
+        assert_eq!(denied.kind(), ErrorKind::PermissionDenied);
+        assert!(!denied.to_string().contains("secret"), "{denied}");
+        let missing = format!("content://fake/{}", dir.path().join("gone.zip").display());
+        assert_eq!(
+            TakeoutDocumentOpener::open(&imports, &missing).unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        assert_eq!(
+            TakeoutDocumentOpener::open(&imports, "/etc/passwd").unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
     }
 
     #[test]

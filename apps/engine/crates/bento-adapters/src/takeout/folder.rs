@@ -7,10 +7,10 @@ use std::path::{Component, Path, PathBuf};
 use bento_domain::errors::DomainError;
 use bento_ports::takeout::{REASON_ENTRY_NOT_FOUND, takeout_entry_error};
 
-use super::{EntrySink, Source, io_error};
+use super::{EntrySink, io_error};
 
-pub(super) fn list(source: &Source<'_>, sink: &mut EntrySink<'_>) -> Result<(), DomainError> {
-    let walker = walkdir::WalkDir::new(source.path)
+pub(super) fn list(root: &Path, sink: &mut EntrySink<'_>) -> Result<(), DomainError> {
+    let walker = walkdir::WalkDir::new(root)
         .min_depth(1)
         .follow_links(false)
         .sort_by_file_name();
@@ -50,14 +50,15 @@ fn relative_entry_path(relative: &Path) -> Option<String> {
 }
 
 pub(super) fn with_entry<T>(
-    source: &Source<'_>,
+    source_index: usize,
+    root: &Path,
     path: &str,
     f: impl FnOnce(&mut dyn Read, u64) -> Result<T, DomainError>,
 ) -> Result<T, DomainError> {
-    let not_found = || takeout_entry_error(source.index, path, REASON_ENTRY_NOT_FOUND, "Takeout entry not found");
+    let not_found = || takeout_entry_error(source_index, path, REASON_ENTRY_NOT_FOUND, "Takeout entry not found");
     // Check every component without following links: a symlinked directory or file inside the folder could point
     // anywhere.
-    let mut full = PathBuf::from(source.path);
+    let mut full = PathBuf::from(root);
     let components: Vec<&str> = path.split('/').collect();
     for (position, part) in components.iter().enumerate() {
         full.push(part);
@@ -68,10 +69,10 @@ pub(super) fn with_entry<T>(
             return Err(not_found());
         }
     }
-    let file = File::open(&full).map_err(|error| io_error(source.index, path, &error))?;
+    let file = File::open(&full).map_err(|error| io_error(source_index, path, &error))?;
     let declared = file
         .metadata()
-        .map_err(|error| io_error(source.index, path, &error))?
+        .map_err(|error| io_error(source_index, path, &error))?
         .len();
     let mut reader = BufReader::new(file);
     f(&mut reader, declared)

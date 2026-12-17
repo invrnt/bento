@@ -72,7 +72,8 @@ Sidecar JSON fields used: `title` (the original file name), `photoTakenTime.time
   the zips (multi-select) or a folder, shows the preview ("8.412 fotos · 1.203 videos · 24 álbumes · 312 favoritas"),
   and starts the import. Progress shows in the dialog and in Actividad; the dialog can be closed.
 - **CLI**: `bento import takeout <path>...` prints the preview, imports, and shows progress.
-- **Android**: Ajustes › Respaldo › "Importar desde Google Fotos" picks the zip files with the system picker and runs the
-  same import through file descriptors.
+- **Android**: Ajustes › Respaldo › "Importar desde Google Fotos" picks the zip files with the system picker (keeping a
+  persisted read grant on each), shows the same preview and runs the same import; the engine reopens each zip by its
+  `content://` URI through the host bridge, so the import resumes after the app was killed.
 
 Contract: [`api/takeout-import-contract.md`](../api/takeout-import-contract.md).

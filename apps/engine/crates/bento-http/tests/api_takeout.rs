@@ -284,6 +284,17 @@ async fn takeout_errors_follow_the_contract() {
         relative.expect_error(422, "validation_failed")["error"]["details"]["reason"],
         "not_absolute"
     );
+    // Android documents need the Android host's bridge.
+    let document = app
+        .post_json(
+            "/api/imports/takeout/preview",
+            json!({"paths": ["content://com.android.providers.downloads.documents/document/1"]}),
+        )
+        .await;
+    assert_eq!(
+        document.expect_error(422, "validation_failed")["error"]["details"]["reason"],
+        "unsupported_source"
+    );
     let missing = root.join("gone.zip").to_string_lossy().into_owned();
     let gone = app
         .post_json("/api/imports/takeout/preview", json!({"paths": [missing]}))

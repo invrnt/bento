@@ -406,3 +406,89 @@ fn picks_up_a_rewritten_zip_and_reads_from_several_threads() {
         handle.join().unwrap();
     }
 }
+
+/// Opens `content://fake/<absolute path>` documents; counts the opens.
+#[derive(Default)]
+struct FakeDocuments {
+    opens: std::sync::atomic::AtomicUsize,
+    pipe: bool,
+}
+
+impl bento_ports::takeout::TakeoutDocumentOpener for FakeDocuments {
+    fn open(&self, uri: &str) -> std::io::Result<std::fs::File> {
+        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        #[cfg(unix)]
+        if self.pipe {
+            let (reader, _writer) = std::io::pipe()?;
+            return Ok(std::fs::File::from(std::os::fd::OwnedFd::from(reader)));
+        }
+        let path = uri
+            .strip_prefix("content://fake")
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::PermissionDenied))?;
+        std::fs::File::open(path)
+    }
+}
+
+fn document(path: &Path) -> TakeoutSourceRef {
+    TakeoutSourceRef::Document(format!("content://fake{}", path.display()))
+}
+
+#[test]
+fn reads_documents_through_the_opener() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("takeout-001.zip");
+    write_zip(
+        &path,
+        CompressionMethod::Deflated,
+        &[("Takeout/Google Fotos/Photos from 2019/IMG_1.jpg", b"jpeg-1")],
+    );
+    let documents = Arc::new(FakeDocuments::default());
+    let reader = TakeoutArchiveReader::new().with_documents(documents.clone());
+    assert!(reader.opens_documents());
+    let sources = vec![document(&path)];
+
+    let infos = reader.inspect(&sources).unwrap();
+    assert!(infos[0].readable);
+    assert_eq!(infos[0].kind, TakeoutSourceKind::Zip);
+    assert_eq!(infos[0].entries, 1);
+    let entries = reader.list(&sources).unwrap();
+    assert_eq!(entries[0].path, "Takeout/Google Fotos/Photos from 2019/IMG_1.jpg");
+    let dest = dir.path().join("out.jpg");
+    assert_eq!(reader.extract(&sources, 0, &entries[0].path, &dest).unwrap(), 6);
+    assert_eq!(std::fs::read(&dest).unwrap(), b"jpeg-1");
+    // The parsed archive (and its descriptor) is reused between calls.
+    assert_eq!(documents.opens.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    let missing = vec![document(&dir.path().join("gone.zip"))];
+    let infos = reader.inspect(&missing).unwrap();
+    assert!(!infos[0].readable);
+    assert_eq!(infos[0].problem.as_deref(), Some(REASON_NOT_FOUND));
+    let error = reader.extract(&missing, 0, "a.jpg", &dest).unwrap_err();
+    assert!(error.is(VALIDATION_FAILED));
+    assert_eq!(reason(&error), REASON_NOT_FOUND);
+    let denied = vec![TakeoutSourceRef::Document("content://other/1".into())];
+    assert_eq!(reason(&reader.list(&denied).unwrap_err()), REASON_NOT_FOUND);
+}
+
+#[test]
+fn refuses_documents_without_an_opener_and_streams() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("takeout.zip");
+    write_zip(&path, CompressionMethod::Stored, &[("a.jpg", b"a")]);
+    let sources = vec![document(&path)];
+
+    let reader = TakeoutArchiveReader::new();
+    assert!(!reader.opens_documents());
+    let error = reader.list(&sources).unwrap_err();
+    assert_eq!(reason(&error), bento_ports::takeout::REASON_UNSUPPORTED_SOURCE);
+
+    #[cfg(unix)]
+    {
+        let streaming = TakeoutArchiveReader::new().with_documents(Arc::new(FakeDocuments {
+            pipe: true,
+            ..FakeDocuments::default()
+        }));
+        let infos = streaming.inspect(&sources).unwrap();
+        assert_eq!(infos[0].problem.as_deref(), Some(REASON_UNREADABLE_ZIP));
+    }
+}

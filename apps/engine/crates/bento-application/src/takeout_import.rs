@@ -31,8 +31,9 @@ use bento_domain::takeout_import::{
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::repositories::ClockPort;
 use bento_ports::takeout::{
-    REASON_NOT_ABSOLUTE, REASON_NOT_FOUND, REASON_UNREADABLE_ZIP, SOURCE_ERROR_REASONS, TakeoutArchivePort,
-    TakeoutImportRepositoryPort, TakeoutSourceInfo, TakeoutSourceRef, takeout_error_reason, takeout_source_error,
+    CONTENT_URI_PREFIX, REASON_NOT_ABSOLUTE, REASON_NOT_FOUND, REASON_UNREADABLE_ZIP, REASON_UNSUPPORTED_SOURCE,
+    SOURCE_ERROR_REASONS, TakeoutArchivePort, TakeoutImportRepositoryPort, TakeoutSourceInfo, TakeoutSourceRef,
+    is_content_uri, takeout_error_reason, takeout_source_error,
 };
 
 use crate::backup::{BackupJobsPort, is_relative_to, resolve_lenient};
@@ -112,7 +113,8 @@ pub struct TakeoutPreviewResult {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TakeoutImportView {
     pub import: TakeoutImport,
-    /// Per source: whether its path is still there.
+    /// Per source: whether its path is still there. A `content://` document is not opened to check (its provider
+    /// may download it): it reads as available unless the import waits as `source_missing`.
     pub available: Vec<bool>,
     /// The first failed items.
     pub errors: Vec<TakeoutItemError>,
@@ -215,8 +217,8 @@ impl TakeoutImportService {
             sources: sources
                 .iter()
                 .zip(&infos)
-                .map(|(path, info)| TakeoutImportSource {
-                    path: path_text(path),
+                .map(|(source, info)| TakeoutImportSource {
+                    path: source_text(source),
                     kind: info.kind.as_str().to_string(),
                 })
                 .collect(),
@@ -430,7 +432,11 @@ impl TakeoutImportService {
     async fn view(&self, import: TakeoutImport) -> Result<TakeoutImportView, DomainError> {
         let mut available = Vec::with_capacity(import.sources.len());
         for source in &import.sources {
-            available.push(tokio::fs::try_exists(&source.path).await.unwrap_or(false));
+            available.push(if is_content_uri(&source.path) {
+                import.status != TakeoutImportStatus::SourceMissing
+            } else {
+                tokio::fs::try_exists(&source.path).await.unwrap_or(false)
+            });
         }
         let errors = if import.counters.failed > 0 {
             self.repo.errors(&import.id, TAKEOUT_ERRORS_LIMIT).await?
@@ -477,8 +483,10 @@ impl TakeoutImportService {
         Ok(true)
     }
 
-    /// Absolute, existing, outside Bento's data directory; returned canonical and without repeats.
-    async fn validate_paths(&self, paths: &[String]) -> Result<Vec<PathBuf>, DomainError> {
+    /// Absolute, existing, outside Bento's data directory; returned canonical and without repeats. Where the archive
+    /// opens documents (Android), a `content://` URI is a document source, kept as given (the host opens only
+    /// documents the app holds a persisted read grant for).
+    async fn validate_paths(&self, paths: &[String]) -> Result<Vec<TakeoutSourceRef>, DomainError> {
         if paths.is_empty() || paths.len() > TAKEOUT_MAX_PATHS {
             return Err(DomainError::validation_failed(
                 format!("Pass between 1 and {TAKEOUT_MAX_PATHS} paths"),
@@ -487,11 +495,25 @@ impl TakeoutImportService {
         }
         let data_dir = self.data_dir.clone();
         let paths = paths.to_vec();
+        let opens_documents = self.archive.opens_documents();
         tokio::task::spawn_blocking(move || {
             let data_dir = resolve_lenient(&data_dir);
             let mut seen = HashSet::new();
             let mut resolved = Vec::new();
             for (index, raw) in paths.iter().enumerate() {
+                if is_content_uri(raw) {
+                    if !opens_documents {
+                        return Err(invalid_source(REASON_UNSUPPORTED_SOURCE, index));
+                    }
+                    if !is_well_formed_content_uri(raw) {
+                        return Err(invalid_source(REASON_NOT_FOUND, index));
+                    }
+                    let source = TakeoutSourceRef::Document(raw.clone());
+                    if seen.insert(source.clone()) {
+                        resolved.push(source);
+                    }
+                    continue;
+                }
                 let path = Path::new(raw);
                 if raw.contains('\0') || !path.is_absolute() {
                     return Err(invalid_source(REASON_NOT_ABSOLUTE, index));
@@ -500,8 +522,9 @@ impl TakeoutImportService {
                 if is_relative_to(&canonical, &data_dir) || is_relative_to(&data_dir, &canonical) {
                     return Err(invalid_source(REASON_INSIDE_DATA_DIR, index));
                 }
-                if seen.insert(canonical.clone()) {
-                    resolved.push(canonical);
+                let source = TakeoutSourceRef::Path(canonical);
+                if seen.insert(source.clone()) {
+                    resolved.push(source);
                 }
             }
             Ok(resolved)
@@ -511,9 +534,9 @@ impl TakeoutImportService {
     }
 
     /// Lists the sources, reads their JSON and builds the plan (blocking work on the blocking pool).
-    async fn plan(&self, sources: &[PathBuf]) -> Result<(Vec<TakeoutSourceInfo>, TakeoutPlan), DomainError> {
+    async fn plan(&self, sources: &[TakeoutSourceRef]) -> Result<(Vec<TakeoutSourceInfo>, TakeoutPlan), DomainError> {
         let archive = self.archive.clone();
-        let refs: Vec<TakeoutSourceRef> = sources.iter().cloned().map(TakeoutSourceRef::Path).collect();
+        let refs = sources.to_vec();
         tokio::task::spawn_blocking(move || plan_sources(archive.as_ref(), &refs))
             .await
             .map_err(|_| DomainError::storage_unavailable("filesystem"))?
@@ -618,24 +641,37 @@ impl TakeoutImportService {
     }
 }
 
-fn path_text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+/// The stored and shown form of a source: the canonical path, or the document URI.
+fn source_text(source: &TakeoutSourceRef) -> String {
+    match source {
+        TakeoutSourceRef::Path(path) => path.to_string_lossy().into_owned(),
+        TakeoutSourceRef::Document(uri) => uri.clone(),
+    }
 }
 
 fn source_refs(import: &TakeoutImport) -> Vec<TakeoutSourceRef> {
     import
         .sources
         .iter()
-        .map(|source| TakeoutSourceRef::path(&source.path))
+        .map(|source| TakeoutSourceRef::from_stored(&source.path))
         .collect()
 }
 
-fn preview_sources(sources: &[PathBuf], infos: &[TakeoutSourceInfo]) -> Vec<TakeoutPreviewSource> {
+/// `content://<authority>/<path>`: a non-empty authority and no whitespace or control characters.
+fn is_well_formed_content_uri(uri: &str) -> bool {
+    let rest = &uri[CONTENT_URI_PREFIX.len()..];
+    let authority = rest.split('/').next().unwrap_or_default();
+    !authority.is_empty()
+        && rest.len() > authority.len() + 1
+        && !uri.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn preview_sources(sources: &[TakeoutSourceRef], infos: &[TakeoutSourceInfo]) -> Vec<TakeoutPreviewSource> {
     sources
         .iter()
         .zip(infos)
-        .map(|(path, info)| TakeoutPreviewSource {
-            path: path_text(path),
+        .map(|(source, info)| TakeoutPreviewSource {
+            path: source_text(source),
             kind: info.kind.as_str().to_string(),
             entries: info.entries,
         })

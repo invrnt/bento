@@ -13,7 +13,7 @@ use bento_ports::takeout::{
     REASON_ENTRY_NOT_FOUND, REASON_NOT_FOUND, REASON_UNREADABLE_ZIP, takeout_entry_error, takeout_source_error,
 };
 
-use super::{EntrySink, Source, io_error};
+use super::{EntrySink, Location, Source, io_error};
 
 /// Parsed archives kept between calls.
 const POOL_CAPACITY: usize = 8;
@@ -21,11 +21,28 @@ const POOL_CAPACITY: usize = 8;
 type Archive = ZipArchive<BufReader<File>>;
 
 /// Identifies one version of a zip on disk: a replaced or rewritten file is parsed again.
+///
+/// A document (`content://`) has no cheap way to be checked without opening it: its parsed archive keeps the open
+/// descriptor, so it reads the bytes it was opened on until it leaves the pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Fingerprint {
-    path: PathBuf,
-    len: u64,
-    modified: Option<SystemTime>,
+enum Fingerprint {
+    Path {
+        path: PathBuf,
+        len: u64,
+        modified: Option<SystemTime>,
+    },
+    Document(String),
+}
+
+impl Fingerprint {
+    /// Same source, maybe another version of it.
+    fn same_source(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Path { path: a, .. }, Self::Path { path: b, .. }) => a == b,
+            (Self::Document(a), Self::Document(b)) => a == b,
+            _ => false,
+        }
+    }
 }
 
 /// Idle parsed archives. A call takes one out (or opens a new one) and gives it back when done, so an archive is
@@ -37,22 +54,38 @@ pub(super) struct ZipPool {
 
 impl ZipPool {
     fn checkout(&self, source: &Source<'_>) -> Result<(Fingerprint, Archive), DomainError> {
-        let metadata = std::fs::metadata(source.path)
-            .map_err(|_| takeout_source_error(source.index, REASON_NOT_FOUND, "Takeout source not found"))?;
-        let fingerprint = Fingerprint {
-            path: source.path.to_path_buf(),
-            len: metadata.len(),
-            modified: metadata.modified().ok(),
+        let fingerprint = match source.location {
+            Location::Path(path) => {
+                let metadata = std::fs::metadata(path)
+                    .map_err(|_| takeout_source_error(source.index, REASON_NOT_FOUND, "Takeout source not found"))?;
+                Fingerprint::Path {
+                    path: path.to_path_buf(),
+                    len: metadata.len(),
+                    modified: metadata.modified().ok(),
+                }
+            }
+            Location::Document { uri, .. } => Fingerprint::Document(uri.to_string()),
         };
         {
             let mut idle = self.idle.lock();
-            idle.retain(|(cached, _)| cached.path != fingerprint.path || *cached == fingerprint);
+            idle.retain(|(cached, _)| !cached.same_source(&fingerprint) || *cached == fingerprint);
             if let Some(position) = idle.iter().position(|(cached, _)| *cached == fingerprint) {
                 return Ok(idle.swap_remove(position));
             }
         }
-        let file = File::open(source.path)
-            .map_err(|_| takeout_source_error(source.index, REASON_NOT_FOUND, "Takeout source not readable"))?;
+        let file = match source.location {
+            Location::Path(path) => File::open(path),
+            Location::Document { uri, opener } => opener.open(uri),
+        }
+        .map_err(|_| takeout_source_error(source.index, REASON_NOT_FOUND, "Takeout source not readable"))?;
+        // A document can be a pipe or a socket (a streaming provider): only a regular file can be read in place.
+        if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+            return Err(takeout_source_error(
+                source.index,
+                REASON_UNREADABLE_ZIP,
+                "Takeout source is not a regular file",
+            ));
+        }
         let archive = ZipArchive::new(BufReader::new(file))
             .map_err(|_| takeout_source_error(source.index, REASON_UNREADABLE_ZIP, "Takeout zip is unreadable"))?;
         Ok((fingerprint, archive))
@@ -82,7 +115,10 @@ impl ZipPool {
         let (fingerprint, mut archive) = self.checkout(source)?;
         let result = read_entry(&mut archive, source.index, path, f);
         // A failed read can leave the reader anywhere; ZipArchive seeks before every entry, so it stays reusable.
-        self.checkin(fingerprint, archive);
+        // A document that failed to read is opened again next time (its provider may have lost it).
+        if result.is_ok() || matches!(fingerprint, Fingerprint::Path { .. }) {
+            self.checkin(fingerprint, archive);
+        }
         result
     }
 }
