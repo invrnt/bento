@@ -272,3 +272,20 @@ class AlbumsRepositoryTest {
         collector.cancel()
     }
 }
+
+class DocumentsRepositoryTest {
+    private val transport = FakeApiTransport()
+
+    @Test
+    fun `documents ask for a tree depth the engine accepts`() = runTest {
+        transport.on("GET /api/drive/tree") {
+            """{"root":{"kind":"folder","name":"/","path":"/","children":[{"kind":"asset","id":"d1",""" +
+                """"name":"notes.pdf","path":"/notes.pdf","mime_type":"application/pdf","size_bytes":5}]},""" +
+                """"truncated":false,"nodes":2}"""
+        }
+        val result = DocumentsRepository(transport.endpoints()).documents()
+        assertEquals(listOf("d1"), result.items.map { it.id })
+        // bento-application's MAX_TREE_DEPTH: anything deeper is a 422 and the Documents screen only shows an error.
+        assertEquals("20", transport.calls.single().query["depth"])
+    }
+}
