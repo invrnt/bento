@@ -5,9 +5,12 @@ import { backupErrorKey } from "../../features/onboarding/backupSources";
 import {
   isLaunchAtLoginError,
   onDeepLink,
+  openTakeout,
+  pickFiles,
   savePageAsPdf,
   secureStorageMode,
   setDesktopPreferences,
+  TooManyFilesError,
 } from "../../features/onboarding/desktopHost";
 import { decideGate } from "../../features/onboarding/useAppGate";
 import { formatPairingInput, isCompletePairingCode, pairingCodeFromLocation } from "../../features/pairing/pairingCode";
@@ -172,5 +175,19 @@ describe("desktop bridge adapter", () => {
       ),
     ).toBe(true);
     expect(isLaunchAtLoginError(new Error("TypeError"))).toBe(false);
+  });
+
+  it("opens Google Takeout through the host and reports too many picked files", async () => {
+    await expect(openTakeout()).resolves.toBeUndefined();
+    const open = vi.fn(async () => undefined);
+    const pick = vi.fn(async () => ({ canceled: true, maxFiles: 200 }));
+    installBridge({ openTakeout: open, pickFiles: pick });
+    await openTakeout();
+    expect(open).toHaveBeenCalledWith();
+    const picked = pickFiles({ extensions: ["zip"], filterName: "Zip" });
+    await expect(picked).rejects.toBeInstanceOf(TooManyFilesError);
+    await expect(picked).rejects.toMatchObject({ maxFiles: 200 });
+    pick.mockResolvedValueOnce({ canceled: false, paths: ["/a.zip"] } as never);
+    await expect(pickFiles({ extensions: ["zip"], filterName: "Zip" })).resolves.toEqual(["/a.zip"]);
   });
 });

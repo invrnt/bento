@@ -167,6 +167,38 @@ class TakeoutImportViewModelTest {
         assertEquals(TakeoutStatus.Paused, vm.state.value.progress!!.status)
     }
 
+    @Test
+    fun aFullDiskShowsWhyAndFailedFilesCanBeRetried() = runTest(main.dispatcher) {
+        api.on("GET /api/imports/takeout") {
+            """{"imports":[${takeout("paused", failed = 2, reason = "storage_full")}]}"""
+        }
+        api.on("POST /api/imports/takeout/tki_1/retry-failed") { takeout("importing") }
+        api.on("GET /api/imports/takeout/tki_1") { takeout("importing") }
+        val vm = vm()
+        advanceUntilIdle()
+        val paused = vm.state.value.progress!!
+        assertEquals(TakeoutError.StorageFull, paused.stopError)
+        assertTrue(paused.canRetryFailed)
+
+        vm.retryFailed()
+        runCurrent()
+        assertEquals(1, api.count("POST /api/imports/takeout/tki_1/retry-failed"))
+        val retried = vm.state.value.progress!!
+        assertEquals(TakeoutStatus.Importing, retried.status)
+        assertNull(retried.stopError)
+        assertTrue(!retried.canRetryFailed)
+        // Stop polling so the virtual clock can settle.
+        vm.finish()
+    }
+
+    @Test
+    fun aPlanThatFailedSaysWhy() {
+        val failed = TakeoutProgress("tki_1", TakeoutStatus.Failed, 0, reason = "not_a_takeout")
+        assertEquals(TakeoutError.NotATakeout, failed.stopError)
+        assertNull(failed.copy(status = TakeoutStatus.Paused, reason = null).stopError)
+        assertEquals(TakeoutError.Generic, TakeoutError.ofReason("planning_failed"))
+    }
+
     private class FakeTakeoutDocuments : TakeoutDocuments {
         val held = linkedSetOf<String>()
 
@@ -187,20 +219,23 @@ class TakeoutImportViewModelTest {
 
         val PREVIEW = """{"sources":[{"path":"$ZIP_1","kind":"zip","entries":10},{"path":"$ZIP_2","kind":"zip","entries":3}],
             "photos":8412,"videos":1203,"total_bytes":52311223344,
-            "albums":[{"title":"Cartagena","items":214},{"title":"Boda","items":80}],
+            "albums":[{"key":"Cartagena","title":"Cartagena","items":214},{"key":"Boda","title":"Boda","items":80}],
             "favorites":312,"with_location":6120,"without_sidecar":14,"edited_copies":88,"skipped_trash":40}"""
 
         fun takeout(
             status: String,
             id: String = "tki_1",
             imported: Int = 0,
-            sources: List<String> = listOf(ZIP_1)
+            sources: List<String> = listOf(ZIP_1),
+            failed: Int = 0,
+            reason: String? = null
         ): String {
             val list = sources.joinToString(",") { """{"path":"$it","kind":"zip","available":true}""" }
+            val why = reason?.let { "\"$it\"" } ?: "null"
             return """{"id":"$id","status":"$status","sources":[$list],"total":9655,"imported":$imported,
-                "duplicates":0,"failed":0,"skipped":40,"albums":0,"current":null,
+                "duplicates":0,"failed":$failed,"skipped":40,"albums":0,"current":null,
                 "created_at":"2026-12-17T01:00:00Z","updated_at":"2026-12-17T01:00:00Z","finished_at":null,
-                "errors":[]}"""
+                "reason":$why,"errors":[]}"""
         }
     }
 }

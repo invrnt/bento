@@ -68,9 +68,23 @@ data class TakeoutProgress(
     val skipped: Int = 0,
     val albums: Int = 0,
     val current: String? = null,
-    val sources: List<String> = emptyList()
+    val sources: List<String> = emptyList(),
+    /** Why the engine stopped it: `paused` with `storage_full`/`storage_unavailable`, `failed` planning reasons. */
+    val reason: String? = null
 ) {
     val settled: Int get() = imported + duplicates + failed + skipped
+
+    /** The engine's [reason] as the screen explains it, or null when the person stopped it (or nothing did). */
+    val stopError: TakeoutError?
+        get() = when (status) {
+            TakeoutStatus.Paused, TakeoutStatus.Failed -> reason?.let(TakeoutError::ofReason)
+            else -> null
+        }
+
+    /** Failed files can be imported again (`POST …/retry-failed`). */
+    val canRetryFailed: Boolean
+        get() = failed > 0 &&
+            status in setOf(TakeoutStatus.Done, TakeoutStatus.Paused, TakeoutStatus.SourceMissing)
 
     /** Done share, or null while the total is unknown (indeterminate bar). */
     val fraction: Float? get() = if (total > 0) (settled.toFloat() / total).coerceIn(0f, 1f) else null
@@ -89,7 +103,8 @@ data class TakeoutProgress(
             skipped = r.skipped.toInt(),
             albums = r.albums.toInt(),
             current = r.current,
-            sources = r.sources.map { it.path }
+            sources = r.sources.map { it.path },
+            reason = r.reason
         )
     }
 }
@@ -100,6 +115,7 @@ enum class TakeoutError {
     Unreadable,
     NotFound,
     TooLarge,
+    StorageFull,
     AlreadyRunning,
     InvalidState,
     Network,
@@ -112,16 +128,22 @@ enum class TakeoutError {
                 when {
                     error.kind == ApiErrorKind.CONFLICT && reason == "import_running" -> AlreadyRunning
                     error.kind == ApiErrorKind.CONFLICT -> InvalidState
-                    reason == "not_a_takeout" -> NotATakeout
-                    reason == "unreadable_zip" -> Unreadable
-                    reason == "too_many_entries" -> TooLarge
-                    reason in setOf("not_found", "not_absolute", "unsupported_source", "inside_data_dir") -> NotFound
-                    else -> Generic
+                    else -> reason?.let(::ofReason) ?: Generic
                 }
             }
 
             is ApiException.Network, is ApiException.Stalled, is ApiException.EngineUnavailable -> Network
 
+            else -> Generic
+        }
+
+        /** A `details.reason` of a refused preview, or the `reason` of an import the engine stopped. */
+        fun ofReason(reason: String): TakeoutError = when (reason) {
+            "not_a_takeout" -> NotATakeout
+            "unreadable_zip" -> Unreadable
+            "too_many_entries" -> TooLarge
+            "storage_full", "storage_unavailable" -> StorageFull
+            "not_found", "not_absolute", "unsupported_source", "inside_data_dir" -> NotFound
             else -> Generic
         }
     }
@@ -147,6 +169,10 @@ class TakeoutRepository @Inject constructor(
     suspend fun pause(id: String): TakeoutProgress = TakeoutProgress.of(api.pauseTakeoutImport(id)).also { changed() }
 
     suspend fun resume(id: String): TakeoutProgress = TakeoutProgress.of(api.resumeTakeoutImport(id)).also { changed() }
+
+    /** Failed files back to pending, then on like a resume. */
+    suspend fun retryFailed(id: String): TakeoutProgress =
+        TakeoutProgress.of(api.retryFailedTakeoutImport(id)).also { changed() }
 
     suspend fun cancel(id: String): TakeoutProgress = TakeoutProgress.of(api.cancelTakeoutImport(id)).also { changed() }
 

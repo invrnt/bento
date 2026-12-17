@@ -34,6 +34,7 @@ describe("preload allowlisted bridge", () => {
       "onDeepLink",
       "onNavigate",
       "openRepository",
+      "openTakeout",
       "pathForFile",
       "pickDirectory",
       "pickFile",
@@ -101,6 +102,7 @@ describe("preload allowlisted bridge", () => {
     await bridge.savePageAsPdf();
     await bridge.savePageAsPdf({ suggestedName: "Kit.pdf" });
     await bridge.openRepository();
+    await bridge.openTakeout();
     const download = { items: [{ assetId: "a1", name: "one.txt" }] };
     await bridge.downloads.start(download);
     await bridge.downloads.list();
@@ -125,6 +127,7 @@ describe("preload allowlisted bridge", () => {
       [IPC_CHANNELS.savePageAsPdf, {}],
       [IPC_CHANNELS.savePageAsPdf, { suggestedName: "Kit.pdf" }],
       [IPC_CHANNELS.openRepository],
+      [IPC_CHANNELS.openTakeout],
       [IPC_CHANNELS.downloadsStart, download],
       [IPC_CHANNELS.downloadsList],
       [IPC_CHANNELS.downloadsCancel, "d-1"],

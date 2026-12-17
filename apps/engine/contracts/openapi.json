@@ -4490,6 +4490,11 @@
             "title": "Items",
             "type": "integer"
           },
+          "key": {
+            "description": "The album's Takeout folder: tells apart albums with the same title (`Trip`, `Trip(1)`).",
+            "title": "Key",
+            "type": "string"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -4497,6 +4502,7 @@
         },
         "required": [
           "items",
+          "key",
           "title"
         ],
         "title": "TakeoutAlbumCountResponse",
@@ -4558,6 +4564,18 @@
             "title": "Imported",
             "type": "integer"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the engine stopped the import: `paused` with `storage_full` or `storage_unavailable`; `failed` with a planning reason (`not_a_takeout`, `not_found`, `unreadable_zip`, `too_many_entries`, `unsupported_source`, `planning_failed`). Null otherwise, also when the person paused it.",
+            "title": "Reason"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "integer"
@@ -4601,6 +4619,7 @@
           "finished_at",
           "id",
           "imported",
+          "reason",
           "skipped",
           "sources",
           "status",
@@ -8360,7 +8379,7 @@
         "summary": "List Takeout Imports"
       },
       "post": {
-        "description": "Plans and starts a Takeout import. `409 conflict` (`import_running`) while another one is planning or importing.",
+        "description": "Checks the paths, stores the import as `planning` and queues the job that plans it (reusing the last preview of the same unchanged zips). Planning problems fail the import with a `reason`. `409 conflict` (`import_running`) while another one is planning or importing.",
         "operationId": "start_takeout_import_api_imports_takeout_post",
         "requestBody": {
           "content": {
@@ -8593,6 +8612,46 @@
           }
         },
         "summary": "Resume Takeout Import"
+      }
+    },
+    "/api/imports/takeout/{import_id}/retry-failed": {
+      "post": {
+        "description": "Puts the failed files back to pending and imports them (re-checking the sources like `resume`). `409 conflict` with `invalid_state` (planning, cancelled or failed import) or `nothing_to_retry` (no failed file).",
+        "operationId": "retry_failed_takeout_import_api_imports_takeout__import_id__retry_failed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Failed Takeout Import"
       }
     },
     "/api/jobs": {

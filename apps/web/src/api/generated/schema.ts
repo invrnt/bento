@@ -857,6 +857,8 @@ export type SyncStatusResponse = {
 
 export type TakeoutAlbumCountResponse = {
   items: number;
+  /** The album's Takeout folder: tells apart albums with the same title (`Trip`, `Trip(1)`). */
+  key: string;
   title: string;
 };
 
@@ -870,6 +872,8 @@ export type TakeoutImportResponse = {
   finished_at: string | null;
   id: string;
   imported: number;
+  /** Why the engine stopped the import: `paused` with `storage_full` or `storage_unavailable`; `failed` with a planning reason (`not_a_takeout`, `not_found`, `unreadable_zip`, `too_many_entries`, `unsupported_source`, `planning_failed`). Null otherwise, also when the person paused it. */
+  reason: string | null;
   skipped: number;
   sources: TakeoutImportSourceResponse[];
   status: "planning" | "importing" | "paused" | "source_missing" | "done" | "cancelled" | "failed";

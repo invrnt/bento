@@ -360,6 +360,7 @@ export const esBase = {
   "jobs.type.ocr": "OCR",
   "jobs.type.pdf_thumbnail": "Miniatura PDF",
   "jobs.type.reindex": "Reindexado",
+  "jobs.type.takeout_import": "Importando desde Google Fotos",
   "jobs.type.telegram_import": "Importar Telegram",
   "jobs.type.text_extract": "Texto del documento",
   "jobs.type.thumbnail": "Miniatura",

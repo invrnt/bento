@@ -7,13 +7,16 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, STORAGE_UNAVAILABLE};
+use bento_domain::takeout::{json_kind, media_kind};
+use bento_domain::takeout_import::REASON_STORAGE_FULL;
 use bento_ports::takeout::{
-    MAX_TAKEOUT_ENTRIES, MAX_TAKEOUT_JSON_BYTES, MAX_TAKEOUT_MEDIA_BYTES, REASON_IO, REASON_NOT_ABSOLUTE,
-    REASON_NOT_FOUND, REASON_SIZE_MISMATCH, REASON_TOO_LARGE, REASON_TOO_MANY_ENTRIES, REASON_UNKNOWN_SOURCE,
-    REASON_UNSAFE_PATH, REASON_UNSUPPORTED_SOURCE, TakeoutArchivePort, TakeoutDocumentOpener, TakeoutEntry,
-    TakeoutSourceInfo, TakeoutSourceKind, TakeoutSourceRef, is_safe_entry_path, takeout_entry_error,
+    MAX_TAKEOUT_ENTRIES, MAX_TAKEOUT_JSON_BYTES, MAX_TAKEOUT_MEDIA_BYTES, REASON_CANCELLED, REASON_IO,
+    REASON_NOT_ABSOLUTE, REASON_NOT_FOUND, REASON_SIZE_MISMATCH, REASON_TOO_LARGE, REASON_TOO_MANY_ENTRIES,
+    REASON_UNKNOWN_SOURCE, REASON_UNSAFE_PATH, REASON_UNSUPPORTED_SOURCE, TakeoutArchivePort, TakeoutDocumentOpener,
+    TakeoutEntry, TakeoutSourceInfo, TakeoutSourceKind, TakeoutSourceRef, is_safe_entry_path, takeout_entry_error,
     takeout_error_reason, takeout_source_error,
 };
 
@@ -137,7 +140,8 @@ fn resolve<'a>(
     }
 }
 
-/// Collects entries while enforcing the per-import entry limit.
+/// Collects entries while enforcing the per-import entry limit, which counts media and JSON files only (the plan
+/// ignores every other file, so they are neither kept nor counted against it).
 struct EntrySink<'a> {
     entries: &'a mut Vec<TakeoutEntry>,
     limit: usize,
@@ -146,7 +150,10 @@ struct EntrySink<'a> {
     refused: u64,
     /// `inspect` counts without keeping entries.
     keep: bool,
+    /// Every file.
     count: usize,
+    /// Media and JSON files, across the sources already walked.
+    relevant: usize,
 }
 
 impl EntrySink<'_> {
@@ -155,15 +162,19 @@ impl EntrySink<'_> {
             self.refused += 1;
             return Ok(());
         }
-        if self.count >= self.limit {
+        self.count += 1;
+        self.total_bytes = self.total_bytes.saturating_add(size_bytes);
+        if media_kind(&path).is_none() && json_kind(&path).is_none() {
+            return Ok(());
+        }
+        if self.relevant >= self.limit {
             return Err(takeout_source_error(
                 self.source_index,
                 REASON_TOO_MANY_ENTRIES,
                 "Takeout has too many entries",
             ));
         }
-        self.count += 1;
-        self.total_bytes = self.total_bytes.saturating_add(size_bytes);
+        self.relevant += 1;
         if self.keep {
             self.entries.push(TakeoutEntry {
                 source_index: self.source_index,
@@ -232,6 +243,7 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
                 refused: 0,
                 keep: false,
                 count: 0,
+                relevant: 0,
             };
             let result = self.walk(&source, &mut sink);
             let info = TakeoutSourceInfo {
@@ -258,7 +270,8 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
             let source = resolve(sources, index, self.documents.as_deref())?;
             let mut sink = EntrySink {
                 limit,
-                count: entries.len(),
+                count: 0,
+                relevant: entries.len(),
                 entries: &mut entries,
                 source_index: index,
                 total_bytes: 0,
@@ -303,6 +316,7 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
         source_index: usize,
         path: &str,
         dest: &Path,
+        cancel: &AtomicBool,
     ) -> Result<u64, DomainError> {
         self.with_entry(sources, source_index, path, |reader, declared| {
             if declared > MAX_TAKEOUT_MEDIA_BYTES {
@@ -313,14 +327,38 @@ impl TakeoutArchivePort for TakeoutArchiveReader {
                     "Takeout entry too large",
                 ));
             }
-            let mut output = File::create(dest).map_err(|error| io_error(source_index, path, &error))?;
+            let mut output = File::create(dest).map_err(|error| write_error(&error))?;
             // One byte past the declared size is enough to detect an entry that inflates beyond it.
-            let written = copy_streaming(&mut reader.take(declared + 1), &mut output)
-                .map_err(|error| io_error(source_index, path, &error))?;
+            let written =
+                copy_streaming(&mut reader.take(declared + 1), &mut output, cancel).map_err(
+                    |failure| match failure {
+                        CopyError::Read(error) => io_error(source_index, path, &error),
+                        CopyError::Write(error) => write_error(&error),
+                        CopyError::Cancelled => {
+                            takeout_entry_error(source_index, path, REASON_CANCELLED, "Takeout extraction cancelled")
+                        }
+                    },
+                )?;
             check_size(source_index, path, written, declared)?;
-            output.flush().map_err(|error| io_error(source_index, path, &error))?;
+            output.flush().map_err(|error| write_error(&error))?;
             Ok(written)
         })
+    }
+
+    fn check_source(&self, sources: &[TakeoutSourceRef], source_index: usize) -> Result<(), DomainError> {
+        let source = resolve(sources, source_index, self.documents.as_deref())?;
+        match source.location {
+            // `resolve` already read the path's metadata.
+            Location::Path(_) => Ok(()),
+            Location::Document { uri, opener } => opener
+                .open(uri)
+                .map(drop)
+                .map_err(|_| takeout_source_error(source_index, REASON_NOT_FOUND, "Takeout source not readable")),
+        }
+    }
+
+    fn release(&self) {
+        self.zips.clear();
     }
 
     fn opens_documents(&self) -> bool {
@@ -339,19 +377,42 @@ fn unreadable(kind: TakeoutSourceKind, error: &DomainError) -> TakeoutSourceInfo
     }
 }
 
-fn copy_streaming(reader: &mut dyn Read, writer: &mut dyn Write) -> io::Result<u64> {
+enum CopyError {
+    Read(io::Error),
+    Write(io::Error),
+    Cancelled,
+}
+
+fn copy_streaming(reader: &mut dyn Read, writer: &mut dyn Write, cancel: &AtomicBool) -> Result<u64, CopyError> {
     let mut buffer = vec![0u8; COPY_BUFFER_BYTES];
     let mut total = 0u64;
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(CopyError::Cancelled);
+        }
         let read = match reader.read(&mut buffer) {
             Ok(0) => return Ok(total),
             Ok(read) => read,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
+            Err(error) => return Err(CopyError::Read(error)),
         };
-        writer.write_all(&buffer[..read])?;
+        writer.write_all(&buffer[..read]).map_err(CopyError::Write)?;
         total += read as u64;
     }
+}
+
+/// A failure writing the extracted file: Bento's own disk, never the source (`storage_unavailable`).
+fn write_error(error: &io::Error) -> DomainError {
+    let full = matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded);
+    let mut details = bento_domain::details! {"backend" => "filesystem"};
+    if full {
+        details.insert("reason".into(), REASON_STORAGE_FULL.into());
+    }
+    DomainError::new(
+        STORAGE_UNAVAILABLE,
+        format!("Could not write the extracted Takeout file: {error}"),
+        details,
+    )
 }
 
 fn check_size(source_index: usize, path: &str, actual: u64, declared: u64) -> Result<(), DomainError> {

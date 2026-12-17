@@ -87,7 +87,7 @@ export type BentoDesktopBridge = {
   pickFiles?(options?: {
     filters?: { extensions: string[]; name: string }[];
     title?: string;
-  }): Promise<{ canceled: boolean; paths?: string[] }>;
+  }): Promise<{ canceled: boolean; maxFiles?: number; paths?: string[] }>;
   platform(): Promise<DesktopPlatform>;
   settings: {
     apply(input: {

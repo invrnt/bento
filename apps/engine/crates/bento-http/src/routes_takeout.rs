@@ -85,6 +85,9 @@ pub struct TakeoutImportResponse {
     pub created_at: String,
     pub updated_at: String,
     pub finished_at: Option<String>,
+    /// Why the engine stopped it: `paused` (`storage_full`, `storage_unavailable`) or `failed` planning
+    /// (`not_a_takeout`, `unreadable_zip`, ...). Null otherwise.
+    pub reason: Option<String>,
     pub errors: Vec<TakeoutItemError>,
 }
 
@@ -100,6 +103,10 @@ pub fn router() -> Router<AppState> {
         .route("/imports/takeout/{import_id}", get(get_takeout_import))
         .route("/imports/takeout/{import_id}/pause", post(pause_takeout_import))
         .route("/imports/takeout/{import_id}/resume", post(resume_takeout_import))
+        .route(
+            "/imports/takeout/{import_id}/retry-failed",
+            post(retry_failed_takeout_import),
+        )
         .route("/imports/takeout/{import_id}/cancel", post(cancel_takeout_import))
 }
 
@@ -172,6 +179,7 @@ pub fn import_response(view: TakeoutImportView) -> TakeoutImportResponse {
         created_at: pydantic_datetime(&import.created_at),
         updated_at: pydantic_datetime(&import.updated_at),
         finished_at: import.finished_at.as_ref().map(pydantic_datetime),
+        reason: import.reason,
         errors: view.errors,
     }
 }
@@ -229,6 +237,15 @@ pub async fn resume_takeout_import(
     headers: HeaderMap,
 ) -> Response {
     let result = async { pipeline(&state)?.takeout.resume(&import_id).await }.await;
+    reply(&headers, StatusCode::OK, result.map(import_response))
+}
+
+pub async fn retry_failed_takeout_import(
+    Path(import_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async { pipeline(&state)?.takeout.retry_failed(&import_id).await }.await;
     reply(&headers, StatusCode::OK, result.map(import_response))
 }
 

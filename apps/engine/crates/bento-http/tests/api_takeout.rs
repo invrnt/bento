@@ -142,16 +142,17 @@ async fn a_takeout_imports_with_dates_places_favorites_albums_and_resumes_after_
     assert_eq!(preview["with_location"], 1);
     assert_eq!(preview["without_sidecar"], 1);
     assert_eq!(preview["skipped_trash"], 1);
-    assert_eq!(preview["albums"], json!([{"title": ALBUM, "items": 2}]));
+    assert_eq!(preview["albums"], json!([{"key": ALBUM, "title": ALBUM, "items": 2}]));
     assert_eq!(preview["sources"][0]["kind"], "zip");
     assert_eq!(preview["sources"][0]["entries"], 7);
 
     let started = app.post_json("/api/imports/takeout", paths(&zips)).await.expect(202);
     let id = started["id"].as_str().unwrap().to_string();
     assert!(id.starts_with("tki_"));
-    assert_eq!(started["status"], "importing");
-    assert_eq!(started["total"], 5);
-    assert_eq!(started["skipped"], 1);
+    // Planned by the job, not by the request.
+    assert_eq!(started["status"], "planning");
+    assert_eq!(started["total"], 0);
+    assert!(started["reason"].is_null());
     assert_eq!(started["sources"][1]["available"], true);
     assert_eq!(
         common::keys(&started),
@@ -165,6 +166,7 @@ async fn a_takeout_imports_with_dates_places_favorites_albums_and_resumes_after_
             "finished_at",
             "id",
             "imported",
+            "reason",
             "skipped",
             "sources",
             "status",
@@ -177,6 +179,13 @@ async fn a_takeout_imports_with_dates_places_favorites_albums_and_resumes_after_
         again.expect_error(409, "conflict")["error"]["details"]["reason"],
         "import_running"
     );
+
+    // The first job plans the import (reusing the preview's plan).
+    assert!(pipeline(&app.settings).takeout.run_job().await.unwrap());
+    let planned = app.get(&format!("/api/imports/takeout/{id}")).await.expect(200);
+    assert_eq!(planned["status"], "importing");
+    assert_eq!(planned["total"], 5);
+    assert_eq!(planned["skipped"], 1);
 
     // The engine stops before the first batch ran: the job is lost, one item was taken.
     common::exec_sql(
@@ -212,6 +221,12 @@ async fn a_takeout_imports_with_dates_places_favorites_albums_and_resumes_after_
     assert_eq!(done["errors"], json!([]));
     assert!(done["current"].is_null());
     assert!(done["finished_at"].is_string());
+    assert!(done["reason"].is_null());
+    let retry = app.post(&format!("/api/imports/takeout/{id}/retry-failed")).await;
+    assert_eq!(
+        retry.expect_error(409, "conflict")["error"]["details"]["reason"],
+        "nothing_to_retry"
+    );
 
     // Dates and place come from the sidecars.
     let first = asset_named(&app, "IMG_0001.jpg").await;
@@ -305,7 +320,9 @@ async fn takeout_errors_follow_the_contract() {
     );
     let other = root.join("documents.zip");
     write_zip(&other, &[("Documents/a.txt".to_string(), b"a".to_vec())]);
-    let not_takeout = app.post_json("/api/imports/takeout/preview", paths(&[other])).await;
+    let not_takeout = app
+        .post_json("/api/imports/takeout/preview", paths(std::slice::from_ref(&other)))
+        .await;
     assert_eq!(
         not_takeout.expect_error(422, "validation_failed")["error"]["details"]["reason"],
         "not_a_takeout"
@@ -331,10 +348,27 @@ async fn takeout_errors_follow_the_contract() {
         .await
         .expect_error(404, "not_found");
 
+    // Planning problems fail the started import with the reason.
+    let failed = app.post_json("/api/imports/takeout", paths(&[other])).await.expect(202);
+    assert_eq!(failed["status"], "planning");
+    let takeout = pipeline(&app.settings).takeout.clone();
+    assert!(!takeout.run_job().await.unwrap());
+    let failed = app
+        .get(&format!("/api/imports/takeout/{}", failed["id"].as_str().unwrap()))
+        .await
+        .expect(200);
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(failed["reason"], "not_a_takeout");
+
     let id = app.post_json("/api/imports/takeout", paths(&zips)).await.expect(202)["id"]
         .as_str()
         .unwrap()
         .to_string();
+    // Nothing to pause while planning.
+    app.post(&format!("/api/imports/takeout/{id}/pause"))
+        .await
+        .expect_error(409, "conflict");
+    takeout.run_job().await.unwrap();
     let paused = app.post(&format!("/api/imports/takeout/{id}/pause")).await.expect(200);
     assert_eq!(paused["status"], "paused");
     assert!(!pipeline(&app.settings).takeout.run_batch(&id).await.unwrap());
@@ -346,6 +380,11 @@ async fn takeout_errors_follow_the_contract() {
     app.post(&format!("/api/imports/takeout/{id}/resume"))
         .await
         .expect_error(409, "conflict");
+    let retry = app.post(&format!("/api/imports/takeout/{id}/retry-failed")).await;
+    assert_eq!(
+        retry.expect_error(409, "conflict")["error"]["details"]["reason"],
+        "invalid_state"
+    );
     // A cancelled import no longer blocks a new one.
     app.post_json("/api/imports/takeout", paths(&zips)).await.expect(202);
 }

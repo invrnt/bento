@@ -318,6 +318,7 @@ export const enBase: Record<keyof typeof esBase, string> = {
   "jobs.type.ocr": "OCR",
   "jobs.type.pdf_thumbnail": "PDF thumbnail",
   "jobs.type.reindex": "Reindex",
+  "jobs.type.takeout_import": "Importing from Google Photos",
   "jobs.type.telegram_import": "Telegram import",
   "jobs.type.text_extract": "Document text",
   "jobs.type.thumbnail": "Thumbnail",

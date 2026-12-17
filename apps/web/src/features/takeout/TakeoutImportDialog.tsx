@@ -93,7 +93,7 @@ function TakeoutDialogBody({
         {step === "progress" && state.current ? <ProgressStep item={state.current} /> : null}
         {state.error ? (
           <Callout role="alert" tone="danger">
-            {t(state.error)}
+            {formatMessage(state.error, state.errorParams)}
           </Callout>
         ) : null}
       </div>
@@ -231,6 +231,9 @@ function ChooseStep({ state }: { state: TakeoutImportState }) {
               aria-label={t("takeout.how.linkLabel")}
               className="focus-ring inline-flex items-center gap-1 rounded-xs font-medium text-accent-ink underline-offset-2 hover:underline"
               href={takeoutUrl}
+              onClick={(event) => {
+                if (state.openTakeout()) event.preventDefault();
+              }}
               rel="noopener noreferrer"
               target="_blank"
             >

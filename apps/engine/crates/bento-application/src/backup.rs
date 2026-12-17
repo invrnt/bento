@@ -199,6 +199,11 @@ pub trait BackupJobsPort: Send + Sync {
     /// A queued or retrying (not running) job of this type, optionally for one source.
     async fn has_waiting(&self, type_: JobType, source_id: Option<&str>) -> Result<bool, DomainError>;
 
+    /// A job of this type is running now. The default (for callers that never ask) answers false.
+    async fn has_running(&self, _type_: JobType) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+
     /// A retryable FAILED `backup_scan` job that re-queues this source's failed files.
     async fn has_parked_retry(&self, source_id: &str) -> Result<bool, DomainError>;
 

@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::errors::DomainError;
-use crate::takeout::{TakeoutMediaKind, TakeoutPlanItem};
+use crate::takeout::{TakeoutAlbumRef, TakeoutMediaKind, TakeoutPlanItem};
 
 /// Prefix of import ids (`tki_…`).
 pub const TAKEOUT_IMPORT_ID_PREFIX: &str = "tki";
@@ -19,6 +19,9 @@ pub const TAKEOUT_LIST_LIMIT: usize = 20;
 pub const TAKEOUT_ERRORS_LIMIT: usize = 50;
 /// Paths one preview or start accepts.
 pub const TAKEOUT_MAX_PATHS: usize = 200;
+/// Times a batch takes one item; an item still open after that many (each one crashed the engine or was cut short)
+/// fails with [`ERROR_TOO_MANY_ATTEMPTS`].
+pub const TAKEOUT_MAX_ATTEMPTS: u32 = 3;
 
 /// Error code of `409` answers (`details.reason` says which conflict).
 pub const CONFLICT: &str = "conflict";
@@ -32,6 +35,17 @@ pub const REASON_INVALID_STATE: &str = "invalid_state";
 pub const REASON_NOT_A_TAKEOUT: &str = "not_a_takeout";
 /// `details.reason` (`validation_failed`) of a path inside Bento's own data directory.
 pub const REASON_INSIDE_DATA_DIR: &str = "inside_data_dir";
+/// `details.reason` of a retry-failed with no failed item.
+pub const REASON_NOTHING_TO_RETRY: &str = "nothing_to_retry";
+
+/// The import's `reason` while `paused`: the engine paused it because Bento's disk is full.
+pub const REASON_STORAGE_FULL: &str = "storage_full";
+/// The import's `reason` while `paused`: the engine paused it because Bento's storage could not be written.
+pub const REASON_STORAGE_UNAVAILABLE: &str = "storage_unavailable";
+/// The import's `reason` when planning `failed` for an unexpected error (source problems use their own reason).
+pub const REASON_PLANNING_FAILED: &str = "planning_failed";
+/// Item error code: the item was taken [`TAKEOUT_MAX_ATTEMPTS`] times without settling.
+pub const ERROR_TOO_MANY_ATTEMPTS: &str = "too_many_attempts";
 
 crate::str_enum! {
     pub enum TakeoutImportStatus {
@@ -52,6 +66,8 @@ crate::str_enum! {
         Pause = "pause",
         Resume = "resume",
         Cancel = "cancel",
+        /// Failed items back to pending, then import them.
+        RetryFailed = "retry_failed",
     }
 }
 
@@ -66,13 +82,16 @@ impl TakeoutImportStatus {
         matches!(self, Self::Done | Self::Cancelled | Self::Failed)
     }
 
-    /// The status `action` leads to, or `409 conflict` (`invalid_state`). `resume` leads to `importing`; the caller
-    /// re-checks the sources and may land in `source_missing` instead.
+    /// The status `action` leads to, or `409 conflict` (`invalid_state`). `resume` and `retry_failed` lead to
+    /// `importing`; the caller re-checks the sources and may land in `source_missing` instead.
     pub fn after(self, action: TakeoutImportAction) -> Result<Self, DomainError> {
         let next = match (action, self) {
             (TakeoutImportAction::Pause, Self::Importing) => Some(Self::Paused),
             (TakeoutImportAction::Resume, Self::Paused | Self::SourceMissing) => Some(Self::Importing),
             (TakeoutImportAction::Cancel, status) if !status.is_finished() => Some(Self::Cancelled),
+            (TakeoutImportAction::RetryFailed, Self::Importing | Self::Paused | Self::SourceMissing | Self::Done) => {
+                Some(Self::Importing)
+            }
             _ => None,
         };
         next.ok_or_else(|| {
@@ -149,10 +168,15 @@ pub struct TakeoutImport {
     /// Plan items plus the trashed files left out (they count as skipped from the start).
     pub total: u64,
     pub counters: TakeoutCounters,
-    /// Album title → Bento album id, for albums this import made (reused by later batches and resumes).
+    /// Album key ([`TakeoutAlbumRef::key`], its Takeout folder) → Bento album id, for albums this import made (reused
+    /// by later batches and resumes). Two Google albums with the same title stay two Bento albums.
     pub albums: BTreeMap<String, String>,
     /// `rel_path` of the item being imported.
     pub current: Option<String>,
+    /// Why the import stopped when the engine stopped it: `paused` with [`REASON_STORAGE_FULL`] or
+    /// [`REASON_STORAGE_UNAVAILABLE`], `failed` with a source reason (`not_a_takeout`, `unreadable_zip`, ...) or
+    /// [`REASON_PLANNING_FAILED`]. None otherwise (a pause by the person included).
+    pub reason: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
@@ -175,11 +199,16 @@ pub struct TakeoutImportItem {
     /// `(latitude, longitude)`.
     pub location: Option<(f64, f64)>,
     pub favorited: bool,
-    pub albums: Vec<String>,
+    /// The albums the file belongs to (key and title).
+    pub albums: Vec<TakeoutAlbumRef>,
     pub status: TakeoutItemStatus,
+    /// Set once the file is ingested: the asset it became (an item settles `done` when its asset was made by this
+    /// item, even if a crash made a later attempt find it already in Bento).
     pub asset_id: Option<String>,
-    /// An error code (`content_unreadable`, `storage_unavailable`, ...).
+    /// An error code (`content_unreadable`, `too_many_attempts`, ...).
     pub error: Option<String>,
+    /// Times a batch took this item.
+    pub attempts: u32,
 }
 
 impl TakeoutImportItem {
@@ -200,6 +229,7 @@ impl TakeoutImportItem {
             status: TakeoutItemStatus::Pending,
             asset_id: None,
             error: None,
+            attempts: 0,
         }
     }
 }
@@ -245,6 +275,9 @@ mod tests {
         assert_eq!(Importing.after(Pause).unwrap(), Paused);
         assert_eq!(Paused.after(Resume).unwrap(), Importing);
         assert_eq!(SourceMissing.after(Resume).unwrap(), Importing);
+        for status in [Importing, Paused, SourceMissing, Done] {
+            assert_eq!(status.after(RetryFailed).unwrap(), Importing, "{status}");
+        }
         for status in [Planning, Importing, Paused, SourceMissing] {
             assert_eq!(status.after(Cancel).unwrap(), Cancelled);
         }
@@ -256,6 +289,9 @@ mod tests {
             (Done, Cancel),
             (Cancelled, Cancel),
             (Failed, Pause),
+            (Planning, RetryFailed),
+            (Cancelled, RetryFailed),
+            (Failed, RetryFailed),
         ] {
             let error = status.after(action).unwrap_err();
             assert_eq!(error.code, CONFLICT, "{status} {action}");

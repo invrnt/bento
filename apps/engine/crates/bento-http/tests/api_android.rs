@@ -853,7 +853,8 @@ async fn takeout_zips_picked_as_documents_import_through_the_bridge() {
     let id = started["id"].as_str().unwrap().to_string();
     assert_eq!(started["sources"][0]["available"], true);
     let takeout = common::pipeline(&app.settings).takeout.clone();
-    while takeout.run_batch(&id).await.unwrap() {}
+    assert_eq!(started["status"], "planning");
+    while takeout.run_job().await.unwrap() {}
     let done = app.get(&format!("/api/imports/takeout/{id}")).await.expect(200);
     assert_eq!(done["status"], "done", "{done}");
     assert_eq!(done["imported"], 2);

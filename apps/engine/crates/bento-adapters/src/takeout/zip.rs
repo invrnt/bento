@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use parking_lot::Mutex;
 use zip::ZipArchive;
@@ -17,6 +17,9 @@ use super::{EntrySink, Location, Source, io_error};
 
 /// Parsed archives kept between calls.
 const POOL_CAPACITY: usize = 8;
+/// A pooled archive unused this long is closed (checked on the next call), so a zip is not held open long after the
+/// last read; [`ZipPool::clear`] closes them all at once.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 type Archive = ZipArchive<BufReader<File>>;
 
@@ -49,10 +52,31 @@ impl Fingerprint {
 /// never shared between threads.
 #[derive(Default)]
 pub(super) struct ZipPool {
-    idle: Mutex<Vec<(Fingerprint, Archive)>>,
+    idle: Mutex<Vec<(Fingerprint, Archive, Instant)>>,
 }
 
 impl ZipPool {
+    /// Closes every idle archive (those in use are given back and kept).
+    pub(super) fn clear(&self) {
+        self.idle.lock().clear();
+    }
+
+    #[cfg(test)]
+    pub(super) fn idle_count(&self) -> usize {
+        self.idle.lock().len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn age_all(&self, by: Duration) {
+        for (_, _, used) in self.idle.lock().iter_mut() {
+            *used = used.checked_sub(by).unwrap_or(*used);
+        }
+    }
+
+    fn drop_expired(idle: &mut Vec<(Fingerprint, Archive, Instant)>) {
+        idle.retain(|(_, _, used)| used.elapsed() < IDLE_TIMEOUT);
+    }
+
     fn checkout(&self, source: &Source<'_>) -> Result<(Fingerprint, Archive), DomainError> {
         let fingerprint = match source.location {
             Location::Path(path) => {
@@ -68,9 +92,11 @@ impl ZipPool {
         };
         {
             let mut idle = self.idle.lock();
-            idle.retain(|(cached, _)| !cached.same_source(&fingerprint) || *cached == fingerprint);
-            if let Some(position) = idle.iter().position(|(cached, _)| *cached == fingerprint) {
-                return Ok(idle.swap_remove(position));
+            Self::drop_expired(&mut idle);
+            idle.retain(|(cached, _, _)| !cached.same_source(&fingerprint) || *cached == fingerprint);
+            if let Some(position) = idle.iter().position(|(cached, _, _)| *cached == fingerprint) {
+                let (fingerprint, archive, _) = idle.swap_remove(position);
+                return Ok((fingerprint, archive));
             }
         }
         let file = match source.location {
@@ -93,10 +119,11 @@ impl ZipPool {
 
     fn checkin(&self, fingerprint: Fingerprint, archive: Archive) {
         let mut idle = self.idle.lock();
+        Self::drop_expired(&mut idle);
         if idle.len() >= POOL_CAPACITY {
             idle.remove(0);
         }
-        idle.push((fingerprint, archive));
+        idle.push((fingerprint, archive, Instant::now()));
     }
 
     pub(super) fn list(&self, source: &Source<'_>, sink: &mut EntrySink<'_>) -> Result<(), DomainError> {

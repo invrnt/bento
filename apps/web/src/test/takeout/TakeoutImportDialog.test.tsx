@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 
 import type { TakeoutApi } from "../../api/takeout";
+import { TooManyFilesError } from "../../features/onboarding/desktopHost";
 import { TakeoutImportDialog, takeoutUrl } from "../../features/takeout/TakeoutImportDialog";
 import type { TakeoutPickers } from "../../features/takeout/useTakeoutImport";
 import { FakeHttpError, sequence } from "../core/testkit";
@@ -36,6 +37,31 @@ describe("TakeoutImportDialog", () => {
     expect(within(dialog).getByText("Elige solo Google Fotos y el formato .zip.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Elegir archivos .zip" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Elegir carpeta" })).toBeInTheDocument();
+  });
+
+  it("opens takeout.google.com through the desktop host, or as a plain link without it", async () => {
+    const { pickers, takeout } = takeoutFakes();
+    const openTakeout = vi.fn(() => true);
+    renderDialog(takeout, { ...pickers, openTakeout });
+    const link = await screen.findByRole("link", { name: /takeout\.google\.com/ });
+    // `fireEvent.click` is false when the click's default (following the link) was prevented.
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openTakeout).toHaveBeenCalledTimes(1);
+
+    openTakeout.mockReturnValue(false);
+    expect(fireEvent.click(link)).toBe(true);
+  });
+
+  it("says how many files can be picked when too many were chosen", async () => {
+    const { pickers, takeout } = takeoutFakes();
+    renderDialog(takeout, {
+      ...pickers,
+      pickZips: async () => {
+        throw new TooManyFilesError(200);
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Elegir archivos .zip" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Elige como máximo 200 archivos.");
   });
 
   it("asks for the desktop app when there is no desktop bridge", async () => {

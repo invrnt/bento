@@ -73,4 +73,5 @@ export const enTakeout: Record<keyof typeof esTakeout, string> = {
   "takeout.error.invalidState": "The import changed state. Try again.",
   "takeout.error.network": "Couldn't reach Bento. Check that it's still open.",
   "takeout.error.generic": "Couldn't complete the action. Try again.",
+  "takeout.error.tooManyFiles": "Choose at most {count} files.",
 };

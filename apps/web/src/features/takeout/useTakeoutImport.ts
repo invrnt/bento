@@ -3,18 +3,38 @@ import type { TakeoutAction, TakeoutApi, TakeoutImport, TakeoutPreview } from ".
 import { isUnfinishedTakeout, takeoutApi } from "../../api/takeout";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
-import { canPickDirectory, canPickFiles, pickDirectory, pickFiles } from "../onboarding/desktopHost";
+import type { MessageParams } from "../../lib/format";
+import {
+  canOpenTakeout,
+  canPickDirectory,
+  canPickFiles,
+  openTakeout,
+  pickDirectory,
+  pickFiles,
+  TooManyFilesError,
+} from "../onboarding/desktopHost";
 import { takeoutErrorKey } from "./takeoutModel";
 
 /** Native pickers; the desktop bridge by default, fakes in tests. */
 export type TakeoutPickers = {
   available: () => boolean;
+  /**
+   * Opens takeout.google.com through the host, which the app window cannot do itself (it opens no new windows).
+   * `false` when the host cannot: the link then opens as a plain link (a new browser tab).
+   */
+  openTakeout?: () => boolean;
   pickFolder: () => Promise<string | null>;
+  /** Rejects with `TooManyFilesError` when more files were picked than the engine takes. */
   pickZips: () => Promise<string[]>;
 };
 
 export const desktopTakeoutPickers: TakeoutPickers = {
   available: () => canPickFiles() && canPickDirectory(),
+  openTakeout: () => {
+    if (!canOpenTakeout()) return false;
+    openTakeout().catch(() => undefined);
+    return true;
+  },
   pickFolder: () => pickDirectory(t("takeout.pick.folderTitle")),
   pickZips: () =>
     pickFiles({ extensions: ["zip"], filterName: t("takeout.pick.zipFilter"), title: t("takeout.pick.zipsTitle") }),
@@ -35,6 +55,10 @@ export type TakeoutImportState = {
   choosePaths: (paths: string[]) => Promise<void>;
   current: TakeoutImport | null;
   error: MessageKey | null;
+  /** Values for the `{…}` placeholders of `error`. */
+  errorParams?: MessageParams;
+  /** See `TakeoutPickers.openTakeout`: `true` when the host opened the page (the link must not navigate). */
+  openTakeout: () => boolean;
   paths: string[];
   pickFolder: () => Promise<void>;
   pickZips: () => Promise<void>;
@@ -63,7 +87,10 @@ export function useTakeoutImport({
   const [paths, setPaths] = useState<string[]>([]);
   const [preview, setPreview] = useState<TakeoutPreview | null>(null);
   const [current, setCurrent] = useState<TakeoutImport | null>(null);
-  const [error, setError] = useState<MessageKey | null>(null);
+  const [failure, setFailure] = useState<{ key: MessageKey; params?: MessageParams } | null>(null);
+  const setError = useCallback((key: MessageKey | null, params?: MessageParams) => {
+    setFailure(key ? { key, params } : null);
+  }, []);
   const [acting, setActing] = useState<TakeoutAction | null>(null);
   const alive = useRef(true);
   // Callers may pass a new `api` object on every render; requests always use the latest one.
@@ -131,35 +158,40 @@ export function useTakeoutImport({
     };
   }, [currentId, pollIntervalMs, polling]);
 
-  const choosePaths = useCallback(async (chosen: string[]) => {
-    if (chosen.length === 0) return;
-    const request = ++previewRequest.current;
-    setPaths(chosen);
-    setPreview(null);
-    setError(null);
-    setStep("previewing");
-    try {
-      const result = await apiRef.current.preview(chosen);
-      if (!alive.current || request !== previewRequest.current) return;
-      setPreview(result);
-      setStep("preview");
-    } catch (caught) {
-      if (!alive.current || request !== previewRequest.current) return;
-      setError(takeoutErrorKey(caught));
-      setStep("choose");
-    }
-  }, []);
+  const choosePaths = useCallback(
+    async (chosen: string[]) => {
+      if (chosen.length === 0) return;
+      const request = ++previewRequest.current;
+      setPaths(chosen);
+      setPreview(null);
+      setError(null);
+      setStep("previewing");
+      try {
+        const result = await apiRef.current.preview(chosen);
+        if (!alive.current || request !== previewRequest.current) return;
+        setPreview(result);
+        setStep("preview");
+      } catch (caught) {
+        if (!alive.current || request !== previewRequest.current) return;
+        setError(takeoutErrorKey(caught));
+        setStep("choose");
+      }
+    },
+    [setError],
+  );
 
   const pick = useCallback(
     async (run: () => Promise<string[]>) => {
       setError(null);
       try {
         await choosePaths(await run());
-      } catch {
-        if (alive.current) setError("takeout.error.generic");
+      } catch (caught) {
+        if (!alive.current) return;
+        if (caught instanceof TooManyFilesError) setError("takeout.error.tooManyFiles", { count: caught.maxFiles });
+        else setError("takeout.error.generic");
       }
     },
-    [choosePaths],
+    [choosePaths, setError],
   );
 
   const start = useCallback(async () => {
@@ -176,7 +208,7 @@ export function useTakeoutImport({
       setError(takeoutErrorKey(caught));
       setStep("preview");
     }
-  }, [paths]);
+  }, [paths, setError]);
 
   const act = useCallback(
     async (action: TakeoutAction) => {
@@ -192,7 +224,7 @@ export function useTakeoutImport({
         if (alive.current) setActing(null);
       }
     },
-    [currentId],
+    [currentId, setError],
   );
 
   const back = useCallback(() => {
@@ -202,7 +234,7 @@ export function useTakeoutImport({
     setCurrent(null);
     setError(null);
     setStep("choose");
-  }, []);
+  }, [setError]);
 
   return {
     act,
@@ -211,7 +243,9 @@ export function useTakeoutImport({
     canPick: pickers.available(),
     choosePaths,
     current,
-    error,
+    error: failure?.key ?? null,
+    errorParams: failure?.params,
+    openTakeout: () => pickers.openTakeout?.() ?? false,
     paths,
     pickFolder: () =>
       pick(async () => {

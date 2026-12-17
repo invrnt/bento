@@ -4,8 +4,13 @@
  */
 export const BENTO_ORIGIN = "bento://app" as const;
 
-/** The only external page the renderer may ask the host to open (the one-time GitHub star invitation). */
+/** The external pages the renderer may ask the host to open: the one-time GitHub star invitation and Google Takeout
+ * (the Google Fotos import explains how to export there). Each has its own bridge call; no URL crosses the bridge. */
 export const BENTO_REPOSITORY_URL = "https://github.com/invrnt/bento" as const;
+export const GOOGLE_TAKEOUT_URL = "https://takeout.google.com" as const;
+
+/** Most files one `pickFiles` returns: the engine's Google Takeout import limit (`TAKEOUT_MAX_PATHS`, 1–200 paths). */
+export const MAX_PICKED_FILES = 200;
 
 export const IPC_CHANNELS = {
   platform: "bento:platform",
@@ -32,6 +37,7 @@ export const IPC_CHANNELS = {
   navigateRequested: "bento:navigate",
   savePageAsPdf: "bento:save-page-as-pdf",
   openRepository: "bento:open-repository",
+  openTakeout: "bento:open-takeout",
   downloadsStart: "bento:downloads-start",
   downloadsList: "bento:downloads-list",
   downloadsCancel: "bento:downloads-cancel",
@@ -132,6 +138,8 @@ export interface PickerResult {
 export interface MultiPickerResult {
   canceled: boolean;
   paths?: string[];
+  /** Set (with `canceled`) when more than this many files were picked ([`MAX_PICKED_FILES`]); nothing is returned. */
+  maxFiles?: number;
 }
 
 export interface FilePickerRequest {
@@ -285,6 +293,8 @@ export interface BentoDesktopBridge {
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
   /** Opens the fixed project repository in the default browser; takes no URL. */
   openRepository(): Promise<void>;
+  /** Opens https://takeout.google.com in the default browser; takes no URL. */
+  openTakeout(): Promise<void>;
   /** Saves vault files to the computer (system Downloads folder, or where the person chooses) with progress. */
   downloads: {
     start(request: DownloadRequest): Promise<DownloadStartResult>;

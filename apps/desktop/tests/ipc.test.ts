@@ -11,6 +11,7 @@ vi.mock("electron", () => ({
 }));
 
 import { IPC_CHANNELS, registerIpcHandlers } from "../src/main/ipc";
+import { GOOGLE_TAKEOUT_URL, MAX_PICKED_FILES } from "../src/shared/contracts";
 
 type Handler = (event: unknown, payload?: unknown) => Promise<unknown>;
 
@@ -58,6 +59,7 @@ function setup() {
     navigation: { subscribe: vi.fn(), unsubscribe: vi.fn() },
     savePageAsPdf: vi.fn(async () => ({ saved: true, fileName: "kit.pdf" })),
     openRepository: vi.fn(async () => undefined),
+    openTakeout: vi.fn(async () => undefined),
     downloads: {
       start: vi.fn(async () => ({ canceled: false, started: 1 })),
       entries: [],
@@ -101,6 +103,7 @@ describe("main IPC handlers", () => {
         IPC_CHANNELS.navigateUnsubscribe,
         IPC_CHANNELS.savePageAsPdf,
         IPC_CHANNELS.openRepository,
+        IPC_CHANNELS.openTakeout,
         IPC_CHANNELS.downloadsStart,
         IPC_CHANNELS.downloadsList,
         IPC_CHANNELS.downloadsCancel,
@@ -109,7 +112,7 @@ describe("main IPC handlers", () => {
       ].sort(),
     );
     dispose();
-    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(24);
+    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(25);
     expect(handlers.size).toBe(0);
   });
 
@@ -186,8 +189,14 @@ describe("main IPC handlers", () => {
     await expect(handler(trustedEvent, {})).rejects.toThrow(/root/i);
     electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, "relative/takeout.zip"] });
     await expect(handler(trustedEvent, {})).rejects.toThrow(TypeError);
-    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: Array(201).fill(first) });
-    await expect(handler(trustedEvent, {})).rejects.toThrow(RangeError);
+    // More than the engine takes: nothing is returned, and the renderer learns the limit to say so.
+    electron.showOpenDialog.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: Array(MAX_PICKED_FILES + 1).fill(first),
+    });
+    await expect(handler(trustedEvent, {})).resolves.toEqual({ canceled: true, maxFiles: 200 });
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: Array(MAX_PICKED_FILES).fill(first) });
+    await expect(handler(trustedEvent, {})).resolves.toMatchObject({ canceled: false });
   });
 
   it("rejects hostile multi-file picker payloads and untrusted senders before opening a dialog", async () => {
@@ -291,6 +300,19 @@ describe("main IPC handlers", () => {
     expect(dependencies.openRepository).not.toHaveBeenCalled();
     await open(trustedEvent);
     expect(dependencies.openRepository).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens only Google Takeout and accepts no URL from the renderer", async () => {
+    const { dependencies, handlers, trustedEvent } = setup();
+    const open = handlers.get(IPC_CHANNELS.openTakeout)!;
+    await expect(open(trustedEvent, "https://attacker.example")).rejects.toThrow();
+    expect(dependencies.openTakeout).not.toHaveBeenCalled();
+    const url = "https://attacker.example";
+    await expect(open({ senderFrame: { url }, sender: { getURL: () => url } })).rejects.toThrow(/Untrusted/u);
+    expect(dependencies.openTakeout).not.toHaveBeenCalled();
+    await open(trustedEvent);
+    expect(dependencies.openTakeout).toHaveBeenCalledTimes(1);
+    expect(GOOGLE_TAKEOUT_URL).toBe("https://takeout.google.com");
   });
 
   it("starts downloads by asset id only and validates every field", async () => {

@@ -24,7 +24,7 @@ export type { DeepLink, DesktopPreferences, SavePdfResult };
 type TelegramFirstBridge = Partial<
   Pick<
     BentoDesktopBridge,
-    "onDeepLink" | "openRepository" | "pickDirectory" | "pickFiles" | "preferences" | "savePageAsPdf"
+    "onDeepLink" | "openRepository" | "openTakeout" | "pickDirectory" | "pickFiles" | "preferences" | "savePageAsPdf"
   >
 >;
 
@@ -69,6 +69,15 @@ export async function openRepository(): Promise<void> {
   if (canOpenRepository()) await bridge()!.openRepository!();
 }
 
+export function canOpenTakeout(): boolean {
+  return typeof bridge()?.openTakeout === "function";
+}
+
+/** Opens https://takeout.google.com in the default browser (desktop only: the app window opens no other windows). */
+export async function openTakeout(): Promise<void> {
+  if (canOpenTakeout()) await bridge()!.openTakeout!();
+}
+
 export function canSavePdf(): boolean {
   return typeof bridge()?.savePageAsPdf === "function";
 }
@@ -97,7 +106,18 @@ export function canPickFiles(): boolean {
   return typeof bridge()?.pickFiles === "function";
 }
 
-/** Picks one or more files with the native dialog; `[]` when canceled or unavailable. */
+/** More files were picked than the desktop host hands over (`maxFiles`, the engine's limit). */
+export class TooManyFilesError extends Error {
+  constructor(readonly maxFiles: number) {
+    super(`At most ${maxFiles} files can be picked`);
+    this.name = "TooManyFilesError";
+  }
+}
+
+/**
+ * Picks one or more files with the native dialog; `[]` when canceled or unavailable. Throws `TooManyFilesError` when
+ * the person picked more files than the host accepts.
+ */
 export async function pickFiles(options: {
   extensions: string[];
   filterName: string;
@@ -108,6 +128,7 @@ export async function pickFiles(options: {
     filters: [{ extensions: options.extensions, name: options.filterName }],
     ...(options.title ? { title: options.title } : {}),
   });
+  if (typeof result.maxFiles === "number") throw new TooManyFilesError(result.maxFiles);
   return !result.canceled && result.paths ? result.paths : [];
 }
 

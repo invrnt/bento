@@ -8,6 +8,7 @@ import {
   type DownloadStartResult,
   IPC_CHANNELS,
   type LifecycleStatus,
+  MAX_PICKED_FILES,
   type PlatformMetadata,
   type ProbeResult,
   type ProgressEvent,
@@ -55,6 +56,7 @@ export interface IpcDependencies {
   navigation: RendererSubscription;
   savePageAsPdf(event: IpcMainInvokeEvent, request: SavePdfRequest): Promise<SavePdfResult>;
   openRepository(): Promise<void>;
+  openTakeout(): Promise<void>;
   downloads: {
     start(request: DownloadRequest): Promise<DownloadStartResult>;
     readonly entries: DownloadEntry[];
@@ -89,15 +91,13 @@ const COMMAND_CHANNELS = [
   IPC_CHANNELS.navigateUnsubscribe,
   IPC_CHANNELS.savePageAsPdf,
   IPC_CHANNELS.openRepository,
+  IPC_CHANNELS.openTakeout,
   IPC_CHANNELS.downloadsStart,
   IPC_CHANNELS.downloadsList,
   IPC_CHANNELS.downloadsCancel,
   IPC_CHANNELS.downloadsShowInFolder,
   IPC_CHANNELS.downloadsClear,
 ] as const;
-
-/** Matches the largest request the engine takes (a Google Takeout import accepts 1–200 paths). */
-const MAX_PICKED_FILES = 200;
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
   const url = event.senderFrame?.url ?? event.sender.getURL();
@@ -148,7 +148,7 @@ export function registerIpcHandlers(dependencies: IpcDependencies): () => void {
     const owner = dependencies.window();
     const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
     if (result.canceled || result.filePaths.length === 0) return { canceled: true };
-    if (result.filePaths.length > MAX_PICKED_FILES) throw new RangeError("Too many files were picked");
+    if (result.filePaths.length > MAX_PICKED_FILES) return { canceled: true, maxFiles: MAX_PICKED_FILES };
     return { canceled: false, paths: result.filePaths.map((filePath) => validateSafePath(filePath)) };
   });
   handle(IPC_CHANNELS.settingsApply, async (_event, payload) => {
@@ -199,6 +199,10 @@ export function registerIpcHandlers(dependencies: IpcDependencies): () => void {
   handle(IPC_CHANNELS.openRepository, (_event, payload) => {
     assertNoPayload(payload);
     return dependencies.openRepository();
+  });
+  handle(IPC_CHANNELS.openTakeout, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.openTakeout();
   });
   handle(IPC_CHANNELS.downloadsStart, (event, payload) => {
     assertMainWindowFrame(event, dependencies.window());

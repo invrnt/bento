@@ -74,4 +74,5 @@ export const esTakeout = {
   "takeout.error.invalidState": "La importación cambió de estado. Inténtalo de nuevo.",
   "takeout.error.network": "No se pudo conectar con Bento. Revisa que siga abierto.",
   "takeout.error.generic": "No se pudo completar la acción. Inténtalo de nuevo.",
+  "takeout.error.tooManyFiles": "Elige como máximo {count} archivos.",
 } as const;

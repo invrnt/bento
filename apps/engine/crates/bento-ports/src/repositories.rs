@@ -137,6 +137,29 @@ pub trait AlbumRepositoryPort: Send + Sync {
 
     /// Returns `(albums, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<Album>, Option<String>), DomainError>;
+
+    /// Adds the `asset_ids` that are not in the album yet, each with `created_at = at`, leaving the album row and its
+    /// other members untouched (so only the new pairs are synced). Returns how many were added, or None when the
+    /// album does not exist or is deleted. The default reads and saves the whole album.
+    async fn add_assets(
+        &self,
+        album_id: &str,
+        asset_ids: &[String],
+        at: DateTime<Utc>,
+    ) -> Result<Option<usize>, DomainError> {
+        let Some(album) = self.get(album_id).await? else {
+            return Ok(None);
+        };
+        let mut updated = album.clone();
+        for asset_id in asset_ids {
+            updated = updated.add_asset(asset_id, at)?;
+        }
+        let added = updated.asset_ids.len() - album.asset_ids.len();
+        if added > 0 {
+            self.save(&updated).await?;
+        }
+        Ok(Some(added))
+    }
 }
 
 pub trait ClockPort: Send + Sync {

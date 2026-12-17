@@ -150,6 +150,11 @@
     <string name="takeout_error_unreadable">One of the .zip files is damaged, incomplete or not on this phone. Download it again from Google Takeout.</string>
     <string name="takeout_error_not_found">Some of the chosen files couldn’t be opened. Choose them again.</string>
     <string name="takeout_error_too_large">The export is too large to import at once. Choose fewer .zip files.</string>
+    <string name="takeout_error_storage_full">The import is paused because the phone is out of space. Free up space and tap Resume.</string>
+    <plurals name="takeout_retry_failed">
+        <item quantity="one">Retry %1$s failed file</item>
+        <item quantity="other">Retry %1$s failed files</item>
+    </plurals>
     <string name="takeout_error_running">A Google Photos import is already running.</string>
     <string name="takeout_error_invalid_state">The import changed state. Try again.</string>
     <string name="takeout_error_network">Couldn’t reach Bento. Try again.</string>

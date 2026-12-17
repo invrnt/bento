@@ -152,6 +152,12 @@ const SAMPLES: &[(&str, &[&str])] = &[
             "--preview",
         ],
     ),
+    ("import takeout", &["import", "takeout", "--status"]),
+    ("import takeout", &["import", "takeout", "--status", "tki_1"]),
+    ("import takeout", &["import", "takeout", "--pause", "tki_1"]),
+    ("import takeout", &["import", "takeout", "--resume", "tki_1"]),
+    ("import takeout", &["import", "takeout", "--retry-failed", "tki_1"]),
+    ("import takeout", &["import", "takeout", "--cancel", "tki_1"]),
     ("settings", &["settings"]),
     ("settings ls", &["settings", "ls"]),
     ("settings get", &["settings", "get", "ocr_provider"]),
@@ -435,4 +441,25 @@ async fn upgrade_rejects_an_invalid_version_and_reports_unreachable_releases() {
     .await;
     assert_eq!(result.code, 5, "{}", result.stderr);
     assert_eq!(result.error()["code"], "upgrade_unreachable");
+}
+
+#[tokio::test]
+async fn takeout_status_and_actions_parse_and_need_one_mode() {
+    let (_, absent) = parse("en", &["import", "takeout", "/a.zip"]).unwrap();
+    assert_eq!(absent["status"], false);
+    let (_, newest) = parse("en", &["import", "takeout", "--status"]).unwrap();
+    assert_eq!(newest["status"], Value::Null);
+    let (_, one) = parse("en", &["import", "takeout", "--status", "tki_1"]).unwrap();
+    assert_eq!(one["status"], "tki_1");
+    let (_, retry) = parse("en", &["import", "takeout", "--retry-failed", "tki_1"]).unwrap();
+    assert_eq!(retry["retry_failed"], "tki_1");
+    for argv in [
+        &["import", "takeout", "--json"][..],
+        &["import", "takeout", "/a.zip", "--pause", "tki_1", "--json"],
+        &["import", "takeout", "--pause", "tki_1", "--cancel", "tki_1", "--json"],
+    ] {
+        let (result, _home) = offline_cli(argv, &[]).await;
+        assert_eq!(result.code, 2, "{argv:?}: {}", result.stderr);
+        assert_eq!(result.error()["code"], "usage_error");
+    }
 }

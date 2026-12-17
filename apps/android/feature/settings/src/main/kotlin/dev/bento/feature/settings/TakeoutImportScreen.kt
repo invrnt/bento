@@ -50,6 +50,7 @@ data class TakeoutActions(
     val onChooseOther: () -> Unit = {},
     val onPause: () -> Unit = {},
     val onResume: () -> Unit = {},
+    val onRetryFailed: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onFinish: () -> Unit = {},
     val onRetryLoad: () -> Unit = {}
@@ -85,6 +86,7 @@ fun TakeoutImportScreen(
         onChooseOther = viewModel::chooseOther,
         onPause = viewModel::pause,
         onResume = viewModel::resume,
+        onRetryFailed = viewModel::retryFailed,
         onCancel = viewModel::cancel,
         onFinish = viewModel::finish,
         onRetryLoad = viewModel::load
@@ -303,8 +305,23 @@ private fun ColumnScope.TakeoutProgressBody(progress: TakeoutProgress, state: Ta
         if (status == TakeoutStatus.SourceMissing) {
             Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.takeout_source_missing_body))
         }
+        progress.stopError?.let { Callout(tone = CalloutTone.Warning, body = stringResource(errorText(it))) }
         state.error?.let { TakeoutErrorCallout(it) }
         TakeoutProgressButtons(status, state.busy, actions)
+        if (progress.canRetryFailed) {
+            BentoButton(
+                pluralStringResource(
+                    StringsR.plurals.takeout_retry_failed,
+                    progress.failed,
+                    formatCount(progress.failed)
+                ),
+                actions.onRetryFailed,
+                Modifier.fillMaxWidth(),
+                variant = BentoButtonVariant.Secondary,
+                leadingIcon = BentoIcons.RotateCw,
+                enabled = !state.busy
+            )
+        }
         if (!status.finished) {
             Text(
                 stringResource(StringsR.string.takeout_cancel_hint),
@@ -335,7 +352,10 @@ private fun TakeoutSummary(progress: TakeoutProgress) {
 private fun TakeoutProgressButtons(status: TakeoutStatus, busy: Boolean, actions: TakeoutActions) {
     val wide = Modifier.fillMaxWidth()
     when (status) {
-        TakeoutStatus.Planning, TakeoutStatus.Importing -> BentoButton(
+        // Nothing to pause while the engine reads the zips: only cancel.
+        TakeoutStatus.Planning -> Unit
+
+        TakeoutStatus.Importing -> BentoButton(
             stringResource(StringsR.string.takeout_pause),
             actions.onPause,
             wide,
@@ -400,6 +420,7 @@ internal fun errorText(error: TakeoutError): Int = when (error) {
     TakeoutError.Unreadable -> StringsR.string.takeout_error_unreadable
     TakeoutError.NotFound -> StringsR.string.takeout_error_not_found
     TakeoutError.TooLarge -> StringsR.string.takeout_error_too_large
+    TakeoutError.StorageFull -> StringsR.string.takeout_error_storage_full
     TakeoutError.AlreadyRunning -> StringsR.string.takeout_error_running
     TakeoutError.InvalidState -> StringsR.string.takeout_error_invalid_state
     TakeoutError.Network -> StringsR.string.takeout_error_network

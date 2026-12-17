@@ -19,10 +19,13 @@ turns `[Unreleased]` into the dated release section.
 
 - **Backend**, **CLI**: import a Google Photos library from Google Takeout (the `takeout-*.zip` files or the extracted
   folder, read in place) with its capture dates, locations, favorites and albums, skipping duplicates and the trash.
-  The import runs in the background, survives a restart and can be paused, resumed or cancelled
-  (`bento import takeout PATH…`).
+  The import runs in the background, survives a restart and can be paused, resumed or cancelled, and files that
+  failed can be tried again (`bento import takeout PATH…`, `--status`, `--pause`, `--resume`, `--retry-failed`,
+  `--cancel`). It pauses when the disk is full and waits when a disk with the zips is unplugged, instead of failing the
+  remaining files; albums with the same name stay separate.
 - **Android**: Ajustes › Respaldo › "Importar desde Google Fotos": pick the Takeout `.zip` files, see what will be
-  imported, then follow, pause, resume or cancel the import, which continues after the app is closed.
+  imported, then follow, pause, resume or cancel the import (and retry the files that failed), which continues after
+  the app is closed.
 
 ### Changed
 

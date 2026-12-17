@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use rusqlite::Connection;
+use chrono::{DateTime, Utc};
 use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension};
 
 use bento_domain::errors::DomainError;
 use bento_domain::photos::Album;
@@ -49,6 +50,54 @@ impl SQLiteAlbumRepository {
         self.db.transaction(|session| {
             session.merge_model_without(&album_to_model(album), ALBUM_UNMAPPED)?;
             replace_album_assets(session, album)
+        })
+    }
+
+    /// Inserts the pairs that are missing, one captured insert each; the album row and its other members are not
+    /// written. None when the album is missing or deleted.
+    pub fn add_assets_sync(
+        &self,
+        album_id: &str,
+        asset_ids: &[String],
+        at: DateTime<Utc>,
+    ) -> Result<Option<usize>, DbError> {
+        self.db.transaction(|session| {
+            let live: Option<i64> = session
+                .conn()
+                .query_row(
+                    "SELECT 1 FROM albums WHERE id = ? AND deleted_at IS NULL",
+                    [album_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if live.is_none() {
+                return Ok(None);
+            }
+            let mut added = 0;
+            let mut seen = BTreeSet::new();
+            for asset_id in asset_ids {
+                if !seen.insert(asset_id.as_str()) {
+                    continue;
+                }
+                let present: Option<i64> = session
+                    .conn()
+                    .query_row(
+                        "SELECT 1 FROM album_assets WHERE album_id = ? AND asset_id = ?",
+                        [album_id, asset_id.as_str()],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                if present.is_some() {
+                    continue;
+                }
+                session.insert_model(&AlbumAssetModel {
+                    album_id: album_id.to_string(),
+                    asset_id: asset_id.clone(),
+                    created_at: at,
+                })?;
+                added += 1;
+            }
+            Ok(Some(added))
         })
     }
 
@@ -113,6 +162,15 @@ impl AlbumRepositoryPort for SQLiteAlbumRepository {
 
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<Album>, Option<String>), DomainError> {
         Ok(self.list_sync(cursor, limit)?)
+    }
+
+    async fn add_assets(
+        &self,
+        album_id: &str,
+        asset_ids: &[String],
+        at: DateTime<Utc>,
+    ) -> Result<Option<usize>, DomainError> {
+        Ok(self.add_assets_sync(album_id, asset_ids, at)?)
     }
 }
 

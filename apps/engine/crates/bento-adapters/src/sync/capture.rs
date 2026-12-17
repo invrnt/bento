@@ -809,6 +809,45 @@ mod tests {
     }
 
     #[test]
+    fn adding_assets_to_an_album_captures_only_the_new_pairs() {
+        use crate::repositories::albums::SQLiteAlbumRepository;
+        let test = setup();
+        let first = now_text();
+        test.write(|session| {
+            for asset_id in ["asset_a", "asset_b", "asset_c"] {
+                add_asset(session, asset_id)?;
+            }
+            add_album(session, "album_1", "Viaje")?;
+            add_album_item(session, "album_1", "asset_a", &first)
+        });
+        test.clear_outbox();
+        let at = chrono::DateTime::parse_from_rfc3339("2026-01-01T14:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let albums = SQLiteAlbumRepository::new(test.db.clone());
+        let ids = ["asset_a", "asset_c", "asset_c"].map(str::to_string);
+        assert_eq!(albums.add_assets_sync("album_1", &ids, at).unwrap(), Some(1));
+        assert_eq!(
+            test.outbox(),
+            vec![op(
+                "album_item",
+                "album_1:asset_c",
+                "upsert",
+                fields(json!({
+                    "album_id": "album_1", "asset_id": "asset_c",
+                    "created_at": "2026-01-01T14:00:00+00:00", "removed": false
+                }))
+            )]
+        );
+        // The member that was there keeps its date; the album row is not written.
+        assert_eq!(
+            test.strings("SELECT created_at FROM album_assets WHERE asset_id = 'asset_a'"),
+            vec![first]
+        );
+        assert_eq!(albums.add_assets_sync("album_gone", &ids, at).unwrap(), None);
+    }
+
+    #[test]
     fn thumbnails_capture_only_once_backed_by_a_remote_blob() {
         let test = setup();
         test.write(|session| add_asset(session, "asset_1"));

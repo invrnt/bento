@@ -15,6 +15,7 @@ CREATE TABLE takeout_imports (
 	created_at DATETIME NOT NULL, 
 	updated_at DATETIME NOT NULL, 
 	finished_at DATETIME, 
+	reason VARCHAR(32), 
 	PRIMARY KEY (id)
 );
 CREATE INDEX ix_takeout_imports_status ON takeout_imports (status);
@@ -35,7 +36,9 @@ CREATE TABLE takeout_import_items (
 	status VARCHAR(16) NOT NULL, 
 	asset_id VARCHAR(64), 
 	error VARCHAR(64), 
+	attempts INTEGER DEFAULT 0 NOT NULL, 
 	PRIMARY KEY (import_id, idx), 
 	FOREIGN KEY(import_id) REFERENCES takeout_imports (id) ON DELETE CASCADE
 );
 CREATE INDEX ix_takeout_import_items_status ON takeout_import_items (import_id, status);
+CREATE INDEX ix_takeout_import_items_open ON takeout_import_items (import_id, idx) WHERE status IN ('pending', 'importing');

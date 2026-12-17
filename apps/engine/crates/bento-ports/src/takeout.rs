@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -19,7 +20,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::imports::CONTENT_UNREADABLE;
 use bento_domain::takeout_import::{TakeoutImport, TakeoutImportItem, TakeoutImportStatus, TakeoutItemError};
 
-/// At most this many entries (files) across all the sources of one import.
+/// At most this many media and JSON entries across all the sources of one import (other files are not counted).
 pub const MAX_TAKEOUT_ENTRIES: usize = bento_domain::takeout::MAX_ENTRIES;
 /// Largest sidecar / `metadata.json` read with `read_small`.
 pub const MAX_TAKEOUT_JSON_BYTES: u64 = bento_domain::takeout::MAX_JSON_BYTES;
@@ -52,14 +53,17 @@ pub const REASON_ENTRY_NOT_FOUND: &str = "entry_not_found";
 pub const REASON_TOO_LARGE: &str = "too_large";
 /// The bytes read differ from the entry's declared size (truncated entry or zip bomb).
 pub const REASON_SIZE_MISMATCH: &str = "size_mismatch";
-/// Read/decompress/write failure.
+/// Read/decompress failure (a failure writing the destination is `storage_unavailable` instead).
 pub const REASON_IO: &str = "io";
+/// `extract` stopped because its cancel flag was raised.
+pub const REASON_CANCELLED: &str = "cancelled";
 pub const ENTRY_ERROR_REASONS: &[&str] = &[
     REASON_UNSAFE_PATH,
     REASON_ENTRY_NOT_FOUND,
     REASON_TOO_LARGE,
     REASON_SIZE_MISMATCH,
     REASON_IO,
+    REASON_CANCELLED,
 ];
 
 /// Prefix of the Android document URIs a source may be (`content://<authority>/...`).
@@ -145,8 +149,8 @@ pub trait TakeoutArchivePort: Send + Sync {
     /// One info per source, same order. Never fails for a single bad source: it is reported as `readable: false`.
     fn inspect(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutSourceInfo>, DomainError>;
 
-    /// Every file of every source, in source order. Fails on the first unreadable source or past
-    /// [`MAX_TAKEOUT_ENTRIES`] in total. Unsafe paths are left out.
+    /// Every media and JSON file of every source (the only files a plan uses), in source order. Fails on the first
+    /// unreadable source or past [`MAX_TAKEOUT_ENTRIES`] such files in total. Unsafe paths are left out.
     fn list(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutEntry>, DomainError>;
 
     /// The whole entry, refused (`too_large`) when it is larger than `max_bytes` (capped at
@@ -161,15 +165,41 @@ pub trait TakeoutArchivePort: Send + Sync {
 
     /// Streams the entry into `dest` (created or truncated) and returns the bytes written, which always equal the
     /// declared size: a shorter or longer stream fails with `size_mismatch`. Entries above
-    /// [`MAX_TAKEOUT_MEDIA_BYTES`] fail with `too_large`. On failure `dest` may hold partial content; the caller
-    /// removes it.
+    /// [`MAX_TAKEOUT_MEDIA_BYTES`] fail with `too_large`. A failure writing `dest` (disk full) is
+    /// `storage_unavailable` (`details.reason` `storage_full` when the disk is full). `cancel` is checked between
+    /// buffers: once raised, the copy stops with [`REASON_CANCELLED`]. On failure `dest` may hold partial content;
+    /// the caller removes it.
     fn extract(
         &self,
         sources: &[TakeoutSourceRef],
         source_index: usize,
         path: &str,
         dest: &Path,
+        cancel: &AtomicBool,
     ) -> Result<u64, DomainError>;
+
+    /// `Ok` when source `source_index` can still be opened, else its source error (`validation_failed`). Used after
+    /// an entry failed to read, to tell a bad entry from a source that went away (disk unplugged).
+    fn check_source(&self, sources: &[TakeoutSourceRef], source_index: usize) -> Result<(), DomainError> {
+        let infos = self.inspect(sources)?;
+        match infos.get(source_index) {
+            Some(info) if info.readable => Ok(()),
+            Some(info) => Err(takeout_source_error(
+                source_index,
+                info.problem.as_deref().unwrap_or(REASON_NOT_FOUND),
+                "Takeout source cannot be read",
+            )),
+            None => Err(takeout_source_error(
+                source_index,
+                REASON_UNKNOWN_SOURCE,
+                "Unknown Takeout source",
+            )),
+        }
+    }
+
+    /// Closes what the reader keeps open between calls (pooled zips), so the person can move, delete or eject the
+    /// sources while no import runs. The next call opens them again.
+    fn release(&self) {}
 
     /// Whether [`TakeoutSourceRef::Document`] sources can be opened here (Android, with the host bridge). Elsewhere
     /// they fail with [`REASON_UNSUPPORTED_SOURCE`].
@@ -187,6 +217,11 @@ pub trait TakeoutImportRepositoryPort: Send + Sync {
     /// Stores the import and all its items in one transaction.
     async fn create(&self, import: &TakeoutImport, items: &[TakeoutImportItem]) -> Result<(), DomainError>;
 
+    /// Stores the plan of an import that is `planning`, in one transaction: its `sources`, `total`, counters,
+    /// `status`, `reason` and `finished_at` as given, and `items`. Returns false (and writes nothing) when the import
+    /// is no longer `planning` (cancelled meanwhile).
+    async fn store_plan(&self, import: &TakeoutImport, items: &[TakeoutImportItem]) -> Result<bool, DomainError>;
+
     /// Removes an import and its items (a start whose planning failed).
     async fn delete(&self, import_id: &str) -> Result<(), DomainError>;
 
@@ -198,16 +233,22 @@ pub trait TakeoutImportRepositoryPort: Send + Sync {
     /// Imports in one of `statuses`, newest first.
     async fn with_status(&self, statuses: &[TakeoutImportStatus]) -> Result<Vec<TakeoutImport>, DomainError>;
 
-    /// Moves the import to `to` when its status is one of `from`; returns whether it moved. `finished_at` is written
-    /// as given (None clears it); `current` is cleared unless `to` is `importing`.
+    /// Moves the import to `to` when its status is one of `from`; returns whether it moved. `finished_at` and
+    /// `reason` are written as given (None clears them); `current` is cleared unless `to` is `importing`.
+    #[allow(clippy::too_many_arguments)]
     async fn set_status(
         &self,
         import_id: &str,
         from: &[TakeoutImportStatus],
         to: TakeoutImportStatus,
+        reason: Option<&str>,
         finished_at: Option<DateTime<Utc>>,
         at: DateTime<Utc>,
     ) -> Result<bool, DomainError>;
+
+    /// Failed items back to `pending` (error cleared, attempts reset), taking them off the `failed` counter.
+    /// Returns how many.
+    async fn retry_failed(&self, import_id: &str, at: DateTime<Utc>) -> Result<u64, DomainError>;
 
     /// Replaces the album title → album id map.
     async fn set_albums(
@@ -220,8 +261,8 @@ pub trait TakeoutImportRepositoryPort: Send + Sync {
     /// Open items (`pending` or `importing`) in plan order.
     async fn open_items(&self, import_id: &str, limit: usize) -> Result<Vec<TakeoutImportItem>, DomainError>;
 
-    /// Writes an item's status, asset and error; a settled status also bumps the import's counter. `current` is
-    /// written to the import.
+    /// Writes an item's status, asset, error and attempts; a settled status also bumps the import's counter.
+    /// `current` is written to the import only while it is `importing` (a pause or cancel cleared it).
     async fn record_item(
         &self,
         import_id: &str,

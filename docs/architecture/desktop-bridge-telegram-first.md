@@ -69,6 +69,7 @@ interface BentoDesktopBridge {
   onNavigate(listener: (request: NavigateRequest) => void): () => void;
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
   openRepository(): Promise<void>;
+  openTakeout(): Promise<void>;
   downloads: {
     start(request: DownloadRequest): Promise<DownloadStartResult>;
     list(): Promise<DownloadEntry[]>;
@@ -88,6 +89,7 @@ interface BentoDesktopBridge {
 | `onNavigate` | event `bento:navigate`; commands `bento:navigate-subscribe` / `-unsubscribe` | same as above |
 | `savePageAsPdf` | `bento:save-page-as-pdf` | optional `suggestedName` only: 1–120 chars, no path separators, control or reserved characters, no leading dot, not a Windows reserved name |
 | `openRepository` | `bento:open-repository` | no payload |
+| `openTakeout` | `bento:open-takeout` | no payload |
 | `downloads.start` | `bento:downloads-start` | `{ items }` only, 1–500 items; each `{ assetId, name, sizeBytes? }`: id `[A-Za-z0-9._:-]{1,200}`, name 1–1024 chars, size a non-negative safe integer; main window top-level frame only |
 | `downloads.list` / `clear` | `bento:downloads-list` / `bento:downloads-clear` | no payload |
 | `downloads.cancel` / `showInFolder` | `bento:downloads-cancel` / `bento:downloads-show-in-folder` | a download id `[a-z0-9-]{1,40}` |
@@ -158,6 +160,16 @@ and the failure reason. In a browser the same actions open the attachment URL in
 - Opens `https://github.com/invrnt/bento` (`BENTO_REPOSITORY_URL`, a main-process constant) in the default browser with `shell.openExternal`. The renderer never supplies a URL; any payload is a `TypeError`. The window still denies `window.open` and external navigation.
 
 **Renderer uses it for:** the one-time GitHub star invitation (`apps/web/src/features/feedback/starPrompt.tsx`): a single toast (20 s, paused on hover, with its own close button) shown at most once per device, only in the desktop app, from the third app start, at least three days after the first one and a minute into the session, never during onboarding. Showing it records it as answered in `localStorage` (`bento.starPrompt`).
+
+### `openTakeout`
+
+- Opens `https://takeout.google.com` (`GOOGLE_TAKEOUT_URL`, a main-process constant) in the default browser with `shell.openExternal`, like `openRepository`: no URL from the renderer, any payload is a `TypeError`.
+
+**Renderer uses it for:** the "takeout.google.com" link of the Google Fotos import dialog (`apps/web/src/features/takeout/TakeoutImportDialog.tsx`); in a browser the link opens a new tab instead.
+
+### `pickFiles`
+
+- Multi-select file dialog (the zips of a Google Takeout). At most `MAX_PICKED_FILES` (200, the engine's Takeout path limit) paths come back; when more were picked the answer is `{ canceled: true, maxFiles: 200 }` so the renderer can say "Elige como máximo 200 archivos".
 
 ### `updates`
 

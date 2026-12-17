@@ -943,6 +943,10 @@ impl BackupJobsPort for BackupJobs {
         self.0.has_waiting(type_, source_id).await
     }
 
+    async fn has_running(&self, type_: JobType) -> Result<bool, DomainError> {
+        self.0.has_running(type_).await
+    }
+
     async fn has_parked_retry(&self, source_id: &str) -> Result<bool, DomainError> {
         self.0.has_parked_retry(source_id).await
     }

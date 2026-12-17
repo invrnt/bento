@@ -1,18 +1,22 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use bento_domain::errors::VALIDATION_FAILED;
+use bento_domain::errors::{STORAGE_UNAVAILABLE, VALIDATION_FAILED};
 use bento_domain::imports::CONTENT_UNREADABLE;
 use bento_ports::takeout::{
-    REASON_ENTRY_NOT_FOUND, REASON_NOT_ABSOLUTE, REASON_NOT_FOUND, REASON_SIZE_MISMATCH, REASON_TOO_LARGE,
-    REASON_TOO_MANY_ENTRIES, REASON_UNKNOWN_SOURCE, REASON_UNREADABLE_ZIP, REASON_UNSAFE_PATH, TakeoutArchivePort,
-    TakeoutSourceKind, TakeoutSourceRef, takeout_error_reason,
+    REASON_CANCELLED, REASON_ENTRY_NOT_FOUND, REASON_NOT_ABSOLUTE, REASON_NOT_FOUND, REASON_SIZE_MISMATCH,
+    REASON_TOO_LARGE, REASON_TOO_MANY_ENTRIES, REASON_UNKNOWN_SOURCE, REASON_UNREADABLE_ZIP, REASON_UNSAFE_PATH,
+    TakeoutArchivePort, TakeoutSourceKind, TakeoutSourceRef, takeout_error_reason,
 };
 use zip::CompressionMethod;
 use zip::write::{SimpleFileOptions, ZipWriter};
 
 use super::TakeoutArchiveReader;
+
+/// The cancel flag of extractions that run to the end.
+static GO: AtomicBool = AtomicBool::new(false);
 
 fn write_zip(path: &Path, method: CompressionMethod, files: &[(&str, &[u8])]) {
     let mut writer = ZipWriter::new(std::fs::File::create(path).unwrap());
@@ -113,7 +117,13 @@ fn lists_several_zips_in_source_order() {
     assert_eq!(json, b"{}");
     let dest = dir.path().join("out.jpg");
     let written = reader
-        .extract(&sources, 1, "Takeout/Google Fotos/Photos from 2019/IMG_2.jpg", &dest)
+        .extract(
+            &sources,
+            1,
+            "Takeout/Google Fotos/Photos from 2019/IMG_2.jpg",
+            &dest,
+            &GO,
+        )
         .unwrap();
     assert_eq!(written, 8);
     assert_eq!(std::fs::read(&dest).unwrap(), b"jpeg-two");
@@ -219,7 +229,9 @@ fn refuses_traversal_and_unsafe_entry_names() {
         "Takeout\\evil4",
         "Takeout/ok.jpg\0",
     ] {
-        let error = reader.extract(&sources, 0, path, &dir.path().join("out")).unwrap_err();
+        let error = reader
+            .extract(&sources, 0, path, &dir.path().join("out"), &GO)
+            .unwrap_err();
         assert_eq!(
             (error.code.as_str(), reason(&error)),
             (CONTENT_UNREADABLE, REASON_UNSAFE_PATH),
@@ -237,7 +249,7 @@ fn extracts_by_streaming_and_checks_the_declared_size() {
     let reader = TakeoutArchiveReader::new();
     let dest = dir.path().join("video.mp4");
     assert_eq!(
-        reader.extract(&sources, 0, "Takeout/video.mp4", &dest).unwrap(),
+        reader.extract(&sources, 0, "Takeout/video.mp4", &dest, &GO).unwrap(),
         big.len() as u64
     );
     assert_eq!(std::fs::read(&dest).unwrap(), big);
@@ -258,7 +270,7 @@ fn extracts_by_streaming_and_checks_the_declared_size() {
     patch_declared_size(&bomb, 1000);
     let sources = vec![TakeoutSourceRef::Path(bomb)];
     let dest = dir.path().join("bomb.jpg");
-    let error = reader.extract(&sources, 0, "Takeout/bomb.jpg", &dest).unwrap_err();
+    let error = reader.extract(&sources, 0, "Takeout/bomb.jpg", &dest, &GO).unwrap_err();
     assert_eq!(
         (error.code.as_str(), reason(&error)),
         (CONTENT_UNREADABLE, REASON_SIZE_MISMATCH)
@@ -271,7 +283,7 @@ fn extracts_by_streaming_and_checks_the_declared_size() {
     patch_declared_size(&short, 200);
     let sources = vec![TakeoutSourceRef::Path(short)];
     let error = reader
-        .extract(&sources, 0, "Takeout/short.jpg", &dir.path().join("short.jpg"))
+        .extract(&sources, 0, "Takeout/short.jpg", &dir.path().join("short.jpg"), &GO)
         .unwrap_err();
     assert_eq!(error.code, CONTENT_UNREADABLE);
     let error = reader.read_small(&sources, 0, "Takeout/short.jpg", 1024).unwrap_err();
@@ -395,7 +407,7 @@ fn picks_up_a_rewritten_zip_and_reads_from_several_threads() {
             std::thread::spawn(move || {
                 for index in (thread..64).step_by(8) {
                     let name = format!("f{index}.jpg");
-                    let written = reader.extract(&sources, 0, &name, &out).unwrap();
+                    let written = reader.extract(&sources, 0, &name, &out, &GO).unwrap();
                     assert_eq!(std::fs::read(&out).unwrap(), name.repeat(100).into_bytes());
                     assert_eq!(written, (name.len() * 100) as u64);
                 }
@@ -454,7 +466,7 @@ fn reads_documents_through_the_opener() {
     let entries = reader.list(&sources).unwrap();
     assert_eq!(entries[0].path, "Takeout/Google Fotos/Photos from 2019/IMG_1.jpg");
     let dest = dir.path().join("out.jpg");
-    assert_eq!(reader.extract(&sources, 0, &entries[0].path, &dest).unwrap(), 6);
+    assert_eq!(reader.extract(&sources, 0, &entries[0].path, &dest, &GO).unwrap(), 6);
     assert_eq!(std::fs::read(&dest).unwrap(), b"jpeg-1");
     // The parsed archive (and its descriptor) is reused between calls.
     assert_eq!(documents.opens.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -463,7 +475,7 @@ fn reads_documents_through_the_opener() {
     let infos = reader.inspect(&missing).unwrap();
     assert!(!infos[0].readable);
     assert_eq!(infos[0].problem.as_deref(), Some(REASON_NOT_FOUND));
-    let error = reader.extract(&missing, 0, "a.jpg", &dest).unwrap_err();
+    let error = reader.extract(&missing, 0, "a.jpg", &dest, &GO).unwrap_err();
     assert!(error.is(VALIDATION_FAILED));
     assert_eq!(reason(&error), REASON_NOT_FOUND);
     let denied = vec![TakeoutSourceRef::Document("content://other/1".into())];
@@ -491,4 +503,80 @@ fn refuses_documents_without_an_opener_and_streams() {
         let infos = streaming.inspect(&sources).unwrap();
         assert_eq!(infos[0].problem.as_deref(), Some(REASON_UNREADABLE_ZIP));
     }
+}
+
+#[test]
+fn the_entry_limit_counts_media_and_json_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let sources = vec![zip_ref(
+        dir.path(),
+        "mixed.zip",
+        &[
+            ("Takeout/archive_browser.html", b"<html>"),
+            ("Takeout/Google Fotos/notes.txt", b"x"),
+            ("Takeout/Google Fotos/Photos from 2019/IMG_1.jpg", b"jpeg"),
+            ("Takeout/Google Fotos/Photos from 2019/IMG_1.jpg.json", b"{}"),
+        ],
+    )];
+    let reader = TakeoutArchiveReader::new().with_max_entries(2);
+    let paths: Vec<String> = reader
+        .list(&sources)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "Takeout/Google Fotos/Photos from 2019/IMG_1.jpg",
+            "Takeout/Google Fotos/Photos from 2019/IMG_1.jpg.json"
+        ]
+    );
+    // Every file still shows in the source's count.
+    assert_eq!(reader.inspect(&sources).unwrap()[0].entries, 4);
+    let tight = TakeoutArchiveReader::new().with_max_entries(1);
+    assert_eq!(reason(&tight.list(&sources).unwrap_err()), REASON_TOO_MANY_ENTRIES);
+}
+
+#[test]
+fn extraction_stops_when_cancelled_and_write_failures_are_storage_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = vec![7u8; 1024 * 1024];
+    let sources = vec![zip_ref(dir.path(), "big.zip", &[("Takeout/big.mp4", &big)])];
+    let reader = TakeoutArchiveReader::new();
+    let cancel = AtomicBool::new(true);
+    let error = reader
+        .extract(&sources, 0, "Takeout/big.mp4", &dir.path().join("out"), &cancel)
+        .unwrap_err();
+    assert_eq!(
+        (error.code.as_str(), reason(&error)),
+        (CONTENT_UNREADABLE, REASON_CANCELLED)
+    );
+    cancel.store(false, Ordering::SeqCst);
+    let error = reader
+        .extract(&sources, 0, "Takeout/big.mp4", &dir.path().join("gone/out"), &cancel)
+        .unwrap_err();
+    assert_eq!(error.code, STORAGE_UNAVAILABLE);
+}
+
+#[test]
+fn pooled_zips_close_on_release_and_after_being_idle() {
+    let dir = tempfile::tempdir().unwrap();
+    let sources = vec![zip_ref(dir.path(), "a.zip", &[("Takeout/a.jpg", b"a")])];
+    let reader = TakeoutArchiveReader::new();
+    reader.read_small(&sources, 0, "Takeout/a.jpg", 10).unwrap();
+    assert_eq!(reader.zips.idle_count(), 1);
+    reader.release();
+    assert_eq!(reader.zips.idle_count(), 0);
+
+    reader.read_small(&sources, 0, "Takeout/a.jpg", 10).unwrap();
+    reader.zips.age_all(std::time::Duration::from_secs(61));
+    let other = vec![zip_ref(dir.path(), "b.zip", &[("Takeout/b.jpg", b"b")])];
+    reader.read_small(&other, 0, "Takeout/b.jpg", 10).unwrap();
+    // The idle `a.zip` was closed by the next call; only `b.zip` stays.
+    assert_eq!(reader.zips.idle_count(), 1);
+
+    assert!(reader.check_source(&sources, 0).is_ok());
+    std::fs::remove_file(dir.path().join("a.zip")).unwrap();
+    assert_eq!(reason(&reader.check_source(&sources, 0).unwrap_err()), REASON_NOT_FOUND);
 }

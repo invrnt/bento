@@ -1,7 +1,8 @@
 //! Google Takeout (Google Photos) import rules: sidecar JSON parsing, entry classification, media ↔ sidecar matching
 //! and plan building. Pure, no IO. See `docs/design/takeout-import.md` and `docs/api/takeout-import-contract.md`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -154,7 +155,8 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 pub struct TakeoutSidecar {
     /// Original file name of the media.
     pub title: Option<String>,
-    /// UTC capture time in epoch milliseconds (`photoTakenTime`, else `creationTime`).
+    /// UTC capture time in epoch milliseconds (`photoTakenTime`). `creationTime` is not used: it is when the file
+    /// reached Google, not when it was taken.
     pub taken_ms: Option<i64>,
     /// `(latitude, longitude)` from `geoDataExif`, else `geoData`; `None` for `0, 0` or out of range.
     pub location: Option<(f64, f64)>,
@@ -168,10 +170,7 @@ impl TakeoutSidecar {
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         let value: Value = serde_json::from_slice(bytes).ok()?;
         let obj = value.as_object()?;
-        let taken_ms = obj
-            .get("photoTakenTime")
-            .and_then(timestamp_ms)
-            .or_else(|| obj.get("creationTime").and_then(timestamp_ms));
+        let taken_ms = obj.get("photoTakenTime").and_then(timestamp_ms);
         let location = ["geoDataExif", "geoData"]
             .iter()
             .find_map(|key| obj.get(*key).and_then(geo_point));
@@ -285,12 +284,47 @@ fn parent_dir(path: &str) -> &str {
 
 /// NFC + lowercase, for comparing names from different file systems and locales.
 fn fold(text: &str) -> String {
-    text.nfc().collect::<String>().to_lowercase()
+    if text.is_ascii() {
+        text.to_ascii_lowercase()
+    } else {
+        text.nfc().collect::<String>().to_lowercase()
+    }
 }
 
-fn in_table(name: &str, table: &[&str]) -> bool {
+/// NFC form; ASCII (most names) is already NFC.
+fn nfc(text: &str) -> String {
+    if text.is_ascii() {
+        text.to_string()
+    } else {
+        text.nfc().collect()
+    }
+}
+
+/// A name table folded once (names are compared for every entry of an import).
+struct Folded(LazyLock<Vec<String>>);
+
+macro_rules! folded {
+    ($table:expr) => {
+        Folded(LazyLock::new(|| $table.iter().map(|entry| fold(entry)).collect()))
+    };
+}
+
+static PHOTOS_ROOT_FOLDED: Folded = folded!(PHOTOS_ROOT_NAMES);
+static TRASH_FOLDED: Folded = folded!(TRASH_FOLDERS);
+static ARCHIVE_FOLDED: Folded = folded!(ARCHIVE_FOLDERS);
+static ALBUM_METADATA_FOLDED: Folded = folded!(ALBUM_METADATA_NAMES);
+static IGNORED_JSON_FOLDED: Folded = folded!(IGNORED_JSON_NAMES);
+static EDITED_SUFFIXES_FOLDED: Folded = folded!(EDITED_SUFFIXES);
+static YEAR_FOLDERS_FOLDED: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+    YEAR_FOLDERS
+        .iter()
+        .map(|(prefix, suffix)| (fold(prefix), fold(suffix)))
+        .collect()
+});
+
+fn in_table(name: &str, table: &Folded) -> bool {
     let folded = fold(name.trim());
-    table.iter().any(|entry| fold(entry) == folded)
+    table.0.contains(&folded)
 }
 
 /// `(stem, extension)` where the extension includes its dot; a leading dot is not an extension.
@@ -315,27 +349,27 @@ fn split_dup(stem: &str) -> (&str, Option<u32>) {
 }
 
 pub fn is_photos_root_name(name: &str) -> bool {
-    in_table(name, PHOTOS_ROOT_NAMES)
+    in_table(name, &PHOTOS_ROOT_FOLDED)
 }
 
-/// Splits a path at its Google Photos folder: `("Takeout/Google Fotos", "Photos from 2019/a.jpg")`.
+/// Splits a path at its Google Photos folder: `("Takeout/Google Fotos", "Photos from 2019/a.jpg")`. The folder is
+/// looked for only where Takeout puts it, `Google Fotos/...` or `Takeout/Google Fotos/...`, so a deeper folder with
+/// that name (a Drive folder called "Google Photos" in an all-products Takeout) is not taken for it.
 pub fn split_photos_root(path: &str) -> Option<(&str, &str)> {
-    let mut offset = 0;
-    for segment in path.split('/') {
-        let end = offset + segment.len();
-        if end < path.len() && is_photos_root_name(segment) {
-            return Some((&path[..end], &path[end + 1..]));
-        }
-        offset = end + 1;
+    let (first, rest) = path.split_once('/')?;
+    if is_photos_root_name(first) && !rest.is_empty() {
+        return Some((first, rest));
     }
-    None
+    let (second, rest) = rest.split_once('/')?;
+    (fold(first) == "takeout" && is_photos_root_name(second) && !rest.is_empty())
+        .then(|| (&path[..first.len() + 1 + second.len()], rest))
 }
 
 /// The year of a year folder name (`Photos from 2019`, `Fotos de 2019`, ...).
 pub fn year_folder(name: &str) -> Option<i32> {
     let name = fold(name.trim());
-    YEAR_FOLDERS.iter().find_map(|(prefix, suffix)| {
-        let digits = name.strip_prefix(&fold(prefix))?.strip_suffix(&fold(suffix))?;
+    YEAR_FOLDERS_FOLDED.iter().find_map(|(prefix, suffix)| {
+        let digits = name.strip_prefix(prefix.as_str())?.strip_suffix(suffix.as_str())?;
         if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
@@ -358,9 +392,9 @@ pub enum TakeoutFolderKind {
 pub fn folder_kind(folder_name: &str) -> TakeoutFolderKind {
     if let Some(year) = year_folder(folder_name) {
         TakeoutFolderKind::Year(year)
-    } else if in_table(folder_name, TRASH_FOLDERS) {
+    } else if in_table(folder_name, &TRASH_FOLDED) {
         TakeoutFolderKind::Trash
-    } else if in_table(folder_name, ARCHIVE_FOLDERS) {
+    } else if in_table(folder_name, &ARCHIVE_FOLDED) {
         TakeoutFolderKind::Archive
     } else {
         TakeoutFolderKind::Album
@@ -414,11 +448,11 @@ pub fn json_kind(path: &str) -> Option<TakeoutJsonKind> {
     if !ext.eq_ignore_ascii_case(".json") {
         return None;
     }
-    if in_table(name, IGNORED_JSON_NAMES) {
+    if in_table(name, &IGNORED_JSON_FOLDED) {
         return None;
     }
     let undup = format!("{}{ext}", split_dup(stem).0);
-    if in_table(name, ALBUM_METADATA_NAMES) || in_table(&undup, ALBUM_METADATA_NAMES) {
+    if in_table(name, &ALBUM_METADATA_FOLDED) || in_table(&undup, &ALBUM_METADATA_FOLDED) {
         Some(TakeoutJsonKind::AlbumMetadata)
     } else {
         Some(TakeoutJsonKind::Sidecar)
@@ -432,21 +466,28 @@ pub fn needs_json(path: &str) -> bool {
 
 /// The original's name of an edited copy: `IMG_1-edited(1).jpg` → `IMG_1(1).jpg`.
 pub fn edited_original(name: &str) -> Option<String> {
-    let nfc: String = name.nfc().collect();
+    // Every suffix starts with '-'.
+    if !name.contains('-') {
+        return None;
+    }
+    let nfc = nfc(name);
     let (stem, ext) = split_ext(&nfc);
     let (core, dup) = split_dup(stem);
-    EDITED_SUFFIXES.iter().find_map(|suffix| {
-        let suffix_chars = suffix.chars().count();
-        let cut = core.char_indices().rev().nth(suffix_chars - 1)?.0;
-        if cut == 0 || fold(&core[cut..]) != fold(suffix) {
-            return None;
-        }
-        let original = &core[..cut];
-        Some(match dup {
-            Some(n) => format!("{original}({n}){ext}"),
-            None => format!("{original}{ext}"),
+    EDITED_SUFFIXES
+        .iter()
+        .zip(EDITED_SUFFIXES_FOLDED.0.iter())
+        .find_map(|(suffix, folded)| {
+            let suffix_chars = suffix.chars().count();
+            let cut = core.char_indices().rev().nth(suffix_chars - 1)?.0;
+            if cut == 0 || fold(&core[cut..]) != *folded {
+                return None;
+            }
+            let original = &core[..cut];
+            Some(match dup {
+                Some(n) => format!("{original}({n}){ext}"),
+                None => format!("{original}{ext}"),
+            })
         })
-    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -493,7 +534,7 @@ struct ParsedSidecarName {
 }
 
 fn parse_sidecar_name(name: &str) -> Option<ParsedSidecarName> {
-    let nfc: String = name.nfc().collect();
+    let nfc = nfc(name);
     let (stem, ext) = split_ext(&nfc);
     if !ext.eq_ignore_ascii_case(".json") {
         return None;
@@ -537,47 +578,57 @@ impl MediaName {
     }
 }
 
+/// Lookup tables over one directory's sidecar names, so every rule is a hash lookup (a directory can hold tens of
+/// thousands of files).
 struct Matcher<'a> {
-    sidecars: &'a [Option<ParsedSidecarName>],
     /// `(base, dup)` → first sidecar with it.
     exact: HashMap<(&'a str, Option<u32>), usize>,
+    /// `(base, dup)` → first sidecar with it, for sidecars whose name may be cut.
+    cut: HashMap<(&'a str, Option<u32>), usize>,
+    /// Distinct byte lengths of the `cut` bases, longest first.
+    cut_lens: Vec<usize>,
+    /// `(photo stem, dup)` → first sidecar of a still with that stem (`img_1` for `img_1.heic`).
+    stills: HashMap<(&'a str, Option<u32>), usize>,
 }
 
 impl<'a> Matcher<'a> {
     fn new(sidecars: &'a [Option<ParsedSidecarName>]) -> Self {
         let mut exact = HashMap::new();
+        let mut cut = HashMap::new();
+        let mut stills = HashMap::new();
         for (index, sidecar) in sidecars.iter().enumerate() {
-            for base in sidecar
-                .iter()
-                .flat_map(|s| s.bases.iter().map(move |base| (base.as_str(), s.dup)))
-            {
-                exact.entry(base).or_insert(index);
+            let Some(sidecar) = sidecar else { continue };
+            for base in &sidecar.bases {
+                exact.entry((base.as_str(), sidecar.dup)).or_insert(index);
+                if sidecar.truncated {
+                    cut.entry((base.as_str(), sidecar.dup)).or_insert(index);
+                }
+                if media_kind(base) == Some(TakeoutMediaKind::Photo) {
+                    stills.entry((split_ext(base).0, sidecar.dup)).or_insert(index);
+                }
             }
         }
-        Self { sidecars, exact }
+        let mut cut_lens: Vec<usize> = cut.keys().map(|(base, _)| base.len()).collect();
+        cut_lens.sort_unstable_by(|a, b| b.cmp(a));
+        cut_lens.dedup();
+        Self {
+            exact,
+            cut,
+            cut_lens,
+            stills,
+        }
     }
 
     fn exact(&self, name: &str, dup: Option<u32>) -> Option<usize> {
         self.exact.get(&(name, dup)).copied()
     }
 
-    /// The sidecar with the longest cut name that `name` starts with.
+    /// The sidecar with the longest cut name that `name` starts with (the first such sidecar on a tie).
     fn prefix(&self, name: &str, dup: Option<u32>) -> Option<usize> {
-        let mut best: Option<(usize, usize)> = None;
-        for (index, sidecar) in self.sidecars.iter().enumerate() {
-            let Some(sidecar) = sidecar.as_ref().filter(|s| s.truncated && s.dup == dup) else {
-                continue;
-            };
-            for base in &sidecar.bases {
-                if name.len() > base.len()
-                    && name.starts_with(base.as_str())
-                    && best.is_none_or(|(_, len)| base.len() > len)
-                {
-                    best = Some((index, base.len()));
-                }
-            }
-        }
-        best.map(|(index, _)| index)
+        self.cut_lens
+            .iter()
+            .filter(|len| **len < name.len() && name.is_char_boundary(**len))
+            .find_map(|len| self.cut.get(&(&name[..*len], dup)).copied())
     }
 
     /// A video without its own sidecar takes the one of the still with the same stem: `IMG_1.MOV` ↔
@@ -588,15 +639,9 @@ impl<'a> Matcher<'a> {
             .undup
             .as_ref()
             .map_or(media.folded.as_str(), |(name, _)| name.as_str());
-        self.sidecars.iter().position(|s| {
-            s.as_ref().is_some_and(|s| {
-                s.dup == dup
-                    && s.bases.iter().any(|base| {
-                        let (stem, _) = split_ext(base);
-                        media_kind(base) == Some(TakeoutMediaKind::Photo) && (stem == media.stem || stem == undup_name)
-                    })
-            })
-        })
+        let by_stem = self.stills.get(&(media.stem.as_str(), dup)).copied();
+        let by_name = self.stills.get(&(undup_name, dup)).copied();
+        by_stem.into_iter().chain(by_name).min()
     }
 
     fn direct(&self, media: &MediaName) -> Option<SidecarMatch> {
@@ -617,6 +662,65 @@ impl<'a> Matcher<'a> {
                 found(self.prefix(name, Some(*n)), SidecarMatchRule::Duplicate)
             })
             .or_else(|| found(self.prefix(&media.folded, None), SidecarMatchRule::Truncated))
+    }
+}
+
+/// Sidecar `title`s of one directory, for the last matching rule. Each sidecar is handed out once.
+struct TitleIndex {
+    /// Folded title → sidecars with it, in order; the used ones are dropped from the front lazily.
+    by_title: HashMap<String, VecDeque<usize>>,
+    /// `(folded title stem, folded extension, sidecar)`, sorted, for media whose name Takeout cut.
+    stems: Vec<(String, String, usize)>,
+    used: HashSet<usize>,
+}
+
+impl TitleIndex {
+    fn new(titles: Vec<Option<String>>, used: HashSet<usize>) -> Self {
+        let mut by_title: HashMap<String, VecDeque<usize>> = HashMap::new();
+        let mut stems = Vec::new();
+        for (index, title) in titles.into_iter().enumerate() {
+            let Some(title) = title else { continue };
+            let (stem, ext) = split_ext(&title);
+            stems.push((stem.to_string(), ext.to_string(), index));
+            by_title.entry(title).or_default().push_back(index);
+        }
+        stems.sort_unstable();
+        Self { by_title, stems, used }
+    }
+
+    fn first_unused(&mut self, title: &str) -> Option<usize> {
+        let queue = self.by_title.get_mut(title)?;
+        while queue.front().is_some_and(|index| self.used.contains(index)) {
+            queue.pop_front();
+        }
+        queue.front().copied()
+    }
+
+    /// The first unused sidecar whose title is the media name (with or without its `(n)`), or, for a name Takeout may
+    /// have cut, a longer name with the same start and extension. Marked used.
+    fn take(&mut self, media: &MediaName) -> Option<usize> {
+        let mut best = self.first_unused(&media.folded);
+        if let Some((name, _)) = &media.undup {
+            best = best.into_iter().chain(self.first_unused(name)).min();
+        }
+        if cut_media_name(media) {
+            let start = self
+                .stems
+                .partition_point(|(stem, _, _)| stem.as_str() < media.stem.as_str());
+            let cut = self.stems[start..]
+                .iter()
+                .take_while(|(stem, _, _)| stem.starts_with(media.stem.as_str()))
+                .filter(|(stem, ext, index)| {
+                    stem.len() > media.stem.len() && *ext == media.ext && !self.used.contains(index)
+                })
+                .map(|(_, _, index)| *index)
+                .min();
+            best = best.into_iter().chain(cut).min();
+        }
+        if let Some(index) = best {
+            self.used.insert(index);
+        }
+        best
     }
 }
 
@@ -643,19 +747,14 @@ pub fn match_sidecars(media: &[&str], sidecars: &[SidecarCandidate<'_>]) -> Vec<
             })
         })
         .collect();
-
-    let mut used: HashSet<usize> = matches.iter().flatten().map(|m| m.sidecar).collect();
-    let titles: Vec<Option<String>> = sidecars.iter().map(|c| c.title.map(fold)).collect();
+    let used: HashSet<usize> = matches.iter().flatten().map(|m| m.sidecar).collect();
+    let titles = sidecars.iter().map(|c| c.title.map(fold)).collect();
+    let mut titles = TitleIndex::new(titles, used);
     for (index, name) in names.iter().enumerate() {
         if matches[index].is_some() {
             continue;
         }
-        let found = titles.iter().enumerate().find_map(|(sidecar, title)| {
-            let title = title.as_deref()?;
-            (!used.contains(&sidecar) && title_matches(name, title)).then_some(sidecar)
-        });
-        if let Some(sidecar) = found {
-            used.insert(sidecar);
+        if let Some(sidecar) = titles.take(name) {
             matches[index] = Some(SidecarMatch {
                 sidecar,
                 rule: SidecarMatchRule::Title,
@@ -664,6 +763,10 @@ pub fn match_sidecars(media: &[&str], sidecars: &[SidecarCandidate<'_>]) -> Vec<
     }
 
     // Edited copies whose original only matched through its title.
+    let mut by_name: HashMap<&str, usize> = HashMap::with_capacity(names.len());
+    for (index, name) in names.iter().enumerate() {
+        by_name.entry(name.folded.as_str()).or_insert(index);
+    }
     for index in 0..media.len() {
         if matches[index].is_some() {
             continue;
@@ -671,11 +774,7 @@ pub fn match_sidecars(media: &[&str], sidecars: &[SidecarCandidate<'_>]) -> Vec<
         let Some(original) = originals[index].as_deref().map(fold) else {
             continue;
         };
-        let from_original = names
-            .iter()
-            .position(|name| name.folded == original)
-            .and_then(|k| matches[k]);
-        if let Some(found) = from_original {
+        if let Some(found) = by_name.get(original.as_str()).and_then(|k| matches[*k]) {
             matches[index] = Some(SidecarMatch {
                 rule: SidecarMatchRule::Edited,
                 ..found
@@ -685,17 +784,9 @@ pub fn match_sidecars(media: &[&str], sidecars: &[SidecarCandidate<'_>]) -> Vec<
     matches
 }
 
-fn title_matches(media: &MediaName, title: &str) -> bool {
-    if title == media.folded || media.undup.as_ref().is_some_and(|(name, _)| name == title) {
-        return true;
-    }
-    // The media file name was cut at 47 characters; the title keeps the full name.
-    let (title_stem, title_ext) = split_ext(title);
-    media.folded.chars().count() + 4 >= MEDIA_NAME_LIMIT
-        && media.undup.is_none()
-        && title_ext == media.ext
-        && title_stem.len() > media.stem.len()
-        && title_stem.starts_with(media.stem.as_str())
+/// Whether Takeout may have cut this media name at [`MEDIA_NAME_LIMIT`] characters (the title keeps the full name).
+fn cut_media_name(media: &MediaName) -> bool {
+    media.folded.chars().count() + 4 >= MEDIA_NAME_LIMIT && media.undup.is_none()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -747,12 +838,24 @@ pub struct TakeoutPlanItem {
     /// Archived in Google Photos (sidecar flag or the archive folder); imported like any other item.
     pub archived: bool,
     pub edited_copy: bool,
-    /// Album titles, in folder order. Empty for files only found in year/archive folders.
-    pub albums: Vec<String>,
+    /// Albums, in folder order. Empty for files only found in year/archive folders.
+    pub albums: Vec<TakeoutAlbumRef>,
+}
+
+/// An album folder of the Takeout. Google names folders of albums with the same title `Trip` and `Trip(1)`, so the
+/// folder, not the title, tells albums apart.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TakeoutAlbumRef {
+    /// The first-level folder name under the Google Photos folder (stable id of the album within the import).
+    pub key: String,
+    /// `metadata.json`'s title, else the folder name.
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TakeoutAlbumCount {
+    /// [`TakeoutAlbumRef::key`].
+    pub key: String,
     pub title: String,
     pub items: u64,
 }
@@ -831,13 +934,17 @@ struct DirGroup<'a> {
     sidecars: Vec<(EntryKey, &'a TakeoutSidecar)>,
 }
 
-fn album_title(rel_path: &str, albums: &HashMap<String, &TakeoutAlbumMetadata>) -> Option<String> {
-    let (folder, _) = rel_path.split_once('/')?;
+/// The album of a directory (relative to the Google Photos folder), from its first-level folder.
+fn dir_album(rel_dir: &str, albums: &HashMap<String, &TakeoutAlbumMetadata>) -> Option<TakeoutAlbumRef> {
+    let folder = rel_dir.split('/').next().filter(|folder| !folder.is_empty())?;
     if folder_kind(folder) != TakeoutFolderKind::Album {
         return None;
     }
     let title = albums.get(folder).and_then(|meta| meta.title.clone());
-    Some(title.unwrap_or_else(|| folder.trim().to_string()))
+    Some(TakeoutAlbumRef {
+        key: folder.to_string(),
+        title: title.unwrap_or_else(|| folder.trim().to_string()),
+    })
 }
 
 type MergeKey = (String, u64, Option<i64>);
@@ -846,6 +953,8 @@ type MergeKey = (String, u64, Option<i64>);
 /// [`json_kind`]) keyed by their own entry; they are matched to media by path inside the Google Photos folder, so a
 /// sidecar may come from another source than its media. A file found both in a year folder and in albums (same name,
 /// size and sidecar time) becomes one item carrying every album. Trash folder files and `trashed` items are skipped.
+/// Items come in source order, then in the order the source listed them (a zip's central directory), so an import
+/// reads each zip front to back; an item found in several folders sits where its year/archive copy is listed.
 pub fn build_plan(
     entries: &[TakeoutEntryInfo],
     sidecars: &HashMap<EntryKey, TakeoutSidecar>,
@@ -861,7 +970,6 @@ pub fn build_plan(
     }
     let modes = root_modes(&safe);
     plan.has_photos_root = !modes.is_empty();
-
     let mut dirs: BTreeMap<String, DirGroup> = BTreeMap::new();
     let mut seen_media: HashSet<String> = HashSet::new();
     for (index, (source, path, _)) in safe.iter().enumerate() {
@@ -903,6 +1011,8 @@ pub fn build_plan(
         }
     }
 
+    // Entry index (into `safe`) of each item, to order the items at the end.
+    let mut item_entries: Vec<usize> = Vec::new();
     let mut merged: HashMap<MergeKey, usize> = HashMap::new();
     let mut trashed: HashSet<MergeKey> = HashSet::new();
     // Year/archive/root folders first, so the canonical copy leads and album copies merge into it.
@@ -914,6 +1024,7 @@ pub fn build_plan(
     for (dir, group) in ordered {
         let in_trash = dir_kind(dir) == TakeoutFolderKind::Trash;
         let in_archive = dir_kind(dir) == TakeoutFolderKind::Archive;
+        let album = dir_album(dir, &albums);
         let names: Vec<&str> = group.media.iter().map(|(_, rel)| file_name(rel)).collect();
         let candidates: Vec<SidecarCandidate> = group
             .sidecars
@@ -936,13 +1047,12 @@ pub fn build_plan(
                 }
                 continue;
             }
-            let album = album_title(rel, &albums);
             if let Some(&existing) = merged.get(&key) {
                 let item: &mut TakeoutPlanItem = &mut plan.items[existing];
-                if let Some(album) = album
-                    && !item.albums.contains(&album)
+                if let Some(album) = &album
+                    && !item.albums.contains(album)
                 {
-                    item.albums.push(album);
+                    item.albums.push(album.clone());
                 }
                 if let Some(sidecar) = sidecar {
                     item.favorited |= sidecar.favorited;
@@ -958,6 +1068,7 @@ pub fn build_plan(
                 continue;
             }
             merged.insert(key, plan.items.len());
+            item_entries.push(*index);
             plan.items.push(TakeoutPlanItem {
                 source_index: *source,
                 path: path.clone(),
@@ -973,10 +1084,13 @@ pub fn build_plan(
                 favorited: sidecar.is_some_and(|s| s.favorited),
                 archived: in_archive || sidecar.is_some_and(|s| s.archived),
                 edited_copy: edited_original(name).is_some(),
-                albums: album.into_iter().collect(),
+                albums: album.iter().cloned().collect(),
             });
         }
     }
+    let mut ordered: Vec<(usize, TakeoutPlanItem)> = item_entries.into_iter().zip(plan.items).collect();
+    ordered.sort_by_key(|(entry, item)| (item.source_index, *entry));
+    plan.items = ordered.into_iter().map(|(_, item)| item).collect();
     let skipped_trash = plan.preview.skipped_trash;
     plan.preview = preview(&plan.items);
     plan.preview.skipped_trash = skipped_trash;
@@ -986,7 +1100,7 @@ pub fn build_plan(
 /// Preview counts of plan items (`skipped_trash` is left at 0).
 pub fn preview(items: &[TakeoutPlanItem]) -> TakeoutPreview {
     let mut preview = TakeoutPreview::default();
-    let mut albums: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut albums: HashMap<&TakeoutAlbumRef, u64> = HashMap::new();
     for item in items {
         match item.kind {
             TakeoutMediaKind::Photo => preview.photos += 1,
@@ -1003,11 +1117,15 @@ pub fn preview(items: &[TakeoutPlanItem]) -> TakeoutPreview {
     }
     preview.albums = albums
         .into_iter()
-        .map(|(title, items)| TakeoutAlbumCount {
-            title: title.to_string(),
+        .map(|(album, items)| TakeoutAlbumCount {
+            key: album.key.clone(),
+            title: album.title.clone(),
             items,
         })
         .collect();
+    preview
+        .albums
+        .sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.key.cmp(&b.key)));
     preview
 }
 
@@ -1044,11 +1162,8 @@ mod tests {
     fn sidecar_fallbacks_and_tolerance() {
         type Case<'a> = (&'a [u8], Option<i64>, Option<(f64, f64)>);
         let cases: &[Case] = &[
-            (
-                br#"{"creationTime": {"timestamp": "1600000000"}}"#,
-                Some(1_600_000_000_000),
-                None,
-            ),
+            // `creationTime` is the upload to Google, not the capture: never used.
+            (br#"{"creationTime": {"timestamp": "1600000000"}}"#, None, None),
             (
                 br#"{"photoTakenTime": {"timestamp": 1562235072}}"#,
                 Some(1_562_235_072_000),
@@ -1133,8 +1248,18 @@ mod tests {
             split_photos_root("Takeout/google foto's/x/a.jpg"),
             Some(("Takeout/google foto's", "x/a.jpg"))
         );
+        assert_eq!(
+            split_photos_root("TAKEOUT/Google Photos/a.jpg"),
+            Some(("TAKEOUT/Google Photos", "a.jpg"))
+        );
         assert_eq!(split_photos_root("Takeout/Google Fotos"), None);
+        assert_eq!(split_photos_root("Google Fotos"), None);
         assert_eq!(split_photos_root("Takeout/Drive/a.jpg"), None);
+        // Only where Takeout puts the folder: a Drive folder named "Google Photos" is not it.
+        assert_eq!(split_photos_root("Takeout/Drive/Google Photos/a.jpg"), None);
+        assert_eq!(split_photos_root("Drive/Google Photos/a.jpg"), None);
+        assert_eq!(split_photos_root("Takeout/Drive/Fotos/Google Fotos/x/a.jpg"), None);
+        assert_eq!(split_photos_root("backup/Takeout/Google Fotos/a.jpg"), None);
         for name in [
             "Google Photos",
             "Google Fotos",
@@ -1597,6 +1722,21 @@ mod tests {
         }
     }
 
+    fn album_ref(key: &str, title: &str) -> TakeoutAlbumRef {
+        TakeoutAlbumRef {
+            key: key.to_string(),
+            title: title.to_string(),
+        }
+    }
+
+    fn album_count(key: &str, title: &str, items: u64) -> TakeoutAlbumCount {
+        TakeoutAlbumCount {
+            key: key.to_string(),
+            title: title.to_string(),
+            items,
+        }
+    }
+
     fn item<'a>(plan: &'a TakeoutPlan, rel: &str) -> &'a TakeoutPlanItem {
         plan.items
             .iter()
@@ -1659,12 +1799,13 @@ mod tests {
         let plan = f.plan();
         assert!(plan.has_photos_root);
         assert_eq!(plan.rejected_paths, 1);
+        // Zip 0 then zip 1, each in listing order; the album copy of IMG_1.jpg (zip 1) merged into the year item.
         let rels: Vec<&str> = plan.items.iter().map(|item| item.rel_path.as_str()).collect();
         assert_eq!(
             rels,
             [
-                "Photos from 2019/IMG_1-editado.jpg",
                 "Photos from 2019/IMG_1.jpg",
+                "Photos from 2019/IMG_1-editado.jpg",
                 "Photos from 2019/IMG_2.MOV",
                 "Photos from 2019/nojson.png",
                 "Vacaciones/shared.jpg",
@@ -1681,7 +1822,7 @@ mod tests {
         assert_eq!(original.taken_ms, Some(1_562_235_072_000));
         assert_eq!(original.location, Some((10.4, -75.5)));
         assert!(original.favorited && !original.edited_copy);
-        assert_eq!(original.albums, ["Vacaciones en Cartagena"]);
+        assert_eq!(original.albums, [album_ref("Vacaciones", "Vacaciones en Cartagena")]);
 
         let edited = item(&plan, "Photos from 2019/IMG_1-editado.jpg");
         assert!(edited.edited_copy && edited.favorited);
@@ -1691,7 +1832,10 @@ mod tests {
         let video = item(&plan, "Photos from 2019/IMG_2.MOV");
         assert_eq!(video.kind, TakeoutMediaKind::Video);
         assert_eq!(video.taken_ms, Some(1_562_235_999_000));
-        assert_eq!(item(&plan, "Vacaciones/shared.jpg").albums, ["Vacaciones en Cartagena"]);
+        assert_eq!(
+            item(&plan, "Vacaciones/shared.jpg").albums,
+            [album_ref("Vacaciones", "Vacaciones en Cartagena")]
+        );
         assert_eq!(item(&plan, "Photos from 2019/nojson.png").sidecar, None);
 
         assert_eq!(
@@ -1700,10 +1844,7 @@ mod tests {
                 photos: 4,
                 videos: 1,
                 total_bytes: 1000 + 900 + 5000 + 10 + 300,
-                albums: vec![TakeoutAlbumCount {
-                    title: "Vacaciones en Cartagena".to_string(),
-                    items: 2
-                }],
+                albums: vec![album_count("Vacaciones", "Vacaciones en Cartagena", 2)],
                 favorites: 2,
                 with_location: 2,
                 without_sidecar: 1,
@@ -1730,18 +1871,12 @@ mod tests {
         assert!(plan.has_photos_root);
         assert_eq!(plan.items.len(), 4);
         assert_eq!(item(&plan, "Photos from 2020/a.jpg").taken_ms, Some(1_580_000_000_000));
-        assert_eq!(item(&plan, "Boda/b.jpg").albums, ["Boda"]);
+        assert_eq!(item(&plan, "Boda/b.jpg").albums, [album_ref("Boda", "Boda")]);
         let archived = item(&plan, "Archive/c.jpg");
         assert!(archived.archived && archived.albums.is_empty());
         assert!(item(&plan, "e.jpg").albums.is_empty());
         assert_eq!(plan.preview.skipped_trash, 1);
-        assert_eq!(
-            plan.preview.albums,
-            vec![TakeoutAlbumCount {
-                title: "Boda".to_string(),
-                items: 1
-            }]
-        );
+        assert_eq!(plan.preview.albums, vec![album_count("Boda", "Boda", 1)]);
     }
 
     #[test]
@@ -1757,7 +1892,7 @@ mod tests {
             .album(0, "Google Photos/Empty album/metadata.json", br#"{"title": "Nothing"}"#);
         let plan = f.plan();
         assert_eq!(plan.items.len(), 1);
-        assert_eq!(plan.items[0].albums, ["Trip to Lima"]);
+        assert_eq!(plan.items[0].albums, [album_ref("Trip", "Trip to Lima")]);
         assert_eq!(plan.preview.albums.len(), 1);
     }
 
@@ -1778,9 +1913,9 @@ mod tests {
             .sidecar(0, &format!("{ROOT}/C/a.jpg.json"), &json);
         let plan = f.plan();
         assert_eq!(plan.items.len(), 2);
-        assert_eq!(plan.items[0].albums, ["A", "B"]);
+        assert_eq!(plan.items[0].albums, [album_ref("A", "A"), album_ref("B", "B")]);
         assert!(plan.items[0].favorited);
-        assert_eq!(plan.items[1].albums, ["C"]);
+        assert_eq!(plan.items[1].albums, [album_ref("C", "C")]);
         assert_eq!(plan.preview.favorites, 1);
         assert_eq!(
             plan.preview
@@ -1810,5 +1945,126 @@ mod tests {
         let plan = f.plan();
         assert_eq!(plan.items.len(), 1);
         assert_eq!(plan.items[0].source_index, 0);
+    }
+
+    #[test]
+    fn albums_with_the_same_title_stay_apart() {
+        let mut f = Fixture::new();
+        f.media(0, &format!("{ROOT}/Trip/a.jpg"), 1)
+            .album(0, &format!("{ROOT}/Trip/metadata.json"), br#"{"title": "Trip"}"#)
+            .media(0, &format!("{ROOT}/Trip(1)/b.jpg"), 2)
+            .media(0, &format!("{ROOT}/Trip(1)/c.jpg"), 3)
+            .album(0, &format!("{ROOT}/Trip(1)/metadata.json"), br#"{"title": "Trip"}"#)
+            // The same photo in both albums: one item in both.
+            .media(0, &format!("{ROOT}/Trip/d.jpg"), 4)
+            .media(0, &format!("{ROOT}/Trip(1)/d.jpg"), 4);
+        let plan = f.plan();
+        assert_eq!(item(&plan, "Trip/a.jpg").albums, [album_ref("Trip", "Trip")]);
+        assert_eq!(item(&plan, "Trip(1)/b.jpg").albums, [album_ref("Trip(1)", "Trip")]);
+        assert_eq!(
+            item(&plan, "Trip/d.jpg").albums,
+            [album_ref("Trip", "Trip"), album_ref("Trip(1)", "Trip")]
+        );
+        assert_eq!(
+            plan.preview.albums,
+            [album_count("Trip", "Trip", 2), album_count("Trip(1)", "Trip", 3)]
+        );
+    }
+
+    #[test]
+    fn drive_folder_named_google_photos_is_not_imported() {
+        let mut f = Fixture::new();
+        f.media(0, &format!("{ROOT}/Photos from 2019/a.jpg"), 1)
+            .media(0, "Takeout/Drive/Google Photos/scan.jpg", 2)
+            .media(1, "Takeout/Drive/Google Photos/Photos from 2019/b.jpg", 3);
+        let plan = f.plan();
+        let rels: Vec<&str> = plan.items.iter().map(|item| item.rel_path.as_str()).collect();
+        assert_eq!(rels, ["Photos from 2019/a.jpg"]);
+
+        let mut drive_only = Fixture::new();
+        drive_only.media(0, "Takeout/Drive/Google Photos/scan.jpg", 2);
+        assert!(!drive_only.plan().has_photos_root);
+    }
+
+    #[test]
+    fn items_follow_each_source_listing_order() {
+        let mut f = Fixture::new();
+        // Zip 1 is listed first and not sorted by name; album copies are listed before their year copy.
+        f.media(1, &format!("{ROOT}/Photos from 2018/z.jpg"), 1)
+            .media(1, &format!("{ROOT}/Album/y.jpg"), 2)
+            .media(1, &format!("{ROOT}/Photos from 2018/a.jpg"), 3)
+            .media(0, &format!("{ROOT}/Photos from 2020/m.jpg"), 4)
+            .media(0, &format!("{ROOT}/Album/b.jpg"), 5)
+            .media(0, &format!("{ROOT}/Photos from 2019/b.jpg"), 5)
+            .media(0, &format!("{ROOT}/Photos from 2019/a.jpg"), 6);
+        let plan = f.plan();
+        let order: Vec<(usize, &str)> = plan
+            .items
+            .iter()
+            .map(|item| (item.source_index, item.rel_path.as_str()))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (0, "Photos from 2020/m.jpg"),
+                (0, "Photos from 2019/b.jpg"),
+                (0, "Photos from 2019/a.jpg"),
+                (1, "Photos from 2018/z.jpg"),
+                (1, "Album/y.jpg"),
+                (1, "Photos from 2018/a.jpg"),
+            ]
+        );
+        assert_eq!(
+            item(&plan, "Photos from 2019/b.jpg").albums,
+            [album_ref("Album", "Album")]
+        );
+    }
+
+    /// One year folder with 20 000 Live Photos (HEIC + MOV, the MOV without its own sidecar) and a cut-name and a
+    /// title-only file per pair: every matching rule must stay a lookup, not a scan of the directory.
+    #[test]
+    fn large_directory_matches_quickly() {
+        const PAIRS: usize = 20_000;
+        let mut f = Fixture::new();
+        let year = format!("{ROOT}/Photos from 2021");
+        for i in 0..PAIRS {
+            f.media(0, &format!("{year}/IMG_{i:05}.HEIC"), 100)
+                .media(0, &format!("{year}/IMG_{i:05}.MOV"), 200);
+            f.sidecars.insert(
+                EntryKey::new(0, format!("{year}/IMG_{i:05}.HEIC.supplemental-metadata.json")),
+                TakeoutSidecar {
+                    title: Some(format!("IMG_{i:05}.HEIC")),
+                    taken_ms: Some(1_600_000_000_000 + i as i64),
+                    ..TakeoutSidecar::default()
+                },
+            );
+        }
+        for i in 0..PAIRS / 10 {
+            f.media(
+                0,
+                &format!("{year}/original_{i:08}-16c6-4c3d-901b-9387de10e528_P.jpg"),
+                50,
+            )
+            .media(0, &format!("{year}/renamed_{i:05}.jpg"), 60);
+            f.sidecars.insert(
+                EntryKey::new(0, format!("{year}/original_{i:08}-16c6-4c3d-901b-9387de10e528_.json")),
+                TakeoutSidecar::default(),
+            );
+            f.sidecars.insert(
+                EntryKey::new(0, format!("{year}/x{i:05}.json")),
+                TakeoutSidecar {
+                    title: Some(format!("renamed_{i:05}.jpg")),
+                    ..TakeoutSidecar::default()
+                },
+            );
+        }
+        let started = std::time::Instant::now();
+        let plan = f.plan();
+        eprintln!("{} items planned in {:?}", plan.items.len(), started.elapsed());
+        assert_eq!(plan.items.len(), PAIRS * 2 + PAIRS / 5);
+        assert_eq!(plan.preview.without_sidecar, 0);
+        let rules: HashSet<_> = plan.items.iter().filter_map(|item| item.match_rule).collect();
+        use SidecarMatchRule::*;
+        assert_eq!(rules, HashSet::from([Exact, LivePhoto, Truncated, Title]));
     }
 }

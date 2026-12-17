@@ -191,6 +191,8 @@ class TakeoutImportViewModel internal constructor(
 
     fun resume() = act(repo::resume)
 
+    fun retryFailed() = act(repo::retryFailed)
+
     fun cancel() = act(repo::cancel)
 
     /** "Listo" on the summary: back to the explanation, ready for another export. */

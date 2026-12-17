@@ -445,4 +445,10 @@ describe("JobsTable", () => {
     expect(screen.getByText(/Bento se cerró varias veces/)).toBeInTheDocument();
     expect(screen.queryByText("job_abandoned_repeatedly")).not.toBeInTheDocument();
   });
+
+  it("labels the Google Fotos import job", () => {
+    render(<JobsTable jobs={[{ ...jobs[0], error: null, type: "takeout_import" }]} onRetry={vi.fn()} />);
+
+    expect(screen.getByText("Importando desde Google Fotos")).toBeInTheDocument();
+  });
 });

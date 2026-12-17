@@ -1050,7 +1050,7 @@ fn migration_0018_adds_empty_takeout_tables_whose_items_follow_their_import() {
             )?;
             assert_eq!(
                 conn.query_row(
-                    "SELECT imported + favorited FROM takeout_imports, takeout_import_items",
+                    "SELECT imported + favorited + attempts + (reason IS NOT NULL) FROM takeout_imports, takeout_import_items",
                     [],
                     |row| { row.get::<_, i64>(0) }
                 )?,

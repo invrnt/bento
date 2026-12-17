@@ -24,6 +24,7 @@ import {
   type DeepLink,
   type DesktopPreferences,
   type DesktopPreferencesPatch,
+  GOOGLE_TAKEOUT_URL,
   IPC_CHANNELS,
   type NavigateRequest,
   type PlatformMetadata,
@@ -471,6 +472,7 @@ async function startDesktop(): Promise<void> {
     navigation,
     savePageAsPdf: (event, request) => pdf.save(event, request),
     openRepository: () => shell.openExternal(BENTO_REPOSITORY_URL),
+    openTakeout: () => shell.openExternal(GOOGLE_TAKEOUT_URL),
     downloads: downloadManager,
   });
 

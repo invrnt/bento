@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
@@ -9,7 +9,7 @@ use bento_domain::assets::{AssetKind, ProcessingState};
 use bento_domain::errors::DomainError;
 use bento_domain::takeout_import::{CONFLICT, REASON_INVALID_STATE};
 use bento_ports::takeout::{
-    REASON_ENTRY_NOT_FOUND, TakeoutEntry, TakeoutSourceKind, takeout_entry_error, takeout_source_error,
+    REASON_ENTRY_NOT_FOUND, REASON_IO, TakeoutEntry, TakeoutSourceKind, takeout_entry_error, takeout_source_error,
 };
 
 use super::*;
@@ -43,6 +43,14 @@ struct FakeArchive {
     missing: AtomicBool,
     /// Opens `content://` documents (Android).
     documents: AtomicBool,
+    /// Writing the extracted file fails: the disk is full.
+    disk_full: AtomicBool,
+    /// Reading entries fails (`io`), like an unplugged disk before the source looks gone.
+    io_errors: AtomicBool,
+    /// `inspect` (planning, resume) and `extract` calls.
+    inspects: AtomicUsize,
+    extracts: AtomicUsize,
+    releases: AtomicUsize,
 }
 
 impl FakeArchive {
@@ -60,6 +68,7 @@ impl TakeoutArchivePort for FakeArchive {
     }
 
     fn inspect(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutSourceInfo>, DomainError> {
+        self.inspects.fetch_add(1, Ordering::SeqCst);
         let missing = self.missing.load(Ordering::SeqCst);
         Ok(sources
             .iter()
@@ -110,16 +119,37 @@ impl TakeoutArchivePort for FakeArchive {
         source_index: usize,
         path: &str,
         dest: &Path,
+        cancel: &AtomicBool,
     ) -> Result<u64, DomainError> {
         self.check(sources, source_index)?;
+        self.extracts.fetch_add(1, Ordering::SeqCst);
+        if self.disk_full.load(Ordering::SeqCst) {
+            let mut error = DomainError::storage_unavailable("filesystem");
+            error.details.insert("reason".into(), "storage_full".into());
+            return Err(error);
+        }
         let bytes = self.files[source_index]
             .get(path)
             .ok_or_else(|| takeout_entry_error(source_index, path, REASON_ENTRY_NOT_FOUND, "Missing entry"))?;
         if bytes == b"broken" {
             return Err(takeout_entry_error(source_index, path, "size_mismatch", "Truncated"));
         }
+        if self.io_errors.load(Ordering::SeqCst) {
+            return Err(takeout_entry_error(source_index, path, REASON_IO, "Unreadable"));
+        }
+        if bytes == b"slow" {
+            std::fs::write(dest, b"partial").unwrap();
+            while !cancel.load(Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            return Err(takeout_entry_error(source_index, path, "cancelled", "Cancelled"));
+        }
         std::fs::write(dest, bytes).unwrap();
         Ok(bytes.len() as u64)
+    }
+
+    fn release(&self) {
+        self.releases.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -135,6 +165,40 @@ impl TakeoutImportRepositoryPort for MemoryRepo {
         self.imports.lock().insert(import.id.clone(), import.clone());
         self.items.lock().insert(import.id.clone(), items.to_vec());
         Ok(())
+    }
+
+    async fn store_plan(&self, import: &TakeoutImport, items: &[TakeoutImportItem]) -> Result<bool, DomainError> {
+        let mut imports = self.imports.lock();
+        match imports.get_mut(&import.id) {
+            Some(stored) if stored.status == TakeoutImportStatus::Planning => {
+                let (albums, current) = (stored.albums.clone(), stored.current.clone());
+                *stored = TakeoutImport {
+                    albums,
+                    current,
+                    ..import.clone()
+                };
+                self.items.lock().insert(import.id.clone(), items.to_vec());
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    async fn retry_failed(&self, import_id: &str, at: DateTime<Utc>) -> Result<u64, DomainError> {
+        let mut reset = 0;
+        for item in self.items.lock().get_mut(import_id).into_iter().flatten() {
+            if item.status == TakeoutItemStatus::Failed {
+                item.status = TakeoutItemStatus::Pending;
+                item.error = None;
+                item.attempts = 0;
+                reset += 1;
+            }
+        }
+        if let Some(import) = self.imports.lock().get_mut(import_id) {
+            import.counters.failed -= reset;
+            import.updated_at = at;
+        }
+        Ok(reset)
     }
 
     async fn delete(&self, import_id: &str) -> Result<(), DomainError> {
@@ -168,6 +232,7 @@ impl TakeoutImportRepositoryPort for MemoryRepo {
         import_id: &str,
         from: &[TakeoutImportStatus],
         to: TakeoutImportStatus,
+        reason: Option<&str>,
         finished_at: Option<DateTime<Utc>>,
         at: DateTime<Utc>,
     ) -> Result<bool, DomainError> {
@@ -179,6 +244,7 @@ impl TakeoutImportRepositoryPort for MemoryRepo {
             return Ok(false);
         };
         import.status = to;
+        import.reason = reason.map(str::to_string);
         import.finished_at = finished_at;
         import.updated_at = at;
         if to != TakeoutImportStatus::Importing {
@@ -234,7 +300,9 @@ impl TakeoutImportRepositoryPort for MemoryRepo {
         if was_open {
             import.counters.count(item.status);
         }
-        import.current = current.map(str::to_string);
+        if import.status == TakeoutImportStatus::Importing {
+            import.current = current.map(str::to_string);
+        }
         import.updated_at = at;
         Ok(())
     }
@@ -328,10 +396,10 @@ impl TakeoutLibraryPort for FakeLibrary {
         Ok(id)
     }
 
-    async fn add_to_album(&self, album_id: &str, asset_id: &str) -> Result<(), DomainError> {
+    async fn add_to_album(&self, album_id: &str, asset_ids: &[String]) -> Result<(), DomainError> {
         match self.albums.lock().get_mut(album_id) {
             Some((_, members)) => {
-                members.insert(asset_id.to_string());
+                members.extend(asset_ids.iter().cloned());
                 Ok(())
             }
             None => Err(DomainError::album_not_found(album_id)),
@@ -349,6 +417,14 @@ impl BackupJobsPort for WaitingJobs {
             .jobs()
             .iter()
             .any(|job| job.type_ == type_ && job.status == bento_domain::jobs::JobStatus::Queued))
+    }
+
+    async fn has_running(&self, type_: JobType) -> Result<bool, DomainError> {
+        Ok(self
+            .0
+            .jobs()
+            .iter()
+            .any(|job| job.type_ == type_ && job.status == bento_domain::jobs::JobStatus::Running))
     }
 
     async fn has_parked_retry(&self, _source_id: &str) -> Result<bool, DomainError> {
@@ -422,6 +498,16 @@ impl Harness {
         (0..self.archive.files.len())
             .map(|index| path_text(&self.dir.path().join(format!("takeout-{index}.zip"))))
             .collect()
+    }
+
+    /// Starts an import of every zip and plans it, like the first job would.
+    async fn start(&self) -> String {
+        let view = self.service.start(&self.paths()).await.unwrap();
+        assert_eq!(view.import.status, TakeoutImportStatus::Planning);
+        let id = view.import.id;
+        let import = self.repo.get(&id).await.unwrap().unwrap();
+        self.service.plan_import(&import).await.unwrap();
+        id
     }
 
     async fn run_all(&self, id: &str) {
@@ -507,8 +593,8 @@ async fn an_import_ingests_every_item_with_sidecar_metadata_favorites_and_albums
     let h = Harness::new(library_zips());
     // Already in Bento: counted as a duplicate, still added to its album.
     h.ingestion.seed(b"two", "asset_existing", false);
-    let view = h.service.start(&h.paths()).await.unwrap();
-    let id = view.import.id.clone();
+    let id = h.start().await;
+    let view = h.service.get(&id).await.unwrap();
     assert_eq!(view.import.status, TakeoutImportStatus::Importing);
     assert_eq!(view.import.total, 6);
     assert_eq!(view.import.counters.skipped, 1);
@@ -564,7 +650,8 @@ async fn an_import_ingests_every_item_with_sidecar_metadata_favorites_and_albums
     let albums = h.library.album("Cartagena");
     assert_eq!(albums.len(), 1);
     assert_eq!(albums[0].1, BTreeSet::from([img1, "asset_existing".to_string()]));
-    assert_eq!(view.import.albums["Cartagena"], albums[0].0);
+    // Keyed by the album's folder, named after its title.
+    assert_eq!(view.import.albums["Cartagena 2019"], albums[0].0);
     // No temporary file is left behind.
     let temp = h.dir.path().join("data").join("cache").join("takeout");
     assert_eq!(std::fs::read_dir(temp).map(|dir| dir.count()).unwrap_or(0), 0);
@@ -574,7 +661,7 @@ async fn an_import_ingests_every_item_with_sidecar_metadata_favorites_and_albums
 async fn a_trashed_duplicate_is_skipped_and_a_deleted_album_is_made_again() {
     let h = Harness::new(library_zips());
     h.ingestion.seed(b"one", "asset_trashed", true);
-    let id = h.service.start(&h.paths()).await.unwrap().import.id;
+    let id = h.start().await;
     // First batch (IMG_1 skipped, the long name imported) makes no album yet: IMG_1 was skipped.
     h.service.run_batch(&id).await.unwrap();
     assert!(h.library.album("Cartagena").is_empty());
@@ -590,7 +677,14 @@ async fn a_trashed_duplicate_is_skipped_and_a_deleted_album_is_made_again() {
     let mut import = h.repo.get(&id).await.unwrap().unwrap();
     h.library.albums.lock().clear();
     h.service
-        .add_to_album(&mut import, "Cartagena", "asset_9")
+        .add_to_album(
+            &mut import,
+            &TakeoutAlbumRef {
+                key: "Cartagena 2019".into(),
+                title: "Cartagena".into(),
+            },
+            "asset_9",
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -602,7 +696,7 @@ async fn a_trashed_duplicate_is_skipped_and_a_deleted_album_is_made_again() {
 #[tokio::test]
 async fn a_missing_source_stops_the_import_until_it_is_back() {
     let h = Harness::new(library_zips());
-    let id = h.service.start(&h.paths()).await.unwrap().import.id;
+    let id = h.start().await;
     h.service.run_batch(&id).await.unwrap();
     h.archive.missing.store(true, Ordering::SeqCst);
     assert!(!h.service.run_batch(&id).await.unwrap());
@@ -629,7 +723,7 @@ async fn a_missing_source_stops_the_import_until_it_is_back() {
 #[tokio::test]
 async fn pause_resume_cancel_follow_the_transitions_and_one_import_runs_at_a_time() {
     let h = Harness::new(library_zips());
-    let id = h.service.start(&h.paths()).await.unwrap().import.id;
+    let id = h.start().await;
     let error = h.service.start(&h.paths()).await.unwrap_err();
     assert_eq!(error.code, CONFLICT);
     assert_eq!(error.details["reason"], REASON_IMPORT_RUNNING);
@@ -643,7 +737,7 @@ async fn pause_resume_cancel_follow_the_transitions_and_one_import_runs_at_a_tim
     assert_eq!(error.details["reason"], REASON_INVALID_STATE);
 
     // While paused another import may start; the paused one cannot resume until it ends.
-    let other = h.service.start(&h.paths()).await.unwrap().import.id;
+    let other = h.start().await;
     assert_eq!(h.service.resume(&id).await.unwrap_err().code, CONFLICT);
     let view = h.service.cancel(&other).await.unwrap();
     assert_eq!(view.import.status, TakeoutImportStatus::Cancelled);
@@ -663,19 +757,30 @@ async fn pause_resume_cancel_follow_the_transitions_and_one_import_runs_at_a_tim
 async fn the_job_runs_the_importing_import_and_queues_the_next_batch() {
     let h = Harness::new(library_zips());
     let id = h.service.start(&h.paths()).await.unwrap().import.id;
-    // Simulate the worker: the queued job is now running.
+    // Simulate the worker: the queued job is now running. Its first run plans the import.
     let mut first = h.jobs.jobs()[0].clone();
     first.status = bento_domain::jobs::JobStatus::Running;
     JobQueuePort::save(h.jobs.as_ref(), &first).await.unwrap();
     assert!(h.service.run_job().await.unwrap());
     assert_eq!(h.jobs.jobs().len(), 2);
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(
+        (view.import.status, view.import.total),
+        (TakeoutImportStatus::Importing, 6)
+    );
+    assert_eq!(view.import.counters.settled(), 1);
+    let mut second = h.jobs.jobs()[1].clone();
+    second.status = bento_domain::jobs::JobStatus::Running;
+    JobQueuePort::save(h.jobs.as_ref(), &second).await.unwrap();
+    assert!(h.service.run_job().await.unwrap());
+    assert_eq!(h.jobs.jobs().len(), 3);
     assert_eq!(h.service.get(&id).await.unwrap().import.counters.settled(), 3);
 }
 
 #[tokio::test]
 async fn a_restart_queues_a_batch_for_an_import_left_importing() {
     let h = Harness::new(library_zips());
-    let id = h.service.start(&h.paths()).await.unwrap().import.id;
+    let id = h.start().await;
     // The crash happened mid-item: the item is still `importing`, its job is gone.
     let item = h.repo.open_items(&id, 1).await.unwrap().remove(0);
     let mut taken = item.clone();
@@ -723,12 +828,21 @@ async fn paths_must_be_absolute_existing_takeouts_outside_the_data_dir() {
         reason(other.service.preview(&other.paths()).await.unwrap_err()),
         REASON_NOT_A_TAKEOUT
     );
+    // A start answers before reading the zips: the job's planning fails the import with the reason.
+    let id = other.service.start(&other.paths()).await.unwrap().import.id;
+    assert!(!other.service.run_job().await.unwrap());
+    let failed = other.service.get(&id).await.unwrap().import;
+    assert_eq!(failed.status, TakeoutImportStatus::Failed);
+    assert_eq!(failed.reason.as_deref(), Some(REASON_NOT_A_TAKEOUT));
+    assert!(failed.finished_at.is_some());
     other.archive.missing.store(true, Ordering::SeqCst);
+    let id = other.service.start(&other.paths()).await.unwrap().import.id;
+    other.service.run_job().await.unwrap();
     assert_eq!(
-        reason(other.service.start(&other.paths()).await.unwrap_err()),
-        "not_found"
+        other.service.get(&id).await.unwrap().import.reason.as_deref(),
+        Some("not_found")
     );
-    assert!(other.repo.imports.lock().is_empty());
+    assert!(other.archive.releases.load(Ordering::SeqCst) > 0);
 }
 
 #[tokio::test]
@@ -770,6 +884,10 @@ async fn android_documents_are_sources_kept_as_their_uri() {
     assert_eq!(view.import.sources[0].path, uris[0]);
     assert_eq!(view.available, [true, true]);
     let id = view.import.id;
+    // The plan of the preview is reused: the documents are not listed again.
+    let inspects = h.archive.inspects.load(Ordering::SeqCst);
+    h.service.run_job().await.unwrap();
+    assert_eq!(h.archive.inspects.load(Ordering::SeqCst), inspects);
     h.service.run_batch(&id).await.unwrap();
     h.archive.missing.store(true, Ordering::SeqCst);
     h.service.run_batch(&id).await.unwrap();
@@ -785,4 +903,299 @@ async fn android_documents_are_sources_kept_as_their_uri() {
     let view = h.service.get(&id).await.unwrap();
     assert_eq!(view.import.status, TakeoutImportStatus::Done);
     assert_eq!(view.import.counters.imported, 4);
+}
+
+fn item_named(h: &Harness, id: &str, name: &str) -> TakeoutImportItem {
+    h.repo.items.lock()[id]
+        .iter()
+        .find(|item| item.file_name == name)
+        .cloned()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_full_disk_pauses_the_import_and_keeps_the_item_pending() {
+    let h = Harness::new(library_zips());
+    let id = h.start().await;
+    h.archive.disk_full.store(true, Ordering::SeqCst);
+    assert!(!h.service.run_batch(&id).await.unwrap());
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::Paused);
+    assert_eq!(view.import.reason.as_deref(), Some(REASON_STORAGE_FULL));
+    assert_eq!(view.import.counters.settled(), 1, "only the trashed file");
+    // One file was tried, then the import stopped; the file spent no attempt.
+    assert_eq!(h.archive.extracts.load(Ordering::SeqCst), 1);
+    let first = h.repo.open_items(&id, 1).await.unwrap().remove(0);
+    assert_eq!((first.status, first.attempts), (TakeoutItemStatus::Pending, 0));
+
+    h.archive.disk_full.store(false, Ordering::SeqCst);
+    let view = h.service.resume(&id).await.unwrap();
+    assert_eq!(
+        (view.import.status, view.import.reason),
+        (TakeoutImportStatus::Importing, None)
+    );
+    h.run_all(&id).await;
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::Done);
+    assert_eq!(view.import.counters.imported, 4);
+}
+
+#[test]
+fn storage_errors_pause_and_other_errors_do_not() {
+    let mut error = DomainError::storage_unavailable("filesystem");
+    assert_eq!(storage_stop_reason(&error), Some(REASON_STORAGE_UNAVAILABLE));
+    error.message = "database or disk is full".into();
+    assert_eq!(storage_stop_reason(&error), Some(REASON_STORAGE_FULL));
+    let unreadable = takeout_entry_error(0, "a.jpg", REASON_IO, "Unreadable");
+    assert_eq!(storage_stop_reason(&unreadable), None);
+}
+
+#[tokio::test]
+async fn read_errors_fail_items_while_the_source_is_there_and_retry_failed_brings_them_back() {
+    let h = Harness::new(library_zips());
+    let id = h.start().await;
+    // Entries fail to read while the source is still there: the items fail (a bad entry).
+    h.archive.io_errors.store(true, Ordering::SeqCst);
+    assert!(h.service.run_batch(&id).await.unwrap());
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.counters.failed, 2);
+    assert_eq!(view.errors[0].error, "content_unreadable");
+
+    h.archive.io_errors.store(false, Ordering::SeqCst);
+    h.run_all(&id).await;
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::Done);
+    assert_eq!(view.import.counters.failed, 3, "two read errors and the broken entry");
+
+    let view = h.service.retry_failed(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::Importing);
+    assert!(view.import.finished_at.is_none());
+    assert_eq!(view.import.counters.failed, 0);
+    h.run_all(&id).await;
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::Done);
+    assert_eq!(view.import.counters.failed, 1, "the broken entry fails again");
+    assert_eq!(view.import.counters.settled(), view.import.total);
+
+    let cancelled = h.start_other_and_cancel().await;
+    let error = h.service.retry_failed(&cancelled).await.unwrap_err();
+    assert_eq!(error.details["reason"], REASON_INVALID_STATE);
+}
+
+impl Harness {
+    async fn start_other_and_cancel(&self) -> String {
+        let id = self.service.start(&self.paths()).await.unwrap().import.id;
+        self.service.cancel(&id).await.unwrap();
+        id
+    }
+}
+
+#[tokio::test]
+async fn a_read_error_on_an_unplugged_source_stops_as_source_missing() {
+    struct GoneAfterRead(FakeArchive);
+    impl TakeoutArchivePort for GoneAfterRead {
+        fn inspect(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutSourceInfo>, DomainError> {
+            self.0.inspect(sources)
+        }
+        fn list(&self, sources: &[TakeoutSourceRef]) -> Result<Vec<TakeoutEntry>, DomainError> {
+            self.0.list(sources)
+        }
+        fn read_small(
+            &self,
+            sources: &[TakeoutSourceRef],
+            source_index: usize,
+            path: &str,
+            max_bytes: u64,
+        ) -> Result<Vec<u8>, DomainError> {
+            self.0.read_small(sources, source_index, path, max_bytes)
+        }
+        fn extract(
+            &self,
+            _sources: &[TakeoutSourceRef],
+            source_index: usize,
+            path: &str,
+            _dest: &Path,
+            _cancel: &AtomicBool,
+        ) -> Result<u64, DomainError> {
+            Err(takeout_entry_error(source_index, path, REASON_IO, "Input/output error"))
+        }
+        fn check_source(&self, _sources: &[TakeoutSourceRef], source_index: usize) -> Result<(), DomainError> {
+            Err(takeout_source_error(source_index, REASON_NOT_FOUND, "Gone"))
+        }
+    }
+    let h = Harness::new(library_zips());
+    let archive = Arc::new(GoneAfterRead(FakeArchive {
+        files: library_zips(),
+        ..FakeArchive::default()
+    }));
+    let service = h.service_with(archive);
+    let id = service.start(&h.paths()).await.unwrap().import.id;
+    let import = h.repo.get(&id).await.unwrap().unwrap();
+    service.plan_import(&import).await.unwrap();
+    assert!(!service.run_batch(&id).await.unwrap());
+    let view = service.get(&id).await.unwrap();
+    assert_eq!(view.import.status, TakeoutImportStatus::SourceMissing);
+    assert_eq!(view.import.counters.failed, 0);
+    let first = h.repo.open_items(&id, 1).await.unwrap().remove(0);
+    assert_eq!((first.status, first.attempts), (TakeoutItemStatus::Pending, 0));
+}
+
+impl Harness {
+    fn service_with(&self, archive: Arc<dyn TakeoutArchivePort>) -> TakeoutImportService {
+        TakeoutImportService::new(
+            archive,
+            self.repo.clone(),
+            self.ingestion.clone(),
+            self.library.clone(),
+            self.jobs.clone(),
+            Arc::new(WaitingJobs(self.jobs.clone())),
+            Arc::new(Clock),
+            self.dir.path().join("data"),
+            self.dir.path().join("data").join("cache").join("takeout"),
+            Arc::new(|| "tki_other".to_string()),
+        )
+        .with_batch_size(2)
+    }
+}
+
+#[tokio::test]
+async fn an_item_that_keeps_crashing_the_engine_fails_after_three_attempts() {
+    let h = Harness::new(library_zips());
+    let id = h.start().await;
+    let mut crashed = h.repo.open_items(&id, 1).await.unwrap().remove(0);
+    crashed.status = TakeoutItemStatus::Importing;
+    crashed.attempts = TAKEOUT_MAX_ATTEMPTS;
+    h.repo.record_item(&id, &crashed, None, Utc::now()).await.unwrap();
+    h.service.run_batch(&id).await.unwrap();
+    let stored = item_named(&h, &id, &crashed.file_name);
+    assert_eq!(stored.status, TakeoutItemStatus::Failed);
+    assert_eq!(stored.error.as_deref(), Some(ERROR_TOO_MANY_ATTEMPTS));
+    // The next item was taken once.
+    let second = h.repo.items.lock()[&id][1].clone();
+    assert_eq!((second.status, second.attempts), (TakeoutItemStatus::Done, 1));
+}
+
+#[tokio::test]
+async fn a_file_ingested_before_a_crash_counts_as_imported() {
+    let h = Harness::new(library_zips());
+    let id = h.start().await;
+    // The engine stopped after ingesting no_sidecar.jpg (asset made) but before the item settled.
+    h.ingestion.seed(b"plain", "asset_made_here", false);
+    let mut crashed = item_named(&h, &id, "no_sidecar.jpg");
+    crashed.status = TakeoutItemStatus::Importing;
+    crashed.attempts = 1;
+    crashed.asset_id = Some("asset_made_here".into());
+    h.repo.record_item(&id, &crashed, None, Utc::now()).await.unwrap();
+    h.run_all(&id).await;
+    let view = h.service.get(&id).await.unwrap();
+    assert_eq!(item_named(&h, &id, "no_sidecar.jpg").status, TakeoutItemStatus::Done);
+    assert_eq!((view.import.counters.imported, view.import.counters.duplicates), (4, 0));
+}
+
+#[tokio::test]
+async fn a_new_file_records_its_asset_before_it_settles() {
+    let h = Harness::new(library_zips());
+    let id = h.start().await;
+    h.service.run_batch(&id).await.unwrap();
+    let first = h.repo.items.lock()[&id][0].clone();
+    assert_eq!(first.status, TakeoutItemStatus::Done);
+    assert!(first.asset_id.is_some());
+}
+
+#[tokio::test]
+async fn reading_an_import_whose_job_is_gone_queues_a_new_one() {
+    let h = Harness::new(library_zips());
+    let id = h.start().await;
+    let mut job = h.jobs.jobs()[0].clone();
+    job.status = bento_domain::jobs::JobStatus::Failed;
+    JobQueuePort::save(h.jobs.as_ref(), &job).await.unwrap();
+    h.service.get(&id).await.unwrap();
+    assert_eq!(h.jobs.jobs().len(), 2);
+    // A running job is enough.
+    let mut job = h.jobs.jobs()[1].clone();
+    job.status = bento_domain::jobs::JobStatus::Running;
+    JobQueuePort::save(h.jobs.as_ref(), &job).await.unwrap();
+    h.service.list().await.unwrap();
+    assert_eq!(h.jobs.jobs().len(), 2);
+}
+
+#[tokio::test]
+async fn the_job_keeps_going_while_any_import_imports() {
+    let h = Harness::new(library_zips());
+    let first = h.start().await;
+    // A second import running at the same time (as a lost race would leave it).
+    let mut other = h.repo.get(&first).await.unwrap().unwrap();
+    other.id = "tki_second".into();
+    other.status = TakeoutImportStatus::Planning;
+    other.created_at += chrono::TimeDelta::seconds(1);
+    h.repo.create(&other, &[]).await.unwrap();
+    let second = other.id;
+    let mut rounds = 0;
+    while h.service.run_job().await.unwrap() {
+        rounds += 1;
+        assert!(rounds < 50);
+    }
+    for id in [first, second] {
+        assert_eq!(
+            h.service.get(&id).await.unwrap().import.status,
+            TakeoutImportStatus::Done
+        );
+    }
+    assert!(h.archive.releases.load(Ordering::SeqCst) > 0);
+}
+
+#[tokio::test]
+async fn a_changed_zip_is_planned_again() {
+    let h = Harness::new(library_zips());
+    h.service.preview(&h.paths()).await.unwrap();
+    let inspects = h.archive.inspects.load(Ordering::SeqCst);
+    std::fs::write(h.dir.path().join("takeout-0.zip"), b"rewritten zip").unwrap();
+    let id = h.service.start(&h.paths()).await.unwrap().import.id;
+    h.service.run_job().await.unwrap();
+    assert_eq!(h.archive.inspects.load(Ordering::SeqCst), inspects + 1);
+    assert_eq!(
+        h.service.get(&id).await.unwrap().import.status,
+        TakeoutImportStatus::Importing
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dropped_batch_stops_the_copy_and_removes_its_temporary_file() {
+    let year = format!("{ROOT}/Photos from 2019");
+    let h = Harness::new(vec![BTreeMap::from([(format!("{year}/huge.mp4"), b"slow".to_vec())])]);
+    let id = h.start().await;
+    let batch = h.service.run_batch(&id);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), batch)
+            .await
+            .is_err()
+    );
+    let temp = h.dir.path().join("data").join("cache").join("takeout");
+    for _ in 0..200 {
+        if std::fs::read_dir(&temp).map(|dir| dir.count()).unwrap_or(0) == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the temporary file was left behind");
+}
+
+#[tokio::test]
+async fn albums_with_the_same_title_stay_apart() {
+    let mut files = BTreeMap::new();
+    for (folder, content) in [("Trip", b"one".as_slice()), ("Trip(1)", b"two".as_slice())] {
+        files.insert(
+            format!("{ROOT}/{folder}/metadata.json"),
+            br#"{"title": "Trip"}"#.to_vec(),
+        );
+        files.insert(format!("{ROOT}/{folder}/IMG.jpg"), content.to_vec());
+    }
+    let h = Harness::new(vec![files]);
+    let id = h.start().await;
+    h.run_all(&id).await;
+    let albums = h.library.album("Trip");
+    assert_eq!(albums.len(), 2, "{albums:?}");
+    assert!(albums.iter().all(|(_, members)| members.len() == 1));
+    let import = h.service.get(&id).await.unwrap().import;
+    assert_eq!(import.albums.keys().collect::<Vec<_>>(), ["Trip", "Trip(1)"]);
 }
