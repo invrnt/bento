@@ -1,4 +1,5 @@
-import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LinuxInstallError } from "../src/main/linux-install";
@@ -249,8 +250,105 @@ describe("controlled desktop updater", () => {
   });
 
   it("ignores manifest asset kinds it does not know yet", async () => {
-    const fixture = await setup({ extraAssets: [{ kind: "appimage", filename: "Bento-0.2.0-x86_64.AppImage" }] });
+    const fixture = await setup({ extraAssets: [{ kind: "flatpak-bundle", filename: "Bento-0.2.0.flatpak" }] });
     expect(await fixture.controller.check()).toMatchObject({ status: "available", availableVersion: "0.2.0" });
+  });
+
+  // The AppImage swap uses POSIX renames and modes; AppImages only ship on Linux.
+  describe.skipIf(process.platform === "win32")("AppImage in place", () => {
+    const appImageName = "Bento-0.2.0-x86_64.AppImage";
+    const homes: string[] = [];
+    afterEach(async () => {
+      await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })));
+    });
+
+    async function appImageFixture(options: Parameters<typeof setup>[0] = {}) {
+      const home = await mkdtemp(path.join(tmpdir(), "bento-appimage-"));
+      homes.push(home);
+      const installDir = path.join(home, "Apps");
+      await mkdir(installDir);
+      const appImage = path.join(installDir, "Bento.AppImage");
+      await writeFile(appImage, "old appimage", { mode: 0o755 });
+      const fixture = await setup({
+        artifactKind: "appimage",
+        artifactName: appImageName,
+        // The .deb stays in the manifest: the AppImage install must pick its own kind.
+        extraAssets: [{ kind: "installer", filename: "bento_0.2.0_amd64.deb" }],
+        linuxInstall: { kind: "appimage", appImage, installDir },
+        ...options,
+      });
+      return { ...fixture, appImage, installDir };
+    }
+
+    it("downloads the AppImage asset, renames it over the old file and relaunches the new file", async () => {
+      const fixture = await appImageFixture();
+      expect(await fixture.controller.check()).toMatchObject({
+        status: "available",
+        installMode: "automatic",
+        installKind: "appimage",
+      });
+      expect((await fixture.controller.download()).status).toBe("downloaded");
+      expect(fixture.fetch.mock.calls.at(-1)?.[0]).toBe(
+        `https://github.com/invrnt/bento/releases/download/v0.2.0/${appImageName}`,
+      );
+      await expect(fixture.controller.install()).resolves.toEqual({ action: "restarting" });
+      // Same path as before (desktop entries and autostart keep working), new bytes, executable.
+      expect(await readFile(fixture.appImage)).toEqual(artifactBytes);
+      expect((await stat(fixture.appImage)).mode & 0o777).toBe(0o755);
+      expect(await readdir(fixture.installDir)).toEqual(["Bento.AppImage"]);
+      expect(fixture.relaunch).toHaveBeenCalledWith({ execPath: fixture.appImage });
+      expect(fixture.beforeInstall).toHaveBeenCalledTimes(1);
+      expect(fixture.openExternal).not.toHaveBeenCalled();
+      await expect(access(path.join(fixture.root, "0.2.0"))).rejects.toThrow();
+    });
+
+    it("keeps the old AppImage and removes the staged copy when the swap fails", async () => {
+      const fixture = await appImageFixture({
+        linuxStepOverrides: { swapAppImage: vi.fn(async () => Promise.reject(new Error("EXDEV"))) },
+      });
+      await fixture.controller.check();
+      await fixture.controller.download();
+      await expect(fixture.controller.install()).rejects.toThrow("updates_install_failed");
+      expect(await readFile(fixture.appImage, "utf8")).toBe("old appimage");
+      expect(await readdir(fixture.installDir)).toEqual(["Bento.AppImage"]);
+      expect(fixture.recoverAfterInstallFailure).toHaveBeenCalledTimes(1);
+      expect(fixture.relaunch).not.toHaveBeenCalled();
+      expect(fixture.controller.state.error?.code).toBe("updates_install_failed");
+    });
+
+    it("leaves the running AppImage alone when the copy cannot be staged", async () => {
+      const fixture = await appImageFixture({
+        linuxStepOverrides: {
+          prepareAppImage: vi.fn(async () => Promise.reject(new LinuxInstallError("updates_staging_invalid"))),
+        },
+      });
+      await fixture.controller.check();
+      await fixture.controller.download();
+      await expect(fixture.controller.install()).rejects.toThrow("updates_staging_invalid");
+      expect(await readFile(fixture.appImage, "utf8")).toBe("old appimage");
+      expect(fixture.beforeInstall).not.toHaveBeenCalled();
+      expect(fixture.relaunch).not.toHaveBeenCalled();
+    });
+
+    it("points to the release page when the release ships no AppImage", async () => {
+      const fixture = await appImageFixture({ artifactKind: "installer", artifactName: undefined, extraAssets: [] });
+      expect(await fixture.controller.check()).toMatchObject({
+        status: "available",
+        availableVersion: "0.2.0",
+        installMode: "manual",
+        installKind: "appimage",
+      });
+      expect((await fixture.controller.download()).error?.code).toBe("updates_install_manual");
+      await fixture.controller.check();
+      await expect(fixture.controller.install()).resolves.toEqual({ action: "manual", packageManager: "appimage" });
+      expect(fixture.openExternal).toHaveBeenCalledWith("https://github.com/invrnt/bento/releases/tag/v0.2.0");
+      expect(await readFile(fixture.appImage, "utf8")).toBe("old appimage");
+    });
+
+    it("rejects an AppImage asset whose file name does not match its kind", async () => {
+      const fixture = await appImageFixture({ artifactName: "Bento-0.2.0-x86_64.zip" });
+      expect((await fixture.controller.check()).error?.code).toBe("updates_manifest_invalid");
+    });
   });
 
   it("revalidates persisted bytes immediately before install", async () => {

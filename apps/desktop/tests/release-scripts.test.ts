@@ -130,7 +130,7 @@ describe("release metadata scripts", () => {
   // Version bumps moved to scripts/release (bento-release version bump); tested in scripts/release/tests.
 
   it.each([
-    ["linux", "x64", ["bento_0.1.0_amd64.deb", "Bento-0.1.0-linux-x64.zip"]],
+    ["linux", "x64", ["bento_0.1.0_amd64.deb", "Bento-0.1.0-linux-x64.zip", "Bento-0.1.0-x86_64.AppImage"]],
     ["darwin", "x64", ["Bento-0.1.0-x64.dmg", "Bento-0.1.0-x64.zip"]],
     ["darwin", "arm64", ["Bento-0.1.0-arm64.dmg", "Bento-0.1.0-arm64.zip"]],
   ])("creates a hashed updater manifest for %s-%s", async (platform, arch, filenames) => {
@@ -145,7 +145,7 @@ describe("release metadata scripts", () => {
       expect(output.publishedAt).toBe("2026-08-25T12:00:00.000Z");
       expect(output.target).toBe(`${platform}-${arch}`);
       expect(output.commit).toBe("a".repeat(40));
-      expect(output.assets).toHaveLength(2);
+      expect(output.assets).toHaveLength(filenames.length);
       for (const asset of output.assets) {
         expect(asset).toMatchObject({ platform, arch });
         expect(asset.kind).toMatch(/^[a-z-]+$/u);
@@ -155,6 +155,29 @@ describe("release metadata scripts", () => {
         expect(asset.sha256).toMatch(/^[a-f0-9]{64}$/u);
         expect(asset.size).toBeGreaterThan(0);
       }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("lists the Linux .deb, portable .zip and AppImage under their own kinds, and needs exactly one of each", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bento-linux-manifest-"));
+    try {
+      await writeFile(path.join(root, "bento-desktop_0.1.0_amd64.deb"), "deb");
+      await writeFile(path.join(root, "Bento-linux-x64-0.1.0.zip"), "zip");
+      await writeFile(path.join(root, "Bento-linux-x64-0.1.0.tar.xz"), "tar.xz");
+      await expect(generateManifest(root, "linux", "x64")).rejects.toThrow(/appimage/u);
+      await writeFile(path.join(root, "Bento-0.1.0-x86_64.AppImage"), "appimage");
+      const output = await generateManifest(root, "linux", "x64");
+      expect(output.assets.map((asset) => [asset.kind, asset.filename])).toEqual([
+        ["installer", "bento-desktop_0.1.0_amd64.deb"],
+        ["portable-archive", "Bento-linux-x64-0.1.0.zip"],
+        ["appimage", "Bento-0.1.0-x86_64.AppImage"],
+      ]);
+      await writeFile(path.join(root, "Bento-0.0.9-x86_64.AppImage"), "old appimage");
+      await expect(generateManifest(root, "linux", "x64")).rejects.toThrow(/exactly one appimage/u);
+      await rm(path.join(root, "Bento-0.1.0-x86_64.AppImage"));
+      await expect(generateManifest(root, "linux", "x64")).rejects.toThrow(/does not include release version/u);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -217,6 +240,7 @@ describe("release metadata scripts", () => {
       // `release:manifest` signs automatically when the signing secret is present.
       await writeFile(path.join(root, "bento_0.1.0_amd64.deb"), "deb");
       await writeFile(path.join(root, "Bento-linux-x64-0.1.0.zip"), "zip");
+      await writeFile(path.join(root, "Bento-0.1.0-x86_64.AppImage"), "appimage");
       await rm(manifest);
       await rm(`${manifest}.sig`);
       await run(

@@ -6,11 +6,14 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import type { UpdateInstallMode, UpdateInstallResult, UpdateState } from "../shared/contracts";
 import {
+  cleanupAppImage,
   cleanupPortable,
   installDeb,
   type LinuxInstall,
   LinuxInstallError,
+  prepareAppImage,
   preparePortable,
+  swapAppImage,
   swapPortable,
 } from "./linux-install";
 import {
@@ -88,6 +91,13 @@ interface Candidate {
   expectedSha1?: string;
 }
 
+/** A newer release this install cannot update itself from (it ships no asset of the expected kind). */
+interface ManualRelease {
+  version: string;
+  release: GitHubRelease;
+  artifact: null;
+}
+
 interface DownloadedCandidate extends Candidate {
   filePath: string;
   sha1: string;
@@ -127,8 +137,11 @@ export interface UpdateControllerOptions {
   detectLinuxInstall?: () => Promise<LinuxInstall>;
   /** Linux steps, replaceable in tests. */
   linuxSteps?: Partial<LinuxSteps>;
-  /** Starts the new version once a Linux install finished (`app.relaunch()` + `app.exit()`). */
-  relaunch?: () => void;
+  /**
+   * Starts the new version once a Linux install finished (`app.relaunch()` + `app.exit()`). An AppImage passes the
+   * replaced AppImage file: the default relaunch would start the executable inside the old AppImage's mount.
+   */
+  relaunch?: (target?: { execPath: string }) => void;
   beforeInstall: () => Promise<void>;
   recoverAfterInstallFailure?: () => Promise<void>;
   fetch?: typeof globalThis.fetch;
@@ -151,6 +164,9 @@ export interface LinuxSteps {
   swapPortable: (prepared: string, installDir: string) => Promise<void>;
   cleanupPortable: (installDir: string) => Promise<void>;
   installDeb: (installer: string[], file: string) => Promise<void>;
+  prepareAppImage: (source: string, appImage: string, expected: { sha256: string; size: number }) => Promise<string>;
+  swapAppImage: (prepared: string, appImage: string) => Promise<void>;
+  cleanupAppImage: (appImage: string) => Promise<void>;
 }
 
 const DEFAULT_LINUX_STEPS: LinuxSteps = {
@@ -158,6 +174,9 @@ const DEFAULT_LINUX_STEPS: LinuxSteps = {
   swapPortable,
   cleanupPortable,
   installDeb: (installer, file) => installDeb(installer, file),
+  prepareAppImage,
+  swapAppImage,
+  cleanupAppImage,
 };
 
 export class UpdateController extends EventEmitter {
@@ -230,17 +249,25 @@ export class UpdateController extends EventEmitter {
     }
     const linux = this.linux;
     if (linux?.kind === "portable") await this.linuxSteps.cleanupPortable(linux.installDir).catch(() => undefined);
+    if (linux?.kind === "appimage") await this.linuxSteps.cleanupAppImage(linux.appImage).catch(() => undefined);
     this.update({
-      installMode: linux && linux.kind !== "managed" ? "automatic" : "manual",
+      installMode: this.detectedInstallMode(),
       installKind: linux ? (linux.kind === "managed" ? linux.manager : linux.kind) : "system",
     });
+  }
+
+  private detectedInstallMode(): UpdateInstallMode {
+    if (this.options.platform !== "linux") return installMode(this.options.platform, this.options.isPackaged);
+    return this.linux && this.linux.kind !== "managed" ? "automatic" : "manual";
   }
 
   /** The manifest asset this install updates from. */
   private artifactKind(): string {
     if (this.options.platform === "darwin") return "update-archive";
     if (this.options.platform === "win32") return "squirrel-package";
-    return this.linux?.kind === "portable" ? "portable-archive" : "installer";
+    if (this.linux?.kind === "portable") return "portable-archive";
+    if (this.linux?.kind === "appimage") return "appimage";
+    return "installer";
   }
 
   async check(): Promise<UpdateState> {
@@ -255,8 +282,11 @@ export class UpdateController extends EventEmitter {
         throw updaterError("updates_platform_unsupported");
       this.requireTrustKey();
       const release = await this.fetchJson<GitHubRelease>(API_URL, 2 * MAX_MANIFEST_BYTES, "api");
-      const candidate = await this.validateRelease(release);
-      if (compareSemver(candidate.version, this.options.currentVersion) <= 0) {
+      const checked = await this.validateRelease(release);
+      // A release without an asset for this install (an AppImage before releases shipped one) is offered the
+      // manual way: the install button opens the release page.
+      this.update({ installMode: checked.artifact ? this.detectedInstallMode() : "manual" });
+      if (compareSemver(checked.version, this.options.currentVersion) <= 0) {
         this.update({
           status: "not-available",
           availableVersion: undefined,
@@ -267,14 +297,15 @@ export class UpdateController extends EventEmitter {
         });
         return this.state;
       }
+      const candidate = checked.artifact ? checked : null;
       this.candidate = candidate;
-      if (this.downloaded?.version === candidate.version) {
+      if (candidate && this.downloaded?.version === candidate.version) {
         this.update(downloadedState(this.downloaded));
         return this.state;
       }
       this.update({
         status: "available",
-        availableVersion: candidate.version,
+        availableVersion: checked.version,
         releaseName: boundedText(release.name ?? release.tag_name, 200),
         releaseNotes: boundedText(release.body ?? "", MAX_RELEASE_NOTES) || undefined,
         releaseDate: validDate(release.published_at) ? release.published_at! : undefined,
@@ -295,8 +326,8 @@ export class UpdateController extends EventEmitter {
     await this.linuxReady();
     this.begin("download");
     try {
-      if (!this.candidate || this.stateValue.status !== "available") throw updaterError("updates_nothing_to_download");
       if (this.stateValue.installMode !== "automatic") throw updaterError("updates_install_manual");
+      if (!this.candidate || this.stateValue.status !== "available") throw updaterError("updates_nothing_to_download");
       const candidate = this.candidate;
       const destinationDirectory = path.join(this.options.stagingRoot, candidate.version);
       await mkdir(destinationDirectory, { recursive: true, mode: 0o700 });
@@ -385,7 +416,9 @@ export class UpdateController extends EventEmitter {
 
   /**
    * Portable: unpack beside the install while Bento keeps running, then stop the services, swap the folders and
-   * relaunch. deb: stop the services and run `pkexec apt-get install` on the verified package, then relaunch.
+   * relaunch. AppImage: copy the verified file next to the old one while Bento keeps running, then stop the services,
+   * rename it over the old one and relaunch the AppImage file. deb: stop the services and run
+   * `pkexec apt-get install` on the verified package, then relaunch.
    */
   private async installLinux(downloaded: DownloadedCandidate): Promise<UpdateInstallResult> {
     const linux = this.linux;
@@ -394,24 +427,29 @@ export class UpdateController extends EventEmitter {
     try {
       if (linux.kind === "portable")
         prepared = await this.linuxSteps.preparePortable(downloaded.filePath, linux.installDir, linux.executable);
+      else if (linux.kind === "appimage")
+        prepared = await this.linuxSteps.prepareAppImage(downloaded.filePath, linux.appImage, downloaded.artifact);
     } catch (error) {
-      throw linuxError(error, "updates_extract_failed");
+      if (linux.kind === "appimage") await this.linuxSteps.cleanupAppImage(linux.appImage).catch(() => undefined);
+      throw linuxError(error, linux.kind === "appimage" ? "updates_install_failed" : "updates_extract_failed");
     }
-    await this.options.beforeInstall();
     try {
+      await this.options.beforeInstall();
       if (linux.kind === "portable") await this.linuxSteps.swapPortable(prepared!, linux.installDir);
+      else if (linux.kind === "appimage") await this.linuxSteps.swapAppImage(prepared!, linux.appImage);
       else await this.linuxSteps.installDeb(linux.installer, downloaded.filePath);
     } catch (error) {
       if (linux.kind === "portable") await this.linuxSteps.cleanupPortable(linux.installDir).catch(() => undefined);
+      if (linux.kind === "appimage") await this.linuxSteps.cleanupAppImage(linux.appImage).catch(() => undefined);
       await Promise.resolve(this.options.recoverAfterInstallFailure?.()).catch(() => undefined);
       throw linuxError(error, "updates_install_failed");
     }
     await rm(path.dirname(downloaded.filePath), { recursive: true, force: true }).catch(() => undefined);
-    this.options.relaunch?.();
+    this.options.relaunch?.(linux.kind === "appimage" ? { execPath: linux.appImage } : undefined);
     return { action: "restarting" };
   }
 
-  private async validateRelease(release: GitHubRelease): Promise<Candidate> {
+  private async validateRelease(release: GitHubRelease): Promise<Candidate | ManualRelease> {
     if (
       !release ||
       typeof release !== "object" ||
@@ -437,7 +475,10 @@ export class UpdateController extends EventEmitter {
       throw updaterError("updates_manifest_invalid");
     }
     const validated = validateManifest(manifest, version, this.options.platform, this.options.arch);
-    const artifact = selectArtifact(validated.assets, this.artifactKind());
+    const kind = this.artifactKind();
+    if (kind === "appimage" && !validated.assets.some((item) => item.kind === kind))
+      return { version, release, artifact: null };
+    const artifact = selectArtifact(validated.assets, kind);
     const asset = uniqueAsset(release.assets, artifact.filename);
     validateAssetMetadata(asset, MAX_RELEASE_BYTES, version);
     if (
@@ -988,7 +1029,7 @@ function validateManifest(
   ) {
     throw updaterError("updates_manifest_invalid");
   }
-  // Kinds this version does not know (a newer release may add, say, an AppImage) are skipped, not rejected.
+  // Kinds this version does not know (a newer release may add, say, a pacman package) are skipped, not rejected.
   const known = manifest.assets.filter(
     (item) => !item || typeof item.kind !== "string" || KNOWN_KINDS[platform]?.includes(item.kind),
   );
@@ -1026,7 +1067,7 @@ function validateManifest(
 const KNOWN_KINDS: Partial<Record<NodeJS.Platform, string[]>> = {
   darwin: ["update-archive", "installer"],
   win32: ["squirrel-package", "squirrel-releases", "installer"],
-  linux: ["installer", "portable-archive"],
+  linux: ["installer", "portable-archive", "appimage"],
 };
 
 function selectArtifact(artifacts: UpdateArtifact[], expectedKind: string): UpdateArtifact {
@@ -1080,7 +1121,11 @@ function validArtifactExtension(kind: string, platform: string, name: string): b
       (kind === "squirrel-releases" && name === "RELEASES") ||
       (kind === "installer" && name.endsWith("Setup.exe"))
     );
-  return (kind === "installer" && name.endsWith(".deb")) || (kind === "portable-archive" && name.endsWith(".zip"));
+  return (
+    (kind === "installer" && name.endsWith(".deb")) ||
+    (kind === "portable-archive" && name.endsWith(".zip")) ||
+    (kind === "appimage" && name.endsWith(".AppImage"))
+  );
 }
 
 function githubDigest(value: unknown): string {

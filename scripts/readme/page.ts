@@ -153,8 +153,8 @@ curl -fsSL ${SITE}/install.sh | sh
 Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
 installed. Prefer a package?
-The [latest release](${RELEASES}) has a \`.deb\` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
-same line ending in \`| sh -s -- --uninstall\`; your library stays untouched. The script is short and open:
+The [latest release](${RELEASES}) has a \`.deb\` for Ubuntu 22.04 and Debian-based systems and a portable
+\`.AppImage\` for x64 (make it executable and run it). To remove the installed app, run the same line ending in \`| sh -s -- --uninstall\`; your library stays untouched. The script is short and open:
 [read it](scripts/install/install-desktop.sh) before you run it.
 [Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
 `,
@@ -166,8 +166,8 @@ curl -fsSL ${SITE}/install.sh | sh
 Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE y otras. Se comprueban la firma de la versión y el SHA-256 de la descarga antes de instalar nada.
 ¿Prefieres un paquete?
-La [última versión](${RELEASES}) trae un \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
-ejecuta la misma línea terminada en \`| sh -s -- --uninstall\`; tu biblioteca queda intacta. El script es corto y
+La [última versión](${RELEASES}) trae un \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian y un
+\`.AppImage\` portátil para x64 (hazlo ejecutable y ábrelo). Para quitar la app instalada, ejecuta la misma línea terminada en \`| sh -s -- --uninstall\`; tu biblioteca queda intacta. El script es corto y
 abierto: [léelo](scripts/install/install-desktop.sh) antes de ejecutarlo.
 [Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 `,
@@ -361,7 +361,7 @@ Get the [latest release](${RELEASES}):
 | --- | --- |
 | Windows 10 or 11 (x64) | \`irm ${SITE}/install.ps1 \\| iex\` in PowerShell, or the installer \`Bento-<version>-Setup.exe\` (not code-signed yet) |
 | macOS 13 or later (Apple silicon or Intel) | \`curl -fsSL ${SITE}/install.sh \\| sh\` in Terminal, or the \`.dmg\` for your processor (not signed or notarized yet) |
-| Linux x64 and arm64 | \`curl -fsSL ${SITE}/install.sh \\| sh\`, or the \`.deb\` for Ubuntu 22.04 and Debian-based systems |
+| Linux x64 and arm64 | \`curl -fsSL ${SITE}/install.sh \\| sh\`, the \`.deb\` for Ubuntu 22.04 and Debian-based systems, or the x64 \`.AppImage\` |
 | Android 10 or later | Signed APK, \`arm64-v8a\` (recommended) or universal |
 
 The one-line installers check the signed \`SHA256SUMS\` of the release for you and stop if anything doesn't match;
@@ -462,7 +462,7 @@ Descarga la [última versión](${RELEASES}):
 | --- | --- |
 | Windows 10 u 11 (x64) | \`irm ${SITE}/install.ps1 \\| iex\` en PowerShell, o el instalador \`Bento-<versión>-Setup.exe\` (aún sin firma de código) |
 | macOS 13 o posterior (Apple silicon o Intel) | \`curl -fsSL ${SITE}/install.sh \\| sh\` en Terminal, o el \`.dmg\` de tu procesador (aún sin firmar ni notarizar) |
-| Linux x64 y arm64 | \`curl -fsSL ${SITE}/install.sh \\| sh\`, o el \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian |
+| Linux x64 y arm64 | \`curl -fsSL ${SITE}/install.sh \\| sh\`, el \`.deb\` para Ubuntu 22.04 y sistemas basados en Debian, o el \`.AppImage\` x64 |
 | Android 10 o posterior | APK firmado, \`arm64-v8a\` (recomendado) o universal |
 
 Los instaladores de una línea comprueban por ti el \`SHA256SUMS\` firmado de la versión y se detienen si algo no

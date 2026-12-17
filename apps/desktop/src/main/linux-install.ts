@@ -1,17 +1,22 @@
 import { spawn } from "node:child_process";
-import { constants } from "node:fs";
-import { access, lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { constants, createReadStream } from "node:fs";
+import { access, lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 // Linux-only paths: posix even when the tests run on Windows.
 import { posix as path } from "node:path";
+import { type AppImageFileInfo, mountedAppImage, trustedAppImage } from "./appimage";
 
 /**
  * How Bento Desktop was installed on Linux, read from where its executable lives. It decides how an update is
  * installed: `portable` (the `install.sh` folder, by default ~/.local/opt/bento) is swapped in place from the
- * release's portable archive; `deb` goes through `pkexec apt-get`; anything another package manager owns (an AUR
- * package, an AppImage, Flatpak, Snap or a read-only folder) is updated by that manager, so Bento only points to it.
+ * release's portable archive; `appimage` (an AppImage file in a folder the user can write) is replaced by the
+ * release's AppImage; `deb` goes through `pkexec apt-get`; anything another package manager owns (an AUR package,
+ * an AppImage Bento cannot replace, Flatpak, Snap or a read-only folder) is updated by that manager, so Bento only
+ * points to it.
  */
 export type LinuxInstall =
   | { kind: "portable"; installDir: string; executable: string }
+  | { kind: "appimage"; appImage: string; installDir: string }
   | { kind: "deb"; installDir: string; installer: string[] }
   | { kind: "managed"; manager: LinuxPackageManager; installDir: string };
 
@@ -24,6 +29,10 @@ export interface LinuxInstallProbe {
   listDirectory?: (directory: string) => Promise<string[]>;
   writable?: (directory: string) => Promise<boolean>;
   findExecutable?: (name: string) => Promise<string | null>;
+  /** `lstat` of the AppImage file; defaults to the real one. */
+  fileInfo?: (file: string) => Promise<AppImageFileInfo>;
+  /** Current POSIX user id (defaults to `process.getuid()`). */
+  uid?: number;
 }
 
 const DEB_PACKAGE = "bento-desktop";
@@ -40,7 +49,18 @@ export async function detectLinuxInstall(probe: LinuxInstallProbe): Promise<Linu
   const installDir = path.dirname(executable);
   const managed = (manager: LinuxPackageManager): LinuxInstall => ({ kind: "managed", manager, installDir });
 
-  if (probe.env.APPIMAGE) return managed("appimage");
+  if (probe.env.APPIMAGE) {
+    // Replaceable only when this executable runs from that very AppImage, the file is the user's own regular file
+    // and its folder takes the new file next to it (same filesystem, so the swap is one rename).
+    const appImage = mountedAppImage(probe.env, executable);
+    if (
+      appImage &&
+      (await trustedAppImage(appImage, probe.fileInfo ?? lstat, probe.uid ?? process.getuid?.())) &&
+      (await writable(path.dirname(appImage)))
+    )
+      return { kind: "appimage", appImage, installDir: path.dirname(appImage) };
+    return managed("appimage");
+  }
   if (probe.env.FLATPAK_ID || executable.startsWith("/app/")) return managed("flatpak");
   if (probe.env.SNAP || executable.startsWith("/snap/")) return managed("snap");
 
@@ -216,6 +236,67 @@ export async function cleanupPortable(installDir: string): Promise<void> {
     rm(staging, { recursive: true, force: true }).catch(() => undefined),
     rm(previous, { recursive: true, force: true }).catch(() => undefined),
   ]);
+}
+
+/** The hidden file next to the AppImage that receives the new version before the swap. */
+export function appImageStaging(appImage: string): string {
+  return path.join(path.dirname(appImage), `.${path.basename(appImage)}.update`);
+}
+
+/**
+ * Copies the verified AppImage next to the installed one (same filesystem) while Bento keeps running, makes it
+ * executable and flushes it to disk, then checks the copy against the manifest's size and SHA-256. Returns the
+ * staged file; nothing is left behind when a step fails.
+ */
+export async function prepareAppImage(
+  source: string,
+  appImage: string,
+  expected: { sha256: string; size: number },
+): Promise<string> {
+  const staging = appImageStaging(appImage);
+  await rm(staging, { force: true });
+  try {
+    // `wx` refuses a file or link someone put there in the meantime.
+    const file = await open(staging, "wx", 0o700);
+    const digest = createHash("sha256");
+    let size = 0;
+    try {
+      for await (const chunk of createReadStream(source) as AsyncIterable<Buffer>) {
+        digest.update(chunk);
+        size += chunk.byteLength;
+        await file.write(chunk);
+      }
+      await file.chmod(0o755);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    if (size !== expected.size || digest.digest("hex") !== expected.sha256)
+      throw new LinuxInstallError("updates_staging_invalid");
+    return staging;
+  } catch (error) {
+    await rm(staging, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * One rename over the old AppImage: the running copy keeps its mounted file, the next launch starts the new one.
+ * The folder is flushed too so the new entry survives a crash.
+ */
+export async function swapAppImage(prepared: string, appImage: string): Promise<void> {
+  await rename(prepared, appImage);
+  const directory = await open(path.dirname(appImage), "r").catch(() => null);
+  if (directory)
+    await directory
+      .sync()
+      .catch(() => undefined)
+      .finally(() => directory.close());
+}
+
+/** Removes the staged AppImage a failed (or interrupted) update left next to the install. */
+export async function cleanupAppImage(appImage: string): Promise<void> {
+  await rm(appImageStaging(appImage), { force: true }).catch(() => undefined);
 }
 
 /** `pkexec apt-get install` (or `dpkg -i`): the desktop's polkit agent asks for the password. */

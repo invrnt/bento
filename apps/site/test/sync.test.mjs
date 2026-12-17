@@ -82,6 +82,15 @@ describe("product block", () => {
     assert.deepEqual(validateConfig({ repository: "invrnt/bento", release: block }).release, block);
   });
 
+  it("names the AppImage only when the release has one", () => {
+    assert.equal(productBlock(newestProductRelease([product("0.1.1")])).assets["linux-x64-appimage"], undefined);
+    const release = product("0.4.10");
+    release.assets.push({ name: "Bento-0.4.10-x86_64.AppImage" });
+    const block = productBlock({ release, version: "0.4.10" });
+    assert.equal(block.assets["linux-x64-appimage"], "Bento-0.4.10-x86_64.AppImage");
+    assert.deepEqual(validateConfig({ repository: "invrnt/bento", release: block }).release, block);
+  });
+
   it("accepts Forge's other .deb name", () => {
     const release = product("0.1.1");
     release.assets = release.assets.map((a) => (a.name.endsWith(".deb") ? { name: "bento_0.1.1_amd64.deb" } : a));

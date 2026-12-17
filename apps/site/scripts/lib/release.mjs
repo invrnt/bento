@@ -5,6 +5,10 @@
 import { validateAndroidConfig } from "./android.mjs";
 
 export const ASSET_IDS = Object.freeze(["windows-x64", "macos-arm64", "macos-x64", "linux-x64-deb", "linux-x64-zip"]);
+// Downloads that older releases lack (the AppImage): named when the configured release has them, otherwise their
+// buttons keep the "latest release" page link.
+export const OPTIONAL_ASSET_IDS = Object.freeze(["linux-x64-appimage"]);
+const KNOWN_ASSET_IDS = Object.freeze([...ASSET_IDS, ...OPTIONAL_ASSET_IDS]);
 
 const CHECKSUM_TARGETS = Object.freeze({
   "windows-x64": "windows-x64",
@@ -26,14 +30,15 @@ export function validateConfig(config) {
   if (!TAG.test(release.tag ?? ""))
     throw new Error("site.config.json: release.tag must be a stable tag such as v1.2.3");
   const assets = release.assets ?? {};
-  for (const id of ASSET_IDS) {
+  for (const id of KNOWN_ASSET_IDS) {
     const filename = assets[id];
+    if (filename === undefined && OPTIONAL_ASSET_IDS.includes(id)) continue;
     if (typeof filename !== "string" || filename.trim() === "" || /[/\\]/u.test(filename)) {
       throw new Error(`site.config.json: release.assets.${id} must be the exact file name published in the release`);
     }
   }
   for (const key of Object.keys(assets)) {
-    if (!ASSET_IDS.includes(key)) throw new Error(`site.config.json: unknown release asset "${key}"`);
+    if (!KNOWN_ASSET_IDS.includes(key)) throw new Error(`site.config.json: unknown release asset "${key}"`);
   }
   return { repository: config.repository, release: { tag: release.tag, assets: { ...assets } }, android };
 }
@@ -51,7 +56,8 @@ export function applyRelease(html, config) {
     if (!asset && !checksums) return tag;
     let href;
     if (asset) {
-      if (!ASSET_IDS.includes(asset)) throw new Error(`Unknown data-asset "${asset}"`);
+      if (!KNOWN_ASSET_IDS.includes(asset)) throw new Error(`Unknown data-asset "${asset}"`);
+      if (release.assets[asset] === undefined) return tag;
       href = releaseUrl(repository, release.tag, release.assets[asset]);
     } else {
       const target = CHECKSUM_TARGETS[checksums];
