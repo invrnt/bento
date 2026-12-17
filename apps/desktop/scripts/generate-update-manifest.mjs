@@ -80,6 +80,8 @@ function selectAssets(targetPlatform, filenames) {
         : [
             ["installer", /\.deb$/iu],
             ["portable-archive", /\.zip$/iu],
+            // Updaters since 0.4.7 skip kinds they do not know (src/main/updater.ts), so adding a kind stays compatible.
+            ["appimage", /\.AppImage$/u],
           ];
   return rules.map(([kind, pattern]) => {
     const matches = filenames.filter((filename) => pattern.test(filename));

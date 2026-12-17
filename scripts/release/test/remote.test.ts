@@ -336,6 +336,7 @@ describe.skipIf(!HAVE_SSH_KEYGEN)("publish-remote product", () => {
       [`bento_${V}_amd64.deb`]: "deb-bytes",
       [`Bento-linux-x64-${V}.zip`]: "zip-bytes",
       [`Bento-linux-x64-${V}.tar.xz`]: "tarxz-bytes",
+      [`Bento-${V}-x86_64.AppImage`]: "appimage-bytes",
       "install-desktop.sh": "#!/bin/sh\necho desktop\n",
       "bento-update-linux-x64.json": `{"version":"${V}","platform":"linux","arch":"x64"}\n`,
       "SHA256SUMS-linux-x64": "linux sums\n",

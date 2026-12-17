@@ -21,6 +21,7 @@ function runnerFiles(version: string): Record<string, [string, string[], string[
         `bento-desktop_${version}_amd64.deb`,
         `Bento-linux-x64-${version}.zip`,
         `Bento-linux-x64-${version}.tar.xz`,
+        `Bento-${version}-x86_64.AppImage`,
         "install-desktop.sh",
         "bento-update-linux-x64.json",
         "SHA256SUMS-linux-x64",
