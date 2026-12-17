@@ -94,10 +94,11 @@ Bento never rewrites the original file. Correctness lives in the index, which sy
 | 4 | EXIF `DateTimeOriginal` without offset + GPS `GPSDateStamp/GPSTimeStamp` | GPS (UTC) | derived as in 3 |
 | 5 | EXIF `DateTimeOriginal` alone | local time in the **uploading device's zone at that date** (IANA zone from the device, DST-aware) | that zone's offset, `source=exif_zone` |
 | 6 | Video: QuickTime `com.apple.quicktime.creationdate` (has offset), then `creation_time` (UTC) from ffprobe or `MediaMetadataRetriever` | exact | from tag or device zone |
-| 7 | MediaStore `DATE_TAKEN` alone | exact | device zone |
-| 8 | File name patterns (`IMG_YYYYMMDD_HHMMSS`, `PXL_YYYYMMDD_HHMMSSmmm` (UTC), `VID_…`, `Screenshot_YYYYMMDD-HHMMSS`, `IMG-YYYYMMDD-WAnnnn` (date only, noon local), `signal-YYYY-MM-DD-HHMMSS`) | per pattern | device zone unless the pattern is UTC |
-| 9 | File mtime (folder backup / SAF) — only if not newer than the upload by < 60 s (a fresh copy has no real mtime) | mtime | device zone |
-| 10 | Upload time | `created_at` | device zone, `source=upload` |
+| 7 | Sidecar file (Google Takeout `photoTakenTime`, `takeout-import.md`) | exact | device zone, `source=sidecar` |
+| 8 | MediaStore `DATE_TAKEN` alone | exact | device zone |
+| 9 | File name patterns (`IMG_YYYYMMDD_HHMMSS`, `PXL_YYYYMMDD_HHMMSSmmm` (UTC), `VID_…`, `Screenshot_YYYYMMDD-HHMMSS`, `IMG-YYYYMMDD-WAnnnn` (date only, noon local), `signal-YYYY-MM-DD-HHMMSS`) | per pattern | device zone unless the pattern is UTC |
+| 10 | File mtime (folder backup / SAF) — only if not newer than the upload by < 60 s (a fresh copy has no real mtime) | mtime | device zone |
+| 11 | Upload time | `created_at` | device zone, `source=upload` |
 
 Rules: sentinel dates (`0000:00:00`, `1970-01-01`, camera defaults before 1990, anything later than upload + 1 day) are discarded. Timeline order is `taken_local DESC, id DESC`; grouping and the month index use the local date of `taken_local`. "Hoy"/"Ayer" are computed against the viewer's current zone. Fixes G2/G3.
 

@@ -493,6 +493,20 @@ describe("Respaldo", () => {
     expect(api.callsTo("POST /backup/sources")).toHaveLength(0);
   });
 
+  it("opens the Google Photos import next to the one-time folder import", async () => {
+    const { api } = renderSettings("backup", {
+      "GET /backup/policy": policy,
+      "GET /backup/sources": { items: [] },
+      "GET /backup/suggestions": { items: [] },
+      "GET /imports/takeout": { imports: [] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Importar desde Google Fotos" }));
+    expect(await screen.findByRole("dialog", { name: "Importar desde Google Fotos" })).toBeInTheDocument();
+    // Plain web without the desktop bridge: the pickers are replaced by a note.
+    expect(await screen.findByText(/abre Bento en la aplicación de escritorio/)).toBeInTheDocument();
+    expect(api.callsTo("GET /imports/takeout")).toHaveLength(1);
+  });
+
   it("says when backup is paused by the battery", async () => {
     renderSettings("backup", {
       "GET /backup/policy": { ...policy, effective_paused: true, on_battery: true },

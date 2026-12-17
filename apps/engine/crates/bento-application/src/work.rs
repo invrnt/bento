@@ -428,6 +428,11 @@ static CORRUPT: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid regex")
 });
 
+/// Whether an error text says the disk is full (SQLite, ENOSPC, Windows' ERROR_DISK_FULL).
+pub fn is_disk_full(text: &str) -> bool {
+    DISK_FULL.is_match(text)
+}
+
 /// Codes `attention[].error_code` can take besides `<group>_failed`.
 pub const FILE_MISSING: &str = "file_missing";
 pub const FILE_CORRUPT: &str = "file_corrupt";

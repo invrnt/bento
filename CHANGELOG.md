@@ -17,6 +17,15 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Desktop**, **Backend**, **CLI**: import a Google Photos library from Google Takeout (the `takeout-*.zip` files or the extracted
+  folder, read in place) with its capture dates, locations, favorites and albums, skipping duplicates and the trash.
+  The import runs in the background, survives a restart and can be paused, resumed or cancelled, and files that
+  failed can be tried again (`bento import takeout PATH…`, `--status`, `--pause`, `--resume`, `--retry-failed`,
+  `--cancel`). It pauses when the disk is full and waits when a disk with the zips is unplugged, instead of failing the
+  remaining files; albums with the same name stay separate.
+- **Android**: Ajustes › Respaldo › "Importar desde Google Fotos": pick the Takeout `.zip` files, see what will be
+  imported, then follow, pause, resume or cancel the import (and retry the files that failed), which continues after
+  the app is closed.
 - **Desktop**: Linux x64 releases include a portable AppImage (`Bento-X.Y.Z-x86_64.AppImage`) that runs without
   installing, listed in the signed Linux update manifest. Where the system blocks the user namespaces Chromium's
   sandbox needs (Ubuntu 24.04 and later), it starts without that sandbox and says so; the `.deb` keeps it.

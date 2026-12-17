@@ -281,4 +281,67 @@ class SettingsScreenshotTest {
     }
 
     @Test fun locked() = shot("locked") { LockScreen(onUnlock = {}) }
+
+    private val takeoutFiles = listOf(
+        TakeoutFile("content://docs/1", "takeout-20261210T101010Z-001.zip", 2_000_000_000),
+        TakeoutFile("content://docs/2", "takeout-20261210T101010Z-002.zip", 1_200_000_000)
+    )
+    private val takeoutProgress = TakeoutProgress(
+        id = "tki_1",
+        status = TakeoutStatus.Importing,
+        total = 9655,
+        imported = 4012,
+        duplicates = 1200,
+        failed = 3,
+        skipped = 40,
+        albums = 12,
+        current = "Photos from 2019/IMG_20190704_101112.jpg"
+    )
+
+    @Test fun takeoutIntro() = shot("takeout-intro") {
+        TakeoutImportContent(TakeoutUiState(loading = false), TakeoutActions(), onBack = {})
+    }
+
+    @Test fun takeoutPreview() = shot("takeout-preview") {
+        TakeoutImportContent(
+            TakeoutUiState(
+                loading = false,
+                files = takeoutFiles,
+                preview = TakeoutPreview(8412, 1203, 24, 312, 6120, 52_311_223_344, 40)
+            ),
+            TakeoutActions(),
+            onBack = {}
+        )
+    }
+
+    @Test fun takeoutImporting() = shot("takeout-importing") {
+        TakeoutImportContent(TakeoutUiState(loading = false, progress = takeoutProgress), TakeoutActions(), onBack = {})
+    }
+
+    @Test fun takeoutSourceMissing() = shot("takeout-source-missing") {
+        TakeoutImportContent(
+            TakeoutUiState(loading = false, progress = takeoutProgress.copy(status = TakeoutStatus.SourceMissing)),
+            TakeoutActions(),
+            onBack = {}
+        )
+    }
+
+    @Test fun takeoutDone() = shot("takeout-done") {
+        TakeoutImportContent(
+            TakeoutUiState(
+                loading = false,
+                progress = takeoutProgress.copy(status = TakeoutStatus.Done, imported = 8412, current = null)
+            ),
+            TakeoutActions(),
+            onBack = {}
+        )
+    }
+
+    @Test fun takeoutError() = shot("takeout-error") {
+        TakeoutImportContent(
+            TakeoutUiState(loading = false, error = TakeoutError.NotATakeout),
+            TakeoutActions(),
+            onBack = {}
+        )
+    }
 }

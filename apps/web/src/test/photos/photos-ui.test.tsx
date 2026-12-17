@@ -151,7 +151,7 @@ describe("Photos UI", () => {
     expect(within(header).getByRole("group", { name: "Filtrar fotos" })).toBeInTheDocument();
     // The app's search box is the only one: the page has none of its own.
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "Importar de Telegram…" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Importar" })).toHaveAttribute("aria-haspopup", "menu");
     expect(within(header).getByText("Tus imágenes y videos, ordenados por fecha.")).toHaveClass("sr-only");
 
     await selectWithCtrl("playa.jpg");
@@ -703,10 +703,24 @@ describe("Photos UI", () => {
     const listChats = vi.fn(async () => ({ items: [] }));
     render(<PhotosPage api={photosApiMock({})} importApi={{ listChats }} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Importar de Telegram…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Importar de Telegram…" }));
 
     expect(await screen.findByRole("dialog", { name: "Importar de Telegram" })).toBeInTheDocument();
     expect(await screen.findByText("Todavía no hay chats recientes.")).toBeInTheDocument();
+  });
+
+  it("opens the Google Photos import from the Photos header menu", async () => {
+    const list = vi.fn(async () => ({ imports: [] }));
+    const takeoutApi = { act: vi.fn(), get: vi.fn(), list, preview: vi.fn(), start: vi.fn() };
+    render(<PhotosPage api={photosApiMock({})} takeoutApi={takeoutApi} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Importar desde Google Fotos…" }));
+
+    expect(await screen.findByRole("dialog", { name: "Importar desde Google Fotos" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cómo conseguir tu exportación" })).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it("shows what a search finds in the photo grid, in place of the timeline, and opens it in the viewer", async () => {

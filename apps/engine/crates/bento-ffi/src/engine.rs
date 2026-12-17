@@ -1643,6 +1643,9 @@ mod tests {
         fn adopt(&self, _: i64) -> Result<i32, HostBridgeError> {
             Err(failed("not_found"))
         }
+        fn open_document(&self, _: String) -> Result<i32, HostBridgeError> {
+            Err(failed("permission_denied"))
+        }
     }
 
     fn fake_bridges(conditions: Arc<FakeConditions>, notifier: Arc<RecordingNotifier>) -> HostBridges {

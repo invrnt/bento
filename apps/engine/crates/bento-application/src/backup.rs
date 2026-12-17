@@ -199,6 +199,11 @@ pub trait BackupJobsPort: Send + Sync {
     /// A queued or retrying (not running) job of this type, optionally for one source.
     async fn has_waiting(&self, type_: JobType, source_id: Option<&str>) -> Result<bool, DomainError>;
 
+    /// A job of this type is running now. The default (for callers that never ask) answers false.
+    async fn has_running(&self, _type_: JobType) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+
     /// A retryable FAILED `backup_scan` job that re-queues this source's failed files.
     async fn has_parked_retry(&self, source_id: &str) -> Result<bool, DomainError>;
 
@@ -351,7 +356,7 @@ pub struct UpdatePolicyOptions {
 // Pure rules ------------------------------------------------------------------------------------------
 
 /// `Path.resolve()` (non-strict): canonical when the path exists, else made absolute as given.
-fn resolve_lenient(path: &Path) -> PathBuf {
+pub(crate) fn resolve_lenient(path: &Path) -> PathBuf {
     match std::fs::canonicalize(path) {
         Ok(resolved) => resolved,
         Err(_) if path.is_absolute() => path.to_path_buf(),
@@ -362,7 +367,7 @@ fn resolve_lenient(path: &Path) -> PathBuf {
 }
 
 /// `path.is_relative_to(other)` (component-wise; equal paths included).
-fn is_relative_to(path: &Path, other: &Path) -> bool {
+pub(crate) fn is_relative_to(path: &Path, other: &Path) -> bool {
     path.starts_with(other)
 }
 
@@ -1660,6 +1665,8 @@ impl BackupService {
                     duration_ms: None,
                     source: Some(self.asset_source("", AssetSourceKind::FolderBackup, source).await?),
                     placement: None,
+                    sidecar_taken_ms: None,
+                    sidecar_gps: None,
                 })
                 .await?;
             Ok(self.ingested(&result, AssetSourceKind::FolderBackup, source).await?)
@@ -2258,6 +2265,8 @@ impl BackupService {
                         duration_ms: item.duration_ms,
                         source: Some(self.asset_source("", AssetSourceKind::PhoneFolder, source).await?),
                         placement: Some(Placement::Auto),
+                        sidecar_taken_ms: None,
+                        sidecar_gps: None,
                     })
                     .await?;
                 let linked = self.ingested(&result, AssetSourceKind::PhoneFolder, source).await?;

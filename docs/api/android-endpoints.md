@@ -108,6 +108,10 @@ While a guest pairing is `needs_telegram_login`, the guest keeps one login in fl
 
 Import state is persisted (`content_imports`, `content_import_items`, migration `0008`), so `GET /android/imports/{id}` answers after a restart. The fds die with the process, so unfinished items of an earlier process end `failed` with `error: "import_interrupted"` (share them again); other item errors are `content_unreadable`, `album_unavailable`, or an upload error code. Imports with failed items show an Activity item `{id: "import_failed:<import_id>", kind: "import_failed", action: "dismiss", params: {import_id, count, code}}` until `POST /android/imports/{id}/dismiss` (`204`; `404` while unknown or running).
 
+### Google Takeout imports
+
+Google Photos Takeout zips use the shared routes of `api/takeout-import-contract.md` (`/api/imports/takeout/…`), not `/android/imports`: a zip needs random access and an import outlives the process, so a one-time fd handle does not fit. Kotlin picks the zips with `ACTION_OPEN_DOCUMENT` (several, `application/zip`), takes a persisted read grant on each and sends their `content://` URIs as `paths`. The engine stores the URIs and opens each zip through `ContentImports.openDocument(uri)` whenever it needs it (a fresh detached fd, adopted and closed by the engine; parsed archives are pooled until idle for a minute or no import runs), so a batch after a process restart reopens the zips without the picker. `openDocument` refuses URIs without a persisted read grant (`permission_denied`), so the API cannot be used to read the app's own files or arbitrary providers. The app gives the grants back when the import ends (done, cancelled or failed), also for imports that ended while Ajustes was closed. UI: Ajustes › Respaldo › Importar desde Google Fotos (`feature/settings` `TakeoutImportScreen.kt`).
+
 ### Search
 
 See `api/search-contract.md`: `match_reasons`, `snippet`, `folder_id`, `folder_name`, `mime_type`, `origin` per item and the `origin` filter.
@@ -122,7 +126,7 @@ See `api/search-contract.md`: `match_reasons`, `snippet`, `folder_id`, `folder_n
 
 ### Events
 
-`GET /events` (Server-Sent Events, bearer-guarded like every route) replaces polling: `?topics=library,jobs,imports,sync` (default all), `?max_seconds=` (≤ 3600, the server then closes; reconnect). Stream: `retry: 3000`, one `event: ready` (`data: {"topics": [...]}`), then `event: change` (`data: {"topics": ["library", ...]}`) whenever a watched topic changed, `: ping` comments every 15 s while idle. Events name what changed, never data; refetch: `library` → Drive/Photos/albums/search, `jobs` → `/jobs`, `/activity`, `/backup/status`, `imports` → `/android/imports/{id}`, `sync` → `/sync/status`, `/vault`, `/devices`, `/activity`. Changes are detected once per second from SQLite, so they include the worker's and sync's writes; nothing is replayed after a reconnect.
+`GET /events` (Server-Sent Events, bearer-guarded like every route) replaces polling: `?topics=library,jobs,imports,sync` (default all), `?max_seconds=` (≤ 3600, the server then closes; reconnect). Stream: `retry: 3000`, one `event: ready` (`data: {"topics": [...]}`), then `event: change` (`data: {"topics": ["library", ...]}`) whenever a watched topic changed, `: ping` comments every 15 s while idle. Events name what changed, never data; refetch: `library` → Drive/Photos/albums/search, `jobs` → `/jobs`, `/activity`, `/backup/status`, `imports` → `/android/imports/{id}`, `/imports/takeout/{id}`, `sync` → `/sync/status`, `/vault`, `/devices`, `/activity`. Changes are detected once per second from SQLite, so they include the worker's and sync's writes; nothing is replayed after a reconnect.
 
 ### Notifier
 

@@ -11,11 +11,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bento.background.BackupControl
 import dev.bento.feature.settings.AndroidPhoneMedia
+import dev.bento.feature.settings.AndroidTakeoutDocuments
 import dev.bento.feature.settings.AppLockState
 import dev.bento.feature.settings.BackupControlImpl
 import dev.bento.feature.settings.Clock
 import dev.bento.feature.settings.LocalSettings
 import dev.bento.feature.settings.PhoneMedia
+import dev.bento.feature.settings.TakeoutDocuments
 import javax.inject.Singleton
 
 @Module
@@ -40,6 +42,9 @@ object SettingsModule {
 interface SettingsBindings {
     @Binds
     fun phoneMedia(impl: AndroidPhoneMedia): PhoneMedia
+
+    @Binds
+    fun takeoutDocuments(impl: AndroidTakeoutDocuments): TakeoutDocuments
 
     /** Quick Settings tile and notification actions (core/background) pause/resume through this. */
     @Binds

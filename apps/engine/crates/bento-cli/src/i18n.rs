@@ -767,6 +767,55 @@ pub static ES: &[(&str, &str)] = &[
         "import.queued",
         "Importación en cola: {count} archivo(s) (tarea {job}).",
     ),
+    (
+        "takeout.preview",
+        "{photos} fotos · {videos} videos · {albums} álbumes · {favorites} favoritas",
+    ),
+    (
+        "takeout.preview_trash",
+        "{count} en la papelera de Google Fotos (no se importan)",
+    ),
+    (
+        "takeout.progress",
+        "{done}/{total} · {imported} importadas · {duplicates} ya estaban en Bento · {failed} con error",
+    ),
+    ("takeout.status.done", "Importación terminada."),
+    ("takeout.status.cancelled", "Importación cancelada."),
+    ("takeout.status.failed", "La importación falló."),
+    (
+        "takeout.status.paused",
+        "Importación en pausa: reanúdala con «bento import takeout --resume {id}».",
+    ),
+    (
+        "takeout.status.source_missing",
+        "Falta un archivo del Takeout: vuelve a conectarlo y reanuda con «bento import takeout --resume {id}».",
+    ),
+    ("takeout.planning", "Leyendo el Takeout…"),
+    ("takeout.none", "No hay importaciones de Google Fotos."),
+    (
+        "takeout.reason.storage_full",
+        "En pausa: el disco de Bento está lleno. Libera espacio y reanuda con «bento import takeout --resume {id}».",
+    ),
+    (
+        "takeout.reason.storage_unavailable",
+        "En pausa: Bento no puede escribir en su almacenamiento. Reanuda con «bento import takeout --resume {id}».",
+    ),
+    (
+        "takeout.reason.not_a_takeout",
+        "La importación falló: estos archivos no tienen una carpeta de Google Fotos.",
+    ),
+    (
+        "takeout.reason.not_found",
+        "La importación falló: no se encuentra un archivo del Takeout.",
+    ),
+    (
+        "takeout.reason.unreadable_zip",
+        "La importación falló: un zip del Takeout no se puede leer.",
+    ),
+    (
+        "takeout.reason.too_many_entries",
+        "La importación falló: el Takeout tiene demasiados archivos.",
+    ),
     ("settings.saved", "Guardado: {keys}"),
     ("settings.restart", "Se reiniciará: {services}"),
     ("addons.state.not_installed", "sin instalar"),
@@ -1292,6 +1341,55 @@ pub static EN: &[(&str, &str)] = &[
     ("share.confirm", "Send {path} to chat {chat}?"),
     ("share.sent", "Sent: {path}"),
     ("import.queued", "Import queued: {count} file(s) (job {job})."),
+    (
+        "takeout.preview",
+        "{photos} photos · {videos} videos · {albums} albums · {favorites} favorites",
+    ),
+    (
+        "takeout.preview_trash",
+        "{count} in the Google Photos trash (not imported)",
+    ),
+    (
+        "takeout.progress",
+        "{done}/{total} · {imported} imported · {duplicates} already in Bento · {failed} failed",
+    ),
+    ("takeout.status.done", "Import finished."),
+    ("takeout.status.cancelled", "Import cancelled."),
+    ("takeout.status.failed", "The import failed."),
+    (
+        "takeout.status.paused",
+        "Import paused: resume it with `bento import takeout --resume {id}`.",
+    ),
+    ("takeout.planning", "Reading the Takeout…"),
+    ("takeout.none", "No Google Photos imports."),
+    (
+        "takeout.reason.storage_full",
+        "Paused: Bento's disk is full. Free up space and resume with `bento import takeout --resume {id}`.",
+    ),
+    (
+        "takeout.reason.storage_unavailable",
+        "Paused: Bento cannot write to its storage. Resume with `bento import takeout --resume {id}`.",
+    ),
+    (
+        "takeout.reason.not_a_takeout",
+        "The import failed: these files hold no Google Photos folder.",
+    ),
+    (
+        "takeout.reason.not_found",
+        "The import failed: a Takeout file cannot be found.",
+    ),
+    (
+        "takeout.reason.unreadable_zip",
+        "The import failed: a Takeout zip cannot be read.",
+    ),
+    (
+        "takeout.reason.too_many_entries",
+        "The import failed: the Takeout holds too many files.",
+    ),
+    (
+        "takeout.status.source_missing",
+        "A Takeout file is missing: connect it again and resume with `bento import takeout --resume {id}`.",
+    ),
     ("settings.saved", "Saved: {keys}"),
     ("settings.restart", "Restarting: {services}"),
     ("addons.state.not_installed", "not installed"),

@@ -155,6 +155,9 @@ pub trait ContentImports: Send + Sync {
     fn describe(&self, handle: i64) -> Result<String, HostBridgeError>;
     /// One-time detached descriptor; the engine owns and closes it.
     fn adopt(&self, handle: i64) -> Result<i32, HostBridgeError>;
+    /// A new detached read-only descriptor on a `content://` document the app holds a persisted read grant for
+    /// (Google Takeout zips); the engine owns and closes it.
+    fn open_document(&self, uri: String) -> Result<i32, HostBridgeError>;
 }
 
 /// The bridge instances Kotlin passes to `configure` (its `BridgeSet`); a missing bridge disables its adapter.
@@ -376,6 +379,10 @@ impl ContentImportsBridge for ForeignContentImports {
 
     fn adopt(&self, handle: i64) -> Result<i64, BridgeException> {
         self.0.adopt(handle).map(i64::from).map_err(bridge_exception)
+    }
+
+    fn open_document(&self, uri: String) -> Result<i64, BridgeException> {
+        self.0.open_document(uri).map(i64::from).map_err(bridge_exception)
     }
 }
 

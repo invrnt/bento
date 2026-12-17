@@ -34,9 +34,11 @@ describe("preload allowlisted bridge", () => {
       "onDeepLink",
       "onNavigate",
       "openRepository",
+      "openTakeout",
       "pathForFile",
       "pickDirectory",
       "pickFile",
+      "pickFiles",
       "platform",
       "preferences",
       "savePageAsPdf",
@@ -87,6 +89,7 @@ describe("preload allowlisted bridge", () => {
     await bridge.platform();
     await bridge.pickDirectory();
     await bridge.pickFile({ title: "Modelo" });
+    await bridge.pickFiles({ filters: [{ name: "Zip", extensions: ["zip"] }] });
     await bridge.settings.apply(apply);
     await bridge.settings.probe(probe);
     await bridge.lifecycle.status();
@@ -99,6 +102,7 @@ describe("preload allowlisted bridge", () => {
     await bridge.savePageAsPdf();
     await bridge.savePageAsPdf({ suggestedName: "Kit.pdf" });
     await bridge.openRepository();
+    await bridge.openTakeout();
     const download = { items: [{ assetId: "a1", name: "one.txt" }] };
     await bridge.downloads.start(download);
     await bridge.downloads.list();
@@ -110,6 +114,7 @@ describe("preload allowlisted bridge", () => {
       [IPC_CHANNELS.platform],
       [IPC_CHANNELS.pickDirectory, {}],
       [IPC_CHANNELS.pickFile, { title: "Modelo" }],
+      [IPC_CHANNELS.pickFiles, { filters: [{ name: "Zip", extensions: ["zip"] }] }],
       [IPC_CHANNELS.settingsApply, apply],
       [IPC_CHANNELS.settingsProbe, probe],
       [IPC_CHANNELS.lifecycleStatus],
@@ -122,6 +127,7 @@ describe("preload allowlisted bridge", () => {
       [IPC_CHANNELS.savePageAsPdf, {}],
       [IPC_CHANNELS.savePageAsPdf, { suggestedName: "Kit.pdf" }],
       [IPC_CHANNELS.openRepository],
+      [IPC_CHANNELS.openTakeout],
       [IPC_CHANNELS.downloadsStart, download],
       [IPC_CHANNELS.downloadsList],
       [IPC_CHANNELS.downloadsCancel, "d-1"],

@@ -6,7 +6,8 @@ crate::str_enum! {
         Library = "library",
         /// Background jobs (uploads, OCR, thumbnails): refetch `/jobs`, `/activity`, `/backup/status`.
         Jobs = "jobs",
-        /// Android content imports: refetch `/android/imports/{id}`, `/activity`.
+        /// Android content imports and Google Takeout imports: refetch `/android/imports/{id}`,
+        /// `/imports/takeout/{id}`, `/activity`.
         Imports = "imports",
         /// Sync, vault and device registry state: refetch `/sync/status`, `/vault`, `/devices`, `/activity`.
         Sync = "sync",

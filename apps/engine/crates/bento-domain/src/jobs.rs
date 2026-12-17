@@ -29,6 +29,8 @@ crate::str_enum! {
         PackThumbnails = "pack_thumbnails",
         /// Make the 720p playback copy of one video (`architecture/video-playback-copies.md`).
         VideoPlayback = "video_playback",
+        /// Ingest the next batch of a Google Takeout import (`api/takeout-import-contract.md`).
+        TakeoutImport = "takeout_import",
     }
 }
 
@@ -383,7 +385,9 @@ impl WorkGroup {
 pub fn work_group(job_type: JobType) -> Option<WorkGroup> {
     match job_type {
         JobType::Embedding | JobType::ModelDownload => Some(WorkGroup::SmartSearch),
-        JobType::RemoteUpload | JobType::BackupUpload | JobType::BackupScan => Some(WorkGroup::Uploads),
+        JobType::RemoteUpload | JobType::BackupUpload | JobType::BackupScan | JobType::TakeoutImport => {
+            Some(WorkGroup::Uploads)
+        }
         JobType::TelegramImport | JobType::InboxImport => Some(WorkGroup::Downloads),
         JobType::Ocr | JobType::TextExtract => Some(WorkGroup::TextExtraction),
         JobType::Thumbnail

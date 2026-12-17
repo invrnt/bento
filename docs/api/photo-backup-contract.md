@@ -28,6 +28,7 @@ class CaptureSource(StrEnum):
     EXIF_GPS = "exif_gps"               # EXIF local time + GPS UTC stamp -> offset
     EXIF_ZONE = "exif_zone"             # EXIF local time interpreted in the device zone
     VIDEO_TAG = "video_tag"             # QuickTime creationdate / creation_time
+    SIDECAR = "sidecar"                 # metadata file next to the media (Google Takeout photoTakenTime)
     MEDIASTORE = "mediastore"           # MediaStore DATE_TAKEN only
     FILENAME = "filename"
     FILE_MTIME = "file_mtime"
@@ -36,7 +37,7 @@ class CaptureSource(StrEnum):
     @property
     def estimated(self) -> bool: ...    # True for FILENAME, FILE_MTIME, UPLOAD
     @property
-    def rank(self) -> int: ...          # USER=0 (best) ... UPLOAD=9, in declaration order
+    def rank(self) -> int: ...          # USER=0 (best) ... UPLOAD=10, in declaration order
 
 @dataclass(frozen=True, slots=True)
 class CaptureEvidence:
@@ -49,6 +50,7 @@ class CaptureEvidence:
     gps_datetime_utc: datetime | None = None    # from GPSDateStamp + GPSTimeStamp, aware UTC
     video_creation_utc: datetime | None = None  # aware UTC
     video_offset_min: int | None = None         # when the tag carried an offset (QuickTime creationdate)
+    sidecar_taken_ms: int | None = None         # epoch ms (true instant) from a sidecar file
     mediastore_taken_ms: int | None = None      # epoch ms (true instant)
     file_mtime: datetime | None = None          # aware UTC
 
@@ -75,7 +77,7 @@ class FilenameDate:
     date_only: bool        # e.g. WhatsApp IMG-20240101-WA0003 -> 12:00 local
 ```
 
-Resolution order and rules: `design/photo-backup.md` §4 table (priorities 2-10; priority 1 is `user_capture_time`). Patterns: `IMG_YYYYMMDD_HHMMSS`, `VID_YYYYMMDD_HHMMSS`, `PXL_YYYYMMDD_HHMMSSmmm` (UTC), `YYYYMMDD_HHMMSS` (Samsung), `Screenshot_YYYYMMDD-HHMMSS` and `Screenshot_YYYY-MM-DD-HH-MM-SS`, `IMG-YYYYMMDD-WAnnnn`/`VID-YYYYMMDD-WAnnnn` (date only), `signal-YYYY-MM-DD-HHMMSS`, `PANO_`/`BURST`/`MVIMG_` prefixes with the IMG layout, optional suffixes (`~2`, `(1)`, `.MP`, `_edited`). Sentinels discarded: year < 1990, `0000:00:00`, dates later than `uploaded_at + 1 day`. Offsets accepted only within ±14 h and rounded to 15 min when derived. Zone offsets are computed with `zoneinfo` at the photo's own date (DST-aware). `UPLOAD` uses `uploaded_at` and the zone's offset.
+Resolution order and rules: `design/photo-backup.md` §4 table (priorities 2-11; priority 1 is `user_capture_time`). Patterns: `IMG_YYYYMMDD_HHMMSS`, `VID_YYYYMMDD_HHMMSS`, `PXL_YYYYMMDD_HHMMSSmmm` (UTC), `YYYYMMDD_HHMMSS` (Samsung), `Screenshot_YYYYMMDD-HHMMSS` and `Screenshot_YYYY-MM-DD-HH-MM-SS`, `IMG-YYYYMMDD-WAnnnn`/`VID-YYYYMMDD-WAnnnn` (date only), `signal-YYYY-MM-DD-HHMMSS`, `PANO_`/`BURST`/`MVIMG_` prefixes with the IMG layout, optional suffixes (`~2`, `(1)`, `.MP`, `_edited`). Sentinels discarded: year < 1990, `0000:00:00`, dates later than `uploaded_at + 1 day`. Offsets accepted only within ±14 h and rounded to 15 min when derived. Zone offsets are computed with `zoneinfo` at the photo's own date (DST-aware). `UPLOAD` uses `uploaded_at` and the zone's offset.
 
 ### 1.2 `bento-domain/src/media_buckets.rs`
 

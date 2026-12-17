@@ -103,7 +103,7 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 ### Telegram
 
-`bento telegram chats [--query Q]` · `bento share PATH --chat CHAT_ID [--caption TEXT] [--yes]` (sends an **unencrypted** copy; on a TTY asks for confirmation) · `bento import list --chat CHAT_ID [--kind photo|video|document|all]` · `bento import --chat CHAT_ID [--all | --message-ids ID…]`.
+`bento telegram chats [--query Q]` · `bento share PATH --chat CHAT_ID [--caption TEXT] [--yes]` (sends an **unencrypted** copy; on a TTY asks for confirmation) · `bento import list --chat CHAT_ID [--kind photo|video|document|all]` · `bento import --chat CHAT_ID [--all | --message-ids ID…]`. · `bento import takeout PATH… [--preview]` imports a Google Takeout (Google Photos): the `takeout-*.zip` files or the extracted folder; prints the preview, starts the import and follows it until it ends (`--preview` only previews; [`api/takeout-import-contract.md`](../api/takeout-import-contract.md)).
 
 ### Settings and maintenance
 

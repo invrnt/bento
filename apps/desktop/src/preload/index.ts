@@ -10,6 +10,7 @@ import type {
   DownloadStartResult,
   FilePickerRequest,
   LifecycleStatus,
+  MultiPickerResult,
   NavigateRequest,
   PlatformMetadata,
   ProbeRequest,
@@ -30,6 +31,7 @@ export const IPC_CHANNELS: typeof SharedChannels = {
   platform: "bento:platform",
   pickDirectory: "bento:pick-directory",
   pickFile: "bento:pick-file",
+  pickFiles: "bento:pick-files",
   settingsApply: "bento:settings-apply",
   settingsProbe: "bento:settings-probe",
   settingsProgress: "bento:settings-progress",
@@ -50,6 +52,7 @@ export const IPC_CHANNELS: typeof SharedChannels = {
   navigateRequested: "bento:navigate",
   savePageAsPdf: "bento:save-page-as-pdf",
   openRepository: "bento:open-repository",
+  openTakeout: "bento:open-takeout",
   downloadsStart: "bento:downloads-start",
   downloadsList: "bento:downloads-list",
   downloadsCancel: "bento:downloads-cancel",
@@ -99,6 +102,8 @@ export function createBentoBridge(ipc: NarrowIpcRenderer, files?: NarrowWebUtils
       ipc.invoke(IPC_CHANNELS.pickDirectory, request) as Promise<{ canceled: boolean; path?: string }>,
     pickFile: (request: FilePickerRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.pickFile, request) as Promise<{ canceled: boolean; path?: string }>,
+    pickFiles: (request: FilePickerRequest = {}) =>
+      ipc.invoke(IPC_CHANNELS.pickFiles, request) as Promise<MultiPickerResult>,
     settings: Object.freeze({
       apply: (request: SettingsApplyRequest) =>
         ipc.invoke(IPC_CHANNELS.settingsApply, request) as Promise<SettingsApplyResult>,
@@ -134,6 +139,7 @@ export function createBentoBridge(ipc: NarrowIpcRenderer, files?: NarrowWebUtils
     savePageAsPdf: (request: SavePdfRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.savePageAsPdf, request) as Promise<SavePdfResult>,
     openRepository: () => ipc.invoke(IPC_CHANNELS.openRepository) as Promise<void>,
+    openTakeout: () => ipc.invoke(IPC_CHANNELS.openTakeout) as Promise<void>,
     downloads: Object.freeze({
       start: (request: DownloadRequest) =>
         ipc.invoke(IPC_CHANNELS.downloadsStart, request) as Promise<DownloadStartResult>,

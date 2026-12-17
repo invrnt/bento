@@ -8,6 +8,7 @@ use bento_domain::asset_sources::AssetSource;
 use bento_domain::assets::{Asset, AssetMode, AssetOrigin, MediaSubtype};
 use bento_domain::details;
 use bento_domain::errors::DomainError;
+use bento_domain::exif::external_gps_position;
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::media_buckets::BucketKind;
 use bento_domain::photo_layout::Placement;
@@ -111,6 +112,11 @@ pub struct UploadedAssetFile {
     pub source: Option<AssetSource>,
     /// None: decided by rule (folder given -> MANUAL, photo mode without folder -> AUTO layout).
     pub placement: Option<Placement>,
+    /// Capture instant (epoch ms, UTC) from a metadata file next to the media (Google Takeout); ranked after the
+    /// file's own metadata and before MediaStore, file name and mtime evidence.
+    pub sidecar_taken_ms: Option<i64>,
+    /// `(latitude, longitude)` from that metadata file; used only when the file has no GPS of its own.
+    pub sidecar_gps: Option<(f64, f64)>,
 }
 
 impl UploadedAssetFile {
@@ -132,6 +138,8 @@ impl UploadedAssetFile {
             duration_ms: None,
             source: None,
             placement: None,
+            sidecar_taken_ms: None,
+            sidecar_gps: None,
         }
     }
 }
@@ -238,6 +246,7 @@ impl AssetIngestionService {
         let mut evidence = metadata.evidence.clone();
         evidence.uploaded_at = self.clock.now();
         evidence.zone = self.time_zone.as_ref().and_then(|zone| zone.current_zone());
+        evidence.sidecar_taken_ms = file.sidecar_taken_ms;
         evidence.mediastore_taken_ms = file.mediastore_taken_ms;
         evidence.file_mtime = file.file_mtime;
         Some(resolve_capture_time(&evidence))
@@ -268,6 +277,13 @@ fn facts(metadata: &ExtractedUploadMetadata, file: &UploadedAssetFile) -> Option
         && duration_ms > 0
     {
         facts.duration_ms = Some(duration_ms);
+    }
+    if facts.gps_lat.is_none()
+        && facts.gps_lon.is_none()
+        && let Some((lat, lon)) = file.sidecar_gps.and_then(|(lat, lon)| external_gps_position(lat, lon))
+    {
+        facts.gps_lat = Some(lat);
+        facts.gps_lon = Some(lon);
     }
     let bucket_kind = file.source.as_ref().and_then(|source| source.bucket_kind);
     if bucket_kind == Some(BucketKind::Screenshots)
@@ -429,6 +445,7 @@ mod tests {
             gps_datetime_utc: None,
             video_creation_utc: None,
             video_offset_min: None,
+            sidecar_taken_ms: None,
             mediastore_taken_ms: None,
             file_mtime: None,
         }
@@ -612,6 +629,58 @@ mod tests {
         let own = ingest(own_metadata, own_file, true, None).await;
         let facts = own.facts.unwrap();
         assert_eq!((facts.width, facts.height), (Some(40), Some(30)));
+    }
+
+    #[tokio::test]
+    async fn sidecar_time_and_position_fill_a_file_without_metadata() {
+        let taken = Utc.with_ymd_and_hms(2019, 7, 5, 3, 22, 22).unwrap();
+        let mut takeout = file();
+        takeout.sidecar_taken_ms = Some(taken.timestamp_millis());
+        takeout.sidecar_gps = Some((4.60971234567, -74.08175987654));
+        takeout.file_mtime = Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap());
+        let command = ingest(
+            extracted("image/jpeg", evidence("IMG_20240615_103045.jpg", None)),
+            takeout,
+            true,
+            None,
+        )
+        .await;
+        let capture = command.capture.unwrap();
+        assert_eq!(capture.source, CaptureSource::Sidecar);
+        assert_eq!(capture.taken_at, taken);
+        assert_eq!(capture.offset_min, Some(-300));
+        assert_eq!(capture.taken_local, "2019-07-04T22:22:22.000000");
+        let facts = command.facts.unwrap();
+        assert_eq!((facts.gps_lat, facts.gps_lon), (Some(4.609712), Some(-74.08176)));
+
+        let mut placeholder = file();
+        placeholder.sidecar_gps = Some((0.0, 0.0));
+        let command = ingest(
+            extracted("image/jpeg", evidence("a.jpg", None)),
+            placeholder,
+            true,
+            None,
+        )
+        .await;
+        let facts = command.facts.unwrap();
+        assert_eq!((facts.gps_lat, facts.gps_lon), (None, None));
+    }
+
+    #[tokio::test]
+    async fn the_file_own_metadata_wins_over_the_sidecar() {
+        let mut metadata = extracted("image/jpeg", evidence("a.jpg", Some("2024:03:05 10:11:12")));
+        metadata.evidence.exif_offset = Some("+01:00".into());
+        metadata.gps_lat = Some(40.416775);
+        metadata.gps_lon = Some(-3.70379);
+        let mut takeout = file();
+        takeout.sidecar_taken_ms = Some(Utc.with_ymd_and_hms(2019, 7, 5, 3, 22, 22).unwrap().timestamp_millis());
+        takeout.sidecar_gps = Some((4.609712, -74.08176));
+        let command = ingest(metadata, takeout, true, None).await;
+        let capture = command.capture.unwrap();
+        assert_eq!(capture.source, CaptureSource::ExifOffset);
+        assert_eq!(capture.taken_at, Utc.with_ymd_and_hms(2024, 3, 5, 9, 11, 12).unwrap());
+        let facts = command.facts.unwrap();
+        assert_eq!((facts.gps_lat, facts.gps_lon), (Some(40.416775), Some(-3.70379)));
     }
 
     #[tokio::test]

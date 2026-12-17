@@ -4484,6 +4484,324 @@
         "title": "SyncStatusResponse",
         "type": "object"
       },
+      "TakeoutAlbumCountResponse": {
+        "properties": {
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The album's Takeout folder: tells apart albums with the same title (`Trip`, `Trip(1)`).",
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "key",
+          "title"
+        ],
+        "title": "TakeoutAlbumCountResponse",
+        "type": "object"
+      },
+      "TakeoutImportResponse": {
+        "properties": {
+          "albums": {
+            "title": "Albums",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "duplicates": {
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/TakeoutItemErrorResponse"
+            },
+            "maxItems": 50,
+            "title": "Errors",
+            "type": "array"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the engine stopped the import: `paused` with `storage_full` or `storage_unavailable`; `failed` with a planning reason (`not_a_takeout`, `not_found`, `unreadable_zip`, `too_many_entries`, `unsupported_source`, `planning_failed`). Null otherwise, also when the person paused it.",
+            "title": "Reason"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/TakeoutImportSourceResponse"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "planning",
+              "importing",
+              "paused",
+              "source_missing",
+              "done",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "albums",
+          "created_at",
+          "current",
+          "duplicates",
+          "errors",
+          "failed",
+          "finished_at",
+          "id",
+          "imported",
+          "reason",
+          "skipped",
+          "sources",
+          "status",
+          "total",
+          "updated_at"
+        ],
+        "title": "TakeoutImportResponse",
+        "type": "object"
+      },
+      "TakeoutImportSourceResponse": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "zip",
+              "folder"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "kind",
+          "path"
+        ],
+        "title": "TakeoutImportSourceResponse",
+        "type": "object"
+      },
+      "TakeoutImportsResponse": {
+        "properties": {
+          "imports": {
+            "items": {
+              "$ref": "#/components/schemas/TakeoutImportResponse"
+            },
+            "maxItems": 20,
+            "title": "Imports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "imports"
+        ],
+        "title": "TakeoutImportsResponse",
+        "type": "object"
+      },
+      "TakeoutItemErrorResponse": {
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "path"
+        ],
+        "title": "TakeoutItemErrorResponse",
+        "type": "object"
+      },
+      "TakeoutPathsRequest": {
+        "properties": {
+          "paths": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "title": "TakeoutPathsRequest",
+        "type": "object"
+      },
+      "TakeoutPreviewResponse": {
+        "properties": {
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/TakeoutAlbumCountResponse"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "edited_copies": {
+            "title": "Edited Copies",
+            "type": "integer"
+          },
+          "favorites": {
+            "title": "Favorites",
+            "type": "integer"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          },
+          "skipped_trash": {
+            "title": "Skipped Trash",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/TakeoutPreviewSourceResponse"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          },
+          "with_location": {
+            "title": "With Location",
+            "type": "integer"
+          },
+          "without_sidecar": {
+            "title": "Without Sidecar",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "albums",
+          "edited_copies",
+          "favorites",
+          "photos",
+          "skipped_trash",
+          "sources",
+          "total_bytes",
+          "videos",
+          "with_location",
+          "without_sidecar"
+        ],
+        "title": "TakeoutPreviewResponse",
+        "type": "object"
+      },
+      "TakeoutPreviewSourceResponse": {
+        "properties": {
+          "entries": {
+            "title": "Entries",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "zip",
+              "folder"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries",
+          "kind",
+          "path"
+        ],
+        "title": "TakeoutPreviewSourceResponse",
+        "type": "object"
+      },
       "TelegramAccountResponse": {
         "properties": {
           "display_name": {
@@ -8040,6 +8358,300 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/imports/takeout": {
+      "get": {
+        "description": "Takeout imports, newest first (at most 20).",
+        "operationId": "list_takeout_imports_api_imports_takeout_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Takeout Imports"
+      },
+      "post": {
+        "description": "Checks the paths, stores the import as `planning` and queues the job that plans it (reusing the last preview of the same unchanged zips). Planning problems fail the import with a `reason`. `409 conflict` (`import_running`) while another one is planning or importing.",
+        "operationId": "start_takeout_import_api_imports_takeout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoutPathsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Takeout Import"
+      }
+    },
+    "/api/imports/takeout/preview": {
+      "post": {
+        "description": "Counts what a Google Takeout holds without importing (`docs/api/takeout-import-contract.md`). Source problems answer `422 validation_failed` with `details.reason`.",
+        "operationId": "preview_takeout_api_imports_takeout_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoutPathsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Takeout"
+      }
+    },
+    "/api/imports/takeout/{import_id}": {
+      "get": {
+        "operationId": "get_takeout_import_api_imports_takeout__import_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Takeout Import"
+      }
+    },
+    "/api/imports/takeout/{import_id}/cancel": {
+      "post": {
+        "description": "`409 conflict` (`invalid_state`) when the current status does not allow it.",
+        "operationId": "cancel_takeout_import_api_imports_takeout__import_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Takeout Import"
+      }
+    },
+    "/api/imports/takeout/{import_id}/pause": {
+      "post": {
+        "description": "`409 conflict` (`invalid_state`) when the current status does not allow it.",
+        "operationId": "pause_takeout_import_api_imports_takeout__import_id__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Takeout Import"
+      }
+    },
+    "/api/imports/takeout/{import_id}/resume": {
+      "post": {
+        "description": "`409 conflict` (`invalid_state`) when the current status does not allow it.",
+        "operationId": "resume_takeout_import_api_imports_takeout__import_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Takeout Import"
+      }
+    },
+    "/api/imports/takeout/{import_id}/retry-failed": {
+      "post": {
+        "description": "Puts the failed files back to pending and imports them (re-checking the sources like `resume`). `409 conflict` with `invalid_state` (planning, cancelled or failed import) or `nothing_to_retry` (no failed file).",
+        "operationId": "retry_failed_takeout_import_api_imports_takeout__import_id__retry_failed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoutImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Failed Takeout Import"
       }
     },
     "/api/jobs": {

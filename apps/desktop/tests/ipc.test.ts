@@ -11,6 +11,7 @@ vi.mock("electron", () => ({
 }));
 
 import { IPC_CHANNELS, registerIpcHandlers } from "../src/main/ipc";
+import { GOOGLE_TAKEOUT_URL, MAX_PICKED_FILES } from "../src/shared/contracts";
 
 type Handler = (event: unknown, payload?: unknown) => Promise<unknown>;
 
@@ -58,6 +59,7 @@ function setup() {
     navigation: { subscribe: vi.fn(), unsubscribe: vi.fn() },
     savePageAsPdf: vi.fn(async () => ({ saved: true, fileName: "kit.pdf" })),
     openRepository: vi.fn(async () => undefined),
+    openTakeout: vi.fn(async () => undefined),
     downloads: {
       start: vi.fn(async () => ({ canceled: false, started: 1 })),
       entries: [],
@@ -86,6 +88,7 @@ describe("main IPC handlers", () => {
         IPC_CHANNELS.lifecycleStatus,
         IPC_CHANNELS.pickDirectory,
         IPC_CHANNELS.pickFile,
+        IPC_CHANNELS.pickFiles,
         IPC_CHANNELS.settingsApply,
         IPC_CHANNELS.settingsProbe,
         IPC_CHANNELS.updatesState,
@@ -100,6 +103,7 @@ describe("main IPC handlers", () => {
         IPC_CHANNELS.navigateUnsubscribe,
         IPC_CHANNELS.savePageAsPdf,
         IPC_CHANNELS.openRepository,
+        IPC_CHANNELS.openTakeout,
         IPC_CHANNELS.downloadsStart,
         IPC_CHANNELS.downloadsList,
         IPC_CHANNELS.downloadsCancel,
@@ -108,7 +112,7 @@ describe("main IPC handlers", () => {
       ].sort(),
     );
     dispose();
-    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(23);
+    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(25);
     expect(handlers.size).toBe(0);
   });
 
@@ -156,6 +160,53 @@ describe("main IPC handlers", () => {
 
     electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path.parse(process.cwd()).root] });
     await expect(handlers.get(IPC_CHANNELS.pickFile)!(trustedEvent, {})).rejects.toThrow(/root/i);
+  });
+
+  it("picks several zip files at once and validates every returned path", async () => {
+    const { handlers, trustedEvent } = setup();
+    const handler = handlers.get(IPC_CHANNELS.pickFiles)!;
+    const root = path.parse(process.cwd()).root;
+    const first = path.join(root, "tmp", "takeout-001.zip");
+    const second = path.join(root, "tmp", "takeout-002.zip");
+    const filters = [{ name: "Zip", extensions: ["zip"] }];
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, second] });
+    await expect(handler(trustedEvent, { title: "Takeout", filters })).resolves.toEqual({
+      canceled: false,
+      paths: [first, second],
+    });
+    expect(electron.showOpenDialog).toHaveBeenCalledWith(expect.anything(), {
+      title: "Takeout",
+      filters,
+      properties: ["openFile", "multiSelections"],
+    });
+
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+    await expect(handler(trustedEvent, {})).resolves.toEqual({ canceled: true });
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [] });
+    await expect(handler(trustedEvent, {})).resolves.toEqual({ canceled: true });
+
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, root] });
+    await expect(handler(trustedEvent, {})).rejects.toThrow(/root/i);
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [first, "relative/takeout.zip"] });
+    await expect(handler(trustedEvent, {})).rejects.toThrow(TypeError);
+    // More than the engine takes: nothing is returned, and the renderer learns the limit to say so.
+    electron.showOpenDialog.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: Array(MAX_PICKED_FILES + 1).fill(first),
+    });
+    await expect(handler(trustedEvent, {})).resolves.toEqual({ canceled: true, maxFiles: 200 });
+    electron.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: Array(MAX_PICKED_FILES).fill(first) });
+    await expect(handler(trustedEvent, {})).resolves.toMatchObject({ canceled: false });
+  });
+
+  it("rejects hostile multi-file picker payloads and untrusted senders before opening a dialog", async () => {
+    const { handlers, trustedEvent } = setup();
+    const handler = handlers.get(IPC_CHANNELS.pickFiles)!;
+    await expect(handler(trustedEvent, { properties: ["openDirectory"] })).rejects.toThrow(TypeError);
+    await expect(handler(trustedEvent, { filters: [{ name: "Any", extensions: ["*"] }] })).rejects.toThrow(TypeError);
+    const url = "https://attacker.example";
+    await expect(handler({ senderFrame: { url }, sender: { getURL: () => url } }, {})).rejects.toThrow();
+    expect(electron.showOpenDialog).not.toHaveBeenCalled();
   });
 
   it("never forwards hostile probes", async () => {
@@ -249,6 +300,19 @@ describe("main IPC handlers", () => {
     expect(dependencies.openRepository).not.toHaveBeenCalled();
     await open(trustedEvent);
     expect(dependencies.openRepository).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens only Google Takeout and accepts no URL from the renderer", async () => {
+    const { dependencies, handlers, trustedEvent } = setup();
+    const open = handlers.get(IPC_CHANNELS.openTakeout)!;
+    await expect(open(trustedEvent, "https://attacker.example")).rejects.toThrow();
+    expect(dependencies.openTakeout).not.toHaveBeenCalled();
+    const url = "https://attacker.example";
+    await expect(open({ senderFrame: { url }, sender: { getURL: () => url } })).rejects.toThrow(/Untrusted/u);
+    expect(dependencies.openTakeout).not.toHaveBeenCalled();
+    await open(trustedEvent);
+    expect(dependencies.openTakeout).toHaveBeenCalledTimes(1);
+    expect(GOOGLE_TAKEOUT_URL).toBe("https://takeout.google.com");
   });
 
   it("starts downloads by asset id only and validates every field", async () => {

@@ -10,6 +10,7 @@ crate::str_enum! {
         Upload = "upload",
         Share = "share",
         Telegram = "telegram",
+        Takeout = "takeout",
     }
 }
 

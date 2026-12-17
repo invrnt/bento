@@ -21,6 +21,11 @@ Endpoints and authentication used by the CLI (`product/cli.md`). All under `/api
 | GET | `/drive/tree` | `?path=` (default `/`) `&depth=1..20` (default 3) `&include_assets=true` `&max_nodes=1..10000` (default 2000) | `{root: TreeNode, truncated: bool, nodes: int}` |
 | POST | `/drive/paths` | `{ids: [string]}` (≤ 500, folder or asset ids) | `{paths: {id: "/A/B/file.pdf"}, missing: [id]}` |
 | POST | `/assets/lookup` | `{sha256: [hex64]}` (≤ 500, lowercase hex) | `{items: {sha256: {asset: Asset, path}}}` only for existing non-deleted assets |
+| POST | `/imports/takeout/preview` | `{paths: [absolute path]}` (1–200) | `TakeoutPreview` (`bento import takeout`, sent with a 30 min timeout: it reads the zips; [`takeout-import-contract.md`](takeout-import-contract.md)) |
+| POST | `/imports/takeout` | `{paths: [absolute path]}` | `202 TakeoutImport` (`planning`; the engine plans it in the background) |
+| GET | `/imports/takeout/{import_id}` | | `TakeoutImport` (the CLI polls it every 2 s until the import stops; `bento import takeout --status ID`) |
+| GET | `/imports/takeout` | | `{imports: [TakeoutImport]}` (`bento import takeout --status`: the newest) |
+| POST | `/imports/takeout/{import_id}/pause` · `/resume` · `/retry-failed` · `/cancel` | | `TakeoutImport` (`bento import takeout --pause ID`, `--resume ID`, `--retry-failed ID`, `--cancel ID`; resume and retry-failed are followed like a start) |
 
 `ResolvedItem`: `{kind: "root|folder|asset", path: "/A/B", folder: Folder | null, asset: Asset | null, breadcrumbs: [{id, name}]}`. `Folder` and `Asset` are the shared response models (`FolderResponse`, `AssetResponse`).
 

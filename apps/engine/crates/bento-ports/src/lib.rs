@@ -27,6 +27,7 @@ pub mod settings;
 pub mod spaces;
 pub mod storage_maintenance;
 pub mod sync;
+pub mod takeout;
 pub mod telegram;
 pub mod thumbnail_packs;
 pub mod trash;

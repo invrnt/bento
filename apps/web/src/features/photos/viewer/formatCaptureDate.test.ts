@@ -79,7 +79,7 @@ describe("estimated capture sources", () => {
     expect(estimatedSourceKey(source)).toBe(key);
   });
 
-  it.each(["user", "exif_offset", "exif_mediastore", "exif_gps", "exif_zone", "video_tag", "mediastore"])(
+  it.each(["user", "exif_offset", "exif_mediastore", "exif_gps", "exif_zone", "video_tag", "sidecar", "mediastore"])(
     "treats %s as a real capture date",
     (source) => {
       expect(isEstimatedCapture({ date_estimated: false, taken_source: source })).toBe(false);

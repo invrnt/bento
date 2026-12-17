@@ -136,6 +136,13 @@ interface ContentImports {
 
     /** One-time detached descriptor; the engine owns and closes it. */
     fun adopt(handle: Long): Int
+
+    /**
+     * A new detached read-only descriptor on a `content://` document the app holds a persisted read grant for (Google
+     * Takeout zips, api/takeout-import-contract.md); the engine owns and closes it. Called again after a process
+     * restart, so the import resumes without the picker.
+     */
+    fun openDocument(uri: String): Int = throw BridgeException(BridgeException.UNSUPPORTED, "documents not supported")
 }
 
 /** The bridge instances passed in `configure(config)["bridges"]`, keyed as in §5.1. */

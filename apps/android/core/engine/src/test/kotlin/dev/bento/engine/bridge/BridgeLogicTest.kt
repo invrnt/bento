@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -270,6 +271,21 @@ class ContentImportRegistryTest {
         override fun close(fd: Int) {
             closed += fd
         }
+
+        override fun openDocument(uri: String): Int = next++
+    }
+
+    @Test
+    fun `documents open again on every call and only with a persisted read grant`() {
+        val registry = ContentImportRegistry(FakeOpener())
+        assertEquals(100, registry.openDocument("content://docs/1"))
+        assertEquals(101, registry.openDocument("content://docs/1"))
+        assertEquals(0, registry.pendingCount())
+        val grants = mapOf("content://docs/1" to true, "content://docs/2" to false, "file:///data/x" to true)
+        assertTrue(hasPersistedReadGrant("content://docs/1", grants))
+        assertFalse(hasPersistedReadGrant("content://docs/2", grants))
+        assertFalse(hasPersistedReadGrant("content://docs/3", grants))
+        assertFalse(hasPersistedReadGrant("file:///data/x", grants))
     }
 
     @Test

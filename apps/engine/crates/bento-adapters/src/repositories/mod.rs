@@ -10,6 +10,7 @@ pub mod ids;
 pub mod mappers;
 pub mod pagination;
 pub mod photo_details;
+pub mod takeout_imports;
 pub mod thumbnail_packs;
 
 pub use albums::SQLiteAlbumRepository;

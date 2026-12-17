@@ -718,6 +718,15 @@ impl SQLiteBackupJobs {
         self.count(&sql, &params).map(|count| count > 0)
     }
 
+    pub async fn has_running(&self, job_type: JobType) -> Result<bool, DomainError> {
+        let sql = "SELECT COUNT(*) FROM jobs WHERE jobs.type = ? AND jobs.status = ?";
+        let params = vec![
+            Value::Text(job_type.as_str().to_owned()),
+            Value::Text(JobStatus::Running.as_str().to_owned()),
+        ];
+        self.count(sql, &params).map(|count| count > 0)
+    }
+
     pub async fn has_parked_retry(&self, source_id: &str) -> Result<bool, DomainError> {
         let sql = format!(
             "SELECT COUNT(*) FROM jobs WHERE jobs.type = ? AND jobs.status = ? AND jobs.attempts < jobs.max_attempts \

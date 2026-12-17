@@ -19,7 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -87,7 +90,8 @@ data class BackupActions(
     val onStallDismiss: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onNotNow: () -> Unit = {},
-    val onContinueWithout: () -> Unit = {}
+    val onContinueWithout: () -> Unit = {},
+    val onImportTakeout: () -> Unit = {}
 )
 
 /**
@@ -194,12 +198,20 @@ fun BackupSettingsScreen(
     viewModel: BackupViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val actions = rememberBackupActions(viewModel)
-    if (state.chooser != null) {
-        BackHandler(onBack = actions.onChooserClose)
-        BackupChooserContent(state, actions, onBack = actions.onChooserClose, modifier = modifier)
-    } else {
-        BackupSettingsContent(state, actions, System.currentTimeMillis(), onBack, modifier)
+    var takeout by rememberSaveable { mutableStateOf(false) }
+    val actions = rememberBackupActions(viewModel).copy(onImportTakeout = { takeout = true })
+    when {
+        takeout -> {
+            BackHandler { takeout = false }
+            TakeoutImportScreen(onBack = { takeout = false }, modifier = modifier)
+        }
+
+        state.chooser != null -> {
+            BackHandler(onBack = actions.onChooserClose)
+            BackupChooserContent(state, actions, onBack = actions.onChooserClose, modifier = modifier)
+        }
+
+        else -> BackupSettingsContent(state, actions, System.currentTimeMillis(), onBack, modifier)
     }
 }
 
@@ -376,6 +388,12 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
             onClick = actions.onFreeUp,
             summary = stringResource(StringsR.string.backup_free_up_summary),
             icon = BentoIcons.Eraser
+        )
+        SettingsRow(
+            stringResource(StringsR.string.takeout_title),
+            onClick = actions.onImportTakeout,
+            summary = stringResource(StringsR.string.takeout_entry_summary),
+            icon = BentoIcons.ImagePlus
         )
     }
 }

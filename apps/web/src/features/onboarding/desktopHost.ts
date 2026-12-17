@@ -22,7 +22,10 @@ export type { DeepLink, DesktopPreferences, SavePdfResult };
  * bundled).
  */
 type TelegramFirstBridge = Partial<
-  Pick<BentoDesktopBridge, "onDeepLink" | "openRepository" | "pickDirectory" | "preferences" | "savePageAsPdf">
+  Pick<
+    BentoDesktopBridge,
+    "onDeepLink" | "openRepository" | "openTakeout" | "pickDirectory" | "pickFiles" | "preferences" | "savePageAsPdf"
+  >
 >;
 
 const pairingCodePattern = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
@@ -66,6 +69,15 @@ export async function openRepository(): Promise<void> {
   if (canOpenRepository()) await bridge()!.openRepository!();
 }
 
+export function canOpenTakeout(): boolean {
+  return typeof bridge()?.openTakeout === "function";
+}
+
+/** Opens https://takeout.google.com in the default browser (desktop only: the app window opens no other windows). */
+export async function openTakeout(): Promise<void> {
+  if (canOpenTakeout()) await bridge()!.openTakeout!();
+}
+
 export function canSavePdf(): boolean {
   return typeof bridge()?.savePageAsPdf === "function";
 }
@@ -88,6 +100,36 @@ export async function pickDirectory(title?: string): Promise<string | null> {
   if (!canPickDirectory()) return null;
   const result = await bridge()!.pickDirectory!(title ? { title } : undefined);
   return !result.canceled && result.path ? result.path : null;
+}
+
+export function canPickFiles(): boolean {
+  return typeof bridge()?.pickFiles === "function";
+}
+
+/** More files were picked than the desktop host hands over (`maxFiles`, the engine's limit). */
+export class TooManyFilesError extends Error {
+  constructor(readonly maxFiles: number) {
+    super(`At most ${maxFiles} files can be picked`);
+    this.name = "TooManyFilesError";
+  }
+}
+
+/**
+ * Picks one or more files with the native dialog; `[]` when canceled or unavailable. Throws `TooManyFilesError` when
+ * the person picked more files than the host accepts.
+ */
+export async function pickFiles(options: {
+  extensions: string[];
+  filterName: string;
+  title?: string;
+}): Promise<string[]> {
+  if (!canPickFiles()) return [];
+  const result = await bridge()!.pickFiles!({
+    filters: [{ extensions: options.extensions, name: options.filterName }],
+    ...(options.title ? { title: options.title } : {}),
+  });
+  if (typeof result.maxFiles === "number") throw new TooManyFilesError(result.maxFiles);
+  return !result.canceled && result.paths ? result.paths : [];
 }
 
 /** Subscribes to `bento://join` links (buffered by main until the first subscriber). */

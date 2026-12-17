@@ -460,6 +460,38 @@ impl PhotosUseCases {
         Ok(updated)
     }
 
+    /// Sets the mark to `favorite`; an asset that already has it is left as is (nothing written).
+    pub async fn set_favorite(&self, asset_id: &str, favorite: bool) -> Result<Asset, DomainError> {
+        let asset = self
+            .assets
+            .get(asset_id)
+            .await?
+            .ok_or_else(|| asset_not_found(asset_id))?;
+        if asset.favorite == favorite {
+            return Ok(asset);
+        }
+        let updated = asset.toggle_favorite(self.clock.now());
+        self.assets.save(&updated).await?;
+        Ok(updated)
+    }
+
+    /// Adds the assets the album does not hold yet; the album and its other members are not rewritten (an import
+    /// adding thousands of files writes and syncs one row per file). Returns how many were added.
+    pub async fn add_assets_to_album(&self, album_id: &str, asset_ids: &[String]) -> Result<usize, DomainError> {
+        for asset_id in asset_ids {
+            if asset_id.trim().is_empty() {
+                return Err(DomainError::invalid("Asset id is required"));
+            }
+            if self.assets.get(asset_id).await?.is_none() {
+                return Err(asset_not_found(asset_id));
+            }
+        }
+        self.albums
+            .add_assets(album_id, asset_ids, self.clock.now())
+            .await?
+            .ok_or_else(|| album_not_found(album_id))
+    }
+
     pub async fn create_album(&self, command: &CreateAlbumCommand) -> Result<Album, DomainError> {
         let now = self.clock.now();
         let album = Album {
@@ -843,6 +875,44 @@ mod tests {
         assert_eq!(photos.get_album("nope").await.unwrap_err().code, "album_not_found");
         let deleted = photos.delete_album(&album.id).await.unwrap();
         assert!(deleted.deleted_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn set_favorite_is_idempotent_and_albums_take_only_new_members() {
+        let created = at(2026, 11, 29, 12, 0);
+        let assets = Assets::with(vec![
+            photo("a", created, PhotoOptions::default()),
+            photo("b", created, PhotoOptions::default()),
+        ]);
+        let photos = use_cases(assets.clone());
+        for _ in 0..2 {
+            assert!(photos.set_favorite("a", true).await.unwrap().favorite);
+            assert!(assets.get_now("a").unwrap().favorite);
+        }
+        assert!(!photos.set_favorite("a", false).await.unwrap().favorite);
+        assert_eq!(
+            photos.set_favorite("zz", true).await.unwrap_err().code,
+            "asset_not_found"
+        );
+
+        let album = photos
+            .create_album(&CreateAlbumCommand {
+                title: "Viaje".to_string(),
+            })
+            .await
+            .unwrap();
+        let ids = |values: &[&str]| values.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        assert_eq!(photos.add_assets_to_album(&album.id, &ids(&["a"])).await.unwrap(), 1);
+        assert_eq!(
+            photos.add_assets_to_album(&album.id, &ids(&["a", "b"])).await.unwrap(),
+            1
+        );
+        let stored = photos.get_album(&album.id).await.unwrap();
+        assert_eq!(stored.asset_ids.len(), 2);
+        let missing = photos.add_assets_to_album(&album.id, &ids(&["zz"])).await.unwrap_err();
+        assert_eq!(missing.code, "asset_not_found");
+        let gone = photos.add_assets_to_album("nope", &ids(&["a"])).await.unwrap_err();
+        assert_eq!(gone.code, "album_not_found");
     }
 
     #[tokio::test]

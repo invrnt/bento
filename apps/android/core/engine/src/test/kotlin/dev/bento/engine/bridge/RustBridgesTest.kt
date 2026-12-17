@@ -161,6 +161,9 @@ class RustBridgesTest {
         assertEquals(BridgeException.UNSUPPORTED, pdf.code)
         val fd = failure { host.mediaStore!!.openFd("content://media/1", true) }
         assertEquals(BridgeException.PERMISSION_DENIED, fd.code)
+        // ContentImports without document support (the interface default).
+        val document = failure { host.contentImports!!.openDocument("content://docs/takeout.zip") }
+        assertEquals(BridgeException.UNSUPPORTED, document.code)
     }
 
     @Test

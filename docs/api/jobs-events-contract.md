@@ -31,6 +31,9 @@ Job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purg
 `space_id` (the library space they act in, [`shared-spaces-contract.md`](shared-spaces-contract.md) § 2). A payload
 without it (queued before migration 0015) belongs to the personal space.
 
+`takeout_import` runs one batch of a Google Takeout import and queues the next while files remain (payload
+`{"import_id"}`; [`takeout-import-contract.md`](takeout-import-contract.md)).
+
 `POST /api/jobs/{job_id}/retry` requeues retryable failed jobs (a job failed as `job_abandoned_repeatedly` spent no
 attempt, so it stays retryable).
 
@@ -64,7 +67,7 @@ the page `GET /api/jobs` returns. The former Python backend did not serve these 
 ```
 
 - Groups (always all seven, in this order) map job types by purpose: `smart_search` (embedding, model_download),
-  `uploads` (remote_upload, backup_upload, backup_scan), `downloads` (telegram_import, inbox_import),
+  `uploads` (remote_upload, backup_upload, backup_scan, takeout_import), `downloads` (telegram_import, inbox_import),
   `text_extraction` (ocr, text_extract), `thumbnails` (thumbnail, pdf_thumbnail, video_thumbnail, pack_thumbnails,
   metadata), `sync` (sync_snapshot, journal_export, account_reload), `trash` (trash_purge, cache_evict). `reindex`
   and `reembed` only queue other jobs and count in no group.
@@ -138,4 +141,4 @@ The manifest is local only; devices replicate through the sync protocol (`archit
 
 ## Change Stream
 
-`GET /api/events` (Server-Sent Events) announces which topics changed (`library`, `jobs`, `imports`, `sync`) so clients refetch instead of polling; see `api/android-endpoints.md` § 11 Events. It carries no data and replays nothing.
+`GET /api/events` (Server-Sent Events) announces which topics changed (`library`, `jobs`, `imports`, `sync`) so clients refetch instead of polling; see `api/android-endpoints.md` § 11 Events. It carries no data and replays nothing. The `imports` topic covers Android content imports and Google Takeout imports (`GET /api/imports/takeout/{id}`).

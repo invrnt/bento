@@ -164,7 +164,7 @@ fn the_steps_form_one_chain_from_0001_to_the_schema_sql_head() {
         expected_from = migration.to;
     }
     assert_eq!(head_revision(), ALEMBIC_HEAD);
-    assert_eq!(ALEMBIC_HEAD, "0017_playback_copies");
+    assert_eq!(ALEMBIC_HEAD, "0018_takeout_imports");
 }
 
 #[test]
@@ -259,11 +259,11 @@ fn an_unknown_revision_or_unversioned_tables_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = legacy_catalog(dir.path(), ALEMBIC_HEAD);
     raw(&path)
-        .execute("UPDATE alembic_version SET version_num = '0018_from_a_newer_bento'", [])
+        .execute("UPDATE alembic_version SET version_num = '0019_from_a_newer_bento'", [])
         .unwrap();
     match Database::open(&path) {
         Err(DbError::SchemaRevision { found, expected }) => {
-            assert_eq!(found.as_deref(), Some("0018_from_a_newer_bento"));
+            assert_eq!(found.as_deref(), Some("0019_from_a_newer_bento"));
             assert_eq!(expected, ALEMBIC_HEAD);
         }
         other => panic!("unexpected {other:?}"),
@@ -1017,6 +1017,49 @@ fn migration_0017_adds_an_empty_playback_copies_table_that_follows_its_asset() {
             conn.execute("DELETE FROM assets WHERE id = 'asset_video'", [])?;
             assert_eq!(
                 conn.query_row("SELECT count(*) FROM playback_copies", [], |row| row.get::<_, i64>(0))?,
+                0
+            );
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn migration_0018_adds_empty_takeout_tables_whose_items_follow_their_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = legacy_catalog(dir.path(), "0017_playback_copies");
+
+    upgrade_file(&path);
+
+    assert_eq!(scalar::<i64>(&path, "SELECT count(*) FROM takeout_imports"), 0);
+    let database = Database::open(&path).unwrap();
+    database
+        .with_conn(|conn| {
+            conn.execute(
+                &format!(
+                    "INSERT INTO takeout_imports (id, status, sources, albums, created_at, updated_at) \
+                     VALUES ('tki_1', 'importing', '[]', '{{}}', '{TS}', '{TS}')"
+                ),
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO takeout_import_items (import_id, idx, source_index, path, rel_path, file_name, \
+                 size_bytes, kind, albums, status) VALUES ('tki_1', 0, 0, 'a.jpg', 'a.jpg', 'a.jpg', 1, 'photo', \
+                 '[]', 'pending')",
+                [],
+            )?;
+            assert_eq!(
+                conn.query_row(
+                    "SELECT imported + favorited + attempts + (reason IS NOT NULL) FROM takeout_imports, takeout_import_items",
+                    [],
+                    |row| { row.get::<_, i64>(0) }
+                )?,
+                0
+            );
+            conn.execute("DELETE FROM takeout_imports WHERE id = 'tki_1'", [])?;
+            assert_eq!(
+                conn.query_row("SELECT count(*) FROM takeout_import_items", [], |row| row
+                    .get::<_, i64>(0))?,
                 0
             );
             Ok(())

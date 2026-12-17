@@ -20,6 +20,7 @@ export type JobType =
   | "pdf_thumbnail"
   | "video_thumbnail"
   | "reindex"
+  | "takeout_import"
   | "telegram_import"
   | "journal_export"
   | "model_download"
