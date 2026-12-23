@@ -154,7 +154,12 @@ A message is applied only when all of this holds; otherwise it is skipped and ch
 - `rekey`, when present, is for the sender: `key_version` is the registered version + 1 and `proof` (Ed25519 by the new signing key over `"bento/v1/space-rekey" | 0x00 | space_id | 0x00 | user_id u64 BE | key_version u32 BE | sign_pub | box_pub`) verifies. A member's message must carry `rekey`; the owner's may omit it.
 - `grants` has one entry per member that is active after the removals, each for that member's current `key_version` (the sender's new one). A message that leaves an active member out is invalid for everyone, so no member can lock another out. A member's message has no other entry. The owner's may grant more people (never one of its `removed_user_ids`): someone the owner admitted in a batch that fell below the floor is unknown to everyone else until that batch is sent again.
 
-Applying it: open the own grant and take from it only the key of `epoch`, checked against `commitment` (the other epochs of a granted keyring are vouched for by nobody), raise the epoch floor to this message, update the sender's keys when `rekey` is set, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
+- `readmit`, absent unless used, gives an active member who lost their member keys new ones: `{"user_id": 7,
+  "key_version": 2, "sign_pub": "b64url", "box_pub": "b64url"}`. Only the owner may send it, never for the owner, for
+  someone the message removes or for anyone who left or was removed; `key_version` is that member's registered version
+  + 1 and their grant is for it. See [readmission](#readmission).
+
+Applying it: open the own grant and take from it only the key of `epoch`, checked against `commitment` (the other epochs of a granted keyring are vouched for by nobody), raise the epoch floor to this message, update the sender's keys when `rekey` is set and that member's when `readmit` is, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
 
 When they are written:
 
@@ -164,6 +169,7 @@ When they are written:
 | A member left (`left_at` seen) | owner, next time one of its devices syncs | `removed_user_ids`, new epoch |
 | A person removes one of their devices from the personal vault | that person's removing device, for each shared space | `rekey`, new epoch; the owner's next snapshot republishes the header |
 | "Reparar acceso" (owner, manual) | owner | new epoch |
+| The owner approves a member who lost their keys and asks again | owner | `readmit`, new epoch |
 
 Own batches that land below the new floor are queued again under the current epoch and key version (existing rule).
 
@@ -295,6 +301,9 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 - A step is done when the channel says so, never when its message is posted: a removal when an accepted keys message
   names that person (`space.removed_users`) at an epoch after the one it started from, a re-key when this person's key
   version grew, a repair when the channel's epoch grew and no key is missing.
+- **The owner's own re-key waits** while an approved invitation has an active member without a grant: the link only
+  vouches for the owner's current keys. It waits at most 15 minutes from when it was first held, so that a lost device
+  is not trusted for longer.
 - **A member who left** gets a removal step from any owner device that replayed the channel. An account that is gone
   from the channels without a `left_at` is not detected.
 - **Safety emojis** are computed between this device's own key (the one it holds, not the registry's copy, which the
@@ -306,9 +315,16 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 - The link secret and both Telegram links are one key store value (`space.invite.<id>`), stored before the row exists
   and deleted last. A finished invitation that still has it is closed again on the next pass: waiting requests are
   turned down, both links revoked, and an approved account without a `member` row banned from the channels. That ban is
-  permanent: the same account cannot come back to that space with another link.
-- The keys of the link must still be the owner's. After a re-key of the owner, the device that made an open invitation
-  revokes it (`space.hello.<id>.key_version`); another owner device does not know the version and leaves it alone.
+  permanent: Bento has no call to lift it, so the account cannot come back to that space with another link unless the
+  owner lifts it in Telegram. `space.hello.<id>` goes last and marks a closing that is not done.
+- The keys of the link must still be the owner's. The invitation's secret says which version they had (`kv`), so after
+  a re-key every owner device revokes it.
+- **One person per invitation.** Two owner devices may approve different accounts before they hear of each other. All
+  read the same channel and settle on the same person: whoever the first owner-signed grant is for, else the first who
+  introduced themselves among those registered with it, else the approval that won in personal sync. The others are
+  banned, or removed like any member if they were registered. When nobody won, a registered member who is still in the
+  channels stays (readmission). A device that put an account out watches until 7 days after the expiry for a `member` row
+  another device wrote without knowing, and removes that member.
 - A rejected account stays rejected for that invitation: asking again is turned down without showing it.
 - The name of a new member is the one Telegram gave with the request, not the one in the hello.
 - Nobody is invited or admitted while this device lacks a key or knows it missed a keys message. An approved person then
@@ -316,19 +332,41 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   closed only after the channel was read to its end without a valid hello.
 - Before posting a grant the device looks for one signed with its keys in the channel, so a lost reply or another owner
   device does not lead to a second one. The grant is sealed to the keys in the registry, whatever later hellos say.
-- An invitation whose person is already a member cannot be cancelled (`space_invite_used`): that is a removal.
+- An invitation whose person was registered with it cannot be cancelled (`space_invite_used`): that is a removal.
+
+<a id="readmission"></a>
+**Readmission.** An active member without usable keys (their only device was lost before it got the grant, or the owner
+re-keyed first) has one way back in:
+
+1. The owner makes a new invitation and that person opens it. Their account never left the channels, so there is no
+   Telegram request: their hello, with new keys, shows up as a pending request marked in `InviteView.readmissions`.
+2. The owner approves it explicitly. Until then nothing changes.
+3. The owner's device posts a keys message with `readmit`: next key version, new epoch, everyone granted again. The lost
+   keys sign nothing and read nothing from there on.
+4. The grant follows, with `member_key_version` (the hello says 1, the registry has the new version).
+
+Nobody but the owner can replace a member's keys. Someone removed or who left is not active, so `readmit` is refused for
+them, and approving them is `space_former_member`. The keys would allow it; it stays refused because the Telegram ban is
+permanent, the tombstone in that person's vault is final, and their devices may still be deleting the space.
 
 **Invitations, invitee.**
 
 - The link and the new member keys are one key store value (`space.join.<id>`); the channels and how far the join got
   are in the personal state key of the same name.
 - A join in `waiting_approval` ends with the invitation. One in `joining` does not: the owner may answer a hello after
-  the expiry (journey S10). It ends when the grant arrives, or when Telegram takes the account out of both channels.
-- A grant that is not signed by the link's owner key, or is for someone else, is ignored. A signed one that this device
-  cannot open means that another device of this person used the same link: the space arrives with personal sync, and if
-  it has not at the expiry the join fails. A grant from an owner with newer keys fails with `space_invite_stale`; a
-  signed one that does not match the link, the epoch or the channels fails with `space_grant_invalid` (`owner`,
-  `keyring`, `layout`, `content`).
+  the expiry (journey S10). It ends when the grant arrives, when Telegram refuses both channels to the account (three
+  times over at least 10 minutes), or 30 days after the expiry.
+- The signature of a grant is checked before anything it says: one not signed by the link's owner key, or for someone
+  else, is ignored. A signed one that this device cannot open means that another device of this person used the same
+  link: the space arrives with personal sync, and if it has not at the expiry the join fails. A signed one that names
+  newer owner keys (`space_invite_stale`), or does not match the link, the epoch or the channels
+  (`space_grant_invalid`: `owner`, `keyring`, `layout`, `content`), ends the join only once the channel was read to its
+  end without a good one.
+- An owner who changed keys cannot prove it to the guest. They close the invitation instead: at the end of the channel,
+  at most every 10 minutes and before the expiry, the join asks for both links, and if both are closed and a last look
+  finds no grant it ends with `space_invite_stale`. The person is still a member and comes back by readmission.
+- A join cannot be cancelled once its hello is being posted (`space_already_member`): the owner may have registered the
+  person. Leaving the space undoes that.
 - A cancelled join keeps its link until the invitation ends and leaves the channels if the account is let in. The
   request itself stays pending in Telegram; Bento does not withdraw it.
 - Someone whose membership ended (left, removed or closed) does not join the same space again: the tombstone in the
@@ -338,11 +376,19 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 
 **The end of a space.**
 
+- Leaving counts what this device has not sent: items whose original is only here, and queued changes. With any, and
+  without `discard_pending`, it fails with `space_uploads_pending` and starts nothing.
 - Leaving and deleting wait until their op is posted and met in this device's own pull. They stop waiting after 24
   hours, or when the space's sync is stopped by a missing or unreadable key or a missing keys message.
 - Access counts as lost after three refusals of both channels, at least 60 seconds apart and spanning at least 10
   minutes. It is only checked while the space's sync fails with `storage_unavailable`; a space with `deleted_at` ends at
   the first refusal, with reason `closed`.
+- **Not finding a channel is not a refusal.** An account's chat list can be incomplete, so a channel that cannot be
+  located answers `channel_not_listed`. It ends no space and no join; the space keeps its sync error. Only Telegram's own
+  answer about that channel counts. To be able to ask after a restart, the access hashes of the space channels are kept
+  in the key store (`telegram.space_channels`), and each space's channels are asked about once while all works
+  (`space.channels_met`). The exceptions are an end somebody asked for: a space its owner deleted, and, after 24 hours,
+  leaving or deleting.
 - Ending closes the invitations locally, drops the keys, publishes the tombstone and clears the steps. The content goes
   later with `purge_ended`, after the space's loop stopped: jobs (not running ones, nor `space_unmount`), journal
   events, assets with their files in batches of 200, other blobs, upload sessions, index journals, the remaining tables,
@@ -351,8 +397,9 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 - **Device removed from the personal vault**: the device that removes it notes a re-key in every mounted space, only
   once the vault's own keys rotated, because the new space keys are published under them (`DeviceRemovedPort`). The
   removed device deletes the keys of every space, invitation and join it knows (`forget_all`), also with the vault
-  closed. Neither is retried by itself if the key store or the database fails, except that a re-key that could not be
-  noted travels in its job.
+  closed. `forget_all` deletes all it can even if a listing or a deletion fails, and `space.forget_pending` makes
+  `reconcile` come back for the rest, unless the device was paired again. A re-key that could not be noted travels in its
+  job.
 
 **Worker.** `SpaceSupervisor` (`bento_worker::spaces`) runs `reconcile`, starts and stops one sync loop per mounted
 space, then runs `purge_ended`, always after the loops of ended spaces stopped. It runs one second after start, every 60
@@ -381,7 +428,8 @@ requirement.
 
   It is a `.binv` document without a signature: its key is only taken when it matches the commitment of the signed keys
   message. Whoever moved past the epoch remembers it (`space.lost_epochs`), and with the key goes back to that message
-  and applies what it had to pass over. *Limits*: it needs a holder who comes online, and a
+  and applies what it had to pass over. A share sealed to a later version of one's member keys is passed over, and read
+  again once that version grew: its version may be made up. *Limits*: it needs a holder who comes online, and a
   holder posts nothing once a share gives them the key, so one that leaves other people out can go uncorrected.
 - **R3, chained bad epochs.** "Reparar acceso" with a key missing removes whoever posted that epoch (never this person)
   from Telegram first, then repairs until this device holds the key of the channel's epoch, then posts the removals.
@@ -394,6 +442,8 @@ requirement.
 - **R7, a removal that loses its epoch** stays a step and is posted again at the next one. `SpaceOverview` lists it in
   `pending_removals` until it is accepted.
 - **R8, a deleted message** has its own code, `sync_message_missing`. A pull skips it; an outage still stops the pull.
+  Only an explicit `messageEmpty` with the requested id counts as deleted. An id absent from the answer, an answer of
+  another shape or a message without a document is `storage_unavailable`, and the cursor stays.
   This also holds for the personal space and does not depend on the flag.
 - **R9, authorship below the floor.** A batch of someone else that lands below the floor is opened once. If an active
   member signed it, the folders, assets and albums it creates are reserved for them (`space.reserved_creators`, at most
@@ -436,7 +486,7 @@ https://<site>/invite#v=1&d=<base64url>     (fragment never reaches a server; th
 
 - `ls` and `lf` come from `messages.ExportChatInviteRequest(request_needed=True, expire_date=x, title="bento:<invite_id>")` on each channel. The MTProto adapter cuts the title to the 32 characters Telegram takes; nothing reads it back.
 - `k` authenticates the invitee's keys to the owner; `o.p` authenticates the owner's grant to the invitee. Neither decrypts anything by itself: whoever reads the link in transit learns no key and cannot read the space.
-- An invite admits **one** account. It ends when a member is admitted, when the owner cancels it, or at `x`; the owner's device then revokes both Telegram links.
+- An invite admits **one** account. It ends when a member is admitted, when the owner cancels it or changes keys, or at `x`; the owner's device then revokes both Telegram links.
 
 ### Flow
 
@@ -459,8 +509,8 @@ https://<site>/invite#v=1&d=<base64url>     (fragment never reaches a server; th
     "sig": "b64url, by the owner"}
    ```
 
-   `grant_json` = `{"keyring": {...}, "layout": {...}, "created_at": "…", "name": "…", "color": "…", "owner": {"user_id", "key_version", "keys": {...}}}` (`owner` as in `space_membership`; its current key must be the `o.p` of the link). The invite becomes `completed`, its Telegram links are revoked and other pending requests on it are dismissed.
-5. **Invitee** device verifies `sig` with `o.p` (the owner key must still be at `o.kv`; otherwise the invite is stale and fails with `space_invite_stale`), opens the grant, checks that `layout` holds the channels it joined, stores the keys, publishes its personal `space_membership`, mutes and archives the channels, and bootstraps. It deletes its own hello (best effort).
+   `grant_json` = `{"keyring": {...}, "layout": {...}, "created_at": "…", "name": "…", "color": "…", "owner": {"user_id", "key_version", "keys": {...}}, "member_key_version": 2 | null}` (`member_key_version`: the version the guest's keys have in the registry, when it is not the hello's; `owner` as in `space_membership`; its current key must be the `o.p` of the link). The invite becomes `completed`, its Telegram links are revoked and other pending requests on it are dismissed.
+5. **Invitee** device verifies `sig` with `o.p` (after a re-key of the owner no such grant can come, and the join ends with `space_invite_stale` once the links are closed), opens the grant, checks that `layout` holds the channels it joined, stores the keys, publishes its personal `space_membership`, mutes and archives the channels, and bootstraps. It deletes its own hello (best effort).
 
 Steps 3–5 need no interaction. When both people are in the app they take seconds; otherwise each step runs the next time that side's device syncs. Sync loops skip `.binv` documents; the spaces service reads them with its own cursor. Edited invite messages are ignored.
 
@@ -474,7 +524,7 @@ Steps 3–5 need no interaction. When both people are in the app they take secon
 
 - **Remove a member** (owner): demote and remove the account from both channels (`channels.EditAdminRequest` with no rights, then `channels.EditBannedRequest(view_messages=True)`), publish `member.removed_at`, rotate with `removed_user_ids`. Unlike a removed device of one's own account, a removed member loses access to the ciphertext too; what their devices already downloaded stays with them.
 - **Being removed**: a device that applies an owner keys message listing its user, or that Telegram refuses in both channels in three consecutive checks spanning at least 10 minutes, unmounts the space with reason `removed` (or `closed` when it applied `space.deleted_at`) and publishes the tombstone.
-- **Leave** (member): publish `member.left_at`, wait for it to be posted (at most a day), `channels.LeaveChannelRequest` on both, publish the tombstone with reason `left`. What the person added stays in the space.
+- **Leave** (member): refuse while something is unsent unless told to discard it, publish `member.left_at`, wait for it to be posted (at most a day), `channels.LeaveChannelRequest` on both, publish the tombstone with reason `left`. What the person added stays in the space.
 - **Delete** (owner): publish `space.deleted_at`, wait for it to be posted (at most a day), `channels.DeleteChannelRequest` on both, publish the tombstone with reason `closed`. The owner cannot leave without deleting.
 - **Unmounting** removes the space's keys from the key store, its catalog rows, sync state, cache and search entries from the device. The `space_joins` rows stay too. The `spaces` row stays in state `left`, `removed` or `closed` until the person dismisses the notice.
 - **Device removed from the personal vault**: it drops the personal keyring and every space key (`forget_keys_after_removal`); the removing device re-keys each shared space (table above).

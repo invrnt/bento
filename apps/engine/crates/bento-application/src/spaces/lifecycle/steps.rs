@@ -35,6 +35,9 @@ pub struct RekeyStep {
     pub device_id: String,
     /// This person's key version when it was asked for: a higher one shows it done.
     pub from_version: i64,
+    /// Since when it waits for a new member's grant (`members.rs::rekey_held`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_since: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +54,9 @@ pub struct SpaceSteps {
     pub repair: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leave: Option<DateTime<Utc>>,
+    /// The person chose to leave without what this device has not sent yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub leave_discards: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delete: Option<DateTime<Utc>>,
 }

@@ -19,7 +19,8 @@ use bento_domain::space_crypto::{
 };
 use bento_domain::space_membership::{MemberKeys, PendingMemberKeys, keyring_to_json};
 use bento_domain::space_rules::{
-    KeysGrant, OpRefusal, OpTarget, Registry, Rekey, SpaceKeysMessage, authorize_op, validate_keys_message,
+    KeysGrant, OpRefusal, OpTarget, READMIT_FIELD, Readmission, Registry, Rekey, SpaceKeysMessage, authorize_op,
+    validate_keys_message,
 };
 use bento_domain::spaces::{SpaceKind, SpaceRole};
 use bento_domain::sync::{SyncEntity, SyncMessageKind, SyncOpKind, SyncOperation};
@@ -379,6 +380,22 @@ impl SpaceWriter {
         removed_user_ids: &[i64],
         rekey: Option<&MemberKeys>,
     ) -> Result<PostedKeys, DomainError> {
+        self.post_keys_message(context, removed_user_ids, rekey, None).await
+    }
+
+    /// A keys message that gives an active member the keys their device introduced again (only the owner's counts). A
+    /// new epoch comes with it: whoever still holds that member's old keys reads nothing written from here on.
+    pub async fn readmit(&self, context: &SpaceContext, readmission: &Readmission) -> Result<PostedKeys, DomainError> {
+        self.post_keys_message(context, &[], None, Some(readmission)).await
+    }
+
+    async fn post_keys_message(
+        &self,
+        context: &SpaceContext,
+        removed_user_ids: &[i64],
+        rekey: Option<&MemberKeys>,
+        readmission: Option<&Readmission>,
+    ) -> Result<PostedKeys, DomainError> {
         let (me, keys) = signer(context)?;
         let space_id = context.space_id.as_str();
         let registry = self.deps.registry.registry(space_id).await?;
@@ -437,8 +454,9 @@ impl SpaceWriter {
             .active_members()
             .filter(|member| !removed.contains(&member.user_id))
         {
-            let (key_version, box_pub) = match (&rekey, member.user_id == me) {
-                (Some(rekey), true) => (rekey.key_version, rekey.box_pub.as_slice()),
+            let (key_version, box_pub) = match (&rekey, readmission) {
+                (Some(rekey), _) if member.user_id == me => (rekey.key_version, rekey.box_pub.as_slice()),
+                (_, Some(new)) if member.user_id == new.user_id => (new.key_version, new.box_pub.as_slice()),
                 _ => (member.key_version, member.box_pub.as_slice()),
             };
             let sealed = self.deps.crypto.seal_for_member(box_pub, &plaintext, &aad)?;
@@ -454,6 +472,9 @@ impl SpaceWriter {
             &grants,
             &commitment,
         );
+        if let Some(readmission) = readmission {
+            document.insert(READMIT_FIELD.into(), readmission.to_json());
+        }
         let signature = self.deps.crypto.sign(&keys, &document_signing_message(&document))?;
         document.insert(SIG_FIELD.into(), Value::from(b64url_encode(&signature)));
         let bytes = canonical_json(&Value::Object(document));

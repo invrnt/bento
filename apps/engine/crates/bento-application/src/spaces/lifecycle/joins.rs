@@ -4,7 +4,7 @@
 //! The link and the member keys of a join are in the key store (`space.join.<id>`) from before its row exists until
 //! nothing needs them; the channels it joined and how far it read are in [`JoinProgress`].
 
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -16,7 +16,7 @@ use bento_domain::space_invites::{
     SPACE_INVITE_INVALID, SPACE_INVITE_REVOKED, SPACE_INVITE_STALE, SPACE_LIMIT_REACHED, SpaceGrantDocument,
     grant_invalid, invite_error,
 };
-use bento_domain::space_membership::join_store_name;
+use bento_domain::space_membership::{MemberKeys, join_store_name};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SPACE_NOT_FOUND, SpaceGrant, SpaceRole};
 use bento_domain::sync::{SyncEntity, SyncMessageKind};
 use bento_domain::sync_state::{BOOTSTRAP, CURSOR, SPACE_ENTITY_PREFIX};
@@ -24,6 +24,7 @@ use bento_domain::vault::VaultLayout;
 use bento_ports::security::SpaceCryptoPort;
 use bento_ports::spaces::{ChannelRole, JoinRequestResult, SpaceContext};
 
+use super::ended::AccessFailures;
 use super::invites::{SCAN_PAGES, hello_document};
 use super::{ReconcileReport, SharedSpaces, is_mounted};
 
@@ -31,6 +32,10 @@ use super::{ReconcileReport, SharedSpaces, is_mounted};
 const FINISHED_JOIN_HOURS: i64 = 24;
 /// Personal sync state: prefix of each unfinished join's [`JoinProgress`].
 const JOIN_PROGRESS_PREFIX: &str = "space.join.";
+/// How often a join that waits for its grant asks whether the organizer closed the invitation.
+const LINK_CHECK_MINUTES: i64 = 10;
+/// How long after the invitation expired a join still waits for a grant: the organizer may be away.
+const GRANT_WAIT_DAYS: i64 = 30;
 
 /// How far a join got (personal sync state). Nothing here is secret.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,9 +51,23 @@ struct JoinProgress {
     foreign_grant: bool,
     /// The personal `space_membership` was published and the channels tidied.
     published: bool,
+    /// Why the first grant signed by the organizer could not be used (an error code). A good one further on wins.
+    refused: Option<String>,
+    /// Telegram refusing both channels, since the last time it did not.
+    refusals: Option<AccessFailures>,
+    links_checked_at: Option<DateTime<Utc>>,
 }
 
-/// What an owner-signed (or not) grant turned out to be.
+/// What a look for the grant ended in.
+enum GrantScan {
+    Valid(Box<GrantSecrets>),
+    /// Nothing usable up to the end of the channel.
+    AtEnd,
+    /// The pass ended before the channel did.
+    More,
+}
+
+/// What a grant turned out to be.
 #[derive(Debug)]
 enum GrantCheck {
     Valid(Box<GrantSecrets>),
@@ -81,29 +100,24 @@ fn check_grant(
     if grant.space_id != link.space_id || grant.invite_id != link.invite_id || grant.user_id != user_id {
         return GrantCheck::Ignored;
     }
-    let signed = verify_document(crypto.verifier(), &link.owner_sign_pub, &grant.document);
+    // Before anything it says: every member can post here and knows everything a grant is made of but the signature.
+    if !verify_document(crypto.verifier(), &link.owner_sign_pub, &grant.document) {
+        return GrantCheck::Ignored;
+    }
     let aad = invite_grant_aad(&link.space_id, &link.invite_id);
     let Ok(bytes) = crypto.open_for_member(&secret.member, &grant.sealed, &aad) else {
-        return if signed {
-            GrantCheck::Foreign
-        } else {
-            GrantCheck::Ignored
-        };
+        return GrantCheck::Foreign;
     };
     let content = match GrantSecrets::from_bytes(&bytes) {
         Ok(content) => content,
-        Err(error) if signed => return GrantCheck::Invalid(error),
-        Err(_) => return GrantCheck::Ignored,
+        Err(error) => return GrantCheck::Invalid(error),
     };
     let owner = &content.owner;
     let from_link =
         owner.user_id == link.owner_user_id && owner.keys.get(&link.owner_key_version) == Some(&link.owner_sign_pub);
     if from_link && owner.key_version > link.owner_key_version {
-        // Signed or not: nothing in the link vouches for the organizer's new key.
+        // Nothing in the link vouches for the organizer's new key.
         return GrantCheck::Stale;
-    }
-    if !signed {
-        return GrantCheck::Ignored;
     }
     let reason = if !from_link || owner.key_version != link.owner_key_version {
         Some("owner")
@@ -256,14 +270,19 @@ impl SharedSpaces {
             .ok_or_else(|| DomainError::simple(SPACE_NOT_FOUND, "Join not found"))
     }
 
-    /// Give up a join. If the organizer still lets this account in, it leaves again by itself.
+    /// Give up a join. If the organizer still lets this account in, it leaves again by itself. Too late once this
+    /// device introduces itself (`space_already_member`): from then on the organizer may have registered this person,
+    /// and only leaving the space undoes that.
     pub async fn cancel_join(&self, join_id: &str) -> Result<JoinRow, DomainError> {
         let _guard = self.locked().await;
         let mut join = self.join_status(join_id).await?;
         if join.state.is_finished() {
             return Ok(join);
         }
-        if join.state == JoinState::Bootstrapping || self.mounted(&join.space_id).await? {
+        if join.state == JoinState::Bootstrapping
+            || self.join_progress(&join.id).await?.posting
+            || self.mounted(&join.space_id).await?
+        {
             return Err(invite_error(SPACE_ALREADY_MEMBER));
         }
         self.set_join(&mut join, JoinState::Cancelled, None).await?;
@@ -348,6 +367,13 @@ impl SharedSpaces {
             self.deps.telegram.my_role(files).await?,
         ];
         if roles.iter().all(|role| *role == ChannelRole::None) {
+            let refusals = AccessFailures::again(progress.refusals.take(), self.deps.clock.now());
+            let out = refusals.is_removal();
+            progress.refusals = Some(refusals);
+            self.save_join_progress(&join.id, &progress).await?;
+            if !out {
+                return Ok(());
+            }
             // Let in, and out again: the organizer closed the invitation.
             let (state, code) = if join.expires_at <= self.deps.clock.now() {
                 (JoinState::Expired, SPACE_INVITE_EXPIRED)
@@ -355,6 +381,9 @@ impl SharedSpaces {
                 (JoinState::Rejected, SPACE_INVITE_REVOKED)
             };
             return self.fail_join(join, state, code).await;
+        }
+        if progress.refusals.take().is_some() {
+            self.save_join_progress(&join.id, &progress).await?;
         }
         if !roles
             .iter()
@@ -377,25 +406,56 @@ impl SharedSpaces {
             self.set_join(join, JoinState::Joining, None).await?;
         }
         match self.find_grant(personal, join, &secret, &mut progress, &layout).await? {
-            Some(GrantCheck::Valid(content)) => self.mount_join(personal, join, &secret, *content).await,
-            Some(GrantCheck::Stale) => self.fail_join(join, JoinState::Failed, SPACE_INVITE_STALE).await,
-            Some(GrantCheck::Invalid(error)) => {
-                tracing::warn!(
-                    "The grant of a shared space is not valid ({})",
-                    error
-                        .details
-                        .get("reason")
-                        .and_then(|reason| reason.as_str())
-                        .unwrap_or("content")
-                );
-                self.fail_join(join, JoinState::Failed, SPACE_GRANT_INVALID).await
-            }
-            // The other device's membership arrives with personal sync, long before the invitation's time is up.
-            _ if progress.foreign_grant && join.expires_at <= self.deps.clock.now() => {
-                self.fail_join(join, JoinState::Failed, SPACE_GRANT_INVALID).await
-            }
-            _ => Ok(()),
+            GrantScan::Valid(content) => return self.mount_join(personal, join, &secret, *content).await,
+            GrantScan::More => return Ok(()),
+            GrantScan::AtEnd => {}
         }
+        if let Some(code) = progress.refused.take() {
+            return self.fail_join(join, JoinState::Failed, &code).await;
+        }
+        let now = self.deps.clock.now();
+        // The other device's membership arrives with personal sync, long before the invitation's time is up.
+        if progress.foreign_grant && join.expires_at <= now {
+            return self.fail_join(join, JoinState::Failed, SPACE_GRANT_INVALID).await;
+        }
+        if join.expires_at + Duration::days(GRANT_WAIT_DAYS) <= now {
+            return self.fail_join(join, JoinState::Expired, SPACE_INVITE_EXPIRED).await;
+        }
+        let recently = |at: DateTime<Utc>| now - at < Duration::minutes(LINK_CHECK_MINUTES);
+        if progress.links_checked_at.is_some_and(recently) {
+            return Ok(());
+        }
+        progress.links_checked_at = Some(now);
+        self.save_join_progress(&join.id, &progress).await?;
+        if !self.links_revoked(&secret).await? {
+            return Ok(());
+        }
+        // Only the organizer can close the invitation, and they give the keys before they do: what is in the channel now
+        // is all there will be. This happens when they changed their keys before the grant. This person is still let in,
+        // and a new invitation is enough.
+        match self.find_grant(personal, join, &secret, &mut progress, &layout).await? {
+            GrantScan::Valid(content) => self.mount_join(personal, join, &secret, *content).await,
+            GrantScan::More => {
+                progress.links_checked_at = None;
+                self.save_join_progress(&join.id, &progress).await
+            }
+            GrantScan::AtEnd => self.fail_join(join, JoinState::Failed, SPACE_INVITE_STALE).await,
+        }
+    }
+
+    /// Whether both links of the invitation are closed (before its time is up: an expired link looks the same).
+    async fn links_revoked(&self, secret: &JoinSecret) -> Result<bool, DomainError> {
+        if secret.link.is_expired(self.deps.clock.now()) {
+            return Ok(false);
+        }
+        for hash in [&secret.link.sync_hash, &secret.link.files_hash] {
+            match self.deps.telegram.check_join_link(hash).await {
+                Ok(_) => return Ok(false),
+                Err(error) if is_revoked(&error) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(true)
     }
 
     /// Ask for both channels, then learn which they are once the organizer let this account in. `false` while that
@@ -500,12 +560,11 @@ impl SharedSpaces {
         secret: &JoinSecret,
         progress: &mut JoinProgress,
         layout: &VaultLayout,
-    ) -> Result<Option<GrantCheck>, DomainError> {
+    ) -> Result<GrantScan, DomainError> {
         let channels = (layout.files_channel_id, layout.sync_channel_id);
         for _ in 0..SCAN_PAGES {
             let page = self.invite_documents(layout, progress.after).await?;
             let before = progress.clone();
-            let mut refused = None;
             for (_, bytes) in &page.documents {
                 let Some(grant) = SpaceGrantDocument::parse(bytes) else {
                     continue;
@@ -515,23 +574,26 @@ impl SharedSpaces {
                     GrantCheck::Ignored => {}
                     GrantCheck::Foreign => progress.foreign_grant = true,
                     // Not read past until the space is mounted: a crash in between finds it again.
-                    valid @ GrantCheck::Valid(_) => return Ok(Some(valid)),
-                    // A good one further on wins.
-                    other => refused = refused.or(Some(other)),
+                    GrantCheck::Valid(content) => return Ok(GrantScan::Valid(content)),
+                    GrantCheck::Stale => {
+                        progress.refused.get_or_insert_with(|| SPACE_INVITE_STALE.to_string());
+                    }
+                    GrantCheck::Invalid(error) => {
+                        let reason = error.details.get("reason").and_then(Value::as_str).unwrap_or("content");
+                        tracing::warn!("A grant of a shared space is not valid ({reason})");
+                        progress.refused.get_or_insert_with(|| SPACE_GRANT_INVALID.to_string());
+                    }
                 }
-            }
-            if refused.is_some() {
-                return Ok(refused);
             }
             progress.after = progress.after.max(page.through);
             if *progress != before {
                 self.save_join_progress(&join.id, progress).await?;
             }
             if !page.more {
-                break;
+                return Ok(GrantScan::AtEnd);
             }
         }
-        Ok(None)
+        Ok(GrantScan::More)
     }
 
     async fn mount_join(
@@ -541,6 +603,11 @@ impl SharedSpaces {
         secret: &JoinSecret,
         content: GrantSecrets,
     ) -> Result<(), DomainError> {
+        // The organizer registered these keys as this person's next ones when they were a member already.
+        let member = MemberKeys {
+            key_version: content.member_key_version.unwrap_or(secret.member.key_version),
+            ..secret.member.clone()
+        };
         let installed = self
             .deps
             .sessions
@@ -550,7 +617,7 @@ impl SharedSpaces {
                 sync_channel_id: content.sync_channel_id,
                 keyring: content.keyring,
                 user_id: personal.account.user_id,
-                member: secret.member.clone(),
+                member,
                 role: SpaceRole::Member,
                 name: content.name.or_else(|| Some(join.name.clone())),
                 color: content.color.or_else(|| join.color.clone()),
@@ -772,7 +839,6 @@ mod tests {
     use super::*;
     use crate::sync::test_support::start;
     use bento_domain::space_crypto::{SIG_FIELD, document_signing_message};
-    use bento_domain::space_membership::MemberKeys;
     use bento_domain::sync_codec::b64url_encode;
     use bento_domain::vault::canonical_json;
 
@@ -815,6 +881,7 @@ mod tests {
             name: Some("Familia".into()),
             color: None,
             owner: owner_anchor(),
+            member_key_version: None,
         }
     }
 
@@ -890,7 +957,7 @@ mod tests {
     }
 
     #[test]
-    fn an_organizer_who_changed_keys_makes_the_link_stale() {
+    fn only_the_links_organizer_can_say_that_the_link_is_stale() {
         let new_keys = member_keys(2, 0x50);
         let mut rekeyed = content();
         rekeyed.owner.key_version = 2;
@@ -899,8 +966,29 @@ mod tests {
             .keys
             .insert(2, FakeSpaceCrypto.sign_public_key(&new_keys).unwrap());
         assert!(matches!(
-            check(&grant(&rekeyed, &new_keys, &secret().member)),
+            check(&grant(&rekeyed, &owner_keys(), &secret().member)),
             GrantCheck::Stale
         ));
+        // Any member could have written these: a later key version is no excuse for a missing signature.
+        for signer in [new_keys, member_keys(1, 0x60)] {
+            assert!(matches!(
+                check(&grant(&rekeyed, &signer, &secret().member)),
+                GrantCheck::Ignored
+            ));
+        }
+    }
+
+    #[test]
+    fn a_grant_may_say_which_version_the_member_keys_have() {
+        for member_key_version in [None, Some(3)] {
+            let content = GrantSecrets {
+                member_key_version,
+                ..content()
+            };
+            match check(&grant(&content, &owner_keys(), &secret().member)) {
+                GrantCheck::Valid(opened) => assert_eq!(*opened, content),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
     }
 }

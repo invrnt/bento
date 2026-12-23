@@ -55,7 +55,7 @@ Stage 34 implementation notes (shared spaces; binding until amended):
 - `immutable` also covers an upsert that would rewrite the content of an asset another member created (its existing
   `blob` and `thumbnail` rows, a new `original` blob, the `asset` fields that identify the content).
 - Skip reasons: whole signed batches `signature`, `member_unknown`, `member_removed`, `key_version`; keys messages
-  `edited`, `space`, `epoch`, `sender`, `signature`, `removal`, `rekey`, `grants`, `grant`, `invalid_keys`; refused ops
+  `edited`, `space`, `epoch`, `sender`, `signature`, `removal`, `rekey`, `readmission`, `grants`, `grant`, `invalid_keys`; refused ops
   (`skipped_ops`) `owner_required`, `self_required`, `creator_required`, `immutable`, `owner_protected`, `wrong_space`,
   `invalid`.
 
@@ -63,26 +63,28 @@ Stage 35a implementation notes (binding until amended). State keys added; all ar
 
 | Key | Scope | Value |
 |---|---|---|
-| `space.steps` | personal | `{"<space_id>": {create?: {name, color, created_at}, removals?: [{user_id, from_epoch, started_at}], rekeys?: [{device_id, from_version}], repair?: epoch, leave?: ISO, delete?: ISO}}`; a space without steps has no entry |
-| `space.join.<join_id>` | personal | `{sync_channel_id, files_channel_id, posting, after, foreign_grant, published}` |
+| `space.steps` | personal | `{"<space_id>": {create?: {name, color, created_at}, removals?: [{user_id, from_epoch, started_at}], rekeys?: [{device_id, from_version, held_since?}], repair?: epoch, leave?: ISO, leave_discards?: true, delete?: ISO}}`; a space without steps has no entry |
+| `space.join.<join_id>` | personal | `{sync_channel_id, files_channel_id, posting, after, foreign_grant, published, refused, refusals, links_checked_at}` |
 | `space.entity.devices` | personal | `["dev_…"]`: devices the last full publish of the personal entities covered |
 | `space.entity.snapshot_at` | personal | text: `last_snapshot_at` of the last snapshot known to carry them |
 | `space.sync_requested_at` | space | text: "sync now" marker of that space's loop |
 | `space.epoch_gap` | space | `[{message_id, epoch, by, owner}]` |
-| `space.lost_epochs` | space | `[{epoch, commitment, message_id, sender?, scanned}]` |
+| `space.lost_epochs` | space | `[{epoch, commitment, message_id, sender?, scanned, key_version?, deferred?}]`; `deferred` is the first share for a later version of this person's keys than `key_version` |
 | `space.share_epochs` | space | `[{epoch, message_id}]` |
 | `space.removed_users` | space | `{"<user_id>": epoch}`: the last accepted keys message that removed each person |
 | `space.reserved_creators` | space | `{"<entity>:<id>": user_id}` |
 | `space.posted_keys` | space | `{epoch, message_id}` of the last keys message this device posted |
 | `space.snapshot_epoch` | space, owner | number: the epoch a snapshot was last asked for |
-| `space.hello.<invite_id>` | space, owner | `{after, key_version?}`; `key_version` only on the device that made the invitation |
+| `space.hello.<invite_id>` | space, owner | `{after, hellos: {<user_id>: {message_id, name, username, key_version, sign_pub, box_pub}}, granted?, shut_out?}`; goes last when the invitation is closed |
 | `space.access_failures` | space | `{count, first_at, last_at}` |
+| `space.channels_met` | space | text `1`: both channels were asked about once, so they can be located later |
+| `space.forget_pending` | personal | text `1`: this device left the vault and keys of shared spaces may still be on it |
 
 What each is for: [architecture](../architecture/shared-spaces.md#stage-35a-implementation-notes). They go with the space's
 `space_sync_state`; `space.join.<id>` goes when its join ends. `space_members.verified_fingerprint` and
 `avatar_checked_at` are not written yet.
 
-Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.<space_id>.pending`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring.
+Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.<space_id>.pending`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring. `telegram.space_channels` holds the access hashes of the space channels; it goes when the account signs out. The value of `space.invite.<invite_id>` also has `kv`, the owner's key version in the link.
 
 The `<space_id>`, `<invite_id>` and `<join_id>` in key store names are encoded by `bento-domain` `space_membership::key_store_id`, because key store names allow only `[a-z0-9._-]`: `-` becomes `--` and a capital `X` becomes `-x` (reversible). For example `spc_Ab-c` is stored as `space.spc_-ab--c.keyring` (Stage 34).
 
@@ -115,7 +117,7 @@ Stage 32 implementation notes (personal space only; binding until amended):
 | GET | `/spaces/{id}` | – | `Space` |
 | PATCH | `/spaces/{id}` | `{name?, color?, notify?}` | `Space`. `name`/`color` need the owner (`403 space_owner_required`); `notify` is this device's preference |
 | DELETE | `/spaces/{id}` | `{confirm_name}` | `{deleted: true}` owner only; `400 space_confirm_mismatch` |
-| POST | `/spaces/{id}/leave` | – | `{left: true}` member only; the owner gets `409 space_owner_cannot_leave` |
+| POST | `/spaces/{id}/leave` | `{discard_pending?: bool}` | `{left: true}` member only; the owner gets `409 space_owner_cannot_leave`. `409 space_uploads_pending` (`details: {pending, uploads, changes}`) while this device holds something it has not sent, unless `discard_pending` |
 | POST | `/spaces/{id}/dismiss` | – | `{dismissed: true}` removes an ended space (`left`, `removed`, `closed`) from the list |
 | POST | `/spaces/{id}/repair` | – | `Space` owner only: rotates the keys for the current members |
 
@@ -144,11 +146,15 @@ The service behind these routes exists (`SharedSpaces`: `create`, `update`, `del
 - Leave, delete and repair return once the request is written down and tried; they may finish later.
   `SpaceOverview` says so with `leaving`, `deleting`, `repairing`, `pending_removals` and `sync_error`, which the
   `Space` DTO does not carry yet.
+- `SharedSpaces::leave(space_id, discard_pending)`: `uploads` counts items whose original is only on this device,
+  `changes` queued sync ops, `pending` both. The client asks the person and repeats the call with `discard_pending`. What
+  is added after leaving was asked for still goes out first.
 - `DELETE /spaces/{id}` compares `confirm_name` with the name after trimming both. `POST …/leave` on a space that ended
   is `404 space_not_found`; `POST …/dismiss` on a mounted one is `validation_failed`, and `space_sync_pending`
   (`reason: cleanup`) while its content is still being deleted.
 - `space_access_lost` is not a state of a mounted space: it is the error of a join whose space was gone before its
-  first download ended. Until access counts as lost the space shows `storage_unavailable`.
+  first download ended. Until access counts as lost the space shows `storage_unavailable`; a channel missing from the
+  chat list (`channel_not_listed`) never makes it count as lost.
 
 ## 5. Members
 
@@ -176,7 +182,7 @@ Owner side:
 |---|---|---|---|
 | POST | `/spaces/{id}/invites` | – | `Invite` with `link`, `web_link`, `qr`. `409 space_members_limit`, `409 space_invites_limit`, `409 space_keys_missing`, `409 space_sync_pending`, `503 telegram_unavailable` |
 | GET | `/spaces/{id}/invites` | – | `{items: [Invite]}` open and approved invites, with their requests |
-| DELETE | `/spaces/{id}/invites/{invite_id}` | – | `Invite` (`revoked`). `409 space_invite_used` once the person is a member |
+| DELETE | `/spaces/{id}/invites/{invite_id}` | – | `Invite` (`revoked`). `409 space_invite_used` once the person was registered with it |
 | POST | `/spaces/{id}/invites/{invite_id}/approve` | `{user_id}` | `Invite` (`approved`). `404 space_request_not_found`, `409 space_invite_used`, `410 space_invite_expired`, `410 space_invite_revoked`, `409 space_already_member`, `409 space_former_member`, `409 space_members_limit`, `409 space_keys_missing`, `409 space_sync_pending` |
 | POST | `/spaces/{id}/invites/{invite_id}/reject` | `{user_id}` | `Invite`. `404 space_request_not_found`, `409 space_invite_used` for the approved person |
 
@@ -192,6 +198,9 @@ Owner side:
 
 `link`, `web_link` and `qr` are present while the invite is `open`. `web_link` is null without `public_site_url`. The requester's photo is `GET /spaces/{id}/members/{user_id}/avatar`, which also serves pending requesters.
 
+- `readmissions` (`InviteView::readmissions`, user ids; 35b adds it to `Invite`) marks the requests of people who are
+  active members already: they lost their keys. Approving one replaces the keys of all their other devices, so the
+  client must say so and suggest comparing the safety emojis again. `space_already_member` is then only for the owner.
 - `space_request_not_found` also answers for an invitation this space does not have, and for approving a request that
   was rejected: a rejection is final for that invitation.
 - Approving, rejecting and cancelling take effect at once in the answer; what Telegram did not take then is repeated by
@@ -208,11 +217,12 @@ Invitee side:
 | POST | `/spaces/joins` | `{link}` | `Join` (`waiting_approval`). `400 space_invite_invalid`, `410 space_invite_expired`, `410 space_invite_revoked`, `409 space_already_member`, `409 space_former_member`, `409 space_limit_reached`, `409 vault_not_ready` |
 | GET | `/spaces/joins` | – | `{items: [Join]}` (unfinished ones and those finished in the last 24 h) |
 | GET | `/spaces/joins/{id}` | – | `Join` |
-| DELETE | `/spaces/joins/{id}` | – | `Join` (`cancelled`; if Telegram admits the account later, the device leaves the channels). `409 space_already_member` once the space is mounted |
+| DELETE | `/spaces/joins/{id}` | – | `Join` (`cancelled`; if Telegram admits the account later, the device leaves the channels). `409 space_already_member` once this device introduced itself (`joining`) or the space is mounted |
 
-`Join`: `{id, state: "waiting_approval|joining|bootstrapping|completed|rejected|expired|cancelled|failed", space_id, space: {name, color}, owner: {name}, created_at, expires_at, error: Error | null}`. `joining` means the owner admitted the account and the key exchange is under way. Error codes: `space_invite_stale` (the owner's keys changed after the link was made: ask for a new one), `space_invite_revoked` (with `rejected`: the owner ended the invitation, or let this account in and took it out again), `space_invite_expired` (with `expired`), `space_invite_invalid`, `space_former_member`, `space_access_lost`, `space_grant_invalid`.
+`Join`: `{id, state: "waiting_approval|joining|bootstrapping|completed|rejected|expired|cancelled|failed", space_id, space: {name, color}, owner: {name}, created_at, expires_at, error: Error | null}`. `joining` means the owner admitted the account and the key exchange is under way. Error codes: `space_invite_stale` (the owner's keys changed after the link was made, or they closed it before giving the keys: ask for a new one), `space_invite_revoked` (with `rejected`: the owner ended the invitation, or let this account in and took it out again), `space_invite_expired` (with `expired`), `space_invite_invalid`, `space_former_member`, `space_access_lost`, `space_grant_invalid`.
 
-- A `joining` join may outlive `expires_at`: the keys can still be on their way. Clients must not call it expired.
+- A `joining` join may outlive `expires_at` by up to 30 days: the keys can still be on their way. Clients must not call
+  it expired.
 - Posting the same link again returns the join under way, and takes up again one that was cancelled. A newer link of the
   same space replaces a join that is still `waiting_approval`; once it moved on, that one is returned.
 - Telegram does not tell anyone that their request was turned down: that join stays `waiting_approval` until the
@@ -310,6 +320,7 @@ trait SpaceInviteRepositoryPort {                                      // invite
 
 trait SpaceCleanupPort {                                               // what an ended space left on this device
     async fn needs_cleanup(&self, space_id: &str) -> bool;
+    async fn pending_uploads(&self, space_id: &str) -> i64;            // originals only on this device
     async fn purge(&self, space_id: &str);                             // refuses the personal and mounted spaces
 }
 
@@ -323,7 +334,7 @@ trait SpaceTransportPort {                                             // every 
     async fn decide_join_request(&self, channel_id: i64, user_id: i64, approve: bool) -> bool; // false: none waiting
     async fn promote_member(&self, channel_id: i64, user_id: i64);               // post_messages only
     async fn remove_member(&self, channel_id: i64, user_id: i64);                // demote + permanent ban
-    async fn my_role(&self, channel_id: i64) -> ChannelRole;                     // Creator | Admin | Subscriber | None
+    async fn my_role(&self, channel_id: i64) -> ChannelRole;                     // Creator | Admin | Subscriber | None (Telegram refused)
     async fn participants(&self, channel_id: i64) -> Vec<ChannelParticipant>;
     async fn tidy_channel(&self, channel_id: i64);                               // mute, archive, Bento folder
     async fn leave_channel(&self, channel_id: i64);
@@ -337,7 +348,8 @@ struct ChannelParticipant { user_id: i64, role: ChannelRole }
 ```
 
 `JoinLinkInfo` has no description, so the invitee cannot compare the channels' marker before joining; the grant's
-`layout` check covers it. `SpaceTransportPort` is implemented by `telegram_mtproto::spaces` and `fake_telegram::spaces`.
+`layout` check covers it. `my_role`, `leave_channel` and `delete_channel` fail with `channel_not_listed` when the channel
+cannot be located, which is not the same as `None`. `SpaceTransportPort` is implemented by `telegram_mtproto::spaces` and `fake_telegram::spaces`.
 
 Stage 35a also adds:
 
@@ -376,13 +388,13 @@ Output shapes are the DTOs above. In JSON mode `spaces invite` emits `{"event": 
 
 ## 12. Error codes
 
-`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_former_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `vault_not_ready` (409).
+`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_former_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `space_uploads_pending` (409), `channel_not_listed` (503), `vault_not_ready` (409).
 
-The engine raises these codes; their HTTP statuses are mapped with the routes (Stage 35b), except `space_not_found` and
-`space_mismatch`, which exist today. `space_former_member`: someone whose membership of that space ended (left, removed
+The engine raises these codes; their HTTP statuses are mapped with the routes (Stage 35b), except `space_not_found`,
+`space_mismatch`, `space_uploads_pending` and `channel_not_listed`, which exist today. `space_former_member`: someone whose membership of that space ended (left, removed
 or the space closed) asks to join it again, or the owner approves such a person. `space_grant_invalid` has
 `details.reason` (`owner`, `keyring`, `layout`, `content`) inside the engine; a join keeps only the code.
 
-`sync_message_missing` is internal: a Sync document whose message was deleted. Sync skips it and no route returns it.
+`sync_message_missing` is internal: a Sync document whose message Telegram says was deleted. Sync skips it and no route returns it.
 
 `space_sync_pending` (`details.reason`) means a keys message (removal, re-key, "Reparar acceso") cannot be written yet: `outbox` (`member` or `space` changes are still queued; other queued ops do not count), `channel` (the Sync channel is not pulled up to the keyring's epoch or, for a removal, up to the last batch this device posted, or this device missed a keys message), `keys_missing` (only the owner may write while a key is missing). It also blocks inviting and admitting (`outbox`, `keys_missing`, § 6) and dismissing (`cleanup`, § 4).

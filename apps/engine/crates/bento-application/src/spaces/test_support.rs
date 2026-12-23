@@ -297,6 +297,13 @@ impl SpaceRegistryPort for MemoryRegistry {
                 record.box_pub = rekey.box_pub.clone();
             }
         }
+        if let Some(readmission) = &effect.readmission
+            && let Some(record) = members.get_mut(&(space_id.to_string(), readmission.user_id))
+        {
+            record.key_version = readmission.key_version;
+            record.sign_pub = readmission.sign_pub.clone();
+            record.box_pub = readmission.box_pub.clone();
+        }
         for user_id in &effect.removed_user_ids {
             if let Some(record) = members.get_mut(&(space_id.to_string(), *user_id)) {
                 record.removed_at = Some(at);

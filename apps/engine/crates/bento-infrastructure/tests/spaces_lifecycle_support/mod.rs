@@ -9,6 +9,7 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use bento_adapters::db::engine::{Database, DbError};
@@ -42,7 +43,7 @@ use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 use bento_ports::spaces::{
     ChannelParticipant, ChannelRole, JoinLinkInfo, JoinRequestResult, JoinRequester, SpaceContext, SpaceRegistryPort,
-    SpaceSessionPort, SpaceTransportPort,
+    SpaceSessionPort, SpaceTransportPort, channel_not_listed,
 };
 use bento_ports::sync::SyncStateStorePort;
 use bento_ports::telegram::{OnChannel, VaultTransportPort};
@@ -77,6 +78,8 @@ struct FaultPlan {
 #[derive(Default)]
 pub struct Faults {
     plan: Mutex<FaultPlan>,
+    /// The account's chat list does not show the space's channels.
+    pub unlisted: AtomicBool,
 }
 
 impl Faults {
@@ -194,6 +197,9 @@ impl SpaceTransportPort for FaultyTelegram {
     }
 
     async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError> {
+        if self.faults.unlisted.load(Ordering::SeqCst) {
+            return Err(channel_not_listed());
+        }
         self.faults.run(self.inner.my_role(channel_id)).await
     }
 

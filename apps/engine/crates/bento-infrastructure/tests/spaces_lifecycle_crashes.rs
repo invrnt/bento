@@ -398,7 +398,7 @@ async fn leave_broken_at(at: usize, fault: Fault) -> bool {
     let when = format!("{fault:?} call {at} of leaving");
 
     carlos.faults.plan(at, fault);
-    carlos.spaces().leave(&space_id).await.unwrap();
+    carlos.spaces().leave(&space_id, false).await.unwrap();
     let done = work(&carlos).await;
     let hit = carlos.faults.heal();
     assert!(hit || done, "the whole journey was covered, {when}");

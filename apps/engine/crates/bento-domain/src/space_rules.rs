@@ -395,6 +395,31 @@ pub struct Rekey {
     pub proof: Vec<u8>,
 }
 
+/// The owner gives an active member who lost their member keys the ones that person's device introduced again. Only an
+/// owner-signed keys message can carry it, so nobody else replaces anyone's keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Readmission {
+    pub user_id: i64,
+    /// The version these keys get: the member's current one plus one.
+    pub key_version: i64,
+    pub sign_pub: Vec<u8>,
+    pub box_pub: Vec<u8>,
+}
+
+/// The field of a keys message with its [`Readmission`]; absent in every other keys message.
+pub const READMIT_FIELD: &str = "readmit";
+
+impl Readmission {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "user_id": self.user_id,
+            "key_version": self.key_version,
+            "sign_pub": b64url_encode(&self.sign_pub),
+            "box_pub": b64url_encode(&self.box_pub),
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeysGrant {
     pub key_version: i64,
@@ -410,6 +435,7 @@ pub struct SpaceKeysMessage {
     pub sender_user_id: i64,
     pub sender_key_version: i64,
     pub rekey: Option<Rekey>,
+    pub readmission: Option<Readmission>,
     pub removed_user_ids: Vec<i64>,
     pub grants: BTreeMap<i64, KeysGrant>,
     /// `key_commitment(space_id, epoch, key)` of the key this message introduces (every grant must open to it).
@@ -465,6 +491,16 @@ impl SpaceKeysMessage {
             }),
             Some(_) => return Err(keys_invalid()),
         };
+        let readmission = match document.get(READMIT_FIELD) {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(readmit)) => Some(Readmission {
+                user_id: int_of(readmit.get("user_id"))?,
+                key_version: int_of(readmit.get("key_version"))?,
+                sign_pub: bytes_of(readmit.get("sign_pub"))?,
+                box_pub: bytes_of(readmit.get("box_pub"))?,
+            }),
+            Some(_) => return Err(keys_invalid()),
+        };
         let removed_user_ids = match document.get("removed_user_ids") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(items)) => items
@@ -499,6 +535,7 @@ impl SpaceKeysMessage {
             sender_user_id,
             sender_key_version,
             rekey,
+            readmission,
             removed_user_ids,
             grants,
             commitment,
@@ -506,7 +543,8 @@ impl SpaceKeysMessage {
         })
     }
 
-    /// The unsigned document a writer signs (then adds `sig`). `commitment` is `key_commitment` of the new key.
+    /// The unsigned document a writer signs (then adds `sig`). `commitment` is `key_commitment` of the new key. A
+    /// [`Readmission`] goes in [`READMIT_FIELD`] before signing.
     pub fn unsigned_document(
         space_id: &str,
         epoch: i64,
@@ -560,6 +598,7 @@ str_enum! {
         Signature = "signature",
         Removal = "removal",
         Rekey = "rekey",
+        Readmission = "readmission",
         Grants = "grants",
     }
 }
@@ -571,6 +610,8 @@ pub struct KeysEffect {
     pub sender_user_id: i64,
     /// The sender's new keys.
     pub rekey: Option<Rekey>,
+    /// Another member's new keys (owner only).
+    pub readmission: Option<Readmission>,
     pub removed_user_ids: Vec<i64>,
     /// Members active after the removals, with the key version their grant is for.
     pub grantees: BTreeMap<i64, i64>,
@@ -641,12 +682,27 @@ pub fn validate_keys_message(
             }
         }
     }
+    if let Some(readmission) = &message.readmission {
+        // Someone who left or was removed does not come back this way: they are not active.
+        let valid = is_owner
+            && readmission.user_id != registry.owner_user_id
+            && !removed.contains(&readmission.user_id)
+            && registry
+                .member(readmission.user_id)
+                .is_some_and(|member| member.is_active() && readmission.key_version == member.key_version + 1)
+            && readmission.sign_pub.len() == SIGN_PUBLIC_KEY_BYTES
+            && readmission.box_pub.len() == BOX_PUBLIC_KEY_BYTES;
+        if !valid {
+            return Err(KeysRefusal::Readmission);
+        }
+    }
     let grantees: BTreeMap<i64, i64> = registry
         .active_members()
         .filter(|entry| !removed.contains(&entry.user_id))
         .map(|entry| {
-            let version = match (&message.rekey, entry.user_id == sender) {
-                (Some(rekey), true) => rekey.key_version,
+            let version = match (&message.rekey, &message.readmission) {
+                (Some(rekey), _) if entry.user_id == sender => rekey.key_version,
+                (_, Some(readmission)) if entry.user_id == readmission.user_id => readmission.key_version,
                 _ => entry.key_version,
             };
             (entry.user_id, version)
@@ -674,6 +730,7 @@ pub fn validate_keys_message(
         epoch: message.epoch,
         sender_user_id: sender,
         rekey: message.rekey.clone(),
+        readmission: message.readmission.clone(),
         removed_user_ids: message.removed_user_ids.clone(),
         grantees,
     })
@@ -691,7 +748,7 @@ pub fn committed_key<'a>(
     (key_commitment(space_id, epoch, key) == commitment).then_some(key.as_slice())
 }
 
-/// The registry after an accepted keys message (the sender's new keys, the removals).
+/// The registry after an accepted keys message (the sender's new keys, a readmitted member's, the removals).
 pub fn apply_keys_effect(registry: &mut Registry, effect: &KeysEffect) {
     if let Some(rekey) = &effect.rekey {
         if let Some(member) = registry.members.get_mut(&effect.sender_user_id) {
@@ -702,6 +759,13 @@ pub fn apply_keys_effect(registry: &mut Registry, effect: &KeysEffect) {
         if effect.sender_user_id == registry.owner_user_id {
             registry.owner_keys.insert(rekey.key_version, rekey.sign_pub.clone());
         }
+    }
+    if let Some(readmission) = &effect.readmission
+        && let Some(member) = registry.members.get_mut(&readmission.user_id)
+    {
+        member.key_version = readmission.key_version;
+        member.sign_pub = readmission.sign_pub.clone();
+        member.box_pub = readmission.box_pub.clone();
     }
     for user_id in &effect.removed_user_ids {
         if let Some(member) = registry.members.get_mut(user_id) {

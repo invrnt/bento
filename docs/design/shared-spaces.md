@@ -137,10 +137,12 @@ Rules, limits and formats: [architecture](../architecture/shared-spaces.md#stage
 - What is under way is known only to the device it was asked on. If that device is lost, a removal that Telegram already
   carried out may still need its keys message: ask for it again from another owner device.
 - A member's Telegram account that disappears without leaving the space is not detected.
-- An account approved by mistake that never proves it holds the link is banned from that space for good.
-- A member can forge a grant that claims newer organizer keys and so make someone's join fail with
-  `space_invite_stale` (no key or content is exposed). If the organizer had already registered that person, they count
-  as a former member once removed and cannot join again with the same account.
+- An account approved by mistake that never proves it holds the link, or that loses to another approval of the same
+  invitation, is banned from that space until the organizer lifts the ban in Telegram.
+- Former members cannot come back with the same account. The readmission protocol would be safe for them too; what is
+  missing is lifting the Telegram ban, a second life for the tombstone in their vault, and waiting for the purge.
+- An organizer whose devices stay off for more than 30 days after an invitation expired leaves its guest without keys;
+  a new invitation solves it.
 - The space jobs share the worker's queue with every other job. They only wake the supervisor, which has its own timer.
 
 #### Stage 35b. API and events (pending)
@@ -160,12 +162,18 @@ Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 be
 | **S35-R5** | **Released versions and personal snapshots.** Verify how each released version handles a personal snapshot with `space_membership` or `space_invite` before anything emits them | Read, not run, for v0.2.1 to v0.5.0: they reject such a snapshot, so these entities travel in `secret_states`, which they ignore. v0.1.x (Python) not examined |
 | **S35-R6** | **The owner's next commitment.** Someone admitted by an owner device that saw neither a bad epoch nor its repair gets no grant for the repair's epoch and stays stopped. Remember that commitment and test later keyrings against it | Built |
 | **S35-R7** | **A removal that loses its epoch.** Another keys message can take it and still grant the removed person. Post it again until it is accepted, and never show it as done before | Built in the engine (`pending_removals`); showing it is for 35b and the clients |
-| **S35-R8** | **Deleted batches.** Both transports answered `storage_unavailable` for a deleted message, the same as an outage | Built: `sync_message_missing` |
+| **S35-R8** | **Deleted batches.** Both transports answered `storage_unavailable` for a deleted message, the same as an outage | Built: `sync_message_missing`, only for an explicit `messageEmpty` with that id. Whether real Telegram answers so for members too is unverified (T3) |
 | **S35-R9** | **Authorship of a batch below the floor.** Whoever reads its asset id could post that asset first and be recorded as its creator | Built, by reserving the ids for whoever signed the batch. No reservation when that person changed keys before it was read, or on a device that bootstrapped past it |
 
 ### Stage 36. The library inside a space
 
 Scoping of every listing, search and creating route; `space_mismatch`; photo placement ids per space; thumbnails and packs per space; trash rules and `kept` counts; copy/move transfers; backup destination; `space_events`; usage per space. Gate: journeys S9–S12, and the search and timeline benchmarks do not regress in the personal space.
+
+Left by the review of Stage 35a:
+
+- **Backup files of a purged space.** The cleanup marks as `skipped` the backup files that point at an asset it deletes.
+  Once a backup can go to a shared space, a file still on the device must be backed up again to its new destination
+  instead of staying skipped.
 
 ### Stages 37–39. Clients (one wide wave once Stage 36 freezes the OpenAPI)
 
@@ -177,6 +185,13 @@ Suggested split for the wave (each writer owns its files, nobody else edits them
 
 ### Stage 40. Integration gate
 
+- Left by the review of Stage 35a:
+  - **Flood-wait budget of `admit_account`.** It lists both channels on every pass for as long as an approved guest has
+    not introduced themselves, up to 7 days. Measure it against real limits and give it its own pace.
+  - **One lock across Telegram calls.** Every lifecycle operation holds the same lock while it waits for Telegram, so a
+    slow answer (or a flood wait) in one space delays every other operation, the ones a person asks for included.
+  - **Entities passed over with the flag off.** A device that read `space_membership` or `space_invite` entities while
+    the flag was off skipped them. Turning it on by default must make those devices read them again.
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.

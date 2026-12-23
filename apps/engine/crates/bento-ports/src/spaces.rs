@@ -153,6 +153,17 @@ pub trait SpaceRepositoryPort: Send + Sync {
     async fn delete(&self, space_id: &str) -> Result<(), DomainError>;
 }
 
+/// A channel could not be located: this process does not know how to name it to Telegram, and the account's chat list
+/// (which can be incomplete) does not show it. Says nothing about whether the channel exists or this account is in it.
+pub const CHANNEL_NOT_LISTED: &str = "channel_not_listed";
+
+pub fn channel_not_listed() -> DomainError {
+    DomainError::simple(
+        CHANNEL_NOT_LISTED,
+        "Telegram does not list this channel for the account",
+    )
+}
+
 /// This account's rights in a channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelRole {
@@ -160,7 +171,7 @@ pub enum ChannelRole {
     /// An administrator who can post.
     Admin,
     Subscriber,
-    /// Not in the channel, banned from it, or the channel is gone.
+    /// Not in the channel, banned from it, or the channel was deleted, in Telegram's own words.
     None,
 }
 
@@ -203,6 +214,10 @@ pub struct ChannelParticipant {
 ///
 /// Every call may be repeated: a call whose reply was lost is made again by whoever resumes the operation, so an
 /// effect that is in place already is a success. Failures carry the codes of the other Telegram ports.
+///
+/// A channel is "gone" only when Telegram refuses a request about that very channel (it was deleted, or this account is
+/// not in it). `my_role`, `revoke_join_link`, `remove_member`, `tidy_channel`, `leave_channel` and `delete_channel` fail
+/// with `CHANNEL_NOT_LISTED` for one that could not be located: never take that for gone.
 #[async_trait]
 pub trait SpaceTransportPort: Send + Sync {
     /// Find (by the marker in their description) or create the Files and Sync channels of `space_id`, muted, archived
@@ -217,7 +232,8 @@ pub trait SpaceTransportPort: Send + Sync {
         expires_at: DateTime<Utc>,
     ) -> Result<String, DomainError>;
 
-    /// Also succeeds for a link that expired, was revoked, or whose channel is gone.
+    /// Also succeeds for a link that expired, was revoked, or whose channel is gone. Fails with `CHANNEL_NOT_LISTED`
+    /// when the channel could not be located.
     async fn revoke_join_link(&self, channel_id: i64, link: &str) -> Result<(), DomainError>;
 
     /// `hash` is the last part of a link. Fails with `space_invite_revoked` for one that is expired or revoked.
@@ -235,21 +251,27 @@ pub trait SpaceTransportPort: Send + Sync {
     /// Make a subscriber an administrator who can only post.
     async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError>;
 
-    /// Take away every right and ban the person from the channel for good.
+    /// Take away every right and ban the person from the channel for good. Also succeeds for someone who is no longer
+    /// in it; a channel that is gone is an error. Fails with `CHANNEL_NOT_LISTED` when it could not be located.
     async fn remove_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError>;
 
+    /// `ChannelRole::None` only after Telegram refused this account for that channel (or answered that it left or is
+    /// banned). Fails with `CHANNEL_NOT_LISTED` when the channel could not be located.
     async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError>;
 
     async fn participants(&self, channel_id: i64) -> Result<Vec<ChannelParticipant>, DomainError>;
 
     /// Mute, archive and file under `Bento` a channel this account joined (best effort: never fails for a cosmetic
-    /// step Telegram refuses).
+    /// step Telegram refuses, also because the channel is gone). Fails with `CHANNEL_NOT_LISTED` when the channel could
+    /// not be located.
     async fn tidy_channel(&self, channel_id: i64) -> Result<(), DomainError>;
 
-    /// Succeeds when this account is not in the channel or the channel is gone.
+    /// Also succeeds when Telegram answers that this account is not in the channel or the channel is gone. Fails with
+    /// `CHANNEL_NOT_LISTED` when it could not be located.
     async fn leave_channel(&self, channel_id: i64) -> Result<(), DomainError>;
 
-    /// Succeeds when the channel is gone.
+    /// Also succeeds when Telegram answers that the channel is gone. Fails with `CHANNEL_NOT_LISTED` when it could not
+    /// be located.
     async fn delete_channel(&self, channel_id: i64) -> Result<(), DomainError>;
 
     /// The small JPEG profile photo of someone this account has met, if they show one.
@@ -290,6 +312,9 @@ pub trait SpaceInviteRepositoryPort: Send + Sync {
 pub trait SpaceCleanupPort: Send + Sync {
     /// Whether anything of `space_id` but its `spaces` row and its joins is still here.
     async fn needs_cleanup(&self, space_id: &str) -> Result<bool, DomainError>;
+
+    /// The items of `space_id` (not in the trash) whose original is on this device and in no Telegram channel yet.
+    async fn pending_uploads(&self, space_id: &str) -> Result<i64, DomainError>;
 
     /// Delete it all. May be repeated after a crash at any point (the space's sync state goes last). Refuses the
     /// personal space and a space that is still mounted.

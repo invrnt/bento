@@ -45,6 +45,9 @@ pub const SPACE_ALREADY_MEMBER: &str = "space_already_member";
 pub const SPACE_FORMER_MEMBER: &str = "space_former_member";
 pub const SPACE_GRANT_INVALID: &str = "space_grant_invalid";
 pub const SPACE_ACCESS_LOST: &str = "space_access_lost";
+/// Leaving now would lose what this device has not sent to the space yet (`details`: `pending`, the sum of `uploads`,
+/// originals that are only here, and `changes`, edits waiting to be sent).
+pub const SPACE_UPLOADS_PENDING: &str = "space_uploads_pending";
 
 str_enum! {
     pub enum InviteState {
@@ -183,6 +186,14 @@ pub fn grant_invalid(reason: &str) -> DomainError {
         SPACE_GRANT_INVALID,
         "The keys received for this space are not valid",
         details! {"reason" => reason},
+    )
+}
+
+pub fn uploads_pending(uploads: i64, changes: i64) -> DomainError {
+    DomainError::new(
+        SPACE_UPLOADS_PENDING,
+        "Some of what was added on this device has not reached the space yet",
+        details! {"pending" => uploads + changes, "uploads" => uploads, "changes" => changes},
     )
 }
 
@@ -398,6 +409,8 @@ pub struct InviteSecret {
     pub secret: Vec<u8>,
     pub sync_link: String,
     pub files_link: String,
+    /// The organizer's key version in the link: the invitee refuses a grant signed with any other.
+    pub owner_key_version: Option<i64>,
 }
 
 impl std::fmt::Debug for InviteSecret {
@@ -412,6 +425,7 @@ impl InviteSecret {
             "k": b64url_encode(&self.secret),
             "ls": self.sync_link,
             "lf": self.files_link,
+            "kv": self.owner_key_version,
         }))
     }
 
@@ -423,6 +437,7 @@ impl InviteSecret {
                 secret: b64url_decode(&text("k")?).ok()?,
                 sync_link: text("ls")?,
                 files_link: text("lf")?,
+                owner_key_version: value.get("kv").and_then(Value::as_i64),
             })
         };
         parse().ok_or_else(|| DomainError::integrity("space_invite_secret"))
@@ -635,6 +650,8 @@ pub struct GrantSecrets {
     pub name: Option<String>,
     pub color: Option<String>,
     pub owner: OwnerKeys,
+    /// The version the member keys of the hello have in the registry; absent: the one the hello says (1).
+    pub member_key_version: Option<i64>,
 }
 
 impl GrantSecrets {
@@ -646,6 +663,7 @@ impl GrantSecrets {
             "name": self.name,
             "color": self.color,
             "owner": self.owner.to_json(),
+            "member_key_version": self.member_key_version,
         }))
     }
 
@@ -661,6 +679,10 @@ impl GrantSecrets {
                 name: value.get("name").and_then(Value::as_str).map(str::to_string),
                 color: value.get("color").and_then(Value::as_str).map(str::to_string),
                 owner: OwnerKeys::from_json(value.get("owner")?).ok()?,
+                member_key_version: match value.get("member_key_version") {
+                    None | Some(Value::Null) => None,
+                    Some(version) => Some(version.as_i64().filter(|version| *version >= 1)?),
+                },
             })
         };
         parse().ok_or_else(|| grant_invalid("content"))
@@ -814,6 +836,7 @@ mod tests {
             secret: vec![1; 32],
             sync_link: "https://t.me/+a".into(),
             files_link: "https://t.me/+b".into(),
+            owner_key_version: Some(2),
         };
         assert_eq!(InviteSecret::from_bytes(&secret.to_bytes()).unwrap(), secret);
         assert!(!format!("{secret:?}").contains("t.me"));

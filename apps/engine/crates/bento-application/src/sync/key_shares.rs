@@ -25,16 +25,37 @@ use crate::sync::engine::{ProcessError, SyncEngine};
 use crate::sync::shared::{MissingKey, SharedSpaceSync, member_of, with_key};
 
 /// An epoch this device moved past without its key.
+#[derive(Clone, PartialEq, Eq)]
 struct LostEpoch {
     missing: MissingKey,
     /// Every message through this one was looked at for a share.
     scanned: i64,
+    /// The version of this person's member keys it was looked at with.
+    key_version: i64,
+    /// The first share sealed to a later version of them, which personal sync may not have delivered here yet. Read
+    /// again from there once the version grew: a share is not signed, so its version may just as well be made up.
+    deferred: Option<i64>,
 }
 
 impl LostEpoch {
+    /// About to look for shares with member keys of `key_version`: from the one set aside, if they are newer than those
+    /// it was set aside with. So a made-up version costs one more read per change of keys, and hides nothing.
+    fn look_with(&mut self, key_version: i64) {
+        if key_version > self.key_version
+            && let Some(deferred) = self.deferred.take()
+        {
+            self.scanned = self.scanned.min(deferred - 1);
+        }
+        self.key_version = key_version;
+    }
+
     fn to_json(&self) -> Value {
         let mut value = self.missing.to_json();
         value["scanned"] = Value::from(self.scanned);
+        value["key_version"] = Value::from(self.key_version);
+        if let Some(deferred) = self.deferred {
+            value["deferred"] = Value::from(deferred);
+        }
         value
     }
 
@@ -43,6 +64,8 @@ impl LostEpoch {
         let scanned = value.get("scanned").and_then(Value::as_i64);
         Some(Self {
             scanned: scanned.unwrap_or(missing.message_id),
+            key_version: value.get("key_version").and_then(Value::as_i64).unwrap_or(0),
+            deferred: value.get("deferred").and_then(Value::as_i64),
             missing,
         })
     }
@@ -81,6 +104,8 @@ impl SyncEngine {
         lost.push(LostEpoch {
             missing: missing.clone(),
             scanned: missing.message_id,
+            key_version: 0,
+            deferred: None,
         });
         self.store_lost_epochs(&lost).await
     }
@@ -144,14 +169,19 @@ impl SyncEngine {
             return Ok(None);
         };
         let mut lost = self.lost_epochs().await?;
-        let Some(start) = lost.iter().map(|lost| lost.scanned).min() else {
+        if lost.is_empty() {
             return Ok(None);
-        };
+        }
+        let before = lost.clone();
         let space_id = context.space_id.clone();
         let mut latest = self.latest_shared_context(shared, context).await?;
         let me = member_of(&latest)?;
         let (me, member_keys) = (me.user_id(), me.keys());
-        let (documents, mut through) = self.invite_documents(&latest, start).await?;
+        for lost in &mut lost {
+            lost.look_with(member_keys.key_version);
+        }
+        let start = lost.iter().map(|lost| lost.scanned).min().unwrap_or(0);
+        let (documents, through) = self.invite_documents(&latest, start).await?;
         let mut shared_keys: BTreeMap<i64, Vec<Vec<u8>>> = BTreeMap::new();
         for (message_id, document) in documents {
             let Some(share) = SpaceKeyShare::parse(&document).filter(|share| share.space_id == space_id) else {
@@ -160,10 +190,11 @@ impl SyncEngine {
             let Some((key_version, sealed)) = share.shares.get(&me) else {
                 continue;
             };
-            if *key_version > member_keys.key_version && lost.iter().any(|lost| lost.missing.epoch == share.epoch) {
-                // For member keys that personal sync has not delivered here yet: look at it again then.
-                through = message_id - 1;
-                break;
+            if *key_version > member_keys.key_version {
+                for lost in lost.iter_mut().filter(|lost| lost.missing.epoch == share.epoch) {
+                    lost.deferred.get_or_insert(message_id);
+                }
+                continue;
             }
             let aad = key_share_aad(&space_id, share.epoch);
             if let Ok(key) = shared.crypto.open_for_member(&member_keys, sealed, &aad) {
@@ -205,12 +236,11 @@ impl SyncEngine {
         {
             self.values.set_int(CURSOR, message_id).await?;
         }
-        let moved = lost.iter().any(|lost| lost.scanned < through);
         for lost in &mut lost {
             lost.scanned = lost.scanned.max(through);
         }
         // Last: a crash before this finds the key held already and goes back again.
-        if moved || back_to.is_some() {
+        if lost != before {
             self.store_lost_epochs(&lost).await?;
         }
         *context = latest;
@@ -300,4 +330,42 @@ fn share_epochs_json(pending: &BTreeMap<i64, i64>) -> Value {
         .iter()
         .map(|(epoch, message_id)| json!({"epoch": epoch, "message_id": message_id}))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lost() -> LostEpoch {
+        LostEpoch {
+            missing: MissingKey {
+                epoch: 2,
+                message_id: 10,
+                commitment: vec![7; 32],
+                sender: Some(3),
+            },
+            scanned: 40,
+            key_version: 1,
+            deferred: Some(20),
+        }
+    }
+
+    #[test]
+    fn a_share_for_later_keys_is_read_again_once_those_keys_are_here() {
+        let mut epoch = lost();
+        epoch.look_with(1);
+        assert_eq!((epoch.scanned, epoch.deferred), (40, Some(20)), "not on every pull");
+        epoch.look_with(2);
+        assert_eq!((epoch.scanned, epoch.deferred, epoch.key_version), (19, None, 2));
+    }
+
+    #[test]
+    fn what_an_earlier_build_stored_is_still_read() {
+        let epoch = lost();
+        assert!(LostEpoch::from_json(&epoch.to_json()) == Some(epoch.clone()));
+        let mut stored = epoch.missing.to_json();
+        stored["scanned"] = json!(12);
+        let old = LostEpoch::from_json(&stored).unwrap();
+        assert_eq!((old.scanned, old.key_version, old.deferred), (12, 0, None));
+    }
 }

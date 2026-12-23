@@ -340,16 +340,18 @@ impl FakeTelegramCloud {
             .collect())
     }
 
-    /// `messages.checkChatInvite`, usable before joining.
+    /// `messages.checkChatInvite`, usable before joining. A revoked hash resolves for no one, members included.
     pub fn check_chat_invite(&self, invite_hash: &str, actor: Option<i64>) -> Result<FakeInviteCheck, DomainError> {
         let viewer = actor_of(actor);
         let payload = self.invite_target(invite_hash)?;
+        let record = invite_record(&payload, invite_hash)?;
+        let revoked = record.get("revoked").is_some_and(truthy);
         let title = chatstate::json_str(payload.get("title"));
         let about = chatstate::json_str(payload.get("about"));
         let participants_count = object(&payload, "members")
             .map(|members| members.len() as i64)
             .unwrap_or(0);
-        if chatstate::member(&payload, viewer).is_some() {
+        if !revoked && chatstate::member(&payload, viewer).is_some() {
             return Ok(FakeInviteCheck {
                 already_member: true,
                 title,
@@ -360,7 +362,6 @@ impl FakeTelegramCloud {
                 chat_id: Some(payload.get("id").map(json_int).unwrap_or(0)),
             });
         }
-        let record = invite_record(&payload, invite_hash)?;
         self.require_usable(record)?;
         Ok(FakeInviteCheck {
             already_member: false,
@@ -1078,6 +1079,12 @@ mod tests {
             )
             .unwrap();
         cloud.import_chat_invite(&limited.hash, Some(CARLOS)).unwrap();
+        assert!(
+            cloud
+                .check_chat_invite(&limited.hash, Some(CARLOS))
+                .unwrap()
+                .already_member
+        );
         expect_reason(cloud.import_chat_invite(&limited.hash, Some(BETO)), INVITE_HASH_EXPIRED);
         let expiring = cloud
             .export_chat_invite(
@@ -1096,6 +1103,11 @@ mod tests {
             .unwrap();
         assert!(cloud.revoke_chat_invite(chat_id, &revoked.hash, None).unwrap().revoked);
         expect_reason(cloud.import_chat_invite(&revoked.hash, Some(BETO)), INVITE_HASH_EXPIRED);
+        expect_reason(
+            cloud.check_chat_invite(&revoked.hash, Some(CARLOS)),
+            INVITE_HASH_EXPIRED,
+        );
+        expect_reason(cloud.check_chat_invite(&revoked.hash, None), INVITE_HASH_EXPIRED);
         assert_eq!(cloud.chat_invites(chat_id, true, None).unwrap().len(), 1);
     }
 

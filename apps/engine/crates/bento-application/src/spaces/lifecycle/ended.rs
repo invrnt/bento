@@ -1,17 +1,21 @@
 //! The end of a shared space on this device: leaving, deleting, losing access, and deleting what is left of it.
 
+use std::collections::BTreeSet;
+
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use bento_domain::details;
 use bento_domain::errors::{DomainError, STORAGE_UNAVAILABLE};
-use bento_domain::space_invites::{SPACE_CONFIRM_MISMATCH, invite_error};
+use bento_domain::space_invites::{SPACE_CONFIRM_MISMATCH, invite_error, uploads_pending};
 use bento_domain::space_membership::{
     invite_store_name, join_store_name, keyring_store_name, member_store_name, pending_store_name,
 };
-use bento_domain::spaces::{SPACE_NOT_FOUND, SpaceEndReason, SpaceKind, SpaceRole, SpaceRow};
-use bento_domain::sync_state::{SPACE_ACCESS_FAILURES, SPACE_DELETED_AT};
-use bento_ports::spaces::ChannelRole;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SPACE_NOT_FOUND, SpaceEndReason, SpaceKind, SpaceRole, SpaceRow};
+use bento_domain::sync_state::{
+    DEVICE_REMOVED, SPACE_ACCESS_FAILURES, SPACE_CHANNELS_MET, SPACE_DELETED_AT, SPACE_FORGET_PENDING,
+};
+use bento_ports::spaces::{CHANNEL_NOT_LISTED, ChannelRole};
 
 use super::{ReconcileReport, SharedSpaces, SpaceParts, is_mounted};
 use crate::spaces::keys::{SPACE_OWNER_CANNOT_LEAVE, SPACE_SYNC_PENDING};
@@ -25,8 +29,9 @@ const ACCESS_CHECK_SECONDS: i64 = 60;
 /// Leaving or deleting does not wait for the others to be told for longer than this.
 const ANNOUNCE_HOURS: i64 = 24;
 
+/// Explicit refusals of both channels in a row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct AccessFailures {
+pub(super) struct AccessFailures {
     count: i64,
     first_at: DateTime<Utc>,
     last_at: DateTime<Utc>,
@@ -34,7 +39,7 @@ struct AccessFailures {
 
 impl AccessFailures {
     /// Both channels refused this account at `now`.
-    fn again(held: Option<Self>, now: DateTime<Utc>) -> Self {
+    pub(super) fn again(held: Option<Self>, now: DateTime<Utc>) -> Self {
         match held {
             None => Self {
                 count: 1,
@@ -50,7 +55,7 @@ impl AccessFailures {
         }
     }
 
-    fn is_removal(&self) -> bool {
+    pub(super) fn is_removal(&self) -> bool {
         self.count >= ACCESS_LOST_CYCLES && self.last_at - self.first_at >= Duration::minutes(ACCESS_LOST_MINUTES)
     }
 }
@@ -60,8 +65,10 @@ fn channels(row: &SpaceRow) -> impl Iterator<Item = i64> {
 }
 
 impl SharedSpaces {
-    /// Leave a space someone else organizes. What this person added stays in it.
-    pub async fn leave(&self, space_id: &str) -> Result<(), DomainError> {
+    /// Leave a space someone else organizes. What this person added stays in it, except what this device has not sent
+    /// yet: that would be lost, so without `discard_pending` this fails with `space_uploads_pending` and says how much
+    /// it is. Asking again with `discard_pending` also frees a departure that waits for it.
+    pub async fn leave(&self, space_id: &str, discard_pending: bool) -> Result<(), DomainError> {
         let _guard = self.locked().await;
         let row = self.row(space_id).await?;
         if !is_mounted(row.state) {
@@ -73,10 +80,14 @@ impl SharedSpaces {
                 "The space owner cannot leave without deleting it",
             ));
         }
+        if !discard_pending && let Some(error) = self.unsent(space_id, &self.parts(space_id)?).await? {
+            return Err(error);
+        }
         let now = self.deps.clock.now();
         self.steps
             .update(space_id, move |steps| {
                 steps.leave.get_or_insert(now);
+                steps.leave_discards |= discard_pending;
             })
             .await?;
         self.step_ended(space_id, &mut ReconcileReport::default()).await;
@@ -152,36 +163,77 @@ impl SharedSpaces {
     }
 
     /// This device was removed from the personal vault: no space key and no invitation secret stays on it. Works
-    /// with the vault closed. Everything is tried even when something fails.
+    /// with the vault closed. Everything is tried even when something fails, and what fails is tried again by
+    /// [`SharedSpaces::reconcile`].
     pub async fn forget_all(&self) -> Result<(), DomainError> {
         let _guard = self.locked().await;
-        let mut names = Vec::new();
-        for row in self.deps.spaces.list().await? {
-            if row.kind == SpaceKind::Shared {
-                names.push(keyring_store_name(&row.space_id));
-                names.push(member_store_name(&row.space_id));
-                names.push(pending_store_name(&row.space_id));
-            }
+        // First: if a key stays behind, the reconciler comes back for it.
+        let noted = self.deps.state.set_value(SPACE_FORGET_PENDING, "1").await;
+        self.forget_every_key().await?;
+        noted?;
+        self.deps.state.delete_value(SPACE_FORGET_PENDING).await
+    }
+
+    /// Deletes every key it can name, and fails with the first thing that went wrong.
+    async fn forget_every_key(&self) -> Result<(), DomainError> {
+        let mut names = BTreeSet::new();
+        let mut failed: Option<DomainError> = None;
+        let mut space_ids: BTreeSet<String> = BTreeSet::new();
+        match self.deps.spaces.list().await {
+            Ok(rows) => space_ids.extend(
+                rows.into_iter()
+                    .filter(|row| row.kind == SpaceKind::Shared)
+                    .map(|row| row.space_id),
+            ),
+            Err(error) => failed = Some(error),
         }
         // A creation under way has keys before it has a row.
-        for space_id in self.steps.all().await?.keys() {
-            names.push(keyring_store_name(space_id));
-            names.push(member_store_name(space_id));
-            names.push(pending_store_name(space_id));
+        match self.steps.all().await {
+            Ok(steps) => space_ids.extend(steps.into_keys()),
+            Err(error) => failed = failed.or(Some(error)),
         }
-        for invite in self.deps.invites.invites(None).await? {
-            names.push(invite_store_name(&invite.id));
+        for space_id in &space_ids {
+            names.insert(keyring_store_name(space_id));
+            names.insert(member_store_name(space_id));
+            names.insert(pending_store_name(space_id));
         }
-        for join in self.deps.invites.joins().await? {
-            names.push(join_store_name(&join.id));
+        match self.deps.invites.invites(None).await {
+            Ok(invites) => names.extend(invites.iter().map(|invite| invite_store_name(&invite.id))),
+            Err(error) => failed = failed.or(Some(error)),
         }
-        let mut failed = None;
+        match self.deps.invites.joins().await {
+            Ok(joins) => names.extend(joins.iter().map(|join| join_store_name(&join.id))),
+            Err(error) => failed = failed.or(Some(error)),
+        }
         for name in names {
             if let Err(error) = self.deps.key_store.delete(&name).await {
-                failed.get_or_insert(error);
+                failed = failed.or(Some(error));
             }
         }
         failed.map_or(Ok(()), Err)
+    }
+
+    /// Carry on with [`SharedSpaces::forget_all`]. Returns whether this device is still out of the vault, where nothing
+    /// else is to be done.
+    pub(super) async fn finish_forgetting(&self, report: &mut ReconcileReport) -> Result<bool, DomainError> {
+        if self.deps.state.get_value(SPACE_FORGET_PENDING).await?.is_none() {
+            return Ok(false);
+        }
+        let back = self.deps.sessions.current(PERSONAL_SPACE_ID).await?.is_some()
+            && self.deps.state.get_value(DEVICE_REMOVED).await?.is_none();
+        if back {
+            // Paired again: the keys here are this vault's now.
+            self.deps.state.delete_value(SPACE_FORGET_PENDING).await?;
+            return Ok(false);
+        }
+        match self.forget_every_key().await {
+            Ok(()) => self.deps.state.delete_value(SPACE_FORGET_PENDING).await?,
+            Err(error) => {
+                tracing::warn!("Some keys of shared spaces are still on this device ({})", error.code);
+                report.failed(PERSONAL_SPACE_ID, &error);
+            }
+        }
+        Ok(true)
     }
 
     /// Carry on with leaving or deleting a space, or find out that this person lost access to it.
@@ -205,7 +257,9 @@ impl SharedSpaces {
         let is_owner = row.role == SpaceRole::Owner;
         let deleted = parts.state.get_value(SPACE_DELETED_AT).await?.is_some();
         if let Some(since) = steps.leave.filter(|_| !is_owner) {
-            return self.finish_leave(&row, &parts, since, report).await;
+            return self
+                .finish_leave(&row, &parts, since, steps.leave_discards, report)
+                .await;
         }
         // Any device of the owner finishes a deletion another one started.
         let deleting = match steps.delete {
@@ -229,6 +283,7 @@ impl SharedSpaces {
         row: &SpaceRow,
         parts: &SpaceParts,
         since: DateTime<Utc>,
+        discard_pending: bool,
         report: &mut ReconcileReport,
     ) -> Result<(), DomainError> {
         let space_id = row.space_id.as_str();
@@ -237,6 +292,11 @@ impl SharedSpaces {
             // Not admitted here yet: nobody would accept what this person signs, so nobody can be told.
             if let Some(me) = me {
                 if me.left_at.is_none() && me.removed_at.is_none() {
+                    // Added after the person asked to leave: it goes first, however long it takes.
+                    if !discard_pending && self.unsent(space_id, parts).await?.is_some() {
+                        report.pending = true;
+                        return self.request_sync(parts).await;
+                    }
                     let op = parts.writer.left_op(&context, since).await?;
                     parts.writer.record_ops(&context, &[op]).await?;
                 }
@@ -247,9 +307,30 @@ impl SharedSpaces {
             }
         }
         for channel_id in channels(row) {
-            self.deps.telegram.leave_channel(channel_id).await?;
+            self.end_channel(self.deps.telegram.leave_channel(channel_id).await, since)?;
         }
         self.end_space(space_id, SpaceEndReason::Left).await
+    }
+
+    /// `space_uploads_pending` when this device holds something the space does not have yet.
+    async fn unsent(&self, space_id: &str, parts: &SpaceParts) -> Result<Option<DomainError>, DomainError> {
+        let uploads = self.deps.cleanup.pending_uploads(space_id).await?;
+        let changes = parts.outbox.backlog(0).await?.count;
+        Ok((uploads + changes > 0).then(|| uploads_pending(uploads, changes)))
+    }
+
+    /// The person asked for this end. A channel Telegram does not list may only be missing from an incomplete list, so
+    /// it is asked for again, but not for ever: by then the space's own row says it is over.
+    fn end_channel(&self, result: Result<(), DomainError>, since: DateTime<Utc>) -> Result<(), DomainError> {
+        match result {
+            Err(error)
+                if error.code == CHANNEL_NOT_LISTED
+                    && self.deps.clock.now() - since >= Duration::hours(ANNOUNCE_HOURS) =>
+            {
+                Ok(())
+            }
+            result => result,
+        }
     }
 
     async fn finish_delete(
@@ -272,7 +353,7 @@ impl SharedSpaces {
         }
         self.close_invites(space_id).await?;
         for channel_id in channels(row) {
-            self.deps.telegram.delete_channel(channel_id).await?;
+            self.end_channel(self.deps.telegram.delete_channel(channel_id).await, since)?;
         }
         self.end_space(space_id, SpaceEndReason::Closed).await
     }
@@ -293,8 +374,9 @@ impl SharedSpaces {
         ))
     }
 
-    /// Telegram answers for a channel this account was thrown out of, or that was deleted, as for one it never saw.
-    /// Asked only once the space's sync fails that way (or the owner closed the space).
+    /// Whether Telegram refuses both channels to this account. Asked only once the space's sync fails (or the owner
+    /// closed the space). A channel that is merely not in the account's list proves nothing: `my_role` fails then, and
+    /// the space stays here with its sync error.
     async fn check_access(
         &self,
         row: &SpaceRow,
@@ -312,11 +394,17 @@ impl SharedSpaces {
             if held.is_some() {
                 parts.state.delete_value(SPACE_ACCESS_FAILURES).await?;
             }
+            self.meet_channels(row, parts).await;
             return Ok(());
         }
         report.pending = true;
         for channel_id in channels(row) {
-            if self.deps.telegram.my_role(channel_id).await? != ChannelRole::None {
+            let role = match self.deps.telegram.my_role(channel_id).await {
+                // The owner signed that the space is over: no list has to confirm it.
+                Err(error) if deleted && error.code == CHANNEL_NOT_LISTED => ChannelRole::None,
+                role => role?,
+            };
+            if role != ChannelRole::None {
                 if held.is_some() {
                     parts.state.delete_value(SPACE_ACCESS_FAILURES).await?;
                 }
@@ -333,6 +421,27 @@ impl SharedSpaces {
         }
         let text = serde_json::to_string(&failures).map_err(|_| DomainError::integrity("space_access"))?;
         parts.state.set_value(SPACE_ACCESS_FAILURES, &text).await
+    }
+
+    /// Once per space, while everything works: later a channel can only be asked about by the name Telegram gives it
+    /// now.
+    async fn meet_channels(&self, row: &SpaceRow, parts: &SpaceParts) {
+        if let Err(error) = self.try_meet_channels(row, parts).await {
+            tracing::info!(
+                "The channels of a shared space will be looked up again ({})",
+                error.code
+            );
+        }
+    }
+
+    async fn try_meet_channels(&self, row: &SpaceRow, parts: &SpaceParts) -> Result<(), DomainError> {
+        if parts.state.get_value(SPACE_CHANNELS_MET).await?.is_some() {
+            return Ok(());
+        }
+        for channel_id in channels(row) {
+            self.deps.telegram.my_role(channel_id).await?;
+        }
+        parts.state.set_value(SPACE_CHANNELS_MET, "1").await
     }
 
     /// Unmount a space (its keys go now, its content with [`SharedSpaces::purge_ended`]) and tell this person's other

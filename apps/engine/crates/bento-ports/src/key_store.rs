@@ -3,6 +3,8 @@ use async_trait::async_trait;
 use bento_domain::errors::DomainError;
 
 pub const TELEGRAM_SESSION: &str = "telegram.session";
+/// `{channel id: access hash}` of the shared spaces' channels this account can name (JSON).
+pub const TELEGRAM_SPACE_CHANNELS: &str = "telegram.space_channels";
 pub const VAULT_KEYRING: &str = "vault.keyring";
 pub const DEVICE_IDENTITY: &str = "device.identity";
 

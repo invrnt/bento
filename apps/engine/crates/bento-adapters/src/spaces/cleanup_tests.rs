@@ -319,6 +319,30 @@ async fn purge_leaves_nothing_of_the_space_and_everything_of_the_others() {
 }
 
 #[tokio::test]
+async fn uploads_that_never_left_this_device_are_counted_per_space() {
+    let fixture = Fixture::new();
+    assert_eq!(fixture.cleanup.pending_uploads(KEEP).await.unwrap(), 1);
+
+    let telegram = |id: &str, kind: &str| {
+        format!(
+            "INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, created_at, format_version, \
+             space_id) VALUES ('{id}', 'asset_KEEP', 'telegram', '{kind}', '{id}', 3, '2026-01-01', 2, '{KEEP}')"
+        )
+    };
+    fixture.db.exec(&telegram("pre_KEEP", "preview"));
+    assert_eq!(fixture.cleanup.pending_uploads(KEEP).await.unwrap(), 1);
+    fixture.db.exec(&telegram("orig_KEEP", "original"));
+    assert_eq!(fixture.cleanup.pending_uploads(KEEP).await.unwrap(), 0);
+
+    // What is in the trash is not missed.
+    assert_eq!(fixture.cleanup.pending_uploads(GONE).await.unwrap(), 1);
+    fixture
+        .db
+        .exec("UPDATE assets SET deleted_at = '2026-01-02' WHERE id = 'asset_GONE'");
+    assert_eq!(fixture.cleanup.pending_uploads(GONE).await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn purge_emits_nothing() {
     let fixture = Fixture::new();
     set_capture(&fixture.db.db, "dev_test");

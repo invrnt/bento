@@ -4,7 +4,7 @@
 //! builds its own in-memory client from it and rebuilds the client whenever the stored string changes (another
 //! process signed in or out), so API and worker never share client state.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,9 +16,9 @@ use tokio::sync::{Mutex as AsyncMutex, OwnedSemaphorePermit};
 
 use bento_domain::account::TelegramAccount;
 use bento_domain::errors::{DomainError, TELEGRAM_NOT_AUTHORIZED};
-use bento_ports::key_store::{KeyStorePort, TELEGRAM_SESSION};
+use bento_ports::key_store::{KeyStorePort, TELEGRAM_SESSION, TELEGRAM_SPACE_CHANNELS};
 
-use super::client::MtprotoClient;
+use super::client::{CHANNEL_ID_OFFSET, MtprotoClient};
 use super::errors::{MtprotoError, not_authorized, storage_unavailable, to_domain_error};
 use super::fast_upload::FastUploadSender;
 use super::messages::iter_dialogs;
@@ -228,11 +228,25 @@ pub struct MtprotoSession {
     state: parking_lot::Mutex<AuthState>,
     peers: parking_lot::Mutex<HashMap<i64, tl::enums::InputPeer>>,
     dialogs_lock: AsyncMutex<()>,
+    /// Access hashes of the shared spaces' channels, as stored; `None` until first needed.
+    space_channels: AsyncMutex<Option<BTreeMap<i64, i64>>>,
     short_request_timeout_ms: AtomicU64,
     uploads: Arc<parking_lot::Mutex<UploadPool>>,
     uploads_init: AsyncMutex<()>,
     upload_connections: usize,
     upload_idle: Duration,
+}
+
+/// The input peer of a channel by its marked id (`-100...`).
+fn channel_peer(marked_id: i64, access_hash: i64) -> Option<tl::enums::InputPeer> {
+    let channel_id = marked_id.checked_neg()?.checked_sub(CHANNEL_ID_OFFSET)?;
+    (channel_id > 0).then(|| {
+        tl::types::InputPeerChannel {
+            channel_id,
+            access_hash,
+        }
+        .into()
+    })
 }
 
 impl MtprotoSession {
@@ -251,6 +265,7 @@ impl MtprotoSession {
             state: parking_lot::Mutex::new(AuthState::default()),
             peers: parking_lot::Mutex::new(HashMap::new()),
             dialogs_lock: AsyncMutex::new(()),
+            space_channels: AsyncMutex::new(None),
             short_request_timeout_ms: AtomicU64::new((SHORT_REQUEST_TIMEOUT_SECONDS * 1000.0) as u64),
             uploads: Arc::new(parking_lot::Mutex::new(UploadPool::default())),
             uploads_init: AsyncMutex::new(()),
@@ -358,6 +373,7 @@ impl MtprotoSession {
                 slot.session_string = Some(stored);
                 *self.state.lock() = AuthState::default();
                 self.peers.lock().clear();
+                *self.space_channels.lock().await = None;
             }
             slot.client.clone().ok_or_else(not_authorized)?
         };
@@ -477,6 +493,10 @@ impl MtprotoSession {
     /// Drop the stored session and the client (after logging out).
     pub async fn forget(&self) -> Result<(), DomainError> {
         self.key_store.delete(TELEGRAM_SESSION).await?;
+        *self.space_channels.lock().await = None;
+        if let Err(error) = self.key_store.delete(TELEGRAM_SPACE_CHANNELS).await {
+            tracing::info!("Could not forget the channels of the shared spaces ({})", error.code);
+        }
         self.reload().await;
         Ok(())
     }
@@ -495,8 +515,21 @@ impl MtprotoSession {
 
     /// Input peer for a marked id; walks the dialogs once when the access hash is not known yet.
     pub async fn input_peer(&self, client: &MtprotoClient, peer_id: i64) -> Result<tl::enums::InputPeer, MtprotoError> {
+        self.find_peer(client, peer_id)
+            .await?
+            .ok_or_else(|| MtprotoError::Domain(storage_unavailable()))
+    }
+
+    /// Like [`Self::input_peer`], with `None` when the id could not be located: neither met since this client was
+    /// built (see [`Self::find_space_channel`]) nor in the dialog list. That list can be incomplete, so `None` does not
+    /// say that the chat is gone.
+    pub(super) async fn find_peer(
+        &self,
+        client: &MtprotoClient,
+        peer_id: i64,
+    ) -> Result<Option<tl::enums::InputPeer>, MtprotoError> {
         if let Some(cached) = self.peers.lock().get(&peer_id).cloned() {
-            return Ok(cached);
+            return Ok(Some(cached));
         }
         let mut peer = client.get_input_entity(peer_id);
         if peer.is_none() {
@@ -515,11 +548,47 @@ impl MtprotoSession {
             }
             peer = self.peers.lock().get(&peer_id).cloned();
         }
-        let Some(peer) = peer else {
-            return Err(MtprotoError::Domain(storage_unavailable()));
-        };
-        self.peers.lock().insert(peer_id, peer.clone());
+        if let Some(peer) = &peer {
+            self.peers.lock().insert(peer_id, peer.clone());
+        }
         Ok(peer)
+    }
+
+    /// [`Self::find_peer`] for a channel of a shared space, whose access hash also survives restarts: once this account
+    /// is out of a channel no list has it, and only the hash lets Telegram be asked about it.
+    pub(super) async fn find_space_channel(
+        &self,
+        client: &MtprotoClient,
+        channel_id: i64,
+    ) -> Result<Option<tl::enums::InputPeer>, MtprotoError> {
+        let mut stored = self.space_channels.lock().await;
+        let hashes = match stored.take() {
+            Some(hashes) => hashes,
+            // Unreadable means learning them again.
+            None => self
+                .key_store
+                .get(TELEGRAM_SPACE_CHANNELS)
+                .await?
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .unwrap_or_default(),
+        };
+        let hashes = stored.insert(hashes);
+        let met = self.peers.lock().contains_key(&channel_id);
+        if !met && let Some(peer) = hashes.get(&channel_id).and_then(|hash| channel_peer(channel_id, *hash)) {
+            self.remember_peer(channel_id, peer.clone());
+            return Ok(Some(peer));
+        }
+        let found = self.find_peer(client, channel_id).await?;
+        if let Some(tl::enums::InputPeer::Channel(channel)) = &found
+            && hashes.get(&channel_id) != Some(&channel.access_hash)
+        {
+            let mut changed = hashes.clone();
+            changed.insert(channel_id, channel.access_hash);
+            let bytes = serde_json::to_vec(&changed).map_err(|_| DomainError::integrity("space_channels"))?;
+            self.key_store.put(TELEGRAM_SPACE_CHANNELS, &bytes).await?;
+            *hashes = changed;
+        }
+        Ok(found)
     }
 
     pub fn remember_peer(&self, peer_id: i64, peer: tl::enums::InputPeer) {
@@ -612,6 +681,18 @@ mod tests {
         assert_eq!(mask_phone(Some("573001234512")).as_deref(), Some("+57 ••• ••• 12"));
         assert_eq!(mask_phone(Some("123")), None);
         assert_eq!(mask_phone(None), None);
+    }
+
+    #[test]
+    fn a_stored_channel_is_named_by_its_marked_id_and_hash() {
+        let marked = super::super::client::marked_channel_id(1234);
+        let Some(tl::enums::InputPeer::Channel(channel)) = channel_peer(marked, 99) else {
+            panic!("a channel");
+        };
+        assert_eq!((channel.channel_id, channel.access_hash), (1234, 99));
+        for other in [0, 77, -77, -CHANNEL_ID_OFFSET, i64::MIN] {
+            assert!(channel_peer(other, 99).is_none(), "{other} is not a channel");
+        }
     }
 
     #[test]

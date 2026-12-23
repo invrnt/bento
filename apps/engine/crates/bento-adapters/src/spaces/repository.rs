@@ -338,6 +338,20 @@ fn apply_effect(
             merge_owner_keys(conn, space_id, &added, now)?;
         }
     }
+    if let Some(readmission) = &effect.readmission {
+        conn.execute(
+            "UPDATE space_members SET key_version = ?1, sign_pub = ?2, box_pub = ?3 \
+             WHERE space_id = ?4 AND user_id = ?5",
+            params![
+                readmission.key_version,
+                b64url_encode(&readmission.sign_pub),
+                b64url_encode(&readmission.box_pub),
+                space_id,
+                readmission.user_id,
+            ],
+        )
+        .map_err(sql_error)?;
+    }
     let removed_at = to_db_datetime(at);
     for user_id in &effect.removed_user_ids {
         conn.execute(

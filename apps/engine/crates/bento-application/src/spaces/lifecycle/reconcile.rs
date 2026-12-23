@@ -16,6 +16,9 @@ impl SharedSpaces {
     pub async fn reconcile(&self) -> Result<ReconcileReport, DomainError> {
         let _guard = self.locked().await;
         let mut report = ReconcileReport::default();
+        if self.finish_forgetting(&mut report).await? {
+            return Ok(report);
+        }
         if self.deps.sessions.current(PERSONAL_SPACE_ID).await?.is_none() {
             return Ok(report);
         }
@@ -60,6 +63,8 @@ impl SharedSpaces {
             {
                 report.failed(space_id, &error);
             }
+            // An invitation may have ended in a removal.
+            report.pending |= !self.steps.get(space_id).await?.removals.is_empty();
         }
         if let Err(error) = self.step_joins(&mut report).await {
             report.failed("joins", &error);

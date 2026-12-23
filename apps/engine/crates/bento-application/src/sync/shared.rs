@@ -457,7 +457,7 @@ impl SyncEngine {
         };
         let effect = match validate(&registry) {
             Ok(effect) => effect,
-            Err(refusal @ (KeysRefusal::Grants | KeysRefusal::Sender)) => self
+            Err(refusal @ (KeysRefusal::Grants | KeysRefusal::Sender | KeysRefusal::Readmission)) => self
                 .channel_registry(shared, context, &registry, message.message_id)
                 .await?
                 .and_then(|registry| validate(&registry).ok())

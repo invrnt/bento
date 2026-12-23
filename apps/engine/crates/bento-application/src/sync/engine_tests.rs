@@ -2691,6 +2691,14 @@ mod shared_spaces {
         post_share(&forged.keys[&2]);
         let (context, _) = world.engine.pull(context).await.unwrap();
         assert!(!context.keyring.keys.contains_key(&2));
+        // One that says it is for keys this person will never have: whatever comes after it still counts.
+        let mut made_up = SpaceKeyShare::parse(&share_of(&world, 2, &forged.keys[&2], &[1])).unwrap();
+        made_up.shares.get_mut(&1).unwrap().0 = i64::MAX;
+        world
+            .transport
+            .add_document(SyncMessageKind::Invite, made_up.to_bytes(), AddOptions::default());
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert!(!context.keyring.keys.contains_key(&2));
         post_share(&real.keys[&2]);
         let (context, _) = world.engine.pull(context).await.unwrap();
         assert_eq!(context.keyring.keys[&2], real.keys[&2]);

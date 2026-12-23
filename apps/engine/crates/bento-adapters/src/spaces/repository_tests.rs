@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 
 use bento_domain::space_membership::OwnerKeys;
-use bento_domain::space_rules::{KeysEffect, Rekey};
+use bento_domain::space_rules::{KeysEffect, Readmission, Rekey};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{EPOCH_FLOOR, SPACE_KEYS_MISSING};
@@ -198,8 +198,14 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
             box_pub: vec![8; 32],
             proof: vec![0; 64],
         }),
+        readmission: Some(Readmission {
+            user_id: ALICE,
+            key_version: 2,
+            sign_pub: vec![11; 32],
+            box_pub: vec![12; 32],
+        }),
         removed_user_ids: vec![BOB],
-        grantees: BTreeMap::from([(OWNER, 2), (ALICE, 1)]),
+        grantees: BTreeMap::from([(OWNER, 2), (ALICE, 2)]),
     };
     repo.apply_keys_effect(SPACE, &effect, at(10), &[]).await.unwrap();
 
@@ -210,6 +216,12 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
     );
     let bob = repo.member(SPACE, BOB).await.unwrap().unwrap();
     assert_eq!(bob.removed_at, Some(at(10)));
+    let alice = repo.member(SPACE, ALICE).await.unwrap().unwrap();
+    assert_eq!(
+        (alice.key_version, alice.sign_pub, alice.box_pub),
+        (2, vec![11; 32], vec![12; 32]),
+        "readmitted with other keys"
+    );
     let anchor = repo.owner_keys(SPACE).await.unwrap().unwrap();
     assert_eq!(anchor.key_version, 2);
     assert_eq!(anchor.keys, BTreeMap::from([(1, vec![1; 32]), (2, vec![7; 32])]));
@@ -220,18 +232,19 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
         epoch: 3,
         sender_user_id: ALICE,
         rekey: Some(Rekey {
-            key_version: 2,
+            key_version: 3,
             sign_pub: vec![9; 32],
             box_pub: vec![10; 32],
             proof: vec![0; 64],
         }),
+        readmission: None,
         removed_user_ids: vec![BOB],
         grantees: BTreeMap::new(),
     };
     repo.apply_keys_effect(SPACE, &member_rekey, at(20), &[]).await.unwrap();
     assert_eq!(repo.member(SPACE, BOB).await.unwrap().unwrap().removed_at, Some(at(10)));
     let alice = repo.member(SPACE, ALICE).await.unwrap().unwrap();
-    assert_eq!((alice.key_version, alice.sign_pub), (2, vec![9; 32]));
+    assert_eq!((alice.key_version, alice.sign_pub), (3, vec![9; 32]));
     assert_eq!(repo.owner_keys(SPACE).await.unwrap().unwrap(), anchor);
 }
 
@@ -250,6 +263,7 @@ async fn a_keys_effect_and_its_sync_state_are_all_or_nothing() {
             box_pub: vec![8; 32],
             proof: vec![0; 64],
         }),
+        readmission: None,
         removed_user_ids: vec![ALICE],
         grantees: BTreeMap::from([(OWNER, 2)]),
     };

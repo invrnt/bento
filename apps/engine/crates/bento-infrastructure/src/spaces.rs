@@ -321,8 +321,9 @@ mod tests {
         }
     }
 
-    /// A row a build with shared spaces on left in the database.
+    /// A row a build with shared spaces on left in the database, which every process migrates before it opens it.
     async fn save_space(settings: &Settings) {
+        crate::db::run_migrations(settings).expect("migrations");
         let database = wiring::try_session_factory(settings).unwrap();
         let now = Utc::now();
         SQLiteSpaceRepository::new(database)

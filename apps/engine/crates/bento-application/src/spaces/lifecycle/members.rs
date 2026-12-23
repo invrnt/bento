@@ -6,10 +6,11 @@
 
 use std::collections::BTreeMap;
 
+use chrono::Duration;
 use serde_json::{Value, json};
 
 use bento_domain::errors::DomainError;
-use bento_domain::space_invites::RequestState;
+use bento_domain::space_invites::{InviteState, RequestState};
 use bento_domain::space_rules::MemberRecord;
 use bento_domain::spaces::{SPACE_NOT_READY, SpaceKind, SpaceRole};
 use bento_domain::sync_state::{
@@ -23,6 +24,9 @@ use crate::spaces::keys::{
     PostedKeys, SPACE_MEMBER_NOT_FOUND, SPACE_OWNER_CANNOT_BE_REMOVED, SPACE_SYNC_PENDING, safety_emojis,
 };
 use crate::sync::state::{SyncStateValues, format_timestamp};
+
+/// How long new keys of the organizer wait for a member registered already to get their grant.
+const REKEY_HOLD_MINUTES: i64 = 15;
 
 fn member_not_found() -> DomainError {
     DomainError::simple(SPACE_MEMBER_NOT_FOUND, "Member not found")
@@ -165,7 +169,7 @@ impl SharedSpaces {
         }
     }
 
-    async fn add_removal(&self, space_id: &str, user_id: i64, from_epoch: i64) -> Result<(), DomainError> {
+    pub(super) async fn add_removal(&self, space_id: &str, user_id: i64, from_epoch: i64) -> Result<(), DomainError> {
         let started_at = self.deps.clock.now();
         self.steps
             .update(space_id, move |steps| {
@@ -190,6 +194,7 @@ impl SharedSpaces {
                     steps.rekeys.push(RekeyStep {
                         device_id,
                         from_version,
+                        held_since: None,
                     });
                 }
             })
@@ -245,6 +250,7 @@ impl SharedSpaces {
                 steps = self.steps.get(space_id).await?;
             }
         }
+        let rekey = !steps.rekeys.is_empty() && !self.rekey_held(space_id).await?;
         let mut leaving = Vec::new();
         for removal in &steps.removals {
             let Some(member) = self.deps.registry.member(space_id, removal.user_id).await? else {
@@ -281,15 +287,46 @@ impl SharedSpaces {
             return self.request_sync(&parts).await;
         }
         let removed: Vec<i64> = leaving.iter().map(|member| member.user_id).collect();
-        if removed.is_empty() && steps.rekeys.is_empty() && steps.repair.is_none() {
+        if removed.is_empty() && !rekey && steps.repair.is_none() {
             return Ok(());
         }
-        let posted = if steps.rekeys.is_empty() {
-            parts.writer.write_keys_message(&context, &removed, None).await
-        } else {
+        let posted = if rekey {
             parts.writer.rekey(&context, &removed).await.map(|(posted, _)| posted)
+        } else {
+            parts.writer.write_keys_message(&context, &removed, None).await
         };
         self.note_posted(&parts, posted).await
+    }
+
+    /// Whether the organizer's own new keys wait: an invitation's link vouches only for the organizer's current ones, so
+    /// someone registered with it and not granted yet would be left without a way to get the space's keys. Never for
+    /// longer than [`REKEY_HOLD_MINUTES`]: a lost device must not keep working.
+    async fn rekey_held(&self, space_id: &str) -> Result<bool, DomainError> {
+        let registry = self.deps.registry.registry(space_id).await?;
+        let waiting = self.deps.invites.invites(Some(space_id)).await?.iter().any(|invite| {
+            invite.state == InviteState::Approved
+                && invite
+                    .approved_user_id
+                    .and_then(|user_id| registry.member(user_id))
+                    .is_some_and(|member| member.is_active())
+        });
+        if !waiting {
+            return Ok(false);
+        }
+        let now = self.deps.clock.now();
+        self.steps
+            .update(space_id, move |steps| {
+                for rekey in &mut steps.rekeys {
+                    rekey.held_since.get_or_insert(now);
+                }
+            })
+            .await?;
+        let limit = Duration::minutes(REKEY_HOLD_MINUTES);
+        let steps = self.steps.get(space_id).await?;
+        Ok(steps
+            .rekeys
+            .iter()
+            .all(|rekey| rekey.held_since.is_some_and(|since| now - since < limit)))
     }
 
     /// Drop the steps an applied keys message finished.
@@ -338,7 +375,7 @@ impl SharedSpaces {
     }
 
     /// Whether a keys message of this device waits to be met in the channel.
-    async fn keys_in_flight(&self, parts: &SpaceParts, floor: i64) -> Result<bool, DomainError> {
+    pub(super) async fn keys_in_flight(&self, parts: &SpaceParts, floor: i64) -> Result<bool, DomainError> {
         let values = SyncStateValues::new(parts.state.clone());
         let Some(posted) = values.get_json(SPACE_POSTED_KEYS).await? else {
             return Ok(false);
@@ -348,7 +385,7 @@ impl SharedSpaces {
         Ok(int("epoch") > floor && int("message_id") > cursor)
     }
 
-    async fn note_posted(
+    pub(super) async fn note_posted(
         &self,
         parts: &SpaceParts,
         posted: Result<PostedKeys, DomainError>,
@@ -396,6 +433,7 @@ mod tests {
             rekeys: vec![RekeyStep {
                 device_id: "dev_old".into(),
                 from_version: 1,
+                held_since: None,
             }],
             repair: Some(2),
             ..SpaceSteps::default()

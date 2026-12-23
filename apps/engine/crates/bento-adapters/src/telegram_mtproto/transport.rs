@@ -31,9 +31,9 @@ use super::client::{MAX_CHUNK_SIZE, MtprotoClient, input_peer_of_chat, marked_in
 use super::errors::{MtprotoError, is_flood_domain_error, storage_unavailable};
 use super::media::{media_of, own_reactions};
 use super::messages::{
-    DialogEntity, HISTORY_BATCH, RawMessage, cached_photo_bytes, delete_messages, file_location, full_channel,
-    get_message, iter_dialogs, message_document, message_file, messages_after, pin_message, send_document, send_text,
-    timestamp, unpin_message, updates_entities,
+    DialogEntity, FoundMessage, HISTORY_BATCH, RawMessage, cached_photo_bytes, delete_messages, file_location,
+    full_channel, get_message, iter_dialogs, message_document, message_file, messages_after, pin_message,
+    send_document, send_text, timestamp, unpin_message, updates_entities,
 };
 use super::session::MtprotoSession;
 use super::upload::upload_bytes;
@@ -195,8 +195,11 @@ impl VaultTransportPort for MtprotoVaultTransport {
                 let Some(pinned) = full.pinned_msg_id.filter(|id| *id != 0) else {
                     return Ok(None);
                 };
-                let Some(RawMessage::Message(message)) = get_message(&client, &channel, pinned).await? else {
-                    return Ok(None);
+                let message = match get_message(&client, &channel, pinned).await? {
+                    FoundMessage::Here(RawMessage::Message(message)) => message,
+                    FoundMessage::Here(RawMessage::Service(_)) | FoundMessage::Deleted => return Ok(None),
+                    // No answer is not "this vault has no header".
+                    FoundMessage::Unanswered => return Err(storage_unavailable().into()),
                 };
                 if message.media.is_some() {
                     return Ok(None);
@@ -710,13 +713,23 @@ impl Downloaded {
     }
 }
 
-/// Telegram answered, and the message is gone or carries nothing. Sync readers pass over such a message for good.
-fn nothing_to_download(sync_document: bool) -> DomainError {
-    if sync_document {
-        sync_message_missing()
-    } else {
-        storage_unavailable()
+/// The message whose media can be downloaded, or why there is none.
+///
+/// Sync readers pass over a `sync_message_missing` for good, so only Telegram saying that the message was deleted is
+/// one. Anything else without a document is `storage_unavailable`, to be asked again.
+fn downloadable(found: FoundMessage, sync_document: bool) -> Result<Box<tl::types::Message>, DomainError> {
+    let message = match found {
+        FoundMessage::Here(RawMessage::Message(message)) => message,
+        FoundMessage::Deleted if sync_document => return Err(sync_message_missing()),
+        _ => return Err(storage_unavailable()),
+    };
+    if sync_document && edited(&message) {
+        return Err(DomainError::integrity(SYNC_MESSAGE_EDITED));
     }
+    if message.media.is_none() || (sync_document && message_document(&message).is_none()) {
+        return Err(storage_unavailable());
+    }
+    Ok(message)
 }
 
 /// `download_media` of one message, re-fetching it when its file reference expired.
@@ -733,15 +746,7 @@ pub async fn download_message(
     sync_document: bool,
 ) -> Result<Downloaded, MtprotoError> {
     for attempt in 0..=FILE_REFERENCE_RETRIES {
-        let Some(RawMessage::Message(message)) = get_message(client, peer, message_id).await? else {
-            return Err(nothing_to_download(sync_document).into());
-        };
-        if sync_document && edited(&message) {
-            return Err(DomainError::integrity(SYNC_MESSAGE_EDITED).into());
-        }
-        if message.media.is_none() || (sync_document && message_document(&message).is_none()) {
-            return Err(nothing_to_download(sync_document).into());
-        }
+        let message = downloadable(get_message(client, peer, message_id).await?, sync_document)?;
         if let Some(max_bytes) = max_bytes {
             let size = message_file(&message).and_then(|file| file.size);
             if size.is_none_or(|size| size > max_bytes) {
@@ -948,6 +953,7 @@ fn error_kind(error: &MtprotoError) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::messages::{found_messages, split_messages};
     use super::*;
 
     #[test]
@@ -1063,8 +1069,92 @@ mod tests {
 
     #[test]
     fn only_a_missing_sync_document_is_missing_for_good() {
-        assert_eq!(nothing_to_download(true).code, "sync_message_missing");
-        assert_eq!(nothing_to_download(false).code, "storage_unavailable");
+        let raw = |message: RawMessage| match message {
+            RawMessage::Message(message) => tl::enums::Message::Message(*message),
+            RawMessage::Service(message) => tl::enums::Message::Service(*message),
+        };
+        let with_document = |edit_date: Option<i32>| {
+            let RawMessage::Message(mut message) = text_message(5, "", edit_date) else {
+                unreachable!()
+            };
+            let document = tl::types::Document {
+                id: 1,
+                access_hash: 1,
+                file_reference: Vec::new(),
+                date: 0,
+                mime_type: "application/octet-stream".to_string(),
+                size: 10,
+                thumbs: None,
+                video_thumbs: None,
+                dc_id: 2,
+                attributes: Vec::new(),
+            };
+            message.media = Some(
+                tl::types::MessageMediaDocument {
+                    nopremium: false,
+                    spoiler: false,
+                    video: false,
+                    round: false,
+                    voice: false,
+                    document: Some(document.into()),
+                    alt_documents: None,
+                    video_cover: None,
+                    video_timestamp: None,
+                    ttl_seconds: None,
+                }
+                .into(),
+            );
+            tl::enums::Message::Message(*message)
+        };
+        let service = tl::types::MessageService {
+            out: true,
+            mentioned: false,
+            media_unread: false,
+            reactions_are_possible: false,
+            silent: true,
+            post: true,
+            legacy: false,
+            id: 5,
+            from_id: None,
+            peer_id: tl::types::PeerChannel { channel_id: 1 }.into(),
+            saved_peer_id: None,
+            reply_to: None,
+            date: 0,
+            action: tl::enums::MessageAction::PinMessage,
+            reactions: None,
+            ttl_period: None,
+        };
+        let empty = |id: i32| -> tl::enums::Message { tl::types::MessageEmpty { id, peer_id: None }.into() };
+        let answer = |messages: Vec<tl::enums::Message>| -> tl::enums::messages::Messages {
+            tl::types::messages::Messages {
+                messages,
+                topics: Vec::new(),
+                chats: Vec::new(),
+                users: Vec::new(),
+            }
+            .into()
+        };
+        let code = |answer: tl::enums::messages::Messages, sync_document: bool| {
+            let found = found_messages(split_messages(answer).0, &[5]).remove(0);
+            downloadable(found, sync_document).map_or_else(|error| error.code, |_| "ok".to_string())
+        };
+        let missing = "sync_message_missing";
+        let unavailable = "storage_unavailable";
+        for (messages, sync, other) in [
+            (vec![with_document(None)], "ok", "ok"),
+            (vec![with_document(Some(9))], "integrity_failed", "ok"),
+            (vec![raw(text_message(5, "hola", None))], unavailable, unavailable),
+            (vec![service.into()], unavailable, unavailable),
+            (vec![empty(5)], missing, unavailable),
+            (vec![empty(6)], unavailable, unavailable),
+            (vec![raw(text_message(6, "hola", None))], unavailable, unavailable),
+            (Vec::new(), unavailable, unavailable),
+        ] {
+            assert_eq!(code(answer(messages.clone()), true), sync);
+            assert_eq!(code(answer(messages), false), other);
+        }
+        let unchanged = tl::types::messages::MessagesNotModified { count: 1 };
+        assert_eq!(code(unchanged.into(), true), unavailable);
     }
 
     #[test]

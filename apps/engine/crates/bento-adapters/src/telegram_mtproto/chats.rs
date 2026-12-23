@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use grammers_tl_types as tl;
+use tracing::info;
 
 use bento_domain::errors::DomainError;
 use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind};
@@ -64,7 +65,7 @@ impl MtprotoTelegramChats {
         Self { session }
     }
 
-    async fn chat(&self, client: &MtprotoClient, dialog: &DialogInfo) -> Result<Option<TelegramChat>, MtprotoError> {
+    async fn chat(&self, client: &MtprotoClient, dialog: &DialogInfo) -> Option<TelegramChat> {
         let peer_id = dialog.id;
         if let Some(peer) = &dialog.input_peer {
             self.session.remember_peer(peer_id, peer.clone());
@@ -74,7 +75,7 @@ impl MtprotoTelegramChats {
             title: dialog.name.clone(),
             kind,
         };
-        Ok(match &dialog.entity {
+        match &dialog.entity {
             DialogEntity::User { is_self: true } => Some(TelegramChat {
                 id: peer_id,
                 title: SAVED_MESSAGES_TITLE.to_string(),
@@ -87,13 +88,18 @@ impl MtprotoTelegramChats {
                 title,
             } => {
                 // Vault channels are always this account's own; those of a shared space may be the organizer's.
-                let shared = SpaceChannel::ALL.iter().any(|channel| channel.title() == title);
-                if (shared || (*creator && title.starts_with(VAULT_TITLE_PREFIX)))
+                if (is_space_title(title) || (*creator && title.starts_with(VAULT_TITLE_PREFIX)))
                     && let Some(peer) = &dialog.input_peer
                 {
-                    let full = full_channel(client, peer).await?;
-                    if has_bento_marker(&full.about) {
-                        return Ok(None);
+                    let about = match full_channel(client, peer).await {
+                        Ok(full) => Some(full.about),
+                        Err(error) => {
+                            info!("The description of a channel could not be read for the chat list: {error}");
+                            None
+                        }
+                    };
+                    if is_bento_channel(title, about.as_deref()) {
+                        return None;
                     }
                 }
                 Some(titled(TelegramChatKind::Channel))
@@ -102,7 +108,7 @@ impl MtprotoTelegramChats {
                 Some(titled(TelegramChatKind::Group))
             }
             DialogEntity::Other => None,
-        })
+        }
     }
 
     async fn scan_chats(
@@ -114,7 +120,7 @@ impl MtprotoTelegramChats {
         let mut saved: Vec<TelegramChat> = Vec::new();
         let mut others: Vec<TelegramChat> = Vec::new();
         for dialog in iter_dialogs(client, Some(DIALOG_SCAN_LIMIT)).await? {
-            let Some(chat) = self.chat(client, &dialog).await? else {
+            let Some(chat) = self.chat(client, &dialog).await else {
                 continue;
             };
             if !casefold(&chat.title).contains(needle) {
@@ -284,6 +290,19 @@ impl TelegramChatsPort for MtprotoTelegramChats {
     }
 }
 
+/// Whether `title` is exactly one Bento gives the channels of a shared space.
+fn is_space_title(title: &str) -> bool {
+    SpaceChannel::ALL.iter().any(|channel| channel.title() == title)
+}
+
+/// Whether a channel is one of Bento's own, never offered. Without its description (`None`), only the title tells.
+fn is_bento_channel(title: &str, about: Option<&str>) -> bool {
+    match about {
+        Some(about) => has_bento_marker(about),
+        None => is_space_title(title),
+    }
+}
+
 /// Case folding for the titles Bento compares (lowercase covers the scripts that matter here).
 fn casefold(text: &str) -> String {
     text.to_lowercase().replace('ß', "ss")
@@ -299,6 +318,18 @@ mod tests {
         assert!(is_media_filter("photo"));
         assert!(is_media_filter("document"));
         assert!(!is_media_filter("sticker"));
+    }
+
+    #[test]
+    fn a_channel_without_a_readable_description_is_judged_by_its_title() {
+        for channel in SpaceChannel::ALL {
+            let about = channel.about("spc_AAAAAAAAAAAAAAAAAAAAAA");
+            assert!(is_bento_channel(channel.title(), Some(&about)));
+            assert!(is_bento_channel(channel.title(), None));
+            assert!(!is_bento_channel(channel.title(), Some("hola")));
+        }
+        assert!(is_bento_channel("Bento recetas", Some("bento:v1:sync:vlt_x")));
+        assert!(!is_bento_channel("Bento recetas", None));
     }
 
     #[test]

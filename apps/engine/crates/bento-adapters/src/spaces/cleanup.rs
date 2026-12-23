@@ -677,6 +677,11 @@ const SPACE_JOBS: &str = concat!(
 /// Journal events that name one of the space's assets in their payload.
 const SPACE_EVENTS: &str = concat!(payload!("asset_id"), " IN (SELECT id FROM assets WHERE space_id = ?1)");
 
+const PENDING_UPLOADS: &str = "SELECT COUNT(*) FROM assets a WHERE a.space_id = ?1 AND a.deleted_at IS NULL \
+     AND EXISTS (SELECT 1 FROM blob_refs b WHERE b.asset_id = a.id AND b.kind = 'original' AND b.backend = 'local') \
+     AND NOT EXISTS (SELECT 1 FROM blob_refs b WHERE b.asset_id = a.id AND b.kind = 'original' \
+     AND b.backend = 'telegram')";
+
 const REMAINING_JOBS: &str = concat!(
     "SELECT 1 FROM jobs WHERE type <> 'space_unmount' AND status <> 'running' AND ",
     payload!("space_id"),
@@ -693,6 +698,19 @@ impl SpaceCleanupPort for SQLiteSpaceCleanup {
         run_blocking(&self.db, move |db| {
             db.with_conn(|conn| Ok(has_leftovers(conn, &space)))
                 .map_err(DomainError::from)?
+        })
+        .await
+    }
+
+    async fn pending_uploads(&self, space_id: &str) -> Result<i64, DomainError> {
+        let space = space_id.to_owned();
+        run_blocking(&self.db, move |db| {
+            db.with_conn(|conn| {
+                Ok(conn
+                    .query_row(PENDING_UPLOADS, params![space], |row| row.get(0))
+                    .map_err(sql_error))
+            })
+            .map_err(DomainError::from)?
         })
         .await
     }

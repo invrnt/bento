@@ -12,6 +12,7 @@ use bento_domain::telegram::TelegramChatKind;
 use bento_domain::vault::{CHAT_FOLDER_TITLE, VaultLayout};
 use bento_ports::spaces::{
     ChannelParticipant, ChannelRole, JoinLinkInfo, JoinRequestResult, JoinRequester, SpaceTransportPort,
+    channel_not_listed,
 };
 
 use super::cloud::{ExportInviteOptions, FakeCloud};
@@ -69,7 +70,7 @@ impl SpaceTransportPort for FakeSpaceTransport {
             .session
             .call_as(move |cloud, actor| cloud.revoke_chat_invite(channel_id, &hash, Some(actor)))
             .await;
-        match revoked {
+        match located(revoked) {
             Ok(_) => Ok(()),
             Err(error) if is_dead_link(&error) || is_gone(&error) => Ok(()),
             Err(error) => Err(error),
@@ -161,7 +162,8 @@ impl SpaceTransportPort for FakeSpaceTransport {
     }
 
     async fn remove_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError> {
-        self.session
+        let removed = self
+            .session
             .call_as(move |cloud, actor| {
                 match cloud.edit_admin(channel_id, user_id, None, Some(actor)) {
                     Ok(_) => {}
@@ -170,7 +172,8 @@ impl SpaceTransportPort for FakeSpaceTransport {
                 }
                 cloud.edit_banned(channel_id, user_id, true, Some(actor))
             })
-            .await
+            .await;
+        located(removed)
     }
 
     async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError> {
@@ -178,7 +181,7 @@ impl SpaceTransportPort for FakeSpaceTransport {
             .session
             .call_as(move |cloud, actor| cloud.chat(channel_id, Some(actor)))
             .await;
-        match chat {
+        match located(chat) {
             Ok(chat) => Ok(channel_role(chat.role, chat.admin_rights.as_ref())),
             Err(error) if is_gone(&error) => Ok(ChannelRole::None),
             Err(error) => Err(error),
@@ -207,7 +210,7 @@ impl SpaceTransportPort for FakeSpaceTransport {
                 cloud.add_to_folder(CHAT_FOLDER_TITLE, &[channel_id], Some(actor))
             })
             .await;
-        match tidied {
+        match located(tidied) {
             Err(error) if error.code != "storage_unavailable" => Err(error),
             _ => Ok(()),
         }
@@ -218,7 +221,7 @@ impl SpaceTransportPort for FakeSpaceTransport {
             .session
             .call_as(move |cloud, actor| cloud.leave_channel(channel_id, Some(actor)))
             .await;
-        done_when_gone(left)
+        done_when_gone(located(left))
     }
 
     async fn delete_channel(&self, channel_id: i64) -> Result<(), DomainError> {
@@ -226,7 +229,7 @@ impl SpaceTransportPort for FakeSpaceTransport {
             .session
             .call_as(move |cloud, actor| cloud.delete_channel(channel_id, Some(actor)))
             .await;
-        done_when_gone(deleted)
+        done_when_gone(located(deleted))
     }
 
     async fn profile_photo(&self, user_id: i64) -> Result<Option<Vec<u8>>, DomainError> {
@@ -288,9 +291,21 @@ fn is_dead_link(error: &DomainError) -> bool {
     has_reason(error, INVITE_HASH_EXPIRED) || has_reason(error, INVITE_HASH_INVALID)
 }
 
-/// This account is not in the channel, or there is no such channel (the cloud gives no reason then).
+/// The cloud gives no reason for a chat id it never had, which is not a refusal (a deleted channel is
+/// `CHANNEL_PRIVATE`).
+fn located<T>(result: Result<T, DomainError>) -> Result<T, DomainError> {
+    result.map_err(|error| {
+        if error.code == "storage_unavailable" && reason(&error).is_none() {
+            channel_not_listed()
+        } else {
+            error
+        }
+    })
+}
+
+/// This account is not in the channel, or it was deleted.
 fn is_gone(error: &DomainError) -> bool {
-    error.code == "storage_unavailable" && matches!(reason(error), None | Some(CHANNEL_PRIVATE | USER_NOT_PARTICIPANT))
+    has_reason(error, CHANNEL_PRIVATE) || has_reason(error, USER_NOT_PARTICIPANT)
 }
 
 fn link_error(error: DomainError) -> DomainError {
@@ -315,6 +330,7 @@ mod tests {
     use crate::fake_telegram::cloud::tests::{ANA, BETO, CARLOS, DANI, ManualClock, START, note, text};
     use crate::fake_telegram::transport::FakeVaultTransport;
     use bento_domain::sync::{SYNC_MESSAGE_MISSING, SyncMessageKind};
+    use bento_ports::spaces::CHANNEL_NOT_LISTED;
     use chrono::Duration;
     use std::path::Path;
 
@@ -523,9 +539,48 @@ mod tests {
             owner.delete_channel(sync).await.unwrap();
         }
         assert_eq!(owner.my_role(sync).await.unwrap(), ChannelRole::None);
-        assert_eq!(owner.my_role(-1).await.unwrap(), ChannelRole::None);
-        member.leave_channel(-1).await.unwrap();
-        owner.delete_channel(-1).await.unwrap();
+        // Everyone else is refused too, whether or not they had left.
+        assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::None);
+        member.leave_channel(sync).await.unwrap();
+        member.tidy_channel(sync).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_channel_that_cannot_be_located_is_not_gone() {
+        let directory = tempfile::tempdir().unwrap();
+        let clock = ManualClock::new(START);
+        let (_ana, owner) = person(directory.path(), &clock, None).await;
+        for error in [
+            owner.my_role(-1).await.unwrap_err(),
+            owner.leave_channel(-1).await.unwrap_err(),
+            owner.delete_channel(-1).await.unwrap_err(),
+            owner.tidy_channel(-1).await.unwrap_err(),
+            owner
+                .revoke_join_link(-1, "https://t.me/+desconocido")
+                .await
+                .unwrap_err(),
+            owner.remove_member(-1, CARLOS).await.unwrap_err(),
+        ] {
+            assert_eq!(error.code, CHANNEL_NOT_LISTED);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_revoked_link_is_revoked_for_members_too() {
+        let directory = tempfile::tempdir().unwrap();
+        let clock = ManualClock::new(START);
+        let (_ana, owner) = person(directory.path(), &clock, None).await;
+        let sync = owner.create_space_channels(SPACE).await.unwrap().sync_channel_id;
+        let revoked = owner.export_join_link(sync, "Bento", in_a_day()).await.unwrap();
+        let expired = owner.export_join_link(sync, "Bento", in_a_day()).await.unwrap();
+        assert!(owner.check_join_link(&hash_of(&revoked)).await.unwrap().already_member);
+        owner.revoke_join_link(sync, &revoked).await.unwrap();
+        clock.advance(2.0 * 86_400.0);
+        assert_eq!(
+            owner.check_join_link(&hash_of(&revoked)).await.unwrap_err().code,
+            SPACE_INVITE_REVOKED
+        );
+        assert!(owner.check_join_link(&hash_of(&expired)).await.unwrap().already_member);
     }
 
     #[tokio::test]

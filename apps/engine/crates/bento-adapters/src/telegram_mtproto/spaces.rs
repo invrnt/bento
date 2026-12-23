@@ -17,6 +17,7 @@ use bento_domain::space_invites::{SPACE_INVITE_REVOKED, invite_error};
 use bento_domain::vault::VaultLayout;
 use bento_ports::spaces::{
     ChannelParticipant, ChannelRole, JoinLinkInfo, JoinRequestResult, JoinRequester, SpaceTransportPort,
+    channel_not_listed,
 };
 
 use super::client::{MtprotoClient, input_channel, marked_channel_id, marked_peer_id};
@@ -105,22 +106,19 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let revoked = async {
-                    let peer = session.input_peer(&client, channel_id).await?;
-                    client
-                        .invoke(&tl::functions::messages::EditExportedChatInvite {
-                            revoked: true,
-                            peer,
-                            link: link.to_string(),
-                            expire_date: None,
-                            usage_limit: None,
-                            request_needed: None,
-                            title: None,
-                        })
-                        .await?;
-                    Ok::<(), MtprotoError>(())
-                }
-                .await;
+                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
+                let revoked = client
+                    .invoke(&tl::functions::messages::EditExportedChatInvite {
+                        revoked: true,
+                        peer,
+                        link: link.to_string(),
+                        expire_date: None,
+                        usage_limit: None,
+                        request_needed: None,
+                        title: None,
+                    })
+                    .await
+                    .map(|_| ());
                 match revoked {
                     Err(error) if is_dead_link(&error) => Ok(()),
                     other => done_when_gone(other),
@@ -222,7 +220,7 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let peer = session.input_peer(&client, channel_id).await?;
+                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
                 let Some(user) = find_user(&client, &peer, user_id).await? else {
                     // Not in the channel, and Telegram does not tell us how to name them in a ban. They have no
                     // access, and coming back needs an approval.
@@ -255,16 +253,8 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let found = async {
-                    let peer = session.input_peer(&client, channel_id).await?;
-                    participant(&client, &peer, tl::enums::InputPeer::PeerSelf).await
-                }
-                .await;
-                match found {
-                    Ok(found) => Ok(member_of(&found).map_or(ChannelRole::None, |member| member.role)),
-                    Err(error) if is_gone(&error) => Ok(ChannelRole::None),
-                    Err(error) => Err(error),
-                }
+                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
+                role_of(participant(&client, &peer, tl::enums::InputPeer::PeerSelf).await)
             })
             .await
     }
@@ -289,12 +279,9 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let tidied = async {
-                    let peer = session.input_peer(&client, channel_id).await?;
-                    tidy(&client, std::slice::from_ref(&peer)).await
-                }
-                .await;
-                done_when_gone(tidied)
+                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
+                // What Telegram refuses, also for a channel that is gone, is skipped there.
+                tidy(&client, std::slice::from_ref(&peer)).await
             })
             .await
     }
@@ -303,16 +290,13 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let left = async {
-                    let peer = session.input_peer(&client, channel_id).await?;
-                    client
-                        .invoke(&tl::functions::channels::LeaveChannel {
-                            channel: channel_of(&peer)?,
-                        })
-                        .await?;
-                    Ok::<(), MtprotoError>(())
-                }
-                .await;
+                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
+                let left = client
+                    .invoke(&tl::functions::channels::LeaveChannel {
+                        channel: channel_of(&peer)?,
+                    })
+                    .await
+                    .map(|_| ());
                 done_when_gone(left)
             })
             .await
@@ -322,16 +306,13 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let deleted = async {
-                    let peer = session.input_peer(&client, channel_id).await?;
-                    client
-                        .invoke(&tl::functions::channels::DeleteChannel {
-                            channel: channel_of(&peer)?,
-                        })
-                        .await?;
-                    Ok::<(), MtprotoError>(())
-                }
-                .await;
+                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
+                let deleted = client
+                    .invoke(&tl::functions::channels::DeleteChannel {
+                        channel: channel_of(&peer)?,
+                    })
+                    .await
+                    .map(|_| ());
                 done_when_gone(deleted)
             })
             .await
@@ -342,11 +323,9 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let photo = self
             .session
             .call(move |client| async move {
-                let peer = match session.input_peer(&client, user_id).await {
-                    Ok(peer) => peer,
-                    // Nobody this process has met since it started.
-                    Err(error) if is_gone(&error) => return Ok(None),
-                    Err(error) => return Err(error),
+                // Nobody this process has met since it started.
+                let Some(peer) = session.find_peer(&client, user_id).await? else {
+                    return Ok(None);
                 };
                 let users = client
                     .invoke(&tl::functions::users::GetUsers {
@@ -728,17 +707,40 @@ fn link_error(error: MtprotoError) -> MtprotoError {
     }
 }
 
-/// This account is not in the channel, or there is no such channel (`input_peer` finds none and gives no reason).
+/// A channel that could not be located is not gone: only Telegram's refusal of a request that names it is.
+fn located(peer: Option<tl::enums::InputPeer>) -> Result<tl::enums::InputPeer, MtprotoError> {
+    peer.ok_or_else(|| MtprotoError::Domain(channel_not_listed()))
+}
+
+/// Telegram refused a request that named the channel by its access hash: this account is not in it, or it was deleted.
+/// Not `CHANNEL_INVALID`: that is the answer to a hash that is not this account's.
 fn is_gone(error: &MtprotoError) -> bool {
-    match error {
-        MtprotoError::Domain(domain) => *domain == storage_unavailable(),
-        _ => error.is("CHANNEL_PRIVATE") || error.is("CHANNEL_INVALID") || error.is("USER_NOT_PARTICIPANT"),
+    error.is("CHANNEL_PRIVATE") || error.is("USER_NOT_PARTICIPANT")
+}
+
+/// `CHANNEL_INVALID` as the [`channel_not_listed`] it amounts to: this account cannot name the channel.
+fn named<T>(result: Result<T, MtprotoError>) -> Result<T, MtprotoError> {
+    result.map_err(|error| {
+        if error.is("CHANNEL_INVALID") {
+            MtprotoError::Domain(channel_not_listed())
+        } else {
+            error
+        }
+    })
+}
+
+/// This account's role from Telegram's answer about itself.
+fn role_of(found: Result<tl::enums::ChannelParticipant, MtprotoError>) -> Result<ChannelRole, MtprotoError> {
+    match found {
+        Ok(found) => Ok(member_of(&found).map_or(ChannelRole::None, |member| member.role)),
+        Err(error) if is_gone(&error) => Ok(ChannelRole::None),
+        Err(error) => named(Err(error)),
     }
 }
 
 fn done_when_gone(result: Result<(), MtprotoError>) -> Result<(), MtprotoError> {
     match result {
-        Err(error) if !is_gone(&error) => Err(error),
+        Err(error) if !is_gone(&error) => named(Err(error)),
         _ => Ok(()),
     }
 }
@@ -753,6 +755,7 @@ fn unless_not_modified(result: Result<(), MtprotoError>) -> Result<(), MtprotoEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bento_ports::spaces::CHANNEL_NOT_LISTED;
 
     fn user(id: i64, first: &str, username: Option<&str>, contact: bool) -> tl::enums::User {
         tl::types::User {
@@ -991,19 +994,46 @@ mod tests {
             rpc_error(400, "CHANNEL_PRIVATE", None),
             rpc_error(406, "CHANNEL_PRIVATE", None),
             rpc_error(400, "USER_NOT_PARTICIPANT", None),
-            storage_unavailable().into(),
         ] {
             assert!(done_when_gone(Err(error)).is_ok());
         }
         for error in [
             rpc_error(400, "USER_CREATOR", None),
+            rpc_error(400, "CHANNEL_INVALID", None),
             rpc_error(420, "FLOOD_WAIT_5", None),
             MtprotoError::Timeout,
+            storage_unavailable().into(),
+            channel_not_listed().into(),
         ] {
             assert!(done_when_gone(Err(error)).is_err());
         }
         assert!(unless_not_modified(Err(rpc_error(400, "CHAT_NOT_MODIFIED", None))).is_ok());
         assert!(unless_not_modified(Err(rpc_error(400, "CHAT_ADMIN_REQUIRED", None))).is_err());
+    }
+
+    #[test]
+    fn only_a_refusal_means_out_of_the_channel() {
+        for name in ["CHANNEL_PRIVATE", "USER_NOT_PARTICIPANT"] {
+            assert_eq!(role_of(Err(rpc_error(400, name, None))).unwrap(), ChannelRole::None);
+        }
+        let peer: tl::enums::Peer = tl::types::PeerUser { user_id: 7 }.into();
+        let left = tl::types::ChannelParticipantLeft { peer };
+        assert_eq!(role_of(Ok(left.into())).unwrap(), ChannelRole::None);
+
+        let unlisted = located(None).unwrap_err();
+        let wrong_hash = role_of(Err(rpc_error(400, "CHANNEL_INVALID", None))).unwrap_err();
+        for error in [&unlisted, &wrong_hash] {
+            assert!(matches!(error, MtprotoError::Domain(error) if error.code == CHANNEL_NOT_LISTED));
+        }
+        for error in [
+            unlisted,
+            storage_unavailable().into(),
+            rpc_error(400, "CHAT_ADMIN_REQUIRED", None),
+            MtprotoError::Timeout,
+        ] {
+            assert!(role_of(Err(error)).is_err());
+        }
+        assert!(located(Some(tl::enums::InputPeer::PeerSelf)).is_ok());
     }
 
     #[test]

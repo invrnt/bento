@@ -3,6 +3,8 @@
 //! An invitation's secret and Telegram links are in the key store before its row exists, and leave it last: a finished
 //! invitation that still has them is one whose links may still be open, so the next pass closes it again.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -15,7 +17,7 @@ use bento_domain::space_invites::{
     invite_error, telegram_invite_hash,
 };
 use bento_domain::space_membership::{InviteFields, MemberKeys, OwnerKeys, invite_store_name};
-use bento_domain::space_rules::{MemberEntry, Registry};
+use bento_domain::space_rules::{MemberEntry, Readmission, Registry};
 use bento_domain::spaces::{INVITE_LIFETIME_DAYS, MAX_OPEN_INVITES, MAX_SPACE_MEMBERS, SpaceRole};
 use bento_domain::sync::{SYNC_MESSAGE_MISSING, SyncMessageKind};
 use bento_domain::sync_codec::b64url_encode;
@@ -34,12 +36,19 @@ const SCAN_PAGE: i64 = 100;
 pub(super) const SCAN_PAGES: usize = 20;
 /// Largest hello or grant worth downloading.
 const MAX_INVITE_DOCUMENT_BYTES: i64 = 256 * 1024;
+/// People whose hello for one invitation is remembered; the approved account always is.
+const MAX_HELLOS: usize = 50;
+/// How long after its expiry a cancelled invitation is still watched for a member another device of the organizer
+/// registered with it.
+const SHUT_OUT_WATCH_DAYS: i64 = 7;
 
 /// An invitation as its organizer sees it. The links are there only while it is open.
 #[derive(Clone, PartialEq, Eq)]
 pub struct InviteView {
     pub invite: InviteRow,
     pub requests: Vec<InviteRequestRow>,
+    /// Those of `requests` who are active members already: approving one replaces the keys of their other devices.
+    pub readmissions: Vec<i64>,
     /// `bento://invite?...`
     pub deep_link: Option<String>,
     /// `https://<site>/invite#...`; also absent without a public site.
@@ -51,20 +60,81 @@ impl std::fmt::Debug for InviteView {
         f.debug_struct("InviteView")
             .field("invite", &self.invite)
             .field("requests", &self.requests)
+            .field("readmissions", &self.readmissions)
             .field("has_link", &self.deep_link.is_some())
             .finish()
     }
 }
 
-/// Where this device is with one invitation (`SPACE_HELLO_PREFIX + invite_id`, space sync state).
+/// The keys someone who holds the link introduced. Public.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct HelloKeys {
+    message_id: i64,
+    name: String,
+    username: Option<String>,
+    key_version: i64,
+    sign_pub: Vec<u8>,
+    box_pub: Vec<u8>,
+}
+
+/// What this device read about one invitation (`SPACE_HELLO_PREFIX + invite_id`, space sync state). It goes last when
+/// the invitation is closed: while it is there, closing is not done.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 struct InviteProgress {
     /// Every message up to this one was looked at.
     after: i64,
-    /// The organizer's key version in the link (known on the device that made it).
+    /// The first authentic hello of each account: a later one with other keys changes nothing.
+    hellos: BTreeMap<i64, HelloKeys>,
+    /// Whom the first grant signed by the organizer is for.
     #[serde(skip_serializing_if = "Option::is_none")]
-    key_version: Option<i64>,
+    granted: Option<i64>,
+    /// Accounts put out of the channels without being members. A `member` row of theirs that arrives later is another
+    /// device of the organizer that did not know.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    shut_out: BTreeSet<i64>,
+}
+
+impl InviteProgress {
+    fn note_hello(&mut self, message_id: i64, hello: SpaceHello, approved: Option<i64>) {
+        if self.hellos.len() >= MAX_HELLOS && approved != Some(hello.user_id) {
+            return;
+        }
+        self.hellos.entry(hello.user_id).or_insert(HelloKeys {
+            message_id,
+            name: hello.name,
+            username: hello.username,
+            key_version: hello.key_version,
+            sign_pub: hello.sign_pub,
+            box_pub: hello.box_pub,
+        });
+    }
+
+    /// Whether `user_id` is an active member with the keys they introduced with this invitation.
+    fn registered(&self, registry: &Registry, user_id: i64) -> bool {
+        let member = registry.member(user_id).filter(|member| member.is_active());
+        member
+            .zip(self.hellos.get(&user_id))
+            .is_some_and(|(member, hello)| member.sign_pub == hello.sign_pub && member.box_pub == hello.box_pub)
+    }
+
+    fn registered_users(&self, registry: &Registry) -> impl Iterator<Item = i64> {
+        self.hellos
+            .keys()
+            .copied()
+            .filter(move |user_id| self.registered(registry, *user_id))
+    }
+
+    /// Whom the invitation is for when two devices of the organizer approved different people: the first who got the
+    /// keys, else the first registered with it, else the approval that won in personal sync. Every device reads the
+    /// same channel, so all of them end up with the same person.
+    fn winner(&self, registry: &Registry, approved: Option<i64>) -> Option<i64> {
+        let first_registered = || {
+            self.registered_users(registry)
+                .min_by_key(|user_id| self.hellos[user_id].message_id)
+        };
+        self.granted.or_else(first_registered).or(approved)
+    }
 }
 
 /// The invitation documents of one page of a Sync channel.
@@ -117,18 +187,15 @@ fn same_bytes(left: &[u8], right: &[u8]) -> bool {
     left.len() == right.len() && left.iter().zip(right).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
 }
 
-/// Whether `hello` comes from the admitted account and from someone who holds the link: right space, invitation and
-/// account, `tag` made with the link's secret, `sig` made with the keys it announces.
+/// Whether `hello` comes from someone who holds the link: right space and invitation, `tag` made with the link's
+/// secret, `sig` made with the keys it announces.
 fn authentic_hello(
     crypto: &dyn SpaceCryptoPort,
     hello: &SpaceHello,
     invite: &InviteRow,
     secret: &[u8],
 ) -> Result<bool, DomainError> {
-    if hello.space_id != invite.space_id
-        || hello.invite_id != invite.id
-        || Some(hello.user_id) != invite.approved_user_id
-    {
+    if hello.space_id != invite.space_id || hello.invite_id != invite.id {
         return Ok(false);
     }
     let tag = crypto.invite_tag(secret, &invite.id, &SpaceHello::tag_message(&hello.document))?;
@@ -200,6 +267,7 @@ impl SharedSpaces {
             secret: self.deps.crypto.random_secret(),
             sync_link,
             files_link,
+            owner_key_version: Some(member_keys(&context)?.key_version),
         };
         // The row first, as cancelled: the links a crash leaves in the key store are then found and closed.
         let unopened = InviteRow {
@@ -212,15 +280,10 @@ impl SharedSpaces {
             .put(&invite_store_name(&invite.id), &secret.to_bytes())
             .await?;
         // Nobody can have answered yet: what the engine pulled so far needs no second look.
-        let after = parts
-            .state
-            .get_value(CURSOR)
-            .await?
-            .and_then(|text| text.parse().ok())
-            .unwrap_or(0);
+        let after = self.cursor(&parts).await?;
         let progress = InviteProgress {
             after,
-            key_version: Some(member_keys(&context)?.key_version),
+            ..InviteProgress::default()
         };
         self.save_progress(&parts, &invite.id, &progress).await?;
         self.deps.invites.save_invite(&invite).await?;
@@ -254,17 +317,18 @@ impl SharedSpaces {
         }
         if !invite.state.is_finished() {
             let registry = self.deps.registry.registry(space_id).await?;
+            let parts = self.parts(space_id)?;
+            let progress = self.progress(&parts, invite_id).await?.unwrap_or_default();
             // Admitted: only the grant is missing, and taking that away is removing a member.
             if invite
                 .approved_user_id
-                .is_some_and(|user_id| is_active(&registry, user_id))
+                .is_some_and(|user_id| progress.registered(&registry, user_id))
             {
                 return Err(invite_error(SPACE_INVITE_USED));
             }
             self.mark_finished(&mut invite, InviteState::Revoked).await?;
             // Cancelled from here on; what Telegram did not take now, the next pass repeats.
-            self.forget_progress(&self.parts(space_id)?, invite_id).await?;
-            if let Err(error) = self.close_invite(&context, &invite).await {
+            if let Err(error) = self.close_invite(&context, &parts, &invite).await {
                 tracing::warn!("Could not close a cancelled invitation yet ({})", error.code);
             }
         }
@@ -273,6 +337,9 @@ impl SharedSpaces {
 
     /// Admit the account `user_id`, which asked to join with this invitation. The keys follow by themselves once that
     /// person's device introduces itself.
+    ///
+    /// An active member who asks again (`InviteView::readmissions`) lost their keys: approving them replaces the keys
+    /// the space has for them with those of the device that asks. Nothing else lets anybody's keys be replaced.
     pub async fn approve_request(
         &self,
         space_id: &str,
@@ -296,11 +363,12 @@ impl SharedSpaces {
         let mut request = self.request_of(invite_id, user_id).await?;
         let registry = self.deps.registry.registry(space_id).await?;
         match registry.member(user_id) {
-            Some(member) if member.is_active() => return Err(invite_error(SPACE_ALREADY_MEMBER)),
+            Some(_) if registry.is_owner(user_id) => return Err(invite_error(SPACE_ALREADY_MEMBER)),
+            Some(member) if member.is_active() && !self.removal_pending(space_id, user_id).await? => {}
             Some(_) => return Err(invite_error(SPACE_FORMER_MEMBER)),
             None => {}
         }
-        if invite.approved_user_id.is_none() {
+        if invite.approved_user_id.is_none() && !is_active(&registry, user_id) {
             let admitted = self
                 .deps
                 .invites
@@ -413,26 +481,34 @@ impl SharedSpaces {
     ) -> Result<bool, DomainError> {
         let now = self.deps.clock.now();
         let secret = self.invite_secret(&invite.id).await?;
+        let registry = self.deps.registry.registry(&context.space_id).await?;
+        let progress = self.progress(parts, &invite.id).await?;
         if invite.state.is_finished() {
-            if secret.is_some() {
-                self.forget_progress(parts, &invite.id).await?;
-                self.close_invite(context, &invite).await?;
+            match progress {
+                Some(progress) if secret.is_none() && !progress.shut_out.is_empty() => {
+                    self.watch_shut_out(context, parts, &registry, &invite, &progress)
+                        .await?;
+                }
+                progress if secret.is_some() || progress.is_some() => {
+                    self.close_invite(context, parts, &invite).await?;
+                }
+                _ => {}
             }
             return Ok(false);
         }
+        let mut progress = progress.unwrap_or_default();
         let expired = invite.expires_at <= now;
-        let registry = self.deps.registry.registry(&context.space_id).await?;
-        let progress = self.progress(parts, &invite.id).await?;
         // The invitee would refuse a grant signed with any key but the link's.
-        let stale = progress
-            .key_version
+        let stale = secret
+            .as_ref()
+            .and_then(|secret| secret.owner_key_version)
             .zip(context.member.as_ref())
             .is_some_and(|(version, member)| member.keys().key_version != version);
 
         let approved = invite
             .approved_user_id
             .filter(|_| invite.state == InviteState::Approved);
-        let Some(user_id) = approved else {
+        let Some(approved) = approved else {
             if expired || stale {
                 let state = if expired {
                     InviteState::Expired
@@ -442,6 +518,8 @@ impl SharedSpaces {
                 self.finish_invite(context, parts, &mut invite, state).await?;
             } else if let Some(secret) = &secret {
                 self.refresh_requests(context, &registry, &invite, secret).await?;
+                self.find_readmissions(context, parts, &registry, &invite, secret, &mut progress)
+                    .await?;
             }
             return Ok(false);
         };
@@ -449,32 +527,6 @@ impl SharedSpaces {
         if self.admission_block(&context.space_id, parts).await?.is_some() {
             // Nobody new until every key is here (S35-R3), not even to say the time is up: a hello may be waiting.
             return Ok(true);
-        }
-        match registry.member(user_id) {
-            Some(member) if member.is_active() => {
-                if self.removal_pending(&context.space_id, user_id).await? {
-                    self.finish_invite(context, parts, &mut invite, InviteState::Revoked)
-                        .await?;
-                    return Ok(false);
-                }
-                if self.grant(context, parts, &invite, member).await? {
-                    self.finish_invite(context, parts, &mut invite, InviteState::Completed)
-                        .await?;
-                    return Ok(false);
-                }
-                return Ok(true);
-            }
-            Some(_) => {
-                self.finish_invite(context, parts, &mut invite, InviteState::Revoked)
-                    .await?;
-                return Ok(false);
-            }
-            None => {}
-        }
-        if stale {
-            self.finish_invite(context, parts, &mut invite, InviteState::Revoked)
-                .await?;
-            return Ok(false);
         }
         let Some(secret) = secret else {
             // On its way from the device that made the invitation.
@@ -484,25 +536,203 @@ impl SharedSpaces {
             }
             return Ok(!expired);
         };
-        if !expired {
-            self.admit_account(context, user_id).await?;
+        if !self
+            .scan_invite(context, parts, &invite, &secret, &mut progress)
+            .await?
+        {
+            return Ok(true);
         }
-        match self.find_hello(context, parts, &invite, &secret, progress).await? {
-            HelloScan::Found(hello) => {
-                self.record_member(context, parts, &registry, &invite, &hello).await?;
-                Ok(true)
-            }
-            HelloScan::More => Ok(true),
-            HelloScan::None if expired => {
+
+        let user_id = progress.winner(&registry, Some(approved)).unwrap_or(approved);
+        if user_id != approved {
+            tracing::warn!("Another device let someone else in with the same invitation; that one stays");
+            invite.approved_user_id = Some(user_id);
+            self.deps.invites.save_invite(&invite).await?;
+            self.deps
+                .membership
+                .publish_invite(&invite.id, &invite_fields(&invite))
+                .await?;
+        }
+        self.settle_others(context, parts, &registry, &invite, &mut progress, Some(user_id))
+            .await?;
+        // This device's grant whose reply was lost, or another device's.
+        if progress.granted == Some(user_id) {
+            self.finish_invite(context, parts, &mut invite, InviteState::Completed)
+                .await?;
+            return Ok(false);
+        }
+
+        let member = registry.member(user_id);
+        let gone = match member {
+            Some(member) => !member.is_active() || self.removal_pending(&context.space_id, user_id).await?,
+            None => false,
+        };
+        // A member registered already stays one: a new invitation gives them the keys.
+        if gone || stale {
+            self.finish_invite(context, parts, &mut invite, InviteState::Revoked)
+                .await?;
+            return Ok(false);
+        }
+        let Some(hello) = progress.hellos.get(&user_id) else {
+            if expired {
                 self.finish_invite(context, parts, &mut invite, InviteState::Expired)
                     .await?;
-                Ok(false)
+                return Ok(false);
             }
-            HelloScan::None => Ok(true),
+            self.admit_account(context, user_id).await?;
+            return Ok(true);
+        };
+        match member {
+            None => {
+                self.record_member(context, parts, &registry, &invite, user_id, hello)
+                    .await?
+            }
+            Some(member) if !progress.registered(&registry, user_id) => {
+                self.readmit(context, parts, member, hello).await?;
+            }
+            Some(member) => {
+                if self.grant(context, parts, &invite, member).await? {
+                    self.finish_invite(context, parts, &mut invite, InviteState::Completed)
+                        .await?;
+                    return Ok(false);
+                }
+            }
         }
+        Ok(true)
     }
 
-    /// Whom Telegram lists as waiting. People who cannot be admitted are turned down at once.
+    /// Members who introduce themselves again with an open invitation: Telegram has no request of theirs to list,
+    /// because they never left the channels. They wait for the organizer's decision like anyone else.
+    async fn find_readmissions(
+        &self,
+        context: &SpaceContext,
+        parts: &SpaceParts,
+        registry: &Registry,
+        invite: &InviteRow,
+        secret: &InviteSecret,
+        progress: &mut InviteProgress,
+    ) -> Result<(), DomainError> {
+        // Nothing new in the channel, as far as the space's own sync knows: nothing to ask for.
+        if self.cursor(parts).await? <= progress.after {
+            return Ok(());
+        }
+        self.scan_invite(context, parts, invite, secret, progress).await?;
+        for (user_id, hello) in &progress.hellos {
+            let asks = is_active(registry, *user_id)
+                && !registry.is_owner(*user_id)
+                && !progress.registered(registry, *user_id);
+            if !asks || self.find_request(&invite.id, *user_id).await?.is_some() {
+                continue;
+            }
+            // The name the space knows them by, not the one they claim now.
+            let known = self.deps.registry.member(&invite.space_id, *user_id).await?;
+            let (name, username) = match known {
+                Some(member) => (member.name, member.username),
+                None => (hello.name.clone(), hello.username.clone()),
+            };
+            self.deps
+                .invites
+                .save_request(&InviteRequestRow {
+                    invite_id: invite.id.clone(),
+                    user_id: *user_id,
+                    name,
+                    username,
+                    is_contact: false,
+                    requested_at: self.deps.clock.now(),
+                    state: RequestState::Pending,
+                })
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Everyone this invitation touched but `winner`. Whoever is not a member is put out of the channels; whoever was
+    /// registered with it is removed like any member, unless nobody won and they are still in the channels: then they
+    /// only lack the keys, and a new invitation gives them.
+    async fn settle_others(
+        &self,
+        context: &SpaceContext,
+        parts: &SpaceParts,
+        registry: &Registry,
+        invite: &InviteRow,
+        progress: &mut InviteProgress,
+        winner: Option<i64>,
+    ) -> Result<(), DomainError> {
+        let requests = self.deps.invites.requests(&invite.id).await?;
+        let mut others: BTreeSet<i64> = progress.registered_users(registry).collect();
+        others.extend(invite.approved_user_id);
+        others.extend(
+            requests
+                .iter()
+                .filter(|request| request.state == RequestState::Approved)
+                .map(|request| request.user_id),
+        );
+        for user_id in others.into_iter().filter(|user_id| Some(*user_id) != winner) {
+            if registry.member(user_id).is_none() {
+                for channel_id in self.present_in(context, user_id).await? {
+                    self.deps.telegram.remove_member(channel_id, user_id).await?;
+                }
+                if progress.shut_out.insert(user_id) {
+                    self.save_progress(parts, &invite.id, progress).await?;
+                }
+            } else if progress.registered(registry, user_id)
+                && (winner.is_some() || self.present_in(context, user_id).await?.is_empty())
+            {
+                let (floor, _) = self.position(parts).await?;
+                self.add_removal(&invite.space_id, user_id, floor).await?;
+            }
+            // Last: while it says approved, a crash finds this work again.
+            let request = requests
+                .iter()
+                .find(|request| request.user_id == user_id && request.state == RequestState::Approved);
+            if let Some(request) = request {
+                let mut request = request.clone();
+                request.state = RequestState::Dismissed;
+                self.deps.invites.save_request(&request).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The channels of the space `user_id` is in.
+    async fn present_in(&self, context: &SpaceContext, user_id: i64) -> Result<Vec<i64>, DomainError> {
+        let mut found = Vec::new();
+        for channel_id in channels(context) {
+            let participants = self.deps.telegram.participants(channel_id).await?;
+            if participants.iter().any(|participant| participant.user_id == user_id) {
+                found.push(channel_id);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Another device of the organizer may register someone this one put out of the channels, if it had not heard:
+    /// that member can never open the space, so they are removed. Asks Telegram only once there is such a member.
+    async fn watch_shut_out(
+        &self,
+        context: &SpaceContext,
+        parts: &SpaceParts,
+        registry: &Registry,
+        invite: &InviteRow,
+        progress: &InviteProgress,
+    ) -> Result<(), DomainError> {
+        for user_id in &progress.shut_out {
+            if is_active(registry, *user_id) {
+                if self.present_in(context, *user_id).await?.is_empty() {
+                    let (floor, _) = self.position(parts).await?;
+                    self.add_removal(&invite.space_id, *user_id, floor).await?;
+                }
+                return self.forget_progress(parts, &invite.id).await;
+            }
+        }
+        if invite.expires_at + Duration::days(SHUT_OUT_WATCH_DAYS) <= self.deps.clock.now() {
+            self.forget_progress(parts, &invite.id).await?;
+        }
+        Ok(())
+    }
+
+    /// Whom Telegram lists as waiting. People who cannot be admitted are turned down at once; an active member who asks
+    /// again waits for the organizer (see [`SharedSpaces::approve_request`]).
     async fn refresh_requests(
         &self,
         context: &SpaceContext,
@@ -517,7 +747,8 @@ impl SharedSpaces {
                 let user_id = requester.user_id;
                 let before = known.iter().find(|request| request.user_id == user_id);
                 let dismissed = before.is_some_and(|request| request.state == RequestState::Dismissed)
-                    || registry.member(user_id).is_some();
+                    || registry.is_owner(user_id)
+                    || registry.member(user_id).is_some_and(|member| !member.is_active());
                 if dismissed {
                     self.deps
                         .telegram
@@ -584,56 +815,72 @@ impl SharedSpaces {
         Ok(())
     }
 
-    /// The first authentic hello of the approved account that was not looked at yet.
-    async fn find_hello(
+    /// Read what was posted since the last pass into `progress`: who introduced themselves with this invitation and
+    /// whom the organizer gave the keys. `false` when the pass ended before the channel did.
+    async fn scan_invite(
         &self,
         context: &SpaceContext,
         parts: &SpaceParts,
         invite: &InviteRow,
         secret: &InviteSecret,
-        mut progress: InviteProgress,
-    ) -> Result<HelloScan, DomainError> {
+        progress: &mut InviteProgress,
+    ) -> Result<bool, DomainError> {
+        let crypto = self.deps.crypto.as_ref();
+        let mut owner_keys = vec![crypto.sign_public_key(&member_keys(context)?)?];
+        if let Some(anchor) = self.deps.registry.owner_keys(&context.space_id).await? {
+            owner_keys.extend(anchor.keys.into_values());
+        }
         for _ in 0..SCAN_PAGES {
             let page = self.invite_documents(&context.layout, progress.after).await?;
+            let before = progress.clone();
             for (message_id, bytes) in &page.documents {
-                let Some(hello) = SpaceHello::parse(bytes) else {
-                    continue;
-                };
-                if authentic_hello(self.deps.crypto.as_ref(), &hello, invite, &secret.secret)? {
-                    // The grant, if another device posts it, comes after this message.
-                    progress.after = message_id - 1;
-                    self.save_progress(parts, &invite.id, &progress).await?;
-                    return Ok(HelloScan::Found(Box::new(hello)));
-                }
-                if hello.invite_id == invite.id {
-                    tracing::warn!("Ignored a hello that does not prove it holds the invitation");
+                if let Some(hello) = SpaceHello::parse(bytes) {
+                    if hello.invite_id != invite.id {
+                        continue;
+                    }
+                    if authentic_hello(crypto, &hello, invite, &secret.secret)? {
+                        progress.note_hello(*message_id, hello, invite.approved_user_id);
+                    } else {
+                        tracing::warn!("Ignored a hello that does not prove it holds the invitation");
+                    }
+                } else if let Some(grant) = SpaceGrantDocument::parse(bytes)
+                    && progress.granted.is_none()
+                    && grant.space_id == invite.space_id
+                    && grant.invite_id == invite.id
+                    && owner_keys
+                        .iter()
+                        .any(|key| verify_document(crypto.verifier(), key, &grant.document))
+                {
+                    progress.granted = Some(grant.user_id);
                 }
             }
-            if page.through > progress.after {
-                progress.after = page.through;
-                self.save_progress(parts, &invite.id, &progress).await?;
+            progress.after = progress.after.max(page.through);
+            if *progress != before {
+                self.save_progress(parts, &invite.id, progress).await?;
             }
             if !page.more {
-                return Ok(HelloScan::None);
+                return Ok(true);
             }
         }
-        Ok(HelloScan::More)
+        Ok(false)
     }
 
-    /// Publish the `member` row of whoever wrote `hello`.
+    /// Publish the `member` row of `user_id`, who wrote `hello`.
+    #[allow(clippy::too_many_arguments)]
     async fn record_member(
         &self,
         context: &SpaceContext,
         parts: &SpaceParts,
         registry: &Registry,
         invite: &InviteRow,
-        hello: &SpaceHello,
+        user_id: i64,
+        hello: &HelloKeys,
     ) -> Result<(), DomainError> {
         if registry.active_members().count() as i64 >= MAX_SPACE_MEMBERS {
             return Err(invite_error(SPACE_MEMBERS_LIMIT));
         }
         // The name Telegram showed when they were approved, not the one they claim.
-        let request = self.find_request(&invite.id, hello.user_id).await?;
+        let request = self.find_request(&invite.id, user_id).await?;
         let (name, username) = match &request {
             Some(request) => (request.name.as_str(), request.username.as_deref()),
             None => (hello.name.as_str(), hello.username.as_deref()),
@@ -642,7 +889,7 @@ impl SharedSpaces {
             .writer
             .add_member_op(
                 context,
-                hello.user_id,
+                user_id,
                 name,
                 username,
                 &hello.sign_pub,
@@ -655,7 +902,35 @@ impl SharedSpaces {
         self.request_sync(parts).await
     }
 
-    /// Give an admitted member the space's keys. `false` while their `member` row is not in the channel yet.
+    /// Replace the keys of an active member with the ones their device introduced with this invitation, which the
+    /// organizer approved. Posted again until this device meets it in the channel (another keys message may take the
+    /// epoch); the grant comes after that.
+    async fn readmit(
+        &self,
+        context: &SpaceContext,
+        parts: &SpaceParts,
+        member: &MemberEntry,
+        hello: &HelloKeys,
+    ) -> Result<(), DomainError> {
+        if !self.registry_settled(parts).await? {
+            return self.request_sync(parts).await;
+        }
+        let (floor, _) = self.position(parts).await?;
+        if self.keys_in_flight(parts, floor).await? {
+            return self.request_sync(parts).await;
+        }
+        let readmission = Readmission {
+            user_id: member.user_id,
+            key_version: member.key_version + 1,
+            sign_pub: hello.sign_pub.clone(),
+            box_pub: hello.box_pub.clone(),
+        };
+        let posted = parts.writer.readmit(context, &readmission).await;
+        self.note_posted(parts, posted).await
+    }
+
+    /// Give an admitted member the space's keys, after a scan found no grant yet. `false` while their `member` row is
+    /// not in the channel yet.
     ///
     /// The keys are sealed to the ones in the registry: a later hello with others changes nothing.
     async fn grant(
@@ -675,35 +950,6 @@ impl SharedSpaces {
         }
         let keys = member_keys(context)?;
         let sign_pub = self.deps.crypto.sign_public_key(&keys)?;
-        // A grant may be there already: this device's own, whose reply was lost, or another device's.
-        let mut progress = self.progress(parts, &invite.id).await?;
-        let mut at_end = false;
-        for _ in 0..SCAN_PAGES {
-            let page = self.invite_documents(&context.layout, progress.after).await?;
-            let granted = page.documents.iter().any(|(_, bytes)| {
-                SpaceGrantDocument::parse(bytes).is_some_and(|grant| {
-                    grant.space_id == invite.space_id
-                        && grant.invite_id == invite.id
-                        && grant.user_id == member.user_id
-                        && verify_document(self.deps.crypto.verifier(), &sign_pub, &grant.document)
-                })
-            });
-            if granted {
-                return Ok(true);
-            }
-            if page.through > progress.after {
-                progress.after = page.through;
-                self.save_progress(parts, &invite.id, &progress).await?;
-            }
-            if !page.more {
-                at_end = true;
-                break;
-            }
-        }
-        if !at_end {
-            return Ok(false);
-        }
-
         let row = self.row(&context.space_id).await?;
         let owner = self
             .deps
@@ -724,6 +970,7 @@ impl SharedSpaces {
             name: row.name,
             color: row.color,
             owner,
+            member_key_version: (member.key_version > 1).then_some(member.key_version),
         };
         let aad = invite_grant_aad(&invite.space_id, &invite.id);
         let sealed = self
@@ -759,9 +1006,7 @@ impl SharedSpaces {
         state: InviteState,
     ) -> Result<(), DomainError> {
         self.mark_finished(invite, state).await?;
-        // The secret goes last: while it is there, the next pass comes back here.
-        self.forget_progress(parts, &invite.id).await?;
-        self.close_invite(context, invite).await
+        self.close_invite(context, parts, invite).await
     }
 
     async fn mark_finished(&self, invite: &mut InviteRow, state: InviteState) -> Result<(), DomainError> {
@@ -770,8 +1015,15 @@ impl SharedSpaces {
         self.deps.invites.save_invite(invite).await
     }
 
-    /// Everything a finished invitation leaves open in Telegram, then its secret (the mark that this was not done).
-    async fn close_invite(&self, context: &SpaceContext, invite: &InviteRow) -> Result<(), DomainError> {
+    /// Everything a finished invitation leaves open: its links and requests, the people it let in for nothing, then its
+    /// secret and its progress (the marks that this was not done; the secret alone leaves with personal sync when
+    /// another device finished it).
+    async fn close_invite(
+        &self,
+        context: &SpaceContext,
+        parts: &SpaceParts,
+        invite: &InviteRow,
+    ) -> Result<(), DomainError> {
         if let Some(secret) = self.invite_secret(&invite.id).await? {
             for (channel_id, link) in channels_and_links(context, &secret) {
                 for requester in self.deps.telegram.list_join_requests(channel_id, link).await? {
@@ -789,26 +1041,22 @@ impl SharedSpaces {
                 self.deps.invites.save_request(&request).await?;
             }
         }
-        // Approved, but never proved to hold the link: out of the channels.
-        let approved = invite
-            .approved_user_id
-            .filter(|_| invite.state != InviteState::Completed);
-        if let Some(user_id) = approved {
-            let registry = self.deps.registry.registry(&invite.space_id).await?;
-            // A member's row, active or not, is the removal's business.
-            if registry.member(user_id).is_none() {
-                for channel_id in channels(context) {
-                    let participants = self.deps.telegram.participants(channel_id).await?;
-                    if participants.iter().any(|participant| participant.user_id == user_id) {
-                        self.deps.telegram.remove_member(channel_id, user_id).await?;
-                    }
-                }
-            }
-        }
+        let mut progress = self.progress(parts, &invite.id).await?.unwrap_or_default();
+        let winner = progress
+            .granted
+            .or(invite.approved_user_id)
+            .filter(|_| invite.state == InviteState::Completed);
+        let registry = self.deps.registry.registry(&invite.space_id).await?;
+        self.settle_others(context, parts, &registry, invite, &mut progress, winner)
+            .await?;
         self.deps
             .membership
             .publish_invite(&invite.id, &invite_fields(invite))
-            .await
+            .await?;
+        if progress.shut_out.is_empty() {
+            self.forget_progress(parts, &invite.id).await?;
+        }
+        Ok(())
     }
 
     // Reading
@@ -863,6 +1111,12 @@ impl SharedSpaces {
 
     async fn invite_view(&self, context: &SpaceContext, invite: InviteRow) -> Result<InviteView, DomainError> {
         let requests = self.deps.invites.requests(&invite.id).await?;
+        let registry = self.deps.registry.registry(&invite.space_id).await?;
+        let readmissions = requests
+            .iter()
+            .filter(|request| request.state != RequestState::Dismissed && is_active(&registry, request.user_id))
+            .map(|request| request.user_id)
+            .collect();
         let usable = invite.state == InviteState::Open && invite.expires_at > self.deps.clock.now();
         let link = if usable {
             self.invite_link(context, &invite).await?
@@ -873,6 +1127,7 @@ impl SharedSpaces {
         Ok(InviteView {
             invite,
             requests,
+            readmissions,
             deep_link: link.as_ref().map(InviteLink::deep_link),
             web_link: link
                 .as_ref()
@@ -907,14 +1162,19 @@ impl SharedSpaces {
         }))
     }
 
-    async fn progress(&self, parts: &SpaceParts, invite_id: &str) -> Result<InviteProgress, DomainError> {
+    async fn progress(&self, parts: &SpaceParts, invite_id: &str) -> Result<Option<InviteProgress>, DomainError> {
         // Unreadable means looking at everything again.
         Ok(parts
             .state
             .get_value(&progress_key(invite_id))
             .await?
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default())
+            .map(|text| serde_json::from_str(&text).unwrap_or_default()))
+    }
+
+    /// The last message the space's own sync read.
+    async fn cursor(&self, parts: &SpaceParts) -> Result<i64, DomainError> {
+        let text = parts.state.get_value(CURSOR).await?;
+        Ok(text.and_then(|text| text.parse().ok()).unwrap_or(0))
     }
 
     async fn save_progress(
@@ -965,14 +1225,6 @@ impl SharedSpaces {
         }
         Ok(page)
     }
-}
-
-enum HelloScan {
-    Found(Box<SpaceHello>),
-    /// Not among everything posted so far.
-    None,
-    /// The pass ended before the channel did.
-    More,
 }
 
 /// Sync first: a person who can post there can introduce themselves.
@@ -1058,11 +1310,10 @@ mod tests {
     }
 
     #[test]
-    fn a_hello_needs_the_link_secret_the_approved_account_and_its_own_signature() {
+    fn a_hello_needs_the_link_secret_and_its_own_signature() {
         let invite = invite_row(InviteState::Approved, Some(CARLOS), start());
         let authentic = |hello: &SpaceHello| authentic_hello(&FakeSpaceCrypto, hello, &invite, &[5; 32]).unwrap();
         assert!(authentic(&hello(&link(), CARLOS)));
-        assert!(!authentic(&hello(&link(), CARLOS + 1)));
 
         // Someone who was admitted but never had the link.
         let guess = InviteLink {
@@ -1086,11 +1337,69 @@ mod tests {
         assert!(!authentic(&hello(&elsewhere, CARLOS)));
     }
 
+    fn member(user_id: i64, keys: &MemberKeys, active: bool) -> MemberEntry {
+        MemberEntry {
+            user_id,
+            role: SpaceRole::Member,
+            sign_pub: FakeSpaceCrypto.sign_public_key(keys).unwrap(),
+            box_pub: FakeSpaceCrypto.box_public_key(keys).unwrap(),
+            key_version: keys.key_version,
+            removed: !active,
+            left: false,
+        }
+    }
+
+    #[test]
+    fn every_device_of_the_organizer_picks_the_same_person_for_an_invitation() {
+        const BETO: i64 = 9;
+        let keys = member_keys(1, 0x20);
+        let mut progress = InviteProgress::default();
+        progress.note_hello(30, hello(&link(), BETO), None);
+        progress.note_hello(20, hello(&link(), CARLOS), None);
+        let mut registry = Registry {
+            space_id: SPACE_ID.into(),
+            owner_user_id: OWNER_ID,
+            ..Registry::default()
+        };
+        // Nobody is registered: the approval that won in personal sync.
+        assert_eq!(progress.winner(&registry, Some(BETO)), Some(BETO));
+        registry.members.insert(BETO, member(BETO, &keys, true));
+        assert_eq!(progress.winner(&registry, Some(CARLOS)), Some(BETO));
+        // Both are: whoever introduced themselves first.
+        registry.members.insert(CARLOS, member(CARLOS, &keys, true));
+        assert_eq!(progress.winner(&registry, Some(BETO)), Some(CARLOS));
+        // Members with other keys were not registered with this invitation, and former ones do not count.
+        registry
+            .members
+            .insert(CARLOS, member(CARLOS, &member_keys(1, 0x30), true));
+        assert_eq!(progress.winner(&registry, None), Some(BETO));
+        registry.members.insert(BETO, member(BETO, &keys, false));
+        assert_eq!(progress.winner(&registry, None), None);
+        // Whoever has the keys, whatever else happened.
+        progress.granted = Some(CARLOS);
+        assert_eq!(progress.winner(&registry, Some(BETO)), Some(CARLOS));
+    }
+
+    #[test]
+    fn only_the_first_hello_of_an_account_counts_and_few_are_kept() {
+        let mut progress = InviteProgress::default();
+        progress.note_hello(1, hello(&link(), CARLOS), None);
+        progress.note_hello(2, hello(&link(), CARLOS), None);
+        assert_eq!(progress.hellos[&CARLOS].message_id, 1);
+        for user_id in 100..200 {
+            progress.note_hello(3, hello(&link(), user_id), None);
+        }
+        assert_eq!(progress.hellos.len(), MAX_HELLOS);
+        progress.note_hello(4, hello(&link(), 500), Some(500));
+        assert!(progress.hellos.contains_key(&500), "the approved account always fits");
+    }
+
     #[test]
     fn a_view_never_prints_its_links() {
         let view = InviteView {
             invite: invite_row(InviteState::Open, None, start()),
             requests: Vec::new(),
+            readmissions: Vec::new(),
             deep_link: Some(link().deep_link()),
             web_link: None,
         };

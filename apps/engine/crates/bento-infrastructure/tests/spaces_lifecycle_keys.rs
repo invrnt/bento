@@ -15,9 +15,10 @@ use bento_domain::space_crypto::{
     SIG_FIELD, document_signing_message, invite_grant_aad, key_commitment, keys_grant_aad, rekey_proof_message,
 };
 use bento_domain::space_invites::{
-    GrantSecrets, InviteLink, InviteState, JoinState, SpaceGrantDocument, SpaceHello, TAG_FIELD,
+    GrantSecrets, InviteLink, InviteState, JoinSecret, JoinState, RequestState, SPACE_INVITE_STALE, SpaceGrantDocument,
+    SpaceHello, TAG_FIELD,
 };
-use bento_domain::space_membership::{MemberKeys, OwnerKeys};
+use bento_domain::space_membership::{MemberKeys, OwnerKeys, join_store_name};
 use bento_domain::space_rules::{KeysGrant, Rekey, SpaceHeader, SpaceKeysMessage};
 use bento_domain::spaces::SpaceState;
 use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncOpKind};
@@ -482,6 +483,55 @@ async fn s11_a_hello_without_the_link_secret_admits_nobody() {
     assert_eq!(row.sign_pub, crypto.sign_public_key(&keys).unwrap());
 }
 
+/// What Ana would grant a guest who has `link`.
+async fn grant_content(owner: &Device, space: &str, link: &InviteLink) -> GrantSecrets {
+    let context = owner.context(space).await;
+    GrantSecrets {
+        keyring: context.keyring.clone(),
+        files_channel_id: context.layout.files_channel_id,
+        sync_channel_id: context.layout.sync_channel_id,
+        created_at: owner.clock.now(),
+        name: Some("Familia".into()),
+        color: None,
+        owner: OwnerKeys {
+            user_id: ANA,
+            key_version: link.owner_key_version,
+            keys: BTreeMap::from([(link.owner_key_version, link.owner_sign_pub.clone())]),
+        },
+        member_key_version: None,
+    }
+}
+
+async fn hello_of(reader: &Device, space: &str, user_id: i64) -> SpaceHello {
+    let documents = documents(reader, space, SyncMessageKind::Invite).await;
+    documents
+        .iter()
+        .filter_map(|(_, bytes)| SpaceHello::parse(bytes))
+        .find(|hello| hello.user_id == user_id)
+        .unwrap()
+}
+
+/// `poster` answers `hello` with `content`, signed with their own keys.
+async fn post_grant(poster: &Device, space: &str, hello: &SpaceHello, content: &GrantSecrets) {
+    let aad = invite_grant_aad(space, &hello.invite_id);
+    let sealed = space_crypto()
+        .seal_for_member(&hello.box_pub, &content.to_bytes(), &aad)
+        .unwrap();
+    let mut grant = SpaceGrantDocument::unsigned_document(space, &hello.invite_id, hello.user_id, 1, &sealed);
+    let bytes = sign_into(&mut grant, &member_keys(poster, space).await);
+    post_invite_document(poster, space, &bytes).await;
+}
+
+async fn post_invite_document(poster: &Device, space: &str, bytes: &[u8]) {
+    let layout = poster.context(space).await.layout;
+    poster
+        .runtime
+        .transport
+        .post_sync_document(&layout, SyncMessageKind::Invite, bytes)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn s11_a_grant_the_organizer_did_not_sign_is_ignored() {
     let tmp = tempfile::tempdir().unwrap();
@@ -495,49 +545,209 @@ async fn s11_a_grant_the_organizer_did_not_sign_is_ignored() {
     let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
     approve(&ana, &carlos, &space, &view.invite.id).await;
     carlos.cycle().await;
-    let hello = documents(&ana, &space, SyncMessageKind::Invite)
-        .await
-        .iter()
-        .filter_map(|(_, bytes)| SpaceHello::parse(bytes))
-        .find(|hello| hello.user_id == CARLOS)
-        .unwrap();
+    let hello = hello_of(&ana, &space, CARLOS).await;
 
     // Beto answers before Ana does, with keys of his own.
-    let crypto = space_crypto();
-    let context = beto.context(&space).await;
-    let content = GrantSecrets {
+    let forged = GrantSecrets {
         keyring: sync_support::crypto().generate_keyring(&space).unwrap(),
-        files_channel_id: context.layout.files_channel_id,
-        sync_channel_id: context.layout.sync_channel_id,
-        created_at: world.clock.now(),
-        name: Some("Familia".into()),
-        color: None,
-        owner: OwnerKeys {
-            user_id: ANA,
-            key_version: link.owner_key_version,
-            keys: BTreeMap::from([(link.owner_key_version, link.owner_sign_pub.clone())]),
-        },
+        ..grant_content(&beto, &space, &link).await
     };
-    let aad = invite_grant_aad(&space, &link.invite_id);
-    let sealed = crypto
-        .seal_for_member(&hello.box_pub, &content.to_bytes(), &aad)
-        .unwrap();
-    let mut grant = SpaceGrantDocument::unsigned_document(&space, &link.invite_id, CARLOS, 1, &sealed);
-    let bytes = sign_into(&mut grant, &member_keys(&beto, &space).await);
-    beto.runtime
-        .transport
-        .post_sync_document(&context.layout, SyncMessageKind::Invite, &bytes)
-        .await
-        .unwrap();
+    post_grant(&beto, &space, &hello, &forged).await;
+    // And once more as if Ana had changed hers: that would end the join if anybody could say it.
+    let mut newer = forged;
+    newer.owner.key_version += 1;
+    let made_up = space_crypto().generate_member_keys(newer.owner.key_version);
+    newer.owner.keys.insert(
+        newer.owner.key_version,
+        space_crypto().sign_public_key(&made_up).unwrap(),
+    );
+    post_grant(&beto, &space, &hello, &newer).await;
     carlos.cycle().await;
     assert!(!carlos.is_mounted(&space).await);
     assert_eq!(join_state(&carlos).await, JoinState::Joining);
 
-    // Ana does not take it for hers either: her grant follows, and that is the one that counts.
+    // Ana does not take them for hers either: her grant follows, and that is the one that counts.
     settle(&[&ana, &beto, &carlos]).await;
     assert!(carlos.is_mounted(&space).await);
     assert!(carlos.context(&space).await.keyring == ana.context(&space).await.keyring);
     assert_eq!(carlos.members(&space).await, [ANA, CARLOS, BETO]);
+}
+
+#[tokio::test]
+async fn a_good_grant_counts_however_far_it_is_behind_a_bad_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    carlos.reconcile().await;
+    let hello = hello_of(&ana, &space, CARLOS).await;
+
+    let good = grant_content(&ana, &space, &link).await;
+    let bad = GrantSecrets {
+        files_channel_id: good.files_channel_id - 1,
+        ..good.clone()
+    };
+    post_grant(&ana, &space, &hello, &bad).await;
+    // More than the join reads at a time.
+    for _ in 0..101 {
+        post_invite_document(&ana, &space, b"{}").await;
+    }
+    post_grant(&ana, &space, &hello, &good).await;
+    carlos.reconcile().await;
+    assert!(carlos.is_mounted(&space).await);
+}
+
+// Keys changed or lost in the middle of a join -------------------------------------------------------------------
+
+/// Carlos introduced himself and Ana's device just wrote him down; he has no keys yet. Returns the invitation's id.
+async fn registered_without_keys(ana: &Device, carlos: &Device, space: &str) -> String {
+    let view = ask_to_join(ana, carlos, space).await;
+    approve(ana, carlos, space, &view.invite.id).await;
+    carlos.cycle().await;
+    assert_eq!(join_state(carlos).await, JoinState::Joining);
+    ana.reconcile().await;
+    assert_eq!(ana.members(space).await, [ANA, CARLOS]);
+    view.invite.id
+}
+
+#[tokio::test]
+async fn new_keys_of_the_organizer_wait_for_the_grant_of_a_registered_member() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    registered_without_keys(&ana, &carlos, &space).await;
+
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    settle(&[&ana, &carlos]).await;
+    assert_eq!(join_state(&carlos).await, JoinState::Completed);
+    assert!(carlos.is_mounted(&space).await);
+    for device in [&ana, &carlos] {
+        assert_eq!(device.members(&space).await, [ANA, CARLOS], "{}", device.name);
+        assert_eq!(device.epoch(&space).await, 2, "{}: and then they change", device.name);
+    }
+    assert_eq!(ana.key_version(&space).await, 2);
+}
+
+#[tokio::test]
+async fn a_guest_left_without_keys_by_a_re_key_is_told_and_comes_back_with_a_new_invitation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let invite_id = registered_without_keys(&ana, &carlos, &space).await;
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    assert!(keys_messages(&ana, &space).await.is_empty(), "held");
+
+    // A lost phone does not keep working for longer than this.
+    world.clock.advance(16.0 * 60.0);
+    for _ in 0..2 {
+        ana.sync_space(&space).await.unwrap();
+    }
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    assert_eq!(keys_messages(&ana, &space).await.len(), 1);
+    ana.sync_space(&space).await.unwrap();
+    settle(&[&ana]).await;
+    assert_eq!(ana.key_version(&space).await, 2);
+    let invite = ana.shared.invites.invite(&invite_id).await.unwrap().unwrap();
+    assert_eq!(invite.state, InviteState::Revoked);
+
+    carlos.cycle().await;
+    let join = carlos.spaces().joins().await.unwrap().remove(0);
+    assert_eq!(
+        (join.state, join.error_code.as_deref()),
+        (JoinState::Failed, Some(SPACE_INVITE_STALE))
+    );
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2, "he is still in");
+    assert_eq!(ana.members(&space).await, [ANA, CARLOS]);
+
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    ana.cycle().await;
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    settle(&[&ana, &carlos]).await;
+    assert!(carlos.is_mounted(&space).await);
+    assert_eq!(carlos.key_version(&space).await, 2);
+    assert_eq!(carlos.epoch(&space).await, ana.epoch(&space).await);
+}
+
+#[tokio::test]
+async fn a_member_whose_only_device_was_lost_gets_new_keys_with_a_new_approval() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let beto = world.person("beto", BETO).await;
+    let lost = world.person("carlos-lost", CARLOS).await;
+    let space = create_space(&ana).await;
+    admit(&ana, &beto, &space).await;
+    let carlos = world.second_device("carlos", &lost).await;
+    registered_with_others(&ana, &beto, &lost, &space).await;
+    let secret = lost
+        .key_store
+        .get_sync(&join_store_name(&join_id(&lost).await))
+        .unwrap();
+    let old_keys = JoinSecret::from_bytes(&secret.unwrap()).unwrap().member;
+    // The grant goes to a device that is gone.
+    settle(&[&ana, &beto]).await;
+    let old_keyring = ana.context(&space).await.keyring;
+    drop(lost);
+
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    settle(&[&ana, &beto, &carlos]).await;
+    let invites = ana.spaces().invites(&space).await.unwrap();
+    assert_eq!(invites.len(), 1);
+    assert_eq!(invites[0].readmissions, [CARLOS], "Ana sees what she is asked for");
+    assert_eq!(invites[0].requests[0].state, RequestState::Pending);
+    assert!(!carlos.is_mounted(&space).await, "nothing happens before she decides");
+    let row = ana.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+    assert_eq!((row.key_version, ana.epoch(&space).await), (1, 1));
+
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    settle(&[&ana, &carlos, &beto]).await;
+    assert!(carlos.is_mounted(&space).await);
+    assert_eq!(carlos.key_version(&space).await, 2);
+    for device in [&ana, &beto, &carlos] {
+        assert_eq!(device.epoch(&space).await, 2, "{}", device.name);
+        assert_eq!(device.members(&space).await, [ANA, CARLOS, BETO], "{}", device.name);
+        let row = device.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+        assert_eq!(row.key_version, 2, "{}", device.name);
+    }
+    carlos.add_asset(&space, "asset_carlos").await;
+    settle(&[&carlos, &ana, &beto]).await;
+    assert_eq!(ana.added_by("asset_carlos"), Some(CARLOS));
+
+    // Whoever has the lost device signs for nobody.
+    let new_keyring = ana.context(&space).await.keyring;
+    for (keyring, reason) in [(&new_keyring, "key_version"), (&old_keyring, "below_epoch_floor")] {
+        let forged = post_batch(&carlos, &space, keyring, (CARLOS, &old_keys), "asset_forged").await;
+        for device in [&ana, &beto] {
+            device.cycle().await;
+            assert_skipped(device, &space, forged, reason).await;
+            assert!(!device.has_asset("asset_forged"), "{}", device.name);
+        }
+    }
+}
+
+async fn join_id(device: &Device) -> String {
+    device.spaces().joins().await.unwrap()[0].id.clone()
+}
+
+/// [`registered_without_keys`] in a space that has `other` too.
+async fn registered_with_others(owner: &Device, other: &Device, guest: &Device, space: &str) {
+    let view = ask_to_join(owner, guest, space).await;
+    approve(owner, guest, space, &view.invite.id).await;
+    guest.cycle().await;
+    assert_eq!(join_state(guest).await, JoinState::Joining);
+    owner.reconcile().await;
+    assert_eq!(
+        owner.members(space).await,
+        [owner.user_id, guest.user_id, other.user_id]
+    );
 }
 
 // S35-R3 ------------------------------------------------------------------------------------------------------
