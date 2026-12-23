@@ -33,7 +33,7 @@ pub const SITE: &str = "https://bento.example";
 pub struct Person {
     pub app: App,
     /// Path and body of every answer.
-    answers: Mutex<Vec<(String, String)>>,
+    pub answers: Mutex<Vec<(String, String)>>,
 }
 
 impl Person {
