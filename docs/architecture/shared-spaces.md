@@ -139,6 +139,7 @@ Only owner devices create snapshots and publish the header, on the usual schedul
  "rekey": {"key_version": 3, "sign_pub": "b64url", "box_pub": "b64url", "proof": "b64url"} | null,
  "removed_user_ids": [7],
  "grants": {"<user_id>": {"key_version": 1, "sealed": "<b64url seal_for_device(box_pub, keyring_json, aad = space_id | 0x00 | epoch u32 BE)>"}},
+ "commitment": "<b64url SHA-256(\"bento/v1/space-key-commitment\" | 0x00 | space_id | 0x00 | epoch u32 BE | key)>",
  "sig": "b64url"}
 ```
 
@@ -149,7 +150,7 @@ A message is applied only when all of this holds; otherwise it is skipped and ch
 - `rekey`, when present, is for the sender: `key_version` is the registered version + 1 and `proof` (Ed25519 by the new signing key over `"bento/v1/space-rekey" | 0x00 | space_id | 0x00 | user_id u64 BE | key_version u32 BE | sign_pub | box_pub`) verifies. A member's message must carry `rekey`; the owner's may omit it.
 - `grants` has exactly one entry per member that is active after the removals, each for that member's current `key_version` (the sender's new one). A message that leaves an active member out is invalid for everyone, so no member can lock another out.
 
-Applying it: open the own grant, merge the keyring, raise the epoch floor to this message, update the sender's keys when `rekey` is set, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
+Applying it: open the own grant and take from it only the key of `epoch`, checked against `commitment` (the other epochs of a granted keyring are vouched for by nobody), raise the epoch floor to this message, update the sender's keys when `rekey` is set, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
 
 When they are written:
 
@@ -177,13 +178,30 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
   personal `space_membership`, or a snapshot) must still replay every keys message in order so that re-keys and
   removals reach the registry. A removal of this person counts only while this device does not hold that message's
   epoch (holding it means a later grant re-admitted it).
-- **Grants that this device cannot open yet.** When the grant is for a newer member key version than this device holds,
-  the pull stops at that message without moving the cursor (`space_keys_unreadable`) and retries after personal sync.
-  A member who joined after the message (no grant) or whose keys are newer passes it only when the keyring already
-  holds that epoch; otherwise it is skipped (`grant`).
+- **Grants that this device cannot open yet.** When the grant is for a newer member key version than this device holds
+  (and no pending member keys match the message's `rekey`), the pull stops at that message without applying it or
+  moving the cursor (`space_keys_unreadable`) and retries after personal sync.
+- **A grant that does not deliver the committed key** (forged by a member, sealed to another key, absent while the
+  keyring lacks the epoch): the message is still applied, because it is valid for everyone. Its registry effect and
+  the epoch floor are applied, so this person's registry never diverges, then the device records `space.keys_missing`
+  (`{epoch, message_id, commitment}`). The pull stops before that message (`space_keys_missing`, the cursor does not
+  move). Each later pull meets it again and only looks for the key, without applying it twice. The key counts as found
+  when the keyring holds a key that matches the commitment: from personal sync, or from this person's grant in any
+  later keys message, such as the owner's "Reparar acceso" or another member's re-key. If the owner's next epoch
+  (`epoch + 1`, owner-signed, its own committed key opens) does not carry it either, the owner's devices lack it too:
+  the device moves on and what was sealed at that epoch is lost. While a key is missing only the owner may write a
+  keys message: a repair at the floor's epoch + 1 whose keyring leaves the missing epoch out.
+- **Writing keys messages** needs a caught-up device. The space's outbox must be flushed, so removal ops reach
+  everyone before the message, and the channel's epoch floor must equal the keyring's epoch. Otherwise the call fails
+  with `space_sync_pending` (`reason`: `outbox`, `channel`, `keys_missing`). The message's epoch is the floor's
+  epoch + 1, and it is self-validated against the floor's epoch.
 - **Snapshot signature.** Before bootstrap there is no owner row, so a snapshot is accepted when it is signed by the
   owner at the header's `owner.key_version`, with the anchored owner key of that version, and sealed at the header
   pointer's `epoch`. The header pointer's `epoch` is the sealing epoch.
+- **Snapshot floor.** The signed payload carries `"channel_epoch"`: the epoch the owner's channel had reached at
+  `covers_through_message_id`. It must be between 1 and the sealing epoch. A bootstrapping device raises the floor to
+  `(channel_epoch, covers_through_message_id)`, not to the sealing epoch, so it never skips a re-key after the
+  cursor. Owner devices only snapshot when their keyring's epoch equals the floor's and no key is missing.
 - **Attribution in snapshots** travels as a top-level `"attribution": [{"entity", "id", "added_by", "deleted_by"}]`
   list of the signed snapshot payload (omitted for the personal space, whose snapshots are unchanged). A received op
   only moves `deleted_by_user_id` when its `deleted_at` won LWW and was written.
@@ -196,9 +214,22 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
   secret). A key or owner-key conflict while merging a received `space_membership` is logged and the op skipped, so
   personal sync never stalls on it. Older releases do not know these entity names and skip a whole personal batch
   that carries one; they are only emitted once this person has a shared space (behind `spaces_enabled`).
-- **Re-key ordering.** `SpaceWriter::rekey` posts the keys message, then stores the new member keys. A failure between
-  the two loses this person's access to the new epoch until a repair; Stage 35 keeps the pending keys in the key store
-  before posting.
+- **Re-key ordering.** `SpaceWriter::rekey` stores the new member keys as *pending* (`space.<id>.pending`,
+  `{epoch, key_version, sign_priv, box_priv}`) before it posts. They also travel in `space_membership.keys.pending`,
+  so this person's other devices hold them; `merge_secrets` keeps the newest and drops one already promoted. The
+  engine makes them the current member keys when it applies an accepted keys message from this person whose
+  `rekey` carries their public keys. An accepted message at that epoch or later from anyone else drops them, because
+  that re-key lost. A failure after storing them loses nothing: the old keys stay current.
+- **Blob and thumbnail `asset_id`.** A purge of a `blob` or `thumbnail` is authorized by its asset's creator. So an
+  upsert that changes the `asset_id` of an existing row (from any value, including none) is refused (`immutable`)
+  unless the signer is the owner or created the asset the row points at now.
+- **Own writes** (`SpaceWriter::record_ops`) are applied and queued in the space's outbox in one transaction: when the
+  applier refuses any op, nothing is applied or queued.
+- **Secrets on re-publish.** An own personal batch that lands below the epoch floor is queued again. Its
+  `space_membership` / `space_invite` secrets go back to the outbox as `$secret` placeholders, never as resolved
+  values.
+- **Personal batches.** `space_membership` and `space_invite` ops are posted in personal batches of their own, never
+  mixed with ordinary ops, so an older release that skips them loses nothing else.
 
 ## Invitations
 

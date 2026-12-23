@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use bento_domain::account::TelegramAccount;
 use bento_domain::errors::DomainError;
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
-use bento_domain::space_membership::{MemberKeys, OwnerKeys};
+use bento_domain::space_membership::{MemberKeys, OwnerKeys, PendingMemberKeys};
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpaceRow, SpaceState};
 use bento_domain::sync::SyncOperation;
@@ -102,6 +102,20 @@ pub trait SpaceSessionPort: Send + Sync {
 
     /// Store new member keys of this person in `space_id` (after a re-key).
     async fn update_member_keys(&self, space_id: &str, _keys: &MemberKeys) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
+    /// The pending member keys of this person in `space_id` (`None` when there are none).
+    async fn pending_member_keys(&self, _space_id: &str) -> Result<Option<PendingMemberKeys>, DomainError> {
+        Ok(None)
+    }
+
+    /// Store (`Some`) or drop (`None`) the pending member keys of this person in `space_id`.
+    async fn set_pending_member_keys(
+        &self,
+        space_id: &str,
+        _pending: Option<&PendingMemberKeys>,
+    ) -> Result<(), DomainError> {
         Err(DomainError::space_not_found(space_id))
     }
 

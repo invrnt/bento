@@ -311,26 +311,7 @@ impl SQLiteSyncOutbox {
             self.now.clone(),
         );
         run_blocking(&self.db, move |db| {
-            session_scope(db, |conn| {
-                let Some(config) = load_capture_config(conn)? else {
-                    return Ok(());
-                };
-                let existing = conn
-                    .query_row(
-                        "SELECT seq FROM sync_outbox WHERE op_id = ?",
-                        [&operation.op_id],
-                        |row| row.get::<_, i64>(0),
-                    )
-                    .optional()
-                    .map_err(sql_error)?;
-                if existing.is_some() {
-                    return Ok(());
-                }
-                let space_id = op_space(conn, &space, &operation)?;
-                let mut writer = OpWriter::new(conn, config, now_ms, now);
-                writer.hlc.observe(&operation.hlc)?;
-                writer.write(&operation, &space_id)
-            })
+            session_scope(db, |conn| record_op(conn, &space, &operation, now_ms, now))
         })
         .await
     }
@@ -347,6 +328,35 @@ impl SQLiteSyncOutbox {
         })
         .await
     }
+}
+
+/// `SyncOutboxPort::record` inside the caller's transaction: queue `operation` (once per `op_id`) in `space_id`'s
+/// outbox. Nothing is queued before change capture is installed.
+pub(crate) fn record_op(
+    conn: &Connection,
+    space_id: &str,
+    operation: &SyncOperation,
+    now_ms: NowMs,
+    now: Now,
+) -> Result<(), DomainError> {
+    let Some(config) = load_capture_config(conn)? else {
+        return Ok(());
+    };
+    let existing = conn
+        .query_row(
+            "SELECT seq FROM sync_outbox WHERE op_id = ?",
+            [&operation.op_id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(sql_error)?;
+    if existing.is_some() {
+        return Ok(());
+    }
+    let space_id = op_space(conn, space_id, operation)?;
+    let mut writer = OpWriter::new(conn, config, now_ms, now);
+    writer.hlc.observe(&operation.hlc)?;
+    writer.write(operation, &space_id)
 }
 
 /// Explicit ops go to their entity's space: `asset_index` to its asset's, `device` to the personal one.

@@ -429,6 +429,79 @@ async fn child_purges_follow_the_creator_of_their_asset_or_album() {
 }
 
 #[tokio::test]
+async fn a_member_cannot_repoint_another_members_blob_or_thumbnail_to_purge_it() {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        ANA,
+        &[
+            op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+            op(SyncEntity::Blob, "blob_a", 11, blob_fields("asset_a")),
+            op(
+                SyncEntity::Thumbnail,
+                "thumb_a",
+                12,
+                json!({"asset_id": "asset_a", "blob_id": "blob_a"}),
+            ),
+        ],
+    )
+    .await;
+    signed(
+        &test,
+        "b2",
+        LUIS,
+        &[op(SyncEntity::Asset, "asset_l", 13, asset_fields())],
+    )
+    .await;
+
+    // Re-point Ana's rows at Luis's asset, then purge them as "their creator": same batch and a later one.
+    let repoint_blob = op(SyncEntity::Blob, "blob_a", 20, json!({"asset_id": "asset_l"}));
+    let repoint_thumb = op(SyncEntity::Thumbnail, "thumb_a", 21, json!({"asset_id": "asset_l"}));
+    let purges = [
+        purge(SyncEntity::Blob, "blob_a", 22),
+        purge(SyncEntity::Thumbnail, "thumb_a", 23),
+    ];
+    let mut ops = vec![repoint_blob.clone(), repoint_thumb.clone()];
+    ops.extend(purges.iter().cloned());
+    let result = signed(&test, "b3", LUIS, &ops).await;
+    assert_eq!(
+        result.refused,
+        vec![
+            (repoint_blob.op_id.clone(), OpRefusal::Immutable),
+            (repoint_thumb.op_id.clone(), OpRefusal::Immutable),
+            (purges[0].op_id.clone(), OpRefusal::CreatorRequired),
+            (purges[1].op_id.clone(), OpRefusal::CreatorRequired),
+        ]
+    );
+    let later = signed(&test, "b4", LUIS, &purges).await;
+    assert_eq!(later.refused.len(), 2);
+    assert_eq!(
+        one(&test, "SELECT asset_id FROM blob_refs WHERE id = 'blob_a'").as_deref(),
+        Some("asset_a")
+    );
+    assert_eq!(
+        one(&test, "SELECT asset_id FROM thumbnails WHERE id = 'thumb_a'").as_deref(),
+        Some("asset_a")
+    );
+    assert_eq!(purged_count(&test, "blob_a"), 0);
+    assert_eq!(purged_count(&test, "thumb_a"), 0);
+
+    // Re-sending the same asset id is not a re-point; Ana (the asset's creator) and the owner may re-point.
+    let same = op(
+        SyncEntity::Blob,
+        "blob_a",
+        30,
+        json!({"asset_id": "asset_a", "size_bytes": 5}),
+    );
+    assert!(signed(&test, "b5", LUIS, &[same]).await.refused.is_empty());
+    let by_ana = op(SyncEntity::Thumbnail, "thumb_a", 31, json!({"asset_id": "asset_l"}));
+    assert!(signed(&test, "b6", ANA, &[by_ana]).await.refused.is_empty());
+    let by_owner = op(SyncEntity::Blob, "blob_a", 32, json!({"asset_id": "asset_l"}));
+    assert!(signed(&test, "b7", OWNER, &[by_owner]).await.refused.is_empty());
+}
+
+#[tokio::test]
 async fn a_member_may_create_and_purge_in_the_same_batch() {
     let test = setup();
     let result = signed(
@@ -911,5 +984,57 @@ async fn a_shared_space_keeps_its_own_capture_marker() {
             .await
             .unwrap()
             .is_some()
+    );
+}
+
+#[tokio::test]
+async fn own_writes_are_applied_and_queued_in_one_transaction_or_not_at_all() {
+    let test = setup();
+    let applier = applier(&test, SPACE);
+    let outbox_rows =
+        |test: &TestDb| test.count(&format!("SELECT count(*) FROM sync_outbox WHERE space_id = '{SPACE}'"));
+    signed(
+        &test,
+        "b0",
+        ANA,
+        &[op(SyncEntity::Asset, "asset_a", 10, asset_fields())],
+    )
+    .await;
+
+    // Luis's batch: a new folder plus a purge of Ana's asset he may not do. Nothing is applied or queued.
+    let folder = op(
+        SyncEntity::Folder,
+        "folder_l",
+        20,
+        json!({"name": "L", "created_at": iso()}),
+    );
+    let forbidden = purge(SyncEntity::Asset, "asset_a", 21);
+    let result = applier
+        .apply_and_record_signed_batch("b1", &[folder.clone(), forbidden.clone()], LUIS, &registry())
+        .await
+        .unwrap();
+    assert_eq!(result.refused, refused(&forbidden, OpRefusal::CreatorRequired));
+    assert_eq!(result.applied, 0);
+    assert_eq!(test.count("SELECT count(*) FROM folders WHERE id = 'folder_l'"), 0);
+    assert_eq!(outbox_rows(&test), 0);
+    assert_eq!(
+        test.count(&format!(
+            "SELECT count(*) FROM sync_applied_batches WHERE space_id = '{SPACE}' AND batch_id = 'b1'"
+        )),
+        0
+    );
+
+    // Accepted: applied (with attribution) and queued together.
+    let result = applier
+        .apply_and_record_signed_batch("b2", std::slice::from_ref(&folder), LUIS, &registry())
+        .await
+        .unwrap();
+    assert!(result.refused.is_empty());
+    assert_eq!(test.count("SELECT count(*) FROM folders WHERE id = 'folder_l'"), 1);
+    assert_eq!(attribution_of(&test, "folders", "folder_l").0, Some(LUIS));
+    assert_eq!(outbox_rows(&test), 1);
+    assert_eq!(
+        one(&test, "SELECT op_id FROM sync_outbox").as_deref(),
+        Some(folder.op_id.as_str())
     );
 }

@@ -139,7 +139,11 @@ fn authorize_op_matches_the_table_for_every_entity_kind_signer_and_target() {
             for signer in [OWNER, A, B] {
                 for exists in [true, false] {
                     for creator in [None, Some(OWNER), Some(A), Some(B)] {
-                        let target = OpTarget { exists, creator };
+                        let target = OpTarget {
+                            exists,
+                            creator,
+                            ..OpTarget::default()
+                        };
                         let actual = authorize_op(&operation, signer, &registry, &target);
                         let expected = expected_op(entity, kind, signer, &target);
                         assert_eq!(
@@ -162,6 +166,7 @@ fn authorize_op_spot_checks() {
     let by_a = OpTarget {
         exists: true,
         creator: Some(A),
+        ..OpTarget::default()
     };
     assert_eq!(authorize_op(&purge, A, &registry, &by_a), Ok(()));
     assert_eq!(authorize_op(&purge, OWNER, &registry, &by_a), Ok(()));
@@ -172,6 +177,7 @@ fn authorize_op_spot_checks() {
     let unknown_creator = OpTarget {
         exists: true,
         creator: None,
+        ..OpTarget::default()
     };
     assert_eq!(
         authorize_op(&purge, A, &registry, &unknown_creator),
@@ -319,7 +325,10 @@ fn member_ops_follow_the_rules_for_every_field_subset() {
                 let signers: &[i64] = if subject == OWNER { &[OWNER, B] } else { &[OWNER, A, B] };
                 for &signer in signers {
                     for exists in [true, false] {
-                        let target = OpTarget { exists, creator: None };
+                        let target = OpTarget {
+                            exists,
+                            ..OpTarget::default()
+                        };
                         let actual = authorize_op(&operation, signer, &registry, &target);
                         let expected = expected_member(&op_fields, signer, subject, exists);
                         let label =
@@ -360,6 +369,7 @@ fn member_rows_are_never_purged_and_ids_must_be_numeric() {
                 let target = OpTarget {
                     exists,
                     creator: Some(signer),
+                    ..OpTarget::default()
                 };
                 assert_eq!(
                     authorize_op(&purge, signer, &registry, &target),
@@ -379,6 +389,7 @@ fn member_rows_are_never_purged_and_ids_must_be_numeric() {
             let target = OpTarget {
                 exists: true,
                 creator: None,
+                ..OpTarget::default()
             };
             assert_eq!(
                 authorize_op(&operation, OWNER, &registry, &target),
@@ -394,6 +405,7 @@ fn member_restore_and_owner_role_spot_checks() {
     let existing = OpTarget {
         exists: true,
         creator: None,
+        ..OpTarget::default()
     };
     // Clearing removed_at (or setting it to null) on the owner's row is harmless.
     let clear = op(
@@ -437,6 +449,7 @@ fn member_restore_and_owner_role_spot_checks() {
     let new_row = OpTarget {
         exists: false,
         creator: None,
+        ..OpTarget::default()
     };
     assert_eq!(authorize_op(&create, OWNER, &registry, &new_row), Ok(()));
     assert_eq!(
@@ -630,6 +643,7 @@ impl Draft {
             self.rekey.as_ref(),
             &self.removed,
             &self.grants,
+            &[7; 32],
         );
         let signature = fake_sign(&self.signing_key, &document_signing_message(&document));
         document.insert(SIG_FIELD.into(), Value::from(b64url_encode(&signature)));
@@ -1386,4 +1400,69 @@ fn attribution_is_derived_from_the_signer() {
     assert!(cases > 0);
     assert_eq!(ADDED_BY_COLUMN, "added_by_user_id");
     assert_eq!(DELETED_BY_COLUMN, "deleted_by_user_id");
+}
+
+#[test]
+fn only_the_owner_or_the_assets_creator_repoints_a_blob_or_thumbnail() {
+    let registry = registry();
+    for entity in [SyncEntity::Blob, SyncEntity::Thumbnail] {
+        let repoint = op(
+            entity,
+            "blb_1",
+            SyncOpKind::Upsert,
+            fields(json!({"asset_id": "ast_b"})),
+        );
+        // The row points at an asset A created: B may not move it to an asset of B's (and then purge it).
+        let of_a = OpTarget {
+            reassigns_from: Some(Some(A)),
+            ..OpTarget::default()
+        };
+        assert_eq!(authorize_op(&repoint, B, &registry, &of_a), Err(OpRefusal::Immutable));
+        assert_eq!(authorize_op(&repoint, A, &registry, &of_a), Ok(()));
+        assert_eq!(authorize_op(&repoint, OWNER, &registry, &of_a), Ok(()));
+        let unknown = OpTarget {
+            reassigns_from: Some(None),
+            ..OpTarget::default()
+        };
+        assert_eq!(
+            authorize_op(&repoint, A, &registry, &unknown),
+            Err(OpRefusal::Immutable)
+        );
+        assert_eq!(authorize_op(&repoint, OWNER, &registry, &unknown), Ok(()));
+        // Not a re-point (new row, or the same asset id): any member may upsert.
+        assert_eq!(authorize_op(&repoint, B, &registry, &OpTarget::default()), Ok(()));
+    }
+}
+
+#[test]
+fn keys_messages_commit_to_their_key() {
+    let mut document = Draft::owner().signed_document();
+    let message = parse_keys(&document);
+    assert_eq!(message.commitment, vec![7; 32]);
+    let key = vec![5_u8; 32];
+    let epoch = message.epoch;
+    let commitment = crate::space_crypto::key_commitment(SPACE, epoch, &key);
+    let keys = BTreeMap::from([(epoch, key.clone()), (epoch - 1, vec![1; 32])]);
+    assert_eq!(committed_key(SPACE, epoch, &commitment, &keys), Some(key.as_slice()));
+    // A grant that opens to another key (or lacks the epoch) is not the committed one.
+    let wrong = BTreeMap::from([(epoch, vec![6_u8; 32])]);
+    assert_eq!(committed_key(SPACE, epoch, &commitment, &wrong), None);
+    assert_eq!(committed_key(SPACE, epoch, &commitment, &BTreeMap::new()), None);
+    assert_eq!(committed_key(OTHER_SPACE, epoch, &commitment, &keys), None);
+    // The commitment is bound to the space and epoch.
+    assert_ne!(
+        crate::space_crypto::key_commitment(SPACE, 2, &key),
+        crate::space_crypto::key_commitment(OTHER_SPACE, 2, &key)
+    );
+    assert_ne!(
+        crate::space_crypto::key_commitment(SPACE, 2, &key),
+        crate::space_crypto::key_commitment(SPACE, 3, &key)
+    );
+    // Without a commitment (or a short one) the document is not a keys message.
+    document.remove("commitment");
+    let bytes = serde_json::to_vec(&Value::Object(document.clone())).unwrap();
+    assert!(SpaceKeysMessage::parse(&bytes).is_err());
+    document.insert("commitment".into(), Value::from(b64url_encode(&[1; 8])));
+    let bytes = serde_json::to_vec(&Value::Object(document)).unwrap();
+    assert!(SpaceKeysMessage::parse(&bytes).is_err());
 }

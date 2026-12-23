@@ -47,6 +47,11 @@ pub fn member_store_name(space_id: &str) -> String {
     format!("space.{}.member", key_store_id(space_id))
 }
 
+/// Key store name of this person's pending member keys in a shared space (a re-key not yet applied).
+pub fn pending_store_name(space_id: &str) -> String {
+    format!("space.{}.pending", key_store_id(space_id))
+}
+
 /// Key store name of an open invitation's link secret.
 pub fn invite_store_name(invite_id: &str) -> String {
     format!("space.invite.{}", key_store_id(invite_id))
@@ -189,33 +194,83 @@ impl MemberKeys {
     }
 }
 
-/// The secret `keys` field of `space_membership`: `{key_version, sign_priv, box_priv, keyring}`.
+/// Member keys generated for a re-key whose keys message is posted (or about to be) but not yet applied.
+/// `epoch` is that keys message's epoch. Never logged.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PendingMemberKeys {
+    pub epoch: i64,
+    pub keys: MemberKeys,
+}
+
+impl std::fmt::Debug for PendingMemberKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingMemberKeys")
+            .field("epoch", &self.epoch)
+            .field("key_version", &self.keys.key_version)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PendingMemberKeys {
+    /// `{"epoch", "key_version", "sign_priv", "box_priv"}`.
+    pub fn to_json(&self) -> Value {
+        let mut value = self.keys.to_json();
+        value
+            .as_object_mut()
+            .expect("object")
+            .insert("epoch".into(), Value::from(self.epoch));
+        value
+    }
+
+    pub fn from_json(value: &Value) -> Result<Self, DomainError> {
+        let epoch = value
+            .get("epoch")
+            .and_then(Value::as_i64)
+            .filter(|epoch| *epoch >= 1)
+            .ok_or_else(|| invalid("pending member keys"))?;
+        Ok(Self {
+            epoch,
+            keys: MemberKeys::from_json(value)?,
+        })
+    }
+}
+
+/// The secret `keys` field of `space_membership`: `{key_version, sign_priv, box_priv, keyring, pending?}`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MembershipSecrets {
     pub member: MemberKeys,
     pub keyring: VaultKeyring,
+    /// Member keys of a re-key not yet applied, so this person's other devices can recover them.
+    pub pending: Option<PendingMemberKeys>,
 }
 
 impl MembershipSecrets {
     pub fn to_json(&self) -> Value {
         let mut value = self.member.to_json();
-        value
-            .as_object_mut()
-            .expect("object")
-            .insert("keyring".into(), keyring_to_json(&self.keyring));
+        let object = value.as_object_mut().expect("object");
+        object.insert("keyring".into(), keyring_to_json(&self.keyring));
+        if let Some(pending) = &self.pending {
+            object.insert("pending".into(), pending.to_json());
+        }
         value
     }
 
     pub fn from_json(value: &Value) -> Result<Self, DomainError> {
+        let pending = match value.get("pending") {
+            None | Some(Value::Null) => None,
+            Some(pending) => Some(PendingMemberKeys::from_json(pending)?),
+        };
         Ok(Self {
             member: MemberKeys::from_json(value)?,
             keyring: keyring_from_json(value.get("keyring").ok_or_else(|| invalid("membership keys"))?)?,
+            pending,
         })
     }
 }
 
 /// Merge two copies of a person's keys in one space: keyring epochs are united (a key both hold must agree) and
-/// the member keys with the highest `key_version` win (equal versions must be the same keys).
+/// the member keys with the highest `key_version` win (equal versions must be the same keys). The newer pending
+/// keys (by epoch, then key version; local on a tie) are kept unless the merged member keys already promoted them.
 pub fn merge_secrets(local: &MembershipSecrets, remote: &MembershipSecrets) -> Result<MembershipSecrets, DomainError> {
     let keyring = merge_keyrings(&local.keyring, &remote.keyring)?;
     let member = match local.member.key_version.cmp(&remote.member.key_version) {
@@ -224,7 +279,30 @@ pub fn merge_secrets(local: &MembershipSecrets, remote: &MembershipSecrets) -> R
         std::cmp::Ordering::Equal if local.member == remote.member => local.member.clone(),
         std::cmp::Ordering::Equal => return Err(DomainError::integrity("space_member_keys_conflict")),
     };
-    Ok(MembershipSecrets { member, keyring })
+    let pending = merge_pending(local.pending.as_ref(), remote.pending.as_ref(), &member);
+    Ok(MembershipSecrets {
+        member,
+        keyring,
+        pending,
+    })
+}
+
+/// The newer of two pending member keys (by `(epoch, key_version)`, local on a tie), dropped when `member` already
+/// has its key version or a later one (promoted).
+pub fn merge_pending(
+    local: Option<&PendingMemberKeys>,
+    remote: Option<&PendingMemberKeys>,
+    member: &MemberKeys,
+) -> Option<PendingMemberKeys> {
+    let rank = |pending: &PendingMemberKeys| (pending.epoch, pending.keys.key_version);
+    let newer = match (local, remote) {
+        (Some(local), Some(remote)) if rank(remote) > rank(local) => Some(remote),
+        (Some(local), _) => Some(local),
+        (None, remote) => remote,
+    };
+    newer
+        .filter(|pending| pending.keys.key_version > member.key_version)
+        .cloned()
 }
 
 // Owner keys -------------------------------------------------------------------------------------------------

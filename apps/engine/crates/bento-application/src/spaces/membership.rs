@@ -21,8 +21,8 @@ use serde_json::{Map, Value, json};
 use bento_domain::errors::DomainError;
 use bento_domain::space_membership::{
     INVITE_SECRET_FIELD, InviteFields, MEMBERSHIP_KEYS_FIELD, MemberKeys, MembershipFields, MembershipSecrets,
-    invite_store_name, keyring_from_json, keyring_store_name, member_store_name, merge_membership, secret_ref,
-    secret_ref_name,
+    PendingMemberKeys, invite_store_name, keyring_from_json, keyring_store_name, member_store_name, merge_membership,
+    pending_store_name, secret_ref, secret_ref_name,
 };
 use bento_domain::spaces::{
     SPACE_NOT_FOUND, SpaceEndReason, SpaceGrant, SpaceKind, SpaceRole, SpaceState, is_shared_space_id,
@@ -121,6 +121,18 @@ fn without(fields: &Map<String, Value>, key: &str) -> Map<String, Value> {
     out
 }
 
+/// The secrets without pending member keys the member keys already reach (they were promoted).
+fn without_promoted(mut secrets: MembershipSecrets) -> MembershipSecrets {
+    if secrets
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.keys.key_version <= secrets.member.key_version)
+    {
+        secrets.pending = None;
+    }
+    secrets
+}
+
 fn max_clock<'a>(clocks: impl Iterator<Item = &'a String>) -> Option<String> {
     clocks.max().cloned()
 }
@@ -165,7 +177,8 @@ impl MembershipEntities {
         Ok(())
     }
 
-    /// This person's keys of `space_id` from the key store (both the member keys and the keyring, or nothing).
+    /// This person's keys of `space_id` from the key store (both the member keys and the keyring, or nothing),
+    /// with the pending member keys of a re-key not yet applied.
     async fn stored_secrets(&self, space_id: &str) -> Result<Option<MembershipSecrets>, DomainError> {
         let member = self.deps.key_store.get(&member_store_name(space_id)).await?;
         let keyring = self.deps.key_store.get(&keyring_store_name(space_id)).await?;
@@ -175,10 +188,15 @@ impl MembershipEntities {
         let parse = |bytes: &[u8]| -> Result<Value, DomainError> {
             serde_json::from_slice(bytes).map_err(|_| DomainError::integrity("space_keys"))
         };
-        Ok(Some(MembershipSecrets {
+        let pending = match self.deps.key_store.get(&pending_store_name(space_id)).await? {
+            Some(bytes) => Some(PendingMemberKeys::from_json(&parse(&bytes)?)?),
+            None => None,
+        };
+        Ok(Some(without_promoted(MembershipSecrets {
             member: MemberKeys::from_json(&parse(&member)?)?,
             keyring: keyring_from_json(&parse(&keyring)?)?,
-        }))
+            pending,
+        })))
     }
 
     async fn record(
@@ -344,7 +362,7 @@ impl MembershipEntities {
         let remote_secrets = match fields.get(MEMBERSHIP_KEYS_FIELD) {
             Some(value @ Value::Object(_)) if secret_ref_name(value).is_none() => {
                 match MembershipSecrets::from_json(value) {
-                    Ok(secrets) if secrets.keyring.vault_id == space_id => Some(secrets),
+                    Ok(secrets) if secrets.keyring.vault_id == space_id => Some(without_promoted(secrets)),
                     _ => {
                         tracing::warn!(entity = "space_membership", "Ignoring unreadable membership keys");
                         None
@@ -360,7 +378,7 @@ impl MembershipEntities {
             true,
         );
         let (merged, secrets, _) = match merged {
-            Ok(result) => result,
+            Ok((merged, secrets, republish)) => (merged, secrets.map(without_promoted), republish),
             Err(error) => {
                 tracing::warn!(entity = "space_membership", code = %error.code, "Membership keys conflict");
                 return Ok(false);
@@ -432,6 +450,13 @@ impl MembershipEntities {
                         joined_at,
                         owner: merged.owner.clone(),
                     })
+                    .await?;
+            }
+            let held_pending = local_secrets.as_ref().and_then(|local| local.pending.as_ref());
+            if secrets.pending.as_ref() != held_pending {
+                self.deps
+                    .sessions
+                    .set_pending_member_keys(space_id, secrets.pending.as_ref())
                     .await?;
             }
         }
@@ -723,7 +748,141 @@ mod tests {
         MembershipSecrets {
             member: member_keys(version, byte),
             keyring: space_keyring(epochs),
+            pending: None,
         }
+    }
+
+    fn with_pending(epoch: i64, version: i64, byte: u8, mut secrets: MembershipSecrets) -> MembershipSecrets {
+        secrets.pending = Some(PendingMemberKeys {
+            epoch,
+            keys: member_keys(version, byte),
+        });
+        secrets
+    }
+
+    #[tokio::test]
+    async fn a_resolved_membership_carries_the_pending_keys() {
+        let fixture = fixture().await;
+        fixture
+            .entities
+            .apply(&[membership_op(1, &fields(None), Some(&secrets(1, 7, &[1])))])
+            .await
+            .unwrap();
+        let pending = PendingMemberKeys {
+            epoch: 2,
+            keys: member_keys(2, 9),
+        };
+        fixture
+            .shared
+            .sessions
+            .set_pending_member_keys(SPACE_ID, Some(&pending))
+            .await
+            .unwrap();
+        let mut live = membership_op(2, &fields(None), None);
+        live.fields
+            .insert(MEMBERSHIP_KEYS_FIELD.into(), secret_ref(&member_store_name(SPACE_ID)));
+        let resolved = fixture.entities.resolve(&live).await.unwrap().unwrap();
+        let sent = MembershipSecrets::from_json(&resolved.fields[MEMBERSHIP_KEYS_FIELD]).unwrap();
+        assert_eq!(sent, with_pending(2, 2, 9, secrets(1, 7, &[1])));
+
+        let states = fixture.entities.states().await.unwrap();
+        let carried = MembershipSecrets::from_json(&states[0].fields[MEMBERSHIP_KEYS_FIELD]).unwrap();
+        assert_eq!(carried.pending, Some(pending));
+    }
+
+    #[tokio::test]
+    async fn a_received_membership_with_pending_keys_stores_them_on_this_device() {
+        let fixture = fixture().await;
+        let keys = with_pending(2, 2, 9, secrets(1, 7, &[1]));
+        assert_eq!(
+            fixture
+                .entities
+                .apply(&[membership_op(1, &fields(None), Some(&keys))])
+                .await
+                .unwrap(),
+            1
+        );
+        let sessions = &fixture.shared.sessions;
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), keys.pending);
+        // The member keys in use stay the current ones.
+        assert_eq!(
+            sessions.require(SPACE_ID).await.unwrap().member.unwrap().keys(),
+            member_keys(1, 7)
+        );
+        assert!(fixture.outbox.recorded().is_empty());
+
+        // A newer pending replaces it, an older one does not.
+        let newer = with_pending(3, 3, 11, secrets(1, 7, &[1]));
+        fixture
+            .entities
+            .apply(&[membership_op(2, &fields(None), Some(&newer))])
+            .await
+            .unwrap();
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), newer.pending);
+        fixture
+            .entities
+            .apply(&[membership_op(3, &fields(None), Some(&keys))])
+            .await
+            .unwrap();
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), newer.pending);
+        // This device holds more than that copy: it publishes again.
+        assert_eq!(fixture.outbox.recorded().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn promoted_pending_keys_are_not_stored() {
+        let first = fixture().await;
+        let stale = with_pending(2, 2, 9, secrets(2, 9, &[1, 2]));
+        first
+            .entities
+            .apply(&[membership_op(1, &fields(None), Some(&stale))])
+            .await
+            .unwrap();
+        let sessions = &first.shared.sessions;
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+        assert_eq!(
+            sessions.require(SPACE_ID).await.unwrap().member.unwrap().keys(),
+            member_keys(2, 9)
+        );
+
+        // Pending keys held here are dropped once a copy with them promoted arrives.
+        let other = fixture().await;
+        other
+            .entities
+            .apply(&[membership_op(
+                1,
+                &fields(None),
+                Some(&with_pending(2, 2, 9, secrets(1, 7, &[1]))),
+            )])
+            .await
+            .unwrap();
+        assert!(
+            other
+                .shared
+                .sessions
+                .pending_member_keys(SPACE_ID)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        other
+            .entities
+            .apply(&[membership_op(2, &fields(None), Some(&secrets(2, 9, &[1, 2])))])
+            .await
+            .unwrap();
+        assert_eq!(other.shared.sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+        assert_eq!(
+            other
+                .shared
+                .sessions
+                .require(SPACE_ID)
+                .await
+                .unwrap()
+                .member
+                .unwrap()
+                .keys(),
+            member_keys(2, 9)
+        );
     }
 
     #[tokio::test]

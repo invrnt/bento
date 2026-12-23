@@ -362,7 +362,10 @@ impl SyncApplierPort for MemoryRegistry {
                 SyncEntity::Space => self.space_fields.lock().contains_key(&op.entity_id),
                 _ => true,
             };
-            let target = OpTarget { exists, creator: None };
+            let target = OpTarget {
+                exists,
+                ..OpTarget::default()
+            };
             if let Err(reason) = authorize_op(op, signer, registry, &target) {
                 result.refused.push((op.op_id.clone(), reason));
                 continue;

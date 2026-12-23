@@ -26,6 +26,9 @@ use sha2::{Digest, Sha256};
 use bento_domain::devices::Device;
 use bento_domain::errors::{DomainError, INTEGRITY_FAILED, VALIDATION_FAILED};
 use bento_domain::security::{SealPurpose, VaultKeyring};
+use bento_domain::space_membership::{
+    INVITE_SECRET_FIELD, MEMBERSHIP_KEYS_FIELD, invite_store_name, member_store_name, secret_ref,
+};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind};
 use bento_domain::sync::{
     MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SyncBatch, SyncMessageKind, SyncMessageRef, SyncOperation, datetime_ms,
@@ -680,8 +683,21 @@ impl SyncEngine {
             }
         }
 
+        // Personal entities with secrets travel in batches of their own: a release that does not know them skips the
+        // whole batch, and must not lose the ordinary ops of the same flush with it.
+        let batches: Vec<Vec<OutboxEntry>> = plan
+            .batches
+            .iter()
+            .flat_map(|batch| {
+                let (secret, plain): (Vec<OutboxEntry>, Vec<OutboxEntry>) = batch
+                    .iter()
+                    .cloned()
+                    .partition(|entry| is_secret_entity(entry.operation.entity));
+                [plain, secret].into_iter().filter(|part| !part.is_empty())
+            })
+            .collect();
         let mut published = 0;
-        for (index, batch) in plan.batches.iter().enumerate() {
+        for (index, batch) in batches.iter().enumerate() {
             if index != 0 && deadline.is_some_and(|deadline| self.now_monotonic() >= deadline) {
                 // Out of time with batches left: rescan from the start next time (like after a failure).
                 self.runtime.lock().rescan();
@@ -980,11 +996,21 @@ impl SyncEngine {
         floor: Option<EpochFloor>,
         own: bool,
     ) -> Result<Processed, ProcessError> {
+        let shared = self.shared_for(context)?;
+        if let (Some(shared), SyncMessageKind::Keys) = (shared, message.kind) {
+            // Met again after its key went missing: its effect is applied, and an edit since must not skip it.
+            if let Some(missing) = self
+                .keys_missing()
+                .await?
+                .filter(|missing| missing.message_id == message.message_id)
+            {
+                return self.retry_missing_key(shared, context, &missing, floor).await;
+            }
+        }
         if message.edited && is_pulled_kind(message.kind) {
             // Bento never edits Sync messages: the content is not what its author posted.
             return Err(ProcessError::Skip(EDITED.to_string()));
         }
-        let shared = self.shared_for(context)?;
         match message.kind {
             SyncMessageKind::Batch => {
                 let applied = match shared {
@@ -1084,7 +1110,8 @@ impl SyncEngine {
                 message.message_id
             );
             for operation in &batch.ops {
-                self.outbox.record(operation).await?;
+                // The opened batch carries resolved secrets: the outbox gets the `$secret` placeholders back.
+                self.outbox.record(&without_secrets(operation)).await?;
             }
             return Ok(None);
         }
@@ -1457,7 +1484,7 @@ impl SyncEngine {
             return Ok(false);
         }
         match shared {
-            Some(shared) => self.create_shared_snapshot(shared, context).await?,
+            Some(shared) => return self.create_shared_snapshot(shared, context).await,
             None => self.create_snapshot(context).await?,
         }
         Ok(true)
@@ -1530,6 +1557,23 @@ impl SyncEngine {
         self.maybe_snapshot(&context, false).await?;
         Ok(context)
     }
+}
+
+/// A received `space_membership` / `space_invite` op with its secret field swapped back for the `$secret`
+/// placeholder the outbox and snapshot source carry (secrets never reach SQLite). Other ops are returned as they are.
+pub(super) fn without_secrets(operation: &SyncOperation) -> SyncOperation {
+    let (field, store_name) = match operation.entity {
+        bento_domain::sync::SyncEntity::SpaceMembership => {
+            (MEMBERSHIP_KEYS_FIELD, member_store_name(&operation.entity_id))
+        }
+        bento_domain::sync::SyncEntity::SpaceInvite => (INVITE_SECRET_FIELD, invite_store_name(&operation.entity_id)),
+        _ => return operation.clone(),
+    };
+    let mut out = operation.clone();
+    if let Some(value) = out.fields.get_mut(field).filter(|value| !value.is_null()) {
+        *value = secret_ref(&store_name);
+    }
+    out
 }
 
 pub(super) fn aad(context: &VaultContext) -> &[u8] {

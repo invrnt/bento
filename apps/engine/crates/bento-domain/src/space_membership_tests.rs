@@ -32,7 +32,20 @@ fn secrets(key_version: i64, byte: u8, epochs: &[(i64, u8)]) -> MembershipSecret
     MembershipSecrets {
         member: member_keys(key_version, byte),
         keyring: keyring(epochs, current),
+        pending: None,
     }
+}
+
+fn pending(epoch: i64, key_version: i64, byte: u8) -> PendingMemberKeys {
+    PendingMemberKeys {
+        epoch,
+        keys: member_keys(key_version, byte),
+    }
+}
+
+fn with_pending(mut value: MembershipSecrets, pending: Option<PendingMemberKeys>) -> MembershipSecrets {
+    value.pending = pending;
+    value
 }
 
 fn owner_key(version: i64) -> Vec<u8> {
@@ -76,6 +89,7 @@ fn key_store_names() {
     let encoded = "spc_-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a";
     assert_eq!(keyring_store_name(SPACE), format!("space.{encoded}.keyring"));
     assert_eq!(member_store_name(SPACE), format!("space.{encoded}.member"));
+    assert_eq!(pending_store_name(SPACE), format!("space.{encoded}.pending"));
     assert_eq!(invite_store_name("inv_1"), "space.invite.inv_1");
     assert_eq!(join_store_name("join_1"), "space.join.join_1");
 }
@@ -248,6 +262,104 @@ fn secrets_that_disagree_do_not_merge() {
     assert_code(merge_secrets(&one, &other), INTEGRITY_FAILED);
     let keyring_conflict = secrets(2, 5, &[(1, 9)]);
     assert_code(merge_secrets(&one, &keyring_conflict), INTEGRITY_FAILED);
+}
+
+#[test]
+fn pending_member_keys_round_trip_and_validate() {
+    let value = pending(3, 2, 5);
+    let json = value.to_json();
+    assert_eq!(json["epoch"], json!(3));
+    assert_eq!(json["key_version"], json!(2));
+    assert_eq!(PendingMemberKeys::from_json(&json).expect("pending"), value);
+    let debug = format!("{value:?}");
+    assert!(debug.contains("epoch") && !debug.contains("sign_priv"), "{debug}");
+    for epoch in [json!(0), json!(-1), json!("3"), Value::Null] {
+        let mut broken = json.clone();
+        broken["epoch"] = epoch;
+        assert_code(PendingMemberKeys::from_json(&broken), VALIDATION_FAILED);
+    }
+    let mut without_epoch = json.clone();
+    without_epoch.as_object_mut().expect("object").remove("epoch");
+    assert_code(PendingMemberKeys::from_json(&without_epoch), VALIDATION_FAILED);
+    let mut broken_keys = json;
+    broken_keys["sign_priv"] = json!("!!");
+    assert_code(PendingMemberKeys::from_json(&broken_keys), VALIDATION_FAILED);
+}
+
+#[test]
+fn membership_secrets_carry_pending_keys_only_when_present() {
+    let plain = secrets(2, 5, &[(1, 1), (2, 2)]);
+    let json = plain.to_json();
+    assert!(json.get("pending").is_none(), "{json}");
+    let mut null_pending = json.clone();
+    null_pending["pending"] = Value::Null;
+    assert_eq!(MembershipSecrets::from_json(&null_pending).expect("secrets"), plain);
+
+    let carried = with_pending(plain, Some(pending(3, 3, 7)));
+    let json = carried.to_json();
+    assert_eq!(json["pending"]["epoch"], json!(3));
+    assert_eq!(MembershipSecrets::from_json(&json).expect("secrets"), carried);
+
+    let mut invalid_pending = json;
+    invalid_pending["pending"]["epoch"] = json!(0);
+    assert_code(MembershipSecrets::from_json(&invalid_pending), VALIDATION_FAILED);
+    invalid_pending["pending"] = json!("keys");
+    assert_code(MembershipSecrets::from_json(&invalid_pending), VALIDATION_FAILED);
+}
+
+#[test]
+fn secrets_merge_keeps_the_newer_pending_keys() {
+    let base = secrets(2, 5, &[(1, 1), (2, 2)]);
+    let older = with_pending(base.clone(), Some(pending(3, 3, 7)));
+    let newer = with_pending(base.clone(), Some(pending(4, 4, 8)));
+    for (local, remote) in [(&older, &newer), (&newer, &older)] {
+        assert_eq!(
+            merge_secrets(local, remote).expect("merge").pending,
+            Some(pending(4, 4, 8))
+        );
+    }
+    for (local, remote) in [(&base, &older), (&older, &base)] {
+        assert_eq!(
+            merge_secrets(local, remote).expect("merge").pending,
+            Some(pending(3, 3, 7))
+        );
+    }
+    // Same epoch, the higher key version wins.
+    let higher_version = with_pending(base.clone(), Some(pending(3, 4, 9)));
+    assert_eq!(
+        merge_secrets(&older, &higher_version).expect("merge").pending,
+        Some(pending(3, 4, 9))
+    );
+    assert_eq!(merge_secrets(&base, &base).expect("merge").pending, None);
+}
+
+#[test]
+fn secrets_merge_drops_promoted_pending_keys() {
+    let waiting = with_pending(secrets(2, 5, &[(1, 1), (2, 2)]), Some(pending(3, 3, 7)));
+    let promoted = secrets(3, 7, &[(1, 1), (2, 2), (3, 3)]);
+    for (local, remote) in [(&waiting, &promoted), (&promoted, &waiting)] {
+        let merged = merge_secrets(local, remote).expect("merge");
+        assert_eq!(merged.member, member_keys(3, 7));
+        assert_eq!(merged.pending, None);
+    }
+    // Pending keys older than the member keys on the same copy are dropped too.
+    let stale = with_pending(secrets(4, 6, &[(1, 1)]), Some(pending(3, 3, 7)));
+    assert_eq!(merge_secrets(&stale, &stale).expect("merge").pending, None);
+}
+
+#[test]
+fn secrets_merge_keeps_local_pending_keys_on_a_same_epoch_conflict() {
+    let base = secrets(2, 5, &[(1, 1), (2, 2)]);
+    let local = with_pending(base.clone(), Some(pending(3, 3, 7)));
+    let remote = with_pending(base, Some(pending(3, 3, 8)));
+    assert_eq!(
+        merge_secrets(&local, &remote).expect("merge").pending,
+        Some(pending(3, 3, 7))
+    );
+    assert_eq!(
+        merge_secrets(&remote, &local).expect("merge").pending,
+        Some(pending(3, 3, 8))
+    );
 }
 
 // Owner keys -------------------------------------------------------------------------------------------------

@@ -222,6 +222,29 @@ pub trait SyncApplierPort: SyncApplyPort {
     async fn apply_attribution(&self, _rows: &[AttributionRow]) -> Result<(), DomainError> {
         Ok(())
     }
+
+    /// Shared spaces, this person's own writes: `apply_signed_batch` (message id 0) and queue the ops in `outbox`
+    /// as one unit. When any op is refused nothing is applied or queued and the refusals are returned. The SQLite
+    /// applier does both in one transaction on its own space's outbox (which `outbox` must be); this default, for
+    /// fakes, applies and then queues.
+    async fn apply_and_record_signed_batch(
+        &self,
+        batch_id: &str,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+        outbox: &dyn SyncOutboxPort,
+    ) -> Result<SignedApply, DomainError> {
+        let result = self
+            .apply_signed_batch(batch_id, 0, operations, signer, registry)
+            .await?;
+        if result.refused.is_empty() {
+            for operation in operations {
+                outbox.record(operation).await?;
+            }
+        }
+        Ok(result)
+    }
 }
 
 /// What `apply_signed_batch` did.

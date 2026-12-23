@@ -277,6 +277,8 @@ pub async fn make_person(root: &Path, cloud_dir: &Path, name: &str, user_id: i64
         hlc: adapters.hlc.clone(),
         clock: clock.clone(),
         sessions: sessions.clone(),
+        state: adapters.state.clone(),
+        on_membership_changed: None,
     });
     let keys = space_crypto.generate_member_keys(1);
     Person {
@@ -859,6 +861,7 @@ pub fn keys_document(
         rekey,
         removed_user_ids,
         &grants,
+        &bento_domain::space_crypto::key_commitment(SPACE, epoch, &keyring.keys[&epoch]),
     );
     let signature = crypto.sign(sender_keys, &document_signing_message(&document)).unwrap();
     document.insert(

@@ -152,6 +152,23 @@ pub fn keys_grant_aad(space_id: &str, epoch: i64) -> Vec<u8> {
     out
 }
 
+pub const KEY_COMMITMENT_CONTEXT: &[u8] = b"bento/v1/space-key-commitment";
+pub const KEY_COMMITMENT_BYTES: usize = 32;
+
+/// The commitment a keys message carries to the key of its epoch (signed with the message):
+/// `SHA-256("bento/v1/space-key-commitment" | 0 | space_id | 0 | epoch u32 BE | key)`. A grant that opens to any
+/// other key is detected, so a member cannot hand one person a wrong key while everyone else gets the right one.
+pub fn key_commitment(space_id: &str, epoch: i64, key: &[u8]) -> Vec<u8> {
+    let mut hasher = Sha256::new();
+    hasher.update(KEY_COMMITMENT_CONTEXT);
+    hasher.update([0]);
+    hasher.update(space_id.as_bytes());
+    hasher.update([0]);
+    hasher.update((epoch as u32).to_be_bytes());
+    hasher.update(key);
+    hasher.finalize().to_vec()
+}
+
 /// Additional data of an invitation grant: `"bento/v1/space-grant" | 0 | space_id | 0 | invite_id`.
 pub fn invite_grant_aad(space_id: &str, invite_id: &str) -> Vec<u8> {
     let mut out = GRANT_CONTEXT.to_vec();

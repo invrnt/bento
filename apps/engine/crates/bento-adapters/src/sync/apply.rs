@@ -43,7 +43,9 @@ use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_merge::{DEFAULT_CYCLE_LIMIT, cycle_breaker, find_folder_cycle};
 use bento_domain::sync_state::{BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES};
 use bento_ports::indexing::SyncIndexTriggerPort;
-use bento_ports::sync::{AttributionRow, EntityState, EntityStateStream, PurgedEntry, SignedApply, SyncApplyPort};
+use bento_ports::sync::{
+    AttributionRow, EntityState, EntityStateStream, PurgedEntry, SignedApply, SyncApplyPort, SyncOutboxPort,
+};
 
 use crate::db::engine::Database;
 use crate::db::exif_repair::repair_asset;
@@ -62,6 +64,7 @@ use super::records::{
     session_scope, sql_error, system_now_fn, system_now_ms_fn, trusted_clock, validation_failed,
 };
 use super::space_apply;
+use super::store::record_op;
 
 const LOGGER: &str = "bento.sync.apply";
 
@@ -80,6 +83,9 @@ const SORTED_JSON: JsonDumpStyle = JsonDumpStyle {
     sort_keys: true,
     ..JsonDumpStyle::DEFAULT
 };
+
+/// Internal code of a recorded signed batch that a refused op rolled back (never leaves this module).
+const ROLLED_BACK: &str = "signed_batch_rolled_back";
 
 /// Non-nullable columns: a null wire value is ignored instead of breaking the transaction.
 fn required(entity: &SyncEntity) -> &'static [&'static str] {
@@ -262,15 +268,44 @@ impl SQLiteSyncApplier {
         signer: i64,
         registry: &Registry,
     ) -> Result<SignedApply, DomainError> {
+        self.signed_batch(batch_id, message_id, operations, signer, registry, false)
+            .await
+    }
+
+    /// Shared spaces, this person's own writes: `apply_signed_batch` and queue the ops in this space's outbox in the
+    /// same transaction. When any op is refused, nothing is applied or queued (the refusals are returned).
+    pub async fn apply_and_record_signed_batch(
+        &self,
+        batch_id: &str,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+    ) -> Result<SignedApply, DomainError> {
+        self.signed_batch(batch_id, 0, operations, signer, registry, true).await
+    }
+
+    async fn signed_batch(
+        &self,
+        batch_id: &str,
+        message_id: i64,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+        record: bool,
+    ) -> Result<SignedApply, DomainError> {
         if self.space_id == PERSONAL_SPACE_ID {
             return Err(validation_failed("Signed batches belong to shared spaces"));
         }
         self.recover_pending_index().await?;
         let journal = self.journal_key(batch_id);
+        let rolled_back: Arc<std::sync::Mutex<Vec<(String, space_rules::OpRefusal)>>> = Arc::default();
+        let refusals = rolled_back.clone();
+        let queued = operations.to_vec();
         let mut sorted: Vec<SyncOperation> = operations.to_vec();
         sorted.sort_by(|left, right| left.hlc.cmp(&right.hlc));
         let (space, batch_id_owned, registry) = (self.space_id.clone(), batch_id.to_owned(), registry.clone());
         let (now_ms, now, journal_owned) = (self.now_ms.clone(), self.now.clone(), journal.clone());
+        let (now_ms_record, now_record) = (self.now_ms.clone(), self.now.clone());
         let result = run_blocking(&self.db, move |db| {
             apply_session(db, |conn| {
                 let applied_before = conn
@@ -295,6 +330,15 @@ impl SQLiteSyncApplier {
                     }
                     applied += context.apply_signed_op(operation, signer)?;
                 }
+                if record {
+                    if !refused.is_empty() {
+                        *refusals.lock().expect("refusals") = refused;
+                        return Err(DomainError::simple(ROLLED_BACK, "A refused op rolled the batch back"));
+                    }
+                    for operation in &queued {
+                        record_op(conn, &space, operation, now_ms_record.clone(), now_record.clone())?;
+                    }
+                }
                 context.finish(&journal_owned)?;
                 conn.execute(
                     "INSERT INTO sync_applied_batches (space_id, batch_id, message_id, applied_at) VALUES (?, ?, ?, ?)",
@@ -304,7 +348,14 @@ impl SQLiteSyncApplier {
                 Ok(Some((context.into_outcome(applied), refused)))
             })
         })
-        .await?;
+        .await;
+        let result = match result {
+            Err(error) if error.code == ROLLED_BACK => {
+                let refused = std::mem::take(&mut *rolled_back.lock().expect("refusals"));
+                return Ok(SignedApply { applied: 0, refused });
+            }
+            other => other?,
+        };
         let Some((outcome, refused)) = result else {
             return Ok(SignedApply::default());
         };
@@ -740,7 +791,51 @@ impl<'c> ApplyContext<'c> {
         } else {
             None
         };
-        Ok(OpTarget { exists, creator })
+        let reassigns_from = if operation.kind == SyncOpKind::Upsert {
+            self.reassigns_from(operation)?
+        } else {
+            None
+        };
+        Ok(OpTarget {
+            exists,
+            creator,
+            reassigns_from,
+        })
+    }
+
+    /// For a `blob` or `thumbnail` upsert that changes the `asset_id` of an existing row: the creator of the asset
+    /// the row points at now (`Some(None)` when unknown or unset). `None` when the op re-points nothing.
+    fn reassigns_from(&self, operation: &SyncOperation) -> Result<Option<Option<i64>>, DomainError> {
+        let sql = match operation.entity {
+            SyncEntity::Blob => "SELECT asset_id FROM blob_refs WHERE id = ?",
+            SyncEntity::Thumbnail => "SELECT asset_id FROM thumbnails WHERE id = ?",
+            _ => return Ok(None),
+        };
+        // A null `asset_id` on a thumbnail is ignored by the write (non-nullable column): nothing moves.
+        let Some(wanted) = operation
+            .fields
+            .get("asset_id")
+            .filter(|value| !(value.is_null() && operation.entity == SyncEntity::Thumbnail))
+        else {
+            return Ok(None);
+        };
+        let current: Option<Option<String>> = self
+            .conn
+            .query_row(sql, [&operation.entity_id], |row| row.get::<_, Option<String>>(0))
+            .optional()
+            .map_err(sql_error)?;
+        let Some(current) = current else {
+            return Ok(None);
+        };
+        let current = current.filter(|id| !id.is_empty());
+        if current.as_deref() == wanted.as_str().filter(|id| !id.is_empty()) {
+            return Ok(None);
+        }
+        let creator = match current {
+            Some(asset_id) => space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Asset, &asset_id)?,
+            None => None,
+        };
+        Ok(Some(creator))
     }
 
     /// Whoever created the entity, or the asset/album it belongs to (`None` when unknown).
@@ -2764,5 +2859,16 @@ impl bento_ports::sync::SyncApplierPort for SQLiteSyncApplier {
 
     async fn apply_attribution(&self, rows: &[AttributionRow]) -> Result<(), DomainError> {
         SQLiteSyncApplier::apply_attribution(self, rows).await
+    }
+
+    async fn apply_and_record_signed_batch(
+        &self,
+        batch_id: &str,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+        _outbox: &dyn SyncOutboxPort,
+    ) -> Result<SignedApply, DomainError> {
+        SQLiteSyncApplier::apply_and_record_signed_batch(self, batch_id, operations, signer, registry).await
     }
 }

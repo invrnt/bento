@@ -98,7 +98,7 @@ Stage 32 implementation notes (personal space only; binding until amended):
 - The personal space has `name: null` (clients show "Mi espacio"), `color: null`, `owner: null`.
 - `color` is one of `indigo`, `shu`, `green`, `amber`: four `space-*` tokens that alias hues the design system already has (accent, shu, success, folder). The default is the first one no other space of this person uses.
 - `pending_requests` (owner only) counts join requests awaiting a decision.
-- `error.code` values for an active space: `space_keys_unreadable` (waiting for this person's other device or the owner), `space_access_lost` (channels unreachable, not yet declared removed), plus the sync loop's own codes.
+- `error.code` values for an active space: `space_keys_unreadable` (waiting for this person's other device or the owner), `space_keys_missing` (this person's grant for a new key was forged or unusable: the owner must repair access), `space_access_lost` (channels unreachable, not yet declared removed), plus the sync loop's own codes.
 
 ## 5. Members
 
@@ -255,4 +255,4 @@ Output shapes are the DTOs above. In JSON mode `spaces invite` emits `{"event": 
 
 ## 12. Error codes
 
-`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_access_lost` (409), `space_member_not_found` (404), `vault_not_ready` (409).
+`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `vault_not_ready` (409).

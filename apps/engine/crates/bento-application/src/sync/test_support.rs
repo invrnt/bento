@@ -26,6 +26,7 @@ use bento_domain::security::{DeviceIdentity, RecoveryWrap, SealPurpose, VaultKey
 use bento_domain::space_crypto::{SignatureVerifier, frame_signed, parse_signed, payload_signing_message};
 use bento_domain::space_membership::MemberKeys;
 use bento_domain::space_membership::OwnerKeys;
+use bento_domain::space_membership::PendingMemberKeys;
 use bento_domain::space_rules::{
     KeysEffect, MemberEntry, MemberRecord, OpTarget, Registry, apply_keys_effect, authorize_op,
 };
@@ -1157,6 +1158,7 @@ impl SyncApplierPort for RecordingApplier {
         let target = OpTarget {
             exists: false,
             creator: None,
+            ..OpTarget::default()
         };
         let mut refused = Vec::new();
         let mut accepted = Vec::new();
@@ -1794,6 +1796,8 @@ pub struct MemorySpaces {
     pub unmounted: Mutex<Vec<(String, SpaceEndReason)>>,
     pub keyring_updates: Mutex<Vec<VaultKeyring>>,
     pub effects: Mutex<Vec<KeysEffect>>,
+    /// Pending member keys by space id (`set_pending_member_keys`).
+    pub pending: Mutex<BTreeMap<String, PendingMemberKeys>>,
 }
 
 impl MemorySpaces {
@@ -1838,9 +1842,39 @@ impl SpaceSessionPort for MemorySpaces {
         Ok(())
     }
 
+    async fn update_member_keys(&self, _space_id: &str, keys: &MemberKeys) -> Result<(), DomainError> {
+        let user_id = self
+            .context
+            .lock()
+            .as_ref()
+            .and_then(|context| context.member.as_ref().map(|m| m.user_id()));
+        if let Some(user_id) = user_id {
+            self.set_member_keys(user_id, keys.clone());
+        }
+        Ok(())
+    }
+
+    async fn pending_member_keys(&self, space_id: &str) -> Result<Option<PendingMemberKeys>, DomainError> {
+        Ok(self.pending.lock().get(space_id).cloned())
+    }
+
+    async fn set_pending_member_keys(
+        &self,
+        space_id: &str,
+        pending: Option<&PendingMemberKeys>,
+    ) -> Result<(), DomainError> {
+        let mut stored = self.pending.lock();
+        match pending {
+            Some(pending) => stored.insert(space_id.to_string(), pending.clone()),
+            None => stored.remove(space_id),
+        };
+        Ok(())
+    }
+
     async fn unmount(&self, space_id: &str, reason: SpaceEndReason) -> Result<(), DomainError> {
         self.unmounted.lock().push((space_id.to_string(), reason));
         *self.context.lock() = None;
+        self.pending.lock().remove(space_id);
         Ok(())
     }
 }
@@ -2031,6 +2065,7 @@ impl SharedParts {
             unmounted: Mutex::new(Vec::new()),
             keyring_updates: Mutex::new(Vec::new()),
             effects: Mutex::new(Vec::new()),
+            pending: Mutex::new(BTreeMap::new()),
         });
         Self {
             me: options.me,

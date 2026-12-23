@@ -1,9 +1,10 @@
 //! The writer side of a shared space (architecture `shared-spaces.md` § Membership, § Keys messages): the genesis
 //! batch, `member` ops, and keys messages that rotate the space keyring (removals, re-keys, "Reparar acceso").
 //!
-//! Ops are applied locally first through the signed applier (the device never applies its own posted batch), then
-//! recorded in the space's outbox; the engine's normal flush signs and posts them. Keys messages are posted directly
-//! and are not applied locally: the engine applies them when it pulls them, like any other device.
+//! Ops are applied locally through the signed applier (the device never applies its own posted batch) and queued in
+//! the space's outbox in one transaction; the engine's normal flush signs and posts them. Keys messages are posted
+//! directly, only from a device that is caught up (its outbox flushed, its channel at the keyring's epoch), and are
+//! not applied locally: the engine applies them when it pulls them, like any other device.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -13,8 +14,10 @@ use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
-use bento_domain::space_crypto::{SIG_FIELD, document_signing_message, keys_grant_aad, rekey_proof_message};
-use bento_domain::space_membership::{MemberKeys, keyring_to_json};
+use bento_domain::space_crypto::{
+    SIG_FIELD, document_signing_message, key_commitment, keys_grant_aad, rekey_proof_message,
+};
+use bento_domain::space_membership::{MemberKeys, PendingMemberKeys, keyring_to_json};
 use bento_domain::space_rules::{
     KeysGrant, OpRefusal, OpTarget, Registry, Rekey, SpaceKeysMessage, authorize_op, validate_keys_message,
 };
@@ -25,8 +28,10 @@ use bento_domain::vault::{canonical_json, isoformat};
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{SpaceCryptoPort, VaultCryptoPort};
 use bento_ports::spaces::{SpaceContext, SpaceRegistryPort, SpaceSessionPort};
-use bento_ports::sync::{HlcSourcePort, SignedApply, SyncApplierPort, SyncOutboxStorePort};
+use bento_ports::sync::{HlcSourcePort, SignedApply, SyncApplierPort, SyncOutboxStorePort, SyncStateRepositoryPort};
 use bento_ports::telegram::VaultTransportPort;
+
+use crate::sync::shared::{MembershipChangedPort, channel_position};
 
 /// Whether this person may emit a purge of an entity created by `creator` (trash expiry, "Vaciar papelera").
 pub use bento_domain::space_rules::may_purge as may_emit_purge;
@@ -36,6 +41,14 @@ pub const SPACE_OWNER_CANNOT_LEAVE: &str = "space_owner_cannot_leave";
 pub const SPACE_OWNER_CANNOT_BE_REMOVED: &str = "space_owner_cannot_be_removed";
 pub const SPACE_PURGE_NOT_ALLOWED: &str = "space_purge_not_allowed";
 pub const SPACE_MEMBER_NOT_FOUND: &str = "space_member_not_found";
+/// A keys message needs this device caught up: outbox flushed and the Sync channel pulled to the keyring's epoch.
+pub const SPACE_SYNC_PENDING: &str = "space_sync_pending";
+
+fn sync_pending(reason: &str) -> DomainError {
+    let mut details = Map::new();
+    details.insert("reason".into(), Value::from(reason));
+    DomainError::new(SPACE_SYNC_PENDING, "Sync this space before changing its keys", details)
+}
 
 fn owner_required() -> DomainError {
     DomainError::simple(SPACE_OWNER_REQUIRED, "Only the space owner can do this")
@@ -79,8 +92,12 @@ pub struct SpaceWriterDeps {
     pub outbox: Arc<dyn SyncOutboxStorePort>,
     pub hlc: Arc<dyn HlcSourcePort>,
     pub clock: Arc<dyn ClockPort>,
-    /// Stores this person's new member keys after a re-key.
+    /// Holds this person's pending member keys during a re-key (promoted by the engine once the message is applied).
     pub sessions: Arc<dyn SpaceSessionPort>,
+    /// The space's sync state: the epoch floor and `SPACE_KEYS_MISSING` (keys messages need a caught-up channel).
+    pub state: Arc<dyn SyncStateRepositoryPort>,
+    /// Publishes this person's `space_membership` (it carries the pending member keys) before a re-key is posted.
+    pub on_membership_changed: Option<Arc<dyn MembershipChangedPort>>,
 }
 
 /// A keys message this device posted.
@@ -139,9 +156,9 @@ impl SpaceWriter {
         )
     }
 
-    /// Apply `ops` locally as a batch signed by this person, then queue them in the space's outbox. Fails before
-    /// anything is applied when the rules refuse a `member` or `space` op, and fails (after the accepted ops were
-    /// applied, recording nothing) when the applier refuses any op.
+    /// Apply `ops` locally as a batch signed by this person and queue them in the space's outbox, as one unit.
+    /// Fails before anything is applied when the rules refuse a `member` or `space` op, and fails with nothing
+    /// applied or queued when the applier refuses any op.
     pub async fn record_ops(&self, context: &SpaceContext, ops: &[SyncOperation]) -> Result<SignedApply, DomainError> {
         let (user_id, _) = signer(context)?;
         let registry = self.deps.registry.registry(&context.space_id).await?;
@@ -150,15 +167,36 @@ impl SpaceWriter {
         let result = self
             .deps
             .applier
-            .apply_signed_batch(&batch_id, 0, ops, user_id, &registry)
+            .apply_and_record_signed_batch(&batch_id, ops, user_id, &registry, self.deps.outbox.as_ref())
             .await?;
         if let Some((op_id, reason)) = result.refused.first() {
             return Err(refusal_error(op_id, *reason));
         }
-        for op in ops {
-            self.deps.outbox.record(op).await?;
-        }
         Ok(result)
+    }
+
+    /// The epoch of the next keys message, once this device may write one: its outbox is flushed (pending removal
+    /// ops reach everyone before the message that relies on them) and it pulled the channel to the keyring's epoch.
+    /// While a key is missing (`SPACE_KEYS_MISSING`) only the owner may write, to repair access past that epoch.
+    async fn next_keys_epoch(
+        &self,
+        context: &SpaceContext,
+        me: i64,
+        registry: &Registry,
+    ) -> Result<(i64, bool), DomainError> {
+        let (floor_epoch, missing) = channel_position(self.deps.state.as_ref()).await?;
+        let (queued, _) = self.deps.outbox.stats().await?;
+        if queued != 0 {
+            return Err(sync_pending("outbox"));
+        }
+        match missing {
+            Some(_) if !registry.is_owner(me) => Err(sync_pending("keys_missing")),
+            Some(missing) if missing.epoch == floor_epoch && context.keyring.current_epoch < floor_epoch => {
+                Ok((floor_epoch + 1, true))
+            }
+            None if context.keyring.current_epoch == floor_epoch => Ok((floor_epoch + 1, false)),
+            _ => Err(sync_pending("channel")),
+        }
     }
 
     /// The genesis ops of a space this person just created: the `space` row and the owner's `member` row.
@@ -286,9 +324,10 @@ impl SpaceWriter {
     }
 
     /// Rotate the space keyring and post the signed keys message (removals, optional re-key of this person to
-    /// `rekey`). Self-checked with `validate_keys_message` against the current registry before posting. Not applied
-    /// locally. When re-keying, the caller must store `rekey` (`SpaceSessionPort::update_member_keys`) before the
-    /// next pull: the engine opens this person's grant with their current member keys. [`SpaceWriter::rekey`] does.
+    /// `rekey`) at the channel's next epoch. Needs a caught-up device (`SPACE_SYNC_PENDING` otherwise) and is
+    /// self-checked with `validate_keys_message` against the registry and the channel's epoch before posting. Not
+    /// applied locally. When re-keying, `rekey` must already be stored as pending member keys
+    /// ([`SpaceWriter::rekey`] does): the engine promotes them when it applies the message.
     pub async fn write_keys_message(
         &self,
         context: &SpaceContext,
@@ -298,12 +337,31 @@ impl SpaceWriter {
         let (me, keys) = signer(context)?;
         let space_id = context.space_id.as_str();
         let registry = self.deps.registry.registry(space_id).await?;
-        let current_epoch = context.keyring.current_epoch;
-        let keyring = self.deps.vault_crypto.rotate_keyring(&context.keyring)?;
-        if keyring.current_epoch != current_epoch + 1 || keyring.vault_id != space_id {
+        let (epoch, repair) = self.next_keys_epoch(context, me, &registry).await?;
+        let current_epoch = epoch - 1;
+        let mut keyring = self.deps.vault_crypto.rotate_keyring(&context.keyring)?;
+        while keyring.current_epoch < epoch {
+            keyring = self.deps.vault_crypto.rotate_keyring(&keyring)?;
+        }
+        if repair {
+            // The owner repairs past an epoch whose key nobody delivered: the filler epochs are not kept.
+            let held = context.keyring.current_epoch;
+            let keys: BTreeMap<i64, Vec<u8>> = keyring
+                .keys
+                .iter()
+                .filter(|(at, _)| **at <= held || **at == epoch)
+                .map(|(at, key)| (*at, key.clone()))
+                .collect();
+            keyring = VaultKeyring::new(keyring.vault_id.clone(), epoch, keys)?;
+        }
+        if keyring.current_epoch != epoch || keyring.vault_id != space_id {
             return Err(DomainError::integrity("space_keyring_rotation"));
         }
-        let epoch = keyring.current_epoch;
+        let new_key = keyring
+            .keys
+            .get(&epoch)
+            .ok_or_else(|| DomainError::integrity("space_keyring_rotation"))?;
+        let commitment = key_commitment(space_id, epoch, new_key);
 
         let rekey = match rekey {
             Some(new_keys) => {
@@ -344,6 +402,7 @@ impl SpaceWriter {
             rekey.as_ref(),
             &removed,
             &grants,
+            &commitment,
         );
         let signature = self.deps.crypto.sign(&keys, &document_signing_message(&document))?;
         document.insert(SIG_FIELD.into(), Value::from(b64url_encode(&signature)));
@@ -371,20 +430,33 @@ impl SpaceWriter {
         })
     }
 
-    /// Re-key this person (new member keys at the next version) with a new epoch, then store the new keys.
+    /// Re-key this person (new member keys at the next version) with a new epoch. The new keys are stored as
+    /// pending (and published in `space_membership`, so this person's other devices hold them too) before the message
+    /// is posted; the engine makes them current when it applies the message, and drops them if another message took
+    /// that epoch. A failure after storing them loses nothing: the old keys stay current.
     pub async fn rekey(
         &self,
         context: &SpaceContext,
         removed_user_ids: &[i64],
     ) -> Result<(PostedKeys, MemberKeys), DomainError> {
-        let (_, keys) = signer(context)?;
+        let (me, keys) = signer(context)?;
+        let space_id = context.space_id.as_str();
+        let registry = self.deps.registry.registry(space_id).await?;
+        let (epoch, _) = self.next_keys_epoch(context, me, &registry).await?;
         let new_keys = self.deps.crypto.generate_member_keys(keys.key_version + 1);
-        let posted = self
-            .write_keys_message(context, removed_user_ids, Some(&new_keys))
-            .await?;
+        let pending = PendingMemberKeys {
+            epoch,
+            keys: new_keys.clone(),
+        };
         self.deps
             .sessions
-            .update_member_keys(&context.space_id, &new_keys)
+            .set_pending_member_keys(space_id, Some(&pending))
+            .await?;
+        if let Some(hook) = &self.deps.on_membership_changed {
+            hook.membership_changed(space_id).await?;
+        }
+        let posted = self
+            .write_keys_message(context, removed_user_ids, Some(&new_keys))
             .await?;
         Ok((posted, new_keys))
     }
@@ -404,8 +476,16 @@ fn precheck(ops: &[SyncOperation], signer: i64, registry: &Registry) -> Result<(
             // Whether the `space` row exists does not change who may write it.
             _ => true,
         };
-        authorize_op(op, signer, registry, &OpTarget { exists, creator: None })
-            .map_err(|reason| refusal_error(&op.op_id, reason))?;
+        authorize_op(
+            op,
+            signer,
+            registry,
+            &OpTarget {
+                exists,
+                ..OpTarget::default()
+            },
+        )
+        .map_err(|reason| refusal_error(&op.op_id, reason))?;
         if let (SyncEntity::Member, Some(user_id)) = (op.entity, subject) {
             created.insert(user_id);
         }
@@ -424,13 +504,17 @@ mod tests {
     };
     use super::*;
     use crate::spaces::test_support::SharedDevice;
-    use crate::sync::test_support::{MemoryHlc, MemoryOutbox, MemorySyncTransport, MutableClock, start};
+    use crate::sync::test_support::{
+        MemoryHlc, MemoryOutbox, MemorySyncState, MemorySyncTransport, MutableClock, start, upsert,
+    };
+    use bento_domain::sync_state::{EPOCH_FLOOR, SPACE_KEYS_MISSING};
 
     struct Writer {
         shared: SharedDevice,
         writer: SpaceWriter,
         transport: Arc<MemorySyncTransport>,
         outbox: Arc<MemoryOutbox>,
+        state: Arc<MemorySyncState>,
     }
 
     async fn writer() -> Writer {
@@ -438,6 +522,7 @@ mod tests {
         let clock = MutableClock::new(start());
         let transport = MemorySyncTransport::new(clock.clone());
         let outbox = MemoryOutbox::new_unclocked();
+        let state = MemorySyncState::new();
         let writer = SpaceWriter::new(SpaceWriterDeps {
             crypto: Arc::new(FakeSpaceCrypto),
             vault_crypto: Arc::new(crate::sync::test_support::FakeCrypto::new()),
@@ -448,12 +533,15 @@ mod tests {
             hlc: Arc::new(MemoryHlc::new("dev_me")),
             clock,
             sessions: shared.sessions.clone(),
+            state: state.clone(),
+            on_membership_changed: None,
         });
         Writer {
             shared,
             writer,
             transport,
             outbox,
+            state,
         }
     }
 
@@ -505,6 +593,8 @@ mod tests {
                 .unwrap(),
         );
         writer.writer.record_ops(&context, &ops).await.unwrap();
+        // The engine's flush posts them: a keys message needs the outbox flushed.
+        writer.outbox.clear_rows();
         (context, owner_keys, member)
     }
 
@@ -589,6 +679,12 @@ mod tests {
             assert_eq!(keyring, posted.keyring);
         }
 
+        // Each keys message commits to its new key.
+        assert_eq!(
+            message.commitment,
+            key_commitment(SPACE_ID, 2, &posted.keyring.keys[&2])
+        );
+
         // Removing the member: no grant for them.
         let removal = writer.writer.write_keys_message(&context, &[7, 7], None).await.unwrap();
         let (_, bytes) = writer.transport.posted().last().cloned().unwrap();
@@ -645,8 +741,88 @@ mod tests {
             keyring_from_json(&serde_json::from_slice(&opened).unwrap()).unwrap(),
             posted.keyring
         );
+        // Stored as pending before the post; the current keys stay until the engine applies the message.
+        let pending = writer
+            .shared
+            .sessions
+            .pending_member_keys(SPACE_ID)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(pending.epoch, 2);
+        assert_eq!(pending.keys, new_keys);
         let stored = writer.shared.sessions.require(SPACE_ID).await.unwrap();
-        assert_eq!(stored.member.unwrap().keys(), new_keys);
+        assert_eq!(stored.member.unwrap().keys(), member);
+    }
+
+    #[tokio::test]
+    async fn rekey_keeps_the_new_keys_pending_when_the_post_fails() {
+        let writer = writer().await;
+        let (_, _, member) = owner_with_members(&writer).await;
+        let user_id = writer.shared.user_id().await;
+        writer
+            .shared
+            .sessions
+            .install(&grant(user_id, member.clone(), space_keyring(&[1])))
+            .await
+            .unwrap();
+        let context = context_for(&writer.shared, 7, member.clone()).await;
+        writer.transport.fail_next_posts(1);
+        writer.writer.rekey(&context, &[]).await.unwrap_err();
+        let pending = writer.shared.sessions.pending_member_keys(SPACE_ID).await.unwrap();
+        assert_eq!(pending.map(|pending| pending.keys.key_version), Some(2));
+        let stored = writer.shared.sessions.require(SPACE_ID).await.unwrap();
+        assert_eq!(stored.member.unwrap().keys(), member);
+    }
+
+    #[tokio::test]
+    async fn keys_messages_need_a_caught_up_device() {
+        let writer = writer().await;
+        let (context, _, member) = owner_with_members(&writer).await;
+        let code = |error: DomainError| (error.code, error.details["reason"].clone());
+
+        // The channel reached epoch 2 but this keyring has not: pull first.
+        writer
+            .state
+            .put(EPOCH_FLOOR, &json!({"epoch": 2, "message_id": 9}).to_string());
+        let error = writer.writer.write_keys_message(&context, &[], None).await.unwrap_err();
+        assert_eq!(code(error), (SPACE_SYNC_PENDING.to_string(), json!("channel")));
+        writer
+            .state
+            .put(EPOCH_FLOOR, &json!({"epoch": 1, "message_id": 9}).to_string());
+
+        // Ops still queued (a removal) must reach everyone before the keys message.
+        writer
+            .outbox
+            .add(upsert("fld_1", "0000000000000001-000000-dev_me"), None);
+        let error = writer
+            .writer
+            .write_keys_message(&context, &[7], None)
+            .await
+            .unwrap_err();
+        assert_eq!(code(error), (SPACE_SYNC_PENDING.to_string(), json!("outbox")));
+        writer.outbox.clear().await.unwrap();
+
+        // While a key is missing only the owner writes, past the missing epoch, without a key for it.
+        let missing = json!({"epoch": 2, "message_id": 9, "commitment": b64url_encode(&[1; 32])});
+        writer
+            .state
+            .put(EPOCH_FLOOR, &json!({"epoch": 2, "message_id": 9}).to_string());
+        writer.state.put(SPACE_KEYS_MISSING, &missing.to_string());
+        let member_context = context_for(&writer.shared, 7, member).await;
+        let error = writer
+            .writer
+            .write_keys_message(&member_context, &[], Some(&member_keys(2, 0x20)))
+            .await
+            .unwrap_err();
+        assert_eq!(code(error), (SPACE_SYNC_PENDING.to_string(), json!("keys_missing")));
+        let repair = writer.writer.write_keys_message(&context, &[], None).await.unwrap();
+        assert_eq!(repair.keyring.current_epoch, 3);
+        assert_eq!(repair.keyring.keys.keys().copied().collect::<Vec<_>>(), vec![1, 3]);
+        let (_, bytes) = writer.transport.posted().last().cloned().unwrap();
+        let message = SpaceKeysMessage::parse(&bytes).unwrap();
+        let registry = writer.shared.registry.registry(SPACE_ID).await.unwrap();
+        validate_keys_message(&message, &registry, 2, false, &FakeSpaceCrypto).unwrap();
     }
 
     #[test]

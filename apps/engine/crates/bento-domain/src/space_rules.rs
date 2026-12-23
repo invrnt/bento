@@ -11,7 +11,8 @@ use serde_json::{Map, Value, json};
 
 use crate::errors::DomainError;
 use crate::space_crypto::{
-    BOX_PUBLIC_KEY_BYTES, SIGN_PUBLIC_KEY_BYTES, SignatureVerifier, rekey_proof_message, verify_document,
+    BOX_PUBLIC_KEY_BYTES, KEY_COMMITMENT_BYTES, SIGN_PUBLIC_KEY_BYTES, SignatureVerifier, key_commitment,
+    rekey_proof_message, verify_document,
 };
 use crate::spaces::SpaceRole;
 use crate::str_enum;
@@ -193,12 +194,16 @@ str_enum! {
 
 /// What the receiver knows about an op's target when it checks it (read inside the apply transaction, so earlier
 /// ops of the same batch count).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OpTarget {
     /// For `member` and `space` ops: the row already exists locally.
     pub exists: bool,
     /// For purges: whoever created the entity, or the asset/album it belongs to; `None` when unknown.
     pub creator: Option<i64>,
+    /// For `blob` and `thumbnail` upserts that change the `asset_id` of an existing row: whoever created the asset
+    /// it points to now (`Some(None)` when unknown or unset). A purge is authorized by the asset's creator, so
+    /// re-pointing someone else's row at an asset of one's own would let a member purge it.
+    pub reassigns_from: Option<Option<i64>>,
 }
 
 const MEMBER_KEY_FIELDS: [&str; 3] = ["sign_pub", "box_pub", "key_version"];
@@ -315,6 +320,13 @@ pub fn authorize_op(op: &SyncOperation, signer: i64, registry: &Registry, target
         | SyncEntity::Blob
         | SyncEntity::Thumbnail
         | SyncEntity::AssetIndex => {
+            if let Some(current_creator) = target.reassigns_from
+                && op.kind == SyncOpKind::Upsert
+                && !is_owner
+                && current_creator != Some(signer)
+            {
+                return Err(OpRefusal::Immutable);
+            }
             if op.kind == SyncOpKind::Upsert || is_owner || target.creator == Some(signer) {
                 Ok(())
             } else {
@@ -387,6 +399,8 @@ pub struct SpaceKeysMessage {
     pub rekey: Option<Rekey>,
     pub removed_user_ids: Vec<i64>,
     pub grants: BTreeMap<i64, KeysGrant>,
+    /// `key_commitment(space_id, epoch, key)` of the key this message introduces (every grant must open to it).
+    pub commitment: Vec<u8>,
     /// The whole document as received (its `sig` covers everything else).
     pub document: Map<String, Value>,
 }
@@ -462,7 +476,8 @@ impl SpaceKeysMessage {
                 },
             );
         }
-        if epoch < 1 || sender_user_id <= 0 || sender_key_version < 1 {
+        let commitment = bytes_of(document.get("commitment"))?;
+        if epoch < 1 || sender_user_id <= 0 || sender_key_version < 1 || commitment.len() != KEY_COMMITMENT_BYTES {
             return Err(keys_invalid());
         }
         Ok(Self {
@@ -473,11 +488,12 @@ impl SpaceKeysMessage {
             rekey,
             removed_user_ids,
             grants,
+            commitment,
             document,
         })
     }
 
-    /// The unsigned document a writer signs (then adds `sig`).
+    /// The unsigned document a writer signs (then adds `sig`). `commitment` is `key_commitment` of the new key.
     pub fn unsigned_document(
         space_id: &str,
         epoch: i64,
@@ -485,6 +501,7 @@ impl SpaceKeysMessage {
         rekey: Option<&Rekey>,
         removed_user_ids: &[i64],
         grants: &BTreeMap<i64, KeysGrant>,
+        commitment: &[u8],
     ) -> Map<String, Value> {
         let rekey = rekey.map_or(Value::Null, |rekey| {
             json!({
@@ -512,6 +529,7 @@ impl SpaceKeysMessage {
             "rekey": rekey,
             "removed_user_ids": removed_user_ids,
             "grants": grants,
+            "commitment": b64url_encode(commitment),
         })
         .as_object()
         .cloned()
@@ -636,6 +654,18 @@ pub fn validate_keys_message(
         removed_user_ids: message.removed_user_ids.clone(),
         grantees,
     })
+}
+
+/// The key for `epoch` in `keys` when it is the one a keys message committed to (`commitment`), else `None`. Only
+/// this key is taken from a grant: the other epochs of a granted keyring are vouched for by nobody.
+pub fn committed_key<'a>(
+    space_id: &str,
+    epoch: i64,
+    commitment: &[u8],
+    keys: &'a BTreeMap<i64, Vec<u8>>,
+) -> Option<&'a [u8]> {
+    let key = keys.get(&epoch)?;
+    (key_commitment(space_id, epoch, key) == commitment).then_some(key.as_slice())
 }
 
 /// The registry after an accepted keys message (the sender's new keys, the removals).

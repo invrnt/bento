@@ -18,8 +18,8 @@ use async_trait::async_trait;
 use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
 use bento_domain::space_membership::{
-    MemberKeys, MembershipSecrets, keyring_from_json, keyring_store_name, keyring_to_json, member_store_name,
-    merge_keyrings, merge_secrets,
+    MemberKeys, MembershipSecrets, PendingMemberKeys, keyring_from_json, keyring_store_name, keyring_to_json,
+    member_store_name, merge_keyrings, merge_secrets, pending_store_name,
 };
 use bento_domain::spaces::{
     PERSONAL_SPACE, PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpaceRow, SpaceState,
@@ -87,6 +87,11 @@ pub fn keyring_bytes(keyring: &VaultKeyring) -> Vec<u8> {
 /// Canonical JSON bytes of member keys as the key store holds them.
 pub fn member_bytes(keys: &MemberKeys) -> Vec<u8> {
     canonical_json(&keys.to_json())
+}
+
+/// Canonical JSON bytes of pending member keys as the key store holds them.
+pub fn pending_bytes(pending: &PendingMemberKeys) -> Vec<u8> {
+    canonical_json(&pending.to_json())
 }
 
 impl SpaceSessions {
@@ -220,6 +225,68 @@ impl SpaceSessions {
         Ok(Some(MemberKeys::from_json(&stored_json(&bytes, "space_member_keys")?)?))
     }
 
+    async fn stored_pending(
+        &self,
+        deps: &SharedSessionDeps,
+        space_id: &str,
+    ) -> Result<Option<PendingMemberKeys>, DomainError> {
+        let Some(bytes) = deps.key_store.get(&pending_store_name(space_id)).await? else {
+            return Ok(None);
+        };
+        Ok(Some(PendingMemberKeys::from_json(&stored_json(
+            &bytes,
+            "space_pending_member_keys",
+        )?)?))
+    }
+
+    /// Drop the stored pending member keys once member keys of `key_version` (or later) are stored.
+    async fn drop_promoted_pending(
+        &self,
+        deps: &SharedSessionDeps,
+        space_id: &str,
+        key_version: i64,
+    ) -> Result<(), DomainError> {
+        match self.stored_pending(deps, space_id).await? {
+            Some(pending) if pending.keys.key_version <= key_version => {
+                deps.key_store.delete(&pending_store_name(space_id)).await
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// This person's pending member keys in a shared space (`None` for the personal space or when there are none).
+    pub async fn pending_member_keys(&self, space_id: &str) -> Result<Option<PendingMemberKeys>, DomainError> {
+        let Some(deps) = self.shared.as_ref().filter(|_| is_shared_space_id(space_id)) else {
+            return Ok(None);
+        };
+        self.stored_pending(deps, space_id).await
+    }
+
+    /// Store (`Some`) or drop (`None`) this person's pending member keys. Keys whose version the stored member keys
+    /// already reach are not stored (they were promoted).
+    pub async fn set_pending_member_keys(
+        &self,
+        space_id: &str,
+        pending: Option<&PendingMemberKeys>,
+    ) -> Result<(), DomainError> {
+        if !is_shared_space_id(space_id) {
+            return Err(not_shared(space_id));
+        }
+        let deps = self.deps(space_id)?;
+        let Some(pending) = pending else {
+            return deps.key_store.delete(&pending_store_name(space_id)).await;
+        };
+        let Some(stored) = self.stored_member(deps, space_id).await? else {
+            return Err(DomainError::space_not_ready(space_id));
+        };
+        if pending.keys.key_version <= stored.key_version {
+            return Ok(());
+        }
+        deps.key_store
+            .put(&pending_store_name(space_id), &pending_bytes(pending))
+            .await
+    }
+
     pub async fn update_keyring(&self, space_id: &str, keyring: &VaultKeyring) -> Result<(), DomainError> {
         if space_id == PERSONAL_SPACE_ID {
             return self.vault.update_keyring(keyring).await;
@@ -247,14 +314,15 @@ impl SpaceSessions {
             return Err(DomainError::space_not_ready(space_id));
         };
         if keys.key_version < stored.key_version || *keys == stored {
-            return Ok(());
+            return self.drop_promoted_pending(deps, space_id, stored.key_version).await;
         }
         if keys.key_version == stored.key_version {
             return Err(DomainError::integrity("space_member_keys_conflict"));
         }
         deps.key_store
             .put(&member_store_name(space_id), &member_bytes(keys))
-            .await
+            .await?;
+        self.drop_promoted_pending(deps, space_id, keys.key_version).await
     }
 
     /// Mount a shared space (idempotent): keys merged with the stored ones, the `spaces` row, the owner anchor.
@@ -276,10 +344,12 @@ impl SpaceSessions {
                 let local = MembershipSecrets {
                     member: stored,
                     keyring: keyring.clone(),
+                    pending: None,
                 };
                 let remote = MembershipSecrets {
                     member: grant.member.clone(),
                     keyring: keyring.clone(),
+                    pending: None,
                 };
                 merge_secrets(&local, &remote)?.member
             }
@@ -323,6 +393,7 @@ impl SpaceSessions {
         let deps = self.deps(space_id)?;
         deps.key_store.delete(&keyring_store_name(space_id)).await?;
         deps.key_store.delete(&member_store_name(space_id)).await?;
+        deps.key_store.delete(&pending_store_name(space_id)).await?;
         let Some(row) = deps.spaces.get(space_id).await? else {
             return Err(DomainError::space_not_found(space_id));
         };
@@ -359,6 +430,18 @@ impl SpaceSessionPort for SpaceSessions {
 
     async fn update_member_keys(&self, space_id: &str, keys: &MemberKeys) -> Result<(), DomainError> {
         SpaceSessions::update_member_keys(self, space_id, keys).await
+    }
+
+    async fn pending_member_keys(&self, space_id: &str) -> Result<Option<PendingMemberKeys>, DomainError> {
+        SpaceSessions::pending_member_keys(self, space_id).await
+    }
+
+    async fn set_pending_member_keys(
+        &self,
+        space_id: &str,
+        pending: Option<&PendingMemberKeys>,
+    ) -> Result<(), DomainError> {
+        SpaceSessions::set_pending_member_keys(self, space_id, pending).await
     }
 
     async fn unmount(&self, space_id: &str, reason: SpaceEndReason) -> Result<(), DomainError> {
@@ -530,5 +613,124 @@ mod tests {
         let keyring = sessions.require(SPACE_ID).await.unwrap().keyring;
         assert_eq!(keyring.current_epoch, 4);
         assert_eq!(keyring.keys.len(), 4);
+    }
+
+    fn pending(epoch: i64, key_version: i64, byte: u8) -> PendingMemberKeys {
+        PendingMemberKeys {
+            epoch,
+            keys: member_keys(key_version, byte),
+        }
+    }
+
+    #[tokio::test]
+    async fn pending_member_keys_are_stored_read_back_and_dropped() {
+        let shared = shared_device().await;
+        let sessions = &shared.sessions;
+        let user_id = shared.user_id().await;
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+        assert_eq!(
+            sessions
+                .set_pending_member_keys(SPACE_ID, Some(&pending(2, 2, 9)))
+                .await
+                .unwrap_err()
+                .code,
+            "space_not_ready"
+        );
+        sessions
+            .install(&grant(user_id, member_keys(1, 7), space_keyring(&[1])))
+            .await
+            .unwrap();
+
+        sessions
+            .set_pending_member_keys(SPACE_ID, Some(&pending(2, 2, 9)))
+            .await
+            .unwrap();
+        assert_eq!(
+            sessions.pending_member_keys(SPACE_ID).await.unwrap(),
+            Some(pending(2, 2, 9))
+        );
+        let stored = shared.key_store.get(&pending_store_name(SPACE_ID)).await.unwrap();
+        assert_eq!(stored, Some(pending_bytes(&pending(2, 2, 9))));
+        // The member keys in use do not change until the keys message is applied.
+        assert_eq!(
+            sessions.require(SPACE_ID).await.unwrap().member.unwrap().keys(),
+            member_keys(1, 7)
+        );
+
+        sessions.set_pending_member_keys(SPACE_ID, None).await.unwrap();
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+
+        // Keys the member keys already reach are not stored.
+        sessions
+            .set_pending_member_keys(SPACE_ID, Some(&pending(2, 1, 9)))
+            .await
+            .unwrap();
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+
+        assert!(
+            sessions
+                .set_pending_member_keys(PERSONAL_SPACE_ID, Some(&pending(2, 2, 9)))
+                .await
+                .is_err()
+        );
+        assert_eq!(sessions.pending_member_keys(PERSONAL_SPACE_ID).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn promoted_or_unmounted_pending_member_keys_are_dropped() {
+        let shared = shared_device().await;
+        let sessions = &shared.sessions;
+        let user_id = shared.user_id().await;
+        sessions
+            .install(&grant(user_id, member_keys(1, 7), space_keyring(&[1])))
+            .await
+            .unwrap();
+        sessions
+            .set_pending_member_keys(SPACE_ID, Some(&pending(3, 3, 11)))
+            .await
+            .unwrap();
+
+        // Older keys than the pending ones leave them in place.
+        sessions.update_member_keys(SPACE_ID, &member_keys(2, 9)).await.unwrap();
+        assert_eq!(
+            sessions.pending_member_keys(SPACE_ID).await.unwrap(),
+            Some(pending(3, 3, 11))
+        );
+        // Promoting them drops the pending entry.
+        sessions
+            .update_member_keys(SPACE_ID, &member_keys(3, 11))
+            .await
+            .unwrap();
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+        assert_eq!(
+            sessions.require(SPACE_ID).await.unwrap().member.unwrap().keys(),
+            member_keys(3, 11)
+        );
+
+        // A pending entry left over when the same keys are stored again is dropped too.
+        shared
+            .key_store
+            .put(&pending_store_name(SPACE_ID), &pending_bytes(&pending(3, 3, 11)))
+            .await
+            .unwrap();
+        sessions
+            .update_member_keys(SPACE_ID, &member_keys(3, 11))
+            .await
+            .unwrap();
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+
+        sessions
+            .set_pending_member_keys(SPACE_ID, Some(&pending(4, 4, 13)))
+            .await
+            .unwrap();
+        sessions.unmount(SPACE_ID, SpaceEndReason::Left).await.unwrap();
+        assert!(
+            shared
+                .key_store
+                .get(&pending_store_name(SPACE_ID))
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 }
