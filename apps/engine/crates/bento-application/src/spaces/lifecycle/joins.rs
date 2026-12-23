@@ -382,7 +382,11 @@ impl SharedSpaces {
             Some(GrantCheck::Invalid(error)) => {
                 tracing::warn!(
                     "The grant of a shared space is not valid ({})",
-                    error.details.get("reason").and_then(Value::as_str).unwrap_or("content")
+                    error
+                        .details
+                        .get("reason")
+                        .and_then(|reason| reason.as_str())
+                        .unwrap_or("content")
                 );
                 self.fail_join(join, JoinState::Failed, SPACE_GRANT_INVALID).await
             }

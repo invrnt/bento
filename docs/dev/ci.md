@@ -42,7 +42,7 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Lint` | Biome | `make lint` (also runs `cargo fmt --check`) |
 | `Web` | generated API types match the OpenAPI snapshot (`npm run check:api`), vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
-| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo test --workspace --locked`, and `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
+| `Engine (Rust)` | the backend gate: `cargo fmt --all --check`, `cargo test --workspace --locked --no-fail-fast`, and `cargo clippy --workspace --all-targets --locked -- -D warnings` (non-blocking for now) in `apps/engine` | `scripts/local-ci.sh --engine`, `make clippy` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
 | `Tooling (Bun)` | `bun test` over `scripts/` (release tool, README generator, setup, seed, doctor, smoke helpers), `bento-release version check`, `bento-release changelog check`, `bun scripts/readme/build.ts --check` | `scripts/local-ci.sh --release` |
