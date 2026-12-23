@@ -75,6 +75,16 @@ const SCOPED: &[Scoped] = &[
     scoped("/photos/timeline", "limit=200", &["photo"], anything),
     scoped("/photos/timeline", "filter=favorites", &["favorite"], anything),
     scoped("/photos/timeline", "filter=album:{album}", &["in_album"], anything),
+    // Every space got a photo from this device.
+    scoped(
+        "/photos/timeline",
+        "filter=device:dev_shared",
+        &["from_device"],
+        |body, seeded| {
+            assert!(!body.to_string().contains(seeded.id("favorite")), "{body}");
+        },
+    ),
+    scoped("/photos/timeline", "filter=device:{device}", &["from_device"], anything),
     scoped("/photos/timeline/index", "", &[], |body, seeded| {
         let text = body.to_string();
         let counted: i64 = counts(body).into_iter().sum();
@@ -94,7 +104,33 @@ const SCOPED: &[Scoped] = &[
     scoped("/search", "q=factura&limit=50", &["note", "root"], anything),
     scoped("/search", "q=recibos", &["folder"], anything),
     scoped("/search", "q=viaje", &["album"], anything),
-    scoped("/activity", "", &[], anything),
+    // The devices to choose from are those of the space.
+    scoped("/search", "q=playa&limit=50", &["photo", "device"], every_photo_once),
+    scoped(
+        "/search",
+        "q=playa&limit=50&type=document",
+        &["photo", "device"],
+        every_photo_once,
+    ),
+    scoped(
+        "/search",
+        "q=playa&device_id=dev_shared",
+        &["from_device"],
+        |body, _| {
+            assert_eq!(items(body).len(), 1, "{body}");
+            assert_eq!(counts(&body["facets"]), [1], "{body}");
+        },
+    ),
+    scoped("/activity", "", &[], |body, seeded| {
+        // Its photos, the note, the file at the root and perhaps the trashed one.
+        let queued = body["uploads"]["queued"].as_i64().unwrap() as usize;
+        let photos = seeded.all("photo").len();
+        assert!(
+            (photos + 2..=photos + 3).contains(&queued),
+            "{}: {body}",
+            seeded.space_id
+        );
+    }),
 ];
 
 /// These also take `all`; it is the default of `/activity`.
@@ -139,6 +175,17 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
 ];
 
 fn anything(_: &Value, _: &Seeded) {}
+
+/// A search that finds all the photos, whose facets count those of no other space.
+fn every_photo_once(body: &Value, seeded: &Seeded) {
+    let photos = seeded.all("photo").len();
+    assert_eq!(items(body).len(), photos, "{body}");
+    assert_eq!(
+        counts(&body["facets"]).into_iter().sum::<i64>(),
+        photos as i64,
+        "{body}"
+    );
+}
 
 /// Every `count` in `body`.
 fn counts(body: &Value) -> Vec<i64> {
@@ -252,6 +299,17 @@ async fn seed(app: &App, space_id: &str, photos: usize) -> Seeded {
     )
     .await
     .expect(200);
+    let device = format!("only_{space_id}");
+    for device_id in ["dev_shared", device.as_str()] {
+        exec_sql(
+            &app.data_dir(),
+            &format!(
+                "INSERT INTO asset_sources (asset_id, device_id, kind, label, added_at) \
+                 SELECT id, '{device_id}', 'upload', '', created_at FROM assets WHERE id = '{}'",
+                photo[2]
+            ),
+        );
+    }
     let trashed = text_id(
         &upload(app, "factura-vieja.txt", "text/plain", b"factura vieja", &in_space)
             .await
@@ -274,6 +332,8 @@ async fn seed(app: &App, space_id: &str, photos: usize) -> Seeded {
             ("root", vec![root]),
             ("favorite", vec![photo[0].clone()]),
             ("in_album", vec![photo[1].clone()]),
+            ("from_device", vec![photo[2].clone()]),
+            ("device", vec![device]),
             ("photo", photo),
             ("album", vec![album]),
             ("trashed", vec![trashed]),
@@ -429,10 +489,19 @@ async fn a_cursor_only_continues_the_listing_it_came_from() {
     let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let (ana, spaces) = three_spaces(dir.path()).await;
+    for seeded in &spaces {
+        let album = json!({"title": "Otro viaje", "space_id": seeded.space_id});
+        ana.post("/photos/albums", album).await.expect(200);
+        ana.request("DELETE", &format!("/assets/{}", seeded.id("root")), None)
+            .await
+            .expect(200);
+    }
     for path in [
         "/drive/items?limit=1",
         "/photos/timeline?limit=1",
-        "/search?q=factura&limit=1",
+        "/photos/albums?limit=1",
+        "/trash?limit=1",
+        "/search?q=playa&limit=1",
     ] {
         let mut cursors = Vec::new();
         for seeded in &spaces {
@@ -707,6 +776,66 @@ async fn clients_without_spaces_see_the_same_library_with_the_flag_on_or_off() {
     }
 }
 
+#[tokio::test]
+async fn what_is_left_of_a_space_that_is_not_mounted_cannot_be_read_by_id() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, spaces) = three_spaces(dir.path()).await;
+    // Texts have no thumbnail of their own.
+    exec_sql(
+        &ana.app.data_dir(),
+        &format!(
+            "UPDATE blob_refs SET kind = 'thumbnail' WHERE asset_id = '{}'",
+            spaces[1].id("root")
+        ),
+    );
+    let by_id = |seeded: &Seeded| {
+        let (folder, note, album) = (seeded.id("folder"), seeded.id("note"), seeded.id("album"));
+        [
+            format!("/api/assets/{note}"),
+            format!("/api/assets/{note}/content"),
+            format!("/api/assets/{note}/download"),
+            format!("/api/photos/{}", seeded.id("photo")),
+            format!("/api/photos/albums/{album}"),
+            format!("/api/drive/items?folder_id={folder}"),
+            format!("/api/drive/resolve?path=id:{note}"),
+            format!("/api/drive/resolve?path=id:{folder}"),
+            format!("/api/drive/tree?path=id:{folder}"),
+        ]
+    };
+    let paths_of = |seeded: &Seeded| json!({"ids": [seeded.id("folder"), seeded.id("note")]});
+    for seeded in &spaces {
+        for path in by_id(seeded) {
+            assert_eq!(ana.app.get(&path).await.code(), 200, "{path}");
+        }
+        let found = ana.post("/drive/paths", paths_of(seeded)).await.expect(200);
+        assert_eq!(found["missing"], json!([]), "{}", seeded.space_id);
+    }
+
+    fresh_runtime();
+    let off = App::new(Settings {
+        spaces_enabled: false,
+        ..ana.app.settings.clone()
+    });
+    for path in by_id(&spaces[0]) {
+        assert_eq!(off.get(&path).await.code(), 200, "{path}");
+    }
+    let family = &spaces[1];
+    let mut gone = by_id(family).to_vec();
+    gone.push(format!("/api/assets/{}/thumbnail", family.id("root")));
+    for path in gone {
+        let answer = off.get(&path).await;
+        assert_eq!(
+            (answer.code(), answer.error_code().as_str()),
+            (404, "space_not_found"),
+            "{path}"
+        );
+    }
+    let found = off.post_json("/api/drive/paths", paths_of(family)).await.expect(200);
+    assert_eq!(found["paths"], json!({}));
+    assert_eq!(found["missing"], json!([family.id("folder"), family.id("note")]));
+}
+
 // Two people ------------------------------------------------------------------------------------------------------
 
 /// A 1x1 PNG whose bytes are unique to `label`.
@@ -716,6 +845,16 @@ fn png(label: &str) -> Vec<u8> {
     let mut bytes = base64::engine::general_purpose::STANDARD.decode(PIXEL).unwrap();
     bytes.extend_from_slice(label.as_bytes());
     bytes
+}
+
+/// Who this person's device says created a folder.
+fn creator_of(person: &Person, folder_id: &str) -> Option<i64> {
+    catalog(&person.app.data_dir())
+        .with_conn(|conn| {
+            let sql = "SELECT added_by_user_id FROM folders WHERE id = ?";
+            Ok(conn.query_row(sql, [folder_id], |row| row.get(0))?)
+        })
+        .unwrap()
 }
 
 fn drive_folders(listing: &Value) -> BTreeSet<(String, String)> {
@@ -736,7 +875,7 @@ async fn two_people_share_folders_albums_and_the_trash_and_see_who_did_what() {
     admit(&ana, &carlos, &space, CARLOS).await;
 
     // Apart from each other, both add a photo of the same month and a folder with the same name.
-    let month = photo_folder_ids(&space, NaiveDate::from_ymd_opt(2025, 6, 10).unwrap()).2;
+    let (fotos, year, month) = photo_folder_ids(&space, NaiveDate::from_ymd_opt(2025, 6, 10).unwrap());
     let mut photos = Vec::new();
     for (person, name) in [(&ana, "ana"), (&carlos, "carlos")] {
         let filename = "IMG_20250610_101500.png";
@@ -788,6 +927,10 @@ async fn two_people_share_folders_albums_and_the_trash_and_see_who_did_what() {
             "one folder of that month with both"
         );
         assert!(items(&person.get("/drive/items").await.expect(200)).is_empty());
+        // Both made the dated folders; Ana's came first to the channel.
+        for folder in [&fotos, &year, &month] {
+            assert_eq!(creator_of(person, folder), Some(ANA), "{folder}");
+        }
     }
 
     // Who added each, as the other sees it.
@@ -830,4 +973,46 @@ async fn two_people_share_folders_albums_and_the_trash_and_see_who_did_what() {
     settle(&[&ana, &carlos]).await;
     let timeline = carlos.get(&format!("/photos/timeline?space={space}")).await;
     assert!(photos.iter().all(|id| timeline.text().contains(id.as_str())));
+
+    // Only Ana may delete the month for good, and it ends the same for both.
+    carlos
+        .request("DELETE", &format!("/drive/folders/{month}"), None)
+        .await
+        .expect(200);
+    settle(&[&carlos, &ana]).await;
+    carlos
+        .post("/trash/purge", json!({"ids": [month]}))
+        .await
+        .expect_error(403, "space_purge_not_allowed");
+    let purged = ana.post("/trash/purge", json!({"ids": [month]})).await.expect(200);
+    assert_eq!(
+        (&purged["kept"], &purged["deferred"]),
+        (&json!(0), &json!([])),
+        "{purged}"
+    );
+    settle(&[&ana, &carlos]).await;
+    for person in [&ana, &carlos] {
+        let trash = person.get(&format!("/trash?space={space}")).await.expect(200);
+        assert!(items(&trash).is_empty(), "{trash}");
+    }
+
+    // The month does not come back on Ana's device: a later photo of it shows at the root there.
+    let later = upload(
+        &carlos.app,
+        "IMG_20250610_120000.png",
+        "image/png",
+        &png("later"),
+        &[("space_id", space.as_str())],
+    )
+    .await
+    .expect(200);
+    assert_eq!(later["folder_id"], month.as_str());
+    let later = text_id(&later);
+    upload_originals(&carlos.app.settings, &[later.as_str()]).await;
+    settle(&[&carlos, &ana]).await;
+    let listing = ana.get(&root).await.expect(200);
+    assert!(
+        items(&listing).iter().any(|item| item["id"] == later.as_str()),
+        "{listing}"
+    );
 }

@@ -8,6 +8,8 @@ use bento_domain::errors::DomainError;
 use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::{PinnedFolderRepositoryPort, RecentAssetsPort};
 
+use crate::spaces::access::SpaceAccess;
+
 pub const QUICK_ACCESS_DEFAULT_LIMIT: i64 = 8;
 pub const QUICK_ACCESS_MAX_LIMIT: i64 = 50;
 
@@ -26,11 +28,21 @@ pub fn clamp_quick_access_limit(value: i64) -> i64 {
 pub struct DriveQuickAccessUseCases {
     folders: Arc<dyn PinnedFolderRepositoryPort>,
     assets: Arc<dyn RecentAssetsPort>,
+    spaces: SpaceAccess,
 }
 
 impl DriveQuickAccessUseCases {
     pub fn new(folders: Arc<dyn PinnedFolderRepositoryPort>, assets: Arc<dyn RecentAssetsPort>) -> Self {
-        Self { folders, assets }
+        Self {
+            folders,
+            assets,
+            spaces: SpaceAccess::default(),
+        }
+    }
+
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
     }
 
     /// Pin (or move a pin) to `position`; without one, after the last pinned folder. Deleted: not found.
@@ -84,7 +96,10 @@ impl DriveQuickAccessUseCases {
 
     async fn require_folder(&self, folder_id: &str) -> Result<Folder, DomainError> {
         match self.folders.get(folder_id).await? {
-            Some(folder) if !folder.is_deleted() => Ok(folder),
+            Some(folder) if !folder.is_deleted() => {
+                self.spaces.require_mounted(&folder.space_id).await?;
+                Ok(folder)
+            }
             _ => Err(DomainError::folder_not_found(folder_id)),
         }
     }

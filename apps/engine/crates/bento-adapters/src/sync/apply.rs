@@ -50,6 +50,7 @@ use bento_ports::sync::{
 use crate::db::engine::Database;
 use crate::db::exif_repair::repair_asset;
 use crate::db::models::{JsonDumpStyle, dump_json};
+use crate::repositories::space_filter::release_foreign_children;
 
 use super::index_data::AssetIndexData;
 use super::mapping::BlobPartRow;
@@ -383,15 +384,12 @@ impl SQLiteSyncApplier {
         .await
     }
 
-    /// Captured rows carry no author: name this person in those its outgoing creations introduce, and in those they
-    /// trash.
+    /// Captured rows carry no author: name this person in those the creations of a batch of theirs introduce, unless
+    /// somebody else's batch named its signer first, and in those they trash.
     pub async fn record_own_creations(&self, operations: &[SyncOperation], user_id: i64) -> Result<(), DomainError> {
-        // `created_at` never changes, so only the op that creates a row carries it.
         let created: Vec<(SyncEntity, String)> = operations
             .iter()
-            .filter(|op| {
-                is_attributed(op.entity) && op.kind == SyncOpKind::Upsert && op.fields.contains_key("created_at")
-            })
+            .filter(|op| is_creation(op))
             .map(|op| (op.entity, op.entity_id.clone()))
             .collect();
         let trashed: Vec<SyncOperation> = operations
@@ -797,6 +795,10 @@ impl<'c> ApplyContext<'c> {
     /// `created`: the row was absent before the op and present after it. `deleted_at` counts as applied when the
     /// write reports it: only fields that won LWW (op HLC above the stored field clock), converted cleanly and landed
     /// on a row of this space are reported, so a stale trash or restore never moves `deleted_by_user_id`.
+    ///
+    /// A creation that meets a row without an author names its signer, whatever its fields did: this device made the
+    /// same item (a dated folder) and has not posted it, or its own batch comes later in the channel. The first
+    /// creation in the channel decides on every device.
     fn apply_signed_op(&mut self, operation: &SyncOperation, signer: i64) -> Result<i64, DomainError> {
         let attributed = is_attributed(operation.entity) && operation.kind == SyncOpKind::Upsert;
         let existed = attributed && self.exists(&operation.entity, &operation.entity_id)?;
@@ -810,6 +812,15 @@ impl<'c> ApplyContext<'c> {
                 &operation.entity,
                 &operation.entity_id,
                 &attribution,
+            )?;
+        }
+        if existed && is_creation(operation) && self.trusted(&operation.hlc) {
+            space_apply::claim_unattributed(
+                self.conn,
+                &self.space_id,
+                &operation.entity,
+                &operation.entity_id,
+                signer,
             )?;
         }
         Ok(applied)
@@ -1374,6 +1385,16 @@ impl<'c> ApplyContext<'c> {
         if ASSET_SCOPED.contains(entity) && self.is_purged(&SyncEntity::Asset, scoped_asset.as_deref().unwrap_or(""))? {
             return Ok(values.keys().cloned().collect());
         }
+        let parent_field = match entity {
+            SyncEntity::Folder => "parent_id",
+            SyncEntity::Asset => "folder_id",
+            _ => "",
+        };
+        if let Some(SqlValue::Text(parent_id)) = values.get(parent_field).cloned()
+            && self.unusable_parent(entity, &parent_id)?
+        {
+            values.insert(parent_field.to_owned(), SqlValue::Null);
+        }
         let key_columns = tracked.key_columns();
         let key_params: Vec<SqlValue> = if tracked.key_fields.is_empty() {
             vec![SqlValue::Text(entity_id.to_owned())]
@@ -1405,6 +1426,9 @@ impl<'c> ApplyContext<'c> {
                     set_column(&mut columns, &column, value);
                 }
                 insert_row(self.conn, tracked.table, &columns)?;
+                if *entity == SyncEntity::Folder {
+                    release_foreign_children(self.conn, entity_id, &self.space_id).map_err(sql_error)?;
+                }
             }
             Some(_) => {
                 if !assignments.is_empty() {
@@ -1774,6 +1798,25 @@ impl<'c> ApplyContext<'c> {
         })
     }
 
+    /// Whether an item cannot go into this folder, so it goes to the root: a folder of another space (its owner would
+    /// see a stranger's item counted there), or one that was purged here (nothing brings it back, so the item would
+    /// show nowhere; `repair_folders` does the same for folders). A folder nobody has sent yet is neither: the item
+    /// keeps the id and appears in it when it arrives.
+    fn unusable_parent(&mut self, entity: &SyncEntity, parent_id: &str) -> Result<bool, DomainError> {
+        if let Some((_, space)) = self.folder(parent_id)? {
+            let foreign = space.as_deref() != Some(self.space_id.as_str());
+            if foreign {
+                tracing::warn!(
+                    target: LOGGER,
+                    "Integrity: moved a synced {} to the root, its folder is in another space",
+                    entity.as_str()
+                );
+            }
+            return Ok(foreign);
+        }
+        Ok(*entity == SyncEntity::Asset && self.is_purged(&SyncEntity::Folder, parent_id)?)
+    }
+
     /// A loaded row of another space: by its own `space_id`, else (thumbnails, asset sources) by its asset's.
     fn foreign_row(&self, row: &Row) -> Result<bool, DomainError> {
         if let Some(SqlValue::Text(space_id)) = row.get("space_id") {
@@ -1998,6 +2041,13 @@ impl<'c> ApplyContext<'c> {
         tracing::info!(target: LOGGER, "Moved a synced folder to the root ({reason})");
         Ok(())
     }
+}
+
+/// The op that creates a folder, asset or album: `created_at` never changes, so no other op carries it.
+fn is_creation(operation: &SyncOperation) -> bool {
+    is_attributed(operation.entity)
+        && operation.kind == SyncOpKind::Upsert
+        && operation.fields.contains_key("created_at")
 }
 
 fn set_column(columns: &mut Vec<(String, SqlValue)>, column: &str, value: SqlValue) {

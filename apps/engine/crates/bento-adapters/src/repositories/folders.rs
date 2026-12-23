@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
-use rusqlite::Connection;
 use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension};
 
 use bento_domain::drive::{DriveItem, DriveItemType, DriveSort, Folder, PinnedFolder, SortOrder, sort_drive_items};
 use bento_domain::errors::DomainError;
@@ -15,7 +15,7 @@ use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{FOLDER_UNMAPPED, asset_from_model, folder_from_model, folder_to_model};
 use crate::repositories::pagination::decode_offset_cursor;
-use crate::repositories::space_filter::{by_space, in_scope};
+use crate::repositories::space_filter::{by_space, in_scope, release_foreign_children};
 
 #[derive(Clone)]
 pub struct SQLiteFolderRepository {
@@ -42,13 +42,17 @@ impl SQLiteFolderRepository {
     }
 
     pub fn add_sync(&self, folder: &Folder) -> Result<(), DbError> {
-        self.db
-            .transaction(|session| session.insert_model(&folder_to_model(folder)))
+        self.db.transaction(|session| {
+            session.insert_model(&folder_to_model(folder))?;
+            Ok(release_foreign_children(session.conn(), &folder.id, &folder.space_id)?)
+        })
     }
 
     pub fn save_sync(&self, folder: &Folder) -> Result<(), DbError> {
-        self.db
-            .transaction(|session| session.merge_model_without(&folder_to_model(folder), FOLDER_UNMAPPED))
+        self.db.transaction(|session| {
+            session.merge_model_without(&folder_to_model(folder), FOLDER_UNMAPPED)?;
+            Ok(release_foreign_children(session.conn(), &folder.id, &folder.space_id)?)
+        })
     }
 
     pub fn descendant_ids_sync(&self, folder_id: &str) -> Result<HashSet<String>, DbError> {
@@ -275,6 +279,19 @@ impl FolderRepositoryPort for SQLiteFolderRepository {
 
     async fn get(&self, folder_id: &str) -> Result<Option<Folder>, DomainError> {
         Ok(self.get_sync(folder_id)?)
+    }
+
+    async fn space_of(&self, folder_id: &str) -> Result<Option<String>, DomainError> {
+        Ok(self.db.with_conn(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT space_id FROM folders WHERE id = ?1 UNION ALL \
+                     SELECT space_id FROM sync_purged WHERE entity = 'folder' AND entity_id = ?1 LIMIT 1",
+                    [folder_id],
+                    |row| row.get(0),
+                )
+                .optional()?)
+        })?)
     }
 
     async fn add(&self, folder: &Folder) -> Result<(), DomainError> {

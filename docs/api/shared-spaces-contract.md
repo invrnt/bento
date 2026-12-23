@@ -145,7 +145,13 @@ Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP 
 - `GET /activity?space=` keeps the uploads, backups, imports and notices of that space. What holds the whole device back
   (a Telegram wait, a stopped worker) is in every one; downloads, the sync state, the recovery kit, the inbox
   and new devices are in `personal` and `all`. Speed is `null` while other spaces are sending too.
-- `DELETE`/`PATCH`/`GET` by id, `POST /drive/paths` and thumbnails take no `space`: the item says which.
+- `DELETE`/`PATCH`/`GET` by id, `POST /drive/paths` and thumbnails take no `space`: the item says which. That space must
+  be mounted to read it too: details, content, downloads, thumbnails, albums, and `id:` references of `/drive/resolve`
+  and `/drive/tree` are `404 space_not_found`; `/drive/paths` lists such ids as `missing`.
+- An upload into a folder of a shared space that is in the trash or gone is `404 folder_not_found`, whatever the file. It
+  never falls back to the personal space. In the personal space a duplicate is still answered before a missing folder.
+- `GET /trash` answers `TrashListResponse`. Response fields the engine leaves out instead of sending `null` (`added_by`,
+  `deleted_by`) carry `x-omitted-when-null` in the OpenAPI contract; the generated web types make them optional.
 - Folder backups, phone backups and Takeout imports still go to the personal space (Stage 36b).
 
 ## 4. Spaces

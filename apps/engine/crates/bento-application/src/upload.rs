@@ -14,6 +14,7 @@ use bento_domain::assets::{
     Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState, infer_asset_kind, infer_asset_mode,
     supports_ocr,
 };
+use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::supports_text_extraction;
 use bento_domain::jobs::{JobPriority, JobType, TEXT_EXTRACT_PRIORITY};
@@ -21,7 +22,7 @@ use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::media_buckets::BucketKind;
 use bento_domain::photo_layout::{Placement, unique_filename};
 use bento_domain::photo_time::CaptureTime;
-use bento_domain::spaces::require_same_space;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, require_same_space};
 use bento_domain::storage::{BlobKind, BlobRef};
 use bento_ports::blob_store::{BlobStorePort, StoreOptions};
 use bento_ports::ingestion::MediaFacts;
@@ -223,9 +224,8 @@ impl UploadAssetUseCase {
             }
         }
 
-        // A missing folder is reported below, once the file turns out to be new.
         let folder = match &command.folder_id {
-            Some(folder_id) => self.folders.get(folder_id).await?,
+            Some(folder_id) => self.live_folder(folder_id).await?,
             None => None,
         };
         let space_id = self
@@ -385,6 +385,19 @@ impl UploadAssetUseCase {
         Ok((None, command.placement.clone().unwrap_or(Placement::Auto)))
     }
 
+    /// A missing personal folder is reported once the file turns out to be new. One that was in a shared space is
+    /// reported here: the file would otherwise be looked for, and even brought back, in the personal library.
+    async fn live_folder(&self, folder_id: &str) -> Result<Option<Folder>, DomainError> {
+        let folder = self.folders.get(folder_id).await?;
+        if folder.is_none() {
+            let gone_from = self.folders.space_of(folder_id).await?;
+            if gone_from.is_some_and(|space_id| space_id != PERSONAL_SPACE_ID) {
+                return Err(DomainError::folder_not_found(folder_id));
+            }
+        }
+        Ok(folder)
+    }
+
     async fn require_folder(&self, folder_id: &str, space_id: &str) -> Result<(), DomainError> {
         let Some(folder) = self.folders.get(folder_id).await? else {
             return Err(DomainError::folder_not_found(folder_id));
@@ -528,10 +541,8 @@ mod tests {
     use parking_lot::Mutex;
     use std::path::{Path, PathBuf};
 
-    use bento_domain::drive::Folder;
     use bento_domain::jobs::{Job, JobStatus};
     use bento_domain::photo_time::CaptureSource;
-    use bento_domain::spaces::PERSONAL_SPACE_ID;
     use bento_domain::storage::StorageBackend;
 
     use crate::photo_placement::test_fakes::{Assets, Clock, Folders, Manifest, Sources, at};
@@ -993,6 +1004,34 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code, "space_not_found");
+    }
+
+    #[tokio::test]
+    async fn a_missing_shared_folder_never_falls_back_to_the_personal_library() {
+        let world = World::new();
+        let personal = world.use_case(None).execute(command()).await.unwrap().asset;
+        let trashed = personal.mark_deleted(now());
+        world.assets.by_id.lock().insert(trashed.id.clone(), trashed.clone());
+        for (id, space_id) in [("folder_family", "spc_family"), ("folder_mine", PERSONAL_SPACE_ID)] {
+            let gone = Folder {
+                space_id: space_id.to_string(),
+                ..folder(id, "Viajes").mark_deleted(now())
+            };
+            world.folders.by_id.lock().insert(gone.id.clone(), gone);
+        }
+        let into = |folder_id: &str| UploadAssetCommand {
+            folder_id: Some(folder_id.to_string()),
+            ..command()
+        };
+
+        let error = world.use_case(None).execute(into("folder_family")).await.unwrap_err();
+        assert_eq!(error.code, "folder_not_found");
+        assert!(world.assets.by_id.lock()[&trashed.id].is_deleted());
+
+        // In the personal library the duplicate is still found before the folder is missed.
+        let restored = world.use_case(None).execute(into("folder_mine")).await.unwrap();
+        assert!(restored.duplicate);
+        assert_eq!(restored.asset.id, trashed.id);
     }
 
     #[test]

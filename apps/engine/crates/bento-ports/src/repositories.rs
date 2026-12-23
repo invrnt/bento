@@ -107,6 +107,10 @@ pub trait FolderRepositoryPort: Send + Sync {
 
     async fn get(&self, folder_id: &str) -> Result<Option<Folder>, DomainError>;
 
+    /// The space a folder is or was in: also of a trashed or purged one, that `get` does not find. `None` for an id
+    /// this device never had.
+    async fn space_of(&self, folder_id: &str) -> Result<Option<String>, DomainError>;
+
     async fn add(&self, folder: &Folder) -> Result<(), DomainError>;
 
     async fn save(&self, folder: &Folder) -> Result<(), DomainError>;

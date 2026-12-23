@@ -44,7 +44,7 @@ export type AlbumPatchRequest = {
 
 export type AlbumResponse = {
   /** Who added it; absent outside shared spaces and until this device knows it. */
-  added_by: SpacePerson | null;
+  added_by?: SpacePerson | null;
   asset_ids: string[];
   cover_asset_id: string | null;
   created_at: string;
@@ -75,7 +75,7 @@ export type AssetPatchRequest = {
 
 export type AssetResponse = {
   /** Who added it; absent outside shared spaces and until this device knows it. */
-  added_by: SpacePerson | null;
+  added_by?: SpacePerson | null;
   created_at: string;
   date_estimated: boolean;
   duplicate: boolean;
@@ -370,7 +370,7 @@ export type FolderPinRequest = {
 
 export type FolderResponse = {
   /** Who added it; absent outside shared spaces and until this device knows it. */
-  added_by: SpacePerson | null;
+  added_by?: SpacePerson | null;
   created_at: string;
   deleted_at: string | null;
   id: string;
@@ -1178,6 +1178,26 @@ export type TelegramMediaResponse = {
 
 export type TrashIdsRequest = {
   ids?: string[];
+};
+
+export type TrashItemResponse = {
+  /** Who added it; absent outside shared spaces and until this device knows it. */
+  added_by?: SpacePerson | null;
+  deleted_at: string;
+  /** Who trashed it; absent outside shared spaces and until this device knows it. */
+  deleted_by?: SpacePerson | null;
+  id: string;
+  name: string;
+  purge_at: string;
+  size_bytes: number;
+  space_id: string;
+  thumbnail_url: string | null;
+  type: string;
+};
+
+export type TrashListResponse = {
+  items: TrashItemResponse[];
+  next_cursor: string | null;
 };
 
 export type UploadPlanRequest = {

@@ -578,7 +578,9 @@ impl PhotosUseCases {
     }
 
     pub async fn get_album(&self, album_id: &str) -> Result<Album, DomainError> {
-        self.require_album(album_id).await
+        let album = self.require_album(album_id).await?;
+        self.spaces.require_mounted(&album.space_id).await?;
+        Ok(album)
     }
 
     pub async fn add_asset_to_album(&self, command: &AddAlbumAssetCommand) -> Result<Album, DomainError> {

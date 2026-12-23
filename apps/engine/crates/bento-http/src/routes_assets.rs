@@ -434,6 +434,8 @@ pub async fn asset_thumbnail(
         let Some(blob_ref) = blob_ref else {
             return Err(DomainError::asset_not_found(&asset_id));
         };
+        // A blob is of its asset's space.
+        state.services.space_access.require_mounted(&blob_ref.space_id).await?;
         let etag = format!("\"{}\"", blob_ref.id);
         if if_none_match.contains(&etag) {
             return Ok(not_modified(&etag));

@@ -198,13 +198,24 @@ impl SyncEngine {
         )
     }
 
-    pub(super) async fn record_own_creations(
+    /// This device met a batch of its own in the channel: from here on its creations name this person, unless somebody
+    /// else's batch came first. Not when posting: a batch of theirs that is already in the channel would lose here and
+    /// win everywhere else.
+    async fn claim_own_creations(
         &self,
         context: &VaultContext,
         operations: &[SyncOperation],
     ) -> Result<(), DomainError> {
         let user_id = member_of(context)?.user_id();
-        self.applier.record_own_creations(operations, user_id).await
+        let reserved = self.reserved_creators().await?;
+        let mine: Vec<SyncOperation> = operations
+            .iter()
+            .filter(|op| !reserved_for_another(&reserved, op, user_id))
+            .cloned()
+            .collect();
+        self.applier.record_own_creations(&mine, user_id).await?;
+        self.release_creators(reserved, &creation_keys(operations), user_id)
+            .await
     }
 
     pub(super) async fn is_space_owner(
@@ -250,9 +261,6 @@ impl SyncEngine {
             self.reserve_creators(shared, context, &envelope).await?;
             return Err(skip("below_epoch_floor"));
         }
-        if own && !below_floor {
-            return Ok(None);
-        }
         let opened = shared
             .crypto
             .open_signed_json(
@@ -262,8 +270,13 @@ impl SyncEngine {
                 aad(context),
                 Some(self.policy.max_batch_json_bytes),
             )
-            .map_err(skip_or_fail)?;
-        let batch = SyncBatch::from_dict(&opened.payload).map_err(skip_or_fail)?;
+            .and_then(|opened| Ok((SyncBatch::from_dict(&opened.payload)?, opened)));
+        let (batch, opened) = match opened {
+            Ok(opened) => opened,
+            // Its content is here already; only the names of its author stay unknown.
+            Err(_) if own && !below_floor => return Ok(None),
+            Err(error) => return Err(skip_or_fail(error)),
+        };
         let member = member_of(context)?;
         // Both must match: another member could name this device in a batch of theirs, and the below-floor path
         // would then re-publish their ops under this person's signature.
@@ -276,12 +289,15 @@ impl SyncEngine {
                 "Sync batch {} of this device landed below the key epoch floor; publishing it again",
                 message.message_id
             );
+            // As everybody else who reads it does, so nobody takes these items over here meanwhile.
+            self.reserve_creators(shared, context, &envelope).await?;
             for operation in &batch.ops {
                 self.outbox.record(operation).await?;
             }
             return Ok(None);
         }
-        if is_own {
+        if own {
+            self.claim_own_creations(context, &batch.ops).await?;
             return Ok(None);
         }
         let creations = creation_keys(&batch.ops);
@@ -304,11 +320,19 @@ impl SyncEngine {
             )
         };
         if let Err(refusal) = check(&registry) {
+            // Another member can name this device and person in a batch, but not sign it.
+            if is_own {
+                return Ok(None);
+            }
             registry = self
                 .channel_registry(shared, context, &registry, message.message_id)
                 .await?
                 .filter(|registry| check(registry).is_ok())
                 .ok_or_else(|| skip(refusal.as_str()))?;
+        }
+        if is_own {
+            self.claim_own_creations(context, &batch.ops).await?;
+            return Ok(None);
         }
         if member.user_id() == registry.owner_user_id {
             self.note_activity(opened.user_id, opened.key_version, message.message_id)

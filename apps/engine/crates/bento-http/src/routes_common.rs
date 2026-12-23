@@ -832,10 +832,10 @@ pub fn _product_dependencies(state: &AppState) -> Arc<ProductRouteDependencies> 
                 photos: services.photos.clone(),
                 jobs: services.jobs.clone(),
                 jobs_queue: services.jobs_queue.clone(),
-                quick_access: Arc::new(DriveQuickAccessUseCases::new(
-                    services.folders.clone(),
-                    services.assets.clone(),
-                )),
+                quick_access: Arc::new(
+                    DriveQuickAccessUseCases::new(services.folders.clone(), services.assets.clone())
+                        .with_spaces(services.space_access.clone()),
+                ),
             })
         })
         .clone()

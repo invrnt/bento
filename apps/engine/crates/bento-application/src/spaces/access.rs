@@ -68,10 +68,17 @@ impl SpaceAccess {
         if asked.is_empty() || asked == PERSONAL_SPACE_ID {
             return Ok(SpaceScope::default());
         }
-        if self.shared_ids().await?.iter().any(|space_id| space_id == asked) {
-            return Ok(SpaceScope::one(asked));
+        self.require_mounted(asked).await?;
+        Ok(SpaceScope::one(asked))
+    }
+
+    /// `Err(space_not_found)` unless an item of `space_id`, found by its id, can be read: what is left of an ended
+    /// space, or of any shared one while they are off, is as gone here as in the listings.
+    pub async fn require_mounted(&self, space_id: &str) -> Result<(), DomainError> {
+        if space_id == PERSONAL_SPACE_ID || self.shared_ids().await?.iter().any(|mounted| mounted == space_id) {
+            return Ok(());
         }
-        Err(DomainError::space_not_found(asked))
+        Err(DomainError::space_not_found(space_id))
     }
 
     /// `Err(space_not_found | space_not_ready)` unless items of `space_id` can be changed on this device.
@@ -199,6 +206,13 @@ mod tests {
         );
         // Its items can be read, but nothing can be sent.
         assert!(access.scope(Some("spc_locked"), false).await.is_ok());
+        for readable in ["personal", "spc_a", "spc_locked"] {
+            assert!(access.require_mounted(readable).await.is_ok(), "{readable}");
+        }
+        assert_eq!(
+            access.require_mounted("spc_gone").await.unwrap_err().code,
+            "space_not_found"
+        );
         assert_eq!(
             access.require_writable("spc_locked").await.unwrap_err().code,
             "space_not_ready"

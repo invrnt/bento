@@ -14,6 +14,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.ApiException
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.TelegramMediaResponse
+import dev.bento.api.generated.TrashItemResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DocumentsRepository
 import dev.bento.data.Invalidations
@@ -43,10 +44,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
 
 /** Generic load state for list screens. */
 sealed interface Loadable<out T> {
@@ -410,7 +407,7 @@ class TelegramMediaViewModel @AssistedInject constructor(
     }
 }
 
-/** A trash entry (`/api/trash` is untyped in the schema). */
+/** A trash entry. */
 data class TrashItem(
     val id: String,
     val type: String,
@@ -421,19 +418,15 @@ data class TrashItem(
     val hasThumbnail: Boolean
 ) {
     companion object {
-        fun from(json: JsonObject): TrashItem? {
-            fun str(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-            val id = str("id") ?: return null
-            return TrashItem(
-                id = id,
-                type = str("type") ?: "asset",
-                name = str("name").orEmpty(),
-                sizeBytes = (json["size_bytes"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                deletedAt = str("deleted_at"),
-                purgeAt = str("purge_at"),
-                hasThumbnail = str("thumbnail_url") != null
-            )
-        }
+        fun from(item: TrashItemResponse): TrashItem = TrashItem(
+            id = item.id,
+            type = item.type,
+            name = item.name,
+            sizeBytes = item.sizeBytes,
+            deletedAt = item.deletedAt,
+            purgeAt = item.purgeAt,
+            hasThumbnail = item.thumbnailUrl != null
+        )
 
         /** Whole days left before [purgeAt] (0 = today), from [nowMs]. */
         fun daysLeft(purgeAt: String?, nowMs: Long): Int? {
@@ -452,12 +445,7 @@ class TrashViewModel @Inject constructor(
     private val timeline: TimelineRepository,
     val imageLoader: ImageLoader
 ) : ViewModel() {
-    val items: Flow<PagingData<TrashItem>> = trash.items().map { data ->
-        data.map {
-            TrashItem.from(it)
-                ?: TrashItem("", "", "", 0, null, null, false)
-        }
-    }
+    val items: Flow<PagingData<TrashItem>> = trash.items().map { data -> data.map { TrashItem.from(it) } }
         .cachedIn(viewModelScope)
     private val _summary = MutableStateFlow<Pair<Int, Long>?>(null)
     val summary: StateFlow<Pair<Int, Long>?> = _summary.asStateFlow()

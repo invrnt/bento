@@ -16,9 +16,6 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * MediaStore seeding for the photo backup journeys (testing/android-journeys.md P1-P12): JPEGs with chosen bytes, EXIF
@@ -151,9 +148,7 @@ internal fun Journey.timelineAssets(max: Int = 3_000): List<AssetResponse> = run
 
 /** Ids in the Papelera. */
 internal fun Journey.trashIds(): Set<String> = runBlocking {
-    phone.listTrash(limit = 200).jsonObject["items"]!!.jsonArray.map {
-        it.jsonObject["id"]!!.jsonPrimitive.content
-    }.toSet()
+    phone.listTrash(limit = 200).items.map { it.id }.toSet()
 }
 
 internal fun shellCommand(command: String): String = InstrumentationRegistry

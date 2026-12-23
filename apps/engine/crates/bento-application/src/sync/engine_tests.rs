@@ -2908,4 +2908,42 @@ mod shared_spaces {
         assert_eq!(batches[1].sender.as_deref(), Some("1"));
         assert_eq!(world.stored_json(SPACE_RESERVED_CREATORS), None);
     }
+
+    #[tokio::test]
+    async fn an_own_batch_names_this_person_where_it_stands_in_the_channel() {
+        let world = shared_world(2);
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let rotated = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        post_keys(&world, owner_keys(&world, 2, &rotated));
+        let created = |id: &str, counter: i64| {
+            let fields = json!({"name": "Fotos", "created_at": "2026-01-01T00:00:00+00:00"});
+            upsert_of(SyncEntity::Folder, id, &hlc(counter), fields, PEER)
+        };
+        // Member 3 created the first folder in a batch nobody applies: it stays theirs until they send it again.
+        let below = shared.signed_batch(
+            &world.keyring,
+            3,
+            &shared.keys_of(3),
+            vec![created("fld_theirs", 1)],
+            "dev_x",
+        );
+        world
+            .transport
+            .add_document(SyncMessageKind::Batch, below, AddOptions::default());
+        let (context, _) = world.engine.pull(context).await.unwrap();
+
+        world.outbox.add(created("fld_theirs", 2), None);
+        world.outbox.add(created("fld_mine", 3), None);
+        world.engine.flush(&context, true, None).await.unwrap();
+        // Somebody else's batch may be in the channel already, so posting decides nothing.
+        assert!(world.applier.own_creations.lock().is_empty());
+        world.engine.pull(context).await.unwrap();
+        assert_eq!(*world.applier.own_creations.lock(), vec![(2, "fld_mine".to_string())]);
+        assert!(world.applier.batches().is_empty());
+        assert_eq!(
+            world.stored_json(SPACE_RESERVED_CREATORS),
+            Some(json!({"folder:fld_theirs": 3}))
+        );
+    }
 }

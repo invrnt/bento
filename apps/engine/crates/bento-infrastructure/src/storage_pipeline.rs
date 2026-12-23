@@ -335,7 +335,7 @@ pub fn build_storage_pipeline(
         })
     };
 
-    let content = Arc::new(AssetContentService::new(
+    let content = AssetContentService::new(
         Arc::new(ContentAssets(assets.clone())),
         blob_refs_port.clone(),
         cache_port.clone(),
@@ -348,7 +348,8 @@ pub fn build_storage_pipeline(
             full_fetch_threshold: options.full_fetch_threshold,
             stream_chunks: Some(Arc::new(StreamChunksPort(stream_chunks.clone()))),
         },
-    ));
+    );
+    let content = Arc::new(content.with_spaces(spaces.clone()));
     let resolver = Arc::new(CachedBlobPathResolver::new(
         local_files.clone(),
         cache.clone(),
@@ -511,11 +512,14 @@ pub fn build_storage_pipeline(
         Some(cache_port.clone() as Arc<dyn BlobCacheMaintenancePort>),
     ));
     let thumbnail_packs = Arc::new(SQLiteThumbnailPackCatalog::new(factory.clone()));
-    let pack_reader = Arc::new(ThumbnailPackReader::new(
-        thumbnail_packs.clone(),
-        content.clone() as Arc<dyn PackContentPort>,
-        cache_port.clone(),
-    ));
+    let pack_reader = Arc::new(
+        ThumbnailPackReader::new(
+            thumbnail_packs.clone(),
+            content.clone() as Arc<dyn PackContentPort>,
+            cache_port.clone(),
+        )
+        .with_spaces(spaces.clone()),
+    );
     let pack_builder = Arc::new(ThumbnailPackBuilder::new(
         thumbnail_packs.clone(),
         content.clone() as Arc<dyn PackContentPort>,

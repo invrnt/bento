@@ -431,6 +431,10 @@ pub(crate) mod test_fakes {
                 .cloned())
         }
 
+        async fn space_of(&self, folder_id: &str) -> Result<Option<String>, DomainError> {
+            Ok(self.by_id.lock().get(folder_id).map(|folder| folder.space_id.clone()))
+        }
+
         async fn add(&self, folder: &Folder) -> Result<(), DomainError> {
             let mut by_id = self.by_id.lock();
             assert!(!by_id.contains_key(&folder.id));

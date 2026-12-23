@@ -8,6 +8,8 @@
 //! walk `ix_<table>_space_id`, which holds the whole library. The rowids of shared items come from that same index,
 //! so without shared spaces the condition costs one empty index probe.
 
+use rusqlite::Connection;
+
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 
 /// An SQL string literal.
@@ -38,6 +40,18 @@ pub fn by_space(table: &str, scope: &SpaceScope) -> (String, String) {
         ),
         _ => (String::new(), in_scope(table, table, scope)),
     }
+}
+
+/// A new folder takes no child that another space filed under its id before it existed (the ids of the dated folders
+/// can be known in advance): those go to the root of their own space.
+pub fn release_foreign_children(conn: &Connection, folder_id: &str, space_id: &str) -> rusqlite::Result<()> {
+    for (table, column) in [("folders", "parent_id"), ("assets", "folder_id")] {
+        conn.execute(
+            &format!("UPDATE {table} SET {column} = NULL WHERE {column} = ? AND +space_id != ?"),
+            [folder_id, space_id],
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

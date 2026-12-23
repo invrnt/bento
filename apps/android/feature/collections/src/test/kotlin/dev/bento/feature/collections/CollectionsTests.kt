@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import dev.bento.api.generated.TelegramMediaResponse
+import dev.bento.api.generated.TrashItemResponse
 import dev.bento.data.DocumentEntry
 import dev.bento.data.DocumentsRepository
 import dev.bento.data.TimelineFilter
@@ -41,9 +42,6 @@ import dev.bento.feature.photos.cellsOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -132,23 +130,23 @@ private fun navigation(log: MutableList<String> = mutableListOf()) = Collections
 
 class CollectionsModelTest {
     @Test
-    fun `trash entries parse and count days left`() {
-        val json = buildJsonObject {
-            put("id", "a1")
-            put("type", "asset")
-            put("name", "foto.jpg")
-            put("size_bytes", 10)
-            put("deleted_at", "2024-03-01T00:00:00Z")
-            put("purge_at", "2024-03-31T00:00:00Z")
-            put("thumbnail_url", "/api/assets/a1/thumbnail")
-        }
-        val item = TrashItem.from(json)!!
+    fun `trash entries map and count days left`() {
+        val item = TrashItem.from(
+            TrashItemResponse(
+                id = "a1",
+                type = "asset",
+                name = "foto.jpg",
+                sizeBytes = 10,
+                deletedAt = "2024-03-01T00:00:00Z",
+                purgeAt = "2024-03-31T00:00:00Z",
+                thumbnailUrl = "/api/assets/a1/thumbnail"
+            )
+        )
         assertEquals("foto.jpg", item.name)
         assertEquals(true, item.hasThumbnail)
         assertEquals(10, TrashItem.daysLeft(item.purgeAt, NOW))
         assertEquals(0, TrashItem.daysLeft("2024-03-19T00:00:00Z", NOW))
         assertNull(TrashItem.daysLeft(null, NOW))
-        assertNull(TrashItem.from(buildJsonObject { put("name", JsonPrimitive("sin id")) }))
     }
 
     @Test

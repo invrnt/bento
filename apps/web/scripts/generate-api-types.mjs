@@ -10,7 +10,8 @@
 // same name; `$ref` -> that name, `anyOf`/`oneOf` -> union, `enum`/`const` -> literal union, `prefixItems` -> tuple,
 // `additionalProperties` -> `Record<string, T>`, `{}` -> `unknown`. Optionality: a schema only reachable from responses
 // has every property required (Pydantic always serializes every field, defaults included); a schema reachable from a
-// request body or parameter keeps the snapshot's `required` list, since the client may omit defaulted fields.
+// request body or parameter keeps the snapshot's `required` list, since the client may omit defaulted fields. The
+// engine leaves out a property marked `x-omitted-when-null` in the snapshot instead of sending `null`: it is optional.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -135,7 +136,8 @@ function renderObject(schema, context, indent) {
   for (const [key, property] of properties.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const doc = docComment(property?.description, inner);
     if (doc) members.push(doc);
-    const optional = context.allRequired || required.has(key) ? "" : "?";
+    const sent = context.allRequired && !property?.["x-omitted-when-null"];
+    const optional = sent || required.has(key) ? "" : "?";
     const name = identifierPattern.test(key) ? key : JSON.stringify(key);
     members.push(`${inner}${name}${optional}: ${render(property, context, inner)};`);
   }

@@ -334,10 +334,13 @@ impl AssetFileQueryService {
     }
 
     pub async fn get_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        self.assets
+        let asset = self
+            .assets
             .get(asset_id)
             .await?
-            .ok_or_else(|| DomainError::asset_not_found(asset_id))
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))?;
+        self.spaces.require_mounted(&asset.space_id).await?;
+        Ok(asset)
     }
 
     pub async fn delete_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {

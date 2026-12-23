@@ -9,7 +9,7 @@ use bento_domain::drive_paths::{
     DriveNodeKind, DrivePath, DriveRef, PathCandidate, ROOT_PATH, format_drive_path, name_matches, sort_key,
 };
 use bento_domain::errors::DomainError;
-use bento_domain::spaces::{SpaceScope, require_same_space};
+use bento_domain::spaces::{ALL_SPACES, PERSONAL_SPACE_ID, SpaceScope, require_same_space};
 use bento_ports::drive_paths::{AssetTreeQueryPort, FolderTreeQueryPort};
 
 use crate::drive::{CreateFolderCommand, DriveUseCases};
@@ -167,7 +167,7 @@ impl DrivePathUseCases {
     }
 
     /// `space` is the space a path starts in (`None`: the personal one); an id is looked up in its own space, which
-    /// must be `space` when one is given.
+    /// must be mounted, and be `space` when one is given.
     pub async fn resolve(&self, reference: DriveRef, space: Option<&str>) -> Result<ResolvedDriveItem, DomainError> {
         match reference {
             DriveRef::Id(id_ref) => {
@@ -387,12 +387,27 @@ impl DrivePathUseCases {
         Ok(DriveTreeResult { root, truncated, nodes })
     }
 
+    /// Every mounted space, or only the personal one (without a look at the others) when no item is `shared`.
+    async fn readable(&self, shared: bool) -> Result<SpaceScope, DomainError> {
+        if shared {
+            self.drive.spaces().scope(Some(ALL_SPACES), true).await
+        } else {
+            Ok(SpaceScope::default())
+        }
+    }
+
     pub async fn paths_for_ids(&self, ids: &[String]) -> Result<DrivePathsResult, DomainError> {
         check_batch(ids, "ids")?;
         let unique = unique_in_order(ids);
-        let folders = self.folders.get_many(&unique).await?;
+        let mut folders = self.folders.get_many(&unique).await?;
+        let shared = folders.values().any(|folder| folder.space_id != PERSONAL_SPACE_ID);
+        let readable = self.readable(shared).await?;
+        folders.retain(|_, folder| readable.includes(&folder.space_id));
         let asset_ids: Vec<String> = unique.iter().filter(|id| !folders.contains_key(*id)).cloned().collect();
-        let assets = self.assets.get_many(&asset_ids).await?;
+        let mut assets = self.assets.get_many(&asset_ids).await?;
+        let shared = assets.values().any(|asset| asset.space_id != PERSONAL_SPACE_ID);
+        let readable = self.readable(shared).await?;
+        assets.retain(|_, asset| readable.includes(&asset.space_id));
         let mut chain_ids: Vec<String> = folders.values().map(|folder| folder.id.clone()).collect();
         chain_ids.extend(assets.values().filter_map(|asset| asset.folder_id.clone()));
         let chains = self.folder_chains(&chain_ids).await?;
@@ -559,7 +574,11 @@ impl DrivePathUseCases {
     async fn require_space_of(&self, resolved: &ResolvedDriveItem, space: Option<&str>) -> Result<(), DomainError> {
         let folder_space = resolved.folder.as_ref().map(|folder| folder.space_id.as_str());
         let item_space = folder_space.or(resolved.asset.as_ref().map(|asset| asset.space_id.as_str()));
-        let (Some(space), Some(item_space)) = (space.filter(|space| !space.trim().is_empty()), item_space) else {
+        let Some(item_space) = item_space else {
+            return Ok(());
+        };
+        self.drive.spaces().require_mounted(item_space).await?;
+        let Some(space) = space.filter(|space| !space.trim().is_empty()) else {
             return Ok(());
         };
         let scope = self.drive.spaces().scope(Some(space), false).await?;
@@ -712,6 +731,8 @@ mod tests {
     use bento_domain::drive_paths::{DriveIdRef, parse_drive_path};
 
     use crate::photo_placement::test_fakes::{Assets, Clock, Folders, Manifest, PhotoOptions, at, photo};
+    use crate::spaces::access::SpaceAccess;
+    use crate::spaces::access::test_support::open_spaces;
 
     fn t0() -> DateTime<Utc> {
         at(2026, 1, 1, 0, 0)
@@ -874,15 +895,20 @@ mod tests {
 
     impl World {
         fn empty() -> Self {
+            Self::in_spaces(SpaceAccess::default())
+        }
+
+        fn in_spaces(spaces: SpaceAccess) -> Self {
             let folders = Folders::with(Vec::new());
             let assets = Assets::with(Vec::new());
             let manifest = Manifest::new();
-            let drive = Arc::new(DriveUseCases::new(
+            let drive = DriveUseCases::new(
                 assets.clone(),
                 folders.clone(),
                 manifest.clone(),
                 Clock::at(t0() + Duration::days(1)),
-            ));
+            );
+            let drive = Arc::new(drive.with_spaces(spaces));
             let queries = Arc::new(FolderQueries {
                 folders: folders.clone(),
                 assets: assets.clone(),
@@ -984,6 +1010,42 @@ mod tests {
 
     fn node(name: &str, children: Vec<Shape>, has_more: bool) -> Shape {
         Shape::Node(name.to_string(), children, has_more)
+    }
+
+    #[tokio::test]
+    async fn an_id_of_a_space_that_is_not_mounted_is_gone() {
+        let world = World::in_spaces(open_spaces(&["spc_a"]));
+        for (folder_id, asset_id, space_id) in [
+            ("folder_a", "asset_a", "spc_a"),
+            ("folder_ended", "asset_ended", "spc_ended"),
+        ] {
+            let folder = Folder {
+                space_id: space_id.to_string(),
+                ..world.folder(folder_id, "Viajes", None, 0)
+            };
+            world.folders.by_id.lock().insert(folder_id.to_string(), folder);
+            let asset = Asset {
+                space_id: space_id.to_string(),
+                ..world.asset(asset_id, "nota.txt", Some(folder_id), '1', 0)
+            };
+            world.assets.by_id.lock().insert(asset_id.to_string(), asset);
+        }
+
+        for item in ["folder_a", "asset_a"] {
+            assert!(world.paths.resolve(id(item), None).await.is_ok(), "{item}");
+            assert!(world.paths.tree(id(item), 2, true, 10, None).await.is_ok(), "{item}");
+        }
+        for item in ["folder_ended", "asset_ended"] {
+            let error = world.paths.resolve(id(item), None).await.unwrap_err();
+            assert_eq!(error.code, "space_not_found", "{item}");
+            let error = world.paths.tree(id(item), 2, true, 10, None).await.unwrap_err();
+            assert_eq!(error.code, "space_not_found", "{item}");
+        }
+        let ids = ["folder_a", "asset_a", "folder_ended", "asset_ended"].map(str::to_string);
+        let found = world.paths.paths_for_ids(&ids).await.unwrap();
+        assert_eq!(found.paths["asset_a"], "/Viajes/nota.txt");
+        assert_eq!(found.paths.len(), 2);
+        assert_eq!(found.missing, ["folder_ended", "asset_ended"]);
     }
 
     #[tokio::test]

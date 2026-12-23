@@ -9,9 +9,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -190,29 +187,6 @@ class OptimisticTest {
         assertTrue(overlay.isHidden("b"))
         overlay.clear("a")
         assertEquals("A", overlay.apply("a", "A"))
-    }
-
-    @Test
-    fun `untyped pages parse items and cursor`() {
-        val page = untypedPage(
-            buildJsonObject {
-                put(
-                    "items",
-                    kotlinx.serialization.json.JsonArray(
-                        listOf(
-                            buildJsonObject {
-                                put("id", "t1")
-                            },
-                            JsonPrimitive(3)
-                        )
-                    )
-                )
-                put("next_cursor", "n")
-            }
-        )
-        assertEquals(1, page.items.size)
-        assertEquals("n", page.nextCursor)
-        assertEquals(0, untypedPage(JsonPrimitive(1)).items.size)
     }
 }
 

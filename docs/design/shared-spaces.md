@@ -239,6 +239,17 @@ Suggested split for the wave (each writer owns its files, nobody else edits them
     never learned again (`find_space_channel`).
   - **Grants signed with old owner keys.** Every key the owner ever had counts when a device looks for whom the first
     grant of an invitation is for (`scan_invite`). Whoever holds a retired owner key could decide who wins it.
+- Left by the review of Stage 36a:
+  - **Index for large spaces.** The first page of the timeline of a shared space with 20,000 items took 20–40 ms in the
+    review. An index on `assets (space_id, mode, deleted_at, taken_local, id)` would avoid the sort. It needs a migration
+    and costs every write, the personal ones included, so measure on a phone first.
+  - **A purged dated folder does not come back on the other devices.** Whoever adds a photo of that month afterwards
+    creates the folder again with the same id, and every device that applied the purge drops its ops (`sync_purged`).
+    Until this is solved those photos show at the root of the space there, and in their month on the device that added
+    them. To bring it back, a creation newer than the purge would have to lift the tombstone, only for the ids of
+    `photo_folder_ids`. That touches ops, snapshots and tombstones that arrive in either order, change capture (which
+    keeps the tombstone of a recreated row), and the attribution. Released versions would keep dropping the ops, so the
+    personal space needs its own decision.
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.

@@ -249,7 +249,8 @@
                 "type": "null"
               }
             ],
-            "description": "Who added it; absent outside shared spaces and until this device knows it."
+            "description": "Who added it; absent outside shared spaces and until this device knows it.",
+            "x-omitted-when-null": true
           },
           "asset_ids": {
             "items": {
@@ -405,7 +406,8 @@
                 "type": "null"
               }
             ],
-            "description": "Who added it; absent outside shared spaces and until this device knows it."
+            "description": "Who added it; absent outside shared spaces and until this device knows it.",
+            "x-omitted-when-null": true
           },
           "created_at": {
             "title": "Created At",
@@ -2079,7 +2081,8 @@
                 "type": "null"
               }
             ],
-            "description": "Who added it; absent outside shared spaces and until this device knows it."
+            "description": "Who added it; absent outside shared spaces and until this device knows it.",
+            "x-omitted-when-null": true
           },
           "created_at": {
             "title": "Created At",
@@ -6009,6 +6012,113 @@
           }
         },
         "title": "TrashIdsRequest",
+        "type": "object"
+      },
+      "TrashItemResponse": {
+        "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpacePerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who added it; absent outside shared spaces and until this device knows it.",
+            "x-omitted-when-null": true
+          },
+          "deleted_at": {
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "deleted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpacePerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who trashed it; absent outside shared spaces and until this device knows it.",
+            "x-omitted-when-null": true
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purge_at": {
+            "title": "Purge At",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "space_id": {
+            "default": "personal",
+            "title": "Space Id",
+            "type": "string"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "size_bytes",
+          "deleted_at",
+          "purge_at",
+          "thumbnail_url"
+        ],
+        "title": "TrashItemResponse",
+        "type": "object"
+      },
+      "TrashListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "TrashListResponse",
         "type": "object"
       },
       "UploadPlanRequest": {
@@ -13008,7 +13118,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TrashListResponse"
+                }
               }
             },
             "description": "Successful Response"
