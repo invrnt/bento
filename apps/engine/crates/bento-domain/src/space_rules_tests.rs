@@ -719,6 +719,7 @@ fn valid_keys_messages_are_accepted() {
             epoch: CURRENT + 1,
             sender_user_id: OWNER,
             rekey: None,
+            readmission: None,
             removed_user_ids: Vec::new(),
             grantees: BTreeMap::from([(OWNER, 1), (A, 1), (B, 1)]),
         }
@@ -1496,4 +1497,106 @@ fn keys_messages_commit_to_their_key() {
     document.insert("commitment".into(), Value::from(b64url_encode(&[1; 8])));
     let bytes = serde_json::to_vec(&Value::Object(document)).unwrap();
     assert!(SpaceKeysMessage::parse(&bytes).is_err());
+}
+
+// Readmission ------------------------------------------------------------------------------------------------
+
+/// `draft` with new keys for `user_id`, signed by whoever signs the draft.
+fn readmitting(draft: &Draft, readmission: &Readmission) -> SpaceKeysMessage {
+    let mut document = draft.signed_document();
+    document.remove(SIG_FIELD);
+    document.insert(READMIT_FIELD.into(), readmission.to_json());
+    let signature = fake_sign(&draft.signing_key, &document_signing_message(&document));
+    document.insert(SIG_FIELD.into(), Value::from(b64url_encode(&signature)));
+    parse_keys(&document)
+}
+
+fn new_keys_of(user_id: i64) -> Readmission {
+    Readmission {
+        user_id,
+        key_version: 2,
+        sign_pub: key(22),
+        box_pub: key(32),
+    }
+}
+
+#[test]
+fn the_owner_gives_a_member_who_lost_their_keys_new_ones() {
+    let mut registry = registry();
+    let draft = Draft {
+        grants: grants(&[(OWNER, 1), (A, 2), (B, 1)]),
+        ..Draft::owner()
+    };
+    let message = readmitting(&draft, &new_keys_of(A));
+    assert_eq!(message.readmission, Some(new_keys_of(A)));
+    let effect = validate(&message, &registry).expect("a readmission");
+    assert_eq!(effect.grantees, BTreeMap::from([(OWNER, 1), (A, 2), (B, 1)]));
+    apply_keys_effect(&mut registry, &effect);
+    let a = registry.member(A).expect("A");
+    assert_eq!(
+        (a.key_version, a.sign_pub.clone(), a.box_pub.clone()),
+        (2, key(22), key(32))
+    );
+    // What the lost keys sign from here on is nobody's.
+    let old = Draft {
+        epoch: CURRENT + 2,
+        ..Draft::member_a()
+    };
+    assert_eq!(
+        validate_keys_message(&old.message(), &registry, CURRENT + 1, false, &FakeVerifier),
+        Err(KeysRefusal::Sender)
+    );
+    // The grant for the old keys does not do.
+    let old_grant = readmitting(&Draft::owner(), &new_keys_of(A));
+    assert_eq!(validate(&old_grant, &self::registry()), Err(KeysRefusal::Grants));
+}
+
+#[test]
+fn nobody_else_replaces_a_members_keys_and_nobody_comes_back_this_way() {
+    let base = registry();
+    let mut a_removed = registry();
+    a_removed.members.get_mut(&A).expect("A").removed = true;
+    let mut a_left = registry();
+    a_left.members.get_mut(&A).expect("A").left = true;
+    let owner = Draft {
+        grants: grants(&[(OWNER, 1), (A, 2), (B, 1)]),
+        ..Draft::owner()
+    };
+    let without_a = Draft {
+        grants: grants(&[(OWNER, 1), (B, 1)]),
+        ..Draft::owner()
+    };
+    let skipping = Readmission {
+        key_version: 3,
+        ..new_keys_of(A)
+    };
+    let short = Readmission {
+        box_pub: vec![1; 8],
+        ..new_keys_of(A)
+    };
+    let cases = [
+        ("another member", Draft::member_a(), new_keys_of(B), &base),
+        ("the owner's own", owner.clone(), new_keys_of(OWNER), &base),
+        ("a stranger", owner.clone(), new_keys_of(STRANGER), &base),
+        ("removed", without_a.clone(), new_keys_of(A), &a_removed),
+        ("left", without_a.clone(), new_keys_of(A), &a_left),
+        (
+            "removed by the same message",
+            Draft {
+                removed: vec![A],
+                ..without_a
+            },
+            new_keys_of(A),
+            &base,
+        ),
+        ("not the next version", owner.clone(), skipping, &base),
+        ("no key", owner, short, &base),
+    ];
+    for (label, draft, readmission, registry) in cases {
+        assert_eq!(
+            validate(&readmitting(&draft, &readmission), registry),
+            Err(KeysRefusal::Readmission),
+            "{label}"
+        );
+    }
 }

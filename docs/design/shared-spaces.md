@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status: planned (2026-12-07); Stages 32–34 built in the engine behind `spaces_enabled` (2026-12-23), no HTTP routes or clients yet. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
+Status: planned (2026-12-07); Stages 32–35a built in the engine behind `spaces_enabled` (2026-12-23), no HTTP routes or clients yet; the Stage 31 spike has not run. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -33,7 +33,7 @@ These are product choices the contracts already assume. Each has the recommended
 | D4 | Deleting for good | Anyone trashes and restores; only whoever added an item, or the organizer, deletes it forever; 30-day trash | Any member can delete forever |
 | D5 | Favorites in a shared space | Shared by the group ("Favoritos de Familia") | Private per person (a new personal entity; a later addition that does not break the contract) |
 | D6 | Moving between spaces | Uploads again in v1; instant copy is the optional Stage 41 | Block the release on instant copy |
-| D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
+| D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional for someone new, required to give a member new keys (readmission; decided in the review of Stage 35a) | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
 | D8 | Release | Behind a flag until Stage 40 passes; first shown in the first release after Stage 40 (`main` is at 0.5.0 today) | Ship pieces as they land |
 | D9 | Notifications | "Carlos añadió 24 fotos a Familia", at most one per person per day, on by default, switch per space | Off by default |
 | D10 | Phone backup into a space | Per backup folder, chosen explicitly, new photos only | A single "share all my camera photos" switch |
@@ -52,6 +52,11 @@ These are product choices the contracts already assume. Each has the recommended
 
 - A member can leak everything they can read, trash (not destroy) everything, and rename or move things. The trash, the bulk-deletion alert and attribution are the mitigations.
 - An attacker who reads the invitation link **and** can rewrite Sync messages (Telegram, for a link sent through Telegram) can substitute the invitee's keys unless the two people compare the safety emojis.
+- Any member who holds an open link can introduce keys of their own in another person's name. For a member, that only
+  works if the organizer says that emojis match which do not. For someone new, whose comparison is optional, the
+  invitation would go to the impostor's keys and the real guest would get nothing; the emojis show it. The first hello
+  of an account wins, so an impostor can also spoil an invitation for the person it was meant for: cancel it and send
+  a new one to that person only.
 - The organizer admits a Telegram account by its name and photo, which can be imitated. The card says whether the account is a contact.
 - A device that a person is removing from their personal vault, if it is hostile and still has its Telegram session, can race that person's re-key in a shared space and take over their membership there. The organizer's remedy is to remove and invite that person again. (The personal vault has the same class of race between a removed device and a rotation.)
 - A removed member keeps what their devices downloaded. Old ciphertext is not re-encrypted, but they can no longer fetch it.
@@ -79,6 +84,22 @@ Two real accounts (the maintainer's secondary plus one more), a throwaway progra
 | T7 | A member can mute, archive and add to its `Bento` folder channels it does not own; `LeaveChannel` works; `DeleteChannel` by the creator makes members get a clean error | Adjust tidy-up and detection |
 | T8 | Flood limits when four accounts post to one channel resemble the single-account ones | Per-space budgets |
 | T9 | A user with post rights can re-send an existing document by reference into another channel without uploading (only needed for Stage 41) | Drop Stage 41 |
+| T10 | Something reliably tells the organizer which account posted a given message in a broadcast channel (the channel's admin log, `from_id` with author profiles on, anything else), for how long, and whether an admin can hide it | Nothing changes: a hello stays unattributed and readmission keeps needing the emojis. If it holds, the organizer's device can refuse a hello whose author is not the account it names |
+
+The spike has not run. Stage 35a was written against Telegram's documented behaviour, and these details of its MTProto
+adapter (`telegram_mtproto::spaces`) are **unverified** until it does:
+
+| # | What the code assumes | Status |
+|---|---|---|
+| T1 | An admin with only `post_messages` gets `updateNewChannelMessage` for the channel | Unverified |
+| T2 | That admin can delete its own `.binv` documents (a refusal is ignored) | Unverified |
+| T3 | An admitted admin reads the whole history, and a deleted message comes back empty to a member too | Unverified |
+| T4 | `exportChatInvite` takes approval and expiry together; importing again answers `INVITE_REQUEST_SENT` again; a dead link gives only `INVITE_HASH_EXPIRED`, `INVITE_HASH_INVALID` or `INVITE_HASH_EMPTY`; `chatInviteAlready` carries a usable access hash; revoking an expired link is accepted | Unverified |
+| T5 | `getChatInviteImporters(requested)` returns full users with and without a link; `HIDE_REQUESTER_MISSING` means that nobody waits; `editAdmin` works right after the approval. `UpdatePendingJoinRequests` is not used: requests are polled | Unverified |
+| T6 | `editAdmin` without rights demotes; a `view_messages` ban with `until_date` 0 is permanent, repeatable and effective at once; the kicked list returns access hashes | Unverified |
+| T7 | Muting, archiving and foldering work on channels the account does not own; an outsider gets `CHANNEL_PRIVATE` (400 or 406), `CHANNEL_INVALID` or `USER_NOT_PARTICIPANT` | Unverified |
+| T8 | The dialog walk, with one `getFullChannel` per owned channel titled `Bento…` (now also the shared ones), and the participant lists stay within the flood limits | Unverified |
+| T9 | Nothing yet (Stage 41) | Not used |
 
 Exit: a go/no-go note in this document's Status, and contract edits for every "if false" taken.
 
@@ -103,23 +124,63 @@ Pure and adapter-level, no HTTP: member keys and signed payloads, safety emojis,
 
 ### Stage 35. Lifecycle and API
 
-Create, mount, unmount; invitations and joins end to end; member removal, leave, delete, repair; re-key after a device removal; MTProto adapter for `SpaceTransportPort`; `bento-http/src/routes_spaces.rs`, the flag, Activity kinds, the `spaces` event topic, the OpenAPI contract (`apps/engine/contracts/openapi.json`) and its Android snapshot. Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
+Split in two so that the lifecycle can be reviewed before anything is reachable from outside.
 
-Named requirements left by the Stage 34 security reviews:
+#### Stage 35a. Lifecycle in the engine
 
-- **S35-R1, a deleted valid keys message.** Devices that were offline when it was posted never see that epoch and refuse every later one (`epoch`). Detect the gap (a keys message beyond the next epoch, signed by the owner or a member known here) and bootstrap again from the owner's snapshot instead of skipping.
-- **S35-R2, an epoch the owner does not hold and others do.** A member's grant can deliver the key to some people and not to the owner. The owner's repair leaves that epoch out, so what was sealed with it is lost for whoever lacks the key. Recover the key from a member who holds it, or have its holders send their ops again.
-- **S35-R3, chained bad epochs.** An offender can post another bad keys message between the owner's repair and its arrival. Remove the offender from the Telegram channels first, repair repeatedly until the floor holds a key the owner has, block admissions while a key is missing, and publish an owner snapshot right after.
-- **S35-R4, the worker and `space_keys_missing`.** The sync loop must treat it as a stopped space that a repair resumes (no error backoff that hides later messages, no snapshot, a visible error and the owner's "Reparar acceso"), and the same for `space_keys_unreadable`.
-- **S35-R5, released versions and personal snapshots.** Verify how each already released version handles a personal snapshot that contains `space_membership` or `space_invite` before anything emits them, and gate their emission if one fails or drops them.
-- **S35-R6, the owner's next commitment.** Someone admitted by a second owner device that has seen neither a bad epoch nor its repair gets no grant for the repair's epoch and stays stopped across later repairs. Remember the owner's next commitment and test later granted keyrings against it.
-- **S35-R7, a removal that loses its epoch.** Another keys message can take the epoch of a removal, for example from an owner device that has not seen it, and still grant the removed person. The removal must be posted again on its own until it is accepted, and the interface must not show it as done before that.
-- **S35-R8, deleted batches in `channel_registry`.** Both transports answer `storage_unavailable` for a deleted message, the same as an outage, so an owner whose unread batch was deleted fails every pull. Give a deleted message its own code, or check the listing.
-- **S35-R9, authorship of a batch below the floor.** Whoever reads its asset id can post that asset first and is then recorded as its creator by everyone but the author. Bind the creator to the asset, or give the asset a new id when its batch is sent again.
+Built behind `BENTO_SPACES_ENABLED`; nothing in the HTTP API, the CLI or a client reaches it yet.
+
+- Create, mount, unmount and the deletion of what an ended space leaves; invitations and joins end to end; member
+  removal, leave, delete, repair; re-key after a device removal.
+- `SpaceTransportPort` over MTProto and on the fake cloud; one composition per process, the worker's supervisor with one
+  sync loop per mounted space, and the jobs `space_rekey` and `space_unmount`.
+- S35-R1 to S35-R9 (below).
+
+Rules, limits and formats: [architecture](../architecture/shared-spaces.md#stage-35a-implementation-notes),
+[contract](../api/shared-spaces-contract.md). Known gaps:
+
+- The member verification mark (`verified_fingerprint`) is not implemented; the safety emojis are.
+- What is under way is known only to the device it was asked on. If that device is lost, a removal that Telegram already
+  carried out may still need its keys message: ask for it again from another owner device.
+- A member's Telegram account that disappears without leaving the space is not detected.
+- An account approved by mistake that never proves it holds the link, or that loses to another approval of the same
+  invitation, is banned from that space until the organizer lifts the ban in Telegram.
+- Former members cannot come back with the same account. The readmission protocol would be safe for them too; what is
+  missing is lifting the Telegram ban, a second life for the tombstone in their vault, and waiting for the purge.
+- A readmission is carried out only by the owner device it was approved on; if that one is lost, approve it on another.
+- An organizer whose devices stay off for more than 30 days after an invitation expired leaves its guest without keys;
+  a new invitation solves it.
+- The space jobs share the worker's queue with every other job. They only wake the supervisor, which has its own timer.
+
+#### Stage 35b. API and events (pending)
+
+`bento-http/src/routes_spaces.rs` with the error statuses, the flag on the routes, Activity kinds, the `spaces` event
+topic, the OpenAPI contract (`apps/engine/contracts/openapi.json`) and its Android snapshot, and the verification mark.
+Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
+
+#### Requirements left by the Stage 34 security reviews
+
+| # | Requirement | Status in 35a |
+|---|---|---|
+| **S35-R1** | **A deleted valid keys message.** Devices that were offline when it was posted never see that epoch and refuse every later one (`epoch`). Detect the gap and bootstrap again from the owner's snapshot | Built. Members cannot tell that a re-key of the owner was deleted until something later shows it; an owner device stuck behind a gap needs another owner device's snapshot |
+| **S35-R2** | **An epoch the owner does not hold and others do.** The owner's repair leaves that epoch out, so what was sealed with it is lost for whoever lacks the key. Recover the key from a member who holds it | Built, with `space-key-share`. Needs a holder who comes online; a hostile share can be incomplete, never wrong |
+| **S35-R3** | **Chained bad epochs.** An offender can post another bad keys message between the owner's repair and its arrival. Take them out of Telegram first, repair until the floor holds a key the owner has, block admissions meanwhile, publish an owner snapshot right after | Built |
+| **S35-R4** | **The worker and `space_keys_missing`.** A stopped space that a repair resumes: no error backoff, no snapshot, a visible error; the same for `space_keys_unreadable` | Built in the loop. The visible error and "Reparar acceso" need 35b and the clients |
+| **S35-R5** | **Released versions and personal snapshots.** Verify how each released version handles a personal snapshot with `space_membership` or `space_invite` before anything emits them | Read, not run, for v0.2.1 to v0.5.0: they reject such a snapshot, so these entities travel in `secret_states`, which they ignore. v0.1.x (Python) not examined |
+| **S35-R6** | **The owner's next commitment.** Someone admitted by an owner device that saw neither a bad epoch nor its repair gets no grant for the repair's epoch and stays stopped. Remember that commitment and test later keyrings against it | Built |
+| **S35-R7** | **A removal that loses its epoch.** Another keys message can take it and still grant the removed person. Post it again until it is accepted, and never show it as done before | Built in the engine (`pending_removals`); showing it is for 35b and the clients |
+| **S35-R8** | **Deleted batches.** Both transports answered `storage_unavailable` for a deleted message, the same as an outage | Built: `sync_message_missing`, only for an explicit `messageEmpty` with that id. Whether real Telegram answers so for members too is unverified (T3) |
+| **S35-R9** | **Authorship of a batch below the floor.** Whoever reads its asset id could post that asset first and be recorded as its creator | Built, by reserving the ids for whoever signed the batch. No reservation when that person changed keys before it was read, or on a device that bootstrapped past it |
 
 ### Stage 36. The library inside a space
 
 Scoping of every listing, search and creating route; `space_mismatch`; photo placement ids per space; thumbnails and packs per space; trash rules and `kept` counts; copy/move transfers; backup destination; `space_events`; usage per space. Gate: journeys S9–S12, and the search and timeline benchmarks do not regress in the personal space.
+
+Left by the review of Stage 35a:
+
+- **Backup files of a purged space.** The cleanup marks as `skipped` the backup files that point at an asset it deletes.
+  Once a backup can go to a shared space, a file still on the device must be backed up again to its new destination
+  instead of staying skipped.
 
 ### Stages 37–39. Clients (one wide wave once Stage 36 freezes the OpenAPI)
 
@@ -131,6 +192,17 @@ Suggested split for the wave (each writer owns its files, nobody else edits them
 
 ### Stage 40. Integration gate
 
+- Left by the review of Stage 35a:
+  - **Flood-wait budget of `admit_account`.** It lists both channels on every pass for as long as an approved guest has
+    not introduced themselves, up to 7 days. Measure it against real limits and give it its own pace.
+  - **One lock across Telegram calls.** Every lifecycle operation holds the same lock while it waits for Telegram, so a
+    slow answer (or a flood wait) in one space delays every other operation, the ones a person asks for included.
+  - **Entities passed over with the flag off.** A device that read `space_membership` or `space_invite` entities while
+    the flag was off skipped them. Turning it on by default must make those devices read them again.
+  - **Stale access hashes.** A stored access hash of a space channel that Telegram answers with `CHANNEL_INVALID` is
+    never learned again (`find_space_channel`).
+  - **Grants signed with old owner keys.** Every key the owner ever had counts when a device looks for whom the first
+    grant of an invitation is for (`scan_invite`). Whoever holds a retired owner key could decide who wins it.
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.

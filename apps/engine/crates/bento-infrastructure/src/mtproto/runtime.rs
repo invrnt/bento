@@ -22,6 +22,7 @@ use bento_adapters::telegram_mtproto::parts::MtprotoRemotePartStore;
 use bento_adapters::telegram_mtproto::session::{
     ANDROID_UPLOAD_CONNECTIONS, CallPolicy, MtprotoSession, TransferLimiter, UPLOAD_CONNECTIONS, UPLOAD_POOL_IDLE,
 };
+use bento_adapters::telegram_mtproto::spaces::MtprotoSpaceTransport;
 use bento_adapters::telegram_mtproto::transport::MtprotoVaultTransport;
 use bento_application::devices::telegram_device_model;
 use bento_application::vault::DeviceIdentityStore;
@@ -124,7 +125,8 @@ pub fn create_mtproto_runtime(
         account,
         transport: Arc::new(MtprotoVaultTransport::new(Arc::clone(&session))),
         parts,
-        chats: Arc::new(MtprotoTelegramChats::new(session)),
+        chats: Arc::new(MtprotoTelegramChats::new(Arc::clone(&session))),
+        spaces: Arc::new(MtprotoSpaceTransport::new(session)),
     })
 }
 

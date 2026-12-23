@@ -170,6 +170,11 @@ impl SpaceRepositoryPort for MemorySpaces {
         row.ended_at = ended_at;
         Ok(())
     }
+
+    async fn delete(&self, space_id: &str) -> Result<(), DomainError> {
+        self.rows.lock().remove(space_id);
+        Ok(())
+    }
 }
 
 // The member registry and signed batches -------------------------------------------------------------------------
@@ -291,6 +296,13 @@ impl SpaceRegistryPort for MemoryRegistry {
                 record.sign_pub = rekey.sign_pub.clone();
                 record.box_pub = rekey.box_pub.clone();
             }
+        }
+        if let Some(readmission) = &effect.readmission
+            && let Some(record) = members.get_mut(&(space_id.to_string(), readmission.user_id))
+        {
+            record.key_version = readmission.key_version;
+            record.sign_pub = readmission.sign_pub.clone();
+            record.box_pub = readmission.box_pub.clone();
         }
         for user_id in &effect.removed_user_ids {
             if let Some(record) = members.get_mut(&(space_id.to_string(), *user_id)) {
@@ -429,6 +441,14 @@ fn unsupported() -> DomainError {
 }
 
 impl SpaceCryptoPort for FakeSpaceCrypto {
+    fn random_secret(&self) -> Vec<u8> {
+        random_32()
+    }
+
+    fn invite_tag(&self, secret: &[u8], invite_id: &str, message: &[u8]) -> Result<Vec<u8>, DomainError> {
+        Ok(digest(&[b"tag", secret, invite_id.as_bytes(), message]))
+    }
+
     fn generate_member_keys(&self, key_version: i64) -> MemberKeys {
         MemberKeys {
             key_version,

@@ -507,7 +507,7 @@ impl Inner {
             .iter()
             .map(|message| {
                 message
-                    .as_ref()
+                    .here()
                     .and_then(RawMessage::regular)
                     .and_then(message_document)
                     .cloned()

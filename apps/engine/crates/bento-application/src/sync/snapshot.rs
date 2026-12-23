@@ -10,6 +10,11 @@
 //! A shared space's snapshot (signed by the owner) adds the attribution columns of folders, assets and albums:
 //! `"attribution": [{"entity": "asset", "id": "asset_…", "added_by": 7, "deleted_by": null}]`. Personal snapshots
 //! never carry the key.
+//!
+//! A personal snapshot with `space_membership` / `space_invite` entities carries them in `"secret_states"` (same item
+//! format as `states`, key omitted when there are none): every release before shared spaces rejects a whole snapshot
+//! whose `states` name an entity it does not know, and ignores top-level keys it does not know. An item of
+//! `secret_states` this release cannot read is dropped alone.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +23,7 @@ use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
 use bento_domain::sync::{SyncEntity, hlc_within, synced_fields};
+use bento_ports::spaces::is_secret_entity;
 use bento_ports::sync::{AttributionRow, EntityState, PurgedEntry};
 
 use crate::sync::state::format_timestamp;
@@ -33,6 +39,8 @@ pub struct ParsedSnapshot {
     pub device_id: Option<String>,
     pub covers_through_message_id: i64,
     pub states: Vec<EntityState>,
+    /// Personal snapshots only: the entities whose secrets live in the key store.
+    pub secret_states: Vec<EntityState>,
     pub purged: Vec<PurgedEntry>,
     /// Shared spaces only; empty when the payload has none.
     pub attribution: Vec<AttributionRow>,
@@ -47,14 +55,15 @@ pub struct SnapshotPayloadInput<'a> {
     pub covers_through_message_id: i64,
     pub created_at: DateTime<Utc>,
     pub states: &'a [EntityState],
+    /// Personal space: entities with secrets (the `secret_states` key is omitted when empty).
+    pub secret_states: &'a [EntityState],
     pub purged: &'a [PurgedEntry],
     /// Shared spaces: attribution rows (the `attribution` key is omitted when empty).
     pub attribution: &'a [AttributionRow],
 }
 
-pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
-    let states: Vec<Value> = input
-        .states
+fn state_items(states: &[EntityState]) -> Vec<Value> {
+    states
         .iter()
         .map(|state| {
             json!({
@@ -64,7 +73,10 @@ pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
                 "clocks": state.clocks,
             })
         })
-        .collect();
+        .collect()
+}
+
+pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
     let purged: Vec<Value> = input
         .purged
         .iter()
@@ -78,9 +90,12 @@ pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
         "vault_id": input.vault_id,
         "covers_through_message_id": input.covers_through_message_id,
         "created_at": format_timestamp(input.created_at),
-        "states": states,
+        "states": state_items(input.states),
         "purged": purged,
     });
+    if !input.secret_states.is_empty() {
+        payload["secret_states"] = Value::Array(state_items(input.secret_states));
+    }
     if !input.attribution.is_empty() {
         let rows: Vec<Value> = input
             .attribution
@@ -134,6 +149,17 @@ fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
         .iter()
         .map(parse_state)
         .collect::<Option<Vec<_>>>()?;
+    let secret_states = map
+        .get("secret_states")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(parse_state)
+                .filter(|state| is_secret_entity(state.entity))
+                .collect()
+        })
+        .unwrap_or_default();
     let purged = map
         .get("purged")?
         .as_array()?
@@ -159,6 +185,7 @@ fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
         device_id,
         covers_through_message_id: json_int(map.get("covers_through_message_id")?)?,
         states,
+        secret_states,
         purged,
         attribution,
     })
@@ -300,6 +327,7 @@ mod tests {
             covers_through_message_id: 9,
             created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
             states: &states,
+            secret_states: &[],
             purged: &purged,
             attribution: &[],
         });
@@ -341,6 +369,7 @@ mod tests {
             covers_through_message_id: 3,
             created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
             states: &[],
+            secret_states: &[],
             purged: &[],
             attribution: &rows,
         });
@@ -359,6 +388,61 @@ mod tests {
         let mut wrong = payload;
         wrong["attribution"][1]["added_by"] = json!("7");
         assert!(parse_snapshot(&wrong).is_err());
+    }
+
+    #[test]
+    fn s35_r5_secret_states_travel_outside_states_and_are_read_leniently() {
+        let membership = EntityState {
+            entity: SyncEntity::SpaceMembership,
+            entity_id: "spc_1".into(),
+            fields: serde_json::from_value(json!({"role": "member"})).unwrap(),
+            clocks: [("role".to_string(), "0001-000000-dev_a".to_string())]
+                .into_iter()
+                .collect(),
+        };
+        let states = vec![folder_state()];
+        let secret_states = vec![membership.clone()];
+        let input = SnapshotPayloadInput {
+            snapshot_id: "s1",
+            device_id: "dev_a",
+            vault_id: "vlt_1",
+            covers_through_message_id: 3,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            states: &states,
+            secret_states: &secret_states,
+            purged: &[],
+            attribution: &[],
+        };
+        let without = snapshot_payload(&SnapshotPayloadInput {
+            secret_states: &[],
+            ..input.clone()
+        });
+        assert!(without.get("secret_states").is_none(), "nothing changes without them");
+        let mut payload = snapshot_payload(&input);
+        assert_eq!(
+            payload["states"], without["states"],
+            "older releases read `states` as before"
+        );
+        let parsed = parse_snapshot(&payload).unwrap();
+        assert_eq!((parsed.states, parsed.secret_states), (states.clone(), secret_states));
+
+        // An unknown or damaged item, and an entity that does not belong there, are dropped alone.
+        let folder = payload["states"][0].clone();
+        payload["secret_states"].as_array_mut().unwrap().extend([
+            json!({"entity": "space_future", "id": "x", "fields": {}, "clocks": {}}),
+            json!({"entity": "space_invite"}),
+            folder,
+        ]);
+        let parsed = parse_snapshot(&payload).unwrap();
+        assert_eq!(
+            (parsed.states, parsed.secret_states),
+            (states, vec![membership.clone()])
+        );
+
+        // They are still accepted inside `states`.
+        let inside = payload["secret_states"][0].clone();
+        payload["states"].as_array_mut().unwrap().push(inside);
+        assert_eq!(parse_snapshot(&payload).unwrap().states[1], membership);
     }
 
     #[test]

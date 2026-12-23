@@ -1,7 +1,15 @@
-//! SQLite adapters of library spaces: the `spaces` table and the member registry of shared spaces.
+//! SQLite adapters of library spaces: the `spaces` table, the member registry and invitations of shared spaces, and
+//! the deletion of what an ended space leaves here.
+mod cleanup;
+#[cfg(test)]
+mod cleanup_tests;
+mod invites;
+#[cfg(test)]
+mod invites_tests;
 mod repository;
-
 #[cfg(test)]
 mod repository_tests;
 
+pub use cleanup::SQLiteSpaceCleanup;
+pub use invites::SQLiteSpaceInvites;
 pub use repository::SQLiteSpaceRepository;

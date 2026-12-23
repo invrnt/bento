@@ -13,6 +13,7 @@ pub mod parts;
 pub mod people;
 pub mod remote;
 pub mod session;
+pub mod spaces;
 pub mod store;
 pub mod transport;
 
@@ -28,4 +29,5 @@ pub use parts::FakeRemotePartStore;
 pub use people::{DEFAULT_USER_ID, FAKE_USER, SEEDED_PEOPLE};
 pub use remote::{FakeTelegramHttpServer, FakeTelegramServer, RemoteFakeTelegramCloud, make_http_server, serve};
 pub use session::FakeTelegramSession;
+pub use spaces::FakeSpaceTransport;
 pub use transport::FakeVaultTransport;

@@ -207,6 +207,8 @@ str_enum! {
         Keys = "keys",
         Pairing = "pairing",
         Header = "header",
+        /// Shared spaces: `space-hello`, `space-grant` and `space-key-share` documents (never applied by a pull).
+        Invite = "invite",
     }
 }
 
@@ -216,6 +218,7 @@ const SUFFIXES: &[(SyncMessageKind, &str)] = &[
     (SyncMessageKind::Keys, ".bkeys"),
     (SyncMessageKind::Pairing, ".bpair"),
     (SyncMessageKind::Header, ""),
+    (SyncMessageKind::Invite, ".binv"),
 ];
 
 impl SyncMessageKind {
@@ -550,6 +553,14 @@ pub fn fields_to_apply(op: &SyncOperation, clocks: &HashMap<String, String>) -> 
 /// `IntegrityError` subject of an edited Sync message. Bento never edits Sync messages, so an edit (a removed
 /// device can still edit channel posts, including replacing a document) makes the message invalid.
 pub const SYNC_MESSAGE_EDITED: &str = "sync_message_edited";
+
+/// Error code of a Sync document whose message was deleted (or has no document). Unlike a failed download, trying
+/// again never helps, so a pull passes over it.
+pub const SYNC_MESSAGE_MISSING: &str = "sync_message_missing";
+
+pub fn sync_message_missing() -> DomainError {
+    DomainError::simple(SYNC_MESSAGE_MISSING, "This Sync message no longer exists")
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncMessageRef {

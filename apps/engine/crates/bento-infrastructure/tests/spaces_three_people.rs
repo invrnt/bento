@@ -6,6 +6,7 @@
 mod spaces_support;
 mod sync_support;
 
+use bento_application::sync::shared::SPACE_KEYS_MISSING_CODE;
 use bento_domain::security::SealPurpose;
 use bento_domain::space_rules::SpaceHeader;
 use bento_domain::spaces::{SpaceRole, SpaceState};
@@ -398,27 +399,8 @@ async fn keys_messages_replayed_or_reordered_are_skipped() {
     expected += 1;
     pull_and_expect_skip(&everybody_pulls, "epoch", expected).await;
 
-    // A properly signed owner message that skips an epoch (current + 2).
-    let vault = sync_support::crypto();
-    let skipping = vault
-        .rotate_keyring(&vault.rotate_keyring(&repair.keyring).unwrap())
-        .unwrap();
-    assert_eq!(skipping.current_epoch, 4);
-    let everybody = [
-        (ANA, 1, ana.box_pub()),
-        (CARLOS, 1, carlos.box_pub()),
-        (BETO, 1, beto.box_pub()),
-    ];
-    post_keys(
-        ana,
-        layout,
-        &keys_document(ANA, &ana.keys, &skipping, None, &[], &everybody),
-    )
-    .await;
-    expected += 1;
-    pull_and_expect_skip(&everybody_pulls, "epoch", expected).await;
-
     // A member (with a valid re-key of their own) cannot remove anybody.
+    let vault = sync_support::crypto();
     let next = vault.rotate_keyring(&repair.keyring).unwrap();
     assert_eq!(next.current_epoch, 3);
     let rekey = rekey_for(CARLOS, &carlos.crypto.generate_member_keys(2));
@@ -436,6 +418,31 @@ async fn keys_messages_replayed_or_reordered_are_skipped() {
         assert_eq!(person.epoch().await, 2, "{}", person.name);
         assert_eq!(person.active_members().await, ALL.to_vec(), "{}", person.name);
         assert_eq!(person.member(CARLOS).await.unwrap().key_version, 1, "{}", person.name);
+    }
+
+    // A properly signed owner message that skips an epoch (current + 2).
+    let skipping = vault
+        .rotate_keyring(&vault.rotate_keyring(&repair.keyring).unwrap())
+        .unwrap();
+    assert_eq!(skipping.current_epoch, 4);
+    let everybody = [
+        (ANA, 1, ana.box_pub()),
+        (CARLOS, 1, carlos.box_pub()),
+        (BETO, 1, beto.box_pub()),
+    ];
+    post_keys(
+        ana,
+        layout,
+        &keys_document(ANA, &ana.keys, &skipping, None, &[], &everybody),
+    )
+    .await;
+    expected += 1;
+    for person in family.people() {
+        // One before it must be gone from the channel (S35-R1), and there is no owner's snapshot to go on from.
+        assert_eq!(person.try_pull().await.unwrap_err().code, SPACE_KEYS_MISSING_CODE);
+        assert_eq!(person.skipped_messages().await, expected, "{}", person.name);
+        assert_eq!(person.last_skipped_reason().await.as_deref(), Some("epoch"));
+        assert_eq!(person.epoch().await, 2, "{}", person.name);
     }
 }
 

@@ -57,7 +57,7 @@ use super::runtime::part_store_capabilities;
 use crate::runtime::{TelegramRuntime, get_telegram_runtime};
 use crate::settings::{Settings, settings_database_path};
 
-type CacheKey = (String, String, String);
+pub(crate) type CacheKey = (String, String, String);
 
 static KEY_STORES: Lazy<Mutex<HashMap<String, Arc<WrappedFileKeyStore>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 static SESSION_FACTORIES: Lazy<Mutex<HashMap<String, Database>>> = Lazy::new(|| Mutex::new(HashMap::new()));
@@ -179,8 +179,14 @@ pub fn vault_session(settings: &Settings) -> Arc<VaultService> {
     Arc::clone(VAULT_SESSIONS.lock().entry(cache_key).or_insert(service))
 }
 
-/// The mounted spaces over `vault_session` (Stage 32: the personal space only).
+/// The mounted spaces over `vault_session`: the personal one, and with `spaces_enabled` the shared ones (then these
+/// are the sessions of `spaces::get_shared_spaces`).
 pub fn space_sessions(settings: &Settings) -> Arc<SpaceSessions> {
+    match crate::spaces::get_shared_spaces(settings) {
+        Ok(Some(runtime)) => return Arc::clone(&runtime.sessions),
+        Ok(None) => {}
+        Err(error) => warn!("Shared spaces are unavailable: {}", error.code),
+    }
     let cache_key = cache_key(settings);
     if let Some(spaces) = SPACE_SESSIONS.lock().get(&cache_key) {
         return Arc::clone(spaces);
@@ -329,13 +335,14 @@ pub fn reset() {
     SESSION_FACTORIES.lock().clear();
     VAULT_SESSIONS.lock().clear();
     SPACE_SESSIONS.lock().clear();
+    crate::spaces::reset();
     ACCOUNT_SERVICES.lock().clear();
     *VAULT_CRYPTO.lock() = None;
     *BLOB_CIPHER.lock() = None;
     *PAIRING_CRYPTO.lock() = None;
 }
 
-fn cache_key(settings: &Settings) -> CacheKey {
+pub(crate) fn cache_key(settings: &Settings) -> CacheKey {
     (
         settings.storage_backend.clone(),
         resolved(Path::new(&settings.data_dir)),

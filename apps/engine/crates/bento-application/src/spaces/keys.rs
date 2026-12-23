@@ -19,7 +19,8 @@ use bento_domain::space_crypto::{
 };
 use bento_domain::space_membership::{MemberKeys, PendingMemberKeys, keyring_to_json};
 use bento_domain::space_rules::{
-    KeysGrant, OpRefusal, OpTarget, Registry, Rekey, SpaceKeysMessage, authorize_op, validate_keys_message,
+    KeysGrant, OpRefusal, OpTarget, READMIT_FIELD, Readmission, Registry, Rekey, SpaceKeysMessage, authorize_op,
+    validate_keys_message,
 };
 use bento_domain::spaces::{SpaceKind, SpaceRole};
 use bento_domain::sync::{SyncEntity, SyncMessageKind, SyncOpKind, SyncOperation};
@@ -31,7 +32,9 @@ use bento_ports::spaces::{SpaceContext, SpaceRegistryPort, SpaceSessionPort};
 use bento_ports::sync::{HlcSourcePort, SignedApply, SyncApplierPort, SyncOutboxStorePort, SyncStateRepositoryPort};
 use bento_ports::telegram::VaultTransportPort;
 
-use crate::sync::shared::{MembershipChangedPort, channel_position, own_batches_unconfirmed, pending_registry_ops};
+use crate::sync::shared::{
+    MembershipChangedPort, channel_position, epoch_gap, own_batches_unconfirmed, pending_registry_ops,
+};
 
 /// Whether this person may emit a purge of an entity created by `creator` (trash expiry, "Vaciar papelera").
 pub use bento_domain::space_rules::may_purge as may_emit_purge;
@@ -189,6 +192,10 @@ impl SpaceWriter {
         if !pending_registry_ops(self.deps.outbox.as_ref()).await?.is_empty() {
             return Err(sync_pending("outbox"));
         }
+        // A keys message is gone from the channel: whatever this device posts next would take a wrong epoch.
+        if epoch_gap(self.deps.state.as_ref()).await? {
+            return Err(sync_pending("channel"));
+        }
         match missing {
             Some(_) if !registry.is_owner(me) => Err(sync_pending("keys_missing")),
             Some(missing) if missing.epoch == floor_epoch && context.keyring.current_epoch < floor_epoch => {
@@ -304,6 +311,45 @@ impl SpaceWriter {
         .await
     }
 
+    async fn owner_space_op(
+        &self,
+        context: &SpaceContext,
+        fields: Map<String, Value>,
+    ) -> Result<SyncOperation, DomainError> {
+        let (me, _) = signer(context)?;
+        if !self.deps.registry.registry(&context.space_id).await?.is_owner(me) {
+            return Err(owner_required());
+        }
+        self.op(context, SyncEntity::Space, &context.space_id, fields).await
+    }
+
+    /// The owner renames or recolors the space (at least one of both).
+    pub async fn update_space_op(
+        &self,
+        context: &SpaceContext,
+        name: Option<&str>,
+        color: Option<&str>,
+    ) -> Result<SyncOperation, DomainError> {
+        let mut fields = Map::new();
+        if let Some(name) = name {
+            fields.insert("name".into(), Value::from(name));
+        }
+        if let Some(color) = color {
+            fields.insert("color".into(), Value::from(color));
+        }
+        self.owner_space_op(context, fields).await
+    }
+
+    /// The owner closes the space for everyone (`deleted_at`); its channels are deleted once this is posted.
+    pub async fn delete_space_op(
+        &self,
+        context: &SpaceContext,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<SyncOperation, DomainError> {
+        self.owner_space_op(context, object(json!({"deleted_at": isoformat(&deleted_at)})))
+            .await
+    }
+
     /// This person leaves (`left_at` on their own row). The owner cannot leave without deleting the space.
     pub async fn left_op(&self, context: &SpaceContext, left_at: DateTime<Utc>) -> Result<SyncOperation, DomainError> {
         let (me, _) = signer(context)?;
@@ -333,6 +379,22 @@ impl SpaceWriter {
         context: &SpaceContext,
         removed_user_ids: &[i64],
         rekey: Option<&MemberKeys>,
+    ) -> Result<PostedKeys, DomainError> {
+        self.post_keys_message(context, removed_user_ids, rekey, None).await
+    }
+
+    /// A keys message that gives an active member the keys their device introduced again (only the owner's counts). A
+    /// new epoch comes with it: whoever still holds that member's old keys reads nothing written from here on.
+    pub async fn readmit(&self, context: &SpaceContext, readmission: &Readmission) -> Result<PostedKeys, DomainError> {
+        self.post_keys_message(context, &[], None, Some(readmission)).await
+    }
+
+    async fn post_keys_message(
+        &self,
+        context: &SpaceContext,
+        removed_user_ids: &[i64],
+        rekey: Option<&MemberKeys>,
+        readmission: Option<&Readmission>,
     ) -> Result<PostedKeys, DomainError> {
         let (me, keys) = signer(context)?;
         let space_id = context.space_id.as_str();
@@ -392,8 +454,9 @@ impl SpaceWriter {
             .active_members()
             .filter(|member| !removed.contains(&member.user_id))
         {
-            let (key_version, box_pub) = match (&rekey, member.user_id == me) {
-                (Some(rekey), true) => (rekey.key_version, rekey.box_pub.as_slice()),
+            let (key_version, box_pub) = match (&rekey, readmission) {
+                (Some(rekey), _) if member.user_id == me => (rekey.key_version, rekey.box_pub.as_slice()),
+                (_, Some(new)) if member.user_id == new.user_id => (new.key_version, new.box_pub.as_slice()),
                 _ => (member.key_version, member.box_pub.as_slice()),
             };
             let sealed = self.deps.crypto.seal_for_member(box_pub, &plaintext, &aad)?;
@@ -409,6 +472,9 @@ impl SpaceWriter {
             &grants,
             &commitment,
         );
+        if let Some(readmission) = readmission {
+            document.insert(READMIT_FIELD.into(), readmission.to_json());
+        }
         let signature = self.deps.crypto.sign(&keys, &document_signing_message(&document))?;
         document.insert(SIG_FIELD.into(), Value::from(b64url_encode(&signature)));
         let bytes = canonical_json(&Value::Object(document));
@@ -670,6 +736,25 @@ mod tests {
                 .left_at
                 .is_some()
         );
+    }
+
+    #[tokio::test]
+    async fn only_the_owner_renames_or_deletes_the_space() {
+        let writer = writer().await;
+        let (owner, _, _) = owner_with_members(&writer).await;
+        let rename = writer.writer.update_space_op(&owner, Some("Casa"), None).await.unwrap();
+        assert_eq!(Value::Object(rename.fields.clone()), json!({"name": "Casa"}));
+        let delete = writer.writer.delete_space_op(&owner, start()).await.unwrap();
+        assert_eq!(delete.fields["deleted_at"], json!("2026-03-01T12:00:00+00:00"));
+        writer.writer.record_ops(&owner, &[rename, delete]).await.unwrap();
+
+        let member = context_for(&writer.shared, 7, member_keys(1, 0x10)).await;
+        for refused in [
+            writer.writer.update_space_op(&member, None, Some("blue")).await,
+            writer.writer.delete_space_op(&member, start()).await,
+        ] {
+            assert_eq!(refused.unwrap_err().code, SPACE_OWNER_REQUIRED);
+        }
     }
 
     #[tokio::test]

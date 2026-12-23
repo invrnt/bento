@@ -194,6 +194,7 @@ fn snapshot_document(keyring: &VaultKeyring, vault_id: &str, covers: i64) -> Vec
         covers_through_message_id: covers,
         created_at: start(),
         states: &states,
+        secret_states: &[],
         purged: &purged,
         attribution: &[],
     });
@@ -1317,6 +1318,109 @@ async fn personal_entities_with_secrets_are_posted_in_batches_of_their_own() {
     assert_eq!(secret.ops, vec![membership]);
 }
 
+/// `SecretEntitiesPort` with fixed states that remembers what a snapshot handed over.
+#[derive(Default)]
+struct MemorySecrets {
+    states: Vec<EntityState>,
+    applied: parking_lot::Mutex<Vec<EntityState>>,
+}
+
+#[async_trait::async_trait]
+impl SecretEntitiesPort for MemorySecrets {
+    async fn resolve(&self, operation: &SyncOperation) -> Result<Option<SyncOperation>, DomainError> {
+        Ok(Some(operation.clone()))
+    }
+
+    async fn apply(&self, operations: &[SyncOperation]) -> Result<i64, DomainError> {
+        Ok(operations.len() as i64)
+    }
+
+    async fn states(&self) -> Result<Vec<EntityState>, DomainError> {
+        Ok(self.states.clone())
+    }
+
+    async fn apply_states(&self, states: &[EntityState]) -> Result<i64, DomainError> {
+        self.applied.lock().extend(states.iter().cloned());
+        Ok(states.len() as i64)
+    }
+}
+
+#[tokio::test]
+async fn s35_r5_personal_snapshots_carry_the_space_entities_apart() {
+    let membership = EntityState {
+        entity: SyncEntity::SpaceMembership,
+        ..entity_state("spc_1", json!({"role": "member"}), &[("role", &hlc(0))])
+    };
+    for states in [vec![membership], Vec::new()] {
+        let secrets = Arc::new(MemorySecrets {
+            states: states.clone(),
+            ..MemorySecrets::default()
+        });
+        let world = EngineWorld::new(WorldOptions {
+            secrets: Some(secrets.clone()),
+            ..WorldOptions::default()
+        });
+        let folder = entity_state("fld_1", json!({"name": "A"}), &[("name", &hlc(0))]);
+        *world.snapshots.states.lock() = vec![folder.clone()];
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert!(world.engine.maybe_snapshot(&context, true).await.unwrap());
+        let header = world.vault.read_header().await.unwrap().expect("header");
+        let message_id = header.snapshot.expect("pointer").message_id;
+        let document = world.transport.message(message_id).document.expect("document");
+        let payload = crypto()
+            .open_json(&world.keyring, SealPurpose::Snapshot, &document, AAD, None)
+            .unwrap();
+        assert_eq!(payload["states"].as_array().unwrap().len(), 1);
+        assert_eq!(payload.get("secret_states").is_some(), !states.is_empty());
+        let noted = (!states.is_empty()).then(|| world.value(LAST_SNAPSHOT_AT)).flatten();
+        assert_eq!(world.value(SPACE_ENTITY_SNAPSHOT_AT), noted);
+
+        // Another start from this snapshot: each entity goes where it belongs.
+        world.state.remove(CURSOR);
+        world.engine.prepare(context).await.unwrap();
+        assert_eq!(world.applier.snapshots()[0].0, vec![folder]);
+        assert_eq!(secrets.applied.lock().clone(), states);
+    }
+}
+
+#[tokio::test]
+async fn s35_r8_deleted_messages_are_passed_over() {
+    let world = world();
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    // Listed, but its document is gone by the time it is downloaded.
+    world.transport.add_text(SyncMessageKind::Batch, "", false);
+    world.post_peer_batch(vec![upsert("fld_1", &hlc(0))], PeerBatch::default());
+    // An edited invitation message is nothing the pull judges.
+    world.transport.add_document(
+        SyncMessageKind::Invite,
+        b"{}".to_vec(),
+        AddOptions {
+            edited: true,
+            ..AddOptions::default()
+        },
+    );
+    world.engine.pull(context).await.unwrap();
+    assert_eq!(ops_of(&world.applier.batches()), vec!["fld_1"]);
+    assert_eq!(world.value(SKIPPED_MESSAGES).as_deref(), Some("1"));
+    assert_eq!(
+        world.stored_json(LAST_SKIPPED).unwrap()["reason"],
+        json!("sync_message_missing")
+    );
+
+    let world = without_header();
+    let document = snapshot_document(&world.keyring, VAULT_ID, 7);
+    let pointer = SnapshotPointer {
+        message_id: 99,
+        covers_through_message_id: 7,
+        created_at: start(),
+        sha256: Some(digest(&document)),
+    };
+    world.publish_header(&make_header(&world.keyring, Some(pointer)));
+    world.engine.prepare(world.context().await).await.unwrap();
+    assert_eq!(world.value(CURSOR).as_deref(), Some("0"), "replays from the start");
+}
+
 mod shared_spaces {
     use std::collections::BTreeMap;
 
@@ -1615,6 +1719,7 @@ mod shared_spaces {
             covers_through_message_id: 5,
             created_at: start(),
             states: &states,
+            secret_states: &[],
             purged: &[],
             attribution: &rows,
         });
@@ -2326,5 +2431,481 @@ mod shared_spaces {
         let batch = bento_domain::sync::SyncBatch::from_dict(&opened.payload).unwrap();
         let ids: Vec<&str> = batch.ops.iter().map(|op| op.entity_id.as_str()).collect();
         assert_eq!(ids, ["ast_1", "blb_o", "blb_p"]);
+    }
+
+    // Stage 35 (S35-R*) ------------------------------------------------------------------------------------------
+
+    use bento_domain::space_invites::{SpaceKeyShare, key_share_aad};
+    use bento_domain::sync_state::{
+        OWN_BATCHES, SPACE_EPOCH_GAP, SPACE_LOST_EPOCHS, SPACE_REMOVED_USERS, SPACE_SHARE_EPOCHS,
+    };
+
+    use crate::sync::shared::{SPACE_KEYS_MISSING_CODE, epoch_gap};
+    use bento_domain::sync_state::SPACE_RESERVED_CREATORS;
+
+    /// The owner's snapshot of the channel through `covers`, sealed at the current epoch of `keyring`, and its header.
+    fn post_owner_snapshot(world: &EngineWorld, keyring: &VaultKeyring, covers: i64) {
+        let shared = world.shared();
+        let states = vec![entity_state("fld_snap", json!({"name": "S"}), &[("name", &hlc(0))])];
+        let mut payload = snapshot_payload(&SnapshotPayloadInput {
+            snapshot_id: "snap_2",
+            device_id: "dev_owner",
+            vault_id: SPACE_ID,
+            covers_through_message_id: covers,
+            created_at: start(),
+            states: &states,
+            secret_states: &[],
+            purged: &[],
+            attribution: &[],
+        });
+        payload[crate::sync::shared::CHANNEL_EPOCH_FIELD] = json!(keyring.current_epoch);
+        let envelope = shared
+            .crypto
+            .seal_signed_json(
+                keyring,
+                SealPurpose::Snapshot,
+                &payload,
+                SPACE_ID.as_bytes(),
+                SPACE_ID,
+                1,
+                &shared.keys_of(1),
+            )
+            .unwrap();
+        let message_id =
+            world
+                .transport
+                .add_document(SyncMessageKind::Snapshot, envelope.clone(), AddOptions::default());
+        let pointer = SpaceSnapshotPointer {
+            message_id,
+            covers_through_message_id: covers,
+            created_at: start(),
+            sha256: digest(&envelope),
+            epoch: keyring.current_epoch,
+        };
+        let header = signed_header(shared, 1, Some(&pointer));
+        let header_id = world.transport.add_text(SyncMessageKind::Header, &header, false);
+        world.transport.set_header_id(header_id);
+    }
+
+    async fn delete(world: &EngineWorld, message_id: i64) {
+        let layout = world.context().await.layout;
+        world
+            .transport
+            .delete_sync_messages(&layout, &[message_id])
+            .await
+            .unwrap();
+    }
+
+    /// The owner posts epochs 2 and 3; the first message is deleted before this device sees it. Returns the keyring
+    /// at epoch 3 and the id of its message.
+    async fn post_with_a_deleted_epoch(world: &EngineWorld) -> (VaultKeyring, i64) {
+        let second = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        let third = world.crypto.rotate_keyring(&second).unwrap();
+        let gone = post_keys(world, owner_keys(world, 2, &second));
+        let keys_id = post_keys(world, owner_keys(world, 3, &third));
+        delete(world, gone).await;
+        (third, keys_id)
+    }
+
+    #[tokio::test]
+    async fn s35_r1_an_owner_signed_gap_stops_the_space_until_the_owners_snapshot() {
+        let world = shared_world(2);
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let (third, keys_id) = post_with_a_deleted_epoch(&world).await;
+        for _ in 0..2 {
+            let error = world.engine.pull(context.clone()).await.unwrap_err();
+            assert_eq!(error.code, SPACE_KEYS_MISSING_CODE);
+        }
+        assert_eq!(last_reason(&world), "epoch");
+        assert_eq!(world.value(SKIPPED_MESSAGES).as_deref(), Some("1"), "looked at once");
+        assert_eq!(
+            world.stored_json(SPACE_EPOCH_GAP),
+            Some(json!([{"message_id": keys_id, "epoch": 3, "by": 1, "owner": true}]))
+        );
+        assert!(epoch_gap(world.state.as_ref()).await.unwrap());
+        // Nobody would read what this device sealed with the old key.
+        world.outbox.add(upsert("fld_waiting", &hlc(1)), None);
+        assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 0);
+
+        post_owner_snapshot(&world, &third, keys_id);
+        post_folder(&world, &third, 1, "fld_after", 2);
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert_eq!(context.keyring, third);
+        assert_eq!(world.applier.snapshots().len(), 1);
+        assert_eq!(ops_of(&world.applier.batches()), vec!["fld_after"]);
+        assert_eq!(world.stored_json(SPACE_EPOCH_GAP), None);
+        assert_eq!(
+            world.stored_json(EPOCH_FLOOR),
+            Some(json!({"epoch": 3, "message_id": keys_id}))
+        );
+        assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        world.engine.pull(context).await.unwrap();
+        assert_eq!(world.applier.snapshots().len(), 1, "never again");
+    }
+
+    #[tokio::test]
+    async fn s35_r1_batches_posted_into_the_gap_are_sent_again() {
+        let world = shared_world(2);
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let second = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        let third = world.crypto.rotate_keyring(&second).unwrap();
+        let gone = post_keys(&world, owner_keys(&world, 2, &second));
+        // This device has not seen epoch 2: one batch before the owner's snapshot, one after it.
+        world.outbox.add(upsert("fld_early", &hlc(1)), None);
+        assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
+        let covers = post_keys(&world, owner_keys(&world, 3, &third));
+        world.outbox.add(upsert("fld_late", &hlc(2)), None);
+        assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
+        delete(&world, gone).await;
+        post_owner_snapshot(&world, &third, covers);
+
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        let queued: Vec<String> = world.outbox.recorded().into_iter().map(|op| op.entity_id).collect();
+        assert_eq!(queued, ["fld_early", "fld_late"]);
+        assert_eq!(world.stored_json(OWN_BATCHES), Some(json!([])));
+        assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 2);
+        let (_, envelope) = world.transport.posted().last().cloned().unwrap();
+        assert_eq!(crate::sync::envelope::envelope_epoch(&envelope), Some(3));
+    }
+
+    #[tokio::test]
+    async fn s35_r1_a_gap_only_a_member_signed_is_a_hint() {
+        let world = shared_world(2);
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let ahead = world
+            .crypto
+            .rotate_keyring(&world.crypto.rotate_keyring(&world.keyring).unwrap())
+            .unwrap();
+        post_keys(
+            &world,
+            keys_document(shared, 3, 3, &ahead, &grantees(shared, &[1, 2, 3]), &[], None),
+        );
+        // Signed with keys nobody knows: not even that.
+        let signed = keys_document(shared, 1, 3, &ahead, &grantees(shared, &[1, 2, 3]), &[], None);
+        let mut forged: Value = serde_json::from_slice(&signed).unwrap();
+        forged["epoch"] = json!(9);
+        post_keys(&world, canonical_json(&forged));
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        let gaps = world.stored_json(SPACE_EPOCH_GAP).expect("hint");
+        assert_eq!(gaps.as_array().unwrap().len(), 1);
+        assert_eq!(gaps[0]["owner"], json!(false));
+        assert!(!epoch_gap(world.state.as_ref()).await.unwrap());
+        world.outbox.add(upsert("fld_mine", &hlc(1)), None);
+        assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
+        // The epochs arrive after all: the hint goes.
+        let second = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        let third = world.crypto.rotate_keyring(&second).unwrap();
+        post_keys(&world, owner_keys(&world, 2, &second));
+        post_keys(&world, owner_keys(&world, 3, &third));
+        world.engine.pull(context).await.unwrap();
+        assert_eq!(world.stored_json(SPACE_EPOCH_GAP), None);
+        assert!(world.applier.snapshots().is_empty());
+    }
+
+    #[tokio::test]
+    async fn s35_r1_a_crash_while_starting_again_is_finished_by_the_next_pull() {
+        for crash_after in 0.. {
+            let world = shared_world(2);
+            let context = world.engine.prepare(world.context().await).await.unwrap();
+            let (third, keys_id) = post_with_a_deleted_epoch(&world).await;
+            post_owner_snapshot(&world, &third, keys_id);
+            world.state.faults.crash_after(crash_after);
+            let crashed = world.engine.pull(context).await.is_err();
+            let finished = world.state.faults.disarm();
+            assert_ne!(crashed, finished);
+            let (context, _) = world.engine.pull(world.context().await).await.unwrap();
+            assert_eq!(context.keyring, third, "after {crash_after} writes");
+            assert_eq!(world.stored_json(SPACE_EPOCH_GAP), None);
+            assert_eq!(world.stored_json(EPOCH_FLOOR).unwrap()["epoch"], json!(3));
+            assert!(!world.applier.snapshots().is_empty());
+            if finished {
+                break;
+            }
+        }
+    }
+
+    fn share_of(world: &EngineWorld, epoch: i64, key: &[u8], users: &[i64]) -> Vec<u8> {
+        let shared = world.shared();
+        let shares = users
+            .iter()
+            .map(|user_id| {
+                let sealed = shared
+                    .crypto
+                    .seal_for_member(
+                        &FakeSpaceCrypto::box_pub(&shared.keys_of(*user_id)),
+                        key,
+                        &key_share_aad(SPACE_ID, epoch),
+                    )
+                    .unwrap();
+                (*user_id, (1, sealed))
+            })
+            .collect();
+        SpaceKeyShare {
+            space_id: SPACE_ID.into(),
+            epoch,
+            sender_user_id: 3,
+            shares,
+        }
+        .to_bytes()
+    }
+
+    #[tokio::test]
+    async fn s35_r2_a_lost_key_is_taken_from_a_share_and_its_batches_are_applied() {
+        let world = owner_world();
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        // Member 3 re-keys at epoch 2 and gives the owner another key than the one it commits to.
+        let renewed = shared.crypto.generate_member_keys(2);
+        let real = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        let forged = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        let grants = [
+            (1, shared.keys_of(1), forged.clone()),
+            (2, shared.keys_of(2), real.clone()),
+            (3, renewed.clone(), real.clone()),
+        ];
+        let rekey = rekey_of(shared, 3, &renewed);
+        let bad = post_keys(
+            &world,
+            keys_document_granting(shared, 3, 2, &real, &grants, Some(&rekey)),
+        );
+        let lost = post_folder(&world, &real, 2, "fld_lost", 1);
+        let keyring = repair_keyring(&world);
+        post_keys(&world, repair_document(&world, &renewed, &keyring));
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert!(world.applier.batches().is_empty());
+        assert_eq!(
+            world.stored_json(SPACE_LOST_EPOCHS).unwrap()[0]["message_id"],
+            json!(bad)
+        );
+        let skipped = world.value(SKIPPED_MESSAGES);
+
+        let post_share = |key: &[u8]| {
+            let document = share_of(&world, 2, key, &[1, 2]);
+            world
+                .transport
+                .add_document(SyncMessageKind::Invite, document, AddOptions::default());
+        };
+        // Not the key that message committed to.
+        post_share(&forged.keys[&2]);
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert!(!context.keyring.keys.contains_key(&2));
+        // One that says it is for keys this person will never have: whatever comes after it still counts.
+        let mut made_up = SpaceKeyShare::parse(&share_of(&world, 2, &forged.keys[&2], &[1])).unwrap();
+        made_up.shares.get_mut(&1).unwrap().0 = i64::MAX;
+        world
+            .transport
+            .add_document(SyncMessageKind::Invite, made_up.to_bytes(), AddOptions::default());
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert!(!context.keyring.keys.contains_key(&2));
+        post_share(&real.keys[&2]);
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert_eq!(context.keyring.keys[&2], real.keys[&2]);
+        assert_eq!(context.keyring.current_epoch, 3);
+        let batches = world.applier.batches();
+        assert_eq!((batches.len(), batches[0].message_id), (1, lost));
+        assert_eq!(world.stored_json(SPACE_LOST_EPOCHS), None);
+        assert_eq!(
+            world.value(SKIPPED_MESSAGES),
+            skipped,
+            "nothing is refused on the way back"
+        );
+        assert_eq!(world.stored_json(EPOCH_FLOOR).unwrap()["epoch"], json!(3));
+    }
+
+    #[tokio::test]
+    async fn s35_r2_whoever_holds_a_key_the_repair_lacks_shares_it_once() {
+        for posted_already in [false, true] {
+            let world = shared_world(2);
+            let shared = world.shared();
+            let context = world.engine.prepare(world.context().await).await.unwrap();
+            let renewed = shared.crypto.generate_member_keys(2);
+            let real = world.crypto.rotate_keyring(&world.keyring).unwrap();
+            let grants = [
+                (1, shared.keys_of(1), real.clone()),
+                (2, shared.keys_of(2), real.clone()),
+                (3, renewed.clone(), real.clone()),
+            ];
+            let rekey = rekey_of(shared, 3, &renewed);
+            post_keys(
+                &world,
+                keys_document_granting(shared, 3, 2, &real, &grants, Some(&rekey)),
+            );
+            let keyring = repair_keyring(&world);
+            post_keys(&world, repair_document(&world, &renewed, &keyring));
+            if posted_already {
+                let document = share_of(&world, 2, &real.keys[&2], &[1, 2]);
+                world
+                    .transport
+                    .add_document(SyncMessageKind::Invite, document, AddOptions::default());
+            }
+            let (context, _) = world.engine.pull(context).await.unwrap();
+            world.engine.pull(context).await.unwrap();
+            assert_eq!(world.stored_json(SPACE_SHARE_EPOCHS), None);
+            let posted = world.transport.posted();
+            assert_eq!(posted.len(), usize::from(!posted_already));
+            if let Some((kind, document)) = posted.first() {
+                assert_eq!(*kind, SyncMessageKind::Invite);
+                let share = SpaceKeyShare::parse(document).unwrap();
+                assert_eq!(share.shares.keys().copied().collect::<Vec<_>>(), [1, 2, 3]);
+                let (version, sealed) = &share.shares[&3];
+                let aad = key_share_aad(SPACE_ID, 2);
+                assert_eq!(*version, 2);
+                assert_eq!(
+                    shared.crypto.open_for_member(&renewed, sealed, &aad).unwrap(),
+                    real.keys[&2]
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn s35_r3_the_missing_key_marker_names_who_sent_the_bad_message() {
+        let world = owner_world();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        post_bad_rekey(&world);
+        world.engine.pull(context).await.unwrap_err();
+        assert_eq!(world.engine.keys_missing().await.unwrap().unwrap().sender, Some(3));
+        // A marker an earlier build stored has no sender.
+        let mut marker = world.stored_json(SPACE_KEYS_MISSING).unwrap();
+        marker.as_object_mut().unwrap().remove("sender").unwrap();
+        world.state.put(SPACE_KEYS_MISSING, &marker.to_string());
+        let missing = world.engine.keys_missing().await.unwrap().unwrap();
+        assert_eq!((missing.epoch, missing.sender), (2, None));
+    }
+
+    #[tokio::test]
+    async fn s35_r6_a_later_grant_with_the_owners_next_key_lets_the_pull_go_on() {
+        // This person has no grant they can open in the bad message nor in its repair, only in a later one.
+        let world = shared_world(2);
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let (renewed, _) = post_bad_rekey(&world);
+        let keyring = repair_keyring(&world);
+        let others = [
+            (1, shared.keys_of(1), keyring.clone()),
+            (2, shared.keys_of(2), world.keyring.clone()),
+            (3, renewed.clone(), keyring.clone()),
+        ];
+        post_keys(&world, keys_document_granting(shared, 1, 3, &keyring, &others, None));
+        let error = world.engine.pull(context.clone()).await.unwrap_err();
+        assert_eq!(error.code, SPACE_KEYS_MISSING_CODE);
+
+        let next = world.crypto.rotate_keyring(&keyring).unwrap();
+        let mut granted = grantees(shared, &[1, 2]);
+        granted.push((3, renewed));
+        post_keys(&world, keys_document(shared, 1, 4, &next, &granted, &[], None));
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert_eq!(context.keyring, next);
+        assert_eq!(world.stored_json(SPACE_KEYS_MISSING), None);
+        assert_eq!(world.stored_json(EPOCH_FLOOR).unwrap()["epoch"], json!(4));
+    }
+
+    #[tokio::test]
+    async fn s35_r7_an_accepted_removal_is_recorded_with_its_epoch() {
+        let world = owner_world();
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let second = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        // Another message took epoch 2: the removal posted for it is refused and nothing says it was done.
+        post_keys(&world, owner_keys(&world, 2, &second));
+        let others = grantees(shared, &[1, 2]);
+        post_keys(&world, keys_document(shared, 1, 2, &second, &others, &[3], None));
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert_eq!(world.stored_json(SPACE_REMOVED_USERS), None);
+        let third = world.crypto.rotate_keyring(&second).unwrap();
+        post_keys(&world, keys_document(shared, 1, 3, &third, &others, &[3], None));
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert_eq!(world.stored_json(SPACE_REMOVED_USERS), Some(json!({"3": 3})));
+        let fourth = world.crypto.rotate_keyring(&third).unwrap();
+        post_keys(
+            &world,
+            keys_document(shared, 1, 4, &fourth, &grantees(shared, &[1]), &[2], None),
+        );
+        world.engine.pull(context).await.unwrap();
+        assert_eq!(world.stored_json(SPACE_REMOVED_USERS), Some(json!({"2": 4, "3": 3})));
+    }
+
+    #[tokio::test]
+    async fn s35_r8_a_deleted_own_batch_or_snapshot_does_not_fail_every_pull() {
+        let world = owner_world();
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        // Refused by the registry as it is now, so the owner's unread batches are looked at; the first one is gone.
+        let folder = post_folder(&world, &world.keyring, 3, "fld_theirs", 1);
+        world.outbox.add(upsert("fld_mine", &hlc(2)), None);
+        world.engine.flush(&context, true, None).await.unwrap();
+        delete(&world, world.transport.max_message_id()).await;
+        shared.spaces.registry.lock().members.get_mut(&3).unwrap().removed = true;
+        let removed_at = json!({"removed_at": "2026-03-01T12:00:00+00:00"});
+        world.outbox.add(member_op(3, 3, removed_at), None);
+        world.engine.pull(context).await.unwrap();
+        assert_eq!(world.applier.batches()[0].message_id, folder);
+
+        // A header whose snapshot message is gone: replay from the first message.
+        let world = shared_world(2);
+        post_owner_snapshot(&world, &world.keyring, 0);
+        delete(&world, 1).await;
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        assert!(world.applier.snapshots().is_empty());
+        assert_eq!(world.value(CURSOR).as_deref(), Some("0"));
+        assert_eq!(last_reason(&world), "sync_message_missing");
+        world.engine.pull(context).await.unwrap();
+        assert!(world.applier.snapshots().is_empty());
+    }
+
+    #[tokio::test]
+    async fn s35_r9_nobody_takes_over_what_a_batch_below_the_floor_creates() {
+        let world = shared_world(2);
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let rotated = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        post_keys(&world, owner_keys(&world, 2, &rotated));
+        let created = |id: &str, counter: i64| {
+            let fields = json!({"filename": "a.jpg", "created_at": "2026-01-01T00:00:00+00:00"});
+            upsert_of(SyncEntity::Asset, id, &hlc(counter), fields, PEER)
+        };
+        let post = |keyring: &VaultKeyring, user_id: i64, ops: Vec<bento_domain::sync::SyncOperation>| {
+            let batch = shared.signed_batch(keyring, user_id, &shared.keys_of(user_id), ops, "dev_x");
+            world
+                .transport
+                .add_document(SyncMessageKind::Batch, batch, AddOptions::default())
+        };
+        // An item that is in the space already cannot be claimed this way.
+        *world.snapshots.attribution_rows.lock() = vec![AttributionRow {
+            entity: SyncEntity::Asset,
+            entity_id: "ast_known".into(),
+            added_by: Some(1),
+            deleted_by: None,
+        }];
+        // The owner's batch lands below the floor; member 3 reads it and posts the same asset first.
+        post(&world.keyring, 1, vec![created("ast_1", 1), created("ast_known", 1)]);
+        let blob = upsert_of(
+            SyncEntity::Blob,
+            "blb_1",
+            &hlc(3),
+            json!({"asset_id": "ast_1", "kind": "original"}),
+            PEER,
+        );
+        post(&rotated, 3, vec![created("ast_1", 2), blob, created("ast_3", 2)]);
+        let (context, _) = world.engine.pull(context).await.unwrap();
+        assert_eq!(last_reason(&world), "below_epoch_floor");
+        assert_eq!(ops_of(&world.applier.batches()), vec!["ast_3"]);
+        assert_eq!(world.value(SKIPPED_OPS).as_deref(), Some("2"));
+        assert_eq!(
+            world.stored_json(SPACE_RESERVED_CREATORS),
+            Some(json!({"asset:ast_1": 1}))
+        );
+
+        // Its author sends it again, and from then on everybody may edit it as usual.
+        post(&rotated, 1, vec![created("ast_1", 1)]);
+        let edit = upsert_of(SyncEntity::Asset, "ast_1", &hlc(4), json!({"filename": "b.jpg"}), PEER);
+        post(&rotated, 3, vec![edit]);
+        world.engine.pull(context).await.unwrap();
+        let batches = world.applier.batches();
+        assert_eq!(batches.len(), 3);
+        assert_eq!(batches[1].sender.as_deref(), Some("1"));
+        assert_eq!(world.stored_json(SPACE_RESERVED_CREATORS), None);
     }
 }

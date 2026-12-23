@@ -15,6 +15,10 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

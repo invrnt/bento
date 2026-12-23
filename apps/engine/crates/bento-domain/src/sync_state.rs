@@ -87,15 +87,58 @@ pub const SPACE_SCOPED_KEYS: &[&str] = &[
 pub const SPACE_SCOPED_PREFIXES: &[&str] = &["vault.", "inbox.cursor.", "owner.", "space."];
 
 /// Shared spaces: set (JSON `{user_id, epoch, message_id, by, at}`) once an accepted owner keys message removed this
-/// person; sync of that space stops (Stage 35 unmounts it).
+/// person; sync of that space stops (the worker unmounts it).
 pub const SPACE_REMOVED: &str = "space.removed";
-/// Shared spaces: set (JSON `{epoch, message_id, commitment}`) while this device could not take the key of an
+/// Shared spaces: set (JSON `{epoch, message_id, commitment, sender?}`) while this device could not take the key of an
 /// accepted keys message from its grant. The message's registry effect and floor are applied; the pull stops before
 /// it until a later grant (another device of this person, or the owner's "Reparar acceso") delivers that key.
 pub const SPACE_KEYS_MISSING: &str = "space.keys_missing";
 /// Personal space: prefix of the stored non-secret state of `space_membership` / `space_invite` entities
 /// (`space.entity.<entity>:<id>` → `{"fields": {...}, "clocks": {...}}`).
 pub const SPACE_ENTITY_PREFIX: &str = "space.entity.";
+
+/// Personal space: device ids already covered by the last full publish of the personal space entities (JSON array).
+pub const SPACE_ENTITY_DEVICES: &str = "space.entity.devices";
+/// Personal space: `LAST_SNAPSHOT_AT` of the last snapshot whose content is known to carry the space entities.
+pub const SPACE_ENTITY_SNAPSHOT_AT: &str = "space.entity.snapshot_at";
+/// Personal space: the multi-step space operations under way on this device (`application/spaces/lifecycle/steps.rs`).
+pub const SPACE_STEPS: &str = "space.steps";
+/// Personal space: this device was removed from the vault and some key of a shared space may still be on it.
+pub const SPACE_FORGET_PENDING: &str = "space.forget_pending";
+/// Shared spaces: per-space "sync now" marker (the device-wide `SYNC_REQUESTED_AT` belongs to the personal loop).
+pub const SPACE_SYNC_REQUESTED_AT: &str = "space.sync_requested_at";
+/// Shared spaces: the synced `space.deleted_at`; the space is closed for everyone.
+pub const SPACE_DELETED_AT: &str = "space.deleted_at";
+/// Shared spaces: `[{message_id, epoch, by, owner}]`, accepted-looking keys messages above the next epoch: a keys
+/// message before them is gone from the channel. Cleared by a bootstrap from the owner's snapshot.
+pub const SPACE_EPOCH_GAP: &str = "space.epoch_gap";
+/// Shared spaces: `[{epoch, commitment, message_id, sender?, scanned, key_version?, deferred?}]`, epochs this device
+/// moved past without their key; a share of it was looked for through message `scanned`. `deferred` is the first share
+/// sealed to member keys above `key_version`, this person's version then: it is looked at again once they have those.
+pub const SPACE_LOST_EPOCHS: &str = "space.lost_epochs";
+/// Shared spaces: `[{epoch, message_id}]`, keys this device holds and the owner's repair (that message) lacked: to be
+/// shared with the others.
+pub const SPACE_SHARE_EPOCHS: &str = "space.share_epochs";
+/// Shared spaces: `{user_id: epoch}`, the last accepted keys message that removed each person.
+pub const SPACE_REMOVED_USERS: &str = "space.removed_users";
+/// Shared spaces: `{count, first_at, last_at}`, consecutive checks in which Telegram refused both channels.
+pub const SPACE_ACCESS_FAILURES: &str = "space.access_failures";
+/// Shared spaces: this device asked Telegram about both channels while it was in them, so it can name them later.
+pub const SPACE_CHANNELS_MET: &str = "space.channels_met";
+/// Shared spaces, owner devices: the channel epoch a snapshot was last asked for (every new epoch gets one, S35-R1).
+pub const SPACE_SNAPSHOT_EPOCH: &str = "space.snapshot_epoch";
+/// Shared spaces: `{epoch, message_id}` of the last keys message this device posted. Until the channel is read past it,
+/// nobody knows whether it took its epoch, and another one would only compete with it.
+pub const SPACE_POSTED_KEYS: &str = "space.posted_keys";
+/// Shared spaces: `{"<entity>:<id>": user_id}`, who created what a batch below the epoch floor introduces, until its
+/// author sends it again (S35-R9).
+pub const SPACE_RESERVED_CREATORS: &str = "space.reserved_creators";
+/// Shared spaces, owner devices: `{user_id: {message_id, key_version}}`, the last batch each member signed. Whoever
+/// still signs has not lost their keys.
+pub const SPACE_MEMBER_ACTIVITY: &str = "space.member_activity";
+/// Shared spaces, owner devices: prefix of what this device read about each invitation (the hellos and the grant found
+/// up to a message).
+pub const SPACE_HELLO_PREFIX: &str = "space.hello.";
 
 /// Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
 ///

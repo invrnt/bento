@@ -265,7 +265,7 @@ async fn sync_documents_and_text_are_listed_in_order_with_kinds() {
                 .await
                 .unwrap_err()
                 .code,
-            "storage_unavailable"
+            "sync_message_missing"
         );
     }
 }

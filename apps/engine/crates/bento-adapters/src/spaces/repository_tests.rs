@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 
 use bento_domain::space_membership::OwnerKeys;
-use bento_domain::space_rules::{KeysEffect, Rekey};
+use bento_domain::space_rules::{KeysEffect, Readmission, Rekey};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{EPOCH_FLOOR, SPACE_KEYS_MISSING};
@@ -198,8 +198,14 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
             box_pub: vec![8; 32],
             proof: vec![0; 64],
         }),
+        readmission: Some(Readmission {
+            user_id: ALICE,
+            key_version: 2,
+            sign_pub: vec![11; 32],
+            box_pub: vec![12; 32],
+        }),
         removed_user_ids: vec![BOB],
-        grantees: BTreeMap::from([(OWNER, 2), (ALICE, 1)]),
+        grantees: BTreeMap::from([(OWNER, 2), (ALICE, 2)]),
     };
     repo.apply_keys_effect(SPACE, &effect, at(10), &[]).await.unwrap();
 
@@ -210,6 +216,12 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
     );
     let bob = repo.member(SPACE, BOB).await.unwrap().unwrap();
     assert_eq!(bob.removed_at, Some(at(10)));
+    let alice = repo.member(SPACE, ALICE).await.unwrap().unwrap();
+    assert_eq!(
+        (alice.key_version, alice.sign_pub, alice.box_pub),
+        (2, vec![11; 32], vec![12; 32]),
+        "readmitted with other keys"
+    );
     let anchor = repo.owner_keys(SPACE).await.unwrap().unwrap();
     assert_eq!(anchor.key_version, 2);
     assert_eq!(anchor.keys, BTreeMap::from([(1, vec![1; 32]), (2, vec![7; 32])]));
@@ -220,18 +232,19 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
         epoch: 3,
         sender_user_id: ALICE,
         rekey: Some(Rekey {
-            key_version: 2,
+            key_version: 3,
             sign_pub: vec![9; 32],
             box_pub: vec![10; 32],
             proof: vec![0; 64],
         }),
+        readmission: None,
         removed_user_ids: vec![BOB],
         grantees: BTreeMap::new(),
     };
     repo.apply_keys_effect(SPACE, &member_rekey, at(20), &[]).await.unwrap();
     assert_eq!(repo.member(SPACE, BOB).await.unwrap().unwrap().removed_at, Some(at(10)));
     let alice = repo.member(SPACE, ALICE).await.unwrap().unwrap();
-    assert_eq!((alice.key_version, alice.sign_pub), (2, vec![9; 32]));
+    assert_eq!((alice.key_version, alice.sign_pub), (3, vec![9; 32]));
     assert_eq!(repo.owner_keys(SPACE).await.unwrap().unwrap(), anchor);
 }
 
@@ -250,6 +263,7 @@ async fn a_keys_effect_and_its_sync_state_are_all_or_nothing() {
             box_pub: vec![8; 32],
             proof: vec![0; 64],
         }),
+        readmission: None,
         removed_user_ids: vec![ALICE],
         grantees: BTreeMap::from([(OWNER, 2)]),
     };
@@ -329,4 +343,32 @@ async fn owner_before_genesis_is_space_member_not_found() {
     assert_eq!(repo.owner(SPACE).await.unwrap_err().code, "space_member_not_found");
     insert_member(&db, OWNER, "owner", 1, 0);
     assert_eq!(repo.owner(SPACE).await.unwrap().user_id, OWNER);
+}
+
+#[tokio::test]
+async fn delete_forgets_the_row_with_its_members_and_invitations() {
+    let (db, repo) = with_space(Some(OWNER)).await;
+    insert_member(&db, OWNER, "owner", 1, 0);
+    db.exec(&format!(
+        "INSERT INTO space_invites (id, space_id, created_at, expires_at, state) \
+         VALUES ('inv_1', '{SPACE}', '{0}', '{0}', 'open'); \
+         INSERT INTO space_invite_requests (invite_id, user_id, name, is_contact, requested_at, state) \
+         VALUES ('inv_1', {ALICE}, 'Alice', 0, '{0}', 'pending');",
+        to_db_datetime(&at(0)),
+    ));
+    let mut other = shared_row(None);
+    other.space_id = "spc_BBBBBBBBBBBBBBBBBBBBBB".into();
+    repo.upsert(&other).await.unwrap();
+
+    assert_eq!(
+        repo.delete(PERSONAL_SPACE_ID).await.unwrap_err().code,
+        "validation_failed"
+    );
+    repo.delete(SPACE).await.unwrap();
+    assert!(repo.get(SPACE).await.unwrap().is_none());
+    for table in ["space_members", "space_invites", "space_invite_requests"] {
+        assert_eq!(db.count(&format!("SELECT COUNT(*) FROM {table}")), 0, "{table}");
+    }
+    assert_eq!(repo.list().await.unwrap().len(), 2);
+    repo.delete(SPACE).await.unwrap();
 }

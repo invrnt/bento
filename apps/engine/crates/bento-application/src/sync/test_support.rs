@@ -24,6 +24,7 @@ use bento_domain::devices::{Device, DevicePlatform};
 use bento_domain::errors::{DomainError, TELEGRAM_NETWORK};
 use bento_domain::security::{DeviceIdentity, RecoveryWrap, SealPurpose, VaultKeyring};
 use bento_domain::space_crypto::{SignatureVerifier, frame_signed, parse_signed, payload_signing_message};
+use bento_domain::space_invites::INVITE_AUTH_INFO;
 use bento_domain::space_membership::MemberKeys;
 use bento_domain::space_membership::OwnerKeys;
 use bento_domain::space_membership::PendingMemberKeys;
@@ -33,6 +34,7 @@ use bento_domain::space_rules::{
 use bento_domain::spaces::{SpaceEndReason, SpaceInfo, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync::{
     SYNC_MESSAGE_EDITED, SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOpKind, SyncOperation,
+    sync_message_missing,
 };
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::telegram::InboxItem;
@@ -42,7 +44,8 @@ use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{OpenedSigned, SpaceCryptoPort, VaultCryptoPort};
 use bento_ports::spaces::{
-    LoadedSpaceMember, SpaceContext, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort, StateWrite,
+    LoadedSpaceMember, SecretEntitiesPort, SpaceContext, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort,
+    StateWrite,
 };
 use bento_ports::sync::{
     AssetHoldState, AttributionRow, EntityState, EntityStateStream, HlcSourcePort, OutboxBacklog, OutboxEntry,
@@ -1044,13 +1047,11 @@ impl VaultTransportPort for MemorySyncTransport {
             .messages
             .get(&message_id)
             .cloned()
-            .ok_or_else(|| DomainError::simple("not_found", "missing"))?;
+            .ok_or_else(sync_message_missing)?;
         if stored.reference.edited {
             return Err(DomainError::integrity(SYNC_MESSAGE_EDITED));
         }
-        let document = stored
-            .document
-            .ok_or_else(|| DomainError::simple("not_found", "no document"))?;
+        let document = stored.document.ok_or_else(sync_message_missing)?;
         if max_bytes.is_some_and(|max| document.len() as i64 > max) {
             return Err(DomainError::invalid("Sync document is too large"));
         }
@@ -1541,6 +1542,8 @@ pub fn ops_of(batches: &[AppliedBatch]) -> Vec<String> {
 pub struct WorldOptions {
     pub policy: Option<SyncPolicy>,
     pub keyring: Option<VaultKeyring>,
+    /// The personal space entities whose secrets live in the key store.
+    pub secrets: Option<Arc<dyn SecretEntitiesPort>>,
     /// Default `with_header = True`.
     pub without_header: bool,
     pub notifier: bool,
@@ -1628,7 +1631,7 @@ impl EngineWorld {
                 notifier: notifier.clone().map(|notifier| notifier as Arc<dyn NotifierPort>),
                 device_removal: Some(vault.clone()),
                 shared: shared.as_ref().map(SharedParts::sync),
-                secrets: None,
+                secrets: options.secrets.clone(),
             },
         );
         let world = Self {
@@ -1751,6 +1754,14 @@ impl SignatureVerifier for FakeSpaceCrypto {
 }
 
 impl SpaceCryptoPort for FakeSpaceCrypto {
+    fn random_secret(&self) -> Vec<u8> {
+        random_bytes()
+    }
+
+    fn invite_tag(&self, secret: &[u8], invite_id: &str, message: &[u8]) -> Result<Vec<u8>, DomainError> {
+        Ok(sha256(&[INVITE_AUTH_INFO, secret, invite_id.as_bytes(), message]))
+    }
+
     fn generate_member_keys(&self, key_version: i64) -> MemberKeys {
         MemberKeys {
             key_version,
@@ -2009,6 +2020,14 @@ impl SpaceRepositoryPort for MemorySpaces {
         if let Some(row) = self.row.lock().as_mut() {
             row.state = state;
             row.ended_at = ended_at;
+        }
+        Ok(())
+    }
+
+    async fn delete(&self, space_id: &str) -> Result<(), DomainError> {
+        let mut row = self.row.lock();
+        if row.as_ref().is_some_and(|row| row.space_id == space_id) {
+            *row = None;
         }
         Ok(())
     }

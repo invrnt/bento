@@ -9,6 +9,8 @@ pub mod messages;
 pub mod parts;
 pub mod session;
 pub mod session_string;
+pub mod space_channels;
+pub mod spaces;
 pub mod transport;
 pub mod upload;
 pub mod vault_state;

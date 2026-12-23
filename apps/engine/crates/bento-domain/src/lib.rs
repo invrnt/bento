@@ -39,6 +39,7 @@ pub mod settings;
 pub mod settings_registry;
 pub mod smart_search;
 pub mod space_crypto;
+pub mod space_invites;
 pub mod space_membership;
 pub mod space_rules;
 pub mod spaces;

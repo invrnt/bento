@@ -6,7 +6,7 @@ Binding contract for the Telegram-first storage and sync design.
 
 - Bento connects to the user's own Telegram account through MTProto using **grammers** (Rust, inside the engine); the session is stored in the Telethon `StringSession` format, so sessions created by earlier releases keep working. There is no Bot API, BotFather setup, `telegram-bot-api` server, or webhook.
 - Bento ships its own `api_id`/`api_hash` as build configuration (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`). Users never see them. Dev builds read the same environment variables.
-- A **vault** is a set of private channels created and owned by the user's account. Libraries shared between several accounts are specified separately in [`shared-spaces.md`](shared-spaces.md) (planned); this document describes the personal vault. Every device is an independent Telegram authorization plus a local SQLite replica.
+- A **vault** is a set of private channels created and owned by the user's account. Libraries shared between several accounts are specified separately in [`shared-spaces.md`](shared-spaces.md) (behind a flag, not available yet); this document describes the personal vault. Every device is an independent Telegram authorization plus a local SQLite replica.
 - Telegram is the blob store **and** the replication transport. Local SQLite remains the per-device source of truth for reads; the encrypted Sync channel is the replication log.
 - Everything that leaves the device is encrypted. Telegram learns ciphertext sizes and timing only; sizes are not padded, so they reveal plaintext sizes ([threat model](../security/threat-model.md)). Filenames, folder names, MIME types, metadata, OCR text, and embeddings never leave in plaintext.
 - Device pairing uses an end-to-end encrypted handshake (SPAKE2 + AES-GCM) through a stateless **pairing relay** (Cloudflare Worker + Durable Object, `apps/relay`) or, as fallback, through the Sync channel itself.
@@ -137,7 +137,7 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
   retries failed cycles itself; when it ends with an error (it could not record a failure in `sync_state`, such as
   `database is locked`), the worker logs it and starts it again after 2 s, doubling up to 120 s (`supervise` in
   `bento-worker/src/sync_loop.rs`). When the personal vault id changes, the personal engine resets the personal space's keys and outbox, never another space's.
-- `SpaceSessionPort` (`bento_ports::spaces`) resolves a space's context; `VaultSessionPort` is the personal space's view. The blob store resolves the keyring by the blob ref's `space_id`; job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge` and `backup_upload` carry `space_id` (missing = `personal`, for jobs queued before the upgrade).
+- `SpaceSessionPort` (`bento_ports::spaces`) resolves a space's context; `VaultSessionPort` is the personal space's view. The blob store resolves the keyring by the blob ref's `space_id`; job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`, `space_rekey` and `space_unmount` carry `space_id` (missing = `personal`, for jobs queued before the upgrade).
 
 ### Entities and synced fields
 

@@ -6,7 +6,7 @@
 //! Bento never edits Sync messages. Any message with an `edit_date` is reported as edited, its document is
 //! refused, and an edited pinned header reads as absent (architecture § Sync Protocol).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use tokio::sync::Notify;
 use tracing::{info, warn};
 
 use bento_domain::errors::DomainError;
-use bento_domain::sync::{SYNC_MESSAGE_EDITED, SyncMessageKind, SyncMessageRef};
+use bento_domain::sync::{SYNC_MESSAGE_EDITED, SyncMessageKind, SyncMessageRef, sync_message_missing};
 use bento_domain::telegram::InboxItem;
 use bento_domain::vault::{
     CHAT_FOLDER_TITLE, VAULT_TITLE_PREFIX, VaultChannelCandidate, VaultChannelRole, VaultLayout, channel_about,
@@ -31,9 +31,9 @@ use super::client::{MAX_CHUNK_SIZE, MtprotoClient, input_peer_of_chat, marked_in
 use super::errors::{MtprotoError, is_flood_domain_error, storage_unavailable};
 use super::media::{media_of, own_reactions};
 use super::messages::{
-    DialogEntity, HISTORY_BATCH, RawMessage, cached_photo_bytes, delete_messages, file_location, full_channel,
-    get_message, iter_dialogs, message_document, message_file, messages_after, pin_message, send_document, send_text,
-    timestamp, unpin_message, updates_entities,
+    DialogEntity, FoundMessage, HISTORY_BATCH, RawMessage, cached_photo_bytes, delete_messages, file_location,
+    full_channel, get_message, iter_dialogs, message_document, message_file, messages_after, pin_message,
+    send_document, send_text, timestamp, unpin_message, updates_entities,
 };
 use super::session::MtprotoSession;
 use super::upload::upload_bytes;
@@ -45,24 +45,25 @@ pub const FIRST_CUSTOM_FILTER_ID: i32 = 2;
 pub const MAX_FILTER_ID: i32 = 255;
 pub const FILE_REFERENCE_RETRIES: u32 = 2;
 
+/// What one mounted space waits on. Each has its own `Notify`, so its waiter never takes another space's wake-up.
+#[derive(Default)]
 struct Watched {
-    client: MtprotoClient,
-    chats: HashSet<i64>,
-    listener: u64,
+    activity: Arc<Notify>,
+    /// The client the listener is registered on, and its id.
+    listening: Option<(MtprotoClient, u64)>,
 }
 
 pub struct MtprotoVaultTransport {
     session: Arc<MtprotoSession>,
-    activity: Arc<Notify>,
-    watched: parking_lot::Mutex<Option<Watched>>,
+    /// By (Sync, Inbox) channel ids.
+    watched: parking_lot::Mutex<HashMap<(i64, i64), Watched>>,
 }
 
 impl MtprotoVaultTransport {
     pub fn new(session: Arc<MtprotoSession>) -> Self {
         Self {
             session,
-            activity: Arc::new(Notify::new()),
-            watched: parking_lot::Mutex::new(None),
+            watched: parking_lot::Mutex::new(HashMap::new()),
         }
     }
 
@@ -85,44 +86,8 @@ impl MtprotoVaultTransport {
             .await
     }
 
-    /// Creator-owned broadcast channels titled `Bento…`, with their full `about` text.
-    async fn bento_channels(
-        &self,
-        client: &MtprotoClient,
-    ) -> Result<Vec<(VaultChannelCandidate, tl::enums::InputPeer)>, MtprotoError> {
-        let mut found = Vec::new();
-        for dialog in iter_dialogs(client, None).await? {
-            let DialogEntity::Channel {
-                broadcast,
-                creator,
-                title,
-            } = &dialog.entity
-            else {
-                continue;
-            };
-            if !broadcast || !creator || !title.starts_with(VAULT_TITLE_PREFIX) {
-                continue;
-            }
-            let Some(peer) = dialog.input_peer.clone() else {
-                continue;
-            };
-            let full = full_channel(client, &peer).await?;
-            self.session.remember_peer(dialog.id, peer.clone());
-            found.push((
-                VaultChannelCandidate {
-                    channel_id: dialog.id,
-                    title: title.clone(),
-                    about: full.about,
-                    creator: true,
-                },
-                peer,
-            ));
-        }
-        Ok(found)
-    }
-
     async fn find_vaults_with(&self, client: &MtprotoClient) -> Result<Vec<VaultLayout>, MtprotoError> {
-        let channels = self.bento_channels(client).await?;
+        let channels = bento_channels(&self.session, client).await?;
         Ok(discover_vault_layouts(channels.iter().map(|(candidate, _)| candidate)))
     }
 
@@ -133,7 +98,7 @@ impl MtprotoVaultTransport {
         on_channel: Option<&OnChannel>,
     ) -> Result<VaultLayout, MtprotoError> {
         let mut existing: Vec<(VaultChannelRole, i64, tl::enums::InputPeer)> = Vec::new();
-        for (candidate, peer) in self.bento_channels(client).await? {
+        for (candidate, peer) in bento_channels(&self.session, client).await? {
             if let Some((role, id)) = parse_channel_marker(&candidate.about)
                 && id == vault_id
                 && !existing.iter().any(|(known, _, _)| *known == role)
@@ -143,26 +108,7 @@ impl MtprotoVaultTransport {
         }
         for role in VaultChannelRole::ALL {
             if !existing.iter().any(|(known, _, _)| known == role) {
-                let updates = client
-                    .invoke(&tl::functions::channels::CreateChannel {
-                        broadcast: true,
-                        megagroup: false,
-                        for_import: false,
-                        forum: false,
-                        title: channel_title(*role).to_string(),
-                        about: channel_about(*role, vault_id),
-                        geo_point: None,
-                        address: None,
-                        ttl_period: None,
-                    })
-                    .await?;
-                let (chats, users) = updates_entities(&updates);
-                client.cache_entities(&chats, &users);
-                let created = chats
-                    .iter()
-                    .filter(|chat| matches!(chat, tl::enums::Chat::Channel(_)))
-                    .find_map(input_peer_of_chat)
-                    .ok_or_else(|| MtprotoError::Domain(storage_unavailable()))?;
+                let created = create_broadcast(client, channel_title(*role), channel_about(*role, vault_id)).await?;
                 existing.push((*role, created.0, created.1));
             }
             if let Some(callback) = on_channel {
@@ -171,47 +117,16 @@ impl MtprotoVaultTransport {
         }
         for (_, id, peer) in &existing {
             self.session.remember_peer(*id, peer.clone());
-            cosmetic(
-                client
-                    .invoke(&tl::functions::account::UpdateNotifySettings {
-                        peer: tl::types::InputNotifyPeer { peer: peer.clone() }.into(),
-                        settings: tl::types::InputPeerNotifySettings {
-                            show_previews: Some(false),
-                            silent: Some(true),
-                            mute_until: Some(MUTE_FOREVER),
-                            sound: None,
-                            stories_muted: None,
-                            stories_hide_sender: None,
-                            stories_sound: None,
-                        }
-                        .into(),
-                    })
-                    .await
-                    .map(|_| ()),
-                "mute",
-            )?;
+            mute(client, peer).await?;
         }
-        let folder_peers = existing
+        let folders = existing
             .iter()
             .map(|(role, _, peer)| {
-                tl::types::InputFolderPeer {
-                    peer: peer.clone(),
-                    folder_id: if *role == VaultChannelRole::Inbox {
-                        0
-                    } else {
-                        ARCHIVE_FOLDER_ID
-                    },
-                }
-                .into()
+                let archived = *role != VaultChannelRole::Inbox;
+                (peer.clone(), if archived { ARCHIVE_FOLDER_ID } else { 0 })
             })
             .collect();
-        cosmetic(
-            client
-                .invoke(&tl::functions::folders::EditPeerFolders { folder_peers })
-                .await
-                .map(|_| ()),
-            "archive",
-        )?;
+        set_peer_folders(client, folders).await?;
         let peers: Vec<tl::enums::InputPeer> = existing.iter().map(|(_, _, peer)| peer.clone()).collect();
         cosmetic(add_to_folder(client, &peers).await, "folder")?;
         let id_of = |role: VaultChannelRole| {
@@ -229,23 +144,22 @@ impl MtprotoVaultTransport {
         })
     }
 
-    fn watch(&self, client: &MtprotoClient, chats: HashSet<i64>) {
+    /// Listen for `layout` on `client`; the answer is notified of every new message.
+    fn watch(&self, client: &MtprotoClient, layout: &VaultLayout) -> Arc<Notify> {
         let mut watched = self.watched.lock();
-        let current = watched
-            .as_ref()
-            .is_some_and(|known| known.client.same(client) && known.chats == chats);
-        if current {
-            return;
+        for entry in watched.values_mut() {
+            if let Some((previous, listener)) = entry.listening.take_if(|(known, _)| !known.same(client)) {
+                previous.remove_channel_listener(listener);
+            }
         }
-        if let Some(previous) = watched.take() {
-            previous.client.remove_channel_listener(previous.listener);
+        let entry = watched
+            .entry((layout.sync_channel_id, layout.inbox_channel_id))
+            .or_default();
+        if entry.listening.is_none() {
+            let listener = client.add_channel_listener(watched_channels(layout), Arc::clone(&entry.activity));
+            entry.listening = Some((client.clone(), listener));
         }
-        let listener = client.add_channel_listener(chats.clone(), Arc::clone(&self.activity));
-        *watched = Some(Watched {
-            client: client.clone(),
-            chats,
-            listener,
-        });
+        Arc::clone(&entry.activity)
     }
 }
 
@@ -281,8 +195,11 @@ impl VaultTransportPort for MtprotoVaultTransport {
                 let Some(pinned) = full.pinned_msg_id.filter(|id| *id != 0) else {
                     return Ok(None);
                 };
-                let Some(RawMessage::Message(message)) = get_message(&client, &channel, pinned).await? else {
-                    return Ok(None);
+                let message = match get_message(&client, &channel, pinned).await? {
+                    FoundMessage::Here(RawMessage::Message(message)) => message,
+                    FoundMessage::Here(RawMessage::Service(_)) | FoundMessage::Deleted => return Ok(None),
+                    // No answer is not "this vault has no header".
+                    FoundMessage::Unanswered => return Err(storage_unavailable().into()),
                 };
                 if message.media.is_some() {
                     return Ok(None);
@@ -467,10 +384,9 @@ impl VaultTransportPort for MtprotoVaultTransport {
     /// New-message updates for the Sync and Inbox channels wake the caller; otherwise the timeout elapses.
     async fn wait_for_activity(&self, layout: &VaultLayout, timeout_seconds: f64) -> Result<bool, DomainError> {
         let client = self.session.authorized_client().await?;
-        let chats = HashSet::from([layout.sync_channel_id, layout.inbox_channel_id]);
-        self.watch(&client, chats);
+        let activity = self.watch(&client, layout);
         let timeout = Duration::from_secs_f64(timeout_seconds.max(0.0));
-        Ok(tokio::time::timeout(timeout, self.activity.notified()).await.is_ok())
+        Ok(tokio::time::timeout(timeout, activity.notified()).await.is_ok())
     }
 
     async fn list_inbox(
@@ -587,8 +503,121 @@ impl VaultTransportPort for MtprotoVaultTransport {
     }
 }
 
-/// Put the vault channels in a chat folder titled `Bento` (created when missing).
-async fn add_to_folder(client: &MtprotoClient, peers: &[tl::enums::InputPeer]) -> Result<(), MtprotoError> {
+/// The channels whose messages wake a waiter: a shared space has no Inbox (id 0).
+fn watched_channels(layout: &VaultLayout) -> HashSet<i64> {
+    [layout.sync_channel_id, layout.inbox_channel_id]
+        .into_iter()
+        .filter(|id| *id != 0)
+        .collect()
+}
+
+/// Creator-owned broadcast channels titled `Bento…`, with their full `about` text.
+pub(super) async fn bento_channels(
+    session: &MtprotoSession,
+    client: &MtprotoClient,
+) -> Result<Vec<(VaultChannelCandidate, tl::enums::InputPeer)>, MtprotoError> {
+    let mut found = Vec::new();
+    for dialog in iter_dialogs(client, None).await? {
+        let DialogEntity::Channel {
+            broadcast,
+            creator,
+            title,
+        } = &dialog.entity
+        else {
+            continue;
+        };
+        if !broadcast || !creator || !title.starts_with(VAULT_TITLE_PREFIX) {
+            continue;
+        }
+        let Some(peer) = dialog.input_peer.clone() else {
+            continue;
+        };
+        let full = full_channel(client, &peer).await?;
+        session.remember_peer(dialog.id, peer.clone());
+        found.push((
+            VaultChannelCandidate {
+                channel_id: dialog.id,
+                title: title.clone(),
+                about: full.about,
+                creator: true,
+            },
+            peer,
+        ));
+    }
+    Ok(found)
+}
+
+/// A new private broadcast channel: its marked id and input peer.
+pub(super) async fn create_broadcast(
+    client: &MtprotoClient,
+    title: &str,
+    about: String,
+) -> Result<(i64, tl::enums::InputPeer), MtprotoError> {
+    let updates = client
+        .invoke(&tl::functions::channels::CreateChannel {
+            broadcast: true,
+            megagroup: false,
+            for_import: false,
+            forum: false,
+            title: title.to_string(),
+            about,
+            geo_point: None,
+            address: None,
+            ttl_period: None,
+        })
+        .await?;
+    let (chats, users) = updates_entities(&updates);
+    client.cache_entities(&chats, &users);
+    chats
+        .iter()
+        .filter(|chat| matches!(chat, tl::enums::Chat::Channel(_)))
+        .find_map(input_peer_of_chat)
+        .ok_or_else(|| MtprotoError::Domain(storage_unavailable()))
+}
+
+/// Silence a channel for good (cosmetic).
+pub(super) async fn mute(client: &MtprotoClient, peer: &tl::enums::InputPeer) -> Result<(), MtprotoError> {
+    cosmetic(
+        client
+            .invoke(&tl::functions::account::UpdateNotifySettings {
+                peer: tl::types::InputNotifyPeer { peer: peer.clone() }.into(),
+                settings: tl::types::InputPeerNotifySettings {
+                    show_previews: Some(false),
+                    silent: Some(true),
+                    mute_until: Some(MUTE_FOREVER),
+                    sound: None,
+                    stories_muted: None,
+                    stories_hide_sender: None,
+                    stories_sound: None,
+                }
+                .into(),
+            })
+            .await
+            .map(|_| ()),
+        "mute",
+    )
+}
+
+/// Move channels to the archive (`ARCHIVE_FOLDER_ID`) or out of it (0) (cosmetic).
+pub(super) async fn set_peer_folders(
+    client: &MtprotoClient,
+    folders: Vec<(tl::enums::InputPeer, i32)>,
+) -> Result<(), MtprotoError> {
+    let folder_peers = folders
+        .into_iter()
+        .map(|(peer, folder_id)| tl::types::InputFolderPeer { peer, folder_id }.into())
+        .collect();
+    cosmetic(
+        client
+            .invoke(&tl::functions::folders::EditPeerFolders { folder_peers })
+            .await
+            .map(|_| ()),
+        "archive",
+    )
+}
+
+/// Put Bento's channels in a chat folder titled `Bento` (created when missing).
+pub(super) async fn add_to_folder(client: &MtprotoClient, peers: &[tl::enums::InputPeer]) -> Result<(), MtprotoError> {
     let tl::enums::messages::DialogFilters::Filters(result) =
         client.invoke(&tl::functions::messages::GetDialogFilters {}).await?;
     let filters = result.filters;
@@ -684,28 +713,40 @@ impl Downloaded {
     }
 }
 
+/// The message whose media can be downloaded, or why there is none.
+///
+/// Sync readers pass over a `sync_message_missing` for good, so only Telegram saying that the message was deleted is
+/// one. Anything else without a document is `storage_unavailable`, to be asked again.
+fn downloadable(found: FoundMessage, sync_document: bool) -> Result<Box<tl::types::Message>, DomainError> {
+    let message = match found {
+        FoundMessage::Here(RawMessage::Message(message)) => message,
+        FoundMessage::Deleted if sync_document => return Err(sync_message_missing()),
+        _ => return Err(storage_unavailable()),
+    };
+    if sync_document && edited(&message) {
+        return Err(DomainError::integrity(SYNC_MESSAGE_EDITED));
+    }
+    if message.media.is_none() || (sync_document && message_document(&message).is_none()) {
+        return Err(storage_unavailable());
+    }
+    Ok(message)
+}
+
 /// `download_media` of one message, re-fetching it when its file reference expired.
 ///
-/// With `max_bytes`, a document the message reports as larger is refused before anything is downloaded; with
-/// `reject_edited`, so is the document of an edited message (`IntegrityError`).
+/// With `max_bytes`, a document the message reports as larger is refused before anything is downloaded. For a
+/// `sync_document`, so is the document of an edited message (`integrity_failed`), and a message that was deleted or
+/// has no document fails with `sync_message_missing`.
 pub async fn download_message(
     client: &MtprotoClient,
     peer: &tl::enums::InputPeer,
     message_id: i32,
     target: DownloadTarget,
     max_bytes: Option<i64>,
-    reject_edited: bool,
+    sync_document: bool,
 ) -> Result<Downloaded, MtprotoError> {
     for attempt in 0..=FILE_REFERENCE_RETRIES {
-        let Some(RawMessage::Message(message)) = get_message(client, peer, message_id).await? else {
-            return Err(storage_unavailable().into());
-        };
-        if message.media.is_none() {
-            return Err(storage_unavailable().into());
-        }
-        if reject_edited && edited(&message) {
-            return Err(DomainError::integrity(SYNC_MESSAGE_EDITED).into());
-        }
+        let message = downloadable(get_message(client, peer, message_id).await?, sync_document)?;
         if let Some(max_bytes) = max_bytes {
             let size = message_file(&message).and_then(|file| file.size);
             if size.is_none_or(|size| size > max_bytes) {
@@ -877,7 +918,7 @@ fn size_limit_error(max_bytes: i64) -> DomainError {
 }
 
 /// Mute/archive/folder are conveniences: a refusal never blocks vault creation (flood waits still surface).
-fn cosmetic(result: Result<(), MtprotoError>, what: &str) -> Result<(), MtprotoError> {
+pub(super) fn cosmetic(result: Result<(), MtprotoError>, what: &str) -> Result<(), MtprotoError> {
     match result {
         Ok(()) => Ok(()),
         Err(error) if error.is_flood() => Err(error),
@@ -912,6 +953,7 @@ fn error_kind(error: &MtprotoError) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::messages::{found_messages, split_messages};
     use super::*;
 
     #[test]
@@ -1011,6 +1053,108 @@ mod tests {
 
         assert!(sync_ref(&text_message(7, "hello", None)).is_none());
         assert!(sync_ref(&text_message(8, "", None)).is_none());
+    }
+
+    #[test]
+    fn a_shared_space_watches_no_inbox() {
+        let layout = |inbox_channel_id: i64| VaultLayout {
+            vault_id: "x".to_string(),
+            files_channel_id: -1,
+            sync_channel_id: -2,
+            inbox_channel_id,
+        };
+        assert_eq!(watched_channels(&layout(-3)), HashSet::from([-2, -3]));
+        assert_eq!(watched_channels(&layout(0)), HashSet::from([-2]));
+    }
+
+    #[test]
+    fn only_a_missing_sync_document_is_missing_for_good() {
+        let raw = |message: RawMessage| match message {
+            RawMessage::Message(message) => tl::enums::Message::Message(*message),
+            RawMessage::Service(message) => tl::enums::Message::Service(*message),
+        };
+        let with_document = |edit_date: Option<i32>| {
+            let RawMessage::Message(mut message) = text_message(5, "", edit_date) else {
+                unreachable!()
+            };
+            let document = tl::types::Document {
+                id: 1,
+                access_hash: 1,
+                file_reference: Vec::new(),
+                date: 0,
+                mime_type: "application/octet-stream".to_string(),
+                size: 10,
+                thumbs: None,
+                video_thumbs: None,
+                dc_id: 2,
+                attributes: Vec::new(),
+            };
+            message.media = Some(
+                tl::types::MessageMediaDocument {
+                    nopremium: false,
+                    spoiler: false,
+                    video: false,
+                    round: false,
+                    voice: false,
+                    document: Some(document.into()),
+                    alt_documents: None,
+                    video_cover: None,
+                    video_timestamp: None,
+                    ttl_seconds: None,
+                }
+                .into(),
+            );
+            tl::enums::Message::Message(*message)
+        };
+        let service = tl::types::MessageService {
+            out: true,
+            mentioned: false,
+            media_unread: false,
+            reactions_are_possible: false,
+            silent: true,
+            post: true,
+            legacy: false,
+            id: 5,
+            from_id: None,
+            peer_id: tl::types::PeerChannel { channel_id: 1 }.into(),
+            saved_peer_id: None,
+            reply_to: None,
+            date: 0,
+            action: tl::enums::MessageAction::PinMessage,
+            reactions: None,
+            ttl_period: None,
+        };
+        let empty = |id: i32| -> tl::enums::Message { tl::types::MessageEmpty { id, peer_id: None }.into() };
+        let answer = |messages: Vec<tl::enums::Message>| -> tl::enums::messages::Messages {
+            tl::types::messages::Messages {
+                messages,
+                topics: Vec::new(),
+                chats: Vec::new(),
+                users: Vec::new(),
+            }
+            .into()
+        };
+        let code = |answer: tl::enums::messages::Messages, sync_document: bool| {
+            let found = found_messages(split_messages(answer).0, &[5]).remove(0);
+            downloadable(found, sync_document).map_or_else(|error| error.code, |_| "ok".to_string())
+        };
+        let missing = "sync_message_missing";
+        let unavailable = "storage_unavailable";
+        for (messages, sync, other) in [
+            (vec![with_document(None)], "ok", "ok"),
+            (vec![with_document(Some(9))], "integrity_failed", "ok"),
+            (vec![raw(text_message(5, "hola", None))], unavailable, unavailable),
+            (vec![service.into()], unavailable, unavailable),
+            (vec![empty(5)], missing, unavailable),
+            (vec![empty(6)], unavailable, unavailable),
+            (vec![raw(text_message(6, "hola", None))], unavailable, unavailable),
+            (Vec::new(), unavailable, unavailable),
+        ] {
+            assert_eq!(code(answer(messages.clone()), true), sync);
+            assert_eq!(code(answer(messages), false), other);
+        }
+        let unchanged = tl::types::messages::MessagesNotModified { count: 1 };
+        assert_eq!(code(unchanged.into(), true), unavailable);
     }
 
     #[test]

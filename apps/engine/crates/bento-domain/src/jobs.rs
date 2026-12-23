@@ -31,6 +31,10 @@ crate::str_enum! {
         VideoPlayback = "video_playback",
         /// Ingest the next batch of a Google Takeout import (`api/takeout-import-contract.md`).
         TakeoutImport = "takeout_import",
+        /// Give a shared space new keys after this person removed one of their devices.
+        SpaceRekey = "space_rekey",
+        /// Delete what a shared space that ended left on this device.
+        SpaceUnmount = "space_unmount",
     }
 }
 
@@ -396,7 +400,11 @@ pub fn work_group(job_type: JobType) -> Option<WorkGroup> {
         | JobType::PackThumbnails
         | JobType::VideoPlayback
         | JobType::Metadata => Some(WorkGroup::Thumbnails),
-        JobType::SyncSnapshot | JobType::JournalExport | JobType::AccountReload => Some(WorkGroup::Sync),
+        JobType::SyncSnapshot
+        | JobType::JournalExport
+        | JobType::AccountReload
+        | JobType::SpaceRekey
+        | JobType::SpaceUnmount => Some(WorkGroup::Sync),
         JobType::TrashPurge | JobType::CacheEvict => Some(WorkGroup::Trash),
         JobType::Reindex | JobType::Reembed => None,
     }

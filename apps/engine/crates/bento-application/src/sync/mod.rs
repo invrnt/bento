@@ -5,6 +5,7 @@ pub mod asset_index;
 pub mod batching;
 pub mod engine;
 pub mod envelope;
+pub mod key_shares;
 pub mod keys;
 pub mod r#loop;
 pub mod ports;

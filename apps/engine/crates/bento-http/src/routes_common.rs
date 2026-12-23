@@ -160,10 +160,16 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         | "path_not_found"
         | "selection_not_found"
         | "space_not_found" => StatusCode::NOT_FOUND,
-        "duplicate_asset" | "invalid_folder_move" | "job_not_retryable" | "path_ambiguous" => StatusCode::CONFLICT,
+        "duplicate_asset"
+        | "invalid_folder_move"
+        | "job_not_retryable"
+        | "path_ambiguous"
+        | "space_request_changed"
+        | "space_readmission_unconfirmed"
+        | "space_uploads_pending" => StatusCode::CONFLICT,
         "upload_too_large" => StatusCode::PAYLOAD_TOO_LARGE,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        "storage_unavailable" | "telegram_not_configured" => StatusCode::SERVICE_UNAVAILABLE,
+        "storage_unavailable" | "telegram_not_configured" | "channel_not_listed" => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::BAD_REQUEST,
     }
 }
@@ -953,6 +959,9 @@ mod tests {
             "invalid_folder_move",
             "job_not_retryable",
             "path_ambiguous",
+            "space_request_changed",
+            "space_readmission_unconfirmed",
+            "space_uploads_pending",
         ] {
             assert_eq!(_status_code(&error(code)), StatusCode::CONFLICT, "{code}");
         }
@@ -963,6 +972,10 @@ mod tests {
         );
         assert_eq!(
             _status_code(&error("storage_unavailable")),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            _status_code(&error("channel_not_listed")),
             StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(

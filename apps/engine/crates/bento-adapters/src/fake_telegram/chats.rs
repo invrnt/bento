@@ -7,14 +7,13 @@ use serde_json::Value;
 
 use bento_domain::errors::DomainError;
 use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind};
+use bento_domain::vault::has_bento_marker;
 use bento_ports::telegram::TelegramChatsPort;
 
 use super::cloud::PostMessageOptions;
 use super::model::{DocumentUpload, FakeChat, details, io_error, validation_failed};
 use super::session::FakeTelegramSession;
 use super::store;
-
-const MARKER_PREFIX: &str = "bento:v1:";
 
 /// Dialogs the user may pick for sharing/import. Channels with any Bento marker (vaults and shared spaces,
 /// owned or not) are never offered.
@@ -122,10 +121,6 @@ impl FakeTelegramChats {
             .await?;
         Ok(target)
     }
-}
-
-fn has_bento_marker(about: &str) -> bool {
-    about.lines().any(|line| line.trim().starts_with(MARKER_PREFIX))
 }
 
 /// Saved Messages first, then most recent activity.

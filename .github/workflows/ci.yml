@@ -180,7 +180,8 @@ jobs:
         run: cargo fmt --all --check
       - name: cargo test
         working-directory: apps/engine
-        run: cargo test --workspace --locked
+        # Every failure in one run, not only the first crate or test binary that breaks.
+        run: cargo test --workspace --locked --no-fail-fast
       # Not a gate yet: 329 warnings on 2026-12-08 (docs/dev/ci.md). Drop continue-on-error once it is clean.
       - name: cargo clippy (non-blocking)
         continue-on-error: true

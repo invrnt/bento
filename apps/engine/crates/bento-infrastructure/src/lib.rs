@@ -10,5 +10,6 @@ pub mod parent_watch;
 pub mod runtime;
 pub mod services;
 pub mod settings;
+pub mod spaces;
 pub mod storage;
 pub mod storage_pipeline;

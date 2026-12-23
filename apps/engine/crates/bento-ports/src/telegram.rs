@@ -92,7 +92,8 @@ pub trait VaultTransportPort: Send + Sync {
 
     /// The document of one Sync message. With `max_bytes`, a larger document fails with `ValidationFailedError`
     /// before it is downloaded (the size is read again from the message, which may have been edited). A message
-    /// that was edited fails with `IntegrityError(SYNC_MESSAGE_EDITED)` before anything is downloaded.
+    /// that was edited fails with `IntegrityError(SYNC_MESSAGE_EDITED)` before anything is downloaded; one that was
+    /// deleted, or has no document, fails with `sync_message_missing` (never the code of a failed connection).
     async fn download_sync_document(
         &self,
         layout: &VaultLayout,

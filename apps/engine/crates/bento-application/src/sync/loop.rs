@@ -28,6 +28,7 @@ use bento_ports::vault::{VaultContext, VaultSessionPort};
 
 use crate::sync::engine::{PullResult, SyncEngine};
 use crate::sync::ports::SyncStateStorePort;
+use crate::sync::shared::{SPACE_KEYS_MISSING_CODE, SPACE_KEYS_UNREADABLE};
 use crate::sync::state::{SyncStateValues, format_timestamp};
 use crate::work_budget::seconds_to_duration;
 
@@ -36,6 +37,9 @@ const PAUSED_ACCOUNT_CODES: &[&str] = &[
     TELEGRAM_LOGIN_EXPIRED,
     TELEGRAM_SESSION_TOO_NEW,
 ];
+
+/// A shared space that waits for a key: only a repair or personal sync brings it, so it is polled at a steady pace.
+const WAITING_FOR_KEYS_CODES: &[&str] = &[SPACE_KEYS_MISSING_CODE, SPACE_KEYS_UNREADABLE];
 
 /// Default jitter: `random.random`.
 pub type JitterFn = Arc<dyn Fn() -> f64 + Send + Sync>;
@@ -162,6 +166,7 @@ pub struct SyncLoop {
     clock: Arc<dyn ClockPort>,
     policy: SyncLoopPolicy,
     jitter: JitterFn,
+    request_key: &'static str,
     reported: Mutex<Reported>,
 }
 
@@ -185,8 +190,16 @@ impl SyncLoop {
             clock,
             policy: policy.unwrap_or_default(),
             jitter: jitter.unwrap_or_else(default_jitter),
+            request_key: SYNC_REQUESTED_AT,
             reported: Mutex::new(Reported::default()),
         }
+    }
+
+    /// The "sync now" marker this loop watches and consumes. A shared-space loop uses `SPACE_SYNC_REQUESTED_AT` of
+    /// its own space: the default marker is device-wide and belongs to the personal loop.
+    pub fn with_request_key(mut self, key: &'static str) -> Self {
+        self.request_key = key;
+        self
     }
 
     pub fn policy(&self) -> &SyncLoopPolicy {
@@ -224,7 +237,7 @@ impl SyncLoop {
                         self.policy.not_ready_poll_seconds
                     };
                     self.idle(&stop, wait, true).await?;
-                    backoff = (backoff * 2.0).min(self.policy.backoff_max_seconds);
+                    backoff = next_backoff(backoff, self.policy.backoff_max_seconds, &failure);
                 }
             }
         }
@@ -310,14 +323,14 @@ impl SyncLoop {
     }
 
     async fn requested(&self) -> Result<bool, DomainError> {
-        Ok(self.state.get_value(SYNC_REQUESTED_AT).await?.is_some())
+        Ok(self.state.get_value(self.request_key).await?.is_some())
     }
 
     async fn take_request(&self) -> Result<bool, DomainError> {
         if !self.requested().await? {
             return Ok(false);
         }
-        self.values.delete(SYNC_REQUESTED_AT).await?;
+        self.values.delete(self.request_key).await?;
         Ok(true)
     }
 
@@ -409,7 +422,7 @@ pub fn classify_failure(failure: &SyncFailure) -> SyncState {
                 } else {
                     SyncState::Error
                 }
-            } else if error.code == VAULT_LOCKED || error.code == VAULT_NOT_FOUND {
+            } else if error.code == VAULT_LOCKED || error.code == VAULT_NOT_FOUND || waits_for_keys(failure) {
                 SyncState::Paused
             } else if error.code == STORAGE_UNAVAILABLE {
                 SyncState::Offline
@@ -419,6 +432,19 @@ pub fn classify_failure(failure: &SyncFailure) -> SyncState {
         }
         SyncFailure::Timeout | SyncFailure::Connection(_) => SyncState::Offline,
         SyncFailure::Other(_) => SyncState::Error,
+    }
+}
+
+fn waits_for_keys(failure: &SyncFailure) -> bool {
+    matches!(failure, SyncFailure::Domain(error) if WAITING_FOR_KEYS_CODES.contains(&error.code.as_str()))
+}
+
+/// Waiting for a key is no failure to back off from: once a repair arrives, the next real failure starts small.
+fn next_backoff(backoff: f64, max: f64, failure: &SyncFailure) -> f64 {
+    if waits_for_keys(failure) {
+        backoff
+    } else {
+        (backoff * 2.0).min(max)
     }
 }
 

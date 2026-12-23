@@ -3,6 +3,8 @@
 //! and the requests Telethon's `iter_messages`, `get_messages`, `send_file`, `send_message`, `pin_message`,
 //! `delete_messages` and `iter_dialogs` sent.
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, TimeZone, Utc};
 use grammers_tl_types as tl;
 
@@ -297,13 +299,50 @@ pub fn split_messages(
     }
 }
 
-/// `channels.getMessages`/`messages.getMessages` for some ids; one `Option` per id, in order (Telethon
-/// `get_messages(peer, ids=[...])`). Missing and deleted messages are `None`.
+/// What an answer to a request by id says about one message.
+pub enum FoundMessage {
+    Here(RawMessage),
+    /// `messageEmpty` for exactly this id: Telegram says there is no such message (any more).
+    Deleted,
+    /// The answer does not mention it, which says nothing about the message.
+    Unanswered,
+}
+
+impl FoundMessage {
+    pub fn here(&self) -> Option<&RawMessage> {
+        match self {
+            Self::Here(message) => Some(message),
+            Self::Deleted | Self::Unanswered => None,
+        }
+    }
+}
+
+/// What `messages` (an answer to a request for `ids`) says about each id, in order.
+pub fn found_messages(messages: Vec<tl::enums::Message>, ids: &[i32]) -> Vec<FoundMessage> {
+    let deleted: HashSet<i32> = messages
+        .iter()
+        .filter_map(|message| match message {
+            tl::enums::Message::Empty(empty) => Some(empty.id),
+            _ => None,
+        })
+        .collect();
+    let mut found: Vec<RawMessage> = messages.into_iter().filter_map(raw_message).collect();
+    ids.iter()
+        .map(|id| match found.iter().position(|message| message.id() == *id) {
+            Some(index) => FoundMessage::Here(found.swap_remove(index)),
+            None if deleted.contains(id) => FoundMessage::Deleted,
+            None => FoundMessage::Unanswered,
+        })
+        .collect()
+}
+
+/// `channels.getMessages`/`messages.getMessages` for some ids; one result per id, in order (Telethon
+/// `get_messages(peer, ids=[...])`).
 pub async fn get_messages(
     client: &MtprotoClient,
     peer: &tl::enums::InputPeer,
     ids: &[i32],
-) -> Result<Vec<Option<RawMessage>>, MtprotoError> {
+) -> Result<Vec<FoundMessage>, MtprotoError> {
     let input: Vec<tl::enums::InputMessage> = ids
         .iter()
         .map(|id| tl::types::InputMessageId { id: *id }.into())
@@ -322,24 +361,16 @@ pub async fn get_messages(
     };
     let (messages, chats, users) = split_messages(answer);
     client.cache_entities(&chats, &users);
-    let mut found: Vec<RawMessage> = messages.into_iter().filter_map(raw_message).collect();
-    Ok(ids
-        .iter()
-        .map(|id| {
-            found
-                .iter()
-                .position(|message| message.id() == *id)
-                .map(|index| found.swap_remove(index))
-        })
-        .collect())
+    Ok(found_messages(messages, ids))
 }
 
 pub async fn get_message(
     client: &MtprotoClient,
     peer: &tl::enums::InputPeer,
     id: i32,
-) -> Result<Option<RawMessage>, MtprotoError> {
-    Ok(get_messages(client, peer, &[id]).await?.into_iter().next().flatten())
+) -> Result<FoundMessage, MtprotoError> {
+    let found = get_messages(client, peer, &[id]).await?.into_iter().next();
+    Ok(found.unwrap_or(FoundMessage::Unanswered))
 }
 
 /// One `messages.getHistory` page, newest first, below `offset_id` (0: from the newest).
@@ -681,7 +712,7 @@ async fn sent_message(
     }
     // Private chats answer with `updateShortSentMessage` (id and date only): fetch the full message.
     if let tl::enums::Updates::UpdateShortSentMessage(short) = updates
-        && let Some(message) = get_message(client, peer, short.id).await?
+        && let FoundMessage::Here(message) = get_message(client, peer, short.id).await?
     {
         return Ok(message);
     }
@@ -793,7 +824,7 @@ pub enum DialogEntity {
 /// Telethon `iter_dialogs(limit=...)`: every dialog (archived included), most recent first.
 pub async fn iter_dialogs(client: &MtprotoClient, limit: Option<usize>) -> Result<Vec<DialogInfo>, MtprotoError> {
     let mut dialogs: Vec<DialogInfo> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let mut offset_date = 0;
     let mut offset_id = 0;
     let mut offset_peer: tl::enums::InputPeer = tl::enums::InputPeer::Empty;
@@ -963,39 +994,62 @@ mod tests {
     }
 
     #[test]
-    fn sent_messages_are_matched_by_random_id() {
-        let message = |id: i32| -> tl::enums::Message {
-            tl::enums::Message::Service(tl::types::MessageService {
-                out: true,
-                mentioned: false,
-                media_unread: false,
-                reactions_are_possible: false,
-                silent: true,
-                post: true,
-                legacy: false,
-                id,
-                from_id: None,
-                peer_id: tl::types::PeerChannel { channel_id: 1 }.into(),
-                saved_peer_id: None,
-                reply_to: None,
-                date: 1_700_000_000,
-                action: tl::enums::MessageAction::PinMessage,
-                reactions: None,
-                ttl_period: None,
-            })
+    fn only_an_empty_message_with_the_asked_id_is_deleted() {
+        let empty = |id: i32| -> tl::enums::Message { tl::types::MessageEmpty { id, peer_id: None }.into() };
+        let shapes = |messages: Vec<tl::enums::Message>, ids: &[i32]| -> Vec<&'static str> {
+            found_messages(messages, ids)
+                .iter()
+                .map(|found| match found {
+                    FoundMessage::Here(_) => "here",
+                    FoundMessage::Deleted => "deleted",
+                    FoundMessage::Unanswered => "unanswered",
+                })
+                .collect()
         };
+        assert_eq!(
+            shapes(vec![empty(3), service(1)], &[1, 2, 3]),
+            ["here", "unanswered", "deleted"]
+        );
+        assert_eq!(shapes(vec![empty(4)], &[5]), ["unanswered"]);
+        let (messages, _, _) = split_messages(tl::types::messages::MessagesNotModified { count: 1 }.into());
+        assert_eq!(shapes(messages, &[5]), ["unanswered"]);
+    }
+
+    fn service(id: i32) -> tl::enums::Message {
+        tl::enums::Message::Service(tl::types::MessageService {
+            out: true,
+            mentioned: false,
+            media_unread: false,
+            reactions_are_possible: false,
+            silent: true,
+            post: true,
+            legacy: false,
+            id,
+            from_id: None,
+            peer_id: tl::types::PeerChannel { channel_id: 1 }.into(),
+            saved_peer_id: None,
+            reply_to: None,
+            date: 1_700_000_000,
+            action: tl::enums::MessageAction::PinMessage,
+            reactions: None,
+            ttl_period: None,
+        })
+    }
+
+    #[test]
+    fn sent_messages_are_matched_by_random_id() {
         let updates: tl::enums::Updates = tl::types::Updates {
             updates: vec![
                 tl::types::UpdateMessageId { id: 11, random_id: 2 }.into(),
                 tl::types::UpdateMessageId { id: 10, random_id: 1 }.into(),
                 tl::types::UpdateNewChannelMessage {
-                    message: message(10),
+                    message: service(10),
                     pts: 1,
                     pts_count: 1,
                 }
                 .into(),
                 tl::types::UpdateNewChannelMessage {
-                    message: message(11),
+                    message: service(11),
                     pts: 2,
                     pts_count: 1,
                 }

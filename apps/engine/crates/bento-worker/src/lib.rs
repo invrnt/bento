@@ -7,6 +7,7 @@ pub mod handlers_models;
 pub mod main_module;
 pub mod runtime;
 pub mod smart_search;
+pub mod spaces;
 pub mod storage_pipeline;
 pub mod sync_loop;
 pub mod telegram;

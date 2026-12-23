@@ -61,6 +61,7 @@ use bento_ports::vault::VaultSessionPort;
 use crate::mtproto::wiring;
 use crate::runtime::TelegramRuntime;
 use crate::settings::{Settings, settings_database_path};
+use crate::spaces::{SpacesRuntime, get_shared_spaces};
 use crate::storage_pipeline::{StoragePipelineComponents, get_storage_pipeline, reset_storage_pipeline};
 
 /// Which job classes device conditions hold back right now.
@@ -566,6 +567,12 @@ impl Services {
     /// The vault session as its port (routes that only read status/current).
     pub fn vault(&self) -> Arc<dyn VaultSessionPort> {
         self.vault_session.clone()
+    }
+
+    /// Shared spaces: `None` while `spaces_enabled` is off or storage is local. One instance per process, shared by
+    /// the API and the worker. Fails when Telegram or the key store is unavailable.
+    pub fn shared_spaces(&self) -> Result<Option<Arc<SpacesRuntime>>, DomainError> {
+        get_shared_spaces(&self.settings)
     }
 
     /// The mounted spaces as their port.
