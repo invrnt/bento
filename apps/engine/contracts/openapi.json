@@ -240,6 +240,17 @@
       },
       "AlbumResponse": {
         "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpacePerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who added it; absent outside shared spaces and until this device knows it."
+          },
           "asset_ids": {
             "items": {
               "type": "string"
@@ -337,6 +348,17 @@
             },
             "title": "Sha256",
             "type": "array"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "title": "AssetLookupRequest",
@@ -374,6 +396,17 @@
       },
       "AssetResponse": {
         "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpacePerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who added it; absent outside shared spaces and until this device knows it."
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -1783,6 +1816,17 @@
           "path": {
             "title": "Path",
             "type": "string"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           }
         },
         "required": [
@@ -2026,6 +2070,17 @@
       },
       "FolderResponse": {
         "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpacePerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who added it; absent outside shared spaces and until this device knows it."
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -3089,6 +3144,18 @@
               }
             ],
             "title": "From Local"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
           },
           "to_local": {
             "anyOf": [
@@ -4832,6 +4899,31 @@
           "name"
         ],
         "title": "SpaceOwnerResponse",
+        "type": "object"
+      },
+      "SpacePerson": {
+        "description": "Someone of a shared space. `name` is null when this device does not know it.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "SpacePerson",
         "type": "object"
       },
       "SpaceRejectRequest": {
@@ -6817,7 +6909,7 @@
     },
     "/api/activity": {
       "get": {
-        "description": "`space`: a space id or `all` (default); with only the personal space mounted every value means the same.",
+        "description": "`space`: a space id or `all` (default).",
         "operationId": "get_activity_api_activity_get",
         "parameters": [
           {
@@ -9084,6 +9176,22 @@
               "default": "/",
               "title": "Path",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
             }
           }
         ],
@@ -12921,8 +13029,26 @@
     },
     "/api/trash/empty": {
       "post": {
-        "description": "`{purged, deferred, kept}`. `kept`: items of shared spaces only their owner or whoever added them can delete.",
+        "description": "Empties the trash of `space` (default: `personal`). `{purged, deferred, kept}`. `kept`: items of shared spaces only their owner or whoever added them can delete.",
         "operationId": "empty_trash_api_trash_empty_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12931,6 +13057,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Empty Trash"

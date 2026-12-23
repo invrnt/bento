@@ -2,13 +2,19 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use bento_domain::errors::DomainError;
+use bento_domain::spaces::SpaceScope;
 use bento_domain::storage::BlobRef;
 use bento_domain::trash::TrashItem;
 
 #[async_trait]
 pub trait TrashRepositoryPort: Send + Sync {
     /// Returns `(items, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
-    async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError>;
+    async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<(Vec<TrashItem>, Option<String>), DomainError>;
 
     async fn restore(&self, ids: &[String]) -> Result<i64, DomainError>;
 

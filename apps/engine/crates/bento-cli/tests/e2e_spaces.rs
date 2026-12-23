@@ -1,7 +1,7 @@
 //! Journeys S1-S8 of shared spaces (`docs/design/shared-spaces.md`) across real processes: several people, each with
 //! their own Telegram account and devices, over one fake cloud. Everything a person does goes through HTTP.
 //!
-//! Two stories, because each step needs what the ones before it left. They run by default (CI runs no ignored test),
+//! Three stories, because each step needs what the ones before it left. They run by default (CI runs no ignored test),
 //! on Linux only: the other platforms' jobs are about their native libraries.
 #![cfg(target_os = "linux")]
 
@@ -53,6 +53,115 @@ async fn the_family_space_loses_a_member_and_ends() {
     assert_not_logged(&[&ana, &carlos, &beto], &[first, second]);
 }
 
+/// The library inside a space, organized by two people.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_family_organizes_its_library_together() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path(), "");
+    let ((ana, _), (carlos, _)) = tokio::join!(
+        first_device(&world, "ana", "laptop"),
+        first_device(&world, "carlos", "laptop")
+    );
+    let space = create_space(&ana, "Familia").await;
+    admit(&ana, &carlos, &space, CARLOS).await;
+
+    // Ana makes a folder and an album with a photo; Carlos puts a file of his in her folder.
+    let folder = ana
+        .post("/drive/folders", json!({"name": "Recibos", "space_id": space}))
+        .await;
+    let folder = s(&folder["id"]);
+    let photo = upload_to_space(&ana, &space, "playa.jpg", &photo_bytes(), "image/jpeg").await;
+    let album = ana
+        .post("/photos/albums", json!({"title": "Viaje", "space_id": space}))
+        .await;
+    let album = s(&album["id"]);
+    ana.post(&format!("/photos/albums/{album}/items"), json!({"asset_id": photo}))
+        .await;
+    settle_until(
+        &[],
+        async || {
+            let albums = items(&carlos.get(&format!("/photos/albums?space={space}")).await);
+            let shared = albums.first().is_some_and(|found| found["asset_ids"] == json!([photo]));
+            (shared && drive_ids(&carlos, &space, None).await.contains(&folder)).then_some(())
+        },
+        "Ana's folder and album on Carlos's device",
+    )
+    .await;
+    let receipt = upload_to_space(&carlos, &space, "recibo.txt", &unique_bytes("recibo"), "text/plain").await;
+    carlos
+        .post(&format!("/drive/items/{receipt}/move"), json!({"folder_id": folder}))
+        .await;
+    settle_until(
+        &[],
+        async || {
+            drive_ids(&ana, &space, Some(&folder))
+                .await
+                .contains(&receipt)
+                .then_some(())
+        },
+        "Carlos's file in Ana's folder",
+    )
+    .await;
+
+    // Ana finds it, in the space only.
+    let hit = settle_until(
+        &[],
+        async || {
+            let found = ana.get(&format!("/search?q=recibo&space={space}")).await;
+            items(&found)
+                .into_iter()
+                .find(|hit| hit["asset_id"] == receipt.as_str())
+        },
+        "Carlos's file in Ana's search",
+    )
+    .await;
+    assert_eq!(hit["space_id"], space.as_str());
+    assert!(items(&ana.get("/search?q=recibo").await).is_empty());
+    for device in [&ana, &carlos] {
+        assert!(drive_ids(device, "personal", None).await.is_empty(), "{}", device.name);
+        assert!(device.timeline_ids().await.is_empty(), "{}", device.name);
+        assert_eq!(device.get("/vault").await["usage"]["files"], 0, "{}", device.name);
+    }
+
+    // Carlos trashes Ana's photo; she sees who did it and restores it.
+    carlos.delete(&format!("/assets/{photo}")).await;
+    for device in [&ana, &carlos] {
+        let entry = settle_until(
+            &[],
+            async || {
+                let trash = items(&device.get(&format!("/trash?space={space}")).await);
+                trash
+                    .into_iter()
+                    .find(|item| item["id"] == photo.as_str() && item["deleted_by"].is_object())
+            },
+            &format!("the photo in the trash of {}", device.name),
+        )
+        .await;
+        assert_eq!(entry["added_by"], json!({"user_id": ANA, "name": "Ana Demo"}));
+        assert_eq!(entry["deleted_by"], json!({"user_id": CARLOS, "name": "Carlos Ruiz"}));
+        assert!(!in_trash(device, "personal", &photo).await);
+    }
+    let restored = ana.post("/trash/restore", json!({"ids": [photo]})).await;
+    assert_eq!(restored["restored"], 1);
+    settle_until(
+        &[],
+        async || is_live(&carlos, &photo).then_some(()),
+        "the restored photo on Carlos's device",
+    )
+    .await;
+    assert!(!in_trash(&carlos, &space, &photo).await);
+    assert_eq!(carlos.download(&photo).await, photo_bytes());
+}
+
+/// What `/drive/items` lists in a space, at its root or in a folder.
+async fn drive_ids(device: &Device, space: &str, folder_id: Option<&str>) -> Vec<String> {
+    let folder = folder_id.map(|id| format!("&folder_id={id}")).unwrap_or_default();
+    let listing = device
+        .get(&format!("/drive/items?limit=200&space={space}{folder}"))
+        .await;
+    items(&listing).iter().map(|item| s(&item["id"])).collect()
+}
+
 struct FamilySpace {
     id: String,
     link: String,
@@ -67,8 +176,8 @@ fn is_live(device: &Device, asset_id: &str) -> bool {
     query(device, &sql) == [asset_id]
 }
 
-async fn in_trash(device: &Device, asset_id: &str) -> bool {
-    items(&device.get("/trash").await)
+async fn in_trash(device: &Device, space: &str, asset_id: &str) -> bool {
+    items(&device.get(&format!("/trash?space={space}")).await)
         .iter()
         .any(|item| item["id"] == asset_id)
 }
@@ -158,7 +267,7 @@ async fn s6_only_ana_deletes_what_ana_added(world: &World, ana: &Device, carlos:
     carlos.delete(&format!("/assets/{spare}")).await;
     settle_until(
         &[],
-        async || (in_trash(ana, photo).await && in_trash(ana, &spare).await).then_some(()),
+        async || (in_trash(ana, space, photo).await && in_trash(ana, space, &spare).await).then_some(()),
         "what Carlos deleted in Ana's trash",
     )
     .await;
@@ -175,7 +284,7 @@ async fn s6_only_ana_deletes_what_ana_added(world: &World, ana: &Device, carlos:
         "Carlos's own file gone from Ana's device",
     )
     .await;
-    assert!(in_trash(carlos, photo).await && in_trash(ana, photo).await);
+    assert!(in_trash(carlos, space, photo).await && in_trash(ana, space, photo).await);
 
     let restored = ana.post("/trash/restore", json!({"ids": [photo]})).await;
     assert_eq!(restored["restored"], 1);

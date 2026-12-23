@@ -25,6 +25,7 @@ use bento_application::ingestion::assets::UploadedAssetFile;
 use bento_application::jobs::JobsUseCases;
 use bento_application::media::MediaProcessingService;
 use bento_application::media::service::{BlobSourceMaterializerPort, MaterializedPath};
+use bento_application::spaces::access::SpaceAccess;
 use bento_application::storage_pipeline::UploadOutcome;
 use bento_application::upload::UploadAssetResult;
 use bento_domain::account::FLOOD_WAIT_UNTIL_KEY;
@@ -77,6 +78,7 @@ fn library(remote: Option<Arc<RecordingRemote>>, cache_grace_seconds: i64) -> Li
         BuildStoragePipelineOptions {
             remote: Some(switch.provider()),
             cache_grace_seconds,
+            spaces: Some(SpaceAccess::new(Arc::new(two_spaces::OnlyFamily))),
             ..BuildStoragePipelineOptions::default()
         },
     )

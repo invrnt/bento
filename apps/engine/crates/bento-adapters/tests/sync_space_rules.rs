@@ -1188,4 +1188,35 @@ async fn the_authors_own_device_knows_who_added_what_it_captured() {
     assert!(signed(&test, "b3", ANA, &[repaired]).await.refused.is_empty());
     applier.record_own_creations(&[creation], LUIS).await.unwrap();
     assert_eq!(attribution_of(&test, "assets", "asset_a").0, Some(ANA));
+
+    // Who trashed it: the person whose op decides `deleted_at`, and nobody once it is restored.
+    let trash = op(SyncEntity::Asset, "asset_a", 30, json!({"deleted_at": iso()}));
+    assert!(
+        signed(&test, "b4", LUIS, std::slice::from_ref(&trash))
+            .await
+            .refused
+            .is_empty()
+    );
+    applier.apply_attribution(&[row(Some(ANA))]).await.unwrap();
+    let stale = op(SyncEntity::Asset, "asset_a", 29, json!({"deleted_at": iso()}));
+    applier.record_own_creations(&[stale], ANA).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").1, None);
+    applier.record_own_creations(&[trash], LUIS).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").1, Some(LUIS));
+    let restore = op(SyncEntity::Asset, "asset_a", 31, json!({"deleted_at": null}));
+    assert!(
+        signed(&test, "b5", ANA, std::slice::from_ref(&restore))
+            .await
+            .refused
+            .is_empty()
+    );
+    applier
+        .apply_attribution(&[AttributionRow {
+            deleted_by: Some(LUIS),
+            ..row(Some(ANA))
+        }])
+        .await
+        .unwrap();
+    applier.record_own_creations(&[restore], ANA).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").1, None);
 }

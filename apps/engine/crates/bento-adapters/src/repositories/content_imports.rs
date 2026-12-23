@@ -8,7 +8,6 @@ use rusqlite::types::Value;
 
 use bento_domain::errors::DomainError;
 use bento_domain::imports::{ContentImport, ImportItemState};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::imports::ContentImportStorePort;
 
 use crate::db::engine::{Database, DbError};
@@ -35,7 +34,7 @@ impl SQLiteContentImportStore {
                 created_at: at,
                 finished_at: None,
                 dismissed_at: None,
-                space_id: PERSONAL_SPACE_ID.to_string(),
+                space_id: job.space_id.clone(),
             })?;
             for item in &job.items {
                 session.insert_model(&item_model(&job.id, item))?;
@@ -168,6 +167,7 @@ fn job(conn: &Connection, model: &ContentImportModel) -> Result<ContentImport, D
         album_id: model.album_id.clone(),
         done: model.finished_at.is_some(),
         dismissed: model.dismissed_at.is_some(),
+        space_id: model.space_id.clone(),
     })
 }
 
@@ -219,6 +219,7 @@ mod tests {
             album_id: None,
             done: false,
             dismissed: false,
+            space_id: "spc_a".into(),
         }
     }
 

@@ -8,7 +8,7 @@
 //! implementing an application-layer port for an adapter type here, so the small `*Port` adapters at the bottom of
 //! this file wrap the concrete adapters (same method names) and implement the application ports.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -79,6 +79,7 @@ use bento_application::media::service::{BlobRefCatalogPort, RemoteUploadSchedule
 use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photo_versions::PhotoVersionService;
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
+use bento_application::spaces::access::SpaceAccess;
 use bento_application::spaces::lifecycle::notices::SpaceNotice;
 use bento_application::storage_maintenance::{
     BlobCacheMaintenancePort, MaintenanceStoreProvider, StorageMaintenanceService,
@@ -99,6 +100,7 @@ use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
 use bento_domain::jobs::{Job, JobType};
 use bento_domain::search::{SearchQuery, SearchResults};
 use bento_domain::settings::SettingSource;
+use bento_domain::spaces::SpaceScope;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_domain::sync::SyncStatus;
 use bento_domain::takeout_import::TAKEOUT_IMPORT_ID_PREFIX;
@@ -251,6 +253,8 @@ pub struct BuildStoragePipelineOptions {
     pub full_fetch_threshold: i64,
     /// Default: `600`.
     pub cache_grace_seconds: i64,
+    /// Default: the spaces mounted for these settings.
+    pub spaces: Option<SpaceAccess>,
 }
 
 impl Default for BuildStoragePipelineOptions {
@@ -260,6 +264,7 @@ impl Default for BuildStoragePipelineOptions {
             session_factory: None,
             full_fetch_threshold: FULL_FETCH_THRESHOLD_BYTES,
             cache_grace_seconds: 600,
+            spaces: None,
         }
     }
 }
@@ -276,6 +281,9 @@ pub fn build_storage_pipeline(
     let clock = Arc::new(SystemClock);
     let clock_port: Arc<dyn ClockPort> = clock.clone();
     let remote = options.remote.unwrap_or_else(|| remote_store_provider(settings));
+    let spaces = options
+        .spaces
+        .unwrap_or_else(|| crate::mtproto::wiring::space_access(settings));
     let jobs = Arc::new(SQLiteJobQueue::new(factory.clone(), clock_port.clone()));
     let assets = Arc::new(SQLiteAssetRepository::new(factory.clone()));
     let folders = Arc::new(SQLiteFolderRepository::new(factory.clone()));
@@ -365,6 +373,7 @@ pub fn build_storage_pipeline(
             placement: Some(placement),
             sources: Some(asset_sources.clone()),
             device_id: Some(device_id.clone()),
+            spaces: spaces.clone(),
         },
     ));
     let indexing: Arc<dyn IndexingPolicySourcePort> = Arc::new(_indexing_policy(settings));
@@ -377,12 +386,10 @@ pub fn build_storage_pipeline(
         Some(indexing),
         Some(services::get_time_zone(settings)),
     ));
-    let drive = Arc::new(DriveUseCases::new(
-        assets.clone(),
-        folders.clone(),
-        manifest.clone(),
-        clock_port.clone(),
-    ));
+    let drive = Arc::new(
+        DriveUseCases::new(assets.clone(), folders.clone(), manifest.clone(), clock_port.clone())
+            .with_spaces(spaces.clone()),
+    );
     let policy = Arc::new(SQLiteBackupPolicyRepository::new(
         factory.clone(),
         clock_port.clone(),
@@ -469,9 +476,10 @@ pub fn build_storage_pipeline(
             search_indexes,
         )
         .with_account_id(_account_id(settings))
-        .with_shared_spaces(crate::spaces::shared_spaces_on(settings)),
+        .with_shared_spaces(crate::spaces::shared_spaces_on(settings))
+        .with_spaces(spaces.clone()),
     );
-    let activity = Arc::new(ActivityService::new(
+    let activity = ActivityService::new(
         Arc::new(ActivitySource(SQLiteActivitySource::new(factory.clone()))),
         policy,
         clock_port.clone(),
@@ -485,7 +493,8 @@ pub fn build_storage_pipeline(
                 factory.clone(),
             ))))),
         },
-    ));
+    );
+    let activity = Arc::new(activity.with_spaces(spaces.clone()));
 
     let maintenance_remote: MaintenanceStoreProvider = {
         let remote = remote.clone();
@@ -529,12 +538,10 @@ pub fn build_storage_pipeline(
         cache.clone(),
         fetch,
     ));
-    let files = Arc::new(AssetFileQueryService::new(
-        assets.clone(),
-        blob_refs_port,
-        manifest.clone(),
-        clock_port.clone(),
-    ));
+    let files = Arc::new(
+        AssetFileQueryService::new(assets.clone(), blob_refs_port, manifest.clone(), clock_port.clone())
+            .with_spaces(spaces),
+    );
 
     let playback = Arc::new(VideoPlaybackService::new(
         assets.clone(),
@@ -1033,8 +1040,17 @@ impl TrashCatalogPort for TrashCatalog {
         self.0.shared_rows(scope).await
     }
 
-    async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
-        self.0.list(cursor, limit).await
+    async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
+        self.0.list(cursor, limit, scope).await
+    }
+
+    async fn spaces_of(&self, ids: &[String]) -> Result<BTreeSet<String>, DomainError> {
+        self.0.spaces_of(ids).await
     }
 
     async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
@@ -1049,8 +1065,8 @@ impl TrashCatalogPort for TrashCatalog {
         self.0.purge(ids).await
     }
 
-    async fn trashed_ids(&self, limit: i64) -> Result<Vec<String>, DomainError> {
-        self.0.trashed_ids(limit).await
+    async fn trashed_ids(&self, limit: i64, scope: &SpaceScope) -> Result<Vec<String>, DomainError> {
+        self.0.trashed_ids(limit, scope).await
     }
 
     async fn expand(&self, ids: &[String]) -> Result<PurgeScope, DomainError> {
@@ -1106,8 +1122,8 @@ struct ActivitySource(SQLiteActivitySource);
 
 #[async_trait]
 impl ActivitySourcePort for ActivitySource {
-    async fn snapshot(&self, now: DateTime<Utc>) -> Result<ActivitySnapshot, DomainError> {
-        self.0.snapshot(now).await
+    async fn snapshot(&self, now: DateTime<Utc>, space: Option<&str>) -> Result<ActivitySnapshot, DomainError> {
+        self.0.snapshot_of(now, space).await
     }
 }
 

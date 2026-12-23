@@ -43,6 +43,8 @@ export type AlbumPatchRequest = {
 };
 
 export type AlbumResponse = {
+  /** Who added it; absent outside shared spaces and until this device knows it. */
+  added_by: SpacePerson | null;
   asset_ids: string[];
   cover_asset_id: string | null;
   created_at: string;
@@ -60,6 +62,7 @@ export type AlbumsResponse = {
 
 export type AssetLookupRequest = {
   sha256?: string[];
+  space_id?: string | null;
 };
 
 export type AssetMoveRequest = {
@@ -71,6 +74,8 @@ export type AssetPatchRequest = {
 };
 
 export type AssetResponse = {
+  /** Who added it; absent outside shared spaces and until this device knows it. */
+  added_by: SpacePerson | null;
   created_at: string;
   date_estimated: boolean;
   duplicate: boolean;
@@ -322,6 +327,7 @@ export type DriveSort = "name" | "modified" | "size" | "kind";
 
 export type EnsureFolderRequest = {
   path: string;
+  space_id?: string | null;
 };
 
 export type ErrorBody = {
@@ -363,6 +369,8 @@ export type FolderPinRequest = {
 };
 
 export type FolderResponse = {
+  /** Who added it; absent outside shared spaces and until this device knows it. */
+  added_by: SpacePerson | null;
   created_at: string;
   deleted_at: string | null;
   id: string;
@@ -570,6 +578,7 @@ export type PhotoSelectionRequest = {
   asset_ids?: string[];
   filter?: string;
   from_local?: string | null;
+  space_id?: string | null;
   to_local?: string | null;
 };
 
@@ -943,6 +952,12 @@ export type SpaceMembersResponse = {
 
 export type SpaceOwnerResponse = {
   name: string;
+  user_id: number;
+};
+
+/** Someone of a shared space. `name` is null when this device does not know it. */
+export type SpacePerson = {
+  name: string | null;
   user_id: number;
 };
 

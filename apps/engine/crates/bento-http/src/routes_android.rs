@@ -20,13 +20,12 @@ use bento_application::content_imports::{ContentImportItem, ContentImportService
 use bento_application::photos::AddAlbumAssetCommand;
 use bento_domain::errors::DomainError;
 use bento_domain::imports::ContentImport;
-use bento_domain::spaces::resolve_space;
 use bento_infrastructure::services;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    _check_parent_space, _product_dependencies, ValidJson, Validate, ValidationIssue, check_int_range, check_list_len,
-    check_opt_str_len, json_response,
+    _product_dependencies, ValidJson, Validate, ValidationIssue, check_int_range, check_list_len, check_opt_str_len,
+    json_response,
 };
 use crate::routes_content::{error_response, pipeline};
 
@@ -115,16 +114,14 @@ pub async fn start_import(
     ValidJson(body): ValidJson<ImportRequest>,
 ) -> Response {
     let result = async {
-        let space_id = resolve_space(body.space_id.as_deref(), false)?;
-        if body.space_id.is_some() && (body.folder_id.is_some() || body.album_id.is_some()) {
-            _check_parent_space(
-                &_product_dependencies(&state),
-                &space_id,
+        let space_id = _product_dependencies(&state)
+            .photos
+            .import_space(
+                body.space_id.as_deref(),
                 body.folder_id.as_deref(),
                 body.album_id.as_deref(),
             )
             .await?;
-        }
         let items: Vec<ContentImportItem> = body
             .items
             .iter()
@@ -137,7 +134,7 @@ pub async fn start_import(
             })
             .collect();
         _service(&state)?
-            .start(items, body.folder_id.clone(), body.album_id.clone())
+            .start(items, body.folder_id.clone(), body.album_id.clone(), space_id)
             .await
     }
     .await;

@@ -23,14 +23,13 @@ use bento_domain::assets::AssetMode;
 use bento_domain::errors::DomainError;
 use bento_domain::photo_layout::Placement;
 use bento_domain::playback::PLAYBACK_MIME_TYPE;
-use bento_domain::spaces::{is_shared_space_id, resolve_space};
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    _apply_local_state, _asset_dependencies, _asset_response, _check_parent_space, _data_dir, _domain_error_response,
-    _photo_details, _product_dependencies, AssetResponse, QueryParams, ValidJson, Validate, ValidationIssue,
-    check_opt_str_len, check_str_len, json_response, ok_json, request_validation_response,
+    _apply_local_state, _asset_dependencies, _asset_response, _attributed, _data_dir, _domain_error_response,
+    _photo_details, AssetResponse, QueryParams, ValidJson, Validate, ValidationIssue, check_opt_str_len, check_str_len,
+    json_response, ok_json, request_validation_response,
 };
 use crate::routes_content::{
     apply_file_hardening_headers, media_type_header, parse_byte_range, pipeline as storage_pipeline,
@@ -213,11 +212,7 @@ async fn local_upload_file(
 async fn upload_local(state: &AppState, body: LocalUploadRequest) -> Result<(AssetResponse, bool), DomainError> {
     let (path, filename, file_mtime) = local_upload_file(&body.path, &_data_dir(&state.settings)).await?;
     let folder_id = _optional_form_value(body.folder_id.as_deref());
-    let requested_space = _optional_form_value(body.space_id.as_deref());
-    let space_id = _upload_space(state, requested_space.as_deref()).await?;
-    if requested_space.is_some() && folder_id.is_some() {
-        _check_parent_space(&_product_dependencies(state), &space_id, folder_id.as_deref(), None).await?;
-    }
+    let space_id = _optional_form_value(body.space_id.as_deref());
     let mode = _optional_asset_mode(body.mode.as_deref())?;
     let source = _upload_source(state, None)?;
     let placement = folder_id.as_ref().map(|_| Placement::Manual);
@@ -302,11 +297,7 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
     };
     let field = |name: &str| form.fields.get(name).and_then(Value::as_str);
     let folder_id = _optional_form_value(field("folder_id"));
-    let requested_space = _optional_form_value(field("space_id"));
-    let space_id = _upload_space(state, requested_space.as_deref()).await?;
-    if requested_space.is_some() && folder_id.is_some() {
-        _check_parent_space(&_product_dependencies(state), &space_id, folder_id.as_deref(), None).await?;
-    }
+    let space_id = _optional_form_value(field("space_id"));
     let mode = _optional_asset_mode(field("mode"))?;
     let file_mtime = _optional_epoch_ms(field("file_mtime_ms"))?;
     let source = _upload_source(state, field("source_kind"))?;
@@ -333,16 +324,6 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
         .await?;
     let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate)).await?;
     Ok((response, result.duplicate))
-}
-
-/// The space an upload goes to: the personal one, or a shared one this device has open.
-async fn _upload_space(state: &AppState, requested: Option<&str>) -> Result<String, DomainError> {
-    if let Some(space_id) = requested.map(str::trim).filter(|space_id| is_shared_space_id(space_id))
-        && let Some(runtime) = state.services.shared_spaces()?
-    {
-        return Ok(runtime.sessions.require(space_id).await?.space_id);
-    }
-    resolve_space(requested, false)
 }
 
 /// A fresh `upload-*.tmp` in `upload_dir`.
@@ -579,8 +560,13 @@ pub async fn delete_asset(Path(asset_id): Path<String>, State(state): State<AppS
         Ok(dependencies) => dependencies,
         Err(error) => return _domain_error_response(&headers, &error),
     };
-    match dependencies.files.delete_asset(&asset_id).await {
-        Ok(asset) => ok_json(&_asset_response(&asset, false)),
+    let result = async {
+        let asset = dependencies.files.delete_asset(&asset_id).await?;
+        _attributed(&state, _asset_response(&asset, false)).await
+    }
+    .await;
+    match result {
+        Ok(response) => ok_json(&response),
         Err(error) => _domain_error_response(&headers, &error),
     }
 }

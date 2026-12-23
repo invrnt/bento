@@ -26,6 +26,7 @@ fn folder(name: &str) -> CreateFolderCommand {
     CreateFolderCommand {
         name: name.into(),
         parent_id: None,
+        space_id: None,
     }
 }
 
@@ -37,7 +38,10 @@ fn item(album_id: &str, asset_id: &str) -> AddAlbumAssetCommand {
 }
 
 fn album(title: &str) -> CreateAlbumCommand {
-    CreateAlbumCommand { title: title.into() }
+    CreateAlbumCommand {
+        title: title.into(),
+        space_id: None,
+    }
 }
 
 fn purged(device: &SyncDevice, entity: &str, entity_id: &str) -> bool {

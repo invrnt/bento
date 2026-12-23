@@ -5,6 +5,7 @@ use std::sync::Arc;
 use bento_domain::assets::{Asset, AssetMode};
 use bento_domain::drive::{Folder, PinnedFolder, next_pin_position};
 use bento_domain::errors::DomainError;
+use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::{PinnedFolderRepositoryPort, RecentAssetsPort};
 
 pub const QUICK_ACCESS_DEFAULT_LIMIT: i64 = 8;
@@ -41,7 +42,7 @@ impl DriveQuickAccessUseCases {
                 if folder.pin_position.is_some() {
                     return Ok(folder);
                 }
-                next_pin_position(self.folders.max_pin_position().await?)
+                next_pin_position(self.folders.max_pin_position(&folder.space_id).await?)
             }
         };
         let updated = folder.pin(position)?;
@@ -62,16 +63,21 @@ impl DriveQuickAccessUseCases {
     }
 
     /// Live pinned folders by position; live Drive-mode assets, most recently updated first (starred: favorites).
-    pub async fn quick_access(&self, recent_limit: i64, starred_limit: i64) -> Result<QuickAccess, DomainError> {
+    pub async fn quick_access(
+        &self,
+        recent_limit: i64,
+        starred_limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<QuickAccess, DomainError> {
         Ok(QuickAccess {
-            pinned: self.folders.list_pinned().await?,
+            pinned: self.folders.list_pinned(scope).await?,
             recent: self
                 .assets
-                .list_recent(AssetMode::Drive, clamp_quick_access_limit(recent_limit), false)
+                .list_recent(AssetMode::Drive, clamp_quick_access_limit(recent_limit), false, scope)
                 .await?,
             starred: self
                 .assets
-                .list_recent(AssetMode::Drive, clamp_quick_access_limit(starred_limit), true)
+                .list_recent(AssetMode::Drive, clamp_quick_access_limit(starred_limit), true, scope)
                 .await?,
         })
     }
@@ -139,23 +145,24 @@ mod tests {
             Ok(())
         }
 
-        async fn max_pin_position(&self) -> Result<Option<f64>, DomainError> {
+        async fn max_pin_position(&self, space_id: &str) -> Result<Option<f64>, DomainError> {
             Ok(self
                 .rows
                 .lock()
                 .unwrap()
                 .values()
+                .filter(|row| row.space_id == space_id)
                 .filter_map(|row| row.pin_position)
                 .reduce(f64::max))
         }
 
-        async fn list_pinned(&self) -> Result<Vec<PinnedFolder>, DomainError> {
+        async fn list_pinned(&self, scope: &SpaceScope) -> Result<Vec<PinnedFolder>, DomainError> {
             let mut live: Vec<Folder> = self
                 .rows
                 .lock()
                 .unwrap()
                 .values()
-                .filter(|row| row.pin_position.is_some() && !row.is_deleted())
+                .filter(|row| row.pin_position.is_some() && !row.is_deleted() && scope.includes(&row.space_id))
                 .cloned()
                 .collect();
             live.sort_by(|a, b| {
@@ -183,6 +190,7 @@ mod tests {
             mode: AssetMode,
             limit: i64,
             favorite_only: bool,
+            _scope: &SpaceScope,
         ) -> Result<Vec<Asset>, DomainError> {
             self.calls.lock().unwrap().push((mode, limit, favorite_only));
             Ok(Vec::new())
@@ -208,7 +216,7 @@ mod tests {
             use_cases.pin("folder_b", Some(7.5)).await.unwrap().pin_position,
             Some(7.5)
         );
-        let pinned = folders.list_pinned().await.unwrap();
+        let pinned = folders.list_pinned(&SpaceScope::default()).await.unwrap();
         assert_eq!(
             pinned.iter().map(|item| item.folder.id.as_str()).collect::<Vec<_>>(),
             ["folder_b", "folder_a"]
@@ -233,7 +241,7 @@ mod tests {
         let assets = Arc::new(FakeAssets::default());
         let use_cases = DriveQuickAccessUseCases::new(FakeFolders::with(Vec::new()), assets.clone());
 
-        use_cases.quick_access(0, 500).await.unwrap();
+        use_cases.quick_access(0, 500, &SpaceScope::default()).await.unwrap();
 
         assert_eq!(
             *assets.calls.lock().unwrap(),

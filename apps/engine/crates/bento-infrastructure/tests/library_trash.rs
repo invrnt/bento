@@ -11,6 +11,7 @@ use bento_application::drive::CreateFolderCommand;
 use bento_application::ingestion::assets::UploadedAssetFile;
 use bento_application::storage_pipeline::RemoteStoreProvider;
 use bento_domain::assets::Asset;
+use bento_domain::spaces::SpaceScope;
 use bento_domain::storage::{BlobKind, BlobRef};
 use bento_domain::trash::TrashItemType;
 use bento_infrastructure::db::migrate::run_migrations;
@@ -71,12 +72,18 @@ impl Library {
         let command = CreateFolderCommand {
             name: name.to_owned(),
             parent_id: parent_id.map(str::to_owned),
+            space_id: None,
         };
         self.components.drive.create_folder(command).await.unwrap().id
     }
 
     async fn trash_ids(&self) -> Vec<String> {
-        let (entries, _) = self.components.trash.list(None, 50).await.unwrap();
+        let (entries, _) = self
+            .components
+            .trash
+            .list(None, 50, &SpaceScope::default())
+            .await
+            .unwrap();
         entries.into_iter().map(|entry| entry.item.id).collect()
     }
 
@@ -111,7 +118,7 @@ async fn trash_lists_restores_and_purges_folder_trees_with_their_files() {
 
     let deleted = library.components.files.delete_asset(&loose.id).await.unwrap();
     library.components.drive.delete_folder(&album).await.unwrap();
-    let (entries, cursor) = trash.list(None, 50).await.unwrap();
+    let (entries, cursor) = trash.list(None, 50, &SpaceScope::default()).await.unwrap();
     assert_eq!(cursor, None);
     let listed: Vec<(String, TrashItemType)> = entries
         .iter()
@@ -186,7 +193,7 @@ async fn retention_purges_only_expired_items_and_empty_purges_everything() {
     assert_eq!(result.purged, 1);
     assert!(!exists(&old_path));
     assert_eq!(library.trash_ids().await, vec![recent.id.clone()]);
-    assert_eq!(components.trash.empty().await.unwrap().purged, 1);
+    assert_eq!(components.trash.empty(&SpaceScope::default()).await.unwrap().purged, 1);
     assert!(library.trash_ids().await.is_empty());
     assert!(components.assets.get(&keep.id).await.unwrap().is_some());
 }

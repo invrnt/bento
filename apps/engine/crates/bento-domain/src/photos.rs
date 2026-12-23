@@ -4,7 +4,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::errors::DomainError;
-use crate::spaces::PERSONAL_SPACE_ID;
+use crate::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Album {
@@ -167,14 +167,26 @@ pub struct TimelineFilterSpec {
     pub kind: TimelineFilter,
     /// Album id (`album`) or device id (`device`); None for the other kinds.
     pub value: Option<String>,
+    /// The space whose photos the filter reads; the personal one unless [`TimelineFilterSpec::in_scope`] says so.
+    #[serde(default)]
+    pub scope: SpaceScope,
 }
 
 impl TimelineFilterSpec {
     /// A validated spec.
     pub fn new(kind: TimelineFilter, value: Option<String>) -> Result<Self, DomainError> {
-        let spec = Self { kind, value };
+        let spec = Self {
+            kind,
+            value,
+            scope: SpaceScope::default(),
+        };
         spec.validate()?;
         Ok(spec)
+    }
+
+    pub fn in_scope(mut self, scope: SpaceScope) -> Self {
+        self.scope = scope;
+        self
     }
 
     pub fn validate(&self) -> Result<(), DomainError> {

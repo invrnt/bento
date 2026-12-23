@@ -14,14 +14,17 @@ use chrono::{DateTime, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 
 use bento_domain::errors::{DomainError, SETTINGS_REVISION_CONFLICT};
+use bento_domain::spaces::SpaceScope;
 use bento_domain::vault::VaultUsage;
 use bento_ports::inbox::{InboxRecord, InboxState};
 use bento_ports::settings::SettingsRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{format_datetime, parse_datetime};
+use crate::repositories::space_filter::in_scope;
 
-/// Library size shown as "en tu nube": every asset that is not in the trash.
+/// Library size shown as "en tu nube": every personal asset that is not in the trash (`Space.usage` counts the
+/// shared ones).
 #[derive(Clone)]
 pub struct SQLiteVaultUsage {
     db: Database,
@@ -37,7 +40,10 @@ impl SQLiteVaultUsage {
             .db
             .with_conn_async(|conn| {
                 Ok(conn.query_row(
-                    "SELECT count(*), coalesce(sum(size_bytes), 0) FROM assets WHERE deleted_at IS NULL",
+                    &format!(
+                        "SELECT count(*), coalesce(sum(size_bytes), 0) FROM assets WHERE deleted_at IS NULL AND {}",
+                        in_scope("assets", "assets", &SpaceScope::default())
+                    ),
                     [],
                     |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
                 )?)

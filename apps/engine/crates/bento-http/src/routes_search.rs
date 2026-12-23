@@ -25,7 +25,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::indexing::EmbeddingRecord;
 use bento_domain::search::{SearchFacet, SearchHit, SearchOrigin, SearchResultType};
 use bento_domain::smart_search::{EmbeddingSpace, ModelSpec, Vector};
-use bento_domain::spaces::{PERSONAL_SPACE_ID, resolve_space};
+use bento_domain::spaces::SpaceScope;
 use bento_infrastructure::embedding_setup::{EmbeddingProvider, build_query_provider, default_model_ports};
 use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_ports::providers::EmbeddingProviderPort;
@@ -105,7 +105,7 @@ pub struct SearchResponse {
 }
 
 /// Lists the device facets of search.
-pub type SourceDevices = Arc<dyn Fn() -> Result<Vec<SearchDeviceFacetResponse>, DomainError> + Send + Sync>;
+pub type SourceDevices = Arc<dyn Fn(&SpaceScope) -> Result<Vec<SearchDeviceFacetResponse>, DomainError> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct SearchRouteDependencies {
@@ -146,9 +146,10 @@ pub async fn search(State(state): State<AppState>, query: QueryParams, headers: 
         Ok(params) => params,
         Err(issues) => return request_validation_response(&issues),
     };
-    if let Err(error) = resolve_space(params.space.as_deref(), true) {
-        return error_response(&headers, &error);
-    }
+    let scope = match state.services.space_access.scope(params.space.as_deref(), true).await {
+        Ok(scope) => scope,
+        Err(error) => return error_response(&headers, &error),
+    };
     let result = async {
         let dependencies = _search_dependencies(&state).await?;
         let results = dependencies
@@ -163,10 +164,11 @@ pub async fn search(State(state): State<AppState>, query: QueryParams, headers: 
                 date_to: params.date_to.map(_end_of_day),
                 limit: params.limit,
                 cursor: params.cursor.clone(),
+                scope: scope.clone(),
             })
             .await?;
         let devices = match &dependencies.source_devices {
-            Some(source_devices) => source_devices()?,
+            Some(source_devices) => source_devices(&scope)?,
             None => Vec::new(),
         };
         Ok::<_, DomainError>(SearchResponse {
@@ -179,6 +181,8 @@ pub async fn search(State(state): State<AppState>, query: QueryParams, headers: 
     .await;
     match result {
         Ok(response) => ok_json(&response),
+        // A cursor of another space.
+        Err(error) if error.code == "validation_failed" => error_response(&headers, &error),
         // Search failures surface as internal errors.
         Err(error) => internal_server_error(&error),
     }
@@ -359,9 +363,9 @@ fn _build_search_dependencies(state: &AppState, provider: &str) -> Result<Search
         },
     )?);
     let details = SQLitePhotoDetails::new(session_factory.clone());
-    let source_devices: SourceDevices = Arc::new(move || {
+    let source_devices: SourceDevices = Arc::new(move |scope: &SpaceScope| {
         Ok(details
-            .source_devices()?
+            .source_devices(scope)?
             .into_iter()
             .map(|device| SearchDeviceFacetResponse {
                 id: device.id,
@@ -453,8 +457,7 @@ pub fn _end_of_day(value: NaiveDate) -> DateTime<Utc> {
 pub fn _item_response(item: &SearchHit) -> SearchItemResponse {
     SearchItemResponse {
         id: item.id.clone(),
-        // Every hit belongs to the personal space until shared spaces mount.
-        space_id: PERSONAL_SPACE_ID.to_string(),
+        space_id: item.space_id.clone(),
         type_: item.type_.as_str().to_string(),
         asset_id: item.asset_id.clone(),
         title: item.title.clone(),
@@ -557,6 +560,7 @@ mod tests {
     fn item_response_shape() {
         let hit = SearchHit {
             id: "asset_api".into(),
+            space_id: "personal".into(),
             type_: SearchResultType::PdfPage,
             title: "factura-api.pdf".into(),
             score: 1.0,

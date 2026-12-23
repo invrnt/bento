@@ -6,6 +6,7 @@ use rusqlite::types::Value;
 
 use bento_domain::drive::{DriveItem, DriveItemType, DriveSort, Folder, PinnedFolder, SortOrder, sort_drive_items};
 use bento_domain::errors::DomainError;
+use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::{FolderRepositoryPort, ListItemsOptions};
 
 use crate::db::engine::{Database, DbError};
@@ -14,6 +15,7 @@ use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{FOLDER_UNMAPPED, asset_from_model, folder_from_model, folder_to_model};
 use crate::repositories::pagination::decode_offset_cursor;
+use crate::repositories::space_filter::{by_space, in_scope};
 
 #[derive(Clone)]
 pub struct SQLiteFolderRepository {
@@ -94,12 +96,14 @@ impl SQLiteFolderRepository {
         })
     }
 
-    pub fn list_children(&self, parent_ids: &[Option<String>]) -> Result<Vec<Folder>, DbError> {
+    pub fn list_children(&self, parent_ids: &[Option<String>], scope: &SpaceScope) -> Result<Vec<Folder>, DbError> {
+        let space = in_scope("folders", "folders", scope);
         self.db.with_conn(|conn| {
             let mut children = Vec::new();
             for (condition, params) in parent_conditions("folders.parent_id", parent_ids) {
                 let sql = format!(
-                    "{} WHERE {condition} AND folders.deleted_at IS NULL ORDER BY folders.parent_id, folders.id",
+                    "{} WHERE {condition} AND folders.deleted_at IS NULL AND {space} \
+                     ORDER BY folders.parent_id, folders.id",
                     FolderModel::select_sql()
                 );
                 children.extend(
@@ -139,20 +143,21 @@ impl SQLiteFolderRepository {
         })
     }
 
-    /// Highest pin position of any folder, trashed ones included (a restore brings their pin back).
-    pub fn max_pin_position_sync(&self) -> Result<Option<f64>, DbError> {
+    /// Highest pin position of any folder of `space_id`, trashed ones included (a restore brings their pin back).
+    pub fn max_pin_position_sync(&self, space_id: &str) -> Result<Option<f64>, DbError> {
+        let space = in_scope("folders", "folders", &SpaceScope::one(space_id));
         self.db.with_conn(|conn| {
-            Ok(conn.query_row("SELECT max(pin_position) FROM folders", [], |row| {
-                row.get::<_, Option<f64>>(0)
-            })?)
+            let sql = format!("SELECT max(pin_position) FROM folders WHERE {space}");
+            Ok(conn.query_row(&sql, [], |row| row.get::<_, Option<f64>>(0))?)
         })
     }
 
     /// Live pinned folders by `pin_position` (ties by id) with their live direct child counts.
-    pub fn list_pinned_sync(&self) -> Result<Vec<PinnedFolder>, DbError> {
+    pub fn list_pinned_sync(&self, scope: &SpaceScope) -> Result<Vec<PinnedFolder>, DbError> {
+        let space = in_scope("folders", "folders", scope);
         self.db.with_conn(|conn| {
             let sql = format!(
-                "{} WHERE folders.pin_position IS NOT NULL AND folders.deleted_at IS NULL \
+                "{} WHERE folders.pin_position IS NOT NULL AND folders.deleted_at IS NULL AND {space} \
                  ORDER BY folders.pin_position, folders.id",
                 FolderModel::select_sql()
             );
@@ -176,31 +181,10 @@ impl SQLiteFolderRepository {
     ) -> Result<(Vec<DriveItem>, Option<String>), DbError> {
         let offset = decode_offset_cursor(options.cursor.as_deref());
         let limit = options.limit;
+        let (folders_sql, assets_sql, params) = children_sql(folder_id, &options.scope);
         let (folder_models, asset_models, counts) = self.db.with_conn(|conn| {
-            let (folder_condition, asset_condition, params) = match folder_id {
-                None => ("folders.parent_id IS NULL", "assets.folder_id IS NULL", vec![]),
-                Some(folder_id) => (
-                    "folders.parent_id = ?",
-                    "assets.folder_id = ?",
-                    vec![Value::Text(folder_id.to_string())],
-                ),
-            };
-            let folders = query_models::<FolderModel>(
-                conn,
-                &format!(
-                    "{} WHERE {folder_condition} AND folders.deleted_at IS NULL",
-                    FolderModel::select_sql()
-                ),
-                &params,
-            )?;
-            let assets = query_models::<AssetModel>(
-                conn,
-                &format!(
-                    "{} WHERE {asset_condition} AND assets.deleted_at IS NULL",
-                    AssetModel::select_sql()
-                ),
-                &params,
-            )?;
+            let folders = query_models::<FolderModel>(conn, &folders_sql, &params)?;
+            let assets = query_models::<AssetModel>(conn, &assets_sql, &params)?;
             let ids: Vec<String> = folders.iter().map(|model| model.id.clone()).collect();
             let counts = child_counts(conn, &ids)?;
             Ok((folders, assets, counts))
@@ -241,6 +225,26 @@ impl SQLiteFolderRepository {
         };
         Ok((items[start..end].to_vec(), next_cursor))
     }
+}
+
+/// `(folders, assets, params)`: the live children of a folder, or of the root of the scope's spaces.
+fn children_sql(folder_id: Option<&str>, scope: &SpaceScope) -> (String, String, Vec<Value>) {
+    // The root of a space has no parent to look up, so it is read through the space.
+    let children = |select: String, table: &str, parent: &str| {
+        let (hint, space, wanted) = match folder_id {
+            None => {
+                let (hint, space) = by_space(table, scope);
+                (hint, space, "IS NULL")
+            }
+            Some(_) => (String::new(), in_scope(table, table, scope), "= ?"),
+        };
+        format!("{select}{hint} WHERE {table}.{parent} {wanted} AND {table}.deleted_at IS NULL AND {space}")
+    };
+    (
+        children(FolderModel::select_sql(), "folders", "parent_id"),
+        children(AssetModel::select_sql(), "assets", "folder_id"),
+        folder_id.map(|id| Value::Text(id.to_string())).into_iter().collect(),
+    )
 }
 
 fn child_counts(conn: &Connection, folder_ids: &[String]) -> Result<HashMap<String, i64>, DbError> {
@@ -304,12 +308,12 @@ impl bento_ports::repositories::PinnedFolderRepositoryPort for SQLiteFolderRepos
         Ok(self.save_sync(folder)?)
     }
 
-    async fn max_pin_position(&self) -> Result<Option<f64>, DomainError> {
-        Ok(self.max_pin_position_sync()?)
+    async fn max_pin_position(&self, space_id: &str) -> Result<Option<f64>, DomainError> {
+        Ok(self.max_pin_position_sync(space_id)?)
     }
 
-    async fn list_pinned(&self) -> Result<Vec<PinnedFolder>, DomainError> {
-        Ok(self.list_pinned_sync()?)
+    async fn list_pinned(&self, scope: &SpaceScope) -> Result<Vec<PinnedFolder>, DomainError> {
+        Ok(self.list_pinned_sync(scope)?)
     }
 }
 
@@ -319,8 +323,12 @@ impl bento_ports::drive_paths::FolderTreeQueryPort for SQLiteFolderRepository {
         Ok(SQLiteFolderRepository::get_many(self, folder_ids)?)
     }
 
-    async fn list_children(&self, parent_ids: &[Option<String>]) -> Result<Vec<Folder>, DomainError> {
-        Ok(SQLiteFolderRepository::list_children(self, parent_ids)?)
+    async fn list_children(
+        &self,
+        parent_ids: &[Option<String>],
+        scope: &SpaceScope,
+    ) -> Result<Vec<Folder>, DomainError> {
+        Ok(SQLiteFolderRepository::list_children(self, parent_ids, scope)?)
     }
 
     async fn ids_with_children(
@@ -339,7 +347,7 @@ impl bento_ports::drive_paths::FolderTreeQueryPort for SQLiteFolderRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{SHA, make_asset, migrated_database, now};
+    use crate::db::test_support::{SHA, make_asset, migrated_database, now, query_plan};
     use crate::repositories::assets::SQLiteAssetRepository;
     use bento_domain::assets::{AssetKind, AssetMode};
     use bento_domain::spaces::PERSONAL_SPACE_ID;
@@ -375,7 +383,10 @@ mod tests {
         folders.save(&child.mark_deleted(now())).await.unwrap();
         assert_eq!(folders.get("folder_child").await.unwrap(), None);
         assert!(folders.descendant_ids("folder_root").await.unwrap().is_empty());
-        assert_eq!(folders.list_children(&[None]).unwrap(), vec![root]);
+        assert_eq!(
+            folders.list_children(&[None], &SpaceScope::default()).unwrap(),
+            vec![root]
+        );
     }
 
     #[tokio::test]
@@ -417,11 +428,40 @@ mod tests {
         assert!(items.is_empty());
     }
 
+    #[test]
+    fn drive_listings_keep_their_index_in_every_space() {
+        let (_dir, db) = migrated_database();
+        let plans = |folder_id: Option<&str>, scope: &SpaceScope| {
+            let (folders, assets, params) = children_sql(folder_id, scope);
+            (query_plan(&db, &folders, &params), query_plan(&db, &assets, &params))
+        };
+        for scope in [SpaceScope::default(), SpaceScope::one("spc_a")] {
+            let (folders, assets) = plans(Some("folder_a"), &scope);
+            assert!(
+                folders.contains("SEARCH folders USING INDEX ix_folders_parent_id"),
+                "{folders}"
+            );
+            assert!(
+                assets.contains("SEARCH assets USING INDEX ix_assets_folder_id"),
+                "{assets}"
+            );
+        }
+        let (folders, assets) = plans(None, &SpaceScope::default());
+        assert!(folders.contains("SEARCH folders USING INDEX"), "{folders}");
+        assert!(
+            assets.contains("SEARCH assets USING INDEX ix_assets_folder_id"),
+            "{assets}"
+        );
+        let (folders, assets) = plans(None, &SpaceScope::one("spc_a"));
+        assert!(folders.contains("USING INDEX ix_folders_space_id"), "{folders}");
+        assert!(assets.contains("USING INDEX ix_assets_space_id"), "{assets}");
+    }
+
     #[tokio::test]
     async fn pinned_folders_list_live_ones_by_position_with_child_counts() {
         let (_dir, db) = migrated_database();
         let folders = SQLiteFolderRepository::new(db);
-        assert_eq!(folders.max_pin_position_sync().unwrap(), None);
+        assert_eq!(folders.max_pin_position_sync(PERSONAL_SPACE_ID).unwrap(), None);
         folders.add(&folder("folder_b", None).pin(2.0).unwrap()).await.unwrap();
         folders.add(&folder("folder_a", None).pin(2.0).unwrap()).await.unwrap();
         folders.add(&folder("folder_c", None).pin(0.5).unwrap()).await.unwrap();
@@ -429,9 +469,10 @@ mod tests {
         let trashed = folder("folder_t", None).pin(9.0).unwrap().mark_deleted(now());
         folders.add(&trashed).await.unwrap();
 
-        let pinned = bento_ports::repositories::PinnedFolderRepositoryPort::list_pinned(&folders)
-            .await
-            .unwrap();
+        let pinned =
+            bento_ports::repositories::PinnedFolderRepositoryPort::list_pinned(&folders, &SpaceScope::default())
+                .await
+                .unwrap();
         let listed: Vec<(&str, i64)> = pinned
             .iter()
             .map(|item| (item.folder.id.as_str(), item.item_count))
@@ -440,7 +481,7 @@ mod tests {
         assert_eq!(pinned[0].folder.pin_position, Some(0.5));
         // Trashed folders keep their pin, so they still count for the next position.
         assert_eq!(
-            bento_ports::repositories::PinnedFolderRepositoryPort::max_pin_position(&folders)
+            bento_ports::repositories::PinnedFolderRepositoryPort::max_pin_position(&folders, PERSONAL_SPACE_ID)
                 .await
                 .unwrap(),
             Some(9.0)
@@ -448,7 +489,7 @@ mod tests {
         FolderRepositoryPort::save(&folders, &folder("folder_c", None))
             .await
             .unwrap();
-        assert_eq!(folders.list_pinned_sync().unwrap().len(), 2);
+        assert_eq!(folders.list_pinned_sync(&SpaceScope::default()).unwrap().len(), 2);
     }
 }
 

@@ -5,6 +5,7 @@
 //! keyring (`space.<id>.keyring`) and this person's member keys (`space.<id>.member`), each as canonical JSON. The
 //! device identity and Telegram account are the personal vault's: a shared space needs the personal vault ready.
 
+pub mod access;
 pub mod directory;
 pub mod keys;
 pub mod lifecycle;

@@ -13,7 +13,6 @@ use serde_json::Value;
 use bento_application::sharing::{ContentResolver, SharingService};
 use bento_application::telegram_import::{ChatsResolver, TelegramImportService};
 use bento_domain::errors::DomainError;
-use bento_domain::spaces::resolve_space;
 use bento_infrastructure::mtproto::wiring;
 use bento_ports::content::AssetContentPort;
 use bento_ports::jobs::JobQueuePort;
@@ -200,11 +199,10 @@ pub async fn import_media(
     ValidJson(body): ValidJson<ImportRequest>,
 ) -> Response {
     let result = async {
-        resolve_space(body.space_id.as_deref(), false)?;
         let message_ids = body.message_ids.clone().unwrap_or_default();
         _dependencies(&state)
             .imports
-            .enqueue(body.chat_id, &message_ids, body.all)
+            .enqueue(body.chat_id, &message_ids, body.all, body.space_id.as_deref())
             .await
     }
     .await;
@@ -249,7 +247,9 @@ fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
     let jobs: Arc<dyn JobQueuePort> = state.services.jobs_queue.clone();
     TelegramRouteDependencies {
         sharing: Arc::new(SharingService::new(assets, content, chats.clone())),
-        imports: Arc::new(TelegramImportService::new(chats, jobs, None, None)),
+        imports: Arc::new(
+            TelegramImportService::new(chats, jobs, None, None).with_spaces(state.services.space_access.clone()),
+        ),
     }
 }
 

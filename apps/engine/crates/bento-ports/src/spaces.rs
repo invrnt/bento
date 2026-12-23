@@ -3,6 +3,7 @@
 //! `SpaceContext` replaces `VaultContext` (which stays as an alias): the unlocked state of one mounted space. The
 //! personal space comes with the vault; `install`, `update_member_keys` and `unmount` are for shared spaces.
 
+use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::Arc;
 
@@ -14,7 +15,9 @@ use bento_domain::security::{DeviceIdentity, VaultKeyring};
 use bento_domain::space_invites::{InviteRequestRow, InviteRow, JoinRow};
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, PendingMemberKeys};
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
-use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpaceRow, SpaceState};
+use bento_domain::spaces::{
+    PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpacePerson, SpaceRow, SpaceState,
+};
 use bento_domain::sync::SyncOperation;
 use chrono::{DateTime, Utc};
 
@@ -128,6 +131,20 @@ pub trait SpaceSessionPort: Send + Sync {
     async fn unmount(&self, space_id: &str, _reason: SpaceEndReason) -> Result<(), DomainError> {
         Err(DomainError::space_not_found(space_id))
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpaceItemKind {
+    Asset,
+    Folder,
+    Album,
+}
+
+/// Who added the items of shared spaces.
+#[async_trait]
+pub trait SpaceAttributionPort: Send + Sync {
+    /// By item id. An item this device added and has not sent yet has no author, and neither has a personal one.
+    async fn added_by(&self, kind: SpaceItemKind, ids: &[String]) -> Result<HashMap<String, SpacePerson>, DomainError>;
 }
 
 /// The `spaces` table.

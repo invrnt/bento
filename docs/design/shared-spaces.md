@@ -161,8 +161,7 @@ screen uses it.
 Gate: `bento-http/tests/api_spaces.rs`, and multi-process e2e on the fake cloud for journeys S1–S8 below
 (`bento-cli/tests/e2e_spaces.rs`). What the e2e does not cover:
 
-- S1 and S6: what a client shows. "Añadido por" is checked in the catalog and the member list, because no DTO names who
-  added an item until Stage 36.
+- S1 and S6: what a client shows.
 - The ten minutes that lost access must last are shortened by ageing the stored refusals.
 
 Taken early from Stage 36, because S1 needs it: uploads accept the `space_id` of an open shared space, and duplicates
@@ -186,9 +185,32 @@ are looked for within one space.
 
 Scoping of every listing, search and creating route; `space_mismatch`; photo placement ids per space; thumbnails and packs per space; trash rules and `kept` counts; copy/move transfers; backup destination; `space_events`; usage per space. Gate: journeys S9–S12, and the search and timeline benchmarks do not regress in the personal space.
 
-Left by Stage 35b: with the flag on, items of a shared space show among the personal ones and count in the personal
-usage of `GET /vault`, until listings are scoped. An upload to a shared space of something the personal space also has is
-not matched with an earlier copy in that shared space.
+Split in two pull requests.
+
+**36a. The existing library in each space. Built**, behind the flag:
+
+- One scope type (`bento_domain::spaces::SpaceScope`) and one place that resolves it and decides who may write
+  (`bento_application::spaces::access::SpaceAccess`), used by every listing, search and creating route, the jobs and the
+  imports. Contract § 3 lists them.
+- `space_mismatch`, checked before anything changes; duplicates, dated folders, usage, trash and Activity per space;
+  `added_by` and `deleted_by`.
+- Queries take their condition from `bento_adapters::repositories::space_filter`. The personal space keeps the indexes it
+  used: tests assert the query plans of the timeline, the month index, the drive, the trash and search. No migration.
+- Vector search filters inside the nearest-neighbor query. It costs one lookup while there is no shared content.
+
+Gate: `bento-http/tests/api_spaces_library.rs` (every route of its `SCOPED` table over three look-alike spaces; a listing
+route of the OpenAPI contract that is in neither table fails the test) and `the_family_organizes_its_library_together` in
+`bento-cli/tests/e2e_spaces.rs`. The search and timeline benchmarks have not been run.
+
+**36b. Left:** `/spaces/transfer` (S9), backup sources with `space_id`, so folder and phone backups can go to a space
+(S12), `GET /spaces/{id}/events` and the `space_bulk_trash` notice. Backups and Takeout imports go to the personal space until
+then.
+
+For the clients (Stages 37–39): pass `space` on every listing and drop the cursors when it changes; `added_by` is absent
+when unknown.
+
+Known limits: the text ranking (bm25) counts the words of every space, so shared content can shift the order of close
+personal hits, never which ones appear. Two people who create a folder with the same name while apart keep both.
 
 Left by the review of Stage 35a:
 

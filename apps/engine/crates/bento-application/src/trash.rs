@@ -3,7 +3,7 @@
 //! Purging deletes every remote part, the local copies, and the catalog rows (sync publishes `purge` ops).
 //! Items whose remote parts cannot be deleted right now stay in the trash and are retried by a job.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
-use bento_domain::spaces::{PERSONAL_SPACE_ID, with_space};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope, require_same_space, with_space};
 use bento_domain::storage::StorageBackend;
 use bento_domain::trash::{SharedTrashRow, TrashItem, TrashItemType};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
@@ -22,6 +22,7 @@ use bento_ports::repositories::ClockPort;
 use bento_ports::search::SearchIndexPort;
 use bento_ports::trash::{PurgeBlob, PurgeScope};
 
+use crate::spaces::access::SpaceAccess;
 use crate::spaces::keys::SPACE_PURGE_NOT_ALLOWED;
 use crate::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider};
 
@@ -58,17 +59,25 @@ pub type AccountIdFn = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<i64>, Do
 #[async_trait]
 pub trait TrashCatalogPort: Send + Sync {
     /// `(items, next_cursor)`. Defaults: `cursor = None`, `limit = 50`.
-    async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError>;
+    async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<(Vec<TrashItem>, Option<String>), DomainError>;
+
+    /// The spaces of the trashed items among `ids`.
+    async fn spaces_of(&self, ids: &[String]) -> Result<BTreeSet<String>, DomainError>;
 
     async fn restore(&self, ids: &[String]) -> Result<i64, DomainError>;
 
-    /// Default: `limit = 100`.
+    /// Of every space. Default: `limit = 100`.
     async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError>;
 
     async fn purge(&self, ids: &[String]) -> Result<i64, DomainError>;
 
     /// Default: `limit = 500`.
-    async fn trashed_ids(&self, limit: i64) -> Result<Vec<String>, DomainError>;
+    async fn trashed_ids(&self, limit: i64, scope: &SpaceScope) -> Result<Vec<String>, DomainError>;
 
     async fn expand(&self, ids: &[String]) -> Result<PurgeScope, DomainError>;
 
@@ -101,6 +110,7 @@ pub struct TrashService {
     search_indexes: Vec<Arc<dyn SearchIndexPort>>,
     account_id: Option<AccountIdFn>,
     shared_spaces: bool,
+    spaces: SpaceAccess,
 }
 
 impl TrashService {
@@ -124,7 +134,14 @@ impl TrashService {
             search_indexes,
             account_id: None,
             shared_spaces: true,
+            spaces: SpaceAccess::default(),
         }
+    }
+
+    /// Which spaces take changes. Default: only the personal one.
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
     }
 
     /// Without shared spaces none is mounted, whatever the catalog remembers: their items stay in the trash.
@@ -144,8 +161,9 @@ impl TrashService {
         &self,
         cursor: Option<&str>,
         limit: i64,
+        scope: &SpaceScope,
     ) -> Result<(Vec<TrashEntry>, Option<String>), DomainError> {
-        let (items, next_cursor) = self.catalog.list(cursor, limit).await?;
+        let (items, next_cursor) = self.catalog.list(scope.open_cursor(cursor)?, limit, scope).await?;
         let asset_ids: Vec<String> = items
             .iter()
             .filter(|item| item.type_ == TrashItemType::Asset)
@@ -159,11 +177,20 @@ impl TrashService {
                 TrashEntry { item, has_thumbnail }
             })
             .collect();
-        Ok((entries, next_cursor))
+        Ok((entries, scope.seal_cursor(next_cursor)))
     }
 
+    /// Items of one space at a time, which must take changes.
     pub async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
-        self.catalog.restore(&unique(ids)).await
+        let ids = unique(ids);
+        let spaces: Vec<String> = self.catalog.spaces_of(&ids).await?.into_iter().collect();
+        if let [first, second, ..] = spaces.as_slice() {
+            require_same_space(first, second)?;
+        }
+        for space_id in &spaces {
+            self.spaces.require_writable(space_id).await?;
+        }
+        self.catalog.restore(&ids).await
     }
 
     /// What a person asks for: a single item they may not purge is an error, among several it is counted as `kept`.
@@ -224,7 +251,8 @@ impl TrashService {
         Ok(PurgeResult { purged, deferred, kept })
     }
 
-    pub async fn empty(&self) -> Result<PurgeResult, DomainError> {
+    /// Purges what this person may of the trash of `scope`; the other spaces keep theirs.
+    pub async fn empty(&self, scope: &SpaceScope) -> Result<PurgeResult, DomainError> {
         let mut purged = 0;
         let mut kept = 0;
         let mut deferred: Vec<String> = Vec::new();
@@ -233,7 +261,7 @@ impl TrashService {
             let ids: Vec<String> = self
                 .catalog
                 // What stays in the trash must not hide the rest.
-                .trashed_ids(500 + attempted.len() as i64)
+                .trashed_ids(500 + attempted.len() as i64, scope)
                 .await?
                 .into_iter()
                 .filter(|id| !attempted.contains(id))
@@ -284,20 +312,34 @@ impl TrashService {
         }
     }
 
+    /// One job per space, as unmounting a space drops its jobs.
     async fn enqueue_retry(&self, deferred: &[String]) -> Result<(), DomainError> {
-        let mut payload = Map::new();
-        payload.insert("ids".to_string(), Value::from(deferred.to_vec()));
-        self.jobs
-            .enqueue(
-                JobType::TrashPurge,
-                TRASH_PURGE_PRIORITY,
-                with_space(&payload, PERSONAL_SPACE_ID),
-                EnqueueOptions {
-                    asset_id: None,
-                    max_attempts: TRASH_PURGE_MAX_ATTEMPTS,
-                },
-            )
-            .await?;
+        let mut by_space: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for id in deferred {
+            let space_id = self
+                .catalog
+                .spaces_of(std::slice::from_ref(id))
+                .await?
+                .into_iter()
+                .next();
+            let space_id = space_id.unwrap_or_else(|| PERSONAL_SPACE_ID.to_string());
+            by_space.entry(space_id).or_default().push(id.clone());
+        }
+        for (space_id, ids) in by_space {
+            let mut payload = Map::new();
+            payload.insert("ids".to_string(), Value::from(ids));
+            self.jobs
+                .enqueue(
+                    JobType::TrashPurge,
+                    TRASH_PURGE_PRIORITY,
+                    with_space(&payload, &space_id),
+                    EnqueueOptions {
+                        asset_id: None,
+                        max_attempts: TRASH_PURGE_MAX_ATTEMPTS,
+                    },
+                )
+                .await?;
+        }
         Ok(())
     }
 
@@ -380,6 +422,7 @@ mod tests {
     use bento_domain::storage::{BlobKind, BlobPart, BlobRef};
     use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
 
+    use crate::spaces::access::test_support::open_spaces;
     use crate::vault::tests_support::{MemoryJobs, TickingClock};
 
     fn blob(id: &str, asset_id: &str, backend: StorageBackend, parts: usize) -> BlobRef {
@@ -427,8 +470,19 @@ mod tests {
             &self,
             _cursor: Option<&str>,
             _limit: i64,
+            _scope: &SpaceScope,
         ) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
             Ok((Vec::new(), None))
+        }
+        async fn spaces_of(&self, ids: &[String]) -> Result<BTreeSet<String>, DomainError> {
+            let shared = self.shared.lock();
+            Ok(ids
+                .iter()
+                .map(|id| match shared.contains_key(id) {
+                    true => "spc_a".to_string(),
+                    false => PERSONAL_SPACE_ID.to_string(),
+                })
+                .collect())
         }
         async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
             let mut items = self.items.lock();
@@ -436,7 +490,7 @@ mod tests {
         }
         /// Everything in it is old.
         async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
-            let mut ids = self.trashed_ids(limit).await?;
+            let mut ids = self.trashed_ids(limit, &SpaceScope::default()).await?;
             ids.truncate(limit as usize);
             let item = |id| TrashItem {
                 id,
@@ -445,6 +499,9 @@ mod tests {
                 size_bytes: 10,
                 deleted_at: now,
                 purge_at: now,
+                space_id: PERSONAL_SPACE_ID.to_string(),
+                added_by: None,
+                deleted_by: None,
             };
             Ok(ids.into_iter().map(item).collect())
         }
@@ -453,7 +510,7 @@ mod tests {
             let mut items = self.items.lock();
             Ok(ids.iter().filter(|id| items.remove(*id).is_some()).count() as i64)
         }
-        async fn trashed_ids(&self, _limit: i64) -> Result<Vec<String>, DomainError> {
+        async fn trashed_ids(&self, _limit: i64, _scope: &SpaceScope) -> Result<Vec<String>, DomainError> {
             let mut ids: Vec<String> = self.items.lock().keys().cloned().collect();
             ids.sort();
             Ok(ids)
@@ -701,10 +758,10 @@ mod tests {
         let error = service.purge_requested(&theirs).await.unwrap_err();
         assert_eq!(error.code, SPACE_PURGE_NOT_ALLOWED);
         assert!(h.remote.deleted.lock().is_empty(), "nothing left the cloud");
-        let result = service.empty().await.unwrap();
+        let result = service.empty(&SpaceScope::default()).await.unwrap();
         assert_eq!((result.purged, result.kept), (2, 1));
         assert_eq!(*h.remote.deleted.lock(), ["ast_mine"]);
-        assert_eq!(h.catalog.trashed_ids(10).await.unwrap(), theirs);
+        assert_eq!(h.catalog.trashed_ids(10, &SpaceScope::default()).await.unwrap(), theirs);
         assert!(h.jobs.enqueued().is_empty(), "keeping it is not something to try again");
     }
 
@@ -731,7 +788,7 @@ mod tests {
                 let result = if retention {
                     service.purge_expired(100).await.unwrap()
                 } else {
-                    service.empty().await.unwrap()
+                    service.empty(&SpaceScope::default()).await.unwrap()
                 };
 
                 assert_eq!((result.purged, result.kept), (2, 1), "{flag_off} {retention}");
@@ -739,9 +796,28 @@ mod tests {
                 let mut deleted = h.remote.deleted.lock().clone();
                 deleted.sort();
                 assert_eq!(deleted, ["ast_a", "ast_z"]);
-                assert_eq!(h.catalog.trashed_ids(10).await.unwrap(), ["ast_space"]);
+                assert_eq!(
+                    h.catalog.trashed_ids(10, &SpaceScope::default()).await.unwrap(),
+                    ["ast_space"]
+                );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn restoring_stays_in_one_space_that_takes_changes() {
+        let h = harness();
+        for id in ["ast_mine", "ast_space"] {
+            trash(&h.catalog, id, vec![]);
+        }
+        h.catalog.shared.lock().insert("ast_space".into(), shared_row(2));
+        let both = ["ast_mine".to_string(), "ast_space".to_string()];
+        assert_eq!(h.service.restore(&both).await.unwrap_err().code, "space_mismatch");
+        // The space is not mounted here.
+        assert_eq!(h.service.restore(&both[1..]).await.unwrap_err().code, "space_not_found");
+        let service = h.service.clone().with_spaces(open_spaces(&["spc_a"]));
+        assert_eq!(service.restore(&both[1..]).await.unwrap(), 1);
+        assert_eq!(service.restore(&both[..1]).await.unwrap(), 1);
     }
 
     #[tokio::test]
@@ -754,7 +830,7 @@ mod tests {
         );
         trash(&h.catalog, "ast_personal", vec![]);
         *h.remote.fail_with.lock() = Some("space_not_found".to_string());
-        let result = h.service.empty().await.unwrap();
+        let result = h.service.empty(&SpaceScope::default()).await.unwrap();
         assert_eq!((result.purged, result.deferred), (1, vec!["ast_space".to_string()]));
     }
 
@@ -900,14 +976,14 @@ mod tests {
         );
         *h.remote.fail_with.lock() = Some("storage_unavailable".to_string());
 
-        let result = h.service.empty().await.unwrap();
+        let result = h.service.empty(&SpaceScope::default()).await.unwrap();
 
         assert_eq!(result.purged, 0);
         assert_eq!(result.deferred, vec!["ast_a".to_string(), "ast_b".to_string()]);
         assert_eq!(h.jobs.enqueued().len(), 1);
 
         *h.remote.fail_with.lock() = None;
-        let result = h.service.empty().await.unwrap();
+        let result = h.service.empty(&SpaceScope::default()).await.unwrap();
         assert_eq!(result.purged, 2);
         assert!(h.catalog.items.lock().is_empty());
     }

@@ -21,7 +21,7 @@ use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::media_buckets::BucketKind;
 use bento_domain::photo_layout::{Placement, unique_filename};
 use bento_domain::photo_time::CaptureTime;
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::require_same_space;
 use bento_domain::storage::{BlobKind, BlobRef};
 use bento_ports::blob_store::{BlobStorePort, StoreOptions};
 use bento_ports::ingestion::MediaFacts;
@@ -30,6 +30,7 @@ use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort, FolderRepositoryPort};
 
 use crate::photo_placement::PhotoPlacementService;
+use crate::spaces::access::SpaceAccess;
 
 /// Drive-mode folder backup (`Respaldo/<source>/...`): chooses the folder from the inferred mode; called only for
 /// new assets. A folder it returns is Bento's choice (AUTO); `None` falls back to the photo layout rule.
@@ -67,8 +68,8 @@ pub struct UploadAssetCommand {
     pub source: Option<AssetSource>,
     /// `None` = by rule: `folder_id` given -> MANUAL there; photo mode without folder -> AUTO layout.
     pub placement: Option<Placement>,
-    /// The space the file is added to. Default: the personal space.
-    pub space_id: String,
+    /// The space the file is added to. Default: the space of `folder_id`, else the personal one.
+    pub space_id: Option<String>,
 }
 
 impl UploadAssetCommand {
@@ -99,7 +100,7 @@ impl UploadAssetCommand {
             origin: AssetOrigin::Device,
             source: None,
             placement: None,
-            space_id: PERSONAL_SPACE_ID.to_string(),
+            space_id: None,
         }
     }
 }
@@ -174,6 +175,8 @@ pub struct UploadAssetOptions {
     pub placement: Option<Arc<PhotoPlacementService>>,
     pub sources: Option<Arc<dyn AssetSourceRepositoryPort>>,
     pub device_id: Option<DeviceIdResolver>,
+    /// Default: only the personal space.
+    pub spaces: SpaceAccess,
 }
 
 pub struct UploadAssetUseCase {
@@ -186,6 +189,7 @@ pub struct UploadAssetUseCase {
     placement: Option<Arc<PhotoPlacementService>>,
     sources: Option<Arc<dyn AssetSourceRepositoryPort>>,
     device_id: Option<DeviceIdResolver>,
+    spaces: SpaceAccess,
 }
 
 impl UploadAssetUseCase {
@@ -208,6 +212,7 @@ impl UploadAssetUseCase {
             placement: options.placement,
             sources: options.sources,
             device_id: options.device_id,
+            spaces: options.spaces,
         }
     }
 
@@ -218,18 +223,27 @@ impl UploadAssetUseCase {
             }
         }
 
+        // A missing folder is reported below, once the file turns out to be new.
+        let folder = match &command.folder_id {
+            Some(folder_id) => self.folders.get(folder_id).await?,
+            None => None,
+        };
+        let space_id = self
+            .spaces
+            .target(
+                command.space_id.as_deref(),
+                folder.as_ref().map(|folder| folder.space_id.as_str()),
+            )
+            .await?;
+
         // Spaces are separate libraries: a copy in another space is not a duplicate.
-        if let Some(existing) = self
-            .assets
-            .get_by_sha256_any(&command.sha256, &command.space_id)
-            .await?
-        {
+        if let Some(existing) = self.assets.get_by_sha256_any(&command.sha256, &space_id).await? {
             return self.duplicate(existing, &command).await;
         }
 
         let kind = infer_asset_kind(&command.mime_type);
         let mode = command.mode.clone().unwrap_or_else(|| infer_asset_mode(kind.clone()));
-        let (folder_id, placement) = self.target(&command, mode.clone()).await?;
+        let (folder_id, placement) = self.target(&command, mode.clone(), &space_id).await?;
 
         let now = self.clock.now();
         let asset_id = self.assets.next_id().await?;
@@ -242,7 +256,7 @@ impl UploadAssetUseCase {
                 BlobKind::Original,
                 &metadata,
                 StoreOptions {
-                    space_id: command.space_id.clone(),
+                    space_id: space_id.clone(),
                     ..StoreOptions::default()
                 },
             )
@@ -268,17 +282,16 @@ impl UploadAssetUseCase {
             placement,
             rotation: 0,
             replaced_by: None,
-            space_id: command.space_id.clone(),
+            space_id: space_id.clone(),
         };
         let mut placed = asset.clone();
-        // The date layout is a tree of the personal space.
-        if folder_id.is_none() && command.space_id == PERSONAL_SPACE_ID {
+        if folder_id.is_none() {
             if let Some(placement_service) = &self.placement {
                 placed = placement_service.place_new(asset.clone()).await?;
             }
         }
         if placed == asset {
-            let taken = self.assets.names_in_folder(folder_id.as_deref()).await?;
+            let taken = self.assets.names_in_folder(folder_id.as_deref(), &space_id).await?;
             placed = asset.rename(&unique_filename(&asset.filename, &taken), now)?;
         }
         let mut asset = placed;
@@ -354,9 +367,10 @@ impl UploadAssetUseCase {
         &self,
         command: &UploadAssetCommand,
         mode: AssetMode,
+        space_id: &str,
     ) -> Result<(Option<String>, Placement), DomainError> {
         if let Some(folder_id) = &command.folder_id {
-            self.require_folder(folder_id).await?;
+            self.require_folder(folder_id, space_id).await?;
             return Ok((
                 Some(folder_id.clone()),
                 command.placement.clone().unwrap_or(Placement::Manual),
@@ -364,18 +378,18 @@ impl UploadAssetUseCase {
         }
         if let Some(resolver) = &command.folder_resolver {
             if let Some(resolved) = resolver(mode).await? {
-                self.require_folder(&resolved).await?;
+                self.require_folder(&resolved, space_id).await?;
                 return Ok((Some(resolved), command.placement.clone().unwrap_or(Placement::Auto)));
             }
         }
         Ok((None, command.placement.clone().unwrap_or(Placement::Auto)))
     }
 
-    async fn require_folder(&self, folder_id: &str) -> Result<(), DomainError> {
-        if self.folders.get(folder_id).await?.is_none() {
+    async fn require_folder(&self, folder_id: &str, space_id: &str) -> Result<(), DomainError> {
+        let Some(folder) = self.folders.get(folder_id).await? else {
             return Err(DomainError::folder_not_found(folder_id));
-        }
-        Ok(())
+        };
+        require_same_space(space_id, &folder.space_id)
     }
 
     async fn duplicate(&self, existing: Asset, command: &UploadAssetCommand) -> Result<UploadAssetResult, DomainError> {
@@ -517,9 +531,11 @@ mod tests {
     use bento_domain::drive::Folder;
     use bento_domain::jobs::{Job, JobStatus};
     use bento_domain::photo_time::CaptureSource;
+    use bento_domain::spaces::PERSONAL_SPACE_ID;
     use bento_domain::storage::StorageBackend;
 
     use crate::photo_placement::test_fakes::{Assets, Clock, Folders, Manifest, Sources, at};
+    use crate::spaces::access::test_support::open_spaces;
 
     const SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
@@ -672,6 +688,7 @@ mod tests {
                     placement: Some(Arc::new(placement)),
                     sources: Some(self.sources.clone()),
                     device_id: Some(device_id),
+                    spaces: open_spaces(&["spc_family"]),
                 },
             )
         }
@@ -917,7 +934,7 @@ mod tests {
         let world = World::new();
         let personal = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
         let shared = || UploadAssetCommand {
-            space_id: "spc_family".to_string(),
+            space_id: Some("spc_family".to_string()),
             ..command()
         };
 
@@ -927,8 +944,10 @@ mod tests {
         assert_ne!(first.asset.id, personal.asset.id);
         assert_eq!(first.asset.space_id, "spc_family");
         assert_eq!(first.blob_ref.unwrap().space_id, "spc_family");
-        // The date layout belongs to the personal space.
-        assert_eq!(first.asset.folder_id, None);
+        // Each space has a date layout of its own.
+        assert!(first.asset.folder_id.is_some());
+        assert_ne!(first.asset.folder_id, personal.asset.folder_id);
+        assert_eq!(first.asset.filename, "IMG_1.jpg");
         assert_eq!(personal.asset.space_id, PERSONAL_SPACE_ID);
         assert!(personal.asset.folder_id.is_some());
 
@@ -939,6 +958,41 @@ mod tests {
         let again = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
         assert!(again.duplicate);
         assert_eq!(again.asset.id, personal.asset.id);
+    }
+
+    #[tokio::test]
+    async fn the_folder_decides_the_space_of_an_upload() {
+        let world = World::new();
+        let family = Folder {
+            space_id: "spc_family".to_string(),
+            ..folder("folder_family", "Viajes")
+        };
+        world.folders.by_id.lock().insert(family.id.clone(), family);
+        let into_family = |space_id: Option<&str>| UploadAssetCommand {
+            folder_id: Some("folder_family".to_string()),
+            space_id: space_id.map(str::to_string),
+            ..command()
+        };
+
+        let error = world
+            .use_case(None)
+            .execute(into_family(Some("personal")))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "space_mismatch");
+        let stored = world.use_case(None).execute(into_family(None)).await.unwrap();
+        assert_eq!(stored.asset.space_id, "spc_family");
+        assert_eq!(stored.asset.folder_id.as_deref(), Some("folder_family"));
+
+        let error = world
+            .use_case(None)
+            .execute(UploadAssetCommand {
+                space_id: Some("spc_other".to_string()),
+                ..command()
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "space_not_found");
     }
 
     #[test]

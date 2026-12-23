@@ -8,12 +8,14 @@ use rusqlite::types::Value;
 
 use bento_domain::backup::BackupFileState;
 use bento_domain::jobs::{JobStatus, JobType};
+use bento_domain::spaces::SpaceScope;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{BlobRefModel, Model, read_column};
 use crate::repositories::batching::{chunks, in_condition};
 use crate::repositories::mappers::blob_refs_with_parts;
+use crate::repositories::space_filter::in_scope;
 
 const ACTIVE: [JobStatus; 3] = [JobStatus::Queued, JobStatus::Running, JobStatus::Retrying];
 
@@ -421,14 +423,15 @@ impl SQLitePhotoDetails {
     }
 
     /// Devices that added at least one live asset (the search "Dispositivo" filter), by name.
-    pub fn source_devices(&self) -> Result<Vec<SourceDevice>, DbError> {
+    pub fn source_devices(&self, scope: &SpaceScope) -> Result<Vec<SourceDevice>, DbError> {
         let mut devices: Vec<SourceDevice> = self.db.with_conn(|conn| {
-            let mut statement = conn.prepare(
+            let mut statement = conn.prepare(&format!(
                 "SELECT asset_sources.device_id, devices.name FROM asset_sources \
                  JOIN assets ON assets.id = asset_sources.asset_id \
                  LEFT OUTER JOIN devices ON devices.id = asset_sources.device_id \
-                 WHERE assets.deleted_at IS NULL GROUP BY asset_sources.device_id, devices.name",
-            )?;
+                 WHERE assets.deleted_at IS NULL AND {} GROUP BY asset_sources.device_id, devices.name",
+                in_scope("assets", "assets", scope)
+            ))?;
             let rows = statement.query_map([], |row| {
                 Ok(SourceDevice {
                     id: row.get(0)?,

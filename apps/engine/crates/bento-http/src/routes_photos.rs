@@ -19,13 +19,15 @@ use bento_application::photos::{
 use bento_domain::assets::Asset;
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup};
-use bento_domain::spaces::{PERSONAL_SPACE_ID, resolve_space};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpacePerson};
 use bento_ports::repositories::AssetRepositoryPort;
+use bento_ports::spaces::SpaceItemKind;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    _apply_grid_details, _apply_local_state, _asset_dependencies, _asset_response, _domain_error_response,
-    _photo_details, _product_dependencies, _safe_limit, AssetResponse, AssetSourceResponse,
+    _apply_added_by, _apply_grid_details, _apply_local_state, _asset_dependencies, _asset_response, _attributed,
+    _domain_error_response, _photo_details, _product_dependencies, _safe_limit, AssetResponse, AssetSourceResponse,
+    Attributed, attributed,
 };
 use crate::routes_system::support::{
     check_max_items, check_max_length, invalid, iso_opt, isoformat, parse_body, parse_date, parse_query, present,
@@ -72,6 +74,9 @@ pub struct PhotoSelectionRequest {
     pub to_local: Option<String>,
     #[serde(default)]
     pub asset_ids: Vec<String>,
+    /// The space `filter` selects in. Default: `personal`.
+    #[serde(default)]
+    pub space_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,7 +166,12 @@ pub struct AlbumResponse {
     pub deleted_at: Option<String>,
     /// Chosen on this device (not synced to other devices); `null` lets the client pick one.
     pub cover_asset_id: Option<String>,
+    /// Who added it; absent outside shared spaces and until this device knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<SpacePerson>,
 }
+
+attributed!(AlbumResponse, Album);
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AlbumCreateRequest {
@@ -249,14 +259,18 @@ async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri:
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
+        let scope = state
+            .services
+            .space_access
+            .scope(params.space.as_deref(), false)
+            .await?;
         let dependencies = _product_dependencies(&state);
         let result = dependencies
             .photos
             .timeline(&TimelineQuery {
                 cursor: params.cursor.clone(),
                 limit: _safe_limit(params.limit.unwrap_or(50)),
-                filter: TimelineFilterSpec::parse(params.filter.as_deref())?,
+                filter: TimelineFilterSpec::parse(params.filter.as_deref())?.in_scope(scope),
             })
             .await?;
         let ids: Vec<String> = result
@@ -300,10 +314,14 @@ async fn photos_timeline_index(State(state): State<AppState>, headers: HeaderMap
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
+        let scope = state
+            .services
+            .space_access
+            .scope(params.space.as_deref(), false)
+            .await?;
         let months = _product_dependencies(&state)
             .photos
-            .month_index(&TimelineFilterSpec::parse(params.filter.as_deref())?)
+            .month_index(&TimelineFilterSpec::parse(params.filter.as_deref())?.in_scope(scope))
             .await?;
         Ok::<_, DomainError>(PhotoTimelineIndexResponse {
             months: months
@@ -329,15 +347,21 @@ async fn create_photo_selection(State(state): State<AppState>, headers: HeaderMa
     };
     let checks = check_max_length(&["body", "from_local"], body.from_local.as_deref(), 26)
         .and_then(|_| check_max_length(&["body", "to_local"], body.to_local.as_deref(), 26))
+        .and_then(|_| check_max_length(&["body", "space_id"], body.space_id.as_deref(), 64))
         .and_then(|_| check_max_items(&["body", "asset_ids"], &body.asset_ids, 100_000));
     if let Err(response) = checks {
         return response;
     }
     let result = async {
+        let scope = state
+            .services
+            .space_access
+            .scope(body.space_id.as_deref(), false)
+            .await?;
         let selection = _product_dependencies(&state)
             .photos
             .create_selection(&SelectPhotosCommand {
-                filter: TimelineFilterSpec::parse(Some(&body.filter))?,
+                filter: TimelineFilterSpec::parse(Some(&body.filter))?.in_scope(scope),
                 from_local: body.from_local.clone(),
                 to_local: body.to_local.clone(),
                 asset_ids: body.asset_ids.clone(),
@@ -400,8 +424,12 @@ async fn photo_memories(State(state): State<AppState>, headers: HeaderMap, uri: 
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
-        let days = _product_dependencies(&state).photos.memories(today).await?;
+        let scope = state
+            .services
+            .space_access
+            .scope(params.space.as_deref(), false)
+            .await?;
+        let days = _product_dependencies(&state).photos.memories(today, &scope).await?;
         Ok::<_, DomainError>(PhotoMemoriesResponse {
             items: days.iter().map(_memory_response).collect(),
         })
@@ -416,15 +444,22 @@ async fn list_albums(State(state): State<AppState>, headers: HeaderMap, uri: Uri
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
+        let scope = state
+            .services
+            .space_access
+            .scope(params.space.as_deref(), false)
+            .await?;
         let (albums, next_cursor) = _product_dependencies(&state)
             .photos
-            .list_albums(params.cursor.as_deref(), _safe_limit(params.limit.unwrap_or(50)))
+            .list_albums(
+                params.cursor.as_deref(),
+                _safe_limit(params.limit.unwrap_or(50)),
+                &scope,
+            )
             .await?;
-        Ok::<_, DomainError>(AlbumsResponse {
-            items: albums.iter().map(_album_response).collect(),
-            next_cursor,
-        })
+        let mut items: Vec<AlbumResponse> = albums.iter().map(_album_response).collect();
+        _apply_added_by(&state, items.iter_mut().collect()).await?;
+        Ok::<_, DomainError>(AlbumsResponse { items, next_cursor })
     }
     .await;
     respond(result, error(&headers))
@@ -439,25 +474,23 @@ async fn create_album(State(state): State<AppState>, headers: HeaderMap, body: B
         return response;
     }
     let result = async {
-        resolve_space(body.space_id.as_deref(), false)?;
         let album = _product_dependencies(&state)
             .photos
             .create_album(&CreateAlbumCommand {
                 title: body.title.clone(),
+                space_id: body.space_id.clone(),
             })
             .await?;
-        Ok::<_, DomainError>(_album_response(&album))
+        Ok::<_, DomainError>(album)
     }
     .await;
+    let result = _album_reply(&state, result).await;
     respond(result, error(&headers))
 }
 
 async fn album_detail(State(state): State<AppState>, Path(album_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state)
-        .photos
-        .get_album(&album_id)
-        .await
-        .map(|album| _album_response(&album));
+    let result = _product_dependencies(&state).photos.get_album(&album_id).await;
+    let result = _album_reply(&state, result).await;
     respond(result, error(&headers))
 }
 
@@ -487,18 +520,15 @@ async fn update_album(
             cover_asset_id: cover,
             set_cover: body.cover_asset_id.is_some(),
         })
-        .await
-        .map(|album| _album_response(&album));
+        .await;
+    let result = _album_reply(&state, result).await;
     respond(result, error(&headers))
 }
 
 /// Deletes the album on every device; its photos stay in the library.
 async fn delete_album(State(state): State<AppState>, Path(album_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state)
-        .photos
-        .delete_album(&album_id)
-        .await
-        .map(|album| _album_response(&album));
+    let result = _product_dependencies(&state).photos.delete_album(&album_id).await;
+    let result = _album_reply(&state, result).await;
     respond(result, error(&headers))
 }
 
@@ -510,8 +540,8 @@ async fn remove_album_item(
     let result = _product_dependencies(&state)
         .photos
         .remove_asset_from_album(&AddAlbumAssetCommand { album_id, asset_id })
-        .await
-        .map(|album| _album_response(&album));
+        .await;
+    let result = _album_reply(&state, result).await;
     respond(result, error(&headers))
 }
 
@@ -531,8 +561,8 @@ async fn add_album_item(
             album_id,
             asset_id: body.asset_id,
         })
-        .await
-        .map(|album| _album_response(&album));
+        .await;
+    let result = _album_reply(&state, result).await;
     respond(result, error(&headers))
 }
 
@@ -688,6 +718,11 @@ fn _memory_response(day: &MemoryDay) -> PhotoMemoryResponse {
     }
 }
 
+/// The album a request read or changed, with who added it.
+async fn _album_reply(state: &AppState, album: Result<Album, DomainError>) -> Result<AlbumResponse, DomainError> {
+    _attributed(state, _album_response(&album?)).await
+}
+
 pub fn _album_response(album: &Album) -> AlbumResponse {
     let mut asset_ids: Vec<String> = album.asset_ids.iter().cloned().collect();
     asset_ids.sort();
@@ -700,6 +735,7 @@ pub fn _album_response(album: &Album) -> AlbumResponse {
         updated_at: isoformat(&album.updated_at),
         deleted_at: iso_opt(album.deleted_at.as_ref()),
         cover_asset_id: album.cover_asset_id.clone(),
+        added_by: None,
     }
 }
 

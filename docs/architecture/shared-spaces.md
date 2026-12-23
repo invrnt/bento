@@ -125,7 +125,7 @@ The Sync channel's message order is the order of authority. A receiver checks ea
 | every other upsert (rename, move, `deleted_at`: trash and restore, favorite, dates, rotation, versions, albums; new assets, previews and thumbnails) | any member |
 
 - The owner's row cannot be removed, and its `role` never changes. A member row's `role` is `member`.
-- **Attribution** is derived, never taken from an op: when an upsert creates a `folder`, `asset` or `album`, the receiver stores the signer as `added_by_user_id`; when an accepted op sets `deleted_at`, it stores the signer as `deleted_by_user_id`. Both are local columns, included in snapshots, and ignored if they appear in op fields. A device records its own person as `added_by_user_id` of the rows it creates when it posts them, so all devices of the author judge later ops on them alike.
+- **Attribution** is derived, never taken from an op: when an upsert creates a `folder`, `asset` or `album`, the receiver stores the signer as `added_by_user_id`; when an accepted op sets `deleted_at`, it stores the signer as `deleted_by_user_id`. Both are local columns, included in snapshots, and ignored if they appear in op fields. A device records its own person as `added_by_user_id` of the rows it creates when it posts them, so all devices of the author judge later ops on them alike; in the same way it records them as `deleted_by_user_id` of the rows it trashes, while that `deleted_at` still wins, and clears it on a restore.
 - A device **emits** a purge only when the rule above allows it. Automatic trash expiry and "Vaciar papelera" skip what the person may not purge; those items wait for a device of their creator or of the owner.
 - Remote deletion follows the same line by construction: a member can delete only the Telegram messages their own account posted, the owner any.
 
@@ -607,6 +607,9 @@ Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
 - Stage 35b: `bento_http::routes_spaces` (routes and DTOs only), `bento_application::spaces::directory` (the personal
   space and the shared ones as one list) and `lifecycle::notices` (Activity). The purge rule is
   `bento_domain::trash::SharedTrashRow`, applied by `bento_application::trash`.
+- Stage 36a: `bento_application::spaces::access` (which spaces a request reads and may change),
+  `bento_adapters::repositories::space_filter` (the SQL condition of every listing), `bento_adapters::spaces::attribution`
+  (who added what).
 - Later: `bento_cli::commands::spaces`.
 
 Stage 35b notes:

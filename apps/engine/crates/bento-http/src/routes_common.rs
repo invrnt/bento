@@ -33,10 +33,11 @@ use bento_domain::assets::{Asset, AssetKind, MediaSubtype};
 use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::exif::summarize_exif;
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpacePerson};
 use bento_infrastructure::settings::Settings;
 use bento_ports::playback::PlaybackStateRepositoryPort;
 use bento_ports::repositories::FolderRepositoryPort;
+use bento_ports::spaces::SpaceItemKind;
 
 use crate::main_module::AppState;
 use crate::routes_content::pipeline as storage_pipeline;
@@ -674,6 +675,9 @@ pub struct AssetResponse {
     pub sources: Vec<AssetSourceResponse>,
     /// Detail only: the trashed asset this edited version replaced.
     pub previous_version_id: Option<String>,
+    /// Who added it; absent outside shared spaces and until this device knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<SpacePerson>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -688,6 +692,9 @@ pub struct FolderResponse {
     /// `null` = not pinned; pinned folders sort ascending. Per device (not synced yet).
     #[serde(default)]
     pub pin_position: Option<f64>,
+    /// Who added it; absent outside shared spaces and until this device knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<SpacePerson>,
 }
 
 // Route dependencies ----------------------------------------------------------------------------------------
@@ -724,29 +731,64 @@ pub fn _safe_limit(limit: i64) -> i64 {
     limit.clamp(1, 200)
 }
 
-/// A creating request names `space_id` and a parent: they must agree (contract § 3). A missing parent is left
-/// to the use case, which reports it with its own error.
-pub async fn _check_parent_space(
-    dependencies: &ProductRouteDependencies,
-    space_id: &str,
-    folder_id: Option<&str>,
-    album_id: Option<&str>,
-) -> Result<(), DomainError> {
-    if let Some(folder_id) = folder_id
-        && let Some(folder) = dependencies.folders.get(folder_id).await?
-        && folder.space_id != space_id
-    {
-        return Err(DomainError::space_mismatch(space_id, &folder.space_id));
+/// A response item that says who added it to a shared space.
+pub trait Attributed {
+    const KIND: SpaceItemKind;
+
+    fn item_id(&self) -> &str;
+
+    fn item_space(&self) -> &str;
+
+    fn credit(&mut self, person: SpacePerson);
+}
+
+macro_rules! attributed {
+    ($response:ty, $kind:ident) => {
+        impl Attributed for $response {
+            const KIND: SpaceItemKind = SpaceItemKind::$kind;
+
+            fn item_id(&self) -> &str {
+                &self.id
+            }
+
+            fn item_space(&self) -> &str {
+                &self.space_id
+            }
+
+            fn credit(&mut self, person: SpacePerson) {
+                self.added_by = Some(person);
+            }
+        }
+    };
+}
+pub(crate) use attributed;
+
+attributed!(AssetResponse, Asset);
+attributed!(FolderResponse, Folder);
+
+/// Fills `added_by` of the items of shared spaces: one query for the page, none for a personal one.
+pub async fn _apply_added_by<T: Attributed + Send>(state: &AppState, items: Vec<&mut T>) -> Result<(), DomainError> {
+    let mut shared: Vec<&mut T> = items
+        .into_iter()
+        .filter(|item| item.item_space() != PERSONAL_SPACE_ID)
+        .collect();
+    if shared.is_empty() {
+        return Ok(());
     }
-    if let Some(album_id) = album_id {
-        let Ok(album) = dependencies.photos.get_album(album_id).await else {
-            return Ok(());
-        };
-        if album.space_id != space_id {
-            return Err(DomainError::space_mismatch(space_id, &album.space_id));
+    let ids: Vec<String> = shared.iter().map(|item| item.item_id().to_string()).collect();
+    let people = state.services.attribution.added_by(T::KIND, &ids).await?;
+    for item in &mut shared {
+        if let Some(person) = people.get(item.item_id()).cloned() {
+            item.credit(person);
         }
     }
     Ok(())
+}
+
+/// One response with who added its item.
+pub async fn _attributed<T: Attributed + Send>(state: &AppState, mut response: T) -> Result<T, DomainError> {
+    _apply_added_by(state, vec![&mut response]).await?;
+    Ok(response)
 }
 
 pub fn _photo_details(state: &AppState) -> Result<SQLitePhotoDetails, DomainError> {
@@ -848,6 +890,7 @@ pub fn _asset_response(asset: &Asset, duplicate: bool) -> AssetResponse {
         playback_url: None,
         sources: Vec::new(),
         previous_version_id: None,
+        added_by: None,
     }
 }
 
@@ -894,7 +937,8 @@ pub async fn _apply_grid_details(
     _apply_local_states(state, responses).await
 }
 
-/// Fills `offline_pinned`/`locally_available` and `playback_url` for a page of assets: one batched lookup each.
+/// Fills `offline_pinned`/`locally_available`, `playback_url` and `added_by` for a page of assets: one batched lookup
+/// each.
 pub async fn _apply_local_states(
     state: &AppState,
     mut responses: Vec<AssetResponse>,
@@ -911,6 +955,7 @@ pub async fn _apply_local_states(
             response.playback_url = Some(format!("/api/assets/{}/playback", response.id));
         }
     }
+    _apply_added_by(state, responses.iter_mut().collect()).await?;
     Ok(responses)
 }
 
@@ -947,6 +992,7 @@ pub fn _folder_response(folder: &Folder) -> FolderResponse {
         updated_at: isoformat(&folder.updated_at),
         deleted_at: folder.deleted_at.as_ref().map(isoformat),
         pin_position: folder.pin_position,
+        added_by: None,
     }
 }
 

@@ -32,10 +32,12 @@ use bento_domain::smart_search::{
     EmbeddingSpace, EmbeddingSpaceState, LEGACY_SPACE_PREFIX, MAX_CHUNKS_PER_ASSET, best_chunk_scores, legacy_space_id,
     parse_space_id,
 };
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 use bento_ports::repositories::ClockPort;
 
 use super::{dump_json, format_timestamp, session, sql_err, value_error};
 use crate::db::engine::Database;
+use crate::repositories::space_filter::in_scope;
 
 const LOGGER: &str = "bento.search.vectors";
 
@@ -403,6 +405,19 @@ impl SQLiteVecSearchIndex {
         provider: Option<&str>,
         space_id: Option<&str>,
     ) -> Result<Vec<VectorSearchHit>, DomainError> {
+        self.search_vectors_in(vector, limit, provider, space_id, None).await
+    }
+
+    /// `search_vectors` over the assets of `scope` only: the nearest `limit` of them, however many nearer ones other
+    /// library spaces have. (`space_id` is the embedding space, a different thing.)
+    pub async fn search_vectors_in(
+        &self,
+        vector: &[f64],
+        limit: i64,
+        provider: Option<&str>,
+        space_id: Option<&str>,
+        scope: Option<&SpaceScope>,
+    ) -> Result<Vec<VectorSearchHit>, DomainError> {
         self.initialize_sync()?;
         let limit = limit.clamp(1, MAX_SEARCH_LIMIT);
         let mut state = self.state.lock();
@@ -412,11 +427,16 @@ impl SQLiteVecSearchIndex {
                 return Ok(Vec::new());
             };
             validate_vector(vector, space_dims(&space)?)?;
+            let assets = match scope {
+                Some(scope) => scoped_assets(conn, scope)?,
+                None => None,
+            };
+            let assets = assets.as_deref();
             let distances =
                 if using && has_vectors(conn, &space)? && ensure_vec_table(conn, &space, &mut state.verified_spaces)? {
-                    sqlite_vec_distances(conn, &space, vector, limit)?
+                    sqlite_vec_distances(conn, &space, vector, limit, assets)?
                 } else {
-                    fallback_distances(conn, &space, vector)?
+                    fallback_distances(conn, &space, vector, assets)?
                 };
             top_hits(conn, &space, &distances, limit)
         })
@@ -1152,19 +1172,45 @@ pub fn embedding_row_id(space_id: &str, asset_id: &str) -> String {
 
 // Search
 
+/// The ids of the assets of `scope` as a subquery; `None` when every asset is in it, so that a library without
+/// shared content keeps the plain query.
+fn scoped_assets(conn: &Connection, scope: &SpaceScope) -> Result<Option<String>, DomainError> {
+    if scope.is_personal() {
+        let sql = "SELECT EXISTS (SELECT 1 FROM assets WHERE space_id > ?1)";
+        let any_shared: bool = conn
+            .query_row(sql, params![PERSONAL_SPACE_ID], |row| row.get(0))
+            .map_err(sql_err)?;
+        if !any_shared {
+            return Ok(None);
+        }
+    }
+    let condition = in_scope("assets", "a", scope);
+    Ok(Some(format!("SELECT a.id FROM assets AS a WHERE {condition}")))
+}
+
 fn sqlite_vec_distances(
     conn: &Connection,
     space_id: &str,
     vector: &[f64],
     limit: i64,
+    assets: Option<&str>,
 ) -> Result<Vec<(String, i64, f64)>, DomainError> {
     // Each asset has at most MAX_CHUNKS_PER_ASSET chunks, so the best chunk of every top-`limit` asset is among
     // the nearest `limit * MAX_CHUNKS_PER_ASSET` chunks: the result equals the exact scan.
     let k = (limit * MAX_CHUNKS_PER_ASSET as i64).min(KNN_MAX);
+    // Filtered inside the KNN: afterwards, the nearest `k` could all belong to other library spaces.
+    let filter = assets
+        .map(|assets| {
+            format!(
+                " AND rowid IN (SELECT scoped.rowid FROM {ROWS_TABLE} AS scoped \
+                 WHERE scoped.space_id = ?3 AND scoped.asset_id IN ({assets}))"
+            )
+        })
+        .unwrap_or_default();
     let sql = format!(
         "WITH knn AS (
              SELECT rowid, distance FROM {}
-             WHERE embedding MATCH ?1 AND k = ?2
+             WHERE embedding MATCH ?1 AND k = ?2{filter}
          )
          SELECT r.asset_id, r.chunk_no, knn.distance
          FROM knn
@@ -1185,12 +1231,16 @@ fn fallback_distances(
     conn: &Connection,
     space_id: &str,
     vector: &[f64],
+    assets: Option<&str>,
 ) -> Result<Vec<(String, i64, f64)>, DomainError> {
+    let filter = assets
+        .map(|assets| format!(" AND asset_id IN ({assets})"))
+        .unwrap_or_default();
     let query = unpack_vector(&pack_vector(vector))?; // compare at float32 precision, like sqlite-vec
     let size = vector.len() * 4;
     let mut statement = conn
         .prepare(&format!(
-            "SELECT asset_id, chunk_no, vector FROM {CHUNKS_TABLE} WHERE space_id = ?1"
+            "SELECT asset_id, chunk_no, vector FROM {CHUNKS_TABLE} WHERE space_id = ?1{filter}"
         ))
         .map_err(sql_err)?;
     let rows = statement
@@ -1426,6 +1476,50 @@ pub(crate) mod tests {
             provider: provider.to_string(),
             vector_ref: format!("{provider}:{asset_id}"),
             dimensions: dims,
+        }
+    }
+
+    #[tokio::test]
+    async fn nearer_vectors_of_other_library_spaces_do_not_hide_the_ones_asked_for() {
+        for sqlite_vec in [true, false] {
+            let (_dir, db) = test_db();
+            let index = index(&db, sqlite_vec);
+            let query = unit(&[1.0, 0.0, 0.0]);
+            let shared: Vec<String> = (0..40).map(|n| format!("shared_{n:02}")).collect();
+            let mut names: Vec<&str> = shared.iter().map(String::as_str).collect();
+            names.push("mine");
+            add_assets(&db, &names);
+            for (position, name) in names.iter().enumerate() {
+                let vector = match *name {
+                    "mine" => unit(&[0.5, 0.5, 0.0]),
+                    _ => unit(&[1.0, position as f64 / 1000.0, 0.0]),
+                };
+                index
+                    .index_embedding_vector(&record(name, 3, "managed"), &vector, None)
+                    .await
+                    .unwrap();
+            }
+            let personal = SpaceScope::default();
+            let nearest = |scope: SpaceScope| {
+                let (index, query) = (&index, &query);
+                async move {
+                    let found = index
+                        .search_vectors_in(query, 1, None, None, Some(&scope))
+                        .await
+                        .unwrap();
+                    found.into_iter().map(|hit| hit.asset_id).collect::<Vec<_>>()
+                }
+            };
+            assert_eq!(nearest(personal.clone()).await, ["shared_00"], "all personal so far");
+            db.with_conn(|conn| {
+                conn.execute("UPDATE assets SET space_id = 'spc_a' WHERE id != 'mine'", [])?;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(nearest(personal).await, ["mine"], "sqlite_vec: {sqlite_vec}");
+            assert_eq!(nearest(SpaceScope::one("spc_a")).await, ["shared_00"]);
+            assert!(nearest(SpaceScope::one("spc_b")).await.is_empty());
+            assert_eq!(nearest(SpaceScope::all(["spc_a".to_string()])).await, ["shared_00"]);
         }
     }
 

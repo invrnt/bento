@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use bento_domain::errors::DomainError;
 use bento_domain::space_rules::{ADDED_BY_COLUMN, Attribution, DELETED_BY_COLUMN};
 use bento_domain::spaces::SpaceRole;
-use bento_domain::sync::SyncEntity;
+use bento_domain::sync::{SyncEntity, SyncOperation};
 use bento_domain::sync_codec::b64url_decode;
 use bento_ports::sync::{AttributionRow, EntityState};
 
@@ -428,6 +428,34 @@ pub fn claim_unattributed(
             "UPDATE {table} SET {ADDED_BY_COLUMN} = ? WHERE id = ? AND space_id = ? AND {ADDED_BY_COLUMN} IS NULL"
         ),
         rusqlite::params![user_id, entity_id, space_id],
+    )
+    .map(|_| ())
+    .map_err(sql_error)
+}
+
+/// Name `user_id` as who trashed the row when their op still decides `deleted_at`; restoring it names nobody.
+pub fn claim_deletion(
+    conn: &Connection,
+    space_id: &str,
+    operation: &SyncOperation,
+    user_id: i64,
+) -> Result<(), DomainError> {
+    let Some(table) = attributed_table(&operation.entity) else {
+        return Ok(());
+    };
+    conn.execute(
+        &format!(
+            "UPDATE {table} SET {DELETED_BY_COLUMN} = CASE WHEN deleted_at IS NULL THEN NULL ELSE ?1 END \
+             WHERE id = ?2 AND space_id = ?3 AND EXISTS (SELECT 1 FROM sync_field_clocks WHERE space_id = ?3 \
+             AND entity = ?4 AND entity_id = ?2 AND field = 'deleted_at' AND hlc = ?5)"
+        ),
+        rusqlite::params![
+            user_id,
+            operation.entity_id,
+            space_id,
+            operation.entity.as_str(),
+            operation.hlc
+        ],
     )
     .map(|_| ())
     .map_err(sql_error)

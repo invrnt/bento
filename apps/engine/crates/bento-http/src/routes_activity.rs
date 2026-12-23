@@ -6,7 +6,6 @@ use axum::routing::get;
 use serde_json::{Value, json};
 
 use bento_domain::activity::{Activity, TransferStats};
-use bento_domain::spaces::{ALL_SPACES, resolve_space};
 
 use crate::main_module::AppState;
 use crate::routes_common::{QueryParams, ok_json};
@@ -16,17 +15,10 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/activity", get(get_activity))
 }
 
-/// `space`: a space id or `all` (default); with only the personal space mounted every value means the same.
+/// `space`: a space id or `all` (default).
 pub async fn get_activity(State(state): State<AppState>, query: QueryParams, headers: HeaderMap) -> Response {
-    let space = query
-        .string("space")
-        .filter(|space| !space.is_empty())
-        .unwrap_or_else(|| ALL_SPACES.to_string());
-    let result = async {
-        resolve_space(Some(&space), true)?;
-        pipeline(&state)?.activity.current().await
-    }
-    .await;
+    let space = query.string("space");
+    let result = async { pipeline(&state)?.activity.current_for(space.as_deref()).await }.await;
     match result {
         Ok(activity) => ok_json(&activity_response(&activity)),
         Err(error) => error_response(&headers, &error),

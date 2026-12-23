@@ -25,6 +25,7 @@ use bento_domain::smart_search::{
     EmbeddingSpace, ModelSpec, legacy_space_id, parse_space_id, relevant_semantic_scores, semantic_strength,
     similarity_rule, truncate_and_renormalize,
 };
+use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::ClockPort;
 use bento_ports::search::SearchIndexPort;
 
@@ -36,6 +37,7 @@ use super::sqlite_vec::{SQLiteVecSearchIndex, Vector};
 use super::{dump_json, format_timestamp, like_contains_escape, session, sql_err, timestamp_or_epoch};
 use crate::db::engine::Database;
 use crate::repositories::pagination::decode_offset_cursor;
+use crate::repositories::space_filter::in_scope;
 
 /// The query side of `EmbeddingProviderPort`: the query prefix is applied by the provider.
 #[async_trait]
@@ -91,6 +93,7 @@ struct Candidate {
     type_: SearchResultType,
     title: String,
     updated_at: DateTime<Utc>,
+    space_id: String,
     asset_id: Option<String>,
     subtitle: Option<String>,
     thumbnail_url: Option<String>,
@@ -119,12 +122,13 @@ struct Candidate {
 }
 
 impl Candidate {
-    fn new(id: String, type_: SearchResultType, title: String, updated_at: DateTime<Utc>) -> Self {
+    fn new(id: String, type_: SearchResultType, title: String, updated_at: DateTime<Utc>, space_id: String) -> Self {
         Self {
             id,
             type_,
             title,
             updated_at,
+            space_id,
             asset_id: None,
             subtitle: None,
             thumbnail_url: None,
@@ -177,11 +181,12 @@ struct AssetRow {
     deleted_at: Option<String>,
     origin: Option<String>,
     size_bytes: Option<i64>,
+    space_id: String,
 }
 
 const ASSET_COLUMNS: &str = "assets.id, assets.kind, assets.filename, assets.original_filename, assets.mime_type, \
     assets.exif, assets.processing_state, assets.folder_id, assets.taken_at, assets.created_at, assets.updated_at, \
-    assets.deleted_at, assets.origin, assets.size_bytes";
+    assets.deleted_at, assets.origin, assets.size_bytes, assets.space_id";
 
 fn asset_from_row(row: &Row<'_>, start: usize) -> rusqlite::Result<AssetRow> {
     let exif: Option<String> = row.get(start + 5)?;
@@ -203,6 +208,7 @@ fn asset_from_row(row: &Row<'_>, start: usize) -> rusqlite::Result<AssetRow> {
         deleted_at: row.get(start + 11)?,
         origin: row.get(start + 12)?,
         size_bytes: row.get(start + 13)?,
+        space_id: row.get(start + 14)?,
     })
 }
 
@@ -354,22 +360,20 @@ impl CompositeSearchIndex {
             return Ok(());
         }
         session(&self.db, |conn| {
-            let folders: Vec<(String, String, f64)> =
-                named_rows(conn, "SELECT id, name FROM folders WHERE deleted_at IS NULL")?
-                    .into_iter()
-                    .filter_map(|(id, name)| {
-                        let score = name_match_score(&name, lexical);
-                        (score > 0.0).then_some((id, name, score))
-                    })
-                    .collect();
-            let albums: Vec<(String, String, f64)> =
-                named_rows(conn, "SELECT id, title FROM albums WHERE deleted_at IS NULL")?
-                    .into_iter()
-                    .filter_map(|(id, title)| {
-                        let score = name_match_score(&title, lexical);
-                        (score > 0.0).then_some((id, title, score))
-                    })
-                    .collect();
+            let folders: Vec<(String, String, f64)> = named_rows(conn, "folders", "name", &query.scope)?
+                .into_iter()
+                .filter_map(|(id, name)| {
+                    let score = name_match_score(&name, lexical);
+                    (score > 0.0).then_some((id, name, score))
+                })
+                .collect();
+            let albums: Vec<(String, String, f64)> = named_rows(conn, "albums", "title", &query.scope)?
+                .into_iter()
+                .filter_map(|(id, title)| {
+                    let score = name_match_score(&title, lexical);
+                    (score > 0.0).then_some((id, title, score))
+                })
+                .collect();
             for (folder_id, name, score) in folders.into_iter().take(limit as usize) {
                 let models = asset_select(
                     conn,
@@ -425,6 +429,7 @@ impl CompositeSearchIndex {
                 cursor: None,
                 origin: None,
                 device_id: None,
+                scope: query.scope.clone(),
             })
             .await?;
         session(&self.db, |conn| {
@@ -593,6 +598,7 @@ impl CompositeSearchIndex {
                     SearchResultType::OcrBlock,
                     asset.filename.clone(),
                     asset.updated_at,
+                    asset.space_id.clone(),
                 );
                 candidate.asset_id = Some(asset.id.clone());
                 candidate.subtitle = Some(page_subtitle(page_number));
@@ -634,29 +640,34 @@ impl CompositeSearchIndex {
         }
         session(&self.db, |conn| {
             if matches!(query.result_type, None | Some(SearchResultType::Folder)) {
-                let mut sql =
-                    "SELECT id, name, parent_id, updated_at FROM folders WHERE deleted_at IS NULL".to_string();
+                let mut sql = format!(
+                    "SELECT id, name, parent_id, updated_at, space_id FROM folders WHERE deleted_at IS NULL AND {}",
+                    in_scope("folders", "folders", &query.scope)
+                );
                 let mut values: Vec<SqlValue> = Vec::new();
                 if let Some(folder_id) = &query.folder_id {
                     sql.push_str(" AND parent_id = ?");
                     values.push(SqlValue::Text(folder_id.clone()));
                 }
                 sql.push_str(" ORDER BY updated_at DESC, id DESC");
-                let folders: Vec<(String, String, Option<String>, Option<String>)> = {
+                let folders: Vec<(String, String, Option<String>, Option<String>, String)> = {
                     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
                     let rows = statement
                         .query_map(params_from_iter(values.iter()), |row| {
-                            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
                         })
                         .map_err(sql_err)?;
                     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
                 };
-                for (score, (id, name, parent_id, updated_at)) in best_named(folders, lexical, limit, |row| &row.1) {
+                for (score, (id, name, parent_id, updated_at, space_id)) in
+                    best_named(folders, lexical, limit, |row| &row.1)
+                {
                     let mut candidate = Candidate::new(
                         id,
                         SearchResultType::Folder,
                         name.clone(),
                         timestamp_or_epoch(updated_at.as_deref()),
+                        space_id,
                     );
                     candidate.subtitle = Some("Carpeta".to_string());
                     candidate.text_score = score;
@@ -670,24 +681,26 @@ impl CompositeSearchIndex {
                 }
             }
             if matches!(query.result_type, None | Some(SearchResultType::Album)) && query.folder_id.is_none() {
-                let albums: Vec<(String, String, Option<String>)> = {
+                let albums: Vec<(String, String, Option<String>, String)> = {
                     let mut statement = conn
-                        .prepare(
-                            "SELECT id, title, updated_at FROM albums WHERE deleted_at IS NULL
+                        .prepare(&format!(
+                            "SELECT id, title, updated_at, space_id FROM albums WHERE deleted_at IS NULL AND {}
                              ORDER BY updated_at DESC, id DESC",
-                        )
+                            in_scope("albums", "albums", &query.scope)
+                        ))
                         .map_err(sql_err)?;
                     let rows = statement
-                        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
                         .map_err(sql_err)?;
                     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
                 };
-                for (score, (id, title, updated_at)) in best_named(albums, lexical, limit, |row| &row.1) {
+                for (score, (id, title, updated_at, space_id)) in best_named(albums, lexical, limit, |row| &row.1) {
                     let mut candidate = Candidate::new(
                         id,
                         SearchResultType::Album,
                         title.clone(),
                         timestamp_or_epoch(updated_at.as_deref()),
+                        space_id,
                     );
                     candidate.subtitle = Some("Album".to_string());
                     candidate.text_score = score;
@@ -726,7 +739,10 @@ impl CompositeSearchIndex {
             Ok(Some(target)) => target,
             Ok(None) | Err(_) => return Ok(false),
         };
-        let vector_hits = match vector_index.search_vectors(&vector, limit, None, Some(&space_id)).await {
+        let vector_hits = match vector_index
+            .search_vectors_in(&vector, limit, None, Some(&space_id), Some(&query.scope))
+            .await
+        {
             Ok(hits) => hits,
             Err(_) => return Ok(false),
         };
@@ -907,12 +923,16 @@ fn effective_query(query: &SearchQuery, parsed: &ParsedSearchQuery) -> SearchQue
         cursor: query.cursor.clone(),
         origin: query.origin.clone(),
         device_id: query.device_id.clone(),
+        scope: query.scope.clone(),
     }
 }
 
 /// `_asset_conditions(query)`: SQL conditions on `assets` and their bound values, in placeholder order.
 fn asset_conditions(query: &SearchQuery) -> (Vec<String>, Vec<SqlValue>) {
-    let mut conditions: Vec<String> = vec!["assets.deleted_at IS NULL".to_string()];
+    let mut conditions: Vec<String> = vec![
+        "assets.deleted_at IS NULL".to_string(),
+        in_scope("assets", "assets", &query.scope),
+    ];
     let mut values: Vec<SqlValue> = Vec::new();
     let kinds = kind_filter(query.result_type.as_ref());
     if !kinds.is_empty() {
@@ -997,8 +1017,18 @@ fn from_device(conn: &Connection, asset_id: &str, device_id: &str) -> Result<boo
     Ok(found.is_some())
 }
 
-fn named_rows(conn: &Connection, sql: &str) -> Result<Vec<(String, String)>, DomainError> {
-    let mut statement = conn.prepare(sql).map_err(sql_err)?;
+fn named_rows(
+    conn: &Connection,
+    table: &str,
+    name: &str,
+    scope: &SpaceScope,
+) -> Result<Vec<(String, String)>, DomainError> {
+    let condition = in_scope(table, table, scope);
+    let mut statement = conn
+        .prepare(&format!(
+            "SELECT id, {name} FROM {table} WHERE deleted_at IS NULL AND {condition}"
+        ))
+        .map_err(sql_err)?;
     let rows = statement
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(sql_err)?;
@@ -1048,7 +1078,13 @@ fn asset_candidate(
     model: &AssetRow,
     result_type: SearchResultType,
 ) -> Result<Candidate, DomainError> {
-    let mut candidate = Candidate::new(model.id.clone(), result_type, model.filename.clone(), model.updated_at);
+    let mut candidate = Candidate::new(
+        model.id.clone(),
+        result_type,
+        model.filename.clone(),
+        model.updated_at,
+        model.space_id.clone(),
+    );
     candidate.asset_id = Some(model.id.clone());
     candidate.subtitle = Some(asset_subtitle(model));
     candidate.thumbnail_url = thumbnail_url(conn, &model.id)?;
@@ -1373,6 +1409,7 @@ fn round6(value: f64) -> f64 {
 fn hit(candidate: &Candidate, tokens: &[String], folder_names: &HashMap<String, String>) -> SearchHit {
     SearchHit {
         id: candidate.id.clone(),
+        space_id: candidate.space_id.clone(),
         type_: candidate.type_.clone(),
         asset_id: candidate.asset_id.clone(),
         title: candidate.title.clone(),
@@ -1892,6 +1929,69 @@ mod tests {
         let page_two = fixture.search.search(&second).await.unwrap();
         assert_eq!(page_two.items.len(), 1);
         assert_eq!(page_two.next_cursor, None);
+    }
+
+    #[tokio::test]
+    async fn every_kind_of_hit_stays_in_its_space() {
+        let fixture = fixture();
+        for space in ["personal", "spc_a", "spc_b"] {
+            let id = |name: &str| format!("{name}_{space}");
+            add_folder(&fixture.db, &id("folder"), "Playa carpeta");
+            add_and_index(&fixture, &test_asset(&id("name"), "playa.pdf"));
+            let mut inside = test_asset(&id("inside"), "sin-nombre.pdf");
+            inside.folder_id = Some(id("folder"));
+            add_and_index(&fixture, &inside);
+            add_and_index(&fixture, &test_asset(&id("scan"), "escaneo.jpg"));
+            fixture
+                .search
+                .index_ocr(&ocr(&id("block"), &id("scan"), "vista de la playa"))
+                .await
+                .unwrap();
+            add_album(&fixture.db, &id("album"), "Playa album", &[&id("scan")]);
+            fixture
+                .db
+                .with_conn(|conn| {
+                    for table in ["folders", "assets", "albums"] {
+                        conn.execute(
+                            &format!("UPDATE {table} SET space_id = ?1 WHERE id LIKE '%\\_' || ?1 ESCAPE '\\'"),
+                            [space],
+                        )?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let found = |scope: SpaceScope, text: &'static str| {
+            let search = &fixture.search;
+            async move {
+                let query = SearchQuery {
+                    scope,
+                    ..SearchQuery::new(text)
+                };
+                let hits = search.search(&query).await.unwrap().items;
+                let mut ids: Vec<(String, String)> = hits.into_iter().map(|hit| (hit.id, hit.space_id)).collect();
+                ids.sort();
+                ids
+            }
+        };
+        let of = |space: &str| -> Vec<(String, String)> {
+            ["album", "block", "folder", "inside", "name", "scan"]
+                .iter()
+                .map(|name| (format!("{name}_{space}"), space.to_string()))
+                .collect()
+        };
+        for space in ["personal", "spc_a", "spc_b"] {
+            assert_eq!(found(SpaceScope::one(space), "playa").await, of(space));
+            // No text: the newest files.
+            assert_eq!(found(SpaceScope::one(space), "").await.len(), 3);
+        }
+        let all = SpaceScope::all(["spc_a".to_string(), "spc_b".to_string()]);
+        let mut expected: Vec<_> = ["personal", "spc_a", "spc_b"]
+            .iter()
+            .flat_map(|space| of(space))
+            .collect();
+        expected.sort();
+        assert_eq!(found(all, "playa").await, expected);
     }
 
     #[test]

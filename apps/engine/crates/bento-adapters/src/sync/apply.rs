@@ -383,7 +383,8 @@ impl SQLiteSyncApplier {
         .await
     }
 
-    /// Captured rows carry no author: name this person in those its outgoing creations introduce.
+    /// Captured rows carry no author: name this person in those its outgoing creations introduce, and in those they
+    /// trash.
     pub async fn record_own_creations(&self, operations: &[SyncOperation], user_id: i64) -> Result<(), DomainError> {
         // `created_at` never changes, so only the op that creates a row carries it.
         let created: Vec<(SyncEntity, String)> = operations
@@ -393,7 +394,14 @@ impl SQLiteSyncApplier {
             })
             .map(|op| (op.entity, op.entity_id.clone()))
             .collect();
-        if self.space_id == PERSONAL_SPACE_ID || created.is_empty() {
+        let trashed: Vec<SyncOperation> = operations
+            .iter()
+            .filter(|op| {
+                is_attributed(op.entity) && op.kind == SyncOpKind::Upsert && op.fields.contains_key("deleted_at")
+            })
+            .cloned()
+            .collect();
+        if self.space_id == PERSONAL_SPACE_ID || (created.is_empty() && trashed.is_empty()) {
             return Ok(());
         }
         let space = self.space_id.clone();
@@ -401,6 +409,9 @@ impl SQLiteSyncApplier {
             apply_session(db, |conn| {
                 for (entity, entity_id) in &created {
                     space_apply::claim_unattributed(conn, &space, entity, entity_id, user_id)?;
+                }
+                for operation in &trashed {
+                    space_apply::claim_deletion(conn, &space, operation, user_id)?;
                 }
                 Ok(())
             })

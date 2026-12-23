@@ -78,6 +78,7 @@ async fn two_running_loops_converge_and_report_status() {
         .create_folder(CreateFolderCommand {
             name: "En vivo".into(),
             parent_id: None,
+            space_id: None,
         })
         .await
         .unwrap();

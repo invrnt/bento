@@ -38,6 +38,13 @@ pub struct SpaceNotice {
     pub params: Vec<(&'static str, Value)>,
 }
 
+impl SpaceNotice {
+    pub fn space_id(&self) -> Option<&str> {
+        let (_, value) = self.params.iter().find(|(key, _)| *key == "space_id")?;
+        value.as_str()
+    }
+}
+
 /// What a notice needs once the space itself no longer says it (`SPACE_NOTICES`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

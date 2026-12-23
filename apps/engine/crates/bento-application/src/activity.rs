@@ -14,6 +14,7 @@ use bento_domain::activity::{
 };
 use bento_domain::backup::BackupPolicy;
 use bento_domain::errors::DomainError;
+use bento_domain::spaces::{ALL_SPACES, PERSONAL_SPACE_ID};
 use bento_domain::sync::{SyncState, SyncStatus};
 use bento_domain::vault::{DEVICE_REMOVED_REASON, VaultState, VaultStatus};
 use bento_ports::activity::ActivitySnapshot;
@@ -22,6 +23,7 @@ use bento_ports::device::{NotifierPort, TransferProgressOptions, attention, tran
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
+use crate::spaces::access::SpaceAccess;
 use crate::spaces::lifecycle::notices::SpaceNotice;
 use crate::sync::state::format_timestamp;
 
@@ -65,7 +67,8 @@ pub fn unannounced_kinds() -> [AttentionKind; 1] {
 
 #[async_trait]
 pub trait ActivitySourcePort: Send + Sync {
-    async fn snapshot(&self, now: DateTime<Utc>) -> Result<ActivitySnapshot, DomainError>;
+    /// `space`: only what concerns that space; `None`: everything.
+    async fn snapshot(&self, now: DateTime<Utc>, space: Option<&str>) -> Result<ActivitySnapshot, DomainError>;
 }
 
 pub trait DownloadStatsPort: Send + Sync {
@@ -133,6 +136,7 @@ pub struct ActivityService {
     announced: Option<Arc<dyn AnnouncedStorePort>>,
     /// While a batch is in flight: the largest file total it reached (the drained snapshot may no longer count it).
     reporting: Mutex<Option<i64>>,
+    spaces: SpaceAccess,
 }
 
 impl ActivityService {
@@ -153,34 +157,62 @@ impl ActivityService {
             notifier: options.notifier,
             announced: options.announced,
             reporting: Mutex::new(None),
+            spaces: SpaceAccess::default(),
         }
     }
 
+    /// Default: only the personal space.
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
+    }
+
     pub async fn current(&self) -> Result<Activity, DomainError> {
-        Ok(self.observe().await?.0)
+        Ok(self.observe(None).await?.0)
+    }
+
+    /// The activity of one space, or of everything (`all`, the default).
+    pub async fn current_for(&self, space: Option<&str>) -> Result<Activity, DomainError> {
+        let asked = space
+            .map(str::trim)
+            .filter(|space| !space.is_empty())
+            .unwrap_or(ALL_SPACES);
+        let scope = self.spaces.scope(Some(asked), true).await?;
+        let one = (asked != ALL_SPACES).then(|| scope.id());
+        Ok(self.observe(one).await?.0)
     }
 
     /// The activity now, and whether it says everything about shared spaces (`false`: that could not be read).
-    async fn observe(&self) -> Result<(Activity, bool), DomainError> {
+    async fn observe(&self, space: Option<&str>) -> Result<(Activity, bool), DomainError> {
         let now = self.clock.now();
-        let snapshot = self.source.snapshot(now).await?;
+        let snapshot = self.source.snapshot(now, space).await?;
         let policy = self.policy.get().await?;
+        // Downloads, the sync state and the recovery kit are about the personal vault and this device.
+        let personal = space.is_none_or(|space_id| space_id == PERSONAL_SPACE_ID);
         let downloads = self
             .downloads
             .as_ref()
+            .filter(|_| personal)
             .map(|stats| stats.snapshot())
             .unwrap_or_default();
-        let sync = optional(self.sync_status.as_ref()).await;
-        let vault = optional(self.vault_status.as_ref()).await;
-        let spaces = optional(self.space_notices.as_ref()).await;
+        let sync = optional(self.sync_status.as_ref().filter(|_| personal)).await;
+        let vault = optional(self.vault_status.as_ref().filter(|_| personal)).await;
+        let spaces = match space {
+            Some(PERSONAL_SPACE_ID) => Some(Vec::new()),
+            _ => optional(self.space_notices.as_ref()).await,
+        };
         let complete = self.space_notices.is_none() || spaces.is_some();
+        let mut spaces = spaces.unwrap_or_default();
+        if let Some(space_id) = space {
+            spaces.retain(|notice| notice.space_id() == Some(space_id));
+        }
         let activity = build_activity(&ActivityInputs {
             snapshot,
             policy,
             downloads,
             sync,
             vault,
-            spaces: spaces.unwrap_or_default(),
+            spaces,
             now: Some(now),
         });
         Ok((activity, complete))
@@ -192,7 +224,7 @@ impl ActivityService {
         let Some(notifier) = &self.notifier else {
             return Ok(());
         };
-        let snapshot = self.source.snapshot(self.clock.now()).await?;
+        let snapshot = self.source.snapshot(self.clock.now(), None).await?;
         let paused = self.policy.get().await?.effective_paused();
         let stats = upload_stats(&snapshot);
         if stats.files_total > stats.files_done {
@@ -223,7 +255,7 @@ impl ActivityService {
         let (Some(notifier), Some(announced)) = (&self.notifier, &self.announced) else {
             return Ok(0);
         };
-        let (activity, spaces_complete) = self.observe().await?;
+        let (activity, spaces_complete) = self.observe(None).await?;
         let skipped = unannounced_kinds();
         let current: Vec<&AttentionItem> = activity
             .attention
@@ -602,6 +634,7 @@ async fn optional<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spaces::access::test_support::open_spaces;
     use bento_ports::activity::{FailedBackupSource, FailedImport, FailedInboxItem, FailedUpload, NewDevice};
     use bento_ports::device::NotifierEvent;
     use chrono::TimeZone;
@@ -1173,7 +1206,7 @@ mod tests {
 
     #[async_trait]
     impl ActivitySourcePort for Source {
-        async fn snapshot(&self, _now: DateTime<Utc>) -> Result<ActivitySnapshot, DomainError> {
+        async fn snapshot(&self, _now: DateTime<Utc>, _space: Option<&str>) -> Result<ActivitySnapshot, DomainError> {
             Ok(self.0.lock().clone())
         }
     }
@@ -1329,6 +1362,42 @@ mod tests {
         assert_eq!(params(item), json!({"space_id": "spc_a", "name": "Carlos"}));
         let asked = of(vec![notice("space_join_request:1", AttentionKind::SpaceJoinRequest)]);
         assert_eq!(asked.summary, ActivitySummary::Attention);
+    }
+
+    #[tokio::test]
+    async fn each_space_shows_its_own_notices() {
+        let notices: SpaceNoticesFn = Arc::new(|| {
+            Box::pin(async {
+                Ok(Some(vec![notice(
+                    "space_join_request:1",
+                    AttentionKind::SpaceJoinRequest,
+                )]))
+            })
+        });
+        let service = ActivityService::new(
+            Source::new(ActivitySnapshot::default()),
+            Arc::new(Policy),
+            Arc::new(Clock),
+            ActivityServiceOptions {
+                space_notices: Some(notices),
+                ..ActivityServiceOptions::default()
+            },
+        )
+        .with_spaces(open_spaces(&["spc_a", "spc_b"]));
+        for (space, expected) in [
+            (None, 1),
+            (Some("all"), 1),
+            (Some("personal"), 0),
+            (Some("spc_a"), 1),
+            (Some("spc_b"), 0),
+        ] {
+            let activity = service.current_for(space).await.unwrap();
+            assert_eq!(activity.attention.len(), expected, "{space:?}");
+        }
+        assert_eq!(
+            service.current_for(Some("spc_gone")).await.unwrap_err().code,
+            "space_not_found"
+        );
     }
 
     #[tokio::test]

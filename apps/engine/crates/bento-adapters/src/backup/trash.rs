@@ -1,7 +1,7 @@
 //! SQLite trash catalog: trashed assets/folders, restore, and catalog purge
 //! through the `Session` helpers (so sync sees it).
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use bento_domain::backup::BackupFileState;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobStatus;
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpacePerson, SpaceScope};
 use bento_domain::storage::BlobKind;
 use bento_domain::trash::{DEFAULT_TRASH_RETENTION_DAYS, SharedTrashRow, TrashItem, TrashItemType, purge_at};
 use bento_ports::repositories::ClockPort;
@@ -23,12 +23,38 @@ use crate::backup::sql::{
 };
 use crate::db::{Database, Session};
 use crate::repositories::pagination::decode_offset_cursor;
+use crate::repositories::space_filter::by_space;
+use crate::spaces::attribution::{MemberNames, member_names};
 
-/// The trashed assets and folders as one `(type, id, name, size_bytes, deleted_at)` relation.
-const LISTING: &str = "SELECT 'asset' AS type, id, filename AS name, size_bytes, deleted_at FROM assets \
-     WHERE deleted_at IS NOT NULL \
-     UNION ALL \
-     SELECT 'folder' AS type, id, name, 0 AS size_bytes, deleted_at FROM folders WHERE deleted_at IS NOT NULL";
+/// The trashed assets and folders of `scope` (`None`: of every space) as one relation, a [`ListingRow`] per row.
+fn listing(scope: Option<&SpaceScope>) -> String {
+    let part = |table: &str, columns: &str| {
+        let (hint, space) = match scope {
+            Some(scope) => {
+                let (hint, condition) = by_space(table, scope);
+                (hint, format!(" AND {condition}"))
+            }
+            None => Default::default(),
+        };
+        format!(
+            "SELECT {columns}, deleted_at, space_id, added_by_user_id, deleted_by_user_id FROM {table}{hint} \
+             WHERE deleted_at IS NOT NULL{space}"
+        )
+    };
+    format!(
+        "{} UNION ALL {}",
+        part("assets", "'asset' AS type, id, filename AS name, size_bytes"),
+        part("folders", "'folder' AS type, id, name, 0 AS size_bytes")
+    )
+}
+
+/// One page of the trash, latest first. Parameters: the limit and the offset.
+fn page_sql(scope: &SpaceScope) -> String {
+    format!(
+        "SELECT * FROM ({}) ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?",
+        listing(Some(scope))
+    )
+}
 
 struct ListingRow {
     type_: TrashItemType,
@@ -36,6 +62,9 @@ struct ListingRow {
     name: String,
     size_bytes: i64,
     deleted_at: DateTime<Utc>,
+    space_id: String,
+    added_by: Option<i64>,
+    deleted_by: Option<i64>,
 }
 
 fn listing_row(row: &Row<'_>) -> rusqlite::Result<ListingRow> {
@@ -47,6 +76,9 @@ fn listing_row(row: &Row<'_>) -> rusqlite::Result<ListingRow> {
         name: row.get("name")?,
         size_bytes: size_bytes.unwrap_or(0),
         deleted_at: req_time(row, "deleted_at")?,
+        space_id: row.get("space_id")?,
+        added_by: row.get("added_by_user_id")?,
+        deleted_by: row.get("deleted_by_user_id")?,
     })
 }
 
@@ -71,43 +103,72 @@ impl SQLiteTrashRepository {
         &self,
         cursor: Option<&str>,
         limit: i64,
+        scope: &SpaceScope,
     ) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
         let offset = decode_offset_cursor(cursor);
         let limit = limit.clamp(1, 200);
         self.db.read(|conn| {
-            let sql = format!("SELECT * FROM ({LISTING}) ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?");
-            let rows = query_listing(conn, &sql, &[Value::Integer(limit + 1), Value::Integer(offset)])?;
+            let rows = query_listing(
+                conn,
+                &page_sql(scope),
+                &[Value::Integer(limit + 1), Value::Integer(offset)],
+            )?;
             let has_more = rows.len() as i64 > limit;
+            let names = names_of(conn, &rows)?;
             let items = rows
                 .into_iter()
                 .take(limit as usize)
-                .map(|row| self.item(conn, row))
+                .map(|row| self.item(conn, row, &names))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok((items, has_more.then(|| (offset + limit).to_string())))
         })
     }
 
     /// Default: `limit = 500`.
-    pub async fn trashed_ids(&self, limit: i64) -> Result<Vec<String>, DomainError> {
+    pub async fn trashed_ids(&self, limit: i64, scope: &SpaceScope) -> Result<Vec<String>, DomainError> {
         self.db.read(|conn| {
-            let sql = format!("SELECT * FROM ({LISTING}) ORDER BY deleted_at DESC, id DESC LIMIT ?");
+            let sql = format!(
+                "SELECT * FROM ({}) ORDER BY deleted_at DESC, id DESC LIMIT ?",
+                listing(Some(scope))
+            );
             let rows = query_listing(conn, &sql, &[Value::Integer(limit.max(1))])?;
             Ok(rows.into_iter().map(|row| row.id).collect())
         })
     }
 
-    /// Default: `limit = 100`.
+    /// The spaces of the trashed items among `ids`.
+    pub async fn spaces_of(&self, ids: &[String]) -> Result<BTreeSet<String>, DomainError> {
+        if ids.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        self.db.read(|conn| {
+            let mut spaces = BTreeSet::new();
+            for table in ["assets", "folders"] {
+                let sql = format!(
+                    "SELECT DISTINCT space_id FROM {table} WHERE id IN ({}) AND deleted_at IS NOT NULL",
+                    placeholders(ids.len())
+                );
+                spaces.extend(query_strings(conn, &sql, &text_values(ids))?);
+            }
+            Ok(spaces)
+        })
+    }
+
+    /// Of every space. Default: `limit = 100`.
     pub async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
         let cutoff = now - Duration::days(self.retention_days);
         self.db.read(|conn| {
-            let sql =
-                format!("SELECT * FROM ({LISTING}) WHERE deleted_at <= ? ORDER BY deleted_at ASC, id ASC LIMIT ?");
+            let sql = format!(
+                "SELECT * FROM ({}) WHERE deleted_at <= ? ORDER BY deleted_at ASC, id ASC LIMIT ?",
+                listing(None)
+            );
             let rows = query_listing(
                 conn,
                 &sql,
                 &[Value::Text(to_db_time(&cutoff)), Value::Integer(limit.max(1))],
             )?;
-            rows.into_iter().map(|row| self.item(conn, row)).collect()
+            let names = names_of(conn, &rows)?;
+            rows.into_iter().map(|row| self.item(conn, row, &names)).collect()
         })
     }
 
@@ -314,7 +375,7 @@ impl SQLiteTrashRepository {
         })
     }
 
-    fn item(&self, conn: &Connection, row: ListingRow) -> Result<TrashItem, DomainError> {
+    fn item(&self, conn: &Connection, row: ListingRow, names: &MemberNames) -> Result<TrashItem, DomainError> {
         let mut size = row.size_bytes;
         if row.type_ == TrashItemType::Folder {
             let mut folder_ids = vec![row.id.clone()];
@@ -328,21 +389,35 @@ impl SQLiteTrashRepository {
                 .map_err(sql_err)?;
             size = total.unwrap_or(0);
         }
+        let person = |user_id: Option<i64>| {
+            user_id.map(|user_id| SpacePerson {
+                user_id,
+                name: names.get(&(row.space_id.clone(), user_id)).cloned(),
+            })
+        };
         Ok(TrashItem {
+            added_by: person(row.added_by),
+            deleted_by: person(row.deleted_by),
             id: row.id,
             type_: row.type_,
             name: row.name,
             size_bytes: size,
             deleted_at: row.deleted_at,
             purge_at: purge_at(row.deleted_at, self.retention_days),
+            space_id: row.space_id,
         })
     }
 }
 
 #[async_trait]
 impl TrashRepositoryPort for SQLiteTrashRepository {
-    async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
-        SQLiteTrashRepository::list(self, cursor, limit).await
+    async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
+        SQLiteTrashRepository::list(self, cursor, limit, scope).await
     }
 
     async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
@@ -365,6 +440,16 @@ fn query_listing(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<L
         .map_err(sql_err)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(sql_err)
+}
+
+/// Names of the members of the shared spaces in `rows`.
+fn names_of(conn: &Connection, rows: &[ListingRow]) -> Result<MemberNames, DomainError> {
+    let spaces: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| row.added_by.is_some() || row.deleted_by.is_some())
+        .map(|row| row.space_id.as_str())
+        .collect();
+    member_names(conn, &spaces).map_err(sql_err)
 }
 
 fn query_strings(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<String>, DomainError> {
@@ -488,7 +573,7 @@ mod tests {
     use chrono::TimeDelta;
 
     use super::*;
-    use crate::db::test_support::{FixedClock, migrated_database, now};
+    use crate::db::test_support::{FixedClock, migrated_database, now, query_plan};
 
     fn exec(db: &Database, sql: &str, params: Vec<Value>) {
         db.with_conn(|conn| {
@@ -539,6 +624,45 @@ mod tests {
 
     fn repo(db: &Database) -> SQLiteTrashRepository {
         SQLiteTrashRepository::new(db.clone(), FixedClock::new(now()), None)
+    }
+
+    #[test]
+    fn the_personal_trash_is_planned_as_it_was_without_spaces() {
+        let (_dir, db) = migrated_database();
+        let page = [Value::Integer(51), Value::Integer(0)];
+        let plan = |scope: &SpaceScope| query_plan(&db, &page_sql(scope), &page);
+        // Without spaces: the same relation with no condition on them.
+        let unscoped = format!(
+            "SELECT * FROM ({}) ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?",
+            listing(None)
+        );
+        // The scans and sorts of a plan; SQLite numbers its subqueries, so the numbers do not count.
+        let costly = |plan: &str| -> Vec<String> {
+            plan.lines()
+                .filter(|step| step.starts_with("SCAN") || step.starts_with("USE TEMP"))
+                .map(|step| step.chars().filter(|c| !c.is_ascii_digit()).collect())
+                .collect()
+        };
+        let personal = plan(&SpaceScope::default());
+        assert_eq!(
+            costly(&personal),
+            costly(&query_plan(&db, &unscoped, &page)),
+            "{personal}"
+        );
+        assert!(
+            personal.contains("SEARCH shared USING COVERING INDEX ix_assets_space_id"),
+            "{personal}"
+        );
+
+        let family = plan(&SpaceScope::one("spc_a"));
+        assert!(
+            family.contains("SEARCH assets USING INDEX ix_assets_space_id"),
+            "{family}"
+        );
+        assert!(
+            family.contains("SEARCH folders USING INDEX ix_folders_space_id"),
+            "{family}"
+        );
     }
 
     #[tokio::test]
@@ -615,11 +739,11 @@ mod tests {
         asset(&db, "a2", Some("f2"), 5, None);
         asset(&db, "a3", None, 7, Some(t));
         let repo = repo(&db);
-        let (items, cursor) = repo.list(None, 1).await.unwrap();
+        let (items, cursor) = repo.list(None, 1, &SpaceScope::default()).await.unwrap();
         assert_eq!(items[0].id, "a3");
         assert_eq!(items[0].size_bytes, 7);
         assert_eq!(cursor.as_deref(), Some("1"));
-        let (items, cursor) = repo.list(cursor.as_deref(), 1).await.unwrap();
+        let (items, cursor) = repo.list(cursor.as_deref(), 1, &SpaceScope::default()).await.unwrap();
         assert_eq!(items[0].id, "f1");
         assert_eq!(items[0].type_, TrashItemType::Folder);
         assert_eq!(items[0].size_bytes, 15);
@@ -629,8 +753,66 @@ mod tests {
         );
         assert!(cursor.is_none());
         assert_eq!(
-            repo.trashed_ids(500).await.unwrap(),
+            repo.trashed_ids(500, &SpaceScope::default()).await.unwrap(),
             vec!["a3".to_owned(), "f1".to_owned()]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_trash_of_a_space_holds_its_own_items_and_says_who() {
+        let (_dir, db) = migrated_database();
+        let gone = Some(now());
+        for id in ["mine", "a", "b"] {
+            asset(&db, id, None, 1, gone);
+        }
+        folder(&db, "folder_a", None, gone);
+        exec(&db, "UPDATE folders SET space_id = 'spc_a'", vec![]);
+        exec(
+            &db,
+            "UPDATE assets SET space_id = 'spc_' || id, added_by_user_id = 7, deleted_by_user_id = 8 WHERE id != 'mine'",
+            vec![],
+        );
+        exec(
+            &db,
+            "INSERT INTO spaces (id, kind, role, state, created_at, notify, updated_at) \
+             VALUES ('spc_a', 'shared', 'member', 'active', ?1, 1, ?1), \
+                    ('spc_b', 'shared', 'member', 'active', ?1, 1, ?1)",
+            vec![Value::Text(to_db_time(&now()))],
+        );
+        exec(
+            &db,
+            "INSERT INTO space_members (space_id, user_id, name, role, sign_pub, box_pub, key_version, added_at) \
+             VALUES ('spc_a', 7, 'Ana', 'member', '', '', 1, ?1), ('spc_b', 8, 'Beto', 'member', '', '', 1, ?1)",
+            vec![Value::Text(to_db_time(&now()))],
+        );
+        let repo = repo(&db);
+        let all = SpaceScope::all(["spc_a".to_owned(), "spc_b".to_owned()]);
+        for (scope, expected) in [
+            (SpaceScope::default(), vec!["mine"]),
+            (SpaceScope::one("spc_a"), vec!["folder_a", "a"]),
+            (SpaceScope::one("spc_b"), vec!["b"]),
+            (all, vec!["mine", "folder_a", "b", "a"]),
+        ] {
+            let (items, _) = repo.list(None, 50, &scope).await.unwrap();
+            assert_eq!(items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), expected);
+            assert_eq!(repo.trashed_ids(50, &scope).await.unwrap(), expected);
+        }
+        let (items, _) = repo.list(None, 50, &SpaceScope::one("spc_a")).await.unwrap();
+        let person = |user_id, name: Option<&str>| {
+            Some(SpacePerson {
+                user_id,
+                name: name.map(str::to_owned),
+            })
+        };
+        assert_eq!((&items[0].added_by, &items[0].deleted_by), (&None, &None));
+        // The member of another space does not lend their name.
+        assert_eq!(items[1].added_by, person(7, Some("Ana")));
+        assert_eq!(items[1].deleted_by, person(8, None));
+        assert_eq!(
+            repo.spaces_of(&["mine".into(), "a".into(), "gone".into()])
+                .await
+                .unwrap(),
+            BTreeSet::from(["personal".to_owned(), "spc_a".to_owned()])
         );
     }
 
