@@ -1435,7 +1435,8 @@ fn migration_0015_frozen_space_scoped_keys_match_the_domain() {
     let mut domain: Vec<&str> = SPACE_SCOPED_KEYS.to_vec();
     domain.sort_unstable();
     assert_eq!(frozen, domain);
-    assert_eq!(SPACE_SCOPED_PREFIXES, ["vault.", "inbox.cursor."]);
+    // `owner.` and `space.` arrived after 0015: no older database holds them, so the frozen script moves nothing there.
+    assert_eq!(SPACE_SCOPED_PREFIXES, ["vault.", "inbox.cursor.", "owner.", "space."]);
     assert!(line.contains("substr(key, 1, 6) = 'vault.'"));
     assert!(line.contains("substr(key, 1, 13) = 'inbox.cursor.'"));
 }
