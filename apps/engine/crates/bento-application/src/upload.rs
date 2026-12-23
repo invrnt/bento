@@ -221,9 +221,8 @@ impl UploadAssetUseCase {
         // Spaces are separate libraries: a copy in another space is not a duplicate.
         if let Some(existing) = self
             .assets
-            .get_by_sha256_any(&command.sha256)
+            .get_by_sha256_any(&command.sha256, &command.space_id)
             .await?
-            .filter(|existing| existing.space_id == command.space_id)
         {
             return self.duplicate(existing, &command).await;
         }
@@ -235,17 +234,19 @@ impl UploadAssetUseCase {
         let now = self.clock.now();
         let asset_id = self.assets.next_id().await?;
         let metadata = metadata(&command);
-        let mut blob_ref = self
+        let blob_ref = self
             .blob_store
             .store(
                 &command.source_ref,
                 Some(&asset_id),
                 BlobKind::Original,
                 &metadata,
-                StoreOptions::default(),
+                StoreOptions {
+                    space_id: command.space_id.clone(),
+                    ..StoreOptions::default()
+                },
             )
             .await?;
-        blob_ref.space_id = command.space_id.clone();
         let initial_state = if can_generate_media(&kind) {
             ProcessingState::ThumbnailPending
         } else {
@@ -540,7 +541,7 @@ mod tests {
             asset_id: Option<&str>,
             kind: BlobKind,
             metadata: &AssetMetadata,
-            _options: StoreOptions,
+            options: StoreOptions,
         ) -> Result<BlobRef, DomainError> {
             Ok(BlobRef {
                 id: format!("blob-{}", asset_id.unwrap_or_default()),
@@ -556,7 +557,7 @@ mod tests {
                 file_unique_id: None,
                 encryption: Default::default(),
                 parts: Vec::new(),
-                space_id: PERSONAL_SPACE_ID.to_string(),
+                space_id: options.space_id,
             })
         }
 
@@ -930,6 +931,14 @@ mod tests {
         assert_eq!(first.asset.folder_id, None);
         assert_eq!(personal.asset.space_id, PERSONAL_SPACE_ID);
         assert!(personal.asset.folder_id.is_some());
+
+        // In each space, the second time it is a duplicate of that space's own copy.
+        let again = world.use_case(Some("dev-1")).execute(shared()).await.unwrap();
+        assert!(again.duplicate);
+        assert_eq!(again.asset.id, first.asset.id);
+        let again = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
+        assert!(again.duplicate);
+        assert_eq!(again.asset.id, personal.asset.id);
     }
 
     #[test]

@@ -6,9 +6,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
 use bento_domain::space_invites::{SPACE_LIMIT_REACHED, invite_error, valid_space_color, valid_space_name};
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, keyring_from_json, keyring_store_name, member_store_name};
-use bento_domain::spaces::{
-    MAX_SHARED_SPACES, PERSONAL_SPACE_ID, SHARED_SPACE_PREFIX, SpaceGrant, SpaceInfo, SpaceKind, SpaceRole,
-};
+use bento_domain::spaces::{MAX_SHARED_SPACES, SHARED_SPACE_PREFIX, SpaceGrant, SpaceInfo, SpaceKind, SpaceRole};
 use bento_domain::sync_codec::b64url_encode;
 
 use super::steps::CreateStep;
@@ -104,9 +102,9 @@ impl SharedSpaces {
         Ok(())
     }
 
-    /// Whether a space can be created from here now.
+    /// Whether [`Self::create`] would go ahead from here now.
     pub async fn can_create(&self) -> Result<bool, DomainError> {
-        Ok(self.deps.sessions.current(PERSONAL_SPACE_ID).await?.is_some() && self.free_slots().await? > 0)
+        Ok(self.ready_personal().await?.is_some() && self.free_slots().await? > 0)
     }
 
     /// How many more shared spaces this person may create or join from here.

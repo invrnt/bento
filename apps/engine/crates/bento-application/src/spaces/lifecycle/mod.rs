@@ -26,11 +26,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, VAULT_NOT_READY};
 use bento_domain::space_membership::InviteFields;
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole, SpaceRow, is_shared_space_id};
 use bento_domain::sync::SyncState;
-use bento_domain::sync_state::{LOOP, SPACE_SYNC_REQUESTED_AT};
+use bento_domain::sync_state::{CAPTURE, LOOP, SPACE_SYNC_REQUESTED_AT};
 use bento_domain::vault::isoformat;
 use bento_ports::key_store::KeyStorePort;
 use bento_ports::repositories::ClockPort;
@@ -47,9 +47,7 @@ use self::steps::StepStore;
 use super::is_mounted;
 use super::keys::{SPACE_OWNER_REQUIRED, SpaceWriter};
 use crate::sync::shared::{MissingKey, channel_position, own_batches_unconfirmed, pending_registry_ops};
-
-/// This person's personal vault must be open on this device.
-pub const VAULT_NOT_READY: &str = "vault_not_ready";
+use crate::sync::state::SyncStateValues;
 
 /// What one shared space writes with: its own outbox, sync state and [`SpaceWriter`].
 #[derive(Clone)]
@@ -154,11 +152,22 @@ impl SharedSpaces {
 
     /// The personal context (device and account); fails with `vault_not_ready`.
     pub(super) async fn personal(&self) -> Result<SpaceContext, DomainError> {
-        self.deps
-            .sessions
-            .current(PERSONAL_SPACE_ID)
-            .await?
-            .ok_or_else(vault_not_ready)
+        self.ready_personal().await?.ok_or_else(vault_not_ready)
+    }
+
+    /// The personal context once shared spaces can be changed from here. An open vault is not enough: until its sync
+    /// loop attaches this device to it, moments later, no op can be dated and what this person joins or creates could
+    /// not be written down.
+    pub(super) async fn ready_personal(&self) -> Result<Option<SpaceContext>, DomainError> {
+        let Some(context) = self.deps.sessions.current(PERSONAL_SPACE_ID).await? else {
+            return Ok(None);
+        };
+        let marker = SyncStateValues::new(self.deps.state.clone()).get_json(CAPTURE).await?;
+        let attached = marker.is_some_and(|marker| {
+            marker["vault_id"] == context.layout.vault_id.as_str()
+                && marker["device_id"] == context.device.device_id.as_str()
+        });
+        Ok(attached.then_some(context))
     }
 
     /// The row of a shared space this device knows, mounted or not.
@@ -182,6 +191,7 @@ impl SharedSpaces {
                 "Only the space owner can do this",
             ));
         }
+        self.personal().await?;
         Ok(context)
     }
 

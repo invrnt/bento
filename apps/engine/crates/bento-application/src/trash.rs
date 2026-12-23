@@ -32,7 +32,8 @@ pub const TRASH_PURGE_MAX_ATTEMPTS: i64 = 10;
 fn remote_unavailable(error: &DomainError) -> bool {
     matches!(
         error.code.as_str(),
-        "storage_unavailable" | "telegram_flood_wait" | "vault_locked" | "vault_not_found"
+        // `space_not_found`: unmounted since it was checked; the next attempt keeps the item.
+        "storage_unavailable" | "telegram_flood_wait" | "vault_locked" | "vault_not_found" | "space_not_found"
     ) || error.is_telegram_account()
 }
 
@@ -46,7 +47,8 @@ pub struct TrashEntry {
 pub struct PurgeResult {
     pub purged: i64,
     pub deferred: Vec<String>,
-    /// Items of shared spaces this person may not delete for good: they stay in the trash.
+    /// Items of shared spaces this person may not delete for good, or not from here because the space is not mounted:
+    /// they stay in the trash.
     pub kept: i64,
 }
 
@@ -98,6 +100,7 @@ pub struct TrashService {
     clock: Arc<dyn ClockPort>,
     search_indexes: Vec<Arc<dyn SearchIndexPort>>,
     account_id: Option<AccountIdFn>,
+    shared_spaces: bool,
 }
 
 impl TrashService {
@@ -120,7 +123,14 @@ impl TrashService {
             clock,
             search_indexes,
             account_id: None,
+            shared_spaces: true,
         }
+    }
+
+    /// Without shared spaces none is mounted, whatever the catalog remembers: their items stay in the trash.
+    pub fn with_shared_spaces(mut self, enabled: bool) -> Self {
+        self.shared_spaces = enabled;
+        self
     }
 
     /// Who asks, for items of shared spaces. Without it only what this person organizes can be purged there.
@@ -162,17 +172,20 @@ impl TrashService {
         if result.kept == 1 && unique(ids).len() == 1 {
             return Err(DomainError::simple(
                 SPACE_PURGE_NOT_ALLOWED,
-                "Only the space owner or whoever added this item can delete it forever",
+                "Only the space owner or whoever added this item can delete it forever, with the space open here",
             ));
         }
         Ok(result)
     }
 
-    /// Whether this person may delete for good everything in `scope`.
+    /// Whether this person may delete for good, from here, everything in `scope`. Asks nothing of Telegram.
     async fn may_purge(&self, scope: &PurgeScope) -> Result<bool, DomainError> {
         let rows = self.catalog.shared_rows(scope).await?;
         if rows.iter().all(|row| row.may_purge(None)) {
-            return Ok(true);
+            return Ok(rows.is_empty() || self.shared_spaces);
+        }
+        if !self.shared_spaces || rows.iter().any(|row| !row.mounted) {
+            return Ok(false);
         }
         let me = match &self.account_id {
             Some(account_id) => account_id().await?,
@@ -421,8 +434,19 @@ mod tests {
             let mut items = self.items.lock();
             Ok(ids.iter().filter(|id| items.remove(*id).is_some()).count() as i64)
         }
-        async fn expired(&self, _now: DateTime<Utc>, _limit: i64) -> Result<Vec<TrashItem>, DomainError> {
-            Ok(Vec::new())
+        /// Everything in it is old.
+        async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
+            let mut ids = self.trashed_ids(limit).await?;
+            ids.truncate(limit as usize);
+            let item = |id| TrashItem {
+                id,
+                type_: TrashItemType::Asset,
+                name: "photo.jpg".to_string(),
+                size_bytes: 10,
+                deleted_at: now,
+                purge_at: now,
+            };
+            Ok(ids.into_iter().map(item).collect())
         }
         async fn purge(&self, ids: &[String]) -> Result<i64, DomainError> {
             self.log.lock().push(format!("catalog.purge {}", ids.join(",")));
@@ -651,6 +675,7 @@ mod tests {
 
     fn shared_row(added_by: i64) -> SharedTrashRow {
         SharedTrashRow {
+            mounted: true,
             owned: false,
             added_by: Some(added_by),
             unsent: false,
@@ -681,6 +706,56 @@ mod tests {
         assert_eq!(*h.remote.deleted.lock(), ["ast_mine"]);
         assert_eq!(h.catalog.trashed_ids(10).await.unwrap(), theirs);
         assert!(h.jobs.enqueued().is_empty(), "keeping it is not something to try again");
+    }
+
+    #[tokio::test]
+    async fn items_of_a_space_that_is_not_mounted_stay_and_the_rest_still_goes() {
+        for flag_off in [false, true] {
+            for retention in [false, true] {
+                let h = harness();
+                for id in ["ast_a", "ast_space", "ast_z"] {
+                    trash(&h.catalog, id, vec![blob(id, id, StorageBackend::Telegram, 1)]);
+                }
+                let row = SharedTrashRow {
+                    mounted: flag_off,
+                    owned: true,
+                    ..shared_row(2)
+                };
+                h.catalog.shared.lock().insert("ast_space".into(), row);
+                let service = h
+                    .service
+                    .clone()
+                    .with_account_id(Arc::new(|| Box::pin(async { Ok(Some(2)) })))
+                    .with_shared_spaces(!flag_off);
+
+                let result = if retention {
+                    service.purge_expired(100).await.unwrap()
+                } else {
+                    service.empty().await.unwrap()
+                };
+
+                assert_eq!((result.purged, result.kept), (2, 1), "{flag_off} {retention}");
+                assert!(result.deferred.is_empty() && h.jobs.enqueued().is_empty());
+                let mut deleted = h.remote.deleted.lock().clone();
+                deleted.sort();
+                assert_eq!(deleted, ["ast_a", "ast_z"]);
+                assert_eq!(h.catalog.trashed_ids(10).await.unwrap(), ["ast_space"]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_space_unmounted_meanwhile_defers_only_its_item() {
+        let h = harness();
+        trash(
+            &h.catalog,
+            "ast_space",
+            vec![blob("blb_s", "ast_space", StorageBackend::Telegram, 1)],
+        );
+        trash(&h.catalog, "ast_personal", vec![]);
+        *h.remote.fail_with.lock() = Some("space_not_found".to_string());
+        let result = h.service.empty().await.unwrap();
+        assert_eq!((result.purged, result.deferred), (1, vec!["ast_space".to_string()]));
     }
 
     #[tokio::test]

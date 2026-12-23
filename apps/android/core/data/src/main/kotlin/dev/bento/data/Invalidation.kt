@@ -118,13 +118,15 @@ const val TIMELINE_WINDOW_MS = 2_000L
 /**
  * What each `/api/events` topic feeds (api/android-endpoints.md §11 Events): `library` → Drive, Photos (added/removed
  * and in-place changes alike), albums, search;
- * `jobs` → jobs, Activity, backup status; `imports` → import progress (Activity); `sync` → sync status, vault, devices.
+ * `jobs` → jobs, Activity, backup status; `imports` → import progress (Activity); `sync` → sync status, vault, devices;
+ * `spaces` → Activity (this app has no shared-space screens yet).
  */
 internal val EVENT_TOPICS: Map<String, Set<Topic>> = mapOf(
     "library" to setOf(Topic.TIMELINE, Topic.TIMELINE_CONTENT, Topic.DRIVE, Topic.SEARCH, Topic.ALBUMS, Topic.TRASH),
     "jobs" to setOf(Topic.ACTIVITY, Topic.SETTINGS),
     "imports" to setOf(Topic.ACTIVITY),
-    "sync" to setOf(Topic.ACTIVITY, Topic.DEVICES, Topic.ACCOUNT)
+    "sync" to setOf(Topic.ACTIVITY, Topic.DEVICES, Topic.ACCOUNT),
+    "spaces" to setOf(Topic.ACTIVITY)
 )
 
 /** The repository topics a `change` event names; null when its data is unreadable (callers invalidate all). */

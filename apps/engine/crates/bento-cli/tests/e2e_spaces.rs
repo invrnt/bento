@@ -58,6 +58,8 @@ struct FamilySpace {
     link: String,
     anas_photo: String,
     carlos_photo: String,
+    /// The same bytes in Carlos's personal library.
+    own_photo: String,
 }
 
 fn is_live(device: &Device, asset_id: &str) -> bool {
@@ -98,12 +100,24 @@ async fn s1_carlos_joins_and_what_he_adds_is_his(ana: &Device, carlos: &Device) 
     assert!(of_carlos.as_array().is_some_and(|emojis| !emojis.is_empty()));
     assert_eq!(of_carlos, member(carlos, &id, ANA).await["safety_emojis"]);
 
+    // Carlos keeps the photo in his own library too: two items with the same bytes, one per space.
     let photo = photo_bytes();
-    let carlos_photo = upload_to_space(carlos, &id, "carlos.jpg", &photo, "image/jpeg").await;
+    let own_photo = add_to_space(carlos, "personal", "carlos.jpg", &photo, "image/jpeg").await;
+    let carlos_photo = add_to_space(carlos, &id, "carlos.jpg", &photo, "image/jpeg").await;
+    assert_ne!(own_photo, carlos_photo);
+    for (asset_id, space_id) in [(&own_photo, "personal"), (&carlos_photo, id.as_str())] {
+        wait_for_remote_upload(carlos, asset_id, 60.0).await;
+        assert_eq!(
+            telegram_originals(carlos, asset_id),
+            [format!("{space_id} {}", photo.len())]
+        );
+        assert_eq!(carlos.download(asset_id).await, photo);
+    }
     let seen = wait_for_asset(ana, &carlos_photo).await;
     assert_eq!(seen["space_id"], id.as_str());
     assert_eq!(added_by(ana, &id, &carlos_photo).await, "Carlos Ruiz");
     assert_eq!(ana.download(&carlos_photo).await, photo);
+    assert!(ana.asset(&own_photo).await.is_none(), "his own copy is only his");
     // What was there before he came is his too.
     wait_for_asset(carlos, &anas_photo).await;
     assert_eq!(added_by(carlos, &id, &anas_photo).await, "Ana Demo");
@@ -113,6 +127,7 @@ async fn s1_carlos_joins_and_what_he_adds_is_his(ana: &Device, carlos: &Device) 
         link,
         anas_photo,
         carlos_photo,
+        own_photo,
     }
 }
 
@@ -285,6 +300,7 @@ async fn s3_everything_comes_back_with_the_recovery_kit(
     }
     assert_eq!(tablet.download(&family.carlos_photo).await, photo_bytes());
     assert_eq!(added_by(&tablet, &family.id, &family.carlos_photo).await, "Carlos Ruiz");
+    wait_for_asset(&tablet, &family.own_photo).await;
     tablet
 }
 
@@ -316,6 +332,7 @@ async fn s7_leaving_keeps_the_uploads_and_changes_the_keys(ana: &Device, carlos:
     assert_eq!(wait_for_end(carlos, space).await, "left");
     assert!(carlos.asset(&family.anas_photo).await.is_none());
     assert!(carlos.asset(&family.carlos_photo).await.is_none());
+    assert_eq!(carlos.download(&family.own_photo).await, photo_bytes());
     for kind in ["space_removed", "space_closed"] {
         assert!(attention(carlos, kind).await.is_empty(), "they did it themselves");
     }

@@ -468,7 +468,8 @@ pub fn build_storage_pipeline(
             clock_port.clone(),
             search_indexes,
         )
-        .with_account_id(_account_id(settings)),
+        .with_account_id(_account_id(settings))
+        .with_shared_spaces(crate::spaces::shared_spaces_on(settings)),
     );
     let activity = Arc::new(ActivityService::new(
         Arc::new(ActivitySource(SQLiteActivitySource::new(factory.clone()))),

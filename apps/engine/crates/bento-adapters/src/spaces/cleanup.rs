@@ -21,7 +21,7 @@ use bento_domain::backup::BackupFileState;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobStatus;
 use bento_domain::spaces::{SpaceState, is_shared_space_id};
-use bento_domain::storage::StorageBackend;
+use bento_domain::storage::{StorageBackend, UPLOADABLE_KINDS};
 use bento_domain::sync_state::PENDING_INDEX_PREFIX;
 use bento_ports::spaces::SpaceCleanupPort;
 
@@ -275,6 +275,16 @@ impl SQLiteSpaceCleanup {
         Ok(true)
     }
 
+    /// The space's own directories of local blobs, with whatever a crash left there without a row.
+    async fn purge_blob_directories(&self, space_id: &str) -> Result<(), DomainError> {
+        let blobs = self.uploads_dir.join("blobs");
+        let directories: Vec<PathBuf> = UPLOADABLE_KINDS
+            .iter()
+            .filter_map(|kind| child(&blobs.join(kind.as_str()), space_id))
+            .collect();
+        to_thread(move || directories.iter().try_for_each(|directory| remove_directory(directory))).await?
+    }
+
     /// Upload sessions without an asset, and the managed copies they read from.
     async fn purge_upload_sessions(&self, space_id: &str) -> Result<(), DomainError> {
         let space = space_id.to_owned();
@@ -463,18 +473,20 @@ fn journal_assets(value: &str) -> Vec<String> {
     ids
 }
 
-/// Local blobs are content-addressed (`local_<kind>_<sha256>`): one row and one file serve every asset with those
-/// bytes, whatever its space. Those another space still needs become its own. Returns them by id.
+/// A local blob belongs to the space its id names. Ids without one (`local_<kind>_<sha256>`) are the personal space's,
+/// but rows from before shared spaces had ids of their own may serve assets of several: those another space still needs
+/// become its own. Returns them by id.
 fn rehome_shared_blobs(
     conn: &Connection,
     space_id: &str,
     blobs: &[String],
 ) -> Result<BTreeMap<String, (String, String)>, DomainError> {
-    let local = strings(
+    let mut local = strings(
         conn,
         &format!("SELECT id FROM blob_refs WHERE backend = ?2 AND id {IN_IDS}"),
         params![json_ids(blobs), StorageBackend::Local.as_str()],
     )?;
+    local.retain(|id| !id.contains(space_id));
     let mut owners = BTreeMap::new();
     if local.is_empty() {
         return Ok(owners);
@@ -722,6 +734,7 @@ impl SpaceCleanupPort for SQLiteSpaceCleanup {
         self.delete_rows(space_id, "manifest_events", SPACE_EVENTS).await?;
         while self.purge_assets(space_id).await? {}
         while self.purge_blobs(space_id).await? {}
+        self.purge_blob_directories(space_id).await?;
         self.purge_upload_sessions(space_id).await?;
         self.purge_journals(space_id).await?;
         for (table, condition) in SPACE_TABLES {

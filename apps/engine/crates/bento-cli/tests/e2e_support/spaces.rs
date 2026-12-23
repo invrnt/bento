@@ -46,13 +46,19 @@ pub fn new_spaces_device(world: &World, person: &str, name: &str) -> Device {
     device
 }
 
-/// The first device of `person`, with a new vault. Returns its recovery code.
+/// The first device of `person`, with a new vault its sync is attached to. Returns its recovery code.
 pub async fn first_device(world: &World, person: &str, name: &str) -> (Device, String) {
     let device = spaces_device(world, person, name).await;
     device.sign_in_with_qr().await;
     let created = device.post("/vault", Value::Null).await;
     assert_eq!(created["vault"]["state"], "ready", "{created}");
     let recovery_code = s(&created["recovery_code"]);
+    settle_until(
+        &[],
+        async || (device.get("/spaces").await["can_create"] == true).then_some(()),
+        &format!("{person}'s vault ready for spaces"),
+    )
+    .await;
     (device, recovery_code)
 }
 
@@ -227,6 +233,13 @@ pub async fn admit(owner: &Device, guest: &Device, space_id: &str, user_id: i64)
 
 /// Uploads a file to `space_id` and waits until its original is in the space's channel. Returns the asset id.
 pub async fn upload_to_space(device: &Device, space_id: &str, filename: &str, content: &[u8], mime: &str) -> String {
+    let asset_id = add_to_space(device, space_id, filename, content, mime).await;
+    wait_for_remote_upload(device, &asset_id, 60.0).await;
+    asset_id
+}
+
+/// [`upload_to_space`] without the wait: only this device has the file.
+pub async fn add_to_space(device: &Device, space_id: &str, filename: &str, content: &[u8], mime: &str) -> String {
     let part = reqwest::multipart::Part::bytes(content.to_vec())
         .file_name(filename.to_string())
         .mime_str(mime)
@@ -237,9 +250,16 @@ pub async fn upload_to_space(device: &Device, space_id: &str, filename: &str, co
     let builder = device.rb(Method::POST, "/assets/upload").multipart(form);
     let asset = device.send("POST /assets/upload", builder, &[200]).await.json();
     assert_eq!(asset["space_id"], space_id, "{asset}");
-    let asset_id = s(&asset["id"]);
-    wait_for_remote_upload(device, &asset_id, 60.0).await;
-    asset_id
+    s(&asset["id"])
+}
+
+/// The space and the size of the originals of an asset in Telegram.
+pub fn telegram_originals(device: &Device, asset_id: &str) -> Vec<String> {
+    let sql = format!(
+        "SELECT space_id || ' ' || size_bytes FROM blob_refs \
+         WHERE asset_id = '{asset_id}' AND kind = 'original' AND backend = 'telegram'"
+    );
+    query(device, &sql)
 }
 
 /// Waits until `space_id` ended on `device` and nothing of it is left there; returns how it ended.

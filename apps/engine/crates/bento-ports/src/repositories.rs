@@ -21,8 +21,8 @@ pub trait AssetRepositoryPort: Send + Sync {
 
     async fn save(&self, asset: &Asset) -> Result<(), DomainError>;
 
-    /// Includes trashed assets; prefers a live one.
-    async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError>;
+    /// The asset of `space_id` with these bytes. Includes trashed assets; prefers a live one.
+    async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError>;
 
     async fn names_in_folder(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DomainError>;
 

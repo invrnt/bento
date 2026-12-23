@@ -224,7 +224,8 @@ impl SQLiteTrashRepository {
             ] {
                 for chunk in ids.chunks(500) {
                     let sql = format!(
-                        "SELECT coalesce(s.role = 'owner', 0), t.added_by_user_id, \
+                        "SELECT coalesce(s.state IN ('active', 'bootstrapping'), 0), coalesce(s.role = 'owner', 0), \
+                         t.added_by_user_id, \
                          EXISTS (SELECT 1 FROM sync_outbox o WHERE o.space_id = t.space_id AND o.entity = '{entity}' \
                          AND o.entity_id = t.id AND json_extract(o.fields, '$.created_at') IS NOT NULL) \
                          FROM {table} t LEFT JOIN spaces s ON s.id = t.space_id \
@@ -237,9 +238,10 @@ impl SQLiteTrashRepository {
                     let found = statement
                         .query_map(params_from_iter(params), |row| {
                             Ok(SharedTrashRow {
-                                owned: row.get(0)?,
-                                added_by: row.get(1)?,
-                                unsent: row.get(2)?,
+                                mounted: row.get(0)?,
+                                owned: row.get(1)?,
+                                added_by: row.get(2)?,
+                                unsent: row.get(3)?,
                             })
                         })
                         .map_err(sql_err)?
@@ -578,6 +580,7 @@ mod tests {
         let mut rows = repo.shared_rows(&scope).await.unwrap();
         rows.sort_by_key(|row| (row.added_by, row.unsent));
         let row = |added_by, unsent| SharedTrashRow {
+            mounted: true,
             owned: false,
             added_by,
             unsent,
@@ -593,6 +596,13 @@ mod tests {
         );
         exec(&db, "UPDATE spaces SET role = 'owner' WHERE id = 'spc_a'", vec![]);
         assert!(repo.shared_rows(&scope).await.unwrap().iter().all(|row| row.owned));
+        for (state, mounted) in [("bootstrapping", true), ("closed", false)] {
+            exec(&db, "UPDATE spaces SET state = ? WHERE id = 'spc_a'", vec![text(state)]);
+            let rows = repo.shared_rows(&scope).await.unwrap();
+            assert!(rows.iter().all(|row| row.mounted == mounted), "{state}");
+        }
+        exec(&db, "DELETE FROM spaces WHERE id = 'spc_a'", vec![]);
+        assert!(repo.shared_rows(&scope).await.unwrap().iter().all(|row| !row.mounted));
     }
 
     #[tokio::test]

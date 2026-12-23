@@ -21,6 +21,7 @@ use bento_application::indexing::embedding::{
 use bento_domain::assets::{Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState};
 use bento_domain::manifest::ManifestEventType;
 use bento_domain::storage::BlobKind;
+use bento_ports::blob_store::StoreOptions;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
 fn now() -> DateTime<Utc> {
@@ -70,7 +71,7 @@ async fn embedding_job_persists_vector_metadata_manifest_and_state() {
             Some(&asset.id),
             BlobKind::Original,
             &asset.metadata,
-            None,
+            StoreOptions::default(),
         )
         .await
         .unwrap();

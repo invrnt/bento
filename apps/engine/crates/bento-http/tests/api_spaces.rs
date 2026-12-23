@@ -15,17 +15,17 @@ use bento_adapters::fake_telegram::FAKE_LOGIN_CODE;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::sync::{SQLiteSyncAdapters, SQLiteSyncAdaptersOptions};
 use bento_application::spaces::space_vault::SpaceVaultSession;
-use bento_application::sync::engine::{SyncEngine, SyncEngineDeps, SyncEngineOptions};
+use bento_application::sync::engine::{SyncEngine, SyncEngineDeps, SyncEngineOptions, SyncPolicy};
 use bento_domain::errors::DomainError;
 use bento_domain::space_invites::InviteLink;
 use bento_domain::space_membership::{keyring_store_name, member_store_name};
-use bento_domain::spaces::SpaceKind;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind};
 use bento_domain::sync_codec::b64url_encode;
 use bento_infrastructure::mtproto::wiring;
 use bento_infrastructure::settings::Settings;
 use bento_infrastructure::spaces::{SpacesRuntime, get_shared_spaces};
 use bento_ports::repositories::ClockPort;
-use bento_ports::vault::VaultSessionPort;
+use bento_ports::vault::{VaultContext, VaultSessionPort};
 use common::{App, Part, Resp, exec_sql, fake_settings, items, keys, serial};
 
 const ANA: i64 = 777000001;
@@ -68,12 +68,19 @@ impl Person {
         person
     }
 
-    /// Signed in with a vault of their own; also returns its recovery code.
+    /// Signed in with a vault of their own that this device syncs with; also returns its recovery code.
     async fn with_vault(root: &Path, name: &str, user_id: i64) -> (Self, String) {
         let person = Self::sign_in(root, name, user_id).await;
         let created = person.request("POST", "/vault", None).await.expect(200);
         let recovery_code = created["recovery_code"].as_str().unwrap().to_string();
+        person.attach().await;
         (person, recovery_code)
+    }
+
+    /// What the personal sync loop does as soon as it sees the vault. It sends nothing.
+    async fn attach(&self) {
+        let (engine, context) = self.engine(PERSONAL_SPACE_ID).await.unwrap();
+        engine.prepare(context).await.unwrap();
     }
 
     async fn request(&self, method: &str, path: &str, body: Option<Value>) -> Resp {
@@ -102,6 +109,11 @@ impl Person {
     }
 
     async fn sync_space(&self, space_id: &str) -> Result<(), DomainError> {
+        let (engine, context) = self.engine(space_id).await?;
+        engine.sync_once(context, true).await.map(|_| ())
+    }
+
+    async fn engine(&self, space_id: &str) -> Result<(SyncEngine, VaultContext), DomainError> {
         let settings = &self.app.settings;
         let runtime = self.runtime();
         let database = wiring::try_session_factory(settings)?;
@@ -137,14 +149,19 @@ impl Person {
                 clock,
             },
             SyncEngineOptions {
+                policy: SyncPolicy {
+                    post_interval_seconds: 0.0,
+                    ..SyncPolicy::default()
+                },
                 shared: Some(runtime.shared_sync()),
                 ..SyncEngineOptions::default()
             },
         );
-        engine.sync_once(context, true).await.map(|_| ())
+        Ok((engine, context))
     }
 
-    async fn cycle(&self) {
+    /// Whether something is still under way.
+    async fn cycle(&self) -> bool {
         let runtime = self.runtime();
         runtime.spaces.reconcile().await.unwrap();
         for space in runtime.sessions.spaces().await.unwrap() {
@@ -153,8 +170,12 @@ impl Person {
                 let _ = self.sync_space(&space.space_id).await;
             }
         }
-        runtime.spaces.reconcile().await.unwrap();
-        runtime.spaces.purge_ended().await.unwrap();
+        let pending = runtime.spaces.reconcile().await.unwrap().pending;
+        assert!(
+            runtime.spaces.purge_ended().await.unwrap(),
+            "an ended space is cleaned up"
+        );
+        pending
     }
 
     async fn create_space(&self, name: &str) -> String {
@@ -162,7 +183,7 @@ impl Person {
             .post("/spaces", json!({"name": name, "color": "green"}))
             .await
             .expect(200);
-        self.cycle().await;
+        settle(&[self]).await;
         space["id"].as_str().unwrap().to_string()
     }
 
@@ -263,7 +284,7 @@ async fn admit(owner: &Person, guest: &Person, space_id: &str, user_id: i64) -> 
         )
         .await
         .expect(200);
-    settle(owner, guest).await;
+    settle(&[owner, guest]).await;
     let join = guest
         .get(&format!("/spaces/joins/{}", join["id"].as_str().unwrap()))
         .await
@@ -272,10 +293,17 @@ async fn admit(owner: &Person, guest: &Person, space_id: &str, user_id: i64) -> 
     link_of(&invite)
 }
 
-async fn settle(one: &Person, other: &Person) {
-    for _ in 0..8 {
-        one.cycle().await;
-        other.cycle().await;
+/// Cycles of everyone in turn until nothing is under way (at least three: what one posts reaches the others and comes
+/// back).
+async fn settle(people: &[&Person]) {
+    for round in 0..16 {
+        let mut pending = false;
+        for person in people {
+            pending |= person.cycle().await;
+        }
+        if round >= 2 && !pending {
+            return;
+        }
     }
 }
 
@@ -353,6 +381,26 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
         );
         assert_eq!(answer.code(), 404, "{method} {path}");
     }
+    // Whatever else is wrong with the request.
+    let wrong = json!({"name": 1, "color": [], "notify": "x", "verified": "x", "user_id": "x", "link": 1});
+    for (method, path) in [
+        ("POST", "/spaces"),
+        ("PATCH", "/spaces/spc_a"),
+        ("DELETE", "/spaces/spc_a"),
+        ("POST", "/spaces/spc_a/leave"),
+        ("GET", "/spaces/spc_a/members?include_former=x"),
+        ("POST", "/spaces/spc_a/members/7/verify"),
+        ("POST", "/spaces/spc_a/invites/inv_a/approve"),
+        ("POST", "/spaces/spc_a/invites/inv_a/reject"),
+        ("POST", "/spaces/joins/preview"),
+        ("POST", "/spaces/joins"),
+    ] {
+        for body in [Some(wrong.clone()), Some(json!([])), None] {
+            app.request(method, &format!("/api{path}"), body)
+                .await
+                .expect_error(404, "spaces_disabled");
+        }
+    }
 
     let shared = format!("spc_{}", "a".repeat(22));
     upload(&app, &shared, "nota.txt", b"hola")
@@ -373,6 +421,47 @@ async fn upload(app: &App, space_id: &str, name: &str, content: &[u8]) -> Resp {
 }
 
 // Spaces ---------------------------------------------------------------------------------------------------------
+
+/// A vault is ready a moment before this device's sync is attached to it.
+#[tokio::test]
+async fn nothing_is_created_or_joined_until_the_personal_sync_is_attached() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, _) = Person::with_vault(dir.path(), "ana", ANA).await;
+    let space = ana.create_space("Familia").await;
+    let link = json!({"link": link_of(&ana.invite(&space).await)});
+    let carlos = Person::sign_in(dir.path(), "carlos", CARLOS).await;
+    let created = carlos.request("POST", "/vault", None).await.expect(200);
+    assert_eq!(created["vault"]["state"], "ready");
+
+    let chats = || std::fs::read_dir(dir.path().join("cloud/chats")).unwrap().count();
+    let before = chats();
+    let new = json!({"name": "Amigos", "color": "green"});
+    assert_eq!(carlos.get("/spaces").await.expect(200)["can_create"], false);
+    let preview = carlos.post("/spaces/joins/preview", link.clone()).await.expect(200);
+    assert_eq!(
+        (&preview["can_join"], &preview["reason"]),
+        (&json!(false), &json!("vault_not_ready"))
+    );
+    for (path, body) in [("/spaces", &new), ("/spaces/joins", &link)] {
+        carlos
+            .post(path, body.clone())
+            .await
+            .expect_error(409, "vault_not_ready");
+    }
+    assert_eq!(chats(), before, "nothing was created in Telegram");
+    assert_eq!(items(&carlos.get("/spaces").await.expect(200)).len(), 1);
+    assert!(items(&carlos.get("/spaces/joins").await.expect(200)).is_empty());
+
+    carlos.attach().await;
+    assert_eq!(carlos.get("/spaces").await.expect(200)["can_create"], true);
+    let preview = carlos.post("/spaces/joins/preview", link.clone()).await.expect(200);
+    assert_eq!((&preview["can_join"], &preview["reason"]), (&json!(true), &Value::Null));
+    let join = carlos.post("/spaces/joins", link).await.expect(200);
+    assert_eq!(join["state"], "waiting_approval");
+    carlos.post("/spaces", new).await.expect(200);
+    assert_eq!(items(&carlos.get("/spaces").await.expect(200)).len(), 2);
+}
 
 #[tokio::test]
 async fn spaces_are_created_changed_and_deleted_by_their_owner() {
@@ -424,7 +513,7 @@ async fn spaces_are_created_changed_and_deleted_by_their_owner() {
     );
     let id = created["id"].as_str().unwrap().to_string();
     let path = format!("/spaces/{id}");
-    ana.cycle().await;
+    settle(&[&ana]).await;
     let space = ana.get(&path).await.expect(200);
     assert_eq!(space["owner"], json!({"user_id": ANA, "name": "Ana Demo"}));
     assert_eq!(
@@ -457,9 +546,7 @@ async fn spaces_are_created_changed_and_deleted_by_their_owner() {
     );
     ana.cycle().await;
     ana.request("POST", &format!("{path}/repair"), None).await.expect(200);
-    for _ in 0..3 {
-        ana.cycle().await;
-    }
+    settle(&[&ana]).await;
     assert_eq!(ana.get(&path).await.expect(200)["repairing"], false);
 
     for missing in [
@@ -503,9 +590,7 @@ async fn spaces_are_created_changed_and_deleted_by_their_owner() {
         .request("DELETE", &path, Some(json!({"confirm_name": " La familia "})))
         .await;
     assert_eq!(deleted.expect(200), json!({"deleted": true}));
-    for _ in 0..3 {
-        ana.cycle().await;
-    }
+    settle(&[&ana]).await;
     let ended = ana.get(&path).await.expect(200);
     assert_eq!(ended["state"], "closed");
     assert!(ended["ended_at"].is_string());
@@ -628,9 +713,7 @@ async fn members_see_and_verify_each_other_and_only_the_owner_decides() {
     assert_eq!(removal["telegram_removed"], true);
     assert_eq!(removal["member"]["user_id"], CARLOS);
     assert_eq!(ana.get(&path).await.expect(200)["pending_removals"], json!([CARLOS]));
-    for _ in 0..6 {
-        ana.cycle().await;
-    }
+    settle(&[&ana]).await;
     assert_eq!(ana.get(&path).await.expect(200)["pending_removals"], json!([]));
     assert!(ana.member(&space, CARLOS).await["removed_at"].is_string());
     let left = items(&ana.get(&format!("{path}/members")).await.expect(200));
@@ -703,8 +786,9 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
 
     let preview = carlos
         .post("/spaces/joins/preview", json!({"link": invite["web_link"]}))
-        .await
-        .expect(200);
+        .await;
+    assert_eq!(preview.header("cache-control").as_deref(), Some("no-store"));
+    let preview = preview.expect(200);
     assert_eq!(preview["space"], json!({"name": "Familia", "color": "green"}));
     assert_eq!(preview["owner"], json!({"name": "Ana Demo"}));
     assert_eq!((&preview["can_join"], &preview["reason"]), (&json!(true), &Value::Null));
@@ -714,7 +798,9 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
         .expect(200);
     assert_eq!((&own["can_join"], &own["reason"]), (&json!(false), &json!("own_space")));
 
-    let join = carlos.post("/spaces/joins", json!({"link": link})).await.expect(200);
+    let join = carlos.post("/spaces/joins", json!({"link": link})).await;
+    assert_eq!(join.header("cache-control").as_deref(), Some("no-store"));
+    let join = join.expect(200);
     assert_eq!(join["state"], "waiting_approval");
     assert!(!join["safety_emojis"].as_array().unwrap().is_empty());
     assert!(join["error"].is_null());
@@ -764,7 +850,7 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
         .expect(200);
     assert_eq!(approved["approved"], json!({"user_id": CARLOS, "name": "Carlos Ruiz"}));
     assert_eq!((&approved["link"], &approved["qr"]), (&Value::Null, &Value::Null));
-    settle(&ana, &carlos).await;
+    settle(&[&ana, &carlos]).await;
 
     assert_eq!(carlos.get(&join_path).await.expect(200)["state"], "completed");
     let joined = carlos.attention("space_joined").await;
@@ -876,14 +962,16 @@ async fn a_readmission_needs_the_emojis_compared_and_verifies_nobody() {
     admit(&ana, &lost, &space, CARLOS).await;
     drop(lost);
 
-    // Carlos's personal space never synced, so his recovery kit brings back his vault but not this space.
+    // The lost device sent nothing of Carlos's personal space, so his recovery kit brings back his vault but not
+    // this space.
     let carlos = Person::sign_in(dir.path(), "carlos", CARLOS).await;
     carlos
         .post("/vault/unlock", json!({"recovery_code": recovery_code}))
         .await
         .expect(200);
+    carlos.attach().await;
     let (invite, join) = ask(&ana, &carlos, &space).await;
-    settle(&carlos, &ana).await;
+    settle(&[&carlos, &ana]).await;
     let asked = ana.invite_now(&space, &invite["id"]).await;
     let shown = asked["readmissions"][0].clone();
     assert_eq!(shown["user_id"], CARLOS, "{:?}", asked["readmissions"]);
@@ -916,7 +1004,7 @@ async fn a_readmission_needs_the_emojis_compared_and_verifies_nobody() {
     )
     .await
     .expect(200);
-    settle(&ana, &carlos).await;
+    settle(&[&ana, &carlos]).await;
     assert_eq!(carlos.get(&join_path).await.expect(200)["state"], "completed");
     assert_eq!(ana.member(&space, CARLOS).await["verified"], false);
 }

@@ -266,17 +266,19 @@ impl VideoPlaybackService {
         metadata.duration_ms = outcome.duration_ms.or(asset.metadata.duration_ms);
         metadata.taken_at = asset.metadata.taken_at;
         let source_ref = path.to_string_lossy().into_owned();
-        let mut blob_ref = self
+        let blob_ref = self
             .blob_store
             .store(
                 &source_ref,
                 Some(&asset.id),
                 BlobKind::Playback,
                 &metadata,
-                StoreOptions::default(),
+                StoreOptions {
+                    space_id: asset.space_id.clone(),
+                    ..StoreOptions::default()
+                },
             )
             .await?;
-        blob_ref.space_id = asset.space_id.clone();
         self.blob_refs.add(&blob_ref).await?;
         self.manifest
             .append(

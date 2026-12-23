@@ -294,8 +294,7 @@ impl BackupAssetsPort for AssetRepositoryBackupAssets {
 
     async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
         // Only a personal copy is a backup: a shared one goes away with the space.
-        let known = self.0.get_by_sha256_any(sha256).await?;
-        Ok(known.filter(|asset| asset.space_id == PERSONAL_SPACE_ID))
+        self.0.get_by_sha256_any(sha256, PERSONAL_SPACE_ID).await
     }
 }
 

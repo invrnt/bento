@@ -148,7 +148,7 @@ impl SharedSpaces {
     pub async fn preview_join(&self, link: &str) -> Result<JoinPreview, DomainError> {
         let _guard = self.locked().await;
         let link = InviteLink::parse(link)?;
-        let personal = self.deps.sessions.current(PERSONAL_SPACE_ID).await?;
+        let personal = self.ready_personal().await?;
         let mounted = self.mounted(&link.space_id).await?;
         let reason = if link.is_expired(self.deps.clock.now()) {
             Some(JoinBlock::Expired)

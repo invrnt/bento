@@ -26,6 +26,8 @@ pub struct TrashItem {
 /// A trashed row of a shared space (also one inside a trashed folder), as the purge rule sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SharedTrashRow {
+    /// The space is mounted on this device: otherwise nothing of it can be deleted from here.
+    pub mounted: bool,
     /// This person organizes the space.
     pub owned: bool,
     pub added_by: Option<i64>,
@@ -37,11 +39,11 @@ impl SharedTrashRow {
     /// Only the organizer and whoever added something may delete it for good. `me`: this person's Telegram account,
     /// `None` when it is not known, which allows nothing it would decide.
     pub fn may_purge(&self, me: Option<i64>) -> bool {
-        self.owned
-            || match self.added_by {
-                Some(creator) => me == Some(creator),
-                None => self.unsent,
-            }
+        let theirs = match self.added_by {
+            Some(creator) => me == Some(creator),
+            None => self.unsent,
+        };
+        self.mounted && (self.owned || theirs)
     }
 }
 
@@ -59,6 +61,7 @@ mod tests {
     #[test]
     fn only_the_organizer_and_whoever_added_it_may_purge_a_shared_row() {
         let row = |owned, added_by, unsent| SharedTrashRow {
+            mounted: true,
             owned,
             added_by,
             unsent,
@@ -69,6 +72,13 @@ mod tests {
         assert!(!row(false, Some(2), false).may_purge(None));
         assert!(row(false, None, true).may_purge(None));
         assert!(!row(false, None, false).may_purge(Some(2)));
+        for unmounted in [row(true, Some(2), false), row(false, None, true)] {
+            let unmounted = SharedTrashRow {
+                mounted: false,
+                ..unmounted
+            };
+            assert!(!unmounted.may_purge(Some(2)));
+        }
     }
 
     #[test]

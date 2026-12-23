@@ -10,7 +10,7 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value};
 
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, VAULT_NOT_READY};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{Hlc, SyncEntity, SyncOpKind, SyncOperation};
 use bento_ports::sync::{
@@ -22,7 +22,7 @@ use crate::db::engine::Database;
 use super::mapping::{TELEGRAM_BACKEND, parse_db_datetime};
 use super::records::{
     HlcCursor, Now, NowMs, OpWriter, asset_space, delete_state, get_state, internal_error, load_capture_config,
-    put_state, run_blocking, session_scope, sql_error, system_now_fn, system_now_ms_fn, validation_failed,
+    put_state, run_blocking, session_scope, sql_error, system_now_fn, system_now_ms_fn,
 };
 
 const CHUNK: usize = 500;
@@ -154,7 +154,7 @@ impl SQLiteHlcSource {
 
 fn cursor(conn: &Connection, now_ms: NowMs, now: Now) -> Result<HlcCursor<'_>, DomainError> {
     let config = load_capture_config(conn)?
-        .ok_or_else(|| validation_failed("Sync is not attached to a vault on this device"))?;
+        .ok_or_else(|| DomainError::simple(VAULT_NOT_READY, "Sync is not attached to a vault on this device"))?;
     Ok(HlcCursor::new(conn, &config.device_id, now_ms, now))
 }
 
@@ -562,7 +562,7 @@ mod tests {
     async fn hlc_source_needs_an_attached_vault_and_is_monotonic() {
         let test = TestDb::new();
         let source = SQLiteHlcSource::with_clock(test.db.clone(), fixed_ms(5_000), fixed_now());
-        assert_eq!(source.next().await.unwrap_err().code, "validation_failed");
+        assert_eq!(source.next().await.unwrap_err().code, VAULT_NOT_READY);
         set_capture(&test.db, "dev_local");
         let first = source.next().await.unwrap();
         source.observe("0000000000008000-000007-dev_peer").await.unwrap();

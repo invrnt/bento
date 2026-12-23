@@ -422,14 +422,22 @@ permanent, the tombstone in that person's vault is final, and their devices may 
 - Ending closes the invitations locally, drops the keys, publishes the tombstone and clears the steps. The content goes
   later with `purge_ended`, after the space's loop stopped: jobs (not running ones, nor `space_unmount`), journal
   events, assets with their files in batches of 200, other blobs, upload sessions, index journals, the remaining tables,
-  and `space_sync_state` last, so a purge cut short finds its work again. A local blob another space also uses becomes
-  that space's. `dismiss` refuses (`space_sync_pending`, `cleanup`) until nothing is left.
+  the space's own directories of local blobs, and `space_sync_state` last, so a purge cut short finds its work again.
+  `dismiss` refuses (`space_sync_pending`, `cleanup`) until nothing is left.
 - **Device removed from the personal vault**: the device that removes it notes a re-key in every mounted space, only
   once the vault's own keys rotated, because the new space keys are published under them (`DeviceRemovedPort`). The
   removed device deletes the keys of every space, invitation and join it knows (`forget_all`), also with the vault
   closed. `forget_all` deletes all it can even if a listing or a deletion fails, and `space.forget_pending` makes
   `reconcile` come back for the rest, unless the device was paired again. A re-key that could not be noted travels in its
   job.
+
+**Local blobs.** The same bytes in two spaces are two assets, each with its own upload and Telegram original, so their
+local blobs are separate too. A personal one keeps its id `local_<kind>_<sha256>` and its file
+`blobs/<kind>/<aa>/<bb>/<sha256>`; one of a shared space is `local_<kind>_<space_id>_<sha256>` in
+`blobs/<kind>/<space_id>/<aa>/<bb>/<sha256>`. The file is not shared either: the upload of one space deletes or
+adopts its file when it ends, which must not race with another space that is storing the same bytes. Rows of a shared space with the
+old id can only come from development data: they are read as before, and what another space uses of them becomes that
+space's when the space is purged.
 
 **Worker.** `SpaceSupervisor` (`bento_worker::spaces`) runs `reconcile`, starts and stops one sync loop per mounted
 space, then runs `purge_ended`, always after the loops of ended spaces stopped. It runs one second after start, every 60

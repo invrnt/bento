@@ -15,7 +15,7 @@ settings registry, so `/settings` neither shows nor changes it and a stored valu
 storage is `local`, `Services::shared_spaces()` is `None`: no lifecycle service, no shared sync loop, no personal
 `space_membership` or `space_invite` op, and `space_rekey` / `space_unmount` jobs succeed without doing anything. Rows
 of a database that had it on stay untouched. Any other `/spaces` route, `/spaces/personal` included, answers
-`spaces_disabled` then, before it looks at the body.
+`spaces_disabled` then, before it looks at the path, query or body, so also when those are not valid.
 
 ## 2. Storage (migration `0015_spaces`)
 
@@ -117,6 +117,8 @@ Built with Stage 35b; the rest of this section is Stage 36:
 - The purge rule. Someone may purge an item of a shared space when they organize it or added the item. An item nobody is
   recorded for may be purged only while this device has not sent it yet. A folder counts as one item: it stays whole when
   anything in it may not be purged. Purging by retention follows the same rule.
+- Items of a space that is not mounted here, or of any while the flag is off, stay in the trash and count as `kept`.
+  Telegram is not asked, and the rest of the batch goes on.
 - `POST /assets/upload` and `/assets/upload-local` accept as `space_id` a shared space this device has open. Content is
   a duplicate only within its space. The other creating routes still accept only `personal`, and listings do not tell
   spaces apart yet: with the flag on, items of a shared space show among the personal ones.
@@ -155,6 +157,10 @@ Built with Stage 35b; the rest of this section is Stage 36:
 As implemented (Stage 35b, `bento_http::routes_spaces`). Every answer of a `/spaces` route that succeeds, except the
 avatar, is `Cache-Control: no-store`. A change goes on when the client stops waiting for it:
 
+- The personal vault is ready for spaces once it is open and this device's sync is attached to it (the `capture` marker),
+  which the sync loop does moments after `POST /vault` or an unlock answers `ready`. Until then `can_create` is `false`,
+  the preview's `reason` is `vault_not_ready`, and creating, joining, leaving, and everything only the owner may do
+  answer `409 vault_not_ready` before anything is written or created in Telegram. The same request works later.
 - `POST /spaces` with the name and color of a creation that stopped halfway resumes it. `503`-class failures leave the
   creation under way: the reconciler finishes it.
 - Leave, delete and repair return once the request is written down and tried; they may finish later.

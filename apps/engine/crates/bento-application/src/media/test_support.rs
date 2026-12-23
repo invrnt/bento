@@ -199,12 +199,12 @@ impl AssetRepositoryPort for FakeAssets {
         Ok(())
     }
 
-    async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
+    async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
         Ok(self
             .assets
             .lock()
             .values()
-            .find(|asset| asset.metadata.sha256 == sha256)
+            .find(|asset| asset.metadata.sha256 == sha256 && asset.space_id == space_id)
             .cloned())
     }
 

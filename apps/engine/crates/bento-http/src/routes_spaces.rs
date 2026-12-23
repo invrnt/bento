@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{FromRequestParts, Path, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
@@ -335,12 +336,12 @@ pub async fn list_spaces(State(state): State<AppState>, headers: HeaderMap) -> R
 }
 
 pub async fn create_space(
+    Spaces(runtime): Spaces,
     State(state): State<AppState>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<SpaceCreateRequest>,
 ) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let info = _carry_out(&runtime, move |spaces| async move {
             spaces.create(&body.name, &body.color).await
         })
@@ -351,23 +352,24 @@ pub async fn create_space(
     _respond(&headers, result)
 }
 
-pub async fn space_detail(Path(space_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let result = async {
-        let runtime = _runtime(&state)?;
-        _space(&state, &runtime, &space_id).await
-    }
-    .await;
+pub async fn space_detail(
+    Spaces(runtime): Spaces,
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async { _space(&state, &runtime, &space_id).await }.await;
     _respond(&headers, result)
 }
 
 pub async fn update_space(
+    Spaces(runtime): Spaces,
     Path(space_id): Path<String>,
     State(state): State<AppState>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<SpaceUpdateRequest>,
 ) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let changes = SpaceChanges {
             name: body.name,
             color: body.color,
@@ -386,13 +388,13 @@ pub async fn update_space(
 }
 
 pub async fn delete_space(
+    Spaces(runtime): Spaces,
     Path(space_id): Path<String>,
-    State(state): State<AppState>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<SpaceDeleteRequest>,
 ) -> Response {
     let result = async {
-        _carry_out(&_runtime(&state)?, move |spaces| async move {
+        _carry_out(&runtime, move |spaces| async move {
             spaces.delete(&space_id, &body.confirm_name).await
         })
         .await?;
@@ -403,14 +405,14 @@ pub async fn delete_space(
 }
 
 pub async fn leave_space(
+    Spaces(runtime): Spaces,
     Path(space_id): Path<String>,
-    State(state): State<AppState>,
     headers: HeaderMap,
     OptionalValidJson(body): OptionalValidJson<SpaceLeaveRequest>,
 ) -> Response {
     let discard_pending = body.unwrap_or_default().discard_pending;
     let result = async {
-        _carry_out(&_runtime(&state)?, move |spaces| async move {
+        _carry_out(&runtime, move |spaces| async move {
             spaces.leave(&space_id, discard_pending).await
         })
         .await?;
@@ -420,25 +422,22 @@ pub async fn leave_space(
     _respond(&headers, result)
 }
 
-pub async fn dismiss_space(
-    Path(space_id): Path<String>,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Response {
+pub async fn dismiss_space(Spaces(runtime): Spaces, Path(space_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
-        _carry_out(&_runtime(&state)?, move |spaces| async move {
-            spaces.dismiss(&space_id).await
-        })
-        .await?;
+        _carry_out(&runtime, move |spaces| async move { spaces.dismiss(&space_id).await }).await?;
         Ok(SpaceDismissedResponse { dismissed: true })
     }
     .await;
     _respond(&headers, result)
 }
 
-pub async fn repair_space(Path(space_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn repair_space(
+    Spaces(runtime): Spaces,
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let id = space_id.clone();
         _carry_out(&runtime, move |spaces| async move { spaces.repair_access(&id).await }).await?;
         _space(&state, &runtime, &space_id).await
@@ -450,8 +449,8 @@ pub async fn repair_space(Path(space_id): Path<String>, State(state): State<AppS
 // Members -----------------------------------------------------------------------------------------------------
 
 pub async fn list_members(
+    Spaces(runtime): Spaces,
     Path(space_id): Path<String>,
-    State(state): State<AppState>,
     query: QueryParams,
     headers: HeaderMap,
 ) -> Response {
@@ -460,7 +459,7 @@ pub async fn list_members(
         Err(issue) => return request_validation_response(&[issue]),
     };
     let result = async {
-        let people = _runtime(&state)?.spaces.people(&space_id, include_former).await?;
+        let people = runtime.spaces.people(&space_id, include_former).await?;
         Ok(SpaceMembersResponse {
             items: people.iter().map(_member_response).collect(),
         })
@@ -470,12 +469,11 @@ pub async fn list_members(
 }
 
 pub async fn remove_member(
+    Spaces(runtime): Spaces,
     Path((space_id, user_id)): Path<(String, String)>,
-    State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let user_id = _user_id(&user_id)?;
         let (telegram_removed, member) = _carry_out(&runtime, move |spaces| async move {
             let telegram_removed = spaces.remove_member(&space_id, user_id).await?;
@@ -492,13 +490,13 @@ pub async fn remove_member(
 }
 
 pub async fn member_avatar(
+    Spaces(runtime): Spaces,
     Path((space_id, user_id)): Path<(String, String)>,
-    State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
     let photo = async {
         let user_id = _user_id(&user_id)?;
-        let photo = _runtime(&state)?.spaces.member_photo(&space_id, user_id).await?;
+        let photo = runtime.spaces.member_photo(&space_id, user_id).await?;
         photo
             .filter(|jpeg| !jpeg.is_empty())
             .ok_or_else(|| DomainError::simple("avatar_not_found", "This person has no profile photo"))
@@ -517,14 +515,14 @@ pub async fn member_avatar(
 }
 
 pub async fn verify_member(
+    Spaces(runtime): Spaces,
     Path((space_id, user_id)): Path<(String, String)>,
-    State(state): State<AppState>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<SpaceVerifyRequest>,
 ) -> Response {
     let result = async {
         let user_id = _user_id(&user_id)?;
-        let member = _runtime(&state)?
+        let member = runtime
             .spaces
             .verify_member(&space_id, user_id, body.verified, body.safety_emojis.as_deref())
             .await?;
@@ -536,15 +534,12 @@ pub async fn verify_member(
 
 // Invitations -------------------------------------------------------------------------------------------------
 
-pub async fn create_invite(
-    Path(space_id): Path<String>,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Response {
+pub async fn create_invite(Spaces(runtime): Spaces, Path(space_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
-        let invite = _carry_out(&_runtime(&state)?, move |spaces| async move {
-            spaces.create_invite(&space_id).await
-        })
+        let invite = _carry_out(
+            &runtime,
+            move |spaces| async move { spaces.create_invite(&space_id).await },
+        )
         .await?;
         Ok(_invite_response(&invite))
     }
@@ -552,9 +547,9 @@ pub async fn create_invite(
     _respond(&headers, result)
 }
 
-pub async fn list_invites(Path(space_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn list_invites(Spaces(runtime): Spaces, Path(space_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
-        let invites = _runtime(&state)?.spaces.invites(&space_id).await?;
+        let invites = runtime.spaces.invites(&space_id).await?;
         Ok(SpaceInvitesResponse {
             items: invites.iter().map(_invite_response).collect(),
         })
@@ -564,12 +559,12 @@ pub async fn list_invites(Path(space_id): Path<String>, State(state): State<AppS
 }
 
 pub async fn revoke_invite(
+    Spaces(runtime): Spaces,
     Path((space_id, invite_id)): Path<(String, String)>,
-    State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Response {
     let result = async {
-        let invite = _carry_out(&_runtime(&state)?, move |spaces| async move {
+        let invite = _carry_out(&runtime, move |spaces| async move {
             spaces.revoke_invite(&space_id, &invite_id).await
         })
         .await?;
@@ -580,13 +575,12 @@ pub async fn revoke_invite(
 }
 
 pub async fn approve_request(
+    Spaces(runtime): Spaces,
     Path((space_id, invite_id)): Path<(String, String)>,
-    State(state): State<AppState>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<SpaceApproveRequest>,
 ) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let sign_pub = body
             .sign_pub
             .as_deref()
@@ -614,13 +608,13 @@ pub async fn approve_request(
 }
 
 pub async fn reject_request(
+    Spaces(runtime): Spaces,
     Path((space_id, invite_id)): Path<(String, String)>,
-    State(state): State<AppState>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<SpaceRejectRequest>,
 ) -> Response {
     let result = async {
-        let invite = _carry_out(&_runtime(&state)?, move |spaces| async move {
+        let invite = _carry_out(&runtime, move |spaces| async move {
             spaces.reject_request(&space_id, &invite_id, body.user_id).await
         })
         .await?;
@@ -633,12 +627,11 @@ pub async fn reject_request(
 // Joins -------------------------------------------------------------------------------------------------------
 
 pub async fn preview_join(
-    State(state): State<AppState>,
+    Spaces(runtime): Spaces,
     headers: HeaderMap,
     body: Result<ValidJson<SpaceLinkRequest>, Response>,
 ) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let Ok(ValidJson(body)) = body else {
             return Ok(None);
         };
@@ -646,19 +639,18 @@ pub async fn preview_join(
     }
     .await;
     match result {
-        Ok(Some(preview)) => ok_json(&_preview_response(&preview)),
+        Ok(Some(preview)) => _respond(&headers, Ok(_preview_response(&preview))),
         Ok(None) => _missing_link(),
         Err(error) => _error_response(&headers, &error),
     }
 }
 
 pub async fn start_join(
-    State(state): State<AppState>,
+    Spaces(runtime): Spaces,
     headers: HeaderMap,
     body: Result<ValidJson<SpaceLinkRequest>, Response>,
 ) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let Ok(ValidJson(body)) = body else {
             return Ok(None);
         };
@@ -667,15 +659,14 @@ pub async fn start_join(
     }
     .await;
     match result {
-        Ok(Some(join)) => ok_json(&join),
+        Ok(Some(join)) => _respond(&headers, Ok(join)),
         Ok(None) => _missing_link(),
         Err(error) => _error_response(&headers, &error),
     }
 }
 
-pub async fn list_joins(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn list_joins(Spaces(runtime): Spaces, headers: HeaderMap) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let mut items = Vec::new();
         for join in runtime.spaces.joins().await? {
             items.push(_join_response(&runtime.spaces, &join).await?);
@@ -686,9 +677,8 @@ pub async fn list_joins(State(state): State<AppState>, headers: HeaderMap) -> Re
     _respond(&headers, result)
 }
 
-pub async fn join_detail(Path(join_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn join_detail(Spaces(runtime): Spaces, Path(join_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let join = runtime.spaces.join_status(&join_id).await?;
         _join_response(&runtime.spaces, &join).await
     }
@@ -696,9 +686,8 @@ pub async fn join_detail(Path(join_id): Path<String>, State(state): State<AppSta
     _respond(&headers, result)
 }
 
-pub async fn cancel_join(Path(join_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn cancel_join(Spaces(runtime): Spaces, Path(join_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
-        let runtime = _runtime(&state)?;
         let join = _carry_out(
             &runtime,
             move |spaces| async move { spaces.cancel_join(&join_id).await },
@@ -712,12 +701,20 @@ pub async fn cancel_join(Path(join_id): Path<String>, State(state): State<AppSta
 
 // Helpers -----------------------------------------------------------------------------------------------------
 
-/// The shared spaces of this process, or `spaces_disabled`.
-fn _runtime(state: &AppState) -> Result<Arc<SpacesRuntime>, DomainError> {
-    state
-        .services
-        .shared_spaces()?
-        .ok_or_else(|| invite_error(SPACES_DISABLED))
+/// The shared spaces of this process; answers `spaces_disabled` without them. First argument of every handler but the
+/// listing, so nothing else of the request is looked at before.
+pub struct Spaces(Arc<SpacesRuntime>);
+
+impl FromRequestParts<AppState> for Spaces {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let shared = state.services.shared_spaces();
+        shared
+            .and_then(|runtime| runtime.ok_or_else(|| invite_error(SPACES_DISABLED)))
+            .map(Self)
+            .map_err(|error| _error_response(&parts.headers, &error))
+    }
 }
 
 fn _directory(state: &AppState, shared: Option<&SpacesRuntime>) -> SpaceDirectory {

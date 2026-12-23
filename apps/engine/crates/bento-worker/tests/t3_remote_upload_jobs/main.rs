@@ -6,6 +6,7 @@
 //! end-to-end upload over the fake Telegram cloud lives in `bento-infrastructure/tests/t3_storage_pipeline`.
 
 mod remote;
+mod two_spaces;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -270,6 +271,8 @@ async fn vault_not_ready_at_run_time_skips_and_backfill_retries() {
 /// A fake media generator: a thumbnail and a preview per asset.
 struct FakeMediaGenerator {
     root: std::path::PathBuf,
+    /// Real media of the same bytes is the same; here it differs per asset unless this is set.
+    same_for_same_bytes: bool,
 }
 
 #[async_trait]
@@ -281,7 +284,12 @@ impl MediaGeneratorPort for FakeMediaGenerator {
         let mut files = Vec::new();
         for (kind, label) in [(BlobKind::Thumbnail, "thumb"), (BlobKind::Preview, "preview")] {
             let path = target.join(format!("{label}.jpg"));
-            let mut content = format!("{label}:{}:", asset.id).into_bytes();
+            let owner = if self.same_for_same_bytes {
+                ""
+            } else {
+                asset.id.as_str()
+            };
+            let mut content = format!("{label}:{owner}:").into_bytes();
             content.extend_from_slice(&head);
             std::fs::write(&path, &content).unwrap();
             files.push(GeneratedMediaFile {
@@ -320,13 +328,11 @@ impl BlobSourceMaterializerPort for Materializer {
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn thumbnails_upload_before_originals_and_previews_and_rows_follow_remote_ref() {
-    let (store, library) = remote_library();
+fn media_service(library: &Library, same_for_same_bytes: bool) -> MediaProcessingService {
     let components = &library.components;
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
     let blob_refs = SQLiteBlobRefCatalog::new(components.session_factory.clone(), clock.clone());
-    let media = MediaProcessingService::new(
+    MediaProcessingService::new(
         Arc::new(SQLiteAssetRepository::new(components.session_factory.clone())),
         Arc::new(blob_refs.clone()),
         Arc::new(SQLiteThumbnailCatalog::new(
@@ -338,11 +344,19 @@ async fn thumbnails_upload_before_originals_and_previews_and_rows_follow_remote_
         Arc::new(Materializer(components.materializer.clone())),
         Arc::new(FakeMediaGenerator {
             root: library.dir.path().join("generated"),
+            same_for_same_bytes,
         }),
         components.manifest.clone(),
         clock,
         Some(components.pipeline.clone()),
-    );
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn thumbnails_upload_before_originals_and_previews_and_rows_follow_remote_ref() {
+    let (store, library) = remote_library();
+    let components = &library.components;
+    let media = media_service(&library, false);
     let mut jpeg = b"\xff\xd8\xff".to_vec();
     jpeg.extend_from_slice(&b"jpeg".repeat(100));
     let result = library.ingest("playa.jpg", &jpeg).await;

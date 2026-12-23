@@ -158,6 +158,8 @@ pub const TELEGRAM_NOT_AVAILABLE: &str = "telegram_not_available";
 pub const TELEGRAM_FLOOD_WAIT: &str = "telegram_flood_wait";
 pub const VAULT_NOT_FOUND: &str = "vault_not_found";
 pub const VAULT_LOCKED: &str = "vault_locked";
+/// The personal vault is closed here, or its sync did not attach to it yet: shared spaces cannot be changed.
+pub const VAULT_NOT_READY: &str = "vault_not_ready";
 pub const VAULT_CREATION_IN_PROGRESS: &str = "vault_creation_in_progress";
 pub const VAULT_ALREADY_EXISTS: &str = "vault_already_exists";
 pub const RECOVERY_CODE_INVALID: &str = "recovery_code_invalid";

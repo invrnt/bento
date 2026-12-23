@@ -60,6 +60,8 @@ Use consistent JSON errors:
   device has not sent yet.
 - `space_request_changed` (`409`): the keys of a join request are not the ones the organizer was shown.
 - `space_readmission_unconfirmed` (`409`): giving a member new keys needs the organizer to compare the safety emojis.
+- `vault_not_ready` (`409`): the personal vault is not open on this device, or its sync is not attached to it yet
+  (moments after it is created or unlocked). Try again.
 - `spaces_disabled` (`404`): shared spaces are off (`BENTO_SPACES_ENABLED`) or the library is local.
 - `space_owner_required` (`403`): only the space's owner may do this.
 - `space_purge_not_allowed` (`403`): only the space's owner or whoever added an item may delete it forever.

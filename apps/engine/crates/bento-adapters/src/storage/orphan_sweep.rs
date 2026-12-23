@@ -11,7 +11,8 @@
 //! - the file is a regular file (never a symlink) last modified at least [`MIN_FILE_AGE`] ago, checked again
 //!   right before deleting it.
 //!
-//! Anything else (other names, depths, temporary files, symlinks) is left alone. Paths are never logged.
+//! Anything else (other names, depths, temporary files, symlinks) is left alone, so also the files of shared spaces
+//! (`<kind>/<space>/…`), which go with their space. Paths are never logged.
 //!
 //! It also empties the Telegram store's scratch directory (`cache/remote-blobs`, [`with_temp_dir`]) of temporary
 //! files a killed process left behind: `blob-*` and `bento-crypto-*` files and `batch-*` directories untouched for

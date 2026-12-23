@@ -148,17 +148,19 @@ impl MediaProcessingService {
             metadata.taken_at = asset.metadata.taken_at;
             metadata.exif = asset.metadata.exif.clone();
             let source_ref = generated.path.to_string_lossy().into_owned();
-            let mut blob_ref = self
+            let blob_ref = self
                 .blob_store
                 .store(
                     &source_ref,
                     Some(&asset.id),
                     generated.kind,
                     &metadata,
-                    StoreOptions::default(),
+                    StoreOptions {
+                        space_id: asset.space_id.clone(),
+                        ..StoreOptions::default()
+                    },
                 )
                 .await?;
-            blob_ref.space_id = asset.space_id.clone();
             if generated.kind == BlobKind::Thumbnail {
                 self.thumbnails
                     .add(&asset.id, &blob_ref, generated.width, generated.height)
