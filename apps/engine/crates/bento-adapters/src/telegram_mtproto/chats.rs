@@ -295,11 +295,12 @@ fn is_space_title(title: &str) -> bool {
     SpaceChannel::ALL.iter().any(|channel| channel.title() == title)
 }
 
-/// Whether a channel is one of Bento's own, never offered. Without its description (`None`), only the title tells.
+/// Whether a channel is one of Bento's own, never offered. Without its description (`None`), any title a vault or space
+/// channel could have is enough: hiding a chat for a moment is better than offering a vault as a destination.
 fn is_bento_channel(title: &str, about: Option<&str>) -> bool {
     match about {
         Some(about) => has_bento_marker(about),
-        None => is_space_title(title),
+        None => is_space_title(title) || title.starts_with(VAULT_TITLE_PREFIX),
     }
 }
 
@@ -310,6 +311,8 @@ fn casefold(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use bento_domain::vault::CHANNEL_TITLES;
+
     use super::*;
 
     #[test]
@@ -329,7 +332,13 @@ mod tests {
             assert!(!is_bento_channel(channel.title(), Some("hola")));
         }
         assert!(is_bento_channel("Bento recetas", Some("bento:v1:sync:vlt_x")));
-        assert!(!is_bento_channel("Bento recetas", None));
+        // Without its description it could be a vault, whose channels only the prefix gives away.
+        for (_, title) in CHANNEL_TITLES {
+            assert!(is_bento_channel(title, None), "{title}");
+        }
+        assert!(is_bento_channel("Bento recetas", None));
+        assert!(!is_bento_channel("Bento recetas", Some("hola")));
+        assert!(!is_bento_channel("Recetas", None));
     }
 
     #[test]

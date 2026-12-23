@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::SecondsFormat;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use bento_domain::errors::{DomainError, ErrorDetails, INTEGRITY_FAILED, VALIDATION_FAILED};
@@ -33,8 +34,8 @@ use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef,
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::sync_state::{
     BOOTSTRAP, CURSOR, EPOCH_FLOOR, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SNAPSHOT_REQUESTED_AT,
-    SPACE_EPOCH_GAP, SPACE_KEYS_MISSING, SPACE_REMOVED, SPACE_REMOVED_USERS, SPACE_RESERVED_CREATORS,
-    SPACE_SHARE_EPOCHS,
+    SPACE_EPOCH_GAP, SPACE_KEYS_MISSING, SPACE_MEMBER_ACTIVITY, SPACE_REMOVED, SPACE_REMOVED_USERS,
+    SPACE_RESERVED_CREATORS, SPACE_SHARE_EPOCHS,
 };
 use bento_domain::vault::canonical_json;
 use bento_ports::repositories::ClockPort as _;
@@ -309,6 +310,10 @@ impl SyncEngine {
                 .filter(|registry| check(registry).is_ok())
                 .ok_or_else(|| skip(refusal.as_str()))?;
         }
+        if member.user_id() == registry.owner_user_id {
+            self.note_activity(opened.user_id, opened.key_version, message.message_id)
+                .await?;
+        }
         let reserved = self.reserved_creators().await?;
         if self.state.is_batch_applied(&batch.batch_id).await? {
             self.release_creators(reserved, &creations, opened.user_id).await?;
@@ -347,6 +352,20 @@ impl SyncEngine {
         self.count_ops_since_snapshot(operations.len() as i64).await?;
         self.release_creators(reserved, &creations, opened.user_id).await?;
         Ok(Some(result.applied))
+    }
+
+    /// Remember that `user_id` signed `message_id` with keys that counted there ([`signed_after`]).
+    async fn note_activity(&self, user_id: i64, key_version: i64, message_id: i64) -> Result<(), DomainError> {
+        let mut activity = member_activity(self.values.get_json(SPACE_MEMBER_ACTIVITY).await?);
+        if activity.get(&user_id).is_some_and(|last| last.message_id >= message_id) {
+            return Ok(());
+        }
+        let last = MemberActivity {
+            message_id,
+            key_version,
+        };
+        activity.insert(user_id, last);
+        self.values.set_json(SPACE_MEMBER_ACTIVITY, &json!(activity)).await
     }
 
     /// Remember the author of what a batch below the floor creates (S35-R9): its author sends it again, but anyone who
@@ -1745,6 +1764,33 @@ pub async fn own_batches_unconfirmed(state: &dyn SyncStateRepositoryPort) -> Res
             .filter_map(Value::as_i64)
             .any(|message_id| message_id > cursor)
     }))
+}
+
+/// The last batch a member signed (`SPACE_MEMBER_ACTIVITY`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct MemberActivity {
+    message_id: i64,
+    key_version: i64,
+}
+
+fn member_activity(stored: Option<Value>) -> BTreeMap<i64, MemberActivity> {
+    stored
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default()
+}
+
+/// Whether this owner device met a batch that `user_id` signed with their keys of `key_version` after `message_id`.
+pub async fn signed_after(
+    state: &dyn SyncStateRepositoryPort,
+    user_id: i64,
+    key_version: i64,
+    message_id: i64,
+) -> Result<bool, DomainError> {
+    let stored = state.get_value(SPACE_MEMBER_ACTIVITY).await?;
+    let activity = member_activity(stored.and_then(|text| serde_json::from_str(&text).ok()));
+    Ok(activity
+        .get(&user_id)
+        .is_some_and(|last| last.key_version == key_version && last.message_id > message_id))
 }
 
 /// The pending `member` and `space` ops of a space's outbox.

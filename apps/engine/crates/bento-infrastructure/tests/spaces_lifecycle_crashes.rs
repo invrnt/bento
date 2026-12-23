@@ -76,9 +76,10 @@ async fn approve_waiting(owner: &Device, space_id: &str) {
             .iter()
             .find(|request| request.state == RequestState::Pending);
         if let (InviteState::Open, Some(request)) = (view.invite.state, waiting) {
+            let approval = as_shown(owner, space_id, &view.invite.id, request.user_id).await;
             owner
                 .spaces()
-                .approve_request(space_id, &view.invite.id, request.user_id)
+                .approve_request(space_id, &view.invite.id, &approval)
                 .await
                 .unwrap();
         }

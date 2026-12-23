@@ -322,9 +322,14 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 - **One person per invitation.** Two owner devices may approve different accounts before they hear of each other. All
   read the same channel and settle on the same person: whoever the first owner-signed grant is for, else the first who
   introduced themselves among those registered with it, else the approval that won in personal sync. The others are
-  banned, or removed like any member if they were registered. When nobody won, a registered member who is still in the
-  channels stays (readmission). A device that put an account out watches until 7 days after the expiry for a `member` row
+  banned, or removed like any member if they were registered. A member from before the invitation always stays (added
+  before it was made, or given new keys by it), and so does a registered member still in the channels when nobody won
+  (readmission). Nobody is banned or removed this way until this device's space cursor is at the end of the channel and
+  no key is missing: another owner device may have registered them. Until then the invitation is not done closing. A device that put an account out watches until 7 days after the expiry for a `member` row
   another device wrote without knowing, and removes that member.
+- **Hellos kept.** The first authentic one of each account, 50 in all, since anyone with the link can claim any account.
+  Active members and the approved account take the place of the last stranger. A device that reads an approval after it
+  passed over hellos for lack of room reads the channel again, once.
 - A rejected account stays rejected for that invitation: asking again is turned down without showing it.
 - The name of a new member is the one Telegram gave with the request, not the one in the hello.
 - Nobody is invited or admitted while this device lacks a key or knows it missed a keys message. An approved person then
@@ -339,11 +344,26 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 re-keyed first) has one way back in:
 
 1. The owner makes a new invitation and that person opens it. Their account never left the channels, so there is no
-   Telegram request: their hello, with new keys, shows up as a pending request marked in `InviteView.readmissions`.
-2. The owner approves it explicitly. Until then nothing changes.
+   Telegram request: their hello, with new keys, shows up as a pending request, and `InviteView.readmissions` has its
+   exact signing key and the safety emojis of that key and the owner's. The guest's device shows the same emojis from the
+   moment the link is opened (`SharedSpaces::join_safety_emojis`).
+2. The two people compare them and the owner approves that key and says they match. Without either it fails with
+   `space_readmission_unconfirmed`; for any other key, with `space_request_changed`. Until then nothing changes.
 3. The owner's device posts a keys message with `readmit`: next key version, new epoch, everyone granted again. The lost
    keys sign nothing and read nothing from there on.
 4. The grant follows, with `member_key_version` (the hello says 1, the registry has the new version).
+
+The comparison is required because a hello proves only that its author holds the link. Any member with an open link can
+write one that names another member, and nothing Bento reads says which account posted it. A first admission keeps it
+optional (D7), but once the request has keys the approval is for exactly the ones shown (`InviteView.introduced`).
+
+The approved key stays on the device where it was approved (`space.hello.<id>`), and only that device readmits. An
+account approved as someone new that turns out to be a member waits for the same confirmation, until the invitation
+expires.
+
+A member who signs a batch with their current keys after the hello has not lost them: the owner's device drops the
+request, and an approved readmission it has not posted yet ends the invitation. Their other devices get the keys by
+personal sync.
 
 Nobody but the owner can replace a member's keys. Someone removed or who left is not active, so `readmit` is refused for
 them, and approving them is `space_former_member`. The keys would allow it; it stays refused because the Telegram ban is
@@ -365,6 +385,14 @@ permanent, the tombstone in that person's vault is final, and their devices may 
 - An owner who changed keys cannot prove it to the guest. They close the invitation instead: at the end of the channel,
   at most every 10 minutes and before the expiry, the join asks for both links, and if both are closed and a last look
   finds no grant it ends with `space_invite_stale`. The person is still a member and comes back by readmission.
+- **A hello outlives its join.** The space may arrive by personal sync while this device's own hello waits (two links
+  opened on two devices, or a lost one that comes back and takes an old grant). The join then completes and its hello is
+  deleted from the channel, but the organizer may have read it, so its keys stay until the invitation is answered or
+  closed, or 30 days after the expiry. A grant for a later `member_key_version` than this device has is installed and
+  published to this person's other devices. The device looks when the space's sync reads something new or fails, and
+  otherwise every 10 minutes.
+- A new link replaces a join that has not posted a hello, or whose invitation expired. In the second case the old join
+  shows as `expired` and its keys are kept in the same way.
 - A join cannot be cancelled once its hello is being posted (`space_already_member`): the owner may have registered the
   person. Leaving the space undoes that.
 - A cancelled join keeps its link until the invitation ends and leaves the channels if the account is let in. The
@@ -377,7 +405,9 @@ permanent, the tombstone in that person's vault is final, and their devices may 
 **The end of a space.**
 
 - Leaving counts what this device has not sent: items whose original is only here, and queued changes. With any, and
-  without `discard_pending`, it fails with `space_uploads_pending` and starts nothing.
+  without `discard_pending`, it fails with `space_uploads_pending` and starts nothing. It is counted again on every pass
+  until the channels are left. The others take nothing signed after `left_at`, so an original added after that keeps the
+  space here until the person leaves again with `discard_pending`.
 - Leaving and deleting wait until their op is posted and met in this device's own pull. They stop waiting after 24
   hours, or when the space's sync is stopped by a missing or unreadable key or a missing keys message.
 - Access counts as lost after three refusals of both channels, at least 60 seconds apart and spanning at least 10
@@ -518,7 +548,7 @@ Steps 3–5 need no interaction. When both people are in the app they take secon
 
 - Someone who only sees the link cannot join without the owner admitting their Telegram account, and learns no key.
 - An account admitted by mistake that does not hold `k` gets no grant. An approved account that has posted no valid hello when the invite expires or is cancelled is removed from both channels by the owner's device.
-- An active attacker who both reads the link **and** can alter Sync messages (Telegram itself, when the link was sent through Telegram) could swap the invitee's keys in step 3. The **safety emojis** detect it: ten emojis from the pairing list, taken from `HKDF-SHA256(SHA-256(space_id | min(sign_pub_a, sign_pub_b) | max(...)), info = "bento/v1/space-safety")` (60 bits), the same on both people's screens for a pair of members. Comparing them is optional and marks the member as verified on that device; a member whose keys change loses the mark. A link shown as a QR and scanned in person never leaves the room.
+- An active attacker who both reads the link **and** can alter Sync messages (Telegram itself, when the link was sent through Telegram) could swap the invitee's keys in step 3. The **safety emojis** detect it: ten emojis from the pairing list, taken from `HKDF-SHA256(SHA-256(space_id | min(sign_pub_a, sign_pub_b) | max(...)), info = "bento/v1/space-safety")` (60 bits), the same on both people's screens for a pair of members. Comparing them is optional, except to give a member [new keys](#readmission), and marks the member as verified on that device; a member whose keys change loses the mark. A link shown as a QR and scanned in person never leaves the room.
 
 ## Leaving, removal, deletion
 

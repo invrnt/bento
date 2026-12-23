@@ -19,7 +19,7 @@ use bento_ports::spaces::{CHANNEL_NOT_LISTED, ChannelRole};
 
 use super::{ReconcileReport, SharedSpaces, SpaceParts, is_mounted};
 use crate::spaces::keys::{SPACE_OWNER_CANNOT_LEAVE, SPACE_SYNC_PENDING};
-use crate::sync::shared::{SPACE_KEYS_MISSING_CODE, SPACE_KEYS_UNREADABLE, epoch_gap};
+use crate::sync::shared::{SPACE_KEYS_MISSING_CODE, SPACE_KEYS_UNREADABLE, epoch_gap, pending_registry_ops};
 
 /// Refusals of both channels in a row, and the time they span, that count as having been removed.
 const ACCESS_LOST_CYCLES: i64 = 3;
@@ -291,12 +291,14 @@ impl SharedSpaces {
             let me = self.deps.registry.member(space_id, context.account.user_id).await?;
             // Not admitted here yet: nobody would accept what this person signs, so nobody can be told.
             if let Some(me) = me {
+                // Added after the person asked to leave: it goes first, however long it takes. Once the others know that
+                // this person left they take nothing more from them, so an original added after that stays here, and the
+                // space with it, until the person says to discard it.
+                if !discard_pending && self.unsent(space_id, parts).await?.is_some() {
+                    report.pending = true;
+                    return self.request_sync(parts).await;
+                }
                 if me.left_at.is_none() && me.removed_at.is_none() {
-                    // Added after the person asked to leave: it goes first, however long it takes.
-                    if !discard_pending && self.unsent(space_id, parts).await?.is_some() {
-                        report.pending = true;
-                        return self.request_sync(parts).await;
-                    }
                     let op = parts.writer.left_op(&context, since).await?;
                     parts.writer.record_ops(&context, &[op]).await?;
                 }
@@ -312,10 +314,12 @@ impl SharedSpaces {
         self.end_space(space_id, SpaceEndReason::Left).await
     }
 
-    /// `space_uploads_pending` when this device holds something the space does not have yet.
+    /// `space_uploads_pending` when this device holds something the space does not have yet. What this device has to say
+    /// about the member registry (that this person left) is not theirs to lose.
     async fn unsent(&self, space_id: &str, parts: &SpaceParts) -> Result<Option<DomainError>, DomainError> {
         let uploads = self.deps.cleanup.pending_uploads(space_id).await?;
-        let changes = parts.outbox.backlog(0).await?.count;
+        let registry = pending_registry_ops(parts.outbox.as_ref()).await?.len() as i64;
+        let changes = (parts.outbox.backlog(0).await?.count - registry).max(0);
         Ok((uploads + changes > 0).then(|| uploads_pending(uploads, changes)))
     }
 

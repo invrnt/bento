@@ -41,6 +41,10 @@ pub const SPACE_INVITE_REVOKED: &str = "space_invite_revoked";
 pub const SPACE_INVITE_USED: &str = "space_invite_used";
 pub const SPACE_INVITE_STALE: &str = "space_invite_stale";
 pub const SPACE_REQUEST_NOT_FOUND: &str = "space_request_not_found";
+/// The keys of a request are not the ones the organizer was shown.
+pub const SPACE_REQUEST_CHANGED: &str = "space_request_changed";
+/// Replacing the keys of a member needs the organizer to compare the safety emojis first.
+pub const SPACE_READMISSION_UNCONFIRMED: &str = "space_readmission_unconfirmed";
 pub const SPACE_ALREADY_MEMBER: &str = "space_already_member";
 pub const SPACE_FORMER_MEMBER: &str = "space_former_member";
 pub const SPACE_GRANT_INVALID: &str = "space_grant_invalid";
@@ -204,6 +208,8 @@ pub fn invite_error(code: &str) -> DomainError {
         SPACE_INVITE_USED => "This invitation was already used",
         SPACE_INVITE_STALE => "The organizer changed keys after sending this invitation",
         SPACE_REQUEST_NOT_FOUND => "Join request not found",
+        SPACE_REQUEST_CHANGED => "The keys of this request changed since it was shown",
+        SPACE_READMISSION_UNCONFIRMED => "Compare the safety emojis before giving a member new keys",
         SPACE_ALREADY_MEMBER => "Already a member of this space",
         SPACE_FORMER_MEMBER => "Someone who left or was removed cannot come back to the same space",
         SPACE_LIMIT_REACHED => "This device already has the maximum number of shared spaces",

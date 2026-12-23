@@ -353,7 +353,7 @@ impl SharedSpaces {
     }
 
     /// Whether this device replayed the channel: before that it meets people who left long ago.
-    async fn caught_up(&self, parts: &SpaceParts) -> Result<bool, DomainError> {
+    pub(super) async fn caught_up(&self, parts: &SpaceParts) -> Result<bool, DomainError> {
         Ok(parts.state.get_value(CURSOR).await?.is_some() && parts.state.get_value(BOOTSTRAP).await?.is_none())
     }
 

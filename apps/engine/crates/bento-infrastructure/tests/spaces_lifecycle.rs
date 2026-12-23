@@ -516,7 +516,10 @@ async fn a_cancelled_invitation_lets_nobody_in_and_does_not_burn_the_guest() {
     assert!(revoked.web_link.is_none() && revoked.deep_link.is_none());
     assert!(!ana.key_store.names().contains(&invite_store_name(invite_id)));
     assert!(ana.spaces().invites(&space).await.unwrap().is_empty());
-    let late = ana.spaces().approve_request(&space, invite_id, CARLOS).await;
+    let late = ana
+        .spaces()
+        .approve_request(&space, invite_id, &without_keys(CARLOS))
+        .await;
     assert_eq!(code(late), SPACE_INVITE_REVOKED);
 
     settle(&[&ana, &carlos]).await;
@@ -545,7 +548,10 @@ async fn an_invitation_expires_after_its_days() {
     assert!(beto.spaces().preview_join(link).await.unwrap().can_join);
 
     world.clock.advance((INVITE_LIFETIME_DAYS * 24 * 3600) as f64);
-    let late = ana.spaces().approve_request(&space, &view.invite.id, CARLOS).await;
+    let late = ana
+        .spaces()
+        .approve_request(&space, &view.invite.id, &without_keys(CARLOS))
+        .await;
     assert_eq!(code(late), SPACE_INVITE_EXPIRED);
     let preview = beto.spaces().preview_join(link).await.unwrap();
     assert_eq!((preview.can_join, preview.reason), (false, Some(JoinBlock::Expired)));
@@ -656,8 +662,13 @@ async fn two_devices_that_admit_different_people_end_with_one_of_them() {
     let tmp = tempfile::tempdir().unwrap();
     let world = World::new(tmp.path());
     let (ana, laptop, carlos, beto, space, invite_id) = two_guests_and_two_devices(&world).await;
-    ana.spaces().approve_request(&space, &invite_id, CARLOS).await.unwrap();
-    laptop.spaces().approve_request(&space, &invite_id, BETO).await.unwrap();
+    for (device, guest) in [(&ana, CARLOS), (&laptop, BETO)] {
+        device
+            .spaces()
+            .approve_request(&space, &invite_id, &without_keys(guest))
+            .await
+            .unwrap();
+    }
 
     let everyone = [&ana, &laptop, &carlos, &beto];
     settle(&everyone).await;
@@ -704,6 +715,12 @@ async fn cancelling_on_one_device_while_another_registers_the_guest_leaves_no_de
     laptop.reconcile().await;
     assert!(laptop.members(&space).await.contains(&CARLOS));
     ana.spaces().revoke_invite(&space, &view.invite.id).await.unwrap();
+    assert_eq!(
+        world.channels_of(CARLOS, &space).len(),
+        2,
+        "nobody is put out before this device read the whole channel"
+    );
+    ana.cycle().await;
     assert!(world.channels_of(CARLOS, &space).is_empty());
 
     for _ in 0..3 {
@@ -788,19 +805,10 @@ async fn a_join_ends_only_after_telegram_refused_it_for_ten_minutes() {
 
 // Leaving with work to send ----------------------------------------------------------------------------------------
 
-#[tokio::test]
-async fn leaving_says_what_would_be_lost_and_goes_on_only_when_told() {
-    let tmp = tempfile::tempdir().unwrap();
-    let world = World::new(tmp.path());
-    let ana = world.person("ana", ANA).await;
-    let carlos = world.person("carlos", CARLOS).await;
-    let space = create_space(&ana).await;
-    admit(&ana, &carlos, &space).await;
-    settle(&[&ana, &carlos]).await;
-    carlos.add_asset(&space, "asset_unsent").await;
-    // Its original never left this device.
+/// An item of `space` whose original never left `device`.
+fn add_unsent_original(device: &Device, space: &str) {
     let at = "2026-01-01 10:00:00.000000";
-    carlos
+    device
         .db
         .with_conn(|conn| {
             conn.execute_batch(&format!(
@@ -813,6 +821,19 @@ async fn leaving_says_what_would_be_lost_and_goes_on_only_when_told() {
             .map_err(DbError::from)
         })
         .unwrap();
+}
+
+#[tokio::test]
+async fn leaving_says_what_would_be_lost_and_goes_on_only_when_told() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    admit(&ana, &carlos, &space).await;
+    settle(&[&ana, &carlos]).await;
+    carlos.add_asset(&space, "asset_unsent").await;
+    add_unsent_original(&carlos, &space);
 
     let error = carlos.spaces().leave(&space, false).await.unwrap_err();
     assert_eq!(error.code, SPACE_UPLOADS_PENDING);
@@ -829,6 +850,36 @@ async fn leaving_says_what_would_be_lost_and_goes_on_only_when_told() {
     assert_eq!(carlos.overview(&space).await.info.state, SpaceState::Left);
     assert_eq!(carlos.leftovers(&space), Vec::<String>::new());
     assert_eq!(ana.members(&space).await, [ANA]);
+}
+
+#[tokio::test]
+async fn what_is_added_while_leaving_is_not_lost_either() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    admit(&ana, &carlos, &space).await;
+    settle(&[&ana, &carlos]).await;
+
+    carlos.spaces().leave(&space, false).await.unwrap();
+    let me = carlos.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+    assert!(
+        me.left_at.is_some() && carlos.is_mounted(&space).await,
+        "on his way out"
+    );
+    add_unsent_original(&carlos, &space);
+    settle(&[&carlos]).await;
+    assert!(carlos.is_mounted(&space).await);
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+    let error = carlos.spaces().leave(&space, false).await.unwrap_err();
+    assert_eq!(error.code, SPACE_UPLOADS_PENDING);
+    assert_eq!(error.details["uploads"], 1);
+
+    carlos.spaces().leave(&space, true).await.unwrap();
+    settle(&[&carlos]).await;
+    assert_eq!(carlos.overview(&space).await.info.state, SpaceState::Left);
+    assert_eq!(carlos.leftovers(&space), Vec::<String>::new());
 }
 
 // A device put out of the vault ------------------------------------------------------------------------------------

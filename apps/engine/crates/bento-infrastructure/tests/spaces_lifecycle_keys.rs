@@ -9,14 +9,16 @@ use std::collections::BTreeMap;
 
 use bento_adapters::db::engine::DbError;
 use bento_application::spaces::keyring_bytes;
+use bento_application::spaces::lifecycle::invites::RequestApproval;
 use bento_application::sync::shared::SPACE_KEYS_MISSING_CODE;
 use bento_domain::security::{SealPurpose, VaultKeyring};
 use bento_domain::space_crypto::{
     SIG_FIELD, document_signing_message, invite_grant_aad, key_commitment, keys_grant_aad, rekey_proof_message,
 };
 use bento_domain::space_invites::{
-    GrantSecrets, InviteLink, InviteState, JoinSecret, JoinState, RequestState, SPACE_INVITE_STALE, SpaceGrantDocument,
-    SpaceHello, TAG_FIELD,
+    GrantSecrets, InviteLink, InviteState, JoinSecret, JoinState, RequestState, SPACE_INVITE_STALE,
+    SPACE_READMISSION_UNCONFIRMED, SPACE_REQUEST_CHANGED, SPACE_REQUEST_NOT_FOUND, SpaceGrantDocument, SpaceHello,
+    TAG_FIELD,
 };
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, join_store_name};
 use bento_domain::space_rules::{KeysGrant, Rekey, SpaceHeader, SpaceKeysMessage};
@@ -30,7 +32,9 @@ use bento_ports::security::SpaceCryptoPort;
 use bento_ports::spaces::{SpaceInviteRepositoryPort, SpaceRegistryPort};
 use serde_json::{Map, Value};
 
-use spaces_lifecycle_support::{Device, Fault, World, admit, approve, ask_to_join, create_space, settle};
+use spaces_lifecycle_support::{
+    Device, Fault, World, admit, approve, as_shown, ask_to_join, create_space, settle, without_keys,
+};
 use spaces_support::{ANA, BETO, CARLOS, asset_fields, hlc, raw_op, space_crypto};
 
 const DAY: f64 = 86_400.0;
@@ -427,6 +431,26 @@ async fn s11_safety_emojis_differ_when_the_registry_has_other_keys() {
     }
 }
 
+/// What a holder of `link` who claims to be `user_id` posts to introduce `keys`.
+fn hello_as(link: &InviteLink, user_id: i64, keys: &MemberKeys) -> Vec<u8> {
+    let crypto = space_crypto();
+    let mut hello = SpaceHello::untagged_document(
+        &link.space_id,
+        &link.invite_id,
+        user_id,
+        "Carlos Ruiz",
+        None,
+        1,
+        &crypto.sign_public_key(keys).unwrap(),
+        &crypto.box_public_key(keys).unwrap(),
+    );
+    let tag = crypto
+        .invite_tag(&link.secret, &link.invite_id, &SpaceHello::tag_message(&hello))
+        .unwrap();
+    hello.insert(TAG_FIELD.into(), Value::from(b64url_encode(&tag)));
+    sign_into(&mut hello, keys)
+}
+
 #[tokio::test]
 async fn s11_a_hello_without_the_link_secret_admits_nobody() {
     let tmp = tempfile::tempdir().unwrap();
@@ -440,22 +464,11 @@ async fn s11_a_hello_without_the_link_secret_admits_nobody() {
 
     // Everything is right but the secret.
     let crypto = space_crypto();
-    let intruder = crypto.generate_member_keys(1);
-    let mut hello = SpaceHello::untagged_document(
-        &space,
-        &link.invite_id,
-        CARLOS,
-        "Carlos Ruiz",
-        None,
-        1,
-        &crypto.sign_public_key(&intruder).unwrap(),
-        &crypto.box_public_key(&intruder).unwrap(),
-    );
-    let tag = crypto
-        .invite_tag(&[7; 32], &link.invite_id, &SpaceHello::tag_message(&hello))
-        .unwrap();
-    hello.insert(TAG_FIELD.into(), Value::from(b64url_encode(&tag)));
-    let bytes = sign_into(&mut hello, &intruder);
+    let guess = InviteLink {
+        secret: vec![7; 32],
+        ..link.clone()
+    };
+    let bytes = hello_as(&guess, CARLOS, &crypto.generate_member_keys(1));
     assert!(SpaceHello::parse(&bytes).is_some());
     let layout = ana.context(&space).await.layout;
     carlos
@@ -701,7 +714,17 @@ async fn a_member_whose_only_device_was_lost_gets_new_keys_with_a_new_approval()
     settle(&[&ana, &beto, &carlos]).await;
     let invites = ana.spaces().invites(&space).await.unwrap();
     assert_eq!(invites.len(), 1);
-    assert_eq!(invites[0].readmissions, [CARLOS], "Ana sees what she is asked for");
+    let shown = &invites[0].readmissions;
+    assert_eq!(shown.len(), 1, "Ana sees what she is asked for");
+    assert_eq!(shown[0].user_id, CARLOS);
+    // Before she decides, both screens show the same emojis for the new keys.
+    let on_carlos = carlos
+        .spaces()
+        .join_safety_emojis(&join_id(&carlos).await)
+        .await
+        .unwrap();
+    assert!(!on_carlos.is_empty());
+    assert_eq!(shown[0].safety_emojis, on_carlos);
     assert_eq!(invites[0].requests[0].state, RequestState::Pending);
     assert!(!carlos.is_mounted(&space).await, "nothing happens before she decides");
     let row = ana.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
@@ -748,6 +771,383 @@ async fn registered_with_others(owner: &Device, other: &Device, guest: &Device, 
         owner.members(space).await,
         [owner.user_id, guest.user_id, other.user_id]
     );
+}
+
+/// The keys and the hello of one invitation Carlos opened with `phone` and another he opened with `laptop`: Ana gave the
+/// phone its keys and the phone does not know yet. Returns the laptop's join and its invitation.
+async fn two_invitations_for_one_person(
+    ana: &Device,
+    phone: &Device,
+    laptop: &Device,
+    space: &str,
+) -> (String, String) {
+    let first = ask_to_join(ana, phone, space).await;
+    let second = ana.spaces().create_invite(space).await.unwrap();
+    approve(ana, phone, space, &first.invite.id).await;
+    phone.reconcile().await;
+    let join = laptop.spaces().join(second.web_link.as_ref().unwrap()).await.unwrap();
+    assert_eq!(join.state, JoinState::Joining, "it introduced itself");
+    for _ in 0..4 {
+        ana.cycle().await;
+    }
+    assert_eq!(ana.members(space).await, [ANA, CARLOS]);
+    let invites = ana.spaces().invites(space).await.unwrap();
+    assert_eq!(invites.len(), 1, "the phone's is finished");
+    assert_eq!(invites[0].readmissions.len(), 1, "the laptop asks for new keys");
+    (join.id, second.invite.id)
+}
+
+fn has_join_keys(device: &Device, join_id: &str) -> bool {
+    device.key_store.get_sync(&join_store_name(join_id)).unwrap().is_some()
+}
+
+/// Every device of Carlos holds the keys the space has for him, and what they sign counts.
+async fn assert_carlos_is_well(world: &World, ana: &Device, devices: [&Device; 2], space: &str) {
+    let everyone = [ana, devices[0], devices[1]];
+    settle(&everyone).await;
+    // What only a look now and then finds.
+    world.clock.advance(11.0 * 60.0);
+    settle(&everyone).await;
+    let row = ana.shared.repository.member(space, CARLOS).await.unwrap().unwrap();
+    assert_eq!(row.key_version, 2);
+    for (index, device) in devices.into_iter().enumerate() {
+        let name = &device.name;
+        assert!(device.is_mounted(space).await, "{name}");
+        let keys = member_keys(device, space).await;
+        assert_eq!(row.sign_pub, space_crypto().sign_public_key(&keys).unwrap(), "{name}");
+        let asset_id = format!("asset_{index}");
+        device.add_asset(space, &asset_id).await;
+        settle(&everyone).await;
+        assert_eq!(ana.added_by(&asset_id), Some(CARLOS), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_hello_another_device_overtook_keeps_its_keys_until_it_is_settled() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let phone = world.person("carlos-phone", CARLOS).await;
+    let laptop = world.second_device("carlos-laptop", &phone).await;
+    let space = create_space(&ana).await;
+    let (join_id, invite_id) = two_invitations_for_one_person(&ana, &phone, &laptop, &space).await;
+    let shown = as_shown(&ana, &space, &invite_id, CARLOS).await;
+
+    // The phone gets its grant, and the laptop the space from the phone.
+    for device in [&phone, &phone, &laptop, &laptop] {
+        device.cycle().await;
+    }
+    for device in [&phone, &laptop] {
+        assert_eq!(device.key_version(&space).await, 1, "{}", device.name);
+    }
+    let join = laptop.spaces().join_status(&join_id).await.unwrap();
+    assert_eq!(join.state, JoinState::Completed);
+    assert!(has_join_keys(&laptop, &join_id), "Ana may be about to register them");
+    let posted = documents(&ana, &space, SyncMessageKind::Invite).await;
+    let withdrawn = posted
+        .iter()
+        .filter_map(|(_, bytes)| SpaceHello::parse(bytes))
+        .all(|hello| hello.invite_id != invite_id);
+    assert!(withdrawn, "nobody else has to answer it");
+
+    // She read it before that.
+    ana.spaces().approve_request(&space, &invite_id, &shown).await.unwrap();
+    assert_carlos_is_well(&world, &ana, [&laptop, &phone], &space).await;
+    assert!(!has_join_keys(&laptop, &join_id));
+}
+
+#[tokio::test]
+async fn a_lost_device_that_returns_with_an_old_grant_does_not_undo_a_readmission() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let phone = world.person("carlos-phone", CARLOS).await;
+    let laptop = world.second_device("carlos-laptop", &phone).await;
+    let space = create_space(&ana).await;
+    let (join_id, invite_id) = two_invitations_for_one_person(&ana, &phone, &laptop, &space).await;
+    approve(&ana, &laptop, &space, &invite_id).await;
+    settle(&[&ana]).await;
+    let row = ana.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+    assert_eq!(row.key_version, 2);
+
+    // The laptop's grant waits in the channel, and the phone takes its own first.
+    for _ in 0..2 {
+        phone.cycle().await;
+    }
+    assert_eq!(phone.key_version(&space).await, 1);
+    laptop.sync_personal().await;
+    assert_eq!(laptop.key_version(&space).await, 1, "the phone told it");
+    assert_carlos_is_well(&world, &ana, [&laptop, &phone], &space).await;
+    assert!(!has_join_keys(&laptop, &join_id));
+}
+
+#[tokio::test]
+async fn a_member_who_still_signs_is_not_given_new_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let phone = world.person("carlos-phone", CARLOS).await;
+    let laptop = world.second_device("carlos-laptop", &phone).await;
+    let space = create_space(&ana).await;
+    let (_, invite_id) = two_invitations_for_one_person(&ana, &phone, &laptop, &space).await;
+    let shown = as_shown(&ana, &space, &invite_id, CARLOS).await;
+
+    settle(&[&phone, &ana]).await;
+    phone.add_asset(&space, "asset_phone").await;
+    settle(&[&phone, &ana]).await;
+    assert_eq!(ana.added_by("asset_phone"), Some(CARLOS));
+    let invites = ana.spaces().invites(&space).await.unwrap();
+    assert!(invites[0].readmissions.is_empty());
+    assert_eq!(invites[0].requests[0].state, RequestState::Dismissed);
+    let late = ana.spaces().approve_request(&space, &invite_id, &shown).await;
+    assert_eq!(late.unwrap_err().code, SPACE_REQUEST_NOT_FOUND);
+    let row = ana.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+    assert_eq!(row.key_version, 1);
+}
+
+#[tokio::test]
+async fn a_member_who_claims_to_be_another_gets_nothing_without_the_emojis() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let Family {
+        ana,
+        carlos,
+        beto,
+        space,
+    } = family(&world).await;
+    let view = ana.spaces().create_invite(&space).await.unwrap();
+    let invite_id = view.invite.id.as_str();
+    let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
+    let crypto = space_crypto();
+    let intruder = crypto.generate_member_keys(1);
+    post_invite_document(&beto, &space, &hello_as(&link, CARLOS, &intruder)).await;
+    for _ in 0..2 {
+        ana.cycle().await;
+    }
+
+    let shown = ana.spaces().invites(&space).await.unwrap()[0].readmissions.clone();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].user_id, CARLOS);
+    assert_eq!(shown[0].sign_pub, crypto.sign_public_key(&intruder).unwrap());
+    let known = ana.spaces().safety_emojis(&space, CARLOS).await.unwrap();
+    assert_ne!(shown[0].safety_emojis, known, "Carlos sees others");
+
+    let approve = async |sign_pub: Option<Vec<u8>>, emojis_match: bool| {
+        let approval = RequestApproval {
+            user_id: CARLOS,
+            sign_pub,
+            emojis_match,
+        };
+        let result = ana.spaces().approve_request(&space, invite_id, &approval).await;
+        result.unwrap_err().code
+    };
+    let intruder_pub = shown[0].sign_pub.clone();
+    assert_eq!(
+        approve(None, false).await,
+        SPACE_READMISSION_UNCONFIRMED,
+        "as someone new"
+    );
+    assert_eq!(approve(Some(intruder_pub), false).await, SPACE_READMISSION_UNCONFIRMED);
+    assert_eq!(approve(Some(vec![9; 32]), true).await, SPACE_REQUEST_CHANGED);
+    settle(&[&ana, &beto, &carlos]).await;
+    for device in [&ana, &beto, &carlos] {
+        let row = device.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+        assert_eq!((row.key_version, device.epoch(&space).await), (1, 1), "{}", device.name);
+    }
+}
+
+/// Beto, who holds `link`, introduces himself as `count` people nobody knows.
+async fn flood(beto: &Device, space: &str, link: &InviteLink, count: i64) {
+    let keys = space_crypto().generate_member_keys(1);
+    for user_id in 0..count {
+        post_invite_document(beto, space, &hello_as(link, 9_000_000 + user_id, &keys)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_flood_of_hellos_hides_no_real_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let beto = world.person("beto", BETO).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    admit(&ana, &beto, &space).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana, &beto]).await;
+
+    // A member who asks again.
+    let view = ana.spaces().create_invite(&space).await.unwrap();
+    let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
+    flood(&beto, &space, &link, 60).await;
+    let new_keys = space_crypto().generate_member_keys(1);
+    post_invite_document(&beto, &space, &hello_as(&link, BETO, &new_keys)).await;
+    for _ in 0..2 {
+        ana.cycle().await;
+    }
+    let shown = as_shown(&ana, &space, &view.invite.id, BETO).await;
+    assert_eq!(shown.sign_pub, Some(space_crypto().sign_public_key(&new_keys).unwrap()));
+    ana.spaces().revoke_invite(&space, &view.invite.id).await.unwrap();
+
+    // Someone new, whom one device approved and whose hello the other read before it heard of that.
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
+    ana.cycle().await;
+    laptop.cycle().await;
+    flood(&beto, &space, &link, 60).await;
+    ana.spaces()
+        .approve_request(&space, &view.invite.id, &without_keys(CARLOS))
+        .await
+        .unwrap();
+    carlos.reconcile().await;
+    laptop.sync_space(&space).await.unwrap();
+    laptop.reconcile().await;
+    ana.sync_personal().await;
+    settle(&[&laptop, &carlos]).await;
+    assert!(carlos.is_mounted(&space).await);
+}
+
+#[tokio::test]
+async fn a_device_that_did_not_read_the_channel_puts_nobody_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana]).await;
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    ana.cycle().await;
+    laptop.cycle().await;
+
+    // Ana's first device registers Carlos and changes its keys before his grant, which ends the invitation.
+    carlos.cycle().await;
+    ana.reconcile().await;
+    assert_eq!(ana.members(&space).await, [ANA, CARLOS]);
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    world.clock.advance(16.0 * 60.0);
+    for _ in 0..2 {
+        ana.sync_space(&space).await.unwrap();
+    }
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    ana.sync_space(&space).await.unwrap();
+    settle(&[&ana]).await;
+    let invite = ana.shared.invites.invite(&view.invite.id).await.unwrap().unwrap();
+    assert_eq!(invite.state, InviteState::Revoked);
+
+    // The other one hears that it ended, but not of Carlos.
+    laptop.sync_personal().await;
+    let invite = laptop.shared.invites.invite(&view.invite.id).await.unwrap().unwrap();
+    assert_eq!(invite.state, InviteState::Revoked);
+    assert_eq!(laptop.members(&space).await, [ANA]);
+    assert!(laptop.reconcile().await.pending, "it is not done with the invitation");
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+
+    for _ in 0..2 {
+        settle(&[&laptop, &ana]).await;
+    }
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+    for device in [&ana, &laptop] {
+        assert_eq!(device.members(&space).await, [ANA, CARLOS], "{}", device.name);
+        assert!(
+            device.overview(&space).await.pending_removals.is_empty(),
+            "{}",
+            device.name
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_established_member_who_loses_an_invitation_to_someone_else_stays() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let lost = world.person("carlos-lost", CARLOS).await;
+    let carlos = world.second_device("carlos", &lost).await;
+    let space = create_space(&ana).await;
+    registered_without_keys(&ana, &lost, &space).await;
+    settle(&[&ana]).await;
+    drop(lost);
+
+    // Ana gives Carlos new keys with an invitation, on this device.
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    for _ in 0..2 {
+        ana.cycle().await;
+    }
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    ana.reconcile().await;
+    for _ in 0..2 {
+        ana.sync_space(&space).await.unwrap();
+    }
+    let row = ana.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
+    assert_eq!(row.key_version, 2);
+
+    // On her other one she approved Beto with the same link, and his grant came first.
+    let documents = documents(&ana, &space, SyncMessageKind::Invite).await;
+    let hello = documents
+        .iter()
+        .filter_map(|(_, bytes)| SpaceHello::parse(bytes))
+        .find(|hello| hello.invite_id == view.invite.id)
+        .unwrap();
+    let hello = SpaceHello { user_id: BETO, ..hello };
+    let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
+    let content = grant_content(&ana, &space, &link).await;
+    post_grant(&ana, &space, &hello, &content).await;
+    for _ in 0..2 {
+        settle(&[&ana]).await;
+    }
+    let invite = ana.shared.invites.invite(&view.invite.id).await.unwrap().unwrap();
+    assert_eq!(
+        (invite.state, invite.approved_user_id),
+        (InviteState::Completed, Some(BETO))
+    );
+    assert_eq!(ana.members(&space).await, [ANA, CARLOS]);
+    assert!(ana.overview(&space).await.pending_removals.is_empty());
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+}
+
+#[tokio::test]
+async fn a_guest_who_returns_after_the_invitation_ended_can_open_a_new_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    registered_without_keys(&ana, &carlos, &space).await;
+    let old = join_id(&carlos).await;
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    world.clock.advance(16.0 * 60.0);
+    for _ in 0..2 {
+        ana.sync_space(&space).await.unwrap();
+    }
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    ana.sync_space(&space).await.unwrap();
+    settle(&[&ana]).await;
+
+    // By now nobody can tell a closed link from an old one.
+    world.clock.advance(8.0 * DAY);
+    carlos.cycle().await;
+    assert_eq!(join_state(&carlos).await, JoinState::Joining);
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    let joins = carlos.spaces().joins().await.unwrap();
+    let new = joins.iter().find(|join| join.invite_id == view.invite.id).unwrap();
+    assert_eq!(new.state, JoinState::Joining);
+    let replaced = carlos.spaces().join_status(&old).await.unwrap();
+    assert_eq!(replaced.state, JoinState::Expired);
+    assert!(has_join_keys(&carlos, &old), "Ana could still answer it");
+
+    for _ in 0..2 {
+        ana.cycle().await;
+    }
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    settle(&[&ana, &carlos]).await;
+    assert!(carlos.is_mounted(&space).await);
+    assert_eq!(carlos.key_version(&space).await, 2);
+    assert!(!has_join_keys(&carlos, &new.id));
+    world.clock.advance(30.0 * DAY);
+    carlos.cycle().await;
+    assert!(!has_join_keys(&carlos, &old));
 }
 
 // S35-R3 ------------------------------------------------------------------------------------------------------

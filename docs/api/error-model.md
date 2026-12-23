@@ -56,6 +56,8 @@ Use consistent JSON errors:
   as having lost it. See [`shared-spaces-contract.md`](shared-spaces-contract.md) § 12.
 - `space_uploads_pending` (`409`, `details: {pending, uploads, changes}`): leaving a shared space would lose what this
   device has not sent yet.
+- `space_request_changed` (`409`): the keys of a join request are not the ones the organizer was shown.
+- `space_readmission_unconfirmed` (`409`): giving a member new keys needs the organizer to compare the safety emojis.
 - `telegram_not_configured`
 - `ocr_disabled`
 - `embeddings_disabled`

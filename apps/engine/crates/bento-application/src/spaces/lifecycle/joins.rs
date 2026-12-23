@@ -27,6 +27,7 @@ use bento_ports::spaces::{ChannelRole, JoinRequestResult, SpaceContext};
 use super::ended::AccessFailures;
 use super::invites::{SCAN_PAGES, hello_document};
 use super::{ReconcileReport, SharedSpaces, is_mounted};
+use crate::spaces::keys::safety_emojis;
 
 /// How long a finished join stays listed.
 const FINISHED_JOIN_HOURS: i64 = 24;
@@ -56,6 +57,12 @@ struct JoinProgress {
     /// Telegram refusing both channels, since the last time it did not.
     refusals: Option<AccessFailures>,
     links_checked_at: Option<DateTime<Utc>>,
+    /// The join is over for this person, but its hello may still be granted: its keys stay until that is settled.
+    watching: bool,
+    /// The hello was deleted because this person has the space by another way.
+    withdrawn: bool,
+    /// Its grant came after all and was installed.
+    granted: bool,
 }
 
 /// What a look for the grant ended in.
@@ -189,6 +196,7 @@ impl SharedSpaces {
             return Err(invite_error(SPACE_FORMER_MEMBER));
         }
         let mut replaced = Vec::new();
+        let mut outlived = Vec::new();
         for mut join in self.deps.invites.joins().await? {
             if join.space_id != link.space_id {
                 continue;
@@ -198,11 +206,20 @@ impl SharedSpaces {
                 self.require_slot().await?;
                 self.set_join(&mut join, JoinState::WaitingApproval, None).await?;
             }
+            let progress = self.join_progress(&join.id).await?;
             if !join.state.is_finished() {
-                // With another link of the same space, what is under way only gives in while nobody answered.
-                if join.invite_id == link.invite_id || join.state != JoinState::WaitingApproval {
+                // With another link of the same space, a join gives in while this device has not introduced itself, or
+                // once its invitation's time is up.
+                let introduced = progress.posting || join.state != JoinState::WaitingApproval;
+                if join.invite_id == link.invite_id || (introduced && join.expires_at > now) {
                     return self.try_join(&personal, join).await;
                 }
+                if introduced {
+                    outlived.push((join, progress));
+                    continue;
+                }
+            } else if progress.watching {
+                continue;
             }
             replaced.push(join.id);
         }
@@ -251,6 +268,13 @@ impl SharedSpaces {
             self.forget_join(&join_id).await?;
             self.deps.invites.delete_join(&join_id).await?;
         }
+        // The organizer may still answer their hello: the keys stay.
+        for (mut old, mut progress) in outlived {
+            progress.watching = true;
+            self.save_join_progress(&old.id, &progress).await?;
+            self.set_join(&mut old, JoinState::Expired, Some(SPACE_INVITE_EXPIRED))
+                .await?;
+        }
         self.try_join(&personal, join).await
     }
 
@@ -268,6 +292,18 @@ impl SharedSpaces {
             .join(join_id)
             .await?
             .ok_or_else(|| DomainError::simple(SPACE_NOT_FOUND, "Join not found"))
+    }
+
+    /// The emojis to compare with the organizer's screen before they approve: this join's own new keys against the
+    /// organizer's in the link. Empty once the join needs its keys no more.
+    pub async fn join_safety_emojis(&self, join_id: &str) -> Result<Vec<String>, DomainError> {
+        self.join_status(join_id).await?;
+        let Some(secret) = self.join_secret(join_id).await? else {
+            return Ok(Vec::new());
+        };
+        let crypto = self.deps.crypto.as_ref();
+        let mine = crypto.sign_public_key(&secret.member)?;
+        safety_emojis(crypto, &secret.link.space_id, &mine, &secret.link.owner_sign_pub)
     }
 
     /// Give up a join. If the organizer still lets this account in, it leaves again by itself. Too late once this
@@ -316,7 +352,7 @@ impl SharedSpaces {
         };
         for mut join in joins {
             let result = if join.state.is_finished() {
-                self.tidy_finished(&join).await
+                self.tidy_finished(&personal, &mut join).await
             } else {
                 self.step_join(&personal, &mut join).await
             };
@@ -346,7 +382,9 @@ impl SharedSpaces {
             self.set_join(join, JoinState::Bootstrapping, None).await?;
         }
         if join.state == JoinState::Bootstrapping {
-            return self.finish_join(join).await;
+            // First: with the other device's older keys the first download may never end.
+            let waiting = self.watch_hello(personal, join).await?;
+            return self.finish_join(join, waiting).await;
         }
         if self.was_member(&join.space_id).await? {
             return self.fail_join(join, JoinState::Failed, SPACE_FORMER_MEMBER).await;
@@ -603,6 +641,28 @@ impl SharedSpaces {
         secret: &JoinSecret,
         content: GrantSecrets,
     ) -> Result<(), DomainError> {
+        if !self.install_grant(personal, join, secret, content).await? {
+            return self.fail_join(join, JoinState::Failed, SPACE_GRANT_INVALID).await;
+        }
+        self.set_join(join, JoinState::Bootstrapping, None).await?;
+        tracing::info!("Joined a shared space");
+        self.finish_join(join, false).await
+    }
+
+    /// Mount the space with what the organizer gave, or give it this join's newer keys. `false` when other keys of the
+    /// space are here already and these contradict them.
+    async fn install_grant(
+        &self,
+        personal: &SpaceContext,
+        join: &JoinRow,
+        secret: &JoinSecret,
+        content: GrantSecrets,
+    ) -> Result<bool, DomainError> {
+        let mut progress = self.join_progress(&join.id).await?;
+        progress.granted = true;
+        // Anything published before had other keys.
+        progress.published = false;
+        self.save_join_progress(&join.id, &progress).await?;
         // The organizer registered these keys as this person's next ones when they were a member already.
         let member = MemberKeys {
             key_version: content.member_key_version.unwrap_or(secret.member.key_version),
@@ -627,20 +687,113 @@ impl SharedSpaces {
             })
             .await;
         match installed {
-            Ok(_) => {}
-            // Other keys of this space are here already, and these contradict them.
-            Err(error) if error.code == INTEGRITY_FAILED => {
-                return self.fail_join(join, JoinState::Failed, SPACE_GRANT_INVALID).await;
-            }
-            Err(error) => return Err(error),
+            Ok(_) => Ok(true),
+            Err(error) if error.code == INTEGRITY_FAILED => Ok(false),
+            Err(error) => Err(error),
         }
-        self.set_join(join, JoinState::Bootstrapping, None).await?;
-        tracing::info!("Joined a shared space");
-        self.finish_join(join).await
+    }
+
+    /// Whether the hello of `join` may still be granted although this person has the space by another way, or a newer
+    /// link took the join's place. The organizer may have read it already: then they replace this person's keys with
+    /// the ones it announced, which only this join has. When that grant comes, its keys are installed here.
+    async fn watch_hello(&self, personal: &SpaceContext, join: &JoinRow) -> Result<bool, DomainError> {
+        let secret = match self.join_secret(&join.id).await {
+            Ok(Some(secret)) => secret,
+            Ok(None) => return Ok(false),
+            Err(error) if error.code == INTEGRITY_FAILED => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        let mut progress = self.join_progress(&join.id).await?;
+        let (true, Some(sync), Some(files)) = (progress.posting, progress.sync_channel_id, progress.files_channel_id)
+        else {
+            return Ok(false);
+        };
+        let now = self.deps.clock.now();
+        if join.expires_at + Duration::days(GRANT_WAIT_DAYS) <= now || self.was_member(&join.space_id).await? {
+            return Ok(false);
+        }
+        let context = self.deps.sessions.current(&join.space_id).await?;
+        let held = context
+            .as_ref()
+            .and_then(|context| context.member.as_ref())
+            .map(|member| member.keys());
+        if held
+            .as_ref()
+            .is_some_and(|held| held.sign_priv == secret.member.sign_priv)
+        {
+            return Ok(false);
+        }
+
+        // The space's own sync says when there is something new to read; without it, now and then.
+        let recently = |at: DateTime<Utc>| now - at < Duration::minutes(LINK_CHECK_MINUTES);
+        let due = !progress.links_checked_at.is_some_and(recently);
+        let news = held.is_some() && {
+            // A loop that stopped may be waiting for the very keys the grant brings.
+            let parts = self.parts(&join.space_id)?;
+            let cursor = parts.state.get_value(CURSOR).await?;
+            self.loop_error(&parts).await?.is_some()
+                || cursor
+                    .and_then(|text| text.parse::<i64>().ok())
+                    .is_none_or(|cursor| cursor > progress.after)
+        };
+        if !due && !news {
+            return Ok(true);
+        }
+        if due {
+            progress.links_checked_at = Some(now);
+            self.save_join_progress(&join.id, &progress).await?;
+        }
+        let layout = VaultLayout {
+            vault_id: join.space_id.clone(),
+            files_channel_id: files,
+            sync_channel_id: sync,
+            inbox_channel_id: 0,
+        };
+        if held.is_none() && self.deps.telegram.my_role(sync).await? == ChannelRole::None {
+            return Ok(true);
+        }
+        if held.is_some() && !progress.withdrawn && !secret.hellos.is_empty() {
+            // Nobody has to answer it any more, if they did not read it yet.
+            match self.deps.transport.delete_sync_messages(&layout, &secret.hellos).await {
+                Ok(()) => {
+                    progress.withdrawn = true;
+                    self.save_join_progress(&join.id, &progress).await?;
+                }
+                Err(error) => tracing::info!("Could not withdraw this person's hello yet ({})", error.code),
+            }
+        }
+
+        let mut scan = self.find_grant(personal, join, &secret, &mut progress, &layout).await?;
+        // A grant that cannot be used, or that another device of this person got, is the only one there will be.
+        let answered = |progress: &JoinProgress| progress.foreign_grant || progress.refused.is_some();
+        if due && matches!(scan, GrantScan::AtEnd) && !answered(&progress) && self.links_revoked(&secret).await? {
+            // The organizer gives the keys before they close the invitation: what is there now is all there will be.
+            scan = self.find_grant(personal, join, &secret, &mut progress, &layout).await?;
+            if matches!(scan, GrantScan::AtEnd) {
+                return Ok(false);
+            }
+        }
+        match scan {
+            GrantScan::Valid(content) => {
+                let version = content.member_key_version.unwrap_or(secret.member.key_version);
+                let newer = held.is_none_or(|held| version > held.key_version);
+                if newer && !self.install_grant(personal, join, &secret, *content).await? {
+                    tracing::warn!("A late grant of a shared space contradicts the keys this device has");
+                }
+                Ok(false)
+            }
+            GrantScan::More => {
+                progress.links_checked_at = None;
+                self.save_join_progress(&join.id, &progress).await?;
+                Ok(true)
+            }
+            GrantScan::AtEnd => Ok(!answered(&progress)),
+        }
     }
 
     /// The space is mounted: tell this person's other devices, tidy the channels, wait for the first download.
-    async fn finish_join(&self, join: &mut JoinRow) -> Result<(), DomainError> {
+    /// `waiting`: this join's hello may still be granted, so its keys stay.
+    async fn finish_join(&self, join: &mut JoinRow, waiting: bool) -> Result<(), DomainError> {
         let row = match self.deps.spaces.get(&join.space_id).await? {
             Some(row) if is_mounted(row.state) => row,
             _ => return self.fail_join(join, JoinState::Failed, SPACE_ACCESS_LOST).await,
@@ -658,7 +811,13 @@ impl SharedSpaces {
         if parts.state.get_value(CURSOR).await?.is_none() || parts.state.get_value(BOOTSTRAP).await?.is_some() {
             return Ok(());
         }
+        if waiting {
+            progress.watching = true;
+            self.save_join_progress(&join.id, &progress).await?;
+            return self.set_join(join, JoinState::Completed, None).await;
+        }
         let hellos = match self.join_secret(&join.id).await {
+            Ok(Some(_)) if progress.withdrawn => Vec::new(),
             Ok(Some(secret)) => secret.hellos,
             Ok(None) => Vec::new(),
             Err(error) if error.code == INTEGRITY_FAILED => Vec::new(),
@@ -682,14 +841,26 @@ impl SharedSpaces {
         self.forget_join(&join.id).await
     }
 
-    /// A cancelled join keeps its link until the invitation ends, to leave if it is let in after all; the others drop
-    /// what a crash left behind. Old rows go.
-    async fn tidy_finished(&self, join: &JoinRow) -> Result<(), DomainError> {
+    /// A cancelled join keeps its link until the invitation ends, to leave if it is let in after all; one whose hello may
+    /// still be granted keeps its keys ([`SharedSpaces::watch_hello`]); the others drop what a crash left behind. Old
+    /// rows go.
+    async fn tidy_finished(&self, personal: &SpaceContext, join: &mut JoinRow) -> Result<(), DomainError> {
         if join.state == JoinState::Cancelled {
             if self.watch_cancelled(join).await? {
                 return Ok(());
             }
         } else if self.deps.key_store.get(&join_store_name(&join.id)).await?.is_some() {
+            if self.join_progress(&join.id).await?.watching {
+                if self.watch_hello(personal, join).await? {
+                    return Ok(());
+                }
+                // Its grant came: this person's other devices need the keys too.
+                let progress = self.join_progress(&join.id).await?;
+                if progress.granted && !progress.published && self.mounted(&join.space_id).await? {
+                    self.set_join(join, JoinState::Bootstrapping, None).await?;
+                    return self.finish_join(join, false).await;
+                }
+            }
             self.forget_join(&join.id).await?;
         }
         if join.updated_at < self.deps.clock.now() - Duration::hours(FINISHED_JOIN_HOURS) {

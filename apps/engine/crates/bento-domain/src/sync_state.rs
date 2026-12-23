@@ -133,6 +133,9 @@ pub const SPACE_POSTED_KEYS: &str = "space.posted_keys";
 /// Shared spaces: `{"<entity>:<id>": user_id}`, who created what a batch below the epoch floor introduces, until its
 /// author sends it again (S35-R9).
 pub const SPACE_RESERVED_CREATORS: &str = "space.reserved_creators";
+/// Shared spaces, owner devices: `{user_id: {message_id, key_version}}`, the last batch each member signed. Whoever
+/// still signs has not lost their keys.
+pub const SPACE_MEMBER_ACTIVITY: &str = "space.member_activity";
 /// Shared spaces, owner devices: prefix of what this device read about each invitation (the hellos and the grant found
 /// up to a message).
 pub const SPACE_HELLO_PREFIX: &str = "space.hello.";

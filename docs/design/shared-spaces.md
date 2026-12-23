@@ -33,7 +33,7 @@ These are product choices the contracts already assume. Each has the recommended
 | D4 | Deleting for good | Anyone trashes and restores; only whoever added an item, or the organizer, deletes it forever; 30-day trash | Any member can delete forever |
 | D5 | Favorites in a shared space | Shared by the group ("Favoritos de Familia") | Private per person (a new personal entity; a later addition that does not break the contract) |
 | D6 | Moving between spaces | Uploads again in v1; instant copy is the optional Stage 41 | Block the release on instant copy |
-| D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
+| D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional for someone new, required to give a member new keys (readmission; decided in the review of Stage 35a) | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
 | D8 | Release | Behind a flag until Stage 40 passes; first shown in the first release after Stage 40 (`main` is at 0.5.0 today) | Ship pieces as they land |
 | D9 | Notifications | "Carlos añadió 24 fotos a Familia", at most one per person per day, on by default, switch per space | Off by default |
 | D10 | Phone backup into a space | Per backup folder, chosen explicitly, new photos only | A single "share all my camera photos" switch |
@@ -52,6 +52,11 @@ These are product choices the contracts already assume. Each has the recommended
 
 - A member can leak everything they can read, trash (not destroy) everything, and rename or move things. The trash, the bulk-deletion alert and attribution are the mitigations.
 - An attacker who reads the invitation link **and** can rewrite Sync messages (Telegram, for a link sent through Telegram) can substitute the invitee's keys unless the two people compare the safety emojis.
+- Any member who holds an open link can introduce keys of their own in another person's name. For a member, that only
+  works if the organizer says that emojis match which do not. For someone new, whose comparison is optional, the
+  invitation would go to the impostor's keys and the real guest would get nothing; the emojis show it. The first hello
+  of an account wins, so an impostor can also spoil an invitation for the person it was meant for: cancel it and send
+  a new one to that person only.
 - The organizer admits a Telegram account by its name and photo, which can be imitated. The card says whether the account is a contact.
 - A device that a person is removing from their personal vault, if it is hostile and still has its Telegram session, can race that person's re-key in a shared space and take over their membership there. The organizer's remedy is to remove and invite that person again. (The personal vault has the same class of race between a removed device and a rotation.)
 - A removed member keeps what their devices downloaded. Old ciphertext is not re-encrypted, but they can no longer fetch it.
@@ -79,6 +84,7 @@ Two real accounts (the maintainer's secondary plus one more), a throwaway progra
 | T7 | A member can mute, archive and add to its `Bento` folder channels it does not own; `LeaveChannel` works; `DeleteChannel` by the creator makes members get a clean error | Adjust tidy-up and detection |
 | T8 | Flood limits when four accounts post to one channel resemble the single-account ones | Per-space budgets |
 | T9 | A user with post rights can re-send an existing document by reference into another channel without uploading (only needed for Stage 41) | Drop Stage 41 |
+| T10 | Something reliably tells the organizer which account posted a given message in a broadcast channel (the channel's admin log, `from_id` with author profiles on, anything else), for how long, and whether an admin can hide it | Nothing changes: a hello stays unattributed and readmission keeps needing the emojis. If it holds, the organizer's device can refuse a hello whose author is not the account it names |
 
 The spike has not run. Stage 35a was written against Telegram's documented behaviour, and these details of its MTProto
 adapter (`telegram_mtproto::spaces`) are **unverified** until it does:
@@ -141,6 +147,7 @@ Rules, limits and formats: [architecture](../architecture/shared-spaces.md#stage
   invitation, is banned from that space until the organizer lifts the ban in Telegram.
 - Former members cannot come back with the same account. The readmission protocol would be safe for them too; what is
   missing is lifting the Telegram ban, a second life for the tombstone in their vault, and waiting for the purge.
+- A readmission is carried out only by the owner device it was approved on; if that one is lost, approve it on another.
 - An organizer whose devices stay off for more than 30 days after an invitation expired leaves its guest without keys;
   a new invitation solves it.
 - The space jobs share the worker's queue with every other job. They only wake the supervisor, which has its own timer.
@@ -192,6 +199,10 @@ Suggested split for the wave (each writer owns its files, nobody else edits them
     slow answer (or a flood wait) in one space delays every other operation, the ones a person asks for included.
   - **Entities passed over with the flag off.** A device that read `space_membership` or `space_invite` entities while
     the flag was off skipped them. Turning it on by default must make those devices read them again.
+  - **Stale access hashes.** A stored access hash of a space channel that Telegram answers with `CHANNEL_INVALID` is
+    never learned again (`find_space_channel`).
+  - **Grants signed with old owner keys.** Every key the owner ever had counts when a device looks for whom the first
+    grant of an invitation is for (`scan_invite`). Whoever holds a retired owner key could decide who wins it.
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.

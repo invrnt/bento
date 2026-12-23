@@ -19,7 +19,7 @@ use bento_adapters::repositories::SQLiteAssetRepository;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::security::key_store::InMemoryKeyStore;
 use bento_adapters::sync::{SQLiteSyncAdapters, SQLiteSyncAdaptersOptions, install_change_capture_with};
-use bento_application::spaces::lifecycle::invites::InviteView;
+use bento_application::spaces::lifecycle::invites::{InviteView, RequestApproval};
 use bento_application::spaces::lifecycle::{ReconcileReport, SharedSpaces};
 use bento_application::spaces::space_vault::SpaceVaultSession;
 use bento_application::sync::engine::{SyncEngine, SyncEngineDeps, SyncEngineOptions};
@@ -867,10 +867,35 @@ pub async fn ask_to_join(owner: &Device, guest: &Device, space_id: &str) -> Invi
     view
 }
 
+/// The approval of a request that came without keys.
+pub fn without_keys(user_id: i64) -> RequestApproval {
+    RequestApproval {
+        user_id,
+        sign_pub: None,
+        emojis_match: false,
+    }
+}
+
+/// The approval of what `owner` is shown of the request of `user_id` now, with the emojis compared.
+pub async fn as_shown(owner: &Device, space_id: &str, invite_id: &str, user_id: i64) -> RequestApproval {
+    let views = owner.spaces().invites(space_id).await.unwrap();
+    let view = views.iter().find(|view| view.invite.id == invite_id);
+    let keys = view.and_then(|view| {
+        let mut keys = view.readmissions.iter().chain(&view.introduced);
+        keys.find(|keys| keys.user_id == user_id)
+    });
+    RequestApproval {
+        user_id,
+        sign_pub: keys.map(|keys| keys.sign_pub.clone()),
+        emojis_match: keys.is_some(),
+    }
+}
+
 pub async fn approve(owner: &Device, guest: &Device, space_id: &str, invite_id: &str) {
+    let approval = as_shown(owner, space_id, invite_id, guest.user_id).await;
     owner
         .spaces()
-        .approve_request(space_id, invite_id, guest.user_id)
+        .approve_request(space_id, invite_id, &approval)
         .await
         .unwrap();
 }

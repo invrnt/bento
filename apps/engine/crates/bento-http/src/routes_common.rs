@@ -164,6 +164,8 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         | "invalid_folder_move"
         | "job_not_retryable"
         | "path_ambiguous"
+        | "space_request_changed"
+        | "space_readmission_unconfirmed"
         | "space_uploads_pending" => StatusCode::CONFLICT,
         "upload_too_large" => StatusCode::PAYLOAD_TOO_LARGE,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -957,6 +959,8 @@ mod tests {
             "invalid_folder_move",
             "job_not_retryable",
             "path_ambiguous",
+            "space_request_changed",
+            "space_readmission_unconfirmed",
             "space_uploads_pending",
         ] {
             assert_eq!(_status_code(&error(code)), StatusCode::CONFLICT, "{code}");
