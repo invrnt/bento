@@ -84,7 +84,18 @@ pub const SPACE_SCOPED_KEYS: &[&str] = &[
 
 /// Vault session keys (`vault.layout`, `vault.created_at`, `vault.keyring_revision`, the recovery kit marks,
 /// `vault.header_cleanup_after.<vault_id>`, ...) and the per-vault Inbox cursors belong to the personal space.
-pub const SPACE_SCOPED_PREFIXES: &[&str] = &["vault.", "inbox.cursor."];
+pub const SPACE_SCOPED_PREFIXES: &[&str] = &["vault.", "inbox.cursor.", "owner.", "space."];
+
+/// Shared spaces: set (JSON `{user_id, epoch, message_id, by, at}`) once an accepted owner keys message removed this
+/// person; sync of that space stops (Stage 35 unmounts it).
+pub const SPACE_REMOVED: &str = "space.removed";
+/// Shared spaces: set (JSON `{epoch, message_id, commitment}`) while this device could not take the key of an
+/// accepted keys message from its grant. The message's registry effect and floor are applied; the pull stops before
+/// it until a later grant (another device of this person, or the owner's "Reparar acceso") delivers that key.
+pub const SPACE_KEYS_MISSING: &str = "space.keys_missing";
+/// Personal space: prefix of the stored non-secret state of `space_membership` / `space_invite` entities
+/// (`space.entity.<entity>:<id>` → `{"fields": {...}, "clocks": {...}}`).
+pub const SPACE_ENTITY_PREFIX: &str = "space.entity.";
 
 /// Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
 ///

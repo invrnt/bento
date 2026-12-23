@@ -1,6 +1,6 @@
 # Shared Spaces Architecture
 
-Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Not implemented yet; the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
+Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Stages 32–34 are implemented in the engine (no HTTP routes or clients yet); the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
 
 ## Decisions
 
@@ -118,10 +118,13 @@ The Sync channel's message order is the order of authority. A receiver checks ea
 | `space`: any field | the owner |
 | `purge` of a `folder`, `asset` or `album` | the owner, or the member who created that entity |
 | `purge` of an `album_item`, `asset_source`, `blob`, `thumbnail`, `asset_index` | as for its asset (its album for `album_item`) |
-| every other upsert (including `deleted_at`: trash and restore) | any member |
+| upsert of a `blob` or `thumbnail` row that exists already (any field) | the owner, or the member who created its asset |
+| upsert that creates an `original` `blob` for an asset that exists already | the owner, or the member who created that asset |
+| upsert that changes an existing `asset`'s `sha256`, `size_bytes`, `mime_type`, `kind`, `original_filename` or `motion_video_bytes` | the owner, or the member who created it |
+| every other upsert (rename, move, `deleted_at`: trash and restore, favorite, dates, rotation, versions, albums; new assets, previews and thumbnails) | any member |
 
 - The owner's row cannot be removed, and its `role` never changes. A member row's `role` is `member`.
-- **Attribution** is derived, never taken from an op: when an upsert creates a `folder`, `asset` or `album`, the receiver stores the signer as `added_by_user_id`; when an accepted op sets `deleted_at`, it stores the signer as `deleted_by_user_id`. Both are local columns, included in snapshots, and ignored if they appear in op fields.
+- **Attribution** is derived, never taken from an op: when an upsert creates a `folder`, `asset` or `album`, the receiver stores the signer as `added_by_user_id`; when an accepted op sets `deleted_at`, it stores the signer as `deleted_by_user_id`. Both are local columns, included in snapshots, and ignored if they appear in op fields. A device records its own person as `added_by_user_id` of the rows it creates when it posts them, so all devices of the author judge later ops on them alike.
 - A device **emits** a purge only when the rule above allows it. Automatic trash expiry and "Vaciar papelera" skip what the person may not purge; those items wait for a device of their creator or of the owner.
 - Remote deletion follows the same line by construction: a member can delete only the Telegram messages their own account posted, the owner any.
 
@@ -139,6 +142,7 @@ Only owner devices create snapshots and publish the header, on the usual schedul
  "rekey": {"key_version": 3, "sign_pub": "b64url", "box_pub": "b64url", "proof": "b64url"} | null,
  "removed_user_ids": [7],
  "grants": {"<user_id>": {"key_version": 1, "sealed": "<b64url seal_for_device(box_pub, keyring_json, aad = space_id | 0x00 | epoch u32 BE)>"}},
+ "commitment": "<b64url SHA-256(\"bento/v1/space-key-commitment\" | 0x00 | space_id | 0x00 | epoch u32 BE | key)>",
  "sig": "b64url"}
 ```
 
@@ -147,9 +151,9 @@ A message is applied only when all of this holds; otherwise it is skipped and ch
 - It is not edited, `epoch` is exactly the current epoch + 1, and the sender is an active member whose `sig` verifies with the registered key at `sender.key_version` (the key **before** any `rekey`).
 - `removed_user_ids` is empty unless the sender is the owner, and never names the owner.
 - `rekey`, when present, is for the sender: `key_version` is the registered version + 1 and `proof` (Ed25519 by the new signing key over `"bento/v1/space-rekey" | 0x00 | space_id | 0x00 | user_id u64 BE | key_version u32 BE | sign_pub | box_pub`) verifies. A member's message must carry `rekey`; the owner's may omit it.
-- `grants` has exactly one entry per member that is active after the removals, each for that member's current `key_version` (the sender's new one). A message that leaves an active member out is invalid for everyone, so no member can lock another out.
+- `grants` has one entry per member that is active after the removals, each for that member's current `key_version` (the sender's new one). A message that leaves an active member out is invalid for everyone, so no member can lock another out. A member's message has no other entry. The owner's may grant more people (never one of its `removed_user_ids`): someone the owner admitted in a batch that fell below the floor is unknown to everyone else until that batch is sent again.
 
-Applying it: open the own grant, merge the keyring, raise the epoch floor to this message, update the sender's keys when `rekey` is set, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
+Applying it: open the own grant and take from it only the key of `epoch`, checked against `commitment` (the other epochs of a granted keyring are vouched for by nobody), raise the epoch floor to this message, update the sender's keys when `rekey` is set, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
 
 When they are written:
 
@@ -161,6 +165,103 @@ When they are written:
 | "Reparar acceso" (owner, manual) | owner | new epoch |
 
 Own batches that land below the new floor are queued again under the current epoch and key version (existing rule).
+
+### Stage 34 implementation notes
+
+Binding until amended. Where Stage 34 had to choose or deviate, the rule is recorded here.
+
+- **Ed25519** is `ed25519-dalek` 3 with strict verification (`verify_strict`); member boxes are the existing `BBOX`
+  sealed box keyed by `box_priv`. Formats and pure rules: `bento_domain::space_crypto`, `space_rules`,
+  `space_membership`; keys and envelopes: `bento_adapters::security::space_crypto::SpaceCrypto`.
+- **Own batches** of a shared space are recognised only when both the batch's `device_id` is this device and the
+  signer's `user_id` is this person. Otherwise another member could make this device re-publish their ops under its
+  own signature through the below-floor republish rule.
+- **Keys message epoch.** "The current epoch" is the epoch the Sync channel has reached on this device (its epoch floor,
+  1 before any keys message), not the keyring's current epoch: a keyring that already holds later epochs (from the
+  personal `space_membership`, or a snapshot) must still replay every keys message in order so that re-keys and
+  removals reach the registry. A removal of this person counts only while this device does not hold that message's
+  epoch (holding it means a later grant re-admitted it).
+- **Grants that this device cannot open yet.** When the grant is for a newer member key version than this device holds
+  (and no pending member keys match the message's `rekey`), the pull stops at that message without applying it or
+  moving the cursor (`space_keys_unreadable`) and retries after personal sync.
+- **A grant that does not deliver the committed key** (forged by a member, sealed to another key, absent while the
+  keyring lacks the epoch): the message is still applied, because it is valid for everyone. Its registry effect and
+  the epoch floor are applied, so this person's registry never diverges, then the device records `space.keys_missing`
+  (`{epoch, message_id, commitment}`). The pull stops before that message (`space_keys_missing`, the cursor does not
+  move). Each later pull looks for the key before it lists anything, so it does not matter whether the message is still
+  in the channel; once settled, the cursor moves past that message. The key counts as found when the keyring holds a key
+  that matches the commitment: from personal sync, or from this person's grant in any later keys message, such as the
+  owner's "Reparar acceso" or another member's re-key. If the owner's next epoch
+  (`epoch + 1`, owner-signed) does not carry it either, the owner's devices lack it too: the device moves on and what
+  was sealed at that epoch is lost. That needs the committed key of that next epoch, from this person's grant or from
+  the keyring held (someone who joined or re-keyed after the bad message has no grant they can open in the repair), or
+  that the message removes this person. While a key is missing only the owner may write a
+  keys message: a repair at the floor's epoch + 1 whose keyring leaves the missing epoch out.
+- **Applying a keys message** is safe to interrupt at any point. This person's keys come first, in the key store (the
+  promoted member keys, the committed epoch key), and storing them again changes nothing. Then one SQLite transaction
+  writes what makes the message applied: the registry effect, the epoch floor and `space.keys_missing` (or
+  `space.removed`, for a removal of this person). What follows (dropping re-keys that lost, unmounting after a removal,
+  moving the cursor) is finished by the next pull.
+- **The owner's changes ahead of the channel.** Admissions and removals are applied on the owner's device before they
+  are posted, so another person's message may precede them in the channel. When the owner's device would refuse a keys
+  message (`grants`, `sender`) or a batch's signer, it checks again against the registry without its own `member` ops
+  that are still queued or that it has not met in the channel yet: that is the registry everyone else judges with.
+- **Someone admitted below the floor** can read as soon as an owner's message grants them, but nobody accepts what they
+  sign before their `member` row reaches the channel again. A device whose registry does not hold this person's own row
+  keeps their ops in the outbox.
+- **Order of a shared outbox.** Whoever creates the `asset` row is its creator, so no op that names an asset leaves
+  before the asset's own op: the `asset` goes right before its original `blob`, in the same batch, and its previews and
+  playback copies are held with its thumbnails until then. The personal space keeps its order.
+- **Writing keys messages** needs a caught-up device. The `member` and `space` ops of the space's outbox must be
+  flushed, so removals reach everyone before the message (other ops, such as a long upload, may wait: they are sealed
+  under the new epoch), and the channel's epoch floor must equal the keyring's epoch. Otherwise the call fails
+  with `space_sync_pending` (`reason`: `outbox`, `channel`, `keys_missing`). The message's epoch is the floor's
+  epoch + 1, and it is self-validated against the floor's epoch. A removal also waits (`channel`) until this device has
+  met every batch it posted in its own pull: an admission below the floor is unknown to everyone else, who would refuse
+  its removal. The owner then repairs without the removal, syncs, and removes.
+- **Snapshot signature.** Before bootstrap there is no owner row, so a snapshot is accepted when it is signed by the
+  owner at the header's `owner.key_version`, with the anchored owner key of that version, and sealed at the header
+  pointer's `epoch`. The header pointer's `epoch` is the sealing epoch.
+- **Snapshot floor.** The signed payload carries `"channel_epoch"`: the epoch the owner's channel had reached at
+  `covers_through_message_id`. It must be between 1 and the sealing epoch. A bootstrapping device raises the floor to
+  `(channel_epoch, covers_through_message_id)`, not to the sealing epoch, so it never skips a re-key after the
+  cursor. Owner devices only snapshot when their keyring's epoch equals the floor's and no key is missing.
+- **Attribution in snapshots** travels as a top-level `"attribution": [{"entity", "id", "added_by", "deleted_by"}]`
+  list of the signed snapshot payload (omitted for the personal space, whose snapshots are unchanged). A received op
+  only moves `deleted_by_user_id` when its `deleted_at` won LWW and was written.
+- **Thumbnail packs** (`thumbnail_pack`) are derived data: any member may upsert or purge them (the table did not list
+  them).
+- **Unknown fields of `member` ops** are dropped by the decoder before authorization; an op that mixes an allowed and a
+  refused field is refused as a whole.
+- **Personal entities.** Secret placeholders are `{"$secret": "space.<id>.member"}` (resolves to
+  `{key_version, sign_priv, box_priv, keyring}`) and `{"$secret": "space.invite.<id>"}` (resolves to the base64url
+  secret). A key or owner-key conflict while merging a received `space_membership` is logged and the op skipped, so
+  personal sync never stalls on it. Older releases do not know these entity names and skip a whole personal batch
+  that carries one; they are only emitted once this person has a shared space (behind `spaces_enabled`).
+- **Re-key ordering.** `SpaceWriter::rekey` adds the new member keys to the *pending* ones (`space.<id>.pending`, a list
+  of `{epoch, key_version, sign_priv, box_priv}`) before it posts. They also travel in `space_membership.keys.pending`,
+  so this person's other devices hold them. Telegram may accept a message whose post failed here, and two devices may
+  re-key at once, so pending keys are never replaced: a retry for the same epoch and version posts the same keys, and
+  `merge_secrets` unites both lists. The engine makes a candidate the current member keys when it applies an accepted
+  keys message from this person whose `rekey` carries its public keys; every other candidate for that version goes, and
+  so do those for an epoch another message took: those re-keys lost. The epoch key of a retried message is a new one,
+  which is safe: the accepted message grants its own to keys this person holds. A caller learns whether its message was
+  the accepted one only by pulling.
+- **Content of an asset.** A purge of a `blob` or `thumbnail` is authorized by its asset's creator, and a blob's parts,
+  hash and key epoch say where the content is. So any upsert of an existing row of these (re-pointing it, emptying
+  `parts`), a new `original` blob for an existing asset (readers take the newest) and a changed content field of an
+  existing `asset` are refused (`immutable`) unless the signer is the owner or created that asset. No flow of this
+  release writes those on another member's asset: a re-upload or a remote original after a preview come from the
+  uploader's own device, a duplicate reuses the asset without touching them, and an edit is a new asset. An `asset` op
+  that repeats the content fields unchanged is fine. Any member's device may still add previews, playback copies and
+  thumbnails to an asset it did not create (derived data), but only the asset's creator or the owner changes them later.
+- **Own writes** (`SpaceWriter::record_ops`) are applied and queued in the space's outbox in one transaction: when the
+  applier refuses any op, nothing is applied or queued.
+- **Secrets on re-publish.** An own personal batch that lands below the epoch floor is queued again. Its
+  `space_membership` / `space_invite` secrets go back to the outbox as `$secret` placeholders, never as resolved
+  values.
+- **Personal batches.** `space_membership` and `space_invite` ops are posted in personal batches of their own, never
+  mixed with ordinary ops, so an older release that skips them loses nothing else.
 
 ## Invitations
 
@@ -247,7 +348,7 @@ The simulator gains what shared spaces need, and only that: several accounts (ea
 
 Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
 
-- `bento_domain::spaces` (ids, limits, roles, states, invite link codec, authorization rules as pure functions), `bento_domain::space_crypto` (signed payload framing, safety emojis); crypto primitives stay in `bento_domain::security` / `bento_adapters::security`.
+- `bento_domain::spaces` (ids, limits, roles, states, invite link codec), `bento_domain::space_rules` (registry, authorization table, keys-message and header validity as pure functions), `bento_domain::space_membership` (the personal entities and their merge), `bento_domain::space_crypto` (signed payload framing, signed messages, safety emoji input); crypto primitives stay in `bento_domain::security` / `bento_adapters::security`.
 - `bento_ports::spaces` (`SpaceSessionPort`, `SpaceRegistryPort`, `SpaceTransportPort`), `bento_ports::telegram` gains the membership calls.
 - `bento_application::spaces` (`service` create/leave/delete, `members`, `invites`, `joins`, `rekey`, `transfer`, `events`), `bento_application::sync` (signature and authorization checks in `apply`, space keys in `keys`).
 - `bento_adapters::spaces` (repositories), `bento_adapters::telegram_mtproto::spaces`, `bento_adapters::fake_telegram` (accounts and membership).

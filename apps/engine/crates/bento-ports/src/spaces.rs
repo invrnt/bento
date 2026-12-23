@@ -11,12 +11,39 @@ use async_trait::async_trait;
 use bento_domain::account::TelegramAccount;
 use bento_domain::errors::DomainError;
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
-use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceInfo, SpaceKind};
+use bento_domain::space_membership::{MemberKeys, OwnerKeys, PendingMemberKeys};
+use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpaceRow, SpaceState};
+use bento_domain::sync::SyncOperation;
+use chrono::{DateTime, Utc};
+
+use crate::sync::EntityState;
 use bento_domain::vault::VaultLayout;
 
-/// The member signer and registry reader of a shared space (Stage 34). For now it is opaque; the shared
-/// spaces stages give this trait its methods.
-pub trait SpaceMember: Debug + Send + Sync {}
+/// This person's signer in a shared space: their Telegram user id and current member keys.
+pub trait SpaceMember: Debug + Send + Sync {
+    fn user_id(&self) -> i64;
+
+    /// The current private member keys (from the key store `space.<id>.member`).
+    fn keys(&self) -> MemberKeys;
+}
+
+/// A [`SpaceMember`] over keys already loaded from the key store.
+#[derive(Debug, Clone)]
+pub struct LoadedSpaceMember {
+    pub user_id: i64,
+    pub keys: MemberKeys,
+}
+
+impl SpaceMember for LoadedSpaceMember {
+    fn user_id(&self) -> i64 {
+        self.user_id
+    }
+
+    fn keys(&self) -> MemberKeys {
+        self.keys.clone()
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct SpaceContext {
@@ -66,4 +93,121 @@ pub trait SpaceSessionPort: Send + Sync {
     async fn require(&self, space_id: &str) -> Result<SpaceContext, DomainError>;
 
     async fn update_keyring(&self, space_id: &str, keyring: &VaultKeyring) -> Result<(), DomainError>;
+
+    /// Mount a shared space: keys into the key store, the `spaces` row, the owner key anchor. Idempotent; merges
+    /// keys with what this device already holds (`space_membership::merge_secrets`).
+    async fn install(&self, _grant: &SpaceGrant) -> Result<SpaceInfo, DomainError> {
+        Err(DomainError::space_not_found("install"))
+    }
+
+    /// Store new member keys of this person in `space_id` (after a re-key).
+    async fn update_member_keys(&self, space_id: &str, _keys: &MemberKeys) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
+    /// The pending member keys of this person in `space_id`: every re-key posted (or about to be) by any of their
+    /// devices and not yet decided, in `space_membership::merge_pending` order.
+    async fn pending_member_keys(&self, _space_id: &str) -> Result<Vec<PendingMemberKeys>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    /// Add pending member keys of this person in `space_id`. Never replaces or drops the ones already held: a keys
+    /// message whose post seemed to fail may have been accepted.
+    async fn add_pending_member_keys(&self, space_id: &str, _pending: &[PendingMemberKeys]) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
+    /// Drop the pending member keys for epochs up to `through_epoch`, once a keys message took it.
+    async fn drop_pending_member_keys(&self, space_id: &str, _through_epoch: i64) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
+    /// Forget the space's keys and mark its row ended (`left`, `removed`, `closed`). Catalog cleanup is Stage 35.
+    async fn unmount(&self, space_id: &str, _reason: SpaceEndReason) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+}
+
+/// The `spaces` table.
+#[async_trait]
+pub trait SpaceRepositoryPort: Send + Sync {
+    async fn get(&self, space_id: &str) -> Result<Option<SpaceRow>, DomainError>;
+
+    /// Every row, personal first, then by `joined_at`.
+    async fn list(&self) -> Result<Vec<SpaceRow>, DomainError>;
+
+    /// Insert or replace every column but `notify` (kept when the row exists).
+    async fn upsert(&self, row: &SpaceRow) -> Result<(), DomainError>;
+
+    async fn set_state(
+        &self,
+        space_id: &str,
+        state: SpaceState,
+        ended_at: Option<DateTime<Utc>>,
+    ) -> Result<(), DomainError>;
+}
+
+/// A `sync_state` key of a space and its new value (`None` deletes it).
+pub type StateWrite = (&'static str, Option<String>);
+
+/// The member registry of shared spaces (`space_members`, `spaces.owner_user_id` and the owner key anchor
+/// `space_sync_state[OWNER_KEYS_STATE]`).
+#[async_trait]
+pub trait SpaceRegistryPort: Send + Sync {
+    /// The registry as it stands now (the caller evaluates one Sync message against it).
+    async fn registry(&self, space_id: &str) -> Result<Registry, DomainError>;
+
+    async fn member(&self, space_id: &str, user_id: i64) -> Result<Option<MemberRecord>, DomainError>;
+
+    /// Owner first, then by `added_at`; former members (removed, left) only with `include_former`.
+    async fn members(&self, space_id: &str, include_former: bool) -> Result<Vec<MemberRecord>, DomainError>;
+
+    /// Fails with `space_member_not_found` before the genesis batch is applied.
+    async fn owner(&self, space_id: &str) -> Result<MemberRecord, DomainError>;
+
+    /// Persist an accepted keys message: the sender's new keys (and, for the owner, the new anchored key),
+    /// `removed_at = at` for each removed member, and `state` (the space's sync state: the epoch floor and the marker
+    /// that goes with it), all or nothing. Half of it would make the retry refuse the message (`epoch`, `sender`).
+    async fn apply_keys_effect(
+        &self,
+        space_id: &str,
+        effect: &KeysEffect,
+        at: DateTime<Utc>,
+        state: &[StateWrite],
+    ) -> Result<(), DomainError>;
+
+    /// The owner key anchor this person trusts (`None` before anything was anchored).
+    async fn owner_keys(&self, space_id: &str) -> Result<Option<OwnerKeys>, DomainError>;
+
+    /// Merge `owner` into the anchor (`OwnerKeys::merge`; a conflicting key fails with `IntegrityError`) and set
+    /// `spaces.owner_user_id`.
+    async fn anchor_owner_keys(&self, space_id: &str, owner: &OwnerKeys) -> Result<OwnerKeys, DomainError>;
+}
+
+/// The personal entities with secret fields (`space_membership`, `space_invite`), for the personal space's sync
+/// engine. Secrets live in the key store; SQLite only holds `space_membership::secret_ref` placeholders.
+#[async_trait]
+pub trait SecretEntitiesPort: Send + Sync {
+    /// An outgoing op with every `{"$secret": name}` field replaced by the key store value. `None` when the secret
+    /// is gone (the op is dropped: a later op or the tombstone supersedes it).
+    async fn resolve(&self, operation: &SyncOperation) -> Result<Option<SyncOperation>, DomainError>;
+
+    /// Apply received ops of these entities (field LWW by HLC, `keys`/`owner` merged, tombstones win). Mounts,
+    /// re-keys or unmounts shared spaces through `SpaceSessionPort`. Returns the number of ops that changed
+    /// something.
+    async fn apply(&self, operations: &[SyncOperation]) -> Result<i64, DomainError>;
+
+    /// Snapshot states of these entities with secrets resolved.
+    async fn states(&self) -> Result<Vec<EntityState>, DomainError>;
+
+    /// Apply snapshot states of these entities (as `apply`).
+    async fn apply_states(&self, states: &[EntityState]) -> Result<i64, DomainError>;
+}
+
+/// Entities `SecretEntitiesPort` handles instead of the SQLite applier.
+pub fn is_secret_entity(entity: bento_domain::sync::SyncEntity) -> bool {
+    matches!(
+        entity,
+        bento_domain::sync::SyncEntity::SpaceMembership | bento_domain::sync::SyncEntity::SpaceInvite
+    )
 }

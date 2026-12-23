@@ -23,28 +23,41 @@ use bento_domain::account::TelegramAccount;
 use bento_domain::devices::{Device, DevicePlatform};
 use bento_domain::errors::{DomainError, TELEGRAM_NETWORK};
 use bento_domain::security::{DeviceIdentity, RecoveryWrap, SealPurpose, VaultKeyring};
+use bento_domain::space_crypto::{SignatureVerifier, frame_signed, parse_signed, payload_signing_message};
+use bento_domain::space_membership::MemberKeys;
+use bento_domain::space_membership::OwnerKeys;
+use bento_domain::space_membership::PendingMemberKeys;
+use bento_domain::space_rules::{
+    KeysEffect, MemberEntry, MemberRecord, OpTarget, Registry, apply_keys_effect, authorize_op,
+};
+use bento_domain::spaces::{SpaceEndReason, SpaceInfo, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync::{
     SYNC_MESSAGE_EDITED, SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOpKind, SyncOperation,
 };
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::telegram::InboxItem;
-use bento_domain::vault::{SnapshotPointer, VaultHeader, VaultLayout, VaultState, VaultStatus};
+use bento_domain::vault::{SnapshotPointer, VaultHeader, VaultLayout, VaultState, VaultStatus, canonical_json};
 use bento_ports::device::{NotifierEvent, NotifierPort};
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
-use bento_ports::security::VaultCryptoPort;
+use bento_ports::security::{OpenedSigned, SpaceCryptoPort, VaultCryptoPort};
+use bento_ports::spaces::{
+    LoadedSpaceMember, SpaceContext, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort, StateWrite,
+};
 use bento_ports::sync::{
-    AssetHoldState, EntityState, EntityStateStream, HlcSourcePort, OutboxBacklog, OutboxEntry, PurgedEntry,
-    SnapshotSourcePort, SyncApplyPort, SyncOutboxPort, SyncStateRepositoryPort,
+    AssetHoldState, AttributionRow, EntityState, EntityStateStream, HlcSourcePort, OutboxBacklog, OutboxEntry,
+    PurgedEntry, SignedApply, SnapshotSourcePort, SyncApplyPort, SyncOutboxPort, SyncStateRepositoryPort,
 };
 use bento_ports::telegram::{OnChannel, VaultTransportPort};
 use bento_ports::vault::{HeaderMutation, VaultContext, VaultSessionPort};
 
 use crate::sync::batching::op_size;
 use crate::sync::engine::{DeviceRemovalPort, SyncEngine, SyncEngineDeps, SyncEngineOptions, SyncPolicy};
+use crate::sync::envelope::envelope_epoch;
 use crate::sync::ports::{
     FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort,
 };
+use crate::sync::shared::{MembershipChangedPort, SharedSpaceSync};
 use crate::sync::state::compact_json;
 use crate::work_budget::{MonotonicFn, SleepFn};
 
@@ -177,6 +190,39 @@ impl FakeMonotonic {
 
 // Sync state ---------------------------------------------------------------------------------------------------
 
+/// Fails one write of the doubles that share it (sync state, [`MemorySpaces`]): a crash at that boundary.
+#[derive(Default)]
+pub struct Faults {
+    writes_left: Mutex<Option<i64>>,
+}
+
+impl Faults {
+    /// Let `writes` more writes through, then fail the next one (once).
+    pub fn crash_after(&self, writes: i64) {
+        *self.writes_left.lock() = Some(writes);
+    }
+
+    /// Disarm; `true` when the crash never happened.
+    pub fn disarm(&self) -> bool {
+        self.writes_left.lock().take().is_some()
+    }
+
+    fn write(&self) -> Result<(), DomainError> {
+        let mut left = self.writes_left.lock();
+        match left.as_mut() {
+            Some(0) => {
+                *left = None;
+                Err(DomainError::simple("crashed", "injected"))
+            }
+            Some(count) => {
+                *count -= 1;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
+}
+
 /// `SyncStateStorePort`; `applied_batches` is shared with [`RecordingApplier`] like the SQLite tables, and every
 /// `loop` value written is remembered in `loop_states` (the loop tests read them).
 #[derive(Default)]
@@ -184,6 +230,7 @@ pub struct MemorySyncState {
     pub values: Mutex<HashMap<String, String>>,
     pub applied_batches: Mutex<HashSet<String>>,
     pub loop_states: Mutex<Vec<String>>,
+    pub faults: Faults,
 }
 
 impl MemorySyncState {
@@ -219,6 +266,7 @@ impl SyncStateRepositoryPort for MemorySyncState {
     }
 
     async fn set_value(&self, key: &str, value: &str) -> Result<(), DomainError> {
+        self.faults.write()?;
         if key == "loop" {
             let parsed: Value = serde_json::from_str(value).unwrap_or(Value::Null);
             if let Some(state) = parsed.get("state").and_then(Value::as_str) {
@@ -237,6 +285,7 @@ impl SyncStateRepositoryPort for MemorySyncState {
 #[async_trait]
 impl SyncStateStorePort for MemorySyncState {
     async fn delete_value(&self, key: &str) -> Result<(), DomainError> {
+        self.faults.write()?;
         self.remove(key);
         Ok(())
     }
@@ -798,6 +847,7 @@ struct ChannelState {
     header_id: Option<i64>,
     date_offset_ms: i64,
     fail_posts: i64,
+    lost_replies: i64,
     downloads: Vec<i64>,
     posted: Vec<(SyncMessageKind, Vec<u8>)>,
 }
@@ -882,6 +932,11 @@ impl MemorySyncTransport {
         self.inner.lock().fail_posts = count;
     }
 
+    /// Store the next `count` documents but answer with a network error: Telegram accepted them, the reply was lost.
+    pub fn lose_next_replies(&self, count: i64) {
+        self.inner.lock().lost_replies = count;
+    }
+
     pub fn message(&self, message_id: i64) -> StoredMessage {
         self.inner.lock().messages[&message_id].clone()
     }
@@ -943,6 +998,13 @@ impl VaultTransportPort for MemorySyncTransport {
             inner.posted.push((kind, payload.to_vec()));
         }
         let message_id = self.add_document(kind, payload.to_vec(), AddOptions::default());
+        {
+            let mut inner = self.inner.lock();
+            if inner.lost_replies > 0 {
+                inner.lost_replies -= 1;
+                return Err(DomainError::telegram_account(TELEGRAM_NETWORK, "reply lost", None));
+            }
+        }
         Ok(self.message(message_id).reference)
     }
 
@@ -1056,6 +1118,8 @@ pub struct RecordingApplier {
     introduce: Option<Arc<MemoryDeviceRegistry>>,
     pub batches: Mutex<Vec<AppliedBatch>>,
     pub snapshots: Mutex<Vec<AppliedSnapshot>>,
+    /// Attribution rows handed over by shared-space snapshots.
+    pub attribution: Mutex<Vec<AttributionRow>>,
 }
 
 impl RecordingApplier {
@@ -1065,6 +1129,7 @@ impl RecordingApplier {
             introduce,
             batches: Mutex::new(Vec::new()),
             snapshots: Mutex::new(Vec::new()),
+            attribution: Mutex::new(Vec::new()),
         })
     }
 
@@ -1130,12 +1195,48 @@ impl SyncApplierPort for RecordingApplier {
         self.state.applied_batches.lock().insert(batch_id.to_string());
         Ok(operations.iter().map(|operation| operation.fields.len() as i64).sum())
     }
+
+    /// Records the batch with `sender = Some(signer)`; refuses ops `authorize_op` refuses for a target that does not
+    /// exist yet (no creator known).
+    async fn apply_signed_batch(
+        &self,
+        batch_id: &str,
+        message_id: i64,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+    ) -> Result<SignedApply, DomainError> {
+        let target = OpTarget {
+            exists: false,
+            creator: None,
+            ..OpTarget::default()
+        };
+        let mut refused = Vec::new();
+        let mut accepted = Vec::new();
+        for operation in operations {
+            match authorize_op(operation, signer, registry, &target) {
+                Ok(()) => accepted.push(operation.clone()),
+                Err(refusal) => refused.push((operation.op_id.clone(), refusal)),
+            }
+        }
+        let sender = signer.to_string();
+        let applied = self
+            .apply_batch_from(batch_id, message_id, &accepted, Some(sender.as_str()), None)
+            .await?;
+        Ok(SignedApply { applied, refused })
+    }
+
+    async fn apply_attribution(&self, rows: &[AttributionRow]) -> Result<(), DomainError> {
+        self.attribution.lock().extend(rows.iter().cloned());
+        Ok(())
+    }
 }
 
 #[derive(Default)]
 pub struct MemorySnapshotSource {
     pub states: Mutex<Vec<EntityState>>,
     pub purge_records: Mutex<Vec<PurgedEntry>>,
+    pub attribution_rows: Mutex<Vec<AttributionRow>>,
 }
 
 #[async_trait]
@@ -1147,6 +1248,10 @@ impl SnapshotSourcePort for MemorySnapshotSource {
 
     async fn purged(&self) -> Result<Vec<PurgedEntry>, DomainError> {
         Ok(self.purge_records.lock().clone())
+    }
+
+    async fn attribution(&self) -> Result<Vec<AttributionRow>, DomainError> {
+        Ok(self.attribution_rows.lock().clone())
     }
 }
 
@@ -1441,6 +1546,8 @@ pub struct WorldOptions {
     pub notifier: bool,
     /// The applier saves a `dev_new` device row for every batch (a pull that introduces a device).
     pub introducing_applier: bool,
+    /// A shared-space engine (space [`SPACE_ID`]) instead of the personal one.
+    pub shared: Option<SharedOptions>,
 }
 
 /// A peer batch: its device (default [`PEER`]), keyring (default the world's) and message details.
@@ -1470,6 +1577,8 @@ pub struct EngineWorld {
     pub keyring: VaultKeyring,
     pub identity: DeviceIdentity,
     pub notifier: Option<Arc<RecordingNotifier>>,
+    /// Set for a shared-space world.
+    pub shared: Option<SharedParts>,
 }
 
 impl EngineWorld {
@@ -1479,9 +1588,10 @@ impl EngineWorld {
         let transport = MemorySyncTransport::new(clock.clone());
         let crypto = Arc::new(FakeCrypto::new());
         let identity = crypto.generate_device_identity();
+        let space_id = if options.shared.is_some() { SPACE_ID } else { VAULT_ID };
         let keyring = options
             .keyring
-            .unwrap_or_else(|| crypto.generate_keyring(VAULT_ID).unwrap());
+            .unwrap_or_else(|| crypto.generate_keyring(space_id).unwrap());
         let vault = MemoryVaultSession::new(transport.clone(), identity.clone(), keyring.clone());
         let state = MemorySyncState::new();
         let outbox = MemoryOutbox::new(clock.clone());
@@ -1492,6 +1602,10 @@ impl EngineWorld {
         let holds = Arc::new(MemoryHolds::default());
         let publisher = Arc::new(CountingPublisher::default());
         let notifier = options.notifier.then(|| Arc::new(RecordingNotifier::default()));
+        let shared = options
+            .shared
+            .as_ref()
+            .map(|shared| SharedParts::new(shared, &keyring, &identity, state.clone()));
         let engine = SyncEngine::new(
             SyncEngineDeps {
                 vault: vault.clone(),
@@ -1513,6 +1627,8 @@ impl EngineWorld {
                 monotonic: monotonic.monotonic_fn(),
                 notifier: notifier.clone().map(|notifier| notifier as Arc<dyn NotifierPort>),
                 device_removal: Some(vault.clone()),
+                shared: shared.as_ref().map(SharedParts::sync),
+                secrets: None,
             },
         );
         let world = Self {
@@ -1533,8 +1649,9 @@ impl EngineWorld {
             keyring,
             identity,
             notifier,
+            shared,
         };
-        if !options.without_header {
+        if !options.without_header && world.shared.is_none() {
             world.publish_header(&make_header(&world.keyring, None));
         }
         world
@@ -1545,7 +1662,14 @@ impl EngineWorld {
     }
 
     pub async fn context(&self) -> VaultContext {
-        self.vault.require().await.unwrap()
+        match &self.shared {
+            Some(shared) => shared.spaces.require(SPACE_ID).await.unwrap(),
+            None => self.vault.require().await.unwrap(),
+        }
+    }
+
+    pub fn shared(&self) -> &SharedParts {
+        self.shared.as_ref().expect("a shared-space world")
     }
 
     pub fn post_peer_batch(&self, operations: Vec<SyncOperation>, options: PeerBatch) -> i64 {
@@ -1572,5 +1696,499 @@ impl EngineWorld {
 
     pub fn stored_json(&self, key: &str) -> Option<Value> {
         self.state.json(key)
+    }
+}
+
+// Shared spaces --------------------------------------------------------------------------------------------------
+
+pub const SPACE_ID: &str = "spc_AAAAAAAAAAAAAAAAAAAAAA";
+
+pub fn space_layout() -> VaultLayout {
+    VaultLayout {
+        vault_id: SPACE_ID.to_string(),
+        files_channel_id: -2001,
+        sync_channel_id: -2002,
+        inbox_channel_id: 0,
+    }
+}
+
+/// Deterministic `SpaceCryptoPort` stand-in: a member's public signing key is `SHA-256("sign" | sign_priv)` and a
+/// signature `SHA-256("sig" | public key | message)` twice, so only the holder of `sign_priv` can sign. Envelopes are
+/// [`FakeCrypto`] seals of the `BSGN` frame, whose payload is canonical JSON (no zlib). Member boxes carry a tag
+/// bound to the recipient's box key and the additional data; they do not encrypt.
+#[derive(Default)]
+pub struct FakeSpaceCrypto {
+    inner: FakeCrypto,
+}
+
+impl FakeSpaceCrypto {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn sign_pub(keys: &MemberKeys) -> Vec<u8> {
+        sha256(&[b"sign", keys.sign_priv.as_slice()])
+    }
+
+    pub fn box_pub(keys: &MemberKeys) -> Vec<u8> {
+        sha256(&[b"box", keys.box_priv.as_slice()])
+    }
+
+    fn signature(public_key: &[u8], message: &[u8]) -> Vec<u8> {
+        let digest = sha256(&[b"sig", public_key, message]);
+        [digest.as_slice(), digest.as_slice()].concat()
+    }
+
+    fn box_tag(box_pub: &[u8], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
+        sha256(&[b"box-tag", box_pub, aad, plaintext])
+    }
+}
+
+impl SignatureVerifier for FakeSpaceCrypto {
+    fn verify(&self, public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+        Self::signature(public_key, message) == signature
+    }
+}
+
+impl SpaceCryptoPort for FakeSpaceCrypto {
+    fn generate_member_keys(&self, key_version: i64) -> MemberKeys {
+        MemberKeys {
+            key_version,
+            sign_priv: random_bytes(),
+            box_priv: random_bytes(),
+        }
+    }
+
+    fn sign_public_key(&self, keys: &MemberKeys) -> Result<Vec<u8>, DomainError> {
+        Ok(Self::sign_pub(keys))
+    }
+
+    fn box_public_key(&self, keys: &MemberKeys) -> Result<Vec<u8>, DomainError> {
+        Ok(Self::box_pub(keys))
+    }
+
+    fn sign(&self, keys: &MemberKeys, message: &[u8]) -> Result<Vec<u8>, DomainError> {
+        Ok(Self::signature(&Self::sign_pub(keys), message))
+    }
+
+    fn verify(&self, public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+        Self::signature(public_key, message) == signature
+    }
+
+    fn verifier(&self) -> &dyn SignatureVerifier {
+        self
+    }
+
+    fn seal_signed_json(
+        &self,
+        keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        payload: &Value,
+        aad: &[u8],
+        space_id: &str,
+        user_id: i64,
+        keys: &MemberKeys,
+    ) -> Result<Vec<u8>, DomainError> {
+        let compressed = canonical_json(payload);
+        let message = payload_signing_message(space_id, purpose, keyring.current_epoch, &compressed);
+        let signature = Self::signature(&Self::sign_pub(keys), &message);
+        let framed = frame_signed(user_id, keys.key_version, &signature, &compressed)?;
+        self.inner.seal(keyring, purpose, &framed, aad)
+    }
+
+    fn open_signed_json(
+        &self,
+        keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        envelope: &[u8],
+        aad: &[u8],
+        _max_json_bytes: Option<i64>,
+    ) -> Result<OpenedSigned, DomainError> {
+        let plaintext = self.inner.open(keyring, purpose, envelope, aad)?;
+        let frame = parse_signed(&plaintext)?;
+        let payload: Value =
+            serde_json::from_slice(&frame.payload).map_err(|_| DomainError::integrity("signed_payload"))?;
+        let epoch = envelope_epoch(envelope).ok_or_else(envelope_error)?;
+        Ok(OpenedSigned {
+            user_id: frame.user_id,
+            key_version: frame.key_version,
+            signature: frame.signature,
+            epoch,
+            compressed: frame.payload,
+            payload,
+        })
+    }
+
+    fn seal_for_member(&self, box_pub: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError> {
+        Ok([Self::box_tag(box_pub, aad, plaintext), plaintext.to_vec()].concat())
+    }
+
+    fn open_for_member(&self, keys: &MemberKeys, sealed: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError> {
+        if sealed.len() < 32 {
+            return Err(DomainError::integrity("member_box"));
+        }
+        let (tag, plaintext) = sealed.split_at(32);
+        if tag != Self::box_tag(&Self::box_pub(keys), aad, plaintext).as_slice() {
+            return Err(DomainError::integrity("member_box"));
+        }
+        Ok(plaintext.to_vec())
+    }
+
+    fn safety_emojis(&self, _space_id: &str, _a: &[u8], _b: &[u8]) -> Result<Vec<String>, DomainError> {
+        Ok(Vec::new())
+    }
+}
+
+/// The session, registry and `spaces` row of one mounted shared space ([`SPACE_ID`]).
+pub struct MemorySpaces {
+    pub registry: Mutex<Registry>,
+    pub context: Mutex<Option<SpaceContext>>,
+    pub row: Mutex<Option<SpaceRow>>,
+    pub unmounted: Mutex<Vec<(String, SpaceEndReason)>>,
+    pub keyring_updates: Mutex<Vec<VaultKeyring>>,
+    pub effects: Mutex<Vec<KeysEffect>>,
+    pub pending: Mutex<Vec<PendingMemberKeys>>,
+    /// The engine's sync state: `apply_keys_effect` writes it with the registry, and its faults apply here too.
+    pub state: Arc<MemorySyncState>,
+}
+
+impl MemorySpaces {
+    /// Replace this person's member keys in the mounted context (personal sync delivered a re-key).
+    pub fn set_member_keys(&self, user_id: i64, keys: MemberKeys) {
+        if let Some(context) = self.context.lock().as_mut() {
+            context.member = Some(Arc::new(LoadedSpaceMember { user_id, keys }));
+        }
+    }
+}
+
+#[async_trait]
+impl SpaceSessionPort for MemorySpaces {
+    async fn spaces(&self) -> Result<Vec<SpaceInfo>, DomainError> {
+        Ok(self.row.lock().iter().map(SpaceRow::info).collect())
+    }
+
+    async fn current(&self, space_id: &str) -> Result<Option<SpaceContext>, DomainError> {
+        Ok(self
+            .context
+            .lock()
+            .clone()
+            .filter(|context| context.space_id == space_id))
+    }
+
+    async fn require(&self, space_id: &str) -> Result<SpaceContext, DomainError> {
+        self.current(space_id)
+            .await?
+            .ok_or_else(|| DomainError::space_not_found(space_id))
+    }
+
+    async fn update_keyring(&self, space_id: &str, keyring: &VaultKeyring) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.keyring_updates.lock().push(keyring.clone());
+        if let Some(context) = self
+            .context
+            .lock()
+            .as_mut()
+            .filter(|context| context.space_id == space_id)
+        {
+            context.keyring = keyring.clone();
+        }
+        Ok(())
+    }
+
+    async fn update_member_keys(&self, _space_id: &str, keys: &MemberKeys) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.pending
+            .lock()
+            .retain(|pending| pending.keys.key_version > keys.key_version);
+        let user_id = self
+            .context
+            .lock()
+            .as_ref()
+            .and_then(|context| context.member.as_ref().map(|m| m.user_id()));
+        if let Some(user_id) = user_id {
+            self.set_member_keys(user_id, keys.clone());
+        }
+        Ok(())
+    }
+
+    async fn pending_member_keys(&self, _space_id: &str) -> Result<Vec<PendingMemberKeys>, DomainError> {
+        Ok(self.pending.lock().clone())
+    }
+
+    async fn add_pending_member_keys(&self, _space_id: &str, pending: &[PendingMemberKeys]) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.pending.lock().extend(pending.iter().cloned());
+        Ok(())
+    }
+
+    async fn drop_pending_member_keys(&self, _space_id: &str, through_epoch: i64) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.pending.lock().retain(|pending| pending.epoch > through_epoch);
+        Ok(())
+    }
+
+    async fn unmount(&self, space_id: &str, reason: SpaceEndReason) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.unmounted.lock().push((space_id.to_string(), reason));
+        *self.context.lock() = None;
+        self.pending.lock().clear();
+        if let Some(row) = self.row.lock().as_mut() {
+            row.state = SpaceState::Removed;
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl SpaceRegistryPort for MemorySpaces {
+    async fn registry(&self, _space_id: &str) -> Result<Registry, DomainError> {
+        Ok(self.registry.lock().clone())
+    }
+
+    async fn member(&self, _space_id: &str, _user_id: i64) -> Result<Option<MemberRecord>, DomainError> {
+        Ok(None)
+    }
+
+    async fn members(&self, _space_id: &str, _include_former: bool) -> Result<Vec<MemberRecord>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    async fn owner(&self, space_id: &str) -> Result<MemberRecord, DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
+    async fn apply_keys_effect(
+        &self,
+        _space_id: &str,
+        effect: &KeysEffect,
+        _at: DateTime<Utc>,
+        state: &[StateWrite],
+    ) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        apply_keys_effect(&mut self.registry.lock(), effect);
+        for (key, value) in state {
+            match value {
+                Some(value) => self.state.put(key, value),
+                None => self.state.remove(key),
+            }
+        }
+        self.effects.lock().push(effect.clone());
+        Ok(())
+    }
+
+    async fn owner_keys(&self, _space_id: &str) -> Result<Option<OwnerKeys>, DomainError> {
+        Ok(None)
+    }
+
+    async fn anchor_owner_keys(&self, _space_id: &str, _owner: &OwnerKeys) -> Result<OwnerKeys, DomainError> {
+        Err(DomainError::invalid("Not supported by the test double"))
+    }
+}
+
+#[async_trait]
+impl SpaceRepositoryPort for MemorySpaces {
+    async fn get(&self, space_id: &str) -> Result<Option<SpaceRow>, DomainError> {
+        Ok(self.row.lock().clone().filter(|row| row.space_id == space_id))
+    }
+
+    async fn list(&self) -> Result<Vec<SpaceRow>, DomainError> {
+        Ok(self.row.lock().iter().cloned().collect())
+    }
+
+    async fn upsert(&self, row: &SpaceRow) -> Result<(), DomainError> {
+        *self.row.lock() = Some(row.clone());
+        Ok(())
+    }
+
+    async fn set_state(
+        &self,
+        _space_id: &str,
+        state: SpaceState,
+        ended_at: Option<DateTime<Utc>>,
+    ) -> Result<(), DomainError> {
+        if let Some(row) = self.row.lock().as_mut() {
+            row.state = state;
+            row.ended_at = ended_at;
+        }
+        Ok(())
+    }
+}
+
+/// `MembershipChangedPort` that records the spaces it was told about.
+#[derive(Default)]
+pub struct RecordingMembership {
+    pub calls: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl MembershipChangedPort for RecordingMembership {
+    async fn membership_changed(&self, space_id: &str) -> Result<(), DomainError> {
+        self.calls.lock().push(space_id.to_string());
+        Ok(())
+    }
+}
+
+/// Who this device's person is in the shared space, who owns it, and who else is an active member (all at key
+/// version 1).
+#[derive(Clone)]
+pub struct SharedOptions {
+    pub me: i64,
+    pub owner: i64,
+    pub others: Vec<i64>,
+}
+
+impl Default for SharedOptions {
+    fn default() -> Self {
+        Self {
+            me: 2,
+            owner: 1,
+            others: vec![3],
+        }
+    }
+}
+
+/// The shared-space doubles of an [`EngineWorld`], with every member's private keys so tests can sign as anyone.
+pub struct SharedParts {
+    pub me: i64,
+    pub owner: i64,
+    pub spaces: Arc<MemorySpaces>,
+    pub crypto: Arc<FakeSpaceCrypto>,
+    pub membership: Arc<RecordingMembership>,
+    pub member_keys: BTreeMap<i64, MemberKeys>,
+}
+
+impl SharedParts {
+    fn new(
+        options: &SharedOptions,
+        keyring: &VaultKeyring,
+        identity: &DeviceIdentity,
+        state: Arc<MemorySyncState>,
+    ) -> Self {
+        let crypto = Arc::new(FakeSpaceCrypto::new());
+        let mut users = vec![options.owner, options.me];
+        users.extend(options.others.iter().copied());
+        users.sort_unstable();
+        users.dedup();
+        let member_keys: BTreeMap<i64, MemberKeys> = users
+            .iter()
+            .map(|user_id| (*user_id, crypto.generate_member_keys(1)))
+            .collect();
+        let members = member_keys
+            .iter()
+            .map(|(user_id, keys)| {
+                let role = if *user_id == options.owner {
+                    SpaceRole::Owner
+                } else {
+                    SpaceRole::Member
+                };
+                let entry = MemberEntry {
+                    user_id: *user_id,
+                    role,
+                    sign_pub: FakeSpaceCrypto::sign_pub(keys),
+                    box_pub: FakeSpaceCrypto::box_pub(keys),
+                    key_version: 1,
+                    removed: false,
+                    left: false,
+                };
+                (*user_id, entry)
+            })
+            .collect();
+        let registry = Registry {
+            space_id: SPACE_ID.to_string(),
+            owner_user_id: options.owner,
+            members,
+            owner_keys: BTreeMap::from([(1, FakeSpaceCrypto::sign_pub(&member_keys[&options.owner]))]),
+        };
+        let context = SpaceContext {
+            layout: space_layout(),
+            keyring: keyring.clone(),
+            device: identity.clone(),
+            account: TelegramAccount::new(options.me, "Me"),
+            space_id: SPACE_ID.to_string(),
+            kind: SpaceKind::Shared,
+            member: Some(Arc::new(LoadedSpaceMember {
+                user_id: options.me,
+                keys: member_keys[&options.me].clone(),
+            })),
+        };
+        let role = if options.me == options.owner {
+            SpaceRole::Owner
+        } else {
+            SpaceRole::Member
+        };
+        let row = SpaceRow {
+            space_id: SPACE_ID.to_string(),
+            kind: SpaceKind::Shared,
+            name: Some("Familia".to_string()),
+            color: None,
+            role,
+            owner_user_id: Some(options.owner),
+            files_channel_id: Some(space_layout().files_channel_id),
+            sync_channel_id: Some(space_layout().sync_channel_id),
+            state: SpaceState::Active,
+            created_at: start(),
+            joined_at: Some(start()),
+            ended_at: None,
+            notify: true,
+        };
+        let spaces = Arc::new(MemorySpaces {
+            registry: Mutex::new(registry),
+            context: Mutex::new(Some(context)),
+            row: Mutex::new(Some(row)),
+            unmounted: Mutex::new(Vec::new()),
+            keyring_updates: Mutex::new(Vec::new()),
+            effects: Mutex::new(Vec::new()),
+            pending: Mutex::new(Vec::new()),
+            state,
+        });
+        Self {
+            me: options.me,
+            owner: options.owner,
+            spaces,
+            crypto,
+            membership: Arc::new(RecordingMembership::default()),
+            member_keys,
+        }
+    }
+
+    pub fn sync(&self) -> SharedSpaceSync {
+        SharedSpaceSync {
+            sessions: self.spaces.clone(),
+            crypto: self.crypto.clone(),
+            registry: self.spaces.clone(),
+            spaces: self.spaces.clone(),
+            on_membership_changed: Some(self.membership.clone()),
+        }
+    }
+
+    pub fn keys_of(&self, user_id: i64) -> MemberKeys {
+        self.member_keys[&user_id].clone()
+    }
+
+    /// A batch signed by `user_id` with `keys`, sealed under `keyring`.
+    pub fn signed_batch(
+        &self,
+        keyring: &VaultKeyring,
+        user_id: i64,
+        keys: &MemberKeys,
+        operations: Vec<SyncOperation>,
+        device: &str,
+    ) -> Vec<u8> {
+        let batch = SyncBatch {
+            batch_id: uuid::Uuid::new_v4().to_string(),
+            device_id: device.to_string(),
+            ops: operations,
+        };
+        self.crypto
+            .seal_signed_json(
+                keyring,
+                SealPurpose::Sync,
+                &Value::Object(batch.to_dict()),
+                SPACE_ID.as_bytes(),
+                SPACE_ID,
+                user_id,
+                keys,
+            )
+            .unwrap()
     }
 }

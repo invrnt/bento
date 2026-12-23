@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status: planned (2026-12-07). Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md). Nothing here is built yet.
+Status: planned (2026-12-07); Stages 32–34 built in the engine behind `spaces_enabled` (2026-12-23), no HTTP routes or clients yet. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -34,7 +34,7 @@ These are product choices the contracts already assume. Each has the recommended
 | D5 | Favorites in a shared space | Shared by the group ("Favoritos de Familia") | Private per person (a new personal entity; a later addition that does not break the contract) |
 | D6 | Moving between spaces | Uploads again in v1; instant copy is the optional Stage 41 | Block the release on instant copy |
 | D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
-| D8 | Release | Behind a flag until Stage 40 passes; first shown in 0.2.0 | Ship pieces as they land |
+| D8 | Release | Behind a flag until Stage 40 passes; first shown in the first release after Stage 40 (`main` is at 0.5.0 today) | Ship pieces as they land |
 | D9 | Notifications | "Carlos añadió 24 fotos a Familia", at most one per person per day, on by default, switch per space | Off by default |
 | D10 | Phone backup into a space | Per backup folder, chosen explicitly, new photos only | A single "share all my camera photos" switch |
 
@@ -104,6 +104,18 @@ Pure and adapter-level, no HTTP: member keys and signed payloads, safety emojis,
 ### Stage 35. Lifecycle and API
 
 Create, mount, unmount; invitations and joins end to end; member removal, leave, delete, repair; re-key after a device removal; MTProto adapter for `SpaceTransportPort`; `bento-http/src/routes_spaces.rs`, the flag, Activity kinds, the `spaces` event topic, the OpenAPI contract (`apps/engine/contracts/openapi.json`) and its Android snapshot. Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
+
+Named requirements left by the Stage 34 security reviews:
+
+- **S35-R1, a deleted valid keys message.** Devices that were offline when it was posted never see that epoch and refuse every later one (`epoch`). Detect the gap (a keys message beyond the next epoch, signed by the owner or a member known here) and bootstrap again from the owner's snapshot instead of skipping.
+- **S35-R2, an epoch the owner does not hold and others do.** A member's grant can deliver the key to some people and not to the owner. The owner's repair leaves that epoch out, so what was sealed with it is lost for whoever lacks the key. Recover the key from a member who holds it, or have its holders send their ops again.
+- **S35-R3, chained bad epochs.** An offender can post another bad keys message between the owner's repair and its arrival. Remove the offender from the Telegram channels first, repair repeatedly until the floor holds a key the owner has, block admissions while a key is missing, and publish an owner snapshot right after.
+- **S35-R4, the worker and `space_keys_missing`.** The sync loop must treat it as a stopped space that a repair resumes (no error backoff that hides later messages, no snapshot, a visible error and the owner's "Reparar acceso"), and the same for `space_keys_unreadable`.
+- **S35-R5, released versions and personal snapshots.** Verify how each already released version handles a personal snapshot that contains `space_membership` or `space_invite` before anything emits them, and gate their emission if one fails or drops them.
+- **S35-R6, the owner's next commitment.** Someone admitted by a second owner device that has seen neither a bad epoch nor its repair gets no grant for the repair's epoch and stays stopped across later repairs. Remember the owner's next commitment and test later granted keyrings against it.
+- **S35-R7, a removal that loses its epoch.** Another keys message can take the epoch of a removal, for example from an owner device that has not seen it, and still grant the removed person. The removal must be posted again on its own until it is accepted, and the interface must not show it as done before that.
+- **S35-R8, deleted batches in `channel_registry`.** Both transports answer `storage_unavailable` for a deleted message, the same as an outage, so an owner whose unread batch was deleted fails every pull. Give a deleted message its own code, or check the listing.
+- **S35-R9, authorship of a batch below the floor.** Whoever reads its asset id can post that asset first and is then recorded as its creator by everyone but the author. Bind the creator to the asset, or give the asset a new id when its batch is sent again.
 
 ### Stage 36. The library inside a space
 

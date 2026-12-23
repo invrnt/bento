@@ -8,6 +8,7 @@ pub mod envelope;
 pub mod keys;
 pub mod r#loop;
 pub mod ports;
+pub mod shared;
 pub mod snapshot;
 pub mod state;
 pub mod status;

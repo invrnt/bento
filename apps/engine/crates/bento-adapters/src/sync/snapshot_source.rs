@@ -3,6 +3,10 @@
 //! Both work for one space (`space_id`): rows with a `space_id` column by it, thumbnails and asset sources by their
 //! asset's space, album items by their album's space (a row whose asset or album is unknown here counts as personal,
 //! like `records::asset_space`), devices only in the personal space, and that space's field clocks and tombstones.
+//!
+//! A shared space's snapshot also carries its `space` row and member registry (`space_apply`), and `attribution()`
+//! lists the attribution columns; the initial publish never sends `space` or `member` (each op is published by its
+//! writer, and they are not tracked tables).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -16,7 +20,7 @@ use serde_json::{Map, Value};
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{SyncEntity, SyncOpKind};
-use bento_ports::sync::{EntityState, EntityStateStream, PurgedEntry, SnapshotSourcePort};
+use bento_ports::sync::{AttributionRow, EntityState, EntityStateStream, PurgedEntry, SnapshotSourcePort};
 
 use crate::db::engine::Database;
 
@@ -29,6 +33,7 @@ use super::mapping::{
 use super::records::{
     Now, NowMs, OpWriter, load_capture_config, run_blocking, session_scope, sql_error, system_now_fn, system_now_ms_fn,
 };
+use super::space_apply;
 
 const CHUNK: usize = 500;
 /// `BlobKind::Original` (`bento_domain::storage`).
@@ -102,6 +107,18 @@ impl SQLiteSnapshotSource {
         })
         .await
     }
+
+    /// Shared spaces: attribution of every folder, asset and album that has any (empty for the personal space).
+    pub async fn attribution(&self) -> Result<Vec<AttributionRow>, DomainError> {
+        if self.space_id == PERSONAL_SPACE_ID {
+            return Ok(Vec::new());
+        }
+        let space = self.space_id.clone();
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| space_apply::attribution_rows(conn, &space))
+        })
+        .await
+    }
 }
 
 #[async_trait]
@@ -113,11 +130,20 @@ impl SnapshotSourcePort for SQLiteSnapshotSource {
     async fn purged(&self) -> Result<Vec<PurgedEntry>, DomainError> {
         SQLiteSnapshotSource::purged(self).await
     }
+
+    async fn attribution(&self) -> Result<Vec<AttributionRow>, DomainError> {
+        SQLiteSnapshotSource::attribution(self).await
+    }
 }
 
 enum Phase {
     Init,
-    Rows { model: usize, cursor: ModelCursor },
+    /// Shared spaces: the `space` row and the member registry.
+    Members,
+    Rows {
+        model: usize,
+        cursor: ModelCursor,
+    },
     Tombstones,
     Index,
     Done,
@@ -146,6 +172,22 @@ impl StreamState {
                 })
                 .await?;
                 self.remote = Arc::new(sets);
+                self.phase = Phase::Members;
+            }
+            Phase::Members => {
+                if self.space != PERSONAL_SPACE_ID {
+                    let space = self.space.clone();
+                    let states = run_blocking(&self.db, move |db| {
+                        session_scope(db, |conn| {
+                            let mut states: Vec<EntityState> =
+                                space_apply::space_state(conn, &space)?.into_iter().collect();
+                            states.extend(space_apply::member_states(conn, &space)?);
+                            Ok(states)
+                        })
+                    })
+                    .await?;
+                    self.pending.extend(states);
+                }
                 self.phase = Phase::Rows {
                     model: 0,
                     cursor: ModelCursor::default(),

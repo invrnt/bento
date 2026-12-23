@@ -139,9 +139,26 @@ pub fn begin_write(conn: &Connection) -> Result<(), DomainError> {
 
 // Sync state rows
 
+/// Whether `key` of `space_id` lives in `space_sync_state`: the space-scoped keys, and `capture` of a shared space
+/// (its own attach marker; the personal space's stays device-wide in `sync_state`).
+fn stored_per_space(key: &str, space_id: &str) -> bool {
+    is_space_scoped(key) || (key == CAPTURE && space_id != PERSONAL_SPACE_ID)
+}
+
+/// Shared spaces whose changes this device captures: those with an attach marker (`capture`) in `space_sync_state`.
+pub fn captured_shared_spaces(conn: &Connection) -> Result<HashSet<String>, DomainError> {
+    let mut statement = conn
+        .prepare("SELECT space_id FROM space_sync_state WHERE key = ? AND space_id != ? AND value != ''")
+        .map_err(sql_error)?;
+    let rows = statement
+        .query_map([CAPTURE, PERSONAL_SPACE_ID], |row| row.get::<_, String>(0))
+        .map_err(sql_error)?;
+    rows.collect::<Result<HashSet<String>, _>>().map_err(sql_error)
+}
+
 /// The value of `key`: `space_sync_state` of `space_id` for space-scoped keys, else `sync_state`.
 pub fn get_state(conn: &Connection, key: &str, space_id: &str) -> Result<Option<String>, DomainError> {
-    let result = if is_space_scoped(key) {
+    let result = if stored_per_space(key, space_id) {
         conn.query_row(
             "SELECT value FROM space_sync_state WHERE space_id = ? AND key = ?",
             [space_id, key],
@@ -164,7 +181,7 @@ pub fn put_state(
 ) -> Result<(), DomainError> {
     begin_write(conn)?;
     let at = to_db_datetime(now);
-    if is_space_scoped(key) {
+    if stored_per_space(key, space_id) {
         conn.execute(
             "INSERT INTO space_sync_state (space_id, key, value, updated_at) VALUES (?, ?, ?, ?) \
              ON CONFLICT (space_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
@@ -182,7 +199,7 @@ pub fn put_state(
 }
 
 pub fn delete_state(conn: &Connection, key: &str, space_id: &str) -> Result<(), DomainError> {
-    if is_space_scoped(key) {
+    if stored_per_space(key, space_id) {
         conn.execute(
             "DELETE FROM space_sync_state WHERE space_id = ? AND key = ?",
             [space_id, key],

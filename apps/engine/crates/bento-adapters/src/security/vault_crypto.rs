@@ -632,7 +632,7 @@ fn epoch_value(value: &Value) -> Option<i64> {
 
 /// zlib inflate of a complete stream into at most `limit` bytes; `None` if larger, truncated, corrupt, or followed
 /// by trailing bytes (bounded decompression plus the tail/eof/unused checks).
-fn inflate_limited(compressed: &[u8], limit: usize) -> Option<Vec<u8>> {
+pub(crate) fn inflate_limited(compressed: &[u8], limit: usize) -> Option<Vec<u8>> {
     let mut inflater = Decompress::new(true);
     let mut output = Vec::with_capacity(limit.min(64 * 1024));
     loop {

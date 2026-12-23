@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
+use bento_domain::space_rules::{OpRefusal, Registry};
 use bento_domain::sync::{SyncEntity, SyncOperation, SyncStatus};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +86,11 @@ pub trait SnapshotSourcePort: Send + Sync {
 
     /// `(entity, entity_id, hlc)` tuples.
     async fn purged(&self) -> Result<Vec<PurgedEntry>, DomainError>;
+
+    /// Shared spaces: attribution columns of every `folder`, `asset` and `album` (empty for the personal space).
+    async fn attribution(&self) -> Result<Vec<AttributionRow>, DomainError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Process-wide HLC generator persisted in sync state.
@@ -196,6 +202,74 @@ pub trait SyncApplierPort: SyncApplyPort {
         sender: Option<&str>,
         sent_at: Option<DateTime<Utc>>,
     ) -> Result<i64, DomainError>;
+
+    /// Shared spaces: apply a batch whose signature the engine verified, signed by `signer` (an active member of
+    /// `registry`, the registry at this message). Each op is checked with `space_rules::authorize_op` inside the
+    /// apply transaction; refused ops are skipped (no clock, no tombstone) and reported. `member` and `space` ops
+    /// write `space_members`/`spaces`; attribution columns follow `space_rules::attribution`.
+    async fn apply_signed_batch(
+        &self,
+        _batch_id: &str,
+        _message_id: i64,
+        _operations: &[SyncOperation],
+        _signer: i64,
+        _registry: &Registry,
+    ) -> Result<SignedApply, DomainError> {
+        Err(DomainError::validation_failed("Signed batches are not supported", None))
+    }
+
+    /// Shared spaces: attribution rows of an owner-signed snapshot (after its states were applied).
+    async fn apply_attribution(&self, _rows: &[AttributionRow]) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    /// Shared spaces, before this device posts `operations`: rows they create that name no author yet are recorded as
+    /// added by `user_id`, as every receiver will. Without it this device would refuse what the same person's other
+    /// devices do to them.
+    async fn record_own_creations(&self, _operations: &[SyncOperation], _user_id: i64) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    /// Shared spaces, this person's own writes: `apply_signed_batch` (message id 0) and queue the ops in `outbox`
+    /// as one unit. When any op is refused nothing is applied or queued and the refusals are returned. The SQLite
+    /// applier does both in one transaction on its own space's outbox (which `outbox` must be); this default, for
+    /// fakes, applies and then queues.
+    async fn apply_and_record_signed_batch(
+        &self,
+        batch_id: &str,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+        outbox: &dyn SyncOutboxPort,
+    ) -> Result<SignedApply, DomainError> {
+        let result = self
+            .apply_signed_batch(batch_id, 0, operations, signer, registry)
+            .await?;
+        if result.refused.is_empty() {
+            for operation in operations {
+                outbox.record(operation).await?;
+            }
+        }
+        Ok(result)
+    }
+}
+
+/// What `apply_signed_batch` did.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SignedApply {
+    /// Fields applied (as `apply_batch`).
+    pub applied: i64,
+    /// `(op_id, reason)` of each refused op.
+    pub refused: Vec<(String, OpRefusal)>,
+}
+
+/// Attribution of one `folder`, `asset` or `album` in a shared-space snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttributionRow {
+    pub entity: SyncEntity,
+    pub entity_id: String,
+    pub added_by: Option<i64>,
+    pub deleted_by: Option<i64>,
 }
 
 #[async_trait]

@@ -4,6 +4,11 @@
 //! `asset_index` upserts wait in the outbox until their asset has a remote original, and are released right after
 //! that asset's `blob` op, so peers never see assets they cannot download. Purges are never held.
 //!
+//! Shared spaces: whoever creates the `asset` row is its creator (who may purge it), and a batch boundary may separate
+//! two ops, so an op that names an asset never leaves before the asset's own op: another member could take the id.
+//! The `asset` op goes right before its original `blob` (in the same batch), and other blobs of the asset (previews,
+//! playback) are held like its thumbnails.
+//!
 //! Size rule (architecture § Batches): a batch holds at most `MAX_BATCH_BYTES` of op JSON, or one larger op. An
 //! `asset_index` op over `MAX_INDEX_OP_BYTES` is cut down first; any op still over `MAX_OP_BYTES` could never be
 //! delivered (receivers skip a batch over their limits whole) and is dropped. So every batch stays far below the
@@ -31,8 +36,8 @@ fn non_empty_str(value: Option<&Value>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The asset an op must wait for, or `None` when the op is never held.
-pub fn held_asset_id(op: &SyncOperation) -> Option<String> {
+/// The asset an op must wait for, or `None` when the op is never held. `shared`: in a shared space.
+pub fn held_asset_id(op: &SyncOperation, shared: bool) -> Option<String> {
     if op.kind == SyncOpKind::Purge {
         return None;
     }
@@ -49,6 +54,7 @@ pub fn held_asset_id(op: &SyncOperation) -> Option<String> {
             let asset_id = op.entity_id.split(':').next().unwrap_or_default();
             Some(asset_id.to_string()).filter(|asset_id| !asset_id.is_empty())
         }),
+        SyncEntity::Blob if shared && released_asset_id(op).is_none() => non_empty_str(op.fields.get("asset_id")),
         _ => None,
     }
 }
@@ -64,10 +70,10 @@ pub fn released_asset_id(op: &SyncOperation) -> Option<String> {
     non_empty_str(op.fields.get("asset_id"))
 }
 
-pub fn assets_to_check<'a>(entries: impl IntoIterator<Item = &'a OutboxEntry>) -> HashSet<String> {
+pub fn assets_to_check<'a>(entries: impl IntoIterator<Item = &'a OutboxEntry>, shared: bool) -> HashSet<String> {
     entries
         .into_iter()
-        .filter_map(|entry| held_asset_id(&entry.operation))
+        .filter_map(|entry| held_asset_id(&entry.operation, shared))
         .collect()
 }
 
@@ -121,6 +127,8 @@ pub struct PlanFlushOptions {
     pub max_ops: i64,
     pub max_bytes: i64,
     pub max_op_bytes: i64,
+    /// Order for a shared space (see the module docs).
+    pub shared: bool,
 }
 
 impl Default for PlanFlushOptions {
@@ -129,6 +137,7 @@ impl Default for PlanFlushOptions {
             max_ops: MAX_BATCH_OPS,
             max_bytes: MAX_BATCH_BYTES,
             max_op_bytes: MAX_OP_BYTES,
+            shared: false,
         }
     }
 }
@@ -182,7 +191,7 @@ pub fn plan_flush(
             dropped.push(entry.seq);
             continue;
         }
-        if let Some(asset_id) = held_asset_id(&entry.operation) {
+        if let Some(asset_id) = held_asset_id(&entry.operation, options.shared) {
             let state = asset_states.get(&asset_id).copied().unwrap_or(AssetHoldState::Missing);
             if state == AssetHoldState::Missing {
                 dropped.push(entry.seq);
@@ -214,14 +223,75 @@ pub fn plan_flush(
         ordered.extend(remaining);
     }
 
+    let batches = if options.shared {
+        split_groups(assets_first(ordered), options.max_ops, options.max_bytes)
+    } else {
+        split_batches(&ordered, options.max_ops, options.max_bytes)
+    };
+
     let mut all_dropped: Vec<i64> = dropped.into_iter().chain(oversized.iter().copied()).collect();
     all_dropped.sort_unstable();
     FlushPlan {
-        batches: split_batches(&ordered, options.max_ops, options.max_bytes),
+        batches,
         dropped: all_dropped,
         held,
         oversized,
     }
+}
+
+/// The asset an upsert creates or changes, or belongs to.
+fn named_asset(operation: &SyncOperation) -> Option<String> {
+    released_asset_id(operation).or_else(|| held_asset_id(operation, true))
+}
+
+/// `entries` in the same order, but an asset's first own op moved before anything else that names the asset. Each
+/// group of the result must travel in one batch: an `asset` op moved this way and the op it had to precede.
+fn assets_first(entries: Vec<OutboxEntry>) -> Vec<Vec<OutboxEntry>> {
+    let is_asset =
+        |entry: &OutboxEntry| entry.operation.entity == SyncEntity::Asset && entry.operation.kind == SyncOpKind::Upsert;
+    let mut first_op: HashMap<String, OutboxEntry> = HashMap::new();
+    for entry in entries.iter().filter(|entry| is_asset(entry)) {
+        first_op
+            .entry(entry.operation.entity_id.clone())
+            .or_insert_with(|| entry.clone());
+    }
+    let mut moved: HashSet<i64> = HashSet::new();
+    let mut groups = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if moved.contains(&entry.seq) {
+            continue;
+        }
+        let first = named_asset(&entry.operation).and_then(|asset_id| first_op.remove(&asset_id));
+        match first.filter(|first| first.seq != entry.seq) {
+            Some(first) => {
+                moved.insert(first.seq);
+                groups.push(vec![first, entry]);
+            }
+            None => groups.push(vec![entry]),
+        }
+    }
+    groups
+}
+
+/// [`split_batches`] without separating a group.
+fn split_groups(groups: Vec<Vec<OutboxEntry>>, max_ops: i64, max_bytes: i64) -> Vec<Vec<OutboxEntry>> {
+    let mut batches: Vec<Vec<OutboxEntry>> = Vec::new();
+    let mut current: Vec<OutboxEntry> = Vec::new();
+    let mut size: i64 = 0;
+    for group in groups {
+        let group_size: i64 = group.iter().map(|entry| entry.size_bytes).sum();
+        let full = (current.len() + group.len()) as i64 > max_ops || size + group_size > max_bytes;
+        if !current.is_empty() && full {
+            batches.push(std::mem::take(&mut current));
+            size = 0;
+        }
+        size += group_size;
+        current.extend(group);
+    }
+    if !current.is_empty() {
+        batches.push(current);
+    }
+    batches
 }
 
 /// Defaults: `max_ops = MAX_BATCH_OPS`, `max_bytes = MAX_BATCH_BYTES`.
@@ -361,9 +431,9 @@ mod tests {
         let purged = purge(3, SyncEntity::AssetSource, "asset_1:dev_a:upload:");
         assert_eq!(
             (
-                held_asset_id(&source.operation),
-                held_asset_id(&keyed.operation),
-                held_asset_id(&purged.operation)
+                held_asset_id(&source.operation, false),
+                held_asset_id(&keyed.operation, false),
+                held_asset_id(&purged.operation, false)
             ),
             (Some("asset_1".to_string()), Some("asset_2".to_string()), None)
         );
@@ -558,5 +628,65 @@ mod tests {
             assert!(total <= MAX_BATCH_BYTES || batch.len() == 1);
             assert!(total <= MAX_OP_BYTES);
         }
+    }
+
+    fn shared(max_ops: i64) -> PlanFlushOptions {
+        PlanFlushOptions {
+            max_ops,
+            shared: true,
+            ..PlanFlushOptions::default()
+        }
+    }
+
+    #[test]
+    fn a_shared_space_sends_an_asset_before_everything_that_names_it() {
+        let of = |kind: &str| json!({"asset_id": "asset_1", "kind": kind});
+        let entries = vec![
+            entry(1, SyncEntity::Folder, "folder_1", json!({"name": "A"})),
+            entry(2, SyncEntity::Asset, "asset_1", json!({"filename": "a.jpg"})),
+            entry(3, SyncEntity::Blob, "blob_p", of("preview")),
+            entry(4, SyncEntity::Thumbnail, "thumb_1", json!({"asset_id": "asset_1"})),
+            entry(5, SyncEntity::Blob, "blob_o", of("original")),
+            entry(6, SyncEntity::Asset, "asset_1", json!({"favorite": true})),
+        ];
+        let remote = states(&[("asset_1", AssetHoldState::Remote)]);
+        // No boundary separates the asset from its original, wherever it falls.
+        assert_eq!(
+            seqs(&plan_flush(&entries, &remote, shared(2)).batches),
+            vec![vec![1], vec![2, 5], vec![3, 4], vec![6]]
+        );
+        assert_eq!(
+            seqs(&plan_flush(&entries, &remote, shared(3)).batches),
+            vec![vec![1, 2, 5], vec![3, 4, 6]]
+        );
+        // The original is not remote yet: its preview would give the asset's id away.
+        let local = states(&[("asset_1", AssetHoldState::Local)]);
+        let held = plan_flush(&entries[..4], &local, shared(256));
+        assert_eq!((seqs(&held.batches), held.held), (vec![vec![1]], vec![2, 3, 4]));
+
+        // Ops queued again after a key epoch change may come back in any order.
+        let requeued = vec![
+            entry(7, SyncEntity::Blob, "blob_o", of("original")),
+            entry(8, SyncEntity::AlbumItem, "album_1:asset_1", json!({"removed": false})),
+            entry(9, SyncEntity::Asset, "asset_1", json!({"filename": "a.jpg"})),
+        ];
+        assert_eq!(
+            seqs(&plan_flush(&requeued, &remote, shared(2)).batches),
+            vec![vec![9, 7], vec![8]]
+        );
+
+        // The personal space keeps its order: the blob first, previews at once.
+        let personal = PlanFlushOptions {
+            shared: false,
+            ..shared(2)
+        };
+        assert_eq!(
+            seqs(&plan_flush(&entries, &remote, personal).batches),
+            vec![vec![1, 3], vec![5, 2], vec![4, 6]]
+        );
+        assert_eq!(
+            seqs(&plan_flush(&entries[..4], &local, personal).batches),
+            vec![vec![1, 3]]
+        );
     }
 }

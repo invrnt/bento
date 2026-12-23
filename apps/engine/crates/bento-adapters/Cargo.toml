@@ -39,6 +39,7 @@ hmac = { workspace = true }
 hkdf = { workspace = true }
 aes-gcm = { workspace = true }
 x25519-dalek = { workspace = true }
+ed25519-dalek = { workspace = true }
 spake2 = { workspace = true }
 rand = { workspace = true }
 rand_core_06 = { workspace = true }

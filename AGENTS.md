@@ -30,7 +30,7 @@ Rules for AI coding agents working in this repository, and a quick reference for
 ## Stack
 
 - Backend: Rust (edition 2024), tokio, axum, rusqlite (bundled SQLite, FTS5) + sqlite-vec, grammers (MTProto, reads the
-  Telethon session format), serde, RustCrypto (AES-GCM, HKDF, x25519), spake2, notify, tracing, clap. Built with Cargo.
+  Telethon session format), serde, RustCrypto (AES-GCM, HKDF, x25519), ed25519-dalek (shared-space signatures), spake2, notify, tracing, clap. Built with Cargo.
 - Worker: same process (`bento-worker`), SQLite persistent queue, controlled concurrency, retry/backoff.
 - Web: React 19 + Vite + TypeScript + Tailwind 4 + Radix. There is no TanStack Query and no virtualization library;
   do not assume them.

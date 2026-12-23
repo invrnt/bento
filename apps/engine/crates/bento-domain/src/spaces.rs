@@ -76,6 +76,81 @@ impl SpaceInfo {
     }
 }
 
+/// A `spaces` row (contract § 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceRow {
+    pub space_id: String,
+    pub kind: SpaceKind,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub role: SpaceRole,
+    pub owner_user_id: Option<i64>,
+    pub files_channel_id: Option<i64>,
+    pub sync_channel_id: Option<i64>,
+    pub state: SpaceState,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub joined_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub ended_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub notify: bool,
+}
+
+impl SpaceRow {
+    pub fn info(&self) -> SpaceInfo {
+        SpaceInfo {
+            space_id: self.space_id.clone(),
+            kind: self.kind,
+            role: self.role,
+            state: self.state,
+            name: self.name.clone(),
+            color: self.color.clone(),
+        }
+    }
+}
+
+str_enum! {
+    /// Why a shared space was unmounted (`space_membership.left_reason`, `spaces.state`).
+    pub enum SpaceEndReason {
+        Left = "left",
+        Removed = "removed",
+        Closed = "closed",
+    }
+}
+
+/// Everything a device needs to mount a shared space (from an invitation grant, or this person's
+/// `space_membership` synced from another of their devices).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceGrant {
+    pub space_id: String,
+    pub files_channel_id: i64,
+    pub sync_channel_id: i64,
+    pub keyring: crate::security::VaultKeyring,
+    /// This person's Telegram user id and member keys.
+    pub user_id: i64,
+    pub member: crate::space_membership::MemberKeys,
+    pub role: SpaceRole,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub joined_at: chrono::DateTime<chrono::Utc>,
+    pub owner: crate::space_membership::OwnerKeys,
+}
+
+/// Prefix of shared space ids (`spc_` + 22 base64url characters of 16 random bytes).
+pub const SHARED_SPACE_PREFIX: &str = "spc_";
+
+/// A well-formed shared space id.
+pub fn is_shared_space_id(value: &str) -> bool {
+    value.strip_prefix(SHARED_SPACE_PREFIX).is_some_and(|rest| {
+        rest.len() == 22
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+/// Key of the owner key anchor (`OwnerKeys` JSON) in `space_sync_state` of a shared space.
+pub const OWNER_KEYS_STATE: &str = "owner.keys";
+
 pub static PERSONAL_SPACE: Lazy<SpaceInfo> =
     Lazy::new(|| SpaceInfo::new(PERSONAL_SPACE_ID, SpaceKind::Personal, SpaceRole::Owner));
 

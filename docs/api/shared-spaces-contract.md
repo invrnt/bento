@@ -32,7 +32,30 @@ Changed tables:
 - The vault-scoped `sync_state` keys (`VAULT_SCOPED_KEYS`, `vault.layout`, `vault.created_at`, the keyring revision and the per-vault cursors) move to `space_sync_state` under `personal`. Device-wide keys (`last_hlc`, backup, flood wait, worker failure, activity) stay in `sync_state`.
 - The `spaces` row `personal` always exists (kind `personal`, role `owner`).
 
-Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring.
+Stage 34 implementation notes (shared spaces; binding until amended):
+
+- Space-scoped state keys of a shared space (`space_sync_state`): `capture` (its attach marker
+  `{"vault_id": space_id, "device_id"}`, written by the space's sync engine on `prepare`; change capture of that space
+  starts with it), `owner.keys` (the owner key anchor, `OwnerKeys` JSON), `space.deleted_at` (the synced
+  `space.deleted_at`, which `spaces` has no column for), `space.removed` (set once an owner keys message removed this
+  person; that space's sync stops). In the personal space, `space.entity.<entity>:<id>` holds the non-secret fields and
+  clocks of `space_membership` / `space_invite`, and `space.entity.index` lists them.
+- `space_members.sign_pub` / `box_pub` hold unpadded base64url, as in `member` ops.
+- `space.keys_missing` (`{epoch, message_id, commitment}`, commitment in base64url) marks a keys message whose key this
+  device could not get. It is written with the message's registry effect and `epoch_floor`, and `space.removed` with
+  that of the removal, in one transaction (`SpaceRegistryPort::apply_keys_effect`).
+- The key store's `space.<space_id>.pending` and `space_membership.keys.pending` are lists: every re-key of this person
+  not yet decided, `[{epoch, key_version, sign_priv, box_priv}]`.
+- `immutable` also covers an upsert that would rewrite the content of an asset another member created (its existing
+  `blob` and `thumbnail` rows, a new `original` blob, the `asset` fields that identify the content).
+- Skip reasons: whole signed batches `signature`, `member_unknown`, `member_removed`, `key_version`; keys messages
+  `edited`, `space`, `epoch`, `sender`, `signature`, `removal`, `rekey`, `grants`, `grant`, `invalid_keys`; refused ops
+  (`skipped_ops`) `owner_required`, `self_required`, `creator_required`, `immutable`, `owner_protected`, `wrong_space`,
+  `invalid`.
+
+Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.<space_id>.pending`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring.
+
+The `<space_id>`, `<invite_id>` and `<join_id>` in key store names are encoded by `bento-domain` `space_membership::key_store_id`, because key store names allow only `[a-z0-9._-]`: `-` becomes `--` and a capital `X` becomes `-x` (reversible). For example `spc_Ab-c` is stored as `space.spc_-ab--c.keyring` (Stage 34).
 
 Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`). New `JobType` values (append-only): `space_transfer`, `space_rekey`, `space_unmount`.
 
@@ -82,7 +105,7 @@ Stage 32 implementation notes (personal space only; binding until amended):
 - The personal space has `name: null` (clients show "Mi espacio"), `color: null`, `owner: null`.
 - `color` is one of `indigo`, `shu`, `green`, `amber`: four `space-*` tokens that alias hues the design system already has (accent, shu, success, folder). The default is the first one no other space of this person uses.
 - `pending_requests` (owner only) counts join requests awaiting a decision.
-- `error.code` values for an active space: `space_keys_unreadable` (waiting for this person's other device or the owner), `space_access_lost` (channels unreachable, not yet declared removed), plus the sync loop's own codes.
+- `error.code` values for an active space: `space_keys_unreadable` (waiting for this person's other device or the owner), `space_keys_missing` (this person's grant for a new key was forged or unusable: the owner must repair access), `space_access_lost` (channels unreachable, not yet declared removed), plus the sync loop's own codes.
 
 ## 5. Members
 
@@ -210,6 +233,13 @@ class SpaceTransportPort(Protocol):
 
 Stage 32 ships `SpaceSessionPort` with `spaces`, `current`, `require` and `update_keyring`, all `async` like `VaultSessionPort` (the signatures above are otherwise binding); `install`, `update_member_keys` and `unmount` arrive with the types they take (Stage 34–35). `SpaceContext` lives in `bento-ports/src/spaces.rs` and `VaultContext` is an alias of it. `TelegramVaultBlobStore` takes a `SpaceSessionPort` and `RemoteBlobStorePort.store` takes `space_id`; deleting a blob's remote parts needs the space mounted, not unlocked.
 
+Stage 34 adds `install`, `update_member_keys` and `unmount` to `SpaceSessionPort` (key store and `spaces` row only;
+catalog cleanup on unmount is Stage 35), plus `SpaceRepositoryPort` (the `spaces` table), `SpaceRegistryPort` with
+`registry`, `apply_keys_effect`, `owner_keys` and `anchor_owner_keys` beyond the three readers above,
+`SecretEntitiesPort` (the personal `space_membership` / `space_invite` entities, used by the personal sync engine) and
+`bento-ports/src/security.rs` `SpaceCryptoPort` (member keys, signed envelopes, member boxes, safety emojis). The
+applier gains `SyncApplierPort::apply_signed_batch` and `apply_attribution`, the snapshot source `attribution`.
+
 `VaultSessionPort` remains as the personal-space view (`current()` = `SpaceSessionPort.current("personal")`) so existing callers migrate one at a time.
 
 ## 11. CLI
@@ -232,4 +262,6 @@ Output shapes are the DTOs above. In JSON mode `spaces invite` emits `{"event": 
 
 ## 12. Error codes
 
-`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_access_lost` (409), `space_member_not_found` (404), `vault_not_ready` (409).
+`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `vault_not_ready` (409).
+
+`space_sync_pending` (`details.reason`) means a keys message (removal, re-key, "Reparar acceso") cannot be written yet: `outbox` (`member` or `space` changes are still queued; other queued ops do not count), `channel` (the Sync channel is not pulled up to the keyring's epoch or, for a removal, up to the last batch this device posted), `keys_missing` (only the owner may write while a key is missing).
