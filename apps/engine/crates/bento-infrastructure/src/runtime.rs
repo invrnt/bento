@@ -11,12 +11,14 @@ use bento_adapters::fake_telegram::options::FakeTelegramOptions;
 use bento_adapters::fake_telegram::parts::FakeRemotePartStore;
 use bento_adapters::fake_telegram::remote::RemoteFakeTelegramCloud;
 use bento_adapters::fake_telegram::session::{DeviceModelProvider, FakeTelegramSession};
+use bento_adapters::fake_telegram::spaces::FakeSpaceTransport;
 use bento_adapters::fake_telegram::transport::FakeVaultTransport;
 use bento_adapters::security::vault_crypto::VaultCrypto;
 use bento_application::devices::telegram_device_model;
 use bento_application::vault::DeviceIdentityStore;
 use bento_domain::errors::DomainError;
 use bento_ports::key_store::KeyStorePort;
+use bento_ports::spaces::SpaceTransportPort;
 use bento_ports::telegram::{RemotePartStorePort, TelegramAccountPort, TelegramChatsPort, VaultTransportPort};
 use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
@@ -32,6 +34,8 @@ pub struct TelegramRuntime {
     pub transport: Arc<dyn VaultTransportPort>,
     pub parts: Arc<dyn RemotePartStorePort>,
     pub chats: Arc<dyn TelegramChatsPort>,
+    /// Channels, members and invitation links of shared spaces.
+    pub spaces: Arc<dyn SpaceTransportPort>,
 }
 
 type CacheKey = Vec<String>;
@@ -103,7 +107,8 @@ pub fn create_fake_telegram_runtime(
         account: Arc::new(FakeTelegramAccount::new(session.clone())),
         transport: Arc::new(FakeVaultTransport::new(session.clone())),
         parts: Arc::new(FakeRemotePartStore::new(session.clone())),
-        chats: Arc::new(FakeTelegramChats::new(session)),
+        chats: Arc::new(FakeTelegramChats::new(session.clone())),
+        spaces: Arc::new(FakeSpaceTransport::new(session)),
     }
 }
 

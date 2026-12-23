@@ -11,7 +11,7 @@ use grammers_tl_types as tl;
 
 use bento_domain::errors::DomainError;
 use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind};
-use bento_domain::vault::{VAULT_TITLE_PREFIX, parse_channel_marker};
+use bento_domain::vault::{VAULT_TITLE_PREFIX, has_bento_marker};
 use bento_ports::telegram::TelegramChatsPort;
 
 use super::client::MtprotoClient;
@@ -22,6 +22,7 @@ use super::messages::{
     search_page, send_document, timestamp,
 };
 use super::session::MtprotoSession;
+use super::space_channels::SpaceChannel;
 use super::transport::{DownloadTarget, download_message};
 use super::upload::{PARALLEL_PARTS, upload_input_file};
 
@@ -85,12 +86,13 @@ impl MtprotoTelegramChats {
                 creator,
                 title,
             } => {
-                if *creator
-                    && title.starts_with(VAULT_TITLE_PREFIX)
+                // Vault channels are always this account's own; those of a shared space may be the organizer's.
+                let shared = SpaceChannel::ALL.iter().any(|channel| channel.title() == title);
+                if (shared || (*creator && title.starts_with(VAULT_TITLE_PREFIX)))
                     && let Some(peer) = &dialog.input_peer
                 {
                     let full = full_channel(client, peer).await?;
-                    if parse_channel_marker(&full.about).is_some() {
+                    if has_bento_marker(&full.about) {
                         return Ok(None);
                     }
                 }

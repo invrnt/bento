@@ -30,7 +30,7 @@ use super::records::{delete_state, get_state, load_field_clocks, put_state, sql_
 const LOGGER: &str = "bento.sync.space";
 
 /// `space_sync_state` key holding a shared space's synced `deleted_at` (ISO-8601; absent when not deleted).
-pub const SPACE_DELETED_AT: &str = "space.deleted_at";
+pub use bento_domain::sync_state::SPACE_DELETED_AT;
 
 /// Synced `member` fields, in wire order.
 pub const MEMBER_FIELDS: [&str; 9] = [

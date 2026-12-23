@@ -6,7 +6,9 @@
 //! device identity and Telegram account are the personal vault's: a shared space needs the personal vault ready.
 
 pub mod keys;
+pub mod lifecycle;
 pub mod membership;
+pub mod space_vault;
 
 #[cfg(test)]
 pub(crate) mod test_support;

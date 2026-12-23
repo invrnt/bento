@@ -41,6 +41,7 @@ use bento_ports::playback::OrphanBlobSweeperPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
 use crate::dispatch::{DispatchError, PlaybackJobHandler, ProcessOptions, WorkerDispatcher};
+use crate::spaces::{SpaceJobHandler, SpaceSupervisor, create_space_supervisor};
 use crate::storage_pipeline::StoragePipelineLoop;
 use crate::sync_loop::{start_sync_loop, stop_sync_loop};
 use crate::telegram::run_inbox_loop;
@@ -175,6 +176,8 @@ pub struct WorkerRuntime {
     pub settings: Arc<Settings>,
     pub mode: WorkerMode,
     dispatcher: Arc<WorkerDispatcher>,
+    /// Shared spaces; `None` while they are off.
+    _spaces: Option<Arc<SpaceSupervisor>>,
     _clock: SecondsClock,
     _wall_clock: SecondsClock,
     _eligibility: Arc<dyn JobEligibilitySource>,
@@ -196,12 +199,15 @@ impl WorkerRuntime {
     /// Fails only when the default dispatcher cannot be built (see `main_module::_create_dispatcher`).
     pub fn new(services: Arc<Services>, mode: WorkerMode, options: WorkerRuntimeOptions) -> Result<Self, DomainError> {
         let settings = services.settings.clone();
+        let spaces = create_space_supervisor(&services);
         let dispatcher = match options.dispatcher {
             Some(dispatcher) => dispatcher,
-            None => Arc::new(crate::main_module::_create_dispatcher(
-                &format!("worker-{}", std::process::id()),
-                &services,
-            )?),
+            None => {
+                let mut dispatcher =
+                    crate::main_module::_create_dispatcher(&format!("worker-{}", std::process::id()), &services)?;
+                dispatcher.spaces = spaces.clone().map(|supervisor| supervisor as Arc<dyn SpaceJobHandler>);
+                Arc::new(dispatcher)
+            }
         };
         let eligibility = options
             .eligibility
@@ -210,6 +216,7 @@ impl WorkerRuntime {
             settings,
             mode,
             dispatcher,
+            _spaces: spaces,
             _clock: options.clock.unwrap_or_else(monotonic_clock),
             _wall_clock: options.wall_clock.unwrap_or_else(wall_clock),
             _eligibility: eligibility,
@@ -331,6 +338,10 @@ impl WorkerRuntime {
         let pipeline_stop = stop.clone();
         let pipeline_loop = tokio::spawn(async move { pipeline.run(pipeline_stop).await });
         let sync_task = start_sync_loop(&self.services, stop.clone());
+        let spaces_task = self._spaces.clone().map(|supervisor| {
+            let spaces_stop = stop.clone();
+            tokio::spawn(async move { supervisor.run(spaces_stop).await })
+        });
         let (main_types, lane_types, model_types) = _full_mode_lanes();
         if self.mode == WorkerMode::Full {
             // Several files go up side by side (`telegram_parallel_transfers`, the transfer limiter's upload slots).
@@ -399,7 +410,7 @@ impl WorkerRuntime {
             let _ = task.await;
         }
         let _ = pipeline_loop.await;
-        stop_sync_loop(sync_task, 10.0).await;
+        tokio::join!(stop_sync_loop(sync_task, 10.0), stop_sync_loop(spaces_task, 10.0));
         *self._pipeline_poke.lock().unwrap_or_else(PoisonError::into_inner) = None;
         self._pipeline_expected.store(false, Ordering::SeqCst);
         result

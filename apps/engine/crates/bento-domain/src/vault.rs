@@ -27,6 +27,8 @@ pub const CHAT_FOLDER_TITLE: &str = "Bento";
 pub const VAULT_TITLE_PREFIX: &str = "Bento";
 pub const CHANNEL_ABOUT_NOTICE: &str = "Creado por Bento. No borres ni edites estos mensajes.";
 
+/// Every channel Bento creates has a line of its description that starts like this.
+const MARKER_PREFIX: &str = "bento:v1:";
 static MARKER_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"\Abento:v1:(files|sync|inbox):(vlt_[0-9A-Za-z_-]+)\n?\z").expect("valid marker regex"));
 /// Unpadded base64url of exactly 32 bytes (the last character carries 2 zero bits).
@@ -77,6 +79,13 @@ pub fn parse_channel_marker(about: &str) -> Option<(VaultChannelRole, String)> {
         }
     }
     None
+}
+
+/// Whether a channel's `about` carries any Bento marker, of a vault or of a shared space.
+pub fn has_bento_marker(about: &str) -> bool {
+    text_lines(about)
+        .iter()
+        .any(|line| strip_ws(line).starts_with(MARKER_PREFIX))
 }
 
 /// A channel seen while iterating dialogs, with its full `about` text.
@@ -773,6 +782,13 @@ mod tests {
             let error = VaultHeader::from_json(text).unwrap_err();
             assert_eq!(error.code, "validation_failed");
         }
+    }
+
+    #[test]
+    fn channels_of_vaults_and_shared_spaces_carry_a_marker() {
+        assert!(has_bento_marker(&channel_about(VaultChannelRole::Sync, "vlt_abc")));
+        assert!(has_bento_marker("nota\n  bento:v1:space-files:spc_x"));
+        assert!(!has_bento_marker("Sobre bento:v1:"));
     }
 
     #[test]

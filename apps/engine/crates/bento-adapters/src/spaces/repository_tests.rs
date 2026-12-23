@@ -330,3 +330,31 @@ async fn owner_before_genesis_is_space_member_not_found() {
     insert_member(&db, OWNER, "owner", 1, 0);
     assert_eq!(repo.owner(SPACE).await.unwrap().user_id, OWNER);
 }
+
+#[tokio::test]
+async fn delete_forgets_the_row_with_its_members_and_invitations() {
+    let (db, repo) = with_space(Some(OWNER)).await;
+    insert_member(&db, OWNER, "owner", 1, 0);
+    db.exec(&format!(
+        "INSERT INTO space_invites (id, space_id, created_at, expires_at, state) \
+         VALUES ('inv_1', '{SPACE}', '{0}', '{0}', 'open'); \
+         INSERT INTO space_invite_requests (invite_id, user_id, name, is_contact, requested_at, state) \
+         VALUES ('inv_1', {ALICE}, 'Alice', 0, '{0}', 'pending');",
+        to_db_datetime(&at(0)),
+    ));
+    let mut other = shared_row(None);
+    other.space_id = "spc_BBBBBBBBBBBBBBBBBBBBBB".into();
+    repo.upsert(&other).await.unwrap();
+
+    assert_eq!(
+        repo.delete(PERSONAL_SPACE_ID).await.unwrap_err().code,
+        "validation_failed"
+    );
+    repo.delete(SPACE).await.unwrap();
+    assert!(repo.get(SPACE).await.unwrap().is_none());
+    for table in ["space_members", "space_invites", "space_invite_requests"] {
+        assert_eq!(db.count(&format!("SELECT COUNT(*) FROM {table}")), 0, "{table}");
+    }
+    assert_eq!(repo.list().await.unwrap().len(), 2);
+    repo.delete(SPACE).await.unwrap();
+}

@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use bento_domain::errors::DomainError;
 use bento_domain::space_membership::OwnerKeys;
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
-use bento_domain::spaces::{OWNER_KEYS_STATE, SpaceKind, SpaceRole, SpaceRow, SpaceState};
+use bento_domain::spaces::{OWNER_KEYS_STATE, PERSONAL_SPACE_ID, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort, StateWrite};
 
@@ -403,6 +403,31 @@ impl SpaceRepositoryPort for SQLiteSpaceRepository {
                     .map_err(sql_error)?;
                 if changed == 0 {
                     return Err(DomainError::space_not_found(&space_id));
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn delete(&self, space_id: &str) -> Result<(), DomainError> {
+        if space_id == PERSONAL_SPACE_ID {
+            return Err(DomainError::validation_failed(
+                "The personal space cannot be deleted",
+                None,
+            ));
+        }
+        let space_id = space_id.to_owned();
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| {
+                for sql in [
+                    "DELETE FROM space_invite_requests WHERE invite_id IN \
+                     (SELECT id FROM space_invites WHERE space_id = ?1)",
+                    "DELETE FROM space_invites WHERE space_id = ?1",
+                    "DELETE FROM space_members WHERE space_id = ?1",
+                    "DELETE FROM spaces WHERE id = ?1",
+                ] {
+                    conn.execute(sql, params![space_id]).map_err(sql_error)?;
                 }
                 Ok(())
             })

@@ -571,4 +571,27 @@ mod tests {
         });
         assert!(woke);
     }
+
+    #[tokio::test]
+    async fn a_listener_never_takes_the_wake_up_of_another() {
+        let signals = UpdateSignals::default();
+        let notifies = [Arc::new(Notify::new()), Arc::new(Notify::new())];
+        for (id, notify) in notifies.iter().enumerate() {
+            let chats = HashSet::from([-1_000_000_000_005 - id as i64]);
+            signals.listeners.lock().push((id as u64, chats, Arc::clone(notify)));
+        }
+        let woke = |index: usize| {
+            let notify = Arc::clone(&notifies[index]);
+            async move {
+                tokio::time::timeout(Duration::from_millis(20), notify.notified())
+                    .await
+                    .is_ok()
+            }
+        };
+        signals.new_channel_message(-1_000_000_000_006);
+        assert!(!woke(0).await);
+        assert!(woke(1).await);
+        signals.gap();
+        assert!(woke(0).await && woke(1).await);
+    }
 }

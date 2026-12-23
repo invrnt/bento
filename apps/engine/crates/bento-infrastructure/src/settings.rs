@@ -92,6 +92,9 @@ pub struct Settings {
     pub index_peer_assets: bool,
     pub fake_telegram_dir: String,
     pub fake_telegram_url: String,
+    /// Shared spaces (`docs/design/shared-spaces.md`). Environment only: not in the settings registry, so neither
+    /// `/settings` nor saved rows know it.
+    pub spaces_enabled: bool,
     /// Set by the settings resolver; public so `Settings { .., ..Settings::default() }` works outside this module.
     #[serde(skip)]
     pub settings_snapshot: Option<EffectiveSettingsSnapshot>,
@@ -346,6 +349,16 @@ const FIELDS: &[FieldSpec] = &[
     ),
 ];
 
+const SPACES_ENABLED: &str = "spaces_enabled";
+const SPACES_ENABLED_ENV: &str = "BENTO_SPACES_ENABLED";
+
+/// Fields without a registry definition: the environment is their only source.
+const UNREGISTERED_FIELDS: &[FieldSpec] = &[field(
+    SPACES_ENABLED,
+    &[SPACES_ENABLED_ENV, SPACES_ENABLED],
+    FieldKind::Bool,
+)];
+
 /// The default of a field (`embedding_threads` follows the registry's CPU rule).
 fn field_default(name: &str) -> Value {
     match name {
@@ -376,14 +389,16 @@ fn field_default(name: &str) -> Value {
         "cache_max_gb" => Value::from(10.0),
         "backup_pause_on_battery" | "index_peer_assets" | "video_playback_copies" => Value::Bool(true),
         "backup_bandwidth_limit_kbps" => Value::from(0),
-        "backup_wifi_only" | "backup_videos_on_metered" | "backup_only_charging" | "ocr_requires_charging" => {
-            Value::Bool(false)
-        }
+        "backup_wifi_only"
+        | "backup_videos_on_metered"
+        | "backup_only_charging"
+        | "ocr_requires_charging"
+        | SPACES_ENABLED => Value::Bool(false),
         _ => Value::from(""),
     }
 }
 
-/// The field names of `Settings` (pydantic `model_fields`).
+/// The registered field names of `Settings` (pydantic `model_fields`).
 pub fn settings_field_names() -> Vec<&'static str> {
     FIELDS.iter().map(|spec| spec.name).collect()
 }
@@ -564,7 +579,7 @@ impl Settings {
     pub fn from_sources(init: &Map<String, Value>, environ: &HashMap<String, String>) -> Result<Self, SettingsError> {
         let lowered = lowercase_environment(environ);
         let mut data = Map::new();
-        for spec in FIELDS {
+        for spec in FIELDS.iter().chain(UNREGISTERED_FIELDS) {
             if let Some(value) = init_value(init, spec) {
                 data.insert(spec.name.to_string(), value.clone());
                 continue;
@@ -580,7 +595,7 @@ impl Settings {
 
         let mut validated = Map::new();
         let mut messages = Vec::new();
-        for spec in FIELDS {
+        for spec in FIELDS.iter().chain(UNREGISTERED_FIELDS) {
             let raw = data.get(spec.name).cloned().unwrap_or_else(|| field_default(spec.name));
             match validate_field(spec, &raw) {
                 Ok(value) => {
@@ -964,6 +979,11 @@ pub fn load_effective_settings_with(
             }
         }
     }
+    let spaces_enabled = match environment.get(SPACES_ENABLED_ENV) {
+        Some(raw) => Value::String(raw.clone()),
+        None => Value::Bool(initial.spaces_enabled),
+    };
+    values.insert(SPACES_ENABLED.to_string(), spaces_enabled);
     let mut resolved = Settings::from_sources(&values, process_env)?;
     resolved.settings_snapshot = Some(snapshot);
     Ok(resolved)
@@ -1247,6 +1267,35 @@ mod tests {
             .collect();
         let fields: HashSet<String> = settings_field_names().into_iter().map(str::to_string).collect();
         assert_eq!(registry, fields);
+    }
+
+    #[test]
+    fn shared_spaces_are_off_unless_the_environment_turns_them_on() {
+        assert!(!Settings::default().spaces_enabled);
+        assert!(
+            !SETTINGS_BY_KEY.contains_key(SPACES_ENABLED),
+            "not part of the settings API"
+        );
+        let on = environ(&[(SPACES_ENABLED_ENV, "true")]);
+        assert!(Settings::from_sources(&Map::new(), &on).unwrap().spaces_enabled);
+
+        let dir = tempfile::tempdir().unwrap();
+        let base = Settings {
+            data_dir: dir.path().display().to_string(),
+            ..Settings::default()
+        };
+        let load = |base: &Settings, environment: &HashMap<String, String>| {
+            load_effective_settings_with(Some(base.clone()), Some(environment), None, &HashMap::new())
+                .unwrap()
+                .spaces_enabled
+        };
+        assert!(!load(&base, &HashMap::new()));
+        assert!(load(&base, &on), "from the merged environment (.env, the Android host)");
+        let enabled = Settings {
+            spaces_enabled: true,
+            ..base
+        };
+        assert!(load(&enabled, &HashMap::new()), "the base keeps its value");
     }
 
     #[test]

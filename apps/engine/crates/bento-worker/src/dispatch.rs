@@ -26,6 +26,7 @@ use bento_ports::jobs::{ClaimOptions, JobBacklog, JobQueuePort, SelectiveJobQueu
 use bento_ports::repositories::ClockPort;
 
 use crate::handlers_models::ModelDownloadJobHandler;
+use crate::spaces::SpaceJobHandler;
 use crate::storage_pipeline::StoragePipelineJobHandler;
 use crate::sync_loop::SyncSnapshotJobHandler;
 use crate::telegram::TelegramJobHandlers;
@@ -233,6 +234,8 @@ pub struct WorkerDispatcher {
     pub reembed: Option<Arc<dyn ReembedJobHandler>>,
     pub text: Option<Arc<dyn TextJobHandler>>,
     pub playback: Option<Arc<dyn PlaybackJobHandler>>,
+    /// `None` while shared spaces are off.
+    pub spaces: Option<Arc<dyn SpaceJobHandler>>,
 }
 
 /// Keyword arguments of `process_one` (all default to "not set").
@@ -270,6 +273,7 @@ impl WorkerDispatcher {
             reembed: None,
             text: None,
             playback: None,
+            spaces: None,
         }
     }
 
@@ -438,6 +442,13 @@ impl WorkerDispatcher {
                     .ok_or_else(|| anyhow::anyhow!("No embedding handler registered"))?;
                 let asset_id = media_asset_id(job)?;
                 return embedding.process_asset_embedding(&asset_id).await;
+            }
+            JobType::SpaceRekey | JobType::SpaceUnmount => {
+                // Only wake-ups: what there is to do is written down elsewhere and waits until shared spaces are on.
+                return match &self.spaces {
+                    Some(spaces) => spaces.handle(job).await,
+                    None => Ok(()),
+                };
             }
             _ => {}
         }

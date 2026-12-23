@@ -19,24 +19,31 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
+use bento_domain::space_invites::{InviteRow, InviteState};
 use bento_domain::space_membership::{
     INVITE_SECRET_FIELD, InviteFields, MEMBERSHIP_KEYS_FIELD, MemberKeys, MembershipFields, MembershipSecrets,
     invite_store_name, keyring_from_json, keyring_store_name, member_store_name, merge_membership, merge_pending,
     pending_from_json, pending_store_name, secret_ref, secret_ref_name,
 };
 use bento_domain::spaces::{
-    SPACE_NOT_FOUND, SpaceEndReason, SpaceGrant, SpaceKind, SpaceRole, SpaceState, is_shared_space_id,
+    PERSONAL_SPACE_ID, SPACE_NOT_FOUND, SpaceEndReason, SpaceGrant, SpaceKind, SpaceRole, SpaceState,
+    is_shared_space_id,
 };
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
-use bento_domain::sync_state::SPACE_ENTITY_PREFIX;
+use bento_domain::sync_state::{LAST_SNAPSHOT_AT, SPACE_ENTITY_DEVICES, SPACE_ENTITY_PREFIX, SPACE_ENTITY_SNAPSHOT_AT};
 use bento_domain::vault::{isoformat, parse_aware_isoformat};
 use bento_ports::key_store::KeyStorePort;
+use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::spaces::{
-    SecretEntitiesPort, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort, is_secret_entity,
+    SecretEntitiesPort, SpaceInviteRepositoryPort, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort,
+    is_secret_entity,
 };
 use bento_ports::sync::{EntityState, HlcSourcePort, SyncOutboxStorePort, SyncStateStorePort};
+
+use super::lifecycle::{MembershipPublisherPort, vault_not_ready};
+use crate::sync::shared::MembershipChangedPort;
 
 /// Dependencies of [`MembershipEntities`]; `state` and `outbox` are the personal space's.
 #[derive(Clone)]
@@ -50,6 +57,8 @@ pub struct MembershipDeps {
     pub outbox: Arc<dyn SyncOutboxStorePort>,
     pub hlc: Arc<dyn HlcSourcePort>,
     pub clock: Arc<dyn ClockPort>,
+    /// The local view of invitations (`space_invites`), kept in step with the received `space_invite` entities.
+    pub invites: Option<Arc<dyn SpaceInviteRepositoryPort>>,
     /// This device (the `device_id` of the ops it records).
     pub device_id: String,
     /// This person's Telegram user id (the member of every mounted space).
@@ -291,15 +300,21 @@ impl MembershipEntities {
     pub async fn publish_invite(&self, invite_id: &str, fields: &InviteFields) -> Result<SyncOperation, DomainError> {
         let stored_fields = fields.to_fields();
         let mut op_fields = stored_fields.clone();
+        let store_name = invite_store_name(invite_id);
         let secret = if fields.is_finished() {
-            self.deps.key_store.delete(&invite_store_name(invite_id)).await?;
             Value::Null
         } else {
-            secret_ref(&invite_store_name(invite_id))
+            secret_ref(&store_name)
         };
         op_fields.insert(INVITE_SECRET_FIELD.into(), secret);
-        self.record(SyncEntity::SpaceInvite, invite_id, stored_fields, op_fields)
-            .await
+        let operation = self
+            .record(SyncEntity::SpaceInvite, invite_id, stored_fields, op_fields)
+            .await?;
+        if fields.is_finished() {
+            // Last: a finished invitation whose secret is still here is one to close again.
+            self.deps.key_store.delete(&store_name).await?;
+        }
+        Ok(operation)
     }
 
     async fn apply_fields(
@@ -452,6 +467,10 @@ impl MembershipEntities {
                     .add_pending_member_keys(space_id, &secrets.pending)
                     .await?;
             }
+            if !row_mounted {
+                // Its invitations may have arrived before it.
+                self.mirror_invites_of(space_id).await?;
+            }
         }
         if republish {
             self.publish_membership(space_id).await?;
@@ -511,7 +530,144 @@ impl MembershipEntities {
             },
         )
         .await?;
+        self.mirror_invite(invite_id, &invite).await?;
         Ok(changed)
+    }
+
+    /// Write a received invitation to the local view, once its space is mounted here.
+    async fn mirror_invite(&self, invite_id: &str, invite: &InviteFields) -> Result<(), DomainError> {
+        let Some(invites) = &self.deps.invites else {
+            return Ok(());
+        };
+        let space = self.deps.spaces.get(&invite.space_id).await?;
+        if !space.is_some_and(|row| row.kind == SpaceKind::Shared && is_mounted(row.state)) {
+            return Ok(());
+        }
+        let (Some(created_at), Some(expires_at), Ok(state)) = (
+            parse_aware_isoformat(&invite.created_at),
+            parse_aware_isoformat(&invite.expires_at),
+            invite.state.parse::<InviteState>(),
+        ) else {
+            tracing::warn!(entity = "space_invite", "Skipping an invite with invalid dates");
+            return Ok(());
+        };
+        let held = invites.invite(invite_id).await?;
+        let completed_at = match (state, held.as_ref().and_then(|row| row.completed_at)) {
+            (InviteState::Completed, None) => Some(self.deps.clock.now()),
+            (_, held) => held,
+        };
+        let row = InviteRow {
+            id: invite_id.to_string(),
+            space_id: invite.space_id.clone(),
+            created_at,
+            expires_at,
+            state,
+            approved_user_id: invite.approved_user_id,
+            completed_at,
+        };
+        if held.as_ref() == Some(&row) {
+            return Ok(());
+        }
+        invites.save_invite(&row).await
+    }
+
+    /// The stored entities of one kind, by id.
+    async fn stored_ids(&self, entity: SyncEntity) -> Result<Vec<String>, DomainError> {
+        let prefix = format!("{}:", entity.as_str());
+        let index = self.index().await?;
+        Ok(index
+            .iter()
+            .filter_map(|key| key.strip_prefix(prefix.as_str()))
+            .map(str::to_string)
+            .collect())
+    }
+
+    async fn stored_invite(&self, invite_id: &str) -> Result<Option<InviteFields>, DomainError> {
+        let stored = self.load(SyncEntity::SpaceInvite, invite_id).await?;
+        Ok(stored.and_then(|stored| InviteFields::from_fields(&stored.fields).ok()))
+    }
+
+    async fn mirror_invites_of(&self, space_id: &str) -> Result<(), DomainError> {
+        if self.deps.invites.is_none() {
+            return Ok(());
+        }
+        for invite_id in self.stored_ids(SyncEntity::SpaceInvite).await? {
+            if let Some(invite) = self.stored_invite(&invite_id).await?
+                && invite.space_id == space_id
+            {
+                self.mirror_invite(&invite_id, &invite).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Publish the tombstone of an ended space unless the stored entity carries it already.
+    pub async fn ensure_tombstone(&self, space_id: &str) -> Result<(), DomainError> {
+        let ended = self
+            .load(SyncEntity::SpaceMembership, space_id)
+            .await?
+            .and_then(|stored| MembershipFields::from_fields(&stored.fields).ok())
+            .is_some_and(|fields| fields.has_ended());
+        if ended {
+            return Ok(());
+        }
+        match self.publish_membership(space_id).await {
+            Err(error) if error.code != SPACE_NOT_FOUND => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// Publish every membership and unfinished invitation again after a device joined the vault or another device made
+    /// a snapshot (S35-R5): a device with an older release makes snapshots without them, and whoever bootstraps from
+    /// one would never learn of this person's spaces. Without entities nothing is read or written but the index.
+    pub async fn republish_if_needed(&self, devices: &dyn DeviceRepositoryPort) -> Result<(), DomainError> {
+        if self.index().await?.is_empty() {
+            return Ok(());
+        }
+        let current: BTreeSet<String> = devices.list(false).await?.into_iter().map(|device| device.id).collect();
+        let known: Option<BTreeSet<String>> = self
+            .deps
+            .state
+            .get_value(SPACE_ENTITY_DEVICES)
+            .await?
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let snapshot_at = self.deps.state.get_value(LAST_SNAPSHOT_AT).await?;
+        let known_snapshot_at = self.deps.state.get_value(SPACE_ENTITY_SNAPSHOT_AT).await?;
+        // The first look only takes note: what was published until now is in the channel after that snapshot.
+        let appeared = known.as_ref().is_some_and(|known| {
+            current
+                .iter()
+                .any(|id| *id != self.deps.device_id && !known.contains(id))
+        });
+        let newer_snapshot = known_snapshot_at.is_some() && snapshot_at != known_snapshot_at;
+        if appeared || newer_snapshot {
+            for space_id in self.stored_ids(SyncEntity::SpaceMembership).await? {
+                match self.publish_membership(&space_id).await {
+                    Err(error) if error.code != SPACE_NOT_FOUND => return Err(error),
+                    _ => {}
+                }
+            }
+            for invite_id in self.stored_ids(SyncEntity::SpaceInvite).await? {
+                if let Some(invite) = self
+                    .stored_invite(&invite_id)
+                    .await?
+                    .filter(|invite| !invite.is_finished())
+                {
+                    self.publish_invite(&invite_id, &invite).await?;
+                }
+            }
+        }
+        if known.as_ref() != Some(&current) {
+            let text = Value::from(current.into_iter().collect::<Vec<String>>()).to_string();
+            self.deps.state.set_value(SPACE_ENTITY_DEVICES, &text).await?;
+        }
+        if let Some(snapshot_at) = snapshot_at.filter(|at| Some(at) != known_snapshot_at.as_ref()) {
+            self.deps
+                .state
+                .set_value(SPACE_ENTITY_SNAPSHOT_AT, &snapshot_at)
+                .await?;
+        }
+        Ok(())
     }
 
     async fn resolve_membership(&self, op: &SyncOperation) -> Result<Option<SyncOperation>, DomainError> {
@@ -662,8 +818,123 @@ impl SecretEntitiesPort for MembershipEntities {
     }
 }
 
+/// Dependencies of [`SpaceMembership`]; `state` and `outbox` are the personal space's.
+#[derive(Clone)]
+pub struct SpaceMembershipDeps {
+    pub key_store: Arc<dyn KeyStorePort>,
+    pub sessions: Arc<dyn SpaceSessionPort>,
+    pub spaces: Arc<dyn SpaceRepositoryPort>,
+    pub registry: Arc<dyn SpaceRegistryPort>,
+    pub invites: Arc<dyn SpaceInviteRepositoryPort>,
+    pub devices: Arc<dyn DeviceRepositoryPort>,
+    pub state: Arc<dyn SyncStateStorePort>,
+    pub outbox: Arc<dyn SyncOutboxStorePort>,
+    pub hlc: Arc<dyn HlcSourcePort>,
+    pub clock: Arc<dyn ClockPort>,
+}
+
+/// [`MembershipEntities`] for a process: the device and the account are the open personal vault's at each call, so it
+/// can be built before anyone signs in. Fails with `vault_not_ready` while the vault is not open.
+pub struct SpaceMembership {
+    deps: SpaceMembershipDeps,
+    /// Entities are read, merged and written back: the engines and the lifecycle service take turns.
+    writes: tokio::sync::Mutex<()>,
+}
+
+impl SpaceMembership {
+    pub fn new(deps: SpaceMembershipDeps) -> Self {
+        Self {
+            deps,
+            writes: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    async fn entities(&self) -> Result<MembershipEntities, DomainError> {
+        let context = self
+            .deps
+            .sessions
+            .current(PERSONAL_SPACE_ID)
+            .await?
+            .ok_or_else(vault_not_ready)?;
+        let deps = self.deps.clone();
+        Ok(MembershipEntities::new(MembershipDeps {
+            key_store: deps.key_store,
+            sessions: deps.sessions,
+            spaces: deps.spaces,
+            registry: deps.registry,
+            state: deps.state,
+            outbox: deps.outbox,
+            hlc: deps.hlc,
+            clock: deps.clock,
+            invites: Some(deps.invites),
+            device_id: context.device.device_id,
+            user_id: context.account.user_id,
+        }))
+    }
+}
+
+#[async_trait]
+impl SecretEntitiesPort for SpaceMembership {
+    async fn resolve(&self, operation: &SyncOperation) -> Result<Option<SyncOperation>, DomainError> {
+        if !is_secret_entity(operation.entity) {
+            return Ok(Some(operation.clone()));
+        }
+        self.entities().await?.resolve(operation).await
+    }
+
+    async fn apply(&self, operations: &[SyncOperation]) -> Result<i64, DomainError> {
+        let _guard = self.writes.lock().await;
+        self.entities().await?.apply(operations).await
+    }
+
+    async fn states(&self) -> Result<Vec<EntityState>, DomainError> {
+        self.entities().await?.states().await
+    }
+
+    async fn apply_states(&self, states: &[EntityState]) -> Result<i64, DomainError> {
+        let _guard = self.writes.lock().await;
+        self.entities().await?.apply_states(states).await
+    }
+}
+
+#[async_trait]
+impl MembershipChangedPort for SpaceMembership {
+    async fn membership_changed(&self, space_id: &str) -> Result<(), DomainError> {
+        MembershipPublisherPort::publish_membership(self, space_id).await
+    }
+}
+
+#[async_trait]
+impl MembershipPublisherPort for SpaceMembership {
+    async fn publish_membership(&self, space_id: &str) -> Result<(), DomainError> {
+        let _guard = self.writes.lock().await;
+        self.entities().await?.publish_membership(space_id).await?;
+        Ok(())
+    }
+
+    async fn publish_invite(&self, invite_id: &str, fields: &InviteFields) -> Result<(), DomainError> {
+        let _guard = self.writes.lock().await;
+        self.entities().await?.publish_invite(invite_id, fields).await?;
+        Ok(())
+    }
+
+    async fn ensure_tombstone(&self, space_id: &str) -> Result<(), DomainError> {
+        let _guard = self.writes.lock().await;
+        self.entities().await?.ensure_tombstone(space_id).await
+    }
+
+    async fn republish_if_needed(&self) -> Result<(), DomainError> {
+        let _guard = self.writes.lock().await;
+        self.entities()
+            .await?
+            .republish_if_needed(self.deps.devices.as_ref())
+            .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use bento_domain::devices::{Device, DevicePlatform};
     use bento_domain::space_membership::PendingMemberKeys;
     use bento_domain::spaces::SpaceState;
     use bento_domain::sync_codec::b64url_encode;
@@ -672,7 +943,9 @@ mod tests {
         FILES_CHANNEL, SPACE_ID, SYNC_CHANNEL, SharedDevice, member_keys, owner_anchor, shared_device, space_keyring,
     };
     use super::*;
-    use crate::sync::test_support::{FixedClock, MemoryHlc, MemoryOutbox, MemorySyncState, hlc_at, start};
+    use crate::sync::test_support::{
+        FixedClock, MemoryDeviceRegistry, MemoryHlc, MemoryOutbox, MemorySyncState, hlc_at, start,
+    };
 
     struct Fixture {
         shared: SharedDevice,
@@ -695,6 +968,7 @@ mod tests {
             outbox: outbox.clone(),
             hlc: Arc::new(MemoryHlc::new("dev_me")),
             clock: Arc::new(FixedClock(start())),
+            invites: None,
             device_id: "dev_me".into(),
             user_id,
         });
@@ -989,6 +1263,71 @@ mod tests {
             MembershipSecrets::from_json(&resolved.fields[MEMBERSHIP_KEYS_FIELD]).unwrap(),
             secrets(1, 7, &[1])
         );
+    }
+
+    #[tokio::test]
+    async fn an_ended_space_publishes_one_tombstone() {
+        let fixture = fixture().await;
+        // Never published by this person: nothing to tell.
+        fixture.entities.ensure_tombstone(SPACE_ID).await.unwrap();
+        assert!(fixture.outbox.recorded().is_empty());
+        fixture
+            .entities
+            .apply(&[membership_op(1, &fields(None), Some(&secrets(1, 7, &[1])))])
+            .await
+            .unwrap();
+        fixture
+            .shared
+            .sessions
+            .unmount(SPACE_ID, SpaceEndReason::Closed)
+            .await
+            .unwrap();
+        fixture.entities.ensure_tombstone(SPACE_ID).await.unwrap();
+        fixture.entities.ensure_tombstone(SPACE_ID).await.unwrap();
+        let recorded = fixture.outbox.recorded();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].fields["left_reason"], json!("closed"));
+        assert_eq!(recorded[0].fields[MEMBERSHIP_KEYS_FIELD], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_new_device_or_snapshot_gets_the_memberships_again() {
+        let fixture = fixture().await;
+        let devices = MemoryDeviceRegistry::new();
+        let device = |id: &str| Device {
+            id: id.into(),
+            name: id.into(),
+            platform: DevicePlatform::Linux,
+            public_key: String::new(),
+            added_at: start(),
+            telegram_auth_hash: None,
+            last_seen_at: None,
+            removed_at: None,
+            current: false,
+            introduced_by: None,
+            first_seen_at: None,
+            reviewed_at: None,
+        };
+        devices.put(device("dev_me"));
+        fixture
+            .entities
+            .apply(&[membership_op(1, &fields(None), Some(&secrets(1, 7, &[1])))])
+            .await
+            .unwrap();
+        let published = async |expected: usize| {
+            fixture.entities.republish_if_needed(devices.as_ref()).await.unwrap();
+            assert_eq!(fixture.outbox.recorded().len(), expected);
+        };
+        // The first look, and any without news, only takes note.
+        fixture.state.put(LAST_SNAPSHOT_AT, "2026-03-01T12:00:00Z");
+        published(0).await;
+        published(0).await;
+        devices.put(device("dev_new"));
+        published(1).await;
+        published(1).await;
+        fixture.state.put(LAST_SNAPSHOT_AT, "2026-03-02T12:00:00Z");
+        published(2).await;
+        published(2).await;
     }
 
     #[tokio::test]

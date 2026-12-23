@@ -31,6 +31,17 @@ Job payloads of `remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purg
 `space_id` (the library space they act in, [`shared-spaces-contract.md`](shared-spaces-contract.md) § 2). A payload
 without it (queued before migration 0015) belongs to the personal space.
 
+`space_rekey` and `space_unmount` belong to shared spaces
+([architecture](../architecture/shared-spaces.md#stage-35a-implementation-notes)). Both only wake the worker's
+supervisor of shared spaces, so that a restart does not lose the work, and succeed without doing anything while
+`BENTO_SPACES_ENABLED` is off. At most 5 attempts. Work still pending on the last one is
+not a failure, since the supervisor goes on with it; an `unrecorded` re-key that still cannot be written down is.
+
+- `space_rekey` (`{"space_id", "device_id", "unrecorded"?: true}`), one per mounted shared space after a device is
+  removed from the personal vault: this person's keys there must change. With `unrecorded` the request could not be
+  written down before, so the job does it.
+- `space_unmount` (`{"space_id"}`), when the loop of a space that ended stops: delete what it left on this device.
+
 `takeout_import` runs one batch of a Google Takeout import and queues the next while files remain (payload
 `{"import_id"}`; [`takeout-import-contract.md`](takeout-import-contract.md)).
 
@@ -69,7 +80,7 @@ the page `GET /api/jobs` returns. The former Python backend did not serve these 
 - Groups (always all seven, in this order) map job types by purpose: `smart_search` (embedding, model_download),
   `uploads` (remote_upload, backup_upload, backup_scan, takeout_import), `downloads` (telegram_import, inbox_import),
   `text_extraction` (ocr, text_extract), `thumbnails` (thumbnail, pdf_thumbnail, video_thumbnail, pack_thumbnails,
-  metadata), `sync` (sync_snapshot, journal_export, account_reload), `trash` (trash_purge, cache_evict). `reindex`
+  video_playback, metadata), `sync` (sync_snapshot, journal_export, account_reload, space_rekey, space_unmount), `trash` (trash_purge, cache_evict). `reindex`
   and `reembed` only queue other jobs and count in no group.
 - `total` = jobs still queued/running/retrying + jobs finished since the oldest of those was queued (at most 24 h
   back); `done` = the finished ones. For `smart_search` while the status is `indexing`, `done/total` is the smart

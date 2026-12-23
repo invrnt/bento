@@ -256,6 +256,13 @@ pub struct OpenedSigned {
 /// Member keys (Ed25519 signing, X25519 boxes), signed shared-space envelopes and safety emojis
 /// (architecture `shared-spaces.md` § Keys). Private keys never leave `MemberKeys` values and the key store.
 pub trait SpaceCryptoPort: Send + Sync {
+    /// 32 random bytes (the secret of an invitation link).
+    fn random_secret(&self) -> Vec<u8>;
+
+    /// `HMAC-SHA256(HKDF-SHA256(secret, salt = invite_id, info = space_invites::INVITE_AUTH_INFO), message)`: proves a
+    /// hello was written by whoever holds the invitation link.
+    fn invite_tag(&self, secret: &[u8], invite_id: &str, message: &[u8]) -> Result<Vec<u8>, DomainError>;
+
     /// Fresh Ed25519 + X25519 keys at `key_version`.
     fn generate_member_keys(&self, key_version: i64) -> MemberKeys;
 

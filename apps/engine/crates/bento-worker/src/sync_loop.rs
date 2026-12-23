@@ -1,4 +1,4 @@
-//! Worker composition of the sync loops (one per mounted space), the
+//! Worker composition of the sync loops (the personal one here, the shared ones run by `spaces`), the
 //! `asset_index` recorder, and the `sync_snapshot` job handler.
 //!
 //! The worker runs in the API process, so it
@@ -7,7 +7,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::future::join_all;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -24,64 +23,90 @@ use bento_adapters::sync::{
     SQLiteSyncStateStore,
 };
 use bento_application::indexing::peer_sync::{ActiveSpaceFallback, SyncPeerIndexingOptions, SyncPeerIndexingTrigger};
+use bento_application::spaces::lifecycle::SharedSpaces;
+use bento_application::spaces::space_vault::SpaceVaultSession;
 use bento_application::sync::engine::{DeviceRemovalPort, SyncEngineDeps, SyncEngineOptions};
 use bento_application::sync::state::format_timestamp;
 use bento_application::sync::{AssetIndexRecorder, SyncEngine, SyncLoop};
 use bento_application::vault::VaultService;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::Job;
-use bento_domain::spaces::{PERSONAL_SPACE, SpaceInfo, SpaceKind, job_space_id};
-use bento_domain::sync_state::SNAPSHOT_REQUESTED_AT;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, job_space_id};
+use bento_domain::sync_state::{SNAPSHOT_REQUESTED_AT, SPACE_SYNC_REQUESTED_AT};
 use bento_infrastructure::runtime::get_telegram_runtime;
 use bento_infrastructure::services::{Services, get_key_store, get_notifier, get_vault_crypto, get_vault_session};
 use bento_infrastructure::settings::{Settings, live_embeddings_provider, live_index_peer_assets};
+use bento_infrastructure::spaces::SpacesRuntime;
 use bento_ports::repositories::ClockPort;
+use bento_ports::spaces::SecretEntitiesPort;
 use bento_ports::sync::SyncStateRepositoryPort;
+use bento_ports::vault::VaultSessionPort;
+
+use crate::spaces::{WakingSecrets, shared_spaces};
 
 const LOGGER: &str = "bento.worker.sync";
 
 /// The personal space's sync loop; `None` for local storage, or when this build cannot reach Telegram yet.
-pub fn create_sync_loop(services: &Services) -> Option<Arc<SyncLoop>> {
-    create_sync_loops(services, &[PERSONAL_SPACE.clone()])
-        .into_iter()
-        .next()
-}
-
-/// One sync loop per mounted space, personal first (it can mount, re-key or unmount the others).
 ///
-/// Only the personal space can be mounted until shared spaces ship (Stage 34); other spaces are skipped.
-pub fn create_sync_loops(services: &Services, spaces: &[SpaceInfo]) -> Vec<Arc<SyncLoop>> {
-    let mut loops = Vec::new();
-    for space in spaces {
-        if space.kind != SpaceKind::Personal {
-            tracing::warn!(
-                target: LOGGER,
-                "Sync loop not started for an unsupported space kind: {}",
-                space.kind.as_str()
-            );
-            continue;
+/// With shared spaces on, its engine also carries this person's memberships and invitations.
+pub fn create_sync_loop(services: &Services) -> Option<Arc<SyncLoop>> {
+    let shared = shared_spaces(services);
+    let (secrets, spaces) = match shared {
+        Some(runtime) => {
+            let secrets: Arc<dyn SecretEntitiesPort> = Arc::new(WakingSecrets {
+                inner: runtime.membership.clone(),
+                wake: runtime.wake.clone(),
+            });
+            (Some(secrets), Some(runtime.spaces.clone()))
         }
-        match _create_space_loop(services, &space.space_id) {
-            Some(space_loop) => loops.push(space_loop),
-            None => return Vec::new(),
-        }
-    }
-    loops
+        None => (None, None),
+    };
+    // The app's vault session is a `DeviceRemovalPort`.
+    let device_removal: Arc<dyn DeviceRemovalPort> = Arc::new(VaultDeviceRemoval {
+        vault: services.vault_session.clone(),
+        spaces,
+    });
+    let options = SyncEngineOptions {
+        notifier: Some(get_notifier(&services.settings)),
+        device_removal: Some(device_removal),
+        secrets,
+        ..Default::default()
+    };
+    let vault = get_vault_session(&services.settings);
+    _create_space_loop(services, PERSONAL_SPACE_ID, vault, options)
 }
 
-fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoop>> {
+/// The sync loop of one mounted shared space; `None` when it cannot be built now.
+pub fn create_shared_space_loop(services: &Services, runtime: &SpacesRuntime, space_id: &str) -> Option<Arc<SyncLoop>> {
+    let vault = Arc::new(SpaceVaultSession::new(
+        runtime.sessions.clone(),
+        services.vault_session.clone(),
+        space_id.to_owned(),
+    ));
+    let options = SyncEngineOptions {
+        shared: Some(runtime.shared_sync()),
+        ..Default::default()
+    };
+    _create_space_loop(services, space_id, vault, options)
+}
+
+fn _create_space_loop(
+    services: &Services,
+    space_id: &str,
+    vault: Arc<dyn VaultSessionPort>,
+    options: SyncEngineOptions,
+) -> Option<Arc<SyncLoop>> {
     let settings: &Settings = &services.settings;
     if settings.storage_backend.as_str() == "local" {
         return None;
     }
     let wiring = (|| -> Result<_, DomainError> {
         let key_store = get_key_store(settings)?;
-        let vault = get_vault_session(settings);
         let crypto = get_vault_crypto();
         let runtime = get_telegram_runtime(settings, key_store)?;
-        Ok((vault, crypto, runtime))
+        Ok((crypto, runtime))
     })();
-    let (vault, crypto, runtime) = match wiring {
+    let (crypto, runtime) = match wiring {
         Ok(parts) => parts,
         Err(error) => {
             tracing::warn!(target: LOGGER, "Sync loop disabled: {}", error.code);
@@ -146,8 +171,6 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
             ..Default::default()
         },
     );
-    // The app's vault session is a `DeviceRemovalPort`.
-    let device_removal: Arc<dyn DeviceRemovalPort> = Arc::new(VaultDeviceRemoval(services.vault_session.clone()));
     let engine = Arc::new(SyncEngine::new(
         SyncEngineDeps {
             vault: vault.clone(),
@@ -163,13 +186,9 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
             devices: Arc::new(SQLiteDeviceRepository::new(session_factory)),
             clock: clock.clone(),
         },
-        SyncEngineOptions {
-            notifier: Some(get_notifier(settings)),
-            device_removal: Some(device_removal),
-            ..Default::default()
-        },
+        options,
     ));
-    Some(Arc::new(SyncLoop::new(
+    let space_loop = SyncLoop::new(
         engine,
         vault,
         runtime.transport.clone(),
@@ -177,16 +196,30 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
         clock,
         None,
         None,
-    )))
+    );
+    Some(Arc::new(if space_id == PERSONAL_SPACE_ID {
+        space_loop
+    } else {
+        space_loop.with_request_key(SPACE_SYNC_REQUESTED_AT)
+    }))
 }
 
-/// `VaultService` as the sync engine's `DeviceRemovalPort`.
-struct VaultDeviceRemoval(Arc<VaultService>);
+/// `VaultService` as the sync engine's `DeviceRemovalPort`; the keys of shared spaces go with the vault's.
+struct VaultDeviceRemoval {
+    vault: Arc<VaultService>,
+    spaces: Option<Arc<SharedSpaces>>,
+}
 
 #[async_trait::async_trait]
 impl DeviceRemovalPort for VaultDeviceRemoval {
     async fn forget_keys_after_removal(&self) -> Result<(), DomainError> {
-        self.0.forget_keys_after_removal().await
+        let shared = match &self.spaces {
+            Some(spaces) => spaces.forget_all().await,
+            None => Ok(()),
+        };
+        // The vault keys go whatever happened to the others.
+        self.vault.forget_keys_after_removal().await?;
+        shared
     }
 }
 
@@ -210,38 +243,28 @@ fn _worker_active_space(settings: &Settings) -> Option<ActiveSpaceResolver> {
     Some(resolver)
 }
 
-/// One task running the sync loop of every mounted space.
+/// The task running the personal space's sync loop.
 pub fn start_sync_loop(services: &Services, stop: CancellationToken) -> Option<JoinHandle<()>> {
-    let loops = create_sync_loops(services, &[PERSONAL_SPACE.clone()]);
-    if loops.is_empty() {
-        return None;
-    }
-    tracing::info!(target: LOGGER, "Sync loops started for {} space(s)", loops.len());
-    Some(tokio::spawn(_run_loops(loops, stop)))
-}
-
-async fn _run_loops(loops: Vec<Arc<SyncLoop>>, stop: CancellationToken) {
-    join_all(loops.iter().map(|space_loop| {
-        let (space_loop, run_stop) = (space_loop.clone(), stop.clone());
-        let run = move || {
-            let (space_loop, stop) = (space_loop.clone(), run_stop.clone());
-            async move { space_loop.run(stop).await }
-        };
-        supervise(run, stop.clone(), RESTART_INITIAL, RESTART_MAX)
-    }))
-    .await;
+    let space_loop = create_sync_loop(services)?;
+    tracing::info!(target: LOGGER, "Sync loop started");
+    let run_stop = stop.clone();
+    let run = move || {
+        let (space_loop, stop) = (space_loop.clone(), run_stop.clone());
+        async move { space_loop.run(stop).await }
+    };
+    Some(tokio::spawn(supervise(run, stop, RESTART_INITIAL, RESTART_MAX)))
 }
 
 /// First wait before a sync loop that ended with an error starts again; doubles up to [`RESTART_MAX`].
-const RESTART_INITIAL: Duration = Duration::from_secs(2);
-const RESTART_MAX: Duration = Duration::from_secs(120);
+pub(crate) const RESTART_INITIAL: Duration = Duration::from_secs(2);
+pub(crate) const RESTART_MAX: Duration = Duration::from_secs(120);
 
 /// Run a sync loop until `stop`, starting it again when it ends with an error.
 ///
 /// `SyncLoop::run` retries failed cycles itself and only returns an error when it cannot record one (the sync state
 /// store failing, such as `database is locked`). Without this, that error was dropped: sync stopped for good with no
 /// log line while the status kept its last state, such as a library download stuck partway (issue #225).
-async fn supervise<F, Fut>(run: F, stop: CancellationToken, initial: Duration, max: Duration)
+pub(crate) async fn supervise<F, Fut>(run: F, stop: CancellationToken, initial: Duration, max: Duration)
 where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = Result<(), DomainError>>,
@@ -269,7 +292,7 @@ where
     }
 }
 
-/// Wait up to `timeout_seconds` (default 10 s) for the loops to notice the stop, then abort them.
+/// Wait up to `timeout_seconds` for a task that runs sync loops to notice the stop, then abort it.
 pub async fn stop_sync_loop(task: Option<JoinHandle<()>>, timeout_seconds: f64) {
     let Some(mut task) = task else { return };
     if tokio::time::timeout(Duration::from_secs_f64(timeout_seconds), &mut task)

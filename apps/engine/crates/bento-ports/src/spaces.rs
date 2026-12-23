@@ -1,7 +1,7 @@
 //! Space-scoped sessions (contract `api/shared-spaces-contract.md` § 10).
 //!
-//! `SpaceContext` replaces `VaultContext` (which stays as an alias): the unlocked state of one mounted space. Stage 32
-//! mounts only the personal space; `install`, `update_member_keys` and `unmount` arrive with shared spaces.
+//! `SpaceContext` replaces `VaultContext` (which stays as an alias): the unlocked state of one mounted space. The
+//! personal space comes with the vault; `install`, `update_member_keys` and `unmount` are for shared spaces.
 
 use std::fmt::Debug;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use async_trait::async_trait;
 use bento_domain::account::TelegramAccount;
 use bento_domain::errors::DomainError;
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
+use bento_domain::space_invites::{InviteRequestRow, InviteRow, JoinRow};
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, PendingMemberKeys};
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpaceRow, SpaceState};
@@ -122,7 +123,8 @@ pub trait SpaceSessionPort: Send + Sync {
         Err(DomainError::space_not_found(space_id))
     }
 
-    /// Forget the space's keys and mark its row ended (`left`, `removed`, `closed`). Catalog cleanup is Stage 35.
+    /// Forget the space's keys and mark its row ended (`left`, `removed`, `closed`). The
+    /// catalog is `SpaceCleanupPort`'s.
     async fn unmount(&self, space_id: &str, _reason: SpaceEndReason) -> Result<(), DomainError> {
         Err(DomainError::space_not_found(space_id))
     }
@@ -145,6 +147,153 @@ pub trait SpaceRepositoryPort: Send + Sync {
         state: SpaceState,
         ended_at: Option<DateTime<Utc>>,
     ) -> Result<(), DomainError>;
+
+    /// Forget an ended space's row (with its members and invitations). Does nothing when there is none; refuses the
+    /// personal space.
+    async fn delete(&self, space_id: &str) -> Result<(), DomainError>;
+}
+
+/// This account's rights in a channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelRole {
+    Creator,
+    /// An administrator who can post.
+    Admin,
+    Subscriber,
+    /// Not in the channel, banned from it, or the channel is gone.
+    None,
+}
+
+/// What Telegram tells about an invitation link before joining.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinLinkInfo {
+    pub already_member: bool,
+    /// Known only once this account is in the channel.
+    pub channel_id: Option<i64>,
+    pub title: String,
+    pub broadcast: bool,
+    /// Joining needs the approval of an administrator (always reported `true` when `already_member`).
+    pub request_needed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinRequestResult {
+    /// The request waits for approval (also when it was sent before).
+    Requested,
+    AlreadyMember,
+}
+
+/// Someone waiting for approval through an invitation link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinRequester {
+    pub user_id: i64,
+    pub name: String,
+    pub username: Option<String>,
+    pub is_contact: bool,
+    pub requested_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelParticipant {
+    pub user_id: i64,
+    pub role: ChannelRole,
+}
+
+/// The two channels of a shared space in Telegram: creation, membership and invitation links.
+///
+/// Every call may be repeated: a call whose reply was lost is made again by whoever resumes the operation, so an
+/// effect that is in place already is a success. Failures carry the codes of the other Telegram ports.
+#[async_trait]
+pub trait SpaceTransportPort: Send + Sync {
+    /// Find (by the marker in their description) or create the Files and Sync channels of `space_id`, muted, archived
+    /// and in the `Bento` folder. `inbox_channel_id` is 0.
+    async fn create_space_channels(&self, space_id: &str) -> Result<VaultLayout, DomainError>;
+
+    /// A new invitation link that needs approval and expires at `expires_at`. Returns the whole link.
+    async fn export_join_link(
+        &self,
+        channel_id: i64,
+        title: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<String, DomainError>;
+
+    /// Also succeeds for a link that expired, was revoked, or whose channel is gone.
+    async fn revoke_join_link(&self, channel_id: i64, link: &str) -> Result<(), DomainError>;
+
+    /// `hash` is the last part of a link. Fails with `space_invite_revoked` for one that is expired or revoked.
+    async fn check_join_link(&self, hash: &str) -> Result<JoinLinkInfo, DomainError>;
+
+    /// Ask to join. Fails with `space_invite_revoked` as `check_join_link`.
+    async fn request_join(&self, hash: &str) -> Result<JoinRequestResult, DomainError>;
+
+    /// Who waits for approval through `link`, oldest first. Empty for a link that is gone.
+    async fn list_join_requests(&self, channel_id: i64, link: &str) -> Result<Vec<JoinRequester>, DomainError>;
+
+    /// `false` when that person has no request waiting (approved or dismissed already, or withdrawn).
+    async fn decide_join_request(&self, channel_id: i64, user_id: i64, approve: bool) -> Result<bool, DomainError>;
+
+    /// Make a subscriber an administrator who can only post.
+    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError>;
+
+    /// Take away every right and ban the person from the channel for good.
+    async fn remove_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError>;
+
+    async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError>;
+
+    async fn participants(&self, channel_id: i64) -> Result<Vec<ChannelParticipant>, DomainError>;
+
+    /// Mute, archive and file under `Bento` a channel this account joined (best effort: never fails for a cosmetic
+    /// step Telegram refuses).
+    async fn tidy_channel(&self, channel_id: i64) -> Result<(), DomainError>;
+
+    /// Succeeds when this account is not in the channel or the channel is gone.
+    async fn leave_channel(&self, channel_id: i64) -> Result<(), DomainError>;
+
+    /// Succeeds when the channel is gone.
+    async fn delete_channel(&self, channel_id: i64) -> Result<(), DomainError>;
+
+    /// The small JPEG profile photo of someone this account has met, if they show one.
+    async fn profile_photo(&self, user_id: i64) -> Result<Option<Vec<u8>>, DomainError>;
+}
+
+/// The invitations of this person's spaces and the spaces they are joining (`space_invites`, `space_invite_requests`,
+/// `space_joins`). Holds no link and no secret.
+#[async_trait]
+pub trait SpaceInviteRepositoryPort: Send + Sync {
+    /// Newest first; of every space with `None`.
+    async fn invites(&self, space_id: Option<&str>) -> Result<Vec<InviteRow>, DomainError>;
+
+    async fn invite(&self, invite_id: &str) -> Result<Option<InviteRow>, DomainError>;
+
+    /// Insert or replace. Its space must have a `spaces` row.
+    async fn save_invite(&self, invite: &InviteRow) -> Result<(), DomainError>;
+
+    /// Oldest first.
+    async fn requests(&self, invite_id: &str) -> Result<Vec<InviteRequestRow>, DomainError>;
+
+    /// Insert or replace.
+    async fn save_request(&self, request: &InviteRequestRow) -> Result<(), DomainError>;
+
+    /// Newest first.
+    async fn joins(&self) -> Result<Vec<JoinRow>, DomainError>;
+
+    async fn join(&self, join_id: &str) -> Result<Option<JoinRow>, DomainError>;
+
+    /// Insert or replace.
+    async fn save_join(&self, join: &JoinRow) -> Result<(), DomainError>;
+
+    async fn delete_join(&self, join_id: &str) -> Result<(), DomainError>;
+}
+
+/// Deletes what an ended shared space left on this device: catalog rows, search entries, sync state, cached files.
+#[async_trait]
+pub trait SpaceCleanupPort: Send + Sync {
+    /// Whether anything of `space_id` but its `spaces` row and its joins is still here.
+    async fn needs_cleanup(&self, space_id: &str) -> Result<bool, DomainError>;
+
+    /// Delete it all. May be repeated after a crash at any point (the space's sync state goes last). Refuses the
+    /// personal space and a space that is still mounted.
+    async fn purge(&self, space_id: &str) -> Result<(), DomainError>;
 }
 
 /// A `sync_state` key of a space and its new value (`None` deletes it).

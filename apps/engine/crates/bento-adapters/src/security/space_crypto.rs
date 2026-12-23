@@ -21,12 +21,13 @@ use bento_domain::space_crypto::{
     SAFETY_INFO, SIGNATURE_BYTES, SignatureVerifier, frame_signed, parse_signed, payload_signing_message, safety_ikm,
     safety_indexes,
 };
+use bento_domain::space_invites::{INVITE_AUTH_INFO, INVITE_SECRET_BYTES};
 use bento_domain::space_membership::MemberKeys;
 use bento_domain::vault::canonical_json;
 use bento_ports::security::{OpenedSigned, SpaceCryptoPort};
 
 use crate::security::pairing_crypto::SAS_EMOJIS;
-use crate::security::primitives::{KEY_BYTES, RandomBytes, hkdf_sha256, os_random};
+use crate::security::primitives::{KEY_BYTES, RandomBytes, hkdf_sha256, hmac_sha256, os_random};
 use crate::security::vault_crypto::{DEFAULT_MAX_JSON_BYTES, VaultCrypto, inflate_limited, x25519_public_key};
 
 /// Device id of the transient identity that opens a member's sealed boxes (`open_sealed` wants a `dev_` id).
@@ -211,6 +212,26 @@ impl SpaceCryptoPort for SpaceCrypto {
         let bits = hkdf_sha256(ikm.as_slice(), None, SAFETY_INFO, 8);
         let indexes = safety_indexes(&bits)?;
         Ok(indexes.iter().map(|index| SAS_EMOJIS[*index].to_owned()).collect())
+    }
+
+    fn random_secret(&self) -> Vec<u8> {
+        self.random_key()
+    }
+
+    fn invite_tag(&self, secret: &[u8], invite_id: &str, message: &[u8]) -> Result<Vec<u8>, DomainError> {
+        if secret.len() != INVITE_SECRET_BYTES {
+            return Err(DomainError::validation_failed(
+                "An invitation secret must have 32 bytes",
+                None,
+            ));
+        }
+        let key = Zeroizing::new(hkdf_sha256(
+            secret,
+            Some(invite_id.as_bytes()),
+            INVITE_AUTH_INFO,
+            KEY_BYTES,
+        ));
+        Ok(hmac_sha256(&key, message))
     }
 }
 
@@ -421,6 +442,41 @@ mod tests {
         let other = crypto.generate_member_keys(1);
         assert!(crypto.open_for_member(&other, &sealed, b"spc_a\0\0\0\0\x01").is_err());
         assert!(crypto.seal_for_member(&box_pub[..31], b"x", b"").is_err());
+    }
+
+    #[test]
+    fn invite_tags_match_a_known_vector_and_bind_secret_invite_and_message() {
+        let crypto = crypto();
+        let secret: Vec<u8> = (0u8..32).collect();
+        let invite = "inv_AAAAAAAAAAAAAAAAAAAAAA";
+        let tag = crypto.invite_tag(&secret, invite, b"hello").unwrap();
+        // Computed with Python's hmac/hashlib (RFC 5869 extract and expand, then HMAC).
+        assert_eq!(
+            hex::encode(&tag),
+            "8e244ae5bc8a4df076fe1afee2bb3c7c439b93c8f2c7e0446b8362c2760ac7f1"
+        );
+        assert_ne!(tag, crypto.invite_tag(&flip_bit(&secret, 0), invite, b"hello").unwrap());
+        assert_ne!(
+            tag,
+            crypto
+                .invite_tag(&secret, "inv_BBBBBBBBBBBBBBBBBBBBBB", b"hello")
+                .unwrap()
+        );
+        assert_ne!(tag, crypto.invite_tag(&secret, invite, b"hellp").unwrap());
+        for wrong in [&secret[..31], &secret[..0]] {
+            assert_eq!(
+                crypto.invite_tag(wrong, invite, b"hello").unwrap_err().code,
+                "validation_failed"
+            );
+        }
+    }
+
+    #[test]
+    fn invite_secrets_are_random_and_32_bytes() {
+        let crypto = SpaceCrypto::default();
+        let secret = crypto.random_secret();
+        assert_eq!(secret.len(), INVITE_SECRET_BYTES);
+        assert_ne!(secret, crypto.random_secret());
     }
 
     #[test]

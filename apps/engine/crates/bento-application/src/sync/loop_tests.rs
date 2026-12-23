@@ -311,3 +311,72 @@ async fn loop_reports_disabled_without_a_vault_and_wakes_on_sync_now() {
     assert_eq!(engine.forced.lock().first(), Some(&true));
     assert_eq!(state.value("sync_requested_at"), None);
 }
+
+#[tokio::test]
+async fn s35_r4_a_space_without_a_key_is_paused_with_a_visible_error_until_a_repair() {
+    let failures = [
+        crate::sync::shared::space_keys_missing("spc_1", 2),
+        crate::sync::shared::space_keys_unreadable("spc_1", 1, 2),
+    ];
+    for failure in &failures {
+        let failure = SyncFailure::Domain(failure.clone());
+        assert_eq!(classify_failure(&failure), SyncState::Paused);
+        assert_eq!(next_backoff(2.0, 120.0, &failure), 2.0);
+    }
+    assert_eq!(next_backoff(2.0, 120.0, &SyncFailure::Timeout), 4.0);
+    assert_eq!(next_backoff(100.0, 120.0, &SyncFailure::Timeout), 120.0);
+
+    for failure in failures {
+        let code = failure.code.clone();
+        // Still stopped after the first attempts: the error stays on show.
+        let engine = FakeEngine::failing(vec![failure; 1_000]);
+        let state = MemorySyncState::new();
+        let (watched, stored) = (engine.clone(), state.clone());
+        let seen = run_loop(
+            engine.clone(),
+            LoopVault::new(Some(context()), false),
+            state.clone(),
+            move || {
+                let paused = stored.json("loop").is_some_and(|value| value["state"] == "paused");
+                paused && watched.failures.lock().len() < 998
+            },
+            900.0,
+        )
+        .await;
+        assert_eq!(seen[..2], ["syncing", "paused"]);
+        assert_eq!(engine.cycles(), 0);
+        assert!(!seen.iter().any(|state| state == "error" || state == "offline"));
+        let shown = state.json("loop").unwrap();
+        if shown["state"] == "paused" {
+            assert_eq!(shown["error"]["code"], json!(code));
+        }
+    }
+}
+
+#[tokio::test]
+async fn s35_r4_a_shared_loop_watches_the_marker_of_its_own_space() {
+    use bento_domain::sync_state::SPACE_SYNC_REQUESTED_AT;
+
+    let engine = Arc::new(FakeEngine::default());
+    let state = MemorySyncState::new();
+    let sync_loop = SyncLoop::new(
+        engine.clone(),
+        LoopVault::new(Some(context()), false),
+        MemorySyncTransport::new(MutableClock::new(now())),
+        state.clone(),
+        Arc::new(FixedClock(now())),
+        None,
+        None,
+    )
+    .with_request_key(SPACE_SYNC_REQUESTED_AT);
+    state.put(SYNC_REQUESTED_AT, "2026-05-01T09:00:00+00:00");
+    sync_loop.run_cycle(context()).await.unwrap();
+    state.put(SPACE_SYNC_REQUESTED_AT, "2026-05-01T09:00:00+00:00");
+    sync_loop.run_cycle(context()).await.unwrap();
+    assert_eq!(engine.forced.lock().clone(), vec![false, true]);
+    assert_eq!(state.value(SPACE_SYNC_REQUESTED_AT), None);
+    assert!(
+        state.value(SYNC_REQUESTED_AT).is_some(),
+        "the personal loop's marker stays"
+    );
+}

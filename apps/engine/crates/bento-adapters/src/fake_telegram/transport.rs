@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use tokio::time::{Duration, Instant};
 
 use bento_domain::errors::DomainError;
-use bento_domain::sync::{SYNC_MESSAGE_EDITED, SyncMessageKind, SyncMessageRef};
+use bento_domain::sync::{SYNC_MESSAGE_EDITED, SyncMessageKind, SyncMessageRef, sync_message_missing};
 use bento_domain::telegram::{InboxItem, TelegramChatKind, TelegramMediaKind};
 use bento_domain::vault::{
     CHAT_FOLDER_TITLE, VaultChannelCandidate, VaultChannelRole, VaultLayout, channel_about, channel_marker,
@@ -222,10 +222,14 @@ impl FakeVaultTransport {
 
     pub async fn wait_for_activity(&self, layout: &VaultLayout, timeout_seconds: f64) -> Result<bool, DomainError> {
         let actor = self.session.actor().await?;
-        let channels = [layout.sync_channel_id, layout.inbox_channel_id];
+        // A shared space has no Inbox (id 0).
+        let channels: Vec<i64> = [layout.sync_channel_id, layout.inbox_channel_id]
+            .into_iter()
+            .filter(|channel_id| *channel_id != 0)
+            .collect();
         let mut baseline: HashMap<i64, i64> = HashMap::new();
         let mut signatures: HashMap<i64, Option<(i64, i64, i64)>> = HashMap::new();
-        for channel_id in channels {
+        for channel_id in channels.iter().copied() {
             let signature = self
                 .session
                 .run(move |cloud| cloud.chat_signature(channel_id, Some(actor)))
@@ -249,7 +253,7 @@ impl FakeVaultTransport {
                 return Ok(false);
             }
             tokio::time::sleep(poll.min(deadline - now)).await;
-            for channel_id in channels {
+            for channel_id in channels.iter().copied() {
                 let signature = self
                     .session
                     .run(move |cloud| cloud.chat_signature(channel_id, Some(actor)))
@@ -418,9 +422,14 @@ fn sync_document_path(
     message_id: i64,
     actor: i64,
 ) -> Result<PathBuf, DomainError> {
-    let message = cloud.message(chat_id, message_id, Some(actor))?;
-    if message.is_some_and(|message| message.edit_date.is_some()) {
+    let Some(message) = cloud.message(chat_id, message_id, Some(actor))? else {
+        return Err(sync_message_missing());
+    };
+    if message.edit_date.is_some() {
         return Err(integrity_error(SYNC_MESSAGE_EDITED));
+    }
+    if message.media.is_none() {
+        return Err(sync_message_missing());
     }
     cloud.document_path(chat_id, message_id, Some(actor))
 }

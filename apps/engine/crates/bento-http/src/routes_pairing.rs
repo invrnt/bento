@@ -30,6 +30,7 @@ use bento_domain::pairing::PairingRole;
 use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::runtime::get_telegram_runtime;
 use bento_infrastructure::settings::Settings;
+use bento_infrastructure::spaces::SpacesDeviceRemoved;
 use bento_ports::vault::VaultSessionPort;
 
 use crate::main_module::AppState;
@@ -102,16 +103,20 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
         live.retain(|service| service.strong_count() > 0);
         live.push(Arc::downgrade(&pairing));
     }
+    let mut devices = DeviceService::new(
+        devices,
+        vault,
+        runtime.account.clone(),
+        runtime.transport.clone(),
+        vault_crypto,
+        None,
+    );
+    if let Some(spaces) = services.shared_spaces()? {
+        devices = devices.with_removed_hook(Arc::new(SpacesDeviceRemoved::new(spaces, services.jobs_queue.clone())));
+    }
     Ok(PairingComponents {
         pairing,
-        devices: Arc::new(DeviceService::new(
-            devices,
-            vault,
-            runtime.account.clone(),
-            runtime.transport.clone(),
-            vault_crypto,
-            None,
-        )),
+        devices: Arc::new(devices),
     })
 }
 

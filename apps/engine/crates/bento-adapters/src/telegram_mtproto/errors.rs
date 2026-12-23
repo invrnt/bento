@@ -158,8 +158,9 @@ pub fn map_telethon_error(error: &MtprotoError) -> Option<DomainError> {
     }
     match error {
         MtprotoError::Invocation(InvocationError::Rpc(rpc)) => {
-            // 401 = Telethon `UnauthorizedError`, 406 = `AuthKeyError`.
-            if rpc.code == 401 || rpc.code == 406 {
+            // 401 = Telethon `UnauthorizedError`, 406 = `AuthKeyError`. Telegram also answers 406 `CHANNEL_PRIVATE` to
+            // someone removed from a channel, which says nothing about the session.
+            if rpc.code == 401 || (rpc.code == 406 && rpc.name != "CHANNEL_PRIVATE") {
                 return Some(not_authorized());
             }
             // 500 = `ServerError`, 503 = `TimedOutError`; -503 is the "Timeout" Telegram sends sometimes.
@@ -280,6 +281,12 @@ mod tests {
             Some("CHANNEL_PRIVATE")
         );
 
+        let removed = map_telethon_error(&rpc(406, "CHANNEL_PRIVATE")).unwrap();
+        assert_eq!(removed, unavailable);
+        assert_eq!(
+            map_telethon_error(&rpc(406, "AUTH_KEY_DUPLICATED")).unwrap().code,
+            TELEGRAM_NOT_AUTHORIZED
+        );
         assert_eq!(
             map_telethon_error(&rpc(401, "AUTH_KEY_UNREGISTERED")).unwrap().code,
             TELEGRAM_NOT_AUTHORIZED

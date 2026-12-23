@@ -31,14 +31,14 @@ use bento_domain::space_membership::{
 };
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind};
 use bento_domain::sync::{
-    MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SyncBatch, SyncMessageKind, SyncMessageRef, SyncOperation, datetime_ms,
-    hlc_limit_ms, hlc_within,
+    MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SYNC_MESSAGE_MISSING, SyncBatch, SyncMessageKind, SyncMessageRef,
+    SyncOperation, datetime_ms, hlc_limit_ms, hlc_within,
 };
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, CURSOR, DEVICE_REMOVED, EPOCH_FLOOR, INITIAL_PUBLISH, LAST_PULL_AT, LAST_PUSH_AT,
     LAST_SKIPPED, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
-    SNAPSHOT_REQUESTED_AT, VAULT_SCOPED_KEYS,
+    SNAPSHOT_REQUESTED_AT, SPACE_ENTITY_SNAPSHOT_AT, VAULT_SCOPED_KEYS,
 };
 use bento_domain::vault::{SnapshotPointer, VaultHeader, canonical_json};
 use bento_ports::device::{NotifierPort, new_device};
@@ -61,7 +61,7 @@ use crate::sync::keys::{KeysGrantApplier, KeysMessage, parse_keys_message};
 use crate::sync::ports::{
     FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort,
 };
-use crate::sync::shared::SharedSpaceSync;
+use crate::sync::shared::{SharedSpaceSync, epoch_gap};
 use crate::sync::snapshot::{SnapshotPayloadInput, parse_snapshot, snapshot_payload, trusted_states};
 use crate::sync::state::{SyncStateValues, format_timestamp};
 use crate::sync::status::json_int;
@@ -73,7 +73,8 @@ pub const EDITED: &str = "edited";
 /// A stored clock skew is rewritten (and logged) only when it changes direction or by more than this.
 const SKEW_UPDATE_MS: i64 = 60_000;
 
-/// Kinds the pull reads; snapshots are read at bootstrap through the header, pairing by the pairing service.
+/// Kinds the pull reads; snapshots are read at bootstrap through the header, pairing by the pairing service, and
+/// invitation messages (`.binv`) by the space services and `sync/key_shares.rs`.
 fn is_pulled_kind(kind: SyncMessageKind) -> bool {
     matches!(
         kind,
@@ -425,7 +426,7 @@ impl SyncEngine {
         let mut covers = 0;
         if let Some(pointer) = header.and_then(|header| header.snapshot) {
             match self.apply_snapshot_message(context, &pointer).await {
-                Err(error) if error.code == INTEGRITY_FAILED || error.code == VALIDATION_FAILED => {
+                Err(error) if is_unusable(&error) => {
                     // A replay from the start of the Sync channel reaches the same state; never retry a bad snapshot.
                     let why = reason(&error);
                     tracing::warn!(
@@ -482,7 +483,12 @@ impl SyncEngine {
             return Err(DomainError::integrity("snapshot"));
         };
         let (states, purged) = self
-            .trusted_snapshot(snapshot.states, snapshot.purged, pointer.created_at)
+            .trusted_snapshot(
+                // Snapshots of earlier builds could carry the entities with secrets inside `states`.
+                snapshot.states.into_iter().chain(snapshot.secret_states).collect(),
+                snapshot.purged,
+                pointer.created_at,
+            )
             .await?;
         let (secret_states, states): (Vec<EntityState>, Vec<EntityState>) = match &self.secrets {
             Some(_) => states.into_iter().partition(|state| is_secret_entity(state.entity)),
@@ -594,6 +600,10 @@ impl SyncEngine {
             return Ok(0);
         }
         if self.awaiting_admission(context).await? {
+            return Ok(0);
+        }
+        // Everyone else is at a later epoch: what this device posts now would fall below their floor.
+        if context.kind == SpaceKind::Shared && epoch_gap(self.state.as_ref()).await? {
             return Ok(0);
         }
         let mut published = 0;
@@ -928,7 +938,12 @@ impl SyncEngine {
             cursor = message_id;
             self.values.set_int(CURSOR, cursor).await?;
         }
+        // A key that somebody shared after this device moved past its epoch: back to where it was lost.
+        if let Some(message_id) = self.take_shared_keys(&mut context).await? {
+            cursor = cursor.min(message_id);
+        }
         let mut own = self.own_batches().await?;
+        let mut rebuilt = false;
         let (mut messages, mut batches, mut fields) = (0_i64, 0_i64, 0_i64);
         let mut removed = false;
         let mut latest: Option<DateTime<Utc>> = None;
@@ -973,14 +988,22 @@ impl SyncEngine {
                 messages += 1;
                 cursor = message.message_id;
                 self.values.set_int(CURSOR, cursor).await?;
-                if own.remove(&message.message_id) {
+                // Kept while an epoch is missing: the bootstrap that follows tells which of them to send again.
+                if is_own && !self.has_epoch_gaps(&context).await? {
+                    own.remove(&message.message_id);
                     let mut sorted: Vec<i64> = own.iter().copied().collect();
                     sorted.sort_unstable();
                     self.values.set_json(OWN_BATCHES, &json!(sorted)).await?;
                 }
             }
             if page_len < self.policy.list_page_size {
-                break;
+                if removed || !self.settle_epoch_gaps(&mut context, !rebuilt).await? {
+                    break;
+                }
+                rebuilt = true;
+                cursor = self.values.get_int(CURSOR, 0).await?;
+                floor = self.floor().await?;
+                own = self.own_batches().await?;
             }
         }
         if let Some(latest) = latest {
@@ -1002,6 +1025,7 @@ impl SyncEngine {
             self.values.delete(BOOTSTRAP).await?;
         }
         self.runtime.lock().caught_up = true;
+        self.post_key_shares(&context).await?;
         let result = PullResult {
             messages,
             applied_batches: batches,
@@ -1025,6 +1049,10 @@ impl SyncEngine {
             if let Some(floor) = floor.filter(|floor| floor.message_id == message.message_id) {
                 self.finish_shared_keys(shared, context, floor.epoch, true).await?;
                 return Ok(Processed::new(context.clone(), Some(floor)));
+            }
+            // Met again after going back for a shared key: every keys message up to the floor was judged already.
+            if floor.is_some_and(|floor| message.message_id < floor.message_id) {
+                return Ok(Processed::new(context.clone(), floor));
             }
         }
         if message.edited && is_pulled_kind(message.kind) {
@@ -1050,7 +1078,7 @@ impl SyncEngine {
                 let floor = match shared {
                     Some(shared) => {
                         // Epochs come from keys messages only: a space header never raises the floor.
-                        self.observe_space_header(shared, context, message).await?;
+                        self.observe_space_header(shared, context, message, floor).await?;
                         floor
                     }
                     None => self.observe_header(context, message, floor).await?,
@@ -1079,7 +1107,9 @@ impl SyncEngine {
             Ok(document) => Ok(document),
             Err(error) if error.code == VALIDATION_FAILED => Err(ProcessError::Skip("too_large".to_string())),
             // Edited after it was listed: the transport reads the message again before downloading.
-            Err(error) if error.code == INTEGRITY_FAILED => Err(ProcessError::Skip(reason(&error))),
+            Err(error) if error.code == INTEGRITY_FAILED || error.code == SYNC_MESSAGE_MISSING => {
+                Err(ProcessError::Skip(reason(&error)))
+            }
             Err(error) => Err(ProcessError::Fail(error)),
         }
     }
@@ -1512,10 +1542,11 @@ impl SyncEngine {
     async fn create_snapshot(&self, context: &VaultContext) -> Result<(), DomainError> {
         let now = self.clock.now();
         let cursor = self.values.get_int(CURSOR, 0).await?;
-        let mut states: Vec<EntityState> = self.snapshots.iter_states().try_collect().await?;
-        if let Some(secrets) = &self.secrets {
-            states.extend(secrets.states().await?);
-        }
+        let states: Vec<EntityState> = self.snapshots.iter_states().try_collect().await?;
+        let secret_states = match &self.secrets {
+            Some(secrets) => secrets.states().await?,
+            None => Vec::new(),
+        };
         let purged = self.snapshots.purged().await?;
         let snapshot_id = uuid::Uuid::new_v4().to_string();
         let payload = snapshot_payload(&SnapshotPayloadInput {
@@ -1525,6 +1556,7 @@ impl SyncEngine {
             covers_through_message_id: cursor,
             created_at: now,
             states: &states,
+            secret_states: &secret_states,
             purged: &purged,
             attribution: &[],
         });
@@ -1556,10 +1588,16 @@ impl SyncEngine {
             runtime.caught_up = false;
         }
         self.values.set_datetime(LAST_SNAPSHOT_AT, now).await?;
+        if !secret_states.is_empty() {
+            self.values.set_datetime(SPACE_ENTITY_SNAPSHOT_AT, now).await?;
+        }
         self.values.set_int(OPS_SINCE_SNAPSHOT, 0).await?;
         self.values.delete(SNAPSHOT_REQUESTED_AT).await?;
         self.measure_clock(sent_at, &message).await?;
-        tracing::info!("Published a sync snapshot with {} entities", states.len());
+        tracing::info!(
+            "Published a sync snapshot with {} entities",
+            states.len() + secret_states.len()
+        );
         Ok(())
     }
 
@@ -1628,6 +1666,14 @@ pub(super) fn reason(error: &DomainError) -> String {
         Some(what) => what.to_string(),
         None => error.code.clone(),
     }
+}
+
+/// Damaged, invalid or deleted: a snapshot like that is never tried again, a replay reaches the same state.
+pub(super) fn is_unusable(error: &DomainError) -> bool {
+    matches!(
+        error.code.as_str(),
+        INTEGRITY_FAILED | VALIDATION_FAILED | SYNC_MESSAGE_MISSING
+    )
 }
 
 pub(super) fn is_below_floor(envelope: &[u8], message_id: i64, floor: Option<EpochFloor>) -> bool {

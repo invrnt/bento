@@ -14,12 +14,16 @@
 //! leaves unknown ones out: excluded devices are marked removed and listed in `removed_device_ids` too (their
 //! Telegram sessions are not closed: a forged row may carry another device's session hash or model).
 //!
+//! With shared spaces on, a [`DeviceRemovedPort`] then hears of every removed device, so this person's keys in those
+//! spaces change too.
+//!
 //! Removing an already removed device runs steps 2 and 3 again, so a failed rotation can be retried.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
@@ -127,6 +131,13 @@ fn device_not_found_error(device_id: &str) -> DomainError {
     }
 }
 
+/// Hears of the devices this one removed.
+#[async_trait]
+pub trait DeviceRemovedPort: Send + Sync {
+    /// Record what follows from the removal; it must survive a restart. May be called again for the same device.
+    async fn device_removed(&self, device_id: &str) -> Result<(), DomainError>;
+}
+
 pub type DeviceClock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
 /// Who gets the new keys.
@@ -144,6 +155,7 @@ pub struct DeviceService {
     transport: Arc<dyn VaultTransportPort>,
     crypto: Arc<dyn VaultCryptoPort>,
     clock: DeviceClock,
+    removed_hook: Option<Arc<dyn DeviceRemovedPort>>,
     removal_lock: tokio::sync::Mutex<()>,
     progress: parking_lot::Mutex<Option<DeviceRemovalProgress>>,
 }
@@ -170,9 +182,16 @@ impl DeviceService {
             transport,
             crypto,
             clock: clock.unwrap_or_else(|| Arc::new(Utc::now)),
+            removed_hook: None,
             removal_lock: tokio::sync::Mutex::new(()),
             progress: parking_lot::Mutex::new(None),
         }
+    }
+
+    /// Tell `hook` about every device a removal took out (shared spaces).
+    pub fn with_removed_hook(mut self, hook: Arc<dyn DeviceRemovedPort>) -> Self {
+        self.removed_hook = Some(hook);
+        self
     }
 
     fn now(&self) -> DateTime<Utc> {
@@ -327,6 +346,16 @@ impl DeviceService {
             self.close_telegram_session(&device),
             self.rotate(&context, device_id, &also_removed)
         );
+        // Not before the vault keys changed: what the hook starts publishes new secrets under them, and the removed
+        // device reads everything sealed with the old ones. A rotation that did not get that far must be retried.
+        let keys_changed = rotated.is_ok()
+            || matches!(
+                self.vault.current().await,
+                Ok(Some(current)) if current.keyring.current_epoch > context.keyring.current_epoch
+            );
+        if keys_changed {
+            self.announce_removed(device_id, &also_removed).await;
+        }
         let recovery_code = rotated?;
         Ok(DeviceRemoval {
             device,
@@ -334,6 +363,16 @@ impl DeviceService {
             recovery_code,
             excluded,
         })
+    }
+
+    /// Best effort: the removal itself is done.
+    async fn announce_removed(&self, device_id: &str, also_removed: &BTreeSet<String>) {
+        let Some(hook) = &self.removed_hook else { return };
+        for removed_id in std::iter::once(device_id).chain(also_removed.iter().map(String::as_str)) {
+            if let Err(error) = hook.device_removed(removed_id).await {
+                tracing::warn!(target: LOG_TARGET, "removal of device {} not followed up: {}", removed_id, error.code);
+            }
+        }
     }
 
     async fn excluded(
@@ -659,6 +698,67 @@ mod tests {
         let header = vault.last_header().unwrap();
         assert_eq!(header.current_epoch, 3);
         assert!(header.mac.is_none());
+    }
+
+    /// Remembers what it was told, with the vault epoch at that moment, and always fails.
+    struct FailingHook {
+        vault: Arc<MemoryVault>,
+        heard: parking_lot::Mutex<Vec<(String, i64)>>,
+    }
+
+    #[async_trait]
+    impl DeviceRemovedPort for FailingHook {
+        async fn device_removed(&self, device_id: &str) -> Result<(), DomainError> {
+            let epoch = self.vault.keyring().unwrap().current_epoch;
+            self.heard.lock().push((device_id.to_owned(), epoch));
+            Err(DomainError::simple("internal_error", "database is locked"))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_removed_hook_hears_of_every_device_after_the_keys_changed_and_cannot_fail_the_removal() {
+        let crypto = FakeVaultCrypto;
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
+        vault.fail_header_update(true);
+        let (first, second) = (crypto.generate_device_identity(), crypto.generate_device_identity());
+        let devices = Arc::new(MemoryDevices::default());
+        for identity in [&first, &second] {
+            let row = Device::new(
+                identity.device_id.clone(),
+                "Equipo",
+                DevicePlatform::Linux,
+                b64url_encode(&identity.public_key),
+                now(),
+            );
+            devices.save(&row).await.unwrap();
+        }
+        let hook = Arc::new(FailingHook {
+            vault: Arc::clone(&vault),
+            heard: parking_lot::Mutex::new(Vec::new()),
+        });
+        let service = service(
+            Arc::clone(&vault),
+            Arc::new(StubAccount::new(true)),
+            devices,
+            Arc::new(MemoryTransport::default()),
+        )
+        .with_removed_hook(hook.clone());
+
+        let incomplete = service.remove(&first.device_id, &[]).await.unwrap_err();
+        assert_eq!(incomplete.code, DEVICE_ROTATION_INCOMPLETE);
+        assert_eq!(*hook.heard.lock(), vec![(first.device_id.clone(), 2)]);
+
+        vault.fail_header_update(false);
+        service
+            .remove(&first.device_id, std::slice::from_ref(&second.device_id))
+            .await
+            .expect("a failing hook does not fail the removal");
+        assert_eq!(
+            hook.heard.lock()[1..],
+            [(first.device_id.clone(), 3), (second.device_id.clone(), 3)]
+        );
     }
 
     #[tokio::test]
