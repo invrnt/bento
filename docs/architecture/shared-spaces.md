@@ -216,7 +216,9 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
   flushed, so removals reach everyone before the message (other ops, such as a long upload, may wait: they are sealed
   under the new epoch), and the channel's epoch floor must equal the keyring's epoch. Otherwise the call fails
   with `space_sync_pending` (`reason`: `outbox`, `channel`, `keys_missing`). The message's epoch is the floor's
-  epoch + 1, and it is self-validated against the floor's epoch.
+  epoch + 1, and it is self-validated against the floor's epoch. A removal also waits (`channel`) until this device has
+  met every batch it posted in its own pull: an admission below the floor is unknown to everyone else, who would refuse
+  its removal. The owner then repairs without the removal, syncs, and removes.
 - **Snapshot signature.** Before bootstrap there is no owner row, so a snapshot is accepted when it is signed by the
   owner at the header's `owner.key_version`, with the anchored owner key of that version, and sealed at the header
   pointer's `epoch`. The header pointer's `epoch` is the sealing epoch.

@@ -518,6 +518,15 @@ async fn a_member_cannot_rewrite_the_content_of_another_members_asset() {
     let parts_of_a = "SELECT count(*) FROM blob_parts WHERE blob_ref_id = 'blob_a' AND message_id = 7";
     assert_eq!(test.count(parts_of_a), 1);
 
+    let blob_with_kind = |kind: Option<Value>| {
+        let mut fields = blob_fields("asset_a");
+        let object = fields.as_object_mut().unwrap();
+        object.remove("kind");
+        if let Some(kind) = kind {
+            object.insert("kind".into(), kind);
+        }
+        fields
+    };
     let attacks = [
         op(SyncEntity::Blob, "blob_a", 20, json!({"parts": []})),
         op(SyncEntity::Blob, "blob_a", 21, json!({"sha256": "c".repeat(64)})),
@@ -530,6 +539,10 @@ async fn a_member_cannot_rewrite_the_content_of_another_members_asset() {
         op(SyncEntity::Asset, "asset_a", 28, json!({"motion_video_bytes": 4})),
         // The newest original of an asset is the one every device opens.
         op(SyncEntity::Blob, "blob_l", 29, blob_fields("asset_a")),
+        // A new blob whose `kind` is absent or unreadable is stored as an original too.
+        op(SyncEntity::Blob, "blob_l1", 290, blob_with_kind(None)),
+        op(SyncEntity::Blob, "blob_l2", 291, blob_with_kind(Some(Value::Null))),
+        op(SyncEntity::Blob, "blob_l3", 292, blob_with_kind(Some(json!(7)))),
     ];
     let result = signed(&test, "b2", LUIS, &attacks).await;
     let refused: Vec<_> = attacks

@@ -112,6 +112,10 @@ Named requirements left by the Stage 34 security reviews:
 - **S35-R3, chained bad epochs.** An offender can post another bad keys message between the owner's repair and its arrival. Remove the offender from the Telegram channels first, repair repeatedly until the floor holds a key the owner has, block admissions while a key is missing, and publish an owner snapshot right after.
 - **S35-R4, the worker and `space_keys_missing`.** The sync loop must treat it as a stopped space that a repair resumes (no error backoff that hides later messages, no snapshot, a visible error and the owner's "Reparar acceso"), and the same for `space_keys_unreadable`.
 - **S35-R5, released versions and personal snapshots.** Verify how each already released version handles a personal snapshot that contains `space_membership` or `space_invite` before anything emits them, and gate their emission if one fails or drops them.
+- **S35-R6, the owner's next commitment.** Someone admitted by a second owner device that has seen neither a bad epoch nor its repair gets no grant for the repair's epoch and stays stopped across later repairs. Remember the owner's next commitment and test later granted keyrings against it.
+- **S35-R7, a removal that loses its epoch.** Another keys message can take the epoch of a removal, for example from an owner device that has not seen it, and still grant the removed person. The removal must be posted again on its own until it is accepted, and the interface must not show it as done before that.
+- **S35-R8, deleted batches in `channel_registry`.** Both transports answer `storage_unavailable` for a deleted message, the same as an outage, so an owner whose unread batch was deleted fails every pull. Give a deleted message its own code, or check the listing.
+- **S35-R9, authorship of a batch below the floor.** Whoever reads its asset id can post that asset first and is then recorded as its creator by everyone but the author. Bind the creator to the asset, or give the asset a new id when its batch is sent again.
 
 ### Stage 36. The library inside a space
 

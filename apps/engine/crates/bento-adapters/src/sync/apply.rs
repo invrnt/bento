@@ -843,7 +843,9 @@ impl<'c> ApplyContext<'c> {
                     }));
                 }
                 let text = |field: &str| operation.fields.get(field).and_then(Value::as_str);
-                let new_original = operation.entity == SyncEntity::Blob && text("kind") == Some("original");
+                // A new row without a readable `kind` becomes an original (`default_values`).
+                let new_original =
+                    operation.entity == SyncEntity::Blob && text("kind").is_none_or(|kind| kind == "original");
                 match text("asset_id").filter(|_| new_original) {
                     Some(asset_id) if fetch_row(self.conn, &ASSET, asset_id)?.is_some() => Ok(Some(creator(asset_id)?)),
                     _ => Ok(None),

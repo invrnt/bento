@@ -290,6 +290,7 @@ async fn removed_member_with_old_keys_is_ignored() {
     let removal = ana.writer.remove_member_op(&context, BETO, clock.now()).await.unwrap();
     ana.writer.record_ops(&context, &[removal]).await.unwrap();
     ana.push().await;
+    ana.pull().await;
     let posted = ana
         .writer
         .write_keys_message(&ana.context().await, &[BETO], None)

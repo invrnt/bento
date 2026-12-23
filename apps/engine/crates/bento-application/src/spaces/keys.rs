@@ -31,7 +31,7 @@ use bento_ports::spaces::{SpaceContext, SpaceRegistryPort, SpaceSessionPort};
 use bento_ports::sync::{HlcSourcePort, SignedApply, SyncApplierPort, SyncOutboxStorePort, SyncStateRepositoryPort};
 use bento_ports::telegram::VaultTransportPort;
 
-use crate::sync::shared::{MembershipChangedPort, channel_position, pending_registry_ops};
+use crate::sync::shared::{MembershipChangedPort, channel_position, own_batches_unconfirmed, pending_registry_ops};
 
 /// Whether this person may emit a purge of an entity created by `creator` (trash expiry, "Vaciar papelera").
 pub use bento_domain::space_rules::may_purge as may_emit_purge;
@@ -338,6 +338,11 @@ impl SpaceWriter {
         let space_id = context.space_id.as_str();
         let registry = self.deps.registry.registry(space_id).await?;
         let (epoch, repair) = self.next_keys_epoch(context, me, &registry).await?;
+        // Everyone refuses the removal of someone they do not know, and an admission this device has not met in its
+        // pull may be one they passed over: the owner would move to an epoch nobody else reaches.
+        if !removed_user_ids.is_empty() && own_batches_unconfirmed(self.deps.state.as_ref()).await? {
+            return Err(sync_pending("channel"));
+        }
         let current_epoch = epoch - 1;
         let mut keyring = self.deps.vault_crypto.rotate_keyring(&context.keyring)?;
         while keyring.current_epoch < epoch {
@@ -517,7 +522,7 @@ mod tests {
     use crate::sync::test_support::{
         MemoryHlc, MemoryOutbox, MemorySyncState, MemorySyncTransport, MutableClock, start, upsert,
     };
-    use bento_domain::sync_state::{EPOCH_FLOOR, SPACE_KEYS_MISSING};
+    use bento_domain::sync_state::{CURSOR, EPOCH_FLOOR, OWN_BATCHES, SPACE_KEYS_MISSING};
 
     struct Writer {
         shared: SharedDevice,
@@ -860,6 +865,17 @@ mod tests {
             .unwrap_err();
         assert_eq!(code(error), (SPACE_SYNC_PENDING.to_string(), json!("outbox")));
         writer.outbox.clear().await.unwrap();
+        // Posted, but not met in this device's own pull: it may have landed below a floor, unknown to everyone else.
+        writer.state.put(CURSOR, "11");
+        writer.state.put(OWN_BATCHES, "[10,12]");
+        let error = writer
+            .writer
+            .write_keys_message(&context, &[7], None)
+            .await
+            .unwrap_err();
+        assert_eq!(code(error), (SPACE_SYNC_PENDING.to_string(), json!("channel")));
+        writer.state.put(CURSOR, "12");
+        writer.writer.write_keys_message(&context, &[7], None).await.unwrap();
         // Anything else (a long upload) may wait: it is sealed under the new epoch.
         for index in 0..600 {
             let folder = upsert(&format!("fld_{index}"), "0000000000000001-000000-dev_me");

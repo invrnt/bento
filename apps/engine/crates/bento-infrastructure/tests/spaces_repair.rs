@@ -4,6 +4,7 @@
 mod spaces_support;
 mod sync_support;
 
+use bento_application::spaces::keys::SPACE_SYNC_PENDING;
 use bento_application::sync::shared::SPACE_KEYS_MISSING_CODE;
 use bento_domain::space_membership::PendingMemberKeys;
 use bento_domain::sync::SyncMessageKind;
@@ -187,4 +188,60 @@ async fn a_repair_right_after_an_admission_does_not_split_the_space() {
             person.name
         );
     }
+}
+
+#[tokio::test]
+async fn removing_someone_just_admitted_waits_until_everyone_knows_them() {
+    let tmp = tempfile::tempdir().unwrap();
+    let family = setup_family_of(tmp.path(), &[CARLOS]).await;
+    let Family {
+        ana,
+        carlos,
+        beto,
+        clock,
+        layout,
+        ..
+    } = &family;
+    clock.tick();
+    post_bogus_rekey(&family, carlos, &[ana]).await;
+    clock.tick();
+    let admission = admission_op(ana, beto).await;
+    ana.writer.record_ops(&ana.context().await, &[admission]).await.unwrap();
+    assert_eq!(ana.push().await, 1);
+    let invitation = beto.grant(layout, &family.keyring, &family.owner, clock.now());
+    beto.sessions.install(&invitation).await.unwrap();
+    expect_stalled(&[ana, carlos, beto]).await;
+
+    // Carlos passed over Beto's admission, so he would refuse a repair that removes them.
+    let error = ana
+        .writer
+        .write_keys_message(&ana.context().await, &[BETO], None)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, SPACE_SYNC_PENDING);
+
+    // Repair first, sync, and then remove.
+    ana.writer
+        .write_keys_message(&ana.context().await, &[], None)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        clock.tick();
+        exchange(&[beto, ana, carlos]).await;
+    }
+    clock.tick();
+    let context = ana.context().await;
+    let removal = ana.writer.remove_member_op(&context, BETO, clock.now()).await.unwrap();
+    ana.writer.record_ops(&context, &[removal]).await.unwrap();
+    ana.push().await;
+    ana.pull().await;
+    ana.writer
+        .write_keys_message(&ana.context().await, &[BETO], None)
+        .await
+        .unwrap();
+    exchange(&[ana, carlos]).await;
+    for person in [ana, carlos] {
+        expect_settled(person, 4, &[ANA, CARLOS]).await;
+    }
+    assert!(beto.pull().await.space_removed);
 }

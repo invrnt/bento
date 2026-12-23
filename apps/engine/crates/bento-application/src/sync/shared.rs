@@ -32,8 +32,8 @@ use bento_domain::spaces::{SpaceEndReason, SpaceKind, SpaceState};
 use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOperation};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::sync_state::{
-    BOOTSTRAP, CURSOR, EPOCH_FLOOR, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, SNAPSHOT_REQUESTED_AT, SPACE_KEYS_MISSING,
-    SPACE_REMOVED,
+    BOOTSTRAP, CURSOR, EPOCH_FLOOR, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SNAPSHOT_REQUESTED_AT,
+    SPACE_KEYS_MISSING, SPACE_REMOVED,
 };
 use bento_domain::vault::canonical_json;
 use bento_ports::repositories::ClockPort as _;
@@ -1121,6 +1121,21 @@ pub async fn channel_position(state: &dyn SyncStateRepositoryPort) -> Result<(i6
         .unwrap_or(1);
     let missing = json_of(state.get_value(SPACE_KEYS_MISSING).await?).and_then(|value| MissingKey::from_json(&value));
     Ok((floor_epoch, missing))
+}
+
+/// Whether this device posted a batch it has not met in its own pull yet: until then it cannot tell if the batch
+/// landed below a key epoch floor, where everyone else passes over it.
+pub async fn own_batches_unconfirmed(state: &dyn SyncStateRepositoryPort) -> Result<bool, DomainError> {
+    let json_of = |text: Option<String>| text.and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let cursor = json_of(state.get_value(CURSOR).await?)
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0);
+    let own = json_of(state.get_value(OWN_BATCHES).await?);
+    Ok(own.as_ref().and_then(Value::as_array).is_some_and(|ids| {
+        ids.iter()
+            .filter_map(Value::as_i64)
+            .any(|message_id| message_id > cursor)
+    }))
 }
 
 /// The pending `member` and `space` ops of a space's outbox.
