@@ -9,6 +9,8 @@ use bento_domain::errors::DomainError;
 use bento_domain::security::{
     BlobCipherParams, BlobCipherResult, DeviceIdentity, EncryptionMetadata, RecoveryWrap, SealPurpose, VaultKeyring,
 };
+use bento_domain::space_crypto::SignatureVerifier;
+use bento_domain::space_membership::MemberKeys;
 
 /// Default v2 segment size of `BlobCipherPort::ciphertext_size` (`1024 * 1024`).
 pub const DEFAULT_SEGMENT_SIZE: i64 = 1024 * 1024;
@@ -234,4 +236,76 @@ pub trait PairingCryptoFactoryPort: Send + Sync {
     fn guest_session(&self, password: &[u8]) -> Box<dyn PairingCryptoSessionPort>;
 
     fn fallback_keys(&self) -> Box<dyn FallbackPairingKeysPort>;
+}
+
+/// A signed shared-space envelope, opened but **not yet verified**: the caller checks the signer against the member
+/// registry at this message, then verifies `signature` over
+/// `space_crypto::payload_signing_message(space_id, purpose, epoch, &compressed)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenedSigned {
+    pub user_id: i64,
+    pub key_version: i64,
+    pub signature: Vec<u8>,
+    /// The envelope's key epoch.
+    pub epoch: i64,
+    /// `zlib(canonical JSON)` as framed (what the signature covers through its SHA-256).
+    pub compressed: Vec<u8>,
+    pub payload: Value,
+}
+
+/// Member keys (Ed25519 signing, X25519 boxes), signed shared-space envelopes and safety emojis
+/// (architecture `shared-spaces.md` § Keys). Private keys never leave `MemberKeys` values and the key store.
+pub trait SpaceCryptoPort: Send + Sync {
+    /// Fresh Ed25519 + X25519 keys at `key_version`.
+    fn generate_member_keys(&self, key_version: i64) -> MemberKeys;
+
+    /// Ed25519 public key of `keys.sign_priv` (32 bytes).
+    fn sign_public_key(&self, keys: &MemberKeys) -> Result<Vec<u8>, DomainError>;
+
+    /// X25519 public key of `keys.box_priv` (32 bytes).
+    fn box_public_key(&self, keys: &MemberKeys) -> Result<Vec<u8>, DomainError>;
+
+    /// Ed25519 signature (64 bytes).
+    fn sign(&self, keys: &MemberKeys, message: &[u8]) -> Result<Vec<u8>, DomainError>;
+
+    /// Ed25519 verification; false for malformed keys or signatures (strict verification).
+    fn verify(&self, public_key: &[u8], message: &[u8], signature: &[u8]) -> bool;
+
+    /// This port as the domain's verifier.
+    fn verifier(&self) -> &dyn SignatureVerifier;
+
+    /// zlib (level 6) of canonical JSON, signed for `(space_id, purpose, keyring.current_epoch)`, framed as `BSGN`
+    /// with `(user_id, keys.key_version)`, then sealed like `VaultCryptoPort::seal`.
+    #[allow(clippy::too_many_arguments)]
+    fn seal_signed_json(
+        &self,
+        keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        payload: &Value,
+        aad: &[u8],
+        space_id: &str,
+        user_id: i64,
+        keys: &MemberKeys,
+    ) -> Result<Vec<u8>, DomainError>;
+
+    /// `open`, parse the `BSGN` frame, inflate at most `max_json_bytes` (`None`: the adapter's limit). Fails with
+    /// `IntegrityError` when the envelope or the frame is damaged. Does not verify the signature.
+    fn open_signed_json(
+        &self,
+        keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        envelope: &[u8],
+        aad: &[u8],
+        max_json_bytes: Option<i64>,
+    ) -> Result<OpenedSigned, DomainError>;
+
+    /// The existing `BBOX` sealed box to a member's `box_pub`.
+    fn seal_for_member(&self, box_pub: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError>;
+
+    /// Open a `BBOX` sealed to `keys.box_priv`. Fails with `IntegrityError`.
+    fn open_for_member(&self, keys: &MemberKeys, sealed: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError>;
+
+    /// Ten emojis from the pairing SAS alphabet: 60 bits of
+    /// `HKDF-SHA256(space_crypto::safety_ikm(space_id, a, b), info = "bento/v1/space-safety")`.
+    fn safety_emojis(&self, space_id: &str, sign_pub_a: &[u8], sign_pub_b: &[u8]) -> Result<Vec<String>, DomainError>;
 }

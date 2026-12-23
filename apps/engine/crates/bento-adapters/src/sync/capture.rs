@@ -13,7 +13,8 @@
 //!
 //! Every op goes to the outbox of its row's space (architecture/shared-spaces.md § Sync engine): the row's own
 //! `space_id`, or its parent's for album items (album), thumbnails and asset sources (asset); devices are personal.
-//! Ops of spaces this device does not capture are dropped.
+//! Ops of spaces this device does not capture are dropped: a shared space is captured once it has its own attach
+//! marker (`space_sync_state[space_id]["capture"]`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -39,7 +40,9 @@ use super::mapping::{
     entity_key, fetch_row, load_pack_asset_ids, load_parts, order, parts_to_wire, query_rows, row_fields, same_value,
     to_wire,
 };
-use super::records::{CaptureConfig, Now, NowMs, OpWriter, load_capture_config, system_now_fn, system_now_ms_fn};
+use super::records::{
+    Now, NowMs, OpWriter, captured_shared_spaces, load_capture_config, system_now_fn, system_now_ms_fn,
+};
 
 /// `Session.info` flag of sessions applying remote ops; they are never captured.
 pub const SYNC_APPLY: &str = "sync_apply";
@@ -199,7 +202,7 @@ impl ChangeCapture {
         };
         let planned = plan(conn, &touches)?;
         let routed = resolve_spaces(conn, &touches, planned)?;
-        let captured = captured_spaces(Some(&config));
+        let captured = captured_spaces(conn)?;
         let mut routed: Vec<(String, Planned)> = routed
             .into_iter()
             .filter(|(space_id, _)| captured.contains(space_id.as_str()))
@@ -238,15 +241,13 @@ pub fn configure_change_capture(enabled: bool) {
     }
 }
 
-/// Spaces whose changes this device captures: the personal one once the vault is ready here.
-///
-/// Shared spaces cannot be mounted yet, so their ops are dropped.
-fn captured_spaces(config: Option<&CaptureConfig>) -> HashSet<&'static str> {
-    if config.is_some() {
-        HashSet::from([PERSONAL_SPACE_ID])
-    } else {
-        HashSet::new()
-    }
+/// Spaces whose changes this device captures once the vault is ready here (`sync_state["capture"]`, checked by the
+/// caller): the personal one, and each shared space with its own attach marker (`space_sync_state[space]["capture"]`,
+/// written when that space is mounted on this device). Ops of other spaces are dropped.
+fn captured_spaces(conn: &Connection) -> Result<HashSet<String>, DomainError> {
+    let mut spaces = captured_shared_spaces(conn)?;
+    spaces.insert(PERSONAL_SPACE_ID.to_owned());
+    Ok(spaces)
 }
 
 // Planning
@@ -1022,6 +1023,42 @@ mod tests {
             )
         });
         assert!(test.outbox().is_empty());
+    }
+
+    #[test]
+    fn rows_of_a_shared_space_with_its_attach_marker_go_to_its_outbox() {
+        let test = setup();
+        test.exec(
+            "INSERT INTO space_sync_state (space_id, key, value, updated_at) VALUES \
+             ('spc_family', 'capture', '{\"vault_id\": \"spc_family\", \"device_id\": \"dev_capture\"}', \
+             '2026-01-01 12:00:00.000000')",
+        );
+        test.write(|session| {
+            add_folder(session, "folder_shared", "Familia")?;
+            session.update_where(
+                "folders",
+                &[("space_id", text("spc_family"))],
+                "id = ?",
+                &[text("folder_shared")],
+            )?;
+            add_folder(session, "folder_other", "Otra")?;
+            session
+                .update_where(
+                    "folders",
+                    &[("space_id", text("spc_other"))],
+                    "id = ?",
+                    &[text("folder_other")],
+                )
+                .map(|_| ())
+        });
+        let spaces = test.strings("SELECT space_id || ':' || entity_id FROM sync_outbox ORDER BY seq");
+        assert_eq!(spaces, vec!["spc_family:folder_shared".to_owned()]);
+        assert_eq!(
+            test.count(
+                "SELECT count(*) FROM sync_field_clocks WHERE space_id = 'spc_family' AND entity_id = 'folder_shared'"
+            ),
+            4
+        );
     }
 
     #[tokio::test]

@@ -5,6 +5,7 @@ pub mod index_data;
 pub mod mapping;
 pub mod records;
 pub mod snapshot_source;
+pub mod space_apply;
 pub mod store;
 
 #[cfg(test)]

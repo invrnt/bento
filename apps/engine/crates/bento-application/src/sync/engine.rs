@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use bento_domain::devices::Device;
 use bento_domain::errors::{DomainError, INTEGRITY_FAILED, VALIDATION_FAILED};
 use bento_domain::security::{SealPurpose, VaultKeyring};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind};
 use bento_domain::sync::{
     MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SyncBatch, SyncMessageKind, SyncMessageRef, SyncOperation, datetime_ms,
     hlc_limit_ms, hlc_within,
@@ -42,9 +42,10 @@ use bento_ports::device::{NotifierPort, new_device};
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::VaultCryptoPort;
+use bento_ports::spaces::{SecretEntitiesPort, is_secret_entity};
 use bento_ports::sync::{
-    AssetHoldState, EntityState, EntityStateStream, HlcSourcePort, OutboxEntry, SnapshotSourcePort, SyncApplyPort,
-    SyncOutboxPort, SyncStateRepositoryPort,
+    AssetHoldState, EntityState, EntityStateStream, HlcSourcePort, OutboxEntry, PurgedEntry, SnapshotSourcePort,
+    SyncApplyPort, SyncOutboxPort, SyncStateRepositoryPort,
 };
 use bento_ports::telegram::VaultTransportPort;
 use bento_ports::vault::{VaultContext, VaultSessionPort};
@@ -57,6 +58,7 @@ use crate::sync::keys::{KeysGrantApplier, KeysMessage, parse_keys_message};
 use crate::sync::ports::{
     FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort,
 };
+use crate::sync::shared::SharedSpaceSync;
 use crate::sync::snapshot::{SnapshotPayloadInput, parse_snapshot, snapshot_payload, trusted_states};
 use crate::sync::state::{SyncStateValues, format_timestamp};
 use crate::sync::status::json_int;
@@ -136,18 +138,20 @@ pub struct PullResult {
     pub applied_batches: i64,
     pub applied_fields: i64,
     pub device_removed: bool,
+    /// Shared spaces: an accepted owner keys message removed this person (`SPACE_REMOVED`); the space is unmounted.
+    pub space_removed: bool,
 }
 
-struct Processed {
-    context: VaultContext,
-    floor: Option<EpochFloor>,
-    applied: Option<i64>,
-    /// This device was removed: stop before this message (it is processed again after re-joining).
-    removed: bool,
+pub(super) struct Processed {
+    pub(super) context: VaultContext,
+    pub(super) floor: Option<EpochFloor>,
+    pub(super) applied: Option<i64>,
+    /// This device (personal) or this person (shared) was removed: stop before this message.
+    pub(super) removed: bool,
 }
 
 impl Processed {
-    fn new(context: VaultContext, floor: Option<EpochFloor>) -> Self {
+    pub(super) fn new(context: VaultContext, floor: Option<EpochFloor>) -> Self {
         Self {
             context,
             floor,
@@ -158,7 +162,7 @@ impl Processed {
 }
 
 /// A Sync message that can never be processed; the pull counts it and moves on.
-enum ProcessError {
+pub(super) enum ProcessError {
     Skip(String),
     Fail(DomainError),
 }
@@ -195,6 +199,11 @@ pub struct SyncEngineOptions {
     pub notifier: Option<Arc<dyn NotifierPort>>,
     /// The vault session's `DeviceRemovalPort` capability, when it has one.
     pub device_removal: Option<Arc<dyn DeviceRemovalPort>>,
+    /// Required by a shared-space engine (`context.kind == Shared`); ignored for the personal space.
+    pub shared: Option<SharedSpaceSync>,
+    /// Personal space: the `space_membership`/`space_invite` entities whose secrets live in the key store. Without
+    /// it, ops of those entities go to the applier like any other.
+    pub secrets: Option<Arc<dyn SecretEntitiesPort>>,
 }
 
 impl Default for SyncEngineOptions {
@@ -205,17 +214,19 @@ impl Default for SyncEngineOptions {
             monotonic: default_monotonic(),
             notifier: None,
             device_removal: None,
+            shared: None,
+            secrets: None,
         }
     }
 }
 
 /// In-memory flush bookkeeping, never held across an await.
-struct Runtime {
+pub(super) struct Runtime {
     held: BTreeMap<i64, String>,
     scanned_through: i64,
     last_full_check: f64,
-    last_post_at: f64,
-    caught_up: bool,
+    pub(super) last_post_at: f64,
+    pub(super) caught_up: bool,
 }
 
 impl Runtime {
@@ -240,27 +251,29 @@ impl Drop for RescanGuard<'_> {
 }
 
 pub struct SyncEngine {
-    vault: Arc<dyn VaultSessionPort>,
-    transport: Arc<dyn VaultTransportPort>,
-    crypto: Arc<dyn VaultCryptoPort>,
-    outbox: Arc<dyn SyncOutboxStorePort>,
-    state: Arc<dyn SyncStateStorePort>,
-    values: SyncStateValues,
-    applier: Arc<dyn SyncApplierPort>,
-    snapshots: Arc<dyn SnapshotSourcePort>,
-    hlc: Arc<dyn HlcSourcePort>,
-    holds: Arc<dyn HoldStatePort>,
-    publisher: Arc<dyn FullStatePublisherPort>,
-    devices: Arc<dyn DeviceRepositoryPort>,
-    keys: KeysGrantApplier,
-    clock: Arc<dyn ClockPort>,
-    policy: SyncPolicy,
-    sleep: SleepFn,
-    monotonic: MonotonicFn,
-    notifier: Option<Arc<dyn NotifierPort>>,
-    device_removal: Option<Arc<dyn DeviceRemovalPort>>,
-    lock: tokio::sync::Mutex<()>,
-    runtime: parking_lot::Mutex<Runtime>,
+    pub(super) vault: Arc<dyn VaultSessionPort>,
+    pub(super) transport: Arc<dyn VaultTransportPort>,
+    pub(super) crypto: Arc<dyn VaultCryptoPort>,
+    pub(super) outbox: Arc<dyn SyncOutboxStorePort>,
+    pub(super) state: Arc<dyn SyncStateStorePort>,
+    pub(super) values: SyncStateValues,
+    pub(super) applier: Arc<dyn SyncApplierPort>,
+    pub(super) snapshots: Arc<dyn SnapshotSourcePort>,
+    pub(super) hlc: Arc<dyn HlcSourcePort>,
+    pub(super) holds: Arc<dyn HoldStatePort>,
+    pub(super) publisher: Arc<dyn FullStatePublisherPort>,
+    pub(super) devices: Arc<dyn DeviceRepositoryPort>,
+    pub(super) keys: KeysGrantApplier,
+    pub(super) clock: Arc<dyn ClockPort>,
+    pub(super) policy: SyncPolicy,
+    pub(super) sleep: SleepFn,
+    pub(super) monotonic: MonotonicFn,
+    pub(super) notifier: Option<Arc<dyn NotifierPort>>,
+    pub(super) device_removal: Option<Arc<dyn DeviceRemovalPort>>,
+    pub(super) shared: Option<SharedSpaceSync>,
+    pub(super) secrets: Option<Arc<dyn SecretEntitiesPort>>,
+    pub(super) lock: tokio::sync::Mutex<()>,
+    pub(super) runtime: parking_lot::Mutex<Runtime>,
 }
 
 impl SyncEngine {
@@ -292,6 +305,8 @@ impl SyncEngine {
             monotonic: options.monotonic,
             notifier: options.notifier,
             device_removal: options.device_removal,
+            shared: options.shared,
+            secrets: options.secrets,
             lock: tokio::sync::Mutex::new(()),
             runtime: parking_lot::Mutex::new(Runtime {
                 held: BTreeMap::new(),
@@ -320,10 +335,17 @@ impl SyncEngine {
     /// space's outbox or state.
     pub async fn prepare(&self, context: VaultContext) -> Result<VaultContext, DomainError> {
         let _guard = self.lock.lock().await;
+        self.shared_for(&context)?;
         let vault_id = context.layout.vault_id.clone();
         let device_id = context.device.device_id.clone();
         if context.space_id == PERSONAL_SPACE_ID {
             self.attach_personal(&vault_id, &device_id).await?;
+        } else {
+            // A shared space's attach marker lives in its own `space_sync_state` (change capture reads it).
+            let marker = json!({"vault_id": vault_id, "device_id": device_id});
+            if self.values.get_json(CAPTURE).await?.as_ref() != Some(&marker) {
+                self.values.set_json(CAPTURE, &marker).await?;
+            }
         }
         if self.state.get_value(INITIAL_PUBLISH).await?.as_deref() != Some(vault_id.as_str()) {
             let count = self.publisher.publish_full_state().await?;
@@ -335,8 +357,11 @@ impl SyncEngine {
         if self.state.get_value(LAST_SNAPSHOT_AT).await?.is_none() {
             self.values.set_datetime(LAST_SNAPSHOT_AT, self.clock.now()).await?;
         }
-        if self.state.get_value(CURSOR).await?.is_none() && !self.device_removed().await? {
-            self.bootstrap(&context).await?;
+        if self.state.get_value(CURSOR).await?.is_none() && !self.stopped(&context).await? {
+            match self.shared_for(&context)? {
+                Some(shared) => self.bootstrap_shared(shared, &context).await?,
+                None => self.bootstrap(&context).await?,
+            }
         }
         Ok(context)
     }
@@ -362,6 +387,14 @@ impl SyncEngine {
     /// This device learned from an authenticated keys message that it was removed; sync stays paused.
     pub async fn device_removed(&self) -> Result<bool, DomainError> {
         Ok(self.state.get_value(DEVICE_REMOVED).await?.is_some())
+    }
+
+    /// Sync of this space is paused: this device was removed, or (shared) this person was removed from the space.
+    pub(super) async fn stopped(&self, context: &VaultContext) -> Result<bool, DomainError> {
+        if self.device_removed().await? {
+            return Ok(true);
+        }
+        Ok(context.kind == SpaceKind::Shared && self.space_removed().await?)
     }
 
     /// Forget this space's sync progress and pending ops (the stores are scoped to the engine's space).
@@ -439,39 +472,67 @@ impl SyncEngine {
         let Some(epoch) = epoch.filter(|_| snapshot.vault_id == context.layout.vault_id) else {
             return Err(DomainError::integrity("snapshot"));
         };
-        let limit = hlc_limit_ms(
-            datetime_ms(&self.clock.now()),
-            &[Some(datetime_ms(&pointer.created_at))],
-        );
-        let (states, purged, dropped) = trusted_states(snapshot.states, snapshot.purged, limit);
-        if dropped != 0 {
-            tracing::warn!(
-                "Integrity: dropped {} snapshot clocks that run ahead of the snapshot date",
-                dropped
-            );
-            let skipped = self.values.get_int(SKIPPED_OPS, 0).await?;
-            self.values.set_int(SKIPPED_OPS, skipped + dropped).await?;
+        let (states, purged) = self
+            .trusted_snapshot(snapshot.states, snapshot.purged, pointer.created_at)
+            .await?;
+        let (secret_states, states): (Vec<EntityState>, Vec<EntityState>) = match &self.secrets {
+            Some(_) => states.into_iter().partition(|state| is_secret_entity(state.entity)),
+            None => (Vec::new(), states),
+        };
+        self.apply_snapshot_states(states, &purged, snapshot.device_id.as_deref())
+            .await?;
+        if let Some(secrets) = self.secrets.as_ref().filter(|_| !secret_states.is_empty()) {
+            secrets.apply_states(&secret_states).await?;
         }
-        let total = states.len() as i64;
-        self.values
-            .set_json(BOOTSTRAP, &json!({"done": 0, "total": total}))
-            .await?;
-        self.applier
-            .apply_snapshot(
-                self.with_progress(states, total),
-                &purged,
-                snapshot.device_id.as_deref(),
-            )
-            .await?;
-        self.values
-            .set_json(BOOTSTRAP, &json!({"done": total, "total": total}))
-            .await?;
         Ok((
             pointer
                 .covers_through_message_id
                 .min(snapshot.covers_through_message_id),
             epoch,
         ))
+    }
+
+    /// Snapshot contents without the clocks that run ahead of the snapshot date (counted in `SKIPPED_OPS`).
+    pub(super) async fn trusted_snapshot(
+        &self,
+        states: Vec<EntityState>,
+        purged: Vec<PurgedEntry>,
+        created_at: DateTime<Utc>,
+    ) -> Result<(Vec<EntityState>, Vec<PurgedEntry>), DomainError> {
+        let limit = hlc_limit_ms(datetime_ms(&self.clock.now()), &[Some(datetime_ms(&created_at))]);
+        let (states, purged, dropped) = trusted_states(states, purged, limit);
+        if dropped != 0 {
+            tracing::warn!(
+                "Integrity: dropped {} snapshot clocks that run ahead of the snapshot date",
+                dropped
+            );
+            self.add_skipped_ops(dropped).await?;
+        }
+        Ok((states, purged))
+    }
+
+    /// Hand snapshot states to the applier, reporting bootstrap progress.
+    pub(super) async fn apply_snapshot_states(
+        &self,
+        states: Vec<EntityState>,
+        purged: &[PurgedEntry],
+        source: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let total = states.len() as i64;
+        self.values
+            .set_json(BOOTSTRAP, &json!({"done": 0, "total": total}))
+            .await?;
+        self.applier
+            .apply_snapshot(self.with_progress(states, total), purged, source)
+            .await?;
+        self.values
+            .set_json(BOOTSTRAP, &json!({"done": total, "total": total}))
+            .await
+    }
+
+    pub(super) async fn add_skipped_ops(&self, count: i64) -> Result<(), DomainError> {
+        let skipped = self.values.get_int(SKIPPED_OPS, 0).await?;
+        self.values.set_int(SKIPPED_OPS, skipped + count).await
     }
 
     fn with_progress(&self, states: Vec<EntityState>, total: i64) -> EntityStateStream<'static> {
@@ -519,7 +580,8 @@ impl SyncEngine {
         budget_seconds: Option<f64>,
     ) -> Result<i64, DomainError> {
         let _guard = self.lock.lock().await;
-        if self.device_removed().await? || (!force && !self.flush_due().await?) {
+        self.shared_for(context)?;
+        if self.stopped(context).await? || (!force && !self.flush_due().await?) {
             return Ok(0);
         }
         let mut published = 0;
@@ -659,19 +721,32 @@ impl SyncEngine {
         entries: &'a [OutboxEntry],
     ) -> BoxFuture<'a, Result<i64, DomainError>> {
         Box::pin(async move {
-            let context = self.latest_keyring(context).await?;
+            let shared = self.shared_for(context)?;
+            let context = match shared {
+                Some(shared) => self.latest_shared_context(shared, context).await?,
+                None => self.latest_keyring(context).await?,
+            };
+            let ops = self.outgoing_ops(&context, entries).await?;
+            if ops.is_empty() {
+                // Every op referred to a secret that is gone; a later op or the tombstone supersedes them.
+                let seqs: Vec<i64> = entries.iter().map(|entry| entry.seq).collect();
+                self.outbox.remove(&seqs).await?;
+                return Ok(0);
+            }
             let batch = SyncBatch {
                 batch_id: uuid::Uuid::new_v4().to_string(),
                 device_id: context.device.device_id.clone(),
-                ops: entries.iter().map(|entry| entry.operation.clone()).collect(),
+                ops,
             };
             let payload = Value::Object(batch.to_dict());
             let mut envelope = None;
             if canonical_json(&payload).len() as i64 <= self.policy.max_batch_json_bytes {
-                envelope = Some(
-                    self.crypto
+                envelope = Some(match shared {
+                    Some(shared) => self.seal_signed(shared, &context, SealPurpose::Sync, &payload)?,
+                    None => self
+                        .crypto
                         .seal_json(&context.keyring, SealPurpose::Sync, &payload, aad(&context))?,
-                );
+                });
             }
             let envelope = match envelope {
                 Some(envelope) if envelope.len() as i64 <= self.policy.max_batch_document_bytes => envelope,
@@ -717,6 +792,28 @@ impl SyncEngine {
         })
     }
 
+    /// The ops of `entries` as they leave the device: personal-space secret fields resolved from the key store
+    /// (an op whose secret is gone is dropped).
+    async fn outgoing_ops(
+        &self,
+        context: &VaultContext,
+        entries: &[OutboxEntry],
+    ) -> Result<Vec<SyncOperation>, DomainError> {
+        let secrets = self.secrets.as_ref().filter(|_| context.kind == SpaceKind::Personal);
+        let mut ops = Vec::with_capacity(entries.len());
+        for entry in entries {
+            match secrets {
+                Some(secrets) if is_secret_entity(entry.operation.entity) => {
+                    if let Some(resolved) = secrets.resolve(&entry.operation).await? {
+                        ops.push(resolved);
+                    }
+                }
+                _ => ops.push(entry.operation.clone()),
+            }
+        }
+        Ok(ops)
+    }
+
     /// A rotation by another part of the engine (device removal in the API) must not be sealed over with the old
     /// epoch.
     async fn latest_keyring(&self, context: &VaultContext) -> Result<VaultContext, DomainError> {
@@ -731,7 +828,7 @@ impl SyncEngine {
         Ok(context.clone())
     }
 
-    async fn pace(&self) {
+    pub(super) async fn pace(&self) {
         let last_post_at = self.runtime.lock().last_post_at;
         let wait = self.policy.post_interval_seconds - (self.now_monotonic() - last_post_at);
         if wait > 0.0 {
@@ -771,11 +868,21 @@ impl SyncEngine {
 
     async fn pull_inner(&self, mut context: VaultContext) -> Result<(VaultContext, PullResult), DomainError> {
         let _guard = self.lock.lock().await;
+        self.shared_for(&context)?;
         if self.device_removed().await? {
             return Ok((
                 context,
                 PullResult {
                     device_removed: true,
+                    ..PullResult::default()
+                },
+            ));
+        }
+        if context.kind == SpaceKind::Shared && self.space_removed().await? {
+            return Ok((
+                context,
+                PullResult {
+                    space_removed: true,
                     ..PullResult::default()
                 },
             ));
@@ -841,11 +948,13 @@ impl SyncEngine {
             self.observe_clock(latest).await?;
         }
         if removed {
+            let shared = context.kind == SpaceKind::Shared;
             let result = PullResult {
                 messages,
                 applied_batches: batches,
                 applied_fields: fields,
-                device_removed: true,
+                device_removed: !shared,
+                space_removed: shared,
             };
             return Ok((context, result));
         }
@@ -859,6 +968,7 @@ impl SyncEngine {
             applied_batches: batches,
             applied_fields: fields,
             device_removed: false,
+            space_removed: false,
         };
         Ok((context, result))
     }
@@ -874,17 +984,31 @@ impl SyncEngine {
             // Bento never edits Sync messages: the content is not what its author posted.
             return Err(ProcessError::Skip(EDITED.to_string()));
         }
+        let shared = self.shared_for(context)?;
         match message.kind {
             SyncMessageKind::Batch => {
-                let applied = self.apply_batch_message(context, message, floor, own).await?;
+                let applied = match shared {
+                    Some(shared) => self.apply_shared_batch(shared, context, message, floor, own).await?,
+                    None => self.apply_batch_message(context, message, floor, own).await?,
+                };
                 Ok(Processed {
                     applied,
                     ..Processed::new(context.clone(), floor)
                 })
             }
-            SyncMessageKind::Keys => self.apply_keys_message(context, message, floor).await,
+            SyncMessageKind::Keys => match shared {
+                Some(shared) => self.apply_shared_keys(shared, context, message, floor).await,
+                None => self.apply_keys_message(context, message, floor).await,
+            },
             SyncMessageKind::Header => {
-                let floor = self.observe_header(context, message, floor).await?;
+                let floor = match shared {
+                    Some(shared) => {
+                        // Epochs come from keys messages only: a space header never raises the floor.
+                        self.observe_space_header(shared, context, message).await?;
+                        floor
+                    }
+                    None => self.observe_header(context, message, floor).await?,
+                };
                 Ok(Processed::new(context.clone(), floor))
             }
             // Snapshots matter only while bootstrapping (through the header); pairing has its own cursor.
@@ -892,7 +1016,7 @@ impl SyncEngine {
         }
     }
 
-    async fn download(
+    pub(super) async fn download(
         &self,
         context: &VaultContext,
         message: &SyncMessageRef,
@@ -967,31 +1091,56 @@ impl SyncEngine {
         if is_own || self.state.is_batch_applied(&batch.batch_id).await? {
             return Ok(None);
         }
-        let (operations, dropped) = self.trusted_ops(batch.ops, message.created_at);
+        let operations = self.trusted_batch_ops(batch.ops, message).await?;
+        let total = operations.len() as i64;
+        let (secret_ops, operations): (Vec<SyncOperation>, Vec<SyncOperation>) = match &self.secrets {
+            Some(_) => operations
+                .into_iter()
+                .partition(|operation| is_secret_entity(operation.entity)),
+            None => (Vec::new(), operations),
+        };
+        let mut applied = 0;
+        // Secrets first: the applier marks the batch applied, so a failure here must leave it to be pulled again.
+        if let Some(secrets) = self.secrets.as_ref().filter(|_| !secret_ops.is_empty()) {
+            applied += secrets.apply(&secret_ops).await?;
+        }
+        if !operations.is_empty() || secret_ops.is_empty() {
+            applied += self
+                .applier
+                .apply_batch_from(
+                    &batch.batch_id,
+                    message.message_id,
+                    &operations,
+                    Some(&batch.device_id),
+                    Some(message.created_at),
+                )
+                .await?;
+        }
+        self.count_ops_since_snapshot(total).await?;
+        Ok(Some(applied))
+    }
+
+    /// [`Self::trusted_ops`], counting the dropped ones in `SKIPPED_OPS`.
+    pub(super) async fn trusted_batch_ops(
+        &self,
+        operations: Vec<SyncOperation>,
+        message: &SyncMessageRef,
+    ) -> Result<Vec<SyncOperation>, DomainError> {
+        let (operations, dropped) = self.trusted_ops(operations, message.created_at);
         if dropped != 0 {
             tracing::warn!(
                 "Integrity: dropped {} ops of Sync batch {} whose clocks run ahead",
                 dropped,
                 message.message_id
             );
-            let skipped = self.values.get_int(SKIPPED_OPS, 0).await?;
-            self.values.set_int(SKIPPED_OPS, skipped + dropped).await?;
+            self.add_skipped_ops(dropped).await?;
         }
-        let applied = self
-            .applier
-            .apply_batch_from(
-                &batch.batch_id,
-                message.message_id,
-                &operations,
-                Some(&batch.device_id),
-                Some(message.created_at),
-            )
-            .await?;
+        Ok(operations)
+    }
+
+    pub(super) async fn count_ops_since_snapshot(&self, count: i64) -> Result<(), DomainError> {
         let ops = self.values.get_int(OPS_SINCE_SNAPSHOT, 0).await?;
-        self.values
-            .set_int(OPS_SINCE_SNAPSHOT, ops + operations.len() as i64)
-            .await?;
-        Ok(Some(applied))
+        self.values.set_int(OPS_SINCE_SNAPSHOT, ops + count).await
     }
 
     /// Ops whose clock is at most the allowed skew ahead of both the message date and this device's clock.
@@ -1124,7 +1273,7 @@ impl SyncEngine {
         self.raise_floor(floor, header.current_epoch, message.message_id).await
     }
 
-    fn not_in_future(&self, value: &DateTime<Utc>) -> bool {
+    pub(super) fn not_in_future(&self, value: &DateTime<Utc>) -> bool {
         datetime_ms(value) <= datetime_ms(&self.clock.now()) + MAX_CLOCK_SKEW_MS
     }
 
@@ -1140,7 +1289,7 @@ impl SyncEngine {
             .verify_header_mac(&at_epoch, &header.canonical_unsigned_bytes(), header.mac.as_deref())
     }
 
-    async fn floor(&self) -> Result<Option<EpochFloor>, DomainError> {
+    pub(super) async fn floor(&self) -> Result<Option<EpochFloor>, DomainError> {
         let Some(Value::Object(value)) = self.values.get_json(EPOCH_FLOOR).await? else {
             return Ok(None);
         };
@@ -1151,7 +1300,7 @@ impl SyncEngine {
             .map(|(epoch, message_id)| EpochFloor { epoch, message_id }))
     }
 
-    async fn raise_floor(
+    pub(super) async fn raise_floor(
         &self,
         floor: Option<EpochFloor>,
         epoch: i64,
@@ -1170,7 +1319,12 @@ impl SyncEngine {
 
     // Skips and own batches
 
-    async fn count_skip(&self, message_id: i64, kind: SyncMessageKind, why: &str) -> Result<(), DomainError> {
+    pub(super) async fn count_skip(
+        &self,
+        message_id: i64,
+        kind: SyncMessageKind,
+        why: &str,
+    ) -> Result<(), DomainError> {
         let skipped = self.values.get_int(SKIPPED_MESSAGES, 0).await?;
         self.values.set_int(SKIPPED_MESSAGES, skipped + 1).await?;
         self.values
@@ -1205,7 +1359,11 @@ impl SyncEngine {
     // Clock skew
 
     /// Telegram dated the message this device just posted when it arrived, right after `sent_at`.
-    async fn measure_clock(&self, sent_at: DateTime<Utc>, message: &SyncMessageRef) -> Result<(), DomainError> {
+    pub(super) async fn measure_clock(
+        &self,
+        sent_at: DateTime<Utc>,
+        message: &SyncMessageRef,
+    ) -> Result<(), DomainError> {
         let skew = datetime_ms(&sent_at) - datetime_ms(&message.created_at);
         self.record_clock_skew(skew, Some(message.message_id), true).await
     }
@@ -1285,20 +1443,33 @@ impl SyncEngine {
         if !caught_up || self.outbox.backlog(scanned_through).await?.count != 0 {
             return Ok(false);
         }
-        if self.device_removed().await? {
+        if self.stopped(context).await? {
             return Ok(false);
+        }
+        let shared = self.shared_for(context)?;
+        if let Some(shared) = shared {
+            // Only owner devices snapshot a shared space and publish its header.
+            if !self.is_space_owner(shared, context).await? {
+                return Ok(false);
+            }
         }
         if !force && !self.snapshot_due().await? {
             return Ok(false);
         }
-        self.create_snapshot(context).await?;
+        match shared {
+            Some(shared) => self.create_shared_snapshot(shared, context).await?,
+            None => self.create_snapshot(context).await?,
+        }
         Ok(true)
     }
 
     async fn create_snapshot(&self, context: &VaultContext) -> Result<(), DomainError> {
         let now = self.clock.now();
         let cursor = self.values.get_int(CURSOR, 0).await?;
-        let states: Vec<EntityState> = self.snapshots.iter_states().try_collect().await?;
+        let mut states: Vec<EntityState> = self.snapshots.iter_states().try_collect().await?;
+        if let Some(secrets) = &self.secrets {
+            states.extend(secrets.states().await?);
+        }
         let purged = self.snapshots.purged().await?;
         let snapshot_id = uuid::Uuid::new_v4().to_string();
         let payload = snapshot_payload(&SnapshotPayloadInput {
@@ -1309,6 +1480,7 @@ impl SyncEngine {
             created_at: now,
             states: &states,
             purged: &purged,
+            attribution: &[],
         });
         let envelope = self
             .crypto
@@ -1360,7 +1532,7 @@ impl SyncEngine {
     }
 }
 
-fn aad(context: &VaultContext) -> &[u8] {
+pub(super) fn aad(context: &VaultContext) -> &[u8] {
     context.layout.vault_id.as_bytes()
 }
 
@@ -1371,14 +1543,14 @@ pub fn digest(document: &[u8]) -> String {
 }
 
 /// Constant-time comparison.
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+pub(super) fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }
     left.iter().zip(right).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
 }
 
-fn reason(error: &DomainError) -> String {
+pub(super) fn reason(error: &DomainError) -> String {
     let what = if error.code == INTEGRITY_FAILED {
         error
             .details
@@ -1395,7 +1567,7 @@ fn reason(error: &DomainError) -> String {
     }
 }
 
-fn is_below_floor(envelope: &[u8], message_id: i64, floor: Option<EpochFloor>) -> bool {
+pub(super) fn is_below_floor(envelope: &[u8], message_id: i64, floor: Option<EpochFloor>) -> bool {
     let Some(floor) = floor else {
         return false;
     };

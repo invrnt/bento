@@ -6,6 +6,10 @@
 //!  "states": [{"entity": "asset", "id": "asset_…", "fields": {…}, "clocks": {"filename": "<hlc>"}}],
 //!  "purged": [["asset", "asset_…", "<hlc>"]]}
 //! ```
+//!
+//! A shared space's snapshot (signed by the owner) adds the attribution columns of folders, assets and albums:
+//! `"attribution": [{"entity": "asset", "id": "asset_…", "added_by": 7, "deleted_by": null}]`. Personal snapshots
+//! never carry the key.
 
 use std::collections::BTreeMap;
 
@@ -14,7 +18,7 @@ use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
 use bento_domain::sync::{SyncEntity, hlc_within, synced_fields};
-use bento_ports::sync::{EntityState, PurgedEntry};
+use bento_ports::sync::{AttributionRow, EntityState, PurgedEntry};
 
 use crate::sync::state::format_timestamp;
 use crate::sync::status::json_int;
@@ -30,6 +34,8 @@ pub struct ParsedSnapshot {
     pub covers_through_message_id: i64,
     pub states: Vec<EntityState>,
     pub purged: Vec<PurgedEntry>,
+    /// Shared spaces only; empty when the payload has none.
+    pub attribution: Vec<AttributionRow>,
 }
 
 /// Keyword arguments of [`snapshot_payload`].
@@ -42,6 +48,8 @@ pub struct SnapshotPayloadInput<'a> {
     pub created_at: DateTime<Utc>,
     pub states: &'a [EntityState],
     pub purged: &'a [PurgedEntry],
+    /// Shared spaces: attribution rows (the `attribution` key is omitted when empty).
+    pub attribution: &'a [AttributionRow],
 }
 
 pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
@@ -62,7 +70,7 @@ pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
         .iter()
         .map(|(entity, entity_id, hlc)| json!([entity, entity_id, hlc]))
         .collect();
-    json!({
+    let mut payload = json!({
         "bento": SNAPSHOT_MARKER,
         "v": SNAPSHOT_VERSION,
         "snapshot": input.snapshot_id,
@@ -72,7 +80,23 @@ pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
         "created_at": format_timestamp(input.created_at),
         "states": states,
         "purged": purged,
-    })
+    });
+    if !input.attribution.is_empty() {
+        let rows: Vec<Value> = input
+            .attribution
+            .iter()
+            .map(|row| {
+                json!({
+                    "entity": row.entity.as_str(),
+                    "id": row.entity_id,
+                    "added_by": row.added_by,
+                    "deleted_by": row.deleted_by,
+                })
+            })
+            .collect();
+        payload["attribution"] = Value::Array(rows);
+    }
+    payload
 }
 
 fn invalid() -> DomainError {
@@ -116,6 +140,14 @@ fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
         .iter()
         .map(parse_purged)
         .collect::<Option<Vec<_>>>()?;
+    let attribution = match map.get("attribution") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(rows) => rows
+            .as_array()?
+            .iter()
+            .map(parse_attribution)
+            .collect::<Option<Vec<_>>>()?,
+    };
     let device_id = map
         .get("device")
         .and_then(Value::as_str)
@@ -128,6 +160,7 @@ fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
         covers_through_message_id: json_int(map.get("covers_through_message_id")?)?,
         states,
         purged,
+        attribution,
     })
 }
 
@@ -200,6 +233,32 @@ fn parse_state(item: &Value) -> Option<EntityState> {
     })
 }
 
+/// A user id of an attribution row: a positive JSON integer or `null`.
+fn user_id_of(value: Option<&Value>) -> Option<Option<i64>> {
+    match value {
+        None | Some(Value::Null) => Some(None),
+        Some(value) => value.as_i64().filter(|user_id| *user_id > 0).map(Some),
+    }
+}
+
+fn parse_attribution(item: &Value) -> Option<AttributionRow> {
+    let item = item.as_object()?;
+    let entity: SyncEntity = item.get("entity")?.as_str()?.parse().ok()?;
+    if !bento_domain::space_rules::is_attributed(entity) {
+        return None;
+    }
+    let entity_id = item.get("id")?.as_str()?.to_string();
+    if entity_id.is_empty() {
+        return None;
+    }
+    Some(AttributionRow {
+        entity,
+        entity_id,
+        added_by: user_id_of(item.get("added_by"))?,
+        deleted_by: user_id_of(item.get("deleted_by"))?,
+    })
+}
+
 fn parse_purged(item: &Value) -> Option<PurgedEntry> {
     let item = item.as_array()?;
     let [entity, entity_id, hlc] = item.as_slice() else {
@@ -242,7 +301,9 @@ mod tests {
             created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
             states: &states,
             purged: &purged,
+            attribution: &[],
         });
+        assert!(payload.get("attribution").is_none(), "personal payloads are unchanged");
         let reparsed: Value = serde_json::from_str(&payload.to_string()).unwrap();
         let parsed = parse_snapshot(&reparsed).unwrap();
         assert_eq!(parsed.states, vec![state]);
@@ -255,6 +316,49 @@ mod tests {
         payload["states"][0]["fields"]["future_field"] = json!("x");
         payload["states"][0]["clocks"]["future_field"] = json!("0001-000000-dev_a");
         assert_eq!(parse_snapshot(&payload).unwrap().states, vec![folder_state()]);
+    }
+
+    #[test]
+    fn shared_snapshots_carry_attribution_rows() {
+        let rows = vec![
+            AttributionRow {
+                entity: SyncEntity::Asset,
+                entity_id: "asset_1".into(),
+                added_by: Some(7),
+                deleted_by: None,
+            },
+            AttributionRow {
+                entity: SyncEntity::Folder,
+                entity_id: "fld_1".into(),
+                added_by: Some(1),
+                deleted_by: Some(7),
+            },
+        ];
+        let payload = snapshot_payload(&SnapshotPayloadInput {
+            snapshot_id: "s1",
+            device_id: "dev_a",
+            vault_id: "spc_x",
+            covers_through_message_id: 3,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            states: &[],
+            purged: &[],
+            attribution: &rows,
+        });
+        assert_eq!(
+            payload["attribution"][0],
+            json!({"entity": "asset", "id": "asset_1", "added_by": 7, "deleted_by": null})
+        );
+        assert_eq!(parse_snapshot(&payload).unwrap().attribution, rows);
+
+        let mut wrong = payload.clone();
+        wrong["attribution"][0]["entity"] = json!("blob");
+        assert!(
+            parse_snapshot(&wrong).is_err(),
+            "only folders, assets and albums are attributed"
+        );
+        let mut wrong = payload;
+        wrong["attribution"][1]["added_by"] = json!("7");
+        assert!(parse_snapshot(&wrong).is_err());
     }
 
     #[test]

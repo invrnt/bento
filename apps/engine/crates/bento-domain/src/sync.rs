@@ -12,6 +12,9 @@ use crate::str_enum;
 use crate::sync_codec::{display_str, eq_int, is_truthy};
 use crate::vault::VAULT_HEADER_MARKER;
 
+/// Marker of a shared space's pinned header (`space_rules::HEADER_DOCUMENT_KIND`).
+pub const SPACE_HEADER_MARKER: &str = "space-header";
+
 pub const SYNC_BATCH_MARKER: &str = "sync-batch";
 pub const SYNC_PROTOCOL_VERSION: i64 = 1;
 
@@ -27,6 +30,14 @@ str_enum! {
         AssetIndex = "asset_index",
         Device = "device",
         AssetSource = "asset_source",
+        /// The `space` row of a shared space (shared spaces only).
+        Space = "space",
+        /// A `member` row of a shared space (shared spaces only).
+        Member = "member",
+        /// This person's membership of a shared space (personal space only; its `keys` are secret).
+        SpaceMembership = "space_membership",
+        /// An invitation this person (an owner) opened (personal space only; its `secret` is secret).
+        SpaceInvite = "space_invite",
     }
 }
 
@@ -120,6 +131,48 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
         SyncEntity::AssetSource,
         &["asset_id", "device_id", "kind", "label", "bucket_kind", "added_at"],
     ),
+    (SyncEntity::Space, &["name", "color", "created_at", "deleted_at"]),
+    (
+        SyncEntity::Member,
+        &[
+            "name",
+            "username",
+            "role",
+            "sign_pub",
+            "box_pub",
+            "key_version",
+            "added_at",
+            "removed_at",
+            "left_at",
+        ],
+    ),
+    (
+        SyncEntity::SpaceMembership,
+        &[
+            "layout",
+            "owner",
+            "name",
+            "color",
+            "role",
+            "joined_at",
+            "left_at",
+            "left_reason",
+            "keys",
+        ],
+    ),
+    (
+        SyncEntity::SpaceInvite,
+        &[
+            "space_id",
+            "created_at",
+            "expires_at",
+            "sync_link",
+            "files_link",
+            "state",
+            "approved_user_id",
+            "secret",
+        ],
+    ),
 ];
 
 /// The synced fields of `entity`.
@@ -184,7 +237,7 @@ impl SyncMessageKind {
     pub fn from_text(text: &str) -> Option<Self> {
         let payload: Value = serde_json::from_str(text).ok()?;
         let marker = payload.as_object()?.get("bento")?.as_str()?;
-        Some(if marker == VAULT_HEADER_MARKER {
+        Some(if marker == VAULT_HEADER_MARKER || marker == SPACE_HEADER_MARKER {
             Self::Header
         } else {
             Self::Pairing

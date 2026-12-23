@@ -32,7 +32,23 @@ Changed tables:
 - The vault-scoped `sync_state` keys (`VAULT_SCOPED_KEYS`, `vault.layout`, `vault.created_at`, the keyring revision and the per-vault cursors) move to `space_sync_state` under `personal`. Device-wide keys (`last_hlc`, backup, flood wait, worker failure, activity) stay in `sync_state`.
 - The `spaces` row `personal` always exists (kind `personal`, role `owner`).
 
+Stage 34 implementation notes (shared spaces; binding until amended):
+
+- Space-scoped state keys of a shared space (`space_sync_state`): `capture` (its attach marker
+  `{"vault_id": space_id, "device_id"}`, written by the space's sync engine on `prepare`; change capture of that space
+  starts with it), `owner.keys` (the owner key anchor, `OwnerKeys` JSON), `space.deleted_at` (the synced
+  `space.deleted_at`, which `spaces` has no column for), `space.removed` (set once an owner keys message removed this
+  person; that space's sync stops). In the personal space, `space.entity.<entity>:<id>` holds the non-secret fields and
+  clocks of `space_membership` / `space_invite`, and `space.entity.index` lists them.
+- `space_members.sign_pub` / `box_pub` hold unpadded base64url, as in `member` ops.
+- Skip reasons: whole signed batches `signature`, `member_unknown`, `member_removed`, `key_version`; keys messages
+  `edited`, `space`, `epoch`, `sender`, `signature`, `removal`, `rekey`, `grants`, `grant`, `invalid_keys`; refused ops
+  (`skipped_ops`) `owner_required`, `self_required`, `creator_required`, `immutable`, `owner_protected`, `wrong_space`,
+  `invalid`.
+
 Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring.
+
+The `<space_id>`, `<invite_id>` and `<join_id>` in key store names are encoded by `bento-domain` `space_membership::key_store_id`, because key store names allow only `[a-z0-9._-]`: `-` becomes `--` and a capital `X` becomes `-x` (reversible). For example `spc_Ab-c` is stored as `space.spc_-ab--c.keyring` (Stage 34).
 
 Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`). New `JobType` values (append-only): `space_transfer`, `space_rekey`, `space_unmount`.
 
@@ -209,6 +225,13 @@ class SpaceTransportPort(Protocol):
 ```
 
 Stage 32 ships `SpaceSessionPort` with `spaces`, `current`, `require` and `update_keyring`, all `async` like `VaultSessionPort` (the signatures above are otherwise binding); `install`, `update_member_keys` and `unmount` arrive with the types they take (Stage 34–35). `SpaceContext` lives in `bento-ports/src/spaces.rs` and `VaultContext` is an alias of it. `TelegramVaultBlobStore` takes a `SpaceSessionPort` and `RemoteBlobStorePort.store` takes `space_id`; deleting a blob's remote parts needs the space mounted, not unlocked.
+
+Stage 34 adds `install`, `update_member_keys` and `unmount` to `SpaceSessionPort` (key store and `spaces` row only;
+catalog cleanup on unmount is Stage 35), plus `SpaceRepositoryPort` (the `spaces` table), `SpaceRegistryPort` with
+`registry`, `apply_keys_effect`, `owner_keys` and `anchor_owner_keys` beyond the three readers above,
+`SecretEntitiesPort` (the personal `space_membership` / `space_invite` entities, used by the personal sync engine) and
+`bento-ports/src/security.rs` `SpaceCryptoPort` (member keys, signed envelopes, member boxes, safety emojis). The
+applier gains `SyncApplierPort::apply_signed_batch` and `apply_attribution`, the snapshot source `attribution`.
 
 `VaultSessionPort` remains as the personal-space view (`current()` = `SpaceSessionPort.current("personal")`) so existing callers migrate one at a time.
 

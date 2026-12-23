@@ -22,6 +22,7 @@ pub mod runtime;
 pub mod search;
 pub mod security;
 pub mod settings;
+pub mod spaces;
 pub mod storage;
 pub mod sync;
 pub mod takeout;

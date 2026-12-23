@@ -19,6 +19,11 @@
 //! state are that space's, rows it creates belong to it, and `device` ops apply only in the personal space (the
 //! device registry is the personal vault's). An op that would change a local row of another space (or attach data to
 //! another space's asset or album) is a cross-space reference and is skipped without recording clocks.
+//!
+//! Shared spaces (`shared-spaces.md` § Who may write what): signed batches go through `apply_signed_batch`, which
+//! checks every op with `space_rules::authorize_op` inside the transaction and derives the attribution columns; the
+//! `space` and `member` entities are written by `space_apply`. `space_membership` / `space_invite` are never applied
+//! here (the engine keeps them with their secrets).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
@@ -32,12 +37,13 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
+use bento_domain::space_rules::{self, OpTarget, Registry, is_attributed};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_merge::{DEFAULT_CYCLE_LIMIT, cycle_breaker, find_folder_cycle};
 use bento_domain::sync_state::{BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES};
 use bento_ports::indexing::SyncIndexTriggerPort;
-use bento_ports::sync::{EntityState, EntityStateStream, PurgedEntry, SyncApplyPort};
+use bento_ports::sync::{AttributionRow, EntityState, EntityStateStream, PurgedEntry, SignedApply, SyncApplyPort};
 
 use crate::db::engine::Database;
 use crate::db::exif_repair::repair_asset;
@@ -55,6 +61,7 @@ use super::records::{
     HlcCursor, Now, NowMs, get_state, internal_error, load_capture_config, load_field_clocks, put_state, run_blocking,
     session_scope, sql_error, system_now_fn, system_now_ms_fn, trusted_clock, validation_failed,
 };
+use super::space_apply;
 
 const LOGGER: &str = "bento.sync.apply";
 
@@ -237,7 +244,97 @@ impl SQLiteSyncApplier {
         let Some(outcome) = outcome else {
             return Ok(0);
         };
-        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets)
+        self.after_batch(batch_id, &journal, &outcome).await?;
+        Ok(outcome.applied)
+    }
+
+    /// Shared spaces: a batch whose signature the engine verified, from `signer` (an active member of `registry`).
+    ///
+    /// Same transaction, ordering and dedupe as `apply_batch_from`. Each op is first checked with
+    /// `space_rules::authorize_op` against what this transaction sees (earlier ops of the batch included); a refused
+    /// op leaves nothing behind (no clocks, no tombstone, no index work). Accepted upserts of folders, assets and
+    /// albums then get their attribution (`space_rules::attribution`).
+    pub async fn apply_signed_batch(
+        &self,
+        batch_id: &str,
+        message_id: i64,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+    ) -> Result<SignedApply, DomainError> {
+        if self.space_id == PERSONAL_SPACE_ID {
+            return Err(validation_failed("Signed batches belong to shared spaces"));
+        }
+        self.recover_pending_index().await?;
+        let journal = self.journal_key(batch_id);
+        let mut sorted: Vec<SyncOperation> = operations.to_vec();
+        sorted.sort_by(|left, right| left.hlc.cmp(&right.hlc));
+        let (space, batch_id_owned, registry) = (self.space_id.clone(), batch_id.to_owned(), registry.clone());
+        let (now_ms, now, journal_owned) = (self.now_ms.clone(), self.now.clone(), journal.clone());
+        let result = run_blocking(&self.db, move |db| {
+            apply_session(db, |conn| {
+                let applied_before = conn
+                    .query_row(
+                        "SELECT 1 FROM sync_applied_batches WHERE space_id = ? AND batch_id = ?",
+                        [&space, &batch_id_owned],
+                        |_| Ok(()),
+                    )
+                    .optional()
+                    .map_err(sql_error)?;
+                if applied_before.is_some() {
+                    return Ok(None);
+                }
+                let mut context = ApplyContext::new(conn, &space, now_ms, now.clone(), None, false)?;
+                let mut applied = 0;
+                let mut refused = Vec::new();
+                for operation in &sorted {
+                    let target = context.op_target(operation)?;
+                    if let Err(reason) = space_rules::authorize_op(operation, signer, &registry, &target) {
+                        refused.push((operation.op_id.clone(), reason));
+                        continue;
+                    }
+                    applied += context.apply_signed_op(operation, signer)?;
+                }
+                context.finish(&journal_owned)?;
+                conn.execute(
+                    "INSERT INTO sync_applied_batches (space_id, batch_id, message_id, applied_at) VALUES (?, ?, ?, ?)",
+                    rusqlite::params![space, batch_id_owned, message_id, to_db_datetime(&now())],
+                )
+                .map_err(sql_error)?;
+                Ok(Some((context.into_outcome(applied), refused)))
+            })
+        })
+        .await?;
+        let Some((outcome, refused)) = result else {
+            return Ok(SignedApply::default());
+        };
+        self.after_batch(batch_id, &journal, &outcome).await?;
+        Ok(SignedApply {
+            applied: outcome.applied,
+            refused,
+        })
+    }
+
+    /// Shared spaces: the attribution columns of an owner-signed snapshot, for the rows that exist in this space.
+    pub async fn apply_attribution(&self, rows: &[AttributionRow]) -> Result<(), DomainError> {
+        if self.space_id == PERSONAL_SPACE_ID || rows.is_empty() {
+            return Ok(());
+        }
+        let (space, rows) = (self.space_id.clone(), rows.to_vec());
+        run_blocking(&self.db, move |db| {
+            apply_session(db, |conn| {
+                for row in &rows {
+                    space_apply::set_attribution(conn, &space, row)?;
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    /// After a batch committed: its journaled index writes, then the post-sync indexing trigger.
+    async fn after_batch(&self, batch_id: &str, journal: &str, outcome: &ApplyOutcome) -> Result<(), DomainError> {
+        self.write_index(journal, &outcome.index_work, &outcome.purged_assets)
             .await?;
         if let Some(trigger) = &self.on_applied {
             if outcome.anything_touched() {
@@ -259,7 +356,7 @@ impl SQLiteSyncApplier {
                 }
             }
         }
-        Ok(outcome.applied)
+        Ok(())
     }
 
     /// `source` is the snapshot's creator; device rows it introduces count as already reviewed.
@@ -559,8 +656,13 @@ impl<'c> ApplyContext<'c> {
     // Ops
 
     fn apply_op(&mut self, operation: &SyncOperation) -> Result<i64, DomainError> {
+        Ok(self.apply_op_fields(operation)?.0)
+    }
+
+    /// `apply_op`, plus the fields that won LWW and were written (empty for purges).
+    fn apply_op_fields(&mut self, operation: &SyncOperation) -> Result<(i64, BTreeSet<String>), DomainError> {
         if !self.in_scope(&operation.entity) {
-            return Ok(0);
+            return Ok((0, BTreeSet::new()));
         }
         if !self.trusted(&operation.hlc) {
             tracing::warn!(
@@ -568,18 +670,23 @@ impl<'c> ApplyContext<'c> {
                 "Integrity: skipped a {} op whose clock runs ahead of this device",
                 operation.entity.as_str()
             );
-            return Ok(0);
+            return Ok((0, BTreeSet::new()));
         }
         self.observe(&operation.hlc);
         if self.is_purged(&operation.entity, &operation.entity_id)? {
-            return Ok(0);
+            return Ok((0, BTreeSet::new()));
         }
         if operation.kind == SyncOpKind::Purge {
             if operation.entity == SyncEntity::Device {
                 tracing::warn!(target: LOGGER, "Integrity: ignored a remote purge of a registered device");
-                return Ok(0);
+                return Ok((0, BTreeSet::new()));
             }
-            return self.purge(&operation.entity, &operation.entity_id, &operation.hlc);
+            if space_apply::is_space_entity(&operation.entity) {
+                tracing::warn!(target: LOGGER, "Integrity: ignored a remote purge of a {}", operation.entity.as_str());
+                return Ok((0, BTreeSet::new()));
+            }
+            let purged = self.purge(&operation.entity, &operation.entity_id, &operation.hlc)?;
+            return Ok((purged, BTreeSet::new()));
         }
         let clocks = self.clock_rows(&operation.entity, &operation.entity_id)?;
         let accepted: Map<String, Value> = operation
@@ -589,13 +696,88 @@ impl<'c> ApplyContext<'c> {
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         if accepted.is_empty() {
-            return Ok(0);
+            return Ok((0, BTreeSet::new()));
         }
         let written = self.write(&operation.entity, &operation.entity_id, &accepted)?;
         for name in &written {
             self.set_clock(&operation.entity, &operation.entity_id, name, &operation.hlc)?;
         }
-        Ok(written.len() as i64)
+        Ok((written.len() as i64, written))
+    }
+
+    /// An op of a signed batch that `authorize_op` accepted, with its attribution.
+    ///
+    /// `created`: the row was absent before the op and present after it. `deleted_at` counts as applied when the
+    /// write reports it: only fields that won LWW (op HLC above the stored field clock), converted cleanly and landed
+    /// on a row of this space are reported, so a stale trash or restore never moves `deleted_by_user_id`.
+    fn apply_signed_op(&mut self, operation: &SyncOperation, signer: i64) -> Result<i64, DomainError> {
+        let attributed = is_attributed(operation.entity) && operation.kind == SyncOpKind::Upsert;
+        let existed = attributed && self.exists(&operation.entity, &operation.entity_id)?;
+        let (applied, written) = self.apply_op_fields(operation)?;
+        if attributed && !written.is_empty() {
+            let created = !existed && self.exists(&operation.entity, &operation.entity_id)?;
+            let attribution = space_rules::attribution(operation, signer, created, written.contains("deleted_at"));
+            space_apply::write_attribution(
+                self.conn,
+                &self.space_id,
+                &operation.entity,
+                &operation.entity_id,
+                &attribution,
+            )?;
+        }
+        Ok(applied)
+    }
+
+    /// What `authorize_op` needs to know about an op's target, read in this transaction.
+    fn op_target(&self, operation: &SyncOperation) -> Result<OpTarget, DomainError> {
+        let exists = match operation.entity {
+            SyncEntity::Member => space_apply::member_exists(self.conn, &self.space_id, &operation.entity_id)?,
+            SyncEntity::Space => space_apply::space_exists(self.conn, &self.space_id)?,
+            _ => false,
+        };
+        let creator = if operation.kind == SyncOpKind::Purge {
+            self.creator_of(&operation.entity, &operation.entity_id)?
+        } else {
+            None
+        };
+        Ok(OpTarget { exists, creator })
+    }
+
+    /// Whoever created the entity, or the asset/album it belongs to (`None` when unknown).
+    fn creator_of(&self, entity: &SyncEntity, entity_id: &str) -> Result<Option<i64>, DomainError> {
+        let asset_creator = |asset_id: Option<String>| match asset_id.filter(|id| !id.is_empty()) {
+            Some(asset_id) => space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Asset, &asset_id),
+            None => Ok(None),
+        };
+        let column_of = |sql: &str| -> Result<Option<String>, DomainError> {
+            self.conn
+                .query_row(sql, [entity_id], |row| row.get::<_, Option<String>>(0))
+                .optional()
+                .map(Option::flatten)
+                .map_err(sql_error)
+        };
+        match entity {
+            SyncEntity::Folder | SyncEntity::Asset | SyncEntity::Album => {
+                space_apply::added_by(self.conn, &self.space_id, entity, entity_id)
+            }
+            SyncEntity::AlbumItem => match split_album_item_key(entity_id) {
+                Ok((album_id, _)) => space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Album, &album_id),
+                Err(_) => Ok(None),
+            },
+            SyncEntity::AssetSource => match split_composite_key(&ASSET_SOURCE, entity_id) {
+                Ok(parts) => asset_creator(parts.into_iter().next()),
+                Err(_) => Ok(None),
+            },
+            SyncEntity::AssetIndex => asset_creator(Some(entity_id.to_owned())),
+            SyncEntity::Thumbnail => asset_creator(column_of("SELECT asset_id FROM thumbnails WHERE id = ?")?),
+            SyncEntity::Blob => asset_creator(column_of("SELECT asset_id FROM blob_refs WHERE id = ?")?),
+            SyncEntity::ThumbnailPack
+            | SyncEntity::Device
+            | SyncEntity::Space
+            | SyncEntity::Member
+            | SyncEntity::SpaceMembership
+            | SyncEntity::SpaceInvite => Ok(None),
+        }
     }
 
     fn apply_state(&mut self, state: &EntityState) -> Result<i64, DomainError> {
@@ -660,12 +842,21 @@ impl<'c> ApplyContext<'c> {
             }
             return Ok(0);
         }
+        if !self.in_scope(&entity) || space_apply::is_space_entity(&entity) {
+            return Ok(0);
+        }
         self.purge(&entity, entity_id, hlc)
     }
 
-    /// Device registry ops belong to the personal space; other spaces ignore them.
+    /// Device registry ops belong to the personal space, `space` and `member` to shared spaces; `space_membership`
+    /// and `space_invite` never reach this applier (the engine keeps them with their secrets) and are ignored.
     fn in_scope(&self, entity: &SyncEntity) -> bool {
-        self.personal || *entity != SyncEntity::Device
+        match entity {
+            SyncEntity::Device => self.personal,
+            SyncEntity::Space | SyncEntity::Member => !self.personal,
+            SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => false,
+            _ => true,
+        }
     }
 
     /// `last_seen_at` is device-local: only the time this device last received a batch from that peer.
@@ -754,6 +945,10 @@ impl<'c> ApplyContext<'c> {
     }
 
     fn purge(&mut self, entity: &SyncEntity, entity_id: &str, hlc: &str) -> Result<i64, DomainError> {
+        if !self.in_scope(entity) || space_apply::is_space_entity(entity) {
+            // Members and the space row are never purged (removal and deletion are fields).
+            return Ok(0);
+        }
         let key: EntityKey = (entity.as_str().to_owned(), entity_id.to_owned());
         if self.is_purged(entity, entity_id)? && self.purged.get(&key) == Some(&true) {
             return Ok(0);
@@ -797,6 +992,7 @@ impl<'c> ApplyContext<'c> {
             }
             SyncEntity::Device => self.exec("DELETE FROM devices WHERE id = ?", &[entity_id])?,
             SyncEntity::AssetSource => self.purge_asset_source(entity_id)?,
+            SyncEntity::Space | SyncEntity::Member | SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => {}
         }
         Ok(1)
     }
@@ -910,6 +1106,16 @@ impl<'c> ApplyContext<'c> {
         entity_id: &str,
         fields: &Map<String, Value>,
     ) -> Result<BTreeSet<String>, DomainError> {
+        match entity {
+            SyncEntity::Member => {
+                return space_apply::write_member(self.conn, &self.space_id, entity_id, fields, &self.now);
+            }
+            SyncEntity::Space => {
+                return space_apply::write_space(self.conn, &self.space_id, entity_id, fields, &self.now);
+            }
+            SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => return Ok(BTreeSet::new()),
+            _ => {}
+        }
         if *entity == SyncEntity::AssetIndex {
             if self.foreign_asset(entity_id)? {
                 tracing::warn!(target: LOGGER, "Integrity: ignored an asset_index op for an asset of another space");
@@ -1200,7 +1406,12 @@ impl<'c> ApplyContext<'c> {
                 ("first_seen_at", now.clone()),
                 ("reviewed_at", if self.reviewed { now.clone() } else { SqlValue::Null }),
             ],
-            SyncEntity::AlbumItem | SyncEntity::AssetIndex => Vec::new(),
+            SyncEntity::AlbumItem
+            | SyncEntity::AssetIndex
+            | SyncEntity::Space
+            | SyncEntity::Member
+            | SyncEntity::SpaceMembership
+            | SyncEntity::SpaceInvite => Vec::new(),
         };
         if tracked.own_space {
             columns.push(("space_id", text(&self.space_id)));
@@ -1472,7 +1683,11 @@ impl<'c> ApplyContext<'c> {
 
     fn exists(&self, entity: &SyncEntity, entity_id: &str) -> Result<bool, DomainError> {
         match entity {
-            SyncEntity::AssetIndex => Ok(false),
+            SyncEntity::AssetIndex | SyncEntity::SpaceMembership | SyncEntity::SpaceInvite => Ok(false),
+            SyncEntity::Member => space_apply::member_exists(self.conn, &self.space_id, entity_id),
+            SyncEntity::Space => {
+                Ok(entity_id == self.space_id && space_apply::space_exists(self.conn, &self.space_id)?)
+            }
             SyncEntity::AlbumItem => match split_album_item_key(entity_id) {
                 Ok((album_id, asset_id)) => Ok(self
                     .conn
@@ -2534,5 +2749,20 @@ impl bento_ports::sync::SyncApplierPort for SQLiteSyncApplier {
         sent_at: Option<DateTime<Utc>>,
     ) -> Result<i64, DomainError> {
         SQLiteSyncApplier::apply_batch_from(self, batch_id, message_id, operations, sender, sent_at).await
+    }
+
+    async fn apply_signed_batch(
+        &self,
+        batch_id: &str,
+        message_id: i64,
+        operations: &[SyncOperation],
+        signer: i64,
+        registry: &Registry,
+    ) -> Result<SignedApply, DomainError> {
+        SQLiteSyncApplier::apply_signed_batch(self, batch_id, message_id, operations, signer, registry).await
+    }
+
+    async fn apply_attribution(&self, rows: &[AttributionRow]) -> Result<(), DomainError> {
+        SQLiteSyncApplier::apply_attribution(self, rows).await
     }
 }

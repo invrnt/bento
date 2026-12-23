@@ -1,0 +1,915 @@
+//! Shared spaces: signed batches checked op by op (`space_rules::authorize_op`), attribution columns, the `space` and
+//! `member` entities, and what a shared space's snapshot carries (architecture `shared-spaces.md` § Who may write
+//! what, § Membership, § Snapshots).
+
+mod sync_db_support;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bento_adapters::sync::mapping::format_datetime;
+use bento_adapters::sync::{AssetIndexData, SQLiteSnapshotSource, SQLiteSyncApplier, SQLiteSyncStateStore};
+use bento_domain::space_rules::{MemberEntry, OpRefusal, Registry};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole};
+use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
+use bento_domain::sync_codec::b64url_encode;
+use bento_ports::repositories::ClockPort;
+use bento_ports::sync::{AttributionRow, EntityState, SignedApply, SnapshotSourcePort, SyncApplierPort, SyncApplyPort};
+use chrono::{DateTime, Utc};
+use futures::{StreamExt, stream};
+use serde_json::{Value, json};
+use sync_db_support::*;
+
+const SPACE: &str = "spc_family";
+const OWNER: i64 = 100;
+const ANA: i64 = 200;
+const LUIS: i64 = 300;
+const PEER: &str = "dev_peer";
+
+struct FixedClock;
+
+impl ClockPort for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        *NOW
+    }
+}
+
+fn iso() -> String {
+    format_datetime(&NOW)
+}
+
+fn hlc(ms: i64) -> String {
+    format!("{ms:016}-000000-{PEER}")
+}
+
+fn op(entity: SyncEntity, entity_id: &str, at: i64, fields: Value) -> SyncOperation {
+    SyncOperation {
+        op_id: format!("op-{}-{entity_id}-{at}", entity.as_str()),
+        hlc: hlc(at),
+        device_id: PEER.to_string(),
+        entity,
+        entity_id: entity_id.to_string(),
+        kind: SyncOpKind::Upsert,
+        fields: fields.as_object().cloned().unwrap_or_default(),
+    }
+}
+
+fn purge(entity: SyncEntity, entity_id: &str, at: i64) -> SyncOperation {
+    SyncOperation {
+        kind: SyncOpKind::Purge,
+        ..op(entity, entity_id, at, json!({}))
+    }
+}
+
+fn asset_fields() -> Value {
+    json!({
+        "kind": "image",
+        "mode": "photos",
+        "folder_id": null,
+        "filename": "a.jpg",
+        "original_filename": "a.jpg",
+        "mime_type": "image/jpeg",
+        "size_bytes": 10,
+        "sha256": "a".repeat(64),
+        "favorite": false,
+        "created_at": iso(),
+        "deleted_at": null,
+    })
+}
+
+fn album_fields() -> Value {
+    json!({"title": "Viaje", "created_at": iso(), "deleted_at": null})
+}
+
+fn blob_fields(asset_id: &str) -> Value {
+    json!({"kind": "original", "size_bytes": 10, "encryption_mode": "none", "format_version": 1, "asset_id": asset_id})
+}
+
+fn key(seed: u8) -> String {
+    b64url_encode(&[seed; 32])
+}
+
+fn member_fields(user_id: i64, role: &str) -> Value {
+    json!({
+        "name": format!("Persona {user_id}"),
+        "username": format!("user{user_id}"),
+        "role": role,
+        "sign_pub": key(user_id as u8),
+        "box_pub": key(user_id as u8 + 1),
+        "key_version": 1,
+        "added_at": iso(),
+        "removed_at": null,
+        "left_at": null,
+    })
+}
+
+fn entry(user_id: i64, role: SpaceRole) -> MemberEntry {
+    MemberEntry {
+        user_id,
+        role,
+        sign_pub: vec![user_id as u8; 32],
+        box_pub: vec![user_id as u8 + 1; 32],
+        key_version: 1,
+        removed: false,
+        left: false,
+    }
+}
+
+fn registry() -> Registry {
+    Registry {
+        space_id: SPACE.to_string(),
+        owner_user_id: OWNER,
+        members: BTreeMap::from([
+            (OWNER, entry(OWNER, SpaceRole::Owner)),
+            (ANA, entry(ANA, SpaceRole::Member)),
+            (LUIS, entry(LUIS, SpaceRole::Member)),
+        ]),
+        owner_keys: BTreeMap::from([(1, vec![OWNER as u8; 32])]),
+    }
+}
+
+fn setup() -> TestDb {
+    let test = TestDb::new();
+    set_capture(&test.db, "dev_local");
+    test.exec(&format!(
+        "INSERT INTO spaces (id, kind, name, color, role, owner_user_id, state, created_at, updated_at) \
+         VALUES ('{SPACE}', 'shared', 'Familia', NULL, 'member', {OWNER}, 'active', '{now}', '{now}')",
+        now = now_text()
+    ));
+    test
+}
+
+fn applier(test: &TestDb, space_id: &str) -> SQLiteSyncApplier {
+    SQLiteSyncApplier::with_clock(test.db.clone(), space_id, None, None, fixed_ms(1_000), fixed_now())
+}
+
+async fn signed(test: &TestDb, batch: &str, signer: i64, operations: &[SyncOperation]) -> SignedApply {
+    SyncApplierPort::apply_signed_batch(&applier(test, SPACE), batch, 1, operations, signer, &registry())
+        .await
+        .unwrap()
+}
+
+fn one(test: &TestDb, sql: &str) -> Option<String> {
+    test.strings(sql).into_iter().next()
+}
+
+fn attribution_of(test: &TestDb, table: &str, id: &str) -> (Option<i64>, Option<i64>) {
+    test.conn(|conn| {
+        conn.query_row(
+            &format!("SELECT added_by_user_id, deleted_by_user_id FROM {table} WHERE id = ?"),
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    })
+}
+
+fn refused(operation: &SyncOperation, reason: OpRefusal) -> Vec<(String, OpRefusal)> {
+    vec![(operation.op_id.clone(), reason)]
+}
+
+fn purged_count(test: &TestDb, entity_id: &str) -> i64 {
+    test.count(&format!(
+        "SELECT count(*) FROM sync_purged WHERE space_id = '{SPACE}' AND entity_id = '{entity_id}'"
+    ))
+}
+
+// Attribution ------------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_member_creating_an_asset_is_its_creator() {
+    let test = setup();
+    let result = signed(
+        &test,
+        "b1",
+        ANA,
+        &[op(SyncEntity::Asset, "asset_a", 10, asset_fields())],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert!(result.applied > 0);
+    assert_eq!(attribution_of(&test, "assets", "asset_a"), (Some(ANA), None));
+    assert_eq!(
+        one(&test, "SELECT space_id FROM assets WHERE id = 'asset_a'").as_deref(),
+        Some(SPACE)
+    );
+
+    // A later upsert from someone else never overwrites the creator, and op fields cannot forge it.
+    signed(
+        &test,
+        "b2",
+        LUIS,
+        &[op(
+            SyncEntity::Asset,
+            "asset_a",
+            11,
+            json!({"filename": "b.jpg", "added_by_user_id": LUIS}),
+        )],
+    )
+    .await;
+    assert_eq!(attribution_of(&test, "assets", "asset_a"), (Some(ANA), None));
+}
+
+#[tokio::test]
+async fn trash_and_restore_move_deleted_by_only_when_deleted_at_wins() {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        OWNER,
+        &[op(SyncEntity::Asset, "asset_o", 10, asset_fields())],
+    )
+    .await;
+    assert_eq!(attribution_of(&test, "assets", "asset_o"), (Some(OWNER), None));
+
+    signed(
+        &test,
+        "b2",
+        ANA,
+        &[op(SyncEntity::Asset, "asset_o", 20, json!({"deleted_at": iso()}))],
+    )
+    .await;
+    assert_eq!(attribution_of(&test, "assets", "asset_o"), (Some(OWNER), Some(ANA)));
+
+    signed(
+        &test,
+        "b3",
+        LUIS,
+        &[op(SyncEntity::Asset, "asset_o", 30, json!({"deleted_at": null}))],
+    )
+    .await;
+    assert_eq!(attribution_of(&test, "assets", "asset_o"), (Some(OWNER), None));
+    assert_eq!(
+        test.count("SELECT count(*) FROM assets WHERE id = 'asset_o' AND deleted_at IS NULL"),
+        1
+    );
+
+    // A stale trash loses LWW: neither deleted_at nor deleted_by moves.
+    signed(
+        &test,
+        "b4",
+        ANA,
+        &[op(SyncEntity::Asset, "asset_o", 25, json!({"deleted_at": iso()}))],
+    )
+    .await;
+    assert_eq!(attribution_of(&test, "assets", "asset_o"), (Some(OWNER), None));
+
+    // Folders and albums follow the same rule.
+    signed(
+        &test,
+        "b5",
+        ANA,
+        &[
+            op(
+                SyncEntity::Folder,
+                "folder_a",
+                40,
+                json!({"name": "Docs", "created_at": iso(), "deleted_at": iso()}),
+            ),
+            op(SyncEntity::Album, "album_a", 41, album_fields()),
+        ],
+    )
+    .await;
+    assert_eq!(attribution_of(&test, "folders", "folder_a"), (Some(ANA), Some(ANA)));
+    assert_eq!(attribution_of(&test, "albums", "album_a"), (Some(ANA), None));
+}
+
+// Purges -----------------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn only_the_creator_or_the_owner_purges_an_asset() {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        ANA,
+        &[
+            op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+            op(SyncEntity::Asset, "asset_b", 11, asset_fields()),
+        ],
+    )
+    .await;
+    signed(
+        &test,
+        "b1l",
+        LUIS,
+        &[op(SyncEntity::Asset, "asset_l", 12, asset_fields())],
+    )
+    .await;
+
+    let by_other = purge(SyncEntity::Asset, "asset_a", 20);
+    let result = signed(&test, "b2", LUIS, std::slice::from_ref(&by_other)).await;
+    assert_eq!(result.refused, refused(&by_other, OpRefusal::CreatorRequired));
+    assert_eq!(result.applied, 0);
+    assert_eq!(test.count("SELECT count(*) FROM assets WHERE id = 'asset_a'"), 1);
+    assert_eq!(purged_count(&test, "asset_a"), 0);
+
+    let by_creator = signed(&test, "b3", ANA, &[purge(SyncEntity::Asset, "asset_a", 21)]).await;
+    assert!(by_creator.refused.is_empty());
+    assert_eq!(test.count("SELECT count(*) FROM assets WHERE id = 'asset_a'"), 0);
+    assert_eq!(purged_count(&test, "asset_a"), 1);
+
+    let by_owner = signed(
+        &test,
+        "b4",
+        OWNER,
+        &[
+            purge(SyncEntity::Asset, "asset_b", 22),
+            purge(SyncEntity::Asset, "asset_l", 23),
+        ],
+    )
+    .await;
+    assert!(by_owner.refused.is_empty());
+    assert_eq!(
+        test.count("SELECT count(*) FROM assets WHERE id IN ('asset_b', 'asset_l')"),
+        0
+    );
+
+    // An unknown entity has no known creator: only the owner may purge it.
+    let unknown = purge(SyncEntity::Folder, "folder_unknown", 24);
+    let result = signed(&test, "b5", ANA, std::slice::from_ref(&unknown)).await;
+    assert_eq!(result.refused, refused(&unknown, OpRefusal::CreatorRequired));
+}
+
+#[tokio::test]
+async fn child_purges_follow_the_creator_of_their_asset_or_album() {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        ANA,
+        &[
+            op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+            op(SyncEntity::Blob, "blob_a", 11, blob_fields("asset_a")),
+            op(
+                SyncEntity::Thumbnail,
+                "thumb_a",
+                12,
+                json!({"asset_id": "asset_a", "blob_id": "blob_a"}),
+            ),
+            op(SyncEntity::Album, "album_a", 13, album_fields()),
+        ],
+    )
+    .await;
+    signed(
+        &test,
+        "b1l",
+        LUIS,
+        &[op(SyncEntity::Asset, "asset_l", 14, asset_fields())],
+    )
+    .await;
+    signed(
+        &test,
+        "b1i",
+        LUIS,
+        &[op(
+            SyncEntity::AlbumItem,
+            "album_a:asset_l",
+            15,
+            json!({"album_id": "album_a", "asset_id": "asset_l"}),
+        )],
+    )
+    .await;
+    assert_eq!(
+        test.count("SELECT count(*) FROM album_assets WHERE album_id = 'album_a'"),
+        1
+    );
+
+    let ops = [
+        purge(SyncEntity::Blob, "blob_a", 20),
+        purge(SyncEntity::Thumbnail, "thumb_a", 21),
+        purge(SyncEntity::AlbumItem, "album_a:asset_l", 22),
+        purge(SyncEntity::AssetIndex, "asset_a", 23),
+    ];
+    let result = signed(&test, "b2", LUIS, &ops).await;
+    assert_eq!(
+        result.refused,
+        ops.iter()
+            .map(|operation| (operation.op_id.clone(), OpRefusal::CreatorRequired))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(test.count("SELECT count(*) FROM blob_refs WHERE id = 'blob_a'"), 1);
+    assert_eq!(test.count("SELECT count(*) FROM thumbnails WHERE id = 'thumb_a'"), 1);
+    assert_eq!(
+        test.count("SELECT count(*) FROM album_assets WHERE album_id = 'album_a'"),
+        1
+    );
+    assert_eq!(
+        test.count(&format!("SELECT count(*) FROM sync_purged WHERE space_id = '{SPACE}'")),
+        0
+    );
+
+    let result = signed(
+        &test,
+        "b3",
+        ANA,
+        &[
+            purge(SyncEntity::Blob, "blob_a", 30),
+            purge(SyncEntity::Thumbnail, "thumb_a", 31),
+        ],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert_eq!(test.count("SELECT count(*) FROM blob_refs WHERE id = 'blob_a'"), 0);
+    assert_eq!(test.count("SELECT count(*) FROM thumbnails WHERE id = 'thumb_a'"), 0);
+
+    // The album item belongs to Ana's album: Luis (who added it) may not purge it, Ana and the owner may.
+    let result = signed(
+        &test,
+        "b4",
+        OWNER,
+        &[purge(SyncEntity::AlbumItem, "album_a:asset_l", 32)],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert_eq!(
+        test.count("SELECT count(*) FROM album_assets WHERE album_id = 'album_a'"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn a_member_may_create_and_purge_in_the_same_batch() {
+    let test = setup();
+    let result = signed(
+        &test,
+        "b1",
+        ANA,
+        &[
+            purge(SyncEntity::Asset, "asset_a", 11),
+            op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+        ],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert_eq!(test.count("SELECT count(*) FROM assets WHERE id = 'asset_a'"), 0);
+    assert_eq!(purged_count(&test, "asset_a"), 1);
+}
+
+#[tokio::test]
+async fn refused_ops_leave_no_clocks_and_the_batch_is_applied_once() {
+    let test = setup();
+    let ops = [
+        op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+        op(
+            SyncEntity::Device,
+            "dev_x",
+            11,
+            json!({"name": "Tablet", "platform": "android", "public_key": "pk"}),
+        ),
+        op(SyncEntity::SpaceMembership, SPACE, 12, json!({"name": "Familia"})),
+        op(SyncEntity::SpaceInvite, "inv_1", 13, json!({"state": "open"})),
+    ];
+    let result = signed(&test, "b1", ANA, &ops).await;
+    assert_eq!(
+        result.refused,
+        ops[1..]
+            .iter()
+            .map(|operation| (operation.op_id.clone(), OpRefusal::WrongSpace))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(test.count("SELECT count(*) FROM devices"), 0);
+    assert_eq!(
+        test.count(
+            "SELECT count(*) FROM sync_field_clocks WHERE entity IN ('device', 'space_membership', 'space_invite')"
+        ),
+        0
+    );
+    assert_eq!(signed(&test, "b1", ANA, &ops).await, SignedApply::default());
+    assert_eq!(
+        test.count(&format!(
+            "SELECT count(*) FROM sync_applied_batches WHERE space_id = '{SPACE}'"
+        )),
+        1
+    );
+}
+
+// Members and the space row ----------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn only_the_owner_creates_member_rows() {
+    let test = setup();
+    let by_member = op(SyncEntity::Member, &LUIS.to_string(), 9, member_fields(LUIS, "member"));
+    let result = signed(&test, "b0", ANA, std::slice::from_ref(&by_member)).await;
+    assert_eq!(result.refused, refused(&by_member, OpRefusal::OwnerRequired));
+    assert_eq!(test.count("SELECT count(*) FROM space_members"), 0);
+    assert_eq!(
+        test.count("SELECT count(*) FROM sync_field_clocks WHERE entity = 'member'"),
+        0
+    );
+
+    let result = signed(
+        &test,
+        "b1",
+        OWNER,
+        &[
+            op(
+                SyncEntity::Member,
+                &OWNER.to_string(),
+                10,
+                member_fields(OWNER, "owner"),
+            ),
+            op(SyncEntity::Member, &ANA.to_string(), 11, member_fields(ANA, "member")),
+        ],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert_eq!(result.applied, 18);
+    assert_eq!(
+        one(
+            &test,
+            &format!(
+                "SELECT name || '|' || username || '|' || role || '|' || sign_pub || '|' || box_pub || '|' || \
+                 key_version || '|' || added_at FROM space_members WHERE space_id = '{SPACE}' AND user_id = {ANA}"
+            )
+        ),
+        Some(format!(
+            "Persona {ANA}|user{ANA}|member|{}|{}|1|{}",
+            key(ANA as u8),
+            key(ANA as u8 + 1),
+            now_text()
+        ))
+    );
+    assert_eq!(
+        test.count(&format!(
+            "SELECT count(*) FROM sync_field_clocks WHERE space_id = '{SPACE}' AND entity = 'member' \
+             AND entity_id = '{ANA}'"
+        )),
+        9
+    );
+}
+
+#[tokio::test]
+async fn member_fields_follow_who_may_write_them() {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        OWNER,
+        &[
+            op(
+                SyncEntity::Member,
+                &OWNER.to_string(),
+                10,
+                member_fields(OWNER, "owner"),
+            ),
+            op(SyncEntity::Member, &ANA.to_string(), 11, member_fields(ANA, "member")),
+            op(SyncEntity::Member, &LUIS.to_string(), 12, member_fields(LUIS, "member")),
+        ],
+    )
+    .await;
+    let name_of = |user_id: i64| {
+        one(
+            &test,
+            &format!("SELECT name FROM space_members WHERE user_id = {user_id}"),
+        )
+    };
+
+    let own_name = op(SyncEntity::Member, &ANA.to_string(), 20, json!({"name": "Ana"}));
+    let other_name = op(SyncEntity::Member, &LUIS.to_string(), 21, json!({"name": "Lucho"}));
+    let result = signed(&test, "b2", ANA, &[own_name, other_name.clone()]).await;
+    assert_eq!(result.refused, refused(&other_name, OpRefusal::SelfRequired));
+    assert_eq!(name_of(ANA).as_deref(), Some("Ana"));
+    assert_eq!(name_of(LUIS), Some(format!("Persona {LUIS}")));
+
+    let other_left = op(SyncEntity::Member, &LUIS.to_string(), 30, json!({"left_at": iso()}));
+    let result = signed(&test, "b3", OWNER, std::slice::from_ref(&other_left)).await;
+    assert_eq!(result.refused, refused(&other_left, OpRefusal::SelfRequired));
+    let own_left = op(SyncEntity::Member, &LUIS.to_string(), 31, json!({"left_at": iso()}));
+    assert!(signed(&test, "b4", LUIS, &[own_left]).await.refused.is_empty());
+    assert_eq!(
+        test.count(&format!(
+            "SELECT count(*) FROM space_members WHERE user_id = {LUIS} AND left_at IS NOT NULL"
+        )),
+        1
+    );
+
+    let rekey = op(SyncEntity::Member, &ANA.to_string(), 40, json!({"sign_pub": key(9)}));
+    let result = signed(&test, "b5", OWNER, std::slice::from_ref(&rekey)).await;
+    assert_eq!(result.refused, refused(&rekey, OpRefusal::Immutable));
+    assert_eq!(
+        one(
+            &test,
+            &format!("SELECT sign_pub FROM space_members WHERE user_id = {ANA}")
+        ),
+        Some(key(ANA as u8))
+    );
+
+    let member_purge = purge(SyncEntity::Member, &ANA.to_string(), 41);
+    let result = signed(&test, "b6", OWNER, std::slice::from_ref(&member_purge)).await;
+    assert_eq!(result.refused, refused(&member_purge, OpRefusal::Immutable));
+    assert_eq!(test.count("SELECT count(*) FROM space_members"), 3);
+}
+
+#[tokio::test]
+async fn only_the_owner_writes_the_space_row() {
+    let test = setup();
+    let by_member = op(SyncEntity::Space, SPACE, 10, json!({"name": "Mía"}));
+    let result = signed(&test, "b1", ANA, std::slice::from_ref(&by_member)).await;
+    assert_eq!(result.refused, refused(&by_member, OpRefusal::OwnerRequired));
+    assert_eq!(
+        one(&test, "SELECT name FROM spaces WHERE id = 'spc_family'").as_deref(),
+        Some("Familia")
+    );
+
+    let result = signed(
+        &test,
+        "b2",
+        OWNER,
+        &[op(
+            SyncEntity::Space,
+            SPACE,
+            11,
+            json!({"name": "Casa", "color": "#ff8800", "deleted_at": iso()}),
+        )],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert_eq!(result.applied, 3);
+    assert_eq!(
+        one(&test, "SELECT name || '|' || color FROM spaces WHERE id = 'spc_family'").as_deref(),
+        Some("Casa|#ff8800")
+    );
+    assert_eq!(
+        one(
+            &test,
+            "SELECT value FROM space_sync_state WHERE space_id = 'spc_family' AND key = 'space.deleted_at'"
+        ),
+        Some(iso())
+    );
+
+    // Restoring clears the state key; a space op naming another space is refused.
+    signed(
+        &test,
+        "b3",
+        OWNER,
+        &[op(SyncEntity::Space, SPACE, 12, json!({"deleted_at": null}))],
+    )
+    .await;
+    assert_eq!(
+        test.count("SELECT count(*) FROM space_sync_state WHERE space_id = 'spc_family' AND key = 'space.deleted_at'"),
+        0
+    );
+    let elsewhere = op(SyncEntity::Space, "spc_other", 13, json!({"name": "Otra"}));
+    let result = signed(&test, "b4", OWNER, std::slice::from_ref(&elsewhere)).await;
+    assert_eq!(result.refused, refused(&elsewhere, OpRefusal::WrongSpace));
+}
+
+#[tokio::test]
+async fn space_fields_keep_their_clocks_before_the_space_is_mounted() {
+    let test = setup();
+    test.exec("DELETE FROM spaces");
+    let result = signed(
+        &test,
+        "b1",
+        OWNER,
+        &[op(SyncEntity::Space, SPACE, 10, json!({"name": "Casa"}))],
+    )
+    .await;
+    assert!(result.refused.is_empty());
+    assert_eq!(test.count("SELECT count(*) FROM spaces"), 0);
+    assert_eq!(
+        test.count("SELECT count(*) FROM sync_field_clocks WHERE entity = 'space' AND entity_id = 'spc_family'"),
+        1
+    );
+}
+
+// The personal space -----------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_personal_space_ignores_member_and_space_ops_and_refuses_signed_batches() {
+    let test = setup();
+    let applied = SyncApplyPort::apply_batch(
+        &applier(&test, PERSONAL_SPACE_ID),
+        "b1",
+        1,
+        &[
+            op(SyncEntity::Member, &ANA.to_string(), 10, member_fields(ANA, "member")),
+            op(SyncEntity::Space, PERSONAL_SPACE_ID, 11, json!({"name": "Mío"})),
+            op(SyncEntity::SpaceMembership, SPACE, 12, json!({"name": "Familia"})),
+            purge(SyncEntity::Member, &ANA.to_string(), 13),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(applied, 0);
+    assert_eq!(test.count("SELECT count(*) FROM space_members"), 0);
+    assert_eq!(test.count("SELECT count(*) FROM sync_field_clocks"), 0);
+    assert_eq!(test.count("SELECT count(*) FROM sync_purged"), 0);
+
+    let refused = SyncApplierPort::apply_signed_batch(
+        &applier(&test, PERSONAL_SPACE_ID),
+        "b2",
+        1,
+        &[op(SyncEntity::Asset, "asset_a", 20, asset_fields())],
+        OWNER,
+        &registry(),
+    )
+    .await;
+    assert!(refused.is_err());
+}
+
+// Snapshots --------------------------------------------------------------------------------------------------
+
+fn index(test: &TestDb) -> Arc<AssetIndexData> {
+    Arc::new(AssetIndexData::new(
+        test.db.clone(),
+        Arc::new(FixedClock),
+        None,
+        None,
+        None,
+    ))
+}
+
+async fn seeded() -> TestDb {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        OWNER,
+        &[
+            op(
+                SyncEntity::Space,
+                SPACE,
+                5,
+                json!({"name": "Familia", "deleted_at": null}),
+            ),
+            op(SyncEntity::Member, &OWNER.to_string(), 6, member_fields(OWNER, "owner")),
+            op(SyncEntity::Member, &ANA.to_string(), 7, member_fields(ANA, "member")),
+        ],
+    )
+    .await;
+    signed(
+        &test,
+        "b2",
+        ANA,
+        &[op(SyncEntity::Asset, "asset_a", 10, asset_fields())],
+    )
+    .await;
+    signed(
+        &test,
+        "b3",
+        LUIS,
+        &[op(SyncEntity::Asset, "asset_a", 11, json!({"deleted_at": iso()}))],
+    )
+    .await;
+    test
+}
+
+#[tokio::test]
+async fn a_shared_snapshot_carries_the_space_row_members_and_attribution() {
+    let test = seeded().await;
+    let source = SQLiteSnapshotSource::new(test.db.clone(), index(&test), SPACE);
+    let states: Vec<EntityState> = source.iter_states().map(|state| state.unwrap()).collect().await;
+
+    let space = states.iter().find(|state| state.entity == SyncEntity::Space).unwrap();
+    assert_eq!(space.entity_id, SPACE);
+    assert_eq!(
+        Value::Object(space.fields.clone()),
+        json!({"name": "Familia", "color": null, "created_at": iso(), "deleted_at": null})
+    );
+    assert_eq!(
+        space.clocks.keys().cloned().collect::<Vec<_>>(),
+        vec!["deleted_at", "name"]
+    );
+
+    let members: Vec<&EntityState> = states
+        .iter()
+        .filter(|state| state.entity == SyncEntity::Member)
+        .collect();
+    assert_eq!(
+        members.iter().map(|state| state.entity_id.as_str()).collect::<Vec<_>>(),
+        vec![OWNER.to_string(), ANA.to_string()]
+    );
+    assert_eq!(Value::Object(members[1].fields.clone()), member_fields(ANA, "member"));
+    assert_eq!(members[1].clocks.len(), 9);
+    assert!(members[1].clocks.values().all(|clock| *clock == hlc(7)));
+
+    assert_eq!(
+        SnapshotSourcePort::attribution(&source).await.unwrap(),
+        vec![AttributionRow {
+            entity: SyncEntity::Asset,
+            entity_id: "asset_a".to_string(),
+            added_by: Some(ANA),
+            deleted_by: Some(LUIS),
+        }]
+    );
+
+    let personal = SQLiteSnapshotSource::new(test.db.clone(), index(&test), PERSONAL_SPACE_ID);
+    let states: Vec<EntityState> = personal.iter_states().map(|state| state.unwrap()).collect().await;
+    assert!(
+        states
+            .iter()
+            .all(|state| !matches!(state.entity, SyncEntity::Space | SyncEntity::Member))
+    );
+    assert!(SnapshotSourcePort::attribution(&personal).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_shared_snapshot_applies_members_space_and_attribution_on_another_device() {
+    let source_db = seeded().await;
+    let source = SQLiteSnapshotSource::new(source_db.db.clone(), index(&source_db), SPACE);
+    let states: Vec<EntityState> = source.iter_states().map(|state| state.unwrap()).collect().await;
+    let attribution = SnapshotSourcePort::attribution(&source).await.unwrap();
+
+    let test = setup();
+    let target = applier(&test, SPACE);
+    let applied = SyncApplyPort::apply_snapshot(&target, stream::iter(states.into_iter().map(Ok)).boxed(), &[], None)
+        .await
+        .unwrap();
+    assert!(applied > 0);
+    // The asset has no remote original, so it is not in the snapshot: this device got it from a batch.
+    SyncApplyPort::apply_batch(
+        &target,
+        "b-asset",
+        2,
+        &[op(SyncEntity::Asset, "asset_a", 10, asset_fields())],
+    )
+    .await
+    .unwrap();
+    SyncApplierPort::apply_attribution(
+        &target,
+        &[
+            attribution[0].clone(),
+            AttributionRow {
+                entity: SyncEntity::Folder,
+                entity_id: "folder_missing".to_string(),
+                added_by: Some(ANA),
+                deleted_by: None,
+            },
+        ],
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        test.count("SELECT count(*) FROM space_members WHERE space_id = 'spc_family'"),
+        2
+    );
+    assert_eq!(
+        one(
+            &test,
+            &format!("SELECT role FROM space_members WHERE user_id = {OWNER}")
+        )
+        .as_deref(),
+        Some("owner")
+    );
+    assert_eq!(
+        test.count("SELECT count(*) FROM sync_field_clocks WHERE space_id = 'spc_family' AND entity = 'member'"),
+        18
+    );
+    assert_eq!(attribution_of(&test, "assets", "asset_a"), (Some(ANA), Some(LUIS)));
+    assert_eq!(test.count("SELECT count(*) FROM folders"), 0);
+}
+
+#[tokio::test]
+async fn apply_attribution_touches_only_rows_of_its_space() {
+    let test = setup();
+    test.write(|session| add_asset(session, "asset_p"));
+    let row = AttributionRow {
+        entity: SyncEntity::Asset,
+        entity_id: "asset_p".to_string(),
+        added_by: Some(ANA),
+        deleted_by: Some(LUIS),
+    };
+    SyncApplierPort::apply_attribution(&applier(&test, SPACE), std::slice::from_ref(&row))
+        .await
+        .unwrap();
+    SyncApplierPort::apply_attribution(&applier(&test, PERSONAL_SPACE_ID), &[row])
+        .await
+        .unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_p"), (None, None));
+}
+
+// Capture marker ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_shared_space_keeps_its_own_capture_marker() {
+    let test = setup();
+    let value = r#"{"vault_id": "spc_family", "device_id": "dev_local"}"#;
+    let store = SQLiteSyncStateStore::for_space(test.db.clone(), SPACE);
+    store.set_value("capture", value).await.unwrap();
+    assert_eq!(store.get_value("capture").await.unwrap().as_deref(), Some(value));
+    assert_eq!(
+        one(
+            &test,
+            "SELECT value FROM space_sync_state WHERE space_id = 'spc_family' AND key = 'capture'"
+        )
+        .as_deref(),
+        Some(value)
+    );
+    // The personal marker in `sync_state` is untouched.
+    assert_eq!(
+        one(&test, "SELECT value FROM sync_state WHERE key = 'capture'"),
+        Some(json!({"vault_id": "vlt_t", "device_id": "dev_local"}).to_string())
+    );
+    store.delete_value("capture").await.unwrap();
+    assert_eq!(store.get_value("capture").await.unwrap(), None);
+    assert!(
+        SQLiteSyncStateStore::new(test.db.clone())
+            .get_value("capture")
+            .await
+            .unwrap()
+            .is_some()
+    );
+}

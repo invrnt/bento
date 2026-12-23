@@ -1,6 +1,6 @@
 # Shared Spaces Architecture
 
-Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Not implemented yet; the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
+Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Stages 32–34 are implemented in the engine (no HTTP routes or clients yet); the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
 
 ## Decisions
 
@@ -162,6 +162,44 @@ When they are written:
 
 Own batches that land below the new floor are queued again under the current epoch and key version (existing rule).
 
+### Stage 34 implementation notes
+
+Binding until amended. Where Stage 34 had to choose or deviate, the rule is recorded here.
+
+- **Ed25519** is `ed25519-dalek` 3 with strict verification (`verify_strict`); member boxes are the existing `BBOX`
+  sealed box keyed by `box_priv`. Formats and pure rules: `bento_domain::space_crypto`, `space_rules`,
+  `space_membership`; keys and envelopes: `bento_adapters::security::space_crypto::SpaceCrypto`.
+- **Own batches** of a shared space are recognised only when both the batch's `device_id` is this device and the
+  signer's `user_id` is this person. Otherwise another member could make this device re-publish their ops under its
+  own signature through the below-floor republish rule.
+- **Keys message epoch.** "The current epoch" is the epoch the Sync channel has reached on this device (its epoch floor,
+  1 before any keys message), not the keyring's current epoch: a keyring that already holds later epochs (from the
+  personal `space_membership`, or a snapshot) must still replay every keys message in order so that re-keys and
+  removals reach the registry. A removal of this person counts only while this device does not hold that message's
+  epoch (holding it means a later grant re-admitted it).
+- **Grants that this device cannot open yet.** When the grant is for a newer member key version than this device holds,
+  the pull stops at that message without moving the cursor (`space_keys_unreadable`) and retries after personal sync.
+  A member who joined after the message (no grant) or whose keys are newer passes it only when the keyring already
+  holds that epoch; otherwise it is skipped (`grant`).
+- **Snapshot signature.** Before bootstrap there is no owner row, so a snapshot is accepted when it is signed by the
+  owner at the header's `owner.key_version`, with the anchored owner key of that version, and sealed at the header
+  pointer's `epoch`. The header pointer's `epoch` is the sealing epoch.
+- **Attribution in snapshots** travels as a top-level `"attribution": [{"entity", "id", "added_by", "deleted_by"}]`
+  list of the signed snapshot payload (omitted for the personal space, whose snapshots are unchanged). A received op
+  only moves `deleted_by_user_id` when its `deleted_at` won LWW and was written.
+- **Thumbnail packs** (`thumbnail_pack`) are derived data: any member may upsert or purge them (the table did not list
+  them).
+- **Unknown fields of `member` ops** are dropped by the decoder before authorization; an op that mixes an allowed and a
+  refused field is refused as a whole.
+- **Personal entities.** Secret placeholders are `{"$secret": "space.<id>.member"}` (resolves to
+  `{key_version, sign_priv, box_priv, keyring}`) and `{"$secret": "space.invite.<id>"}` (resolves to the base64url
+  secret). A key or owner-key conflict while merging a received `space_membership` is logged and the op skipped, so
+  personal sync never stalls on it. Older releases do not know these entity names and skip a whole personal batch
+  that carries one; they are only emitted once this person has a shared space (behind `spaces_enabled`).
+- **Re-key ordering.** `SpaceWriter::rekey` posts the keys message, then stores the new member keys. A failure between
+  the two loses this person's access to the new epoch until a repair; Stage 35 keeps the pending keys in the key store
+  before posting.
+
 ## Invitations
 
 One protocol for in-person and remote invitations. The link is the only thing the two people exchange.
@@ -247,7 +285,7 @@ The simulator gains what shared spaces need, and only that: several accounts (ea
 
 Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
 
-- `bento_domain::spaces` (ids, limits, roles, states, invite link codec, authorization rules as pure functions), `bento_domain::space_crypto` (signed payload framing, safety emojis); crypto primitives stay in `bento_domain::security` / `bento_adapters::security`.
+- `bento_domain::spaces` (ids, limits, roles, states, invite link codec), `bento_domain::space_rules` (registry, authorization table, keys-message and header validity as pure functions), `bento_domain::space_membership` (the personal entities and their merge), `bento_domain::space_crypto` (signed payload framing, signed messages, safety emoji input); crypto primitives stay in `bento_domain::security` / `bento_adapters::security`.
 - `bento_ports::spaces` (`SpaceSessionPort`, `SpaceRegistryPort`, `SpaceTransportPort`), `bento_ports::telegram` gains the membership calls.
 - `bento_application::spaces` (`service` create/leave/delete, `members`, `invites`, `joins`, `rekey`, `transfer`, `events`), `bento_application::sync` (signature and authorization checks in `apply`, space keys in `keys`).
 - `bento_adapters::spaces` (repositories), `bento_adapters::telegram_mtproto::spaces`, `bento_adapters::fake_telegram` (accounts and membership).

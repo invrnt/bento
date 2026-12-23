@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status: planned (2026-12-07). Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md). Nothing here is built yet.
+Status: planned (2026-12-07); Stages 32–34 built in the engine behind `spaces_enabled` (2026-12-23), no HTTP routes or clients yet. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -34,7 +34,7 @@ These are product choices the contracts already assume. Each has the recommended
 | D5 | Favorites in a shared space | Shared by the group ("Favoritos de Familia") | Private per person (a new personal entity; a later addition that does not break the contract) |
 | D6 | Moving between spaces | Uploads again in v1; instant copy is the optional Stage 41 | Block the release on instant copy |
 | D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
-| D8 | Release | Behind a flag until Stage 40 passes; first shown in 0.2.0 | Ship pieces as they land |
+| D8 | Release | Behind a flag until Stage 40 passes; first shown in the first release after Stage 40 (`main` is at 0.5.0 today) | Ship pieces as they land |
 | D9 | Notifications | "Carlos añadió 24 fotos a Familia", at most one per person per day, on by default, switch per space | Off by default |
 | D10 | Phone backup into a space | Per backup folder, chosen explicitly, new photos only | A single "share all my camera photos" switch |
 
