@@ -23,6 +23,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::routes_trash::router())
         .merge(crate::routes_activity::router())
         .merge(crate::routes_sync::router())
+        .merge(crate::routes_spaces::router())
         .merge(crate::routes_drive_paths::router())
         .merge(crate::routes_android::router())
         .merge(crate::routes_events::router())

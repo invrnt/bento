@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
-use bento_domain::sync::SyncStatus;
+use bento_domain::sync::{BootstrapProgress, SyncStatus};
 use bento_infrastructure::services::{get_job_eligibility, get_sync_status_provider};
 use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
 
@@ -31,6 +31,8 @@ pub fn _error_message(code: &str) -> Option<&'static str> {
         "vault_not_found" => "No Bento vault exists in this Telegram account",
         "storage_unavailable" => "Telegram is unreachable",
         "device_removed" => "Another device removed this one from the vault; join again to sync",
+        "space_keys_missing" => "The keys of this space could not be opened; its owner has to repair access",
+        "space_keys_unreadable" => "Waiting for this person's other device to share the keys of this space",
         "clock_skew" => "This device's clock is more than 5 minutes off; fix it so devices keep each other's changes",
         _ => return None,
     })
@@ -90,6 +92,16 @@ pub async fn sync_status(State(state): State<AppState>) -> Response {
         let status = get_sync_status_provider(&state.settings)?.status().await?;
         let mut response = _status_response(&status);
         response.waiting = _waiting(&state).await?;
+        match state.services.shared_spaces() {
+            Ok(Some(runtime)) => {
+                let shared = runtime.spaces.sync_statuses().await?;
+                let shared = shared.iter().map(|(space_id, status)| _space_status(space_id, status));
+                response.spaces.extend(shared);
+            }
+            Ok(None) => {}
+            // The personal space is still worth telling about.
+            Err(error) => tracing::warn!("The sync state of the shared spaces is unavailable: {}", error.code),
+        }
         Ok::<_, DomainError>(response)
     }
     .await;
@@ -129,32 +141,45 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
     }
 }
 
-pub fn _status_response(status: &SyncStatus) -> SyncStatusResponse {
-    let bootstrap = status.bootstrap.as_ref().map(|progress| SyncBootstrapResponse {
+pub fn _bootstrap(progress: Option<&BootstrapProgress>) -> Option<SyncBootstrapResponse> {
+    progress.map(|progress| SyncBootstrapResponse {
         done: progress.done,
         total: progress.total,
-    });
-    let error = status.error_code.as_ref().map(|code| SyncErrorResponse {
-        code: code.clone(),
+    })
+}
+
+pub fn _error(code: &str, details: Map<String, Value>) -> SyncErrorResponse {
+    SyncErrorResponse {
+        code: code.to_string(),
         message: _error_message(code).unwrap_or("Sync failed; it will retry").to_string(),
-        details: _error_details(status),
-    });
-    let personal = SyncSpaceStatusResponse {
-        space_id: PERSONAL_SPACE_ID.to_string(),
+        details,
+    }
+}
+
+pub fn _space_status(space_id: &str, status: &SyncStatus) -> SyncSpaceStatusResponse {
+    SyncSpaceStatusResponse {
+        space_id: space_id.to_string(),
         state: status.state.as_str().to_string(),
         pending_ops: status.pending_ops,
         last_pull_at: _iso(status.last_pull_at.as_ref()),
-        bootstrap: bootstrap.clone(),
-        error: error.clone(),
-    };
+        bootstrap: _bootstrap(status.bootstrap.as_ref()),
+        error: status
+            .error_code
+            .as_ref()
+            .map(|code| _error(code, _error_details(status))),
+    }
+}
+
+pub fn _status_response(status: &SyncStatus) -> SyncStatusResponse {
+    let personal = _space_status(PERSONAL_SPACE_ID, status);
     SyncStatusResponse {
         state: status.state.as_str().to_string(),
         pending_ops: status.pending_ops,
         last_push_at: _iso(status.last_push_at.as_ref()),
         last_pull_at: _iso(status.last_pull_at.as_ref()),
-        bootstrap,
+        bootstrap: personal.bootstrap.clone(),
         waiting_until: _iso(status.waiting_until.as_ref()),
-        error,
+        error: personal.error.clone(),
         waiting: BTreeMap::new(),
         spaces: vec![personal],
     }
@@ -239,7 +264,7 @@ pub(crate) mod test_app {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bento_domain::sync::{BootstrapProgress, SyncState};
+    use bento_domain::sync::SyncState;
     use chrono::TimeZone;
     use serde_json::json;
 

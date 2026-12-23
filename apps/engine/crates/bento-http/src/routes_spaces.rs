@@ -1,0 +1,1005 @@
+//! `/spaces`: shared spaces, their members, invitations and joins (`docs/api/shared-spaces-contract.md` §§ 4-6).
+//!
+//! An invitation link is a secret: only the invitation routes return it (never cached), and no error, log or
+//! validation message repeats the one a request carries.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::Response;
+use axum::routing::{delete, get, post};
+use serde::{Deserialize, Serialize};
+use serde_json::Map;
+
+use bento_adapters::spaces::SQLiteSpaceRepository;
+use bento_application::spaces::directory::{SpaceChanges, SpaceDirectory};
+use bento_application::spaces::lifecycle::SharedSpaces;
+use bento_application::spaces::lifecycle::invites::{InviteView, RequestApproval, RequestKeys};
+use bento_application::spaces::lifecycle::members::MemberView;
+use bento_domain::errors::DomainError;
+use bento_domain::space_invites::{
+    JoinPreview, JoinRow, SPACE_GRANT_INVALID, SPACES_DISABLED, SpaceOverview, grant_invalid, invite_error,
+};
+use bento_domain::sync_codec::{b64url_decode, b64url_encode};
+use bento_infrastructure::spaces::SpacesRuntime;
+
+use crate::main_module::AppState;
+use crate::qr::{QrMatrix, qr_matrix};
+use crate::routes_account;
+use crate::routes_common::{
+    self, OptionalValidJson, QueryParams, ValidJson, Validate, ValidationIssue, body_loc, check_list_len, isoformat,
+    isoformat_opt, ok_json, request_validation_response,
+};
+use crate::routes_sync::{_bootstrap, _error, SyncBootstrapResponse, SyncErrorResponse};
+
+/// Ten emojis are shown; a longer list is not one.
+const SAFETY_EMOJIS_MAX: usize = 32;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceOwnerResponse {
+    pub user_id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceUsageResponse {
+    pub files: i64,
+    pub bytes: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceResponse {
+    pub id: String,
+    pub kind: String,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub role: String,
+    pub state: String,
+    pub owner: Option<SpaceOwnerResponse>,
+    pub members_count: i64,
+    pub created_at: String,
+    pub joined_at: Option<String>,
+    pub ended_at: Option<String>,
+    pub usage: SpaceUsageResponse,
+    pub bootstrap: Option<SyncBootstrapResponse>,
+    pub notify: bool,
+    pub pending_requests: i64,
+    /// Asked for and still under way.
+    pub leaving: bool,
+    pub deleting: bool,
+    pub repairing: bool,
+    /// People being removed: not removed yet.
+    pub pending_removals: Vec<i64>,
+    pub error: Option<SyncErrorResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpacesResponse {
+    pub items: Vec<SpaceResponse>,
+    pub limit: i64,
+    pub can_create: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceMemberResponse {
+    pub user_id: i64,
+    pub name: String,
+    pub username: Option<String>,
+    pub role: String,
+    pub me: bool,
+    pub added_at: String,
+    pub removed_at: Option<String>,
+    pub left_at: Option<String>,
+    pub verified: bool,
+    pub safety_emojis: Option<Vec<String>>,
+    pub key_changed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceMembersResponse {
+    pub items: Vec<SpaceMemberResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceMemberRemovalResponse {
+    pub member: SpaceMemberResponse,
+    pub telegram_removed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceInviteRequestResponse {
+    pub user_id: i64,
+    pub name: String,
+    pub username: Option<String>,
+    pub is_contact: bool,
+    pub requested_at: String,
+    pub state: String,
+}
+
+/// The exact key a request comes with and what to compare it by.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceRequestKeysResponse {
+    pub user_id: i64,
+    pub sign_pub: String,
+    pub safety_emojis: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceInviteApprovedResponse {
+    pub user_id: i64,
+    pub name: String,
+}
+
+/// Carries the link: not `Debug`.
+#[derive(Clone, PartialEq, Serialize)]
+pub struct SpaceInviteResponse {
+    pub id: String,
+    pub space_id: String,
+    pub state: String,
+    pub created_at: String,
+    pub expires_at: String,
+    pub link: Option<String>,
+    pub web_link: Option<String>,
+    pub qr: Option<QrMatrix>,
+    pub requests: Vec<SpaceInviteRequestResponse>,
+    pub readmissions: Vec<SpaceRequestKeysResponse>,
+    pub introduced: Vec<SpaceRequestKeysResponse>,
+    pub approved: Option<SpaceInviteApprovedResponse>,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct SpaceInvitesResponse {
+    pub items: Vec<SpaceInviteResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct JoinSpaceResponse {
+    pub name: String,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct JoinOwnerResponse {
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceJoinPreviewResponse {
+    pub space: JoinSpaceResponse,
+    pub owner: JoinOwnerResponse,
+    pub expires_at: String,
+    pub already_member: bool,
+    pub can_join: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceJoinResponse {
+    pub id: String,
+    pub state: String,
+    pub space_id: String,
+    pub space: JoinSpaceResponse,
+    pub owner: JoinOwnerResponse,
+    pub created_at: String,
+    pub expires_at: String,
+    /// What to compare with the organizer's screen; empty once the join needs its keys no more.
+    pub safety_emojis: Vec<String>,
+    pub error: Option<SyncErrorResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceJoinsResponse {
+    pub items: Vec<SpaceJoinResponse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceDeletedResponse {
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceLeftResponse {
+    pub left: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceDismissedResponse {
+    pub dismissed: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceCreateRequest {
+    pub name: String,
+    pub color: String,
+}
+
+impl Validate for SpaceCreateRequest {}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SpaceUpdateRequest {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub notify: Option<bool>,
+}
+
+impl Validate for SpaceUpdateRequest {}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceDeleteRequest {
+    pub confirm_name: String,
+}
+
+impl Validate for SpaceDeleteRequest {}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SpaceLeaveRequest {
+    #[serde(default)]
+    pub discard_pending: bool,
+}
+
+impl Validate for SpaceLeaveRequest {}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceVerifyRequest {
+    pub verified: bool,
+    /// The emojis that were on the screen.
+    #[serde(default)]
+    pub safety_emojis: Option<Vec<String>>,
+}
+
+impl Validate for SpaceVerifyRequest {
+    fn validate(&self, issues: &mut Vec<ValidationIssue>) {
+        if let Some(emojis) = &self.safety_emojis {
+            check_list_len(
+                issues,
+                "safety_emojis",
+                emojis.len(),
+                None,
+                Some(SAFETY_EMOJIS_MAX),
+                || serde_json::Value::Null,
+            );
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceApproveRequest {
+    pub user_id: i64,
+    #[serde(default)]
+    pub sign_pub: Option<String>,
+    #[serde(default)]
+    pub emojis_match: bool,
+}
+
+impl Validate for SpaceApproveRequest {}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceRejectRequest {
+    pub user_id: i64,
+}
+
+impl Validate for SpaceRejectRequest {}
+
+/// Carries the link: not `Debug`.
+#[derive(Clone, Deserialize)]
+pub struct SpaceLinkRequest {
+    pub link: String,
+}
+
+impl Validate for SpaceLinkRequest {}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/spaces", get(list_spaces).post(create_space))
+        .route("/spaces/joins/preview", post(preview_join))
+        .route("/spaces/joins", get(list_joins).post(start_join))
+        .route("/spaces/joins/{join_id}", get(join_detail).delete(cancel_join))
+        .route(
+            "/spaces/{space_id}",
+            get(space_detail).patch(update_space).delete(delete_space),
+        )
+        .route("/spaces/{space_id}/leave", post(leave_space))
+        .route("/spaces/{space_id}/dismiss", post(dismiss_space))
+        .route("/spaces/{space_id}/repair", post(repair_space))
+        .route("/spaces/{space_id}/members", get(list_members))
+        .route("/spaces/{space_id}/members/{user_id}", delete(remove_member))
+        .route("/spaces/{space_id}/members/{user_id}/avatar", get(member_avatar))
+        .route("/spaces/{space_id}/members/{user_id}/verify", post(verify_member))
+        .route("/spaces/{space_id}/invites", get(list_invites).post(create_invite))
+        .route("/spaces/{space_id}/invites/{invite_id}", delete(revoke_invite))
+        .route("/spaces/{space_id}/invites/{invite_id}/approve", post(approve_request))
+        .route("/spaces/{space_id}/invites/{invite_id}/reject", post(reject_request))
+}
+
+// Spaces ------------------------------------------------------------------------------------------------------
+
+pub async fn list_spaces(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let shared = state.services.shared_spaces()?;
+        let listing = _directory(&state, shared.as_deref()).list().await?;
+        Ok(SpacesResponse {
+            items: listing.items.iter().map(_space_response).collect(),
+            limit: listing.limit,
+            can_create: listing.can_create,
+        })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn create_space(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceCreateRequest>,
+) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let info = _carry_out(&runtime, move |spaces| async move {
+            spaces.create(&body.name, &body.color).await
+        })
+        .await?;
+        _space(&state, &runtime, &info.space_id).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn space_detail(Path(space_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        _space(&state, &runtime, &space_id).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn update_space(
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceUpdateRequest>,
+) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let changes = SpaceChanges {
+            name: body.name,
+            color: body.color,
+            notify: body.notify,
+        };
+        let id = space_id.clone();
+        _carry_out(
+            &runtime,
+            move |spaces| async move { spaces.change(&id, &changes).await },
+        )
+        .await?;
+        _space(&state, &runtime, &space_id).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn delete_space(
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceDeleteRequest>,
+) -> Response {
+    let result = async {
+        _carry_out(&_runtime(&state)?, move |spaces| async move {
+            spaces.delete(&space_id, &body.confirm_name).await
+        })
+        .await?;
+        Ok(SpaceDeletedResponse { deleted: true })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn leave_space(
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    OptionalValidJson(body): OptionalValidJson<SpaceLeaveRequest>,
+) -> Response {
+    let discard_pending = body.unwrap_or_default().discard_pending;
+    let result = async {
+        _carry_out(&_runtime(&state)?, move |spaces| async move {
+            spaces.leave(&space_id, discard_pending).await
+        })
+        .await?;
+        Ok(SpaceLeftResponse { left: true })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn dismiss_space(
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        _carry_out(&_runtime(&state)?, move |spaces| async move {
+            spaces.dismiss(&space_id).await
+        })
+        .await?;
+        Ok(SpaceDismissedResponse { dismissed: true })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn repair_space(Path(space_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let id = space_id.clone();
+        _carry_out(&runtime, move |spaces| async move { spaces.repair_access(&id).await }).await?;
+        _space(&state, &runtime, &space_id).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+// Members -----------------------------------------------------------------------------------------------------
+
+pub async fn list_members(
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    query: QueryParams,
+    headers: HeaderMap,
+) -> Response {
+    let include_former = match query.boolean("include_former", false) {
+        Ok(include_former) => include_former,
+        Err(issue) => return request_validation_response(&[issue]),
+    };
+    let result = async {
+        let people = _runtime(&state)?.spaces.people(&space_id, include_former).await?;
+        Ok(SpaceMembersResponse {
+            items: people.iter().map(_member_response).collect(),
+        })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn remove_member(
+    Path((space_id, user_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let user_id = _user_id(&user_id)?;
+        let (telegram_removed, member) = _carry_out(&runtime, move |spaces| async move {
+            let telegram_removed = spaces.remove_member(&space_id, user_id).await?;
+            Ok((telegram_removed, spaces.person(&space_id, user_id).await?))
+        })
+        .await?;
+        Ok(SpaceMemberRemovalResponse {
+            member: _member_response(&member),
+            telegram_removed,
+        })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn member_avatar(
+    Path((space_id, user_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let photo = async {
+        let user_id = _user_id(&user_id)?;
+        let photo = _runtime(&state)?.spaces.member_photo(&space_id, user_id).await?;
+        photo
+            .filter(|jpeg| !jpeg.is_empty())
+            .ok_or_else(|| DomainError::simple("avatar_not_found", "This person has no profile photo"))
+    }
+    .await;
+    match photo {
+        Ok(jpeg) => {
+            let mut response = Response::new(Body::from(jpeg));
+            let headers = response.headers_mut();
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
+            response
+        }
+        Err(error) => _error_response(&headers, &error),
+    }
+}
+
+pub async fn verify_member(
+    Path((space_id, user_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceVerifyRequest>,
+) -> Response {
+    let result = async {
+        let user_id = _user_id(&user_id)?;
+        let member = _runtime(&state)?
+            .spaces
+            .verify_member(&space_id, user_id, body.verified, body.safety_emojis.as_deref())
+            .await?;
+        Ok(_member_response(&member))
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+// Invitations -------------------------------------------------------------------------------------------------
+
+pub async fn create_invite(
+    Path(space_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let invite = _carry_out(&_runtime(&state)?, move |spaces| async move {
+            spaces.create_invite(&space_id).await
+        })
+        .await?;
+        Ok(_invite_response(&invite))
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn list_invites(Path(space_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let invites = _runtime(&state)?.spaces.invites(&space_id).await?;
+        Ok(SpaceInvitesResponse {
+            items: invites.iter().map(_invite_response).collect(),
+        })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn revoke_invite(
+    Path((space_id, invite_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let invite = _carry_out(&_runtime(&state)?, move |spaces| async move {
+            spaces.revoke_invite(&space_id, &invite_id).await
+        })
+        .await?;
+        Ok(_invite_response(&invite))
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn approve_request(
+    Path((space_id, invite_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceApproveRequest>,
+) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let sign_pub = body
+            .sign_pub
+            .as_deref()
+            .map(|value| {
+                b64url_decode(value).map_err(|_| {
+                    let mut details = Map::new();
+                    details.insert("field".into(), "sign_pub".into());
+                    DomainError::validation_failed("sign_pub is not base64url", details)
+                })
+            })
+            .transpose()?;
+        let approval = RequestApproval {
+            user_id: body.user_id,
+            sign_pub,
+            emojis_match: body.emojis_match,
+        };
+        let invite = _carry_out(&runtime, move |spaces| async move {
+            spaces.approve_request(&space_id, &invite_id, &approval).await
+        })
+        .await?;
+        Ok(_invite_response(&invite))
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn reject_request(
+    Path((space_id, invite_id)): Path<(String, String)>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceRejectRequest>,
+) -> Response {
+    let result = async {
+        let invite = _carry_out(&_runtime(&state)?, move |spaces| async move {
+            spaces.reject_request(&space_id, &invite_id, body.user_id).await
+        })
+        .await?;
+        Ok(_invite_response(&invite))
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+// Joins -------------------------------------------------------------------------------------------------------
+
+pub async fn preview_join(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Result<ValidJson<SpaceLinkRequest>, Response>,
+) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let Ok(ValidJson(body)) = body else {
+            return Ok(None);
+        };
+        runtime.spaces.preview_join(&body.link).await.map(Some)
+    }
+    .await;
+    match result {
+        Ok(Some(preview)) => ok_json(&_preview_response(&preview)),
+        Ok(None) => _missing_link(),
+        Err(error) => _error_response(&headers, &error),
+    }
+}
+
+pub async fn start_join(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Result<ValidJson<SpaceLinkRequest>, Response>,
+) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let Ok(ValidJson(body)) = body else {
+            return Ok(None);
+        };
+        let join = _carry_out(&runtime, move |spaces| async move { spaces.join(&body.link).await }).await?;
+        _join_response(&runtime.spaces, &join).await.map(Some)
+    }
+    .await;
+    match result {
+        Ok(Some(join)) => ok_json(&join),
+        Ok(None) => _missing_link(),
+        Err(error) => _error_response(&headers, &error),
+    }
+}
+
+pub async fn list_joins(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let mut items = Vec::new();
+        for join in runtime.spaces.joins().await? {
+            items.push(_join_response(&runtime.spaces, &join).await?);
+        }
+        Ok(SpaceJoinsResponse { items })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn join_detail(Path(join_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let join = runtime.spaces.join_status(&join_id).await?;
+        _join_response(&runtime.spaces, &join).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn cancel_join(Path(join_id): Path<String>, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async {
+        let runtime = _runtime(&state)?;
+        let join = _carry_out(
+            &runtime,
+            move |spaces| async move { spaces.cancel_join(&join_id).await },
+        )
+        .await?;
+        _join_response(&runtime.spaces, &join).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+// Helpers -----------------------------------------------------------------------------------------------------
+
+/// The shared spaces of this process, or `spaces_disabled`.
+fn _runtime(state: &AppState) -> Result<Arc<SpacesRuntime>, DomainError> {
+    state
+        .services
+        .shared_spaces()?
+        .ok_or_else(|| invite_error(SPACES_DISABLED))
+}
+
+fn _directory(state: &AppState, shared: Option<&SpacesRuntime>) -> SpaceDirectory {
+    SpaceDirectory::new(
+        Arc::new(SQLiteSpaceRepository::new(state.services.database.clone())),
+        Some(state.services.sync_status_provider.clone()),
+        shared.map(|runtime| runtime.spaces.clone()),
+    )
+}
+
+async fn _space(state: &AppState, runtime: &SpacesRuntime, space_id: &str) -> Result<SpaceResponse, DomainError> {
+    let overview = _directory(state, Some(runtime)).space(space_id).await?;
+    Ok(_space_response(&overview))
+}
+
+/// Runs a change on its own task, so a client that stops waiting does not cut it in half, and wakes the worker's
+/// supervisor for the rest of it.
+async fn _carry_out<T, F, Fut>(runtime: &Arc<SpacesRuntime>, change: F) -> Result<T, DomainError>
+where
+    T: Send + 'static,
+    F: FnOnce(Arc<SharedSpaces>) -> Fut,
+    Fut: Future<Output = Result<T, DomainError>> + Send + 'static,
+{
+    let work = change(runtime.spaces.clone());
+    let wake = runtime.wake.clone();
+    let task = tokio::spawn(async move {
+        let result = work.await;
+        // Also after a failure: what was written down before it is finished by the reconciler.
+        wake.notify_one();
+        result
+    });
+    task.await.map_err(|_| DomainError::storage_unavailable("spaces"))?
+}
+
+fn _user_id(value: &str) -> Result<i64, DomainError> {
+    value
+        .parse()
+        .map_err(|_| DomainError::simple("space_member_not_found", "Member not found"))
+}
+
+fn _missing_link() -> Response {
+    request_validation_response(&[ValidationIssue::missing(body_loc("link"))])
+}
+
+fn _respond<T: Serialize>(headers: &HeaderMap, result: Result<T, DomainError>) -> Response {
+    match result {
+        Ok(value) => {
+            let mut response = ok_json(&value);
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        Err(error) => _error_response(headers, &error),
+    }
+}
+
+/// Space codes by the shared mapping; what Telegram and the personal vault answer, as in the account routes.
+pub fn _error_response(headers: &HeaderMap, error: &DomainError) -> Response {
+    if routes_common::_status_code(error) == StatusCode::BAD_REQUEST {
+        routes_account::domain_error_response(headers, error)
+    } else {
+        routes_common::_domain_error_response(headers, error)
+    }
+}
+
+pub fn _space_response(space: &SpaceOverview) -> SpaceResponse {
+    SpaceResponse {
+        id: space.info.space_id.clone(),
+        kind: space.info.kind.as_str().to_string(),
+        name: space.info.name.clone(),
+        color: space.info.color.clone(),
+        role: space.info.role.as_str().to_string(),
+        state: space.info.state.as_str().to_string(),
+        owner: space.owner_user_id.map(|user_id| SpaceOwnerResponse {
+            user_id,
+            name: space.owner_name.clone().unwrap_or_default(),
+        }),
+        members_count: space.members,
+        created_at: isoformat(&space.created_at),
+        joined_at: isoformat_opt(space.joined_at.as_ref()),
+        ended_at: isoformat_opt(space.ended_at.as_ref()),
+        usage: SpaceUsageResponse {
+            files: space.usage.files,
+            bytes: space.usage.bytes,
+        },
+        bootstrap: _bootstrap(space.bootstrap.as_ref()),
+        notify: space.notify,
+        pending_requests: space.pending_requests,
+        leaving: space.leaving,
+        deleting: space.deleting,
+        repairing: space.repairing,
+        pending_removals: space.pending_removals.clone(),
+        error: space.sync_error.as_ref().map(|code| _error(code, Map::new())),
+    }
+}
+
+pub fn _member_response(member: &MemberView) -> SpaceMemberResponse {
+    let record = &member.record;
+    SpaceMemberResponse {
+        user_id: record.user_id,
+        name: record.name.clone(),
+        username: record.username.clone(),
+        role: record.role.as_str().to_string(),
+        me: member.me,
+        added_at: isoformat(&record.added_at),
+        removed_at: isoformat_opt(record.removed_at.as_ref()),
+        left_at: isoformat_opt(record.left_at.as_ref()),
+        verified: member.verified,
+        safety_emojis: member.safety_emojis.clone(),
+        key_changed: member.key_changed,
+    }
+}
+
+fn _keys_response(keys: &RequestKeys) -> SpaceRequestKeysResponse {
+    SpaceRequestKeysResponse {
+        user_id: keys.user_id,
+        sign_pub: b64url_encode(&keys.sign_pub),
+        safety_emojis: keys.safety_emojis.clone(),
+    }
+}
+
+pub fn _invite_response(view: &InviteView) -> SpaceInviteResponse {
+    let invite = &view.invite;
+    // As in pairing, a scanned code opens the verified https link when there is a public site.
+    let scanned = view.web_link.as_deref().or(view.deep_link.as_deref());
+    SpaceInviteResponse {
+        id: invite.id.clone(),
+        space_id: invite.space_id.clone(),
+        state: invite.state.as_str().to_string(),
+        created_at: isoformat(&invite.created_at),
+        expires_at: isoformat(&invite.expires_at),
+        link: view.deep_link.clone(),
+        web_link: view.web_link.clone(),
+        qr: scanned.map(|link| qr_matrix(link, true)),
+        requests: view
+            .requests
+            .iter()
+            .map(|request| SpaceInviteRequestResponse {
+                user_id: request.user_id,
+                name: request.name.clone(),
+                username: request.username.clone(),
+                is_contact: request.is_contact,
+                requested_at: isoformat(&request.requested_at),
+                state: request.state.as_str().to_string(),
+            })
+            .collect(),
+        readmissions: view.readmissions.iter().map(_keys_response).collect(),
+        introduced: view.introduced.iter().map(_keys_response).collect(),
+        approved: invite.approved_user_id.map(|user_id| SpaceInviteApprovedResponse {
+            user_id,
+            name: view
+                .requests
+                .iter()
+                .find(|request| request.user_id == user_id)
+                .map(|request| request.name.clone())
+                .unwrap_or_default(),
+        }),
+    }
+}
+
+fn _preview_response(preview: &JoinPreview) -> SpaceJoinPreviewResponse {
+    SpaceJoinPreviewResponse {
+        space: JoinSpaceResponse {
+            name: preview.name.clone(),
+            color: preview.color.clone(),
+        },
+        owner: JoinOwnerResponse {
+            name: Some(preview.owner_name.clone()),
+        },
+        expires_at: isoformat(&preview.expires_at),
+        already_member: preview.already_member,
+        can_join: preview.can_join,
+        reason: preview.reason.map(|reason| reason.as_str().to_string()),
+    }
+}
+
+async fn _join_response(spaces: &SharedSpaces, join: &JoinRow) -> Result<SpaceJoinResponse, DomainError> {
+    Ok(SpaceJoinResponse {
+        id: join.id.clone(),
+        state: join.state.as_str().to_string(),
+        space_id: join.space_id.clone(),
+        space: JoinSpaceResponse {
+            name: join.name.clone(),
+            color: join.color.clone(),
+        },
+        owner: JoinOwnerResponse {
+            name: join.owner_name.clone(),
+        },
+        created_at: isoformat(&join.created_at),
+        expires_at: isoformat(&join.expires_at),
+        safety_emojis: spaces.join_safety_emojis(&join.id).await?,
+        error: join.error_code.as_deref().map(_join_error),
+    })
+}
+
+fn _join_error(code: &str) -> SyncErrorResponse {
+    let known = if code == SPACE_GRANT_INVALID {
+        grant_invalid("")
+    } else {
+        invite_error(code)
+    };
+    if known.code != code {
+        return _error(code, Map::new());
+    }
+    SyncErrorResponse {
+        code: known.code,
+        message: known.message,
+        details: Map::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bento_domain::space_invites::{InviteRow, InviteState};
+    use chrono::{Duration, TimeZone, Utc};
+
+    #[test]
+    fn a_join_error_says_what_happened() {
+        let stale = _join_error("space_invite_stale");
+        assert_eq!(
+            stale.message,
+            "The organizer changed keys after sending this invitation"
+        );
+        let grant = _join_error("space_grant_invalid");
+        assert_eq!(grant.code, "space_grant_invalid");
+        assert!(grant.details.is_empty());
+        assert_eq!(_join_error("telegram_network").message, "Telegram is unreachable");
+    }
+
+    #[test]
+    fn an_invitation_without_a_link_has_no_code_to_scan() {
+        let created_at = Utc.with_ymd_and_hms(2026, 12, 23, 10, 0, 0).unwrap();
+        let mut view = InviteView {
+            invite: InviteRow {
+                id: "inv_1".into(),
+                space_id: "spc_1".into(),
+                created_at,
+                expires_at: created_at + Duration::days(7),
+                state: InviteState::Open,
+                approved_user_id: None,
+                completed_at: None,
+            },
+            requests: Vec::new(),
+            readmissions: Vec::new(),
+            introduced: vec![RequestKeys {
+                user_id: 7,
+                sign_pub: vec![1, 2, 3],
+                safety_emojis: vec!["🐙".into()],
+            }],
+            deep_link: Some("bento://invite?v=1&d=abc".into()),
+            web_link: None,
+        };
+
+        let open = _invite_response(&view);
+        assert_eq!(open.qr, Some(qr_matrix("bento://invite?v=1&d=abc", true)));
+        assert_eq!(open.introduced[0].sign_pub, "AQID");
+
+        view.web_link = Some("https://bento.example/invite#v=1&d=abc".into());
+        let site = _invite_response(&view);
+        assert_eq!(site.qr, Some(qr_matrix("https://bento.example/invite#v=1&d=abc", true)));
+
+        (view.deep_link, view.web_link) = (None, None);
+        view.invite.state = InviteState::Revoked;
+        assert!(_invite_response(&view).qr.is_none());
+    }
+
+    #[tokio::test]
+    async fn errors_of_telegram_and_the_vault_keep_their_status() {
+        for (code, status) in [
+            ("spaces_disabled", 404),
+            ("space_owner_required", 403),
+            ("space_invite_expired", 410),
+            ("telegram_network", 503),
+            ("telegram_flood_wait", 429),
+            ("vault_locked", 409),
+            ("avatar_not_found", 404),
+            ("validation_failed", 400),
+        ] {
+            let response = _error_response(&HeaderMap::new(), &DomainError::simple(code, "message"));
+            assert_eq!(response.status().as_u16(), status, "{code}");
+        }
+    }
+}

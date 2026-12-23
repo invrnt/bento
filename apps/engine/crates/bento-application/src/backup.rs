@@ -293,7 +293,9 @@ impl BackupAssetsPort for AssetRepositoryBackupAssets {
     }
 
     async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
-        self.0.get_by_sha256_any(sha256).await
+        // Only a personal copy is a backup: a shared one goes away with the space.
+        let known = self.0.get_by_sha256_any(sha256).await?;
+        Ok(known.filter(|asset| asset.space_id == PERSONAL_SPACE_ID))
     }
 }
 
@@ -1667,6 +1669,7 @@ impl BackupService {
                     placement: None,
                     sidecar_taken_ms: None,
                     sidecar_gps: None,
+                    space_id: PERSONAL_SPACE_ID.to_string(),
                 })
                 .await?;
             Ok(self.ingested(&result, AssetSourceKind::FolderBackup, source).await?)
@@ -2267,6 +2270,7 @@ impl BackupService {
                         placement: Some(Placement::Auto),
                         sidecar_taken_ms: None,
                         sidecar_gps: None,
+                        space_id: PERSONAL_SPACE_ID.to_string(),
                     })
                     .await?;
                 let linked = self.ingested(&result, AssetSourceKind::PhoneFolder, source).await?;

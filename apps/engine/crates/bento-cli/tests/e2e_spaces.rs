@@ -1,0 +1,453 @@
+//! Journeys S1-S8 of shared spaces (`docs/design/shared-spaces.md`) across real processes: several people, each with
+//! their own Telegram account and devices, over one fake cloud. Everything a person does goes through HTTP.
+//!
+//! Two stories, because each step needs what the ones before it left. They run by default (CI runs no ignored test),
+//! on Linux only: the other platforms' jobs are about their native libraries.
+#![cfg(target_os = "linux")]
+
+mod e2e_support;
+
+use bento_domain::sync::SyncOpKind;
+use e2e_support::relay::RelayDouble;
+use e2e_support::spaces::*;
+use e2e_support::*;
+use reqwest::Method;
+use serde_json::{Value, json};
+
+/// S1, S2, S6, S5, S3 and S7: Ana's family space seen from Carlos's side.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn carlos_in_the_family_space() {
+    let relay = RelayDouble::start().await;
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path(), &relay.url);
+    let ((ana, _), (laptop, _)) = tokio::join!(
+        first_device(&world, "ana", "laptop"),
+        first_device(&world, "carlos", "laptop")
+    );
+
+    let family = s1_carlos_joins_and_what_he_adds_is_his(&ana, &laptop).await;
+    let phone = s2_the_space_appears_on_a_second_device(&world, &laptop, &family).await;
+    s6_only_ana_deletes_what_ana_added(&world, &ana, &laptop, &family).await;
+    let recovery_code = s5_a_lost_phone_reads_nothing_new(&world, &ana, &laptop, phone, &family).await;
+    let tablet = s3_everything_comes_back_with_the_recovery_kit(&world, laptop, &recovery_code, &family).await;
+    s7_leaving_keeps_the_uploads_and_changes_the_keys(&ana, &tablet, &family).await;
+    assert_not_logged(&[&ana, &tablet], &[family.link]);
+}
+
+/// S4 and S8, with a third member.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_family_space_loses_a_member_and_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path(), "");
+    let ((ana, _), (carlos, _), (beto, _)) = tokio::join!(
+        first_device(&world, "ana", "laptop"),
+        first_device(&world, "carlos", "laptop"),
+        first_device(&world, "beto", "laptop")
+    );
+    let space = create_space(&ana, "Familia").await;
+    let (_, first) = admit(&ana, &carlos, &space, CARLOS).await;
+    let (_, second) = admit(&ana, &beto, &space, BETO).await;
+
+    s4_a_removed_member_is_out_and_the_others_go_on(&world, &ana, &carlos, &beto, &space).await;
+    s8_deleting_the_space_leaves_nothing(&ana, &beto, &space).await;
+    assert_not_logged(&[&ana, &carlos, &beto], &[first, second]);
+}
+
+struct FamilySpace {
+    id: String,
+    link: String,
+    anas_photo: String,
+    carlos_photo: String,
+}
+
+fn is_live(device: &Device, asset_id: &str) -> bool {
+    let sql = format!("SELECT id FROM assets WHERE id = '{asset_id}' AND deleted_at IS NULL");
+    query(device, &sql) == [asset_id]
+}
+
+async fn in_trash(device: &Device, asset_id: &str) -> bool {
+    items(&device.get("/trash").await)
+        .iter()
+        .any(|item| item["id"] == asset_id)
+}
+
+async fn device_id(device: &Device, current: bool) -> String {
+    let devices = items(&device.get("/devices").await);
+    let found = devices
+        .iter()
+        .find(|item| item["current"] == current && item["removed_at"].is_null());
+    s(&found.expect("the device is listed")["id"])
+}
+
+async fn s1_carlos_joins_and_what_he_adds_is_his(ana: &Device, carlos: &Device) -> FamilySpace {
+    let id = create_space(ana, "Familia").await;
+    let anas_photo = upload_to_space(ana, &id, "ana.txt", &unique_bytes("ana"), "text/plain").await;
+    let (join, link) = admit(ana, carlos, &id, CARLOS).await;
+    assert_eq!(join["space_id"], id.as_str());
+    assert_eq!(join["owner"]["name"], "Ana Demo");
+    for device in [ana, carlos] {
+        assert_eq!(member_ids(device, &id).await, [ANA, CARLOS], "{}", device.name);
+    }
+    let joined = attention(carlos, "space_joined").await;
+    assert_eq!(joined.len(), 1, "{joined:?}");
+    assert_eq!(joined[0]["params"]["name"], "Familia");
+    assert!(attention(ana, "space_join_request").await.is_empty());
+
+    // Both screens show the same emojis.
+    let of_carlos = member(ana, &id, CARLOS).await["safety_emojis"].clone();
+    assert!(of_carlos.as_array().is_some_and(|emojis| !emojis.is_empty()));
+    assert_eq!(of_carlos, member(carlos, &id, ANA).await["safety_emojis"]);
+
+    let photo = photo_bytes();
+    let carlos_photo = upload_to_space(carlos, &id, "carlos.jpg", &photo, "image/jpeg").await;
+    let seen = wait_for_asset(ana, &carlos_photo).await;
+    assert_eq!(seen["space_id"], id.as_str());
+    assert_eq!(added_by(ana, &id, &carlos_photo).await, "Carlos Ruiz");
+    assert_eq!(ana.download(&carlos_photo).await, photo);
+    // What was there before he came is his too.
+    wait_for_asset(carlos, &anas_photo).await;
+    assert_eq!(added_by(carlos, &id, &anas_photo).await, "Ana Demo");
+    assert_eq!(carlos.download(&anas_photo).await, unique_bytes("ana"));
+    FamilySpace {
+        id,
+        link,
+        anas_photo,
+        carlos_photo,
+    }
+}
+
+async fn s2_the_space_appears_on_a_second_device(world: &World, laptop: &Device, family: &FamilySpace) -> Device {
+    let mut phone = new_spaces_device(world, "carlos", "phone");
+    phone.options.manual_login = true;
+    phone.start(true).await;
+    pair_over_relay(laptop, &phone).await;
+    wait_for_vault_ready(&phone, 40.0).await;
+
+    let space = wait_for_active_space(&phone, &family.id).await;
+    assert_eq!((&space["name"], &space["role"]), (&json!("Familia"), &json!("member")));
+    for asset_id in [&family.anas_photo, &family.carlos_photo] {
+        wait_for_asset(&phone, asset_id).await;
+    }
+    assert_eq!(phone.download(&family.anas_photo).await, unique_bytes("ana"));
+    // Pairing is not joining: nobody is told that this person joined.
+    assert!(attention(&phone, "space_joined").await.is_empty());
+    phone
+}
+
+async fn s6_only_ana_deletes_what_ana_added(world: &World, ana: &Device, carlos: &Device, family: &FamilySpace) {
+    let (space, photo) = (&family.id, &family.anas_photo);
+    let spare = upload_to_space(carlos, space, "sobra.txt", &unique_bytes("sobra"), "text/plain").await;
+    wait_for_asset(ana, &spare).await;
+
+    carlos.delete(&format!("/assets/{photo}")).await;
+    carlos.delete(&format!("/assets/{spare}")).await;
+    settle_until(
+        &[],
+        async || (in_trash(ana, photo).await && in_trash(ana, &spare).await).then_some(()),
+        "what Carlos deleted in Ana's trash",
+    )
+    .await;
+    let refused = carlos
+        .request(Method::POST, "/trash/purge", Some(json!({"ids": [photo]})), &[403])
+        .await;
+    assert_eq!(refused.json()["error"]["code"], "space_purge_not_allowed");
+    let bulk = carlos.post("/trash/purge", json!({"ids": [photo, spare]})).await;
+    assert_eq!(bulk["kept"], 1, "{bulk}");
+    assert!(bulk["purged"] == 1 || bulk["deferred"] == json!([spare]), "{bulk}");
+    settle_until(
+        &[],
+        async || ana.asset(&spare).await.is_none().then_some(()),
+        "Carlos's own file gone from Ana's device",
+    )
+    .await;
+    assert!(in_trash(carlos, photo).await && in_trash(ana, photo).await);
+
+    let restored = ana.post("/trash/restore", json!({"ids": [photo]})).await;
+    assert_eq!(restored["restored"], 1);
+    settle_until(
+        &[],
+        async || is_live(carlos, photo).then_some(()),
+        "Ana's file back on Carlos's device",
+    )
+    .await;
+
+    // A client that skips the check: Carlos's real keys, his own account, and an op nobody may accept from him.
+    let refused_ops = |device: &Device| -> i64 {
+        state_value(device, space, "skipped_ops").map_or(0, |count| count.parse().unwrap())
+    };
+    let before = refused_ops(ana);
+    let keys = space_keys(carlos, space).await;
+    let telegram = bare_telegram(world, CARLOS).await;
+    let purge = operation(&device_id(carlos, true).await, SyncOpKind::Purge, photo, json!({}));
+    post_batch(&telegram, &space_layout(carlos, space), CARLOS, &keys, purge).await;
+    settle_until(
+        &[],
+        async || (refused_ops(ana) > before).then_some(()),
+        "Ana's device refusing the forged purge",
+    )
+    .await;
+    assert!(is_live(ana, photo));
+    assert_eq!(ana.download(photo).await, unique_bytes("ana"));
+}
+
+/// Returns the recovery code Carlos has after removing the phone.
+async fn s5_a_lost_phone_reads_nothing_new(
+    world: &World,
+    ana: &Device,
+    laptop: &Device,
+    mut phone: Device,
+    family: &FamilySpace,
+) -> String {
+    let space = &family.id;
+    let stolen = space_keys(&phone, space).await;
+    phone.stop();
+    let phone_id = device_id(laptop, false).await;
+    let removal = laptop.delete(&format!("/devices/{phone_id}")).await;
+    let recovery_code = s(&removal["recovery_code"]);
+
+    let version = format!(
+        "SELECT CAST(key_version AS TEXT) FROM space_members \
+         WHERE space_id = '{space}' AND user_id = {CARLOS}"
+    );
+    let old_version = stolen.member.key_version;
+    settle_until(
+        &[laptop, ana],
+        async || {
+            let known = [ana, laptop].map(|device| query(device, &version)[0].parse::<i64>().unwrap());
+            known.iter().all(|version| *version > old_version).then_some(())
+        },
+        "Carlos's new keys",
+    )
+    .await;
+    for device in [ana, laptop] {
+        assert_eq!(member_ids(device, space).await, [ANA, CARLOS], "{}", device.name);
+    }
+    wait_for_active_space(laptop, space).await;
+    let current = settle_until(
+        &[laptop, ana],
+        async || {
+            let keys = space_keys(laptop, space).await;
+            (keys.keyring.current_epoch > stolen.keyring.current_epoch).then_some(keys)
+        },
+        "the space's new key",
+    )
+    .await;
+
+    // The laptop goes on, in both directions, and the phone's keys open none of it.
+    let telegram = bare_telegram(world, CARLOS).await;
+    let layout = space_layout(laptop, space);
+    let before = last_sync_message(&telegram, &layout).await;
+    let new = upload_to_space(ana, space, "nuevo.txt", &unique_bytes("nuevo"), "text/plain").await;
+    wait_for_asset(laptop, &new).await;
+    assert_eq!(laptop.download(&new).await, unique_bytes("nuevo"));
+    let reply = upload_to_space(laptop, space, "respuesta.txt", &unique_bytes("respuesta"), "text/plain").await;
+    wait_for_asset(ana, &reply).await;
+    let (readable, posted) = readable_batches(&telegram, &layout, &current.keyring, before).await;
+    assert!(posted >= 2 && readable == posted, "{readable} of {posted}");
+    let (readable, _) = readable_batches(&telegram, &layout, &stolen.keyring, before).await;
+    assert_eq!(readable, 0, "the lost phone's keys open new data");
+
+    let forged = operation(
+        &phone_id,
+        SyncOpKind::Upsert,
+        "asset_forged_phone",
+        asset_fields("falsa.jpg"),
+    );
+    let message_id = post_batch(&telegram, &layout, CARLOS, &stolen, forged).await;
+    for device in [ana, laptop] {
+        assert_eq!(wait_for_skipped(device, space, message_id).await, "below_epoch_floor");
+        assert!(device.asset("asset_forged_phone").await.is_none(), "{}", device.name);
+    }
+    recovery_code
+}
+
+async fn s3_everything_comes_back_with_the_recovery_kit(
+    world: &World,
+    mut laptop: Device,
+    recovery_code: &str,
+    family: &FamilySpace,
+) -> Device {
+    laptop.stop();
+    std::fs::remove_dir_all(laptop.data_dir()).unwrap();
+    drop(laptop);
+
+    let tablet = spaces_device(world, "carlos", "tablet").await;
+    tablet.sign_in_with_qr().await;
+    assert_eq!(tablet.get("/vault").await["state"], "locked");
+    tablet
+        .post("/vault/unlock", json!({"recovery_code": recovery_code}))
+        .await;
+    wait_for_vault_ready(&tablet, 60.0).await;
+    let space = wait_for_active_space(&tablet, &family.id).await;
+    assert_eq!(space["name"], "Familia");
+    for asset_id in [&family.anas_photo, &family.carlos_photo] {
+        wait_for_asset(&tablet, asset_id).await;
+    }
+    assert_eq!(tablet.download(&family.carlos_photo).await, photo_bytes());
+    assert_eq!(added_by(&tablet, &family.id, &family.carlos_photo).await, "Carlos Ruiz");
+    tablet
+}
+
+async fn s7_leaving_keeps_the_uploads_and_changes_the_keys(ana: &Device, carlos: &Device, family: &FamilySpace) {
+    let space = &family.id;
+    let refused = ana
+        .request(Method::POST, &format!("/spaces/{space}/leave"), None, &[409])
+        .await;
+    assert_eq!(refused.json()["error"]["code"], "space_owner_cannot_leave");
+    let before = space_keys(ana, space).await.keyring.current_epoch;
+
+    // Nothing of his is still on its way, so nobody has to be asked.
+    settle_until(
+        &[],
+        async || {
+            let answer = carlos
+                .request(Method::POST, &format!("/spaces/{space}/leave"), None, &[200, 409])
+                .await;
+            if answer.status.as_u16() == 200 {
+                assert_eq!(answer.json(), json!({"left": true}));
+                return Some(());
+            }
+            assert_eq!(answer.json()["error"]["code"], "space_uploads_pending");
+            None
+        },
+        "Carlos leaving",
+    )
+    .await;
+    assert_eq!(wait_for_end(carlos, space).await, "left");
+    assert!(carlos.asset(&family.anas_photo).await.is_none());
+    assert!(carlos.asset(&family.carlos_photo).await.is_none());
+    for kind in ["space_removed", "space_closed"] {
+        assert!(attention(carlos, kind).await.is_empty(), "they did it themselves");
+    }
+    let dismissed = carlos.post(&format!("/spaces/{space}/dismiss"), Value::Null).await;
+    assert_eq!(dismissed, json!({"dismissed": true}));
+    assert!(listed(carlos, space).await.is_none());
+
+    settle_until(
+        &[ana],
+        async || {
+            let epoch = space_keys(ana, space).await.keyring.current_epoch;
+            let settled = listed(ana, space).await.unwrap()["pending_removals"] == json!([]);
+            (epoch > before && settled && member_ids(ana, space).await == [ANA]).then_some(())
+        },
+        "new keys without Carlos",
+    )
+    .await;
+    assert!(!member(ana, space, CARLOS).await["left_at"].is_null());
+    assert_eq!(added_by(ana, space, &family.carlos_photo).await, "Carlos Ruiz");
+    assert_eq!(ana.download(&family.carlos_photo).await, photo_bytes());
+}
+
+async fn s4_a_removed_member_is_out_and_the_others_go_on(
+    world: &World,
+    ana: &Device,
+    carlos: &Device,
+    beto: &Device,
+    space: &str,
+) {
+    // Carlos was there when Beto came.
+    let news = settle_until(
+        &[carlos],
+        async || {
+            let news = attention(carlos, "space_member_joined").await;
+            (!news.is_empty()).then_some(news)
+        },
+        "the news of Beto",
+    )
+    .await;
+    assert_eq!((news.len(), &news[0]["params"]["user_id"]), (1, &json!(BETO)));
+    let photo = upload_to_space(ana, space, "familia.txt", &unique_bytes("familia"), "text/plain").await;
+    for device in [carlos, beto] {
+        wait_for_asset(device, &photo).await;
+    }
+    let old_keys = space_keys(carlos, space).await;
+    let carlos_device = device_id(carlos, true).await;
+    let not_owner = beto
+        .request(
+            Method::DELETE,
+            &format!("/spaces/{space}/members/{CARLOS}"),
+            None,
+            &[403],
+        )
+        .await;
+    assert_eq!(not_owner.json()["error"]["code"], "space_owner_required");
+
+    let removal = ana.delete(&format!("/spaces/{space}/members/{CARLOS}")).await;
+    assert_eq!(removal["telegram_removed"], true);
+    settle_until(
+        &[ana, beto],
+        async || {
+            let settled = listed(ana, space).await.unwrap()["pending_removals"] == json!([]);
+            let known = [member_ids(ana, space).await, member_ids(beto, space).await];
+            (settled && known.iter().all(|ids| ids == &[ANA, BETO])).then_some(())
+        },
+        "Carlos out of the space",
+    )
+    .await;
+
+    // Carlos cannot post any more. Whatever still arrives with his old keys counts for nobody.
+    let telegram = bare_telegram(world, BETO).await;
+    let layout = space_layout(beto, space);
+    let forged = operation(
+        &carlos_device,
+        SyncOpKind::Upsert,
+        "asset_forged",
+        asset_fields("falsa.jpg"),
+    );
+    let message_id = post_batch(&telegram, &layout, CARLOS, &old_keys, forged).await;
+    for device in [ana, beto] {
+        assert_eq!(wait_for_skipped(device, space, message_id).await, "below_epoch_floor");
+        assert!(device.asset("asset_forged").await.is_none(), "{}", device.name);
+    }
+    let after = upload_to_space(beto, space, "despues.txt", &unique_bytes("despues"), "text/plain").await;
+    wait_for_asset(ana, &after).await;
+    assert_eq!(added_by(ana, space, &after).await, "Beto Gómez");
+    assert_eq!(ana.download(&after).await, unique_bytes("despues"));
+
+    assert_eq!(wait_for_end(carlos, space).await, "removed");
+    for asset_id in [&photo, &after] {
+        assert!(carlos.asset(asset_id).await.is_none());
+    }
+    assert_notice_until_dismissed(carlos, space, "space_removed").await;
+}
+
+async fn s8_deleting_the_space_leaves_nothing(ana: &Device, beto: &Device, space: &str) {
+    let path = format!("/spaces/{space}");
+    let wrong = json!({"confirm_name": "Otra"});
+    let mismatch = ana.request(Method::DELETE, &path, Some(wrong), &[400]).await;
+    assert_eq!(mismatch.json()["error"]["code"], "space_confirm_mismatch");
+    let name = json!({"confirm_name": "Familia"});
+    let not_owner = beto.request(Method::DELETE, &path, Some(name.clone()), &[403]).await;
+    assert_eq!(not_owner.json()["error"]["code"], "space_owner_required");
+    let deleted = ana.request(Method::DELETE, &path, Some(name), &[200]).await;
+    assert_eq!(deleted.json(), json!({"deleted": true}));
+
+    assert_eq!(wait_for_end(ana, space).await, "closed");
+    // Beto's device either read that the space was deleted before its channels went, or found them gone.
+    let state = wait_for_end(beto, space).await;
+    assert!(["closed", "removed"].contains(&state.as_str()), "{state}");
+    for device in [ana, beto] {
+        assert_eq!(
+            query(device, "SELECT id FROM assets"),
+            Vec::<String>::new(),
+            "{}",
+            device.name
+        );
+    }
+    assert_notice_until_dismissed(beto, space, &format!("space_{state}")).await;
+    assert!(attention(ana, "space_closed").await.is_empty(), "she did it herself");
+}
+
+/// `kind` is told once, with the name of the organizer, and goes when it is dismissed.
+async fn assert_notice_until_dismissed(device: &Device, space: &str, kind: &str) {
+    let notices = attention(device, kind).await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let params = &notices[0]["params"];
+    assert_eq!(
+        (&params["name"], &params["by"]),
+        (&json!("Familia"), &json!("Ana Demo"))
+    );
+    device.post(&format!("/spaces/{space}/dismiss"), Value::Null).await;
+    assert!(listed(device, space).await.is_none());
+    assert!(attention(device, kind).await.is_empty());
+}

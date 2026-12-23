@@ -156,13 +156,17 @@ impl SQLiteAssetRepository {
         })
     }
 
-    /// Includes trashed assets; a live one wins over a trashed one.
+    /// Includes trashed assets; the personal space wins over shared ones, then a live one over a trashed one.
     pub fn get_by_sha256_any_sync(&self, sha256: &str) -> Result<Option<Asset>, DbError> {
         self.db.with_conn(|conn| {
             let sql = select_assets(
-                "WHERE assets.sha256 = ? ORDER BY (assets.deleted_at IS NOT NULL), assets.created_at DESC, assets.id DESC LIMIT 1",
+                "WHERE assets.sha256 = ? ORDER BY (assets.space_id <> 'personal'), (assets.deleted_at IS NOT NULL), \
+                 assets.created_at DESC, assets.id DESC LIMIT 1",
             );
-            query_model::<AssetModel>(conn, &sql, &[text(sha256)])?.as_ref().map(asset_from_model).transpose()
+            query_model::<AssetModel>(conn, &sql, &[text(sha256)])?
+                .as_ref()
+                .map(asset_from_model)
+                .transpose()
         })
     }
 

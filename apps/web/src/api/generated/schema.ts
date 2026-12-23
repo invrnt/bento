@@ -435,6 +435,15 @@ export type JobsResponse = {
   next_cursor: string | null;
 };
 
+export type JoinOwnerResponse = {
+  name: string | null;
+};
+
+export type JoinSpaceResponse = {
+  color: string | null;
+  name: string;
+};
+
 export type LastGroupRequest = {
   last_group: string;
 };
@@ -800,6 +809,208 @@ export type SmartSearchUpdateResponse = {
 };
 
 export type SortOrder = "asc" | "desc";
+
+export type SpaceApproveRequest = {
+  emojis_match?: boolean;
+  /** The key that was shown (base64url), or null when none was. */
+  sign_pub?: string | null;
+  user_id: number;
+};
+
+export type SpaceCreateRequest = {
+  /** One of `indigo`, `shu`, `green`, `amber`. */
+  color: string;
+  name: string;
+};
+
+export type SpaceDeleteRequest = {
+  /** The space's name. */
+  confirm_name: string;
+};
+
+export type SpaceDeletedResponse = {
+  deleted: boolean;
+};
+
+export type SpaceDismissedResponse = {
+  dismissed: boolean;
+};
+
+export type SpaceInviteApprovedResponse = {
+  name: string;
+  user_id: number;
+};
+
+export type SpaceInviteRequestResponse = {
+  is_contact: boolean;
+  name: string;
+  requested_at: string;
+  /** One of `pending`, `approved`, `dismissed`. */
+  state: string;
+  user_id: number;
+  username: string | null;
+};
+
+export type SpaceInviteResponse = {
+  approved: SpaceInviteApprovedResponse | null;
+  created_at: string;
+  expires_at: string;
+  id: string;
+  /** Requests whose device already showed its keys. */
+  introduced: SpaceRequestKeysResponse[];
+  /** Secret. Null once the invitation is not open. */
+  link: string | null;
+  qr: QrMatrix | null;
+  /** Active members who ask again with new keys: approving needs `sign_pub` and `emojis_match`. */
+  readmissions: SpaceRequestKeysResponse[];
+  requests: SpaceInviteRequestResponse[];
+  space_id: string;
+  /** One of `open`, `approved`, `completed`, `revoked`, `expired`. */
+  state: string;
+  web_link: string | null;
+};
+
+export type SpaceInvitesResponse = {
+  items: SpaceInviteResponse[];
+};
+
+export type SpaceJoinPreviewResponse = {
+  already_member: boolean;
+  can_join: boolean;
+  expires_at: string;
+  owner: JoinOwnerResponse;
+  reason: string | null;
+  space: JoinSpaceResponse;
+};
+
+export type SpaceJoinResponse = {
+  created_at: string;
+  error: SyncErrorResponse | null;
+  expires_at: string;
+  id: string;
+  owner: JoinOwnerResponse;
+  /** What to compare with the organizer's screen; empty once the join needs its keys no more. */
+  safety_emojis: string[];
+  space: JoinSpaceResponse;
+  space_id: string;
+  /** One of `waiting_approval`, `joining`, `bootstrapping`, `completed`, `rejected`, `expired`, `cancelled`, `failed`. */
+  state: string;
+};
+
+export type SpaceJoinsResponse = {
+  items: SpaceJoinResponse[];
+};
+
+export type SpaceLeaveRequest = {
+  discard_pending?: boolean;
+};
+
+export type SpaceLeftResponse = {
+  left: boolean;
+};
+
+export type SpaceLinkRequest = {
+  link: string;
+};
+
+export type SpaceMemberRemovalResponse = {
+  member: SpaceMemberResponse;
+  /** Telegram took them out already; the removal ends when `Space.pending_removals` drops them. */
+  telegram_removed: boolean;
+};
+
+export type SpaceMemberResponse = {
+  added_at: string;
+  /** The member was verified with another key. */
+  key_changed: boolean;
+  left_at: string | null;
+  me: boolean;
+  name: string;
+  removed_at: string | null;
+  /** One of `owner`, `member`. */
+  role: string;
+  /** What both people compare; null for `me` and while the space's keys are not open here. */
+  safety_emojis: string[] | null;
+  user_id: number;
+  username: string | null;
+  /** This person compared the emojis of the member's present key. */
+  verified: boolean;
+};
+
+export type SpaceMembersResponse = {
+  items: SpaceMemberResponse[];
+};
+
+export type SpaceOwnerResponse = {
+  name: string;
+  user_id: number;
+};
+
+export type SpaceRejectRequest = {
+  user_id: number;
+};
+
+/** The exact key a request comes with and the emojis to compare it by. */
+export type SpaceRequestKeysResponse = {
+  safety_emojis: string[];
+  /** base64url; send it back in the approval. */
+  sign_pub: string;
+  user_id: number;
+};
+
+/** The personal space has no name, color or owner. */
+export type SpaceResponse = {
+  bootstrap: SyncBootstrapResponse | null;
+  color: string | null;
+  created_at: string;
+  /** Deletion was asked for and is under way. */
+  deleting: boolean;
+  ended_at: string | null;
+  error: SyncErrorResponse | null;
+  id: string;
+  joined_at: string | null;
+  /** One of `personal`, `shared`. */
+  kind: string;
+  /** Leaving was asked for and is under way. */
+  leaving: boolean;
+  members_count: number;
+  name: string | null;
+  notify: boolean;
+  owner: SpaceOwnerResponse | null;
+  /** User ids being removed. A removal is done only once its id is gone from here. */
+  pending_removals: number[];
+  pending_requests: number;
+  /** Access is being repaired. */
+  repairing: boolean;
+  /** One of `owner`, `member`. */
+  role: string;
+  /** One of `active`, `bootstrapping`, `left`, `removed`, `closed`. */
+  state: string;
+  usage: SpaceUsageResponse;
+};
+
+export type SpaceUpdateRequest = {
+  color?: string | null;
+  name?: string | null;
+  notify?: boolean | null;
+};
+
+export type SpaceUsageResponse = {
+  bytes: number;
+  files: number;
+};
+
+export type SpaceVerifyRequest = {
+  /** The emojis that were on the screen: 409 `space_request_changed` when they are no longer the member's. */
+  safety_emojis?: string[] | null;
+  verified: boolean;
+};
+
+export type SpacesResponse = {
+  can_create: boolean;
+  items: SpaceResponse[];
+  limit: number;
+};
 
 export type StorageMaintenanceStatusResponse = {
   can_reclaim: boolean;

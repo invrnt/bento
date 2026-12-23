@@ -596,4 +596,18 @@ Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
   space_channels}`, `bento_adapters::fake_telegram::spaces` over its accounts and membership.
 - `bento_infrastructure::spaces` (the one composition and the device removal hook), `bento_worker::spaces` (supervisor
   and jobs).
-- Stage 35b and later: `bento_http::routes_spaces`, `bento_cli::commands::spaces`.
+- Stage 35b: `bento_http::routes_spaces` (routes and DTOs only), `bento_application::spaces::directory` (the personal
+  space and the shared ones as one list) and `lifecycle::notices` (Activity). The purge rule is
+  `bento_domain::trash::SharedTrashRow`, applied by `bento_application::trash`.
+- Later: `bento_cli::commands::spaces`.
+
+Stage 35b notes:
+
+- The verification mark is the exact signing key that was compared, kept only on this device. Another key makes
+  `key_changed` true; nothing but `verify` writes the mark.
+- A backup counts a file as already saved only when it is in the personal space: a copy in a shared space goes away with
+  that space.
+- Every request that changes a space runs on a task of its own and then wakes the worker's supervisor, also when it
+  failed, so what was written down before the failure is taken up at once.
+- The organizer's device learns about a join request in a supervisor pass: at most a minute later while nothing else is
+  going on.

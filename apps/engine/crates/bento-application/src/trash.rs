@@ -9,18 +9,20 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use futures::future::BoxFuture;
 use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
 use bento_domain::spaces::{PERSONAL_SPACE_ID, with_space};
 use bento_domain::storage::StorageBackend;
-use bento_domain::trash::{TrashItem, TrashItemType};
+use bento_domain::trash::{SharedTrashRow, TrashItem, TrashItemType};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::repositories::ClockPort;
 use bento_ports::search::SearchIndexPort;
 use bento_ports::trash::{PurgeBlob, PurgeScope};
 
+use crate::spaces::keys::SPACE_PURGE_NOT_ALLOWED;
 use crate::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider};
 
 pub const TRASH_PURGE_PRIORITY: i64 = 7;
@@ -44,7 +46,12 @@ pub struct TrashEntry {
 pub struct PurgeResult {
     pub purged: i64,
     pub deferred: Vec<String>,
+    /// Items of shared spaces this person may not delete for good: they stay in the trash.
+    pub kept: i64,
 }
+
+/// This person's Telegram account; `None` while the vault is closed.
+pub type AccountIdFn = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<i64>, DomainError>> + Send + Sync>;
 
 #[async_trait]
 pub trait TrashCatalogPort: Send + Sync {
@@ -68,6 +75,9 @@ pub trait TrashCatalogPort: Send + Sync {
     async fn mark_remote_deleted(&self, blob_ids: &[String]) -> Result<(), DomainError>;
 
     async fn thumbnail_asset_ids(&self, asset_ids: &[String]) -> Result<HashSet<String>, DomainError>;
+
+    /// The rows of `scope` that belong to a shared space.
+    async fn shared_rows(&self, scope: &PurgeScope) -> Result<Vec<SharedTrashRow>, DomainError>;
 }
 
 #[async_trait]
@@ -87,6 +97,7 @@ pub struct TrashService {
     jobs: Arc<dyn JobQueuePort>,
     clock: Arc<dyn ClockPort>,
     search_indexes: Vec<Arc<dyn SearchIndexPort>>,
+    account_id: Option<AccountIdFn>,
 }
 
 impl TrashService {
@@ -108,7 +119,14 @@ impl TrashService {
             jobs,
             clock,
             search_indexes,
+            account_id: None,
         }
+    }
+
+    /// Who asks, for items of shared spaces. Without it only what this person organizes can be purged there.
+    pub fn with_account_id(mut self, account_id: AccountIdFn) -> Self {
+        self.account_id = Some(account_id);
+        self
     }
 
     /// Defaults: `cursor = None`, `limit = 50`.
@@ -138,14 +156,44 @@ impl TrashService {
         self.catalog.restore(&unique(ids)).await
     }
 
-    /// Default: `retry_later = True`.
+    /// What a person asks for: a single item they may not purge is an error, among several it is counted as `kept`.
+    pub async fn purge_requested(&self, ids: &[String]) -> Result<PurgeResult, DomainError> {
+        let result = self.purge(ids, true).await?;
+        if result.kept == 1 && unique(ids).len() == 1 {
+            return Err(DomainError::simple(
+                SPACE_PURGE_NOT_ALLOWED,
+                "Only the space owner or whoever added this item can delete it forever",
+            ));
+        }
+        Ok(result)
+    }
+
+    /// Whether this person may delete for good everything in `scope`.
+    async fn may_purge(&self, scope: &PurgeScope) -> Result<bool, DomainError> {
+        let rows = self.catalog.shared_rows(scope).await?;
+        if rows.iter().all(|row| row.may_purge(None)) {
+            return Ok(true);
+        }
+        let me = match &self.account_id {
+            Some(account_id) => account_id().await?,
+            None => None,
+        };
+        Ok(rows.iter().all(|row| row.may_purge(me)))
+    }
+
+    /// Default: `retry_later = True`. Leaves in the trash what this person may not purge.
     pub async fn purge(&self, ids: &[String], retry_later: bool) -> Result<PurgeResult, DomainError> {
         let mut purged = 0;
+        let mut kept = 0;
         let mut deferred: Vec<String> = Vec::new();
         for item_id in unique(ids) {
             let single = [item_id.clone()];
             let scope = self.catalog.expand(&single).await?;
             if scope.top_level_ids.is_empty() {
+                continue;
+            }
+            if !self.may_purge(&scope).await? {
+                kept += 1;
                 continue;
             }
             let blobs = self.catalog.purge_blobs(&scope.asset_ids).await?;
@@ -160,17 +208,19 @@ impl TrashService {
         if !deferred.is_empty() && retry_later {
             self.enqueue_retry(&deferred).await?;
         }
-        Ok(PurgeResult { purged, deferred })
+        Ok(PurgeResult { purged, deferred, kept })
     }
 
     pub async fn empty(&self) -> Result<PurgeResult, DomainError> {
         let mut purged = 0;
+        let mut kept = 0;
         let mut deferred: Vec<String> = Vec::new();
         let mut attempted: HashSet<String> = HashSet::new();
         loop {
             let ids: Vec<String> = self
                 .catalog
-                .trashed_ids(500)
+                // What stays in the trash must not hide the rest.
+                .trashed_ids(500 + attempted.len() as i64)
                 .await?
                 .into_iter()
                 .filter(|id| !attempted.contains(id))
@@ -181,22 +231,44 @@ impl TrashService {
             attempted.extend(ids.iter().cloned());
             let result = self.purge(&ids, false).await?;
             purged += result.purged;
+            kept += result.kept;
             deferred.extend(result.deferred);
         }
         if !deferred.is_empty() {
             self.enqueue_retry(&deferred).await?;
         }
-        Ok(PurgeResult { purged, deferred })
+        Ok(PurgeResult { purged, deferred, kept })
     }
 
     /// Default: `limit = 100`.
     pub async fn purge_expired(&self, limit: i64) -> Result<PurgeResult, DomainError> {
-        let items = self.catalog.expired(self.clock.now(), limit).await?;
-        if items.is_empty() {
-            return Ok(PurgeResult::default());
+        let now = self.clock.now();
+        let mut window = limit.max(1);
+        loop {
+            let items = self.catalog.expired(now, window).await?;
+            let last = (items.len() as i64) < window;
+            let mut ids = Vec::new();
+            let mut kept = 0;
+            for item in items {
+                let scope = self.catalog.expand(std::slice::from_ref(&item.id)).await?;
+                if self.may_purge(&scope).await? {
+                    ids.push(item.id);
+                } else {
+                    kept += 1;
+                }
+            }
+            // The oldest ones may all be somebody else's: look past them.
+            if ids.is_empty() && !last {
+                window *= 2;
+                continue;
+            }
+            ids.truncate(limit.max(1) as usize);
+            let result = self.purge(&ids, false).await?;
+            return Ok(PurgeResult {
+                kept: result.kept + kept,
+                ..result
+            });
         }
-        let ids: Vec<String> = items.into_iter().map(|item| item.id).collect();
-        self.purge(&ids, false).await
     }
 
     async fn enqueue_retry(&self, deferred: &[String]) -> Result<(), DomainError> {
@@ -331,6 +403,8 @@ mod tests {
         /// item id -> blobs of its assets
         items: Mutex<HashMap<String, Vec<PurgeBlob>>>,
         remote_deleted: Mutex<Vec<String>>,
+        /// item id -> its row in a shared space
+        shared: Mutex<HashMap<String, SharedTrashRow>>,
         log: CallLog,
     }
 
@@ -394,6 +468,14 @@ mod tests {
         }
         async fn thumbnail_asset_ids(&self, _asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
             Ok(HashSet::new())
+        }
+        async fn shared_rows(&self, scope: &PurgeScope) -> Result<Vec<SharedTrashRow>, DomainError> {
+            let shared = self.shared.lock();
+            Ok(scope
+                .asset_ids
+                .iter()
+                .filter_map(|id| shared.get(id).copied())
+                .collect())
         }
     }
 
@@ -567,6 +649,40 @@ mod tests {
         );
     }
 
+    fn shared_row(added_by: i64) -> SharedTrashRow {
+        SharedTrashRow {
+            owned: false,
+            added_by: Some(added_by),
+            unsent: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn what_somebody_else_added_to_a_shared_space_stays_in_the_trash() {
+        let h = harness();
+        for (id, added_by) in [("ast_mine", 2), ("ast_theirs", 1)] {
+            trash(&h.catalog, id, vec![blob(id, id, StorageBackend::Telegram, 1)]);
+            h.catalog.shared.lock().insert(id.into(), shared_row(added_by));
+        }
+        trash(&h.catalog, "ast_personal", vec![]);
+        let theirs = ["ast_theirs".to_string()];
+        // Nobody knows who asks: nothing of a shared space goes.
+        assert_eq!(h.service.purge(&["ast_mine".into()], true).await.unwrap().kept, 1);
+
+        let service = h
+            .service
+            .clone()
+            .with_account_id(Arc::new(|| Box::pin(async { Ok(Some(2)) })));
+        let error = service.purge_requested(&theirs).await.unwrap_err();
+        assert_eq!(error.code, SPACE_PURGE_NOT_ALLOWED);
+        assert!(h.remote.deleted.lock().is_empty(), "nothing left the cloud");
+        let result = service.empty().await.unwrap();
+        assert_eq!((result.purged, result.kept), (2, 1));
+        assert_eq!(*h.remote.deleted.lock(), ["ast_mine"]);
+        assert_eq!(h.catalog.trashed_ids(10).await.unwrap(), theirs);
+        assert!(h.jobs.enqueued().is_empty(), "keeping it is not something to try again");
+    }
+
     #[tokio::test]
     async fn purge_deletes_remote_parts_and_local_copies() {
         let h = harness();
@@ -593,7 +709,8 @@ mod tests {
             result,
             PurgeResult {
                 purged: 2,
-                deferred: Vec::new()
+                deferred: Vec::new(),
+                kept: 0,
             }
         );
         assert_eq!(*h.remote.deleted.lock(), vec!["blb_r".to_string()]);
@@ -670,7 +787,8 @@ mod tests {
             result,
             PurgeResult {
                 purged: 0,
-                deferred: vec!["ast_remote".to_string()]
+                deferred: vec!["ast_remote".to_string()],
+                kept: 0,
             }
         );
         assert!(h.catalog.items.lock().contains_key("ast_remote"));

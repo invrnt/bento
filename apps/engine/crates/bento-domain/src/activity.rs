@@ -25,6 +25,16 @@ crate::str_enum! {
         ClockSkew = "clock_skew",
         ImportFailed = "import_failed",
         WorkerFailed = "worker_failed",
+        /// Someone asks to join a space this person organizes.
+        SpaceJoinRequest = "space_join_request",
+        /// This person joined a shared space from this device.
+        SpaceJoined = "space_joined",
+        SpaceMemberJoined = "space_member_joined",
+        SpaceRemoved = "space_removed",
+        SpaceClosed = "space_closed",
+        /// A member this person had verified has other keys now.
+        SpaceKeyChanged = "space_key_changed",
+        SpaceKeysUnreadable = "space_keys_unreadable",
     }
 }
 
@@ -36,6 +46,10 @@ crate::str_enum! {
         OpenDevices = "open_devices",
         /// `POST /android/imports/{import_id}/dismiss` (the app may offer to share the files again).
         Dismiss = "dismiss",
+        OpenSpace = "open_space",
+        OpenSpacePeople = "open_space_people",
+        /// `POST /spaces/{space_id}/dismiss`.
+        DismissSpace = "dismiss_space",
         None = "none",
     }
 }

@@ -73,7 +73,7 @@ async fn delete_moves_to_trash_and_the_trash_id_restores_or_purges() {
         .post_json("/api/trash/purge", json!({"ids": [asset_id]}))
         .await
         .expect(200);
-    assert_eq!(purged, json!({"purged": 1, "deferred": []}));
+    assert_eq!(purged, json!({"purged": 1, "deferred": [], "kept": 0}));
     assert!(
         !remote_parts_exist(&cloud, &reference).iter().any(|exists| *exists),
         "the purge deleted the original from the vault"
@@ -81,7 +81,7 @@ async fn delete_moves_to_trash_and_the_trash_id_restores_or_purges() {
     assert_eq!(app.get(&format!("/api/assets/{asset_id}/content")).await.code(), 404);
     assert_eq!(
         app.post("/api/trash/empty").await.expect(200),
-        json!({"purged": 1, "deferred": []})
+        json!({"purged": 1, "deferred": [], "kept": 0})
     );
     assert_eq!(
         app.get("/api/trash").await.expect(200),

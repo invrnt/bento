@@ -159,13 +159,34 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         | "job_not_found"
         | "path_not_found"
         | "selection_not_found"
-        | "space_not_found" => StatusCode::NOT_FOUND,
+        | "spaces_disabled"
+        | "space_not_found"
+        | "space_request_not_found"
+        | "space_member_not_found" => StatusCode::NOT_FOUND,
+        "space_owner_required" | "space_purge_not_allowed" => StatusCode::FORBIDDEN,
+        "space_invite_expired" | "space_invite_revoked" => StatusCode::GONE,
         "duplicate_asset"
         | "invalid_folder_move"
         | "job_not_retryable"
         | "path_ambiguous"
+        | "vault_not_ready"
+        | "space_not_ready"
+        | "space_limit_reached"
+        | "space_members_limit"
+        | "space_invites_limit"
+        | "space_owner_cannot_leave"
+        | "space_owner_cannot_be_removed"
+        | "space_invite_used"
+        | "space_invite_stale"
         | "space_request_changed"
         | "space_readmission_unconfirmed"
+        | "space_already_member"
+        | "space_former_member"
+        | "space_grant_invalid"
+        | "space_keys_unreadable"
+        | "space_keys_missing"
+        | "space_sync_pending"
+        | "space_access_lost"
         | "space_uploads_pending" => StatusCode::CONFLICT,
         "upload_too_large" => StatusCode::PAYLOAD_TOO_LARGE,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -951,8 +972,20 @@ mod tests {
             "path_not_found",
             "space_not_found",
             "selection_not_found",
+            "spaces_disabled",
+            "space_request_not_found",
+            "space_member_not_found",
         ] {
             assert_eq!(_status_code(&error(code)), StatusCode::NOT_FOUND, "{code}");
+        }
+        for code in ["space_owner_required", "space_purge_not_allowed"] {
+            assert_eq!(_status_code(&error(code)), StatusCode::FORBIDDEN, "{code}");
+        }
+        for code in ["space_invite_expired", "space_invite_revoked"] {
+            assert_eq!(_status_code(&error(code)), StatusCode::GONE, "{code}");
+        }
+        for code in ["space_mismatch", "space_confirm_mismatch", "space_invite_invalid"] {
+            assert_eq!(_status_code(&error(code)), StatusCode::BAD_REQUEST, "{code}");
         }
         for code in [
             "duplicate_asset",
@@ -962,6 +995,22 @@ mod tests {
             "space_request_changed",
             "space_readmission_unconfirmed",
             "space_uploads_pending",
+            "space_not_ready",
+            "space_limit_reached",
+            "space_members_limit",
+            "space_invites_limit",
+            "space_owner_cannot_leave",
+            "space_owner_cannot_be_removed",
+            "space_invite_used",
+            "space_invite_stale",
+            "space_already_member",
+            "space_former_member",
+            "space_grant_invalid",
+            "space_keys_unreadable",
+            "space_keys_missing",
+            "space_sync_pending",
+            "space_access_lost",
+            "vault_not_ready",
         ] {
             assert_eq!(_status_code(&error(code)), StatusCode::CONFLICT, "{code}");
         }
@@ -983,7 +1032,6 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(_status_code(&error("validation_failed")), StatusCode::BAD_REQUEST);
-        assert_eq!(_status_code(&error("space_mismatch")), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

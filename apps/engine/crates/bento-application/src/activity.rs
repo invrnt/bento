@@ -22,6 +22,7 @@ use bento_ports::device::{NotifierPort, TransferProgressOptions, attention, tran
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
+use crate::spaces::lifecycle::notices::SpaceNotice;
 use crate::sync::state::format_timestamp;
 
 pub const FLOOD_WAIT_ATTENTION_SECONDS: i64 = 60;
@@ -75,6 +76,12 @@ pub trait DownloadStatsPort: Send + Sync {
 pub type SyncStatusFn = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<SyncStatus>, DomainError>> + Send + Sync>;
 pub type VaultStatusFn = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<VaultStatus>, DomainError>> + Send + Sync>;
 
+pub type SpaceNoticesFn =
+    Arc<dyn Fn() -> BoxFuture<'static, Result<Option<Vec<SpaceNotice>>, DomainError>> + Send + Sync>;
+
+/// Every id of an item about shared spaces starts with this.
+const SPACE_ID_PREFIX: &str = "space_";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivityInputs {
     pub snapshot: ActivitySnapshot,
@@ -82,6 +89,7 @@ pub struct ActivityInputs {
     pub downloads: TransferStats,
     pub sync: Option<SyncStatus>,
     pub vault: Option<VaultStatus>,
+    pub spaces: Vec<SpaceNotice>,
     pub now: Option<DateTime<Utc>>,
 }
 
@@ -93,6 +101,7 @@ impl ActivityInputs {
             downloads: TransferStats::default(),
             sync: None,
             vault: None,
+            spaces: Vec::new(),
             now: None,
         }
     }
@@ -107,6 +116,7 @@ pub struct ActivityServiceOptions {
     pub downloads: Option<Arc<dyn DownloadStatsPort>>,
     pub sync_status: Option<SyncStatusFn>,
     pub vault_status: Option<VaultStatusFn>,
+    pub space_notices: Option<SpaceNoticesFn>,
     pub notifier: Option<Arc<dyn NotifierPort>>,
     pub announced: Option<Arc<dyn AnnouncedStorePort>>,
 }
@@ -118,6 +128,7 @@ pub struct ActivityService {
     downloads: Option<Arc<dyn DownloadStatsPort>>,
     sync_status: Option<SyncStatusFn>,
     vault_status: Option<VaultStatusFn>,
+    space_notices: Option<SpaceNoticesFn>,
     notifier: Option<Arc<dyn NotifierPort>>,
     announced: Option<Arc<dyn AnnouncedStorePort>>,
     /// While a batch is in flight: the largest file total it reached (the drained snapshot may no longer count it).
@@ -138,6 +149,7 @@ impl ActivityService {
             downloads: options.downloads,
             sync_status: options.sync_status,
             vault_status: options.vault_status,
+            space_notices: options.space_notices,
             notifier: options.notifier,
             announced: options.announced,
             reporting: Mutex::new(None),
@@ -145,6 +157,11 @@ impl ActivityService {
     }
 
     pub async fn current(&self) -> Result<Activity, DomainError> {
+        Ok(self.observe().await?.0)
+    }
+
+    /// The activity now, and whether it says everything about shared spaces (`false`: that could not be read).
+    async fn observe(&self) -> Result<(Activity, bool), DomainError> {
         let now = self.clock.now();
         let snapshot = self.source.snapshot(now).await?;
         let policy = self.policy.get().await?;
@@ -155,14 +172,18 @@ impl ActivityService {
             .unwrap_or_default();
         let sync = optional(self.sync_status.as_ref()).await;
         let vault = optional(self.vault_status.as_ref()).await;
-        Ok(build_activity(&ActivityInputs {
+        let spaces = optional(self.space_notices.as_ref()).await;
+        let complete = self.space_notices.is_none() || spaces.is_some();
+        let activity = build_activity(&ActivityInputs {
             snapshot,
             policy,
             downloads,
             sync,
             vault,
+            spaces: spaces.unwrap_or_default(),
             now: Some(now),
-        }))
+        });
+        Ok((activity, complete))
     }
 
     /// Emits `transfer_progress` for the whole backup (files reach Telegram, not just get prepared), and
@@ -202,7 +223,7 @@ impl ActivityService {
         let (Some(notifier), Some(announced)) = (&self.notifier, &self.announced) else {
             return Ok(0);
         };
-        let activity = self.current().await?;
+        let (activity, spaces_complete) = self.observe().await?;
         let skipped = unannounced_kinds();
         let current: Vec<&AttentionItem> = activity
             .attention
@@ -233,9 +254,15 @@ impl ActivityService {
         for (code, count) in &counts {
             notifier.emit(attention(code, *count));
         }
+        // What could not be read is not gone: forgetting it would announce it again.
+        let unread = known
+            .iter()
+            .filter(|id| !spaces_complete && id.starts_with(SPACE_ID_PREFIX))
+            .cloned();
         let ids: Vec<String> = current
             .iter()
             .map(|item| item.id.clone())
+            .chain(unread)
             .collect::<BTreeSet<String>>()
             .into_iter()
             .take(MAX_ANNOUNCED_IDS)
@@ -279,7 +306,7 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
         ActivitySummary::Syncing
     } else if paused {
         ActivitySummary::Paused
-    } else if !attention.is_empty() {
+    } else if attention.iter().any(|item| !is_news(item.kind)) {
         ActivitySummary::Attention
     } else {
         ActivitySummary::UpToDate
@@ -295,6 +322,11 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
         attention,
         paused_on_battery,
     }
+}
+
+/// Good news that asks nothing of the person.
+fn is_news(kind: AttentionKind) -> bool {
+    matches!(kind, AttentionKind::SpaceJoined | AttentionKind::SpaceMemberJoined)
 }
 
 /// (files uploaded, files in the batch): finished uploads plus running, queued and not-yet-prepared ones.
@@ -484,6 +516,14 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
             ],
         ));
     }
+    for notice in &inputs.spaces {
+        let params = notice
+            .params
+            .iter()
+            .map(|(key, value)| (*key, Some(value.clone())))
+            .collect();
+        items.push(item(&notice.id, notice.kind, notice.action, params));
+    }
     items
 }
 
@@ -594,6 +634,7 @@ mod tests {
         downloads: TransferStats,
         sync: Option<SyncStatus>,
         vault: Option<VaultStatus>,
+        spaces: Vec<SpaceNotice>,
     }
 
     impl Default for Build {
@@ -604,6 +645,7 @@ mod tests {
                 downloads: TransferStats::default(),
                 sync: None,
                 vault: None,
+                spaces: Vec::new(),
             }
         }
     }
@@ -615,6 +657,7 @@ mod tests {
             downloads: build.downloads,
             sync: build.sync,
             vault: build.vault,
+            spaces: build.spaces,
             now: Some(now()),
         })
     }
@@ -1260,6 +1303,65 @@ mod tests {
             .map(|event| (event.payload["code"].clone(), event.payload["count"].clone()))
             .collect();
         assert_eq!(seen, vec![(json!("upload_failed"), json!(1))]);
+    }
+
+    fn notice(id: &str, kind: AttentionKind) -> SpaceNotice {
+        SpaceNotice {
+            id: id.into(),
+            kind,
+            action: AttentionAction::OpenSpacePeople,
+            params: vec![("space_id", json!("spc_a")), ("name", json!("Carlos"))],
+        }
+    }
+
+    #[test]
+    fn shared_space_notices_are_shown_and_good_news_is_not_attention() {
+        let of = |notices: Vec<SpaceNotice>| {
+            activity(Build {
+                spaces: notices,
+                ..Build::default()
+            })
+        };
+        let joined = of(vec![notice("space_member_joined:1", AttentionKind::SpaceMemberJoined)]);
+        assert_eq!(joined.summary, ActivitySummary::UpToDate);
+        let item = &joined.attention[0];
+        assert_eq!(item.title_key, "activity.attention.space_member_joined");
+        assert_eq!(params(item), json!({"space_id": "spc_a", "name": "Carlos"}));
+        let asked = of(vec![notice("space_join_request:1", AttentionKind::SpaceJoinRequest)]);
+        assert_eq!(asked.summary, ActivitySummary::Attention);
+    }
+
+    #[tokio::test]
+    async fn a_shared_space_notice_is_announced_once_even_when_the_spaces_cannot_be_read_for_a_while() {
+        let source = Source::new(ActivitySnapshot::default());
+        let store = Arc::new(Store::default());
+        let notifier = Arc::new(Notifier::default());
+        let with = |notices: Option<Vec<SpaceNotice>>| {
+            let provider: SpaceNoticesFn = Arc::new(move || {
+                let notices = notices.clone();
+                Box::pin(async move {
+                    match notices {
+                        Some(notices) => Ok(Some(notices)),
+                        None => Err(DomainError::simple("vault_not_ready", "closed")),
+                    }
+                })
+            });
+            ActivityService::new(
+                source.clone(),
+                Arc::new(Policy),
+                Arc::new(Clock),
+                ActivityServiceOptions {
+                    notifier: Some(notifier.clone()),
+                    announced: Some(store.clone()),
+                    space_notices: Some(provider),
+                    ..ActivityServiceOptions::default()
+                },
+            )
+        };
+        let joined = || Some(vec![notice("space_joined:join_1", AttentionKind::SpaceJoined)]);
+        assert_eq!(with(joined()).announce().await.unwrap(), 1);
+        assert_eq!(with(None).announce().await.unwrap(), 0);
+        assert_eq!(with(joined()).announce().await.unwrap(), 0, "announced before");
     }
 
     #[tokio::test]

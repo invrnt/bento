@@ -27,6 +27,7 @@ pub mod routes_photos;
 pub mod routes_search;
 pub mod routes_settings;
 pub mod routes_smart_search;
+pub mod routes_spaces;
 pub mod routes_sync;
 pub mod routes_system;
 pub mod routes_takeout;

@@ -16,8 +16,9 @@ use crate::space_crypto::{SIG_FIELD, unsigned_document};
 use crate::space_membership::{MemberKeys, OwnerKeys, keyring_from_json, keyring_to_json};
 use crate::spaces::{SPACE_NAME_MAX_CHARS, SpaceInfo, is_shared_space_id};
 use crate::str_enum;
+use crate::sync::BootstrapProgress;
 use crate::sync_codec::{b64url_decode, b64url_encode};
-use crate::vault::{canonical_json, isoformat, parse_aware_isoformat};
+use crate::vault::{VaultUsage, canonical_json, isoformat, parse_aware_isoformat};
 
 pub const INVITE_LINK_VERSION: &str = "1";
 pub const INVITE_ID_PREFIX: &str = "inv_";
@@ -170,7 +171,19 @@ pub struct JoinPreview {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceOverview {
     pub info: SpaceInfo,
+    pub created_at: DateTime<Utc>,
+    pub joined_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<DateTime<Utc>>,
+    /// This device's preference (`spaces.notify`).
+    pub notify: bool,
     pub owner_user_id: Option<i64>,
+    /// `None` until the member registry arrives.
+    pub owner_name: Option<String>,
+    pub usage: VaultUsage,
+    /// The first download of the space, while it lasts.
+    pub bootstrap: Option<BootstrapProgress>,
+    /// Join requests this person has to decide (owner only).
+    pub pending_requests: i64,
     pub members: i64,
     /// Removals not confirmed yet: never shown as done (S35-R7).
     pub pending_removals: Vec<i64>,

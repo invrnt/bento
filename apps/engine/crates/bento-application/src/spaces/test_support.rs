@@ -22,7 +22,7 @@ use bento_domain::space_rules::{KeysEffect, MemberRecord, OpTarget, Registry, au
 use bento_domain::spaces::{SpaceGrant, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync::{SyncEntity, SyncOperation};
 use bento_domain::sync_codec::b64url_decode;
-use bento_domain::vault::parse_aware_isoformat;
+use bento_domain::vault::{VaultUsage, parse_aware_isoformat};
 use bento_ports::security::{OpenedSigned, SpaceCryptoPort};
 use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort, StateWrite};
 use bento_ports::sync::{EntityStateStream, PurgedEntry, SignedApply, SyncApplierPort, SyncApplyPort};
@@ -171,6 +171,19 @@ impl SpaceRepositoryPort for MemorySpaces {
         Ok(())
     }
 
+    async fn set_notify(&self, space_id: &str, notify: bool) -> Result<(), DomainError> {
+        let mut rows = self.rows.lock();
+        let row = rows
+            .get_mut(space_id)
+            .ok_or_else(|| DomainError::space_not_found(space_id))?;
+        row.notify = notify;
+        Ok(())
+    }
+
+    async fn usage(&self, _space_id: &str) -> Result<VaultUsage, DomainError> {
+        Ok(VaultUsage::default())
+    }
+
     async fn delete(&self, space_id: &str) -> Result<(), DomainError> {
         self.rows.lock().remove(space_id);
         Ok(())
@@ -280,6 +293,15 @@ impl SpaceRegistryPort for MemoryRegistry {
         owner
             .and_then(|user_id| self.members.lock().get(&(space_id.to_string(), user_id)).cloned())
             .ok_or_else(|| DomainError::simple("space_member_not_found", "Member not found"))
+    }
+
+    async fn set_verified(&self, space_id: &str, user_id: i64, fingerprint: Option<&str>) -> Result<(), DomainError> {
+        let mut members = self.members.lock();
+        let record = members
+            .get_mut(&(space_id.to_string(), user_id))
+            .ok_or_else(|| DomainError::simple("space_member_not_found", "Member not found"))?;
+        record.verified_fingerprint = fingerprint.map(str::to_string);
+        Ok(())
     }
 
     async fn apply_keys_effect(

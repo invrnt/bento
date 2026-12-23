@@ -6,11 +6,14 @@ use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
 use bento_domain::space_invites::{SPACE_LIMIT_REACHED, invite_error, valid_space_color, valid_space_name};
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, keyring_from_json, keyring_store_name, member_store_name};
-use bento_domain::spaces::{MAX_SHARED_SPACES, SHARED_SPACE_PREFIX, SpaceGrant, SpaceInfo, SpaceKind, SpaceRole};
+use bento_domain::spaces::{
+    MAX_SHARED_SPACES, PERSONAL_SPACE_ID, SHARED_SPACE_PREFIX, SpaceGrant, SpaceInfo, SpaceKind, SpaceRole,
+};
 use bento_domain::sync_codec::b64url_encode;
 
 use super::steps::CreateStep;
 use super::{SharedSpaces, is_mounted};
+use crate::spaces::directory::SpaceChanges;
 use crate::spaces::{keyring_bytes, member_bytes, stored_json};
 
 /// `spc_` + 22 base64url characters.
@@ -78,6 +81,32 @@ impl SharedSpaces {
         self.deps.membership.publish_membership(space_id).await?;
         self.request_sync(&parts).await?;
         Ok(self.row(space_id).await?.info())
+    }
+
+    /// Whether this device tells what the others do in a space. Any member decides it for themselves.
+    pub async fn set_notify(&self, space_id: &str, notify: bool) -> Result<(), DomainError> {
+        let _guard = self.locked().await;
+        if self.row(space_id).await?.notify == notify {
+            return Ok(());
+        }
+        self.deps.spaces.set_notify(space_id, notify).await
+    }
+
+    /// Apply what a client asked to change; a member may only change `notify`.
+    pub async fn change(&self, space_id: &str, changes: &SpaceChanges) -> Result<(), DomainError> {
+        if changes.name.is_some() || changes.color.is_some() {
+            self.update(space_id, changes.name.as_deref(), changes.color.as_deref())
+                .await?;
+        }
+        if let Some(notify) = changes.notify {
+            self.set_notify(space_id, notify).await?;
+        }
+        Ok(())
+    }
+
+    /// Whether a space can be created from here now.
+    pub async fn can_create(&self) -> Result<bool, DomainError> {
+        Ok(self.deps.sessions.current(PERSONAL_SPACE_ID).await?.is_some() && self.free_slots().await? > 0)
     }
 
     /// How many more shared spaces this person may create or join from here.

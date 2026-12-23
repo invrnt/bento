@@ -10,13 +10,15 @@
 //!   `device_removed`, and their steps.
 //! - `invites.rs` (owner) and `joins.rs` (invitee).
 //! - `ended.rs`: `leave`, `delete`, `dismiss`, lost access, `purge_ended`, `forget_all`.
-//! - `reconcile.rs`: `reconcile`, `overview`.
+//! - `reconcile.rs`: `reconcile`, `overview`, `sync_statuses`.
+//! - `notices.rs`: `notices` (Activity).
 
 pub mod create;
 pub mod ended;
 pub mod invites;
 pub mod joins;
 pub mod members;
+pub mod notices;
 pub mod reconcile;
 pub mod steps;
 
@@ -27,6 +29,7 @@ use async_trait::async_trait;
 use bento_domain::errors::DomainError;
 use bento_domain::space_membership::InviteFields;
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole, SpaceRow, is_shared_space_id};
+use bento_domain::sync::SyncState;
 use bento_domain::sync_state::{LOOP, SPACE_SYNC_REQUESTED_AT};
 use bento_domain::vault::isoformat;
 use bento_ports::key_store::KeyStorePort;
@@ -39,6 +42,7 @@ use bento_ports::spaces::{
 use bento_ports::sync::{SyncOutboxStorePort, SyncStateStorePort};
 use bento_ports::telegram::VaultTransportPort;
 
+use self::notices::NoteStore;
 use self::steps::StepStore;
 use super::is_mounted;
 use super::keys::{SPACE_OWNER_REQUIRED, SpaceWriter};
@@ -122,6 +126,7 @@ impl ReconcileReport {
 pub struct SharedSpaces {
     deps: SharedSpacesDeps,
     steps: StepStore,
+    notes: NoteStore,
     lock: tokio::sync::Mutex<()>,
 }
 
@@ -133,6 +138,7 @@ impl SharedSpaces {
     pub fn new(deps: SharedSpacesDeps) -> Self {
         Self {
             steps: StepStore::new(deps.state.clone()),
+            notes: NoteStore::new(deps.state.clone()),
             deps,
             lock: tokio::sync::Mutex::new(()),
         }
@@ -201,11 +207,29 @@ impl SharedSpaces {
 
     /// The code of the error the space's sync loop is stopped or retrying at, if any.
     pub(super) async fn loop_error(&self, parts: &SpaceParts) -> Result<Option<String>, DomainError> {
+        Ok(self.loop_report(parts).await?.1)
+    }
+
+    /// What the space's sync loop last reported: its state and the code of its error. It reports no error while it
+    /// tries again.
+    pub(super) async fn loop_report(
+        &self,
+        parts: &SpaceParts,
+    ) -> Result<(Option<SyncState>, Option<String>), DomainError> {
         let Some(text) = parts.state.get_value(LOOP).await? else {
-            return Ok(None);
+            return Ok((None, None));
         };
-        let value: Option<serde_json::Value> = serde_json::from_str(&text).ok();
-        Ok(value.and_then(|value| Some(value.get("error")?.get("code")?.as_str()?.to_string())))
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        let state = value
+            .get("state")
+            .and_then(|state| state.as_str())
+            .and_then(|state| state.parse().ok());
+        let code = value
+            .get("error")
+            .and_then(|error| error.get("code"))
+            .and_then(|code| code.as_str())
+            .map(str::to_string);
+        Ok((state, code))
     }
 
     /// Ask the space's sync loop for a cycle now.
