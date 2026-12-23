@@ -24,7 +24,7 @@ use bento_domain::sync::{SyncEntity, SyncOperation};
 use bento_domain::sync_codec::b64url_decode;
 use bento_domain::vault::parse_aware_isoformat;
 use bento_ports::security::{OpenedSigned, SpaceCryptoPort};
-use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort};
+use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort, StateWrite};
 use bento_ports::sync::{EntityStateStream, PurgedEntry, SignedApply, SyncApplierPort, SyncApplyPort};
 
 use super::{SharedSessionDeps, SpaceSessions};
@@ -282,6 +282,7 @@ impl SpaceRegistryPort for MemoryRegistry {
         space_id: &str,
         effect: &KeysEffect,
         at: DateTime<Utc>,
+        _state: &[StateWrite],
     ) -> Result<(), DomainError> {
         let mut members = self.members.lock();
         if let Some(rekey) = &effect.rekey {

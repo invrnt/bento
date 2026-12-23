@@ -21,8 +21,8 @@ use serde_json::{Map, Value, json};
 use bento_domain::errors::DomainError;
 use bento_domain::space_membership::{
     INVITE_SECRET_FIELD, InviteFields, MEMBERSHIP_KEYS_FIELD, MemberKeys, MembershipFields, MembershipSecrets,
-    PendingMemberKeys, invite_store_name, keyring_from_json, keyring_store_name, member_store_name, merge_membership,
-    pending_store_name, secret_ref, secret_ref_name,
+    invite_store_name, keyring_from_json, keyring_store_name, member_store_name, merge_membership, merge_pending,
+    pending_from_json, pending_store_name, secret_ref, secret_ref_name,
 };
 use bento_domain::spaces::{
     SPACE_NOT_FOUND, SpaceEndReason, SpaceGrant, SpaceKind, SpaceRole, SpaceState, is_shared_space_id,
@@ -123,13 +123,7 @@ fn without(fields: &Map<String, Value>, key: &str) -> Map<String, Value> {
 
 /// The secrets without pending member keys the member keys already reach (they were promoted).
 fn without_promoted(mut secrets: MembershipSecrets) -> MembershipSecrets {
-    if secrets
-        .pending
-        .as_ref()
-        .is_some_and(|pending| pending.keys.key_version <= secrets.member.key_version)
-    {
-        secrets.pending = None;
-    }
+    secrets.pending = merge_pending(&secrets.pending, &[], &secrets.member);
     secrets
 }
 
@@ -189,8 +183,8 @@ impl MembershipEntities {
             serde_json::from_slice(bytes).map_err(|_| DomainError::integrity("space_keys"))
         };
         let pending = match self.deps.key_store.get(&pending_store_name(space_id)).await? {
-            Some(bytes) => Some(PendingMemberKeys::from_json(&parse(&bytes)?)?),
-            None => None,
+            Some(bytes) => pending_from_json(&parse(&bytes)?)?,
+            None => Vec::new(),
         };
         Ok(Some(without_promoted(MembershipSecrets {
             member: MemberKeys::from_json(&parse(&member)?)?,
@@ -452,11 +446,10 @@ impl MembershipEntities {
                     })
                     .await?;
             }
-            let held_pending = local_secrets.as_ref().and_then(|local| local.pending.as_ref());
-            if secrets.pending.as_ref() != held_pending {
+            if !secrets.pending.is_empty() {
                 self.deps
                     .sessions
-                    .set_pending_member_keys(space_id, secrets.pending.as_ref())
+                    .add_pending_member_keys(space_id, &secrets.pending)
                     .await?;
             }
         }
@@ -671,6 +664,7 @@ impl SecretEntitiesPort for MembershipEntities {
 
 #[cfg(test)]
 mod tests {
+    use bento_domain::space_membership::PendingMemberKeys;
     use bento_domain::spaces::SpaceState;
     use bento_domain::sync_codec::b64url_encode;
 
@@ -748,15 +742,15 @@ mod tests {
         MembershipSecrets {
             member: member_keys(version, byte),
             keyring: space_keyring(epochs),
-            pending: None,
+            pending: Vec::new(),
         }
     }
 
     fn with_pending(epoch: i64, version: i64, byte: u8, mut secrets: MembershipSecrets) -> MembershipSecrets {
-        secrets.pending = Some(PendingMemberKeys {
+        secrets.pending = vec![PendingMemberKeys {
             epoch,
             keys: member_keys(version, byte),
-        });
+        }];
         secrets
     }
 
@@ -775,7 +769,7 @@ mod tests {
         fixture
             .shared
             .sessions
-            .set_pending_member_keys(SPACE_ID, Some(&pending))
+            .add_pending_member_keys(SPACE_ID, std::slice::from_ref(&pending))
             .await
             .unwrap();
         let mut live = membership_op(2, &fields(None), None);
@@ -787,7 +781,7 @@ mod tests {
 
         let states = fixture.entities.states().await.unwrap();
         let carried = MembershipSecrets::from_json(&states[0].fields[MEMBERSHIP_KEYS_FIELD]).unwrap();
-        assert_eq!(carried.pending, Some(pending));
+        assert_eq!(carried.pending, vec![pending]);
     }
 
     #[tokio::test]
@@ -811,22 +805,21 @@ mod tests {
         );
         assert!(fixture.outbox.recorded().is_empty());
 
-        // A newer pending replaces it, an older one does not.
-        let newer = with_pending(3, 3, 11, secrets(1, 7, &[1]));
-        fixture
-            .entities
-            .apply(&[membership_op(2, &fields(None), Some(&newer))])
-            .await
-            .unwrap();
-        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), newer.pending);
-        fixture
-            .entities
-            .apply(&[membership_op(3, &fields(None), Some(&keys))])
-            .await
-            .unwrap();
-        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), newer.pending);
-        // This device holds more than that copy: it publishes again.
-        assert_eq!(fixture.outbox.recorded().len(), 1);
+        // Another device re-keyed at once, for the same epoch and version: both candidates are held from now on.
+        let other = with_pending(2, 2, 11, secrets(1, 7, &[1]));
+        for (counter, copy) in [(2, &other), (3, &keys)] {
+            fixture
+                .entities
+                .apply(&[membership_op(counter, &fields(None), Some(copy))])
+                .await
+                .unwrap();
+            assert_eq!(
+                sessions.pending_member_keys(SPACE_ID).await.unwrap(),
+                [keys.pending.clone(), other.pending.clone()].concat()
+            );
+        }
+        // This device holds more than those copies: it publishes again.
+        assert_eq!(fixture.outbox.recorded().len(), 2);
     }
 
     #[tokio::test]
@@ -839,7 +832,7 @@ mod tests {
             .await
             .unwrap();
         let sessions = &first.shared.sessions;
-        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
+        assert!(sessions.pending_member_keys(SPACE_ID).await.unwrap().is_empty());
         assert_eq!(
             sessions.require(SPACE_ID).await.unwrap().member.unwrap().keys(),
             member_keys(2, 9)
@@ -856,6 +849,12 @@ mod tests {
             )])
             .await
             .unwrap();
+        assert!(other.shared.sessions.pending_member_keys(SPACE_ID).await.unwrap().len() == 1);
+        other
+            .entities
+            .apply(&[membership_op(2, &fields(None), Some(&secrets(2, 9, &[1, 2])))])
+            .await
+            .unwrap();
         assert!(
             other
                 .shared
@@ -863,14 +862,8 @@ mod tests {
                 .pending_member_keys(SPACE_ID)
                 .await
                 .unwrap()
-                .is_some()
+                .is_empty()
         );
-        other
-            .entities
-            .apply(&[membership_op(2, &fields(None), Some(&secrets(2, 9, &[1, 2])))])
-            .await
-            .unwrap();
-        assert_eq!(other.shared.sessions.pending_member_keys(SPACE_ID).await.unwrap(), None);
         assert_eq!(
             other
                 .shared

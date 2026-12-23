@@ -41,7 +41,9 @@ use bento_ports::device::{NotifierEvent, NotifierPort};
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{OpenedSigned, SpaceCryptoPort, VaultCryptoPort};
-use bento_ports::spaces::{LoadedSpaceMember, SpaceContext, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort};
+use bento_ports::spaces::{
+    LoadedSpaceMember, SpaceContext, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort, StateWrite,
+};
 use bento_ports::sync::{
     AssetHoldState, AttributionRow, EntityState, EntityStateStream, HlcSourcePort, OutboxBacklog, OutboxEntry,
     PurgedEntry, SignedApply, SnapshotSourcePort, SyncApplyPort, SyncOutboxPort, SyncStateRepositoryPort,
@@ -188,6 +190,39 @@ impl FakeMonotonic {
 
 // Sync state ---------------------------------------------------------------------------------------------------
 
+/// Fails one write of the doubles that share it (sync state, [`MemorySpaces`]): a crash at that boundary.
+#[derive(Default)]
+pub struct Faults {
+    writes_left: Mutex<Option<i64>>,
+}
+
+impl Faults {
+    /// Let `writes` more writes through, then fail the next one (once).
+    pub fn crash_after(&self, writes: i64) {
+        *self.writes_left.lock() = Some(writes);
+    }
+
+    /// Disarm; `true` when the crash never happened.
+    pub fn disarm(&self) -> bool {
+        self.writes_left.lock().take().is_some()
+    }
+
+    fn write(&self) -> Result<(), DomainError> {
+        let mut left = self.writes_left.lock();
+        match left.as_mut() {
+            Some(0) => {
+                *left = None;
+                Err(DomainError::simple("crashed", "injected"))
+            }
+            Some(count) => {
+                *count -= 1;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
+}
+
 /// `SyncStateStorePort`; `applied_batches` is shared with [`RecordingApplier`] like the SQLite tables, and every
 /// `loop` value written is remembered in `loop_states` (the loop tests read them).
 #[derive(Default)]
@@ -195,6 +230,7 @@ pub struct MemorySyncState {
     pub values: Mutex<HashMap<String, String>>,
     pub applied_batches: Mutex<HashSet<String>>,
     pub loop_states: Mutex<Vec<String>>,
+    pub faults: Faults,
 }
 
 impl MemorySyncState {
@@ -230,6 +266,7 @@ impl SyncStateRepositoryPort for MemorySyncState {
     }
 
     async fn set_value(&self, key: &str, value: &str) -> Result<(), DomainError> {
+        self.faults.write()?;
         if key == "loop" {
             let parsed: Value = serde_json::from_str(value).unwrap_or(Value::Null);
             if let Some(state) = parsed.get("state").and_then(Value::as_str) {
@@ -248,6 +285,7 @@ impl SyncStateRepositoryPort for MemorySyncState {
 #[async_trait]
 impl SyncStateStorePort for MemorySyncState {
     async fn delete_value(&self, key: &str) -> Result<(), DomainError> {
+        self.faults.write()?;
         self.remove(key);
         Ok(())
     }
@@ -809,6 +847,7 @@ struct ChannelState {
     header_id: Option<i64>,
     date_offset_ms: i64,
     fail_posts: i64,
+    lost_replies: i64,
     downloads: Vec<i64>,
     posted: Vec<(SyncMessageKind, Vec<u8>)>,
 }
@@ -893,6 +932,11 @@ impl MemorySyncTransport {
         self.inner.lock().fail_posts = count;
     }
 
+    /// Store the next `count` documents but answer with a network error: Telegram accepted them, the reply was lost.
+    pub fn lose_next_replies(&self, count: i64) {
+        self.inner.lock().lost_replies = count;
+    }
+
     pub fn message(&self, message_id: i64) -> StoredMessage {
         self.inner.lock().messages[&message_id].clone()
     }
@@ -954,6 +998,13 @@ impl VaultTransportPort for MemorySyncTransport {
             inner.posted.push((kind, payload.to_vec()));
         }
         let message_id = self.add_document(kind, payload.to_vec(), AddOptions::default());
+        {
+            let mut inner = self.inner.lock();
+            if inner.lost_replies > 0 {
+                inner.lost_replies -= 1;
+                return Err(DomainError::telegram_account(TELEGRAM_NETWORK, "reply lost", None));
+            }
+        }
         Ok(self.message(message_id).reference)
     }
 
@@ -1554,7 +1605,7 @@ impl EngineWorld {
         let shared = options
             .shared
             .as_ref()
-            .map(|shared| SharedParts::new(shared, &keyring, &identity));
+            .map(|shared| SharedParts::new(shared, &keyring, &identity, state.clone()));
         let engine = SyncEngine::new(
             SyncEngineDeps {
                 vault: vault.clone(),
@@ -1796,8 +1847,9 @@ pub struct MemorySpaces {
     pub unmounted: Mutex<Vec<(String, SpaceEndReason)>>,
     pub keyring_updates: Mutex<Vec<VaultKeyring>>,
     pub effects: Mutex<Vec<KeysEffect>>,
-    /// Pending member keys by space id (`set_pending_member_keys`).
-    pub pending: Mutex<BTreeMap<String, PendingMemberKeys>>,
+    pub pending: Mutex<Vec<PendingMemberKeys>>,
+    /// The engine's sync state: `apply_keys_effect` writes it with the registry, and its faults apply here too.
+    pub state: Arc<MemorySyncState>,
 }
 
 impl MemorySpaces {
@@ -1830,6 +1882,7 @@ impl SpaceSessionPort for MemorySpaces {
     }
 
     async fn update_keyring(&self, space_id: &str, keyring: &VaultKeyring) -> Result<(), DomainError> {
+        self.state.faults.write()?;
         self.keyring_updates.lock().push(keyring.clone());
         if let Some(context) = self
             .context
@@ -1843,6 +1896,10 @@ impl SpaceSessionPort for MemorySpaces {
     }
 
     async fn update_member_keys(&self, _space_id: &str, keys: &MemberKeys) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.pending
+            .lock()
+            .retain(|pending| pending.keys.key_version > keys.key_version);
         let user_id = self
             .context
             .lock()
@@ -1854,27 +1911,30 @@ impl SpaceSessionPort for MemorySpaces {
         Ok(())
     }
 
-    async fn pending_member_keys(&self, space_id: &str) -> Result<Option<PendingMemberKeys>, DomainError> {
-        Ok(self.pending.lock().get(space_id).cloned())
+    async fn pending_member_keys(&self, _space_id: &str) -> Result<Vec<PendingMemberKeys>, DomainError> {
+        Ok(self.pending.lock().clone())
     }
 
-    async fn set_pending_member_keys(
-        &self,
-        space_id: &str,
-        pending: Option<&PendingMemberKeys>,
-    ) -> Result<(), DomainError> {
-        let mut stored = self.pending.lock();
-        match pending {
-            Some(pending) => stored.insert(space_id.to_string(), pending.clone()),
-            None => stored.remove(space_id),
-        };
+    async fn add_pending_member_keys(&self, _space_id: &str, pending: &[PendingMemberKeys]) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.pending.lock().extend(pending.iter().cloned());
+        Ok(())
+    }
+
+    async fn drop_pending_member_keys(&self, _space_id: &str, through_epoch: i64) -> Result<(), DomainError> {
+        self.state.faults.write()?;
+        self.pending.lock().retain(|pending| pending.epoch > through_epoch);
         Ok(())
     }
 
     async fn unmount(&self, space_id: &str, reason: SpaceEndReason) -> Result<(), DomainError> {
+        self.state.faults.write()?;
         self.unmounted.lock().push((space_id.to_string(), reason));
         *self.context.lock() = None;
-        self.pending.lock().remove(space_id);
+        self.pending.lock().clear();
+        if let Some(row) = self.row.lock().as_mut() {
+            row.state = SpaceState::Removed;
+        }
         Ok(())
     }
 }
@@ -1902,8 +1962,16 @@ impl SpaceRegistryPort for MemorySpaces {
         _space_id: &str,
         effect: &KeysEffect,
         _at: DateTime<Utc>,
+        state: &[StateWrite],
     ) -> Result<(), DomainError> {
+        self.state.faults.write()?;
         apply_keys_effect(&mut self.registry.lock(), effect);
+        for (key, value) in state {
+            match value {
+                Some(value) => self.state.put(key, value),
+                None => self.state.remove(key),
+            }
+        }
         self.effects.lock().push(effect.clone());
         Ok(())
     }
@@ -1990,7 +2058,12 @@ pub struct SharedParts {
 }
 
 impl SharedParts {
-    fn new(options: &SharedOptions, keyring: &VaultKeyring, identity: &DeviceIdentity) -> Self {
+    fn new(
+        options: &SharedOptions,
+        keyring: &VaultKeyring,
+        identity: &DeviceIdentity,
+        state: Arc<MemorySyncState>,
+    ) -> Self {
         let crypto = Arc::new(FakeSpaceCrypto::new());
         let mut users = vec![options.owner, options.me];
         users.extend(options.others.iter().copied());
@@ -2065,7 +2138,8 @@ impl SharedParts {
             unmounted: Mutex::new(Vec::new()),
             keyring_updates: Mutex::new(Vec::new()),
             effects: Mutex::new(Vec::new()),
-            pending: Mutex::new(BTreeMap::new()),
+            pending: Mutex::new(Vec::new()),
+            state,
         });
         Self {
             me: options.me,

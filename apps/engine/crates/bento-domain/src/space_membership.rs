@@ -235,13 +235,29 @@ impl PendingMemberKeys {
     }
 }
 
-/// The secret `keys` field of `space_membership`: `{key_version, sign_priv, box_priv, keyring, pending?}`.
+/// A list of pending member keys, as `space_membership.keys.pending` and the key store hold it.
+pub fn pending_to_json(pending: &[PendingMemberKeys]) -> Value {
+    Value::Array(pending.iter().map(PendingMemberKeys::to_json).collect())
+}
+
+pub fn pending_from_json(value: &Value) -> Result<Vec<PendingMemberKeys>, DomainError> {
+    value
+        .as_array()
+        .ok_or_else(|| invalid("pending member keys"))?
+        .iter()
+        .map(PendingMemberKeys::from_json)
+        .collect()
+}
+
+/// The secret `keys` field of `space_membership`: `{key_version, sign_priv, box_priv, keyring, pending?}`, with
+/// `pending` a list of [`PendingMemberKeys`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MembershipSecrets {
     pub member: MemberKeys,
     pub keyring: VaultKeyring,
-    /// Member keys of a re-key not yet applied, so this person's other devices can recover them.
-    pub pending: Option<PendingMemberKeys>,
+    /// Member keys of re-keys not yet applied, so this person's other devices can recover them. Two devices may be
+    /// re-keying at once: every candidate is kept until one of them is accepted.
+    pub pending: Vec<PendingMemberKeys>,
 }
 
 impl MembershipSecrets {
@@ -249,16 +265,16 @@ impl MembershipSecrets {
         let mut value = self.member.to_json();
         let object = value.as_object_mut().expect("object");
         object.insert("keyring".into(), keyring_to_json(&self.keyring));
-        if let Some(pending) = &self.pending {
-            object.insert("pending".into(), pending.to_json());
+        if !self.pending.is_empty() {
+            object.insert("pending".into(), pending_to_json(&self.pending));
         }
         value
     }
 
     pub fn from_json(value: &Value) -> Result<Self, DomainError> {
         let pending = match value.get("pending") {
-            None | Some(Value::Null) => None,
-            Some(pending) => Some(PendingMemberKeys::from_json(pending)?),
+            None | Some(Value::Null) => Vec::new(),
+            Some(pending) => pending_from_json(pending)?,
         };
         Ok(Self {
             member: MemberKeys::from_json(value)?,
@@ -269,8 +285,8 @@ impl MembershipSecrets {
 }
 
 /// Merge two copies of a person's keys in one space: keyring epochs are united (a key both hold must agree) and
-/// the member keys with the highest `key_version` win (equal versions must be the same keys). The newer pending
-/// keys (by epoch, then key version; local on a tie) are kept unless the merged member keys already promoted them.
+/// the member keys with the highest `key_version` win (equal versions must be the same keys). The pending keys of both
+/// are united, without those whose version the merged member keys already reach.
 pub fn merge_secrets(local: &MembershipSecrets, remote: &MembershipSecrets) -> Result<MembershipSecrets, DomainError> {
     let keyring = merge_keyrings(&local.keyring, &remote.keyring)?;
     let member = match local.member.key_version.cmp(&remote.member.key_version) {
@@ -279,7 +295,7 @@ pub fn merge_secrets(local: &MembershipSecrets, remote: &MembershipSecrets) -> R
         std::cmp::Ordering::Equal if local.member == remote.member => local.member.clone(),
         std::cmp::Ordering::Equal => return Err(DomainError::integrity("space_member_keys_conflict")),
     };
-    let pending = merge_pending(local.pending.as_ref(), remote.pending.as_ref(), &member);
+    let pending = merge_pending(&local.pending, &remote.pending, &member);
     Ok(MembershipSecrets {
         member,
         keyring,
@@ -287,22 +303,29 @@ pub fn merge_secrets(local: &MembershipSecrets, remote: &MembershipSecrets) -> R
     })
 }
 
-/// The newer of two pending member keys (by `(epoch, key_version)`, local on a tie), dropped when `member` already
-/// has its key version or a later one (promoted).
+/// Every distinct pending member keys of both copies, in one order on every device. Two candidates for the same
+/// version are both kept: Telegram may have accepted either device's keys message, and only the holder of its private
+/// keys can open the grants in it. Those `member` already reaches are dropped: a re-key to that version was accepted,
+/// so no other one can be.
 pub fn merge_pending(
-    local: Option<&PendingMemberKeys>,
-    remote: Option<&PendingMemberKeys>,
+    local: &[PendingMemberKeys],
+    remote: &[PendingMemberKeys],
     member: &MemberKeys,
-) -> Option<PendingMemberKeys> {
-    let rank = |pending: &PendingMemberKeys| (pending.epoch, pending.keys.key_version);
-    let newer = match (local, remote) {
-        (Some(local), Some(remote)) if rank(remote) > rank(local) => Some(remote),
-        (Some(local), _) => Some(local),
-        (None, remote) => remote,
-    };
-    newer
-        .filter(|pending| pending.keys.key_version > member.key_version)
-        .cloned()
+) -> Vec<PendingMemberKeys> {
+    let mut merged: Vec<PendingMemberKeys> = Vec::new();
+    for pending in local.iter().chain(remote) {
+        if pending.keys.key_version > member.key_version && !merged.contains(pending) {
+            merged.push(pending.clone());
+        }
+    }
+    merged.sort_by(|left, right| {
+        let rank = |pending: &PendingMemberKeys| (pending.epoch, pending.keys.key_version);
+        rank(left)
+            .cmp(&rank(right))
+            .then_with(|| left.keys.sign_priv.cmp(&right.keys.sign_priv))
+            .then_with(|| left.keys.box_priv.cmp(&right.keys.box_priv))
+    });
+    merged
 }
 
 // Owner keys -------------------------------------------------------------------------------------------------

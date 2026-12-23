@@ -135,6 +135,12 @@ pub struct EpochFloor {
     pub message_id: i64,
 }
 
+impl EpochFloor {
+    pub(super) fn to_json(self) -> Value {
+        json!({"epoch": self.epoch, "message_id": self.message_id})
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PullResult {
     pub messages: i64,
@@ -587,6 +593,9 @@ impl SyncEngine {
         if self.stopped(context).await? || (!force && !self.flush_due().await?) {
             return Ok(0);
         }
+        if self.awaiting_admission(context).await? {
+            return Ok(0);
+        }
         let mut published = 0;
         let deadline = budget_seconds.map(|budget| self.now_monotonic() + budget);
         let mut rescan = RescanGuard {
@@ -606,6 +615,7 @@ impl SyncEngine {
     async fn flush_round(&self, context: &VaultContext, deadline: Option<f64>) -> Result<(i64, bool), DomainError> {
         let scanned_through = self.runtime.lock().scanned_through;
         let fresh = self.outbox.page(scanned_through, self.policy.outbox_page_size).await?;
+        let shared = context.kind == SpaceKind::Shared;
         let (held_assets, full_check) = {
             let runtime = self.runtime.lock();
             let held: HashSet<String> = runtime.held.values().cloned().collect();
@@ -618,7 +628,7 @@ impl SyncEngine {
             .iter()
             .filter_map(|entry| released_asset_id(&entry.operation))
             .collect();
-        let mut check = assets_to_check(fresh.iter());
+        let mut check = assets_to_check(fresh.iter(), shared);
         if full_check {
             check.extend(held_assets.iter().cloned());
         } else {
@@ -661,6 +671,7 @@ impl SyncEngine {
             PlanFlushOptions {
                 max_ops: self.policy.max_batch_ops,
                 max_bytes: self.policy.max_batch_bytes,
+                shared,
                 ..PlanFlushOptions::default()
             },
         );
@@ -674,7 +685,10 @@ impl SyncEngine {
                 runtime.held.remove(seq);
             }
             for seq in &plan.held {
-                if let Some(asset_id) = by_seq.get(seq).and_then(|entry| held_asset_id(&entry.operation)) {
+                if let Some(asset_id) = by_seq
+                    .get(seq)
+                    .and_then(|entry| held_asset_id(&entry.operation, shared))
+                {
                     runtime.held.insert(*seq, asset_id);
                 }
             }
@@ -782,6 +796,9 @@ impl SyncEngine {
                     return Ok(0);
                 }
             };
+            if shared.is_some() {
+                self.record_own_creations(&context, &batch.ops).await?;
+            }
             self.pace().await;
             let sent_at = self.clock.now();
             let message = self
@@ -895,6 +912,7 @@ impl SyncEngine {
             ));
         }
         if context.kind == SpaceKind::Shared && self.space_removed().await? {
+            self.finish_space_removal(&context).await?;
             return Ok((
                 context,
                 PullResult {
@@ -905,6 +923,11 @@ impl SyncEngine {
         }
         let mut cursor = self.values.get_int(CURSOR, 0).await?;
         let mut floor = self.floor().await?;
+        // Before listing: the keys message the pull stopped at may be gone from the channel by now.
+        if let Some(message_id) = self.settle_missing_key(&mut context).await?.filter(|id| *id > cursor) {
+            cursor = message_id;
+            self.values.set_int(CURSOR, cursor).await?;
+        }
         let mut own = self.own_batches().await?;
         let (mut messages, mut batches, mut fields) = (0_i64, 0_i64, 0_i64);
         let mut removed = false;
@@ -998,13 +1021,10 @@ impl SyncEngine {
     ) -> Result<Processed, ProcessError> {
         let shared = self.shared_for(context)?;
         if let (Some(shared), SyncMessageKind::Keys) = (shared, message.kind) {
-            // Met again after its key went missing: its effect is applied, and an edit since must not skip it.
-            if let Some(missing) = self
-                .keys_missing()
-                .await?
-                .filter(|missing| missing.message_id == message.message_id)
-            {
-                return self.retry_missing_key(shared, context, &missing, floor).await;
+            // Met again after a crash before the cursor moved: it is applied, and an edit since must not skip it.
+            if let Some(floor) = floor.filter(|floor| floor.message_id == message.message_id) {
+                self.finish_shared_keys(shared, context, floor.epoch, true).await?;
+                return Ok(Processed::new(context.clone(), Some(floor)));
             }
         }
         if message.edited && is_pulled_kind(message.kind) {
@@ -1338,10 +1358,9 @@ impl SyncEngine {
                 return Ok(Some(floor));
             }
         }
-        self.values
-            .set_json(EPOCH_FLOOR, &json!({"epoch": epoch, "message_id": message_id}))
-            .await?;
-        Ok(Some(EpochFloor { epoch, message_id }))
+        let raised = EpochFloor { epoch, message_id };
+        self.values.set_json(EPOCH_FLOOR, &raised.to_json()).await?;
+        Ok(Some(raised))
     }
 
     // Skips and own batches
@@ -1367,7 +1386,7 @@ impl SyncEngine {
             .await
     }
 
-    async fn own_batches(&self) -> Result<HashSet<i64>, DomainError> {
+    pub(super) async fn own_batches(&self) -> Result<HashSet<i64>, DomainError> {
         Ok(match self.values.get_json(OWN_BATCHES).await? {
             // JSON integers only (booleans and floats are not ints).
             Some(Value::Array(items)) => items.iter().filter_map(Value::as_i64).collect(),

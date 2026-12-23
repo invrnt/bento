@@ -340,8 +340,12 @@ impl Person {
     }
 
     pub async fn pull(&self) -> PullResult {
+        self.try_pull().await.unwrap()
+    }
+
+    pub async fn try_pull(&self) -> Result<PullResult, DomainError> {
         let context = self.prepare().await;
-        self.engine.pull(context).await.unwrap().1
+        Ok(self.engine.pull(context).await?.1)
     }
 
     /// The grant `install` takes for this person (same keyring for everybody).
@@ -652,6 +656,11 @@ impl Family {
 /// Ana creates the space (channels, keyring, genesis), adds Carlos and Beto, and everybody syncs to convergence:
 /// three active members on every device.
 pub async fn setup_family(root: &Path) -> Family {
+    setup_family_of(root, &[CARLOS, BETO]).await
+}
+
+/// [`setup_family`] with only `admitted` added by Ana (the others are signed in and in the channels, not mounted).
+pub async fn setup_family_of(root: &Path, admitted: &[i64]) -> Family {
     let clock = SyncClock::new();
     let cloud_dir = root.join("cloud");
     let ana = make_person(root, &cloud_dir, "ana", ANA, &clock).await;
@@ -665,7 +674,8 @@ pub async fn setup_family(root: &Path) -> Family {
         keys: BTreeMap::from([(1, ana.sign_pub())]),
     };
     let created_at = clock.now();
-    for person in [&ana, &carlos, &beto] {
+    let mounted = |person: &&Person| person.user_id == ANA || admitted.contains(&person.user_id);
+    for person in [&ana, &carlos, &beto].into_iter().filter(mounted) {
         person
             .sessions
             .install(&person.grant(&layout, &keyring, &owner, created_at))
@@ -690,22 +700,8 @@ pub async fn setup_family(root: &Path) -> Family {
         .unwrap();
     ana.writer.record_ops(&context, &genesis).await.unwrap();
     let mut adds = Vec::new();
-    for (person, username) in [(&carlos, "carlosruiz"), (&beto, "betogomez")] {
-        let op = ana
-            .writer
-            .add_member_op(
-                &context,
-                person.user_id,
-                display_name(person.user_id),
-                Some(username),
-                &person.sign_pub(),
-                &person.box_pub(),
-                1,
-                created_at,
-            )
-            .await
-            .unwrap();
-        adds.push(op);
+    for person in [&carlos, &beto].into_iter().filter(mounted) {
+        adds.push(admission_op(&ana, person).await);
     }
     ana.writer.record_ops(&context, &adds).await.unwrap();
 
@@ -721,11 +717,14 @@ pub async fn setup_family(root: &Path) -> Family {
         carlos,
         beto,
     };
-    family.exchange().await;
-    for person in family.people() {
+    let people: Vec<&Person> = family.people().into_iter().filter(mounted).collect();
+    let mut expected: Vec<i64> = people.iter().map(|person| person.user_id).collect();
+    expected.sort_unstable();
+    exchange(&people).await;
+    for person in people {
         assert_eq!(
             person.active_members().await,
-            vec![ANA, CARLOS, BETO],
+            expected,
             "{} sees the family",
             person.name
         );
@@ -733,6 +732,28 @@ pub async fn setup_family(root: &Path) -> Family {
         assert_eq!(person.skipped_ops().await, 0, "{} refused nothing", person.name);
     }
     family
+}
+
+/// The owner's op that adds `person` with their version 1 keys.
+pub async fn admission_op(owner: &Person, person: &Person) -> SyncOperation {
+    let username = match person.user_id {
+        CARLOS => "carlosruiz",
+        _ => "betogomez",
+    };
+    owner
+        .writer
+        .add_member_op(
+            &owner.context().await,
+            person.user_id,
+            display_name(person.user_id),
+            Some(username),
+            &person.sign_pub(),
+            &person.box_pub(),
+            1,
+            owner.clock.now(),
+        )
+        .await
+        .unwrap()
 }
 
 // Raw ops, forged batches and keys messages --------------------------------------------------------------------
@@ -837,6 +858,28 @@ pub fn keys_document(
     removed_user_ids: &[i64],
     grantees: &[(i64, i64, Vec<u8>)],
 ) -> Vec<u8> {
+    let committed = &keyring.keys[&keyring.current_epoch];
+    keys_document_committing(
+        sender,
+        sender_keys,
+        keyring,
+        committed,
+        rekey,
+        removed_user_ids,
+        grantees,
+    )
+}
+
+/// [`keys_document`] that commits to `committed` instead of the granted key: accepted by everyone, opened by nobody.
+pub fn keys_document_committing(
+    sender: i64,
+    sender_keys: &MemberKeys,
+    keyring: &VaultKeyring,
+    committed: &[u8],
+    rekey: Option<&Rekey>,
+    removed_user_ids: &[i64],
+    grantees: &[(i64, i64, Vec<u8>)],
+) -> Vec<u8> {
     let crypto = space_crypto();
     let epoch = keyring.current_epoch;
     let plaintext = keyring_bytes(keyring);
@@ -861,7 +904,7 @@ pub fn keys_document(
         rekey,
         removed_user_ids,
         &grants,
-        &bento_domain::space_crypto::key_commitment(SPACE, epoch, &keyring.keys[&epoch]),
+        &bento_domain::space_crypto::key_commitment(SPACE, epoch, committed),
     );
     let signature = crypto.sign(sender_keys, &document_signing_message(&document)).unwrap();
     document.insert(

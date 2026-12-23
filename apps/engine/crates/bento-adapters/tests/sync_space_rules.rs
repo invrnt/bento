@@ -487,18 +487,117 @@ async fn a_member_cannot_repoint_another_members_blob_or_thumbnail_to_purge_it()
     assert_eq!(purged_count(&test, "blob_a"), 0);
     assert_eq!(purged_count(&test, "thumb_a"), 0);
 
-    // Re-sending the same asset id is not a re-point; Ana (the asset's creator) and the owner may re-point.
-    let same = op(
-        SyncEntity::Blob,
-        "blob_a",
-        30,
-        json!({"asset_id": "asset_a", "size_bytes": 5}),
-    );
-    assert!(signed(&test, "b5", LUIS, &[same]).await.refused.is_empty());
+    // Ana (the asset's creator) and the owner may re-point.
     let by_ana = op(SyncEntity::Thumbnail, "thumb_a", 31, json!({"asset_id": "asset_l"}));
     assert!(signed(&test, "b6", ANA, &[by_ana]).await.refused.is_empty());
     let by_owner = op(SyncEntity::Blob, "blob_a", 32, json!({"asset_id": "asset_l"}));
     assert!(signed(&test, "b7", OWNER, &[by_owner]).await.refused.is_empty());
+}
+
+#[tokio::test]
+async fn a_member_cannot_rewrite_the_content_of_another_members_asset() {
+    let test = setup();
+    let parts = json!([{"index": 0, "channel_id": -1001, "message_id": 7, "size_bytes": 10}]);
+    let mut blob = blob_fields("asset_a");
+    blob["parts"] = parts;
+    blob["sha256"] = json!("b".repeat(64));
+    blob["key_epoch"] = json!(1);
+    let thumb = json!({"asset_id": "asset_a", "blob_id": "blob_a", "width": 10, "height": 10});
+    let created = signed(
+        &test,
+        "b1",
+        ANA,
+        &[
+            op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+            op(SyncEntity::Blob, "blob_a", 11, blob),
+            op(SyncEntity::Thumbnail, "thumb_a", 12, thumb),
+        ],
+    )
+    .await;
+    assert!(created.refused.is_empty());
+    let parts_of_a = "SELECT count(*) FROM blob_parts WHERE blob_ref_id = 'blob_a' AND message_id = 7";
+    assert_eq!(test.count(parts_of_a), 1);
+
+    let attacks = [
+        op(SyncEntity::Blob, "blob_a", 20, json!({"parts": []})),
+        op(SyncEntity::Blob, "blob_a", 21, json!({"sha256": "c".repeat(64)})),
+        op(SyncEntity::Blob, "blob_a", 22, json!({"key_epoch": 9})),
+        op(SyncEntity::Thumbnail, "thumb_a", 23, json!({"blob_id": "blob_x"})),
+        op(SyncEntity::Asset, "asset_a", 24, json!({"sha256": "c".repeat(64)})),
+        op(SyncEntity::Asset, "asset_a", 25, json!({"size_bytes": 1})),
+        op(SyncEntity::Asset, "asset_a", 26, json!({"kind": "video"})),
+        op(SyncEntity::Asset, "asset_a", 27, json!({"mime_type": "text/html"})),
+        op(SyncEntity::Asset, "asset_a", 28, json!({"motion_video_bytes": 4})),
+        // The newest original of an asset is the one every device opens.
+        op(SyncEntity::Blob, "blob_l", 29, blob_fields("asset_a")),
+    ];
+    let result = signed(&test, "b2", LUIS, &attacks).await;
+    let refused: Vec<_> = attacks
+        .iter()
+        .map(|attack| (attack.op_id.clone(), OpRefusal::Immutable))
+        .collect();
+    assert_eq!(result.refused, refused);
+    assert_eq!(test.count(parts_of_a), 1);
+    assert_eq!(test.count("SELECT count(*) FROM blob_refs"), 1);
+    assert_eq!(
+        one(&test, "SELECT sha256 FROM blob_refs WHERE id = 'blob_a'"),
+        Some("b".repeat(64))
+    );
+    assert_eq!(
+        one(&test, "SELECT sha256 FROM assets WHERE id = 'asset_a'"),
+        Some("a".repeat(64))
+    );
+
+    // Organizing the library stays open to everyone, also in an op that repeats the content fields unchanged, and so
+    // do the previews and thumbnails another member's device makes.
+    let mut full = asset_fields();
+    full["filename"] = json!("b.jpg");
+    full["favorite"] = json!(true);
+    let mut preview = blob_fields("asset_a");
+    preview["kind"] = json!("preview");
+    let organized = [
+        op(SyncEntity::Asset, "asset_a", 30, full),
+        op(SyncEntity::Asset, "asset_a", 31, json!({"deleted_at": iso()})),
+        op(
+            SyncEntity::Asset,
+            "asset_a",
+            32,
+            json!({"deleted_at": null, "rotation": 90}),
+        ),
+        op(SyncEntity::Asset, "asset_a", 33, json!({"thumbhash": "abcd"})),
+        op(SyncEntity::Album, "album_l", 34, album_fields()),
+        op(
+            SyncEntity::AlbumItem,
+            "album_l:asset_a",
+            35,
+            json!({"album_id": "album_l", "asset_id": "asset_a", "removed": false}),
+        ),
+        op(SyncEntity::Blob, "blob_p", 36, preview),
+        op(
+            SyncEntity::Thumbnail,
+            "thumb_l",
+            37,
+            json!({"asset_id": "asset_a", "blob_id": "blob_p", "width": 5, "height": 5}),
+        ),
+    ];
+    assert!(signed(&test, "b3", LUIS, &organized).await.refused.is_empty());
+    assert_eq!(
+        one(&test, "SELECT filename FROM assets WHERE id = 'asset_a'").as_deref(),
+        Some("b.jpg")
+    );
+
+    // Its creator may still repair it (a re-upload), and so may the owner.
+    let moved = |message_id: i64| json!({"parts": [{"index": 0, "channel_id": -1001, "message_id": message_id, "size_bytes": 10}]});
+    for (batch, signer, at, message_id) in [("b4", ANA, 40, 8), ("b5", OWNER, 41, 9)] {
+        let repair = op(SyncEntity::Blob, "blob_a", at, moved(message_id));
+        assert!(signed(&test, batch, signer, &[repair]).await.refused.is_empty());
+        assert_eq!(
+            test.count(&format!(
+                "SELECT count(*) FROM blob_parts WHERE message_id = {message_id}"
+            )),
+            1
+        );
+    }
 }
 
 #[tokio::test]
@@ -1037,4 +1136,43 @@ async fn own_writes_are_applied_and_queued_in_one_transaction_or_not_at_all() {
         one(&test, "SELECT op_id FROM sync_outbox").as_deref(),
         Some(folder.op_id.as_str())
     );
+}
+
+#[tokio::test]
+async fn the_authors_own_device_knows_who_added_what_it_captured() {
+    let test = setup();
+    let applier = applier(&test, SPACE);
+    let creation = op(SyncEntity::Asset, "asset_a", 10, asset_fields());
+    assert!(
+        signed(&test, "b1", ANA, std::slice::from_ref(&creation))
+            .await
+            .refused
+            .is_empty()
+    );
+    let blob = op(SyncEntity::Blob, "blob_a", 11, blob_fields("asset_a"));
+    assert!(signed(&test, "b2", ANA, &[blob]).await.refused.is_empty());
+    // As a row captured on Ana's own device: no author yet.
+    let row = |added_by| AttributionRow {
+        entity: SyncEntity::Asset,
+        entity_id: "asset_a".into(),
+        added_by,
+        deleted_by: None,
+    };
+    applier.apply_attribution(&[row(None)]).await.unwrap();
+
+    // An edit claims nothing; the op that creates the row does.
+    let edit = op(SyncEntity::Asset, "asset_a", 12, json!({"favorite": true}));
+    applier.record_own_creations(&[edit], ANA).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").0, None);
+    applier
+        .record_own_creations(std::slice::from_ref(&creation), ANA)
+        .await
+        .unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").0, Some(ANA));
+
+    // Ana's other device may repair the original, and nobody can take the asset over.
+    let repaired = op(SyncEntity::Blob, "blob_a", 20, json!({"sha256": "d".repeat(64)}));
+    assert!(signed(&test, "b3", ANA, &[repaired]).await.refused.is_empty());
+    applier.record_own_creations(&[creation], LUIS).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").0, Some(ANA));
 }

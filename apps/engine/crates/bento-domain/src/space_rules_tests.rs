@@ -734,6 +734,37 @@ fn valid_keys_messages_are_accepted() {
 }
 
 #[test]
+fn the_owner_may_grant_people_this_registry_does_not_know_yet() {
+    let base = registry();
+    let with = |draft: Draft, entries: &[(i64, i64)]| Draft {
+        grants: grants(entries),
+        ..draft
+    };
+    // A member the owner just admitted, by a batch this device passed over.
+    let everyone = [(OWNER, 1), (A, 1), (B, 1), (STRANGER, 1)];
+    let effect = validate(&with(Draft::owner(), &everyone).message(), &base).expect("owner repair");
+    assert_eq!(effect.grantees, BTreeMap::from([(OWNER, 1), (A, 1), (B, 1)]));
+    // Every active member is still needed, at their key version, and nobody this message removes.
+    let removing_b = Draft {
+        removed: vec![B],
+        ..Draft::owner()
+    };
+    for (draft, entries) in [
+        (Draft::owner(), vec![(OWNER, 1), (A, 1), (STRANGER, 1)]),
+        (Draft::owner(), vec![(OWNER, 1), (A, 2), (B, 1), (STRANGER, 1)]),
+        (removing_b, everyone.to_vec()),
+        // Only the owner admits people.
+        (Draft::member_a(), vec![(OWNER, 1), (A, 2), (B, 1), (STRANGER, 1)]),
+    ] {
+        assert_eq!(
+            validate(&with(draft, &entries).message(), &base),
+            Err(KeysRefusal::Grants),
+            "{entries:?}"
+        );
+    }
+}
+
+#[test]
 fn keys_message_refusals() {
     let base = registry();
     let mut b_removed = registry();
@@ -836,8 +867,8 @@ fn keys_message_refusals() {
         (
             "grant for a member who left",
             Draft {
-                grants: grants(&[(OWNER, 1), (A, 1), (B, 1), (LEFT, 1)]),
-                ..owner.clone()
+                grants: grants(&[(OWNER, 1), (A, 2), (B, 1), (LEFT, 1)]),
+                ..member.clone()
             }
             .message(),
             &with_left,
@@ -1035,7 +1066,7 @@ fn keys_message_refusals() {
         ),
         (
             "grant for an already removed member",
-            owner.message(),
+            member.message(),
             &b_removed,
             false,
             KeysRefusal::Grants,
@@ -1076,8 +1107,8 @@ fn keys_message_refusals() {
         (
             "extra grant for a non-member",
             Draft {
-                grants: grants(&[(OWNER, 1), (A, 1), (B, 1), (STRANGER, 1)]),
-                ..owner.clone()
+                grants: grants(&[(OWNER, 1), (A, 2), (B, 1), (STRANGER, 1)]),
+                ..member.clone()
             }
             .message(),
             &base,
@@ -1403,25 +1434,25 @@ fn attribution_is_derived_from_the_signer() {
 }
 
 #[test]
-fn only_the_owner_or_the_assets_creator_repoints_a_blob_or_thumbnail() {
+fn only_the_owner_or_the_assets_creator_rewrites_its_content() {
     let registry = registry();
-    for entity in [SyncEntity::Blob, SyncEntity::Thumbnail] {
-        let repoint = op(
-            entity,
-            "blb_1",
-            SyncOpKind::Upsert,
-            fields(json!({"asset_id": "ast_b"})),
-        );
-        // The row points at an asset A created: B may not move it to an asset of B's (and then purge it).
+    for (entity, content) in [
+        (SyncEntity::Blob, json!({"asset_id": "ast_b"})),
+        (SyncEntity::Blob, json!({"parts": []})),
+        (SyncEntity::Thumbnail, json!({"blob_id": "blb_b"})),
+        (SyncEntity::Asset, json!({"sha256": "0"})),
+    ] {
+        let repoint = op(entity, "blb_1", SyncOpKind::Upsert, fields(content));
+        // It is content of an asset A created: B may not re-point, empty or replace it.
         let of_a = OpTarget {
-            reassigns_from: Some(Some(A)),
+            rewrites_content_of: Some(Some(A)),
             ..OpTarget::default()
         };
         assert_eq!(authorize_op(&repoint, B, &registry, &of_a), Err(OpRefusal::Immutable));
         assert_eq!(authorize_op(&repoint, A, &registry, &of_a), Ok(()));
         assert_eq!(authorize_op(&repoint, OWNER, &registry, &of_a), Ok(()));
         let unknown = OpTarget {
-            reassigns_from: Some(None),
+            rewrites_content_of: Some(None),
             ..OpTarget::default()
         };
         assert_eq!(
@@ -1429,7 +1460,7 @@ fn only_the_owner_or_the_assets_creator_repoints_a_blob_or_thumbnail() {
             Err(OpRefusal::Immutable)
         );
         assert_eq!(authorize_op(&repoint, OWNER, &registry, &unknown), Ok(()));
-        // Not a re-point (new row, or the same asset id): any member may upsert.
+        // Nothing rewritten (a new row, or none of the asset's content fields): any member may upsert.
         assert_eq!(authorize_op(&repoint, B, &registry, &OpTarget::default()), Ok(()));
     }
 }

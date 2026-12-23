@@ -31,7 +31,7 @@ use bento_ports::spaces::{SpaceContext, SpaceRegistryPort, SpaceSessionPort};
 use bento_ports::sync::{HlcSourcePort, SignedApply, SyncApplierPort, SyncOutboxStorePort, SyncStateRepositoryPort};
 use bento_ports::telegram::VaultTransportPort;
 
-use crate::sync::shared::{MembershipChangedPort, channel_position};
+use crate::sync::shared::{MembershipChangedPort, channel_position, pending_registry_ops};
 
 /// Whether this person may emit a purge of an entity created by `creator` (trash expiry, "Vaciar papelera").
 pub use bento_domain::space_rules::may_purge as may_emit_purge;
@@ -175,8 +175,9 @@ impl SpaceWriter {
         Ok(result)
     }
 
-    /// The epoch of the next keys message, once this device may write one: its outbox is flushed (pending removal
-    /// ops reach everyone before the message that relies on them) and it pulled the channel to the keyring's epoch.
+    /// The epoch of the next keys message, once this device may write one: its `member` and `space` ops are flushed
+    /// (pending removals reach everyone before the message that relies on them; other ops may wait, they are sealed
+    /// under the new epoch) and it pulled the channel to the keyring's epoch.
     /// While a key is missing (`SPACE_KEYS_MISSING`) only the owner may write, to repair access past that epoch.
     async fn next_keys_epoch(
         &self,
@@ -185,8 +186,7 @@ impl SpaceWriter {
         registry: &Registry,
     ) -> Result<(i64, bool), DomainError> {
         let (floor_epoch, missing) = channel_position(self.deps.state.as_ref()).await?;
-        let (queued, _) = self.deps.outbox.stats().await?;
-        if queued != 0 {
+        if !pending_registry_ops(self.deps.outbox.as_ref()).await?.is_empty() {
             return Err(sync_pending("outbox"));
         }
         match missing {
@@ -433,7 +433,9 @@ impl SpaceWriter {
     /// Re-key this person (new member keys at the next version) with a new epoch. The new keys are stored as
     /// pending (and published in `space_membership`, so this person's other devices hold them too) before the message
     /// is posted; the engine makes them current when it applies the message, and drops them if another message took
-    /// that epoch. A failure after storing them loses nothing: the old keys stay current.
+    /// that epoch. A failed post may still have been accepted by Telegram, so a retry for the same epoch posts the same
+    /// keys again: whichever of the messages came first, this person holds the private keys it names. (The epoch key
+    /// needs no such care: the accepted message grants it to those keys.)
     pub async fn rekey(
         &self,
         context: &SpaceContext,
@@ -443,15 +445,23 @@ impl SpaceWriter {
         let space_id = context.space_id.as_str();
         let registry = self.deps.registry.registry(space_id).await?;
         let (epoch, _) = self.next_keys_epoch(context, me, &registry).await?;
-        let new_keys = self.deps.crypto.generate_member_keys(keys.key_version + 1);
-        let pending = PendingMemberKeys {
-            epoch,
-            keys: new_keys.clone(),
+        let key_version = keys.key_version + 1;
+        let held = self.deps.sessions.pending_member_keys(space_id).await?;
+        let new_keys = match held
+            .into_iter()
+            .find(|pending| pending.epoch == epoch && pending.keys.key_version == key_version)
+        {
+            Some(pending) => pending.keys,
+            None => {
+                let keys = self.deps.crypto.generate_member_keys(key_version);
+                let pending = PendingMemberKeys {
+                    epoch,
+                    keys: keys.clone(),
+                };
+                self.deps.sessions.add_pending_member_keys(space_id, &[pending]).await?;
+                keys
+            }
         };
-        self.deps
-            .sessions
-            .set_pending_member_keys(space_id, Some(&pending))
-            .await?;
         if let Some(hook) = &self.deps.on_membership_changed {
             hook.membership_changed(space_id).await?;
         }
@@ -742,15 +752,14 @@ mod tests {
             posted.keyring
         );
         // Stored as pending before the post; the current keys stay until the engine applies the message.
-        let pending = writer
-            .shared
-            .sessions
-            .pending_member_keys(SPACE_ID)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(pending.epoch, 2);
-        assert_eq!(pending.keys, new_keys);
+        let pending = writer.shared.sessions.pending_member_keys(SPACE_ID).await.unwrap();
+        assert_eq!(
+            pending,
+            vec![PendingMemberKeys {
+                epoch: 2,
+                keys: new_keys
+            }]
+        );
         let stored = writer.shared.sessions.require(SPACE_ID).await.unwrap();
         assert_eq!(stored.member.unwrap().keys(), member);
     }
@@ -770,9 +779,59 @@ mod tests {
         writer.transport.fail_next_posts(1);
         writer.writer.rekey(&context, &[]).await.unwrap_err();
         let pending = writer.shared.sessions.pending_member_keys(SPACE_ID).await.unwrap();
-        assert_eq!(pending.map(|pending| pending.keys.key_version), Some(2));
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].keys.key_version, 2);
         let stored = writer.shared.sessions.require(SPACE_ID).await.unwrap();
         assert_eq!(stored.member.unwrap().keys(), member);
+    }
+
+    #[tokio::test]
+    async fn a_retried_rekey_posts_the_keys_the_lost_reply_may_have_accepted() {
+        let writer = writer().await;
+        let (_, _, member) = owner_with_members(&writer).await;
+        let user_id = writer.shared.user_id().await;
+        let sessions = &writer.shared.sessions;
+        sessions
+            .install(&grant(user_id, member.clone(), space_keyring(&[1])))
+            .await
+            .unwrap();
+        let context = context_for(&writer.shared, 7, member.clone()).await;
+        writer.transport.lose_next_replies(1);
+        writer.writer.rekey(&context, &[]).await.unwrap_err();
+        let (_, retried) = writer.writer.rekey(&context, &[]).await.unwrap();
+
+        // Whichever message the channel took: its re-key is to keys held here, and they open its epoch key.
+        let pending = sessions.pending_member_keys(SPACE_ID).await.unwrap();
+        assert_eq!(
+            pending,
+            vec![PendingMemberKeys {
+                epoch: 2,
+                keys: retried.clone()
+            }]
+        );
+        let posted = writer.transport.posted();
+        assert_eq!(posted.len(), 2);
+        for (_, bytes) in &posted {
+            let message = SpaceKeysMessage::parse(bytes).unwrap();
+            let sign_pub = FakeSpaceCrypto.sign_public_key(&retried).unwrap();
+            assert_eq!(message.rekey.unwrap().sign_pub, sign_pub);
+            let aad = keys_grant_aad(SPACE_ID, 2);
+            let plaintext = FakeSpaceCrypto
+                .open_for_member(&retried, &message.grants[&7].sealed, &aad)
+                .unwrap();
+            let granted = keyring_from_json(&serde_json::from_slice(&plaintext).unwrap()).unwrap();
+            assert_eq!(key_commitment(SPACE_ID, 2, &granted.keys[&2]), message.commitment);
+        }
+
+        // Another message took that epoch: a new attempt is a new re-key, and the held keys are left alone.
+        writer
+            .state
+            .put(EPOCH_FLOOR, &json!({"epoch": 2, "message_id": 9}).to_string());
+        let mut later = context.clone();
+        later.keyring = space_keyring(&[1, 2]);
+        let (_, renewed) = writer.writer.rekey(&later, &[]).await.unwrap();
+        assert_ne!(renewed, retried);
+        assert_eq!(sessions.pending_member_keys(SPACE_ID).await.unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -791,10 +850,9 @@ mod tests {
             .state
             .put(EPOCH_FLOOR, &json!({"epoch": 1, "message_id": 9}).to_string());
 
-        // Ops still queued (a removal) must reach everyone before the keys message.
-        writer
-            .outbox
-            .add(upsert("fld_1", "0000000000000001-000000-dev_me"), None);
+        // A removal still queued must reach everyone before the keys message.
+        let removal = writer.writer.remove_member_op(&context, 7, start()).await.unwrap();
+        writer.outbox.add(removal, None);
         let error = writer
             .writer
             .write_keys_message(&context, &[7], None)
@@ -802,6 +860,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(code(error), (SPACE_SYNC_PENDING.to_string(), json!("outbox")));
         writer.outbox.clear().await.unwrap();
+        // Anything else (a long upload) may wait: it is sealed under the new epoch.
+        for index in 0..600 {
+            let folder = upsert(&format!("fld_{index}"), "0000000000000001-000000-dev_me");
+            writer.outbox.add(folder, None);
+        }
+        writer.writer.write_keys_message(&context, &[], None).await.unwrap();
 
         // While a key is missing only the owner writes, past the missing epoch, without a key for it.
         let missing = json!({"epoch": 2, "message_id": 9, "commitment": b64url_encode(&[1; 32])});

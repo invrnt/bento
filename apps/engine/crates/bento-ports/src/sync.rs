@@ -223,6 +223,13 @@ pub trait SyncApplierPort: SyncApplyPort {
         Ok(())
     }
 
+    /// Shared spaces, before this device posts `operations`: rows they create that name no author yet are recorded as
+    /// added by `user_id`, as every receiver will. Without it this device would refuse what the same person's other
+    /// devices do to them.
+    async fn record_own_creations(&self, _operations: &[SyncOperation], _user_id: i64) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     /// Shared spaces, this person's own writes: `apply_signed_batch` (message id 0) and queue the ops in `outbox`
     /// as one unit. When any op is refused nothing is applied or queued and the refusals are returned. The SQLite
     /// applier does both in one transaction on its own space's outbox (which `outbox` must be); this default, for

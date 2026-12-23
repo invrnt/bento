@@ -41,12 +41,19 @@ Stage 34 implementation notes (shared spaces; binding until amended):
   person; that space's sync stops). In the personal space, `space.entity.<entity>:<id>` holds the non-secret fields and
   clocks of `space_membership` / `space_invite`, and `space.entity.index` lists them.
 - `space_members.sign_pub` / `box_pub` hold unpadded base64url, as in `member` ops.
+- `space.keys_missing` (`{epoch, message_id, commitment}`, commitment in base64url) marks a keys message whose key this
+  device could not get. It is written with the message's registry effect and `epoch_floor`, and `space.removed` with
+  that of the removal, in one transaction (`SpaceRegistryPort::apply_keys_effect`).
+- The key store's `space.<space_id>.pending` and `space_membership.keys.pending` are lists: every re-key of this person
+  not yet decided, `[{epoch, key_version, sign_priv, box_priv}]`.
+- `immutable` also covers an upsert that would rewrite the content of an asset another member created (its existing
+  `blob` and `thumbnail` rows, a new `original` blob, the `asset` fields that identify the content).
 - Skip reasons: whole signed batches `signature`, `member_unknown`, `member_removed`, `key_version`; keys messages
   `edited`, `space`, `epoch`, `sender`, `signature`, `removal`, `rekey`, `grants`, `grant`, `invalid_keys`; refused ops
   (`skipped_ops`) `owner_required`, `self_required`, `creator_required`, `immutable`, `owner_protected`, `wrong_space`,
   `invalid`.
 
-Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring.
+Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.<space_id>.pending`, `space.invite.<invite_id>`, `space.join.<join_id>`. `vault.keyring` stays the personal keyring.
 
 The `<space_id>`, `<invite_id>` and `<join_id>` in key store names are encoded by `bento-domain` `space_membership::key_store_id`, because key store names allow only `[a-z0-9._-]`: `-` becomes `--` and a capital `X` becomes `-x` (reversible). For example `spc_Ab-c` is stored as `space.spc_-ab--c.keyring` (Stage 34).
 
@@ -256,3 +263,5 @@ Output shapes are the DTOs above. In JSON mode `spaces invite` emits `{"event": 
 ## 12. Error codes
 
 `spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_already_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `vault_not_ready` (409).
+
+`space_sync_pending` (`details.reason`) means a keys message (removal, re-key, "Reparar acceso") cannot be written yet: `outbox` (`member` or `space` changes are still queued; other queued ops do not count), `channel` (the Sync channel is not pulled up to the keyring's epoch), `keys_missing` (only the owner may write while a key is missing).

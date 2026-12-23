@@ -25,11 +25,11 @@ use bento_domain::space_crypto::{
 };
 use bento_domain::space_membership::keyring_from_json;
 use bento_domain::space_rules::{
-    KeysEffect, Registry, SpaceHeader, SpaceKeysMessage, SpaceSnapshotPointer, accept_space_header, check_signed,
-    committed_key, validate_keys_message,
+    KeysEffect, KeysRefusal, Registry, SpaceHeader, SpaceKeysMessage, SpaceSnapshotPointer, accept_space_header,
+    check_signed, committed_key, validate_keys_message,
 };
-use bento_domain::spaces::{SpaceEndReason, SpaceKind};
-use bento_domain::sync::{SyncBatch, SyncMessageKind, SyncMessageRef};
+use bento_domain::spaces::{SpaceEndReason, SpaceKind, SpaceState};
+use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOperation};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::sync_state::{
     BOOTSTRAP, CURSOR, EPOCH_FLOOR, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, SNAPSHOT_REQUESTED_AT, SPACE_KEYS_MISSING,
@@ -40,7 +40,8 @@ use bento_ports::repositories::ClockPort as _;
 use bento_ports::security::SpaceCryptoPort;
 use bento_ports::spaces::{LoadedSpaceMember, SpaceMember, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort};
 use bento_ports::sync::{
-    EntityState, SnapshotSourcePort as _, SyncApplierPort as _, SyncOutboxPort as _, SyncStateRepositoryPort,
+    EntityState, SnapshotSourcePort as _, SyncApplierPort as _, SyncOutboxPort as _, SyncOutboxStorePort,
+    SyncStateRepositoryPort,
 };
 use bento_ports::telegram::VaultTransportPort as _;
 use bento_ports::vault::VaultContext;
@@ -50,12 +51,14 @@ use crate::sync::engine::{
     EpochFloor, ProcessError, Processed, SyncEngine, aad, constant_time_eq, digest, is_below_floor, reason,
 };
 use crate::sync::snapshot::{SnapshotPayloadInput, parse_snapshot, snapshot_payload};
-use crate::sync::state::format_timestamp;
+use crate::sync::state::{compact_json, format_timestamp};
 
 /// Error code of a keys message whose grant for this person is for newer member keys than this device holds:
 /// another device of this person re-keyed and personal sync has not delivered the keys yet. The pull stops before
 /// that message (the cursor does not move) and retries on the next cycle.
 pub const SPACE_KEYS_UNREADABLE: &str = "space_keys_unreadable";
+
+const OUTBOX_SCAN_PAGE: i64 = 500;
 
 /// Signed snapshot payload key (shared spaces): the channel's epoch at `covers_through_message_id`.
 pub const CHANNEL_EPOCH_FIELD: &str = "channel_epoch";
@@ -188,6 +191,15 @@ impl SyncEngine {
         )
     }
 
+    pub(super) async fn record_own_creations(
+        &self,
+        context: &VaultContext,
+        operations: &[SyncOperation],
+    ) -> Result<(), DomainError> {
+        let user_id = member_of(context)?.user_id();
+        self.applier.record_own_creations(operations, user_id).await
+    }
+
     pub(super) async fn is_space_owner(
         &self,
         shared: &SharedSpaceSync,
@@ -264,17 +276,25 @@ impl SyncEngine {
         if is_own {
             return Ok(None);
         }
-        let registry = shared.registry.registry(&context.space_id).await?;
+        let mut registry = shared.registry.registry(&context.space_id).await?;
         let signed = payload_signing_message(&context.space_id, SealPurpose::Sync, opened.epoch, &opened.compressed);
-        check_signed(
-            &registry,
-            opened.user_id,
-            opened.key_version,
-            &signed,
-            &opened.signature,
-            shared.crypto.verifier(),
-        )
-        .map_err(|refusal| skip(refusal.as_str()))?;
+        let check = |registry: &Registry| {
+            check_signed(
+                registry,
+                opened.user_id,
+                opened.key_version,
+                &signed,
+                &opened.signature,
+                shared.crypto.verifier(),
+            )
+        };
+        if let Err(refusal) = check(&registry) {
+            registry = self
+                .channel_registry(shared, context, &registry, message.message_id)
+                .await?
+                .filter(|registry| check(registry).is_ok())
+                .ok_or_else(|| skip(refusal.as_str()))?;
+        }
         if self.state.is_batch_applied(&batch.batch_id).await? {
             return Ok(None);
         }
@@ -316,14 +336,24 @@ impl SyncEngine {
         let keys_message = SpaceKeysMessage::parse(&document).map_err(|_| skip("invalid_keys"))?;
         let space_id = context.space_id.as_str();
         let registry = shared.registry.registry(space_id).await?;
-        let effect = validate_keys_message(
-            &keys_message,
-            &registry,
-            channel_epoch(floor),
-            message.edited,
-            shared.crypto.verifier(),
-        )
-        .map_err(|refusal| skip(refusal.as_str()))?;
+        let validate = |registry: &Registry| {
+            validate_keys_message(
+                &keys_message,
+                registry,
+                channel_epoch(floor),
+                message.edited,
+                shared.crypto.verifier(),
+            )
+        };
+        let effect = match validate(&registry) {
+            Ok(effect) => effect,
+            Err(refusal @ (KeysRefusal::Grants | KeysRefusal::Sender)) => self
+                .channel_registry(shared, context, &registry, message.message_id)
+                .await?
+                .and_then(|registry| validate(&registry).ok())
+                .ok_or_else(|| skip(refusal.as_str()))?,
+            Err(refusal) => return Err(skip(refusal.as_str())),
+        };
         let me = member_of(context)?.user_id();
         // A removal older than keys this person holds was undone by a later grant (re-invited): history only.
         if effect.removed_user_ids.contains(&me) && !context.keyring.keys.contains_key(&effect.epoch) {
@@ -333,59 +363,170 @@ impl SyncEngine {
                 ..Processed::new(context.clone(), floor)
             });
         }
-        let context = self.promote_pending_keys(shared, context, &effect, me).await?;
+        // What the retry finds again after a crash comes first (this person's keys, in the key store); then what makes
+        // the message applied, in one transaction: the registry effect, the floor and the missing-key marker.
+        let mut context = self.promote_pending_keys(shared, context, &effect, me).await?;
         // Fails (nothing applied, the cursor stays) while the grant is for member keys this device does not hold yet.
         let grant = self.granted_key(shared, &context, &keys_message, &effect, me).await?;
-        // Accepted: the registry and the floor follow the message on every device, whatever this device's grant held,
-        // so a forged grant can never make one person's registry diverge from everyone else's.
-        shared
-            .registry
-            .apply_keys_effect(space_id, &effect, message.created_at)
-            .await?;
-        let floor = self.raise_floor(floor, effect.epoch, message.message_id).await?;
-        self.drop_superseded_pending(shared, space_id, effect.epoch).await?;
-        tracing::info!("Applied shared space key epoch {}", effect.epoch);
-        let (mut context, merged) = match grant {
-            Recovery::Key(context, merged) => (context, merged),
-            Recovery::Abandoned(_) | Recovery::Missing => {
-                let missing = MissingKey {
-                    epoch: effect.epoch,
-                    message_id: message.message_id,
-                    commitment: keys_message.commitment.clone(),
-                };
-                tracing::warn!(
-                    "Could not take the key of shared space epoch {} from this person's grant; waiting for a repair",
-                    effect.epoch
-                );
-                self.values.set_json(SPACE_KEYS_MISSING, &missing.to_json()).await?;
-                return self.resolve_missing_key(shared, &context, &missing, floor, me).await;
-            }
-        };
-        let keyring_changed = merged.is_some();
-        if let Some(merged) = merged {
-            shared.sessions.update_keyring(space_id, &merged).await?;
-            context.keyring = merged;
-        }
         // `space_membership` carries this person's keyring and the owner key anchor: publish it when either moved
         // (an own re-key reaches it through the member keys another device of this person stored).
-        let sender_mine_or_owner = effect.sender_user_id == me || registry.is_owner(effect.sender_user_id);
-        if keyring_changed || (effect.rekey.is_some() && sender_mine_or_owner) {
-            self.membership_changed(shared, space_id).await;
-        }
-        Ok(Processed::new(context, floor))
+        let republish =
+            effect.rekey.is_some() && (effect.sender_user_id == me || registry.is_owner(effect.sender_user_id));
+        let missing = match grant {
+            Recovery::Key(refreshed, merged) => {
+                context = refreshed;
+                if let Some(merged) = merged {
+                    shared.sessions.update_keyring(space_id, &merged).await?;
+                    context.keyring = merged;
+                    if !republish {
+                        self.membership_changed(shared, space_id).await;
+                    }
+                }
+                None
+            }
+            Recovery::Abandoned(_) | Recovery::Missing => Some(MissingKey {
+                epoch: effect.epoch,
+                message_id: message.message_id,
+                commitment: keys_message.commitment.clone(),
+            }),
+        };
+        // The registry and the floor follow the message on every device, whatever this device's grant held, so a
+        // forged grant can never make one person's registry diverge from everyone else's.
+        let floor = EpochFloor {
+            epoch: effect.epoch,
+            message_id: message.message_id,
+        };
+        let state = [
+            (EPOCH_FLOOR, Some(compact_json(&floor.to_json()))),
+            (
+                SPACE_KEYS_MISSING,
+                missing.as_ref().map(|missing| compact_json(&missing.to_json())),
+            ),
+        ];
+        shared
+            .registry
+            .apply_keys_effect(space_id, &effect, message.created_at, &state)
+            .await?;
+        tracing::info!("Applied shared space key epoch {}", effect.epoch);
+        self.finish_shared_keys(shared, &context, effect.epoch, republish)
+            .await?;
+        let Some(missing) = missing else {
+            return Ok(Processed::new(context, Some(floor)));
+        };
+        tracing::warn!(
+            "Could not take the key of shared space epoch {} from this person's grant; waiting for a repair",
+            effect.epoch
+        );
+        let context = self.resolve_missing_key(shared, &context, &missing, me).await?;
+        Ok(Processed::new(context, Some(floor)))
     }
 
-    /// The keys message this device stopped at (`SPACE_KEYS_MISSING`), met again: its registry effect and floor
-    /// were applied the first time; only the key is still to be found.
-    pub(super) async fn retry_missing_key(
+    /// After a keys message was applied: re-keys for its epoch that lost are never accepted, so their keys go.
+    pub(super) async fn finish_shared_keys(
         &self,
         shared: &SharedSpaceSync,
         context: &VaultContext,
-        missing: &MissingKey,
-        floor: Option<EpochFloor>,
-    ) -> Result<Processed, ProcessError> {
+        epoch: i64,
+        republish: bool,
+    ) -> Result<(), DomainError> {
+        let space_id = context.space_id.as_str();
+        shared.sessions.drop_pending_member_keys(space_id, epoch).await?;
+        if republish {
+            self.membership_changed(shared, space_id).await;
+        }
+        Ok(())
+    }
+
+    /// The registry as the channel has it before the message after `through`, on an owner device: what the owner
+    /// admits or removes is applied here before it is posted, and everyone else judges a message that came first
+    /// without it. `None` when this person is not the owner or no such change is under way.
+    async fn channel_registry(
+        &self,
+        shared: &SharedSpaceSync,
+        context: &VaultContext,
+        registry: &Registry,
+        through: i64,
+    ) -> Result<Option<Registry>, ProcessError> {
         let me = member_of(context)?.user_id();
-        self.resolve_missing_key(shared, context, missing, floor, me).await
+        if !registry.is_owner(me) {
+            return Ok(None);
+        }
+        let mut ahead = pending_registry_ops(self.outbox.as_ref()).await?;
+        for message_id in self.own_batches().await?.into_iter().filter(|id| *id > through) {
+            let limit = Some(self.policy.max_batch_document_bytes);
+            let envelope = match self
+                .transport
+                .download_sync_document(&context.layout, message_id, limit)
+                .await
+            {
+                Ok(envelope) => envelope,
+                // Deleted or damaged: nobody applies it.
+                Err(error) if matches!(error.code.as_str(), "not_found" | INTEGRITY_FAILED | VALIDATION_FAILED) => {
+                    continue;
+                }
+                Err(error) => return Err(ProcessError::Fail(error)),
+            };
+            let opened = shared.crypto.open_signed_json(
+                &context.keyring,
+                SealPurpose::Sync,
+                &envelope,
+                aad(context),
+                Some(self.policy.max_batch_json_bytes),
+            );
+            if let Ok(batch) = opened.and_then(|opened| SyncBatch::from_dict(&opened.payload)) {
+                ahead.extend(batch.ops);
+            }
+        }
+        ahead.retain(|op| op.entity == SyncEntity::Member && op.entity_id != me.to_string());
+        if ahead.is_empty() {
+            return Ok(None);
+        }
+        // Undone from the last one back.
+        ahead.sort_by(|left, right| right.hlc.cmp(&left.hlc));
+        let mut before = registry.clone();
+        for op in &ahead {
+            let Ok(user_id) = op.entity_id.parse::<i64>() else {
+                continue;
+            };
+            if op.fields.contains_key("sign_pub") {
+                before.members.remove(&user_id);
+            } else if let (Some(removed_at), Some(member)) =
+                (op.fields.get("removed_at"), before.members.get_mut(&user_id))
+            {
+                member.removed = removed_at.is_null();
+            }
+        }
+        Ok(Some(before))
+    }
+
+    /// Whether the batch that admits this person has not reached this device yet: nobody accepts what they sign
+    /// before it, so their ops wait in the outbox.
+    pub(super) async fn awaiting_admission(&self, context: &VaultContext) -> Result<bool, DomainError> {
+        let Some(shared) = self.shared_for(context)? else {
+            return Ok(false);
+        };
+        let me = member_of(context)?.user_id();
+        let registry = shared.registry.registry(&context.space_id).await?;
+        Ok(registry.member(me).is_none())
+    }
+
+    /// `SPACE_KEYS_MISSING`, looked at before the pull lists anything: the keys message this device stopped at may
+    /// be deleted by now. Returns its message id once the key is found or given up (every message up to it is
+    /// processed), `None` when nothing is missing; fails with `space_keys_missing` otherwise.
+    pub(super) async fn settle_missing_key(&self, context: &mut VaultContext) -> Result<Option<i64>, DomainError> {
+        let Some(shared) = self.shared_for(context)? else {
+            return Ok(None);
+        };
+        let Some(missing) = self.keys_missing().await? else {
+            return Ok(None);
+        };
+        let me = member_of(context)?.user_id();
+        *context = match self.resolve_missing_key(shared, context, &missing, me).await {
+            Ok(context) => context,
+            Err(ProcessError::Fail(error)) => return Err(error),
+            Err(ProcessError::Skip(_)) => return Err(space_keys_missing(&context.space_id, missing.epoch)),
+        };
+        Ok(Some(missing.message_id))
     }
 
     /// Look for the missing key; with it (or once the owner moved past that epoch without it) clear
@@ -395,11 +536,10 @@ impl SyncEngine {
         shared: &SharedSpaceSync,
         context: &VaultContext,
         missing: &MissingKey,
-        floor: Option<EpochFloor>,
         me: i64,
-    ) -> Result<Processed, ProcessError> {
+    ) -> Result<VaultContext, ProcessError> {
         let space_id = context.space_id.as_str();
-        let mut context = match self.recover_missing_key(shared, context, missing, me).await? {
+        let context = match self.recover_missing_key(shared, context, missing, me).await? {
             Recovery::Key(context, merged) => {
                 let mut context = context;
                 if let Some(merged) = merged {
@@ -422,14 +562,15 @@ impl SyncEngine {
             }
         };
         self.values.delete(SPACE_KEYS_MISSING).await?;
-        context = self.latest_shared_context(shared, &context).await?;
-        Ok(Processed::new(context, floor))
+        Ok(self.latest_shared_context(shared, &context).await?)
     }
 
     /// The missing key from what this device holds now (personal sync), or from this person's grant in a later keys
     /// message (the owner's "Reparar acceso", another member's re-key): any grant will do, the key is checked
     /// against the commitment of the message that introduced it. `Abandoned` when the owner's next epoch does not
-    /// carry it either: the owner's devices lack that key too.
+    /// carry it either: the owner's devices lack that key too. Its key then comes from this person's grant or is held
+    /// already (whoever joined, or re-keyed on another device, after that message has no grant they can open in it).
+    /// Someone it removes gets no key at all: they go on to find that out.
     async fn recover_missing_key(
         &self,
         shared: &SharedSpaceSync,
@@ -470,10 +611,11 @@ impl SyncEngine {
                 if later_message.space_id != space_id || later_message.epoch <= missing.epoch {
                     continue;
                 }
-                let Some(granted) = self.open_own_grant(shared, &context, &later_message, me) else {
-                    continue;
-                };
-                if let Some(key) = missing.committed(space_id, &granted.keys) {
+                let granted = self.open_own_grant(shared, &context, &later_message, me);
+                if let Some(key) = granted
+                    .as_ref()
+                    .and_then(|granted| missing.committed(space_id, &granted.keys))
+                {
                     // A different key held at that epoch cannot be replaced here: still missing.
                     return Ok(match with_key(&context.keyring, missing.epoch, key) {
                         Some(merged) => Recovery::Key(context, Some(merged)),
@@ -482,7 +624,14 @@ impl SyncEngine {
                 }
                 let owners_next = later_message.epoch == missing.epoch + 1
                     && signed_by_owner(&registry, &later_message, shared.crypto.as_ref())
-                    && committed_key(space_id, later_message.epoch, &later_message.commitment, &granted.keys).is_some();
+                    && (later_message.removed_user_ids.contains(&me)
+                        || [granted.as_ref(), Some(&context.keyring)]
+                            .into_iter()
+                            .flatten()
+                            .any(|keyring| {
+                                let (epoch, commitment) = (later_message.epoch, &later_message.commitment);
+                                committed_key(space_id, epoch, commitment, &keyring.keys).is_some()
+                            }));
                 if owners_next {
                     return Ok(Recovery::Abandoned(context));
                 }
@@ -507,38 +656,27 @@ impl SyncEngine {
             return Ok(context.clone());
         };
         let space_id = context.space_id.as_str();
-        let Some(pending) = shared.sessions.pending_member_keys(space_id).await? else {
+        let mut accepted = None;
+        for pending in shared.sessions.pending_member_keys(space_id).await? {
+            if pending.keys.key_version == rekey.key_version
+                && shared.crypto.sign_public_key(&pending.keys)? == rekey.sign_pub
+                && shared.crypto.box_public_key(&pending.keys)? == rekey.box_pub
+            {
+                accepted = Some(pending);
+                break;
+            }
+        }
+        let Some(pending) = accepted else {
             return Ok(context.clone());
         };
-        let matches = pending.keys.key_version == rekey.key_version
-            && shared.crypto.sign_public_key(&pending.keys)? == rekey.sign_pub
-            && shared.crypto.box_public_key(&pending.keys)? == rekey.box_pub;
-        if !matches {
-            return Ok(context.clone());
-        }
+        // Drops the other candidates for this version with it.
         shared.sessions.update_member_keys(space_id, &pending.keys).await?;
-        shared.sessions.set_pending_member_keys(space_id, None).await?;
         let mut context = context.clone();
         context.member = Some(Arc::new(LoadedSpaceMember {
             user_id: me,
             keys: pending.keys,
         }));
         Ok(context)
-    }
-
-    /// Pending member keys for an epoch another keys message has taken: that re-key lost and is never accepted.
-    async fn drop_superseded_pending(
-        &self,
-        shared: &SharedSpaceSync,
-        space_id: &str,
-        epoch: i64,
-    ) -> Result<(), DomainError> {
-        if let Some(pending) = shared.sessions.pending_member_keys(space_id).await? {
-            if pending.epoch <= epoch {
-                shared.sessions.set_pending_member_keys(space_id, None).await?;
-            }
-        }
-        Ok(())
     }
 
     /// The key of an accepted keys message for this person: `Key(context, Some(keyring))` when the grant added it,
@@ -561,7 +699,8 @@ impl SyncEngine {
         if held(&context) {
             return Ok(Recovery::Key(context, None));
         }
-        let Some(grant_version) = effect.grantees.get(&me).copied() else {
+        // Not `effect.grantees`: the owner may grant someone whose admission this registry has not seen.
+        let Some(grant_version) = keys_message.grants.get(&me).map(|grant| grant.key_version) else {
             // Not granted (this person joined later): the keyring from the invitation must hold the epoch.
             return Ok(Recovery::Missing);
         };
@@ -628,24 +767,40 @@ impl SyncEngine {
             space_id,
             effect.epoch
         );
+        let removed = json!({
+            "user_id": me,
+            "epoch": effect.epoch,
+            "message_id": message.message_id,
+            "by": effect.sender_user_id,
+            "at": format_timestamp(self.clock.now()),
+        });
+        let state = [(SPACE_REMOVED, Some(compact_json(&removed)))];
         shared
             .registry
-            .apply_keys_effect(space_id, effect, message.created_at)
+            .apply_keys_effect(space_id, effect, message.created_at, &state)
             .await?;
-        self.values
-            .set_json(
-                SPACE_REMOVED,
-                &json!({
-                    "user_id": me,
-                    "epoch": effect.epoch,
-                    "message_id": message.message_id,
-                    "by": effect.sender_user_id,
-                    "at": format_timestamp(self.clock.now()),
-                }),
-            )
-            .await?;
-        shared.sessions.unmount(space_id, SpaceEndReason::Removed).await?;
-        self.membership_changed(shared, space_id).await;
+        self.finish_space_removal(context).await
+    }
+
+    /// Unmount a space this person was removed from (`SPACE_REMOVED`), now or after a crash in between.
+    pub(super) async fn finish_space_removal(&self, context: &VaultContext) -> Result<(), DomainError> {
+        let Some(shared) = self.shared_for(context)? else {
+            return Ok(());
+        };
+        let space_id = context.space_id.as_str();
+        let mounted = shared
+            .spaces
+            .get(space_id)
+            .await?
+            .is_some_and(|row| matches!(row.state, SpaceState::Active | SpaceState::Bootstrapping));
+        let removed_at = self.values.get_json(SPACE_REMOVED).await?;
+        let removed_at = removed_at.as_ref().and_then(|value| value.get("epoch")?.as_i64());
+        // Mounted again with later keys (a new invitation): not what the marker is about.
+        let invited_again = removed_at.is_some_and(|epoch| context.keyring.keys.contains_key(&epoch));
+        if mounted && !invited_again {
+            shared.sessions.unmount(space_id, SpaceEndReason::Removed).await?;
+            self.membership_changed(shared, space_id).await;
+        }
         Ok(())
     }
 
@@ -966,6 +1121,24 @@ pub async fn channel_position(state: &dyn SyncStateRepositoryPort) -> Result<(i6
         .unwrap_or(1);
     let missing = json_of(state.get_value(SPACE_KEYS_MISSING).await?).and_then(|value| MissingKey::from_json(&value));
     Ok((floor_epoch, missing))
+}
+
+/// The pending `member` and `space` ops of a space's outbox.
+pub async fn pending_registry_ops(outbox: &dyn SyncOutboxStorePort) -> Result<Vec<SyncOperation>, DomainError> {
+    let mut found = Vec::new();
+    let mut after = 0;
+    loop {
+        let page = outbox.page(after, OUTBOX_SCAN_PAGE).await?;
+        let Some(last) = page.last() else {
+            return Ok(found);
+        };
+        after = last.seq;
+        found.extend(
+            page.into_iter()
+                .map(|entry| entry.operation)
+                .filter(|op| matches!(op.entity, SyncEntity::Member | SyncEntity::Space)),
+        );
+    }
 }
 
 /// What became of this device's key for a keys message's epoch.

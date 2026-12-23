@@ -54,7 +54,7 @@ use crate::db::models::{JsonDumpStyle, dump_json};
 use super::index_data::AssetIndexData;
 use super::mapping::BlobPartRow;
 use super::mapping::{
-    ALBUM_ITEM, ASSET_IDS_FIELD, ASSET_SOURCE, PARTS_FIELD, REMOTE_OBJECT_KEY_PREFIX, REMOVED_FIELD, Row,
+    ALBUM_ITEM, ASSET, ASSET_IDS_FIELD, ASSET_SOURCE, PARTS_FIELD, REMOTE_OBJECT_KEY_PREFIX, REMOVED_FIELD, Row,
     TELEGRAM_BACKEND, TrackedModel, asset_ids_from_wire, by_entity, col, col_text, fetch_by_columns, fetch_row,
     format_datetime, from_wire, parse_db_datetime, parts_from_wire, query_rows, split_album_item_key,
     split_composite_key, to_db_datetime,
@@ -376,6 +376,31 @@ impl SQLiteSyncApplier {
             apply_session(db, |conn| {
                 for row in &rows {
                     space_apply::set_attribution(conn, &space, row)?;
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    /// Captured rows carry no author: name this person in those its outgoing creations introduce.
+    pub async fn record_own_creations(&self, operations: &[SyncOperation], user_id: i64) -> Result<(), DomainError> {
+        // `created_at` never changes, so only the op that creates a row carries it.
+        let created: Vec<(SyncEntity, String)> = operations
+            .iter()
+            .filter(|op| {
+                is_attributed(op.entity) && op.kind == SyncOpKind::Upsert && op.fields.contains_key("created_at")
+            })
+            .map(|op| (op.entity, op.entity_id.clone()))
+            .collect();
+        if self.space_id == PERSONAL_SPACE_ID || created.is_empty() {
+            return Ok(());
+        }
+        let space = self.space_id.clone();
+        run_blocking(&self.db, move |db| {
+            apply_session(db, |conn| {
+                for (entity, entity_id) in &created {
+                    space_apply::claim_unattributed(conn, &space, entity, entity_id, user_id)?;
                 }
                 Ok(())
             })
@@ -791,51 +816,57 @@ impl<'c> ApplyContext<'c> {
         } else {
             None
         };
-        let reassigns_from = if operation.kind == SyncOpKind::Upsert {
-            self.reassigns_from(operation)?
+        let rewrites_content_of = if operation.kind == SyncOpKind::Upsert {
+            self.rewrites_content_of(operation)?
         } else {
             None
         };
         Ok(OpTarget {
             exists,
             creator,
-            reassigns_from,
+            rewrites_content_of,
         })
     }
 
-    /// For a `blob` or `thumbnail` upsert that changes the `asset_id` of an existing row: the creator of the asset
-    /// the row points at now (`Some(None)` when unknown or unset). `None` when the op re-points nothing.
-    fn reassigns_from(&self, operation: &SyncOperation) -> Result<Option<Option<i64>>, DomainError> {
-        let sql = match operation.entity {
-            SyncEntity::Blob => "SELECT asset_id FROM blob_refs WHERE id = ?",
-            SyncEntity::Thumbnail => "SELECT asset_id FROM thumbnails WHERE id = ?",
-            _ => return Ok(None),
-        };
-        // A null `asset_id` on a thumbnail is ignored by the write (non-nullable column): nothing moves.
-        let Some(wanted) = operation
-            .fields
-            .get("asset_id")
-            .filter(|value| !(value.is_null() && operation.entity == SyncEntity::Thumbnail))
-        else {
-            return Ok(None);
-        };
-        let current: Option<Option<String>> = self
-            .conn
-            .query_row(sql, [&operation.entity_id], |row| row.get::<_, Option<String>>(0))
-            .optional()
-            .map_err(sql_error)?;
-        let Some(current) = current else {
-            return Ok(None);
-        };
-        let current = current.filter(|id| !id.is_empty());
-        if current.as_deref() == wanted.as_str().filter(|id| !id.is_empty()) {
-            return Ok(None);
+    /// The creator of the asset whose content an upsert would rewrite (`OpTarget::rewrites_content_of`).
+    fn rewrites_content_of(&self, operation: &SyncOperation) -> Result<Option<Option<i64>>, DomainError> {
+        let entity_id = &operation.entity_id;
+        let creator = |asset_id: &str| space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Asset, asset_id);
+        match operation.entity {
+            SyncEntity::Blob | SyncEntity::Thumbnail => {
+                let tracked = by_entity(&operation.entity).expect("a tracked entity");
+                if let Some(row) = fetch_row(self.conn, tracked, entity_id)? {
+                    let asset_id = col_text(&row, "asset_id").filter(|id| !id.is_empty());
+                    return Ok(Some(match asset_id {
+                        Some(asset_id) => creator(&asset_id)?,
+                        None => None,
+                    }));
+                }
+                let text = |field: &str| operation.fields.get(field).and_then(Value::as_str);
+                let new_original = operation.entity == SyncEntity::Blob && text("kind") == Some("original");
+                match text("asset_id").filter(|_| new_original) {
+                    Some(asset_id) if fetch_row(self.conn, &ASSET, asset_id)?.is_some() => Ok(Some(creator(asset_id)?)),
+                    _ => Ok(None),
+                }
+            }
+            SyncEntity::Asset => {
+                let sent = || {
+                    space_rules::ASSET_CONTENT_FIELDS
+                        .into_iter()
+                        .filter_map(|field| Some((field, operation.fields.get(field)?)))
+                };
+                if sent().next().is_none() {
+                    return Ok(None);
+                }
+                let Some(row) = fetch_row(self.conn, &ASSET, entity_id)? else {
+                    return Ok(None);
+                };
+                let changed =
+                    sent().any(|(field, value)| from_wire(&ASSET, field, value).ok().as_ref() != row.get(field));
+                Ok(if changed { Some(creator(entity_id)?) } else { None })
+            }
+            _ => Ok(None),
         }
-        let creator = match current {
-            Some(asset_id) => space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Asset, &asset_id)?,
-            None => None,
-        };
-        Ok(Some(creator))
     }
 
     /// Whoever created the entity, or the asset/album it belongs to (`None` when unknown).
@@ -2859,6 +2890,10 @@ impl bento_ports::sync::SyncApplierPort for SQLiteSyncApplier {
 
     async fn apply_attribution(&self, rows: &[AttributionRow]) -> Result<(), DomainError> {
         SQLiteSyncApplier::apply_attribution(self, rows).await
+    }
+
+    async fn record_own_creations(&self, operations: &[SyncOperation], user_id: i64) -> Result<(), DomainError> {
+        SQLiteSyncApplier::record_own_creations(self, operations, user_id).await
     }
 
     async fn apply_and_record_signed_batch(

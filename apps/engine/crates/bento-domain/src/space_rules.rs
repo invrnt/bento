@@ -200,11 +200,24 @@ pub struct OpTarget {
     pub exists: bool,
     /// For purges: whoever created the entity, or the asset/album it belongs to; `None` when unknown.
     pub creator: Option<i64>,
-    /// For `blob` and `thumbnail` upserts that change the `asset_id` of an existing row: whoever created the asset
-    /// it points to now (`Some(None)` when unknown or unset). A purge is authorized by the asset's creator, so
-    /// re-pointing someone else's row at an asset of one's own would let a member purge it.
-    pub reassigns_from: Option<Option<i64>>,
+    /// For upserts that would rewrite what an existing asset is: whoever created that asset (`Some(None)` when
+    /// unknown). `None` when the op rewrites nothing. Set for a `blob` or `thumbnail` op on an existing row (its
+    /// parts, hash and key epoch are where the content is, and its `asset_id` decides who may purge it), for a new
+    /// `original` blob of an existing asset (readers take the newest one), and for an `asset` op that changes one of
+    /// [`ASSET_CONTENT_FIELDS`].
+    pub rewrites_content_of: Option<Option<i64>>,
 }
+
+/// `asset` fields that say what its content is, fixed by whoever added it. Every other field (name, folder, trash,
+/// favorite, dates, rotation, versions...) may be edited by any member.
+pub const ASSET_CONTENT_FIELDS: [&str; 6] = [
+    "sha256",
+    "size_bytes",
+    "mime_type",
+    "kind",
+    "original_filename",
+    "motion_video_bytes",
+];
 
 const MEMBER_KEY_FIELDS: [&str; 3] = ["sign_pub", "box_pub", "key_version"];
 
@@ -320,10 +333,10 @@ pub fn authorize_op(op: &SyncOperation, signer: i64, registry: &Registry, target
         | SyncEntity::Blob
         | SyncEntity::Thumbnail
         | SyncEntity::AssetIndex => {
-            if let Some(current_creator) = target.reassigns_from
+            if let Some(content_creator) = target.rewrites_content_of
                 && op.kind == SyncOpKind::Upsert
                 && !is_owner
-                && current_creator != Some(signer)
+                && content_creator != Some(signer)
             {
                 return Err(OpRefusal::Immutable);
             }
@@ -644,7 +657,17 @@ pub fn validate_keys_message(
         .iter()
         .map(|(user_id, grant)| (*user_id, grant.key_version))
         .collect();
-    if granted != grantees || message.grants.values().any(|grant| grant.sealed.is_empty()) {
+    // The owner may grant more people than this registry knows: a member admitted by a batch that peers have not
+    // applied (it fell below the floor and is sent again after the owner's repair). Never someone removed here.
+    let covered = if is_owner {
+        grantees
+            .iter()
+            .all(|(user_id, version)| granted.get(user_id) == Some(version))
+            && removed.iter().all(|user_id| !granted.contains_key(user_id))
+    } else {
+        granted == grantees
+    };
+    if !covered || message.grants.values().any(|grant| grant.sealed.is_empty()) {
         return Err(KeysRefusal::Grants);
     }
     Ok(KeysEffect {

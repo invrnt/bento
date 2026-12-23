@@ -13,12 +13,13 @@ use bento_domain::space_membership::OwnerKeys;
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
 use bento_domain::spaces::{OWNER_KEYS_STATE, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
-use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort};
+use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort, StateWrite};
 
 use crate::db::engine::Database;
 use crate::sync::mapping::{parse_db_datetime, to_db_datetime};
 use crate::sync::records::{
-    Now, begin_write, get_state, internal_error, put_state, run_blocking, session_scope, sql_error, system_now_fn,
+    Now, begin_write, delete_state, get_state, internal_error, put_state, run_blocking, session_scope, sql_error,
+    system_now_fn,
 };
 
 const LOGGER: &str = "bento.spaces.repository";
@@ -312,6 +313,7 @@ fn apply_effect(
     effect: &KeysEffect,
     at: &DateTime<Utc>,
     now: &DateTime<Utc>,
+    state: &[StateWrite],
 ) -> Result<(), DomainError> {
     begin_write(conn)?;
     if let Some(rekey) = &effect.rekey {
@@ -343,6 +345,12 @@ fn apply_effect(
             params![removed_at, space_id, user_id],
         )
         .map_err(sql_error)?;
+    }
+    for (key, value) in state {
+        match value {
+            Some(value) => put_state(conn, key, value, now, space_id)?,
+            None => delete_state(conn, key, space_id)?,
+        }
     }
     Ok(())
 }
@@ -465,12 +473,13 @@ impl SpaceRegistryPort for SQLiteSpaceRepository {
         space_id: &str,
         effect: &KeysEffect,
         at: DateTime<Utc>,
+        state: &[StateWrite],
     ) -> Result<(), DomainError> {
         let space_id = space_id.to_owned();
-        let effect = effect.clone();
+        let (effect, state) = (effect.clone(), state.to_vec());
         let now = (self.now)();
         run_blocking(&self.db, move |db| {
-            session_scope(db, |conn| apply_effect(conn, &space_id, &effect, &at, &now))
+            session_scope(db, |conn| apply_effect(conn, &space_id, &effect, &at, &now, &state))
         })
         .await
     }

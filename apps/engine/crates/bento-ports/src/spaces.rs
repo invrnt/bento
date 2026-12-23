@@ -105,17 +105,20 @@ pub trait SpaceSessionPort: Send + Sync {
         Err(DomainError::space_not_found(space_id))
     }
 
-    /// The pending member keys of this person in `space_id` (`None` when there are none).
-    async fn pending_member_keys(&self, _space_id: &str) -> Result<Option<PendingMemberKeys>, DomainError> {
-        Ok(None)
+    /// The pending member keys of this person in `space_id`: every re-key posted (or about to be) by any of their
+    /// devices and not yet decided, in `space_membership::merge_pending` order.
+    async fn pending_member_keys(&self, _space_id: &str) -> Result<Vec<PendingMemberKeys>, DomainError> {
+        Ok(Vec::new())
     }
 
-    /// Store (`Some`) or drop (`None`) the pending member keys of this person in `space_id`.
-    async fn set_pending_member_keys(
-        &self,
-        space_id: &str,
-        _pending: Option<&PendingMemberKeys>,
-    ) -> Result<(), DomainError> {
+    /// Add pending member keys of this person in `space_id`. Never replaces or drops the ones already held: a keys
+    /// message whose post seemed to fail may have been accepted.
+    async fn add_pending_member_keys(&self, space_id: &str, _pending: &[PendingMemberKeys]) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
+    /// Drop the pending member keys for epochs up to `through_epoch`, once a keys message took it.
+    async fn drop_pending_member_keys(&self, space_id: &str, _through_epoch: i64) -> Result<(), DomainError> {
         Err(DomainError::space_not_found(space_id))
     }
 
@@ -144,6 +147,9 @@ pub trait SpaceRepositoryPort: Send + Sync {
     ) -> Result<(), DomainError>;
 }
 
+/// A `sync_state` key of a space and its new value (`None` deletes it).
+pub type StateWrite = (&'static str, Option<String>);
+
 /// The member registry of shared spaces (`space_members`, `spaces.owner_user_id` and the owner key anchor
 /// `space_sync_state[OWNER_KEYS_STATE]`).
 #[async_trait]
@@ -159,13 +165,15 @@ pub trait SpaceRegistryPort: Send + Sync {
     /// Fails with `space_member_not_found` before the genesis batch is applied.
     async fn owner(&self, space_id: &str) -> Result<MemberRecord, DomainError>;
 
-    /// Persist an accepted keys message: the sender's new keys (and, for the owner, the new anchored key) and
-    /// `removed_at = at` for each removed member.
+    /// Persist an accepted keys message: the sender's new keys (and, for the owner, the new anchored key),
+    /// `removed_at = at` for each removed member, and `state` (the space's sync state: the epoch floor and the marker
+    /// that goes with it), all or nothing. Half of it would make the retry refuse the message (`epoch`, `sender`).
     async fn apply_keys_effect(
         &self,
         space_id: &str,
         effect: &KeysEffect,
         at: DateTime<Utc>,
+        state: &[StateWrite],
     ) -> Result<(), DomainError>;
 
     /// The owner key anchor this person trusts (`None` before anything was anchored).

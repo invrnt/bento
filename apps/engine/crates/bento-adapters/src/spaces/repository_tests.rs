@@ -8,10 +8,12 @@ use bento_domain::space_membership::OwnerKeys;
 use bento_domain::space_rules::{KeysEffect, Rekey};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync_codec::b64url_encode;
+use bento_domain::sync_state::{EPOCH_FLOOR, SPACE_KEYS_MISSING};
 use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort};
 
 use super::SQLiteSpaceRepository;
 use crate::sync::mapping::to_db_datetime;
+use crate::sync::records::get_state;
 use crate::sync::test_support::{NOW, TestDb, fixed_now};
 
 const SPACE: &str = "spc_AAAAAAAAAAAAAAAAAAAAAA";
@@ -199,7 +201,7 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
         removed_user_ids: vec![BOB],
         grantees: BTreeMap::from([(OWNER, 2), (ALICE, 1)]),
     };
-    repo.apply_keys_effect(SPACE, &effect, at(10)).await.unwrap();
+    repo.apply_keys_effect(SPACE, &effect, at(10), &[]).await.unwrap();
 
     let owner = repo.owner(SPACE).await.unwrap();
     assert_eq!(
@@ -226,11 +228,63 @@ async fn keys_effects_rekey_remove_and_extend_the_owner_anchor() {
         removed_user_ids: vec![BOB],
         grantees: BTreeMap::new(),
     };
-    repo.apply_keys_effect(SPACE, &member_rekey, at(20)).await.unwrap();
+    repo.apply_keys_effect(SPACE, &member_rekey, at(20), &[]).await.unwrap();
     assert_eq!(repo.member(SPACE, BOB).await.unwrap().unwrap().removed_at, Some(at(10)));
     let alice = repo.member(SPACE, ALICE).await.unwrap().unwrap();
     assert_eq!((alice.key_version, alice.sign_pub), (2, vec![9; 32]));
     assert_eq!(repo.owner_keys(SPACE).await.unwrap().unwrap(), anchor);
+}
+
+#[tokio::test]
+async fn a_keys_effect_and_its_sync_state_are_all_or_nothing() {
+    let (db, repo) = with_space(Some(OWNER)).await;
+    insert_member(&db, OWNER, "owner", 1, 0);
+    insert_member(&db, ALICE, "member", 3, 1);
+    repo.anchor_owner_keys(SPACE, &owner_keys(&[(1, 1)])).await.unwrap();
+    let effect = KeysEffect {
+        epoch: 2,
+        sender_user_id: OWNER,
+        rekey: Some(Rekey {
+            key_version: 2,
+            sign_pub: vec![7; 32],
+            box_pub: vec![8; 32],
+            proof: vec![0; 64],
+        }),
+        removed_user_ids: vec![ALICE],
+        grantees: BTreeMap::from([(OWNER, 2)]),
+    };
+    let state = [
+        (EPOCH_FLOOR, Some("floor".to_owned())),
+        (SPACE_KEYS_MISSING, Some("missing".to_owned())),
+    ];
+    let stored = |key: &'static str| db.conn(move |conn| get_state(conn, key, SPACE).unwrap());
+
+    // The last write of the transaction fails.
+    db.exec(
+        "CREATE TRIGGER boom BEFORE INSERT ON space_sync_state WHEN new.key = 'space.keys_missing' \
+         BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+    repo.apply_keys_effect(SPACE, &effect, at(10), &state)
+        .await
+        .unwrap_err();
+    assert_eq!(repo.owner(SPACE).await.unwrap().key_version, 1);
+    assert_eq!(repo.owner_keys(SPACE).await.unwrap().unwrap(), owner_keys(&[(1, 1)]));
+    assert_eq!(repo.member(SPACE, ALICE).await.unwrap().unwrap().removed_at, None);
+    assert_eq!((stored(EPOCH_FLOOR), stored(SPACE_KEYS_MISSING)), (None, None));
+
+    db.exec("DROP TRIGGER boom");
+    repo.apply_keys_effect(SPACE, &effect, at(10), &state).await.unwrap();
+    assert_eq!(repo.owner(SPACE).await.unwrap().key_version, 2);
+    assert_eq!(
+        repo.member(SPACE, ALICE).await.unwrap().unwrap().removed_at,
+        Some(at(10))
+    );
+    assert_eq!(stored(EPOCH_FLOOR).as_deref(), Some("floor"));
+    assert_eq!(stored(SPACE_KEYS_MISSING).as_deref(), Some("missing"));
+    repo.apply_keys_effect(SPACE, &effect, at(10), &[(SPACE_KEYS_MISSING, None)])
+        .await
+        .unwrap();
+    assert_eq!(stored(SPACE_KEYS_MISSING), None);
 }
 
 #[tokio::test]

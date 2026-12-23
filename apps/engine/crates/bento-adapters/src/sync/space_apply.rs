@@ -412,6 +412,27 @@ pub fn write_attribution(
     Ok(())
 }
 
+/// Name `user_id` as the author of a row that has none.
+pub fn claim_unattributed(
+    conn: &Connection,
+    space_id: &str,
+    entity: &SyncEntity,
+    entity_id: &str,
+    user_id: i64,
+) -> Result<(), DomainError> {
+    let Some(table) = attributed_table(entity) else {
+        return Ok(());
+    };
+    conn.execute(
+        &format!(
+            "UPDATE {table} SET {ADDED_BY_COLUMN} = ? WHERE id = ? AND space_id = ? AND {ADDED_BY_COLUMN} IS NULL"
+        ),
+        rusqlite::params![user_id, entity_id, space_id],
+    )
+    .map(|_| ())
+    .map_err(sql_error)
+}
+
 /// Both attribution columns of a snapshot row, when that row exists in this space.
 pub fn set_attribution(conn: &Connection, space_id: &str, row: &AttributionRow) -> Result<(), DomainError> {
     let Some(table) = attributed_table(&row.entity) else {

@@ -32,7 +32,7 @@ fn secrets(key_version: i64, byte: u8, epochs: &[(i64, u8)]) -> MembershipSecret
     MembershipSecrets {
         member: member_keys(key_version, byte),
         keyring: keyring(epochs, current),
-        pending: None,
+        pending: Vec::new(),
     }
 }
 
@@ -43,8 +43,8 @@ fn pending(epoch: i64, key_version: i64, byte: u8) -> PendingMemberKeys {
     }
 }
 
-fn with_pending(mut value: MembershipSecrets, pending: Option<PendingMemberKeys>) -> MembershipSecrets {
-    value.pending = pending;
+fn with_pending(mut value: MembershipSecrets, pending: &[PendingMemberKeys]) -> MembershipSecrets {
+    value.pending = pending.to_vec();
     value
 }
 
@@ -295,71 +295,56 @@ fn membership_secrets_carry_pending_keys_only_when_present() {
     null_pending["pending"] = Value::Null;
     assert_eq!(MembershipSecrets::from_json(&null_pending).expect("secrets"), plain);
 
-    let carried = with_pending(plain, Some(pending(3, 3, 7)));
+    let carried = with_pending(plain, &[pending(3, 3, 7), pending(3, 3, 8)]);
     let json = carried.to_json();
-    assert_eq!(json["pending"]["epoch"], json!(3));
+    assert_eq!(json["pending"][0]["epoch"], json!(3));
     assert_eq!(MembershipSecrets::from_json(&json).expect("secrets"), carried);
 
     let mut invalid_pending = json;
-    invalid_pending["pending"]["epoch"] = json!(0);
+    invalid_pending["pending"][1]["epoch"] = json!(0);
     assert_code(MembershipSecrets::from_json(&invalid_pending), VALIDATION_FAILED);
     invalid_pending["pending"] = json!("keys");
     assert_code(MembershipSecrets::from_json(&invalid_pending), VALIDATION_FAILED);
 }
 
 #[test]
-fn secrets_merge_keeps_the_newer_pending_keys() {
+fn secrets_merge_keeps_every_pending_candidate() {
     let base = secrets(2, 5, &[(1, 1), (2, 2)]);
-    let older = with_pending(base.clone(), Some(pending(3, 3, 7)));
-    let newer = with_pending(base.clone(), Some(pending(4, 4, 8)));
-    for (local, remote) in [(&older, &newer), (&newer, &older)] {
+    // Two devices re-keyed at once: same epoch and version, different keys. Either message may be the accepted one.
+    let one = with_pending(base.clone(), &[pending(3, 3, 7)]);
+    let other = with_pending(base.clone(), &[pending(3, 3, 8)]);
+    let later = with_pending(base.clone(), &[pending(4, 3, 1), pending(3, 3, 7)]);
+    for (local, remote) in [(&one, &other), (&other, &one)] {
         assert_eq!(
             merge_secrets(local, remote).expect("merge").pending,
-            Some(pending(4, 4, 8))
+            vec![pending(3, 3, 7), pending(3, 3, 8)]
         );
     }
-    for (local, remote) in [(&base, &older), (&older, &base)] {
-        assert_eq!(
-            merge_secrets(local, remote).expect("merge").pending,
-            Some(pending(3, 3, 7))
-        );
-    }
-    // Same epoch, the higher key version wins.
-    let higher_version = with_pending(base.clone(), Some(pending(3, 4, 9)));
     assert_eq!(
-        merge_secrets(&older, &higher_version).expect("merge").pending,
-        Some(pending(3, 4, 9))
+        merge_secrets(&other, &later).expect("merge").pending,
+        vec![pending(3, 3, 7), pending(3, 3, 8), pending(4, 3, 1)]
     );
-    assert_eq!(merge_secrets(&base, &base).expect("merge").pending, None);
+    for (local, remote) in [(&base, &one), (&one, &base)] {
+        assert_eq!(
+            merge_secrets(local, remote).expect("merge").pending,
+            vec![pending(3, 3, 7)]
+        );
+    }
+    assert!(merge_secrets(&base, &base).expect("merge").pending.is_empty());
 }
 
 #[test]
 fn secrets_merge_drops_promoted_pending_keys() {
-    let waiting = with_pending(secrets(2, 5, &[(1, 1), (2, 2)]), Some(pending(3, 3, 7)));
+    let waiting = with_pending(secrets(2, 5, &[(1, 1), (2, 2)]), &[pending(3, 3, 7), pending(3, 3, 8)]);
     let promoted = secrets(3, 7, &[(1, 1), (2, 2), (3, 3)]);
     for (local, remote) in [(&waiting, &promoted), (&promoted, &waiting)] {
         let merged = merge_secrets(local, remote).expect("merge");
         assert_eq!(merged.member, member_keys(3, 7));
-        assert_eq!(merged.pending, None);
+        assert!(merged.pending.is_empty());
     }
     // Pending keys older than the member keys on the same copy are dropped too.
-    let stale = with_pending(secrets(4, 6, &[(1, 1)]), Some(pending(3, 3, 7)));
-    assert_eq!(merge_secrets(&stale, &stale).expect("merge").pending, None);
-}
-
-#[test]
-fn secrets_merge_keeps_local_pending_keys_on_a_same_epoch_conflict() {
-    let base = secrets(2, 5, &[(1, 1), (2, 2)]);
-    let local = with_pending(base.clone(), Some(pending(3, 3, 7)));
-    let remote = with_pending(base, Some(pending(3, 3, 8)));
-    assert_eq!(
-        merge_secrets(&local, &remote).expect("merge").pending,
-        Some(pending(3, 3, 7))
-    );
-    assert_eq!(
-        merge_secrets(&remote, &local).expect("merge").pending,
-        Some(pending(3, 3, 8))
-    );
+    let stale = with_pending(secrets(4, 6, &[(1, 1)]), &[pending(3, 3, 7)]);
+    assert!(merge_secrets(&stale, &stale).expect("merge").pending.is_empty());
 }
 
 // Owner keys -------------------------------------------------------------------------------------------------
