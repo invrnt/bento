@@ -152,4 +152,4 @@ The manifest is local only; devices replicate through the sync protocol (`archit
 
 ## Change Stream
 
-`GET /api/events` (Server-Sent Events) announces which topics changed (`library`, `jobs`, `imports`, `sync`) so clients refetch instead of polling; see `api/android-endpoints.md` § 11 Events. It carries no data and replays nothing. The `imports` topic covers Android content imports and Google Takeout imports (`GET /api/imports/takeout/{id}`).
+`GET /api/events` (Server-Sent Events) announces which topics changed (`library`, `jobs`, `imports`, `sync`, `spaces`) so clients refetch instead of polling; see `api/android-endpoints.md` § 11 Events. It carries no data and replays nothing. The `imports` topic covers Android content imports and Google Takeout imports (`GET /api/imports/takeout/{id}`).

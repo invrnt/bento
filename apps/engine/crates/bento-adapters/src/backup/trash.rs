@@ -12,8 +12,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use bento_domain::backup::BackupFileState;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobStatus;
+use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::BlobKind;
-use bento_domain::trash::{DEFAULT_TRASH_RETENTION_DAYS, TrashItem, TrashItemType, purge_at};
+use bento_domain::trash::{DEFAULT_TRASH_RETENTION_DAYS, SharedTrashRow, TrashItem, TrashItemType, purge_at};
 use bento_ports::repositories::ClockPort;
 use bento_ports::trash::{PurgeBlob, PurgeScope, TrashRepositoryPort};
 
@@ -209,6 +210,47 @@ impl SQLiteTrashRepository {
                 placeholders(asset_ids.len())
             );
             Ok(query_strings(conn, &sql, &params)?.into_iter().collect())
+        })
+    }
+
+    /// The rows of `scope` in a shared space. A row of this device names its author once its creation was sent: until
+    /// then the op that creates it is still in the outbox.
+    pub async fn shared_rows(&self, scope: &PurgeScope) -> Result<Vec<SharedTrashRow>, DomainError> {
+        self.db.read(|conn| {
+            let mut rows = Vec::new();
+            for (table, entity, ids) in [
+                ("assets", "asset", &scope.asset_ids),
+                ("folders", "folder", &scope.folder_ids),
+            ] {
+                for chunk in ids.chunks(500) {
+                    let sql = format!(
+                        "SELECT coalesce(s.state IN ('active', 'bootstrapping'), 0), coalesce(s.role = 'owner', 0), \
+                         t.added_by_user_id, \
+                         EXISTS (SELECT 1 FROM sync_outbox o WHERE o.space_id = t.space_id AND o.entity = '{entity}' \
+                         AND o.entity_id = t.id AND json_extract(o.fields, '$.created_at') IS NOT NULL) \
+                         FROM {table} t LEFT JOIN spaces s ON s.id = t.space_id \
+                         WHERE t.id IN ({}) AND t.space_id != ?",
+                        placeholders(chunk.len())
+                    );
+                    let mut params = text_values(chunk);
+                    params.push(Value::Text(PERSONAL_SPACE_ID.to_owned()));
+                    let mut statement = conn.prepare(&sql).map_err(sql_err)?;
+                    let found = statement
+                        .query_map(params_from_iter(params), |row| {
+                            Ok(SharedTrashRow {
+                                mounted: row.get(0)?,
+                                owned: row.get(1)?,
+                                added_by: row.get(2)?,
+                                unsent: row.get(3)?,
+                            })
+                        })
+                        .map_err(sql_err)?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .map_err(sql_err)?;
+                    rows.extend(found);
+                }
+            }
+            Ok(rows)
         })
     }
 
@@ -497,6 +539,70 @@ mod tests {
 
     fn repo(db: &Database) -> SQLiteTrashRepository {
         SQLiteTrashRepository::new(db.clone(), FixedClock::new(now()), None)
+    }
+
+    #[tokio::test]
+    async fn shared_rows_say_who_added_what_and_what_is_not_sent() {
+        let (_dir, db) = migrated_database();
+        let gone = Some(now());
+        folder(&db, "f1", None, gone);
+        for id in ["mine", "theirs", "fresh"] {
+            asset(&db, id, Some("f1"), 1, None);
+        }
+        asset(&db, "personal", None, 1, gone);
+        let text = |value: &str| Value::Text(value.into());
+        let at = to_db_time(&now());
+        exec(
+            &db,
+            "INSERT INTO spaces (id, kind, role, state, created_at, notify, updated_at) \
+             VALUES ('spc_a', 'shared', 'member', 'active', ?1, 1, ?1)",
+            vec![text(&at)],
+        );
+        exec(
+            &db,
+            "UPDATE folders SET space_id = 'spc_a', added_by_user_id = 2",
+            vec![],
+        );
+        exec(
+            &db,
+            "UPDATE assets SET space_id = 'spc_a', added_by_user_id = CASE id WHEN 'mine' THEN 2 WHEN 'theirs' THEN 1 \
+             END WHERE id != 'personal'",
+            vec![],
+        );
+        exec(
+            &db,
+            "INSERT INTO sync_outbox (op_id, hlc, entity, entity_id, kind, fields, size_bytes, created_at, space_id) \
+             VALUES ('op1', 'h', 'asset', 'fresh', 'upsert', ?, 1, ?, 'spc_a')",
+            vec![text("{\"created_at\": \"2026-01-01\"}"), text(&at)],
+        );
+        let repo = repo(&db);
+        let scope = repo.expand(&["f1".into(), "personal".into()]).await.unwrap();
+        let mut rows = repo.shared_rows(&scope).await.unwrap();
+        rows.sort_by_key(|row| (row.added_by, row.unsent));
+        let row = |added_by, unsent| SharedTrashRow {
+            mounted: true,
+            owned: false,
+            added_by,
+            unsent,
+        };
+        assert_eq!(
+            rows,
+            [
+                row(None, true),
+                row(Some(1), false),
+                row(Some(2), false),
+                row(Some(2), false)
+            ]
+        );
+        exec(&db, "UPDATE spaces SET role = 'owner' WHERE id = 'spc_a'", vec![]);
+        assert!(repo.shared_rows(&scope).await.unwrap().iter().all(|row| row.owned));
+        for (state, mounted) in [("bootstrapping", true), ("closed", false)] {
+            exec(&db, "UPDATE spaces SET state = ? WHERE id = 'spc_a'", vec![text(state)]);
+            let rows = repo.shared_rows(&scope).await.unwrap();
+            assert!(rows.iter().all(|row| row.mounted == mounted), "{state}");
+        }
+        exec(&db, "DELETE FROM spaces WHERE id = 'spc_a'", vec![]);
+        assert!(repo.shared_rows(&scope).await.unwrap().iter().all(|row| !row.mounted));
     }
 
     #[tokio::test]

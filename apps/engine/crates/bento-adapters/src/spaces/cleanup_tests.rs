@@ -444,3 +444,43 @@ async fn purge_refuses_the_personal_space_and_mounted_ones() {
     assert_eq!(fixture.rows(), before);
     assert!(!fixture.cleanup.needs_cleanup(PERSONAL_SPACE_ID).await.unwrap());
 }
+
+#[tokio::test]
+async fn local_files_with_an_id_of_the_space_go_with_it() {
+    let fixture = Fixture::new();
+    let sha256 = "ab".repeat(32);
+    let own = |space: &str| {
+        fixture
+            .root()
+            .join(format!("uploads/blobs/original/{space}/ab/ab/{sha256}"))
+    };
+    let personal = fixture.root().join(format!("uploads/blobs/original/ab/ab/{sha256}"));
+    // Left by a crash between the file and its row.
+    let stray = fixture
+        .root()
+        .join(format!("uploads/blobs/thumbnail/{GONE}/ab/ab/{sha256}"));
+    for path in [&own(GONE), &own(KEEP), &personal, &stray] {
+        write(path);
+    }
+    fixture.db.exec(&format!(
+        "UPDATE assets SET sha256 = '{sha256}'; \
+         INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, sha256, created_at, \
+         format_version, space_id) VALUES \
+         ('local_original_{GONE}_{sha256}', 'asset_GONE', 'local', 'original', \
+         'blobs/original/{GONE}/ab/ab/{sha256}', 3, '{sha256}', '2026-01-01', 1, '{GONE}'), \
+         ('local_original_{KEEP}_{sha256}', 'asset_KEEP', 'local', 'original', \
+         'blobs/original/{KEEP}/ab/ab/{sha256}', 3, '{sha256}', '2026-01-01', 1, '{KEEP}')"
+    ));
+
+    fixture.cleanup.purge(GONE).await.unwrap();
+
+    fixture.assert_gone();
+    assert!(!own(GONE).exists() && !stray.exists());
+    assert!(own(KEEP).is_file() && personal.is_file());
+    assert_eq!(
+        fixture.db.strings(&format!(
+            "SELECT id FROM blob_refs WHERE id LIKE 'local_original_%{sha256}'"
+        )),
+        [format!("local_original_{KEEP}_{sha256}")]
+    );
+}

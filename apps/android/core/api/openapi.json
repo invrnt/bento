@@ -2397,6 +2397,51 @@
         "title": "JobsResponse",
         "type": "object"
       },
+      "JoinOwnerResponse": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "JoinOwnerResponse",
+        "type": "object"
+      },
+      "JoinSpaceResponse": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "title": "JoinSpaceResponse",
+        "type": "object"
+      },
       "LastGroupRequest": {
         "properties": {
           "last_group": {
@@ -4203,6 +4248,910 @@
         ],
         "title": "SortOrder",
         "type": "string"
+      },
+      "SpaceApproveRequest": {
+        "properties": {
+          "emojis_match": {
+            "default": false,
+            "title": "Emojis Match",
+            "type": "boolean"
+          },
+          "sign_pub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The key that was shown (base64url), or null when none was.",
+            "title": "Sign Pub"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "SpaceApproveRequest",
+        "type": "object"
+      },
+      "SpaceCreateRequest": {
+        "properties": {
+          "color": {
+            "description": "One of `indigo`, `shu`, `green`, `amber`.",
+            "title": "Color",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "title": "SpaceCreateRequest",
+        "type": "object"
+      },
+      "SpaceDeleteRequest": {
+        "properties": {
+          "confirm_name": {
+            "description": "The space's name.",
+            "title": "Confirm Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm_name"
+        ],
+        "title": "SpaceDeleteRequest",
+        "type": "object"
+      },
+      "SpaceDeletedResponse": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "SpaceDeletedResponse",
+        "type": "object"
+      },
+      "SpaceDismissedResponse": {
+        "properties": {
+          "dismissed": {
+            "title": "Dismissed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dismissed"
+        ],
+        "title": "SpaceDismissedResponse",
+        "type": "object"
+      },
+      "SpaceInviteApprovedResponse": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "title": "SpaceInviteApprovedResponse",
+        "type": "object"
+      },
+      "SpaceInviteRequestResponse": {
+        "properties": {
+          "is_contact": {
+            "title": "Is Contact",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "requested_at": {
+            "title": "Requested At",
+            "type": "string"
+          },
+          "state": {
+            "description": "One of `pending`, `approved`, `dismissed`.",
+            "title": "State",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "username",
+          "is_contact",
+          "requested_at",
+          "state"
+        ],
+        "title": "SpaceInviteRequestResponse",
+        "type": "object"
+      },
+      "SpaceInviteResponse": {
+        "properties": {
+          "approved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpaceInviteApprovedResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "introduced": {
+            "description": "Requests whose device already showed its keys.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceRequestKeysResponse"
+            },
+            "title": "Introduced",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Secret. Null once the invitation is not open.",
+            "title": "Link"
+          },
+          "qr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QrMatrix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "readmissions": {
+            "description": "Active members who ask again with new keys: approving needs `sign_pub` and `emojis_match`.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceRequestKeysResponse"
+            },
+            "title": "Readmissions",
+            "type": "array"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceInviteRequestResponse"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
+          },
+          "state": {
+            "description": "One of `open`, `approved`, `completed`, `revoked`, `expired`.",
+            "title": "State",
+            "type": "string"
+          },
+          "web_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Web Link"
+          }
+        },
+        "required": [
+          "id",
+          "space_id",
+          "state",
+          "created_at",
+          "expires_at",
+          "link",
+          "web_link",
+          "qr",
+          "requests",
+          "readmissions",
+          "introduced",
+          "approved"
+        ],
+        "title": "SpaceInviteResponse",
+        "type": "object"
+      },
+      "SpaceInvitesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceInviteResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SpaceInvitesResponse",
+        "type": "object"
+      },
+      "SpaceJoinPreviewResponse": {
+        "properties": {
+          "already_member": {
+            "title": "Already Member",
+            "type": "boolean"
+          },
+          "can_join": {
+            "title": "Can Join",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/JoinOwnerResponse"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "description": "One of `limit`, `expired`, `vault_not_ready`, `own_space`, `former_member`.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "space": {
+            "$ref": "#/components/schemas/JoinSpaceResponse"
+          }
+        },
+        "required": [
+          "space",
+          "owner",
+          "expires_at",
+          "already_member",
+          "can_join",
+          "reason"
+        ],
+        "title": "SpaceJoinPreviewResponse",
+        "type": "object"
+      },
+      "SpaceJoinResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncErrorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/JoinOwnerResponse"
+          },
+          "safety_emojis": {
+            "description": "What to compare with the organizer's screen; empty once the join needs its keys no more.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Safety Emojis",
+            "type": "array"
+          },
+          "space": {
+            "$ref": "#/components/schemas/JoinSpaceResponse"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
+          },
+          "state": {
+            "description": "One of `waiting_approval`, `joining`, `bootstrapping`, `completed`, `rejected`, `expired`, `cancelled`, `failed`.",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "space_id",
+          "space",
+          "owner",
+          "created_at",
+          "expires_at",
+          "safety_emojis",
+          "error"
+        ],
+        "title": "SpaceJoinResponse",
+        "type": "object"
+      },
+      "SpaceJoinsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceJoinResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SpaceJoinsResponse",
+        "type": "object"
+      },
+      "SpaceLeaveRequest": {
+        "properties": {
+          "discard_pending": {
+            "default": false,
+            "title": "Discard Pending",
+            "type": "boolean"
+          }
+        },
+        "title": "SpaceLeaveRequest",
+        "type": "object"
+      },
+      "SpaceLeftResponse": {
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left"
+        ],
+        "title": "SpaceLeftResponse",
+        "type": "object"
+      },
+      "SpaceLinkRequest": {
+        "properties": {
+          "link": {
+            "title": "Link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link"
+        ],
+        "title": "SpaceLinkRequest",
+        "type": "object"
+      },
+      "SpaceMemberRemovalResponse": {
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/SpaceMemberResponse"
+          },
+          "telegram_removed": {
+            "description": "Telegram took them out already; the removal ends when `Space.pending_removals` drops them.",
+            "title": "Telegram Removed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "member",
+          "telegram_removed"
+        ],
+        "title": "SpaceMemberRemovalResponse",
+        "type": "object"
+      },
+      "SpaceMemberResponse": {
+        "properties": {
+          "added_at": {
+            "title": "Added At",
+            "type": "string"
+          },
+          "key_changed": {
+            "description": "The member was verified with another key.",
+            "title": "Key Changed",
+            "type": "boolean"
+          },
+          "left_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left At"
+          },
+          "me": {
+            "title": "Me",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "role": {
+            "description": "One of `owner`, `member`.",
+            "title": "Role",
+            "type": "string"
+          },
+          "safety_emojis": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What both people compare; null for `me` and while the space's keys are not open here.",
+            "title": "Safety Emojis"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "verified": {
+            "description": "This person compared the emojis of the member's present key.",
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "username",
+          "role",
+          "me",
+          "added_at",
+          "removed_at",
+          "left_at",
+          "verified",
+          "safety_emojis",
+          "key_changed"
+        ],
+        "title": "SpaceMemberResponse",
+        "type": "object"
+      },
+      "SpaceMembersResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceMemberResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SpaceMembersResponse",
+        "type": "object"
+      },
+      "SpaceOwnerResponse": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "title": "SpaceOwnerResponse",
+        "type": "object"
+      },
+      "SpaceRejectRequest": {
+        "properties": {
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "SpaceRejectRequest",
+        "type": "object"
+      },
+      "SpaceRequestKeysResponse": {
+        "description": "The exact key a request comes with and the emojis to compare it by.",
+        "properties": {
+          "safety_emojis": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Safety Emojis",
+            "type": "array"
+          },
+          "sign_pub": {
+            "description": "base64url; send it back in the approval.",
+            "title": "Sign Pub",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "sign_pub",
+          "safety_emojis"
+        ],
+        "title": "SpaceRequestKeysResponse",
+        "type": "object"
+      },
+      "SpaceResponse": {
+        "description": "The personal space has no name, color or owner.",
+        "properties": {
+          "bootstrap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncBootstrapResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "color": {
+            "anyOf": [
+              {
+                "description": "One of `indigo`, `shu`, `green`, `amber`.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleting": {
+            "description": "Deletion was asked for and is under way.",
+            "title": "Deleting",
+            "type": "boolean"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncErrorResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "joined_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joined At"
+          },
+          "kind": {
+            "description": "One of `personal`, `shared`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "leaving": {
+            "description": "Leaving was asked for and is under way.",
+            "title": "Leaving",
+            "type": "boolean"
+          },
+          "members_count": {
+            "title": "Members Count",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notify": {
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpaceOwnerResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_removals": {
+            "description": "User ids being removed. A removal is done only once its id is gone from here.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Pending Removals",
+            "type": "array"
+          },
+          "pending_requests": {
+            "title": "Pending Requests",
+            "type": "integer"
+          },
+          "repairing": {
+            "description": "Access is being repaired.",
+            "title": "Repairing",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "One of `owner`, `member`.",
+            "title": "Role",
+            "type": "string"
+          },
+          "state": {
+            "description": "One of `active`, `bootstrapping`, `left`, `removed`, `closed`.",
+            "title": "State",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/SpaceUsageResponse"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "color",
+          "role",
+          "state",
+          "owner",
+          "members_count",
+          "created_at",
+          "joined_at",
+          "ended_at",
+          "usage",
+          "bootstrap",
+          "notify",
+          "pending_requests",
+          "leaving",
+          "deleting",
+          "repairing",
+          "pending_removals",
+          "error"
+        ],
+        "title": "SpaceResponse",
+        "type": "object"
+      },
+      "SpaceUpdateRequest": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "description": "One of `indigo`, `shu`, `green`, `amber`.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notify": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify"
+          }
+        },
+        "title": "SpaceUpdateRequest",
+        "type": "object"
+      },
+      "SpaceUsageResponse": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "bytes"
+        ],
+        "title": "SpaceUsageResponse",
+        "type": "object"
+      },
+      "SpaceVerifyRequest": {
+        "properties": {
+          "safety_emojis": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The emojis that were on the screen: 409 `space_request_changed` when they are no longer the member's.",
+            "title": "Safety Emojis"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "verified"
+        ],
+        "title": "SpaceVerifyRequest",
+        "type": "object"
+      },
+      "SpacesResponse": {
+        "properties": {
+          "can_create": {
+            "title": "Can Create",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "can_create"
+        ],
+        "title": "SpacesResponse",
+        "type": "object"
       },
       "StorageMaintenanceStatusResponse": {
         "properties": {
@@ -6292,7 +7241,7 @@
     },
     "/api/assets/upload": {
       "post": {
-        "description": "Multipart `file`, optional `folder_id`, `space_id` (the folder's space, else `personal`), `mode`,\n`file_mtime_ms` (epoch ms of the picked file) and `source_kind` (`upload` | `share`). A live duplicate is\nreturned as is (`X-Bento-Duplicate: true`).",
+        "description": "Multipart `file`, optional `folder_id`, `space_id` (`personal` by default, or a shared space open here), `mode`,\n`file_mtime_ms` (epoch ms of the picked file) and `source_kind` (`upload` | `share`). A live duplicate is\nreturned as is (`X-Bento-Duplicate: true`).",
         "operationId": "upload_asset_api_assets_upload_post",
         "responses": {
           "200": {
@@ -8285,7 +9234,7 @@
     },
     "/api/events": {
       "get": {
-        "description": "`topics`: comma-separated subset of `library,jobs,imports,sync` (default: all). Events:\n`ready` (`data: {\"topics\": [...]}`) once, then `change` (`data: {\"topics\": [\"library\", ...]}`) whenever a\nwatched topic changed; `: ping` comments while idle. The server ends the stream after `max_seconds`;\nreconnect (the `retry` hint is 3 s) and refetch what you show, since changes are not replayed.",
+        "description": "`topics`: comma-separated subset of `library,jobs,imports,sync,spaces` (default: all). Events:\n`ready` (`data: {\"topics\": [...]}`) once, then `change` (`data: {\"topics\": [\"library\", ...]}`) whenever a\nwatched topic changed; `: ping` comments while idle. The server ends the stream after `max_seconds`;\nreconnect (the `retry` hint is 3 s) and refetch what you show, since changes are not replayed.",
         "operationId": "library_events_api_events_get",
         "parameters": [
           {
@@ -10679,6 +11628,1014 @@
         "summary": "Use Smart Search Space Now"
       }
     },
+    "/api/spaces": {
+      "get": {
+        "description": "The personal space first, then the shared ones by `joined_at`. With shared spaces off, only the personal one.",
+        "operationId": "list_spaces_api_spaces_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpacesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Spaces",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "post": {
+        "operationId": "create_space_api_spaces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/joins": {
+      "get": {
+        "operationId": "list_space_joins_api_spaces_joins_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Space Joins",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "post": {
+        "operationId": "start_space_join_api_spaces_joins_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Space Join",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/joins/preview": {
+      "post": {
+        "description": "Reads the link; asks nobody.",
+        "operationId": "preview_space_join_api_spaces_joins_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Space Join",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/joins/{join_id}": {
+      "delete": {
+        "operationId": "cancel_space_join_api_spaces_joins__join_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "join_id",
+            "required": true,
+            "schema": {
+              "title": "Join Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Space Join",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "get": {
+        "operationId": "space_join_detail_api_spaces_joins__join_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "join_id",
+            "required": true,
+            "schema": {
+              "title": "Join Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Space Join Detail",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}": {
+      "delete": {
+        "description": "Owner only. Deletes the space for everyone.",
+        "operationId": "delete_space_api_spaces__space_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceDeletedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Space",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "get": {
+        "operationId": "space_detail_api_spaces__space_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Space Detail",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "patch": {
+        "description": "`name` and `color`: owner only. `notify`: any member, on this device.",
+        "operationId": "update_space_api_spaces__space_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/dismiss": {
+      "post": {
+        "description": "Takes a space that ended off the list.",
+        "operationId": "dismiss_space_api_spaces__space_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceDismissedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/invites": {
+      "get": {
+        "operationId": "list_space_invites_api_spaces__space_id__invites_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInvitesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Space Invites",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "post": {
+        "operationId": "create_space_invite_api_spaces__space_id__invites_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInviteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Space Invite",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/invites/{invite_id}": {
+      "delete": {
+        "operationId": "revoke_space_invite_api_spaces__space_id__invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInviteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Space Invite",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/invites/{invite_id}/approve": {
+      "post": {
+        "description": "Admits exactly the keys that were shown: 409 `space_request_changed` when they are others.",
+        "operationId": "approve_space_request_api_spaces__space_id__invites__invite_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInviteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Space Request",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/invites/{invite_id}/reject": {
+      "post": {
+        "operationId": "reject_space_request_api_spaces__space_id__invites__invite_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInviteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Space Request",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/leave": {
+      "post": {
+        "description": "409 `space_uploads_pending` (with counts) while this device has something unsent, unless `discard_pending`.",
+        "operationId": "leave_space_api_spaces__space_id__leave_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SpaceLeaveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceLeftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Leave Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/members": {
+      "get": {
+        "operationId": "list_space_members_api_spaces__space_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_former",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Former",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceMembersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Space Members",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/members/{user_id}": {
+      "delete": {
+        "operationId": "remove_space_member_api_spaces__space_id__members__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceMemberRemovalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Space Member",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/members/{user_id}/avatar": {
+      "get": {
+        "operationId": "space_member_avatar_api_spaces__space_id__members__user_id__avatar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Space Member Avatar",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/members/{user_id}/verify": {
+      "post": {
+        "description": "Record or clear that both people compared the same emojis.",
+        "operationId": "verify_space_member_api_spaces__space_id__members__user_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceMemberResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Space Member",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/repair": {
+      "post": {
+        "description": "Owner only: new keys for the current members.",
+        "operationId": "repair_space_api_spaces__space_id__repair_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repair Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
     "/api/storage/local": {
       "get": {
         "operationId": "local_storage_api_storage_local_get",
@@ -10964,6 +12921,7 @@
     },
     "/api/trash/empty": {
       "post": {
+        "description": "`{purged, deferred, kept}`. `kept`: items of shared spaces only their owner or whoever added them can delete.",
         "operationId": "empty_trash_api_trash_empty_post",
         "responses": {
           "200": {
@@ -10980,6 +12938,7 @@
     },
     "/api/trash/purge": {
       "post": {
+        "description": "`{purged, deferred, kept}`. `kept`: items of shared spaces only their owner or whoever added them can delete. 403 `space_purge_not_allowed` for a single one.",
         "operationId": "purge_trash_api_trash_purge_post",
         "requestBody": {
           "content": {

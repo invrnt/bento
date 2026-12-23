@@ -13,6 +13,7 @@ use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::media_buckets::BucketKind;
 use bento_domain::photo_layout::Placement;
 use bento_domain::photo_time::{CaptureTime, resolve_capture_time};
+use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobRef};
 use bento_ports::device::TimeZonePort;
 use bento_ports::ingestion::{ExtractedUploadMetadata, MediaFacts};
@@ -117,6 +118,8 @@ pub struct UploadedAssetFile {
     pub sidecar_taken_ms: Option<i64>,
     /// `(latitude, longitude)` from that metadata file; used only when the file has no GPS of its own.
     pub sidecar_gps: Option<(f64, f64)>,
+    /// The space the file is added to. Default: the personal space.
+    pub space_id: String,
 }
 
 impl UploadedAssetFile {
@@ -140,6 +143,7 @@ impl UploadedAssetFile {
             placement: None,
             sidecar_taken_ms: None,
             sidecar_gps: None,
+            space_id: PERSONAL_SPACE_ID.to_string(),
         }
     }
 }
@@ -228,6 +232,7 @@ impl AssetIngestionService {
                 origin: file.origin,
                 source: file.source.clone(),
                 placement: file.placement,
+                space_id: file.space_id.clone(),
             })
             .await?;
         if let Some(blob_ref) = &result.blob_ref {

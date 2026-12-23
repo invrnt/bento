@@ -155,7 +155,10 @@ impl MediaProcessingService {
                     Some(&asset.id),
                     generated.kind,
                     &metadata,
-                    StoreOptions::default(),
+                    StoreOptions {
+                        space_id: asset.space_id.clone(),
+                        ..StoreOptions::default()
+                    },
                 )
                 .await?;
             if generated.kind == BlobKind::Thumbnail {

@@ -17,7 +17,8 @@ use bento_domain::storage::{BlobKind, BlobRef};
 pub struct StoreOptions {
     /// Default: `None`.
     pub encryption: Option<EncryptionMetadata>,
-    /// The space whose Files channel and keyring receive the blob (remote stores only). Default `personal`.
+    /// The space the blob belongs to: its Files channel and keyring receive it (remote stores), its own local id and
+    /// file hold it (local store). Default `personal`.
     pub space_id: String,
 }
 

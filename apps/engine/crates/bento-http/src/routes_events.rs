@@ -33,7 +33,7 @@ use crate::routes_system::support::{check_max_length, check_range, parse_query, 
 pub const RETRY_MILLISECONDS: u64 = 3000;
 
 /// Every topic, in the order `ChangeTopic` lists them (the `allowed` detail).
-const TOPICS: &[&str] = &["library", "jobs", "imports", "sync"];
+const TOPICS: &[&str] = &["library", "jobs", "imports", "sync", "spaces"];
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct EventsParams {
@@ -45,7 +45,7 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/events", get(library_events))
 }
 
-/// `topics`: comma-separated subset of `library,jobs,imports,sync` (default: all). Events:
+/// `topics`: comma-separated subset of `library,jobs,imports,sync,spaces` (default: all). Events:
 /// `ready` (`data: {"topics": [...]}`) once, then `change` (`data: {"topics": ["library", ...]}`) whenever a
 /// watched topic changed; `: ping` comments while idle. The server ends the stream after `max_seconds`;
 /// reconnect (the `retry` hint is 3 s) and refetch what you show, since changes are not replayed.
@@ -171,7 +171,10 @@ mod tests {
         assert_eq!(parsed.len(), 2);
         let error = _topics(Some("library,nope")).unwrap_err();
         assert_eq!(error.code, "validation_failed");
-        assert_eq!(error.details["allowed"], json!(["library", "jobs", "imports", "sync"]));
+        assert_eq!(
+            error.details["allowed"],
+            json!(["library", "jobs", "imports", "sync", "spaces"])
+        );
     }
 
     #[test]

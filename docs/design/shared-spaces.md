@@ -128,7 +128,7 @@ Split in two so that the lifecycle can be reviewed before anything is reachable 
 
 #### Stage 35a. Lifecycle in the engine
 
-Built behind `BENTO_SPACES_ENABLED`; nothing in the HTTP API, the CLI or a client reaches it yet.
+Built behind `BENTO_SPACES_ENABLED`; nothing outside the engine reached it in this stage.
 
 - Create, mount, unmount and the deletion of what an ended space leaves; invitations and joins end to end; member
   removal, leave, delete, repair; re-key after a device removal.
@@ -139,7 +139,6 @@ Built behind `BENTO_SPACES_ENABLED`; nothing in the HTTP API, the CLI or a clien
 Rules, limits and formats: [architecture](../architecture/shared-spaces.md#stage-35a-implementation-notes),
 [contract](../api/shared-spaces-contract.md). Known gaps:
 
-- The member verification mark (`verified_fingerprint`) is not implemented; the safety emojis are.
 - What is under way is known only to the device it was asked on. If that device is lost, a removal that Telegram already
   carried out may still need its keys message: ask for it again from another owner device.
 - A member's Telegram account that disappears without leaving the space is not detected.
@@ -152,11 +151,22 @@ Rules, limits and formats: [architecture](../architecture/shared-spaces.md#stage
   a new invitation solves it.
 - The space jobs share the worker's queue with every other job. They only wake the supervisor, which has its own timer.
 
-#### Stage 35b. API and events (pending)
+#### Stage 35b. API and events
 
-`bento-http/src/routes_spaces.rs` with the error statuses, the flag on the routes, Activity kinds, the `spaces` event
-topic, the OpenAPI contract (`apps/engine/contracts/openapi.json`) and its Android snapshot, and the verification mark.
-Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
+Built behind `BENTO_SPACES_ENABLED`: `bento-http/src/routes_spaces.rs` with the error statuses, the flag on the routes,
+Activity kinds, the `spaces` event topic, the purge rule, the OpenAPI contract
+(`apps/engine/contracts/openapi.json`) with its Android snapshot and web types, and the verification mark. No client
+screen uses it.
+
+Gate: `bento-http/tests/api_spaces.rs`, and multi-process e2e on the fake cloud for journeys S1–S8 below
+(`bento-cli/tests/e2e_spaces.rs`). What the e2e does not cover:
+
+- S1 and S6: what a client shows. "Añadido por" is checked in the catalog and the member list, because no DTO names who
+  added an item until Stage 36.
+- The ten minutes that lost access must last are shortened by ageing the stored refusals.
+
+Taken early from Stage 36, because S1 needs it: uploads accept the `space_id` of an open shared space, and duplicates
+are looked for within one space.
 
 #### Requirements left by the Stage 34 security reviews
 
@@ -165,16 +175,20 @@ Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 be
 | **S35-R1** | **A deleted valid keys message.** Devices that were offline when it was posted never see that epoch and refuse every later one (`epoch`). Detect the gap and bootstrap again from the owner's snapshot | Built. Members cannot tell that a re-key of the owner was deleted until something later shows it; an owner device stuck behind a gap needs another owner device's snapshot |
 | **S35-R2** | **An epoch the owner does not hold and others do.** The owner's repair leaves that epoch out, so what was sealed with it is lost for whoever lacks the key. Recover the key from a member who holds it | Built, with `space-key-share`. Needs a holder who comes online; a hostile share can be incomplete, never wrong |
 | **S35-R3** | **Chained bad epochs.** An offender can post another bad keys message between the owner's repair and its arrival. Take them out of Telegram first, repair until the floor holds a key the owner has, block admissions meanwhile, publish an owner snapshot right after | Built |
-| **S35-R4** | **The worker and `space_keys_missing`.** A stopped space that a repair resumes: no error backoff, no snapshot, a visible error; the same for `space_keys_unreadable` | Built in the loop. The visible error and "Reparar acceso" need 35b and the clients |
+| **S35-R4** | **The worker and `space_keys_missing`.** A stopped space that a repair resumes: no error backoff, no snapshot, a visible error; the same for `space_keys_unreadable` | Built. `Space.error` and `POST /spaces/{id}/repair` since 35b; the clients must show them |
 | **S35-R5** | **Released versions and personal snapshots.** Verify how each released version handles a personal snapshot with `space_membership` or `space_invite` before anything emits them | Read, not run, for v0.2.1 to v0.5.0: they reject such a snapshot, so these entities travel in `secret_states`, which they ignore. v0.1.x (Python) not examined |
 | **S35-R6** | **The owner's next commitment.** Someone admitted by an owner device that saw neither a bad epoch nor its repair gets no grant for the repair's epoch and stays stopped. Remember that commitment and test later keyrings against it | Built |
-| **S35-R7** | **A removal that loses its epoch.** Another keys message can take it and still grant the removed person. Post it again until it is accepted, and never show it as done before | Built in the engine (`pending_removals`); showing it is for 35b and the clients |
+| **S35-R7** | **A removal that loses its epoch.** Another keys message can take it and still grant the removed person. Post it again until it is accepted, and never show it as done before | Built. `Space.pending_removals` since 35b; the clients must show it |
 | **S35-R8** | **Deleted batches.** Both transports answered `storage_unavailable` for a deleted message, the same as an outage | Built: `sync_message_missing`, only for an explicit `messageEmpty` with that id. Whether real Telegram answers so for members too is unverified (T3) |
 | **S35-R9** | **Authorship of a batch below the floor.** Whoever reads its asset id could post that asset first and be recorded as its creator | Built, by reserving the ids for whoever signed the batch. No reservation when that person changed keys before it was read, or on a device that bootstrapped past it |
 
 ### Stage 36. The library inside a space
 
 Scoping of every listing, search and creating route; `space_mismatch`; photo placement ids per space; thumbnails and packs per space; trash rules and `kept` counts; copy/move transfers; backup destination; `space_events`; usage per space. Gate: journeys S9–S12, and the search and timeline benchmarks do not regress in the personal space.
+
+Left by Stage 35b: with the flag on, items of a shared space show among the personal ones and count in the personal
+usage of `GET /vault`, until listings are scoped. An upload to a shared space of something the personal space also has is
+not matched with an earlier copy in that shared space.
 
 Left by the review of Stage 35a:
 

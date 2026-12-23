@@ -23,6 +23,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::manifest::ManifestEventType;
 use bento_domain::search::{SearchQuery, SearchResultType};
 use bento_domain::storage::BlobKind;
+use bento_ports::blob_store::StoreOptions;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
 fn now() -> DateTime<Utc> {
@@ -117,7 +118,7 @@ impl Catalog {
                 Some(asset.id.as_str()),
                 BlobKind::Original,
                 &asset.metadata,
-                None,
+                StoreOptions::default(),
             )
             .await
             .unwrap();

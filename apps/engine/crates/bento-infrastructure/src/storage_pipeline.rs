@@ -58,8 +58,8 @@ use bento_adapters::storage::stream_chunks::FsStreamChunkCache;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_adapters::takeout::TakeoutArchiveReader;
 use bento_application::activity::{
-    ActivityService, ActivityServiceOptions, ActivitySourcePort, DownloadStatsPort, SyncStateAnnouncedStore,
-    SyncStatusFn, VaultStatusFn,
+    ActivityService, ActivityServiceOptions, ActivitySourcePort, DownloadStatsPort, SpaceNoticesFn,
+    SyncStateAnnouncedStore, SyncStatusFn, VaultStatusFn,
 };
 use bento_application::backup::{
     AssetRepositoryBackupAssets, BackupFileStorePort, BackupFolderLookupPort, BackupJobsPort, BackupService,
@@ -79,6 +79,7 @@ use bento_application::media::service::{BlobRefCatalogPort, RemoteUploadSchedule
 use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photo_versions::PhotoVersionService;
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
+use bento_application::spaces::lifecycle::notices::SpaceNotice;
 use bento_application::storage_maintenance::{
     BlobCacheMaintenancePort, MaintenanceStoreProvider, StorageMaintenanceService,
 };
@@ -88,7 +89,7 @@ use bento_application::storage_pipeline::{
 };
 use bento_application::takeout_import::TakeoutImportService;
 use bento_application::thumbnail_packs::{PackContentPort, ThumbnailPackBuilder, ThumbnailPackReader};
-use bento_application::trash::{TrashCachePort, TrashCatalogPort, TrashService};
+use bento_application::trash::{AccountIdFn, TrashCachePort, TrashCatalogPort, TrashService};
 use bento_application::upload::{DeviceIdResolver, UploadAssetOptions, UploadAssetUseCase};
 use bento_domain::activity::TransferStats;
 use bento_domain::assets::{Asset, AssetMetadata};
@@ -101,7 +102,7 @@ use bento_domain::settings::SettingSource;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_domain::sync::SyncStatus;
 use bento_domain::takeout_import::TAKEOUT_IMPORT_ID_PREFIX;
-use bento_domain::trash::TrashItem;
+use bento_domain::trash::{SharedTrashRow, TrashItem};
 use bento_domain::vault::VaultStatus;
 use bento_ports::activity::ActivitySnapshot;
 use bento_ports::backup::{MediaRead, PathInfo, ScannedFile};
@@ -453,19 +454,23 @@ pub fn build_storage_pipeline(
         Ok(index) => search_indexes.push(Arc::new(VectorIndexPurge(index))),
         Err(error) => tracing::warn!("Vector index unavailable for trash purges: {}", error.code),
     }
-    let trash = Arc::new(TrashService::new(
-        Arc::new(TrashCatalog(SQLiteTrashRepository::new(
-            factory.clone(),
+    let trash = Arc::new(
+        TrashService::new(
+            Arc::new(TrashCatalog(SQLiteTrashRepository::new(
+                factory.clone(),
+                clock_port.clone(),
+                Some(settings.trash_retention_days),
+            ))),
+            cache_port.clone(),
+            local_files.clone(),
+            remote.clone(),
+            jobs.clone(),
             clock_port.clone(),
-            Some(settings.trash_retention_days),
-        ))),
-        cache_port.clone(),
-        local_files.clone(),
-        remote.clone(),
-        jobs.clone(),
-        clock_port.clone(),
-        search_indexes,
-    ));
+            search_indexes,
+        )
+        .with_account_id(_account_id(settings))
+        .with_shared_spaces(crate::spaces::shared_spaces_on(settings)),
+    );
     let activity = Arc::new(ActivityService::new(
         Arc::new(ActivitySource(SQLiteActivitySource::new(factory.clone()))),
         policy,
@@ -474,6 +479,7 @@ pub fn build_storage_pipeline(
             downloads: Some(Arc::new(DownloadStats(content.tracker()))),
             sync_status: Some(_sync_status(settings)),
             vault_status: Some(_vault_status(settings)),
+            space_notices: settings.spaces_enabled.then(|| _space_notices(settings)),
             notifier: Some(services::get_notifier(settings)),
             announced: Some(Arc::new(SyncStateAnnouncedStore(Arc::new(SQLiteSyncStateStore::new(
                 factory.clone(),
@@ -654,6 +660,30 @@ fn _sync_status(settings: &Settings) -> SyncStatusFn {
             }
         })
     })
+}
+
+/// This person's Telegram account; `None` while the vault is closed.
+fn _account_id(settings: &Settings) -> AccountIdFn {
+    let settings = settings.clone();
+    Arc::new(move || -> BoxFuture<'static, Result<Option<i64>, DomainError>> {
+        let session = services::get_vault_session(&settings);
+        Box::pin(async move { Ok(session.current().await?.map(|context| context.account.user_id)) })
+    })
+}
+
+fn _space_notices(settings: &Settings) -> SpaceNoticesFn {
+    let settings = settings.clone();
+    Arc::new(
+        move || -> BoxFuture<'static, Result<Option<Vec<SpaceNotice>>, DomainError>> {
+            let runtime = crate::spaces::get_shared_spaces(&settings);
+            Box::pin(async move {
+                match runtime? {
+                    Some(runtime) => Ok(Some(runtime.spaces.notices().await?)),
+                    None => Ok(None),
+                }
+            })
+        },
+    )
 }
 
 fn _vault_status(settings: &Settings) -> VaultStatusFn {
@@ -999,6 +1029,10 @@ struct TrashCatalog(SQLiteTrashRepository);
 
 #[async_trait]
 impl TrashCatalogPort for TrashCatalog {
+    async fn shared_rows(&self, scope: &PurgeScope) -> Result<Vec<SharedTrashRow>, DomainError> {
+        self.0.shared_rows(scope).await
+    }
+
     async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
         self.0.list(cursor, limit).await
     }

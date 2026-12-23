@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 pub mod relay;
+pub mod spaces;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};

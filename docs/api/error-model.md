@@ -24,9 +24,11 @@ Use consistent JSON errors:
 ## HTTP Status Mapping
 
 - `400`: validation or unsupported operation.
-- `401/403`: local request guards (`api_token_required`, `desktop_origin_rejected`; see `cli-endpoints.md`).
+- `401/403`: local request guards (`api_token_required`, `desktop_origin_rejected`; see `cli-endpoints.md`), and `403`
+  for what only a shared space's owner may do.
 - `404`: missing asset, folder, album, job, space.
 - `409`: duplicate conflict, invalid move cycle, state conflict.
+- `410`: a shared-space invitation that expired or was cancelled.
 - `413`: upload too large.
 - `415`: unsupported media type for preview/OCR path.
 - `422`: request schema validation.
@@ -40,7 +42,7 @@ Use consistent JSON errors:
 - `folder_not_found`
 - `album_not_found`
 - `job_not_found`
-- `space_not_found` (`404`, `details: {space_id}`): a `space`/`space_id` that is not mounted on this device; until shared spaces ship, anything other than `personal` (and `all` where a route allows it). See [`shared-spaces-contract.md`](shared-spaces-contract.md) § 3.
+- `space_not_found` (`404`, `details: {space_id}`): a `space`/`space_id` that is not mounted on this device; until Stage 36, only uploads accept a shared space; elsewhere, anything other than `personal` (and `all` where a route allows it). See [`shared-spaces-contract.md`](shared-spaces-contract.md) § 3.
 - `space_mismatch` (`400`): a request mixes items of two spaces (for example a new folder whose parent is in another space).
 - `duplicate_asset`
 - `invalid_folder_move`
@@ -58,6 +60,15 @@ Use consistent JSON errors:
   device has not sent yet.
 - `space_request_changed` (`409`): the keys of a join request are not the ones the organizer was shown.
 - `space_readmission_unconfirmed` (`409`): giving a member new keys needs the organizer to compare the safety emojis.
+- `vault_not_ready` (`409`): the personal vault is not open on this device, or its sync is not attached to it yet
+  (moments after it is created or unlocked). Try again.
+- `spaces_disabled` (`404`): shared spaces are off (`BENTO_SPACES_ENABLED`) or the library is local.
+- `space_owner_required` (`403`): only the space's owner may do this.
+- `space_purge_not_allowed` (`403`): only the space's owner or whoever added an item may delete it forever.
+- `space_invite_expired`, `space_invite_revoked` (`410`): ask the organizer for another invitation.
+- `avatar_not_found` (`404`): that person has no profile photo.
+- Every other `space_*` code: [`shared-spaces-contract.md`](shared-spaces-contract.md) § 12. No error repeats an
+  invitation link.
 - `telegram_not_configured`
 - `ocr_disabled`
 - `embeddings_disabled`

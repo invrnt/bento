@@ -13,6 +13,7 @@ use bento_domain::space_membership::OwnerKeys;
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
 use bento_domain::spaces::{OWNER_KEYS_STATE, PERSONAL_SPACE_ID, SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
+use bento_domain::vault::VaultUsage;
 use bento_ports::spaces::{SpaceRegistryPort, SpaceRepositoryPort, StateWrite};
 
 use crate::db::engine::Database;
@@ -424,6 +425,47 @@ impl SpaceRepositoryPort for SQLiteSpaceRepository {
         .await
     }
 
+    async fn set_notify(&self, space_id: &str, notify: bool) -> Result<(), DomainError> {
+        let space_id = space_id.to_owned();
+        let now = (self.now)();
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| {
+                let changed = conn
+                    .execute(
+                        "UPDATE spaces SET notify = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![notify, to_db_datetime(&now), space_id],
+                    )
+                    .map_err(sql_error)?;
+                if changed == 0 {
+                    return Err(DomainError::space_not_found(&space_id));
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn usage(&self, space_id: &str) -> Result<VaultUsage, DomainError> {
+        let space_id = space_id.to_owned();
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| {
+                conn.query_row(
+                    "SELECT count(*), coalesce(sum(size_bytes), 0) FROM assets \
+                     WHERE space_id = ?1 AND deleted_at IS NULL",
+                    [&space_id],
+                    |row| {
+                        Ok(VaultUsage {
+                            files: row.get(0)?,
+                            bytes: row.get(1)?,
+                        })
+                    },
+                )
+                .map_err(sql_error)
+            })
+        })
+        .await
+    }
+
     async fn delete(&self, space_id: &str) -> Result<(), DomainError> {
         if space_id == PERSONAL_SPACE_ID {
             return Err(DomainError::validation_failed(
@@ -502,6 +544,26 @@ impl SpaceRegistryPort for SQLiteSpaceRepository {
             session_scope(db, |conn| {
                 let owner = owner_user_id(conn, &space_id)?.ok_or_else(|| member_not_found(&space_id, None))?;
                 load_member(conn, &space_id, owner)?.ok_or_else(|| member_not_found(&space_id, Some(owner)))
+            })
+        })
+        .await
+    }
+
+    async fn set_verified(&self, space_id: &str, user_id: i64, fingerprint: Option<&str>) -> Result<(), DomainError> {
+        let space_id = space_id.to_owned();
+        let fingerprint = fingerprint.map(str::to_owned);
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| {
+                let changed = conn
+                    .execute(
+                        "UPDATE space_members SET verified_fingerprint = ?1 WHERE space_id = ?2 AND user_id = ?3",
+                        params![fingerprint, space_id, user_id],
+                    )
+                    .map_err(sql_error)?;
+                if changed == 0 {
+                    return Err(member_not_found(&space_id, Some(user_id)));
+                }
+                Ok(())
             })
         })
         .await

@@ -103,6 +103,8 @@ pub const SPACE_ENTITY_DEVICES: &str = "space.entity.devices";
 pub const SPACE_ENTITY_SNAPSHOT_AT: &str = "space.entity.snapshot_at";
 /// Personal space: the multi-step space operations under way on this device (`application/spaces/lifecycle/steps.rs`).
 pub const SPACE_STEPS: &str = "space.steps";
+/// Personal space: what the notices about shared spaces need later (`application/spaces/lifecycle/notices.rs`).
+pub const SPACE_NOTICES: &str = "space.notices";
 /// Personal space: this device was removed from the vault and some key of a shared space may still be on it.
 pub const SPACE_FORGET_PENDING: &str = "space.forget_pending";
 /// Shared spaces: per-space "sync now" marker (the device-wide `SYNC_REQUESTED_AT` belongs to the personal loop).

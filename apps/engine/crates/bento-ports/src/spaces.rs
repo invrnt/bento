@@ -19,7 +19,7 @@ use bento_domain::sync::SyncOperation;
 use chrono::{DateTime, Utc};
 
 use crate::sync::EntityState;
-use bento_domain::vault::VaultLayout;
+use bento_domain::vault::{VaultLayout, VaultUsage};
 
 /// This person's signer in a shared space: their Telegram user id and current member keys.
 pub trait SpaceMember: Debug + Send + Sync {
@@ -147,6 +147,12 @@ pub trait SpaceRepositoryPort: Send + Sync {
         state: SpaceState,
         ended_at: Option<DateTime<Utc>>,
     ) -> Result<(), DomainError>;
+
+    /// Whether this device tells about what others do in the space. Fails with `space_not_found`.
+    async fn set_notify(&self, space_id: &str, notify: bool) -> Result<(), DomainError>;
+
+    /// Files of `space_id` that are not in the trash, and their original bytes.
+    async fn usage(&self, space_id: &str) -> Result<VaultUsage, DomainError>;
 
     /// Forget an ended space's row (with its members and invitations). Does nothing when there is none; refuses the
     /// personal space.
@@ -338,6 +344,10 @@ pub trait SpaceRegistryPort: Send + Sync {
 
     /// Fails with `space_member_not_found` before the genesis batch is applied.
     async fn owner(&self, space_id: &str) -> Result<MemberRecord, DomainError>;
+
+    /// Record (`Some`) or clear the fingerprint of the key this person verified for a member. Local: never synced.
+    /// Fails with `space_member_not_found`.
+    async fn set_verified(&self, space_id: &str, user_id: i64, fingerprint: Option<&str>) -> Result<(), DomainError>;
 
     /// Persist an accepted keys message: the sender's new keys (and, for the owner, the new anchored key),
     /// `removed_at = at` for each removed member, and `state` (the space's sync state: the epoch floor and the marker

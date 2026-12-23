@@ -326,9 +326,12 @@ pub(crate) mod test_fakes {
             Ok(())
         }
 
-        async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
+        async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
             let by_id = self.by_id.lock();
-            let mut matches: Vec<&Asset> = by_id.values().filter(|asset| asset.metadata.sha256 == sha256).collect();
+            let mut matches: Vec<&Asset> = by_id
+                .values()
+                .filter(|asset| asset.metadata.sha256 == sha256 && asset.space_id == space_id)
+                .collect();
             matches.sort_by(|a, b| a.id.cmp(&b.id));
             Ok(matches
                 .iter()

@@ -80,6 +80,7 @@ impl SharedSpaces {
                 "The space owner cannot leave without deleting it",
             ));
         }
+        self.personal().await?;
         if !discard_pending && let Some(error) = self.unsent(space_id, &self.parts(space_id)?).await? {
             return Err(error);
         }

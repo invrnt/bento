@@ -11,6 +11,7 @@ use bento_domain::file_io::sha256_file;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_http::routes_content::CONTENT_SECURITY_POLICY;
 use bento_infrastructure::settings::Settings;
+use bento_ports::blob_store::StoreOptions;
 use common::{
     App, cached_path, cut_network, make_remote_only, migrated_local_settings, pipeline, restore_network, serial,
     upload_originals, vault_app,
@@ -307,7 +308,7 @@ async fn add_playback(settings: &Settings, asset_id: &str, bytes: &[u8]) -> Blob
             Some(asset_id),
             BlobKind::Playback,
             &metadata,
-            None,
+            StoreOptions::default(),
         )
         .await
         .expect("store playback");

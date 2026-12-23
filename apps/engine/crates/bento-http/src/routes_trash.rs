@@ -58,6 +58,8 @@ pub struct TrashRestoreResponse {
 pub struct TrashPurgeResponse {
     pub purged: i64,
     pub deferred: Vec<String>,
+    /// Items of shared spaces only their owner or whoever added them may delete for good.
+    pub kept: i64,
 }
 
 pub fn router() -> Router<AppState> {
@@ -110,7 +112,7 @@ pub async fn purge_trash(
 ) -> Response {
     _purge_reply(
         &headers,
-        async { pipeline(&state)?.trash.purge(&body.ids, true).await }.await,
+        async { pipeline(&state)?.trash.purge_requested(&body.ids).await }.await,
     )
 }
 
@@ -123,6 +125,7 @@ fn _purge_reply(headers: &HeaderMap, result: Result<PurgeResult, DomainError>) -
         Ok(result) => ok_json(&TrashPurgeResponse {
             purged: result.purged,
             deferred: result.deferred,
+            kept: result.kept,
         }),
         Err(error) => error_response(headers, &error),
     }
@@ -238,6 +241,6 @@ mod tests {
         assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
         let (status, body) = call(&app, "POST", "/api/trash/empty", None).await;
         assert_eq!(status, axum::http::StatusCode::OK);
-        assert_eq!(body, json!({"purged": 0, "deferred": []}));
+        assert_eq!(body, json!({"purged": 0, "deferred": [], "kept": 0}));
     }
 }

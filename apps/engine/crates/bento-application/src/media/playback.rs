@@ -273,7 +273,10 @@ impl VideoPlaybackService {
                 Some(&asset.id),
                 BlobKind::Playback,
                 &metadata,
-                StoreOptions::default(),
+                StoreOptions {
+                    space_id: asset.space_id.clone(),
+                    ..StoreOptions::default()
+                },
             )
             .await?;
         self.blob_refs.add(&blob_ref).await?;

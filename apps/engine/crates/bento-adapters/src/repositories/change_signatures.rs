@@ -38,6 +38,31 @@ impl SQLiteChangeSignatures {
     }
 }
 
+/// One value each: every row's visible columns, in a fixed order.
+const SPACES_CONTENT: [&str; 7] = [
+    // Not `updated_at`: mounting a space again writes the same row.
+    "SELECT group_concat(line, ';') FROM (SELECT id || ',' || coalesce(name, '') || ',' || coalesce(color, '') || ',' || \
+     role || ',' || coalesce(owner_user_id, '') || ',' || state || ',' || notify || ',' || coalesce(ended_at, '') \
+     AS line FROM spaces ORDER BY id)",
+    "SELECT group_concat(line, ';') FROM (SELECT space_id || ',' || user_id || ',' || name || ',' || role || ',' || \
+     key_version || ',' || coalesce(removed_at, '') || ',' || coalesce(left_at, '') || ',' || \
+     coalesce(verified_fingerprint, '') AS line FROM space_members ORDER BY space_id, user_id)",
+    "SELECT group_concat(line, ';') FROM (SELECT id || ',' || state || ',' || coalesce(approved_user_id, '') AS line \
+     FROM space_invites ORDER BY id)",
+    "SELECT group_concat(line, ';') FROM (SELECT invite_id || ',' || user_id || ',' || state || ',' || name AS line \
+     FROM space_invite_requests ORDER BY invite_id, user_id)",
+    "SELECT group_concat(line, ';') FROM (SELECT id || ',' || state || ',' || coalesce(error_code, '') AS line \
+     FROM space_joins ORDER BY id)",
+    // What is under way, what a notice says, and a key this device lacks.
+    "SELECT group_concat(line, ';') FROM (SELECT space_id || ',' || key || ',' || value AS line \
+     FROM space_sync_state WHERE key IN ('space.steps', 'space.notices', 'space.keys_missing') ORDER BY space_id, key)",
+    // Who introduced their device for an invitation: those keys are shown to the organizer.
+    "SELECT group_concat(line, ';') FROM (SELECT s.key || ',' || h.key || ',' || \
+     coalesce(json_extract(h.value, '$.message_id'), '') AS line FROM space_sync_state s, \
+     json_each(CASE WHEN json_valid(s.value) THEN s.value ELSE '{}' END, '$.hellos') h \
+     WHERE s.key LIKE 'space.hello.%' ORDER BY s.key, h.key)",
+];
+
 fn signature(conn: &Connection, topic: ChangeTopic) -> Result<String, DbError> {
     let mut parts: Vec<Value> = Vec::new();
     match topic {
@@ -69,6 +94,12 @@ fn signature(conn: &Connection, topic: ChangeTopic) -> Result<String, DbError> {
             parts.extend(row(conn, "devices", "added_at")?);
             parts.push(scalar(conn, "SELECT max(removed_at) FROM devices")?);
             parts.push(scalar(conn, "SELECT max(reviewed_at) FROM devices")?);
+        }
+        // Only what clients show: the loops and the reconciler write their own state on every pass.
+        ChangeTopic::Spaces => {
+            for sql in SPACES_CONTENT {
+                parts.push(scalar(conn, sql)?);
+            }
         }
     }
     Ok(parts.iter().map(render).collect::<Vec<_>>().join("|"))
@@ -110,7 +141,7 @@ mod tests {
         let signatures = SQLiteChangeSignatures::new(db.clone());
         let topics: HashSet<ChangeTopic> = ChangeTopic::ALL.iter().copied().collect();
         let before = signatures.signatures(&topics).await.unwrap();
-        assert_eq!(before.len(), 4);
+        assert_eq!(before.len(), 5);
         assert_eq!(before[&ChangeTopic::Jobs], "0|");
 
         let assets = SQLiteAssetRepository::new(db);
@@ -130,6 +161,58 @@ mod tests {
             .unwrap();
         let renamed = signatures.signatures(&topics).await.unwrap();
         assert_ne!(renamed[&ChangeTopic::Library], after[&ChangeTopic::Library]);
+    }
+
+    #[tokio::test]
+    async fn the_spaces_topic_moves_with_what_people_see_and_not_with_idle_passes() {
+        let (_dir, db) = migrated_database();
+        let signatures = SQLiteChangeSignatures::new(db.clone());
+        let topics = HashSet::from([ChangeTopic::Spaces]);
+        let mut last = signatures.signatures(&topics).await.unwrap()[&ChangeTopic::Spaces].clone();
+        let at = "2026-03-01 12:00:00.000000";
+        let visible = [
+            "INSERT INTO spaces (id, kind, role, state, created_at, notify, updated_at) \
+             VALUES ('spc_a', 'shared', 'owner', 'active', ?1, 1, ?1)",
+            "INSERT INTO space_members (space_id, user_id, name, role, sign_pub, box_pub, key_version, added_at) \
+             VALUES ('spc_a', 2, 'Carlos', 'member', 'k', 'k', 1, ?1)",
+            "UPDATE space_members SET removed_at = ?1",
+            "INSERT INTO space_invites (id, space_id, created_at, expires_at, state) \
+             VALUES ('inv_a', 'spc_a', ?1, ?1, 'open')",
+            "INSERT INTO space_invite_requests (invite_id, user_id, name, is_contact, requested_at, state) \
+             VALUES ('inv_a', 3, 'Beto', 0, ?1, 'pending')",
+            "INSERT INTO space_sync_state (space_id, key, value, updated_at) \
+             VALUES ('spc_a', 'space.hello.inv_a', '{\"after\": 1, \"hellos\": {\"3\": {\"message_id\": 7}}}', ?1)",
+            "INSERT INTO space_joins (id, space_id, invite_id, name, state, created_at, expires_at, updated_at) \
+             VALUES ('join_a', 'spc_b', 'inv_b', 'Primos', 'waiting_approval', ?1, ?1, ?1)",
+            "UPDATE space_joins SET state = 'joining'",
+        ];
+        for sql in visible {
+            db.with_conn(|conn| {
+                let mut statement = conn.prepare(sql)?;
+                match statement.parameter_count() {
+                    0 => statement.execute([])?,
+                    _ => statement.execute([at])?,
+                };
+                Ok(())
+            })
+            .unwrap();
+            let now = signatures.signatures(&topics).await.unwrap()[&ChangeTopic::Spaces].clone();
+            assert_ne!(now, last, "{sql}");
+            last = now;
+        }
+        for sql in [
+            "INSERT INTO space_sync_state (space_id, key, value, updated_at) VALUES ('spc_a', 'loop', '{}', 'x')",
+            "UPDATE space_sync_state SET value = '{\"after\": 9, \"hellos\": {\"3\": {\"message_id\": 7}}}' \
+             WHERE key = 'space.hello.inv_a'",
+        ] {
+            db.with_conn(|conn| {
+                conn.execute(sql, [])?;
+                Ok(())
+            })
+            .unwrap();
+            let now = signatures.signatures(&topics).await.unwrap()[&ChangeTopic::Spaces].clone();
+            assert_eq!(now, last, "{sql}");
+        }
     }
 }
 

@@ -57,7 +57,7 @@ impl SyncStatusService {
             loop_value.get("state"),
             if attached { SyncState::Idle } else { SyncState::Disabled },
         );
-        let bootstrap = bootstrap(self.values.get_json(BOOTSTRAP).await?.as_ref());
+        let bootstrap = bootstrap_progress(self.values.get_json(BOOTSTRAP).await?.as_ref());
         if bootstrap.is_some() && matches!(state, SyncState::Idle | SyncState::Syncing) {
             state = SyncState::Bootstrapping;
         }
@@ -171,7 +171,7 @@ pub(crate) fn json_int(value: &Value) -> Option<i64> {
     }
 }
 
-fn bootstrap(value: Option<&Value>) -> Option<BootstrapProgress> {
+pub(crate) fn bootstrap_progress(value: Option<&Value>) -> Option<BootstrapProgress> {
     let map = value?.as_object()?;
     let done = json_int(map.get("done")?)?;
     let total = json_int(map.get("total")?)?;

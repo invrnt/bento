@@ -9,10 +9,12 @@ use std::collections::BTreeMap;
 use chrono::Duration;
 use serde_json::{Value, json};
 
+use bento_domain::details;
 use bento_domain::errors::DomainError;
-use bento_domain::space_invites::{InviteState, RequestState};
+use bento_domain::space_invites::{InviteState, RequestState, SPACE_REQUEST_CHANGED, invite_error};
 use bento_domain::space_rules::MemberRecord;
-use bento_domain::spaces::{SPACE_NOT_READY, SpaceKind, SpaceRole};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SPACE_NOT_READY, SpaceKind, SpaceRole};
+use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CURSOR, SNAPSHOT_REQUESTED_AT, SPACE_POSTED_KEYS, SPACE_REMOVED_USERS, SPACE_SNAPSHOT_EPOCH,
 };
@@ -28,6 +30,31 @@ use crate::sync::state::{SyncStateValues, format_timestamp};
 /// How long new keys of the organizer wait for a member registered already to get their grant.
 const REKEY_HOLD_MINUTES: i64 = 15;
 
+/// A member as this person sees them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberView {
+    pub record: MemberRecord,
+    pub me: bool,
+    /// This person compared the emojis of the key the member has now.
+    pub verified: bool,
+    /// They did for another key.
+    pub key_changed: bool,
+    /// `None` for this person, and while the space's keys are not open here.
+    pub safety_emojis: Option<Vec<String>>,
+}
+
+/// What `space_members.verified_fingerprint` holds for a key.
+pub(super) fn key_fingerprint(sign_pub: &[u8]) -> String {
+    b64url_encode(sign_pub)
+}
+
+pub(super) fn key_changed(member: &MemberRecord) -> bool {
+    member
+        .verified_fingerprint
+        .as_deref()
+        .is_some_and(|mark| mark != key_fingerprint(&member.sign_pub))
+}
+
 fn member_not_found() -> DomainError {
     DomainError::simple(SPACE_MEMBER_NOT_FOUND, "Member not found")
 }
@@ -37,6 +64,84 @@ impl SharedSpaces {
     pub async fn members(&self, space_id: &str, include_former: bool) -> Result<Vec<MemberRecord>, DomainError> {
         self.row(space_id).await?;
         self.deps.registry.members(space_id, include_former).await
+    }
+
+    /// [`SharedSpaces::members`] with what this person knows of each.
+    pub async fn people(&self, space_id: &str, include_former: bool) -> Result<Vec<MemberView>, DomainError> {
+        let records = self.members(space_id, include_former).await?;
+        let mut views = Vec::with_capacity(records.len());
+        for record in records {
+            views.push(self.person_view(record).await?);
+        }
+        Ok(views)
+    }
+
+    pub async fn person(&self, space_id: &str, user_id: i64) -> Result<MemberView, DomainError> {
+        self.row(space_id).await?;
+        let record = self.deps.registry.member(space_id, user_id).await?;
+        self.person_view(record.ok_or_else(member_not_found)?).await
+    }
+
+    async fn person_view(&self, record: MemberRecord) -> Result<MemberView, DomainError> {
+        let personal = self.deps.sessions.current(PERSONAL_SPACE_ID).await?;
+        let me = personal.is_some_and(|context| context.account.user_id == record.user_id);
+        let safety_emojis = if me || self.deps.sessions.current(&record.space_id).await?.is_none() {
+            None
+        } else {
+            // A key that is not one shows no emojis; it must not hide everybody else.
+            self.safety_emojis(&record.space_id, record.user_id)
+                .await
+                .ok()
+                .filter(|emojis| !emojis.is_empty())
+        };
+        let key_changed = key_changed(&record);
+        Ok(MemberView {
+            me,
+            verified: record.verified_fingerprint.is_some() && !key_changed,
+            key_changed,
+            safety_emojis,
+            record,
+        })
+    }
+
+    /// Record that this person compared the emojis with a member and they are the same, or clear the mark. It is kept
+    /// for that member's present key: with another one it no longer counts. `shown`: the emojis that were on the screen
+    /// (`space_request_changed` when they are not those of the present key). Nothing else marks anybody as verified.
+    pub async fn verify_member(
+        &self,
+        space_id: &str,
+        user_id: i64,
+        verified: bool,
+        shown: Option<&[String]>,
+    ) -> Result<MemberView, DomainError> {
+        let _guard = self.locked().await;
+        self.row(space_id).await?;
+        let member = self
+            .deps
+            .registry
+            .member(space_id, user_id)
+            .await?
+            .ok_or_else(member_not_found)?;
+        let mark = if verified {
+            let emojis = self.safety_emojis(space_id, user_id).await?;
+            if emojis.is_empty() {
+                return Err(DomainError::validation_failed(
+                    "There is nothing to compare with yourself",
+                    details! {"field" => "user_id"},
+                ));
+            }
+            if shown.is_some_and(|shown| shown != emojis.as_slice()) {
+                return Err(invite_error(SPACE_REQUEST_CHANGED));
+            }
+            Some(key_fingerprint(&member.sign_pub))
+        } else {
+            None
+        };
+        self.deps
+            .registry
+            .set_verified(space_id, user_id, mark.as_deref())
+            .await?;
+        self.person(space_id, user_id).await
     }
 
     /// The emojis this person and `user_id` compare. Empty for this person. The own side is the key this device holds,

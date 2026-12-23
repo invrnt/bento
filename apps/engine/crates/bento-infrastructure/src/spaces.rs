@@ -247,10 +247,15 @@ impl DeviceRemovedPort for SpacesDeviceRemoved {
 static SHARED_SPACES: Lazy<Mutex<HashMap<wiring::CacheKey, Arc<SpacesRuntime>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
+/// Shared spaces need their setting and Telegram.
+pub fn shared_spaces_on(settings: &Settings) -> bool {
+    settings.spaces_enabled && settings.storage_backend != "local"
+}
+
 /// The shared spaces of this process; `None` while `spaces_enabled` is off or storage is local (nothing is opened
 /// then). Fails when the app database, the key store or Telegram is unavailable.
 pub fn get_shared_spaces(settings: &Settings) -> Result<Option<Arc<SpacesRuntime>>, DomainError> {
-    if !settings.spaces_enabled || settings.storage_backend == "local" {
+    if !shared_spaces_on(settings) {
         return Ok(None);
     }
     // Opened first: the cache key holds the canonical data directory, which this may create.

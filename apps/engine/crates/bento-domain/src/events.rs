@@ -11,5 +11,8 @@ crate::str_enum! {
         Imports = "imports",
         /// Sync, vault and device registry state: refetch `/sync/status`, `/vault`, `/devices`, `/activity`.
         Sync = "sync",
+        /// Shared spaces, their members, invitations and joins: refetch `/spaces`, `/spaces/joins`, the people and
+        /// invitations of an open space, `/activity`.
+        Spaces = "spaces",
     }
 }

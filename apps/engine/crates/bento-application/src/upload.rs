@@ -67,6 +67,8 @@ pub struct UploadAssetCommand {
     pub source: Option<AssetSource>,
     /// `None` = by rule: `folder_id` given -> MANUAL there; photo mode without folder -> AUTO layout.
     pub placement: Option<Placement>,
+    /// The space the file is added to. Default: the personal space.
+    pub space_id: String,
 }
 
 impl UploadAssetCommand {
@@ -97,6 +99,7 @@ impl UploadAssetCommand {
             origin: AssetOrigin::Device,
             source: None,
             placement: None,
+            space_id: PERSONAL_SPACE_ID.to_string(),
         }
     }
 }
@@ -215,7 +218,12 @@ impl UploadAssetUseCase {
             }
         }
 
-        if let Some(existing) = self.assets.get_by_sha256_any(&command.sha256).await? {
+        // Spaces are separate libraries: a copy in another space is not a duplicate.
+        if let Some(existing) = self
+            .assets
+            .get_by_sha256_any(&command.sha256, &command.space_id)
+            .await?
+        {
             return self.duplicate(existing, &command).await;
         }
 
@@ -233,7 +241,10 @@ impl UploadAssetUseCase {
                 Some(&asset_id),
                 BlobKind::Original,
                 &metadata,
-                StoreOptions::default(),
+                StoreOptions {
+                    space_id: command.space_id.clone(),
+                    ..StoreOptions::default()
+                },
             )
             .await?;
         let initial_state = if can_generate_media(&kind) {
@@ -257,10 +268,11 @@ impl UploadAssetUseCase {
             placement,
             rotation: 0,
             replaced_by: None,
-            space_id: PERSONAL_SPACE_ID.to_string(),
+            space_id: command.space_id.clone(),
         };
         let mut placed = asset.clone();
-        if folder_id.is_none() {
+        // The date layout is a tree of the personal space.
+        if folder_id.is_none() && command.space_id == PERSONAL_SPACE_ID {
             if let Some(placement_service) = &self.placement {
                 placed = placement_service.place_new(asset.clone()).await?;
             }
@@ -529,7 +541,7 @@ mod tests {
             asset_id: Option<&str>,
             kind: BlobKind,
             metadata: &AssetMetadata,
-            _options: StoreOptions,
+            options: StoreOptions,
         ) -> Result<BlobRef, DomainError> {
             Ok(BlobRef {
                 id: format!("blob-{}", asset_id.unwrap_or_default()),
@@ -545,7 +557,7 @@ mod tests {
                 file_unique_id: None,
                 encryption: Default::default(),
                 parts: Vec::new(),
-                space_id: PERSONAL_SPACE_ID.to_string(),
+                space_id: options.space_id,
             })
         }
 
@@ -898,6 +910,35 @@ mod tests {
         world.assets.by_id.lock().insert(first.asset.id.clone(), gone);
         let result = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
         assert_eq!(result.asset.folder_id, placed_folder);
+    }
+
+    #[tokio::test]
+    async fn a_copy_in_another_space_is_not_a_duplicate() {
+        let world = World::new();
+        let personal = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
+        let shared = || UploadAssetCommand {
+            space_id: "spc_family".to_string(),
+            ..command()
+        };
+
+        let first = world.use_case(Some("dev-1")).execute(shared()).await.unwrap();
+
+        assert!(!first.duplicate);
+        assert_ne!(first.asset.id, personal.asset.id);
+        assert_eq!(first.asset.space_id, "spc_family");
+        assert_eq!(first.blob_ref.unwrap().space_id, "spc_family");
+        // The date layout belongs to the personal space.
+        assert_eq!(first.asset.folder_id, None);
+        assert_eq!(personal.asset.space_id, PERSONAL_SPACE_ID);
+        assert!(personal.asset.folder_id.is_some());
+
+        // In each space, the second time it is a duplicate of that space's own copy.
+        let again = world.use_case(Some("dev-1")).execute(shared()).await.unwrap();
+        assert!(again.duplicate);
+        assert_eq!(again.asset.id, first.asset.id);
+        let again = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
+        assert!(again.duplicate);
+        assert_eq!(again.asset.id, personal.asset.id);
     }
 
     #[test]

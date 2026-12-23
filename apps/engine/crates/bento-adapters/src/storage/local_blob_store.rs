@@ -1,6 +1,8 @@
 //! Content-addressed plaintext blobs under `uploads/`.
 //!
-//! Layout: `<root>/blobs/<kind>/<sha[0:2]>/<sha[2:4]>/<sha>`, blob id `local_<kind>_<sha>`.
+//! Layout: `<root>/blobs/<kind>/<sha[0:2]>/<sha[2:4]>/<sha>`, blob id `local_<kind>_<sha>`. A shared space has files
+//! and ids of its own, `blobs/<kind>/<space>/<sha[0:2]>/<sha[2:4]>/<sha>` and `local_<kind>_<space>_<sha>`: the same
+//! bytes may be waiting in several spaces, and what happens to them in one never touches another.
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -10,7 +12,7 @@ use bento_domain::assets::AssetMetadata;
 use bento_domain::errors::DomainError;
 use bento_domain::file_io::sha256_file;
 use bento_domain::security::{EncryptionMetadata, EncryptionMode};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SHARED_SPACE_PREFIX, is_shared_space_id};
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, StoreOptions};
 
@@ -42,9 +44,13 @@ impl LocalBlobStoreAdapter {
         asset_id: Option<&str>,
         kind: BlobKind,
         metadata: &AssetMetadata,
-        encryption: Option<EncryptionMetadata>,
+        options: StoreOptions,
     ) -> Result<BlobRef, DomainError> {
+        let StoreOptions { encryption, space_id } = options;
         let encryption = encryption.unwrap_or_else(none_encryption);
+        if space_id != PERSONAL_SPACE_ID && !is_shared_space_id(&space_id) {
+            return Err(DomainError::validation_failed("Invalid space id", None));
+        }
         let source_path = PathBuf::from(source_ref);
         if !source_path.is_file() {
             return Err(unavailable());
@@ -61,8 +67,8 @@ impl LocalBlobStoreAdapter {
             ));
         }
 
-        let blob_id = blob_id(kind, &metadata.sha256);
-        let object_key = object_key(kind, &metadata.sha256);
+        let blob_id = blob_id(&space_id, kind, &metadata.sha256);
+        let object_key = object_key(&space_id, kind, &metadata.sha256);
         let target_path = self.root_dir.join(&object_key);
         to_thread(move || copy_atomic(&source_path, &target_path))
             .await?
@@ -82,13 +88,13 @@ impl LocalBlobStoreAdapter {
             file_unique_id: None,
             encryption,
             parts: Default::default(),
-            space_id: PERSONAL_SPACE_ID.to_owned(),
+            space_id,
         })
     }
 
     pub async fn get(&self, blob_id: &str) -> Result<Option<BlobRef>, DomainError> {
-        let (kind, sha256) = parse_blob_id(blob_id)?;
-        let object_key = object_key(kind, &sha256);
+        let (space_id, kind, sha256) = parse_blob_id(blob_id)?;
+        let object_key = object_key(&space_id, kind, &sha256);
         let path = self.root_dir.join(&object_key);
         let size = to_thread(move || {
             std::fs::metadata(&path)
@@ -114,19 +120,19 @@ impl LocalBlobStoreAdapter {
             file_unique_id: None,
             encryption: none_encryption(),
             parts: Default::default(),
-            space_id: PERSONAL_SPACE_ID.to_owned(),
+            space_id,
         }))
     }
 
     pub async fn exists(&self, blob_id: &str) -> Result<bool, DomainError> {
-        let (kind, sha256) = parse_blob_id(blob_id)?;
-        let path = self.root_dir.join(object_key(kind, &sha256));
+        let (space_id, kind, sha256) = parse_blob_id(blob_id)?;
+        let path = self.root_dir.join(object_key(&space_id, kind, &sha256));
         to_thread(move || path.is_file()).await
     }
 
     pub async fn delete(&self, blob_id: &str) -> Result<(), DomainError> {
-        let (kind, sha256) = parse_blob_id(blob_id)?;
-        let path = self.root_dir.join(object_key(kind, &sha256));
+        let (space_id, kind, sha256) = parse_blob_id(blob_id)?;
+        let path = self.root_dir.join(object_key(&space_id, kind, &sha256));
         to_thread(move || delete_if_present(&path))
             .await?
             .map_err(|_| unavailable())
@@ -173,8 +179,7 @@ impl BlobStorePort for LocalBlobStoreAdapter {
         metadata: &AssetMetadata,
         options: StoreOptions,
     ) -> Result<BlobRef, DomainError> {
-        // Local blobs never leave the device: `space_id` does not apply.
-        LocalBlobStoreAdapter::store(self, source_ref, asset_id, kind, metadata, options.encryption).await
+        LocalBlobStoreAdapter::store(self, source_ref, asset_id, kind, metadata, options).await
     }
 
     async fn get(&self, blob_id: &str) -> Result<Option<BlobRef>, DomainError> {
@@ -201,11 +206,17 @@ fn none_encryption() -> EncryptionMetadata {
     }
 }
 
-fn blob_id(kind: BlobKind, sha256: &str) -> String {
-    format!("local_{}_{sha256}", kind.as_str())
+/// Sync drops ids by their `local_` prefix and the orphan sweep reads the sha256 at the end: keep both in place.
+fn blob_id(space_id: &str, kind: BlobKind, sha256: &str) -> String {
+    if space_id == PERSONAL_SPACE_ID {
+        format!("local_{}_{sha256}", kind.as_str())
+    } else {
+        format!("local_{}_{space_id}_{sha256}", kind.as_str())
+    }
 }
 
-fn parse_blob_id(blob_id: &str) -> Result<(BlobKind, String), DomainError> {
+/// `(space, kind, sha256)`.
+fn parse_blob_id(blob_id: &str) -> Result<(String, BlobKind, String), DomainError> {
     if blob_id.contains('/') || blob_id.contains('\\') || blob_id.contains("..") {
         return Err(DomainError::validation_failed("Invalid local blob id", None));
     }
@@ -218,14 +229,22 @@ fn parse_blob_id(blob_id: &str) -> Result<(BlobKind, String), DomainError> {
     let kind = parts[1]
         .parse::<BlobKind>()
         .map_err(|_| DomainError::validation_failed("Invalid local blob kind", None))?;
-    let sha256 = parts[2];
+    let (space_id, sha256) = if parts[2].starts_with(SHARED_SPACE_PREFIX) {
+        // The space id may contain `_`, the sha256 of these ids does not.
+        parts[2]
+            .rsplit_once('_')
+            .filter(|(space_id, _)| is_shared_space_id(space_id))
+            .ok_or_else(|| DomainError::validation_failed("Invalid local blob space", None))?
+    } else {
+        (PERSONAL_SPACE_ID, parts[2])
+    };
     if sha256.chars().count() != 64 {
         return Err(DomainError::validation_failed("Invalid local blob sha256", None));
     }
     if !is_hex_int_literal(sha256) {
         return Err(DomainError::validation_failed("Invalid local blob sha256", None));
     }
-    Ok((kind, sha256.to_owned()))
+    Ok((space_id.to_owned(), kind, sha256.to_owned()))
 }
 
 /// `int(value, 16)` accepts hex digits with `_` between digits; the 64-char rule above bounds it.
@@ -250,14 +269,14 @@ fn is_hex_int_literal(value: &str) -> bool {
     true
 }
 
-fn object_key(kind: BlobKind, sha256: &str) -> PathBuf {
+fn object_key(space_id: &str, kind: BlobKind, sha256: &str) -> PathBuf {
     let first = sha256.get(..2).unwrap_or("");
     let second = sha256.get(2..4).unwrap_or("");
-    PathBuf::from("blobs")
-        .join(kind.as_str())
-        .join(first)
-        .join(second)
-        .join(sha256)
+    let mut root = PathBuf::from("blobs").join(kind.as_str());
+    if space_id != PERSONAL_SPACE_ID {
+        root.push(space_id);
+    }
+    root.join(first).join(second).join(sha256)
 }
 
 fn posix(path: &Path) -> String {
@@ -338,7 +357,7 @@ mod tests {
                 Some("asset_1"),
                 BlobKind::Original,
                 &metadata(content, &sha256),
-                None,
+                StoreOptions::default(),
             )
             .await
             .unwrap();
@@ -366,6 +385,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn each_space_has_its_own_id_and_file_for_the_same_bytes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("upload.txt");
+        let content = b"the same photo";
+        std::fs::write(&source, content).unwrap();
+        let sha256 = hex::encode(Sha256::digest(content));
+        let store = LocalBlobStoreAdapter::new(tmp.path().join("storage"));
+        let spaces = [
+            PERSONAL_SPACE_ID,
+            "spc_aaaaaaaaaaaaaaaaaaaaaa",
+            "spc__b-b_b-b_b-b_b-b_b-b__",
+        ];
+        let mut stored = Vec::new();
+        for space_id in spaces {
+            let options = StoreOptions {
+                space_id: space_id.to_owned(),
+                ..StoreOptions::default()
+            };
+            let blob_ref = store
+                .store(
+                    source.to_str().unwrap(),
+                    Some("asset_1"),
+                    BlobKind::Original,
+                    &metadata(content, &sha256),
+                    options,
+                )
+                .await
+                .unwrap();
+            assert_eq!(blob_ref.space_id, space_id);
+            assert!(blob_ref.id.starts_with("local_original_") && blob_ref.id.ends_with(&sha256));
+            let fetched = store.get(&blob_ref.id).await.unwrap().unwrap();
+            assert_eq!(
+                (fetched.space_id, fetched.object_key, fetched.sha256),
+                (space_id.to_owned(), blob_ref.object_key.clone(), Some(sha256.clone()))
+            );
+            stored.push(blob_ref);
+        }
+        assert_eq!(
+            stored[0].id,
+            format!("local_original_{sha256}"),
+            "personal ids never change"
+        );
+
+        for deleted in 0..stored.len() {
+            store.delete(&stored[deleted].id).await.unwrap();
+            for (index, blob_ref) in stored.iter().enumerate() {
+                assert_eq!(
+                    store.exists(&blob_ref.id).await.unwrap(),
+                    index > deleted,
+                    "{}",
+                    blob_ref.id
+                );
+            }
+        }
+        let options = StoreOptions {
+            space_id: "../elsewhere".to_owned(),
+            ..StoreOptions::default()
+        };
+        let refused = store
+            .store(
+                source.to_str().unwrap(),
+                None,
+                BlobKind::Original,
+                &metadata(content, &sha256),
+                options,
+            )
+            .await;
+        assert_eq!(refused.unwrap_err().code, "validation_failed");
+    }
+
+    #[tokio::test]
     async fn local_blob_store_rejects_path_traversal_blob_ids() {
         let tmp = tempfile::tempdir().unwrap();
         let store = LocalBlobStoreAdapter::new(tmp.path().join("storage"));
@@ -373,10 +463,16 @@ mod tests {
             let err = store.exists(blob_id).await.unwrap_err();
             assert_eq!(err.code, "validation_failed");
         }
-        assert_eq!(
-            store.get("local_original_xyz").await.unwrap_err().code,
-            "validation_failed"
-        );
+        let sha256 = "a".repeat(64);
+        for blob_id in [
+            "local_original_xyz".to_owned(),
+            format!("local_original_spc_short_{sha256}"),
+            format!("local_original_spc_{}", "a".repeat(22)),
+            format!("local_original_spc_{}_{}", "a".repeat(22), "a".repeat(63)),
+        ] {
+            let err = store.get(&blob_id).await.unwrap_err();
+            assert_eq!(err.code, "validation_failed", "{blob_id}");
+        }
         assert_eq!(
             store
                 .delete(&format!("local_bogus_{}", "a".repeat(64)))

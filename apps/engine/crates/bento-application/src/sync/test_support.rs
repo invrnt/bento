@@ -38,7 +38,9 @@ use bento_domain::sync::{
 };
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::telegram::InboxItem;
-use bento_domain::vault::{SnapshotPointer, VaultHeader, VaultLayout, VaultState, VaultStatus, canonical_json};
+use bento_domain::vault::{
+    SnapshotPointer, VaultHeader, VaultLayout, VaultState, VaultStatus, VaultUsage, canonical_json,
+};
 use bento_ports::device::{NotifierEvent, NotifierPort};
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
@@ -1968,6 +1970,10 @@ impl SpaceRegistryPort for MemorySpaces {
         Err(DomainError::space_not_found(space_id))
     }
 
+    async fn set_verified(&self, space_id: &str, _: i64, _: Option<&str>) -> Result<(), DomainError> {
+        Err(DomainError::space_not_found(space_id))
+    }
+
     async fn apply_keys_effect(
         &self,
         _space_id: &str,
@@ -2022,6 +2028,17 @@ impl SpaceRepositoryPort for MemorySpaces {
             row.ended_at = ended_at;
         }
         Ok(())
+    }
+
+    async fn set_notify(&self, _space_id: &str, notify: bool) -> Result<(), DomainError> {
+        if let Some(row) = self.row.lock().as_mut() {
+            row.notify = notify;
+        }
+        Ok(())
+    }
+
+    async fn usage(&self, _space_id: &str) -> Result<VaultUsage, DomainError> {
+        Ok(VaultUsage::default())
     }
 
     async fn delete(&self, space_id: &str) -> Result<(), DomainError> {

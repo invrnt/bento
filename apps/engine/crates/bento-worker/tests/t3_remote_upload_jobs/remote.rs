@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use tokio::sync::Notify;
 
 use bento_application::storage_pipeline::RemoteStoreProvider;
 use bento_domain::assets::AssetMetadata;
@@ -20,6 +21,14 @@ pub struct RecordingRemote {
     failures: Mutex<VecDeque<Option<DomainError>>>,
     stored: Mutex<Vec<BlobRef>>,
     downloads: Mutex<Vec<String>>,
+    held: Mutex<Option<Arc<HeldStore>>>,
+}
+
+/// One `store` that waits in the middle.
+#[derive(Default)]
+pub struct HeldStore {
+    pub started: Notify,
+    pub release: Notify,
 }
 
 impl RecordingRemote {
@@ -29,7 +38,15 @@ impl RecordingRemote {
             failures: Mutex::new(VecDeque::new()),
             stored: Mutex::new(Vec::new()),
             downloads: Mutex::new(Vec::new()),
+            held: Mutex::new(None),
         }
+    }
+
+    /// The next `store` says when it started and waits to be released.
+    pub fn hold_next(&self) -> Arc<HeldStore> {
+        let held = Arc::new(HeldStore::default());
+        *self.held.lock().unwrap() = Some(held.clone());
+        held
     }
 
     /// Queue the outcome of the next `store` (`None` lets one call through).
@@ -64,6 +81,11 @@ impl BlobStorePort for RecordingRemote {
         metadata: &AssetMetadata,
         options: StoreOptions,
     ) -> Result<BlobRef, DomainError> {
+        let held = self.held.lock().unwrap().take();
+        if let Some(held) = held {
+            held.started.notify_one();
+            held.release.notified().await;
+        }
         let failure = self.failures.lock().unwrap().pop_front();
         if let Some(Some(error)) = failure {
             return Err(error);

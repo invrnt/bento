@@ -23,7 +23,7 @@ use bento_domain::assets::AssetMode;
 use bento_domain::errors::DomainError;
 use bento_domain::photo_layout::Placement;
 use bento_domain::playback::PLAYBACK_MIME_TYPE;
-use bento_domain::spaces::resolve_space;
+use bento_domain::spaces::{is_shared_space_id, resolve_space};
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 
 use crate::main_module::AppState;
@@ -214,7 +214,7 @@ async fn upload_local(state: &AppState, body: LocalUploadRequest) -> Result<(Ass
     let (path, filename, file_mtime) = local_upload_file(&body.path, &_data_dir(&state.settings)).await?;
     let folder_id = _optional_form_value(body.folder_id.as_deref());
     let requested_space = _optional_form_value(body.space_id.as_deref());
-    let space_id = resolve_space(requested_space.as_deref(), false)?;
+    let space_id = _upload_space(state, requested_space.as_deref()).await?;
     if requested_space.is_some() && folder_id.is_some() {
         _check_parent_space(&_product_dependencies(state), &space_id, folder_id.as_deref(), None).await?;
     }
@@ -230,6 +230,7 @@ async fn upload_local(state: &AppState, body: LocalUploadRequest) -> Result<(Ass
             file_mtime,
             source,
             placement,
+            space_id,
             ..UploadedAssetFile::new(path, filename)
         })
         .await?;
@@ -302,7 +303,7 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
     let field = |name: &str| form.fields.get(name).and_then(Value::as_str);
     let folder_id = _optional_form_value(field("folder_id"));
     let requested_space = _optional_form_value(field("space_id"));
-    let space_id = resolve_space(requested_space.as_deref(), false)?;
+    let space_id = _upload_space(state, requested_space.as_deref()).await?;
     if requested_space.is_some() && folder_id.is_some() {
         _check_parent_space(&_product_dependencies(state), &space_id, folder_id.as_deref(), None).await?;
     }
@@ -320,6 +321,7 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
             source,
             // A folder chosen by the person is MANUAL; without one the layout rule decides (photo mode: AUTO).
             placement,
+            space_id,
             ..UploadedAssetFile::new(
                 file.temp_path.clone(),
                 file.filename
@@ -331,6 +333,16 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
         .await?;
     let response = _apply_local_state(state, _asset_response(&result.asset, result.duplicate)).await?;
     Ok((response, result.duplicate))
+}
+
+/// The space an upload goes to: the personal one, or a shared one this device has open.
+async fn _upload_space(state: &AppState, requested: Option<&str>) -> Result<String, DomainError> {
+    if let Some(space_id) = requested.map(str::trim).filter(|space_id| is_shared_space_id(space_id))
+        && let Some(runtime) = state.services.shared_spaces()?
+    {
+        return Ok(runtime.sessions.require(space_id).await?.space_id);
+    }
+    resolve_space(requested, false)
 }
 
 /// A fresh `upload-*.tmp` in `upload_dir`.

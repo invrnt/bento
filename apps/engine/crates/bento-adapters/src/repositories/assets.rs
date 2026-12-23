@@ -156,13 +156,17 @@ impl SQLiteAssetRepository {
         })
     }
 
-    /// Includes trashed assets; a live one wins over a trashed one.
-    pub fn get_by_sha256_any_sync(&self, sha256: &str) -> Result<Option<Asset>, DbError> {
+    /// Of `space_id` only. Includes trashed assets; a live one wins over a trashed one.
+    pub fn get_by_sha256_any_sync(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DbError> {
         self.db.with_conn(|conn| {
             let sql = select_assets(
-                "WHERE assets.sha256 = ? ORDER BY (assets.deleted_at IS NOT NULL), assets.created_at DESC, assets.id DESC LIMIT 1",
+                "WHERE assets.sha256 = ? AND assets.space_id = ? ORDER BY (assets.deleted_at IS NOT NULL), \
+                 assets.created_at DESC, assets.id DESC LIMIT 1",
             );
-            query_model::<AssetModel>(conn, &sql, &[text(sha256)])?.as_ref().map(asset_from_model).transpose()
+            query_model::<AssetModel>(conn, &sql, &[text(sha256), text(space_id)])?
+                .as_ref()
+                .map(asset_from_model)
+                .transpose()
         })
     }
 
@@ -507,8 +511,8 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
         Ok(self.save_sync(asset)?)
     }
 
-    async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
-        Ok(self.get_by_sha256_any_sync(sha256)?)
+    async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
+        Ok(self.get_by_sha256_any_sync(sha256, space_id)?)
     }
 
     async fn names_in_folder(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DomainError> {
@@ -552,6 +556,7 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
 mod tests {
     use super::*;
     use crate::db::test_support::{SHA, make_asset, make_named_asset, migrated_database, now};
+    use bento_domain::spaces::PERSONAL_SPACE_ID;
 
     fn photo(id: &str, taken_local: Option<&str>) -> Asset {
         let mut asset = make_named_asset(
@@ -589,7 +594,14 @@ mod tests {
         assets.save(&renamed.mark_deleted(now())).await.unwrap();
         assert_eq!(assets.get("asset_1").await.unwrap(), None);
         assert_eq!(assets.get_by_sha256(SHA).await.unwrap(), None);
-        assert!(assets.get_by_sha256_any(SHA).await.unwrap().is_some());
+        assert!(
+            assets
+                .get_by_sha256_any(SHA, PERSONAL_SPACE_ID)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(assets.get_by_sha256_any(SHA, "spc_other").await.unwrap().is_none());
         assert!(assets.names_in_folder(None).await.unwrap().is_empty());
     }
 
