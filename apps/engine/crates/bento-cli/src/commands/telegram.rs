@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::common::obj;
 use crate::commands::common::{date_text, resolve, size_text};
+use crate::commands::space_scope::{note_destination, with_space_id};
 use crate::context::Context;
 use crate::errors::{CliError, confirmation_required, usage};
 use crate::output::Output;
@@ -189,11 +190,9 @@ pub async fn import_media(ctx: &mut Context) -> Result<i32, CliError> {
     if !message_ids.is_empty() {
         body.insert("message_ids".into(), json!(message_ids));
     }
-    let data = ctx
-        .api()
-        .await?
-        .post("/telegram/import", Some(Value::Object(body)))
-        .await?;
+    let body = with_space_id(ctx, Value::Object(body)).await?;
+    note_destination(ctx).await?;
+    let data = ctx.api().await?.post("/telegram/import", Some(body)).await?;
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let count = doc
             .get("queued")

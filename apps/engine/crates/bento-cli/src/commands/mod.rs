@@ -13,6 +13,9 @@ pub mod runtime;
 pub mod search;
 pub mod settings;
 pub mod setup;
+pub mod space_scope;
+pub mod space_transfers;
+pub mod spaces;
 pub mod sync;
 pub mod takeout;
 pub mod telegram;
@@ -39,7 +42,7 @@ pub fn registry() -> &'static [Command] {
 }
 
 fn build_registry() -> Vec<Command> {
-    let groups: [fn() -> Vec<Command>; 19] = [
+    let groups: [fn() -> Vec<Command>; 21] = [
         setup::commands,
         account::commands,
         vault::commands,
@@ -51,6 +54,8 @@ fn build_registry() -> Vec<Command> {
         photos::commands,
         trash::commands,
         backup::commands,
+        spaces::commands,
+        space_transfers::commands,
         sync::commands,
         telegram::commands,
         takeout::commands,
@@ -74,6 +79,7 @@ fn build_registry() -> Vec<Command> {
 
 /// Run the handler of `path` (the parser already applied `default_child`).
 pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError> {
+    space_scope::check_flag(ctx, path)?;
     match path {
         ["setup"] => setup::setup(ctx).await,
         // account
@@ -145,6 +151,31 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["backup", "scan"] => backup::scan(ctx).await,
         ["backup", "suggestions"] => backup::suggestions(ctx).await,
         ["backup", "policy"] => backup::policy(ctx).await,
+        // shared spaces
+        ["spaces", "ls"] => spaces::ls(ctx).await,
+        ["spaces", "create"] => spaces::create(ctx).await,
+        ["spaces", "show"] => spaces::show(ctx).await,
+        ["spaces", "rename"] => spaces::rename(ctx).await,
+        ["spaces", "members"] => spaces::members(ctx).await,
+        ["spaces", "remove"] => spaces::remove(ctx).await,
+        ["spaces", "verify"] => spaces::verify(ctx).await,
+        ["spaces", "invite"] => spaces::invite(ctx).await,
+        ["spaces", "invites"] => spaces::invites(ctx).await,
+        ["spaces", "approve"] => spaces::approve(ctx).await,
+        ["spaces", "reject"] => spaces::reject(ctx).await,
+        ["spaces", "revoke"] => spaces::revoke(ctx).await,
+        ["spaces", "join"] => spaces::join(ctx).await,
+        ["spaces", "joins"] => spaces::joins(ctx).await,
+        ["spaces", "cancel-join"] => spaces::cancel_join(ctx).await,
+        ["spaces", "leave"] => spaces::leave(ctx).await,
+        ["spaces", "delete"] => spaces::delete(ctx).await,
+        ["spaces", "dismiss"] => spaces::dismiss(ctx).await,
+        ["spaces", "repair"] => spaces::repair(ctx).await,
+        ["spaces", "transfer"] => space_transfers::transfer(ctx).await,
+        ["spaces", "transfers", "ls"] => space_transfers::ls(ctx).await,
+        ["spaces", "transfers", "show"] => space_transfers::show(ctx).await,
+        ["spaces", "transfers", "undo"] => space_transfers::undo(ctx).await,
+        ["spaces", "transfers", "cancel"] => space_transfers::cancel(ctx).await,
         // sync
         ["sync", "status"] => sync::sync_status(ctx).await,
         ["sync", "now"] => sync::sync_now(ctx).await,

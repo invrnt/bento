@@ -8,6 +8,7 @@ use crate::commands::common::{
     list, map_of, merged, obj, opt, pages, resolve, resolve_folder_ref, resolve_ref, resolved_summary, run_batch, s,
     size_text, truthy,
 };
+use crate::commands::space_scope::{safe_text, space_param, with_space_id};
 use crate::context::Context;
 use crate::errors::{CliError, usage};
 use crate::i18n::display_str;
@@ -61,8 +62,10 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     } else {
         let limit = ctx.flag("limit").cloned().unwrap_or(Value::Null);
         let cursor = ctx.flag("cursor").cloned().unwrap_or(Value::Null);
+        let space = space_param(ctx).await?;
         let params = map_of(vec![
             ("folder_id", opt(folder_id_of(&resolved))),
+            ("space", space),
             ("limit", limit),
             ("cursor", cursor),
         ]);
@@ -159,8 +162,10 @@ pub async fn tree(ctx: &mut Context) -> Result<i32, CliError> {
         .filter(|path| !path.is_empty())
         .unwrap_or_else(|| "/".to_owned());
     let reference = parse_ref(&path)?;
+    let space = space_param(ctx).await?;
     let params = map_of(vec![
         ("path", s(reference.text)),
+        ("space", space),
         ("depth", ctx.flag("depth").cloned().unwrap_or(Value::Null)),
         ("include_assets", ctx.flag("files").cloned().unwrap_or(Value::Null)),
         ("max_nodes", ctx.flag("max_nodes").cloned().unwrap_or(Value::Null)),
@@ -250,6 +255,12 @@ pub async fn stat(ctx: &mut Context) -> Result<i32, CliError> {
     run_batch(ctx, results, render_stat, None)
 }
 
+/// Who added an item of a shared space, once this device knows the name.
+fn added_by(out: &Output, item: &Value) -> Option<(String, Option<String>)> {
+    let name = get_truthy(get_truthy(item, "added_by")?, "name")?;
+    Some((out.t.t("col.added_by"), Some(safe_text(&display_str(name)))))
+}
+
 fn render_stat(out: &mut Output, item: &Value) {
     let kind = item.get("kind").and_then(Value::as_str);
     let mut pairs: Vec<(String, Option<String>)> = vec![
@@ -261,6 +272,7 @@ fn render_stat(out: &mut Output, item: &Value) {
             pairs.push(("id".to_owned(), Some(format!("id:{}", text_of(folder, "id")))));
             pairs.push((out.t.t("col.created"), Some(date_text(folder.get("created_at")))));
             pairs.push((out.t.t("col.modified"), Some(date_text(folder.get("updated_at")))));
+            pairs.extend(added_by(out, folder));
         }
     } else if kind == Some("asset") {
         if let Some(asset) = get_truthy(item, "asset") {
@@ -282,6 +294,7 @@ fn render_stat(out: &mut Output, item: &Value) {
             pairs.push((out.t.t("col.taken"), Some(date_text(asset.get("taken_at")))));
             pairs.push((out.t.t("col.created"), Some(date_text(asset.get("created_at")))));
             pairs.push((out.t.t("col.modified"), Some(date_text(asset.get("updated_at")))));
+            pairs.extend(added_by(out, asset));
         }
     }
     out.fields(&pairs);
@@ -296,11 +309,8 @@ async fn make_folder(ctx: &mut Context, value: &str, parents: bool) -> Result<Ma
         return Err(usage("mkdir needs a folder path", map_of(vec![("path", s(value))])));
     }
     if parents {
-        let data = ctx
-            .api()
-            .await?
-            .post("/drive/folders/ensure", Some(json!({ "path": reference.canonical() })))
-            .await?;
+        let body = with_space_id(ctx, json!({ "path": reference.canonical() })).await?;
+        let data = ctx.api().await?.post("/drive/folders/ensure", Some(body)).await?;
         let folder = data
             .get("folder")
             .filter(|value| truthy(value))
@@ -339,7 +349,7 @@ async fn make_folder(ctx: &mut Context, value: &str, parents: bool) -> Result<Ma
         }
     };
     let name = reference.name();
-    let body = json!({ "name": name, "parent_id": folder_id_of(&parent) });
+    let body = with_space_id(ctx, json!({ "name": name, "parent_id": folder_id_of(&parent) })).await?;
     let folder = ctx.api().await?.post("/drive/folders", Some(body)).await?;
     let parent_path = parent
         .get("path")

@@ -237,7 +237,8 @@ impl Translator {
             .cloned()
             .unwrap_or_default();
         if self.has(&key) {
-            self.t_map(&key, &params)
+            // Some of these name people of a shared space, who choose their own name.
+            crate::commands::space_scope::safe_text(&self.t_map(&key, &params))
         } else {
             kind
         }
@@ -892,6 +893,293 @@ pub static ES: &[(&str, &str)] = &[
     ),
     ("doctor.detail.not_configured", "sin configurar"),
     ("doctor.detail.configured", "configurado"),
+    ("col.space", "ESPACIO"),
+    ("col.role", "PAPEL"),
+    ("col.people", "PERSONAS"),
+    ("col.since", "DESDE"),
+    ("col.user", "ID DE TELEGRAM"),
+    ("col.organizer", "ORGANIZA"),
+    ("col.expires", "CADUCA"),
+    ("col.failed", "FALLIDOS"),
+    ("col.undoable", "SE PUEDE DESHACER"),
+    ("col.added_by", "Añadido por"),
+    ("col.deleted_by", "BORRADO POR"),
+    ("space.personal", "Mi espacio"),
+    (
+        "space.not_allowed",
+        "`bento {command}` no trabaja dentro de un espacio: quita --space",
+    ),
+    (
+        "space.empty",
+        "Falta el espacio en --space: un nombre, un id o personal",
+    ),
+    (
+        "space.all_not_allowed",
+        "--space all solo sirve para `find` y `activity`",
+    ),
+    (
+        "space.all_not_in_folder",
+        "--in busca en una carpeta de un solo espacio: no se combina con --space all",
+    ),
+    (
+        "space.saving_in",
+        "Se guardará en «{space}»: lo verán todas las personas del espacio.",
+    ),
+    (
+        "trash.kept",
+        "Siguen en la papelera porque solo puede eliminarlos quien los añadió o quien organiza el espacio: {count}",
+    ),
+    (
+        "trash.confirm_empty_space",
+        "¿Vaciar la papelera de «{space}»? Se eliminará para siempre, para todas las personas del espacio, lo que puedas eliminar.",
+    ),
+    (
+        "backup.space_ended",
+        "{path}: su espacio terminó y {count} archivo(s) esperan. Elige dónde guardarlos con `bento backup add CARPETA --space ESPACIO`.",
+    ),
+    (
+        "backup.shared_question",
+        "Los archivos nuevos de {path} se guardarán en «{space}» y los verán todas las personas del espacio. ¿Continuar?",
+    ),
+    (
+        "backup.shared_question_ended",
+        "Se enviarán {count} archivo(s) de {path} a «{space}», y los nuevos desde ahora. Los verán todas las personas del espacio. ¿Continuar?",
+    ),
+    (
+        "backup.only_new",
+        "Solo las fotos y los archivos nuevos: lo que la carpeta ya tenía no se envía.",
+    ),
+    (
+        "backup.include_existing_personal",
+        "--include-existing solo se usa con --space personal",
+    ),
+    (
+        "activity.attention.space_join_request",
+        "{name} quiere entrar a un espacio tuyo: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_joined",
+        "Ya estás en un espacio compartido nuevo: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_member_joined",
+        "{name} entró a un espacio compartido.",
+    ),
+    (
+        "activity.attention.space_removed",
+        "Ya no formas parte de un espacio compartido: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_closed",
+        "Quien lo organizaba eliminó un espacio compartido: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_bulk_trash",
+        "Alguien envió {count} elementos a la papelera de un espacio compartido (`bento trash --space ESPACIO`).",
+    ),
+    (
+        "activity.attention.space_key_changed",
+        "{name} ya no tiene los mismos emojis de seguridad que comparaste: vuelve a compararlos.",
+    ),
+    (
+        "activity.attention.space_keys_unreadable",
+        "Falta recuperar el acceso a un espacio compartido: pide a quien lo organiza que lo repare.",
+    ),
+    (
+        "spaces.only_shared",
+        "Este comando es para un espacio compartido, no para Mi espacio",
+    ),
+    (
+        "spaces.user_format",
+        "Indica a la persona con su id de Telegram o su @usuario",
+    ),
+    ("spaces.name_required", "Falta el nombre del espacio"),
+    ("spaces.owner", "Organiza"),
+    ("spaces.color", "Color"),
+    ("spaces.joined", "Entraste"),
+    ("spaces.ended", "Terminó"),
+    ("spaces.requests", "Solicitudes por revisar"),
+    ("spaces.role.owner", "organiza"),
+    ("spaces.role.member", "miembro"),
+    ("spaces.state.active", "activo"),
+    ("spaces.state.bootstrapping", "preparándose"),
+    ("spaces.state.downloading", "descargando {done}/{total}"),
+    ("spaces.state.left", "saliste"),
+    ("spaces.state.removed", "te quitaron"),
+    ("spaces.state.closed", "eliminado"),
+    ("spaces.state.leaving", "saliendo"),
+    ("spaces.state.deleting", "eliminándose"),
+    ("spaces.state.repairing", "reparando el acceso"),
+    (
+        "spaces.pending_requests",
+        "{space}: {count} solicitud(es) por revisar (`bento spaces invites {id}`)",
+    ),
+    ("spaces.me", "tú"),
+    ("spaces.member.removed", "ya no está: la quitaron"),
+    ("spaces.member.left", "ya no está: salió"),
+    ("spaces.member.verified", "verificada"),
+    (
+        "spaces.member.key_changed",
+        "sus emojis cambiaron: vuelve a compararlos",
+    ),
+    ("spaces.created", "Espacio creado: {space} ({id})"),
+    (
+        "spaces.created_hint",
+        "Invita a alguien con `bento spaces invite {id}`.",
+    ),
+    ("spaces.renamed", "Ahora se llama {space}"),
+    (
+        "spaces.deleted",
+        "«{space}» se está eliminando para todas las personas.",
+    ),
+    (
+        "spaces.leave_question",
+        "¿Salir de «{space}»? Dejarás de ver lo que hay en él; lo que añadiste se queda ahí.",
+    ),
+    (
+        "spaces.discard_question",
+        "Este equipo aún no envió a «{space}» {uploads} archivo(s) y {changes} cambio(s). ¿Salir y perderlos?",
+    ),
+    ("spaces.left", "Saliste de «{space}»."),
+    ("spaces.dismissed", "«{space}» ya no está en la lista."),
+    ("spaces.repairing", "Reparando el acceso a «{space}»; termina solo."),
+    ("spaces.repaired", "El acceso a «{space}» está reparado."),
+    (
+        "spaces.remove_question",
+        "¿Quitar a {person} de «{space}»? Dejará de recibir lo nuevo.",
+    ),
+    (
+        "spaces.remove_pending",
+        "Quitando a {person} de «{space}»: aún no ha terminado (`bento spaces show`).",
+    ),
+    ("spaces.removed", "{person} ya no está en «{space}»."),
+    (
+        "spaces.emojis_question",
+        "¿La otra persona ve exactamente estos mismos emojis en su pantalla?",
+    ),
+    (
+        "spaces.verify.how",
+        "Compara estos emojis con los que {person} ve en su Bento, en persona o por llamada:",
+    ),
+    ("spaces.verify.done", "{person}: verificada en este equipo."),
+    ("spaces.verify.cleared", "{person}: ya no está marcada como verificada."),
+    (
+        "spaces.verify.me",
+        "No hace falta verificarte: compara los emojis de otra persona",
+    ),
+    (
+        "spaces.publishing",
+        "El espacio aún se está preparando; espera un momento…",
+    ),
+    ("spaces.link", "Enlace"),
+    ("spaces.expires", "Caduca"),
+    ("spaces.approved", "Admitida"),
+    (
+        "spaces.invite.title",
+        "Invitación a «{space}». Envía este enlace solo a la persona que invitas:",
+    ),
+    ("spaces.invite.qr", "O que lo escanee:"),
+    ("spaces.invite.expires", "Caduca: {time}"),
+    (
+        "spaces.invite.next",
+        "Cuando pida entrar, mira quién es con `bento spaces invites {id}`.",
+    ),
+    ("spaces.invite.state.open", "abierta"),
+    ("spaces.invite.state.approved", "admitida, falta que entre"),
+    ("spaces.invite.state.completed", "usada"),
+    ("spaces.invite.state.revoked", "anulada"),
+    ("spaces.invite.state.expired", "caducada"),
+    ("spaces.invites.empty", "No hay invitaciones abiertas."),
+    (
+        "spaces.request.line",
+        "  → {person} quiere entrar · {contact} · id {user}",
+    ),
+    (
+        "spaces.request.back",
+        "  → {person} ya está en el espacio y pide recuperar el acceso · {contact} · id {user}",
+    ),
+    ("spaces.request.asks", "{person} quiere entrar a «{space}»."),
+    (
+        "spaces.request.readmission",
+        "Ya está en el espacio y perdió el acceso. Admitirla de nuevo sustituye el acceso de todos sus dispositivos: hazlo solo si los emojis coinciden.",
+    ),
+    (
+        "spaces.request.emojis",
+        "Emojis de seguridad (la otra persona debe ver los mismos):",
+    ),
+    (
+        "spaces.request.changed",
+        "La solicitud cambió mientras la mirabas. Revísala otra vez:",
+    ),
+    ("spaces.contact.yes", "está en tus contactos de Telegram"),
+    ("spaces.contact.no", "no está en tus contactos de Telegram"),
+    (
+        "spaces.approve_question",
+        "¿Admitir a {person}? Verá todo lo que hay en el espacio.",
+    ),
+    (
+        "spaces.approved_done",
+        "{person}: admisión enviada; entrará a «{space}» cuando su Bento responda.",
+    ),
+    ("spaces.rejected", "Solicitud de {person} rechazada."),
+    ("spaces.revoked", "Invitación anulada: el enlace ya no sirve."),
+    ("spaces.join.link_required", "Falta el enlace de invitación"),
+    ("spaces.join.asked", "Pediste entrar a «{space}», de {owner}."),
+    ("spaces.join.emojis", "Si {owner} te lo pide, léele estos emojis:"),
+    ("spaces.join.hint", "Sigue la solicitud con `bento spaces joins`."),
+    ("spaces.join.done", "Ya estás en «{space}»."),
+    ("spaces.join.cancelled", "Ya no pides entrar a «{space}»."),
+    ("spaces.joins.empty", "No has pedido entrar a ningún espacio."),
+    ("spaces.join.state.waiting_approval", "Esperando a que te admitan"),
+    ("spaces.join.state.joining", "Te admitieron; recibiendo el acceso"),
+    ("spaces.join.state.bootstrapping", "Descargando el espacio"),
+    ("spaces.join.state.completed", "Dentro"),
+    ("spaces.join.state.rejected", "Rechazada"),
+    ("spaces.join.state.expired", "Caducada"),
+    ("spaces.join.state.cancelled", "Cancelada"),
+    ("spaces.join.state.failed", "No se pudo entrar"),
+    (
+        "transfers.too_many",
+        "Demasiados elementos de una vez: como mucho {max}",
+    ),
+    ("transfers.same_space", "Eso ya está en ese espacio: elige otro en --to"),
+    (
+        "transfers.no_root",
+        "La raíz no se puede copiar entera: indica archivos o carpetas",
+    ),
+    ("transfers.wait_or_not", "Usa --wait o --no-wait, no ambos"),
+    ("transfers.who_sees", "Los verán todas las personas de «{space}»."),
+    ("transfers.progress", "Copiados {copied} de {total}…"),
+    ("transfers.copied", "Copiados a {space}: {done} de {total}"),
+    ("transfers.moved", "Movidos a {space}: {done} de {total}"),
+    (
+        "transfers.uploading",
+        "Copiado a {space}; terminando de subir. Los originales irán después a la papelera ({done} de {total}).",
+    ),
+    (
+        "transfers.running",
+        "De {source} a {space}: copiados {copied} de {total}",
+    ),
+    ("transfers.failed", "No se pudo copiar nada a {space}"),
+    (
+        "transfers.cancelled",
+        "Cancelada: copiados a {space} {copied} de {total}",
+    ),
+    (
+        "transfers.undone",
+        "Deshecha: lo de {source} vuelve a su sitio y las copias van a la papelera de {space}",
+    ),
+    ("transfers.failure", "no se pudo copiar"),
+    ("transfers.more_failures", "… y {count} más"),
+    (
+        "transfers.show_hint",
+        "Sigue por su cuenta: `bento spaces transfers show {id}`.",
+    ),
+    (
+        "transfers.undo_hint",
+        "Para deshacer: `bento spaces transfers undo {id}`.",
+    ),
+    ("transfers.empty", "No hay copias ni movimientos recientes."),
 ];
 
 pub static EN: &[(&str, &str)] = &[
@@ -1466,6 +1754,281 @@ pub static EN: &[(&str, &str)] = &[
     ),
     ("doctor.detail.not_configured", "not configured"),
     ("doctor.detail.configured", "configured"),
+    ("col.space", "SPACE"),
+    ("col.role", "ROLE"),
+    ("col.people", "PEOPLE"),
+    ("col.since", "SINCE"),
+    ("col.user", "TELEGRAM ID"),
+    ("col.organizer", "ORGANIZER"),
+    ("col.expires", "EXPIRES"),
+    ("col.failed", "FAILED"),
+    ("col.undoable", "CAN BE UNDONE"),
+    ("col.added_by", "Added by"),
+    ("col.deleted_by", "DELETED BY"),
+    ("space.personal", "My space"),
+    (
+        "space.not_allowed",
+        "`bento {command}` does not work inside a space: remove --space",
+    ),
+    ("space.empty", "--space needs a value: a name, an id or personal"),
+    (
+        "space.all_not_allowed",
+        "--space all only works with `find` and `activity`",
+    ),
+    (
+        "space.all_not_in_folder",
+        "--in searches a folder of one space: it does not go with --space all",
+    ),
+    (
+        "space.saving_in",
+        "It will be saved in “{space}”: everybody in the space will see it.",
+    ),
+    (
+        "trash.kept",
+        "Still in the trash, because only whoever added them or the organizer may delete them: {count}",
+    ),
+    (
+        "trash.confirm_empty_space",
+        "Empty the trash of “{space}”? Everything you may delete is deleted forever, for everybody in the space.",
+    ),
+    (
+        "backup.space_ended",
+        "{path}: its space ended and {count} file(s) are waiting. Choose where they go with `bento backup add DIR --space SPACE`.",
+    ),
+    (
+        "backup.shared_question",
+        "New files in {path} will be saved in “{space}”, and everybody in the space will see them. Continue?",
+    ),
+    (
+        "backup.shared_question_ended",
+        "{count} file(s) of {path} will be sent to “{space}”, and the new ones from now on. Everybody in the space will see them. Continue?",
+    ),
+    (
+        "backup.only_new",
+        "Only new photos and files: what the folder already had is not sent.",
+    ),
+    (
+        "backup.include_existing_personal",
+        "--include-existing only goes with --space personal",
+    ),
+    (
+        "activity.attention.space_join_request",
+        "{name} wants to join one of your spaces: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_joined",
+        "You are in a new shared space: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_member_joined",
+        "{name} joined a shared space.",
+    ),
+    (
+        "activity.attention.space_removed",
+        "You are no longer in a shared space: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_closed",
+        "The organizer deleted a shared space: `bento spaces`.",
+    ),
+    (
+        "activity.attention.space_bulk_trash",
+        "Somebody sent {count} items to the trash of a shared space (`bento trash --space SPACE`).",
+    ),
+    (
+        "activity.attention.space_key_changed",
+        "The safety emojis of {name} are not the ones you compared: compare them again.",
+    ),
+    (
+        "activity.attention.space_keys_unreadable",
+        "Access to a shared space is still missing: ask the organizer to repair it.",
+    ),
+    (
+        "spaces.only_shared",
+        "This command is for a shared space, not for My space",
+    ),
+    (
+        "spaces.user_format",
+        "Name the person by their Telegram id or @username",
+    ),
+    ("spaces.name_required", "The space needs a name"),
+    ("spaces.owner", "Organizer"),
+    ("spaces.color", "Color"),
+    ("spaces.joined", "You joined"),
+    ("spaces.ended", "Ended"),
+    ("spaces.requests", "Requests to review"),
+    ("spaces.role.owner", "organizer"),
+    ("spaces.role.member", "member"),
+    ("spaces.state.active", "active"),
+    ("spaces.state.bootstrapping", "getting ready"),
+    ("spaces.state.downloading", "downloading {done}/{total}"),
+    ("spaces.state.left", "you left"),
+    ("spaces.state.removed", "you were removed"),
+    ("spaces.state.closed", "deleted"),
+    ("spaces.state.leaving", "leaving"),
+    ("spaces.state.deleting", "being deleted"),
+    ("spaces.state.repairing", "repairing access"),
+    (
+        "spaces.pending_requests",
+        "{space}: {count} request(s) to review (`bento spaces invites {id}`)",
+    ),
+    ("spaces.me", "you"),
+    ("spaces.member.removed", "no longer in: removed"),
+    ("spaces.member.left", "no longer in: left"),
+    ("spaces.member.verified", "verified"),
+    ("spaces.member.key_changed", "emojis changed: compare them again"),
+    ("spaces.created", "Space created: {space} ({id})"),
+    (
+        "spaces.created_hint",
+        "Invite somebody with `bento spaces invite {id}`.",
+    ),
+    ("spaces.renamed", "It is now called {space}"),
+    ("spaces.deleted", "“{space}” is being deleted for everybody."),
+    (
+        "spaces.leave_question",
+        "Leave “{space}”? You will no longer see what is in it; what you added stays there.",
+    ),
+    (
+        "spaces.discard_question",
+        "This device has not sent {uploads} file(s) and {changes} change(s) to “{space}” yet. Leave and lose them?",
+    ),
+    ("spaces.left", "You left “{space}”."),
+    ("spaces.dismissed", "“{space}” is off the list."),
+    (
+        "spaces.repairing",
+        "Repairing access to “{space}”; it finishes by itself.",
+    ),
+    ("spaces.repaired", "Access to “{space}” is repaired."),
+    (
+        "spaces.remove_question",
+        "Remove {person} from “{space}”? They stop getting anything new.",
+    ),
+    (
+        "spaces.remove_pending",
+        "Removing {person} from “{space}”: it is not finished yet (`bento spaces show`).",
+    ),
+    ("spaces.removed", "{person} is no longer in “{space}”."),
+    (
+        "spaces.emojis_question",
+        "Does the other person see exactly these emojis on their screen?",
+    ),
+    (
+        "spaces.verify.how",
+        "Compare these emojis with the ones {person} sees in their Bento, in person or on a call:",
+    ),
+    ("spaces.verify.done", "{person}: verified on this device."),
+    ("spaces.verify.cleared", "{person}: no longer marked as verified."),
+    (
+        "spaces.verify.me",
+        "You do not verify yourself: compare the emojis of somebody else",
+    ),
+    ("spaces.publishing", "The space is still getting ready; one moment…"),
+    ("spaces.link", "Link"),
+    ("spaces.expires", "Expires"),
+    ("spaces.approved", "Let in"),
+    (
+        "spaces.invite.title",
+        "Invitation to “{space}”. Send this link only to the person you invite:",
+    ),
+    ("spaces.invite.qr", "Or let them scan it:"),
+    ("spaces.invite.expires", "Expires: {time}"),
+    (
+        "spaces.invite.next",
+        "When they ask to join, see who it is with `bento spaces invites {id}`.",
+    ),
+    ("spaces.invite.state.open", "open"),
+    ("spaces.invite.state.approved", "let in, not in yet"),
+    ("spaces.invite.state.completed", "used"),
+    ("spaces.invite.state.revoked", "cancelled"),
+    ("spaces.invite.state.expired", "expired"),
+    ("spaces.invites.empty", "There are no open invitations."),
+    (
+        "spaces.request.line",
+        "  → {person} wants to join · {contact} · id {user}",
+    ),
+    (
+        "spaces.request.back",
+        "  → {person} is already in the space and asks for access again · {contact} · id {user}",
+    ),
+    ("spaces.request.asks", "{person} wants to join “{space}”."),
+    (
+        "spaces.request.readmission",
+        "They are already in the space and lost access. Letting them in again replaces the access of all their devices: do it only if the emojis match.",
+    ),
+    (
+        "spaces.request.emojis",
+        "Safety emojis (the other person must see the same ones):",
+    ),
+    (
+        "spaces.request.changed",
+        "The request changed while you were looking. Check it again:",
+    ),
+    ("spaces.contact.yes", "in your Telegram contacts"),
+    ("spaces.contact.no", "not in your Telegram contacts"),
+    (
+        "spaces.approve_question",
+        "Let {person} in? They will see everything in the space.",
+    ),
+    (
+        "spaces.approved_done",
+        "{person}: let in; they join “{space}” once their Bento answers.",
+    ),
+    ("spaces.rejected", "The request of {person} was rejected."),
+    ("spaces.revoked", "Invitation cancelled: the link no longer works."),
+    ("spaces.join.link_required", "The invitation link is missing"),
+    ("spaces.join.asked", "You asked to join “{space}”, by {owner}."),
+    ("spaces.join.emojis", "If {owner} asks, read these emojis to them:"),
+    ("spaces.join.hint", "Follow the request with `bento spaces joins`."),
+    ("spaces.join.done", "You are in “{space}”."),
+    ("spaces.join.cancelled", "You no longer ask to join “{space}”."),
+    ("spaces.joins.empty", "You have not asked to join any space."),
+    ("spaces.join.state.waiting_approval", "Waiting to be let in"),
+    ("spaces.join.state.joining", "You were let in; getting access"),
+    ("spaces.join.state.bootstrapping", "Downloading the space"),
+    ("spaces.join.state.completed", "In"),
+    ("spaces.join.state.rejected", "Rejected"),
+    ("spaces.join.state.expired", "Expired"),
+    ("spaces.join.state.cancelled", "Cancelled"),
+    ("spaces.join.state.failed", "Could not join"),
+    ("transfers.too_many", "Too many items at once: at most {max}"),
+    (
+        "transfers.same_space",
+        "That is already in this space: choose another one with --to",
+    ),
+    (
+        "transfers.no_root",
+        "The root cannot be copied whole: name files or folders",
+    ),
+    ("transfers.wait_or_not", "Use --wait or --no-wait, not both"),
+    ("transfers.who_sees", "Everybody in “{space}” will see them."),
+    ("transfers.progress", "Copied {copied} of {total}…"),
+    ("transfers.copied", "Copied to {space}: {done} of {total}"),
+    ("transfers.moved", "Moved to {space}: {done} of {total}"),
+    (
+        "transfers.uploading",
+        "Copied to {space}; finishing the upload. The originals go to the trash afterwards ({done} of {total}).",
+    ),
+    (
+        "transfers.running",
+        "From {source} to {space}: copied {copied} of {total}",
+    ),
+    ("transfers.failed", "Nothing could be copied to {space}"),
+    (
+        "transfers.cancelled",
+        "Cancelled: {copied} of {total} copied to {space}",
+    ),
+    (
+        "transfers.undone",
+        "Undone: what was in {source} goes back and the copies go to the trash of {space}",
+    ),
+    ("transfers.failure", "could not be copied"),
+    ("transfers.more_failures", "… and {count} more"),
+    (
+        "transfers.show_hint",
+        "It goes on by itself: `bento spaces transfers show {id}`.",
+    ),
+    ("transfers.undo_hint", "To undo: `bento spaces transfers undo {id}`."),
+    ("transfers.empty", "There are no recent copies or moves."),
 ];
 
 pub static ERRORS_ES: &[(&str, &str)] = &[
@@ -1560,6 +2123,143 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
     ("upload_too_large", "El archivo es demasiado grande"),
     ("interrupted", "Interrumpido"),
     ("cancelled", "Cancelado"),
+    (
+        "spaces_disabled",
+        "Los espacios compartidos no están activados en este Bento",
+    ),
+    (
+        "space_not_found",
+        "No se encontró ese espacio, o ya no está en este equipo (`bento spaces`)",
+    ),
+    ("space_ambiguous", "Hay varios espacios con ese nombre; usa el id"),
+    (
+        "space_not_ready",
+        "El acceso a este espacio aún viene en camino; inténtalo en un momento",
+    ),
+    (
+        "space_mismatch",
+        "Los elementos son de otro espacio: usa --space, o `bento spaces transfer` para copiar o mover entre espacios",
+    ),
+    ("space_limit_reached", "Ya estás en el máximo de espacios compartidos"),
+    ("space_members_limit", "El espacio ya tiene el máximo de personas"),
+    (
+        "space_invites_limit",
+        "Hay demasiadas invitaciones abiertas; anula alguna",
+    ),
+    ("space_owner_required", "Solo puede hacerlo quien organiza el espacio"),
+    (
+        "space_owner_cannot_leave",
+        "Quien organiza no puede salir: elimina el espacio con `bento spaces delete`",
+    ),
+    (
+        "space_owner_cannot_be_removed",
+        "No se puede quitar a quien organiza el espacio",
+    ),
+    ("space_confirm_mismatch", "El nombre de --confirm no es el del espacio"),
+    (
+        "space_purge_not_allowed",
+        "Solo puede eliminarlo para siempre quien lo añadió o quien organiza el espacio",
+    ),
+    (
+        "space_invite_invalid",
+        "El enlace de invitación no es válido o está incompleto",
+    ),
+    ("space_invite_expired", "La invitación caducó; pide otra"),
+    ("space_invite_revoked", "La invitación se anuló; pide otra"),
+    ("space_invite_used", "La invitación ya se usó"),
+    (
+        "space_invite_stale",
+        "La invitación ya no sirve porque el espacio cambió; pide otra",
+    ),
+    (
+        "space_request_not_found",
+        "No hay una solicitud de esa persona en esa invitación (`bento spaces invites`)",
+    ),
+    (
+        "space_request_changed",
+        "No coincide con lo que hay ahora: mira la solicitud y los emojis otra vez",
+    ),
+    (
+        "space_readmission_unconfirmed",
+        "Esta persona ya está en el espacio y pide recuperar el acceso: comparen los emojis y confírmalo con --emojis",
+    ),
+    ("space_already_member", "Ya forma parte de este espacio"),
+    (
+        "space_former_member",
+        "Quien salió de un espacio, o fue quitado, no puede volver a entrar",
+    ),
+    (
+        "space_grant_invalid",
+        "No se pudo comprobar el acceso recibido; pide otra invitación",
+    ),
+    (
+        "space_keys_unreadable",
+        "Este equipo aún no puede abrir el espacio; espera a otro de tus dispositivos o a quien organiza",
+    ),
+    (
+        "space_keys_missing",
+        "Falta parte del acceso a este espacio: quien organiza debe repararlo (`bento spaces repair`)",
+    ),
+    (
+        "space_sync_pending",
+        "El espacio aún está guardando cambios; inténtalo en un momento",
+    ),
+    ("space_access_lost", "Ya no tienes acceso a ese espacio"),
+    (
+        "space_member_not_found",
+        "Esa persona no está en el espacio (`bento spaces members`)",
+    ),
+    (
+        "space_uploads_pending",
+        "Este equipo aún no envió todo al espacio; espera, o usa --discard-pending para perderlo",
+    ),
+    (
+        "space_transfer_not_found",
+        "No se encontró esa transferencia (se olvidan a los 7 días)",
+    ),
+    (
+        "space_transfer_upload_failed",
+        "la copia está, pero no se pudo subir; reintenta con `bento jobs retry` (`bento jobs --state failed`)",
+    ),
+    (
+        "space_transfer_copy_gone",
+        "alguien envió la copia a la papelera antes de terminar",
+    ),
+    ("space_ended", "El espacio terminó"),
+    (
+        "space_emojis_unavailable",
+        "Todavía no hay emojis que comparar con esa persona",
+    ),
+    (
+        "space_emojis_mismatch",
+        "Los emojis no coinciden: no la marques como verificada y habla con ella por otro medio",
+    ),
+    ("space_join_rejected", "No te admitieron en el espacio"),
+    (
+        "space_join_expired",
+        "La invitación caducó antes de que te admitieran; pide otra",
+    ),
+    ("space_join_cancelled", "La solicitud para entrar se canceló"),
+    ("space_join_failed", "No se pudo entrar al espacio"),
+    (
+        "space_join_timeout",
+        "Aún no has entrado; la solicitud sigue por su cuenta",
+    ),
+    (
+        "channel_not_listed",
+        "Telegram aún no muestra este espacio en tu cuenta; inténtalo más tarde",
+    ),
+    (
+        "vault_not_ready",
+        "Tu nube aún se está preparando; inténtalo en un momento",
+    ),
+    ("avatar_not_found", "Esa persona no tiene foto"),
+    ("disk_full", "No hay espacio suficiente en el disco"),
+    ("integrity_failed", "El archivo original está dañado"),
+    (
+        "storage_unavailable",
+        "No se pudo leer desde Telegram; inténtalo más tarde",
+    ),
 ];
 
 pub static ERRORS_EN: &[(&str, &str)] = &[
@@ -1633,6 +2333,149 @@ pub static ERRORS_EN: &[(&str, &str)] = &[
     ("upload_too_large", "The file is too large"),
     ("interrupted", "Interrupted"),
     ("cancelled", "Cancelled"),
+    ("spaces_disabled", "Shared spaces are not turned on in this Bento"),
+    (
+        "space_not_found",
+        "That space was not found, or is no longer on this device (`bento spaces`)",
+    ),
+    ("space_ambiguous", "Several spaces have that name; use the id"),
+    (
+        "space_not_ready",
+        "Access to this space is still on its way; try again in a moment",
+    ),
+    (
+        "space_mismatch",
+        "The items are in another space: use --space, or `bento spaces transfer` to copy or move between spaces",
+    ),
+    (
+        "space_limit_reached",
+        "You are already in the maximum number of shared spaces",
+    ),
+    (
+        "space_members_limit",
+        "The space already has the maximum number of people",
+    ),
+    ("space_invites_limit", "There are too many open invitations; cancel one"),
+    ("space_owner_required", "Only the organizer of the space can do this"),
+    (
+        "space_owner_cannot_leave",
+        "The organizer cannot leave: delete the space with `bento spaces delete`",
+    ),
+    (
+        "space_owner_cannot_be_removed",
+        "The organizer cannot be removed from the space",
+    ),
+    (
+        "space_confirm_mismatch",
+        "The name in --confirm is not the name of the space",
+    ),
+    (
+        "space_purge_not_allowed",
+        "Only whoever added it or the organizer can delete it forever",
+    ),
+    (
+        "space_invite_invalid",
+        "The invitation link is not valid or is incomplete",
+    ),
+    ("space_invite_expired", "The invitation expired; ask for a new one"),
+    (
+        "space_invite_revoked",
+        "The invitation was cancelled; ask for a new one",
+    ),
+    ("space_invite_used", "The invitation was already used"),
+    (
+        "space_invite_stale",
+        "The invitation no longer works because the space changed; ask for a new one",
+    ),
+    (
+        "space_request_not_found",
+        "That invitation has no request from that person (`bento spaces invites`)",
+    ),
+    (
+        "space_request_changed",
+        "It does not match what is there now: look at the request and the emojis again",
+    ),
+    (
+        "space_readmission_unconfirmed",
+        "This person is already in the space and asks for access again: compare the emojis together and confirm with --emojis",
+    ),
+    ("space_already_member", "Already in this space"),
+    (
+        "space_former_member",
+        "Somebody who left a space, or was removed, cannot join it again",
+    ),
+    (
+        "space_grant_invalid",
+        "The access received could not be checked; ask for a new invitation",
+    ),
+    (
+        "space_keys_unreadable",
+        "This device cannot open the space yet; wait for another device of yours or the organizer",
+    ),
+    (
+        "space_keys_missing",
+        "Part of the access to this space is missing: the organizer has to repair it (`bento spaces repair`)",
+    ),
+    (
+        "space_sync_pending",
+        "The space is still saving changes; try again in a moment",
+    ),
+    ("space_access_lost", "You no longer have access to that space"),
+    (
+        "space_member_not_found",
+        "That person is not in the space (`bento spaces members`)",
+    ),
+    (
+        "space_uploads_pending",
+        "This device has not sent everything to the space yet; wait, or use --discard-pending to lose it",
+    ),
+    (
+        "space_transfer_not_found",
+        "That transfer was not found (they are forgotten after 7 days)",
+    ),
+    (
+        "space_transfer_upload_failed",
+        "the copy is there, but its upload failed; retry it with `bento jobs retry` (`bento jobs --state failed`)",
+    ),
+    (
+        "space_transfer_copy_gone",
+        "somebody sent the copy to the trash before the end",
+    ),
+    ("space_ended", "The space ended"),
+    (
+        "space_emojis_unavailable",
+        "There are no emojis to compare with that person yet",
+    ),
+    (
+        "space_emojis_mismatch",
+        "The emojis do not match: do not mark them as verified, and talk to them some other way",
+    ),
+    ("space_join_rejected", "You were not let into the space"),
+    (
+        "space_join_expired",
+        "The invitation expired before you were let in; ask for a new one",
+    ),
+    ("space_join_cancelled", "The request to join was cancelled"),
+    ("space_join_failed", "The space could not be joined"),
+    (
+        "space_join_timeout",
+        "You are not in yet; the request goes on by itself",
+    ),
+    (
+        "channel_not_listed",
+        "Telegram does not show this space in your account yet; try again later",
+    ),
+    (
+        "vault_not_ready",
+        "Your cloud is still getting ready; try again in a moment",
+    ),
+    ("avatar_not_found", "That person has no photo"),
+    ("disk_full", "There is not enough disk space"),
+    ("integrity_failed", "The original file is damaged"),
+    (
+        "storage_unavailable",
+        "It could not be read from Telegram; try again later",
+    ),
 ];
 
 #[cfg(test)]

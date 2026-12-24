@@ -126,7 +126,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 
 ## CLI
 
-`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation.
+`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation. Someone who lost access and comes back is let in only after comparing emojis: a question on a terminal, `--emojis` elsewhere, never `--yes` alone.
 
 ## Accessibility
 

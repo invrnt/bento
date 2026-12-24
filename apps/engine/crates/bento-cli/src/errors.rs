@@ -35,6 +35,9 @@ const USAGE: &[&str] = &[
     "usage_error",
     "confirmation_required",
     "request_validation_failed",
+    "space_mismatch",
+    "space_confirm_mismatch",
+    "space_invite_invalid",
 ];
 const UNREACHABLE: &[&str] = &[
     "bento_unreachable",
@@ -44,6 +47,7 @@ const UNREACHABLE: &[&str] = &[
     "telegram_network",
     "pairing_relay_unavailable",
     "storage_unavailable",
+    "channel_not_listed",
 ];
 const CONFLICT: &[&str] = &[
     "path_ambiguous",
@@ -55,6 +59,10 @@ const CONFLICT: &[&str] = &[
     "daemon_already_running",
     "album_ambiguous",
     "trash_item_ambiguous",
+    "space_owner_required",
+    "space_purge_not_allowed",
+    "space_invite_expired",
+    "space_invite_revoked",
 ];
 
 /// The command that fixes a setup-required code.
@@ -137,6 +145,10 @@ pub fn exit_code_for(code: &str, status: Option<u16>) -> i32 {
     if code == "telegram_flood_wait" {
         return EXIT_TELEGRAM_WAIT;
     }
+    if code == "spaces_disabled" {
+        // This Bento has the feature off, like one too old to have it (`endpoint_not_available`): nothing was looked up.
+        return EXIT_UNEXPECTED;
+    }
     if USAGE.contains(&code) {
         return EXIT_USAGE;
     }
@@ -206,6 +218,15 @@ mod tests {
             ("telegram_flood_wait", Some(429), 8),
             ("validation_failed", Some(400), 2),
             ("something_new", Some(500), 1),
+            ("spaces_disabled", Some(404), 1),
+            ("space_not_found", Some(404), 3),
+            ("space_mismatch", Some(400), 2),
+            ("space_owner_required", Some(403), 4),
+            ("space_invite_expired", Some(410), 4),
+            ("space_request_changed", Some(409), 4),
+            ("space_ambiguous", None, 4),
+            ("vault_not_ready", Some(409), 4),
+            ("channel_not_listed", Some(503), 5),
             ("something_new", Some(404), 3),
         ];
         for (code, status, exit) in cases {

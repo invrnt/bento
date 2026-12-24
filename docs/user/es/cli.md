@@ -120,6 +120,41 @@ Bueno saber:
 
 Abre una terminal nueva después.
 
+## Espacios compartidos
+
+> Los espacios compartidos aún no están activados por defecto. Si tu Bento no los tiene, `bento` te lo dice.
+
+Un [espacio compartido](espacios-compartidos.md) es otra biblioteca que ven varias personas, por ejemplo «Familia». Todo lo que haces sin decir nada más ocurre en **Mi espacio**, que solo ves tú. Para trabajar en otro, añade `--space`:
+
+```sh
+bento ls /Fotos --space Familia
+bento upload ~/Fotos/cumple --to /Fotos --space Familia
+bento find "receta" --space all        # busca en todos tus espacios
+```
+
+| Quiero… | Escribo |
+|---|---|
+| Ver mis espacios | `bento spaces` |
+| Crear uno | `bento spaces create Familia` |
+| Invitar a una persona (enlace y QR) | `bento spaces invite Familia` |
+| Ver quién pide entrar | `bento spaces invites Familia` |
+| Admitir a esa persona | `bento spaces approve Familia INVITACIÓN @usuario` |
+| Entrar a un espacio con un enlace | `bento spaces join "ENLACE" --wait` |
+| Ver quién está | `bento spaces members Familia` |
+| Copiar algo de Mi espacio a Familia | `bento spaces transfer --to Familia /Fotos/Viaje` |
+| Moverlo en vez de copiarlo | añade `--move` |
+| Deshacerlo | `bento spaces transfers` y luego `bento spaces transfers undo …` |
+| Respaldar una carpeta en el espacio | `bento backup add ~/Fotos --space Familia` |
+| Salir | `bento spaces leave Familia` |
+
+Bueno saber:
+
+- **Lo que pongas en un espacio compartido lo ven todas las personas que están en él.** `bento` lo avisa antes de copiar o subir.
+- **El enlace de invitación es para una sola persona.** Envíaselo solo a ella. Antes de admitirla, `bento` te enseña su nombre y su usuario de Telegram, y si está en tus contactos.
+- Si alguien perdió el acceso y vuelve, `bento` te pide comparar **diez emojis** con los de su pantalla, en persona o por llamada. Si no coinciden, no la admitas.
+- Una carpeta que respaldas en un espacio compartido solo envía **lo nuevo** desde ese momento.
+- Si sales y este equipo aún no había enviado algo, `bento` te pregunta antes de perderlo.
+
 ## Pedirle a un asistente de IA que ordene tus archivos
 
 Abre tu asistente (Claude Code, Codex u otro que pueda usar la terminal) en el equipo donde instalaste `bento` y pídeselo con tus palabras. Por ejemplo:
