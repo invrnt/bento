@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
+import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -42,6 +43,9 @@ internal class Journey(val compose: ComposeTestRule) {
     val phone = BentoEndpoints(BentoHttp(loopbackOkHttp(engine), EngineEndpointProvider(engine, timeoutMs = 180_000)))
     var scenario: ActivityScenario<MainActivity>? = null
     private var opened: Intent? = null
+
+    /** What the app says there, in its language. */
+    fun string(@StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
 
     fun launch(intent: Intent? = null) {
         opened = intent

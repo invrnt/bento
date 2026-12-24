@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import dev.bento.strings.R as StringsR
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -15,7 +16,8 @@ internal data class SafetyEmojisOnScreen(val emojis: List<String>, val names: Li
 
 /** Reads the emojis of the page or dialog on screen, and fails when someone could not: cut off, tiny or unnamed. */
 internal fun Journey.readSafetyEmojis(): SafetyEmojisOnScreen {
-    val group = hasContentDescription(LABEL, substring = true)
+    val label = string(StringsR.string.spaces_safety_label, "")
+    val group = hasContentDescription(label, substring = true)
     waitFor(group)
     compose.onNode(group).performScrollTo()
     compose.waitForIdle()
@@ -23,7 +25,7 @@ internal fun Journey.readSafetyEmojis(): SafetyEmojisOnScreen {
     val node = compose.onNode(group, useUnmergedTree = true).fetchSemanticsNode()
     return compose.runOnUiThread {
         val spoken = node.config[SemanticsProperties.ContentDescription].single()
-        val names = spoken.substringAfter(LABEL).split(", ")
+        val names = spoken.substringAfter(label).split(", ")
         assertEquals("a name for each: $spoken", EMOJIS, names.size)
         assertTrue("names, not symbols: $spoken", names.all { name -> name.all { it.isLetter() || it == ' ' } })
         val glyphs = node.withText().sortedWith(compareBy({ it.positionInRoot.y }, { it.positionInRoot.x }))
@@ -53,6 +55,5 @@ private fun SemanticsNode.assertReadable() {
     assertTrue("${text()} fits: $drawn px in ${size.width}", drawn <= size.width + 1f)
 }
 
-private const val LABEL = "Emojis de seguridad: "
 private const val EMOJIS = 10
 private const val MIN_DP = 24

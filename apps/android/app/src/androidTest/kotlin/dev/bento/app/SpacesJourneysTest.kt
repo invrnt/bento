@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.service.notification.StatusBarNotification
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -31,6 +32,7 @@ import dev.bento.background.BentoNotifications
 import dev.bento.data.Invalidations
 import dev.bento.data.SpaceValues
 import dev.bento.feature.settings.BackupRepository
+import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -66,6 +68,12 @@ class SpacesJourneysTest {
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     private val backup = BackupRepository(journey.phone, Invalidations())
     private val media = MediaSeeder(journey.context)
+    private val notifications = journey.context.getSystemService(NotificationManager::class.java)
+    private val kitTitle = string(StringsR.string.activity_notif_kit_title)
+    private val personal = string(StringsR.string.spaces_personal)
+    private val waiting = string(StringsR.string.spaces_join_waiting_title, "Familia")
+    private val removedTitle = string(StringsR.string.spaces_notif_removed_title)
+    private val removedRow = string(StringsR.string.spaces_ended_removed, ANA_NAME, "Familia")
     private val run = java.lang.Long.toString(System.currentTimeMillis() % 1_000_000, 36)
 
     @After
@@ -88,14 +96,14 @@ class SpacesJourneysTest {
         journey.capture("s1-waiting")
 
         admitCarlos(invitation)
-        val open = hasText("Abrir Familia") and hasClickAction()
+        val open = hasText(string(StringsR.string.spaces_join_open, "Familia")) and hasClickAction()
         journey.waitFor(open, SETTLE_MS, merged = true)
         journey.capture("s1-inside")
         compose.onNode(open).performClick()
         journey.waitFor(switcher("Familia"))
         openTile(awaitAsset(name, invitation.space))
         journey.openViewerInfo()
-        val addedBy = hasText("Añadido por $ANA_NAME", substring = true)
+        val addedBy = hasText(string(StringsR.string.spaces_added_by, ANA_NAME), substring = true)
         journey.waitFor(addedBy, 30_000)
         compose.onNode(addedBy).performScrollTo().assertIsDisplayed()
         journey.capture("s1-added-by")
@@ -156,38 +164,41 @@ class SpacesJourneysTest {
             syncInBackground()
             Thread.sleep(QUIET_MS)
         }
-        assertEquals("the only notice about spaces", listOf(REMOVED_TITLE), spaceNotices().map { it.title() })
+        assertEquals("the only notice about spaces", listOf(removedTitle), spaceNotices().map { it.title() })
         assertEquals("told once", notice.postTime, removalNotice()?.postTime)
 
+        // Without the one about the kit, Android does not fold the notice into a group.
+        notifications.activeNotifications.filter { it.title() == kitTitle }
+            .forEach { notifications.cancel(it.tag, it.id) }
         device.openNotification()
-        val card = device.wait(Until.findObject(By.text(REMOVED_TITLE)), 30_000)
+        val card = device.wait(Until.findObject(By.text(removedTitle)), 30_000)
         checkNotNull(card) { "the notice is not in the shade" }.click()
         assertTrue("Bento opens", device.wait(Until.hasObject(By.pkg(journey.context.packageName).depth(0)), 30_000))
-        journey.waitText(REMOVED_ROW, 90_000)
-        assertEquals("said once", 1, compose.onAllNodes(hasText(REMOVED_ROW)).fetchSemanticsNodes().size)
+        journey.waitText(removedRow, 90_000)
+        assertEquals("said once", 1, compose.onAllNodes(hasText(removedRow)).fetchSemanticsNodes().size)
         journey.capture("s4-removed")
 
         journey.navigate(Route.Photos)
-        journey.waitFor(switcher("Mi espacio"))
+        journey.waitFor(switcher(personal))
         val ownIds = own.map { name -> journey.timelineAssets().single { it.filename == name }.id }
         ownIds.forEach { journey.waitFor(tile(it)) }
         assertGone(tile(sharedId))
         journey.navigate(Route.Files())
-        journey.waitFor(switcher("Mi espacio"))
+        journey.waitFor(switcher(personal))
         // The folder where the camera's photos go: the list is there, so what is missing is missing.
-        journey.waitFor(hasContentDescription("Opciones de «Fotos»"))
+        journey.waitFor(hasContentDescription(string(StringsR.string.files_item_options, "Fotos")))
         assertGone(hasText("$list.txt"))
         journey.navigate(Route.Search(query = list))
-        journey.waitText("No encontramos «$list»")
+        journey.waitText(string(StringsR.string.search_empty_title, list))
         assertGone(hasText("$list.txt"))
 
         journey.navigate(Route.Photos)
-        openSwitcher("Mi espacio")
-        journey.waitText(REMOVED_ROW)
+        openSwitcher(personal)
+        journey.waitText(removedRow)
         assertGone(hasText("Familia"))
-        press(hasText("Entendido") and hasClickAction())
+        press(hasText(string(StringsR.string.spaces_ended_ok)) and hasClickAction())
         compose.waitUntil(SETTLE_MS) {
-            compose.onAllNodes(hasText(REMOVED_ROW), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+            compose.onAllNodes(hasText(removedRow), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
         journey.capture("s4-dismissed")
         assertEquals("Mi espacio is as it was", own.sorted(), names().sorted())
@@ -205,7 +216,7 @@ class SpacesJourneysTest {
         journey.close()
         fontScale(2f)
         journey.launch(journey.appLink(invitation.link))
-        journey.waitText(WAITING, 90_000)
+        journey.waitText(waiting, 90_000)
         assertEquals("the same at 200 %", asking, journey.readSafetyEmojis())
         journey.capture("s11-waiting-200")
 
@@ -218,9 +229,9 @@ class SpacesJourneysTest {
         assertEquals("the ones of the organizer", (0 until onAna.length()).map(onAna::getString), asking.emojis)
 
         journey.navigate(Route.SpacePeople(invitation.space))
-        press(hasContentDescription("Opciones de $ANA_NAME") and hasClickAction())
-        journey.tap("Verificar…")
-        journey.waitText("Verificar a $ANA_NAME")
+        press(hasContentDescription(string(StringsR.string.spaces_people_menu, ANA_NAME)) and hasClickAction())
+        journey.tap(string(StringsR.string.spaces_people_menu_verify))
+        journey.waitText(string(StringsR.string.spaces_verify_title, ANA_NAME))
         assertEquals("the same in Personas", asking, journey.readSafetyEmojis())
         journey.capture("s11-verify-200")
     }
@@ -285,9 +296,15 @@ class SpacesJourneysTest {
         journey.waitFor(reason, 60_000)
         compose.onNode(reason).performScrollTo()
         journey.capture("s12b-paused")
-        changeDestination(from = "Elige un espacio", to = "Mi espacio", confirm = "Guardar en tu espacio")
+        changeDestination(
+            from = string(StringsR.string.spaces_backup_choose),
+            to = personal,
+            named = string(StringsR.string.spaces_transfer_personal)
+        )
         awaitValue("the photo that waited", UPLOAD_MS) { isBackedUp(late) }
     }
+
+    private fun string(@StringRes id: Int, vararg args: Any) = journey.string(id, *args)
 
     // Steps ---------------------------------------------------------------------------------------------------
 
@@ -354,9 +371,9 @@ class SpacesJourneysTest {
     private fun askToJoin(invitation: Invitation) {
         journey.close()
         journey.launch(journey.appLink(invitation.link))
-        journey.waitText("$ANA_NAME te invita a Familia", 90_000)
-        press(hasText("Pedir entrar") and hasClickAction())
-        journey.waitText(WAITING, SETTLE_MS)
+        journey.waitText(string(StringsR.string.spaces_join_title, ANA_NAME, "Familia"), 90_000)
+        press(hasText(string(StringsR.string.spaces_join_ask)) and hasClickAction())
+        journey.waitText(waiting, SETTLE_MS)
     }
 
     /** Ana adds a photo to [space]; returns its name. */
@@ -368,7 +385,7 @@ class SpacesJourneysTest {
 
     /** Switches to [space] with the switcher of the top bar, once it is there. */
     private fun enter(space: String) {
-        openSwitcher("Mi espacio")
+        openSwitcher(personal)
         val row = hasText(space) and hasClickAction()
         journey.waitFor(row, SETTLE_MS, merged = true)
         compose.onNode(row).performClick()
@@ -378,11 +395,11 @@ class SpacesJourneysTest {
     private fun openSwitcher(current: String) {
         journey.waitFor(switcher(current))
         compose.onNode(switcher(current)).performClick()
-        journey.waitText("Tus espacios")
+        journey.waitText(string(StringsR.string.spaces_sheet_title))
     }
 
     private fun switcher(current: String) =
-        hasContentDescription("Espacio actual: $current. Cambiar de espacio", substring = true)
+        hasContentDescription(string(StringsR.string.spaces_switch_label, current), substring = true)
 
     private fun tile(assetId: String) = hasTestTag("photos:tile:$assetId")
 
@@ -405,12 +422,14 @@ class SpacesJourneysTest {
     /** The app's own background sync, which a phone runs about once an hour, now. */
     private fun syncInBackground() = BackgroundEntryPoint.get(journey.context).scheduler().enqueueFlush()
 
-    private fun spaceNotices(): List<StatusBarNotification> =
-        journey.context.getSystemService(NotificationManager::class.java).activeNotifications.filter {
-            it.notification.channelId in setOf(BentoNotifications.CHANNEL_ATTENTION, AndroidSpaceNewsPoster.CHANNEL)
-        }
+    /** Every notice that could be about spaces: not the recovery kit's, nor the summary Android adds to a group. */
+    private fun spaceNotices(): List<StatusBarNotification> = notifications.activeNotifications.filter {
+        it.notification.channelId in setOf(BentoNotifications.CHANNEL_ATTENTION, AndroidSpaceNewsPoster.CHANNEL) &&
+            it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
+            it.title() != kitTitle
+    }
 
-    private fun removalNotice() = spaceNotices().firstOrNull { it.title() == REMOVED_TITLE }
+    private fun removalNotice() = spaceNotices().firstOrNull { it.title() == removedTitle }
 
     private fun StatusBarNotification.title(): String =
         notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
@@ -418,30 +437,32 @@ class SpacesJourneysTest {
     /** Points "Family photos" at "Familia", which is [family]. */
     private fun saveFolderInFamily(family: String) {
         openChooser()
-        changeDestination(from = "Mi espacio", to = "Familia", confirm = "Guardar en Familia")
+        changeDestination(from = personal, to = "Familia")
         assertEquals("the engine has it", family, familySource()?.spaceId)
     }
 
     /** Ajustes › Respaldo › Elige qué respaldar, with "Family photos" in sight. */
     private fun openChooser() {
         journey.navigate(Route.Settings("Backup"))
-        press(hasText("Elige qué respaldar") and hasClickAction())
+        press(hasText(string(StringsR.string.backup_folders_choose)) and hasClickAction())
         journey.waitFor(hasContentDescription("Camera,", substring = true), 60_000)
         journey.reveal(FAMILY_FOLDER)
     }
 
-    private fun changeDestination(from: String, to: String, confirm: String) {
+    /** [named]: what the question calls [to], "tu espacio" for "Mi espacio". */
+    private fun changeDestination(from: String, to: String, named: String = to) {
         press(hasContentDescription(destination(from)))
         // The other folders' rows also say "Mi espacio": the choice is the one that is not a "Guardar en".
-        val picker = hasContentDescription("Cambiar de espacio", substring = true)
+        val change = string(StringsR.string.spaces_backup_change, "", "").substringAfter(". ")
+        val picker = hasContentDescription(change, substring = true)
         press(hasText(to) and hasClickAction() and picker.not())
-        val button = hasText(confirm) and hasClickAction() and isEnabled()
+        val button = hasText(string(StringsR.string.spaces_backup_confirm, named)) and hasClickAction() and isEnabled()
         journey.waitFor(button, 60_000, merged = true)
         compose.onNode(button).performClick()
         journey.waitFor(hasContentDescription(destination(to)), 60_000)
     }
 
-    private fun destination(space: String) = "Guardar «$FAMILY_FOLDER» en $space. Cambiar de espacio"
+    private fun destination(space: String) = string(StringsR.string.spaces_backup_change, FAMILY_FOLDER, space)
 
     private fun press(target: SemanticsMatcher) {
         journey.waitFor(target, 120_000, merged = true)
@@ -493,9 +514,6 @@ class SpacesJourneysTest {
         const val CARLOS = 777000002L
         const val CARLOS_NUMBER = "3000000002"
         const val ANA_NAME = "Ana Demo"
-        const val WAITING = "Esperando a que te admitan en Familia"
-        const val REMOVED_TITLE = "Ya no estás en un espacio compartido"
-        const val REMOVED_ROW = "$ANA_NAME te quitó de Familia"
         const val FAMILY_FOLDER = "Family photos"
         const val FAMILY_PATH = "Pictures/$FAMILY_FOLDER/"
         const val SETTLE_MS = 240_000L
