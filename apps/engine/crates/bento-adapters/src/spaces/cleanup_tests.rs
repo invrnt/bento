@@ -193,11 +193,12 @@ impl Fixture {
         self.root().join(format!("outside_{tag}"))
     }
 
-    /// `<name> <state> <error> <asset> <destination>` of the files of a backup folder.
+    /// `<name> <state> <error> <asset> <destination>`, and `pinned`, of the files of a backup folder.
     fn backup_files(&self, tag: &str) -> Vec<String> {
         self.db.strings(&format!(
             "SELECT relative_path || ' ' || state || ' ' || coalesce(error_code, '-') || ' ' || \
-             coalesce(asset_id, '-') || ' ' || coalesce(space_id, 'personal') FROM backup_files \
+             coalesce(asset_id, '-') || ' ' || coalesce(space_id, 'personal') || CASE pinned WHEN 1 THEN ' pinned' ELSE '' \
+             END FROM backup_files \
              WHERE source_id = 'src_{tag}' ORDER BY relative_path"
         ))
     }
@@ -333,31 +334,47 @@ async fn purge_leaves_nothing_of_the_space_and_everything_of_the_others() {
     assert_eq!(fixture.db.count("SELECT COUNT(*) FROM pragma_foreign_key_check"), 0);
 }
 
+/// Only the personal space takes them without asking. A source that goes to another shared space by now never sends it
+/// what was meant for this one.
 #[tokio::test]
-async fn backup_files_follow_a_source_that_already_goes_elsewhere() {
-    for (destination, file_space) in [("personal", "personal"), (KEEP, KEEP)] {
+async fn files_of_an_ended_space_go_home_or_wait_for_a_choice() {
+    for destination in ["personal", KEEP] {
         let fixture = Fixture::new();
         fixture.db.exec(&format!(
             "UPDATE backup_sources SET space_id = '{destination}' WHERE id = 'src_GONE'; \
              UPDATE assets SET deleted_at = '2026-01-02' WHERE id = 'asset_GONE_old'; \
-             INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, asset_id, state, updated_at, \
-             space_id) VALUES ('src_GONE', 'deleted.pdf', 3, 1, 'asset_GONE_old', 'done', '2026-01-01', '{GONE}'), \
-             ('src_GONE', 'mine.pdf', 3, 1, 'asset_MINE', 'done', '2026-01-01', NULL), \
-             ('src_GONE', 'waiting.pdf', 3, 1, NULL, 'pending', '2026-01-01', '{GONE}')"
+             INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, asset_id, state, error_code, \
+             updated_at, space_id) VALUES \
+             ('src_GONE', 'deleted.pdf', 3, 1, 'asset_GONE_old', 'done', NULL, '2026-01-01', '{GONE}'), \
+             ('src_GONE', 'freed.pdf', 3, 1, NULL, 'freed', NULL, '2026-01-01', '{GONE}'), \
+             ('src_GONE', 'mine.pdf', 3, 1, 'asset_MINE', 'done', NULL, '2026-01-01', NULL), \
+             ('src_GONE', 'old.pdf', 3, 1, NULL, 'skipped', 'before_since', '2026-01-01', '{GONE}'), \
+             ('src_GONE', 'waiting.pdf', 3, 1, NULL, 'failed', 'x', '2026-01-01', '{GONE}')"
         ));
 
         fixture.cleanup.purge(GONE).await.unwrap();
 
-        assert_eq!(
-            fixture.backup_files("GONE"),
+        let expected = if destination == "personal" {
             [
-                format!("GONE.pdf pending - - {file_space}"),
+                "GONE.pdf pending - - personal pinned".to_owned(),
                 // Somebody deleted it: the backup does not bring it back.
-                format!("deleted.pdf skipped - - {file_space}"),
+                "deleted.pdf skipped - - personal pinned".to_owned(),
+                format!("freed.pdf freed - - {GONE}"),
                 "mine.pdf done - asset_MINE personal".to_owned(),
-                format!("waiting.pdf pending - - {file_space}"),
+                "old.pdf skipped before_since - personal".to_owned(),
+                "waiting.pdf pending - - personal pinned".to_owned(),
             ]
-        );
+        } else {
+            [
+                format!("GONE.pdf skipped space_ended - {GONE}"),
+                format!("deleted.pdf skipped - - {GONE}"),
+                format!("freed.pdf freed - - {GONE}"),
+                "mine.pdf done - asset_MINE personal".to_owned(),
+                format!("old.pdf skipped before_since - {GONE}"),
+                format!("waiting.pdf skipped space_ended - {GONE}"),
+            ]
+        };
+        assert_eq!(fixture.backup_files("GONE"), expected, "{destination}");
     }
 }
 

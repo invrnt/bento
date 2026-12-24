@@ -1174,6 +1174,12 @@
             ],
             "title": "Since Ms"
           },
+          "space_ended_files": {
+            "default": 0,
+            "description": "Files whose shared space ended. Choosing a destination now would send them there; without a choice they wait.",
+            "title": "Space Ended Files",
+            "type": "integer"
+          },
           "space_id": {
             "default": "personal",
             "description": "Where its new files go.",
@@ -2195,6 +2201,12 @@
           "size_bytes": {
             "title": "Size Bytes",
             "type": "integer"
+          },
+          "space_id": {
+            "default": "personal",
+            "description": "Where its copy is.",
+            "title": "Space Id",
+            "type": "string"
           }
         },
         "required": [
@@ -5504,6 +5516,22 @@
           "accepted"
         ],
         "title": "SpaceTransferStartResponse",
+        "type": "object"
+      },
+      "SpaceTransfersResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceTransferResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SpaceTransfersResponse",
         "type": "object"
       },
       "SpaceUpdateRequest": {
@@ -12499,6 +12527,28 @@
           }
         },
         "summary": "Start Space Transfer",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/transfers": {
+      "get": {
+        "description": "The transfers that are running or can still be undone, newest first.",
+        "operationId": "list_space_transfers_api_spaces_transfers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceTransfersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Space Transfers",
         "tags": [
           "spaces"
         ]

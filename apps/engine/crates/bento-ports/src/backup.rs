@@ -18,9 +18,74 @@ pub trait BackupSourceRepositoryPort: Send + Sync {
 
     async fn get(&self, source_id: &str) -> Result<Option<BackupSource>, DomainError>;
 
+    /// Create a source. An existing one changes through [`Self::update`] and [`Self::finish_scan`]: each writes only its
+    /// own columns, so a scan never brings back what the person changed while it ran.
     async fn save(&self, source: &BackupSource) -> Result<(), DomainError>;
 
+    /// What the person chose, in one transaction; false when the source is gone.
+    async fn update(&self, source_id: &str, changes: &SourceChanges, at: DateTime<Utc>) -> Result<bool, DomainError>;
+
+    /// What a scan of `source` found: rows to drop (paths, and everything under `gone.prefixes`) and rows to write.
+    /// `None`, and nothing written, when the source changed since it was read (destination, start point, on or off) or
+    /// is gone: the caller reads it again and decides again. Otherwise the number of rows dropped.
+    ///
+    /// A row that exists keeps its `space_id` and its `pinned`.
+    async fn save_scanned(
+        &self,
+        source: &BackupSource,
+        files: &[BackupFile],
+        gone: &GonePaths,
+    ) -> Result<Option<i64>, DomainError>;
+
+    /// The end of a scan of `source`: `last_scan_at` when it went well, and its error. False, and nothing written, when
+    /// the source changed since it was read: that change asked for another scan.
+    async fn finish_scan(
+        &self,
+        source: &BackupSource,
+        error_code: Option<&str>,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
     async fn delete(&self, source_id: &str) -> Result<(), DomainError>;
+}
+
+/// Fields of [`BackupSourceRepositoryPort::update`]; `None` leaves the stored value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceChanges {
+    pub label: Option<String>,
+    pub enabled: Option<bool>,
+    pub since_ms: Option<Option<i64>>,
+    pub destination: Option<ChosenDestination>,
+    /// Look at every file again.
+    pub rescan: bool,
+}
+
+/// The person chose where a source goes. The files whose space ended go there, and the ones that were waiting keep
+/// their own destination whatever the start point says from now on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChosenDestination {
+    pub space_id: String,
+    /// Shared spaces on this device: a file of any other one lost its space.
+    pub mounted: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GonePaths {
+    pub paths: Vec<String>,
+    pub prefixes: Vec<String>,
+}
+
+impl GonePaths {
+    pub fn paths(paths: Vec<String>) -> Self {
+        Self {
+            paths,
+            prefixes: Vec::new(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty() && self.prefixes.is_empty()
+    }
 }
 
 #[async_trait]

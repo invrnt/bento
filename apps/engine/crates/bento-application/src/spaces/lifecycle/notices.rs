@@ -510,6 +510,7 @@ mod tests {
                 BulkTrash {
                     start: start(),
                     count,
+                    ahead: 0,
                     noticed_at: start() + Duration::hours(5),
                 },
             )])

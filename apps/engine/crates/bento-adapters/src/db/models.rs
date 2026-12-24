@@ -1067,6 +1067,7 @@ model! {
         updated_at: DateTime<Utc>,
         source_key: Option<String>,
         space_id: Option<String>,
+        pinned: bool,
     }
 }
 

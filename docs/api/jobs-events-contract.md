@@ -33,7 +33,10 @@ without it (queued before migration 0015) belongs to the personal space.
 
 `space_transfer` (`{"transfer_id", "idx", "space_id"}`, the target space) copies one file to another space
 ([contract § 7](shared-spaces-contract.md#7-copy-and-move-between-spaces)). At most as many attempts as an upload; an
-error another attempt would only repeat (`disk_full`, a space that ended) fails at once. Retrying it reopens the transfer.
+error another attempt would only repeat (`disk_full` with no upload waiting, a space that ended) fails at once. Retrying
+it reopens the transfer. Its priority is 8, after scans (5), backups (6) and uploads (0–3). For the device conditions it
+is the upload of an original, or of a video. When the prepared originals fill their budget, or Telegram is out of reach,
+the job is replaced by a new one with all its attempts, and every waiting `space_transfer` gets the same `run_after`.
 
 `space_rekey` and `space_unmount` belong to shared spaces
 ([architecture](../architecture/shared-spaces.md#stage-35a-implementation-notes)). Both only wake the worker's

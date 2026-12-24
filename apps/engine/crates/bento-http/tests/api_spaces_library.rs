@@ -144,7 +144,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/admin/reindex/estimate", "maintenance of this device's index"),
     (
         "/backup/free-up-space/preview",
-        "files of this device; each source names the space it goes to",
+        "files of this device; each one names the space its copy is in",
     ),
     ("/backup/policy", "this device"),
     ("/backup/sources", "each source names its space"),
@@ -165,6 +165,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/smart-search/license", "text"),
     ("/spaces", "the spaces themselves"),
     ("/spaces/joins", "the spaces themselves"),
+    ("/spaces/transfers", "each one names its two spaces"),
     ("/storage/local", "disk of this device"),
     ("/sync/status", "one entry per space"),
     ("/telegram/chats", "Telegram"),
@@ -1119,6 +1120,8 @@ async fn a_transfer_is_accepted_followed_and_cancelled() {
         answer.expect_error(404, "space_transfer_not_found");
     }
 
+    assert!(items(&ana.get("/spaces/transfers").await.expect(200)).is_empty());
+
     // No worker runs here: the item waits.
     let started = ana
         .post("/spaces/transfer", body(json!([note, note]), &space, "move"))
@@ -1153,6 +1156,9 @@ async fn a_transfer_is_accepted_followed_and_cancelled() {
         (&running["source_space_id"], &running["target_space_id"]),
         (&json!(PERSONAL), &json!(space))
     );
+    // A client that starts again finds it, as it is.
+    let found = ana.get("/spaces/transfers").await.expect(200);
+    assert_eq!(items(&found), [running.clone()]);
     let cancelled = ana.request("DELETE", &path, None).await.expect(200);
     assert_eq!(
         (&cancelled["state"], &cancelled["cancelled"]),
@@ -1165,6 +1171,8 @@ async fn a_transfer_is_accepted_followed_and_cancelled() {
         cancelled,
         "again changes nothing"
     );
+    let left = ana.get("/spaces/transfers").await.expect(200);
+    assert!(items(&left).is_empty(), "nothing to follow nor to undo: {left}");
     let kept = ana.get("/drive/items").await.expect(200);
     assert!(items(&kept).iter().any(|item| item["id"] == note.as_str()), "{kept}");
 }

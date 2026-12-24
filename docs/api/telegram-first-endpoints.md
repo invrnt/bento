@@ -148,7 +148,7 @@ Pairing sessions live in API memory; restarting the API cancels them.
 | POST | `/backup/power` | `{on_battery}` | policy (desktop main reports power state) |
 | GET | `/activity` | – | `Activity` |
 
-`BackupSource`: `{id, space_id, kind, bucket_id, bucket_kind, path, label, enabled, state: "idle|scanning|uploading|paused|error", files_total, files_done, files_pending, bytes_pending, last_scan_at, error, since_ms, one_shot}`.
+`BackupSource`: `{id, space_id, kind, bucket_id, bucket_kind, path, label, enabled, state: "idle|scanning|uploading|paused|error", files_total, files_done, files_pending, bytes_pending, last_scan_at, error, since_ms, one_shot, space_ended_files}`.
 MediaStore sources, one-shot imports, backup status, run-now and free-up-space: [`photo-backup-contract.md`](photo-backup-contract.md).
 
 `Activity`:

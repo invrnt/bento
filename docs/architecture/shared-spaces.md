@@ -591,9 +591,12 @@ stored → done`, and every step is written down before and after it happens:
   Then the source is trashed, never before. The worker looks again after every upload and every 30 s.
 - `settle` queues again the items whose job was lost, finishes undos that were cut in half, closes transfers and forgets
   the ones that ended more than 7 days ago.
-- A process may stop between trashing the source and writing `done`. The next pass finds the source already gone and
-  writes it.
-- An undo restores first and trashes the copy after, so at every moment at least one of the two is live.
+- A process may stop between trashing the source and writing `done`. The item says `trashing_original` from before, so
+  the next pass finishes it, and an undo or a copy that is gone by then brings the source back.
+- An undo restores first and trashes the copy after, and only if the original is live again (out of the trash, and out of
+  any folder that is in it), so at every moment at least one of the two is live.
+- Each transfer gets its turn when the worker looks at what waits, so one that cannot go on does not hold back later ones.
+- A copy is postponed, not failed, while the staged originals fill the backup budget or the cloud is out of reach.
 
 The transfer rows are of this device: another device of the same person sees the items, not the transfer. Bytes are
 encrypted again under the target space's keys and uploaded again. An "instant copy" that reuses the uploaded ciphertext is a later, optional stage ([design](../design/shared-spaces.md#stage-41-instant-copy-optional)).

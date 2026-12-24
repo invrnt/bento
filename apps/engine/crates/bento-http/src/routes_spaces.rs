@@ -399,6 +399,11 @@ pub struct SpaceTransferResponse {
     pub undone_at: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceTransfersResponse {
+    pub items: Vec<SpaceTransferResponse>,
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/spaces", get(list_spaces).post(create_space))
@@ -410,6 +415,7 @@ pub fn router() -> Router<AppState> {
             get(space_detail).patch(update_space).delete(delete_space),
         )
         .route("/spaces/transfer", post(start_transfer))
+        .route("/spaces/transfers", get(list_transfers))
         .route(
             "/spaces/transfers/{transfer_id}",
             get(transfer_detail).delete(cancel_transfer),
@@ -879,6 +885,16 @@ pub async fn start_transfer(
             accepted: started.accepted,
         });
     respond_with_status(StatusCode::ACCEPTED, &headers, result, _error_response)
+}
+
+pub async fn list_transfers(Spaces(_): Spaces, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = _transfer(&state, |transfers| async move { transfers.list().await }).await;
+    _respond(
+        &headers,
+        result.map(|views| SpaceTransfersResponse {
+            items: views.into_iter().map(_transfer_response).collect(),
+        }),
+    )
 }
 
 pub async fn transfer_detail(

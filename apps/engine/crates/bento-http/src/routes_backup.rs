@@ -193,6 +193,8 @@ pub struct BackupSourceResponse {
     pub error: Option<String>,
     pub since_ms: Option<i64>,
     pub one_shot: bool,
+    /// Files whose shared space ended: choosing a destination now would send them there.
+    pub space_ended_files: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -262,6 +264,8 @@ pub struct FreeUpSpaceItemResponse {
     pub asset_id: String,
     pub media_id: String,
     pub size_bytes: i64,
+    /// Where its copy is.
+    pub space_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -547,6 +551,7 @@ pub async fn free_up_space_preview(State(state): State<AppState>, query: QueryPa
                     asset_id: item.asset_id.clone(),
                     media_id: item.media_id.clone(),
                     size_bytes: item.size_bytes,
+                    space_id: item.space_id.clone(),
                 })
                 .collect(),
             total_bytes: preview.total_bytes(),
@@ -606,6 +611,7 @@ pub fn _source(source: &BackupSource) -> BackupSourceResponse {
         error: source.error_code.clone(),
         since_ms: source.since_ms,
         one_shot: source.one_shot,
+        space_ended_files: source.space_ended_files,
     }
 }
 
@@ -697,10 +703,11 @@ mod tests {
             error: None,
             since_ms: None,
             one_shot: false,
+            space_ended_files: 0,
         };
         let value = serde_json::to_value(&response).unwrap();
         let keys: BTreeMap<_, _> = value.as_object().unwrap().iter().collect();
-        assert_eq!(keys.len(), 17);
+        assert_eq!(keys.len(), 18);
         assert_eq!(value["last_scan_at"], Value::Null);
     }
 }

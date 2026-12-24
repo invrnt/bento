@@ -607,6 +607,9 @@ pub fn build_storage_pipeline(
 
     let transfer_settings = settings.clone();
     let transfer_dir = data_dir.clone();
+    let budget_settings = settings.clone();
+    let uploads = pipeline.clone();
+    let stays_here = is_local(settings);
     let transfers = Arc::new(SpaceTransferService::new(SpaceTransferDeps {
         transfers: Arc::new(SQLiteSpaceTransferRepository::new(factory.clone())),
         assets: assets.clone(),
@@ -626,6 +629,19 @@ pub fn build_storage_pipeline(
                 .storage_free_bytes
                 .or_else(|| bento_adapters::storage::free_bytes(&transfer_dir))
         }),
+        staged: if is_local(settings) {
+            None
+        } else {
+            Some(Arc::new(SQLiteStagedUploads::new(factory.clone())))
+        },
+        staging_budget: Arc::new(move || {
+            staging_budget_bytes(
+                services::get_device_conditions(&budget_settings)
+                    .snapshot()
+                    .storage_free_bytes,
+            )
+        }),
+        remote_ready: Arc::new(move || stays_here || uploads.remote_available()),
         next_id: Arc::new(|| new_id(TRANSFER_ID_PREFIX)),
     }));
 
@@ -976,14 +992,12 @@ impl BackupFileStorePort for BackupFiles {
         self.0.requeue_failed(source_id, at).await
     }
 
-    async fn adopt_ended(
-        &self,
-        source_id: &str,
-        ended: Option<&str>,
-        destination: Option<&str>,
-        at: DateTime<Utc>,
-    ) -> Result<i64, DomainError> {
-        self.0.adopt_ended(source_id, ended, destination, at).await
+    async fn lost(&self, source_id: &str, mounted: &[String]) -> Result<i64, DomainError> {
+        self.0.lost(source_id, mounted).await
+    }
+
+    async fn resume_ended(&self, source_id: &str, mounted: &[String], at: DateTime<Utc>) -> Result<i64, DomainError> {
+        self.0.resume_ended(source_id, mounted, at).await
     }
 }
 

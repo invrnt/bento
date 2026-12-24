@@ -305,6 +305,7 @@ Joins and invites are persisted; restarting the API or the device does not cance
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | `/spaces/transfer` | `{asset_ids?: [...], folder_ids?: [...], target_space_id, target_folder_id?: str, target_album_id?: str, mode: "copy" \| "move"}` (≤ 2,000 ids, files and folders together) | `202 {transfer_id, accepted: n}`; `accepted` counts files, those inside the folders included |
+| GET | `/spaces/transfers` | – | `{items: [Transfer]}`: the ones that are running or can still be undone, newest first, at most 100 |
 | GET | `/spaces/transfers/{id}` | – | `Transfer` |
 | DELETE | `/spaces/transfers/{id}` | – | `Transfer`; cancels what has not started |
 | POST | `/spaces/transfers/{id}/undo` | – | `Transfer`; puts everything back |
@@ -335,9 +336,14 @@ request that makes no sense is `400 validation_failed` with `details.reason` `no
 **How it runs.** Each file is one `space_transfer` job, and one file is copied at a time. It is read as a stream, checked
 against its sha256 and stored in the target space, whose keys encrypt it. An original that is only in the cloud is
 downloaded to `cache/transfers`, removed after the copy, or at the next transfer when the process was killed. Before
-writing, free space must cover the file (twice the file when it is downloaded) plus 200 MB, or the item fails with
-`disk_full`. The id of the copy is chosen before anything is stored, so an attempt after a crash finds what the last one
+writing, free space must cover the file (twice the file when it is downloaded) plus 200 MB. The id of the copy is chosen before anything is stored, so an attempt after a crash finds what the last one
 left: there are never two copies.
+
+**When it waits.** A transfer goes after backups and uploads in the queue, and follows the same network rules as they do
+(Wi-Fi, battery, no connection; `POST /backup/run-now` lifts the Wi-Fi rule for it too). It also waits, without failing
+and without spending attempts, while the originals prepared on this device for their upload already take what they may of
+the disk (the backup budget: 10 % of the free space, between 200 MiB and 2 GiB), and while Telegram cannot be reached.
+`disk_full` is final only when the file would not fit even with no upload waiting. Meanwhile the state is `running`.
 
 **When the original goes to the trash** (this replaces "stored locally" of the first draft). A move trashes its original
 only when the copy is **durable**: it is live in a target space that is still open here, and its original, with the same
@@ -376,8 +382,9 @@ way up: the state stays `running` until they end.
 
 **Undo**: `POST …/undo`, at any moment of those 7 days, also while the transfer runs; `undoable` says whether there is
 anything to put back. The originals and folders leave the trash first; then the copies this transfer made go to the
-trash of the target, and only those: what the target already had stays. A copy whose original was purged meanwhile stays
-too, as a failed item. When it moved something, the source space must take changes (`404 space_not_found`,
+trash of the target, and only those: what the target already had stays. A copy whose original is not back stays too, as a
+failed item (`asset_not_found`): it was purged, or somebody sent it or its folder to the trash. So an undo never leaves
+both in the trash. Failed items that left a copy count for `undoable`. When it moved something, the source space must take changes (`404 space_not_found`,
 `409 space_not_ready`). In a target that ended there is nothing left to trash. It may be repeated, and one that a restart
 cut in half goes on by itself. Any member can restore or trash the same items by hand.
 
@@ -407,7 +414,8 @@ The `space_rekey` and `space_unmount` jobs count in the Activity group `sync`; `
   are not known. Dismissing the space ends its notice.
 - `space_key_changed` ends when the member is verified again or the mark is cleared.
 - `space_bulk_trash` shows for 72 h since this device found out, also when the items were restored. Its `count` may grow
-  under the same id. What was trashed before this device caught up with the space does not count.
+  under the same id. What was trashed before this device caught up with the space does not count. Items dated after now
+  count as trashed now.
 - None of these depends on `Space.notify`, which is for what others add (below).
 
 What other members did ("Novedades"):
@@ -427,6 +435,8 @@ What other members did ("Novedades"):
 - It is derived from the items: `added` counts what is still there, `trashed` what is still in the trash, with the content
   of trashed folders. It goes back 30 days at most, and starts when this device first caught up with the space: what a
   new device or a new member downloads is not news.
+- Dates are those of the device of whoever did it. One that is ahead of this device keeps its own day, is announced once,
+  and does not silence what the same person adds later.
 - `seen`: the entry was shown or dismissed here. It is `false` again when it grows. The strip shows the entries with
   `kind: "added"` and `seen: false`.
 - `notify: true`: post one system notification for this entry now. The engine decides: only `added`, only while
@@ -614,20 +624,37 @@ entry point. Released clients that send neither keep seeing the personal space.
 3. At the end: `done` items, `failures` by code (§ 7). For a move, "Deshacer" → `POST /spaces/transfers/{id}/undo`. Do not
    call `/trash/restore`: it would leave the copy in the other space. Offer it while `undoable`.
 4. "Cancelar" → `DELETE /spaces/transfers/{id}`. `404 space_transfer_not_found`: forgotten after 7 days; close the toast.
+5. When the client starts: `GET /spaces/transfers`. Follow the `running` ones from step 2, and offer "Deshacer" for the
+   rest.
 
 Warn "Los verán todas las personas de …" before the first transfer into a shared space; the engine does not.
 
 **Backup folder of a space** (desktop, Android):
 
+Two rules hold everywhere. **A file's destination is fixed the first time it is seen**: another destination is only for
+files never seen before, and an edit of a known file goes where that file already goes. **Nothing is sent to a shared
+space unless the person chose it for those files**: when a space ends, only a source that goes to the personal space
+takes its files by itself; the others wait.
+
 1. The person picks the destination in Ajustes › Respaldo and confirms who will see the photos.
 2. `POST /backup/sources` with `space_id`, or `PATCH /backup/sources/{id}` `{space_id}`. Leave `since_ms` out: only new
-   photos go to a shared space. Say "Solo las fotos nuevas" when the answer has `since_ms`.
+   photos go to a shared space. Say "Solo las fotos nuevas" when the answer has `since_ms`. Send `space_id` only when the
+   person has just chosen it, never along with another change: it is an explicit choice even when it is the destination
+   the source already had (step 5).
 3. Pick "Mi espacio" again → `PATCH {space_id: "personal"}`. `since_ms` stays; send `since_ms: null` too when the person
    also wants what the folder had before.
 4. `GET /backup/sources`: `state: "paused"` with `error: "space_ended"` → "Familia ya no está. Elige dónde guardar las
    fotos de esta carpeta", with the picker of step 2. `error: "space_not_ready"` → it goes on by itself.
-5. "Liberar espacio" (Android) keeps using `free-up-space/preview` and deletes nothing that is not in it. When some of it
-   is only in a shared space, tell the person that it will be there only while they are in that space.
+5. `space_ended_files` greater than 0, in any state: files that were only in a space that ended, or were waiting to go
+   there. Until somebody chooses they are not backed up. The `PATCH` of step 2 sends to the chosen space **all of those
+   that are still on the device**, and, from then on, the new files of the folder. When the destination itself was the one
+   that ended, its start point (`since_ms`) stays, unless the request sends another. Nothing else goes: not what is
+   already in another space, nor what is older than the start point. So confirm with the number: "Se enviarán 37 fotos a
+   Casa, y las nuevas desde ahora. Las verán todas las personas de Casa." Read it again just before asking.
+6. "Liberar espacio" (Android): `free-up-space/preview` leaves out what changed on the phone since it was backed up. Call
+   it again right before the system's delete request and ask to delete nothing that is not in that answer; then
+   `confirm`. Each item has the `space_id` its copy is in: when it is not `personal`, tell the person that it will be
+   there only while they are in that space.
 
 **Novedades** (all but the CLI):
 

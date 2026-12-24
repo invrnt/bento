@@ -14,7 +14,7 @@ use bento_domain::storage::{BlobKind, StorageBackend};
 use chrono::{DateTime, Utc};
 use rusqlite::types::Value;
 
-use super::repositories::{FILE_COLUMNS, query_files};
+use super::repositories::{FILE_COLUMNS, IN_CHUNK, query_files};
 use super::sql::{DbExt, db_err, opt_time, placeholders, sql_err, text_values, to_db_time};
 use crate::db::Database;
 use crate::repositories::space_filter::{in_live_folder, in_scope};
@@ -109,60 +109,60 @@ impl SQLiteMediaBackupCatalog {
     }
 
     /// Live assets of `scope` whose original is in the cloud: one of a space that ended does not vouch for a file, nor
-    /// one inside a folder that is in the trash.
+    /// one inside a folder that is in the trash, nor one whose message was deleted from the cloud.
     pub async fn verified_originals(
         &self,
         asset_ids: &[String],
         scope: &SpaceScope,
     ) -> Result<HashMap<String, String>, DomainError> {
-        if asset_ids.is_empty() {
-            return Ok(HashMap::new());
+        let mut verified = HashMap::new();
+        for chunk in asset_ids.chunks(IN_CHUNK) {
+            let sql = format!(
+                "SELECT assets.id, assets.sha256 FROM assets JOIN blob_refs ON blob_refs.asset_id = assets.id \
+                 WHERE assets.id IN ({}) AND assets.deleted_at IS NULL AND blob_refs.kind = ? \
+                 AND blob_refs.backend = ? AND blob_refs.remote_deleted_at IS NULL AND {} AND {}",
+                placeholders(chunk.len()),
+                in_scope("assets", "assets", scope),
+                in_live_folder("assets")
+            );
+            let mut params = text_values(chunk);
+            params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
+            params.push(Value::Text(StorageBackend::Telegram.as_str().to_owned()));
+            verified.extend(self.db.read(|conn| {
+                let mut statement = conn.prepare(&sql).map_err(sql_err)?;
+                let rows = statement
+                    .query_map(rusqlite::params_from_iter(params.iter()), |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })
+                    .map_err(sql_err)?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(sql_err)?;
+                Ok(rows)
+            })?);
         }
-        let sql = format!(
-            "SELECT assets.id, assets.sha256 FROM assets JOIN blob_refs ON blob_refs.asset_id = assets.id \
-             WHERE assets.id IN ({}) AND assets.deleted_at IS NULL AND blob_refs.kind = ? AND blob_refs.backend = ? \
-             AND {} AND {}",
-            placeholders(asset_ids.len()),
-            in_scope("assets", "assets", scope),
-            in_live_folder("assets")
-        );
-        let mut params = text_values(asset_ids);
-        params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
-        params.push(Value::Text(StorageBackend::Telegram.as_str().to_owned()));
-        self.db.read(|conn| {
-            let mut statement = conn.prepare(&sql).map_err(sql_err)?;
-            let rows = statement
-                .query_map(rusqlite::params_from_iter(params.iter()), |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })
-                .map_err(sql_err)?
-                .collect::<rusqlite::Result<HashMap<_, _>>>()
-                .map_err(sql_err)?;
-            Ok(rows)
-        })
+        Ok(verified)
     }
 
     pub async fn mark_freed(&self, source_ids: &[String], media_ids: &[String]) -> Result<i64, DomainError> {
         if source_ids.is_empty() || media_ids.is_empty() {
             return Ok(0);
         }
-        let where_sql = format!(
-            "source_id IN ({}) AND source_key IN ({}) AND state = ?",
-            placeholders(source_ids.len()),
-            placeholders(media_ids.len())
-        );
-        let mut params = text_values(source_ids);
-        params.extend(text_values(media_ids));
-        params.push(Value::Text(BackupFileState::Done.as_str().to_owned()));
+        let freed = [("state", Value::Text(BackupFileState::Freed.as_str().to_owned()))];
         self.db.write(|conn| {
-            let changed = conn
-                .update_where(
-                    "backup_files",
-                    &[("state", Value::Text(BackupFileState::Freed.as_str().to_owned()))],
-                    &where_sql,
-                    &params,
-                )
-                .map_err(db_err)?;
+            let mut changed = 0;
+            for chunk in media_ids.chunks(IN_CHUNK) {
+                let where_sql = format!(
+                    "source_id IN ({}) AND source_key IN ({}) AND state = ?",
+                    placeholders(source_ids.len()),
+                    placeholders(chunk.len())
+                );
+                let mut params = text_values(source_ids);
+                params.extend(text_values(chunk));
+                params.push(Value::Text(BackupFileState::Done.as_str().to_owned()));
+                changed += conn
+                    .update_where("backup_files", &freed, &where_sql, &params)
+                    .map_err(db_err)?;
+            }
             Ok(changed as i64)
         })
     }
@@ -253,6 +253,7 @@ mod tests {
             )?;
             for (id, space, folder, deleted, backend) in [
                 ("mine", "personal", None, None, "telegram"),
+                ("lost", "personal", None, None, "telegram"),
                 ("family", "spc_a", None, None, "telegram"),
                 ("ended", "spc_b", None, None, "telegram"),
                 ("trashed", "personal", None, Some("2026-01-02"), "telegram"),
@@ -271,11 +272,15 @@ mod tests {
                     [id, backend, space],
                 )?;
             }
+            conn.execute(
+                "UPDATE blob_refs SET remote_deleted_at = '2026-01-02' WHERE id = 'b_lost'",
+                [],
+            )?;
             Ok(())
         })
         .unwrap();
         let catalog = SQLiteMediaBackupCatalog::new(db);
-        let ids: Vec<String> = ["mine", "family", "ended", "trashed", "in_trash", "here"]
+        let ids: Vec<String> = ["mine", "lost", "family", "ended", "trashed", "in_trash", "here"]
             .map(str::to_owned)
             .to_vec();
         let found = |scope: SpaceScope| {

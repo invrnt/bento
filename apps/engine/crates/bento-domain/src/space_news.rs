@@ -1,7 +1,7 @@
 //! What the other members of a shared space did with its content ("Novedades"): grouping by person, kind and day, what
 //! this device already told, and a member who sends many items to the trash at once.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,16 @@ struct NotifiedMark {
     /// The latest day this person was told about; earlier ones went with it.
     day: NaiveDate,
     at: DateTime<Utc>,
+    /// Days told that had not come: the clock of whoever added those items was ahead. They say nothing about the days
+    /// before them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    ahead: BTreeSet<NaiveDate>,
+}
+
+impl NotifiedMark {
+    fn covers(&self, day: NaiveDate) -> bool {
+        day <= self.day || self.ahead.contains(&day)
+    }
 }
 
 /// What this device told about one space.
@@ -136,31 +146,43 @@ pub fn group_news(mut actions: Vec<SpaceAction>, zone: Option<&str>) -> Vec<Spac
 
 impl NewsMarks {
     /// Set `seen` and `notify`. `notify`: only additions, only while the space notifies, once per person and day of
-    /// this device, and only the newest entry of each person.
+    /// this device, and only the newest entry of each person. Entries of days that have not come (somebody's clock is
+    /// ahead) are told once and never stand for the newest one.
     pub fn apply(&self, news: &mut [SpaceNews], notify: bool, now: DateTime<Utc>, zone: Option<&str>) {
         let today = local_date(now, zone);
-        let mut newest: HashMap<i64, usize> = HashMap::new();
+        // By person: the entries to tell, and whether the newest one that is not ahead is among them.
+        let mut candidates: HashMap<i64, (Vec<usize>, bool)> = HashMap::new();
         for (index, entry) in news.iter_mut().enumerate() {
             entry.seen = self
                 .seen
                 .get(&entry.id)
                 .is_some_and(|mark| entry.count <= mark.count && entry.last_at <= mark.last_at);
             if entry.kind == SpaceEventKind::Added {
-                newest.entry(entry.user.user_id).or_insert(index);
+                let (indexes, has_newest) = candidates.entry(entry.user.user_id).or_default();
+                let ahead = entry.day > today;
+                if ahead || !*has_newest {
+                    indexes.push(index);
+                }
+                *has_newest |= !ahead;
             }
         }
-        for (user_id, index) in newest {
-            let entry = &mut news[index];
-            let told = self
-                .notified
-                .get(&user_id)
-                .is_some_and(|mark| entry.day <= mark.day || local_date(mark.at, zone) == today);
-            entry.notify = notify && !entry.seen && !told;
+        for (user_id, (indexes, _)) in candidates {
+            let mark = self.notified.get(&user_id);
+            if !notify || mark.is_some_and(|mark| local_date(mark.at, zone) == today) {
+                continue;
+            }
+            let untold = indexes
+                .into_iter()
+                .find(|index| !news[*index].seen && !mark.is_some_and(|mark| mark.covers(news[*index].day)));
+            if let Some(index) = untold {
+                news[index].notify = true;
+            }
         }
     }
 
     /// Write down what the client showed. Ids that are not entries are ignored; marks only move forward.
-    pub fn mark(&mut self, mark: SpaceNewsMark, entries: &[SeenNews], now: DateTime<Utc>) {
+    pub fn mark(&mut self, mark: SpaceNewsMark, entries: &[SeenNews], now: DateTime<Utc>, zone: Option<&str>) {
+        let today = local_date(now, zone);
         for entry in entries {
             let Some((_, user_id, day)) = parse_news_id(&entry.id) else {
                 continue;
@@ -175,9 +197,17 @@ impl NewsMarks {
                     kept.last_at = kept.last_at.max(entry.last_at);
                 }
                 SpaceNewsMark::Notified => {
-                    let kept = self.notified.entry(user_id).or_insert(NotifiedMark { day, at: now });
-                    kept.day = kept.day.max(day);
+                    let told = day.min(today);
+                    let kept = self.notified.entry(user_id).or_insert(NotifiedMark {
+                        day: told,
+                        at: now,
+                        ahead: BTreeSet::new(),
+                    });
+                    kept.day = kept.day.max(told);
                     kept.at = now;
+                    if day > today {
+                        kept.ahead.insert(day);
+                    }
                 }
             }
         }
@@ -185,31 +215,47 @@ impl NewsMarks {
         let oldest = (now - Duration::days(SPACE_NEWS_DAYS + 2)).date_naive();
         self.seen
             .retain(|id, _| parse_news_id(id).is_some_and(|(_, _, day)| day >= oldest));
+        for kept in self.notified.values_mut() {
+            kept.ahead.retain(|day| *day >= oldest);
+        }
     }
 }
 
 /// The last time one member sent more than [`BULK_TRASH_ITEMS`] items to the trash within [`BULK_TRASH_HOURS`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BulkTrash {
-    /// The first of those items; it identifies the notice and never changes.
+    /// The first of those items, never later than when this device found out; it identifies the notice and never
+    /// changes.
     pub start: DateTime<Utc>,
     pub count: i64,
+    /// Of those told, the ones dated after now: the clock of that member is ahead.
+    #[serde(default)]
+    pub ahead: i64,
     /// When this device found out.
     pub noticed_at: DateTime<Utc>,
 }
 
-/// `known` brought up to date with when that member's items were sent to the trash (`times`, in any order).
+/// `known` brought up to date with when that member's items were sent to the trash (`times`, in any order). What says it
+/// was after `now` was now, so a clock that is ahead neither hides anything nor silences that member until then.
 pub fn bulk_trash(known: Option<BulkTrash>, mut times: Vec<DateTime<Utc>>, now: DateTime<Utc>) -> Option<BulkTrash> {
     let window = Duration::hours(BULK_TRASH_HOURS);
+    let dated = times.len();
+    times.retain(|at| *at <= now);
+    let ahead = (dated - times.len()) as i64;
+    let told = known.as_ref().map_or(0, |known| known.ahead.min(ahead));
     times.sort_unstable();
+    times.resize(times.len() + (ahead - told) as usize, now);
     let within = |start: DateTime<Utc>| {
         let from = times.partition_point(|at| *at < start);
         let to = times.partition_point(|at| *at < start + window);
         to - from
     };
+    // Those dated after now are told with the notice whose day it still is.
+    let told_with = |start: DateTime<Utc>| if now < start + window { ahead } else { told };
     let known = known.map(|known| BulkTrash {
         // What was restored since was sent there all the same.
-        count: known.count.max(within(known.start) as i64),
+        count: known.count.max(within(known.start) as i64 + told),
+        ahead: told_with(known.start),
         ..known
     });
     // Another one starts only after the known one: the same items are not told twice.
@@ -220,6 +266,7 @@ pub fn bulk_trash(known: Option<BulkTrash>, mut times: Vec<DateTime<Utc>>, now: 
         (count > BULK_TRASH_ITEMS).then(|| BulkTrash {
             start: *start,
             count: count as i64,
+            ahead: told_with(*start),
             noticed_at: now,
         })
     });
@@ -297,7 +344,7 @@ mod tests {
     fn what_was_seen_is_news_again_only_when_it_grows() {
         let mut marks = NewsMarks::default();
         let mut news = group_news(vec![added(2, at(2, 10, 0), "a")], None);
-        marks.mark(SpaceNewsMark::Seen, &[shown(&news[0])], at(2, 11, 0));
+        marks.mark(SpaceNewsMark::Seen, &[shown(&news[0])], at(2, 11, 0), None);
         marks.apply(&mut news, true, at(2, 11, 0), None);
         assert!(news[0].seen && !news[0].notify);
         // An item from earlier that day arrives late.
@@ -336,7 +383,7 @@ mod tests {
             count: 1,
             last_at: at(2, 10, 0),
         };
-        marks.mark(SpaceNewsMark::Notified, &[told], at(2, 11, 0));
+        marks.mark(SpaceNewsMark::Notified, &[told], at(2, 11, 0), None);
         // The marks survive a restart.
         let marks: NewsMarks = serde_json::from_str(&serde_json::to_string(&marks).unwrap()).unwrap();
         actions.push(added(2, at(2, 12, 0), "more"));
@@ -348,6 +395,51 @@ mod tests {
         );
         actions.push(added(2, at(3, 10, 0), "next"));
         assert!(due(&marks, &actions, true, at(3, 11, 0)).contains(&"added:2:2026-03-03".to_string()));
+    }
+
+    #[test]
+    fn a_clock_that_is_ahead_is_told_once_and_silences_nobody() {
+        let mut marks = NewsMarks::default();
+        let wrong = added(2, at(25, 10, 0), "wrong");
+        // Announces what is due, as a client does.
+        let mut told = |actions: &[SpaceAction], now| -> Vec<String> {
+            let mut news = group_news(actions.to_vec(), None);
+            marks.apply(&mut news, true, now, None);
+            news.retain(|entry| entry.notify);
+            let shown: Vec<SeenNews> = news.iter().map(shown).collect();
+            marks.mark(SpaceNewsMark::Notified, &shown, now, None);
+            marks = serde_json::from_str(&serde_json::to_string(&marks).unwrap()).unwrap();
+            news.into_iter().map(|entry| entry.id).collect()
+        };
+        let mut actions = vec![wrong];
+        assert_eq!(told(&actions, at(2, 9, 0)), ["added:2:2026-03-25"]);
+        assert!(told(&actions, at(3, 9, 0)).is_empty(), "told already");
+        actions.push(added(2, at(4, 8, 0), "right"));
+        assert_eq!(told(&actions, at(4, 9, 0)), ["added:2:2026-03-04"]);
+        assert!(told(&actions, at(5, 9, 0)).is_empty());
+        actions.push(added(2, at(6, 8, 0), "again"));
+        assert_eq!(told(&actions, at(6, 9, 0)), ["added:2:2026-03-06"]);
+        assert!(told(&actions, at(26, 9, 0)).is_empty(), "that day came and it was told");
+    }
+
+    #[test]
+    fn a_bulk_with_a_clock_that_is_ahead_is_told_now_and_hides_no_other() {
+        let ahead = vec![at(25, 0, 0); 201];
+        let first = bulk_trash(None, ahead.clone(), at(2, 0, 0)).unwrap();
+        assert_eq!((first.start, first.count, first.ahead), (at(2, 0, 0), 201, 201));
+        let later = bulk_trash(Some(first.clone()), ahead.clone(), at(4, 0, 0)).unwrap();
+        assert_eq!(later, first, "the same items are not told every day");
+        let grown = bulk_trash(Some(first.clone()), vec![at(25, 0, 0); 500], at(2, 1, 0)).unwrap();
+        assert_eq!((grown.start, grown.count, grown.ahead), (first.start, 500, 500));
+
+        let mut times = ahead;
+        times.extend(vec![at(5, 0, 0); 250]);
+        let next = bulk_trash(Some(first), times, at(5, 1, 0)).unwrap();
+        assert_eq!((next.start, next.count), (at(5, 0, 0), 250));
+        // An hour ahead: once it comes, they are the same ones.
+        let soon = bulk_trash(None, vec![at(7, 1, 0); 300], at(7, 0, 0)).unwrap();
+        let same = bulk_trash(Some(soon.clone()), vec![at(7, 1, 0); 300], at(7, 2, 0)).unwrap();
+        assert_eq!((same.start, same.count, same.ahead), (soon.start, 300, 0));
     }
 
     #[test]
@@ -363,7 +455,7 @@ mod tests {
             entry("added:2:2025-01-01"),
             entry("added:2:2026-03-01"),
         ];
-        marks.mark(SpaceNewsMark::Seen, &entries, at(2, 0, 0));
+        marks.mark(SpaceNewsMark::Seen, &entries, at(2, 0, 0), None);
         assert_eq!(marks.seen.keys().collect::<Vec<_>>(), ["added:2:2026-03-01"]);
     }
 
@@ -389,6 +481,7 @@ mod tests {
         let known = BulkTrash {
             start: at(1, 0, 0),
             count: 201,
+            ahead: 0,
             noticed_at: at(1, 1, 0),
         };
         let more = bulk_trash(Some(known.clone()), vec![at(1, 2, 0); 500], at(1, 3, 0)).unwrap();

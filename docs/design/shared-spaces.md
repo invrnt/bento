@@ -208,8 +208,14 @@ route of the OpenAPI contract that is in neither table fails the test) and `the_
 - Copy and move with undo. A move trashes the original only once the copy is confirmed in the target's channel: waiting
   for the upload costs time, and losing the only good copy because a space ended would cost the file.
 - Backup folders with a destination (D10). A shared one takes only new files, pauses when its space ends and never falls
-  back to the personal space. Files whose space was purged are backed up again once the folder has a destination.
-- "Liberar espacio" needs a live, verified original in the personal space or in a mounted one.
+  back to the personal space. Two decisions of the review of PR #301:
+  - A file's destination is fixed the first time it is seen. Changing it for a folder affects only files never seen
+    before; edits of a known file go where that file already goes. Otherwise cropping an old photo would share it.
+  - Nothing is sent to a shared space that the person did not choose for those files. When a space ends, its files are
+    handed over by themselves only to the personal space, if the folder goes there by then. Otherwise they wait for a
+    choice, and the client says how many will be sent.
+- "Liberar espacio" needs a live, verified original in the personal space or in a mounted one, and that the photo on the
+  phone is still the version that was backed up.
 - `GET /spaces/{id}/events` is derived from the items, so the `space_events` table of 0015 is not used. What each device
   showed and announced is in `space.news`.
 - `space_bulk_trash`, told once.
@@ -225,6 +231,10 @@ Known limits of 36b:
   up with the space, is history here and not news.
 - Changing the time zone regroups the days, and an entry can count as new once more.
 - A transfer is known only to the device that started it, so only that one can undo it as a whole.
+- A file moved to another phone folder, or renamed in a desktop folder, counts as new for the folder that finds it, and
+  goes to the destination of that folder.
+- Between the preview of "Liberar espacio" and the system's delete there is a moment in which an edit is not seen: the
+  client reads the preview again right before asking.
 
 For the clients (Stages 37–39): pass `space` on every listing and drop the cursors when it changes; `added_by` is absent
 when unknown.

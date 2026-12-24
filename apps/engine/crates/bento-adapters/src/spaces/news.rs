@@ -182,6 +182,10 @@ mod tests {
         let later = since + Duration::hours(1);
         db.with_conn(|conn| {
             conn.execute(
+                "INSERT INTO spaces (id, kind, role, created_at, updated_at) VALUES ('spc_a', 'shared', 'owner', 'x', 'x')",
+                [],
+            )?;
+            conn.execute(
                 "INSERT INTO space_members (space_id, user_id, name, role, sign_pub, box_pub, key_version, added_at) \
                  VALUES ('spc_a', 2, 'Carlos', 'member', 'k', 'k', 1, 'x')",
                 [],

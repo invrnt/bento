@@ -1101,7 +1101,10 @@ fn migration_0019_keeps_a_populated_library_and_its_backups_personal() {
 
     assert_eq!(kept(&path), before);
     assert_eq!(
-        scalar::<i64>(&path, "SELECT count(*) FROM backup_files WHERE space_id IS NULL"),
+        scalar::<i64>(
+            &path,
+            "SELECT count(*) FROM backup_files WHERE space_id IS NULL AND pinned = 0"
+        ),
         2
     );
     for (table, rows) in [

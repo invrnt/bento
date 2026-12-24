@@ -2,6 +2,7 @@
 -- tests/fixtures/alembic/0019_space_transfers.sql. Copies and moves between spaces with their items and folders
 -- (docs/api/shared-spaces-contract.md, section 7), and where each backed-up file goes. Device-local, never synced.
 ALTER TABLE backup_files ADD COLUMN space_id VARCHAR(64);
+ALTER TABLE backup_files ADD COLUMN pinned BOOLEAN DEFAULT 0 NOT NULL;
 CREATE TABLE space_transfers (
 	id VARCHAR(64) NOT NULL, 
 	mode VARCHAR(8) NOT NULL, 

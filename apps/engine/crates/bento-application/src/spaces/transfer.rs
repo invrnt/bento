@@ -9,6 +9,9 @@
 //!   here, with its original confirmed in the Telegram channel of that space. Until then the item is `stored`, and
 //!   whatever goes wrong leaves the original where it was.
 //!
+//! A copy waits, without spending an attempt, while the originals prepared on this device already fill what they may
+//! take of the disk (they are uploaded meanwhile) and while the cloud is out of reach.
+//!
 //! `settle` closes what waited for an upload, a lost job or a stopped process; the worker calls it after every upload
 //! and every so often.
 
@@ -23,23 +26,27 @@ use tokio::sync::Mutex;
 
 use bento_domain::assets::Asset;
 use bento_domain::details;
-use bento_domain::errors::{ASSET_NOT_FOUND, DomainError, FOLDER_NOT_FOUND, INTEGRITY_FAILED, VALIDATION_FAILED};
+use bento_domain::errors::{
+    ASSET_NOT_FOUND, DomainError, FOLDER_NOT_FOUND, INTEGRITY_FAILED, TELEGRAM_NETWORK, VALIDATION_FAILED,
+};
 use bento_domain::jobs::{Job, JobStatus, JobType};
 use bento_domain::space_transfer::{
-    MAX_TRANSFER_FAILURES, MAX_TRANSFER_IDS, SPACE_TRANSFER_COPY_GONE, SPACE_TRANSFER_NOT_FOUND,
-    SPACE_TRANSFER_UPLOAD_FAILED, SpaceTransfer, StoredCopy, TRANSFER_RETENTION_DAYS, TransferCounts, TransferFolder,
-    TransferItem, TransferItemStatus, TransferMode, TransferState,
+    MAX_LISTED_TRANSFERS, MAX_TRANSFER_FAILURES, MAX_TRANSFER_IDS, SPACE_TRANSFER_COPY_GONE, SPACE_TRANSFER_NOT_FOUND,
+    SPACE_TRANSFER_UPLOAD_FAILED, SpaceTransfer, StoredCopy, TRANSFER_RETENTION_DAYS, TRASHING_ORIGINAL,
+    TransferCounts, TransferFolder, TransferItem, TransferItemStatus, TransferMode, TransferState,
 };
 use bento_domain::spaces::{SPACE_ID_PARAM, SPACE_MISMATCH, SPACE_NOT_FOUND, require_same_space};
+use bento_ports::backup::StagedUploadsPort;
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort, NewJob};
 use bento_ports::repositories::{AlbumRepositoryPort, AssetRepositoryPort, ClockPort, FolderRepositoryPort};
 use bento_ports::space_transfers::SpaceTransferRepositoryPort;
 
+use crate::backup::STAGING_RETRY_SECONDS;
 use crate::content::AssetContentService;
 use crate::drive::{CreateFolderCommand, DriveUseCases, MoveAssetCommand};
 use crate::ingestion::assets::AssetIngestionService;
 use crate::spaces::access::SpaceAccess;
-use crate::storage_pipeline::{REMOTE_UPLOAD_MAX_ATTEMPTS, REMOTE_UPLOAD_PRIORITY_ORIGINAL};
+use crate::storage_pipeline::REMOTE_UPLOAD_MAX_ATTEMPTS;
 use crate::trash::TrashService;
 use crate::upload::{CopiedAsset, UploadAssetCommand};
 use crate::work::DISK_FULL_CODE;
@@ -49,8 +56,12 @@ pub const REASON_NOTHING_SELECTED: &str = "nothing_selected";
 pub const REASON_TOO_MANY_IDS: &str = "too_many_ids";
 pub const REASON_SAME_SPACE: &str = "same_space";
 
-/// Moves checked per [`SpaceTransferService::settle`].
+/// After the backup (5 and 6) and what the person is looking at: a big transfer never holds back new photos.
+pub const SPACE_TRANSFER_PRIORITY: i64 = 8;
+/// Items of one transfer looked at per [`SpaceTransferService::settle`].
 const SETTLE_LIMIT: usize = 500;
+/// How soon a copy that failed because the cloud is out of reach is tried again.
+const OFFLINE_RETRY_SECONDS: f64 = 30.0;
 
 /// Failures another attempt would only repeat.
 const PERMANENT: [&str; 7] = [
@@ -113,6 +124,12 @@ pub struct SpaceTransferDeps {
     pub temp_dir: PathBuf,
     /// Free disk space, when the device knows it.
     pub free_bytes: Arc<dyn Fn() -> Option<i64> + Send + Sync>,
+    /// Prepared originals that wait on this device for their upload (`None`: they stay here), and how much they may
+    /// take together.
+    pub staged: Option<Arc<dyn StagedUploadsPort>>,
+    pub staging_budget: Arc<dyn Fn() -> i64 + Send + Sync>,
+    /// Whether the cloud can be used now.
+    pub remote_ready: Arc<dyn Fn() -> bool + Send + Sync>,
     pub next_id: Arc<dyn Fn() -> String + Send + Sync>,
 }
 
@@ -160,7 +177,7 @@ fn job_for(item: &TransferItem, target_space_id: &str) -> NewJob {
     payload.insert(SPACE_ID_PARAM.into(), json!(target_space_id));
     NewJob {
         r#type: JobType::SpaceTransfer,
-        priority: REMOTE_UPLOAD_PRIORITY_ORIGINAL,
+        priority: SPACE_TRANSFER_PRIORITY,
         payload,
         options: EnqueueOptions {
             asset_id: Some(item.source_asset_id.clone()),
@@ -406,14 +423,30 @@ impl SpaceTransferService {
 
     pub async fn get(&self, transfer_id: &str) -> Result<TransferView, DomainError> {
         let transfer = self.require(transfer_id).await?;
-        let counts = self.deps.transfers.counts(transfer_id).await?;
+        self.view(transfer).await
+    }
+
+    /// The transfers a client can still follow or undo, newest first: how one that was closed meanwhile finds them.
+    pub async fn list(&self) -> Result<Vec<TransferView>, DomainError> {
+        let mut views = Vec::new();
+        for transfer in self.deps.transfers.recent(MAX_LISTED_TRANSFERS).await? {
+            let view = self.view(transfer).await?;
+            if view.state == TransferState::Running || view.undoable {
+                views.push(view);
+            }
+        }
+        Ok(views)
+    }
+
+    async fn view(&self, transfer: SpaceTransfer) -> Result<TransferView, DomainError> {
+        let counts = self.deps.transfers.counts(&transfer.id).await?;
         let failures = match counts.failed {
             0 => Vec::new(),
-            _ => self.deps.transfers.failed(transfer_id, MAX_TRANSFER_FAILURES).await?,
+            _ => self.deps.transfers.failed(&transfer.id, MAX_TRANSFER_FAILURES).await?,
         };
         Ok(TransferView {
             state: transfer.state(&counts),
-            undoable: transfer.undone_at.is_none() && counts.waiting + counts.copied() > 0,
+            undoable: transfer.undone_at.is_none() && counts.undoable(),
             transfer,
             counts,
             failures,
@@ -440,12 +473,15 @@ impl SpaceTransferService {
     }
 
     /// Puts everything back: the moved originals leave the trash first, then the copies this transfer made go to it.
-    /// Items the target already had stay. At any moment of the transfer, while this device remembers it.
+    /// Items the target already had stay, and so does the only copy left: when the original is in the trash because of
+    /// somebody else, alone or with its folder, or is gone. At any moment of the transfer, while this device remembers it.
     pub async fn undo(&self, transfer_id: &str) -> Result<TransferView, DomainError> {
         let transfer = self.require(transfer_id).await?;
-        let counts = self.deps.transfers.counts(transfer_id).await?;
-        if transfer.mode == TransferMode::Move && counts.done > 0 {
-            self.deps.spaces.require_writable(&transfer.source_space_id).await?;
+        if transfer.mode == TransferMode::Move {
+            let items = self.deps.transfers.items(transfer_id).await?;
+            if items.iter().any(TransferItem::may_have_trashed_original) {
+                self.deps.spaces.require_writable(&transfer.source_space_id).await?;
+            }
         }
         self.target_is_open(&transfer).await?;
         self.deps
@@ -480,7 +516,7 @@ impl SpaceTransferService {
             ids.extend(
                 items
                     .iter()
-                    .filter(|item| item.status == TransferItemStatus::Done)
+                    .filter(|item| item.may_have_trashed_original())
                     .map(|item| item.source_asset_id.clone()),
             );
             if !ids.is_empty() {
@@ -499,8 +535,8 @@ impl SpaceTransferService {
                 continue;
             }
             let from = item.status;
-            let original = deps.assets.get(&item.source_asset_id).await?;
-            let back = if original.is_some() {
+            let original_is_back = deps.transfers.is_live(&item.source_asset_id).await? == Some(true);
+            let back = if original_is_back {
                 if item.created && target_open {
                     already_gone(deps.drive.delete_asset(&item.copy_asset_id).await.map(|_| ()))?;
                 }
@@ -510,7 +546,7 @@ impl SpaceTransferService {
                     ..item
                 }
             } else {
-                // Purged from the trash meanwhile: the copy is all there is, and it stays.
+                // Purged or trashed meanwhile: the copy is all there is out of the trash, and it stays.
                 TransferItem {
                     status: TransferItemStatus::Failed,
                     created: false,
@@ -545,8 +581,12 @@ impl SpaceTransferService {
         ) else {
             return Ok(());
         };
-        if item.status == TransferItemStatus::Failed && transfer.undone_at.is_some() {
+        let over = item.status == TransferItemStatus::Failed && transfer.undone_at.is_some();
+        if over || !RUNNABLE.contains(&item.status) {
             return Ok(());
+        }
+        if transfer.undone_at.is_none() && self.staging_is_full().await? {
+            return self.postpone(job, STAGING_RETRY_SECONDS).await;
         }
         item.status = TransferItemStatus::Copying;
         item.error = None;
@@ -567,15 +607,27 @@ impl SpaceTransferService {
             return self.settle_item(&transfer.id, idx).await;
         };
         let last = job.attempts + 1 >= job.max_attempts;
-        if !last && !PERMANENT.contains(&error.code.as_str()) {
+        let permanent = PERMANENT.contains(&error.code.as_str());
+        let postponed = if error.is(DISK_FULL_CODE) {
+            // The uploads that wait here free their space when they end. With none, it will never fit.
+            (self.staged_bytes().await? > 0).then_some(STAGING_RETRY_SECONDS)
+        } else {
+            let offline = error.is(TELEGRAM_NETWORK) || !(self.deps.remote_ready)();
+            (!permanent && offline).then_some(OFFLINE_RETRY_SECONDS)
+        };
+        if postponed.is_some() || (!last && !permanent) {
+            self.forget_unmade_copy(&mut item).await?;
             if !item.created {
                 // Nothing of it exists yet: a cancel can still stop it.
                 item.status = TransferItemStatus::Pending;
-                transfers
-                    .advance(&item, &[TransferItemStatus::Copying], self.deps.clock.now())
-                    .await?;
             }
-            return Err(error);
+            transfers
+                .advance(&item, &[TransferItemStatus::Copying], self.deps.clock.now())
+                .await?;
+            return match postponed {
+                Some(seconds) => self.postpone(job, seconds).await,
+                None => Err(error),
+            };
         }
         {
             let _settling = self.settling.lock().await;
@@ -586,6 +638,42 @@ impl SpaceTransferService {
             return Err(error);
         }
         self.park(&transfer, idx, job, &error).await
+    }
+
+    async fn staged_bytes(&self) -> Result<i64, DomainError> {
+        match &self.deps.staged {
+            Some(staged) => staged.staged_bytes().await,
+            None => Ok(0),
+        }
+    }
+
+    /// The same budget as the backup: one file always fits when nothing is staged.
+    async fn staging_is_full(&self) -> Result<bool, DomainError> {
+        let staged = self.staged_bytes().await?;
+        Ok(staged > 0 && staged >= (self.deps.staging_budget)())
+    }
+
+    /// Another job for the item, later, with its attempts whole. The rest of the transfers waits too: they would find
+    /// the same.
+    async fn postpone(&self, job: &Job, seconds: f64) -> Result<(), DomainError> {
+        let options = EnqueueOptions {
+            asset_id: job.asset_id.clone(),
+            max_attempts: job.max_attempts,
+        };
+        self.deps
+            .jobs
+            .enqueue(job.type_, job.priority, job.payload.clone(), options)
+            .await?;
+        let until = self.deps.clock.now() + Duration::milliseconds((seconds * 1000.0).round() as i64);
+        self.deps.transfers.postpone(until).await
+    }
+
+    /// `created` is written before the copy is stored. An attempt that stored nothing leaves nothing to undo.
+    async fn forget_unmade_copy(&self, item: &mut TransferItem) -> Result<(), DomainError> {
+        if item.created && self.deps.transfers.is_live(&item.copy_asset_id).await?.is_none() {
+            item.created = false;
+        }
+        Ok(())
     }
 
     /// A failed job Activity can offer to retry, as for uploads, without repeating the attempts now.
@@ -775,12 +863,31 @@ impl SpaceTransferService {
         Ok(())
     }
 
-    /// Moves whose copy may have become durable. Costs one empty query when nothing is being moved.
+    /// Moves whose copy may have become durable. Costs one empty query when nothing is being moved. Each transfer gets
+    /// its turn, whatever the older ones wait for.
     pub async fn settle_stored(&self) -> Result<(), DomainError> {
-        let waiting = self.deps.transfers.stored(SETTLE_LIMIT).await?;
-        for copy in waiting {
-            let _settling = self.settling.lock().await;
-            self.settle_item(&copy.item.transfer_id, copy.item.idx).await?;
+        for transfer in self.deps.transfers.waiting_for_copies().await? {
+            let all = match self.spaces_of_move(&transfer).await {
+                Ok(()) => transfer.mode == TransferMode::Copy,
+                Err(error) if error.is(SPACE_NOT_FOUND) => true,
+                // Its keys are on their way.
+                Err(_) => continue,
+            };
+            for copy in self.deps.transfers.settleable(&transfer.id, all, SETTLE_LIMIT).await? {
+                let _settling = self.settling.lock().await;
+                if let Err(error) = self.settle_item(&transfer.id, copy.item.idx).await {
+                    tracing::warn!("Could not finish an item of a transfer between spaces: {}", error.code);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Both spaces of a move take changes now. A copy that is made needs neither.
+    async fn spaces_of_move(&self, transfer: &SpaceTransfer) -> Result<(), DomainError> {
+        if transfer.mode == TransferMode::Move {
+            self.deps.spaces.require_writable(&transfer.target_space_id).await?;
+            self.deps.spaces.require_writable(&transfer.source_space_id).await?;
         }
         Ok(())
     }
@@ -806,7 +913,34 @@ impl SpaceTransferService {
         match self.verdict(&transfer, &copy).await? {
             Verdict::Wait => Ok(()),
             Verdict::Fail(_) if retried => Ok(()),
-            Verdict::Fail(code) => self.fail(copy.item, from, code).await,
+            Verdict::Fail(code) => {
+                if copy.item.may_have_trashed_original() {
+                    // The process stopped right there last time, and now the copy is not what it was.
+                    let source = std::slice::from_ref(&copy.item.source_asset_id);
+                    match deps.trash.restore(source).await {
+                        Err(error) if !error.is(SPACE_NOT_FOUND) => return Err(error),
+                        _ => {}
+                    }
+                }
+                self.fail(copy.item, from, code).await
+            }
+            Verdict::Trash => {
+                let mut item = TransferItem {
+                    status: TransferItemStatus::Stored,
+                    error: Some(TRASHING_ORIGINAL.into()),
+                    ..copy.item
+                };
+                if !deps.transfers.advance(&item, &[from], deps.clock.now()).await? {
+                    return Ok(());
+                }
+                already_gone(deps.drive.delete_asset(&item.source_asset_id).await.map(|_| ()))?;
+                item.status = TransferItemStatus::Done;
+                item.error = None;
+                deps.transfers
+                    .advance(&item, &[TransferItemStatus::Stored], deps.clock.now())
+                    .await?;
+                self.close(transfer_id).await
+            }
             Verdict::Done => {
                 let done = TransferItem {
                     status: TransferItemStatus::Done,
@@ -819,18 +953,16 @@ impl SpaceTransferService {
         }
     }
 
-    /// Trashes the original of a move when its copy is durable, and only then.
+    /// The original of a move goes to the trash when its copy is durable, and only then.
     async fn verdict(&self, transfer: &SpaceTransfer, copy: &StoredCopy) -> Result<Verdict, DomainError> {
         if transfer.mode == TransferMode::Copy {
             return Ok(Verdict::Done);
         }
-        for space_id in [&transfer.target_space_id, &transfer.source_space_id] {
-            match self.deps.spaces.require_writable(space_id).await {
-                Ok(()) => {}
-                Err(error) if error.is(SPACE_NOT_FOUND) => return Ok(Verdict::Fail(SPACE_NOT_FOUND)),
-                // Its keys are on their way.
-                Err(_) => return Ok(Verdict::Wait),
-            }
+        match self.spaces_of_move(transfer).await {
+            Ok(()) => {}
+            Err(error) if error.is(SPACE_NOT_FOUND) => return Ok(Verdict::Fail(SPACE_NOT_FOUND)),
+            // Its keys are on their way.
+            Err(_) => return Ok(Verdict::Wait),
         }
         if !copy.live {
             return Ok(Verdict::Fail(SPACE_TRANSFER_COPY_GONE));
@@ -841,17 +973,11 @@ impl SpaceTransferService {
         if !copy.in_cloud {
             return Ok(Verdict::Wait);
         }
-        already_gone(
-            self.deps
-                .drive
-                .delete_asset(&copy.item.source_asset_id)
-                .await
-                .map(|_| ()),
-        )?;
-        Ok(Verdict::Done)
+        Ok(Verdict::Trash)
     }
 
-    async fn fail(&self, item: TransferItem, from: TransferItemStatus, code: &str) -> Result<(), DomainError> {
+    async fn fail(&self, mut item: TransferItem, from: TransferItemStatus, code: &str) -> Result<(), DomainError> {
+        self.forget_unmade_copy(&mut item).await?;
         let transfer_id = item.transfer_id.clone();
         let failed = TransferItem {
             status: TransferItemStatus::Failed,
@@ -895,6 +1021,8 @@ enum Verdict {
     /// Not yet: the original stays and the item too.
     Wait,
     Done,
+    /// The copy is durable: what is left of the move is its original.
+    Trash,
     /// It will not happen: the original stays, and the copy too.
     Fail(&'static str),
 }

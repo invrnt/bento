@@ -11,6 +11,11 @@ pub const MAX_TRANSFER_IDS: usize = 2_000;
 pub const TRANSFER_RETENTION_DAYS: i64 = 7;
 /// Failures `GET /spaces/transfers/{id}` lists; `failed` counts them all.
 pub const MAX_TRANSFER_FAILURES: usize = 100;
+/// Transfers `GET /spaces/transfers` lists: the unfinished ones and then the newest that can still be undone.
+pub const MAX_LISTED_TRANSFERS: usize = 100;
+/// `error` of a `stored` item whose original is being sent to the trash, written before that is done: a process that
+/// stops in between leaves a trace an undo can follow.
+pub const TRASHING_ORIGINAL: &str = "trashing_original";
 
 /// Unknown, or finished longer ago than [`TRANSFER_RETENTION_DAYS`].
 pub const SPACE_TRANSFER_NOT_FOUND: &str = "space_transfer_not_found";
@@ -89,6 +94,17 @@ pub struct TransferItem {
     pub error: Option<String>,
 }
 
+impl TransferItem {
+    /// This transfer sent the original to the trash, or was about to when the process stopped.
+    pub fn may_have_trashed_original(&self) -> bool {
+        match self.status {
+            TransferItemStatus::Done => true,
+            TransferItemStatus::Stored => self.error.as_deref() == Some(TRASHING_ORIGINAL),
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferFolder {
     pub transfer_id: String,
@@ -108,12 +124,18 @@ pub struct TransferCounts {
     pub stored: i64,
     pub done: i64,
     pub failed: i64,
+    /// Of `failed`: the ones that left a copy of this transfer in the target space.
+    pub kept: i64,
     pub cancelled: i64,
     pub undone: i64,
 }
 
 impl TransferCounts {
-    pub fn add(&mut self, status: TransferItemStatus, count: i64) {
+    /// `created`: this transfer made the copy of those items.
+    pub fn add(&mut self, status: TransferItemStatus, created: bool, count: i64) {
+        if created && status == TransferItemStatus::Failed {
+            self.kept += count;
+        }
         *match status {
             TransferItemStatus::Pending | TransferItemStatus::Copying => &mut self.waiting,
             TransferItemStatus::Stored => &mut self.stored,
@@ -135,6 +157,11 @@ impl TransferCounts {
     /// Items whose copy is in the target space.
     pub fn copied(&self) -> i64 {
         self.stored + self.done
+    }
+
+    /// Whether an undo has something to stop or to take back.
+    pub fn undoable(&self) -> bool {
+        self.waiting + self.copied() + self.kept > 0
     }
 }
 
@@ -198,7 +225,7 @@ mod tests {
     fn counts(statuses: &[TransferItemStatus]) -> TransferCounts {
         let mut counts = TransferCounts::default();
         for status in statuses {
-            counts.add(*status, 1);
+            counts.add(*status, false, 1);
         }
         counts
     }
@@ -242,5 +269,34 @@ mod tests {
         let counts = counts(&[Pending, Copying, Stored, Done, Failed, Cancelled, Undone]);
         assert_eq!((counts.total(), counts.copied(), counts.waiting), (7, 2, 2));
         assert!(Stored.is_open() && !Failed.is_open());
+    }
+
+    #[test]
+    fn a_failed_item_can_be_undone_while_its_copy_is_there() {
+        let mut counts = TransferCounts::default();
+        counts.add(TransferItemStatus::Failed, false, 2);
+        assert!(!counts.undoable());
+        counts.add(TransferItemStatus::Failed, true, 1);
+        assert_eq!((counts.failed, counts.kept, counts.total()), (3, 1, 3));
+        assert!(counts.undoable());
+    }
+
+    #[test]
+    fn an_original_is_traced_from_before_it_is_trashed() {
+        let mut item = TransferItem {
+            transfer_id: "xfer_1".into(),
+            idx: 0,
+            source_asset_id: "asset_1".into(),
+            target_folder_id: None,
+            copy_asset_id: "asset_2".into(),
+            created: true,
+            status: TransferItemStatus::Stored,
+            error: None,
+        };
+        assert!(!item.may_have_trashed_original());
+        item.error = Some(TRASHING_ORIGINAL.into());
+        assert!(item.may_have_trashed_original());
+        item.status = TransferItemStatus::Failed;
+        assert!(!item.may_have_trashed_original());
     }
 }

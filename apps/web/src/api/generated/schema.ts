@@ -195,6 +195,8 @@ export type BackupSourceResponse = {
   one_shot: boolean;
   path: string;
   since_ms: number | null;
+  /** Files whose shared space ended. Choosing a destination now would send them there; without a choice they wait. */
+  space_ended_files: number;
   /** Where its new files go. */
   space_id: string;
   state: string;
@@ -396,6 +398,8 @@ export type FreeUpSpaceItemResponse = {
   asset_id: string;
   media_id: string;
   size_bytes: number;
+  /** Where its copy is. */
+  space_id: string;
 };
 
 export type FreeUpSpacePreviewResponse = {
@@ -1091,6 +1095,10 @@ export type SpaceTransferStartResponse = {
   /** Files to copy, those inside the folders included. */
   accepted: number;
   transfer_id: string;
+};
+
+export type SpaceTransfersResponse = {
+  items: SpaceTransferResponse[];
 };
 
 export type SpaceUpdateRequest = {

@@ -28,6 +28,8 @@ const TRANSFER_COLUMNS: &str = "id, mode, source_space_id, target_space_id, targ
                                 cancelled_at, finished_at, undone_at";
 const ITEM_COLUMNS: &str = "item.transfer_id, item.idx, item.source_asset_id, item.target_folder_id, \
                             item.copy_asset_id, item.created, item.status, item.error";
+/// Written like the condition of `ix_space_transfer_items_open`: SQLite only uses a partial index for a query that has
+/// its condition word by word.
 const OPEN: &str = "status IN ('pending', 'copying', 'stored')";
 /// Statuses of a job that will still run, or runs.
 const ACTIVE_JOB: &str = "status IN ('queued', 'running', 'retrying')";
@@ -158,6 +160,25 @@ fn copies_sql(condition: &str) -> String {
     )
 }
 
+fn waiting_for_copies_sql() -> String {
+    format!(
+        "SELECT {TRANSFER_COLUMNS} FROM space_transfers WHERE undone_at IS NULL AND (id IN \
+         (SELECT transfer_id FROM space_transfer_items WHERE status = 'stored' AND {OPEN}) OR EXISTS \
+         (SELECT 1 FROM space_transfer_items WHERE transfer_id = space_transfers.id AND status = 'failed' \
+         AND error = ?)) ORDER BY created_at, id"
+    )
+}
+
+/// Items nobody is copying.
+fn unattended_sql() -> String {
+    format!(
+        "SELECT {ITEM_COLUMNS} FROM space_transfer_items AS item WHERE item.{OPEN} \
+         AND item.status IN ('pending', 'copying') AND item.transfer_id || ':' || item.idx NOT IN ({}) \
+         ORDER BY item.transfer_id, item.idx LIMIT ?",
+        job_items(ACTIVE_JOB)
+    )
+}
+
 fn copy_from_row(row: &Row<'_>) -> rusqlite::Result<StoredCopy> {
     Ok(StoredCopy {
         item: item_from_row(row)?,
@@ -278,12 +299,13 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
             .db
             .with_conn_async(move |conn| {
                 let mut statement = conn.prepare(
-                    "SELECT status, count(*) FROM space_transfer_items WHERE transfer_id = ? GROUP BY status",
+                    "SELECT status, created, count(*) FROM space_transfer_items WHERE transfer_id = ? \
+                     GROUP BY status, created",
                 )?;
                 let mut rows = statement.query([&transfer_id])?;
                 let mut counts = TransferCounts::default();
                 while let Some(row) = rows.next()? {
-                    counts.add(item_status(&row.get::<_, String>(0)?)?, row.get(1)?);
+                    counts.add(item_status(&row.get::<_, String>(0)?)?, row.get(1)?, row.get(2)?);
                 }
                 Ok(counts)
             })
@@ -477,25 +499,78 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
             .await?)
     }
 
-    async fn stored(&self, limit: usize) -> Result<Vec<StoredCopy>, DomainError> {
-        let waiting = copies_sql(
-            "item.status = 'stored' AND transfer.undone_at IS NULL \
-             ORDER BY transfer.created_at, item.transfer_id, item.idx LIMIT ?",
+    async fn recent(&self, limit: usize) -> Result<Vec<SpaceTransfer>, DomainError> {
+        let sql = format!(
+            "SELECT * FROM (SELECT {TRANSFER_COLUMNS} FROM space_transfers \
+             ORDER BY finished_at IS NOT NULL, created_at DESC, id DESC LIMIT ?) ORDER BY created_at DESC, id DESC"
         );
-        let retried = copies_sql(
-            "item.status = 'failed' AND item.error = ? AND transfer.undone_at IS NULL \
-             ORDER BY transfer.created_at, item.transfer_id, item.idx LIMIT ?",
+        Ok(self
+            .db
+            .with_conn_async(move |conn| query(conn, &sql, &[&(limit as i64)], transfer_from_row))
+            .await?)
+    }
+
+    async fn waiting_for_copies(&self) -> Result<Vec<SpaceTransfer>, DomainError> {
+        Ok(self
+            .db
+            .with_conn_async(move |conn| {
+                query(
+                    conn,
+                    &waiting_for_copies_sql(),
+                    &[&SPACE_TRANSFER_UPLOAD_FAILED],
+                    transfer_from_row,
+                )
+            })
+            .await?)
+    }
+
+    async fn settleable(&self, transfer_id: &str, all: bool, limit: usize) -> Result<Vec<StoredCopy>, DomainError> {
+        let transfer_id = transfer_id.to_string();
+        let copies = copies_sql(
+            "item.transfer_id = ?1 AND (item.status = 'stored' OR (item.status = 'failed' AND item.error = ?2))",
+        );
+        let sql = format!(
+            "SELECT * FROM ({copies}) WHERE CASE status WHEN 'stored' THEN ?3 OR in_cloud OR upload_failed OR NOT live \
+             ELSE in_cloud AND live END ORDER BY idx LIMIT ?4"
         );
         Ok(self
             .db
             .with_conn_async(move |conn| {
-                let limit = limit as i64;
-                let mut copies = query(conn, &waiting, &[&limit], copy_from_row)?;
-                let late = query(conn, &retried, &[&SPACE_TRANSFER_UPLOAD_FAILED, &limit], copy_from_row)?;
-                copies.extend(late.into_iter().filter(|copy| copy.live && copy.in_cloud));
-                Ok(copies)
+                query(
+                    conn,
+                    &sql,
+                    &[&transfer_id, &SPACE_TRANSFER_UPLOAD_FAILED, &all, &(limit as i64)],
+                    copy_from_row,
+                )
             })
             .await?)
+    }
+
+    async fn is_live(&self, asset_id: &str) -> Result<Option<bool>, DomainError> {
+        let asset_id = asset_id.to_string();
+        let sql = format!(
+            "SELECT a.deleted_at IS NULL AND {} FROM assets AS a WHERE a.id = ?",
+            in_live_folder("a")
+        );
+        Ok(self
+            .db
+            .with_conn_async(move |conn| Ok(conn.query_row(&sql, [&asset_id], |row| row.get(0)).optional()?))
+            .await?)
+    }
+
+    async fn postpone(&self, until: DateTime<Utc>) -> Result<(), DomainError> {
+        let until = format_datetime(&until);
+        self.db
+            .transaction_async(move |session| {
+                session.conn().execute(
+                    "UPDATE jobs SET run_after = ?1 WHERE type = ?2 AND status IN ('queued', 'retrying') \
+                     AND (run_after IS NULL OR run_after < ?1)",
+                    [until.as_str(), JobType::SpaceTransfer.as_str()],
+                )?;
+                Ok(())
+            })
+            .await?;
+        Ok(())
     }
 
     async fn stored_copy(&self, transfer_id: &str, idx: i64) -> Result<Option<StoredCopy>, DomainError> {
@@ -515,14 +590,9 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
     }
 
     async fn unattended(&self, limit: usize) -> Result<Vec<TransferItem>, DomainError> {
-        let sql = format!(
-            "SELECT {ITEM_COLUMNS} FROM space_transfer_items AS item WHERE item.status IN ('pending', 'copying') \
-             AND item.transfer_id || ':' || item.idx NOT IN ({}) ORDER BY item.transfer_id, item.idx LIMIT ?",
-            job_items(ACTIVE_JOB)
-        );
         Ok(self
             .db
-            .with_conn_async(move |conn| query(conn, &sql, &[&(limit as i64)], item_from_row))
+            .with_conn_async(move |conn| query(conn, &unattended_sql(), &[&(limit as i64)], item_from_row))
             .await?)
     }
 

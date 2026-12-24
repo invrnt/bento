@@ -50,9 +50,22 @@ pub trait SpaceTransferRepositoryPort: Send + Sync {
     /// Stamps `finished_at` once no item is open. `true` when this call did.
     async fn finish(&self, transfer_id: &str, at: DateTime<Utc>) -> Result<bool, DomainError>;
 
-    /// Moves waiting for their copy to be durable, oldest first; also those given up only because the upload of the
-    /// copy failed, once a retry got it through.
-    async fn stored(&self, limit: usize) -> Result<Vec<StoredCopy>, DomainError>;
+    /// The unfinished transfers and then the newest of the others, at most `limit`; all of them newest first.
+    async fn recent(&self, limit: usize) -> Result<Vec<SpaceTransfer>, DomainError>;
+
+    /// Transfers, oldest first, with copies that wait to be durable or were given up because their upload failed.
+    async fn waiting_for_copies(&self) -> Result<Vec<SpaceTransfer>, DomainError>;
+
+    /// Copies of the transfer there is something to do for now, at most `limit`: the ones in the cloud, given up, or not
+    /// in the space any more; also those given up only because their upload failed, once a retry got it through. With
+    /// `all`, every one that waits.
+    async fn settleable(&self, transfer_id: &str, all: bool, limit: usize) -> Result<Vec<StoredCopy>, DomainError>;
+
+    /// Whether the item is out of the trash, and out of any folder that is in it. `None`: this device has no such item.
+    async fn is_live(&self, asset_id: &str) -> Result<Option<bool>, DomainError>;
+
+    /// The waiting `space_transfer` jobs do not run before `until`.
+    async fn postpone(&self, until: DateTime<Utc>) -> Result<(), DomainError>;
 
     /// The copy of one item as this device knows it.
     async fn stored_copy(&self, transfer_id: &str, idx: i64) -> Result<Option<StoredCopy>, DomainError>;

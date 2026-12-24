@@ -555,7 +555,7 @@ fn delete_asset_rows(conn: &Connection, space_id: &str, assets: &[String]) -> Re
         params![ids, JobStatus::Running.as_str()],
     )
     .map_err(sql_error)?;
-    release_backup_files(conn, space_id, &ids)?;
+    release_backup_files(conn, &ids)?;
     for (table, column) in ASSET_POINTERS {
         conn.execute(
             &format!("UPDATE {table} SET {column} = NULL WHERE {column} {IN_IDS}"),
@@ -579,21 +579,23 @@ fn delete_asset_rows(conn: &Connection, space_id: &str, assets: &[String]) -> Re
     Ok(())
 }
 
-/// The copies of these backed-up files are gone. A source that has another destination by now sends them there; the
-/// others wait for one (`space_ended`). What somebody had deleted stays deleted.
-fn release_backup_files(conn: &Connection, space_id: &str, ids: &str) -> Result<(), DomainError> {
+/// The copies of these backed-up files are gone. Only a source that goes to the personal space sends them there by
+/// itself: another shared space was not chosen for them, so they wait for an explicit choice (`space_ended`). What
+/// somebody had deleted stays deleted, and a freed original stays freed.
+fn release_backup_files(conn: &Connection, ids: &str) -> Result<(), DomainError> {
     let trashed = "EXISTS (SELECT 1 FROM assets a WHERE a.id = backup_files.asset_id AND a.deleted_at IS NOT NULL)";
     conn.execute(
         &format!(
             "UPDATE backup_files SET \
-             state = CASE WHEN {MOVED_ON} AND NOT {trashed} THEN ?3 ELSE ?4 END, \
-             error_code = CASE WHEN {MOVED_ON} OR {trashed} THEN NULL ELSE ?5 END, \
-             space_id = CASE WHEN {MOVED_ON} THEN {SOURCE_FILE_SPACE} ELSE space_id END, \
+             state = CASE WHEN state <> ?2 THEN state WHEN {GOES_HOME} AND NOT {trashed} THEN ?3 ELSE ?4 END, \
+             error_code = CASE WHEN state <> ?2 THEN error_code WHEN {GOES_HOME} OR {trashed} THEN NULL ELSE ?5 END, \
+             pinned = CASE WHEN state = ?2 AND {GOES_HOME} THEN 1 ELSE pinned END, \
+             space_id = CASE WHEN state = ?2 AND {GOES_HOME} THEN NULL ELSE space_id END, \
              asset_id = NULL WHERE asset_id {IN_IDS}"
         ),
         params![
             ids,
-            space_id,
+            BackupFileState::Done.as_str(),
             BackupFileState::Pending.as_str(),
             BackupFileState::Skipped.as_str(),
             SPACE_ENDED
@@ -603,30 +605,35 @@ fn release_backup_files(conn: &Connection, space_id: &str, ids: &str) -> Result<
     Ok(())
 }
 
-/// Files that were waiting to go to the space, of sources that have another destination by now.
+/// Files that had no copy in the space yet: the ones waiting to go there follow the same rule, and what the source
+/// skips on purpose stays skipped.
 fn hand_over_waiting_files(conn: &Connection, space_id: &str) -> Result<(), DomainError> {
+    let waiting = "(state <> ?4 OR coalesce(error_code, '') = ?5)";
     conn.execute(
         &format!(
-            "UPDATE backup_files SET space_id = {SOURCE_FILE_SPACE} \
-             WHERE state IN (?1, ?3, ?4) AND space_id = ?2 AND {MOVED_ON}"
+            "UPDATE backup_files SET \
+             state = CASE WHEN NOT {waiting} THEN state WHEN {GOES_HOME} THEN ?3 ELSE ?4 END, \
+             error_code = CASE WHEN NOT {waiting} THEN error_code WHEN {GOES_HOME} THEN NULL ELSE ?5 END, \
+             pinned = CASE WHEN {waiting} AND {GOES_HOME} THEN 1 ELSE pinned END, \
+             space_id = CASE WHEN {GOES_HOME} THEN NULL ELSE space_id END \
+             WHERE space_id = ?1 AND state NOT IN (?2, ?6)"
         ),
         params![
-            BackupFileState::Pending.as_str(),
             space_id,
-            BackupFileState::Uploading.as_str(),
-            BackupFileState::Failed.as_str()
+            BackupFileState::Done.as_str(),
+            BackupFileState::Pending.as_str(),
+            BackupFileState::Skipped.as_str(),
+            SPACE_ENDED,
+            BackupFileState::Freed.as_str()
         ],
     )
     .map_err(sql_error)?;
     Ok(())
 }
 
-/// The source of a backup file has another destination than the space `?2`.
-const MOVED_ON: &str =
-    "coalesce((SELECT s.space_id <> ?2 FROM backup_sources s WHERE s.id = backup_files.source_id), 0)";
-/// `backup_files.space_id` of what a source queues now.
-const SOURCE_FILE_SPACE: &str =
-    "(SELECT nullif(s.space_id, 'personal') FROM backup_sources s WHERE s.id = backup_files.source_id)";
+/// The source of a backup file goes to the personal space.
+const GOES_HOME: &str =
+    "coalesce((SELECT s.space_id = 'personal' FROM backup_sources s WHERE s.id = backup_files.source_id), 0)";
 
 /// Rows of the vector search tables, which exist only once smart search has run.
 fn delete_vectors(conn: &Connection, assets: &[String]) -> Result<(), DomainError> {

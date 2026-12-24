@@ -64,7 +64,8 @@ impl SharedSpaces {
         let _guard = self.marking.lock().await;
         let before = marks(state.as_ref()).await?;
         let mut after = before.clone();
-        after.mark(mark, entries, self.deps.clock.now());
+        let zone = self.deps.time_zone.current_zone();
+        after.mark(mark, entries, self.deps.clock.now(), zone.as_deref());
         if after == before {
             return Ok(());
         }

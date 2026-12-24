@@ -1,7 +1,7 @@
 use chrono::Duration;
 
 use super::*;
-use crate::db::test_support::{migrated_database, now};
+use crate::db::test_support::{migrated_database, now, query_plan};
 
 const SPACE: &str = "spc_a";
 
@@ -160,7 +160,7 @@ async fn a_copy_is_durable_only_live_in_its_space_with_its_own_bytes_in_the_clou
     job(&db, "up_5b", "remote_upload", "queued", r#"{"blob_id": "blob_5"}"#);
 
     let flags: Vec<(bool, bool, bool)> = repository
-        .stored(10)
+        .settleable("xfer_1", true, 10)
         .await
         .unwrap()
         .into_iter()
@@ -176,6 +176,116 @@ async fn a_copy_is_durable_only_live_in_its_space_with_its_own_bytes_in_the_clou
             (false, true, false),
             (true, false, false),
         ]
+    );
+    let there_is_something_to_do: Vec<i64> = repository
+        .settleable("xfer_1", false, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|copy| copy.item.idx)
+        .collect();
+    assert_eq!(
+        there_is_something_to_do,
+        [0, 1, 3, 4],
+        "the others wait for their upload"
+    );
+
+    assert_eq!(repository.is_live("copy_0").await.unwrap(), Some(true));
+    assert_eq!(
+        repository.is_live("copy_4").await.unwrap(),
+        Some(false),
+        "its folder is in the trash"
+    );
+    assert_eq!(repository.is_live("nobody").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn copies_that_wait_do_not_hide_the_ones_that_are_ready() {
+    use TransferItemStatus::Stored;
+    let (_dir, db, repository) = repository(&[Stored; 12]).await;
+    for idx in 0..12 {
+        let backend = if idx < 10 { "local" } else { "telegram" };
+        copy_with_blob(&db, idx, SPACE, backend, &format!("sha_{idx}"));
+    }
+    let ready = repository.settleable("xfer_1", false, 5).await.unwrap();
+    assert_eq!(ready.iter().map(|copy| copy.item.idx).collect::<Vec<_>>(), [10, 11]);
+}
+
+#[tokio::test]
+async fn transfers_with_copies_to_look_at_are_found_with_the_index_of_what_is_open() {
+    use TransferItemStatus::{Done, Failed, Pending, Stored};
+    for (status, error, waits) in [
+        (Stored, None, true),
+        (Failed, Some(SPACE_TRANSFER_UPLOAD_FAILED), true),
+        (Failed, Some("disk_full"), false),
+        (Pending, None, false),
+        (Done, None, false),
+    ] {
+        let (_dir, _db, repository) = repository(&[Pending]).await;
+        let mut found = item(0, status);
+        found.error = error.map(str::to_owned);
+        repository.advance(&found, &[Pending], now()).await.unwrap();
+        let waiting = repository.waiting_for_copies().await.unwrap();
+        assert_eq!(waiting.len() == 1, waits, "{status:?} {error:?}");
+    }
+    let (_dir, db) = migrated_database();
+    for (sql, param) in [
+        (
+            waiting_for_copies_sql(),
+            Value::Text(SPACE_TRANSFER_UPLOAD_FAILED.into()),
+        ),
+        (unattended_sql(), Value::Integer(10)),
+    ] {
+        let plan = query_plan(&db, &sql, &[param]);
+        assert!(plan.contains("ix_space_transfer_items_open"), "{plan}");
+    }
+}
+
+#[tokio::test]
+async fn unfinished_transfers_are_listed_before_older_ones_are_left_out() {
+    let (_dir, _db, repository) = repository(&[TransferItemStatus::Pending]).await;
+    for n in 2..6 {
+        let mut other = transfer();
+        other.id = format!("xfer_{n}");
+        other.created_at = now() + Duration::minutes(n);
+        repository.create(&other, &[], &[]).await.unwrap();
+        repository.finish(&other.id, now()).await.unwrap();
+    }
+    let ids: Vec<String> = repository
+        .recent(3)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|transfer| transfer.id)
+        .collect();
+    assert_eq!(ids, ["xfer_5", "xfer_4", "xfer_1"]);
+}
+
+#[tokio::test]
+async fn postponed_copies_wait_together_and_nothing_else_does() {
+    let (_dir, db, repository) = repository(&[]).await;
+    job(&db, "copy", "space_transfer", "queued", "{}");
+    job(&db, "again", "space_transfer", "retrying", "{}");
+    job(&db, "running", "space_transfer", "running", "{}");
+    job(&db, "upload", "remote_upload", "queued", "{}");
+    let until = now() + Duration::seconds(5);
+    repository.postpone(until).await.unwrap();
+    // What already waits longer still does.
+    repository.postpone(now()).await.unwrap();
+    let waiting: Vec<(String, String)> = db
+        .with_conn(|conn| {
+            query(
+                conn,
+                "SELECT id, run_after FROM jobs WHERE run_after IS NOT NULL ORDER BY id",
+                &[],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    let until = format_datetime(&until);
+    assert_eq!(
+        waiting,
+        [("again".to_owned(), until.clone()), ("copy".to_owned(), until)]
     );
 }
 

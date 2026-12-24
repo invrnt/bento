@@ -84,6 +84,9 @@ pub struct BackupSource {
     /// Destination space of the backed-up files.
     #[serde(default = "personal_space")]
     pub space_id: String,
+    /// Files whose shared space ended: the ones an explicit choice of destination would send there.
+    #[serde(default)]
+    pub space_ended_files: i64,
 }
 
 fn default_source_state() -> BackupSourceState {
@@ -124,10 +127,11 @@ impl BackupSource {
             bucket_kind: None,
             one_shot: false,
             space_id: PERSONAL_SPACE_ID.to_string(),
+            space_ended_files: 0,
         }
     }
 
-    /// [`BackupFile::space_id`] of the files this source queues now.
+    /// [`BackupFile::space_id`] of the files this source sees for the first time now.
     pub fn file_space(&self) -> Option<String> {
         (self.space_id != PERSONAL_SPACE_ID).then(|| self.space_id.clone())
     }
@@ -153,10 +157,14 @@ pub struct BackupFile {
     /// MediaStore id for `media_store` sources (`relative_path` is then the display name inside the bucket).
     #[serde(default)]
     pub source_key: Option<String>,
-    /// The shared space the file goes to, or went to; `None` is the personal space. Fixed when the file is queued, so
-    /// a new destination of the source only takes the files that come after it.
+    /// The shared space the file goes to, or went to; `None` is the personal space. Fixed the first time the file is
+    /// seen: a new destination of the source only takes files never seen before.
     #[serde(default)]
     pub space_id: Option<String>,
+    /// Accepted under an earlier choice, or handed over when its space ended: the start point of the source says
+    /// nothing about it.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 impl BackupFile {
@@ -180,6 +188,7 @@ impl BackupFile {
             error_code: None,
             source_key: None,
             space_id: None,
+            pinned: false,
         }
     }
 
@@ -193,6 +202,16 @@ impl BackupFile {
             self.state,
             BackupFileState::Pending | BackupFileState::Uploading | BackupFileState::Failed
         )
+    }
+
+    /// Its copy was in a space that ended and nobody has chosen another place for it.
+    pub fn lost_its_space(&self) -> bool {
+        self.state == BackupFileState::Skipped && self.error_code.as_deref() == Some(SPACE_ENDED)
+    }
+
+    /// The start point of the source was settled for this file: it is backed up, it was once, or it is [`Self::pinned`].
+    pub fn past_start_point(&self) -> bool {
+        self.pinned || self.asset_id.is_some() || self.state == BackupFileState::Done
     }
 }
 

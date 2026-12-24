@@ -84,6 +84,7 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
             "/spaces/transfer",
             Some(json!({"asset_ids": ["asset_a"], "target_space_id": "spc_a", "mode": "copy"})),
         ),
+        ("GET", "/spaces/transfers", None),
         ("GET", "/spaces/transfers/xfer_a", None),
         ("DELETE", "/spaces/transfers/xfer_a", None),
         ("POST", "/spaces/transfers/xfer_a/undo", None),

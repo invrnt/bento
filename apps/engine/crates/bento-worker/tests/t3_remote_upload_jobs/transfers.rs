@@ -497,3 +497,224 @@ async fn what_cannot_be_transferred_is_refused_before_anything_happens() {
     );
     assert_eq!(library.number("SELECT count(*) FROM space_transfers"), 1);
 }
+
+impl Library {
+    /// A prepared original of `bytes` that has not reached the cloud yet.
+    fn stage(&self, bytes: i64) {
+        self.sql(&format!(
+            "INSERT INTO jobs (id, type, status, priority, payload, attempts, max_attempts, created_at, updated_at) \
+             VALUES ('staged', 'remote_upload', 'queued', 2, \
+             '{{\"blob_id\": \"other\", \"kind\": \"original\", \"size_bytes\": {bytes}}}', 0, 5, '2026-01-01', '2026-01-01')"
+        ));
+    }
+
+    fn unstage(&self) {
+        self.sql(
+            "DELETE FROM jobs WHERE id = 'staged'; UPDATE jobs SET run_after = NULL WHERE type = 'space_transfer'",
+        );
+    }
+
+    /// `(status, created)` of the first item.
+    fn item(&self) -> (String, bool) {
+        (
+            self.text("SELECT status FROM space_transfer_items WHERE idx = 0"),
+            self.number("SELECT created FROM space_transfer_items WHERE idx = 0") == 1,
+        )
+    }
+
+    /// `(jobs that will run, attempts they spent, how many wait)`.
+    fn copy_jobs(&self) -> (i64, i64, i64) {
+        let of = |what: &str| {
+            self.number(&format!(
+                "SELECT {what} FROM jobs WHERE type = 'space_transfer' AND status IN ('queued', 'retrying')"
+            ))
+        };
+        (of("count(*)"), of("coalesce(sum(attempts), 0)"), of("count(run_after)"))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_big_transfer_waits_while_the_uploads_fill_what_they_may_take() {
+    let (_, library) = library_with_space();
+    let first = library.ingest("a.txt", b"alpha").await.asset.id;
+    let second = library.ingest("b.txt", b"beta").await.asset.id;
+    let transfer = library
+        .transfer(command(TransferMode::Copy, &[&first, &second], SPACE))
+        .await;
+    library.stage(1 << 50);
+    assert_eq!(library.run_transfers().await, 1, "one finds out, and all of them wait");
+    assert_eq!(library.copy_jobs(), (2, 0, 2));
+    assert_eq!(library.progress(&transfer).await, (TransferState::Running, 0, 0, 0));
+
+    library.unstage();
+    library.run_transfers().await;
+    assert_eq!(library.progress(&transfer).await, (TransferState::Completed, 2, 2, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_disk_is_only_final_when_no_upload_will_free_it() {
+    let (_, library) = library_with_space();
+    let mine = library.ingest("playa.jpg", PHOTO).await;
+    let local = library.components.local_resolver.resolve(&local_blob(&mine)).unwrap();
+    library.run_uploads().await;
+    std::fs::remove_file(local).unwrap();
+    library.sql(&format!(
+        "UPDATE blob_refs SET size_bytes = {} WHERE asset_id = '{}'",
+        1_i64 << 60,
+        mine.asset.id
+    ));
+    let transfer = library
+        .transfer(command(TransferMode::Move, &[&mine.asset.id], SPACE))
+        .await;
+    library.stage(1);
+    library.run_transfers().await;
+    assert_eq!(library.copy_jobs(), (1, 0, 1));
+    assert_eq!(
+        library.item(),
+        ("pending".to_owned(), false),
+        "a cancel can still stop it"
+    );
+
+    library.unstage();
+    library.run_transfers().await;
+    let view = library.view(&transfer).await;
+    assert_eq!((view.state, view.undoable), (TransferState::Failed, false));
+    assert_eq!(view.failures[0].error.as_deref(), Some("disk_full"));
+    assert!(library.is_live(&mine.asset.id).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_copy_spends_no_attempts_while_the_cloud_is_out_of_reach() {
+    let (store, library) = library_with_space();
+    let mine = library.ingest("playa.jpg", PHOTO).await;
+    let local = library.components.local_resolver.resolve(&local_blob(&mine)).unwrap();
+    library.run_uploads().await;
+    std::fs::remove_file(local).unwrap();
+    let transfer = library
+        .transfer(command(TransferMode::Move, &[&mine.asset.id], SPACE))
+        .await;
+    library.switch.set(None);
+    for _ in 0..8 {
+        library.unstage();
+        assert_eq!(library.run_transfers().await, 1);
+        assert_eq!(library.copy_jobs(), (1, 0, 1));
+    }
+    assert_eq!(library.item(), ("pending".to_owned(), false));
+
+    library.switch.set(Some(store));
+    library.unstage();
+    library.run_transfers().await;
+    library.run_uploads().await;
+    assert_eq!(library.progress(&transfer).await, (TransferState::Completed, 1, 1, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn new_photos_are_backed_up_before_a_transfer_goes_on() {
+    let (_, library) = library_with_space();
+    let mine = library.ingest("a.txt", b"alpha").await.asset.id;
+    library.transfer(command(TransferMode::Copy, &[&mine], SPACE)).await;
+    let transfers = library.number("SELECT min(priority) FROM jobs WHERE type = 'space_transfer'");
+    library
+        .components
+        .backup
+        .add_source(library.dir.path().to_str().unwrap(), None, None, false, None)
+        .await
+        .unwrap();
+    let scans = library.number("SELECT max(priority) FROM jobs WHERE type = 'backup_scan'");
+    let uploads = library.number("SELECT max(priority) FROM jobs WHERE type = 'remote_upload'");
+    assert!(
+        transfers > scans && transfers > uploads,
+        "{transfers} {scans} {uploads}"
+    );
+}
+
+/// The process stopped after the original went to the trash and before that was written down.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_undo_after_a_crash_brings_the_original_back() {
+    for folder_too in [false, true] {
+        let (_, library) = library_with_space();
+        let trip = library.folder("Viaje", None).await;
+        let mine = library.ingest_into(&trip, "a.txt", b"alpha").await;
+        let transfer = library.transfer(command(TransferMode::Move, &[&mine], SPACE)).await;
+        library.run_transfers().await;
+        library.run_uploads().await;
+        assert!(!library.is_live(&mine).await);
+        library.sql(
+            "UPDATE space_transfer_items SET status = 'stored', error = 'trashing_original'; \
+             UPDATE space_transfers SET finished_at = NULL",
+        );
+        if folder_too {
+            library.components.drive.delete_folder(&trip).await.unwrap();
+        }
+        let view = library.components.transfers.undo(&transfer).await.unwrap();
+        assert_eq!(view.state, TransferState::Cancelled);
+        assert!(library.is_live(&mine).await);
+        assert_eq!((library.live(SPACE), library.all(SPACE)), (0, 1));
+    }
+}
+
+/// It stopped there too, and before it starts again somebody trashes the copy: the original is the one that stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_copy_trashed_after_a_crash_brings_the_original_back() {
+    let (_, library) = library_with_space();
+    let mine = library.ingest("a.txt", b"alpha").await.asset.id;
+    let transfer = library.transfer(command(TransferMode::Move, &[&mine], SPACE)).await;
+    library.run_transfers().await;
+    library.run_uploads().await;
+    library.sql(
+        "UPDATE space_transfer_items SET status = 'stored', error = 'trashing_original'; \
+         UPDATE space_transfers SET finished_at = NULL",
+    );
+    let copy = library.copy_id(&transfer);
+    library.components.files.delete_asset(&copy).await.unwrap();
+    library.components.transfers.settle().await.unwrap();
+    let view = library.view(&transfer).await;
+    assert_eq!(view.failures[0].error.as_deref(), Some("space_transfer_copy_gone"));
+    assert!(library.is_live(&mine).await);
+}
+
+/// The person sends the folder of the original to the trash: the copy is the only one out of it, and an undo keeps it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_undo_never_leaves_both_in_the_trash() {
+    for (mode, uploaded) in [(TransferMode::Move, false), (TransferMode::Copy, true)] {
+        let (_, library) = library_with_space();
+        let trip = library.folder("Viaje", None).await;
+        let mine = library.ingest_into(&trip, "a.txt", b"alpha").await;
+        let transfer = library.transfer(command(mode, &[&mine], SPACE)).await;
+        library.run_transfers().await;
+        if uploaded {
+            library.run_uploads().await;
+        }
+        library.components.drive.delete_folder(&trip).await.unwrap();
+        let view = library.components.transfers.undo(&transfer).await.unwrap();
+        assert_eq!(view.failures[0].error.as_deref(), Some("asset_not_found"));
+        assert!(!view.undoable);
+        assert_eq!(library.live(SPACE), 1, "{mode:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_move_that_left_its_copy_can_be_undone_and_is_listed() {
+    let (_, library) = library_with_space();
+    let mine = library.ingest("a.txt", b"alpha").await.asset.id;
+    let other = library.ingest("b.txt", b"beta").await.asset.id;
+    let failed = library.transfer(command(TransferMode::Move, &[&mine], SPACE)).await;
+    library.run_transfers().await;
+    library.sql(
+        "UPDATE jobs SET status = 'failed' WHERE type = 'remote_upload'; \
+         UPDATE space_transfers SET created_at = '2026-01-01 00:00:00.000000'",
+    );
+    library.components.transfers.settle().await.unwrap();
+    let running = library.transfer(command(TransferMode::Copy, &[&other], SPACE)).await;
+
+    let listed = library.components.transfers.list().await.unwrap();
+    let ids: Vec<&str> = listed.iter().map(|view| view.transfer.id.as_str()).collect();
+    assert_eq!(ids, [running.as_str(), failed.as_str()], "newest first");
+    assert_eq!((listed[1].state, listed[1].undoable), (TransferState::Failed, true));
+
+    library.components.transfers.undo(&failed).await.unwrap();
+    assert!(library.is_live(&mine).await);
+    assert_eq!(library.live(SPACE), 0);
+    let listed = library.components.transfers.list().await.unwrap();
+    assert_eq!(listed.len(), 1, "nothing is left to do with that one");
+}

@@ -189,7 +189,7 @@ CREATE TABLE backup_files (
 	asset_id VARCHAR(64), 
 	state VARCHAR(16) NOT NULL, 
 	error_code VARCHAR(64), 
-	updated_at DATETIME NOT NULL, source_key VARCHAR(64), space_id VARCHAR(64), 
+	updated_at DATETIME NOT NULL, source_key VARCHAR(64), space_id VARCHAR(64), pinned BOOLEAN DEFAULT 0 NOT NULL, 
 	PRIMARY KEY (source_id, relative_path), 
 	FOREIGN KEY(source_id) REFERENCES backup_sources (id) ON DELETE CASCADE
 );
