@@ -3,6 +3,7 @@ package dev.bento.feature.files
 import android.content.ContentResolver
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import dev.bento.data.SpaceRef
 import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.UploadCoordinator
 import dev.bento.data.upload.UploadTarget
@@ -73,7 +74,12 @@ class FolderTreeImport(
         return files to truncated
     }
 
-    suspend fun run(treeUri: String, parentFolderId: String?): Result {
+    /** [space]: where the whole tree goes, however long it takes and whatever is on screen meanwhile. */
+    suspend fun run(
+        treeUri: String,
+        parentFolderId: String?,
+        space: SpaceRef = repository.currentSpace
+    ): Result {
         val (files, truncated) = plan(treeUri)
         val basePath = repository.pathOf(parentFolderId)
         val byFolder = files.groupBy { it.segments }
@@ -85,8 +91,10 @@ class FolderTreeImport(
             .distinct()
         for (segments in folderPaths.sortedBy { it.size }) {
             val path = segments.fold(basePath) { acc, segment -> FilesRepository.child(acc, segment) }
-            val folderId = repository.ensureFolder(path)
-            byFolder[segments]?.let { group -> uploads.submit(group.map { it.content }, UploadTarget(folderId)) }
+            val folderId = repository.ensureFolder(path, space)
+            byFolder[segments]?.let { group ->
+                uploads.submit(group.map { it.content }, UploadTarget(folderId, space = space))
+            }
         }
         return Result(folders = folderPaths.size, files = files.size, truncated = truncated)
     }

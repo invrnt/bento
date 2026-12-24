@@ -3,6 +3,7 @@ package dev.bento.feature.files
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.bento.data.SpaceRef
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,9 +15,16 @@ import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
-/** A Drive folder the person used as a destination (move, upload, share). `id == null` is the Archivos root. */
+/**
+ * A Drive folder the person used as a destination (move, upload, share). `id == null` is the Archivos root of
+ * [spaceId]; destinations are only offered inside their own space.
+ */
 @Serializable
-data class Destination(val id: String?, val name: String)
+data class Destination(val id: String?, val name: String, val spaceId: String = SpaceRef.PERSONAL_ID)
+
+/** The recent destinations of one space (the others would be `space_mismatch`, or land where nobody expects). */
+fun FilesPreferences.recentDestinations(space: SpaceRef): List<Destination> =
+    recentDestinations.value.filter { it.spaceId == space.id }
 
 enum class FilesLayout { List, Grid }
 
@@ -85,7 +93,8 @@ open class InMemoryFilesPreferences(
 
     override fun rememberDestination(destination: Destination) {
         _recent.update { list ->
-            (listOf(destination) + list.filterNot { it.id == destination.id }).take(FilesPreferences.MAX_RECENT)
+            (listOf(destination) + list.filterNot { it.id == destination.id && it.spaceId == destination.spaceId })
+                .take(FilesPreferences.MAX_RECENT)
         }
         persist()
     }

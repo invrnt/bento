@@ -209,7 +209,7 @@ class EventsClient(
 
         /** Emitted by polling: something moved, topic unknown. */
         const val CHANGED = "changed"
-        val ALL_TOPICS = listOf("library", "jobs", "imports", "sync")
+        val ALL_TOPICS = listOf("library", "jobs", "imports", "sync", "spaces")
         internal val ALL_TOPICS_JSON = ALL_TOPICS.joinToString(",", prefix = """{"topics":[""", postfix = "]}") {
             "\"$it\""
         }

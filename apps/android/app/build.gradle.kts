@@ -162,6 +162,7 @@ dependencies {
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:pairing"))
     implementation(project(":feature:devices"))
+    implementation(project(":feature:spaces"))
     implementation(project(":feature:files"))
     implementation(project(":feature:search"))
     implementation(project(":feature:share"))

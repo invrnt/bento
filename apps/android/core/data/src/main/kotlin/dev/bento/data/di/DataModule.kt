@@ -6,10 +6,13 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.bento.api.BinaryEndpoints
 import dev.bento.api.EventsClient
+import dev.bento.api.SpaceErrors
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.data.ActivityRepository
 import dev.bento.data.AlbumsRepository
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DevicesRepository
 import dev.bento.data.DocumentsRepository
 import dev.bento.data.DriveRepository
@@ -18,6 +21,9 @@ import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.SearchRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
+import dev.bento.data.SharedSpaceStore
+import dev.bento.data.SpaceStore
+import dev.bento.data.SpacesRepository
 import dev.bento.data.TelegramMediaRepository
 import dev.bento.data.TimelineRepository
 import dev.bento.data.TrashRepository
@@ -46,13 +52,35 @@ object DataModule {
 
     @Provides
     @Singleton
+    fun spaceStore(@ApplicationContext context: Context): SpaceStore = SharedSpaceStore.create(context)
+
+    @Provides
+    @Singleton
+    fun currentSpace(store: SpaceStore): CurrentSpace = CurrentSpace(store)
+
+    @Provides
+    @Singleton
+    fun spaces(
+        api: BentoEndpoints,
+        binary: BinaryEndpoints,
+        current: CurrentSpace,
+        invalidations: Invalidations,
+        cache: UiCache,
+        store: SpaceStore,
+        errors: SpaceErrors,
+        @ApplicationScope scope: CoroutineScope
+    ) = SpacesRepository(api, current, invalidations, cache, scope, store, errors, binary)
+
+    @Provides
+    @Singleton
     fun timeline(
         api: BentoEndpoints,
         invalidations: Invalidations,
         cache: UiCache,
-        @ApplicationScope scope: CoroutineScope
+        @ApplicationScope scope: CoroutineScope,
+        spaces: CurrentSpace
     ) =
-        TimelineRepository(api, invalidations, cache, scope)
+        TimelineRepository(api, invalidations, cache, scope, spaces)
 
     @Provides
     @Singleton
@@ -60,24 +88,37 @@ object DataModule {
         api: BentoEndpoints,
         invalidations: Invalidations,
         cache: UiCache,
-        @ApplicationScope scope: CoroutineScope
+        @ApplicationScope scope: CoroutineScope,
+        spaces: CurrentSpace
     ) =
-        DriveRepository(api, invalidations, cache, scope)
+        DriveRepository(api, invalidations, cache, scope, spaces)
 
     @Provides
     @Singleton
-    fun search(api: BentoEndpoints, invalidations: Invalidations, @ApplicationScope scope: CoroutineScope) =
-        SearchRepository(api, invalidations, scope)
+    fun search(
+        api: BentoEndpoints,
+        invalidations: Invalidations,
+        @ApplicationScope scope: CoroutineScope,
+        spaces: CurrentSpace
+    ) = SearchRepository(api, invalidations, scope, spaces)
 
     @Provides
     @Singleton
-    fun albums(api: BentoEndpoints, invalidations: Invalidations, @ApplicationScope scope: CoroutineScope) =
-        AlbumsRepository(api, invalidations, scope)
+    fun albums(
+        api: BentoEndpoints,
+        invalidations: Invalidations,
+        @ApplicationScope scope: CoroutineScope,
+        spaces: CurrentSpace
+    ) = AlbumsRepository(api, invalidations, scope, spaces)
 
     @Provides
     @Singleton
-    fun trash(api: BentoEndpoints, invalidations: Invalidations, @ApplicationScope scope: CoroutineScope) =
-        TrashRepository(api, invalidations, scope)
+    fun trash(
+        api: BentoEndpoints,
+        invalidations: Invalidations,
+        @ApplicationScope scope: CoroutineScope,
+        spaces: CurrentSpace
+    ) = TrashRepository(api, invalidations, scope, spaces)
 
     @Provides
     @Singleton
@@ -96,12 +137,14 @@ object DataModule {
     fun session(
         api: BentoEndpoints,
         cache: UiCache,
-        invalidations: Invalidations
-    ) = SessionRepository(api, cache, invalidations)
+        invalidations: Invalidations,
+        spaces: CurrentSpace
+    ) = SessionRepository(api, cache, invalidations, spaces)
 
     @Provides
     @Singleton
-    fun telegramMedia(api: BentoEndpoints, invalidations: Invalidations) = TelegramMediaRepository(api, invalidations)
+    fun telegramMedia(api: BentoEndpoints, invalidations: Invalidations, spaces: CurrentSpace) =
+        TelegramMediaRepository(api, invalidations, spaces)
 
     @Provides
     @Singleton
@@ -109,5 +152,5 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun documents(api: BentoEndpoints) = DocumentsRepository(api)
+    fun documents(api: BentoEndpoints, spaces: CurrentSpace) = DocumentsRepository(api, spaces)
 }

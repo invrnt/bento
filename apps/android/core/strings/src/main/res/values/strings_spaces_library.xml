@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared spaces in Fotos, Archivos, Colecciones and Buscar (owner: the Library writer of Stage 38). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="spaces_favorites_title">Favoritos de %1$s</string>
+    <string name="spaces_search_all">Todos mis espacios</string>
+    <string name="spaces_search_result">En %1$s</string>
+</resources>

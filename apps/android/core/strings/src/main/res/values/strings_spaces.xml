@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/spaces: the space switcher, its sheet and the state of the space on screen (product/shared-spaces.md). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="spaces_personal">Mi espacio</string>
+    <string name="spaces_unnamed">Espacio compartido</string>
+    <string name="spaces_role_owner">Organizador/a</string>
+    <string name="spaces_role_member">Miembro</string>
+    <plurals name="spaces_people">
+        <item quantity="one">%1$s persona</item>
+        <item quantity="many">%1$s de personas</item>
+        <item quantity="other">%1$s personas</item>
+    </plurals>
+    <string name="spaces_row_supporting">%1$s · %2$s</string>
+    <string name="spaces_row_label">%1$s, %2$s, %3$s</string>
+    <string name="spaces_personal_supporting">Solo tuyo</string>
+    <string name="spaces_attention">Necesita tu atención</string>
+    <string name="spaces_attention_label">%1$s. Necesita tu atención</string>
+    <string name="spaces_switch_label">Espacio actual: %1$s. Cambiar de espacio</string>
+    <string name="spaces_sheet_title">Tus espacios</string>
+    <string name="spaces_sheet_create">Crear un espacio compartido…</string>
+    <plurals name="spaces_sheet_limit">
+        <item quantity="one">Puedes tener hasta %1$s espacio compartido.</item>
+        <item quantity="many">Puedes tener hasta %1$s de espacios compartidos.</item>
+        <item quantity="other">Puedes tener hasta %1$s espacios compartidos.</item>
+    </plurals>
+    <string name="spaces_sheet_people">Personas y ajustes</string>
+    <string name="spaces_join_pending">%1$s · pendiente</string>
+    <string name="spaces_join_pending_body">Esperando a que te admitan</string>
+    <string name="spaces_ended_removed">%1$s te quitó de %2$s</string>
+    <string name="spaces_ended_closed">%1$s eliminó %2$s</string>
+    <string name="spaces_ended_other">Ya no tienes acceso a %1$s</string>
+    <string name="spaces_ended_ok">Entendido</string>
+    <string name="spaces_bootstrap">Descargando %1$s…</string>
+    <string name="spaces_bootstrap_progress">Descargando %1$s… %2$s de %3$s</string>
+    <string name="spaces_not_ready">%1$s todavía no está listo en este teléfono.</string>
+    <string name="spaces_unavailable">Ya no tienes acceso a %1$s. Volviste a Mi espacio.</string>
+</resources>

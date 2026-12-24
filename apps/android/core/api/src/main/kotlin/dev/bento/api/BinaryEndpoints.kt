@@ -33,8 +33,13 @@ enum class ThumbnailSize(val px: Int) {
 
 /** Operations excluded from generation (multipart, binary bodies). */
 class BinaryEndpoints(private val http: BentoHttp) {
-    /** `POST /api/assets/upload` (multipart field `file`, optional `folder_id`, `mode`). */
-    suspend fun uploadAsset(source: UploadSource, folderId: String? = null, mode: String? = null): AssetResponse {
+    /** `POST /api/assets/upload` (multipart field `file`, optional `folder_id`, `mode`, `space_id`; personal when null). */
+    suspend fun uploadAsset(
+        source: UploadSource,
+        folderId: String? = null,
+        mode: String? = null,
+        spaceId: String? = null
+    ): AssetResponse {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart(
                 "file",
@@ -44,6 +49,7 @@ class BinaryEndpoints(private val http: BentoHttp) {
             .apply {
                 folderId?.let { addFormDataPart("folder_id", it) }
                 mode?.let { addFormDataPart("mode", it) }
+                spaceId?.let { addFormDataPart("space_id", it) }
             }
             .build()
         val text = http.execute("POST", "/api/assets/upload", body = body) { it.body.string() }
@@ -53,6 +59,13 @@ class BinaryEndpoints(private val http: BentoHttp) {
     /** Raw bytes of a thumbnail (tests and widgets; the UI uses Coil). */
     suspend fun thumbnailBytes(assetId: String, size: ThumbnailSize = ThumbnailSize.SMALL): ByteArray =
         http.execute("GET", AssetPaths.thumbnail(assetId), listOf("size" to size.px.toString())) { it.body.bytes() }
+
+    /** A shared-space member's Telegram photo (small JPEG), or null when they have none. */
+    suspend fun spaceMemberAvatar(spaceId: String, userId: Long): ByteArray? = try {
+        http.execute("GET", "/api/spaces/${http.encodePath(spaceId)}/members/$userId/avatar") { it.body.bytes() }
+    } catch (error: ApiException.Http) {
+        if (error.kind == ApiErrorKind.NOT_FOUND) null else throw error
+    }
 }
 
 /** Paths of the binary asset routes (one place; Coil and Media3 use these too). */

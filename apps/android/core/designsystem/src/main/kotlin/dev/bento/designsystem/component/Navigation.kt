@@ -71,7 +71,7 @@ import dev.bento.strings.R as StringsR
 
 /**
  * Top bar: search pill (opens full-screen search) + avatar slot. Top bars hold search and status only
- * (product/android.md §1.3). Applies status-bar insets by default.
+ * (product/android.md §1.3). Applies status-bar insets by default. [LocalTopBarContent] goes above the search row.
  */
 @Composable
 public fun BentoTopBar(
@@ -81,12 +81,28 @@ public fun BentoTopBar(
     windowInsets: WindowInsets = WindowInsets.statusBars,
     avatar: @Composable () -> Unit = {}
 ) {
+    val above = LocalTopBarContent.current
+    if (above == null) {
+        SearchRow(searchLabel, onSearchClick, avatar, modifier.fillMaxWidth().windowInsetsPadding(windowInsets))
+        return
+    }
+    Column(modifier.fillMaxWidth().windowInsetsPadding(windowInsets)) {
+        above()
+        SearchRow(searchLabel, onSearchClick, avatar, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun SearchRow(
+    searchLabel: String,
+    onSearchClick: () -> Unit,
+    avatar: @Composable () -> Unit,
+    modifier: Modifier
+) {
     val c = BentoTheme.colors
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(windowInsets)
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)

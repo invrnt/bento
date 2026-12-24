@@ -4,6 +4,7 @@ import dev.bento.api.ApiErrorKind
 import dev.bento.api.ApiException
 import dev.bento.api.generated.DriveBreadcrumbResponse
 import dev.bento.api.generated.DriveItemResponse
+import dev.bento.data.SpaceRef
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,17 +36,18 @@ data class FolderBrowserState(
 
 /**
  * Browses Drive folders level by level, searches folder names, creates a folder inline (then enters it), and offers
- * recent destinations at the top. Owned by a ViewModel ([scope] = its scope).
+ * recent destinations at the top. Owned by a ViewModel ([scope] = its scope) and bound to one [space].
  */
 class FolderBrowser(
     private val repository: FilesRepository,
     private val preferences: FilesPreferences,
     private val scope: CoroutineScope,
     blocked: Set<String> = emptySet(),
-    private val debounceMs: Long = 150
+    private val debounceMs: Long = 150,
+    private val space: SpaceRef = repository.currentSpace
 ) {
     private val _state =
-        MutableStateFlow(FolderBrowserState(blocked = blocked, recent = preferences.recentDestinations.value))
+        MutableStateFlow(FolderBrowserState(blocked = blocked, recent = preferences.recentDestinations(space)))
     val state: StateFlow<FolderBrowserState> = _state.asStateFlow()
     private var loadJob: Job? = null
     private var searchJob: Job? = null
@@ -64,7 +66,7 @@ class FolderBrowser(
         }
         loadJob = scope.launch {
             try {
-                val listing = repository.listing(folderId)
+                val listing = repository.listing(folderId, space = space)
                 _state.update { state ->
                     state.copy(
                         loading = false,
@@ -93,7 +95,7 @@ class FolderBrowser(
         searchJob = scope.launch {
             delay(debounceMs)
             val results = try {
-                repository.findFolders(query)
+                repository.findFolders(query, space)
             } catch (error: ApiException) {
                 emptyList()
             }
@@ -111,7 +113,11 @@ class FolderBrowser(
         _state.update { it.copy(creating = true, createError = null) }
         scope.launch {
             try {
-                val folder = repository.drive.createFolder(DisplayNames.folder(trimmed), _state.value.folderId)
+                val folder = repository.drive.createFolder(
+                    DisplayNames.folder(trimmed),
+                    _state.value.folderId,
+                    space
+                )
                 _state.update { it.copy(creating = false) }
                 open(folder.id)
             } catch (error: ApiException) {
@@ -126,6 +132,7 @@ class FolderBrowser(
     /** The current folder as a destination ([rootName] labels the Archivos root). */
     fun destination(rootName: String): Destination = Destination(
         _state.value.folderId,
-        _state.value.currentName ?: rootName
+        _state.value.currentName ?: rootName,
+        space.id
     )
 }

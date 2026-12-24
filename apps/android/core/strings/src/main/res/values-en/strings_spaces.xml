@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/spaces: the space switcher, its sheet and the state of the space on screen (product/shared-spaces.md). -->
+<resources>
+    <string name="spaces_personal">My space</string>
+    <string name="spaces_unnamed">Shared space</string>
+    <string name="spaces_role_owner">Organizer</string>
+    <string name="spaces_role_member">Member</string>
+    <plurals name="spaces_people">
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s people</item>
+    </plurals>
+    <string name="spaces_row_supporting">%1$s · %2$s</string>
+    <string name="spaces_row_label">%1$s, %2$s, %3$s</string>
+    <string name="spaces_personal_supporting">Only yours</string>
+    <string name="spaces_attention">Needs your attention</string>
+    <string name="spaces_attention_label">%1$s. Needs your attention</string>
+    <string name="spaces_switch_label">Current space: %1$s. Switch space</string>
+    <string name="spaces_sheet_title">Your spaces</string>
+    <string name="spaces_sheet_create">Create a shared space…</string>
+    <plurals name="spaces_sheet_limit">
+        <item quantity="one">You can have up to %1$s shared space.</item>
+        <item quantity="other">You can have up to %1$s shared spaces.</item>
+    </plurals>
+    <string name="spaces_sheet_people">People and settings</string>
+    <string name="spaces_join_pending">%1$s · pending</string>
+    <string name="spaces_join_pending_body">Waiting to be let in</string>
+    <string name="spaces_ended_removed">%1$s removed you from %2$s</string>
+    <string name="spaces_ended_closed">%1$s deleted %2$s</string>
+    <string name="spaces_ended_other">You no longer have access to %1$s</string>
+    <string name="spaces_ended_ok">Got it</string>
+    <string name="spaces_bootstrap">Downloading %1$s…</string>
+    <string name="spaces_bootstrap_progress">Downloading %1$s… %2$s of %3$s</string>
+    <string name="spaces_not_ready">%1$s isn’t ready on this phone yet.</string>
+    <string name="spaces_unavailable">You no longer have access to %1$s. You’re back in My space.</string>
+</resources>

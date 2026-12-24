@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/spaces: what an invitation link opens (owner: the People writer of Stage 38). -->
+<resources>
+    <string name="spaces_join_title">%1$s invites you to %2$s</string>
+    <string name="spaces_join_title_unknown">You’re invited to %1$s</string>
+    <string name="spaces_join_title_generic">Invitation to a shared space</string>
+    <string name="spaces_join_body">A shared space in Bento. You’ll see what’s there and can add photos and files.</string>
+    <string name="spaces_join_loading">Opening the invitation…</string>
+    <string name="spaces_join_setup">Finish setting up Bento first. You’ll come back to this invitation afterwards.</string>
+    <string name="spaces_join_invalid">This invitation isn’t valid. Ask for a new one.</string>
+    <string name="spaces_join_not_now">Not now</string>
+</resources>

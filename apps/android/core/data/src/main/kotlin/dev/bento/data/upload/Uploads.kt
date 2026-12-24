@@ -4,7 +4,9 @@ import dev.bento.api.ApiException
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.api.generated.ImportItemRequest
+import dev.bento.data.CurrentSpace
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.Topic
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +35,14 @@ data class PickedContent(
     val dateTakenMs: Long? = null
 )
 
-/** Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. */
-data class UploadTarget(val folderId: String?, val albumId: String? = null)
+/**
+ * Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. [space] is the space it goes to;
+ * null = the one on screen when it is submitted. Switching spaces later never moves a batch that already started.
+ */
+data class UploadTarget(val folderId: String?, val albumId: String? = null, val space: SpaceRef? = null) {
+    /** What the import names: a folder or an album already says its space (another one is `space_mismatch`). */
+    internal val wireSpace: String? get() = space?.wire.takeIf { folderId == null && albumId == null }
+}
 
 /**
  * Opens content URIs as one-time descriptor handles for `POST /api/android/imports` (the engine's
@@ -97,7 +105,8 @@ class UploadCoordinator(
     private val failures: UploadFailures,
     private val invalidations: Invalidations,
     private val scope: CoroutineScope,
-    private val pollMs: Long = POLL_MS
+    private val pollMs: Long = POLL_MS,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     private val _state = MutableStateFlow(UploadsState())
     val state: StateFlow<UploadsState> = _state.asStateFlow()
@@ -115,6 +124,7 @@ class UploadCoordinator(
      */
     fun submit(items: List<PickedContent>, target: UploadTarget): List<UploadRow> {
         clearJob?.cancel()
+        val bound = target.copy(space = target.space ?: spaces.value)
         val registered = items.map { item ->
             val key = keys.getAndIncrement()
             val fallbackName = SafeNames.file(item.displayName ?: item.uri.substringAfterLast('/'))
@@ -139,7 +149,7 @@ class UploadCoordinator(
         if (ready.isNotEmpty()) {
             transfers.start(ready.sumOf { it.first.sizeBytes ?: 0L })
             scope.launch {
-                mutex.withLock { runBatches(ready, target) }
+                mutex.withLock { runBatches(ready, bound) }
             }
         } else {
             scheduleClear()
@@ -203,7 +213,8 @@ class UploadCoordinator(
                         sizeBytes = row.sizeBytes,
                         dateTakenMs = pending.dateTakenMs
                     )
-                }
+                },
+                spaceId = target.wireSpace
             )
             val importId = try {
                 (api.startImport(request) as? JsonObject)?.string("import_id")
