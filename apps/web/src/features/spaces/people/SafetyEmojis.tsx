@@ -1,6 +1,6 @@
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
-import { safetyEmojiName } from "./safetyEmojis";
+import { safetyEmojiName } from "./emojiNames";
 
 /** The ten emojis two people compare, in two rows, each with its name to say it aloud. */
 export function SafetyEmojis({ className, emojis }: { className?: string; emojis: string[] }) {
