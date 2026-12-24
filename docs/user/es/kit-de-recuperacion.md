@@ -38,6 +38,8 @@ Bento también crea un kit nuevo, obligatoriamente, cada vez que [quitas un disp
 
 En un equipo nuevo: **Ya uso Bento en otro dispositivo** › **No tengo el otro dispositivo** › conecta tu Telegram › escribe el código. Bento abre tu nube y descarga tu biblioteca.
 
+> **Espacios compartidos (todavía no disponibles).** Cuando existan, este mismo kit recuperará también tus [espacios compartidos](espacios-compartidos.md#tus-dispositivos-y-tu-kit), los que creaste y a los que entraste. No tendrán un kit aparte. Por eso, quien tenga tu cuenta de Telegram y tu kit podrá abrirlos también.
+
 ## Qué pasa si…
 
 - **Pierdes el kit pero tienes un equipo con Bento:** crea uno nuevo desde ese equipo. No has perdido nada.

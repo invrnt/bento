@@ -2,7 +2,7 @@
 
 English: [Privacy and security](../en/privacy-and-security.md). Política de privacidad: [docs/legal](../../legal/es/privacidad.md).
 
-Bento está hecho para que tu nube sea ilegible para todos menos para tus equipos. Esta guía explica, sin letra pequeña, qué se cifra, qué puede ver Telegram, qué ve el relay de emparejamiento y qué no podemos proteger. Es el mismo texto que la página de seguridad del sitio web.
+Bento está hecho para que tu nube sea ilegible para todos menos para tus equipos. Esta guía explica, sin letra pequeña, qué se cifra, qué puede ver Telegram, qué ve el relay de emparejamiento y qué no podemos proteger. Es el mismo texto que la página de seguridad del sitio web, salvo el apartado de [espacios compartidos](#espacios-compartidos), que todavía no están disponibles.
 
 ## En pocas palabras
 
@@ -88,6 +88,32 @@ Cuando quitas un equipo desde Ajustes › Dispositivos:
 3. Te muestra un kit de recuperación nuevo; el anterior deja de servir.
 
 Lo que el equipo quitado ya había descargado sigue en ese equipo: no se puede borrar a distancia. Las llaves nuevas protegen lo que añadas desde entonces; lo que ya estaba en tu nube no se vuelve a cifrar, así que un equipo quitado que todavía entre a tu Telegram podría leerlo. Revisa Telegram › Ajustes › Dispositivos y cierra cualquier sesión que no reconozcas. Detalles en el [modelo de amenazas](../../security/threat-model.md) (en inglés).
+
+## Espacios compartidos
+
+> **Todavía no están disponibles.** Esto es lo que valdrá cuando se publiquen. Cómo se usan: [Espacios compartidos](espacios-compartidos.md).
+
+Un espacio compartido se cifra igual que tu nube, con sus propias llaves. Las tienen solo las personas del espacio.
+
+**Telegram ve:**
+
+- qué cuentas participan, quién organiza el espacio y quién pide entrar;
+- dos canales privados por espacio, «Bento · Compartido · Archivos» y «Bento · Compartido · Sync», que pertenecen a la cuenta de quien organiza;
+- qué cuenta sube cada parte cifrada, su tamaño y la hora.
+
+**Telegram no ve** el contenido de los archivos, sus nombres, las carpetas ni los álbumes. El nombre del espacio no aparece en los canales.
+
+**La invitación** lleva el nombre del espacio, el de quien invita y un código secreto, pero ninguna llave que abra los archivos. En el enlace web todo eso va después del «#», así que no llega al servidor del sitio. Si la envías por un chat de Telegram, Telegram puede leerla. Quien la intercepte no entra sin que la persona que organiza admita su cuenta.
+
+**Los emojis de verificación** protegen de un ataque poco probable pero posible: que alguien que lea la invitación y además controle los mensajes de Telegram ponga sus llaves en lugar de las del invitado. Si los diez emojis coinciden en las dos pantallas, eso no ha pasado.
+
+**Lo que no podemos proteger:**
+
+- Una persona del espacio puede descargar, copiar y enseñar todo lo que hay en él.
+- Al quitar a alguien, Bento retira su cuenta de los canales y cambia las llaves, pero lo que ya descargó se queda en sus equipos.
+- Las fotos conservan los datos de la cámara y la ubicación, y las personas del espacio pueden verlos.
+- El espacio depende de la cuenta de Telegram de quien lo organiza. Si esa cuenta se elimina, o si alguien borra sus canales desde ella, se pierde para todos.
+- Quien consiga a la vez tu cuenta de Telegram y tu kit de recuperación puede abrir también tus espacios compartidos.
 
 ## Tus equipos
 

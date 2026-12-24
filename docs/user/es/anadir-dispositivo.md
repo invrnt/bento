@@ -63,3 +63,5 @@ Hazlo cuando vendas, regales o pierdas un equipo. Desde **otro** equipo con Bent
 3. Te muestra un **kit de recuperación nuevo**. Guárdalo: el anterior deja de funcionar.
 
 Lo que el equipo quitado ya había descargado sigue en ese equipo: no se puede borrar a distancia. Si puedes, borra Bento y su carpeta de datos en ese equipo antes de darlo.
+
+> **Espacios compartidos (todavía no disponibles).** Al añadir un dispositivo llegarán con él tus [espacios compartidos](espacios-compartidos.md#tus-dispositivos-y-tu-kit), y al quitarlo Bento renovará también tu acceso a ellos, sin que hagas nada más. Quitar un dispositivo tuyo no te saca de ningún espacio.

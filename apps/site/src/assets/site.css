@@ -5905,6 +5905,16 @@ a.checksums {
   letter-spacing: -0.012em;
 }
 
+/* Invite page */
+
+.invite-title {
+  margin-top: 20px;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
+  overflow-wrap: anywhere;
+}
+
 .join-help .callout {
   margin-top: 16px;
   padding: 0;

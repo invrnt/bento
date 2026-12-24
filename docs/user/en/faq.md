@@ -54,7 +54,11 @@ There is no iPhone app yet. On any phone you can use Telegram to send things to 
 
 ## Can I share with someone who doesn’t use Telegram?
 
-Not yet. For now you can [send a copy through Telegram](share-and-import.md) to any chat. Public links and shared family clouds are not available yet.
+Not yet. For now you can [send a copy through Telegram](share-and-import.md) to any chat. Public links are not available yet.
+
+## Can I share a library with my family?
+
+Not yet. We are preparing [shared spaces](shared-spaces.md): a second library that several people see and add to, each with their own Bento and their own Telegram account. That guide explains how they will work and their limits. Until then, don’t share your recovery kit or your Telegram account to get the same result: you would give access to your whole cloud.
 
 ## Can I see my files from Telegram?
 
