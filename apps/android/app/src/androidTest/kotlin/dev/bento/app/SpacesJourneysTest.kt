@@ -70,7 +70,7 @@ class SpacesJourneysTest {
 
     @After
     fun close() {
-        journey.scenario?.close()
+        journey.close()
         fontScale(1f)
         media.cleanup()
     }
@@ -202,7 +202,7 @@ class SpacesJourneysTest {
         val asking = journey.readSafetyEmojis()
         journey.capture("s11-waiting")
 
-        journey.scenario?.close()
+        journey.close()
         fontScale(2f)
         journey.launch(journey.appLink(invitation.link))
         journey.waitText(WAITING, 90_000)
@@ -352,7 +352,7 @@ class SpacesJourneysTest {
 
     /** Opens the link Ana sent, up to the page that waits for her. */
     private fun askToJoin(invitation: Invitation) {
-        journey.scenario?.close()
+        journey.close()
         journey.launch(journey.appLink(invitation.link))
         journey.waitText("$ANA_NAME te invita a Familia", 90_000)
         press(hasText("Pedir entrar") and hasClickAction())

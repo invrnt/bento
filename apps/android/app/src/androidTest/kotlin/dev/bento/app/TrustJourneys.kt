@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToLog
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -40,14 +41,27 @@ internal class Journey(val compose: ComposeTestRule) {
     private val engine = PlatformEntryPoint.get(context).engine()
     val phone = BentoEndpoints(BentoHttp(loopbackOkHttp(engine), EngineEndpointProvider(engine, timeoutMs = 180_000)))
     var scenario: ActivityScenario<MainActivity>? = null
+    private var opened: Intent? = null
 
     fun launch(intent: Intent? = null) {
+        opened = intent
         scenario =
             if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch(intent)
     }
 
+    /**
+     * Closes the app. The scenario knows its activity by the intent that opened it, and Bento lets go of an invitation
+     * link once it is answered: the activity gets it back so that the scenario sees it end.
+     */
+    fun close() {
+        val open = scenario ?: return
+        val intent = opened
+        if (intent != null && open.state != Lifecycle.State.DESTROYED) open.onActivity { it.intent = intent }
+        open.close()
+    }
+
     fun relaunch() {
-        scenario?.close()
+        close()
         launch()
     }
 
