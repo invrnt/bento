@@ -317,7 +317,7 @@ Joins and invites are persisted; restarting the API or the device does not cance
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/spaces/transfer` | `{asset_ids?: [...], folder_ids?: [...], target_space_id, target_folder_id?: str, target_album_id?: str, mode: "copy" \| "move"}` (≤ 2,000 ids, files and folders together) | `202 {transfer_id, accepted: n}`; `accepted` counts files, those inside the folders included |
+| POST | `/spaces/transfer` | `{asset_ids?: [...], selection_id?: str, folder_ids?: [...], target_space_id, target_folder_id?: str, target_album_id?: str, mode: "copy" \| "move"}` (≤ 2,000 ids, files and folders together; a selection of ≤ 50,000 items) | `202 {transfer_id, accepted: n}`; `accepted` counts files, those inside the folders included |
 | GET | `/spaces/transfers` | – | `{items: [Transfer]}`: the ones that are running or can still be undone, newest first, at most 100 |
 | GET | `/spaces/transfers/{id}` | – | `Transfer` |
 | DELETE | `/spaces/transfers/{id}` | – | `Transfer`; cancels what has not started |
@@ -335,7 +335,7 @@ Joins and invites are persisted; restarting the API or the device does not cance
 
 - `done`: for a copy, the copy is in the target space; for a move, the original is in its trash too. `copied` also counts
   the moves whose copy is there and still going up. `failures` lists at most 100; `failed` counts them all.
-- `state` is `running` while anything is left to do; then `cancelled` when it was undone or something was cancelled,
+- `state` is `running` while anything is left to do, an undo included; then `cancelled` when it was undone or something was cancelled,
   `failed` when nothing was done and something failed, else `completed`, also with some failures.
 - A finished transfer is remembered for 7 days; after that, and for an unknown id, `404 space_transfer_not_found`.
 
@@ -343,8 +343,21 @@ Joins and invites are persisted; restarting the API or the device does not cance
 keys, because it changes it. Anyone may copy what they can read, and move what they may send to the trash: in a shared
 space, everything (D4). The target must take changes (`404 space_not_found`, `409 space_not_ready`), and
 `target_folder_id` and `target_album_id` must be in it (`folder_not_found`, `album_not_found`, `space_mismatch`). A
-request that makes no sense is `400 validation_failed` with `details.reason` `nothing_selected`, `too_many_ids` or
-`same_space`. Any of these refuses the whole request, and nothing is created.
+request that makes no sense is `400 validation_failed` with `details.reason` `nothing_selected`, `too_many_ids`,
+`too_many_items`, `selection_and_ids` or `same_space`. Any of these refuses the whole request, and nothing is created.
+
+**Selections.** `selection_id` is one of `POST /photos/selection` ("select all", a month) and goes instead of `asset_ids`;
+both together are `selection_and_ids`. (`POST /photos/bulk` adds them up; clients never send both.) `folder_ids` may go
+with it. The source is the space the selection was made in, and a folder of another one is `space_mismatch`. The items are
+fixed when the transfer is accepted: what is live of the selection then, so `accepted` may be less than its `count`.
+Nothing left is `nothing_selected`. An expired (10 minutes) or unknown selection is `404 selection_not_found`, also after
+the engine restarts.
+
+**Limits.** A selection brings at most 50,000 items (`too_many_items`, with `details.count` and `details.max`); split a
+bigger one by dates. They are written in one transaction, which has to end well within the 5 s other writers wait for the
+catalog, and while a move runs, each upload that ends looks through the items of its transfer. At most 2,000 copies are
+in the job queue at a time, whatever the transfer holds; the next ones are queued as those end. So Activity counts the
+queued ones, and only `total` of the transfer counts them all.
 
 **How it runs.** Each file is one `space_transfer` job, and one file is copied at a time. It is read as a stream, checked
 against its sha256 and stored in the target space, whose keys encrypt it. An original that is only in the cloud is
@@ -353,7 +366,7 @@ writing, free space must cover the file (twice the file when it is downloaded) p
 left: there are never two copies.
 
 **When it waits.** A transfer goes after backups and uploads in the queue, and follows the same network rules as they do
-(Wi-Fi, battery, no connection; `POST /backup/run-now` lifts the Wi-Fi rule for it too). It also waits, without failing
+(Wi-Fi, battery, no connection; `POST /backup/run-now` lifts the Wi-Fi rule for the copies already in the queue too). It also waits, without failing
 and without spending attempts, while the originals prepared on this device for their upload already take what they may of
 the disk (the backup budget: 10 % of the free space, between 200 MiB and 2 GiB), and while Telegram cannot be reached.
 `disk_full` is final only when the file would not fit even with no upload waiting. Meanwhile the state is `running`.
@@ -399,7 +412,8 @@ trash of the target, and only those: what the target already had stays. A copy w
 failed item (`asset_not_found`): it was purged, or somebody sent it or its folder to the trash. So an undo never leaves
 both in the trash. Failed items that left a copy count for `undoable`. When it moved something, the source space must take changes (`404 space_not_found`,
 `409 space_not_ready`). In a target that ended there is nothing left to trash. It may be repeated, and one that a restart
-cut in half goes on by itself. Any member can restore or trash the same items by hand.
+cut in half goes on by itself. The request puts back up to 2,000 items; with more it answers `state: "running"`, and the
+worker goes on, 2,000 at a time, until it is `cancelled`. Any member can restore or trash the same items by hand.
 
 ## 8. Activity, events, notifications
 
@@ -694,13 +708,16 @@ changes, and pass `space_id` on everything that creates. `enabled: false` (or `4
 
 **Copy or move** (web, desktop, Android; the CLI with `spaces transfer`):
 
-1. `POST /spaces/transfer` with the selection, up to 2,000 ids. Errors: `validation_failed` (`details.reason`),
-   `space_mismatch`, `asset_not_found`, `folder_not_found`, `album_not_found`. Toast "Copiando…".
+1. `POST /spaces/transfer` with up to 2,000 ids or, when "select all" or a month is a server selection, its
+   `selection_id` (never both). Errors: `validation_failed` (`details.reason`; `too_many_items`: ask for a smaller
+   selection), `space_mismatch`, `asset_not_found`, `folder_not_found`, `album_not_found`, `selection_not_found` (it
+   expired: make it again and repeat). Toast "Copiando…"; say how many with `accepted`.
 2. `GET /spaces/transfers/{id}` on the topic `jobs` until `state` is not `running`. Progress is `copied / total`. A move may
    be `running` for long after everything is copied: say "Copiado; terminando de subir", and do not keep the person
    waiting.
 3. At the end: `done` items, `failures` by code (§ 7). For a move, "Deshacer" → `POST /spaces/transfers/{id}/undo`. Do not
-   call `/trash/restore`: it would leave the copy in the other space. Offer it while `undoable`.
+   call `/trash/restore`: it would leave the copy in the other space. Offer it while `undoable`. When the answer is still
+   `running`, follow it as in step 2 until it is `cancelled`.
 4. "Cancelar" → `DELETE /spaces/transfers/{id}`. `404 space_transfer_not_found`: forgotten after 7 days; close the toast.
 5. When the client starts: `GET /spaces/transfers`. Follow the `running` ones from step 2, and offer "Deshacer" for the
    rest.

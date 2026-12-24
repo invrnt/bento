@@ -355,6 +355,9 @@ impl Validate for SpaceEventsAckRequest {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct SpaceTransferRequest {
+    /// Of `POST /photos/selection`, instead of `asset_ids`.
+    #[serde(default)]
+    pub selection_id: Option<String>,
     #[serde(default)]
     pub asset_ids: Vec<String>,
     #[serde(default)]
@@ -876,6 +879,7 @@ pub async fn start_transfer(
     ValidJson(body): ValidJson<SpaceTransferRequest>,
 ) -> Response {
     let command = StartTransferCommand {
+        selection_id: body.selection_id,
         asset_ids: body.asset_ids,
         folder_ids: body.folder_ids,
         target_space_id: body.target_space_id,

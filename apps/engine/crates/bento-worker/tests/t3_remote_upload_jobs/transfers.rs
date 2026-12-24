@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use bento_application::spaces::transfer::{StartTransferCommand, TransferView};
+use bento_application::spaces::transfer::{StartTransferCommand, StartedTransfer, TransferView};
 use bento_domain::assets::AssetMode;
 use bento_domain::photo_time::CaptureSource;
 use bento_domain::space_transfer::{TransferMode, TransferState};
@@ -17,6 +17,7 @@ use bento_application::drive::CreateFolderCommand;
 
 fn command(mode: TransferMode, asset_ids: &[&str], target: &str) -> StartTransferCommand {
     StartTransferCommand {
+        selection_id: None,
         asset_ids: asset_ids.iter().map(|id| id.to_string()).collect(),
         folder_ids: Vec::new(),
         target_space_id: target.to_owned(),
@@ -247,7 +248,10 @@ async fn a_cancel_stops_what_has_not_started() {
         .transfer(command(TransferMode::Move, &[&first, &second], SPACE))
         .await;
     // The first one was already copied.
-    library.sql("DELETE FROM jobs WHERE type = 'space_transfer' AND json_extract(payload, '$.idx') = 1");
+    library.sql(
+        "UPDATE jobs SET run_after = '2999-01-01 00:00:00.000000' \
+         WHERE type = 'space_transfer' AND json_extract(payload, '$.idx') = 1",
+    );
     library.run_transfers().await;
 
     let view = library.components.transfers.cancel(&transfer).await.unwrap();
@@ -717,4 +721,186 @@ async fn a_failed_move_that_left_its_copy_can_be_undone_and_is_listed() {
     assert_eq!(library.live(SPACE), 0);
     let listed = library.components.transfers.list().await.unwrap();
     assert_eq!(listed.len(), 1, "nothing is left to do with that one");
+}
+
+impl Library {
+    /// As `POST /photos/selection` leaves it.
+    fn select(&self, asset_ids: &[String]) -> String {
+        self.components.selections.create(asset_ids).unwrap().id
+    }
+
+    async fn start_selection(
+        &self,
+        mode: TransferMode,
+        selection_id: &str,
+        target: &str,
+    ) -> Result<StartedTransfer, DomainError> {
+        let command = StartTransferCommand {
+            selection_id: Some(selection_id.to_owned()),
+            ..command(mode, &[], target)
+        };
+        self.components.transfers.start(command).await
+    }
+
+    /// `count` files that are only rows of the catalog, `{prefix}_0` and on.
+    fn rows(&self, prefix: &str, space_id: &str, count: usize) -> Vec<String> {
+        let at = "'2026-01-01 00:00:00.000000'";
+        self.sql(&format!(
+            "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < {count}) \
+             INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
+             processing_state, created_at, updated_at, space_id) SELECT '{prefix}_' || i, 'pdf', 'drive', \
+             '{prefix}_' || i || '.pdf', 'a.pdf', 'application/pdf', 3, printf('%064x', i), 'indexed', {at}, {at}, \
+             '{space_id}' FROM n"
+        ));
+        (0..count).map(|n| format!("{prefix}_{n}")).collect()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_selection_is_taken_from_its_space_as_it_is_when_the_transfer_starts() {
+    let (_, library) = library_with_space();
+    let mut ids = Vec::new();
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        ids.push(library.ingest(name, name.as_bytes()).await.asset.id);
+    }
+    // `d` was left out of it, and `b` goes to the trash before the transfer.
+    let selection = library.select(&ids[..3]);
+    library.components.files.delete_asset(&ids[1]).await.unwrap();
+    let started = library
+        .start_selection(TransferMode::Move, &selection, SPACE)
+        .await
+        .unwrap();
+    assert_eq!(started.accepted, 2);
+    assert_eq!(
+        library.view(&started.transfer_id).await.transfer.source_space_id,
+        PERSONAL_SPACE_ID
+    );
+    // What happens to the selection afterwards changes nothing.
+    for n in 0..40 {
+        library.select(&[format!("other_{n}")]);
+    }
+    library.run_transfers().await;
+    library.run_uploads().await;
+    assert_eq!(
+        library.progress(&started.transfer_id).await,
+        (TransferState::Completed, 2, 2, 0)
+    );
+    assert!(!library.is_live(&ids[0]).await && !library.is_live(&ids[2]).await);
+    assert!(library.is_live(&ids[3]).await, "nobody chose it");
+    assert_eq!(library.live(SPACE), 2);
+
+    library.components.transfers.undo(&started.transfer_id).await.unwrap();
+    assert!(library.is_live(&ids[0]).await && library.is_live(&ids[2]).await);
+    assert!(!library.is_live(&ids[1]).await, "somebody else trashed that one");
+    assert_eq!(library.live(SPACE), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_selection_of_a_shared_space_comes_from_it() {
+    let (_, library) = library_with_space();
+    let theirs = library.add_to_space().await;
+    let trip = library.folder("Viaje", None).await;
+    let selection = library.select(std::slice::from_ref(&theirs));
+    let refused = async |command: StartTransferCommand| {
+        let error = library.components.transfers.start(command).await.unwrap_err();
+        let reason = error.details.get("reason").and_then(Value::as_str).unwrap_or_default();
+        format!("{} {reason}", error.code)
+    };
+    let of = |selection_id: &str, target: &str| StartTransferCommand {
+        selection_id: Some(selection_id.to_owned()),
+        ..command(TransferMode::Copy, &[], target)
+    };
+    assert_eq!(refused(of(&selection, SPACE)).await, "validation_failed same_space");
+    let mixed = StartTransferCommand {
+        folder_ids: vec![trip],
+        ..of(&selection, PERSONAL_SPACE_ID)
+    };
+    assert_eq!(refused(mixed).await.trim(), "space_mismatch");
+    let both = StartTransferCommand {
+        asset_ids: vec![theirs.clone()],
+        ..of(&selection, PERSONAL_SPACE_ID)
+    };
+    assert_eq!(refused(both).await, "validation_failed selection_and_ids");
+    assert_eq!(refused(of("sel_nope", SPACE)).await.trim(), "selection_not_found");
+    let gone = library.select(&["gone".to_owned()]);
+    assert_eq!(refused(of(&gone, SPACE)).await, "validation_failed nothing_selected");
+    let many: Vec<String> = (0..50_001).map(|n| format!("asset_{n}")).collect();
+    let many = library.select(&many);
+    assert_eq!(refused(of(&many, SPACE)).await, "validation_failed too_many_items");
+    assert_eq!(library.number("SELECT count(*) FROM space_transfers"), 0);
+
+    let started = library
+        .start_selection(TransferMode::Copy, &selection, PERSONAL_SPACE_ID)
+        .await
+        .unwrap();
+    library.run_transfers().await;
+    let view = library.view(&started.transfer_id).await;
+    assert_eq!(
+        (view.state, view.transfer.source_space_id.as_str()),
+        (TransferState::Completed, SPACE)
+    );
+    assert_eq!((library.live(PERSONAL_SPACE_ID), library.live(SPACE)), (1, 1));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_long_transfer_is_queued_and_undone_by_parts() {
+    let (_, library) = library_with_space();
+    let originals = library.rows("mine", PERSONAL_SPACE_ID, 2_100);
+    let selection = library.select(&originals);
+    let started = library
+        .start_selection(TransferMode::Copy, &selection, SPACE)
+        .await
+        .unwrap();
+    let transfer = started.transfer_id;
+    let transfers = &library.components.transfers;
+    assert_eq!(started.accepted, 2_100);
+    assert_eq!(library.copy_jobs(), (2_000, 0, 0));
+    transfers.settle().await.unwrap();
+    assert_eq!(library.copy_jobs(), (2_000, 0, 0), "the queue is full");
+
+    let done = "UPDATE jobs SET status = 'succeeded' WHERE type = 'space_transfer'";
+    library.sql(&format!(
+        "{done}; UPDATE space_transfer_items SET status = 'done' WHERE idx < 2000"
+    ));
+    transfers.settle().await.unwrap();
+    assert_eq!(library.copy_jobs(), (100, 0, 0), "the rest, once");
+    assert_eq!(
+        library.progress(&transfer).await,
+        (TransferState::Running, 2_000, 2_000, 0)
+    );
+
+    // The space already had the first ones; the last 100 are copies of this transfer.
+    library.rows("copy", SPACE, 100);
+    library.sql(&format!(
+        "{done}; UPDATE space_transfer_items SET status = 'done', created = 1, \
+         copy_asset_id = 'copy_' || (idx - 2000) WHERE idx >= 2000"
+    ));
+    transfers.settle().await.unwrap();
+    let view = library.view(&transfer).await;
+    assert_eq!((view.state, view.counts.done), (TransferState::Completed, 2_100));
+    assert!(view.transfer.finished_at.is_some());
+
+    let view = transfers.undo(&transfer).await.unwrap();
+    assert_eq!((view.state, view.counts.undone), (TransferState::Running, 2_000));
+    assert_eq!(view.transfer.finished_at, None);
+    assert_eq!(library.live(SPACE), 100);
+    transfers.settle().await.unwrap();
+    let view = library.view(&transfer).await;
+    assert_eq!((view.state, view.counts.undone), (TransferState::Cancelled, 2_100));
+    assert!(view.transfer.finished_at.is_some());
+    assert_eq!((library.live(PERSONAL_SPACE_ID), library.live(SPACE)), (2_100, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_next_items_are_queued_as_the_others_end() {
+    let (_, library) = library_with_space();
+    let first = library.ingest("a.txt", b"alpha").await.asset.id;
+    let second = library.ingest("b.txt", b"beta").await.asset.id;
+    let transfer = library
+        .transfer(command(TransferMode::Copy, &[&first, &second], SPACE))
+        .await;
+    // As if its turn had not come.
+    library.sql("DELETE FROM jobs WHERE type = 'space_transfer' AND json_extract(payload, '$.idx') = 1");
+    assert_eq!(library.run_transfers().await, 2);
+    assert_eq!(library.progress(&transfer).await, (TransferState::Completed, 2, 2, 0));
 }

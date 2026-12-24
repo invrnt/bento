@@ -26,6 +26,12 @@ pub trait SpaceTransferRepositoryPort: Send + Sync {
 
     async fn items(&self, transfer_id: &str) -> Result<Vec<TransferItem>, DomainError>;
 
+    /// Items an undo still has to put back, in order, at most `limit`.
+    async fn to_put_back(&self, transfer_id: &str, limit: usize) -> Result<Vec<TransferItem>, DomainError>;
+
+    /// Whether there is something left to do for any item. Cheap for a transfer of any size.
+    async fn is_open(&self, transfer_id: &str) -> Result<bool, DomainError>;
+
     async fn folders(&self, transfer_id: &str) -> Result<Vec<TransferFolder>, DomainError>;
 
     /// Failed items in order, at most `limit`.
@@ -42,7 +48,8 @@ pub trait SpaceTransferRepositoryPort: Send + Sync {
     /// Cancels the items no job has taken and removes their waiting jobs.
     async fn cancel(&self, transfer_id: &str, at: DateTime<Utc>) -> Result<i64, DomainError>;
 
-    /// Records that the transfer is being undone; what no job has taken is cancelled with it.
+    /// Records that the transfer is being undone; what no job has taken is cancelled with it. It is unfinished again
+    /// while something has to be put back.
     async fn begin_undo(&self, transfer_id: &str, at: DateTime<Utc>) -> Result<(), DomainError>;
 
     async fn set_folder_trashed(&self, transfer_id: &str, idx: i64, trashed: bool) -> Result<(), DomainError>;
@@ -70,7 +77,10 @@ pub trait SpaceTransferRepositoryPort: Send + Sync {
     /// The copy of one item as this device knows it.
     async fn stored_copy(&self, transfer_id: &str, idx: i64) -> Result<Option<StoredCopy>, DomainError>;
 
-    /// Items waiting for a job that no longer exists.
+    /// `space_transfer` jobs that will still run, or run now.
+    async fn active_jobs(&self) -> Result<usize, DomainError>;
+
+    /// Items without a job: it was lost, or their turn to be queued has not come.
     async fn unattended(&self, limit: usize) -> Result<Vec<TransferItem>, DomainError>;
 
     /// Transfers with nothing left to do that were not closed.
@@ -81,6 +91,9 @@ pub trait SpaceTransferRepositoryPort: Send + Sync {
 
     /// Forgets transfers finished before `before`.
     async fn prune(&self, before: DateTime<Utc>) -> Result<i64, DomainError>;
+
+    /// `(asset, space)` of the live files among `asset_ids`, in their order.
+    async fn live_files(&self, asset_ids: &[String]) -> Result<Vec<(String, String)>, DomainError>;
 
     /// The live folders of the trees under `root_ids`, roots included, each after its parent.
     async fn tree(&self, root_ids: &[String]) -> Result<Vec<TreeFolder>, DomainError>;

@@ -78,6 +78,7 @@ use bento_application::ingestion::assets::{
 use bento_application::media::playback::VideoPlaybackService;
 use bento_application::media::service::{BlobRefCatalogPort, RemoteUploadSchedulerPort as MediaUploadSchedulerPort};
 use bento_application::photo_placement::PhotoPlacementService;
+use bento_application::photo_selection::{PhotoSelectionStore, PhotoSelectionStoreOptions};
 use bento_application::photo_versions::PhotoVersionService;
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
 use bento_application::spaces::access::SpaceAccess;
@@ -165,6 +166,8 @@ pub struct StoragePipelineComponents {
     pub takeout: Arc<TakeoutImportService>,
     /// Copies and moves between spaces (`docs/api/shared-spaces-contract.md` § 7).
     pub transfers: Arc<SpaceTransferService>,
+    /// Photo selections (`POST /photos/selection`), for bulk actions and transfers alike.
+    pub selections: Arc<PhotoSelectionStore>,
 }
 
 impl StoragePipelineComponents {
@@ -610,11 +613,16 @@ pub fn build_storage_pipeline(
     let budget_settings = settings.clone();
     let uploads = pipeline.clone();
     let stays_here = is_local(settings);
+    let selections = Arc::new(PhotoSelectionStore::new(
+        clock_port.clone(),
+        PhotoSelectionStoreOptions::default(),
+    ));
     let transfers = Arc::new(SpaceTransferService::new(SpaceTransferDeps {
         transfers: Arc::new(SQLiteSpaceTransferRepository::new(factory.clone())),
         assets: assets.clone(),
         folders: folders.clone(),
         albums: Arc::new(SQLiteAlbumRepository::new(factory.clone())),
+        selections: selections.clone(),
         content: content.clone(),
         ingestion: ingestion.clone(),
         drive: drive.clone(),
@@ -678,6 +686,7 @@ pub fn build_storage_pipeline(
         orphan_sweeper,
         takeout,
         transfers,
+        selections,
     });
     let _ = holder.set(Arc::downgrade(&components));
     Ok(components)
