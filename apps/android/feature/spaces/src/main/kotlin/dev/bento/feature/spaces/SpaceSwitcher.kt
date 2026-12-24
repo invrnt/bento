@@ -145,6 +145,7 @@ private fun PersonalRow(selected: Boolean, actions: SpaceSwitcherActions) = List
 internal fun SpaceRow(space: SpaceResponse, selected: Boolean, onClick: () -> Unit) = ListRow(
     headline = space.displayName(),
     supporting = space.supportingText(),
+    supportingMaxLines = Int.MAX_VALUE,
     leading = { TileWithDot(space.label(), space.needsAttention) },
     trailing = { SelectedMark(selected) },
     selected = selected,

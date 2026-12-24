@@ -178,6 +178,7 @@ private fun SpacesList(ready: SpacesState.Ready, navigation: SpacesNavigation) {
         EmptyState(
             title = stringResource(StringsR.string.spaces_settings_empty),
             body = stringResource(StringsR.string.spaces_settings_empty_body),
+            modifier = Modifier.padding(horizontal = 16.dp),
             icon = BentoIcons.Users,
             compact = true
         ) {
@@ -223,6 +224,7 @@ private fun Joins(ready: SpacesState.Ready, state: SpacesSettingsState, actions:
 private fun JoinRow(join: SpaceJoinResponse, supporting: String) = ListRow(
     headline = join.space.name,
     supporting = supporting,
+    supportingMaxLines = Int.MAX_VALUE,
     leading = { SpaceTile(SpaceLabel(join.spaceId, join.space.name, join.space.color)) }
 )
 
@@ -268,7 +270,9 @@ private fun Ended(ended: List<SpaceResponse>, state: SpacesSettingsState, action
     SettingsGroup(title = stringResource(StringsR.string.spaces_settings_ended)) {
         ended.forEach { space ->
             ListRow(
-                headline = space.endedText(),
+                headline = space.displayName(),
+                supporting = space.endedText(),
+                supportingMaxLines = Int.MAX_VALUE,
                 leading = { SpaceTile(space.label()) },
                 trailing = {
                     BentoButton(
@@ -293,6 +297,7 @@ private fun Alerts(on: Boolean, onOpen: () -> Unit) =
             summary = stringResource(
                 if (on) StringsR.string.spaces_settings_alerts_on else StringsR.string.spaces_settings_alerts_off
             ),
-            icon = BentoIcons.Bell
+            icon = BentoIcons.Bell,
+            summaryMaxLines = Int.MAX_VALUE
         )
     }

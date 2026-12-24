@@ -161,7 +161,8 @@ public fun SettingsRow(
     icon: ImageVector? = null,
     value: String? = null,
     showChevron: Boolean = true,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    summaryMaxLines: Int = 2
 ) {
     val c = BentoTheme.colors
     ListRow(
@@ -176,7 +177,8 @@ public fun SettingsRow(
             }
         },
         onClick = onClick,
-        enabled = enabled
+        enabled = enabled,
+        supportingMaxLines = summaryMaxLines
     )
 }
 
