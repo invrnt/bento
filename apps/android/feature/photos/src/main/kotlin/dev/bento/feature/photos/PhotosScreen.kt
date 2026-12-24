@@ -61,6 +61,7 @@ import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
+import dev.bento.designsystem.component.SpaceUploadNote
 import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.format.formatCount
 import dev.bento.designsystem.format.pluralCountResource
@@ -356,6 +357,7 @@ fun PhotosContent(
                                         leadingIcon = BentoIcons.Upload,
                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                                     )
+                                    SpaceUploadNote(Modifier.padding(top = 12.dp))
                                 }
                             }
                         }

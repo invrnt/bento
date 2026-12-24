@@ -1,5 +1,6 @@
 package dev.bento.data
 
+import dev.bento.api.ApiErrors
 import dev.bento.api.SpaceErrorTransport
 import dev.bento.api.SpaceErrors
 import dev.bento.api.generated.BentoEndpoints
@@ -87,6 +88,24 @@ class SpacesRepositoryTest {
         assertEquals("Familia", current.value.name)
         assertFalse("an ended space cannot be opened", repository.select("space_old"))
         assertEquals(SpaceNotice.CannotOpen("Piso"), repository.notice.value)
+        assertEquals(FAMILY, current.value.id)
+    }
+
+    @Test
+    fun `opening one from outside asks for the list again before giving up`() = runTest {
+        store.enabled = true
+        var asked = 0
+        transport.on("GET /api/spaces") {
+            if (++asked < 3) throw ApiErrors.from(503, """{"error":{"code":"storage_unavailable","message":"x"}}""")
+            SpaceFixtures.list(SpaceFixtures.space())
+        }
+        val repository = repository()
+        assertTrue(repository.open(FAMILY))
+        assertEquals(3, asked)
+        assertEquals(FAMILY, current.value.id)
+        assertNull(repository.notice.value)
+        assertFalse(repository.open("space_gone"))
+        assertEquals(SpaceNotice.CannotOpen(null), repository.notice.value)
         assertEquals(FAMILY, current.value.id)
     }
 

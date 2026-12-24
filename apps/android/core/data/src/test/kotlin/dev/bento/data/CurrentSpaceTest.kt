@@ -123,6 +123,17 @@ class CurrentSpaceTest {
     }
 
     @Test
+    fun `the space of the last share only counts while shared spaces are on`() {
+        val current = CurrentSpace(InMemorySpaceStore(enabled = true))
+        assertTrue(current.shareSpace.isPersonal)
+        current.shareSpace = FAMILY
+        assertEquals(FAMILY, current.shareSpace)
+        assertTrue("the one on screen is another matter", current.value.isPersonal)
+        current.enabled = false
+        assertTrue(current.shareSpace.isPersonal)
+    }
+
+    @Test
     fun `cached screens are apart per space and go with it`() {
         val cache = UiCache(temp.root, "1")
         cache.write("drive-root", listOf("mine"), String.serializer())

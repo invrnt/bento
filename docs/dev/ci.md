@@ -46,7 +46,7 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
 | `Tooling (Bun)` | `bun test` over `scripts/` (release tool, README generator, setup, seed, doctor, smoke helpers), `bento-release version check`, `bento-release changelog check`, `bun scripts/readme/build.ts --check` | `scripts/local-ci.sh --release` |
-| `Android` | generators, design token, icon and OpenAPI drift checks, ktlint, detekt, unit and Roborazzi screenshot tests, `assembleDebug` (which builds the Rust engine for Android); no emulator | `scripts/local-ci.sh --android-fast` |
+| `Android` | generators, design token, icon and OpenAPI drift checks, ktlint, detekt, unit and Roborazzi screenshot tests, `assembleDebug` (which builds the Rust engine for Android), with `--continue` so one run reports every failure; no emulator | `scripts/local-ci.sh --android-fast` |
 | `DCO` | pull requests only: every commit has a `Signed-off-by` line (bot commits are exempt) | `git rebase --signoff main` adds missing lines |
 | `CI result` | aggregates the jobs above | none |
 

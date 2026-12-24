@@ -30,6 +30,9 @@ sealed interface OpenTarget {
     data class PairingRequest(val requestId: String) : OpenTarget
 
     data class DeviceReview(val deviceId: String) : OpenTarget
+
+    /** Fotos of a shared space, where its news are. */
+    data class SpaceNews(val spaceId: String) : OpenTarget
 }
 
 object OpenTargets {
@@ -61,9 +64,12 @@ object OpenTargets {
         OpenTarget.AddDevice -> "add_device"
         is OpenTarget.PairingRequest -> "pairing_request:${target.requestId}"
         is OpenTarget.DeviceReview -> "device_review:${target.deviceId}"
+        is OpenTarget.SpaceNews -> "space_news:${target.spaceId}"
     }
 
     /** Unknown or malformed values open nothing special (the app simply comes to the front). */
+    // One branch per target.
+    @Suppress("CyclomaticComplexMethod")
     fun decode(value: String?): OpenTarget? {
         if (value.isNullOrBlank()) return null
         val kind = value.substringBefore(':')
@@ -80,6 +86,7 @@ object OpenTargets {
             "add_device" -> OpenTarget.AddDevice
             "pairing_request" -> id?.let(OpenTarget::PairingRequest)
             "device_review" -> id?.let(OpenTarget::DeviceReview)
+            "space_news" -> id?.let(OpenTarget::SpaceNews)
             else -> null
         }
     }

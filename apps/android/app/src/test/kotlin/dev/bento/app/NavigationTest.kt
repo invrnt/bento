@@ -5,7 +5,9 @@ import dev.bento.app.navigation.Navigator
 import dev.bento.app.navigation.Route
 import dev.bento.app.navigation.TopLevel
 import dev.bento.app.navigation.enterSpace
+import dev.bento.app.navigation.routeFor
 import dev.bento.app.navigation.spaceEntryKey
+import dev.bento.background.OpenTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -234,5 +236,10 @@ class DeepLinksTest {
         assertNull(DeepLinks.parse("https://evil.example/invite#v=1&d=$data", "bento.example"))
         assertNull(DeepLinks.parse("https://bento.example/invite/other#v=1&d=$data", "bento.example"))
         assertNull(DeepLinks.parse("https://bento.example/invite#v=1&d=$data", null))
+    }
+
+    @Test
+    fun `news of a space open Fotos`() {
+        assertEquals(Route.Photos, routeFor(OpenTarget.SpaceNews("space_family")))
     }
 }

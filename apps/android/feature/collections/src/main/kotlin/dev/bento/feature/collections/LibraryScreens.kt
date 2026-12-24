@@ -58,6 +58,7 @@ import dev.bento.designsystem.component.FileKind
 import dev.bento.designsystem.component.KindIcon
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.SelectionCheck
 import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.format.BentoFormat
@@ -389,6 +390,7 @@ fun TrashRoute(navigation: CollectionsNavigation) {
     val vm: TrashViewModel = hiltViewModel()
     val items = vm.items.collectAsLazyPagingItems()
     val summary by vm.summary.collectAsStateWithLifecycle()
+    val shared by vm.shared.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val undo by vm.undo.collectAsStateWithLifecycle()
     val snackbar = remember { BentoSnackbarHostState() }
@@ -415,7 +417,7 @@ fun TrashRoute(navigation: CollectionsNavigation) {
             items = list,
             loading = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading,
             failed = items.itemCount == 0 && items.loadState.refresh is LoadState.Error,
-            summary = summary,
+            summary = summary?.let { it.count to it.bytes },
             snackbar = snackbar,
             onBack = navigation.back,
             onRestore = { vm.restore(listOf(it)) },
@@ -423,12 +425,13 @@ fun TrashRoute(navigation: CollectionsNavigation) {
             onAskEmpty = vm::loadSummary,
             onEmpty = vm::empty,
             onRetry = { items.retry() },
-            onVisible = { index -> if (index < items.itemCount) items[index] }
+            onVisible = { index -> if (index < items.itemCount) items[index] },
+            shared = shared
         )
     }
 }
 
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun TrashContent(
     items: List<TrashItem>,
@@ -443,7 +446,8 @@ fun TrashContent(
     onEmpty: () -> Unit,
     onRetry: () -> Unit,
     onVisible: (Int) -> Unit = {},
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    shared: SharedTrash? = null
 ) {
     var acting by remember { mutableStateOf<TrashItem?>(null) }
     var confirmPurge by remember { mutableStateOf<TrashItem?>(null) }
@@ -457,7 +461,7 @@ fun TrashContent(
                 confirmEmpty = true
             }, Modifier.padding(end = 8.dp))
         }
-    }) {
+    }, header = LocalSpaceSlots.current.movesToUndo) {
         when {
             loading -> LoadingState(Modifier.fillMaxSize())
 
@@ -489,7 +493,12 @@ fun TrashContent(
                     }
                     ListRow(
                         headline = item.name,
-                        supporting = metadataPair(left, BentoFormat.bytes(context.resources, item.sizeBytes, locale)),
+                        supporting = listOfNotNull(
+                            deletedBy(item, nowMs).takeIf { shared != null },
+                            metadataPair(left, BentoFormat.bytes(context.resources, item.sizeBytes, locale))
+                        ).joinToString("\n"),
+                        // Who deleted it never hides when it goes for good.
+                        supportingMaxLines = if (shared == null) 2 else Int.MAX_VALUE,
                         leading = { TrashThumb(item) },
                         trailing = {
                             BentoIconButton(
@@ -518,20 +527,25 @@ fun TrashContent(
                     onRestore(item.id)
                 }
             )
-            ListRow(
-                headline = stringResource(StringsR.string.common_action_delete_forever),
-                leading = { BentoIcon(BentoIcons.Trash2, null, tint = BentoTheme.colors.dangerInk) },
-                onClick = {
-                    acting = null
-                    confirmPurge = item
-                }
-            )
+            if (shared?.canPurge(item.addedBy) == false) {
+                OnlyTheirsRow(shared)
+            } else {
+                ListRow(
+                    headline = stringResource(StringsR.string.common_action_delete_forever),
+                    leading = { BentoIcon(BentoIcons.Trash2, null, tint = BentoTheme.colors.dangerInk) },
+                    onClick = {
+                        acting = null
+                        confirmPurge = item
+                    }
+                )
+            }
         }
     }
     confirmPurge?.let { item ->
         BentoDialog(
             title = stringResource(StringsR.string.collections_trash_purge_title),
-            consequence = stringResource(StringsR.string.collections_trash_purge_body),
+            consequence = shared?.let { stringResource(StringsR.string.spaces_trash_purge_body, it.name) }
+                ?: stringResource(StringsR.string.collections_trash_purge_body),
             confirmLabel = stringResource(StringsR.string.common_action_delete_forever),
             onConfirm = {
                 confirmPurge = null
@@ -541,24 +555,60 @@ fun TrashContent(
         )
     }
     if (confirmEmpty) {
-        val count = summary?.first ?: items.size
-        val bytes = summary?.second ?: items.sumOf { it.sizeBytes }
-        BentoDialog(
-            title = stringResource(StringsR.string.collections_trash_empty_confirm_title),
-            consequence = pluralStringResource(
+        EmptyTrashDialog(
+            items = items,
+            summary = summary,
+            shared = shared,
+            onRetry = onAskEmpty,
+            onEmpty = {
+                confirmEmpty = false
+                onEmpty()
+            },
+            onClose = { confirmEmpty = false }
+        )
+    }
+}
+
+/** In a shared space nothing can be confirmed until what goes and what stays was counted. */
+@Composable
+private fun EmptyTrashDialog(
+    items: List<TrashItem>,
+    summary: Pair<Int, Long>?,
+    shared: SharedTrash?,
+    onRetry: () -> Unit,
+    onEmpty: () -> Unit,
+    onClose: () -> Unit
+) {
+    val counted = shared == null || (summary != null && shared.stays != null)
+    if (shared?.countFailed == true) {
+        CannotCount(onRetry, onClose)
+        return
+    }
+    val count = summary?.first ?: items.size
+    if (shared != null && counted && count == 0) {
+        NothingToEmpty(onClose)
+        return
+    }
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val bytes = summary?.second ?: items.sumOf { it.sizeBytes }
+    BentoDialog(
+        title = stringResource(StringsR.string.collections_trash_empty_confirm_title),
+        consequence = if (counted) {
+            pluralStringResource(
                 StringsR.plurals.collections_trash_empty_confirm_body,
                 count,
                 BentoFormat.count(count, locale),
                 BentoFormat.bytes(context.resources, bytes, locale)
-            ),
-            confirmLabel = stringResource(StringsR.string.collections_trash_empty_action),
-            onConfirm = {
-                confirmEmpty = false
-                onEmpty()
-            },
-            onDismissRequest = { confirmEmpty = false }
-        )
-    }
+            ) + shared?.let { " " + it.emptyNote() }.orEmpty()
+        } else {
+            stringResource(StringsR.string.spaces_trash_counting)
+        },
+        confirmLabel = stringResource(StringsR.string.collections_trash_empty_action),
+        onConfirm = onEmpty,
+        onDismissRequest = onClose,
+        confirmEnabled = counted
+    )
 }
 
 @Composable
@@ -590,11 +640,13 @@ fun SubPage(
     onBack: () -> Unit,
     snackbar: BentoSnackbarHostState? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    header: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(BentoTheme.colors.surface)) {
         Column(Modifier.fillMaxSize()) {
             CollectionTopBar(title, onBack, actions = actions)
+            header?.invoke()
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         }
         if (snackbar != null) BentoSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).fillMaxWidth())

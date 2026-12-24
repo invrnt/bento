@@ -52,7 +52,8 @@ public fun ListRow(
     onLongClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     selected: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    supportingMaxLines: Int = 2
 ) {
     val c = BentoTheme.colors
     val container by animateColorAsState(
@@ -101,7 +102,7 @@ public fun ListRow(
                     supporting,
                     color = c.inkMuted,
                     style = BentoTheme.typography.metadata,
-                    maxLines = 2,
+                    maxLines = supportingMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }
