@@ -6,7 +6,9 @@ import android.net.Uri
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DriveRepository
+import dev.bento.data.InMemorySpaceStore
 import dev.bento.data.Invalidations
 import dev.bento.data.SpaceRef
 import dev.bento.data.UiCache
@@ -162,7 +164,7 @@ class ShareTest {
         }
     }
 
-    private fun TestScope.vm(slowImports: Boolean = false): ShareViewModel {
+    private fun TestScope.vm(slowImports: Boolean = false, current: CurrentSpace = CurrentSpace()): ShareViewModel {
         if (slowImports) {
             api.on("POST /api/android/imports") {
                 Thread.sleep(1_000).let { """{"import_id":"imp","done":true,"counts":{},"items":[]}""" }
@@ -192,7 +194,8 @@ class ShareTest {
             files,
             endpoints,
             { name, text -> "file:///cache/notes/$name".also { notes[name] = text } },
-            { published += it }
+            { published += it },
+            current
         )
     }
 
@@ -387,6 +390,35 @@ class ShareTest {
         settle()
         assertEquals("space_family", importRequest().spaceId)
         assertNull(importRequest().folderId)
+        assertEquals(listOf(listOf(Destination("f_last", "Recibos"))), published)
+    }
+
+    @Test
+    fun startsWithTheSpaceOfTheLastShareButDirectShareIsPersonal() = runTest(main.dispatcher) {
+        val current = CurrentSpace(InMemorySpaceStore(enabled = true, shareSpace = SpaceRef("space_family", "Familia")))
+        val vm = vm(current = current)
+        vm.start(payload("content://p/1"), "Archivos", "Nota")
+        assertEquals("named from the first frame", "space_family", vm.state.value.spaceId)
+        assertEquals(Destination(null, "Archivos", "space_family"), vm.state.value.destination)
+        val direct = vm(current = current)
+        direct.start(SharePayload(listOf(SharedItem("content://p/1")), shortcutFolderId = "f_last"), "Archivos", "Nota")
+        assertEquals(SpaceRef.PERSONAL_ID, direct.state.value.spaceId)
+        assertEquals("f_last", direct.state.value.destination.id)
+    }
+
+    @Test
+    fun aFolderPickedInASharedSpaceIsRememberedThereAndNotInMiEspacio() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start(payload("content://docs/9"), "Archivos", "Nota")
+        await { !vm.state.value.loading }
+        vm.setSpace(SpaceRef("space_family", "Familia"))
+        // The picker gives no space.
+        vm.setDestination(Destination("f_trip", "Viaje"))
+        vm.save()
+        settle()
+        assertEquals("f_trip", importRequest().folderId)
+        assertEquals("space_family", importRequest().spaceId)
+        assertEquals(Destination("f_trip", "Viaje", "space_family"), preferences.recentDestinations.value.first())
         assertEquals(listOf(listOf(Destination("f_last", "Recibos"))), published)
     }
 

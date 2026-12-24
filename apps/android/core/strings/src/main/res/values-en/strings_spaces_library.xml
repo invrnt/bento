@@ -5,4 +5,220 @@
     <string name="spaces_search_all">All my spaces</string>
     <string name="spaces_search_result">In %1$s</string>
     <string name="spaces_upload_switched">You switched spaces, so nothing was uploaded. Choose the files again.</string>
+    <!-- Copy and move between spaces -->
+    <string name="spaces_transfer_copy_to">Copy to %1$s</string>
+    <string name="spaces_transfer_move_to">Move to %1$s</string>
+    <string name="spaces_transfer_copy_personal">Save to my space</string>
+    <string name="spaces_transfer_move_personal">Move to my space</string>
+    <string name="spaces_transfer_copy_elsewhere">Copy to another space</string>
+    <string name="spaces_transfer_move_elsewhere">Move to another space</string>
+    <string name="spaces_transfer_undo_moves">Undo moves…</string>
+    <string name="spaces_transfer_personal">your space</string>
+    <string name="spaces_transfer_elsewhere">another space</string>
+    <string name="spaces_transfer_copy_title">Copy %1$s to %2$s</string>
+    <string name="spaces_transfer_move_title">Move %1$s to %2$s</string>
+    <plurals name="spaces_transfer_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <plurals name="spaces_transfer_folders">
+        <item quantity="one">%1$s folder</item>
+        <item quantity="other">%1$s folders</item>
+    </plurals>
+    <plurals name="spaces_transfer_folders_whole">
+        <item quantity="one">%1$s folder and everything in it</item>
+        <item quantity="other">%1$s folders and everything in them</item>
+    </plurals>
+    <string name="spaces_transfer_items_and_folders">%1$s and %2$s</string>
+    <string name="spaces_transfer_choose">To which space?</string>
+    <string name="spaces_transfer_visible">Everyone in %1$s will see them.</string>
+    <string name="spaces_transfer_copy_body">Everything here stays as it is. A copy will appear in %1$s.</string>
+    <string name="spaces_transfer_move_body">The originals go to the trash of %1$s once the copy is safe in %2$s.</string>
+    <string name="spaces_transfer_move_from_shared">The other people in %1$s will no longer see them.</string>
+    <string name="spaces_transfer_undo_days">You can undo it for 7 days.</string>
+    <string name="spaces_transfer_undo_folders">You can undo it for 7 days if there is any file inside.</string>
+    <string name="spaces_transfer_folder">Choose a folder</string>
+    <string name="spaces_transfer_folder_none">No folder: photos go to their month and other files to the top of Files.</string>
+    <string name="spaces_transfer_folder_chosen">Folder: %1$s</string>
+    <string name="spaces_transfer_folder_clear">Remove the folder</string>
+    <string name="spaces_transfer_folder_title">Folder in %1$s</string>
+    <string name="spaces_transfer_folder_confirm">Use this folder</string>
+    <string name="spaces_transfer_folder_open_one">Open a folder to choose it.</string>
+    <string name="spaces_transfer_start_copy">Copy</string>
+    <string name="spaces_transfer_start_move">Move</string>
+    <string name="spaces_transfer_preparing">Preparing… You can cancel it as soon as it starts.</string>
+    <string name="spaces_transfer_partly_sent">One part is already under way; the rest was not sent. Try again to send what is left. If you close this, you will have to choose it again.</string>
+    <string name="spaces_transfer_close">Close</string>
+    <string name="spaces_transfer_hide">Hide</string>
+    <string name="spaces_transfer_open">View</string>
+    <string name="spaces_transfer_open_activity">View in Activity</string>
+    <string name="spaces_transfer_progress">%1$s of %2$s</string>
+    <string name="spaces_transfer_hint_copying">It keeps going even if you leave this screen.</string>
+    <string name="spaces_transfer_hint_moving">It keeps going even if you leave this screen. Cancel leaves in %1$s what already went; Undo brings everything back.</string>
+    <string name="spaces_transfer_hint_uploading">The originals go to the trash once the upload ends. You don’t need to wait.</string>
+    <string name="spaces_transfer_hint_cancelling">What was already on its way will finish; the rest stays where it was.</string>
+    <string name="spaces_transfer_hint_undoing">The copies go to the trash of %1$s. A file that was already uploading finishes and ends up there too.</string>
+    <string name="spaces_transfer_copying_empty">Copying to %1$s…</string>
+    <string name="spaces_transfer_moving_empty">Moving to %1$s…</string>
+    <plurals name="spaces_transfer_copying">
+        <item quantity="one">Copying %1$s item to %2$s…</item>
+        <item quantity="other">Copying %1$s items to %2$s…</item>
+    </plurals>
+    <plurals name="spaces_transfer_moving">
+        <item quantity="one">Moving %1$s item to %2$s…</item>
+        <item quantity="other">Moving %1$s items to %2$s…</item>
+    </plurals>
+    <string name="spaces_transfer_uploading">Copied to %1$s; finishing the upload</string>
+    <string name="spaces_transfer_cancelling">Cancelling…</string>
+    <string name="spaces_transfer_undoing">Undoing…</string>
+    <string name="spaces_transfer_copied_empty">Copied to %1$s. There were no files inside.</string>
+    <string name="spaces_transfer_moved_empty">Moved to %1$s. There were no files inside.</string>
+    <plurals name="spaces_transfer_copied">
+        <item quantity="one">%1$s item copied to %2$s</item>
+        <item quantity="other">%1$s items copied to %2$s</item>
+    </plurals>
+    <plurals name="spaces_transfer_moved">
+        <item quantity="one">%1$s item moved to %2$s</item>
+        <item quantity="other">%1$s items moved to %2$s</item>
+    </plurals>
+    <string name="spaces_transfer_failed_copy">Nothing could be copied to %1$s</string>
+    <string name="spaces_transfer_failed_move">Nothing could be moved to %1$s</string>
+    <string name="spaces_transfer_cancelled_none">Cancelled. Nothing was sent to %1$s.</string>
+    <plurals name="spaces_transfer_cancelled">
+        <item quantity="one">Cancelled. %1$s item had already reached %2$s.</item>
+        <item quantity="other">Cancelled. %1$s items had already reached %2$s.</item>
+    </plurals>
+    <string name="spaces_transfer_undone">Undone. What was moved is back in %1$s.</string>
+    <string name="spaces_transfer_undone_untouched">Undone. Nothing had left %1$s.</string>
+    <string name="spaces_transfer_undone_none">It could not be undone. Nothing went back to %1$s.</string>
+    <plurals name="spaces_transfer_undone_some">
+        <item quantity="one">Partly undone. %1$s item is back in %2$s.</item>
+        <item quantity="other">Partly undone. %1$s items are back in %2$s.</item>
+    </plurals>
+    <plurals name="spaces_transfer_failed_count">
+        <item quantity="one">%1$s item could not be sent.</item>
+        <item quantity="other">%1$s items could not be sent.</item>
+    </plurals>
+    <plurals name="spaces_transfer_not_returned">
+        <item quantity="one">%1$s item was not moved or could not be put back.</item>
+        <item quantity="other">%1$s items were not moved or could not be put back.</item>
+    </plurals>
+    <plurals name="spaces_transfer_skipped">
+        <item quantity="one">%1$s item was not sent because you cancelled.</item>
+        <item quantity="other">%1$s items were not sent because you cancelled.</item>
+    </plurals>
+    <plurals name="spaces_transfer_originals_stay">
+        <item quantity="one">The original is still where it was.</item>
+        <item quantity="other">The originals are still where they were.</item>
+    </plurals>
+    <string name="spaces_transfer_failure_counted">%1$s (%2$s)</string>
+    <string name="spaces_transfer_failure_not_found">The original was no longer there</string>
+    <string name="spaces_transfer_failure_disk_full">Not enough room on this phone</string>
+    <string name="spaces_transfer_failure_space_gone">One of the spaces is no longer there</string>
+    <string name="spaces_transfer_failure_not_ready">The keys of one of the spaces are missing</string>
+    <string name="spaces_transfer_failure_unreadable">The original could not be read</string>
+    <string name="spaces_transfer_failure_upload">The copy could not be uploaded. You can retry it in Activity</string>
+    <string name="spaces_transfer_failure_copy_gone">Someone deleted the copy before it finished</string>
+    <string name="spaces_transfer_failure_generic">Something went wrong while copying it</string>
+    <string name="spaces_transfer_error_asset_gone">Something you chose is no longer here. Choose again and repeat.</string>
+    <string name="spaces_transfer_error_disk_full">There is not enough room on this phone.</string>
+    <string name="spaces_transfer_error_expired">The selection expired. Select everything again and repeat.</string>
+    <string name="spaces_transfer_error_folder_gone">That folder is no longer there. Choose another one.</string>
+    <string name="spaces_transfer_error_forgotten">The time to undo this has passed. Look for the originals in the trash.</string>
+    <string name="spaces_transfer_error_generic">It could not be completed. Try again in a moment.</string>
+    <string name="spaces_transfer_error_mismatch">What you chose is not all from the same space. Choose items from only one.</string>
+    <string name="spaces_transfer_error_network">Bento did not respond. If it already started, it will show up here in a moment; if not, try again.</string>
+    <string name="spaces_transfer_error_not_ready">One of the spaces is not ready yet: its keys are on their way. Try again in a moment.</string>
+    <string name="spaces_transfer_error_nothing">Nothing of what you chose is left to send.</string>
+    <string name="spaces_transfer_error_same_space">It is already in that space. Choose another one.</string>
+    <string name="spaces_transfer_error_space_gone">One of the spaces is no longer on this phone.</string>
+    <string name="spaces_transfer_error_too_many">Too many items for one go: the most is %1$s. Choose fewer, for example a few months, and repeat.</string>
+    <string name="spaces_transfer_recent_title">Moves between spaces</string>
+    <string name="spaces_transfer_recent_body">What you moved between spaces in the last 7 days and can still undo.</string>
+    <string name="spaces_transfer_recent_empty">There is nothing left to undo.</string>
+    <string name="spaces_transfer_recent_undo">Undo: %1$s</string>
+    <string name="spaces_transfer_tray">Copies and moves between spaces</string>
+    <!-- News of a shared space -->
+    <string name="spaces_news_message">%1$s added %2$s</string>
+    <string name="spaces_news_dated">%1$s · %2$s</string>
+    <string name="spaces_news_today">today</string>
+    <string name="spaces_news_yesterday">yesterday</string>
+    <string name="spaces_news_someone">Someone</string>
+    <plurals name="spaces_news_photos">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
+    </plurals>
+    <plurals name="spaces_news_files">
+        <item quantity="one">%1$s file</item>
+        <item quantity="other">%1$s files</item>
+    </plurals>
+    <plurals name="spaces_news_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="spaces_news_open">View</string>
+    <string name="spaces_news_open_label">View what’s new: %1$s</string>
+    <string name="spaces_news_dismiss">Hide this news</string>
+    <string name="spaces_news_photo">Open photo %1$s of %2$s</string>
+    <string name="spaces_news_latest">Showing the latest %1$s.</string>
+    <string name="spaces_news_failed">They could not be opened. They may no longer be in %1$s.</string>
+    <string name="spaces_news_notification">%1$s added %2$s to %3$s</string>
+    <string name="spaces_news_channel">News from shared spaces</string>
+    <string name="spaces_news_channel_body">When someone adds photos or files to one of your spaces.</string>
+    <!-- Who added an item, and where new ones go -->
+    <string name="spaces_added_by">Added by %1$s</string>
+    <string name="spaces_added_by_dated">Added by %1$s · %2$s</string>
+    <string name="spaces_upload_note">It will be saved to %1$s</string>
+    <string name="spaces_upload_started">Uploading to %1$s…</string>
+    <string name="spaces_share_label">Save to</string>
+    <string name="spaces_share_change">Save to %1$s. Change space</string>
+    <string name="spaces_share_visible">It will be saved to %1$s. Everyone in it will see it.</string>
+    <string name="spaces_share_gone">%1$s is no longer available. It will be saved to your space.</string>
+    <!-- Where a folder of the phone is backed up -->
+    <string name="spaces_backup_label">Save to</string>
+    <string name="spaces_backup_change">Save “%1$s” to %2$s. Change space</string>
+    <string name="spaces_backup_choose">Choose a space</string>
+    <string name="spaces_backup_visible">Everyone in %1$s sees it.</string>
+    <string name="spaces_backup_ended">That space is no longer there. Choose where to save this folder.</string>
+    <string name="spaces_backup_waiting_keys">Waiting for the keys of the space. It will go on by itself when they arrive.</string>
+    <plurals name="spaces_backup_waiting">
+        <item quantity="one">%1$s file was left without a copy when its space ended. Choose where to save it.</item>
+        <item quantity="other">%1$s files were left without a copy when their space ended. Choose where to save them.</item>
+    </plurals>
+    <string name="spaces_backup_title">Save “%1$s” to %2$s?</string>
+    <string name="spaces_backup_new_only">New photos and files in “%1$s” will be saved to %2$s.</string>
+    <string name="spaces_backup_visible_new">Everyone in %1$s will see them.</string>
+    <string name="spaces_backup_only_you">Only you will see them.</string>
+    <plurals name="spaces_backup_waiting_goes">
+        <item quantity="one">It will also send to %2$s %1$s file left without a copy when its space ended.</item>
+        <item quantity="other">It will also send to %2$s %1$s files left without a copy when their space ended.</item>
+    </plurals>
+    <string name="spaces_backup_since">What arrived in the folder since %1$s and is not saved yet goes too.</string>
+    <string name="spaces_backup_all">Everything in the folder that is not saved yet goes too.</string>
+    <string name="spaces_backup_fixed">Each file stays in the space the folder had the first time Bento saw it, even if you edit it later.</string>
+    <string name="spaces_backup_onward">The change only counts for the ones that arrive from now on.</string>
+    <string name="spaces_backup_confirm">Save to %1$s</string>
+    <string name="spaces_backup_checking">Checking what is left to save…</string>
+    <string name="spaces_backup_preparing">Preparing… The change is being saved.</string>
+    <string name="spaces_backup_done">Done: what is new in “%1$s” is now saved to %2$s</string>
+    <string name="spaces_backup_error_check">Could not check what is left to save. Try again before choosing.</string>
+    <string name="spaces_backup_error_generic">The destination could not be changed. Try again in a moment.</string>
+    <string name="spaces_backup_error_not_applied">The change was not applied: the folder changed meanwhile. Check what it says now and try again.</string>
+    <string name="spaces_backup_error_not_ready">%1$s is not ready yet: its keys are on their way. Try again in a moment.</string>
+    <string name="spaces_backup_error_gone">That space is no longer on this phone. Choose another one.</string>
+    <!-- The trash of a shared space -->
+    <string name="spaces_trash_deleted_by">Deleted by %1$s</string>
+    <string name="spaces_trash_only_theirs">Only the person who added it or %1$s can delete it forever</string>
+    <string name="spaces_trash_only_theirs_unknown">Only the person who added it or the space’s organizer can delete it forever</string>
+    <plurals name="spaces_trash_leaves">
+        <item quantity="one">%1$s item will stay: only the person who added it or the space’s organizer can delete it.</item>
+        <item quantity="other">%1$s items will stay: only the people who added them or the space’s organizer can delete them.</item>
+    </plurals>
+    <plurals name="spaces_trash_kept">
+        <item quantity="one">%1$s item is still in the trash: only the person who added it or the space’s organizer can delete it.</item>
+        <item quantity="other">%1$s items are still in the trash: only the people who added them or the space’s organizer can delete them.</item>
+    </plurals>
+    <string name="spaces_trash_purge_body">It will be gone forever for everyone in %1$s. This can’t be undone.</string>
+    <string name="spaces_trash_empty_body">They will be gone forever for everyone in %1$s.</string>
+    <string name="spaces_trash_nothing_yours">There is nothing here you can delete forever: only the person who added it or the space’s organizer can.</string>
 </resources>

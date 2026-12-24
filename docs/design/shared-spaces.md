@@ -359,12 +359,14 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
 | `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
 | `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `folder: SpaceBackupFolder` (`sourceId`, `label`, `spaceId`, `error`, `endedFiles`, `sinceMs`), `onSelect(spaceId)`, `reload()`; folders of the backup chooser that are on or that an ended space left waiting | Library |
 | `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library |
+| `SpaceSlots.movesToUndo` | `SpaceLibrarySlots.kt` | none; Papelera, under its title, while a move can be undone | Library |
 | `SpaceSlots.messages` | filled by `SpacesHost` | `BentoSnackbarHostState` over every screen, for results and undo; null in Compartir con Bento | Library |
 
 - `transferActions` stay offered when a selection covers photos that are not loaded: those come as `selectionIds`, the
-  tokens of `POST /photos/selection`, for the `selection_id` that `POST /spaces/transfer` will take. Until then the
-  writer resolves them or says why it cannot. `onStarted()` clears the selection.
-- `backupDestination`: call `onSelect` whenever the person picks, also the space it already had; the shell sends the
+  tokens of `POST /photos/selection`, for the `selection_id` of `POST /spaces/transfer`. `onStarted()` clears the
+  selection.
+- `backupDestination`: `onSelect` suspends and answers `SpaceBackupAnswer` (the folder as the engine has it now, or why
+  it refused). Call it whenever the person picks, also the space it already had; the shell sends the
   `PATCH` alone (contract §13). Call `reload()` just before asking about `endedFiles`.
 - Strings: `strings_spaces_people.xml` and `strings_spaces_join.xml` are People's, `strings_spaces_library.xml` is
   Library's, `strings_spaces.xml` is shared and finished (`values` and `values-en`).
@@ -372,8 +374,32 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
   colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place that maps a color to its `space-*` tokens.
 - `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
   existing screens do not change.
-- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, trash rows, "Se guardará en Familia" on
-  the upload surfaces, notifications, the goldens of `feature/spaces` and the emulator journeys.
+- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, and the emulator journeys. Trash rows,
+  "Se guardará en Familia", the news notifications and the first goldens of `feature/spaces` came with Stage 38b.
+
+#### Stage 38b. Android library
+
+The Library rows of the table above, over every screen of the app (`SpaceLibraryOverlay`):
+
+- **Copy and move** (`SpaceTransfers`, one per process). One request per server selection plus one for what was picked
+  by hand, so nothing more and nothing less than the selection goes; over 2,000 loose photos become a selection of
+  exactly those ids first. The phone remembers which transfers were started together and shows them as one. If only a
+  part was accepted, the dialog says so and tries again with what is left. The question cannot be closed while it is
+  being sent. Progress, cancel, failures and undo are a card over every screen; undo follows the engine's `undoable`,
+  also while it copies, and stays reachable from the menus and Papelera ("Deshacer movimientos…") without any other
+  space. The list is read again on `ACTIVITY` events only while something runs.
+- **No folder is not the root.** Without a folder the engine files photos by date; only a real folder can be picked.
+- **News** (`SpaceNews`): the strip shows the newest unseen event with the `media_count` wording. When not everything is
+  a photo each sample is read first, and a document opens in its folder, never in the viewer.
+- **Notifications** (`SpaceNewsNotifier` in `core/data`, `SpaceNewsPoster` in `core/background`): the engine decides
+  with `notify`; each event is posted once and marked `notified`. It follows the events while the process lives and runs
+  once after each periodic sync. The channel is created with the first notification. Tapping one switches to that space.
+- **Backup destination** (`SpaceBackupChoices`): asks first, with the waiting files and the start date read again, and
+  claims success only when the engine's answer has the new space.
+- **Compartir** starts with the space of the last share, always named with who will see it; Direct Share stays in Mi
+  espacio. If that space is gone it goes back to Mi espacio and says so.
+- **Papelera** of a shared space: who deleted each item, `Eliminar para siempre` only by the purge rule (the engine has
+  the last word), and how many items emptying leaves.
 
 ### Stage 40. Integration gate
 

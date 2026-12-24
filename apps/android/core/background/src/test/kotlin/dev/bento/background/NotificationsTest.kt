@@ -106,6 +106,17 @@ class NotificationsTest {
     }
 
     @Test
+    fun newsOfASpaceOpenThatSpace() {
+        val poster = AndroidSpaceNewsPoster(context)
+        val photos = poster.build(SpaceNews("space_family", "Familia", "ev_1", "Carlos", 24, 24))
+        assertEquals("Carlos añadió 24 fotos a Familia", photos.title())
+        assertEquals(OpenTarget.SpaceNews("space_family"), photos.target())
+        assertEquals(AndroidSpaceNewsPoster.CHANNEL, photos.channelId)
+        val mixed = poster.build(SpaceNews("space_family", "Familia", "ev_1", null, 3, 1))
+        assertEquals("Alguien añadió 3 elementos a Familia", mixed.title())
+    }
+
+    @Test
     fun attentionHasOneActionAndTheRightDestinationPerCode() {
         val cases = mapOf(
             "session_revoked" to Triple("Bento se desconectó de Telegram", "Volver a conectar", OpenTarget.Reconnect),

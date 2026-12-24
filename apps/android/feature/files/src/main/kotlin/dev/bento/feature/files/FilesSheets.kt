@@ -49,6 +49,7 @@ import dev.bento.designsystem.component.SegmentedButtons
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.SpaceTransferAction
 import dev.bento.designsystem.component.SpaceTransferSelection
+import dev.bento.designsystem.component.SpaceUploadNote
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.format.BentoFormat
 import dev.bento.designsystem.generated.BentoIcons
@@ -68,6 +69,7 @@ fun NewSheetBody(
     onNewFolder: () -> Unit
 ) {
     SheetBody(stringResource(StringsR.string.files_new_title, folderName)) {
+        SpaceUploadNote(Modifier.padding(bottom = 8.dp))
         SettingsRow(
             stringResource(StringsR.string.files_new_upload_files),
             onUploadFiles,
@@ -239,7 +241,14 @@ fun ItemMenuBody(
 
 /** Copies or moves Archivos items to another space: files by their asset, folders whole. */
 internal fun SpaceTransferAction.onSelectItems(items: List<DriveItemResponse>, onStarted: () -> Unit = {}) =
-    onSelect(SpaceTransferSelection(items.mapNotNull { it.asset?.id }, items.mapNotNull { it.folder?.id }), onStarted)
+    onSelect(
+        SpaceTransferSelection(
+            items.mapNotNull { it.asset?.id },
+            items.mapNotNull { it.folder?.id },
+            fromFiles = true
+        ),
+        onStarted
+    )
 
 /** Label and icon of one menu entry (exhaustive table). */
 @Suppress("CyclomaticComplexMethod")
@@ -280,7 +289,8 @@ private fun menuEntry(
 
 /**
  * Move sheet: recent destinations on top, folder browser with search and `Nueva carpeta` inline, `Mover aquí` as the
- * primary action. Also the destination picker of the share sheet and the search folder filter ([confirmLabel]).
+ * primary action. Also the destination picker of the share sheet and the search folder filter ([confirmLabel]). With
+ * [rootNote] only a folder can be chosen, and the top of Archivos says so with it.
  */
 @Composable
 fun FolderPickerBody(
@@ -292,9 +302,11 @@ fun FolderPickerBody(
     onSearch: (String) -> Unit,
     onCreate: (String) -> Unit,
     onConfirm: (Destination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rootNote: String? = null
 ) {
     val root = stringResource(StringsR.string.files_title)
+    val atForbiddenRoot = rootNote != null && state.folderId == null
     val query = rememberTextFieldState(state.query)
     val newName = rememberTextFieldState()
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -327,12 +339,20 @@ fun FolderPickerBody(
                 leadingIcon = BentoIcons.FolderPlus
             )
         }
+        if (atForbiddenRoot) {
+            Text(
+                rootNote.orEmpty(),
+                color = BentoTheme.colors.inkMuted,
+                style = BentoTheme.typography.metadata,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
         BentoButton(
             confirmLabel,
             { onConfirm(Destination(state.folderId, state.currentName ?: root)) },
             Modifier.fillMaxWidth().padding(top = 8.dp),
             variant = BentoButtonVariant.Primary,
-            enabled = state.canChooseHere && !state.loading
+            enabled = state.canChooseHere && !state.loading && !atForbiddenRoot
         )
     }
 }

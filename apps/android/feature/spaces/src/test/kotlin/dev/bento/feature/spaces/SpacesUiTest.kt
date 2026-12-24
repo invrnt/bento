@@ -162,7 +162,7 @@ class SpacesUiTest {
         val viewModel = SpacesViewModel(repository, current)
         compose.setContent {
             BentoTheme {
-                SpacesHost(SpacesNavigation(), viewModel) { spaceId ->
+                SpacesHost(SpacesNavigation(), viewModel, library = null) { spaceId ->
                     val bar = LocalTopBarContent.current
                     Text("$spaceId bar=${bar != null} shared=${LocalSharedSpace.current?.name}")
                     bar?.invoke()

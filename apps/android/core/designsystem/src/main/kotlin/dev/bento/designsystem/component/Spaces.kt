@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
+import dev.bento.strings.R as StringsR
 
 /** A shared space as screens show it. [color] is one of `indigo`, `shu`, `green`, `amber`. */
 @Immutable
@@ -63,14 +65,16 @@ public class SpaceTransferAction(
 
 /**
  * What a transfer acts on. [selectionIds] are server selections (`POST /photos/selection`) that stand for photos not
- * loaded on the phone, never repeated in [assetIds]; [count] includes them.
+ * loaded on the phone, never repeated in [assetIds]; [count] includes them. [fromFiles]: chosen in Archivos, which is
+ * where "Ver" leads then.
  */
 @Immutable
 public data class SpaceTransferSelection(
     public val assetIds: List<String>,
     public val folderIds: List<String> = emptyList(),
     public val selectionIds: List<String> = emptyList(),
-    public val count: Int = assetIds.size + folderIds.size
+    public val count: Int = assetIds.size + folderIds.size,
+    public val fromFiles: Boolean = false
 )
 
 /**
@@ -88,6 +92,13 @@ public data class SpaceBackupFolder(
     public val sinceMs: Long? = null
 )
 
+/** What came of asking for another backup destination: the folder as the engine has it now, or why it refused. */
+public sealed interface SpaceBackupAnswer {
+    public data class Saved(public val folder: SpaceBackupFolder) : SpaceBackupAnswer
+
+    public data class Refused(public val code: String) : SpaceBackupAnswer
+}
+
 /**
  * Picks where a folder is backed up. `onSelect` always tells the engine, also with the space it already had: choosing
  * again is how the person answers for an ended one. `reload` reads the folder again, for the count in a question that
@@ -95,7 +106,7 @@ public data class SpaceBackupFolder(
  */
 public typealias SpaceBackupDestination = @Composable (
     folder: SpaceBackupFolder,
-    onSelect: (spaceId: String) -> Unit,
+    onSelect: suspend (spaceId: String) -> SpaceBackupAnswer,
     reload: suspend () -> SpaceBackupFolder?
 ) -> Unit
 
@@ -123,10 +134,30 @@ public class SpaceSlots(
     /** Compartir con Bento: "Guardar en: Mi espacio ▾". */
     public val shareDestination: SpaceDestination? = null,
     /** Messages and undo of what the slots do, over every screen: they outlive the menu or screen that started it. */
-    public val messages: BentoSnackbarHostState? = null
+    public val messages: BentoSnackbarHostState? = null,
+    /** Papelera, under its title: the moves between spaces that can still be undone. */
+    public val movesToUndo: (@Composable () -> Unit)? = null
 )
 
 public val LocalSpaceSlots: ProvidableCompositionLocal<SpaceSlots> = compositionLocalOf { SpaceSlots() }
+
+/** "Se guardará en Familia" where an upload starts; nothing in Mi espacio. */
+@Composable
+public fun SpaceUploadNote(modifier: Modifier = Modifier) {
+    val space = LocalSharedSpace.current ?: return
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SpaceTile(space, size = 24.dp)
+        Text(
+            stringResource(StringsR.string.spaces_upload_note, space.name),
+            color = BentoTheme.colors.inkMuted,
+            style = BentoTheme.typography.metadata
+        )
+    }
+}
 
 /** Fill and text of a space's tile. */
 @Immutable

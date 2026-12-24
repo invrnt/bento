@@ -14,7 +14,14 @@ internal fun spacesNavigation(navigator: Navigator) = SpacesNavigation(
     create = { navigator.navigate(Route.SpaceCreate) },
     people = { navigator.navigate(Route.SpacePeople(it)) },
     invite = { navigator.navigate(Route.SpaceInvite(it)) },
-    admit = { navigator.navigate(Route.SpaceAdmit(it)) }
+    admit = { navigator.navigate(Route.SpaceAdmit(it)) },
+    library = { spaceId, folderId, files ->
+        // The space was switched just before: first drop what belongs to the other one.
+        navigator.showSpace(spaceId)
+        navigator.navigate(if (files || folderId != null) Route.Files(folderId) else Route.Photos)
+    },
+    file = { assetId, folderId -> navigator.navigate(Route.Files(folderId, revealId = assetId)) },
+    activity = { navigator.navigate(Route.Activity) }
 )
 
 /** A new space: switch to it and open Invitar. */

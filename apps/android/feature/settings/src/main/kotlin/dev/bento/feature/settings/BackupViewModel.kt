@@ -6,13 +6,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.bento.api.generated.BackupSourceResponse
 import dev.bento.api.generated.FreeUpSpaceItemResponse
 import dev.bento.api.generated.FreeUpSpacePreviewResponse
 import dev.bento.background.BackupPrefsMirror
 import dev.bento.background.TransferScheduler
+import dev.bento.data.ApiProblem
 import dev.bento.data.Invalidations
 import dev.bento.data.Outcome
 import dev.bento.data.attempt
+import dev.bento.designsystem.component.SpaceBackupAnswer
 import dev.bento.designsystem.component.SpaceBackupFolder
 import dev.bento.engine.BentoEngine
 import javax.inject.Inject
@@ -509,11 +512,25 @@ class BackupViewModel internal constructor(
         (attempt { backup.status() } as? Outcome.Ok)?.let { ok -> _state.update { it.copy(status = ok.value) } }
     }
 
-    /** `Guardar en`: sent also when it is the space the folder already had (that answers for an ended one), alone. */
-    fun setDestination(row: BucketRow, spaceId: String) {
-        val sourceId = row.sourceId ?: return
-        mutate { backup.setDestination(sourceId, spaceId) }
+    /**
+     * `Guardar en`: sent also when it is the space the folder already had (that answers for an ended one), alone. Runs
+     * in the caller's scope, so leaving Ajustes never loses the answer; the caller says what came of it.
+     */
+    suspend fun setDestination(row: BucketRow, spaceId: String): SpaceBackupAnswer {
+        val sourceId = row.sourceId ?: return SpaceBackupAnswer.Refused(ApiProblem.UNKNOWN)
+        _state.update { it.copy(saving = true, failed = false) }
+        val result = attempt { backup.setDestination(sourceId, spaceId) }
+        _state.update { it.copy(saving = false) }
+        load()
+        return when (result) {
+            is Outcome.Ok -> SpaceBackupAnswer.Saved(row.with(result.value).destinationNow(result.value))
+            is Outcome.Err -> SpaceBackupAnswer.Refused(result.problem.code)
+        }
     }
+
+    /** Also for a folder whose backup is off: it has no "Guardar en" row of its own. */
+    private fun BucketRow.destinationNow(source: BackupSourceResponse): SpaceBackupFolder = destination
+        ?: SpaceBackupFolder(source.id, name, source.spaceId, source.error, source.spaceEndedFiles, source.sinceMs)
 
     /** [row]'s destination read again from the engine, just before asking about its waiting photos; null on failure. */
     suspend fun reloadDestination(row: BucketRow): SpaceBackupFolder? {

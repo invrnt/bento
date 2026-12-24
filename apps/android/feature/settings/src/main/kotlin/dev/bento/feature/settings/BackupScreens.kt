@@ -53,6 +53,7 @@ import dev.bento.designsystem.component.SettingsGroup
 import dev.bento.designsystem.component.SettingsNote
 import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
+import dev.bento.designsystem.component.SpaceBackupAnswer
 import dev.bento.designsystem.component.SpaceBackupFolder
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.generated.BentoIcons
@@ -96,7 +97,9 @@ data class BackupActions(
     val onNotNow: () -> Unit = {},
     val onContinueWithout: () -> Unit = {},
     val onImportTakeout: () -> Unit = {},
-    val onDestination: (BucketRow, spaceId: String) -> Unit = { _, _ -> },
+    val onDestination: suspend (BucketRow, spaceId: String) -> SpaceBackupAnswer = { _, _ ->
+        SpaceBackupAnswer.Refused("")
+    },
     val onReloadDestination: suspend (BucketRow) -> SpaceBackupFolder? = { null }
 )
 

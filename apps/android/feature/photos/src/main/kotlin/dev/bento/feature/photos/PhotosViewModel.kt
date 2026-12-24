@@ -301,15 +301,11 @@ class PhotosViewModel @Inject constructor(
         val rows = uploads.submit(uris.map { PickedContent(it.toString()) }, target)
         val failed = rows.count { it.status == UploadStatus.Failed }
         _messages.value =
-            UiText(
-                if (failed ==
-                    rows.size
-                ) {
-                    StringsR.string.common_error_generic
-                } else {
-                    StringsR.string.photos_upload_started
-                }
-            )
+            when {
+                failed == rows.size -> UiText(StringsR.string.common_error_generic)
+                space.isPersonal -> UiText(StringsR.string.photos_upload_started)
+                else -> UiText(StringsR.string.spaces_upload_started, listOf(space.name.orEmpty()))
+            }
         val keys = rows.filter { it.status != UploadStatus.Failed }.map { it.key }.toSet()
         if (keys.isEmpty()) return
         viewModelScope.launch {
