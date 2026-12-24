@@ -2,7 +2,6 @@ package dev.bento.feature.spaces
 
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.SpaceEventResponse
-import dev.bento.api.generated.SpaceResponse
 import dev.bento.api.generated.SpaceTransferResponse
 import dev.bento.data.SpaceRef
 import dev.bento.data.SpacesState
@@ -15,9 +14,7 @@ internal object SpaceLibraryFixtures {
     val trip = SpaceRef("space_trip", "Viaje", "amber")
 
     fun ready(vararg shared: String): SpacesState.Ready = SpacesState.Ready(
-        spaces = (listOf(SpaceFixtures.personal()) + shared).map {
-            BentoJson.decodeFromString(SpaceResponse.serializer(), it)
-        },
+        spaces = (listOf(SpaceFixtures.personal()) + shared).map(PeopleFixtures::toSpace),
         limit = 4,
         canCreate = true,
         joins = emptyList()

@@ -133,6 +133,21 @@ class NavigatorTest {
     }
 
     @Test
+    fun `a link pasted during first run comes back when it ends`() {
+        val nav = Navigator(listOf(Route.Onboarding))
+        nav.navigate(Route.SpaceInvitation(null))
+        nav.replaceInvitation("bento://invite?v=1&d=AAAA")
+        val pasted = Route.SpaceInvitation("bento://invite?v=1&d=AAAA")
+        assertEquals(listOf(Route.Onboarding, pasted), nav.backStack.toList())
+        nav.back()
+        nav.finishSetup()
+        assertEquals(listOf(Route.Photos, pasted), nav.backStack.toList())
+        nav.forgetInvitation()
+        nav.replaceInvitation("bento://invite?v=1&d=BBBB")
+        assertNull("there is no page to paste it in", nav.pendingInvitation)
+    }
+
+    @Test
     fun `an invitation that was declined does not come back`() {
         val nav = Navigator(listOf(Route.Onboarding))
         nav.navigate(Route.SpaceInvitation("bento://invite?v=1&d=AAAA"))

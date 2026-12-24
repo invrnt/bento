@@ -142,7 +142,6 @@
     <string name="spaces_transfer_error_expired">La selección caducó. Vuelve a seleccionarlo todo y repite.</string>
     <string name="spaces_transfer_error_folder_gone">Esa carpeta ya no está. Elige otra.</string>
     <string name="spaces_transfer_error_forgotten">Ya pasó el tiempo para deshacer esto. Busca los originales en la papelera.</string>
-    <string name="spaces_transfer_error_generic">No se pudo completar. Inténtalo de nuevo en un momento.</string>
     <string name="spaces_transfer_error_mismatch">Lo que elegiste no es todo del mismo espacio. Elige solo elementos de uno.</string>
     <string name="spaces_transfer_error_network">Bento no respondió. Si ya empezó, aparecerá aquí en un momento; si no, inténtalo de nuevo.</string>
     <string name="spaces_transfer_error_not_ready">Uno de los espacios todavía no está listo: sus claves están en camino. Inténtalo de nuevo en un momento.</string>

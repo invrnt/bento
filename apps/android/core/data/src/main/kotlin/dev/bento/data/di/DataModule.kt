@@ -11,6 +11,7 @@ import dev.bento.api.EventsClient
 import dev.bento.api.SpaceErrors
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.background.AndroidSpaceNewsPoster
+import dev.bento.background.BentoNotifications
 import dev.bento.background.SpaceNewsCheck
 import dev.bento.data.ActivityRepository
 import dev.bento.data.AlbumsRepository
@@ -26,6 +27,7 @@ import dev.bento.data.SettingsRepository
 import dev.bento.data.SharedPostedNews
 import dev.bento.data.SharedSpaceStore
 import dev.bento.data.SpaceNewsNotifier
+import dev.bento.data.SpaceNotices
 import dev.bento.data.SpaceStore
 import dev.bento.data.SpacesRepository
 import dev.bento.data.TelegramMediaRepository
@@ -36,6 +38,8 @@ import dev.bento.engine.di.ApplicationScope
 import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -65,6 +69,7 @@ object DataModule {
     @Provides
     @Singleton
     fun spaces(
+        @ApplicationContext context: Context,
         api: BentoEndpoints,
         binary: BinaryEndpoints,
         current: CurrentSpace,
@@ -72,7 +77,9 @@ object DataModule {
         cache: UiCache,
         errors: SpaceErrors,
         @ApplicationScope scope: CoroutineScope
-    ) = SpacesRepository(api, current, invalidations, cache, scope, errors, binary)
+    ) = SpacesRepository(api, current, invalidations, cache, scope, errors, binary).also { spaces ->
+        SpaceNotices.outdated(spaces.state).onEach { BentoNotifications.clearAttention(context, it) }.launchIn(scope)
+    }
 
     @Provides
     @Singleton

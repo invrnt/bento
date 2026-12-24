@@ -194,7 +194,7 @@ private const val MAX_IDS = 2_000L
 private fun refusalText(reason: String?): Int = when (reason) {
     "nothing_selected" -> StringsR.string.spaces_transfer_error_nothing
     "same_space" -> StringsR.string.spaces_transfer_error_same_space
-    else -> StringsR.string.spaces_transfer_error_generic
+    else -> StringsR.string.spaces_error_generic
 }
 
 @StringRes
@@ -208,5 +208,5 @@ private fun errorText(code: String): Int = when (code) {
     "space_not_ready" -> StringsR.string.spaces_transfer_error_not_ready
     "space_transfer_not_found" -> StringsR.string.spaces_transfer_error_forgotten
     ApiProblem.NETWORK -> StringsR.string.spaces_transfer_error_network
-    else -> StringsR.string.spaces_transfer_error_generic
+    else -> StringsR.string.spaces_error_generic
 }

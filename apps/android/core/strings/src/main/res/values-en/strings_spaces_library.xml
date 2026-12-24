@@ -129,7 +129,6 @@
     <string name="spaces_transfer_error_expired">The selection expired. Select everything again and repeat.</string>
     <string name="spaces_transfer_error_folder_gone">That folder is no longer there. Choose another one.</string>
     <string name="spaces_transfer_error_forgotten">The time to undo this has passed. Look for the originals in the trash.</string>
-    <string name="spaces_transfer_error_generic">It could not be completed. Try again in a moment.</string>
     <string name="spaces_transfer_error_mismatch">What you chose is not all from the same space. Choose items from only one.</string>
     <string name="spaces_transfer_error_network">Bento did not respond. If it already started, it will show up here in a moment; if not, try again.</string>
     <string name="spaces_transfer_error_not_ready">One of the spaces is not ready yet: its keys are on their way. Try again in a moment.</string>

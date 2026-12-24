@@ -348,19 +348,19 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
 
 | Piece | File | Parameters | Owner |
 |---|---|---|---|
-| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People |
-| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People |
-| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People |
-| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People |
-| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `onContinueSetup`, `onDecline` | People |
-| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | the list works; notifications are missing | People |
-| `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library |
-| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(selection, onStarted)` with `SpaceTransferSelection(assetIds, folderIds, selectionIds, count)`; viewer, photo selection, Archivos item and selection | Library |
-| `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
-| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `folder: SpaceBackupFolder` (`sourceId`, `label`, `spaceId`, `error`, `endedFiles`, `sinceMs`), `onSelect(spaceId)`, `reload()`; folders of the backup chooser that are on or that an ended space left waiting | Library |
-| `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library |
-| `SpaceSlots.movesToUndo` | `SpaceLibrarySlots.kt` | none; Papelera, under its title, while a move can be undone | Library |
-| `SpaceSlots.messages` | filled by `SpacesHost` | `BentoSnackbarHostState` over every screen, for results and undo; null in Compartir con Bento | Library |
+| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People (done) |
+| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People (done) |
+| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People (done) |
+| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People (done) |
+| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `actions: InvitationActions` (the shell fills where it leads) | People (done) |
+| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | `navigation: SpacesNavigation`, `onBack` | People (done) |
+| `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library (done) |
+| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(selection, onStarted)` with `SpaceTransferSelection(assetIds, folderIds, selectionIds, count)`; viewer, photo selection, Archivos item and selection | Library (done) |
+| `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library (done) |
+| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `folder: SpaceBackupFolder` (`sourceId`, `label`, `spaceId`, `error`, `endedFiles`, `sinceMs`), `onSelect(spaceId)`, `reload()`; folders of the backup chooser that are on or that an ended space left waiting | Library (done) |
+| `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library (done) |
+| `SpaceSlots.movesToUndo` | `SpaceLibrarySlots.kt` | none; Papelera, under its title, while a move can be undone | Library (done) |
+| `SpaceSlots.messages` | filled by `SpacesHost` | `BentoSnackbarHostState` over every screen, for results and undo; null in Compartir con Bento | Library (done) |
 
 - `transferActions` stay offered when a selection covers photos that are not loaded: those come as `selectionIds`, the
   tokens of `POST /photos/selection`, for the `selection_id` of `POST /spaces/transfer`. `onStarted()` clears the
@@ -374,10 +374,43 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
   colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place that maps a color to its `space-*` tokens.
 - `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
   existing screens do not change.
-- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, and the emulator journeys. Trash rows,
-  "Se guardará en Familia", the news notifications and the first goldens of `feature/spaces` came with Stage 38b.
+- Left for the next wave: the emulator journeys. People came with Stage 38b and the library with Stage 38c.
 
-#### Stage 38b. Android library
+#### Stage 38b. People on Android
+
+Create, Personas, Invitar, Solicitudes, the invitation page and Ajustes › Espacios, in `feature/spaces`.
+
+- **One view model per thing that lives on its own.** `SpacePeopleViewModel` holds the people, their requests and the one
+  question open over them (`PeopleDialog`); Personas, Solicitudes and the card in Invitar share it. The life of one
+  invitation is `SpaceInviteViewModel`. The invitee's side is `SpaceInvitationViewModel`.
+- **An answer is bound to what was on screen.** Emojis or a key that change under an open dialog leave only `Comparar otra
+  vez`; any other question whose subject changed closes and says that nothing was done. An invitation is read again just
+  before it is cancelled. While an answer is on its way its dialog neither closes nor fires again.
+- **What was said about the emojis of a request** belongs to one key and is shared by Personas, Solicitudes and Invitar
+  (`ComparedEmojis`, in memory). When a compared request comes with another key, it says so and has to be compared again.
+- **What cannot be undone has its own strings** (`spaces_ban_*`). Whether somebody let in can be invited again depends on
+  whether their Bento had already answered (`introduced`): when it had, the text says that it is final; otherwise it may
+  answer meanwhile, so both cases are said, as on the web. `Reparar acceso` names whom it takes out from
+  `error.details.repair`.
+- **An invitation is followed with `GET /spaces/{id}/invites/{invite_id}`.** "Ya está en Familia" is only said for
+  `granted` to whoever was let in on this phone; each other `outcome` has its own text.
+- **Lost answers.** Every retry of a form carries the same `creation_id`, so creating is never done twice. `Pedir entrar`
+  looks for the request it may have sent, by `space_id` and expiry.
+- **Leaving** asks the engine again without `discard_pending` before discarding: if there is more than what was shown, it
+  shows it and asks again.
+- **The invitation link** stays in memory: never logged nor saved, copied as sensitive for five minutes, and the code and
+  the field to paste it are in a window that cannot be captured. Pasting a whole message sends only its link, which the
+  navigator keeps like one that was opened, so it is there when first run ends.
+- **System notifications** come from the engine's `attention` events (contract § 8), once per thing that happened. The
+  events carry no name and no space, so the text is generic and a tap opens Ajustes › Espacios. They are taken down when
+  the list of spaces shows that nothing is left behind them (`SpaceNotices`): the requests were answered, the ended space
+  was dismissed, or there is no space any more. What others add has its own notifications (`SpaceNewsNotifier`, Stage
+  38c); `Avisarme de novedades` is only the preference that the engine and that notifier follow.
+- **One dialog shell** (`SpaceDialogCard`) for people and library. `SpaceQuestion` puts on it the two buttons, the
+  progress and the error that every question about people has.
+- Not built: Actividad does not know the `space_*` kinds.
+
+#### Stage 38c. Library on Android
 
 The Library rows of the table above, over every screen of the app (`SpaceLibraryOverlay`):
 

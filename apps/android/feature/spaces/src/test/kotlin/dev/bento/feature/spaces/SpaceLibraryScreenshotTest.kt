@@ -1,7 +1,6 @@
 package dev.bento.feature.spaces
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,11 +64,7 @@ class SpaceLibraryScreenshotTest {
         actions: @Composable () -> Unit,
         status: (@Composable () -> Unit)?,
         body: @Composable () -> Unit
-    ) = shot(name) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            SpaceDialogCard(title(), actions, status, body)
-        }
-    }
+    ) = shot(name) { DialogOnScreen(title(), actions, status, body) }
 
     private fun dialog(name: String, draft: TransferDraft) = card(
         name,

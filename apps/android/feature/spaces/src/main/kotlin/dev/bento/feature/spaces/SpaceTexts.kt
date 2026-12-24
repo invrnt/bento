@@ -17,12 +17,12 @@ import dev.bento.strings.R as StringsR
 /** What the design system shows for a space; null for Mi espacio. */
 @Composable
 fun SpaceRef.label(): SpaceLabel? =
-    if (isPersonal) null else SpaceLabel(id, name ?: stringResource(StringsR.string.spaces_unnamed), color)
+    if (isPersonal) null else SpaceLabel(id, spaceName(name), color)
 
 @Composable
 internal fun SpaceResponse.displayName(): String = when {
     isPersonal -> stringResource(StringsR.string.spaces_personal)
-    else -> name ?: stringResource(StringsR.string.spaces_unnamed)
+    else -> spaceName(name)
 }
 
 @Composable

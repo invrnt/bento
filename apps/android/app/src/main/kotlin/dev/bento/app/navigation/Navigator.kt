@@ -48,6 +48,18 @@ class Navigator(initial: List<Route> = listOf(Route.Photos)) {
         if (waiting == null) reset(Route.Photos) else reset(Route.Photos, waiting)
     }
 
+    /**
+     * A link pasted in the invitation page takes the place of the one it was opened with, so it also comes back when
+     * first run ends. It stays in memory, like every invitation.
+     */
+    fun replaceInvitation(link: String) {
+        val at = backStack.indexOfLast { it is Route.SpaceInvitation }
+        if (at < 0) return
+        val pasted = Route.SpaceInvitation(link)
+        invitation = pasted
+        backStack[at] = pasted
+    }
+
     /** `Ahora no`, or the invitation was answered. */
     fun forgetInvitation() {
         answered()

@@ -141,6 +141,14 @@ class NotificationPolicyTest {
     }
 
     @Test
+    fun `a second person asking to come in is told even on the same day`() {
+        val request = EngineEvent.Attention("space_join_request", 1)
+        assertEquals(NotificationDecision.Attention("space_join_request"), policy.decide(request))
+        now = 60_000
+        assertEquals(NotificationDecision.Attention("space_join_request"), policy.decide(request))
+    }
+
+    @Test
     fun `device events and unknown events`() {
         assertEquals(
             NotificationDecision.DeviceRequest("r1", "Portátil"),

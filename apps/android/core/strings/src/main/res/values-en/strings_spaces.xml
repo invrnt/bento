@@ -17,10 +17,6 @@
     <string name="spaces_switch_label">Current space: %1$s. Switch space</string>
     <string name="spaces_sheet_title">Your spaces</string>
     <string name="spaces_sheet_create">Create a shared space…</string>
-    <plurals name="spaces_sheet_limit">
-        <item quantity="one">You can have up to %1$s shared space.</item>
-        <item quantity="other">You can have up to %1$s shared spaces.</item>
-    </plurals>
     <string name="spaces_sheet_people">People and settings</string>
     <string name="spaces_join_pending">%1$s · pending</string>
     <string name="spaces_join_pending_body">Waiting to be let in</string>

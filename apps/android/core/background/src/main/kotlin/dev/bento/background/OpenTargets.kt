@@ -27,6 +27,9 @@ sealed interface OpenTarget {
 
     data object AddDevice : OpenTarget
 
+    /** Ajustes › Espacios: the engine does not say which space a notice is about. */
+    data object Spaces : OpenTarget
+
     data class PairingRequest(val requestId: String) : OpenTarget
 
     data class DeviceReview(val deviceId: String) : OpenTarget
@@ -52,6 +55,20 @@ object OpenTargets {
 
     private val ID = Regex("^[A-Za-z0-9_.:-]{1,128}$")
 
+    /** Targets that are only a word, by that word. */
+    private val plain: Map<String, OpenTarget> = listOf<OpenTarget>(
+        OpenTarget.Activity,
+        OpenTarget.Backup,
+        OpenTarget.Storage,
+        OpenTarget.Recovery,
+        OpenTarget.Reconnect,
+        OpenTarget.Devices,
+        OpenTarget.DeviceRemoved,
+        OpenTarget.Search,
+        OpenTarget.AddDevice,
+        OpenTarget.Spaces
+    ).associateBy { encode(it) }
+
     fun encode(target: OpenTarget): String = when (target) {
         OpenTarget.Activity -> "activity"
         OpenTarget.Backup -> "backup"
@@ -62,32 +79,22 @@ object OpenTargets {
         OpenTarget.DeviceRemoved -> "device_removed"
         OpenTarget.Search -> "search"
         OpenTarget.AddDevice -> "add_device"
+        OpenTarget.Spaces -> "spaces"
         is OpenTarget.PairingRequest -> "pairing_request:${target.requestId}"
         is OpenTarget.DeviceReview -> "device_review:${target.deviceId}"
         is OpenTarget.SpaceNews -> "space_news:${target.spaceId}"
     }
 
     /** Unknown or malformed values open nothing special (the app simply comes to the front). */
-    // One branch per target.
-    @Suppress("CyclomaticComplexMethod")
     fun decode(value: String?): OpenTarget? {
         if (value.isNullOrBlank()) return null
         val kind = value.substringBefore(':')
         val id = value.substringAfter(':', "").takeIf { ID.matches(it) }
         return when (kind) {
-            "activity" -> OpenTarget.Activity
-            "backup" -> OpenTarget.Backup
-            "storage" -> OpenTarget.Storage
-            "recovery" -> OpenTarget.Recovery
-            "reconnect" -> OpenTarget.Reconnect
-            "devices" -> OpenTarget.Devices
-            "device_removed" -> OpenTarget.DeviceRemoved
-            "search" -> OpenTarget.Search
-            "add_device" -> OpenTarget.AddDevice
             "pairing_request" -> id?.let(OpenTarget::PairingRequest)
             "device_review" -> id?.let(OpenTarget::DeviceReview)
             "space_news" -> id?.let(OpenTarget::SpaceNews)
-            else -> null
+            else -> plain[kind]
         }
     }
 

@@ -111,8 +111,11 @@ internal fun SpaceDialogCard(
 }
 
 @Composable
-internal fun DialogText(text: String) =
-    Text(text, color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.body)
+internal fun DialogText(text: String, strong: Boolean = false) = Text(
+    text,
+    color = if (strong) BentoTheme.colors.ink else BentoTheme.colors.inkMuted,
+    style = if (strong) BentoTheme.typography.bodyStrong else BentoTheme.typography.body
+)
 
 /** A space that can be chosen; [space] is null for Mi espacio. */
 @Composable
