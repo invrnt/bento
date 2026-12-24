@@ -1323,6 +1323,16 @@ async fn personal_entities_with_secrets_are_posted_in_batches_of_their_own() {
 struct MemorySecrets {
     states: Vec<EntityState>,
     applied: parking_lot::Mutex<Vec<EntityState>>,
+    /// Entity ids of the ops received, in order.
+    received: parking_lot::Mutex<Vec<String>>,
+    /// Fails once at an op of this entity.
+    fails_at: parking_lot::Mutex<Option<String>>,
+}
+
+impl MemorySecrets {
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.received.lock())
+    }
 }
 
 #[async_trait::async_trait]
@@ -1332,6 +1342,13 @@ impl SecretEntitiesPort for MemorySecrets {
     }
 
     async fn apply(&self, operations: &[SyncOperation]) -> Result<i64, DomainError> {
+        let ids: Vec<String> = operations.iter().map(|op| op.entity_id.clone()).collect();
+        let mut fails_at = self.fails_at.lock();
+        if fails_at.as_ref().is_some_and(|id| ids.contains(id)) {
+            *fails_at = None;
+            return Err(DomainError::simple(TELEGRAM_NETWORK, "No network"));
+        }
+        self.received.lock().extend(ids);
         Ok(operations.len() as i64)
     }
 
@@ -1382,6 +1399,123 @@ async fn s35_r5_personal_snapshots_carry_the_space_entities_apart() {
         assert_eq!(world.applier.snapshots()[0].0, vec![folder]);
         assert_eq!(secrets.applied.lock().clone(), states);
     }
+}
+
+/// This device of `world` starts again with shared spaces turned on.
+fn with_spaces_on(world: &EngineWorld, secrets: &Arc<MemorySecrets>) -> SyncEngine {
+    let secrets: Arc<dyn SecretEntitiesPort> = secrets.clone();
+    SyncEngine::new(
+        SyncEngineDeps {
+            vault: world.vault.clone(),
+            transport: world.transport.clone(),
+            crypto: world.crypto.clone(),
+            outbox: world.outbox.clone(),
+            state: world.state.clone(),
+            applier: world.applier.clone(),
+            snapshots: world.snapshots.clone(),
+            hlc: world.hlc.clone(),
+            holds: world.holds.clone(),
+            publisher: world.publisher.clone(),
+            devices: world.devices.clone(),
+            clock: world.clock.clone(),
+        },
+        SyncEngineOptions {
+            policy: SyncPolicy {
+                list_page_size: 2,
+                secret_entities_since: start(),
+                ..SyncPolicy::default()
+            },
+            sleep: world.monotonic.sleep_fn(),
+            monotonic: world.monotonic.monotonic_fn(),
+            secrets: Some(secrets),
+            ..SyncEngineOptions::default()
+        },
+    )
+}
+
+fn membership_op(space_id: &str, counter: i64) -> SyncOperation {
+    let fields = json!({"role": "member"});
+    upsert_of(SyncEntity::SpaceMembership, space_id, &hlc(counter), fields, PEER)
+}
+
+#[tokio::test]
+async fn entities_passed_over_with_spaces_off_are_read_once_they_are_on() {
+    let world = world();
+    let secrets = Arc::new(MemorySecrets::default());
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    let before_spaces = AddOptions {
+        created_at: Some(start() - Duration::days(90)),
+        ..AddOptions::default()
+    };
+    let old = world.post_peer_batch(vec![upsert("fld_old", &hlc(0))], peer(None, None, before_spaces));
+    world.post_peer_batch(vec![membership_op("spc_1", 1)], PeerBatch::default());
+    world.post_peer_batch(vec![upsert("fld_1", &hlc(2))], PeerBatch::default());
+    world.post_peer_batch(vec![membership_op("spc_2", 3)], PeerBatch::default());
+    world.engine.pull(context.clone()).await.unwrap();
+    let applied = world.applier.batches().len();
+    let skipped_before = world.value(SKIPPED_MESSAGES);
+
+    // On, with something new in the channel: in the order of the channel, and nothing of the library twice.
+    world.post_peer_batch(vec![membership_op("spc_3", 4)], PeerBatch::default());
+    let downloads = world.transport.downloads().len();
+    let on = with_spaces_on(&world, &secrets);
+    on.pull(context.clone()).await.unwrap();
+    assert_eq!(secrets.take(), ["spc_1", "spc_2", "spc_3"]);
+    assert_eq!(world.applier.batches().len(), applied);
+    assert_eq!(world.value(SKIPPED_MESSAGES), skipped_before);
+    let downloaded = world.transport.downloads()[downloads..].to_vec();
+    assert!(!downloaded.contains(&old), "from before there were spaces");
+
+    // Once, also for another process.
+    let downloads = world.transport.downloads().len();
+    on.pull(context.clone()).await.unwrap();
+    with_spaces_on(&world, &secrets).pull(context.clone()).await.unwrap();
+    assert_eq!(world.transport.downloads().len(), downloads);
+    assert!(secrets.take().is_empty());
+
+    // Off and on again: only what came meanwhile.
+    world.post_peer_batch(vec![membership_op("spc_4", 5)], PeerBatch::default());
+    world.engine.pull(context.clone()).await.unwrap();
+    let downloads = world.transport.downloads().len();
+    with_spaces_on(&world, &secrets).pull(context).await.unwrap();
+    assert_eq!(secrets.take(), ["spc_4"]);
+    assert_eq!(world.transport.downloads().len(), downloads + 1);
+}
+
+#[tokio::test]
+async fn reading_passed_entities_goes_on_after_a_failure_and_refuses_what_the_pull_refused() {
+    let old = crypto().generate_keyring(VAULT_ID).unwrap();
+    let rotated = crypto().rotate_keyring(&old).unwrap();
+    let world = EngineWorld::new(WorldOptions {
+        keyring: Some(rotated.clone()),
+        without_header: true,
+        ..WorldOptions::default()
+    });
+    let secrets = Arc::new(MemorySecrets::default());
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    let with_old_key = || peer(None, Some(&old), AddOptions::default());
+    let me = world.device_id();
+    world.post_peer_batch(vec![membership_op("spc_1", 1)], with_old_key());
+    world.publish_header(&make_header(&rotated, None));
+    // A device that was removed still has the old key.
+    world.post_peer_batch(vec![membership_op("spc_stale", 2)], with_old_key());
+    world.post_peer_batch(
+        vec![membership_op("spc_own", 3)],
+        peer(Some(&me), None, AddOptions::default()),
+    );
+    let ahead = hlc_at(start_ms() + 2 * MAX_CLOCK_SKEW_MS, 0, PEER);
+    let fields = json!({"role": "member"});
+    let ahead = upsert_of(SyncEntity::SpaceMembership, "spc_ahead", &ahead, fields, PEER);
+    world.post_peer_batch(vec![ahead, membership_op("spc_2", 4)], PeerBatch::default());
+    world.engine.pull(context.clone()).await.unwrap();
+    let skipped_ops = world.value(SKIPPED_OPS);
+
+    *secrets.fails_at.lock() = Some("spc_2".to_string());
+    assert!(with_spaces_on(&world, &secrets).pull(context.clone()).await.is_err());
+    assert_eq!(secrets.take(), ["spc_1"]);
+    with_spaces_on(&world, &secrets).pull(context).await.unwrap();
+    assert_eq!(secrets.take(), ["spc_2"], "from where it stopped");
+    assert_eq!(world.value(SKIPPED_OPS), skipped_ops, "counted the first time");
 }
 
 #[tokio::test]

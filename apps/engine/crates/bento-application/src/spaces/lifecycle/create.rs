@@ -1,6 +1,6 @@
 //! Creating a shared space, and changing its name and color.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
@@ -19,6 +19,14 @@ use crate::spaces::{keyring_bytes, member_bytes, stored_json};
 /// `spc_` + 22 base64url characters.
 const SPACE_ID_BYTES: usize = 16;
 
+/// What asking for a creation found.
+enum Creation {
+    /// Finished, or its space is being deleted already.
+    Known(String),
+    /// Written down, now or earlier: it goes on.
+    Started(String),
+}
+
 impl SharedSpaces {
     /// Create a space this person organizes: its two channels, keys and first batch. A creation that failed halfway
     /// is resumed (not repeated) by asking for the same name and color, and by the reconciler.
@@ -29,20 +37,50 @@ impl SharedSpaces {
         let name = valid_space_name(name)?;
         let color = valid_space_color(color)?;
         let creation_id = creation_id.map(valid_creation_id).transpose()?;
-        let _guard = self.locked().await;
         self.personal().await?;
+        let space_id = match self.start_creation(name, color, creation_id.clone()).await? {
+            Creation::Known(space_id) => return Ok(self.row(&space_id).await?.info()),
+            Creation::Started(space_id) => space_id,
+        };
+        let _guard = self.locks.space(&space_id).await;
+        // The reconciler may have finished it, or somebody deleted the space, while this waited for it.
+        self.personal().await?;
+        let steps = self.steps.get(&space_id).await?;
+        if let Some(step) = steps.create.filter(|_| steps.delete.is_none()) {
+            self.step_create(&space_id, &step).await?;
+        } else if let Some(id) = &creation_id
+            && self.steps.created(id).await?.is_none()
+        {
+            // It got its id too late for the reconciler to see it.
+            self.steps
+                .remember_creation(id, &space_id, self.deps.clock.now())
+                .await?;
+        }
+        Ok(self.row(&space_id).await?.info())
+    }
+
+    /// Finds the creation somebody asks for again, or writes down a new one if there is a place for it.
+    async fn start_creation(
+        &self,
+        name: String,
+        color: String,
+        creation_id: Option<String>,
+    ) -> Result<Creation, DomainError> {
+        let _guard = self.locks.shared().await;
+        let _ledger = self.locks.ledger.lock().await;
+        // Before the finished ones: a creation leaves the steps only once it is among them.
+        let all = self.steps.all().await?;
         if let Some(id) = &creation_id
             && let Some(space_id) = self.steps.created(id).await?
         {
-            return Ok(self.row(&space_id).await?.info());
+            return Ok(Creation::Known(space_id));
         }
-        let all = self.steps.all().await?;
         let named = all.iter().find(|(_, steps)| {
             let step = steps.create.as_ref();
             creation_id.is_some() && step.is_some_and(|step| step.creation_id == creation_id)
         });
         if let Some((space_id, _)) = named.filter(|(_, steps)| steps.delete.is_some()) {
-            return Ok(self.row(space_id).await?.info());
+            return Ok(Creation::Known(space_id.clone()));
         }
         let same = || {
             all.iter().find(|(_, steps)| {
@@ -57,17 +95,20 @@ impl SharedSpaces {
         let started = named
             .or_else(same)
             .and_then(|(space_id, steps)| Some((space_id.clone(), steps.create.clone()?)));
-        let (space_id, step) = match started {
-            Some((space_id, mut step)) if creation_id.is_some() && step.creation_id.is_none() => {
-                // From an earlier request that did not name it.
-                step.creation_id = creation_id;
-                let saved = step.clone();
-                self.steps
-                    .update(&space_id, move |steps| steps.create = Some(saved))
-                    .await?;
-                (space_id, step)
+        let space_id = match started {
+            Some((space_id, step)) => {
+                if creation_id.is_some() && step.creation_id.is_none() {
+                    // From an earlier request that did not name it.
+                    self.steps
+                        .update(&space_id, move |steps| {
+                            if let Some(step) = &mut steps.create {
+                                step.creation_id = creation_id;
+                            }
+                        })
+                        .await?;
+                }
+                space_id
             }
-            Some(started) => started,
             None => {
                 if self.free_slots().await? <= 0 {
                     return Err(invite_error(SPACE_LIMIT_REACHED));
@@ -80,15 +121,13 @@ impl SharedSpaces {
                     created_at: self.deps.clock.now(),
                     creation_id,
                 };
-                let saved = step.clone();
                 self.steps
-                    .update(&space_id, move |steps| steps.create = Some(saved))
+                    .update(&space_id, move |steps| steps.create = Some(step))
                     .await?;
-                (space_id, step)
+                space_id
             }
         };
-        self.step_create(&space_id, &step).await?;
-        Ok(self.row(&space_id).await?.info())
+        Ok(Creation::Started(space_id))
     }
 
     /// Rename or recolor a space this person organizes.
@@ -100,7 +139,7 @@ impl SharedSpaces {
     ) -> Result<SpaceInfo, DomainError> {
         let name = name.map(valid_space_name).transpose()?;
         let color = color.map(valid_space_color).transpose()?;
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let context = self.owned(space_id).await?;
         let row = self.row(space_id).await?;
         let name = name.filter(|name| row.name.as_ref() != Some(name));
@@ -121,7 +160,6 @@ impl SharedSpaces {
 
     /// Whether this device tells what the others do in a space. Any member decides it for themselves.
     pub async fn set_notify(&self, space_id: &str, notify: bool) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
         if self.row(space_id).await?.notify == notify {
             return Ok(());
         }
@@ -145,26 +183,17 @@ impl SharedSpaces {
         Ok(self.ready_personal().await?.is_some() && self.free_slots().await? > 0)
     }
 
-    /// How many more shared spaces this person may create or join from here.
+    /// How many more shared spaces this person may create or join from here. A creation or a join becomes a mounted
+    /// space at any moment: read in this order, it is counted before or after that, and never missed.
     pub(super) async fn free_slots(&self) -> Result<i64, DomainError> {
-        let mounted: Vec<String> = self
-            .deps
-            .spaces
-            .list()
-            .await?
-            .into_iter()
-            .filter(|row| row.kind == SpaceKind::Shared && is_mounted(row.state))
-            .map(|row| row.space_id)
-            .collect();
-        let creating = self
-            .steps
-            .all()
-            .await?
-            .iter()
-            .filter(|(space_id, steps)| steps.create.is_some() && !mounted.contains(space_id))
-            .count();
-        let joining = self.active_joins().await?;
-        Ok(MAX_SHARED_SPACES - mounted.len() as i64 - creating as i64 - joining)
+        let steps = self.steps.all().await?;
+        let creating = steps.into_iter().filter(|(_, steps)| steps.create.is_some());
+        let mut taken: BTreeSet<String> = creating.map(|(space_id, _)| space_id).collect();
+        taken.extend(self.joining().await?);
+        let rows = self.deps.spaces.list().await?.into_iter();
+        let mounted = rows.filter(|row| row.kind == SpaceKind::Shared && is_mounted(row.state));
+        taken.extend(mounted.map(|row| row.space_id));
+        Ok(MAX_SHARED_SPACES - taken.len() as i64)
     }
 
     /// Carry a creation on from wherever it stopped. Keys first: a space whose channels exist always has the keys its

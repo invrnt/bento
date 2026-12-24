@@ -24,6 +24,13 @@
 //! checks every op with `space_rules::authorize_op` inside the transaction and derives the attribution columns; the
 //! `space` and `member` entities are written by `space_apply`. `space_membership` / `space_invite` are never applied
 //! here (the engine keeps them with their secrets).
+//!
+//! Purges are final, except those of the dated folders of a shared space, whose ids every device derives from the date:
+//! a creation newer than the purge brings one back. Their tombstone stays and only its clock counts: the folder is
+//! purged while the clock of its `created_at` is not above it, and nothing at or below it (ops, snapshot fields, items
+//! placed in the folder) applies any more. What was placed in it later waits at the root for the folder
+//! (`placements.rs`). So the outcome is the same in any order of arrival. Once a dated folder was purged, only the owner
+//! purges it again: who made it since depends on what each device saw first.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
@@ -38,6 +45,7 @@ use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
 use bento_domain::ids::{is_entity_id, is_remote_blob_id};
+use bento_domain::photo_layout::is_photo_folder_id;
 use bento_domain::space_rules::{self, OpTarget, Registry, is_attributed};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
@@ -64,6 +72,7 @@ use super::mapping::{
     format_datetime, from_wire, parse_db_datetime, parts_from_wire, query_rows, split_album_item_key,
     split_composite_key, to_db_datetime,
 };
+use super::placements::{self, Placement, parent_field};
 use super::records::{
     HlcCursor, Now, NowMs, get_state, internal_error, load_capture_config, load_field_clocks, put_state, run_blocking,
     session_scope, sql_error, system_now_fn, system_now_ms_fn, trusted_clock, validation_failed,
@@ -391,10 +400,10 @@ impl SQLiteSyncApplier {
     /// Captured rows carry no author: name this person in those the creations of a batch of theirs introduce, unless
     /// somebody else's batch named its signer first, and in those they trash.
     pub async fn record_own_creations(&self, operations: &[SyncOperation], user_id: i64) -> Result<(), DomainError> {
-        let created: Vec<(SyncEntity, String)> = operations
+        let created: Vec<(SyncEntity, String, String)> = operations
             .iter()
             .filter(|op| is_creation(op))
-            .map(|op| (op.entity, op.entity_id.clone()))
+            .map(|op| (op.entity, op.entity_id.clone(), op.hlc.clone()))
             .collect();
         let trashed: Vec<SyncOperation> = operations
             .iter()
@@ -407,11 +416,20 @@ impl SQLiteSyncApplier {
             return Ok(());
         }
         let space = self.space_id.clone();
+        let (now_ms, now) = (self.now_ms.clone(), self.now.clone());
         run_blocking(&self.db, move |db| {
             apply_session(db, |conn| {
-                for (entity, entity_id) in &created {
+                let mut context = ApplyContext::new(conn, &space, now_ms, now, None, true)?;
+                for (entity, entity_id, hlc) in &created {
+                    let purge = context.last_dated_purge(entity, entity_id)?;
+                    // Purged since: it did not create the folder that is here now.
+                    if purge.as_ref().is_some_and(|purge| hlc <= purge) {
+                        continue;
+                    }
                     space_apply::claim_unattributed(conn, &space, entity, entity_id, user_id)?;
+                    context.put_back(entity, entity_id)?;
                 }
+                context.repair_folders()?;
                 for operation in &trashed {
                     space_apply::claim_deletion(conn, &space, operation, user_id)?;
                 }
@@ -694,6 +712,8 @@ struct ApplyContext<'c> {
     removed_devices: Option<HashSet<String>>,
     clocks: HashMap<EntityKey, BTreeMap<String, String>>,
     purged: HashMap<EntityKey, bool>,
+    /// Folder id → clock of its last purge, for the dated folders of a shared space (`None`: any other, or never).
+    dated_purges: HashMap<String, Option<String>>,
     max_hlc: String,
     touched_folders: BTreeSet<String>,
     outcome: ApplyOutcome,
@@ -734,6 +754,7 @@ impl<'c> ApplyContext<'c> {
             removed_devices: None,
             clocks: HashMap::new(),
             purged: HashMap::new(),
+            dated_purges: HashMap::new(),
             max_hlc: String::new(),
             touched_folders: BTreeSet::new(),
             outcome: ApplyOutcome::default(),
@@ -772,7 +793,14 @@ impl<'c> ApplyContext<'c> {
             return Ok((0, BTreeSet::new()));
         }
         self.observe(&operation.hlc);
-        if self.is_purged(&operation.entity, &operation.entity_id)? {
+        let goes_on = match self.last_dated_purge(&operation.entity, &operation.entity_id)? {
+            // It may be the newer one.
+            Some(_) if operation.kind == SyncOpKind::Purge => true,
+            Some(purge) if operation.hlc <= purge => false,
+            Some(_) if is_creation(operation) && creates_folder(operation.fields.get("created_at")) => true,
+            _ => !self.is_purged(&operation.entity, &operation.entity_id)?,
+        };
+        if !goes_on {
             return Ok((0, BTreeSet::new()));
         }
         if operation.kind == SyncOpKind::Purge {
@@ -788,7 +816,7 @@ impl<'c> ApplyContext<'c> {
             return Ok((purged, BTreeSet::new()));
         }
         let clocks = self.clock_rows(&operation.entity, &operation.entity_id)?;
-        let accepted: Map<String, Value> = operation
+        let mut accepted: Map<String, Value> = operation
             .fields
             .iter()
             .filter(|(name, _)| self.local_clock(&clocks, name).as_str() < operation.hlc.as_str())
@@ -797,10 +825,12 @@ impl<'c> ApplyContext<'c> {
         if accepted.is_empty() {
             return Ok((0, BTreeSet::new()));
         }
+        self.leave_purged_parent(&operation.entity, &operation.entity_id, &mut accepted, &operation.hlc)?;
         let written = self.write(&operation.entity, &operation.entity_id, &accepted)?;
         for name in &written {
             self.set_clock(&operation.entity, &operation.entity_id, name, &operation.hlc)?;
         }
+        self.put_back(&operation.entity, &operation.entity_id)?;
         Ok((written.len() as i64, written))
     }
 
@@ -831,7 +861,10 @@ impl<'c> ApplyContext<'c> {
                 &attribution,
             )?;
         }
-        if existed && is_creation(operation) && self.trusted(&operation.hlc) {
+        let purged_since = self
+            .last_dated_purge(&operation.entity, &operation.entity_id)?
+            .is_some_and(|purge| operation.hlc <= purge);
+        if existed && is_creation(operation) && self.trusted(&operation.hlc) && !purged_since {
             space_apply::claim_unattributed(
                 self.conn,
                 &self.space_id,
@@ -844,13 +877,16 @@ impl<'c> ApplyContext<'c> {
     }
 
     /// What `authorize_op` needs to know about an op's target, read in this transaction.
-    fn op_target(&self, operation: &SyncOperation) -> Result<OpTarget, DomainError> {
+    fn op_target(&mut self, operation: &SyncOperation) -> Result<OpTarget, DomainError> {
         let exists = match operation.entity {
             SyncEntity::Member => space_apply::member_exists(self.conn, &self.space_id, &operation.entity_id)?,
             SyncEntity::Space => space_apply::space_exists(self.conn, &self.space_id)?,
             _ => false,
         };
-        let creator = if operation.kind == SyncOpKind::Purge {
+        let purged_before = self
+            .last_dated_purge(&operation.entity, &operation.entity_id)?
+            .is_some();
+        let creator = if operation.kind == SyncOpKind::Purge && !purged_before {
             self.creator_of(&operation.entity, &operation.entity_id)?
         } else {
             None
@@ -990,7 +1026,12 @@ impl<'c> ApplyContext<'c> {
         for clock in snapshot_clocks.values() {
             self.observe(clock);
         }
-        if self.is_purged(&state.entity, &state.entity_id)? {
+        let last_purge = self.last_dated_purge(&state.entity, &state.entity_id)?;
+        let since_purge = |clock: &String| last_purge.as_ref().is_none_or(|purge| clock > purge);
+        let brought_back = last_purge.is_some()
+            && snapshot_clocks.get("created_at").is_some_and(since_purge)
+            && creates_folder(state.fields.get("created_at"));
+        if !brought_back && self.is_purged(&state.entity, &state.entity_id)? {
             return Ok(0);
         }
         let clocks = self.clock_rows(&state.entity, &state.entity_id)?;
@@ -1001,7 +1042,9 @@ impl<'c> ApplyContext<'c> {
                 continue;
             }
             let take = match snapshot_clocks.get(name) {
-                Some(snapshot_clock) => snapshot_clock.as_str() > self.local_clock(&clocks, name).as_str(),
+                Some(snapshot_clock) => {
+                    since_purge(snapshot_clock) && snapshot_clock.as_str() > self.local_clock(&clocks, name).as_str()
+                }
                 None => fresh,
             };
             if take {
@@ -1011,12 +1054,16 @@ impl<'c> ApplyContext<'c> {
         if accepted.is_empty() {
             return Ok(0);
         }
+        if let Some(clock) = parent_field(&state.entity).and_then(|(_, field)| snapshot_clocks.get(field)) {
+            self.leave_purged_parent(&state.entity, &state.entity_id, &mut accepted, clock)?;
+        }
         let written = self.write(&state.entity, &state.entity_id, &accepted)?;
         for name in &written {
             if let Some(clock) = snapshot_clocks.get(name) {
                 self.set_clock(&state.entity, &state.entity_id, name, clock)?;
             }
         }
+        self.put_back(&state.entity, &state.entity_id)?;
         Ok(written.len() as i64)
     }
 
@@ -1110,7 +1157,12 @@ impl<'c> ApplyContext<'c> {
 
     // Purges
 
+    /// Whether nothing of this entity applies any more. A dated folder of a shared space is back once it was created
+    /// after its purge, here or by somebody else.
     fn is_purged(&mut self, entity: &SyncEntity, entity_id: &str) -> Result<bool, DomainError> {
+        if let Some(purge) = self.last_dated_purge(entity, entity_id)? {
+            return Ok(self.creation_clock(entity, entity_id)? <= purge);
+        }
         let key: EntityKey = (entity.as_str().to_owned(), entity_id.to_owned());
         if !self.purged.contains_key(&key) {
             let found = self
@@ -1134,18 +1186,168 @@ impl<'c> ApplyContext<'c> {
         Ok(false)
     }
 
+    /// The clock of the last purge of a dated folder of a shared space; `None` for anything else.
+    fn last_dated_purge(&mut self, entity: &SyncEntity, entity_id: &str) -> Result<Option<String>, DomainError> {
+        if *entity != SyncEntity::Folder || self.personal {
+            return Ok(None);
+        }
+        if let Some(known) = self.dated_purges.get(entity_id) {
+            return Ok(known.clone());
+        }
+        let found = last_dated_purge(self.conn, &self.space_id, entity, entity_id)?;
+        self.dated_purges.insert(entity_id.to_owned(), found.clone());
+        Ok(found)
+    }
+
+    fn creation_clock(&mut self, entity: &SyncEntity, entity_id: &str) -> Result<String, DomainError> {
+        let clocks = self.clock_rows(entity, entity_id)?;
+        Ok(self.local_clock(&clocks, "created_at"))
+    }
+
+    /// Purge a dated folder of a shared space. One older than its creation leaves the folder, but not what it held
+    /// then: other devices purged it first, and there those items are at the root.
+    fn purge_dated_folder(&mut self, folder_id: &str, hlc: &str) -> Result<i64, DomainError> {
+        let entity = SyncEntity::Folder;
+        self.observe(hlc);
+        let before = self.last_dated_purge(&entity, folder_id)?;
+        if before.as_deref().is_some_and(|before| hlc <= before) {
+            return Ok(0);
+        }
+        let created = self.creation_clock(&entity, folder_id)?;
+        let space = self.space_id.clone();
+        self.exec(
+            "INSERT INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) VALUES (?1, 'folder', ?2, ?3, ?4) \
+             ON CONFLICT (space_id, entity, entity_id) DO UPDATE SET hlc = excluded.hlc, purged_at = excluded.purged_at",
+            &[space.as_str(), folder_id, hlc, self.now_text.as_str()],
+        )?;
+        self.dated_purges.insert(folder_id.to_owned(), Some(hlc.to_owned()));
+        if created.as_str() > hlc {
+            for (table, entity, field) in [("assets", "asset", "folder_id"), ("folders", "folder", "parent_id")] {
+                self.exec(
+                    &format!(
+                        "UPDATE {table} SET {field} = NULL WHERE {field} = ?1 AND space_id = ?2 AND COALESCE(\
+                         (SELECT hlc FROM sync_field_clocks WHERE space_id = ?2 AND entity = '{entity}' \
+                         AND entity_id = {table}.id AND field = '{field}'), '') <= ?3"
+                    ),
+                    &[folder_id, space.as_str(), hlc],
+                )?;
+            }
+            trash_seen::forget_put_at_root(self.conn, &space).map_err(sql_error)?;
+            // Whoever made the folder that was purged did not make this one.
+            self.exec(
+                "UPDATE folders SET added_by_user_id = NULL WHERE id = ?1 AND space_id = ?2",
+                &[folder_id, space.as_str()],
+            )?;
+            return Ok(0);
+        }
+        self.exec(
+            "DELETE FROM sync_field_clocks WHERE space_id = ?1 AND entity = 'folder' AND entity_id = ?2",
+            &[space.as_str(), folder_id],
+        )?;
+        self.clocks.remove(&(entity.as_str().to_owned(), folder_id.to_owned()));
+        placements::keep_newer(self.conn, &space, folder_id, hlc, &self.now)?;
+        self.purge_folder(folder_id)?;
+        // A folder that was purged already and did not come back: only the clock moved.
+        Ok(i64::from(before.is_none_or(|before| created > before)))
+    }
+
+    /// An item put in a dated folder before that was purged stays out of the one created since. One put in it later
+    /// waits at the root until somebody creates it again.
+    fn leave_purged_parent(
+        &mut self,
+        entity: &SyncEntity,
+        entity_id: &str,
+        fields: &mut Map<String, Value>,
+        clock: &str,
+    ) -> Result<(), DomainError> {
+        let Some((_, field)) = parent_field(entity) else {
+            return Ok(());
+        };
+        let Some(parent_id) = fields.get(field).and_then(Value::as_str).map(str::to_owned) else {
+            return Ok(());
+        };
+        let Some(purge) = self.last_dated_purge(&SyncEntity::Folder, &parent_id)? else {
+            return Ok(());
+        };
+        if clock > purge.as_str() {
+            if !self.is_purged(&SyncEntity::Folder, &parent_id)? {
+                return Ok(());
+            }
+            let placement = Placement {
+                entity: *entity,
+                entity_id: entity_id.to_owned(),
+                folder_id: parent_id,
+                hlc: clock.to_owned(),
+            };
+            placement.keep(self.conn, &self.space_id, &self.now)?;
+        }
+        fields.insert(field.to_owned(), Value::Null);
+        Ok(())
+    }
+
+    /// If this is a dated folder that came back, what waited for it goes in.
+    fn put_back(&mut self, entity: &SyncEntity, entity_id: &str) -> Result<(), DomainError> {
+        if self.last_dated_purge(entity, entity_id)?.is_some() && !self.is_purged(entity, entity_id)? {
+            for placed in placements::put_back(self.conn, &self.space_id, entity_id)? {
+                self.stamp_put_back(&placed)?;
+                if placed.entity == SyncEntity::Folder {
+                    self.touched_folders.insert(placed.entity_id);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The folder may have gone to the trash here before this went in it: it counts from now, like anything put in a
+    /// trashed folder ([`Self::stamp_trash`]). What is in the trash by itself keeps its date.
+    fn stamp_put_back(&self, placed: &Placement) -> Result<(), DomainError> {
+        let Some((table, _)) = parent_field(&placed.entity) else {
+            return Ok(());
+        };
+        let trashed: bool = self
+            .conn
+            .query_row(
+                &format!("SELECT deleted_at IS NOT NULL FROM {table} WHERE id = ?"),
+                [placed.entity_id.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(sql_error)?;
+        if trashed {
+            return Ok(());
+        }
+        let entity = placed.entity.as_str();
+        if !trash_seen::is_in_trash(self.conn, &self.space_id, &placed.folder_id).map_err(sql_error)? {
+            return trash_seen::remove(self.conn, entity, &placed.entity_id).map_err(sql_error);
+        }
+        let stamp = trash_seen::Stamp {
+            entity,
+            entity_id: &placed.entity_id,
+            space_id: &self.space_id,
+            deleted_at: None,
+            seen_at: &self.now_text,
+            by_user_id: self.signer,
+        };
+        trash_seen::put(self.conn, &stamp).map_err(sql_error)
+    }
+
     fn purge(&mut self, entity: &SyncEntity, entity_id: &str, hlc: &str) -> Result<i64, DomainError> {
         if !self.in_scope(entity) || space_apply::is_space_entity(entity) {
             // Members and the space row are never purged (removal and deletion are fields).
             return Ok(0);
         }
         let key: EntityKey = (entity.as_str().to_owned(), entity_id.to_owned());
-        if self.is_purged(entity, entity_id)? && self.purged.get(&key) == Some(&true) {
+        if self.last_dated_purge(entity, entity_id)?.is_none()
+            && self.is_purged(entity, entity_id)?
+            && self.purged.get(&key) == Some(&true)
+        {
             return Ok(0);
         }
         if self.foreign_target(entity, entity_id)? {
             tracing::warn!(target: LOGGER, "Integrity: ignored a {} purge that targets another space", entity.as_str());
             return Ok(0);
+        }
+        if *entity == SyncEntity::Folder && !self.personal && is_photo_folder_id(&self.space_id, entity_id) {
+            return self.purge_dated_folder(entity_id, hlc);
         }
         self.observe(hlc);
         self.conn
@@ -1205,7 +1407,8 @@ impl<'c> ApplyContext<'c> {
             &[folder_id, space],
         )?;
         self.exec("DELETE FROM folders WHERE id = ? AND space_id = ?", &[folder_id, space])?;
-        trash_seen::remove(self.conn, "folder", folder_id).map_err(sql_error)
+        trash_seen::remove(self.conn, "folder", folder_id).map_err(sql_error)?;
+        trash_seen::forget_put_at_root(self.conn, space).map_err(sql_error)
     }
 
     fn purge_asset(&mut self, asset_id: &str) -> Result<(), DomainError> {
@@ -1431,11 +1634,7 @@ impl<'c> ApplyContext<'c> {
         if ASSET_SCOPED.contains(entity) && self.is_purged(&SyncEntity::Asset, scoped_asset.as_deref().unwrap_or(""))? {
             return Ok(values.keys().cloned().collect());
         }
-        let parent_field = match entity {
-            SyncEntity::Folder => "parent_id",
-            SyncEntity::Asset => "folder_id",
-            _ => "",
-        };
+        let parent_field = parent_field(entity).map_or("", |(_, field)| field);
         if let Some(SqlValue::Text(parent_id)) = values.get(parent_field).cloned()
             && self.unusable_parent(entity, &parent_id)?
         {
@@ -1925,8 +2124,8 @@ impl<'c> ApplyContext<'c> {
     }
 
     /// Whether an item cannot go into this folder, so it goes to the root: a folder of another space (its owner would
-    /// see a stranger's item counted there), or one that was purged here (nothing brings it back, so the item would
-    /// show nowhere; `repair_folders` does the same for folders). A folder nobody has sent yet is neither: the item
+    /// see a stranger's item counted there), or one that is purged here (nothing brings it back, or not yet, so the item
+    /// would show nowhere; `repair_folders` does the same for folders). A folder nobody has sent yet is neither: the item
     /// keeps the id and appears in it when it arrives.
     fn unusable_parent(&mut self, entity: &SyncEntity, parent_id: &str) -> Result<bool, DomainError> {
         if let Some((_, space)) = self.folder(parent_id)? {
@@ -2207,6 +2406,35 @@ fn stored_id(value: &SqlValue) -> Option<i64> {
         SqlValue::Text(text) => text.parse().ok(),
         _ => None,
     }
+}
+
+/// Whether this `created_at` is one a folder can be written with.
+fn creates_folder(created_at: Option<&Value>) -> bool {
+    created_at.is_some_and(|value| {
+        from_wire(&super::mapping::FOLDER, "created_at", value).is_ok_and(|value| value != SqlValue::Null)
+    })
+}
+
+/// [`ApplyContext::last_dated_purge`], read from the catalog.
+fn last_dated_purge(
+    conn: &Connection,
+    space_id: &str,
+    entity: &SyncEntity,
+    entity_id: &str,
+) -> Result<Option<String>, DomainError> {
+    if *entity != SyncEntity::Folder || space_id == PERSONAL_SPACE_ID {
+        return Ok(None);
+    }
+    let purge: Option<String> = conn
+        .query_row(
+            "SELECT hlc FROM sync_purged WHERE space_id = ? AND entity = 'folder' AND entity_id = ?",
+            [space_id, entity_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(sql_error)?;
+    // Last: telling a dated folder costs more than looking for its purge, and few were purged.
+    Ok(purge.filter(|_| is_photo_folder_id(space_id, entity_id)))
 }
 
 fn set_column(columns: &mut Vec<(String, SqlValue)>, column: &str, value: SqlValue) {

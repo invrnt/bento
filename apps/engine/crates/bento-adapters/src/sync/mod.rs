@@ -4,6 +4,7 @@ pub mod capture;
 pub mod files_channel;
 pub mod index_data;
 pub mod mapping;
+mod placements;
 pub mod records;
 pub mod snapshot_source;
 pub mod space_apply;

@@ -104,6 +104,10 @@ pub const SPACE_ENTITY_PREFIX: &str = "space.entity.";
 pub const SPACE_ENTITY_DEVICES: &str = "space.entity.devices";
 /// Personal space: `LAST_SNAPSHOT_AT` of the last snapshot whose content is known to carry the space entities.
 pub const SPACE_ENTITY_SNAPSHOT_AT: &str = "space.entity.snapshot_at";
+/// Personal space: `{"through", "floor": {"epoch", "message_id"} | null}`, the Sync message up to which an engine that takes
+/// the space entities read the channel. Behind `CURSOR` when shared spaces were turned off meanwhile: what lies between
+/// is read again for these entities alone.
+pub const SPACE_ENTITIES_READ: &str = "space.entity.read";
 /// Personal space: the multi-step space operations under way on this device (`application/spaces/lifecycle/steps.rs`).
 pub const SPACE_STEPS: &str = "space.steps";
 /// Personal space: `{creation id: {space_id, at}}`, the spaces created here lately by clients that named the creation, so
@@ -155,6 +159,11 @@ pub const SPACE_HELLO_PREFIX: &str = "space.hello.";
 /// Shared spaces, owner devices: `{invite_id: InviteOutcome}`, how the invitations this device ended lately did
 /// (`domain/space_invites.rs`).
 pub const SPACE_INVITE_OUTCOMES: &str = "space.invite_outcomes";
+/// Shared spaces: prefix of `{folder_id, hlc}` per `<entity>:<id>`, the dated folder an item goes in once somebody creates
+/// it again after its purge (`adapters/sync/placements.rs`).
+pub const SPACE_PLACEMENT_PREFIX: &str = "space.placement.";
+/// Shared spaces: `{"<version>": message_id}`, the accepted keys message with which the owner retired each of their keys.
+pub const SPACE_OWNER_RETIRED: &str = "owner.retired";
 
 /// Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
 ///

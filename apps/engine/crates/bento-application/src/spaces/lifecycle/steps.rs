@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
 
 use bento_domain::errors::DomainError;
 use bento_domain::sync_state::{SPACE_CREATIONS, SPACE_STEPS};
@@ -81,15 +82,21 @@ impl SpaceSteps {
     }
 }
 
-/// Every space with steps under way. Reads and writes the whole document: callers hold the lifecycle lock.
+/// Every space with steps under way, and the creations that finished. Both are whole documents that every space shares:
+/// `writes` is held from reading one to writing it. The steps of one space change only under that space's lock, except
+/// for a new one that asks for something (`SharedSpaces::device_removed`, a creation).
 #[derive(Clone)]
 pub struct StepStore {
     state: Arc<dyn SyncStateStorePort>,
+    writes: Arc<Mutex<()>>,
 }
 
 impl StepStore {
     pub fn new(state: Arc<dyn SyncStateStorePort>) -> Self {
-        Self { state }
+        Self {
+            state,
+            writes: Arc::new(Mutex::new(())),
+        }
     }
 
     pub async fn all(&self) -> Result<BTreeMap<String, SpaceSteps>, DomainError> {
@@ -105,6 +112,7 @@ impl StepStore {
 
     /// Change the steps of `space_id`; a space without steps is dropped from the document.
     pub async fn update(&self, space_id: &str, change: impl FnOnce(&mut SpaceSteps) + Send) -> Result<(), DomainError> {
+        let _guard = self.writes.lock().await;
         let mut all = self.all().await?;
         let mut steps = all.get(space_id).cloned().unwrap_or_default();
         let before = steps.clone();
@@ -140,6 +148,7 @@ impl StepStore {
         space_id: &str,
         now: DateTime<Utc>,
     ) -> Result<(), DomainError> {
+        let _guard = self.writes.lock().await;
         let mut all = self.creations().await?;
         all.retain(|_, created| now - created.at < Duration::days(CREATIONS_KEPT_DAYS));
         while all.len() >= MAX_CREATIONS_KEPT {
@@ -204,6 +213,55 @@ mod tests {
         again.clear("spc_a").await.unwrap();
         again.update("spc_b", |steps| steps.leave = None).await.unwrap();
         assert_eq!(state.get_value(SPACE_STEPS).await.unwrap(), None);
+    }
+
+    /// Lets other tasks in between reading and writing, as a database on its own thread does.
+    struct SlowState(Arc<MemorySyncState>);
+
+    #[async_trait::async_trait]
+    impl SyncStateRepositoryPort for SlowState {
+        async fn get_value(&self, key: &str) -> Result<Option<String>, DomainError> {
+            let value = self.0.get_value(key).await;
+            tokio::task::yield_now().await;
+            value
+        }
+
+        async fn set_value(&self, key: &str, value: &str) -> Result<(), DomainError> {
+            tokio::task::yield_now().await;
+            self.0.set_value(key, value).await
+        }
+
+        async fn is_batch_applied(&self, batch_id: &str) -> Result<bool, DomainError> {
+            self.0.is_batch_applied(batch_id).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl SyncStateStorePort for SlowState {
+        async fn delete_value(&self, key: &str) -> Result<(), DomainError> {
+            self.0.delete_value(key).await
+        }
+    }
+
+    #[tokio::test]
+    async fn spaces_that_change_at_once_keep_all_their_steps() {
+        let store = StepStore::new(Arc::new(SlowState(MemorySyncState::new())));
+        let spaces: Vec<String> = (0..8).map(|index| format!("spc_{index}")).collect();
+        futures::future::join_all(spaces.iter().map(|space_id| {
+            let store = store.clone();
+            async move {
+                store
+                    .update(space_id, |steps| steps.leave = Some(start()))
+                    .await
+                    .unwrap();
+                store.remember_creation(space_id, space_id, start()).await.unwrap();
+            }
+        }))
+        .await;
+        assert_eq!(store.all().await.unwrap().len(), spaces.len());
+        for space_id in &spaces {
+            assert_eq!(store.created(space_id).await.unwrap().as_ref(), Some(space_id));
+        }
     }
 
     #[tokio::test]

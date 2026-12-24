@@ -62,6 +62,20 @@ pub fn remove(conn: &Connection, entity: &str, entity_id: &str) -> Result<(), ru
     .map(|_| ())
 }
 
+/// Folders of the space were purged and what they held is at the root now: nothing there is in the trash because of the
+/// folder it is in.
+pub fn forget_put_at_root(conn: &Connection, space_id: &str) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "DELETE FROM trash_seen WHERE space_id = ? AND deleted_at IS NULL AND CASE entity \
+         WHEN 'asset' THEN EXISTS (SELECT 1 FROM assets WHERE assets.id = trash_seen.entity_id \
+         AND assets.folder_id IS NULL) \
+         ELSE EXISTS (SELECT 1 FROM folders WHERE folders.id = trash_seen.entity_id \
+         AND folders.parent_id IS NULL) END",
+        [space_id],
+    )
+    .map(|_| ())
+}
+
 /// Whether the folder, or one it is in, is in the trash.
 pub fn is_in_trash(conn: &Connection, space_id: &str, folder_id: &str) -> Result<bool, rusqlite::Error> {
     conn.query_row(

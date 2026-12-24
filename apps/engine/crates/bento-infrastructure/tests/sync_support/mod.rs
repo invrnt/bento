@@ -529,10 +529,12 @@ impl Default for EngineSetup {
     }
 }
 
-/// The default test policy (`SyncPolicy(post_interval_seconds=0)`).
+/// The default test policy (`SyncPolicy(post_interval_seconds=0)`). The test clock runs before the first release with
+/// shared spaces.
 pub fn test_policy() -> SyncPolicy {
     SyncPolicy {
         post_interval_seconds: 0.0,
+        secret_entities_since: DateTime::UNIX_EPOCH,
         ..SyncPolicy::default()
     }
 }

@@ -8,7 +8,7 @@ All routes live under `/api`, use the error model in [`error-model.md`](error-mo
 
 ## 1. Feature flag
 
-Setting `spaces_enabled` (boolean, env `BENTO_SPACES_ENABLED`, default `false` until the program's final gate, then `true`). While it is `false`: `GET /spaces` lists only the personal space with `enabled: false`, every other `/spaces` route answers `404 spaces_disabled`, the `space` parameter accepts only `personal`, and no client shows a shared-space entry point. The schema migration and the space-scoped sync engine are active regardless.
+Setting `spaces_enabled` (boolean, env `BENTO_SPACES_ENABLED`, default `false` until the program's final gate, then `true`). While it is `false`: `GET /spaces` lists only the personal space with `enabled: false`, every other `/spaces` route answers `404 spaces_disabled`, the `space` parameter accepts only `personal`, and no client shows a shared-space entry point. The schema migration and the space-scoped sync engine are active regardless. Turning it on makes the device read once the personal `space_membership` and `space_invite` entities it passed over, without downloading the library again.
 
 As implemented (Stage 35a): `Settings.spaces_enabled`, read only from the environment variable. It is not in the
 settings registry, so `/settings` neither shows nor changes it and a stored value is ignored. While it is off, or
@@ -46,7 +46,8 @@ Stage 34 implementation notes (shared spaces; binding until amended):
   starts with it), `owner.keys` (the owner key anchor, `OwnerKeys` JSON), `space.deleted_at` (the synced
   `space.deleted_at`, which `spaces` has no column for), `space.removed` (set once an owner keys message removed this
   person; that space's sync stops). In the personal space, `space.entity.<entity>:<id>` holds the non-secret fields and
-  clocks of `space_membership` / `space_invite`, and `space.entity.index` lists them.
+  clocks of `space_membership` / `space_invite`, `space.entity.index` lists them, and `space.entity.read`
+  (`{through, floor}`) says up to which Sync message they were read. It lags behind the cursor while the flag is off.
 - `space_members.sign_pub` / `box_pub` hold unpadded base64url, as in `member` ops.
 - `space.keys_missing` (`{epoch, message_id, commitment, sender?}`, commitment in base64url) marks a keys message whose key this
   device could not get. It is written with the message's registry effect and `epoch_floor`, and `space.removed` with
@@ -79,7 +80,9 @@ Stage 35a implementation notes (binding until amended). State keys added; all ar
 | `space.own_digests` | space | `{"<message_id>": digest}`: the documents behind `own_batch_message_ids`, so that only what this device posted is sent again |
 | `space.posted_keys` | space | `{epoch, message_id}` of the last keys message this device posted |
 | `space.snapshot_epoch` | space, owner | number: the epoch a snapshot was last asked for |
-| `space.hello.<invite_id>` | space, owner | `{from, after, hellos: {<user_id>: {message_id, name, username, key_version, sign_pub, box_pub}}, granted?, shut_out?, approved_keys?: {user_id, sign_pub, readmission}, overflowed, read_again_for?, settling}`; goes last when the invitation is closed |
+| `space.hello.<invite_id>` | space, owner | `{from, after, hellos: {<user_id>: {message_id, name, username, key_version, sign_pub, box_pub}}, granted?, shut_out?, approved_keys?: {user_id, sign_pub, readmission}, overflowed, read_again_for?, link_key_retired_at?, admission?: {user_id, looks, last, inside?}, settling}`; goes last when the invitation is closed |
+| `space.placement.<entity>:<id>` | space | `{folder_id, hlc}`: the dated folder an `asset` or `folder` goes in once it is created again after its purge |
+| `owner.retired` | space | `{"<version>": message_id}`: the accepted keys message that retired each owner key |
 | `space.member_activity` | space, owner | `{"<user_id>": {message_id, key_version}}`: the last batch each member signed |
 | `space.access_failures` | space | `{count, first_at, last_at}` |
 | `space.channels_met` | space | text `1`: both channels were asked about once, so they can be located later |
@@ -125,7 +128,8 @@ Built with Stage 35b:
 
 - `GET /sync/status` lists every mounted shared space after the personal one.
 - The purge rule. Someone may purge an item of a shared space when they organize it or added the item. An item nobody is
-  recorded for may be purged only while this device has not sent it yet. A folder counts as one item: it stays whole when
+  recorded for may be purged only while this device has not sent it yet. A dated folder that came back after a purge is
+  only for the organizer to purge again. A folder counts as one item: it stays whole when
   anything in it may not be purged. Purging by retention follows the same rule.
 - `purge_at` is when this device will purge the item. In a shared space it counts from when this device first saw it in the
   trash, whatever `deleted_at` says, so two devices may show different dates. `deleted_at` is never later than that

@@ -13,11 +13,13 @@
 //! - `reconcile.rs`: `reconcile`, `overview`, `sync_statuses`.
 //! - `notices.rs`: `notices` (Activity).
 //! - `news.rs`: `events`, `mark_events` (what others did).
+//! - `locks.rs`: what may happen at the same time.
 
 pub mod create;
 pub mod ended;
 pub mod invites;
 pub mod joins;
+mod locks;
 pub mod members;
 pub mod news;
 pub mod notices;
@@ -25,6 +27,7 @@ pub mod reconcile;
 pub mod steps;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 
@@ -32,7 +35,7 @@ use bento_domain::errors::{DomainError, VAULT_NOT_READY};
 use bento_domain::space_membership::InviteFields;
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole, SpaceRow, is_shared_space_id};
 use bento_domain::sync::SyncState;
-use bento_domain::sync_state::{CAPTURE, LOOP, SPACE_SYNC_REQUESTED_AT};
+use bento_domain::sync_state::{CAPTURE, DEVICE_REMOVED, LOOP, SPACE_SYNC_REQUESTED_AT};
 use bento_domain::vault::isoformat;
 use bento_ports::device::TimeZonePort;
 use bento_ports::key_store::KeyStorePort;
@@ -45,6 +48,7 @@ use bento_ports::spaces::{
 use bento_ports::sync::{SyncOutboxStorePort, SyncStateStorePort};
 use bento_ports::telegram::VaultTransportPort;
 
+use self::locks::Locks;
 use self::notices::NoteStore;
 use self::steps::StepStore;
 use super::is_mounted;
@@ -125,16 +129,23 @@ impl ReconcileReport {
     }
 }
 
-/// The application service of shared spaces. One per process: its lock is what keeps two operations of this device
-/// from interleaving. Public methods take the lock; everything `pub(super)` or private expects it held.
+/// The application service of shared spaces. One per process: its locks are what keeps two operations of this device
+/// from interleaving (`locks.rs`). Public methods that change a space take its lock; everything `pub(super)` or private
+/// expects it held. Methods that only read take none. Clones are the same service.
+#[derive(Clone)]
 pub struct SharedSpaces {
     deps: SharedSpacesDeps,
     steps: StepStore,
     notes: NoteStore,
-    lock: tokio::sync::Mutex<()>,
-    /// Held while the marks of the news are read and written: never waits for the network, as `lock` may.
-    marking: tokio::sync::Mutex<()>,
+    locks: Arc<Locks>,
+    /// Held while the marks of the news are read and written.
+    marking: Arc<tokio::sync::Mutex<()>>,
+    /// How long a reconciler pass waits for the slowest space.
+    patience: Duration,
 }
+
+/// Longer than Telegram takes to answer, unless something is wrong.
+const PASS_PATIENCE: Duration = Duration::from_secs(20);
 
 pub fn vault_not_ready() -> DomainError {
     DomainError::simple(VAULT_NOT_READY, "The personal vault is not ready on this device")
@@ -146,17 +157,21 @@ impl SharedSpaces {
             steps: StepStore::new(deps.state.clone()),
             notes: NoteStore::new(deps.state.clone()),
             deps,
-            lock: tokio::sync::Mutex::new(()),
-            marking: tokio::sync::Mutex::new(()),
+            locks: Arc::new(Locks::default()),
+            marking: Arc::new(tokio::sync::Mutex::new(())),
+            patience: PASS_PATIENCE,
         }
+    }
+
+    /// How long [`SharedSpaces::reconcile`] waits for the spaces that take longest before it leaves them going on by
+    /// themselves.
+    pub fn with_patience(mut self, patience: Duration) -> Self {
+        self.patience = patience;
+        self
     }
 
     pub fn deps(&self) -> &SharedSpacesDeps {
         &self.deps
-    }
-
-    pub(super) async fn locked(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.lock.lock().await
     }
 
     /// The personal context (device and account); fails with `vault_not_ready`.
@@ -171,6 +186,10 @@ impl SharedSpaces {
         let Some(context) = self.deps.sessions.current(PERSONAL_SPACE_ID).await? else {
             return Ok(None);
         };
+        // Put out of the vault, whose own keys go a moment after those of the spaces.
+        if self.deps.state.get_value(DEVICE_REMOVED).await?.is_some() {
+            return Ok(None);
+        }
         let marker = SyncStateValues::new(self.deps.state.clone()).get_json(CAPTURE).await?;
         let attached = marker.is_some_and(|marker| {
             marker["vault_id"] == context.layout.vault_id.as_str()

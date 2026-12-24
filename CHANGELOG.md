@@ -38,6 +38,9 @@ turns `[Unreleased]` into the dated release section.
   invitation says how it really ended, and repairing the access says first who would be removed.
 - **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and
   undoing a copy made by mistake also stops the uploads that were still waiting.
+- **Backend**: in shared spaces, a slow answer from Telegram about one space no longer delays the others or what you ask
+  for in them, and a month folder deleted for good comes back on every device when someone adds a photo of that month.
+- **Sync**: turning shared spaces on in a device that was already in use finds the spaces of your other devices.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
 - **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken
   date no longer hides the photo timeline.
