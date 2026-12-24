@@ -14,7 +14,7 @@ import { errorCode } from "../../onboarding/apiErrors";
 import { InviteDialog } from "../people/InviteDialog";
 import { spaceErrorText } from "../people/spaceErrors";
 import { useMounted } from "../people/useMounted";
-import { createLimitText, isMounted, mountedSharedSpaces, spaceName } from "../spaceModel";
+import { createLimitText, mountedSharedSpaces, spaceName } from "../spaceModel";
 import { useSpaces } from "../spacesStore";
 import { SpaceFields } from "./SpaceFields";
 
@@ -26,18 +26,21 @@ export type CreateSpaceDialogProps = {
   open: boolean;
 };
 
-/** How long a retry looks for the space of the first attempt, which the engine may still be finishing. */
-const checkMs = 1_000;
-const maxChecks = 8;
-
 /** Refusals that say for sure that nothing was created; after any other the engine may still finish it. */
 const refusals: ReadonlySet<string> = new Set([
   "request_failed",
   "space_limit_reached",
+  "space_not_found",
   "spaces_disabled",
   "validation_failed",
   "vault_not_ready",
 ]);
+
+/** Names one creation for the engine. Not `randomUUID`: a page served without HTTPS does not have it. */
+function newCreationId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 /** "Crear un espacio compartido…": its name and color, and then straight to inviting someone. */
 export function CreateSpaceDialog({ onClose, onCreated, open }: CreateSpaceDialogProps) {
@@ -71,29 +74,15 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     () => spaceColors.find((option) => shared.every((space) => space.color !== option)) ?? spaceColors[0],
   );
   const [busy, setBusy] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [nameError, setNameError] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | null>(null);
-  // No answer said whether it was created: it can only be asked for again as it was, or there would be two.
+  // No answer said whether it was created: it is asked for again as it was, since it may exist with that name already.
   const [uncertain, setUncertain] = useState(false);
-  const known = useRef<ReadonlySet<string> | null>(null);
-  const finished = useRef(false);
+  // The same in every retry of this form, so the engine never makes a second space.
+  const [creationId, setCreationId] = useState(newCreationId);
   const wanted = name.trim();
 
-  function arrived(spaces: Space[] | undefined): Space | undefined {
-    return spaces?.find(
-      (space) =>
-        space.kind === "shared" &&
-        space.role === "owner" &&
-        isMounted(space) &&
-        spaceName(space) === wanted &&
-        known.current?.has(space.id) === false,
-    );
-  }
-
   function finish(space: Space) {
-    if (finished.current) return;
-    finished.current = true;
     if (mounted.current) onCreated(space);
     else showToast({ message: formatMessage("createSpace.ready", { name: spaceName(space) }), tone: "success" });
   }
@@ -106,22 +95,8 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     setNameError(undefined);
     setProblem(null);
     setBusy(true);
-    setChecking(uncertain);
     try {
-      if (uncertain) {
-        for (let check = 0; check < maxChecks; check += 1) {
-          if (check > 0) await new Promise((resolve) => setTimeout(resolve, checkMs));
-          // Closed meanwhile: whoever closed it did not ask for another one.
-          if (!mounted.current || finished.current) return;
-          const found = arrived((await spacesApi.list()).items);
-          if (found) return finish(found);
-        }
-        if (!mounted.current || finished.current) return;
-        setChecking(false);
-      } else {
-        known.current = data ? new Set(data.spaces.map((space) => space.id)) : null;
-      }
-      finish(await spacesApi.create({ color, name: wanted }));
+      finish(await spacesApi.create({ color, creationId, name: wanted }));
     } catch (error) {
       const code = errorCode(error);
       if (code === "space_limit_reached") {
@@ -131,6 +106,11 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
       } else {
         const sure = code !== null && refusals.has(code);
         setUncertain((before) => before || !sure);
+        if (code === "space_not_found") {
+          // It was made, and taken off the list since: the next try is for another one.
+          setCreationId(newCreationId());
+          setUncertain(false);
+        }
         setProblem(spaceErrorText(error, wanted));
       }
       setBusy(false);
@@ -143,13 +123,6 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     // The field that had the focus is replaced while it is created: keep the focus inside the dialog.
     rescueFocus(formRef.current);
   }, [busy]);
-
-  const late = uncertain && (!busy || checking) ? arrived(data?.spaces) : undefined;
-  const finishRef = useRef(finish);
-  finishRef.current = finish;
-  useEffect(() => {
-    if (late) finishRef.current(late);
-  }, [late]);
 
   return (
     <Dialog
@@ -180,10 +153,8 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
       >
         {busy ? (
           <div className="grid gap-1 text-center">
-            <LoadingState
-              label={formatMessage(checking ? "createSpace.checking" : "createSpace.creating", { name: wanted })}
-            />
-            <p className="text-sm">{t(checking ? "createSpace.checking.body" : "createSpace.creating.body")}</p>
+            <LoadingState label={formatMessage("createSpace.creating", { name: wanted })} />
+            <p className="text-sm">{t("createSpace.creating.body")}</p>
           </div>
         ) : (
           <>

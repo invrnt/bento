@@ -331,10 +331,118 @@ async fn a_new_space_takes_a_color_nobody_uses() {
     api.on("POST", "/spaces", one(space("spc_9", json!("Viaje"))));
     let result = api.cli(&["spaces", "create", " Viaje ", "--json"], "").await;
     assert_eq!(result.code, 0, "{}", result.stderr);
-    assert_eq!(
-        api.calls("POST", "/spaces")[0].json(),
-        json!({"name": "Viaje", "color": "shu"})
+    let body = api.calls("POST", "/spaces")[0].json();
+    assert_eq!((&body["name"], &body["color"]), (&json!("Viaje"), &json!("shu")));
+    let id = body["creation_id"].as_str().unwrap();
+    assert!(!id.is_empty() && id.len() <= 64, "{id}");
+    assert!(id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "{id}");
+}
+
+#[tokio::test]
+async fn a_creation_without_an_answer_is_repeated_with_its_id() {
+    let api = with_spaces().await;
+    let lost = || error_response(503, "storage_unavailable", json!({}));
+    api.on(
+        "POST",
+        "/spaces",
+        vec![lost(), space("spc_9", json!("Viaje")).into(), lost()],
     );
+    let ids = |api: &FakeApi| -> Vec<Value> {
+        api.calls("POST", "/spaces")
+            .iter()
+            .map(|call| call.json()["creation_id"].clone())
+            .collect()
+    };
+    let result = api.cli(&["spaces", "create", "Viaje", "--json"], "").await;
+    assert_eq!(
+        (result.code, result.json()["id"].clone()),
+        (0, json!("spc_9")),
+        "{}",
+        result.stderr
+    );
+    let first = ids(&api);
+    assert_eq!(first.len(), 2);
+    assert_eq!(first[0], first[1]);
+
+    // Another command is another space; when it never gets an answer it says how to go on with the same one.
+    let result = api.cli(&["spaces", "create", "Viaje", "--json"], "").await;
+    assert_eq!(
+        (result.code, result.error()["code"].clone()),
+        (5, json!("storage_unavailable"))
+    );
+    let all = ids(&api);
+    assert_eq!(all.len(), 5);
+    assert_ne!(all[2], first[0]);
+    assert_eq!(result.error()["details"]["creation_id"], all[2]);
+
+    api.cli(&["spaces", "create", "Viaje", "--creation-id", "mi-id_1", "--json"], "")
+        .await;
+    assert_eq!(ids(&api).pop().unwrap(), "mi-id_1");
+}
+
+#[tokio::test]
+async fn a_refused_creation_is_not_repeated() {
+    let api = with_spaces().await;
+    api.on(
+        "POST",
+        "/spaces",
+        vec![error_response(409, "space_limit_reached", json!({}))],
+    );
+    let result = api.cli(&["spaces", "create", "Viaje", "--json"], "").await;
+    assert_eq!(result.error()["code"], "space_limit_reached");
+    assert!(result.error()["details"].get("creation_id").is_none());
+    assert_eq!(api.calls("POST", "/spaces").len(), 1);
+}
+
+#[tokio::test]
+async fn a_repair_that_costs_something_says_what_before_doing_it() {
+    let api = FakeApi::start().await;
+    let on_repair = |repair: Value| {
+        let mut broken = space("spc_1", json!("Familia"));
+        broken["error"] =
+            json!({"code": "space_keys_missing", "message": "x", "details": {"epoch": 3, "repair": repair}});
+        api.on("GET", "/spaces", one(json!({"items": [broken]})));
+    };
+    let path = "/spaces/spc_1/repair";
+    let mut repairing = space("spc_1", json!("Familia"));
+    repairing["repairing"] = json!(true);
+    api.on("POST", path, one(repairing));
+
+    let removes = json!({"removes": {"user_id": 7, "name": "Beto"}, "may_lose_content": true});
+    on_repair(removes.clone());
+    let refused = api.cli(&["spaces", "repair", "Familia", "--json"], "").await;
+    assert_eq!(
+        (refused.code, refused.error()["code"].clone()),
+        (2, json!("confirmation_required"))
+    );
+    assert_eq!(refused.error()["details"]["repair"], removes);
+    let (code, _, stderr) = run_tty(&["spaces", "repair", "Familia"], &api, "n\n").await;
+    assert_eq!(code, 1);
+    assert!(
+        stderr.contains("quitará a Beto") && stderr.contains("se perderá"),
+        "{stderr}"
+    );
+    assert!(api.calls("POST", path).is_empty());
+
+    on_repair(json!({"removes": null, "may_lose_content": true}));
+    let (code, _, stderr) = run_tty(&["spaces", "repair", "Familia"], &api, "s\n").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stderr.contains("nadie saldrá") && !stderr.contains("quitar"),
+        "{stderr}"
+    );
+    let result = api.cli(&["spaces", "repair", "Familia", "--yes", "--json"], "").await;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+
+    // Nothing is missing: nothing to ask.
+    api.on(
+        "GET",
+        "/spaces",
+        one(json!({"items": [space("spc_1", json!("Familia"))]})),
+    );
+    let result = api.cli(&["spaces", "repair", "Familia", "--json"], "").await;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    assert_eq!(api.calls("POST", path).len(), 3);
 }
 
 #[tokio::test]
@@ -568,6 +676,115 @@ async fn a_request_that_changed_is_shown_again() {
         (4, json!("space_request_changed"))
     );
     assert_eq!(api.calls("POST", APPROVE).len(), 3);
+}
+
+fn finished(outcome: Value, approved: Value) -> Value {
+    let mut invite = invite(false, "k1");
+    invite["state"] = json!(match outcome["result"].as_str().unwrap() {
+        "granted" => "completed",
+        "expired" => "expired",
+        _ => "revoked",
+    });
+    invite["link"] = Value::Null;
+    invite["web_link"] = Value::Null;
+    invite["qr"] = Value::Null;
+    invite["approved"] = approved;
+    invite["outcome"] = outcome;
+    invite
+}
+
+fn outcome(result: &str, user_id: Value, readmission: bool) -> Value {
+    json!({"result": result, "user_id": user_id, "readmission": readmission, "finished_at": "2026-12-02T00:00:00Z"})
+}
+
+#[tokio::test]
+async fn invitations_say_how_they_ended() {
+    let api = with_spaces().await;
+    let carlos = || json!({"user_id": 7, "name": "Carlos Ruiz"});
+    let show = async |invite: Value| {
+        on_invites(&api, vec![invite]);
+        let (code, stdout, stderr) = run_tty(&["spaces", "invites", "Familia", "--finished"], &api, "").await;
+        assert_eq!(code, 0, "{stderr}");
+        // Nobody can answer a request of an invitation that is over.
+        assert!(!stdout.contains("quiere entrar"), "{stdout}");
+        stdout
+    };
+    for (result, approved, readmission, expected) in [
+        ("granted", carlos(), false, "Carlos Ruiz (@carlos) ya entró"),
+        ("granted", carlos(), true, "recuperó el acceso"),
+        ("expired", carlos(), false, "Puedes enviarle otra."),
+        ("expired", Value::Null, false, "Se acabó el plazo"),
+        ("cancelled", carlos(), false, "Si todavía no había abierto Bento"),
+        ("cancelled", carlos(), true, "sigue en el espacio"),
+        ("cancelled", Value::Null, false, "La invitación se anuló."),
+        ("keys_changed", carlos(), false, "tus dispositivos cambiaron"),
+        ("keys_in_use", carlos(), true, "no necesitaba"),
+        ("member_gone", carlos(), false, "ya no está en el espacio"),
+        ("ended", carlos(), false, "otro de tus dispositivos"),
+    ] {
+        let user_id = approved["user_id"].clone();
+        let stdout = show(finished(outcome(result, user_id, readmission), approved)).await;
+        assert!(stdout.contains(expected), "{result}: {stdout}");
+    }
+    assert_eq!(
+        api.calls("GET", "/spaces/spc_1/invites")[0]
+            .param("include_finished")
+            .as_deref(),
+        Some("true")
+    );
+
+    // Another device let in Marta with the link Carlos had been approved for.
+    let mut lost = finished(
+        outcome("granted", json!(9), false),
+        json!({"user_id": 9, "name": "Marta"}),
+    );
+    lost["requests"][0]["state"] = json!("approved");
+    let stdout = show(lost).await;
+    assert!(
+        stdout.contains("Marta ya entró") && stdout.contains("Carlos Ruiz (@carlos) no entró"),
+        "{stdout}"
+    );
+
+    // Without the flag nothing else is asked for.
+    on_invites(&api, vec![invite(false, "k1")]);
+    let (_, stdout, _) = run_tty(&["spaces", "invites", "Familia"], &api, "").await;
+    assert!(stdout.contains("quiere entrar"), "{stdout}");
+    let last = api.calls("GET", "/spaces/spc_1/invites").pop().unwrap();
+    assert_eq!(last.param("include_finished"), None);
+}
+
+#[tokio::test]
+async fn an_unknown_contact_is_not_a_stranger() {
+    let api = with_spaces().await;
+    let mut unknown = invite(false, "k1");
+    unknown["requests"][0]["is_contact"] = Value::Null;
+    on_invites(&api, vec![unknown]);
+    let (_, stdout, _) = run_tty(&["spaces", "invites", "Familia"], &api, "").await;
+    assert!(stdout.contains("no se sabe si está en tus contactos"), "{stdout}");
+    assert!(!stdout.contains("no está en tus contactos"), "{stdout}");
+}
+
+#[tokio::test]
+async fn cancelling_after_approving_says_whether_they_can_be_invited_again() {
+    let api = with_spaces().await;
+    let path = "/spaces/spc_1/invites/inv_1";
+    let carlos = json!({"user_id": 7, "name": "Carlos Ruiz"});
+    let argv = ["spaces", "revoke", "Familia", "inv_1"];
+    api.on(
+        "DELETE",
+        path,
+        one(finished(outcome("cancelled", json!(7), false), carlos)),
+    );
+    let (code, stdout, stderr) = run_tty(&argv, &api, "").await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("puedes enviarle otra invitación"), "{stdout}");
+    api.on(
+        "DELETE",
+        path,
+        one(finished(outcome("cancelled", Value::Null, false), Value::Null)),
+    );
+    let (_, stdout, _) = run_tty(&argv, &api, "").await;
+    assert!(stdout.contains("el enlace ya no sirve"), "{stdout}");
 }
 
 // Joining --------------------------------------------------------------------------------------

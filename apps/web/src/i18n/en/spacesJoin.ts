@@ -24,15 +24,14 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.cancel.title": "Cancel your request?",
   "joinSpace.cancelled": "You cancelled your request.",
   "joinSpace.downloading.body": "You can go in now: what’s there will keep appearing.",
-  "joinSpace.ended.expired":
-    "The invitation expired. Talk to {owner}: if you had already been let in, this Telegram account can’t join and another one of yours has to be invited; if not, ask for a new one.",
+  "joinSpace.ended.expired": "The invitation expired. Ask {owner} for a new one.",
   "joinSpace.ended.generic": "Something went wrong while joining. Ask {owner} for a new invitation.",
   "joinSpace.ended.gone": "This request no longer exists. Open the invitation link again.",
   "joinSpace.ended.lost": "Access to {space} was lost before the download finished. Talk to {owner}.",
   "joinSpace.ended.rejected":
-    "{owner} didn’t let you in or closed this invitation. If you had already been let in, this Telegram account can’t join: another one of yours has to be invited. If you think it’s a mistake, talk to {owner}.",
+    "{owner} didn’t let you in or closed this invitation. If you think it’s a mistake, ask for another one. If that doesn’t work either, they can invite another Telegram account of yours.",
   "joinSpace.ended.rejected.noOwner":
-    "You weren’t let in or the invitation was closed. If you had already been let in, this Telegram account can’t join: another one of yours has to be invited.",
+    "You weren’t let in or the invitation was closed. If you think it’s a mistake, ask for another one. If that doesn’t work either, another Telegram account of yours can be invited.",
   "joinSpace.ended.stale": "The space changed after this invitation was created. Ask {owner} for a new one.",
   "joinSpace.ended.title": "You couldn’t join {space}",
   "joinSpace.ended.unsafe":

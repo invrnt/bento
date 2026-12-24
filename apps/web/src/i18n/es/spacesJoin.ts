@@ -23,15 +23,14 @@ export const esSpacesJoin = {
   "joinSpace.cancel.title": "¿Cancelar tu solicitud?",
   "joinSpace.cancelled": "Cancelaste tu solicitud.",
   "joinSpace.downloading.body": "Ya puedes entrar: lo que hay irá apareciendo.",
-  "joinSpace.ended.expired":
-    "La invitación caducó. Habla con {owner}: si ya te había admitido, esta cuenta de Telegram no podrá entrar y tendrá que invitar a otra tuya; si no, pídele una nueva.",
+  "joinSpace.ended.expired": "La invitación caducó. Pídele a {owner} una nueva.",
   "joinSpace.ended.generic": "Algo falló al entrar. Pídele a {owner} una invitación nueva.",
   "joinSpace.ended.gone": "Esta solicitud ya no existe. Abre otra vez el enlace de la invitación.",
   "joinSpace.ended.lost": "Se perdió el acceso a {space} antes de terminar de descargarlo. Habla con {owner}.",
   "joinSpace.ended.rejected":
-    "{owner} no te admitió o cerró esta invitación. Si ya te había admitido, esta cuenta de Telegram no podrá entrar: tendrá que invitar a otra tuya. Si crees que es un error, habla con {owner}.",
+    "{owner} no te admitió o cerró esta invitación. Si crees que es un error, pídele otra. Si tampoco funciona, puede invitar a otra cuenta de Telegram tuya.",
   "joinSpace.ended.rejected.noOwner":
-    "No te admitieron o la invitación se cerró. Si ya te habían admitido, esta cuenta de Telegram no podrá entrar: tendrán que invitar a otra tuya.",
+    "No te admitieron o la invitación se cerró. Si crees que es un error, pide otra. Si tampoco funciona, pueden invitar a otra cuenta de Telegram tuya.",
   "joinSpace.ended.stale": "El espacio cambió después de crearse esta invitación. Pídele a {owner} una nueva.",
   "joinSpace.ended.title": "No pudiste entrar a {space}",
   "joinSpace.ended.unsafe":

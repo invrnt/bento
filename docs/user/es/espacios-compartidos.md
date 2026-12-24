@@ -45,6 +45,8 @@ El nombre y la foto de Telegram se pueden imitar. Si tienes dudas, llama a esa p
 
 En **Personas** › **Invitaciones** puedes copiar otra vez el enlace de una invitación abierta o cancelarla.
 
+Si admites a alguien y no abre Bento antes de que acabe el plazo, puedes enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar a ese espacio.
+
 ## Entrar con una invitación
 
 1. Abre el enlace o escanea el código QR. Si se abre una página web, pulsa **Abrir Bento**. Si no tienes Bento, la página te ofrece la descarga: instálalo, conecta tu Telegram, guarda tu [kit de recuperación](kit-de-recuperacion.md) y vuelve a abrir el enlace.

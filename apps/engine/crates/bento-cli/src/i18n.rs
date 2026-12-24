@@ -1027,6 +1027,10 @@ pub static ES: &[(&str, &str)] = &[
         "spaces.created_hint",
         "Invita a alguien con `bento spaces invite {id}`.",
     ),
+    (
+        "spaces.create_unknown",
+        "No se sabe si el espacio llegó a crearse. Repite el comando con `--creation-id {id}`: no se creará dos veces.",
+    ),
     ("spaces.renamed", "Ahora se llama {space}"),
     (
         "spaces.deleted",
@@ -1045,8 +1049,25 @@ pub static ES: &[(&str, &str)] = &[
     ("spaces.repairing", "Reparando el acceso a «{space}»; termina solo."),
     ("spaces.repaired", "El acceso a «{space}» está reparado."),
     (
+        "spaces.repair.removes",
+        "Si reparas ahora, Bento quitará a {person} de «{space}», porque la clave que falta se envió desde su Bento. Su cuenta de Telegram no podrá volver.",
+    ),
+    (
+        "spaces.repair.nobody",
+        "Por lo que Bento sabe ahora, nadie saldrá de «{space}».",
+    ),
+    (
+        "spaces.repair.someone",
+        "Si reparas ahora, Bento puede quitar de «{space}» a la persona cuyo Bento envió la clave que falta. Su cuenta de Telegram no podrá volver.",
+    ),
+    (
+        "spaces.repair.content",
+        "Lo que se añadió con la clave que falta se perderá si nadie la recupera; abre antes Bento en tus otros dispositivos, por si alguno la tiene.",
+    ),
+    ("spaces.repair.question", "¿Reparar?"),
+    (
         "spaces.remove_question",
-        "¿Quitar a {person} de «{space}»? Dejará de recibir lo nuevo.",
+        "¿Quitar a {person} de «{space}»? Dejará de recibir lo nuevo, y esa cuenta de Telegram no podrá volver a este espacio.",
     ),
     (
         "spaces.remove_pending",
@@ -1091,6 +1112,49 @@ pub static ES: &[(&str, &str)] = &[
     ("spaces.invite.state.expired", "caducada"),
     ("spaces.invites.empty", "No hay invitaciones abiertas."),
     (
+        "spaces.invites.none",
+        "No hay invitaciones abiertas ni terminadas en los últimos 30 días.",
+    ),
+    ("spaces.outcome", "Cómo terminó"),
+    ("spaces.outcome.granted", "{person} ya entró al espacio."),
+    ("spaces.outcome.regained", "{person} recuperó el acceso."),
+    ("spaces.outcome.used", "Se usó."),
+    (
+        "spaces.outcome.lost",
+        "{person} no entró: cada invitación sirve para una sola persona.",
+    ),
+    ("spaces.outcome.cancelled", "La invitación se anuló."),
+    (
+        "spaces.outcome.cancelled_guest",
+        "Se anuló el acceso de {person}. Si todavía no había abierto Bento para entrar, puedes enviarle otra invitación; si ya lo había abierto, esa cuenta de Telegram no podrá entrar a este espacio.",
+    ),
+    (
+        "spaces.outcome.cancelled_member",
+        "La invitación se anuló. {person} sigue en el espacio.",
+    ),
+    ("spaces.outcome.expired", "Se acabó el plazo de la invitación."),
+    (
+        "spaces.outcome.expired_guest",
+        "{person} no llegó a entrar: se acabó el plazo de la invitación. Puedes enviarle otra.",
+    ),
+    (
+        "spaces.outcome.expired_member",
+        "Se acabó el plazo de la invitación. {person} sigue en el espacio.",
+    ),
+    (
+        "spaces.outcome.keys_changed",
+        "Dejó de servir porque tus dispositivos cambiaron después de crearla. Crea otra.",
+    ),
+    (
+        "spaces.outcome.keys_in_use",
+        "{person} no necesitaba recuperar el acceso: su Bento todavía puede abrir el espacio.",
+    ),
+    ("spaces.outcome.member_gone", "{person} ya no está en el espacio."),
+    (
+        "spaces.outcome.ended",
+        "Terminó en otro de tus dispositivos; este no sabe el motivo.",
+    ),
+    (
         "spaces.request.line",
         "  → {person} quiere entrar · {contact} · id {user}",
     ),
@@ -1113,7 +1177,10 @@ pub static ES: &[(&str, &str)] = &[
     ),
     ("spaces.contact.yes", "está en tus contactos de Telegram"),
     ("spaces.contact.no", "no está en tus contactos de Telegram"),
-    ("spaces.contact.unknown", "ya participa en el espacio"),
+    (
+        "spaces.contact.unknown",
+        "no se sabe si está en tus contactos de Telegram",
+    ),
     (
         "spaces.approve_question",
         "¿Admitir a {person}? Verá todo lo que hay en el espacio.",
@@ -1883,6 +1950,10 @@ pub static EN: &[(&str, &str)] = &[
         "spaces.created_hint",
         "Invite somebody with `bento spaces invite {id}`.",
     ),
+    (
+        "spaces.create_unknown",
+        "It is not known whether the space was created. Repeat the command with `--creation-id {id}`: it will not be created twice.",
+    ),
     ("spaces.renamed", "It is now called {space}"),
     ("spaces.deleted", "“{space}” is being deleted for everybody."),
     (
@@ -1901,8 +1972,25 @@ pub static EN: &[(&str, &str)] = &[
     ),
     ("spaces.repaired", "Access to “{space}” is repaired."),
     (
+        "spaces.repair.removes",
+        "If you repair now, Bento will remove {person} from “{space}”, because the missing key was sent from their Bento. Their Telegram account cannot come back.",
+    ),
+    (
+        "spaces.repair.nobody",
+        "As far as Bento knows now, nobody will leave “{space}”.",
+    ),
+    (
+        "spaces.repair.someone",
+        "If you repair now, Bento may remove from “{space}” the person whose Bento sent the missing key. Their Telegram account cannot come back.",
+    ),
+    (
+        "spaces.repair.content",
+        "What was added with the missing key will be lost if nobody recovers it; open Bento on your other devices first, in case one has it.",
+    ),
+    ("spaces.repair.question", "Repair?"),
+    (
         "spaces.remove_question",
-        "Remove {person} from “{space}”? They stop getting anything new.",
+        "Remove {person} from “{space}”? They stop getting anything new, and that Telegram account cannot come back to this space.",
     ),
     (
         "spaces.remove_pending",
@@ -1944,6 +2032,49 @@ pub static EN: &[(&str, &str)] = &[
     ("spaces.invite.state.expired", "expired"),
     ("spaces.invites.empty", "There are no open invitations."),
     (
+        "spaces.invites.none",
+        "There are no open invitations, and none ended in the last 30 days.",
+    ),
+    ("spaces.outcome", "How it ended"),
+    ("spaces.outcome.granted", "{person} joined the space."),
+    ("spaces.outcome.regained", "{person} has access again."),
+    ("spaces.outcome.used", "It was used."),
+    (
+        "spaces.outcome.lost",
+        "{person} did not get in: each invitation works for one person only.",
+    ),
+    ("spaces.outcome.cancelled", "The invitation was cancelled."),
+    (
+        "spaces.outcome.cancelled_guest",
+        "The access of {person} was cancelled. If they had not opened Bento to join yet, you can send them another invitation; if they had, that Telegram account cannot join this space.",
+    ),
+    (
+        "spaces.outcome.cancelled_member",
+        "The invitation was cancelled. {person} is still in the space.",
+    ),
+    ("spaces.outcome.expired", "The invitation ran out of time."),
+    (
+        "spaces.outcome.expired_guest",
+        "{person} did not get in: the invitation ran out of time. You can send them another one.",
+    ),
+    (
+        "spaces.outcome.expired_member",
+        "The invitation ran out of time. {person} is still in the space.",
+    ),
+    (
+        "spaces.outcome.keys_changed",
+        "It stopped working because your devices changed after you made it. Make another one.",
+    ),
+    (
+        "spaces.outcome.keys_in_use",
+        "{person} did not need their access back: their Bento can still open the space.",
+    ),
+    ("spaces.outcome.member_gone", "{person} is not in the space any more."),
+    (
+        "spaces.outcome.ended",
+        "It ended on another of your devices; this one does not know why.",
+    ),
+    (
         "spaces.request.line",
         "  → {person} wants to join · {contact} · id {user}",
     ),
@@ -1966,7 +2097,10 @@ pub static EN: &[(&str, &str)] = &[
     ),
     ("spaces.contact.yes", "in your Telegram contacts"),
     ("spaces.contact.no", "not in your Telegram contacts"),
-    ("spaces.contact.unknown", "already in the space"),
+    (
+        "spaces.contact.unknown",
+        "not known whether they are in your Telegram contacts",
+    ),
     (
         "spaces.approve_question",
         "Let {person} in? They will see everything in the space.",

@@ -26,6 +26,9 @@ const JOIN_POLL_SECONDS: f64 = if cfg!(test) { 0.0 } else { 2.0 };
 const PUBLISH_POLL_SECONDS: f64 = if cfg!(test) { 0.0 } else { 1.0 };
 /// Creating a space talks to Telegram several times; a short `--timeout` must not cut it in half.
 const CREATE_TIMEOUT: f64 = 60.0;
+/// A creation without a clear answer is asked for again with the same `creation_id`, which never makes two spaces.
+const CREATE_ATTEMPTS: usize = 3;
+const CREATE_RETRY_SECONDS: f64 = if cfg!(test) { 0.0 } else { 2.0 };
 /// How many times a request that changed while it was on screen is shown again.
 const APPROVE_ROUNDS: usize = 5;
 
@@ -251,6 +254,56 @@ fn key_of(invite: &Value, user_id: &Value) -> (Option<Value>, bool) {
     (None, false)
 }
 
+/// Whoever the engine names by id alone, with the name their request came with.
+fn person_of(invite: &Value, user_id: &Value) -> String {
+    let known = list(invite, "requests")
+        .into_iter()
+        .chain(get_truthy(invite, "approved").cloned())
+        .find(|item| item.get("user_id") == Some(user_id));
+    person(&known.unwrap_or_else(|| json!({"user_id": user_id})))
+}
+
+/// How an invitation ended, from `outcome` alone: only `granted` is somebody getting in, and it says who.
+fn outcome_text(t: &Translator, invite: &Value) -> Option<String> {
+    let outcome = get_truthy(invite, "outcome")?;
+    let result = get_str(outcome, "result")?;
+    let readmission = get_truthy(outcome, "readmission").is_some();
+    if result == "granted" {
+        let Some(user_id) = get_truthy(outcome, "user_id") else {
+            return Some(t.t("spaces.outcome.used"));
+        };
+        let key = if readmission {
+            "spaces.outcome.regained"
+        } else {
+            "spaces.outcome.granted"
+        };
+        let mut text = t.t_with(key, &[("person", person_of(invite, user_id))]);
+        // Another device of the organizer let in somebody else with the same link.
+        let lost = list(invite, "requests").into_iter().find(|request| {
+            request.get("state").and_then(Value::as_str) == Some("approved") && request.get("user_id") != Some(user_id)
+        });
+        if let Some(lost) = lost {
+            text = format!(
+                "{text} {}",
+                t.t_with("spaces.outcome.lost", &[("person", person(&lost))])
+            );
+        }
+        return Some(text);
+    }
+    let guest = get_truthy(invite, "approved").map(person);
+    let key = match (result.as_str(), guest.is_some(), readmission) {
+        ("cancelled" | "expired", true, true) => format!("{result}_member"),
+        ("cancelled" | "expired", true, false) => format!("{result}_guest"),
+        ("keys_in_use" | "member_gone", true, _) | ("cancelled" | "expired" | "keys_changed" | "ended", ..) => {
+            result.clone()
+        }
+        // What a newer engine may say.
+        _ => return Some(safe_text(&result)),
+    };
+    let params = [("person", guest.unwrap_or_default())];
+    Some(t.t_with(&format!("spaces.outcome.{key}"), &params))
+}
+
 fn render_invite(out: &mut Output, invite: &Value) {
     let t = out.t;
     let state = cell(invite.get("state"));
@@ -265,7 +318,14 @@ fn render_invite(out: &mut Output, invite: &Value) {
     if let Some(approved) = get_truthy(invite, "approved") {
         pairs.push((t.t("spaces.approved"), Some(person(approved))));
     }
+    if let Some(outcome) = outcome_text(&t, invite) {
+        pairs.push((t.t("spaces.outcome"), Some(outcome)));
+    }
     out.fields(&pairs);
+    if get_truthy(invite, "outcome").is_some() {
+        // Requests nobody answered stay written down, but there is nothing left to answer.
+        return;
+    }
     for request in list(invite, "requests") {
         if request.get("state").and_then(Value::as_str) != Some("pending") {
             continue;
@@ -303,10 +363,14 @@ fn invite_link(invite: &Value) -> Option<String> {
         .map(display_str)
 }
 
-fn render_invites(out: &mut Output, data: &Value) {
+fn render_invites(out: &mut Output, data: &Value, finished: bool) {
     let invites = list(data, "items");
     if invites.is_empty() {
-        let text = out.t.t("spaces.invites.empty");
+        let text = out.t.t(if finished {
+            "spaces.invites.none"
+        } else {
+            "spaces.invites.empty"
+        });
         out.line(&text);
     }
     for (index, invite) in invites.iter().enumerate() {
@@ -390,6 +454,11 @@ fn free_color(spaces: &[Value]) -> &'static str {
         .unwrap_or(COLORS[0])
 }
 
+/// Whether the engine may have done what was asked although it did not say so.
+fn answer_unknown(error: &CliError) -> bool {
+    error.code == "bento_unreachable" || error.status.is_some_and(|status| status >= 500)
+}
+
 pub async fn create(ctx: &mut Context) -> Result<i32, CliError> {
     let name = ctx.flag_str("name").unwrap_or_default().trim().to_owned();
     if name.is_empty() {
@@ -399,18 +468,31 @@ pub async fn create(ctx: &mut Context) -> Result<i32, CliError> {
         Some(color) => color,
         None => free_color(&list_spaces(ctx).await?).to_owned(),
     };
+    let creation_id = ctx
+        .flag_str("creation_id")
+        .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
     let timeout = ctx.timeout().max(CREATE_TIMEOUT);
-    let space = ctx
-        .api()
-        .await?
-        .request(
-            "POST",
-            "/spaces",
-            None,
-            Some(json!({"name": name, "color": color})),
-            Some(timeout),
-        )
-        .await?;
+    let body = json!({"name": name, "color": color, "creation_id": creation_id});
+    let api = ctx.api().await?;
+    let mut attempt = 1;
+    let space = loop {
+        match api
+            .request("POST", "/spaces", None, Some(body.clone()), Some(timeout))
+            .await
+        {
+            Err(mut error) if answer_unknown(&error) => {
+                if attempt == CREATE_ATTEMPTS {
+                    let text = ctx.t.t_with("spaces.create_unknown", &[("id", creation_id.clone())]);
+                    ctx.out.note(&text);
+                    error.details.insert("creation_id".to_owned(), s(creation_id));
+                    return Err(error);
+                }
+                attempt += 1;
+                tokio::time::sleep(Duration::from_secs_f64(CREATE_RETRY_SECONDS)).await;
+            }
+            other => break other?,
+        }
+    };
     ctx.out.result(&space, |out, space| {
         let params = [("space", space_name(&out.t, space)), ("id", id_of(space))];
         let text = out.t.t_with("spaces.created", &params);
@@ -503,8 +585,53 @@ pub async fn dismiss(ctx: &mut Context) -> Result<i32, CliError> {
     ended(ctx, data, &id, "spaces.dismissed", &name)
 }
 
+/// What a repair costs while a key is missing, for the organizer: `Some(null)` when the engine does not say.
+fn repair_forecast(space: &Value) -> Option<Value> {
+    let error = get_truthy(space, "error")?;
+    let missing = get_str(error, "code").as_deref() == Some("space_keys_missing");
+    let owner = get_str(space, "role").as_deref() == Some("owner");
+    (missing && owner).then(|| {
+        error
+            .get("details")
+            .and_then(|details| details.get("repair"))
+            .cloned()
+            .unwrap_or(Value::Null)
+    })
+}
+
+fn repair_question(t: &Translator, space: &Value, forecast: &Value) -> String {
+    let name = ("space", space_name(t, space));
+    let who = match forecast.get("removes") {
+        Some(Value::Null) => t.t_with("spaces.repair.nobody", &[name]),
+        Some(removes) => t.t_with("spaces.repair.removes", &[name, ("person", person(removes))]),
+        None => t.t_with("spaces.repair.someone", &[name]),
+    };
+    // Without a forecast the worst case is what has to be said.
+    let content = match forecast.get("may_lose_content").and_then(Value::as_bool) {
+        Some(false) => String::new(),
+        _ => format!(" {}", t.t("spaces.repair.content")),
+    };
+    format!("{who}{content} {}", t.t("spaces.repair.question"))
+}
+
 pub async fn repair(ctx: &mut Context) -> Result<i32, CliError> {
-    let id = id_of(&shared_space(ctx).await?);
+    const COMMAND: &str = "spaces repair";
+    let space = shared_space(ctx).await?;
+    let id = id_of(&space);
+    if let Some(forecast) = repair_forecast(&space).filter(|_| !ctx.yes()) {
+        if !can_ask(ctx) {
+            return Err(needs_confirmation(
+                COMMAND,
+                "A key of the space is missing: repairing may remove a person for good and lose content; \
+                 see details.repair and pass --yes",
+                map_of(vec![("space_id", s(id)), ("repair", forecast)]),
+            ));
+        }
+        let question = repair_question(&ctx.t, &space, &forecast);
+        if !ctx.out.confirm(&question, false)? {
+            return Err(cancelled(COMMAND));
+        }
+    }
     let space = ctx.api().await?.post(&format!("/spaces/{id}/repair"), None).await?;
     ctx.out.result(&space, |out, space| {
         let key = if get_truthy(space, "repairing").is_some() {
@@ -673,8 +800,10 @@ fn id_of_space(invite: &Value) -> String {
 
 pub async fn invites(ctx: &mut Context) -> Result<i32, CliError> {
     let id = id_of(&shared_space(ctx).await?);
-    let data = ctx.api().await?.get(&format!("/spaces/{id}/invites"), None).await?;
-    ctx.out.result(&data, render_invites);
+    let finished = ctx.flag_bool("finished");
+    let params = finished.then(|| json!({"include_finished": true}));
+    let data = ctx.api().await?.get(&format!("/spaces/{id}/invites"), params).await?;
+    ctx.out.result(&data, |out, data| render_invites(out, data, finished));
     Ok(0)
 }
 
@@ -892,8 +1021,10 @@ pub async fn revoke(ctx: &mut Context) -> Result<i32, CliError> {
         .await?
         .delete(&format!("/spaces/{id}/invites/{invite_id}"), None)
         .await?;
-    ctx.out.result(&data, |out, _| {
-        let text = out.t.t("spaces.revoked");
+    ctx.out.result(&data, |out, invite| {
+        // With somebody let in already, what matters is whether they can still come.
+        let guest = get_truthy(invite, "approved").and_then(|_| outcome_text(&out.t, invite));
+        let text = guest.unwrap_or_else(|| out.t.t("spaces.revoked"));
         out.line(&text);
     });
     Ok(0)
@@ -1192,6 +1323,13 @@ pub fn commands() -> Vec<Command> {
                         ..Default::default()
                     },
                 ),
+                option(
+                    "--creation-id",
+                    "ID",
+                    false,
+                    "Id of a creation that got no answer (the error shows it): it is not created twice",
+                    "Id de una creación que quedó sin respuesta (lo muestra el error): no se crea dos veces",
+                ),
             ],
             "Space",
         ),
@@ -1253,7 +1391,14 @@ pub fn commands() -> Vec<Command> {
             vec!["spaces", "invites"],
             "List open invitations and who asks to join",
             "Lista las invitaciones abiertas y quién pide entrar",
-            vec![space_arg()],
+            vec![
+                space_arg(),
+                switch(
+                    "--finished",
+                    "Also those that ended in the last 30 days, and how",
+                    "También las que terminaron en los últimos 30 días, y cómo",
+                ),
+            ],
             "SpaceInvites",
         ),
         command(

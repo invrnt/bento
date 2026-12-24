@@ -138,6 +138,7 @@ bento find "receta" --space all        # busca en todos tus espacios
 | Crear uno | `bento spaces create Familia` |
 | Invitar a una persona (enlace y QR) | `bento spaces invite Familia` |
 | Ver quién pide entrar | `bento spaces invites Familia` |
+| Ver cómo terminaron las invitaciones | `bento spaces invites Familia --finished` |
 | Admitir a esa persona | `bento spaces approve Familia INVITACIÓN @usuario` |
 | Entrar a un espacio con un enlace | `bento spaces join "ENLACE" --wait` |
 | Ver quién está | `bento spaces members Familia` |

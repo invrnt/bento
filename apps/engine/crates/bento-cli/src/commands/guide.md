@@ -219,6 +219,8 @@ Rules:
   everything copied: the upload ends by itself and only then the originals go to the trash. Do not wait for it.
 - `space_ambiguous`: use an id from `details.candidates`. `space_not_ready` and `space_sync_pending`: try again in a
   moment. `space_not_found`: the space may have ended; look at `bento spaces --json`.
+- `spaces create` that fails with `details.creation_id`: the space may exist already. Repeat it with
+  `--creation-id` and that value, never without it: that would make a second space.
 - `backup add DIR --space S` sends every new file of that folder to the space from then on. It asks for confirmation
   (`confirmation_required`, `details.space_ended_files` is how many more files go with it): ask the person, saying who
   will see them.
@@ -230,7 +232,12 @@ People are the person's decision, never yours:
 - An invitation link is a secret: give it only to the person you work for, and do not save it or write it anywhere
   else.
 - Before `spaces approve`, relay who is asking (`space_request` event: Telegram name, username and whether they are a
-  contact) and wait for a yes.
+  contact) and wait for a yes. `is_contact: null` means that it is not known, not that they are a stranger.
+- After `spaces approve`, the person is in only when `spaces invites SPACE --finished --json` has `outcome.result: "granted"`
+  for that invitation and `outcome.user_id` is theirs. Any other result says why not. Somebody who never opened Bento can be
+  invited again; somebody whose Bento had answered cannot join with that Telegram account any more.
+- `spaces repair` may answer `confirmation_required` with `details.repair`: tell the person who would be removed for good
+  (`removes`, null for nobody) and that content may be lost, and add `--yes` only after a yes.
 - `space_readmission_unconfirmed`: somebody who is already in comes with new keys. The person has to compare the ten
   emojis with the other one, in person or on a call. Pass `--emojis` **only with the emojis the person tells you they
   see on the other screen**; never copy them from the output of a command. The same goes for `spaces verify`.

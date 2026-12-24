@@ -1,4 +1,4 @@
-import { Check, CircleCheck, Copy, Share2, UserPlus } from "lucide-react";
+import { Check, Copy, Share2, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Space, SpaceInvite } from "../../../api/spaces";
 import { spacesApi } from "../../../api/spaces";
@@ -16,8 +16,10 @@ import { formatDay, formatMessage } from "../../../lib/format";
 import { errorCode } from "../../onboarding/apiErrors";
 import { spaceName } from "../spaceModel";
 import { AdmitCard } from "./AdmitCard";
+import type { Guest } from "./admission";
+import { admissionEnd, approvedGuest, endReason } from "./admission";
 import { spaceErrorText } from "./spaceErrors";
-import { admissionOutcome, personName, usePeople, wasInBefore } from "./usePeople";
+import { personName, usePeople } from "./usePeople";
 
 /** A space that was just created or renamed is still being published: how often, and how many times, to ask again. */
 const retryMs = 1_000;
@@ -31,15 +33,12 @@ export type InviteDialogProps = {
   space: Space;
 };
 
-type Admitted = { before: boolean; name: string; userId: number };
-
 /** "Invita a alguien a Familia": the code and the link; when somebody asks, the same dialog asks whether to admit. */
 export function InviteDialog({ invite: existing = null, onClose, space }: InviteDialogProps) {
   const [made, setMade] = useState<SpaceInvite | null>(existing);
   const [problem, setProblem] = useState<string | null>(null);
-  const [admitted, setAdmitted] = useState<Admitted | null>(null);
-  /** Whoever was let in, still known once the invitation is over. */
-  const [lastGuest, setLastGuest] = useState<Admitted | null>(null);
+  /** Whoever was let in here, or was the first this dialog saw as let in. */
+  const [guest, setGuest] = useState<Guest | null>(null);
   const people = usePeople(space, pollMs);
   const run = useRef(0);
   const viewRef = useRef<HTMLDivElement | null>(null);
@@ -49,8 +48,7 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
     run.current += 1;
     const mine = run.current;
     setMade(null);
-    setAdmitted(null);
-    setLastGuest(null);
+    setGuest(null);
     setProblem(null);
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -81,35 +79,19 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
     };
   }, [hasInvite]);
 
-  const listed = made ? people.data?.invites.find((invite) => invite.id === made.id) : undefined;
-  // Once it was in the list, not being there means that it ended.
-  const [seen, setSeen] = useState<string | null>(existing?.id ?? null);
+  const invite = people.data?.invites.find((listed) => listed.id === made?.id) ?? made;
+  const members = people.data?.members ?? [];
+  const approved = invite ? approvedGuest(invite) : null;
+  const approvedId = approved?.userId;
+  const approvedName = approved?.name;
   useEffect(() => {
-    if (listed) setSeen(listed.id);
-  }, [listed]);
-  const over = made !== null && people.data !== null && !listed && seen === made.id;
-  const invite = listed ?? made;
-
-  // Another device of the organizer may be the one that let them in.
-  const approved = invite?.approved ?? null;
-  const guest: Admitted | null =
-    admitted ?? (approved ? { before: false, name: personName(approved), userId: approved.user_id } : null);
-  const guestId = guest?.userId;
-  const guestBefore =
-    guest !== null &&
-    (guest.before || (invite !== null && wasInBefore(invite, people.data?.members ?? [], guest.userId)));
-  const guestName = guest?.name;
-  useEffect(() => {
-    if (guestId === undefined || guestName === undefined) return;
-    // The keys that said "already in" go away once they are replaced: what was seen once stays.
-    setLastGuest((last) => ({
-      before: guestBefore || (last !== null && last.userId === guestId && last.before),
-      name: guestName,
-      userId: guestId,
-    }));
-  }, [guestBefore, guestId, guestName]);
-  const person = guest ?? (over ? lastGuest : null);
-  const before = guestBefore || (lastGuest !== null && lastGuest.userId === person?.userId && lastGuest.before);
+    // Another device of the organizer let them in. Whom it is for may still change: the end is told to the first one.
+    if (approvedId === undefined || approvedName === undefined) return;
+    setGuest((current) => current ?? { name: approvedName, userId: approvedId });
+  }, [approvedId, approvedName]);
+  const person = guest ?? approved;
+  const over = invite !== null && invite.outcome !== null;
+  const end = invite && person ? admissionEnd(invite, person, members, name) : null;
   const requests = person || over ? [] : (invite?.requests.filter((request) => request.state === "pending") ?? []);
 
   const view = problem
@@ -117,11 +99,8 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
     : !invite
       ? "preparing"
       : person
-        ? over
-          ? admissionOutcome(
-              { before, expiresAt: invite.expires_at, userId: person.userId },
-              people.data?.members ?? [],
-            )
+        ? end
+          ? "end"
           : "granting"
         : over
           ? "closed"
@@ -136,7 +115,7 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
   }, [view]);
 
   const names = { name: person?.name ?? "", space: name };
-  const again = view === "joined" || view === "notJoined" || view === "ended" || view === "closed";
+  const again = view === "end" || view === "closed";
 
   return (
     <Dialog
@@ -177,7 +156,7 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
               <AdmitCard
                 invite={invite}
                 key={request.user_id}
-                onAdmitted={setAdmitted}
+                onAdmitted={setGuest}
                 onChanged={people.refresh}
                 request={request}
                 space={space}
@@ -191,7 +170,7 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
               <p className="font-medium text-ink">{formatMessage("people.granting", names)}</p>
               <p className="text-sm text-ink-muted">
                 {formatMessage(
-                  before || people.data?.members.some((member) => member.user_id === person?.userId)
+                  members.some((member) => member.user_id === person?.userId)
                     ? "people.granting.member"
                     : "people.granting.body",
                   { date: formatDay(invite?.expires_at), space: name },
@@ -200,22 +179,14 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
             </div>
           </div>
         ) : null}
-        {view === "joined" ? (
-          <Callout icon={<CircleCheck />} role="status" title={formatMessage("people.joined", names)} tone="success" />
-        ) : null}
-        {view === "notJoined" ? (
-          <Callout role="status" title={formatMessage("people.notJoined", names)} tone="warning">
-            {formatMessage("people.notJoined.body", names)}
-          </Callout>
-        ) : null}
-        {view === "ended" ? (
-          <Callout role="status" title={formatMessage("people.inviteOver", names)} tone="neutral">
-            {formatMessage("people.inviteOver.body", names)}
+        {end ? (
+          <Callout role="status" title={end.title} tone={end.kind === "out" ? "neutral" : "success"}>
+            {end.body}
           </Callout>
         ) : null}
         {view === "closed" ? (
           <Callout role="status" title={t("inviteSpace.closed")} tone="neutral">
-            {t("inviteSpace.closed.body")}
+            {[endReason(invite?.outcome ?? null), t("inviteSpace.closed.body")].filter(Boolean).join(" ")}
           </Callout>
         ) : null}
       </div>

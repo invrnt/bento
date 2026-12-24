@@ -675,8 +675,9 @@ bento spaces transfers show ID         bento spaces transfers undo ID
 bento spaces transfers cancel ID
 ```
 
-Options: `members --former`; `approve --emojis E`; `verify --emojis E` or `--clear`; `leave --discard-pending`;
-`transfer --folder PATH` (an existing folder of the target), `--wait`, `--no-wait`; `backup add --include-existing`.
+Options: `create --creation-id ID`; `invites --finished` (`include_finished`, § 6); `members --former`;
+`approve --emojis E`; `verify --emojis E` or `--clear`; `leave --discard-pending`; `transfer --folder PATH` (an existing
+folder of the target), `--wait`, `--no-wait`; `backup add --include-existing`.
 
 Output shapes are the DTOs above. `remove` adds `pending` (the space still lists the person in `pending_removals`), and
 `leave`, `delete` and `dismiss` add `space_id`. In JSON mode these events go to stderr as NDJSON:
@@ -713,9 +714,16 @@ Output shapes are the DTOs above. `remove` adds `pending` (the space still lists
 - `verify` has the same question or `--emojis`; a no is `space_emojis_mismatch`.
 - `leave --yes` does not cover `space_uploads_pending`: that needs `--discard-pending`, or a second yes on a terminal.
 - `delete --confirm NAME` is the confirmation.
+- `repair` asks only the organizer of a space with `space_keys_missing`, because it may remove somebody for good and lose
+  content: `--yes`, or a yes on a terminal to a question that says whom. `confirmation_required` then has
+  `details.space_id` and `details.repair`, the forecast of § 4 (null when the engine gave none). Any other repair asks
+  nothing.
 
 **Waiting**
 
+- `create` sends a `creation_id` (§ 4) of its own, and repeats the request up to twice with the same one when there was no
+  answer or it was a 5xx. If that is not enough, the error has `details.creation_id`: `create NAME --creation-id ID` goes on
+  with that creation instead of starting another.
 - `invite` repeats `space_sync_pending` every second until `--timeout`. `join --wait` has no limit unless `--timeout` is
   given (`space_join_timeout`, exit 1); a join that fails exits 4 with its error code, or `space_join_<state>`.
 - `transfer` follows until it ends or, for a move, until everything is copied; `--wait` stays until the uploads end. It

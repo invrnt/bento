@@ -4,8 +4,6 @@ import type { esSpacesPeople } from "../es/spacesPeople";
 export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "createSpace.body":
     "Everyone you invite will see and be able to add photos and files here. Your personal space is still only yours.",
-  "createSpace.checking": "Checking whether {name} was already created…",
-  "createSpace.checking.body": "If it doesn’t show up in a few seconds, Bento will create it again.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Amber",
   "createSpace.color.green": "Green",
@@ -20,10 +18,10 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "createSpace.submit": "Create space",
   "createSpace.title": "A space to share",
   "createSpace.uncertain":
-    "There was no confirmation that {name} is ready. If it was already being created, Bento will finish it and it will show up in your list. You can also try again.",
+    "There was no confirmation that {name} is ready. If it was already being created, Bento will finish it and it will show up in your list. You can also try again: it won’t be created twice.",
   "inviteSpace.another": "Invite someone else",
   "inviteSpace.closed": "This invitation is no longer open",
-  "inviteSpace.closed.body": "It was cancelled or it expired. You can create another one.",
+  "inviteSpace.closed.body": "You can create another one whenever you want.",
   "inviteSpace.copied": "Link copied",
   "inviteSpace.copy": "Copy link",
   "inviteSpace.done": "Done",
@@ -41,8 +39,10 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "inviteSpace.steps.label": "How it works",
   "inviteSpace.title": "Invite someone to {name}",
   "people.access.cancel.body":
-    "You already let {name} in. If you cancel now, that Telegram account won’t be able to join {space}, not even with another invitation.",
+    "You already let {name} in. If you cancel now, this invitation will stop working for them. If they haven’t opened Bento to join yet, you can send them another one; if they have, that Telegram account won’t be able to join {space}.",
   "people.access.cancel.confirm": "Cancel access",
+  "people.access.cancel.final":
+    "You already let {name} in and their Bento has answered. If you cancel now, that Telegram account won’t be able to join {space}, not even with another invitation.",
   "people.access.cancel.title": "Cancel access for {name}?",
   "people.access.cancelled": "Access for {name} was cancelled",
   "people.alone": "It’s only you for now. Invite someone to start sharing.",
@@ -59,10 +59,23 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.edit": "Change name and color",
   "people.edit.body": "Everyone in the space will see it this way.",
   "people.edit.save": "Save",
+  "people.end.again": "You can send them another one.",
+  "people.end.cancelled": "The invitation was cancelled.",
+  "people.end.elsewhere": "The invitation ended on another of your devices.",
+  "people.end.expired": "The invitation ran out of time.",
+  "people.end.gone": "{name} is no longer in {space}",
+  "people.end.gone.body":
+    "They stopped being in the space before the invitation ended. That Telegram account can’t come back to {space}.",
+  "people.end.keysChanged": "The invitation stopped working because you changed your devices after creating it.",
+  "people.end.keysInUse": "{name} didn’t need their access back",
+  "people.end.keysInUse.body": "Their Bento can still open {space}, so nothing changed.",
+  "people.end.lost": "{other} got in with that invitation, and each one works for one person only.",
+  "people.end.maybeAgain":
+    "If {name} hadn’t opened Bento to join yet, you can send them another invitation. If they had, that Telegram account won’t be able to join {space}.",
   "people.full": "There are already {count} people, the maximum.",
   "people.granting": "Giving {name} access…",
   "people.granting.body":
-    "They’ll get in as soon as they open Bento. They have until {date}: if they don’t open it before then, that Telegram account won’t be able to join {space}.",
+    "They’ll get in as soon as they open Bento. They have until {date}; if they don’t make it in time, you can send them another invitation.",
   "people.granting.member":
     "They’ll have it as soon as they open Bento. If they don’t open it before {date}, they’ll stay in {space} without access and you can send them another invitation.",
   "people.invitation.cancel": "Cancel",
@@ -119,8 +132,6 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.mismatch.remove": "Remove {name}…",
   "people.mismatch.title": "The emojis don’t match",
   "people.notJoined": "{name} didn’t get in",
-  "people.notJoined.body":
-    "The invitation ended first. That Telegram account can’t join {space} any more: invite another account of theirs or create a new space.",
   "people.notify": "Tell me what’s new",
   "people.notify.body": "At most one notification a day per person when they add something. Only on this device.",
   "people.notify.failed": "The notification setting could not be changed. Try again.",
@@ -136,6 +147,7 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.readmit.reject": "Don’t give it back",
   "people.readmit.required": "To continue, confirm that the emojis match.",
   "people.readmit.title": "{name} asks to get their access back",
+  "people.regained": "{name} has access to {space} again",
   "people.remove.body":
     "They will stop seeing the space on all their devices. What they already downloaded stays on their computers and phones. What they added stays in {space}.",
   "people.remove.confirm": "Remove",
@@ -151,8 +163,12 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.repair.lost.body":
     "A key of {space} is missing. If you have Bento on another device, open it first: it may recover the key by itself.",
   "people.repair.lost.confirm": "Repair anyway",
-  "people.repair.lost.final":
-    "If you repair now, Bento will remove the person whose Bento sent that key, and that Telegram account won’t be able to come back. What was added with the missing key will be lost if it isn’t recovered.",
+  "people.repair.lost.content": "What was added with the missing key will be lost if it isn’t recovered.",
+  "people.repair.lost.nobody": "As far as Bento knows now, nobody will be removed from {space}.",
+  "people.repair.lost.removes":
+    "If you repair now, Bento will remove {name} from {space}, because that key was sent from their Bento. Their Telegram account won’t be able to come back.",
+  "people.repair.lost.someone":
+    "If you repair now, Bento may remove from the space the person whose Bento sent that key, and their Telegram account won’t be able to come back.",
   "people.repair.needed": "Access to {space} needs repairing",
   "people.repair.needed.member": "Ask {owner} to open People and choose “Repair access”.",
   "people.repair.title": "Repair access to {space}?",
@@ -173,6 +189,7 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.requests.title": "Requests",
   "people.settings.title": "Space settings",
   "people.someone": "This person",
+  "people.someoneElse": "Someone else",
   "people.title": "People",
   "people.verified": "Verified",
   "people.verify.body":
