@@ -300,6 +300,42 @@ For the owners:
 - The web answers the news with `seen` only; the desktop host posts the notifications and answers `notified`.
 - `itemsFor(null)` is "select all" of a timeline, a selection the engine holds: `POST /spaces/transfer` takes ids only.
 
+#### Stage 38a. Android foundation and frame
+
+Done: the data layer, the space on screen, the chip and its sheet, "Todos mis espacios" in Buscar, the links, and the
+places below, already wired and showing nothing or a plain "not ready yet" page. Two writers fill them without touching
+shared files (`Routes.kt`, `BentoNavGraph.kt`, `BentoApp.kt`, the manifest, `SpacesHost.kt`, the library's screens).
+Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/dev/bento/feature/spaces/`.
+
+| Piece | File | Parameters | Owner |
+|---|---|---|---|
+| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People |
+| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People |
+| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People |
+| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People |
+| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `onContinueSetup`, `onDecline` | People |
+| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | the list works; notifications are missing | People |
+| `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library |
+| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(selection, onStarted)` with `SpaceTransferSelection(assetIds, folderIds, selectionIds, count)`; viewer, photo selection, Archivos item and selection | Library |
+| `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
+| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `folder: SpaceBackupFolder` (`sourceId`, `label`, `spaceId`, `error`, `endedFiles`, `sinceMs`), `onSelect(spaceId)`, `reload()`; folders of the backup chooser that are on or that an ended space left waiting | Library |
+| `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library |
+| `SpaceSlots.messages` | filled by `SpacesHost` | `BentoSnackbarHostState` over every screen, for results and undo; null in Compartir con Bento | Library |
+
+- `transferActions` stay offered when a selection covers photos that are not loaded: those come as `selectionIds`, the
+  tokens of `POST /photos/selection`, for the `selection_id` that `POST /spaces/transfer` will take. Until then the
+  writer resolves them or says why it cannot. `onStarted()` clears the selection.
+- `backupDestination`: call `onSelect` whenever the person picks, also the space it already had; the shell sends the
+  `PATCH` alone (contract §13). Call `reload()` just before asking about `endedFiles`.
+- Strings: `strings_spaces_people.xml` and `strings_spaces_join.xml` are People's, `strings_spaces_library.xml` is
+  Library's, `strings_spaces.xml` is shared and finished (`values` and `values-en`).
+- Every `/spaces` operation is already in `SpacesRepository` (`core/data`); its errors are `ApiProblem.code`. Tiles and
+  colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place that maps a color to its `space-*` tokens.
+- `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
+  existing screens do not change.
+- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, trash rows, "Se guardará en Familia" on
+  the upload surfaces, notifications, the goldens of `feature/spaces` and the emulator journeys.
+
 ### Stage 40. Integration gate
 
 - Left by the review of Stage 35a:

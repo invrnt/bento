@@ -100,6 +100,31 @@ sealed interface Route : NavKey {
 
     /** Phone-backup setup (feature/settings); onboarding hands off here and continues on return. */
     @Serializable data object BackupSetup : Route
+
+    // Shared spaces (feature/spaces, SpacesDestinations.kt). None is reachable while they are off.
+
+    /** `Crear un espacio compartido…`. */
+    @Serializable data object SpaceCreate : Route
+
+    /** Personas y ajustes of a shared space. */
+    @Serializable data class SpacePeople(val spaceId: String) : Route
+
+    @Serializable data class SpaceInvite(val spaceId: String) : Route
+
+    /** A request to let somebody in; without [inviteId], every request of the space. */
+    @Serializable data class SpaceAdmit(val spaceId: String, val inviteId: String? = null) : Route
+
+    /**
+     * What an invitation link opens (`bento://invite` / App Links); null when the link is malformed. It only shows the
+     * invitation: joining is always the person's tap. The link carries the invitation's secret, so [toString], which
+     * ends up in saved state keys and could reach a log, leaves it out.
+     */
+    @Serializable data class SpaceInvitation(val link: String?) : Route {
+        override fun toString(): String = "SpaceInvitation(${link.hashCode()})"
+    }
+
+    /** Ajustes › Espacios. */
+    @Serializable data object SpacesSettings : Route
 }
 
 /** The three tabs, in order; [Route.Photos] is the start destination. */

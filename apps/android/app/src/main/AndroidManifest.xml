@@ -73,7 +73,17 @@
                     android:host="join"
                     android:scheme="bento" />
             </intent-filter>
-            <!-- Verified App Links: https://<site>/join#v=1&c=… (the site also serves /join/). -->
+            <!-- Invitations to a shared space: bento://invite?v=1&d=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="invite"
+                    android:scheme="bento" />
+            </intent-filter>
+            <!-- Verified App Links: https://<site>/join#v=1&c=… and /invite#v=1&d=… (the site also serves both with a
+                 trailing slash, and the invitation page in English). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -82,6 +92,10 @@
                 <data android:host="${bentoSiteHost}" />
                 <data android:path="/join" />
                 <data android:path="/join/" />
+                <data android:path="/invite" />
+                <data android:path="/invite/" />
+                <data android:path="/en/invite" />
+                <data android:path="/en/invite/" />
             </intent-filter>
             <!-- Quick Settings tile long-press → Ajustes › Respaldo. -->
             <intent-filter>

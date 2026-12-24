@@ -99,6 +99,9 @@ class PhotosViewModel @Inject constructor(
     }
 
     private val filter: TimelineFilter = TimelineFilter.All
+
+    /** The space this screen was opened in: the navigation rebuilds the screen, with a new view model, on a switch. */
+    private val space = timeline.currentSpace
     private val _cached = MutableStateFlow<List<AssetResponse>?>(null)
 
     /** The last first screen (UI cache), shown until live data arrives: the app never opens to a spinner. */
@@ -290,7 +293,12 @@ class PhotosViewModel @Inject constructor(
      */
     fun upload(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val rows = uploads.submit(uris.map { PickedContent(it.toString()) }, UploadTarget(folderId = null))
+        if (timeline.currentSpace.id != space.id) {
+            _messages.value = UiText(StringsR.string.spaces_upload_switched)
+            return
+        }
+        val target = UploadTarget(folderId = null, space = space)
+        val rows = uploads.submit(uris.map { PickedContent(it.toString()) }, target)
         val failed = rows.count { it.status == UploadStatus.Failed }
         _messages.value =
             UiText(

@@ -37,7 +37,8 @@ internal fun FilesSheetHost(
 
             is FilesSheet.ItemMenu -> ItemMenuBody(
                 sheet.item,
-                pinned = sheet.item.pinnedIn(state.pinned)
+                pinned = sheet.item.pinnedIn(state.pinned),
+                onClose = viewModel::dismissSheet
             ) { action ->
                 onMenuAction(viewModel, state, sheet.item, action)
             }

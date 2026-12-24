@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
@@ -30,7 +32,8 @@ fun SettingsHome(
     state: SettingsUiState,
     onBack: () -> Unit,
     onOpen: (SettingsSection) -> Unit,
-    selected: SettingsPageKey?
+    selected: SettingsPageKey?,
+    spacesRow: @Composable () -> Unit = {}
 ) {
     SettingsPage(stringResource(StringsR.string.settings_title), onBack) {
         AccountCard(state)
@@ -45,6 +48,7 @@ fun SettingsHome(
             SectionRow(SettingsSection.Search, onOpen, selected)
             SectionRow(SettingsSection.Telegram, onOpen, selected)
         }
+        spacesRow()
         SettingsGroup {
             SectionRow(SettingsSection.Advanced, onOpen, selected)
             SectionRow(SettingsSection.About, onOpen, selected)

@@ -272,6 +272,38 @@ class BackupViewModelTest {
     }
 
     @Test
+    fun choosingTheSpaceTheFolderAlreadyHadIsSentToo() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        api.on("PATCH /api/backup/sources/s_cam") { SettingsFixtures.source("s_cam", "b_cam") }
+        val vm = vm()
+        advanceUntilIdle()
+        val row = vm.state.value.buckets.first { it.sourceId == "s_cam" }
+        assertEquals("personal", row.destination?.spaceId)
+        vm.setDestination(row, "personal")
+        advanceUntilIdle()
+        // Alone in its request: the choice is what answers for the photos of an ended space.
+        val sent = api.calls.filter { it.method == "PATCH" && it.path == "/api/backup/sources/s_cam" }
+        assertEquals(listOf("""{"space_id":"personal"}"""), sent.map { it.body })
+    }
+
+    @Test
+    fun theWaitingPhotosAreCountedAgainBeforeAsking() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        val vm = vm()
+        advanceUntilIdle()
+        val row = vm.state.value.buckets.first { it.sourceId == "s_cam" }
+        api.on("GET /api/backup/sources") {
+            val source = SettingsFixtures.source("s_cam", "b_cam", endedFiles = 12, error = "space_ended")
+            """{"items":[$source]}"""
+        }
+        val folder = vm.reloadDestination(row)!!
+        assertEquals(12L, folder.endedFiles)
+        assertEquals("space_ended", folder.error)
+        api.fail("GET /api/backup/sources", 503, "storage_unavailable")
+        assertNull(vm.reloadDestination(row))
+    }
+
+    @Test
     fun locationDeniedIsToldOnce() = runTest(main.dispatcher) {
         media.access = MediaAccess.Full
         media.location = false

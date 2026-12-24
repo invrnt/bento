@@ -13,12 +13,15 @@ import dev.bento.api.generated.FolderPatchRequest
 import dev.bento.api.generated.SearchResultType
 import dev.bento.api.generated.ShareRequest
 import dev.bento.api.generated.TelegramChatResponse
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.Topic
 import dev.bento.data.UiCache
 import dev.bento.data.Undoable
 import dev.bento.data.optimistic
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -42,6 +45,9 @@ data class FolderListing(
  * Archivos operations that [DriveRepository] does not cover. A folder is listed completely (keyset pages, up to
  * [MAX_LISTING]) in the order the backend sorts it (`sort`/`order`, folders first, kept across the cursor's pages).
  * Mutations with `Deshacer` (rename, move, trash, new folder) stay in [DriveRepository].
+ *
+ * Every listing belongs to the [SpaceRef] it was asked for (the current one unless the caller is bound to another) and
+ * is remembered under it, so an answer that arrives after a switch never shows up in the other space.
  */
 class FilesRepository(
     private val api: BentoEndpoints,
@@ -49,38 +55,51 @@ class FilesRepository(
     private val http: BentoHttp?,
     val drive: DriveRepository,
     private val invalidations: Invalidations,
-    private val uiCache: UiCache
+    private val uiCache: UiCache,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
-    private val memory = object : LinkedHashMap<String, FolderListing>(MEMORY_FOLDERS, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FolderListing>?): Boolean =
-            size > MEMORY_FOLDERS
+    /** The space on screen now. */
+    val currentSpace: SpaceRef get() = spaces.value
+
+    /** [currentSpace] as it changes, for screens that outlive a switch (Buscar). */
+    val space: StateFlow<SpaceRef> get() = spaces.space
+
+    /** What a request about [space] carries ([CurrentSpace.wire]). */
+    fun wire(space: SpaceRef): String? = spaces.wire(space)
+
+    private val memory = object : LinkedHashMap<Pair<String, String>, FolderListing>(MEMORY_FOLDERS, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<String, String>, FolderListing>?
+        ): Boolean = size > MEMORY_FOLDERS
     }
 
-    private val openFolders = HashMap<String?, String?>()
+    private val openFolders = HashMap<Pair<String, String?>, String?>()
 
     /**
      * The folder Archivos showed last for a start folder, kept for this process: a screen recreated after a full-screen
      * destination (reader, viewer) reopens where the person was.
      */
-    fun lastOpen(startFolderId: String?): String? = synchronized(openFolders) {
-        openFolders[startFolderId]
-            ?: startFolderId
+    fun lastOpen(startFolderId: String?, space: SpaceRef = currentSpace): String? = synchronized(openFolders) {
+        openFolders[space.id to startFolderId] ?: startFolderId
     }
 
-    fun rememberOpen(startFolderId: String?, folderId: String?) = synchronized(openFolders) {
-        openFolders[startFolderId] =
-            folderId
-    }
+    fun rememberOpen(startFolderId: String?, folderId: String?, space: SpaceRef = currentSpace) =
+        synchronized(openFolders) { openFolders[space.id to startFolderId] = folderId }
 
     /** The last listing of [folderId] seen in this process (instant back navigation). */
-    fun cached(folderId: String?): FolderListing? = synchronized(memory) { memory[folderId ?: ROOT] }
+    fun cached(folderId: String?, space: SpaceRef = currentSpace): FolderListing? =
+        synchronized(memory) { memory[space.id to (folderId ?: ROOT)] }
 
     /** The root's first screen from the instant-start cache (cold start, before the engine answers). */
-    fun cachedRoot(): FolderListing? = drive.cachedRoot()?.let {
+    fun cachedRoot(space: SpaceRef = currentSpace): FolderListing? = drive.cachedRoot(space)?.let {
         FolderListing(null, it, emptyList(), sort = ROOT_CACHE_SORT)
     }
 
-    suspend fun listing(folderId: String?, sort: FolderSort = FolderSort()): FolderListing {
+    suspend fun listing(
+        folderId: String?,
+        sort: FolderSort = FolderSort(),
+        space: SpaceRef = currentSpace
+    ): FolderListing {
         val items = ArrayList<DriveItemResponse>()
         var cursor: String? = null
         var breadcrumbs: List<DriveBreadcrumbResponse> = emptyList()
@@ -90,7 +109,8 @@ class FilesRepository(
                 cursor = cursor,
                 limit = PAGE,
                 sort = sort.wireSort,
-                order = sort.wireOrder
+                order = sort.wireOrder,
+                space = spaces.wire(space)
             )
             if (cursor == null) breadcrumbs = page.breadcrumbs.orEmpty()
             items += page.items
@@ -99,25 +119,21 @@ class FilesRepository(
         if (folderId == null &&
             sort == ROOT_CACHE_SORT
         ) {
-            uiCache.write(DriveRepository.CACHE_KEY, items, DriveItemResponse.serializer())
+            uiCache.write(DriveRepository.CACHE_KEY, items, DriveItemResponse.serializer(), space = space)
         }
         return FolderListing(folderId, items, breadcrumbs, truncated = cursor != null, sort = sort).also {
-            synchronized(memory) {
-                memory[folderId ?: ROOT] =
-                    it
-            }
+            synchronized(memory) { memory[space.id to (folderId ?: ROOT)] = it }
         }
     }
 
     /** Sub-folders of [parentId] (move sheet, folder pickers, the tree pane). */
-    suspend fun folders(
-        parentId: String?
-    ): List<DriveItemResponse> = listing(parentId).items.filter { it.folder != null }
+    suspend fun folders(parentId: String?, space: SpaceRef = currentSpace): List<DriveItemResponse> =
+        listing(parentId, space = space).items.filter { it.folder != null }
 
     /** Folders whose name matches [query] anywhere in Archivos (move sheet search). */
-    suspend fun findFolders(query: String): List<DriveItemResponse> {
+    suspend fun findFolders(query: String, space: SpaceRef = currentSpace): List<DriveItemResponse> {
         if (query.isBlank()) return emptyList()
-        val hits = api.search(q = query, type = SearchResultType.FOLDER, limit = 30L).items
+        val hits = api.search(q = query, type = SearchResultType.FOLDER, limit = 30L, space = spaces.wire(space)).items
         return hits.map { hit ->
             DriveItemResponse(
                 asset = null,
@@ -183,9 +199,10 @@ class FilesRepository(
         return value?.contentOrNull ?: throw ApiException.Decoding(IllegalStateException("folder path missing"))
     }
 
-    /** Creates every missing folder of [path] (idempotent) and returns the id of the last one. */
-    suspend fun ensureFolder(path: String): String? {
-        val result = api.ensureDriveFolder(EnsureFolderRequest(path)) as? JsonObject
+    /** Creates every missing folder of [path] in [space] (idempotent) and returns the id of the last one. */
+    suspend fun ensureFolder(path: String, space: SpaceRef = currentSpace): String? {
+        val request = EnsureFolderRequest(path = path, spaceId = spaces.wire(space))
+        val result = api.ensureDriveFolder(request) as? JsonObject
         val folder = result?.get("folder") as? JsonObject
         return (folder?.get("id") as? JsonPrimitive)?.contentOrNull.also { invalidations.invalidate(Topic.DRIVE) }
     }

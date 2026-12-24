@@ -171,6 +171,16 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 - `core/api`: OkHttp client bound to the engine port + token; DTOs **generated** from the engine's OpenAPI contract (`kotlinx.serialization`), never hand-written (no DTO duplication). `:core:api:checkOpenApiDrift` fails when the checked-in snapshot (`core/api/openapi.json`) differs from `apps/engine/contracts/openapi.json`; `:core:api:updateOpenApiSnapshot` copies it.
 - `core/data`: repositories expose `Flow`/`PagingData`. Paging 3 with keyset cursors for timeline, drive items, search. Mutations are optimistic with rollback and `Deshacer`.
 - **UI cache (instant start):** each top-level destination persists its first screen (≤ 300 items of DTOs) as a small file in `filesDir/ui-cache/` after every successful load; on cold start it renders immediately and is replaced by the live page (stable keys, no flicker). This is a view cache, not a second catalog; it is invalidated on vault change, sign-out, or schema version change.
+- **Shared spaces:** `CurrentSpace` (`core/data`) is the space on screen, kept per phone. Every listing, search, count,
+  creation and upload reads it once and stays bound to it: paging sources, memory caches, UI cache files
+  (`<key>--<hash of the space>.json`) and tab state are apart per space, so a late answer never shows in another one.
+  While shared spaces are on, every such request names its space (`CurrentSpace.wire`), `personal` and requests with a
+  folder included, so a mix-up is a `space_mismatch`; while they are off nothing is sent, exactly as before. Tab entries
+  are built again when the space changes, and an upload goes to the space of the screen that started it or is refused.
+  `SpacesRepository` owns the `/spaces` routes; `SpaceErrorTransport` hands it every `space_not_found` (back to Mi
+  espacio, with a notice) and `space_not_ready` that names the space on screen (a banner that asks again by itself,
+  further apart each time, and goes away with the first good answer). With
+  `enabled: false` no entry point is composed. Frame for writers: `design/shared-spaces.md`, Stage 38a.
 - **Events:** one SSE/streaming connection to the existing jobs/events stream drives invalidation (`api/jobs-events-contract.md`); no polling while connected.
 - **Images:** Coil 3 with a custom fetcher hitting `/assets/{id}/thumbnail?size=` and `/preview`, memory cache sized to 20 % of the app heap, disk cache in `cacheDir`. Viewer uses subsampling (Telephoto) for originals.
 - **Video:** Media3 ExoPlayer with an `OkHttpDataSource` over the loopback API (Range). The viewer plays `bento://asset/<id>` (`/content`, the original) when `locally_available` is true, else `bento://asset/<id>/playback` (`/playback`, the 720p copy) when `playback_url` is set, else the original. If the copy fails to load, the player falls back once to the original at the same position ([video-playback-copies.md](video-playback-copies.md) §5). No quality switch; downloads, sharing and "save" always use the original.
@@ -180,6 +190,14 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 
 - `bento://join?v=1&c=…` custom scheme and **verified App Links** for `https://<site>/join` (fragment `#v=1&c=…`). `apps/site` publishes `/.well-known/assetlinks.json` with the release and upload signing certificate fingerprints. The backend's pairing `link`/QR payload switches to the https form when `site_url` is configured (desktop deep link handling already accepts both; the web `pairingCode.ts` parser already does).
 - Links are untrusted input (SEC-05/SEC-10): any app can claim `bento://` and any page can fire it. `DeepLinks` never throws (malformed `%` escapes drop the parameter, links over 2048 characters are ignored), accepts `/join` and `/join/`, and a code only prefills the join screen (the person confirms, and the host confirms the SAS). Release builds fail (`:app:verifyReleaseSiteHost`, wired to `packageRelease`/`bundleRelease`) unless `-PbentoSiteHost=<production host>` and `-PbentoSiteUrl=https://<that host>` are set; debug keeps the `bento.example` default.
+- Shared-space invitations are `bento://invite?v=1&d=…` and the App Link `https://<site>/invite#v=1&d=…` (also `/invite/`
+  and `/en/invite`), with the same host as `/join`. `DeepLinks` checks the version, the alphabet and the length (up to
+  8192 characters, the engine's limit) and hands the link over unchanged; a malformed one opens the invitation screen
+  saying so. Opening one only calls `POST /spaces/joins/preview`: asking to join is always the person's tap. During first
+  run the invitation waits and comes back when setup ends. The link is a secret: it is never logged and `Route` redacts it.
+  If the process ends meanwhile, the saved state holds only a mark (a hash) and the link is read again from the activity's
+  intent; when the intent no longer has it, the app asks to open the link again. A declined or used invitation is taken
+  out of the intent, and one relaunched from Recents is ignored. With shared spaces off nothing opens but a short message.
 - `MainActivity` is `singleTask` with `taskAffinity=""` (and `ShareActivity` keeps `taskAffinity=""`), so no other app can declare Bento's affinity to inject activities into its task (SEC-13).
 - Screen links are Bento-only (SEC-03): `MainActivity` is exported, so the `dev.bento.open` extra (notification targets
   such as Add device, a pairing approval, device review or recovery) and the `dev.bento.action.ADD_DEVICE` shortcut
@@ -235,7 +253,7 @@ apps/android/
   core/background/          WorkManager workers, UIDT/FGS, notifications, QS tile
   core/testing/             fakes for engine/bridges/api
   core/update/              in-app updater (signed manifest, APK verification, PackageInstaller)
-  feature/{onboarding,pairing,recovery,photos,viewer,files,search,collections,share,activity,settings,devices}/
+  feature/{onboarding,pairing,recovery,photos,viewer,files,search,collections,share,activity,settings,devices,spaces}/
   smoke/                    separate-process instrumentation: SIGKILL during upload, cold-start smoke
   baselineprofile/, benchmark/   Baseline Profile generator, Macrobenchmarks (dev/android-performance.md)
 ```
@@ -246,12 +264,13 @@ apps/android/
   `core/designsystem` for generic UI). When one feature shows another feature's screen inside its own flow (a new
   recovery kit at the end of onboarding or a device removal, the recovery code or Telegram sign-in while joining), it
   takes a slot (`RecoveryKitSlot`, `RecoveryEntrySlot`, `TelegramSignInSlot` in `core/trust`) and `app/navigation`
-  passes the owning feature's screen. Navigation between destinations stays callbacks to `Navigator`. A feature that
+  passes the owning feature's screen. Shared spaces reach the library screens the same way, through `LocalSpaceSlots`
+  (`core/designsystem`). Navigation between destinations stays callbacks to `Navigator`. A feature that
   needs data owned by another feature reads it through a port in `core` bound by the owner (`OfflinePins`).
 - Edges still open, each waiting on a split of a large screen file that imports the shared piece: `viewer` and
   `collections` → `photos` (media sheet, actions, image loader; `ViewerScreen.kt`), `search` and `share` → `files`
   (folder picker, destinations, image loader; `SearchScreen.kt`, `FilesScreen.kt`), `activity` → `settings`
-  (`SettingsPage`, shared with `SettingsScreen.kt`) and `settings` → `recovery` (only the `findActivity` forwarder
+  (backup state and policies) and `settings` → `recovery` (only the `findActivity` forwarder
   `SettingsScreen.kt` imports). Do not add new ones.
 - Gradle Kotlin DSL with a version catalog; compileSdk 37 (minor 2), targetSdk 36, minSdk 29.
 - CI (`dev/ci.md`): `android.yml` runs lint, detekt/ktlint, JVM unit and Roborazzi tests, the OpenAPI and generator drift checks and unsigned debug/release/androidTest builds for both ABIs; `android-journeys.yml` runs the emulator journeys (API 35) on pushes to `main`. Benchmarks run locally (`dev/android-performance.md`). Release APKs are built unsigned in Actions or locally and signed on a maintainer's machine (`dev/android-release.md`); signing keys never go into Actions.

@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.background.TransferScheduler
+import dev.bento.data.CurrentSpace
 import dev.bento.data.Invalidations
 import dev.bento.data.upload.ContentHandles
 import dev.bento.data.upload.ImportFailureLog
@@ -82,6 +83,8 @@ object UploadModule {
         transfers: TransferControl,
         failures: UploadFailures,
         invalidations: Invalidations,
-        @ApplicationScope scope: CoroutineScope
-    ): UploadCoordinator = UploadCoordinator(api, handles, transfers, failures, invalidations, scope)
+        @ApplicationScope scope: CoroutineScope,
+        spaces: CurrentSpace
+    ): UploadCoordinator =
+        UploadCoordinator(api, handles, transfers, failures, invalidations, scope, spaces = spaces)
 }

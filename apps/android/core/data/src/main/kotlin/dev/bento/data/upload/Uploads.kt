@@ -4,7 +4,9 @@ import dev.bento.api.ApiException
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.api.generated.ImportItemRequest
+import dev.bento.data.CurrentSpace
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.Topic
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +35,11 @@ data class PickedContent(
     val dateTakenMs: Long? = null
 )
 
-/** Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. */
-data class UploadTarget(val folderId: String?, val albumId: String? = null)
+/**
+ * Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. [space] is the one of the
+ * screen that started it, always said by the caller: switching spaces never moves a batch.
+ */
+data class UploadTarget(val folderId: String?, val albumId: String? = null, val space: SpaceRef)
 
 /**
  * Opens content URIs as one-time descriptor handles for `POST /api/android/imports` (the engine's
@@ -97,7 +102,8 @@ class UploadCoordinator(
     private val failures: UploadFailures,
     private val invalidations: Invalidations,
     private val scope: CoroutineScope,
-    private val pollMs: Long = POLL_MS
+    private val pollMs: Long = POLL_MS,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     private val _state = MutableStateFlow(UploadsState())
     val state: StateFlow<UploadsState> = _state.asStateFlow()
@@ -159,7 +165,7 @@ class UploadCoordinator(
         albumId: String? = null
     ): List<UploadRow> {
         require(mode == MODE_PHOTOS || mode == MODE_FILES) { "unknown upload mode" }
-        val target = UploadTarget(folderId = if (mode == MODE_PHOTOS) null else folderId, albumId = albumId)
+        val target = UploadTarget(if (mode == MODE_PHOTOS) null else folderId, albumId, spaces.value)
         return submit(uris.map { PickedContent(it) }, target)
     }
 
@@ -203,7 +209,8 @@ class UploadCoordinator(
                         sizeBytes = row.sizeBytes,
                         dateTakenMs = pending.dateTakenMs
                     )
-                }
+                },
+                spaceId = spaces.wire(target.space)
             )
             val importId = try {
                 (api.startImport(request) as? JsonObject)?.string("import_id")

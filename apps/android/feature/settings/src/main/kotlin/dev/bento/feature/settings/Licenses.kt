@@ -3,6 +3,8 @@ package dev.bento.feature.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.bento.designsystem.component.ListRow
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.strings.R as StringsR
 
 /** An open-source component shipped in the APK and its license (names are proper nouns, not translated). */

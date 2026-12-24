@@ -15,8 +15,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.bento.designsystem.component.EmptyState
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.generated.BentoIcons
-import dev.bento.feature.settings.SettingsPage
 import dev.bento.strings.R as StringsR
 
 /**

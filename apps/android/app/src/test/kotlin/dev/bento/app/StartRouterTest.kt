@@ -66,4 +66,18 @@ class StartRouterTest {
         router.apply(Gate.Removed)
         assertEquals(listOf(Route.Photos, Route.DeviceRemoved), nav.backStack.toList())
     }
+
+    @Test
+    fun anInvitationThatOpenedTheAppStaysOverTheCorrectedRoot() {
+        val invitation = Route.SpaceInvitation("bento://invite?v=1&d=AAAA")
+        val (nav, router) = router(Gate.FirstRun)
+        nav.navigate(invitation)
+        router.apply(Gate.App)
+        assertEquals(listOf(Route.Photos, invitation), nav.backStack.toList())
+
+        val (firstRun, firstRunRouter) = router(Gate.App)
+        firstRun.navigate(invitation)
+        firstRunRouter.apply(Gate.FirstRun)
+        assertEquals(listOf(Route.Onboarding, invitation), firstRun.backStack.toList())
+    }
 }

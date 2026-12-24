@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/spaces: create, Personas, invite, admit and Ajustes › Espacios (owner: the People writer of Stage 38). -->
+<resources>
+    <string name="spaces_create_title">A space to share</string>
+    <string name="spaces_create_body">Everyone you invite will see and can add photos and files here. Your personal space stays yours alone.</string>
+    <string name="spaces_people_title">People</string>
+    <string name="spaces_invite_title">Invite someone to %1$s</string>
+    <string name="spaces_admit_title">Requests</string>
+    <string name="spaces_settings_title">Spaces</string>
+    <string name="spaces_settings_summary">Your shared spaces and who’s in them</string>
+    <string name="spaces_settings_empty">You don’t have any shared spaces yet.</string>
+    <string name="spaces_screen_pending">This part isn’t ready on the phone yet.</string>
+</resources>

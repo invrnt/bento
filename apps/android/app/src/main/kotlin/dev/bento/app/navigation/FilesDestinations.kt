@@ -1,8 +1,10 @@
 package dev.bento.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.bento.feature.files.FilesScreen
 import dev.bento.feature.search.SearchScreen
+import dev.bento.feature.spaces.SpacesViewModel
 
 /** Navigation glue for Archivos, Buscar and Compartir: features expose callbacks, the shell decides where they lead. */
 @Composable
@@ -23,6 +25,7 @@ internal fun FilesDestination(navigator: Navigator, key: Route.Files) {
 
 @Composable
 internal fun SearchDestination(navigator: Navigator, key: Route.Search) {
+    val spaces = hiltViewModel<SpacesViewModel>()
     SearchScreen(
         query = key.query,
         scopeFolderId = key.folderId,
@@ -32,6 +35,11 @@ internal fun SearchDestination(navigator: Navigator, key: Route.Search) {
         onOpenDocument = { navigator.navigate(Route.Document(it)) },
         onOpenFolder = { navigator.navigate(Route.Files(it)) },
         onOpenAlbum = { navigator.navigate(Route.Album(it)) },
-        onOpenLocation = { location -> navigator.navigate(Route.Files(location.folderId, location.itemId)) }
+        onOpenLocation = { location ->
+            if (navigator.enterSpace(spaces, location.spaceId, from = key)) {
+                navigator.navigate(Route.Files(location.folderId, location.itemId))
+            }
+        },
+        onSwitchSpace = { spaceId -> navigator.enterSpace(spaces, spaceId, from = key) }
     )
 }

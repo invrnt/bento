@@ -22,6 +22,7 @@ bentoOpenApi {
             "assetPlayback",
             "downloadAsset",
             "avatar",
+            "spaceMemberAvatar",
             "libraryEvents"
         )
     )

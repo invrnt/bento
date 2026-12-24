@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.bento.api.BentoHttp
 import dev.bento.api.di.LoopbackClient
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.OfflinePins
@@ -46,9 +47,10 @@ object FilesModule {
         http: BentoHttp,
         drive: DriveRepository,
         invalidations: Invalidations,
-        uiCache: UiCache
+        uiCache: UiCache,
+        spaces: CurrentSpace
     ): FilesRepository =
-        FilesRepository(api, http, drive, invalidations, uiCache)
+        FilesRepository(api, http, drive, invalidations, uiCache, spaces)
 
     @Provides
     @Singleton

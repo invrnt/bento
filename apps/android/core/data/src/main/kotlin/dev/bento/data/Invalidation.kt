@@ -26,7 +26,21 @@ import kotlinx.serialization.json.contentOrNull
  * redated or refiled, so timeline pages refresh and the month index is refetched (photo counts may have changed).
  * [TIMELINE_CONTENT]: photos changed in place (rename, rotate, offline pin): pages refresh, the month index is kept.
  */
-enum class Topic { TIMELINE, TIMELINE_CONTENT, DRIVE, SEARCH, ALBUMS, TRASH, ACTIVITY, DEVICES, SETTINGS, ACCOUNT }
+enum class Topic {
+    TIMELINE,
+    TIMELINE_CONTENT,
+    DRIVE,
+    SEARCH,
+    ALBUMS,
+    TRASH,
+    ACTIVITY,
+    DEVICES,
+    SETTINGS,
+    ACCOUNT,
+
+    /** Shared spaces: the list, its people, invites and joins ([SpacesRepository]). */
+    SPACES
+}
 
 /**
  * Fan-out of invalidations from server events and local mutations. With a [scope], timeline topics
@@ -119,14 +133,14 @@ const val TIMELINE_WINDOW_MS = 2_000L
  * What each `/api/events` topic feeds (api/android-endpoints.md §11 Events): `library` → Drive, Photos (added/removed
  * and in-place changes alike), albums, search;
  * `jobs` → jobs, Activity, backup status; `imports` → import progress (Activity); `sync` → sync status, vault, devices;
- * `spaces` → Activity (this app has no shared-space screens yet).
+ * `spaces` → the space list, people, invites and joins, and Activity (requests and ended spaces show there too).
  */
 internal val EVENT_TOPICS: Map<String, Set<Topic>> = mapOf(
     "library" to setOf(Topic.TIMELINE, Topic.TIMELINE_CONTENT, Topic.DRIVE, Topic.SEARCH, Topic.ALBUMS, Topic.TRASH),
     "jobs" to setOf(Topic.ACTIVITY, Topic.SETTINGS),
     "imports" to setOf(Topic.ACTIVITY),
     "sync" to setOf(Topic.ACTIVITY, Topic.DEVICES, Topic.ACCOUNT),
-    "spaces" to setOf(Topic.ACTIVITY)
+    "spaces" to setOf(Topic.SPACES, Topic.ACTIVITY)
 )
 
 /** The repository topics a `change` event names; null when its data is unreadable (callers invalidate all). */

@@ -59,6 +59,7 @@ import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.format.formatCount
@@ -313,6 +314,7 @@ fun PhotosContent(
                         )
                     }
                 )
+                LocalSpaceSlots.current.newsStrip?.invoke { assetId -> navigation.openViewer(assetId, -1) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (load) {
@@ -404,7 +406,7 @@ fun PhotosContent(
                 val snapshot = selection.snapshot()
                 val selected = snapshot.explicit
                 val (primary, overflow) = selectionActions(
-                    selected,
+                    snapshot,
                     SelectionHandlers(
                         share = { actions.export(Disclosure.Share) { actions.share(selected) } },
                         addToAlbum = {
@@ -439,9 +441,9 @@ fun PhotosContent(
                         },
                         saveToPhone = { actions.export(Disclosure.SaveToPhone) { actions.saveToPhone(selected) } },
                         sendTelegram = { sheet = MediaSheet.Telegram(selected) },
-                        editDate = { sheet = MediaSheet.EditDates(snapshot) }
-                    ),
-                    hasUnloaded = snapshot.hasUnloaded
+                        editDate = { sheet = MediaSheet.EditDates(snapshot) },
+                        clear = selection::clear
+                    )
                 )
                 FloatingActionBar(
                     visible = selection.active,

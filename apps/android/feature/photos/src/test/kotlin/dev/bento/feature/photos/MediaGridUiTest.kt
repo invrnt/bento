@@ -22,6 +22,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.designsystem.component.BentoSnackbarHostState
+import dev.bento.designsystem.component.FloatingAction
+import dev.bento.designsystem.component.LocalSpaceSlots
+import dev.bento.designsystem.component.SpaceSlots
+import dev.bento.designsystem.component.SpaceTransferAction
+import dev.bento.designsystem.component.SpaceTransferSelection
+import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +96,31 @@ class MediaGridUiTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `copying to a space stays offered with a partly loaded month and takes its server selection`() {
+        val asked = mutableListOf<SpaceTransferSelection>()
+        var cleared = 0
+        val copy = SpaceTransferAction("Copiar a Familia", BentoIcons.Users) { selection, onStarted ->
+            asked += selection
+            onStarted()
+        }
+        val photo = MediaSamples.library.first()
+        val month = SelectionRange(DateSpan.month("2024-02"), "sel_1", 40)
+        var overflow = emptyList<FloatingAction>()
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                CompositionLocalProvider(LocalSpaceSlots provides SpaceSlots(transferActions = listOf(copy))) {
+                    val handlers = SelectionHandlers({}, {}, {}, {}, {}, {}, {}, clear = { cleared++ })
+                    overflow = selectionActions(SelectionSnapshot(listOf(photo), listOf(month)), handlers).second
+                }
+            }
+        }
+        compose.runOnIdle { overflow.single { it.label == "Copiar a Familia" }.onClick() }
+        val expected = SpaceTransferSelection(listOf(photo.id), selectionIds = listOf("sel_1"), count = 41)
+        assertEquals(listOf(expected), asked)
+        assertEquals(1, cleared)
     }
 
     @Test

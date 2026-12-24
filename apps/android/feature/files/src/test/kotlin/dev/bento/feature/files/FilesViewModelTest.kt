@@ -1,12 +1,17 @@
 package dev.bento.feature.files
 
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DriveRepository
+import dev.bento.data.InMemorySpaceStore
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.UiCache
 import dev.bento.data.upload.ContentHandles
 import dev.bento.data.upload.ImportFailureLog
+import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.TransferControl
 import dev.bento.data.upload.UploadCoordinator
+import dev.bento.strings.R as StringsR
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import java.nio.file.Files
@@ -146,6 +151,29 @@ class FilesViewModelTest {
                 override fun children(treeUri: String, documentUri: String?) = emptyList<TreeNode>()
             }
         )
+    }
+
+    @Test
+    fun nothingIsUploadedOnceTheAppIsInAnotherSpace() = runTest(main.dispatcher) {
+        val current = CurrentSpace(InMemorySpaceStore(enabled = true))
+        val endpoints = api.endpoints()
+        val cache = UiCache(tmp, "1")
+        val drive = DriveRepository(endpoints, Invalidations(), cache, backgroundScope, current)
+        val vm = vm(FilesRepository(endpoints, null, drive, Invalidations(), cache, current))
+        val effects = mutableListOf<FilesEffect>()
+        backgroundScope.launch { vm.effect.collect { effects += it } }
+        vm.start(null)
+        settle()
+        assertEquals("personal", api.calls.last { it.path == "/api/drive/items" }.query["space"])
+        // The system picker was open while the app went to another space.
+        current.select(SpaceRef("space_family", "Familia"))
+        vm.upload(listOf(PickedContent("content://a/1")))
+        vm.uploadTree("content://tree/1")
+        settle()
+        assertEquals(0, api.count("POST /api/android/imports"))
+        val text = UiText.of(StringsR.string.spaces_upload_switched)
+        val refused = FilesEffect.Message(FilesMessage(text, danger = true))
+        assertEquals(listOf<FilesEffect>(refused, refused), effects)
     }
 
     @Test

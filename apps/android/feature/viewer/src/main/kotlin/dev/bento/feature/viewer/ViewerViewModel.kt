@@ -37,6 +37,7 @@ import dev.bento.api.generated.AssetResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DriveRepository
 import dev.bento.data.OverlayStore
+import dev.bento.data.SpaceRef
 import dev.bento.data.TimelineEntry
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Undoable
@@ -194,7 +195,11 @@ class ViewerViewModel @AssistedInject constructor(
                         ?: if (asset.locallyAvailable) exif.read(asset, locale) else null
                 }
                 val pathJob = async { runCatching { drive.pathOf(asset.id) }.getOrNull() }
-                val albumsJob = async { runCatching { albums.albumsContaining(asset.id) }.getOrDefault(emptyList()) }
+                val albumsJob = async {
+                    runCatching {
+                        albums.albumsContaining(asset.id, space = SpaceRef(asset.spaceId))
+                    }.getOrDefault(emptyList())
+                }
                 val detailJob = async { runCatching { timeline.asset(asset.id) }.getOrNull() }
                 val (exifValue, path, inAlbums, detail) = awaitAll(exifJob, pathJob, albumsJob, detailJob)
                 @Suppress("UNCHECKED_CAST")

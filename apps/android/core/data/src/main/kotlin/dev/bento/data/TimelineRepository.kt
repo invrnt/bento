@@ -63,19 +63,24 @@ object SelectionBounds {
 }
 
 /**
- * Fotos: server-filtered positional timelines (one per [TimelineFilter]) with their month indexes, server selections,
- * bulk actions, date edits, rotation and Recuerdos, with optimistic edits layered over loaded pages.
+ * Fotos: server-filtered positional timelines (one per space and [TimelineFilter]) with their month indexes, server
+ * selections, bulk actions, date edits, rotation and Recuerdos, with optimistic edits layered over loaded pages.
  */
 class TimelineRepository(
     private val api: BentoEndpoints,
     private val invalidations: Invalidations,
     private val uiCache: UiCache,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     private val overlay = OverlayStore<AssetResponse>()
 
+    /** The space on screen now. */
+    val currentSpace: SpaceRef get() = spaces.value
+
     /** First screen of Todas (All) from the UI cache (cold start), or null. Other filters are never cached. */
-    fun cachedFirstScreen(): List<AssetResponse>? = uiCache.read(CACHE_KEY, AssetResponse.serializer())
+    fun cachedFirstScreen(): List<AssetResponse>? =
+        uiCache.read(CACHE_KEY, AssetResponse.serializer(), spaces.value)
 
     /**
      * A forward-only (no placeholders) timeline of [filter] with day separators and optimistic edits. [cacheScope] owns
@@ -87,8 +92,9 @@ class TimelineRepository(
         pageSize: Int = PageSizes.GRID,
         cacheScope: CoroutineScope = scope
     ): Flow<PagingData<TimelineEntry>> {
+        val space = spaces.value
         val factory = invalidations.pagingFactory(cacheScope, Topic.TIMELINE, Topic.TIMELINE_CONTENT) {
-            CursorPagingSource { cursor, limit -> fetchPhotos(filter, cursor, limit) }
+            CursorPagingSource { cursor, limit -> fetchPhotos(space, filter, cursor, limit) }
         }
         val pages = Pager(
             PagingConfig(pageSize = pageSize, initialLoadSize = pageSize, enablePlaceholders = false),
@@ -151,18 +157,22 @@ class TimelineRepository(
      */
     suspend fun jumpToCursor(cursor: String, day: String, filter: TimelineFilter = TimelineFilter.All): Int? {
         val view = view(filter)
-        val layout = view.layout.value.takeIf { it.months.isNotEmpty() } ?: TimelineLayout(monthIndex(filter))
-        val position =
-            TimelineJumps.dayPosition(layout, day) { pageCursor, limit -> fetchPhotos(filter, pageCursor, limit) }
-                ?: return null
+        val layout = view.layout.value.takeIf { it.months.isNotEmpty() }
+            ?: TimelineLayout(monthIndex(filter, view.space))
+        val position = TimelineJumps.dayPosition(layout, day) { pageCursor, limit ->
+            fetchPhotos(view.space, filter, pageCursor, limit)
+        } ?: return null
         view.seed.set(DaySeed(layout.months, position, cursor))
         jumpTo(position, filter)
         return position
     }
 
     /** Month index of [filter] (one grouped query on the backend); a fresh request, not the cached [layoutOf]. */
-    suspend fun monthIndex(filter: TimelineFilter = TimelineFilter.All): List<MonthIndexEntry> =
-        api.photosTimelineIndex(filter = filter.wire).months.map { month ->
+    suspend fun monthIndex(
+        filter: TimelineFilter = TimelineFilter.All,
+        space: SpaceRef = spaces.value
+    ): List<MonthIndexEntry> =
+        api.photosTimelineIndex(filter = filter.wire, space = spaces.wire(space)).months.map { month ->
             MonthIndexEntry(month.month, month.count.toInt(), month.firstCursor)
         }
 
@@ -180,6 +190,7 @@ class TimelineRepository(
             assetIds = assetIds.takeIf { it.isNotEmpty() },
             filter = filter.wire,
             fromLocal = fromLocal,
+            spaceId = spaces.wire(),
             toLocal = toLocal
         )
     )
@@ -361,7 +372,8 @@ class TimelineRepository(
     }
 
     /** Recuerdos for [today] (the device's local date): at most one day per past year, newest year first. */
-    suspend fun memories(today: LocalDate): List<PhotoMemoryResponse> = api.photoMemories(today.toString()).items
+    suspend fun memories(today: LocalDate): List<PhotoMemoryResponse> =
+        api.photoMemories(today = today.toString(), space = spaces.wire()).items
 
     /** The latest optimistic view of [asset] (viewer pages render from paging snapshots). */
     fun current(asset: AssetResponse): AssetResponse = overlay.apply(asset.id, asset)
@@ -376,14 +388,21 @@ class TimelineRepository(
         (if (pinned) api.pinAssetOffline(assetId) else api.unpinAssetOffline(assetId)).pinned
 
     private suspend fun fetchPhotos(
+        space: SpaceRef,
         filter: TimelineFilter,
         cursor: String?,
         limit: Int
     ): CursorPage<TimelineEntry.Photo> {
-        val page = api.photosTimeline(cursor = cursor, limit = limit.toLong(), filter = filter.wire)
+        val asked = spaces.wire(space)
+        val page = api.photosTimeline(cursor = cursor, limit = limit.toLong(), filter = filter.wire, space = asked)
         val items = page.groups.flatMap { group -> group.assets.map { TimelineEntry.Photo(group.date, it) } }
         if (cursor == null && filter == TimelineFilter.All) {
-            uiCache.write(CACHE_KEY, items.take(UiCache.MAX_ITEMS).map { it.asset }, AssetResponse.serializer())
+            uiCache.write(
+                CACHE_KEY,
+                items.take(UiCache.MAX_ITEMS).map { it.asset },
+                AssetResponse.serializer(),
+                space = space
+            )
         }
         return CursorPage(items, page.nextCursor)
     }
@@ -410,7 +429,7 @@ class TimelineRepository(
      * [Topic.TIMELINE] invalidation ([Topic.ALBUMS] too for an album), never for [Topic.TIMELINE_CONTENT]; an unchanged
      * index keeps the published [layout], so nothing re-lays out.
      */
-    private inner class FilterView(val filter: TimelineFilter) {
+    private inner class FilterView(val space: SpaceRef, val filter: TimelineFilter) {
         val scope: CoroutineScope = CoroutineScope(
             this@TimelineRepository.scope.coroutineContext.let {
                 it +
@@ -425,7 +444,7 @@ class TimelineRepository(
 
         val factory = InvalidatingPagingSourceFactory {
             TimelinePositionalSource(
-                fetchPage = { cursor, limit -> fetchPhotos(filter, cursor, limit) },
+                fetchPage = { cursor, limit -> fetchPhotos(space, filter, cursor, limit) },
                 fetchIndex = ::index,
                 onLayout = { built -> if (built.months != layout.value.months) layout.value = built },
                 jumps = jumps,
@@ -458,7 +477,7 @@ class TimelineRepository(
             if (!countsDirty) return layout.value.months
             countsDirty = false
             return try {
-                monthIndex(filter)
+                monthIndex(filter, space)
             } catch (error: dev.bento.api.ApiException) {
                 countsDirty = true
                 throw error
@@ -469,17 +488,38 @@ class TimelineRepository(
     /** A day start learned by [jumpToCursor], valid only for the month index it was computed on. */
     private class DaySeed(val months: List<MonthIndexEntry>, val position: Int, val cursor: String)
 
-    /** Filter views, least recently used first (access order). All is never evicted. */
-    private val views = LinkedHashMap<TimelineFilter, FilterView>(8, 0.75f, true)
+    /** A positional view belongs to one space: its cursors and month index mean nothing in another. */
+    private data class ViewKey(val spaceId: String, val filter: TimelineFilter)
+
+    /** Filter views, least recently used first (access order). The current space's All is never evicted. */
+    private val views = LinkedHashMap<ViewKey, FilterView>(8, 0.75f, true)
+
+    init {
+        spaces.onChange { space -> synchronized(views) { evict { it.spaceId != space.id } } }
+    }
 
     private fun view(filter: TimelineFilter): FilterView = synchronized(views) {
-        val view = views.getOrPut(filter) { FilterView(filter) }
-        while (views.keys.count { it != TimelineFilter.All } > MAX_FILTER_VIEWS) {
-            val eldest = views.entries.first { it.key != TimelineFilter.All && it.key != filter }
-            eldest.value.scope.cancel()
-            views.remove(eldest.key)
+        val space = spaces.value
+        val key = ViewKey(space.id, filter)
+        val view = views.getOrPut(key) { FilterView(space, filter) }
+        val extra = views.keys.count { it.filter != TimelineFilter.All } - MAX_FILTER_VIEWS
+        if (extra > 0) {
+            val eldest = views.keys.filter { it.filter != TimelineFilter.All && it != key }.take(extra).toSet()
+            evict { it in eldest }
         }
         view
+    }
+
+    /** Cancels and forgets the views [gone] matches: a late page or index of theirs reaches nobody. */
+    private fun evict(gone: (ViewKey) -> Boolean) {
+        val entries = views.entries.iterator()
+        while (entries.hasNext()) {
+            val entry = entries.next()
+            if (gone(entry.key)) {
+                entry.value.scope.cancel()
+                entries.remove()
+            }
+        }
     }
 
     companion object {
