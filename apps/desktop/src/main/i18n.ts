@@ -204,7 +204,7 @@ function spanish(locale: string): MainStrings {
           case "inbox_failed":
             return "No se pudo importar algo de tu Bandeja";
           case "space_join_request":
-            return `${params.name ?? "Alguien"} quiere entrar a ${params.space ?? "un espacio compartido"}`;
+            return `${params.name ?? "Alguien"} quiere entrar en ${params.space ?? "un espacio compartido"}`;
           case "space_joined":
             return `Ya estás en ${params.name ?? "el espacio compartido"}`;
           case "space_member_joined":

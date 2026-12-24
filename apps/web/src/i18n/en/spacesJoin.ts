@@ -51,21 +51,31 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.paste.submit": "See invitation",
   "joinSpace.preparing": "Your Bento is still getting ready. You’ll be able to ask in a moment.",
   "joinSpace.private": "Your personal space is still only yours.",
+  "joinSpace.readmission.body":
+    "Your account was already in {space}. Compare these emojis with {owner}, in person or on a call: if you both see the same ones in the same order, they will give you access again.",
+  "joinSpace.readmission.later": "You can close this screen. To see the emojis again, open the same link.",
+  "joinSpace.readmission.title": "Waiting for {owner} to give you access again",
   "joinSpace.ready.title": "You’re in {space}",
   "joinSpace.setUp": "Connect my Telegram",
   "joinSpace.setUp.body":
     "To join you need to connect your Telegram. When you finish you’ll come back to this invitation.",
   "joinSpace.state.downloading": "Downloading…",
   "joinSpace.state.joining": "You’ve been let in. Setting up your access…",
+  "joinSpace.state.readmission": "Waiting for {owner} to compare the emojis and give you access again",
   "joinSpace.state.waiting": "Waiting to be let in",
   "joinSpace.title": "{owner} invites you to {space}",
+  "joinSpace.title.expired": "The invitation to {space} expired",
+  "joinSpace.title.former": "You can’t join {space} again",
   "joinSpace.title.noOwner": "You were invited to {space}",
+  "joinSpace.title.own": "Your invitation to {space}",
+  "joinSpace.title.used": "The invitation to {space} no longer works",
   "joinSpace.unlock": "Unlock my cloud",
   "joinSpace.unlock.body":
     "To join, first unlock your cloud on this device. When you finish you’ll come back to this invitation.",
   "joinSpace.waiting.body": "We let {owner} know. You can close this screen: we’ll tell you when they let you in.",
   "joinSpace.waiting.cancel": "Cancel request",
-  "joinSpace.waiting.emojis": "If {owner} asks you to compare emojis, these are yours:",
+  "joinSpace.waiting.emojis":
+    "Once you’re in, you and {owner} can compare these emojis in People › Verify, to check that nobody got in between:",
   "joinSpace.waiting.title": "Waiting to be let into {space}",
   "joinSpace.waiting.until": "If nobody answers before {date}, the request expires.",
 };

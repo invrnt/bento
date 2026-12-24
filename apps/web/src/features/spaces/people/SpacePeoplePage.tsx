@@ -99,10 +99,13 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
     <div className="mx-auto grid w-full max-w-3xl gap-4 pb-16">
       <header className="mb-2 flex flex-wrap items-center gap-4">
         <SpaceTile color={space.color ?? ""} name={name} size="lg" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <h1 className="truncate text-2xl font-semibold tracking-tighter text-ink">{name}</h1>
           <p className="text-base text-ink-muted">
-            {[peopleCount(space.members_count), formatBytes(space.usage.bytes)].filter(Boolean).join(" · ")}
+            {/* The same people as in the list below: while leaving, the space may count one less. */}
+            {[peopleCount(members.length || space.members_count), formatBytes(space.usage.bytes)]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </div>
         {organizer && !ending ? (

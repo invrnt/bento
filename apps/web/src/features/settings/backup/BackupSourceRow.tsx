@@ -7,6 +7,7 @@ import { CheckboxBox } from "../../../components/Checkbox";
 import { IconButton } from "../../../components/IconButton";
 import { ProgressBar } from "../../../components/ProgressBar";
 import { t } from "../../../i18n/dictionary";
+import { formatPlural } from "../../../lib/format";
 import { backupKindIcon } from "../../onboarding/backupSources";
 import { formatBytes, formatCount, tf } from "../../onboarding/format";
 import { sourceProgress } from "./backupModel";
@@ -66,11 +67,15 @@ export function BackupSourceRow({
             <div className="mt-1 grid max-w-sm gap-1">
               <ProgressBar label={tf("backup.source.progressLabel", { name: source.label })} value={progress} />
               <span className="text-xs tabular-nums text-ink-muted">
-                {tf("backup.source.progress", {
-                  done: formatCount(source.files_done),
-                  pending: formatBytes(source.bytes_pending),
-                  total: formatCount(source.files_total),
-                })}
+                {formatPlural(
+                  source.files_total,
+                  { one: "backup.source.progress.one", other: "backup.source.progress.other" },
+                  {
+                    done: formatCount(source.files_done),
+                    pending: formatBytes(source.bytes_pending),
+                    total: formatCount(source.files_total),
+                  },
+                )}
               </span>
             </div>
           ) : null}
@@ -98,7 +103,11 @@ export function BackupSourceRow({
 function sourceStateLabel(source: BackupSource): string {
   switch (source.state) {
     case "uploading":
-      return tf("backup.state.uploading", { count: formatCount(source.files_pending) });
+      return formatPlural(
+        source.files_pending,
+        { one: "backup.state.uploading.one", other: "backup.state.uploading.other" },
+        { count: formatCount(source.files_pending) },
+      );
     case "scanning":
       return t("backup.state.scanning");
     case "paused":

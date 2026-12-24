@@ -224,6 +224,7 @@ export const esBase = {
   "favorites.subtitle": "Fotos y videos marcados para acceso rápido.",
   "favorites.title": "Favoritos",
   "photos.emptyBody": "Sube imágenes o videos para construir tu línea de tiempo local.",
+  "photos.emptyBody.shared": "Las fotos y los videos que añadas aquí los verán las personas de {space}.",
   "photos.emptyTitle": "No hay fotos todavía",
   "photos.download": "Descargar original",
   "photos.favorite": "Marcar favorito",

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import type { SpaceList } from "../../api/spaces";
-import { addedByText } from "../../features/spaces/addedBy";
+import { addedByText, authorText } from "../../features/spaces/addedBy";
 import {
   attentionText,
   disabledSpaces,
+  endedSpaces,
   endedText,
   pendingJoins,
   spaceDetail,
@@ -131,6 +132,18 @@ describe("space model", () => {
     expect(endedText(makeSpace({ state: "removed" }))).toBe("Ana te quitó de Familia");
     expect(endedText(makeSpace({ state: "closed" }))).toBe("Ana eliminó Familia");
     expect(endedText(makeSpace({ state: "left" }))).toBe("Saliste de Familia");
+    expect(endedText(makeSpace({ role: "owner", state: "closed" }))).toBe("Eliminaste Familia");
+  });
+
+  it("only gives notice of the spaces that ended because of somebody else", () => {
+    const spaces = [
+      makeSpace({ id: "spc_here" }),
+      makeSpace({ id: "spc_left", state: "left" }),
+      makeSpace({ id: "spc_mine", role: "owner", state: "closed" }),
+      makeSpace({ id: "spc_closed", state: "closed" }),
+      makeSpace({ id: "spc_removed", state: "removed" }),
+    ];
+    expect(endedSpaces(makeSpacesData({ spaces })).map((space) => space.id)).toEqual(["spc_closed", "spc_removed"]);
   });
 
   it("names who added something only when it is known", () => {
@@ -141,5 +154,8 @@ describe("space model", () => {
     expect(addedByText({ name: "Carlos", user_id: 9 })).toBe("Añadido por Carlos");
     expect(addedByText({ name: null, user_id: 9 }, "2026-12-03T12:00:00", now)).toBeNull();
     expect(addedByText(undefined)).toBeNull();
+    // Beside a label that says "Añadido por".
+    expect(authorText({ name: "Carlos", user_id: 9 }, "2026-12-03T12:00:00", now)).toMatch(/^Carlos · 3 dic/);
+    expect(authorText({ name: "Carlos", user_id: 9 })).toBe("Carlos");
   });
 });

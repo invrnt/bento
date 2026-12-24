@@ -33,8 +33,13 @@ export function mountedSharedSpaces(data: SpacesData | null): Space[] {
   return mountedSpaces(data).filter((space) => space.kind === "shared");
 }
 
+/** The spaces that ended without this person asking for it. Whoever left or deleted one knows. */
 export function endedSpaces(data: SpacesData | null): Space[] {
-  return data?.enabled ? data.spaces.filter((space) => !isMounted(space)) : [];
+  return data?.enabled ? data.spaces.filter((space) => !isMounted(space) && !endedByMe(space)) : [];
+}
+
+function endedByMe(space: Space): boolean {
+  return space.state === "left" || (space.state === "closed" && space.role === "owner");
 }
 
 export function spaceName(space: Pick<Space, "kind" | "name">): string {
@@ -81,6 +86,7 @@ export function spaceDetail(space: Space): string {
 export function endedText(space: Space): string {
   const name = spaceName(space);
   if (space.state === "left") return formatMessage("spaces.ended.left", { name });
+  if (endedByMe(space)) return formatMessage("spaces.ended.deleted", { name });
   const owner = space.owner?.name?.trim();
   if (owner && space.state === "removed") return formatMessage("spaces.ended.removed", { name, owner });
   if (owner && space.state === "closed") return formatMessage("spaces.ended.closed", { name, owner });

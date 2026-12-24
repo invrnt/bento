@@ -34,6 +34,11 @@ export type ActionContextMenuProps = {
 export function ActionContextMenu({ children, disabled, heading, items, label, onOpenChange }: ActionContextMenuProps) {
   const triggerRef = useRef<HTMLElement | null>(null);
   const chosenRef = useRef(false);
+  const openedOnRef = useRef<HTMLElement | null>(null);
+
+  function origin(): HTMLElement | null {
+    return openedOnRef.current?.isConnected ? openedOnRef.current : focusTarget(triggerRef.current);
+  }
 
   // After a choice the action owns focus (a dialog it opened keeps it); if it left focus nowhere, go back to what was
   // right-clicked. Escape and outside clicks keep Radix's default.
@@ -46,7 +51,7 @@ export function ActionContextMenu({ children, disabled, heading, items, label, o
     window.requestAnimationFrame(() => {
       const active = document.activeElement;
       if (!active || active === document.body) {
-        focusTarget(triggerRef.current)?.focus();
+        origin()?.focus();
       }
     });
   }
@@ -54,7 +59,15 @@ export function ActionContextMenu({ children, disabled, heading, items, label, o
   return (
     // Non-modal: a modal menu traps focus while it closes and would pull it out of a dialog its action just opened.
     <ContextMenu modal={false} onOpenChange={onOpenChange}>
-      <ContextMenuTrigger asChild disabled={disabled} onContextMenuCapture={anchorKeyboardContextMenu} ref={triggerRef}>
+      <ContextMenuTrigger
+        asChild
+        disabled={disabled}
+        onContextMenuCapture={(event) => {
+          openedOnRef.current = focusableAt(event.target, event.currentTarget);
+          anchorKeyboardContextMenu(event);
+        }}
+        ref={triggerRef}
+      >
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent aria-label={label} collisionPadding={8} onCloseAutoFocus={onCloseAutoFocus}>
@@ -63,6 +76,8 @@ export function ActionContextMenu({ children, disabled, heading, items, label, o
           items={items}
           onChoose={() => {
             chosenRef.current = true;
+            // The menu goes away with its items: a dialog the action opens gives the focus back to where it is now.
+            origin()?.focus({ preventScroll: true });
           }}
         />
       </ContextMenuContent>
@@ -99,7 +114,7 @@ function ContextMenuItems({ items, onChoose }: { items: MenuItem[]; onChoose: ()
             {item.icon}
             <span className="truncate">{item.label}</span>
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
+          <ContextMenuSubContent className="max-w-72" collisionPadding={8}>
             <ContextMenuItems items={item.items} onChoose={onChoose} />
           </ContextMenuSubContent>
         </ContextMenuSub>
@@ -132,6 +147,12 @@ function focusTarget(element: HTMLElement | null): HTMLElement | null {
     return null;
   }
   return element.matches(focusableSelector) ? element : element.querySelector<HTMLElement>(focusableSelector);
+}
+
+/** The control that was right-clicked inside `root`. */
+function focusableAt(target: EventTarget, root: HTMLElement): HTMLElement | null {
+  const control = target instanceof Element ? target.closest<HTMLElement>(focusableSelector) : null;
+  return control && root.contains(control) ? control : null;
 }
 
 /**

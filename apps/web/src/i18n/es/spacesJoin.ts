@@ -16,7 +16,7 @@ export const esSpacesJoin = {
   "joinSpace.blocked.used": "Esta invitación ya se usó o se canceló. Pídele a {owner} una nueva.",
   "joinSpace.body": "Un espacio compartido de Bento. Verás lo que hay y podrás añadir fotos y archivos.",
   "joinSpace.cancel.body":
-    "Dejarás de pedir entrar a {space}. Mientras la invitación siga abierta, puedes volver a pedirlo con el mismo enlace.",
+    "Dejarás de pedir entrar en {space}. Mientras la invitación siga abierta, puedes volver a pedirlo con el mismo enlace.",
   "joinSpace.cancel.keep": "Seguir esperando",
   "joinSpace.cancel.late":
     "Ya te admitieron: {space} está a punto de aparecer. Si no lo quieres, podrás salir desde Personas.",
@@ -33,7 +33,7 @@ export const esSpacesJoin = {
   "joinSpace.ended.rejected.noOwner":
     "No te admitieron o la invitación se cerró. Si crees que es un error, pide otra. Si tampoco funciona, pueden invitar a otra cuenta de Telegram tuya.",
   "joinSpace.ended.stale": "El espacio cambió después de crearse esta invitación. Pídele a {owner} una nueva.",
-  "joinSpace.ended.title": "No pudiste entrar a {space}",
+  "joinSpace.ended.title": "No pudiste entrar en {space}",
   "joinSpace.ended.unsafe":
     "Bento no pudo comprobar que la invitación sea de {owner}, así que no entró. Pídele una nueva.",
   "joinSpace.expires": "Válida hasta el {date}",
@@ -51,20 +51,30 @@ export const esSpacesJoin = {
   "joinSpace.paste.submit": "Ver invitación",
   "joinSpace.preparing": "Tu Bento todavía se está preparando. En un momento podrás pedir entrar.",
   "joinSpace.private": "Tu espacio personal sigue siendo solo tuyo.",
+  "joinSpace.readmission.body":
+    "Tu cuenta ya estaba en {space}. Compara estos emojis con {owner}, en persona o por llamada: si ven los mismos y en el mismo orden, te devolverá el acceso.",
+  "joinSpace.readmission.later": "Puedes cerrar esta pantalla. Para ver los emojis otra vez, abre el mismo enlace.",
+  "joinSpace.readmission.title": "Esperando a que {owner} te devuelva el acceso",
   "joinSpace.ready.title": "Ya estás en {space}",
   "joinSpace.setUp": "Conectar mi Telegram",
   "joinSpace.setUp.body": "Para unirte necesitas conectar tu Telegram. Al terminar volverás a esta invitación.",
   "joinSpace.state.downloading": "Descargando…",
   "joinSpace.state.joining": "Ya te admitieron. Preparando tu acceso…",
+  "joinSpace.state.readmission": "Esperando a que {owner} compare los emojis y te devuelva el acceso",
   "joinSpace.state.waiting": "Esperando a que te admitan",
   "joinSpace.title": "{owner} te invita a {space}",
+  "joinSpace.title.expired": "La invitación a {space} caducó",
+  "joinSpace.title.former": "No puedes volver a entrar en {space}",
   "joinSpace.title.noOwner": "Te invitaron a {space}",
+  "joinSpace.title.own": "Tu invitación a {space}",
+  "joinSpace.title.used": "La invitación a {space} ya no sirve",
   "joinSpace.unlock": "Desbloquear mi nube",
   "joinSpace.unlock.body":
     "Para unirte, primero desbloquea tu nube en este dispositivo. Al terminar volverás a esta invitación.",
   "joinSpace.waiting.body": "Avisamos a {owner}. Puedes cerrar esta pantalla: te avisaremos cuando te admita.",
   "joinSpace.waiting.cancel": "Cancelar solicitud",
-  "joinSpace.waiting.emojis": "Si {owner} te pide comparar emojis, estos son los tuyos:",
+  "joinSpace.waiting.emojis":
+    "Cuando entres, tú y {owner} podrán comparar estos emojis en Personas › Verificar, para comprobar que nadie se metió en medio:",
   "joinSpace.waiting.title": "Esperando a que te admitan en {space}",
   "joinSpace.waiting.until": "Si nadie responde antes del {date}, la solicitud caduca.",
 } as const;

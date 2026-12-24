@@ -171,6 +171,7 @@ export const enBase: Record<keyof typeof esBase, string> = {
   "favorites.subtitle": "Photos and videos marked for quick access.",
   "favorites.title": "Favorites",
   "photos.emptyBody": "Upload images or videos to build your timeline.",
+  "photos.emptyBody.shared": "The people in {space} will see the photos and videos you add here.",
   "photos.emptyTitle": "No photos yet",
   "photos.download": "Download original",
   "photos.favorite": "Add to favorites",

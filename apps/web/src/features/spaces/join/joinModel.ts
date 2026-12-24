@@ -8,6 +8,26 @@ export function inviterName(from: Pick<SpaceJoin, "owner">): string {
   return from.owner.name?.trim() || t("joinSpace.inviter");
 }
 
+/** "Ana te invita a Familia"; for one that cannot be used, what became of it instead. */
+export function offerTitle(preview: SpaceJoinPreview, block: InvitationBlock | null): string {
+  const names = { space: preview.space.name };
+  switch (block) {
+    case "already":
+      return formatMessage("joinSpace.ready.title", names);
+    case "expired":
+      return formatMessage("joinSpace.title.expired", names);
+    case "former":
+      return formatMessage("joinSpace.title.former", names);
+    case "invalid":
+    case "used":
+      return formatMessage("joinSpace.title.used", names);
+    case "own":
+      return formatMessage("joinSpace.title.own", names);
+    default:
+      return invitationTitle(preview);
+  }
+}
+
 /** "Ana te invita a Familia". */
 export function invitationTitle({ owner, space }: Pick<SpaceJoinPreview, "owner" | "space">): string {
   const name = owner.name?.trim();
@@ -23,6 +43,11 @@ export function isWaitingJoin(join: SpaceJoin): boolean {
 
 export function isUnfinishedJoin(join: SpaceJoin): boolean {
   return isWaitingJoin(join) || join.state === "joining" || join.state === "bootstrapping";
+}
+
+/** They were already in the space: nobody lets them in again, and the organizer compares the emojis first. */
+export function isReadmission(join: SpaceJoin): boolean {
+  return join.state === "joining" && join.readmission;
 }
 
 const failureKeys: Readonly<Record<string, MessageKey>> = {
@@ -55,7 +80,9 @@ export function joinStateText(join: SpaceJoin): string {
     case "waiting_approval":
       return t("joinSpace.state.waiting");
     case "joining":
-      return t("joinSpace.state.joining");
+      return isReadmission(join)
+        ? formatMessage("joinSpace.state.readmission", { owner: inviterName(join) })
+        : t("joinSpace.state.joining");
     case "bootstrapping":
       return t("joinSpace.state.downloading");
     case "completed":
@@ -71,6 +98,8 @@ export function joinStateText(join: SpaceJoin): string {
 export type InvitationBlock = "already" | "expired" | "former" | "invalid" | "limit" | "notReady" | "own" | "used";
 
 export function previewBlock(preview: SpaceJoinPreview): InvitationBlock | null {
+  // Whoever made it is a member too: that it is theirs says more.
+  if (preview.reason === "own_space") return "own";
   if (preview.already_member) return "already";
   switch (preview.reason) {
     case "expired":
@@ -79,8 +108,6 @@ export function previewBlock(preview: SpaceJoinPreview): InvitationBlock | null 
       return "former";
     case "limit":
       return "limit";
-    case "own_space":
-      return "own";
     case "vault_not_ready":
       return "notReady";
     default:

@@ -200,7 +200,7 @@ describe("shared space notifications", () => {
     );
     for (const notice of items) await notifier.attention([notice]);
     expect(shown.map((entry) => entry.title)).toEqual([
-      "Carlos Ruiz quiere entrar a Familia",
+      "Carlos Ruiz quiere entrar en Familia",
       "Ya estás en Familia",
       "Carlos Ruiz movió 240 elementos a la papelera de Familia",
       "Ana te quitó de Familia",

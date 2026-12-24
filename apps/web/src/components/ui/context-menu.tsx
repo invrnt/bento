@@ -54,14 +54,17 @@ function ContextMenuSubTrigger({
 
 function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
   return (
-    <ContextMenuPrimitive.SubContent
-      data-slot="context-menu-sub-content"
-      className={cx(
-        "z-50 min-w-52 origin-(--radix-context-menu-content-transform-origin) animate-pop-in overflow-hidden rounded-lg border border-line bg-raised p-1.5 text-ink shadow-lg",
-        className,
-      )}
-      {...props}
-    />
+    // Out of the menu it hangs from, which scrolls and would cut it.
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.SubContent
+        data-slot="context-menu-sub-content"
+        className={cx(
+          "z-50 max-h-[min(20rem,var(--radix-context-menu-content-available-height))] min-w-52 origin-(--radix-context-menu-content-transform-origin) animate-pop-in overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-raised p-1.5 text-ink shadow-lg",
+          className,
+        )}
+        {...props}
+      />
+    </ContextMenuPrimitive.Portal>
   );
 }
 
