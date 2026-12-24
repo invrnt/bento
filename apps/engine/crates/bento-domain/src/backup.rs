@@ -126,7 +126,15 @@ impl BackupSource {
             space_id: PERSONAL_SPACE_ID.to_string(),
         }
     }
+
+    /// [`BackupFile::space_id`] of the files this source queues now.
+    pub fn file_space(&self) -> Option<String> {
+        (self.space_id != PERSONAL_SPACE_ID).then(|| self.space_id.clone())
+    }
 }
+
+/// `error_code` of a source whose space is not on this device any more, and of the files that were only there.
+pub const SPACE_ENDED: &str = "space_ended";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupFile {
@@ -145,6 +153,10 @@ pub struct BackupFile {
     /// MediaStore id for `media_store` sources (`relative_path` is then the display name inside the bucket).
     #[serde(default)]
     pub source_key: Option<String>,
+    /// The shared space the file goes to, or went to; `None` is the personal space. Fixed when the file is queued, so
+    /// a new destination of the source only takes the files that come after it.
+    #[serde(default)]
+    pub space_id: Option<String>,
 }
 
 impl BackupFile {
@@ -167,7 +179,20 @@ impl BackupFile {
             asset_id: None,
             error_code: None,
             source_key: None,
+            space_id: None,
         }
+    }
+
+    pub fn destination(&self) -> &str {
+        self.space_id.as_deref().unwrap_or(PERSONAL_SPACE_ID)
+    }
+
+    /// Waiting for its upload, or for a retry of it.
+    pub fn is_open(&self) -> bool {
+        matches!(
+            self.state,
+            BackupFileState::Pending | BackupFileState::Uploading | BackupFileState::Failed
+        )
     }
 }
 

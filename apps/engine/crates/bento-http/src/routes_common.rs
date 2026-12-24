@@ -163,6 +163,7 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         | "spaces_disabled"
         | "space_not_found"
         | "space_request_not_found"
+        | "space_transfer_not_found"
         | "space_member_not_found" => StatusCode::NOT_FOUND,
         "space_owner_required" | "space_purge_not_allowed" => StatusCode::FORBIDDEN,
         "space_invite_expired" | "space_invite_revoked" => StatusCode::GONE,
@@ -1021,6 +1022,7 @@ mod tests {
             "spaces_disabled",
             "space_request_not_found",
             "space_member_not_found",
+            "space_transfer_not_found",
         ] {
             assert_eq!(_status_code(&error(code)), StatusCode::NOT_FOUND, "{code}");
         }

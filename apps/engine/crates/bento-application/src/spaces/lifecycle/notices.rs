@@ -12,13 +12,15 @@ use serde_json::Value;
 use bento_domain::activity::{AttentionAction, AttentionKind, MAX_ATTENTION_PER_KIND};
 use bento_domain::errors::DomainError;
 use bento_domain::space_invites::{InviteState, JoinState, RequestState};
+use bento_domain::space_news::{BulkTrash, SPACE_NEWS_DAYS, SpaceEventKind, bulk_trash};
 use bento_domain::space_rules::MemberRecord;
 use bento_domain::spaces::{SpaceKind, SpaceRole, SpaceRow, SpaceState};
 use bento_domain::sync::SyncState;
-use bento_domain::sync_state::SPACE_NOTICES;
+use bento_domain::sync_state::{BOOTSTRAP, CURSOR, SPACE_NOTICES};
 use bento_ports::sync::SyncStateStorePort;
 
 use super::members::key_changed;
+use super::news::news_from;
 use super::{SharedSpaces, is_mounted};
 use crate::sync::shared::SPACE_KEYS_UNREADABLE;
 
@@ -28,6 +30,8 @@ const JOINED_HOURS: i64 = 24;
 const MEMBER_JOINED_HOURS: i64 = 72;
 /// Waiting for keys is normal for a while: this person's other device may be off.
 const UNREADABLE_HOURS: i64 = 24;
+/// How long "someone sent many items to the trash" does, since this device found out.
+const BULK_TRASH_SHOWN_HOURS: i64 = 72;
 
 /// One Activity item about a shared space.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,6 +59,12 @@ pub(super) struct SpaceNote {
     /// Since when this device waits for keys it cannot read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unreadable_since: Option<DateTime<Utc>>,
+    /// When this device first caught up with the space: what others did before is not news here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub news_since: Option<DateTime<Utc>>,
+    /// By member: the last time they sent many items to the trash at once.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub bulk_trash: BTreeMap<i64, BulkTrash>,
 }
 
 /// Reads and writes the whole document: only the reconciler writes it, under the lifecycle lock.
@@ -113,6 +123,7 @@ impl SharedSpaces {
         let before = self.notes.all().await?;
         let mut after = BTreeMap::new();
         let now = self.deps.clock.now();
+        let me = self.ready_personal().await?.map(|personal| personal.account.user_id);
         for row in self.deps.spaces.list().await? {
             if row.kind != SpaceKind::Shared {
                 continue;
@@ -122,16 +133,55 @@ impl SharedSpaces {
                 if let Some(name) = self.owner_name(&row).await? {
                     note.owner_name = Some(name);
                 }
-                let (state, error) = self.loop_report(&self.parts(&row.space_id)?).await?;
+                let parts = self.parts(&row.space_id)?;
+                let (state, error) = self.loop_report(&parts).await?;
                 note.observe(state, error.as_deref(), now);
+                if note.news_since.is_none() && caught_up(parts.state.as_ref()).await? {
+                    note.news_since = Some(now);
+                }
+                if let (Some(since), Some(me)) = (note.news_since, me) {
+                    self.note_bulk_trash(&row.space_id, me, since, now, &mut note).await?;
+                }
             } else {
+                // Joining again starts anew.
                 note.unreadable_since = None;
+                note.news_since = None;
+                note.bulk_trash.clear();
             }
             if note != SpaceNote::default() {
                 after.insert(row.space_id, note);
             }
         }
         self.notes.save(&before, &after).await
+    }
+
+    async fn note_bulk_trash(
+        &self,
+        space_id: &str,
+        me: i64,
+        since: DateTime<Utc>,
+        now: DateTime<Utc>,
+        note: &mut SpaceNote,
+    ) -> Result<(), DomainError> {
+        let trashed = self
+            .deps
+            .news
+            .others_did(space_id, me, SpaceEventKind::Trashed, news_from(since, now))
+            .await?;
+        let mut times: BTreeMap<i64, Vec<DateTime<Utc>>> = BTreeMap::new();
+        for action in trashed {
+            times.entry(action.user.user_id).or_default().push(action.at);
+        }
+        for (user_id, times) in times {
+            let known = note.bulk_trash.get(&user_id).cloned();
+            if let Some(found) = bulk_trash(known, times, now) {
+                note.bulk_trash.insert(user_id, found);
+            }
+        }
+        // Long enough for those items to be no news any more, so forgetting it does not tell it again.
+        note.bulk_trash
+            .retain(|_, bulk| now - bulk.start.max(bulk.noticed_at) < Duration::days(SPACE_NEWS_DAYS + 2));
+        Ok(())
     }
 
     pub(super) async fn owner_name(&self, row: &SpaceRow) -> Result<Option<String>, DomainError> {
@@ -166,6 +216,15 @@ impl SharedSpaces {
                 notices.extend(joined_members(&row.space_id, &members, me, now));
             }
             notices.extend(changed_keys(&row.space_id, &members));
+            if note
+                .bulk_trash
+                .values()
+                .any(|bulk| now - bulk.noticed_at < Duration::hours(BULK_TRASH_SHOWN_HOURS))
+            {
+                // Whoever did it may have left since.
+                let everyone = self.deps.registry.members(&row.space_id, true).await?;
+                notices.extend(bulk_trash_notices(&row.space_id, &note.bulk_trash, &everyone, now));
+            }
             if note
                 .unreadable_since
                 .is_some_and(|since| now - since >= Duration::hours(UNREADABLE_HOURS))
@@ -298,6 +357,39 @@ fn joined_members(space_id: &str, members: &[MemberRecord], me: i64, now: DateTi
         .collect()
 }
 
+fn bulk_trash_notices(
+    space_id: &str,
+    bulk: &BTreeMap<i64, BulkTrash>,
+    members: &[MemberRecord],
+    now: DateTime<Utc>,
+) -> Vec<SpaceNotice> {
+    bulk.iter()
+        .filter(|(_, bulk)| now - bulk.noticed_at < Duration::hours(BULK_TRASH_SHOWN_HOURS))
+        .map(|(user_id, bulk)| {
+            let mut params = vec![
+                ("space_id", Value::from(space_id)),
+                ("user_id", Value::from(*user_id)),
+                ("count", Value::from(bulk.count)),
+            ];
+            let member = members.iter().find(|member| member.user_id == *user_id);
+            if let Some(member) = member.filter(|member| !member.name.is_empty()) {
+                params.push(("name", Value::from(member.name.as_str())));
+            }
+            SpaceNotice {
+                id: format!("space_bulk_trash:{space_id}:{user_id}:{}", bulk.start.timestamp()),
+                kind: AttentionKind::SpaceBulkTrash,
+                action: AttentionAction::OpenSpaceTrash,
+                params,
+            }
+        })
+        .collect()
+}
+
+/// Whether this device read everything the channel had when it mounted the space.
+async fn caught_up(state: &dyn SyncStateStorePort) -> Result<bool, DomainError> {
+    Ok(state.get_value(CURSOR).await?.is_some() && state.get_value(BOOTSTRAP).await?.is_none())
+}
+
 fn changed_keys(space_id: &str, members: &[MemberRecord]) -> Vec<SpaceNotice> {
     members
         .iter()
@@ -408,6 +500,36 @@ mod tests {
         assert_eq!(note.unreadable_since, Some(start()));
         note.observe(Some(SyncState::Idle), None, later);
         assert_eq!(note.unreadable_since, None);
+    }
+
+    #[test]
+    fn many_items_in_the_trash_are_told_for_three_days_under_one_id() {
+        let bulk = |count| {
+            BTreeMap::from([(
+                2,
+                BulkTrash {
+                    start: start(),
+                    count,
+                    noticed_at: start() + Duration::hours(5),
+                },
+            )])
+        };
+        let members = [member(2, SpaceRole::Member, start())];
+        let first = bulk_trash_notices(SPACE_ID, &bulk(201), &members, start() + Duration::hours(5));
+        assert_eq!(first[0].kind, AttentionKind::SpaceBulkTrash);
+        assert_eq!(first[0].action, AttentionAction::OpenSpaceTrash);
+        assert_eq!(
+            first[0].params,
+            [
+                ("space_id", Value::from(SPACE_ID)),
+                ("user_id", Value::from(2)),
+                ("count", Value::from(201)),
+                ("name", Value::from("P2")),
+            ]
+        );
+        let later = bulk_trash_notices(SPACE_ID, &bulk(420), &members, start() + Duration::hours(76));
+        assert_eq!(later[0].id, first[0].id, "it grows, and is not told again");
+        assert!(bulk_trash_notices(SPACE_ID, &bulk(420), &members, start() + Duration::hours(77)).is_empty());
     }
 
     #[test]

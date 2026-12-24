@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bento_domain::backup::{
-    BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind, BackupSourceState,
+    BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind, BackupSourceState, SPACE_ENDED,
 };
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobStatus, JobType};
@@ -29,7 +29,7 @@ use super::sql::{
     sql_err, text_values, to_db_time, upsert_sync_state,
 };
 use crate::db::{Database, DbError, Session};
-use crate::repositories::space_filter::in_scope;
+use crate::repositories::space_filter::{in_scope, quoted};
 use crate::settings::sqlite_settings::SQLiteSettingsRepository;
 
 pub const POLICY_PAUSED_KEY: &str = "backup.paused";
@@ -61,7 +61,7 @@ const SOURCE_COLUMNS: &str = "id, path, label, enabled, created_at, updated_at, 
      bucket_id, since_ms, bucket_kind, one_shot, space_id";
 pub(crate) const FILE_COLUMNS: &str = "backup_files.source_id, backup_files.relative_path, backup_files.size_bytes, \
      backup_files.mtime_ns, backup_files.sha256, backup_files.asset_id, backup_files.state, backup_files.error_code, \
-     backup_files.updated_at, backup_files.source_key";
+     backup_files.updated_at, backup_files.source_key, backup_files.space_id";
 
 fn state_values(states: &[BackupFileState]) -> Vec<Value> {
     states
@@ -101,7 +101,6 @@ impl SQLiteBackupSourceRepository {
         })
     }
 
-    /// `session.merge(...)` without `space_id`: an insert gets the column default, an update keeps the stored one.
     pub async fn save(&self, source: &BackupSource) -> Result<(), DomainError> {
         self.db.write(|conn| {
             conn.upsert(
@@ -123,6 +122,7 @@ impl SQLiteBackupSourceRepository {
                         opt_text(source.bucket_kind.as_ref().map(|kind| kind.as_str())),
                     ),
                     ("one_shot", Value::Integer(i64::from(source.one_shot))),
+                    ("space_id", Value::Text(source.space_id.clone())),
                 ],
             )
             .map_err(db_err)?;
@@ -191,11 +191,14 @@ impl SQLiteBackupFileRepository {
         })
     }
 
-    pub async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError> {
+    /// Files whose destination takes uploads now: the personal space, and the shared ones in `open`.
+    pub async fn pending(&self, limit: i64, open: &[String]) -> Result<Vec<BackupFile>, DomainError> {
+        let in_open: String = open.iter().map(|space_id| format!(", {}", quoted(space_id))).collect();
         let sql = format!(
             "SELECT {FILE_COLUMNS} FROM backup_files \
              JOIN backup_sources ON backup_sources.id = backup_files.source_id \
              WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1 \
+             AND coalesce(backup_files.space_id, '{PERSONAL_SPACE_ID}') IN ('{PERSONAL_SPACE_ID}'{in_open}) \
              ORDER BY backup_files.mtime_ns DESC, backup_files.updated_at ASC, backup_files.source_id, \
              backup_files.relative_path LIMIT ?"
         );
@@ -309,6 +312,54 @@ impl SQLiteBackupFileRepository {
         })
     }
 
+    /// Files that lost their space go to `destination`: the ones a purge skipped and, when `ended` names the space,
+    /// the ones still waiting for it.
+    pub async fn adopt_ended(
+        &self,
+        source_id: &str,
+        ended: Option<&str>,
+        destination: Option<&str>,
+        at: DateTime<Utc>,
+    ) -> Result<i64, DomainError> {
+        self.db.write(|conn| {
+            let adopted = [
+                ("state", Value::Text(BackupFileState::Pending.as_str().to_owned())),
+                ("error_code", Value::Null),
+                ("space_id", opt_text(destination)),
+                ("updated_at", Value::Text(to_db_time(&at))),
+            ];
+            let mut changed = conn
+                .update_where(
+                    "backup_files",
+                    &adopted,
+                    "source_id = ? AND state = ? AND error_code = ?",
+                    &[
+                        Value::Text(source_id.to_owned()),
+                        Value::Text(BackupFileState::Skipped.as_str().to_owned()),
+                        Value::Text(SPACE_ENDED.to_owned()),
+                    ],
+                )
+                .map_err(db_err)?;
+            if let Some(ended) = ended {
+                changed += conn
+                    .update_where(
+                        "backup_files",
+                        &adopted,
+                        "source_id = ? AND space_id = ? AND state IN (?, ?, ?)",
+                        &[
+                            Value::Text(source_id.to_owned()),
+                            Value::Text(ended.to_owned()),
+                            Value::Text(BackupFileState::Pending.as_str().to_owned()),
+                            Value::Text(BackupFileState::Uploading.as_str().to_owned()),
+                            Value::Text(BackupFileState::Failed.as_str().to_owned()),
+                        ],
+                    )
+                    .map_err(db_err)?;
+            }
+            Ok(changed as i64)
+        })
+    }
+
     pub async fn delete_paths(
         &self,
         source_id: &str,
@@ -349,7 +400,7 @@ impl BackupFileRepositoryPort for SQLiteBackupFileRepository {
     }
 
     async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError> {
-        SQLiteBackupFileRepository::pending(self, limit).await
+        SQLiteBackupFileRepository::pending(self, limit, &[]).await
     }
 
     async fn counts(&self, source_id: &str) -> Result<HashMap<String, i64>, DomainError> {
@@ -793,7 +844,12 @@ impl SQLiteFolderLookup {
         Self { db }
     }
 
-    pub async fn find_child(&self, parent_id: Option<&str>, name: &str) -> Result<Option<String>, DomainError> {
+    pub async fn find_child(
+        &self,
+        space_id: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Option<String>, DomainError> {
         self.db.read(|conn| {
             let parent_clause = if parent_id.is_none() {
                 "parent_id IS NULL"
@@ -803,7 +859,7 @@ impl SQLiteFolderLookup {
             let sql = format!(
                 "SELECT id FROM folders WHERE {parent_clause} AND name = ? AND deleted_at IS NULL AND {} \
                  ORDER BY created_at, id LIMIT 1",
-                in_scope("folders", "folders", &SpaceScope::default())
+                in_scope("folders", "folders", &SpaceScope::one(space_id))
             );
             let mut params = Vec::new();
             if let Some(parent_id) = parent_id {
@@ -974,6 +1030,7 @@ pub(crate) fn file_from_row(row: &Row<'_>) -> rusqlite::Result<BackupFile> {
         asset_id: row.get("asset_id")?,
         error_code: row.get("error_code")?,
         source_key: row.get("source_key")?,
+        space_id: row.get("space_id")?,
     })
 }
 
@@ -1002,6 +1059,7 @@ fn upsert_file(session: &mut Session<'_>, file: &BackupFile) -> Result<(), DbErr
             ("error_code", opt_text(file.error_code.as_deref())),
             ("updated_at", Value::Text(to_db_time(&file.updated_at))),
             ("source_key", opt_text(file.source_key.as_deref())),
+            ("space_id", opt_text(file.space_id.as_deref())),
         ],
     )
 }
@@ -1097,5 +1155,78 @@ mod tests {
         assert_eq!(inside(root, "."), None);
         assert_eq!(inside(root, "/etc/passwd"), None);
         assert_eq!(inside(root, ""), None);
+    }
+
+    /// A source of a shared space and one file in every situation.
+    fn space_source(state_of: &[(&str, &str, Option<&str>, Option<&str>)]) -> (tempfile::TempDir, Database) {
+        let (dir, db) = crate::db::test_support::migrated_database();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO backup_sources (id, path, label, enabled, created_at, updated_at, kind, one_shot, space_id) \
+                 VALUES ('src', '/fotos', 'Fotos', 1, '2026-01-01 00:00:00.000000', '2026-01-01 00:00:00.000000', 'folder', 0, 'spc_a')",
+                [],
+            )?;
+            for (path, state, error, space) in state_of {
+                conn.execute(
+                    "INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, state, error_code, \
+                     updated_at, space_id) VALUES ('src', ?1, 1, 1, ?2, ?3, '2026-01-01 00:00:00.000000', ?4)",
+                    rusqlite::params![path, state, error, space],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        (dir, db)
+    }
+
+    #[tokio::test]
+    async fn files_wait_until_their_space_takes_uploads() {
+        let (_dir, db) = space_source(&[
+            ("a.jpg", "pending", None, Some("spc_a")),
+            ("b.jpg", "pending", None, None),
+            ("c.jpg", "pending", None, Some("spc_b")),
+        ]);
+        let files = SQLiteBackupFileRepository::new(db);
+        let pending = async |open: &[String]| -> Vec<String> {
+            let found = files.pending(10, open).await.unwrap();
+            found.into_iter().map(|file| file.relative_path).collect()
+        };
+        assert_eq!(pending(&[]).await, ["b.jpg"]);
+        assert_eq!(pending(&["spc_a".to_owned()]).await, ["a.jpg", "b.jpg"]);
+    }
+
+    #[tokio::test]
+    async fn a_new_destination_takes_what_lost_its_space_and_nothing_else() {
+        let (_dir, db) = space_source(&[
+            ("purged.jpg", "skipped", Some(SPACE_ENDED), Some("spc_a")),
+            ("ignored.jpg", "skipped", Some("too_large"), Some("spc_a")),
+            ("waiting.jpg", "failed", Some("x"), Some("spc_a")),
+            ("done.jpg", "done", None, Some("spc_a")),
+        ]);
+        let files = SQLiteBackupFileRepository::new(db.clone());
+        let now = crate::db::test_support::now();
+        let adopted = files
+            .adopt_ended("src", Some("spc_a"), Some("spc_b"), now)
+            .await
+            .unwrap();
+        assert_eq!(adopted, 2);
+        let rows: Vec<String> = db
+            .with_conn(|conn| {
+                let mut statement = conn.prepare(
+                    "SELECT relative_path || ' ' || state || ' ' || space_id FROM backup_files ORDER BY relative_path",
+                )?;
+                let rows = statement.query_map([], |row| row.get(0))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+            })
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                "done.jpg done spc_a",
+                "ignored.jpg skipped spc_a",
+                "purged.jpg pending spc_b",
+                "waiting.jpg pending spc_b",
+            ]
+        );
     }
 }

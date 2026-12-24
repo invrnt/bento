@@ -368,15 +368,15 @@ async fn media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
     )
     .await;
 
-    let source = backup.add_media_source("cam", None, None).await.unwrap();
+    let source = backup.add_media_source("cam", None, None, None).await.unwrap();
     assert_eq!(source.kind.as_str(), "media_store");
     assert_eq!(source.bucket_id.as_deref(), Some("cam"));
     assert_eq!(source.label, "Camera");
     assert_eq!(source.path, "media_store:cam");
     assert_eq!(source.bucket_kind.map(|kind| kind.as_str()), Some("camera"));
-    let duplicate = backup.add_media_source("cam", None, None).await.unwrap_err();
+    let duplicate = backup.add_media_source("cam", None, None, None).await.unwrap_err();
     assert_eq!(duplicate.details.get("reason"), Some(&Value::from("duplicate")));
-    let missing = backup.add_media_source("nope", None, None).await.unwrap_err();
+    let missing = backup.add_media_source("nope", None, None, None).await.unwrap_err();
     assert_eq!(missing.details.get("reason"), Some(&Value::from("not_found")));
 
     let summary = backup.scan_source(&source.id, None, false, false).await.unwrap();
@@ -540,7 +540,7 @@ async fn trashed_photo_seen_again_is_not_duplicated_nor_restored() {
     let trashed = upload(&phone.components, phone._dir.path(), "t.jpg", b"\xff\xd8 trashed").await;
     phone.components.files.delete_asset(&trashed).await.unwrap();
     let media_id = store.add("cam", "IMG_T.jpg", b"\xff\xd8 trashed");
-    let source = backup.add_media_source("cam", None, None).await.unwrap();
+    let source = backup.add_media_source("cam", None, None, None).await.unwrap();
     backup.scan_source(&source.id, None, false, false).await.unwrap();
     assert_eq!(backup.upload_pending(100).await.unwrap(), 1);
     assert_eq!(
@@ -581,7 +581,7 @@ async fn camera_auto_since_and_videos() {
         .unwrap();
     assert!(!policy.include_videos);
     let wa = backup
-        .add_media_source("wa", None, Some(1_700_000_000_000))
+        .add_media_source("wa", None, Some(1_700_000_000_000), None)
         .await
         .unwrap();
     assert_eq!(wa.since_ms, Some(1_700_000_000_000));
@@ -622,7 +622,11 @@ async fn media_sources_need_a_media_library() {
     let settings = settings_for(&dir.path().join("data"), false);
     run_migrations(&settings).unwrap();
     let components = get_storage_pipeline(&settings).unwrap();
-    let rejected = components.backup.add_media_source("cam", None, None).await.unwrap_err();
+    let rejected = components
+        .backup
+        .add_media_source("cam", None, None, None)
+        .await
+        .unwrap_err();
     assert_eq!(rejected.code, "backup_source_invalid");
     assert_eq!(
         rejected.details.get("reason"),

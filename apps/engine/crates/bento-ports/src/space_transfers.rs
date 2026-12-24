@@ -1,0 +1,88 @@
+//! What a copy or move between spaces is remembered with (contract `api/shared-spaces-contract.md` § 7).
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+
+use bento_domain::errors::DomainError;
+use bento_domain::space_transfer::{
+    SpaceTransfer, StoredCopy, TransferCounts, TransferFolder, TransferItem, TransferItemStatus, TreeFolder,
+};
+
+#[async_trait]
+pub trait SpaceTransferRepositoryPort: Send + Sync {
+    /// The transfer with everything it holds, in one transaction.
+    async fn create(
+        &self,
+        transfer: &SpaceTransfer,
+        items: &[TransferItem],
+        folders: &[TransferFolder],
+    ) -> Result<(), DomainError>;
+
+    async fn get(&self, transfer_id: &str) -> Result<Option<SpaceTransfer>, DomainError>;
+
+    async fn counts(&self, transfer_id: &str) -> Result<TransferCounts, DomainError>;
+
+    async fn item(&self, transfer_id: &str, idx: i64) -> Result<Option<TransferItem>, DomainError>;
+
+    async fn items(&self, transfer_id: &str) -> Result<Vec<TransferItem>, DomainError>;
+
+    async fn folders(&self, transfer_id: &str) -> Result<Vec<TransferFolder>, DomainError>;
+
+    /// Failed items in order, at most `limit`.
+    async fn failed(&self, transfer_id: &str, limit: usize) -> Result<Vec<TransferItem>, DomainError>;
+
+    /// Writes the copy, status and error of `item` if it is still in one of `from`. `false`: somebody else moved it on.
+    async fn advance(
+        &self,
+        item: &TransferItem,
+        from: &[TransferItemStatus],
+        at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    /// Cancels the items no job has taken and removes their waiting jobs.
+    async fn cancel(&self, transfer_id: &str, at: DateTime<Utc>) -> Result<i64, DomainError>;
+
+    /// Records that the transfer is being undone; what no job has taken is cancelled with it.
+    async fn begin_undo(&self, transfer_id: &str, at: DateTime<Utc>) -> Result<(), DomainError>;
+
+    async fn set_folder_trashed(&self, transfer_id: &str, idx: i64, trashed: bool) -> Result<(), DomainError>;
+
+    /// Stamps `finished_at` once no item is open. `true` when this call did.
+    async fn finish(&self, transfer_id: &str, at: DateTime<Utc>) -> Result<bool, DomainError>;
+
+    /// Moves waiting for their copy to be durable, oldest first; also those given up only because the upload of the
+    /// copy failed, once a retry got it through.
+    async fn stored(&self, limit: usize) -> Result<Vec<StoredCopy>, DomainError>;
+
+    /// The copy of one item as this device knows it.
+    async fn stored_copy(&self, transfer_id: &str, idx: i64) -> Result<Option<StoredCopy>, DomainError>;
+
+    /// Items waiting for a job that no longer exists.
+    async fn unattended(&self, limit: usize) -> Result<Vec<TransferItem>, DomainError>;
+
+    /// Transfers with nothing left to do that were not closed.
+    async fn unfinished(&self) -> Result<Vec<String>, DomainError>;
+
+    /// Transfers whose undo stopped half way.
+    async fn undoing(&self) -> Result<Vec<String>, DomainError>;
+
+    /// Forgets transfers finished before `before`.
+    async fn prune(&self, before: DateTime<Utc>) -> Result<i64, DomainError>;
+
+    /// The live folders of the trees under `root_ids`, roots included, each after its parent.
+    async fn tree(&self, root_ids: &[String]) -> Result<Vec<TreeFolder>, DomainError>;
+
+    /// `(asset, folder)` of the live files directly in `folder_ids`.
+    async fn files_in(&self, folder_ids: &[String]) -> Result<Vec<(String, String)>, DomainError>;
+
+    /// Whether anything live is left in the folder or under it.
+    async fn has_content(&self, folder_id: &str) -> Result<bool, DomainError>;
+
+    /// The live folder called `name` in that place of the space.
+    async fn find_child(
+        &self,
+        space_id: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Option<String>, DomainError>;
+}

@@ -115,16 +115,7 @@ impl FilesystemModelStore {
     }
 
     pub fn free_bytes(&self) -> i64 {
-        let mut probe = self.root.clone();
-        while !probe.exists() {
-            match probe.parent() {
-                Some(parent) if parent != probe => probe = parent.to_path_buf(),
-                _ => break,
-            }
-        }
-        fs4::available_space(&probe)
-            .map(|free| i64::try_from(free).unwrap_or(i64::MAX))
-            .unwrap_or(0)
+        crate::storage::free_bytes(&self.root).unwrap_or(0)
     }
 
     /// The weights file is complete and matches its pinned sha256.

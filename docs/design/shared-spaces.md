@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status: planned (2026-12-07); Stages 32–35a built in the engine behind `spaces_enabled` (2026-12-23), no HTTP routes or clients yet; the Stage 31 spike has not run. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
+Status: planned (2026-12-07); Stages 32–36 built in the engine and its HTTP API behind `spaces_enabled` (2026-12-23), no clients yet; the Stage 31 spike has not run. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -202,21 +202,35 @@ Gate: `bento-http/tests/api_spaces_library.rs` (every route of its `SCOPED` tabl
 route of the OpenAPI contract that is in neither table fails the test) and `the_family_organizes_its_library_together` in
 `bento-cli/tests/e2e_spaces.rs`. The search and timeline benchmarks have not been run.
 
-**36b. Left:** `/spaces/transfer` (S9), backup sources with `space_id`, so folder and phone backups can go to a space
-(S12), `GET /spaces/{id}/events` and the `space_bulk_trash` notice. Backups and Takeout imports go to the personal space until
-then.
+**36b. Transfers, backups and news. Built**, behind the flag. The HTTP contract is frozen; clients start at its
+[§ 13](../api/shared-spaces-contract.md#13-for-the-clients).
+
+- Copy and move with undo. A move trashes the original only once the copy is confirmed in the target's channel: waiting
+  for the upload costs time, and losing the only good copy because a space ended would cost the file.
+- Backup folders with a destination (D10). A shared one takes only new files, pauses when its space ends and never falls
+  back to the personal space. Files whose space was purged are backed up again once the folder has a destination.
+- "Liberar espacio" needs a live, verified original in the personal space or in a mounted one.
+- `GET /spaces/{id}/events` is derived from the items, so the `space_events` table of 0015 is not used. What each device
+  showed and announced is in `space.news`.
+- `space_bulk_trash`, told once.
+
+Gate: `bento-worker/tests/t3_remote_upload_jobs/transfers.rs` (every crash point), `bento-infrastructure/tests/spaces_news.rs`
+and, across real processes, `files_move_between_a_library_and_the_family_space` in `bento-cli/tests/e2e_spaces.rs` (S9 and
+the engine side of S12). S10 and S11 are the `s10_*` and `s11_*` tests of
+`bento-infrastructure/tests/spaces_lifecycle_keys.rs`, since Stage 35a: whole devices in one process.
+
+Known limits of 36b:
+
+- An item says when it was added, not when it arrived. What somebody added while offline, before this device first caught
+  up with the space, is history here and not news.
+- Changing the time zone regroups the days, and an entry can count as new once more.
+- A transfer is known only to the device that started it, so only that one can undo it as a whole.
 
 For the clients (Stages 37–39): pass `space` on every listing and drop the cursors when it changes; `added_by` is absent
 when unknown.
 
 Known limits: the text ranking (bm25) counts the words of every space, so shared content can shift the order of close
 personal hits, never which ones appear. Two people who create a folder with the same name while apart keep both.
-
-Left by the review of Stage 35a:
-
-- **Backup files of a purged space.** The cleanup marks as `skipped` the backup files that point at an asset it deletes.
-  Once a backup can go to a shared space, a file still on the device must be backed up again to its new destination
-  instead of staying skipped.
 
 ### Stages 37–39. Clients (one wide wave once Stage 36 freezes the OpenAPI)
 

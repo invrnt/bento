@@ -107,6 +107,8 @@ pub const SPACE_STEPS: &str = "space.steps";
 pub const SPACE_NOTICES: &str = "space.notices";
 /// Personal space: this device was removed from the vault and some key of a shared space may still be on it.
 pub const SPACE_FORGET_PENDING: &str = "space.forget_pending";
+/// Shared spaces: what this device told of what others did (`domain/space_news.rs`, `NewsMarks`).
+pub const SPACE_NEWS: &str = "space.news";
 /// Shared spaces: per-space "sync now" marker (the device-wide `SYNC_REQUESTED_AT` belongs to the personal loop).
 pub const SPACE_SYNC_REQUESTED_AT: &str = "space.sync_requested_at";
 /// Shared spaces: the synced `space.deleted_at`; the space is closed for everyone.

@@ -15,7 +15,7 @@ use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::engine::Database;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::security::space_crypto::SpaceCrypto;
-use bento_adapters::spaces::{SQLiteSpaceCleanup, SQLiteSpaceInvites, SQLiteSpaceRepository};
+use bento_adapters::spaces::{SQLiteSpaceCleanup, SQLiteSpaceInvites, SQLiteSpaceNews, SQLiteSpaceRepository};
 use bento_adapters::sync::{SQLiteSyncAdapters, SQLiteSyncAdaptersOptions};
 use bento_application::devices::DeviceRemovedPort;
 use bento_application::spaces::keys::{SpaceWriter, SpaceWriterDeps};
@@ -26,6 +26,7 @@ use bento_application::sync::shared::SharedSpaceSync;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind, with_space};
+use bento_ports::device::TimeZonePort;
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::key_store::KeyStorePort;
 use bento_ports::repositories::ClockPort;
@@ -35,6 +36,7 @@ use bento_ports::telegram::VaultTransportPort;
 use bento_ports::vault::VaultSessionPort;
 
 use crate::mtproto::wiring;
+use crate::services;
 use crate::settings::Settings;
 
 /// Builds the sync adapters of one space (`PERSONAL_SPACE_ID` or a shared one) over the composition's database.
@@ -51,6 +53,7 @@ pub struct SpacesComposition {
     pub transport: Arc<dyn VaultTransportPort>,
     pub telegram: Arc<dyn SpaceTransportPort>,
     pub clock: Arc<dyn ClockPort>,
+    pub time_zone: Arc<dyn TimeZonePort>,
     /// `public_site_url`; may be empty.
     pub site_url: String,
     pub adapters: SpaceAdapters,
@@ -130,6 +133,7 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
         transport,
         telegram,
         clock,
+        time_zone,
         site_url,
         adapters,
     } = composition;
@@ -174,7 +178,8 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
         spaces: repository.clone(),
         registry: repository.clone(),
         invites: invites.clone(),
-        cleanup: Arc::new(SQLiteSpaceCleanup::new(database, data_dir)),
+        cleanup: Arc::new(SQLiteSpaceCleanup::new(database.clone(), data_dir)),
+        news: Arc::new(SQLiteSpaceNews::new(database)),
         telegram,
         transport,
         crypto: crypto.clone(),
@@ -184,6 +189,7 @@ pub fn compose_spaces(composition: SpacesComposition) -> SpacesRuntime {
         parts,
         state: personal.state,
         clock,
+        time_zone,
         site_url,
     }));
     SpacesRuntime {
@@ -291,6 +297,7 @@ pub fn get_shared_spaces(settings: &Settings) -> Result<Option<Arc<SpacesRuntime
         transport: telegram.transport.clone(),
         telegram: telegram.spaces.clone(),
         clock,
+        time_zone: services::get_time_zone(settings),
         site_url: settings.public_site_url.clone(),
         adapters,
     }));

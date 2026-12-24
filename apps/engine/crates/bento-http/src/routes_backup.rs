@@ -18,7 +18,6 @@ use bento_domain::backup::{BackupPolicy, BackupSource, BackupSuggestion};
 use bento_domain::device::{JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
-use bento_domain::spaces::resolve_space;
 use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::services;
 use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
@@ -327,21 +326,31 @@ pub async fn add_backup_source(
     ValidJson(body): ValidJson<BackupSourceCreateRequest>,
 ) -> Response {
     let result = async {
-        resolve_space(body.space_id.as_deref(), false)?;
         let backup = pipeline(&state)?.backup.clone();
         if body.kind == "media_store" {
             let Some(bucket_id) = body.bucket_id.as_deref().filter(|bucket| !bucket.is_empty()) else {
                 return Err(invalid_source("invalid_bucket"));
             };
             return backup
-                .add_media_source(bucket_id, body.label.as_deref(), body.since_ms)
+                .add_media_source(
+                    bucket_id,
+                    body.label.as_deref(),
+                    body.since_ms,
+                    body.space_id.as_deref(),
+                )
                 .await;
         }
         let Some(path) = body.path.as_deref().filter(|path| !path.is_empty()) else {
             return Err(invalid_source("invalid_path"));
         };
         backup
-            .add_source(path, body.label.as_deref(), body.since_ms, body.one_shot)
+            .add_source(
+                path,
+                body.label.as_deref(),
+                body.since_ms,
+                body.one_shot,
+                body.space_id.as_deref(),
+            )
             .await
     }
     .await;
@@ -371,11 +380,16 @@ pub async fn update_backup_source(
     ValidJson(body): ValidJson<BackupSourcePatchRequest>,
 ) -> Response {
     let result = async {
-        resolve_space(body.space_id.as_deref(), false)?;
         // `since_ms`: None = UNSET (unchanged), Some(None) = back up everything again.
         pipeline(&state)?
             .backup
-            .update_source(&source_id, body.enabled, body.label.as_deref(), body.since_ms)
+            .update_source(
+                &source_id,
+                body.enabled,
+                body.label.as_deref(),
+                body.since_ms,
+                body.space_id.as_deref(),
+            )
             .await
     }
     .await;

@@ -514,6 +514,13 @@ fn derived_offset(local: NaiveDateTime, instant: DateTime<Utc>) -> Option<i64> {
     if offset_ok(offset) { Some(offset) } else { None }
 }
 
+/// The calendar day of an instant in an IANA zone; in UTC when the zone is not known.
+pub fn local_date(instant: DateTime<Utc>, zone: Option<&str>) -> NaiveDate {
+    let zone = zone.and_then(tz::load);
+    let offset = zone_offset_at(zone.as_deref(), instant).unwrap_or(0);
+    (instant.naive_utc() + TimeDelta::minutes(offset)).date()
+}
+
 fn zone_offset_at(zone: Option<&tz::TzData>, instant: DateTime<Utc>) -> Option<i64> {
     zone.map(|zone| zone.offset_at_utc(instant.timestamp()).div_euclid(60))
 }

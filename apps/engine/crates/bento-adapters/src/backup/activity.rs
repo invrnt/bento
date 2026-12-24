@@ -80,6 +80,12 @@ impl OneSpace<'_> {
     }
 }
 
+/// The destination of a backup file.
+const FILE_SPACE: &str = "coalesce(backup_files.space_id, 'personal')";
+/// What waits for a space that ended is not on its way: its source says so.
+const OPEN_DESTINATION: &str = "(backup_files.space_id IS NULL OR backup_files.space_id IN \
+     (SELECT id FROM spaces WHERE state IN ('active', 'bootstrapping')))";
+
 // Older workers completed a job whenever they scheduled a replacement. Count only the latest
 // completion per blob, and exclude blobs that are still local (including parked failures).
 fn completed_uploads_sql(space: OneSpace<'_>) -> String {
@@ -164,8 +170,9 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>, space: OneSpace<'_>) -> Resul
             &format!(
                 "SELECT count(*), coalesce(sum(backup_files.size_bytes), 0) FROM backup_files \
                  JOIN backup_sources ON backup_sources.id = backup_files.source_id \
-                 WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1{}",
-                space.and("backup_sources.space_id")
+                 WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1 \
+                 AND {OPEN_DESTINATION}{}",
+                space.and(FILE_SPACE)
             ),
             [BackupFileState::Pending.as_str(), BackupFileState::Uploading.as_str()],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -220,8 +227,9 @@ fn batch_completed(conn: &Connection, uploads: &[Job], space: OneSpace<'_>) -> R
             &format!(
                 "SELECT min(backup_files.updated_at) FROM backup_files \
                  JOIN backup_sources ON backup_sources.id = backup_files.source_id \
-                 WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1{}",
-                space.and("backup_sources.space_id")
+                 WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1 \
+                 AND {OPEN_DESTINATION}{}",
+                space.and(FILE_SPACE)
             ),
             [BackupFileState::Pending.as_str(), BackupFileState::Uploading.as_str()],
             |row| row.get(0),

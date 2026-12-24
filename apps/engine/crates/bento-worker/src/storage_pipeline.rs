@@ -32,6 +32,7 @@ pub const PIPELINE_JOB_TYPES: &[JobType] = &[
     JobType::CacheEvict,
     JobType::PackThumbnails,
     JobType::TakeoutImport,
+    JobType::SpaceTransfer,
 ];
 
 /// `trash.purge_expired` and `pipeline.backfill` batch sizes (defaults).
@@ -55,7 +56,14 @@ impl StoragePipelineJobHandler {
         let payload = &job.payload;
         let components = &self.components;
         match job.type_ {
-            JobType::RemoteUpload => self._remote_upload(job).await?,
+            JobType::RemoteUpload => {
+                self._remote_upload(job).await?;
+                // A moved original goes to its trash once its copy is up. The upload is done whatever this says.
+                if let Err(error) = components.transfers.settle_stored().await {
+                    tracing::warn!(target: LOGGER, "Could not settle the moves between spaces: {}", error.code);
+                }
+            }
+            JobType::SpaceTransfer => components.transfers.run_item(job).await?,
             JobType::BackupScan => {
                 let paths = match payload.get("paths") {
                     Some(Value::Array(items)) => Some(items.iter().map(value_text).collect::<Vec<_>>()),
@@ -237,6 +245,7 @@ pub struct StoragePipelineLoop {
     pub prefetch_interval: f64,
     pub ready_interval: f64,
     pub errored_rescan_interval: f64,
+    pub transfers_interval: f64,
     /// Called after debounced scans are queued, so the job loop starts them now instead of at its next idle poll.
     pub on_scans_queued: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Set to `true` after each tick (the first one queues the startup housekeeping).
@@ -266,6 +275,7 @@ impl StoragePipelineLoop {
             prefetch_interval: 300.0,
             ready_interval: 5.0,
             errored_rescan_interval: 300.0,
+            transfers_interval: 30.0,
             on_scans_queued: None,
             ticked: None,
             _last: HashMap::new(),
@@ -424,6 +434,9 @@ impl StoragePipelineLoop {
                 )
                 .await?;
         }
+        if self._due("transfers", self.transfers_interval) {
+            components.transfers.settle().await?;
+        }
         if self._due("cache", self.cache_interval) {
             components.request_cache_eviction().await?;
         }
@@ -535,6 +548,7 @@ mod tests {
             JobType::CacheEvict,
             JobType::PackThumbnails,
             JobType::TakeoutImport,
+            JobType::SpaceTransfer,
         ];
         assert_eq!(PIPELINE_JOB_TYPES, &expected);
         assert!(!PIPELINE_JOB_TYPES.contains(&JobType::Thumbnail));

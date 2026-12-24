@@ -35,6 +35,8 @@ crate::str_enum! {
         SpaceRekey = "space_rekey",
         /// Delete what a shared space that ended left on this device.
         SpaceUnmount = "space_unmount",
+        /// Copy one file to another space (`api/shared-spaces-contract.md` § 7).
+        SpaceTransfer = "space_transfer",
     }
 }
 
@@ -389,9 +391,11 @@ impl WorkGroup {
 pub fn work_group(job_type: JobType) -> Option<WorkGroup> {
     match job_type {
         JobType::Embedding | JobType::ModelDownload => Some(WorkGroup::SmartSearch),
-        JobType::RemoteUpload | JobType::BackupUpload | JobType::BackupScan | JobType::TakeoutImport => {
-            Some(WorkGroup::Uploads)
-        }
+        JobType::RemoteUpload
+        | JobType::BackupUpload
+        | JobType::BackupScan
+        | JobType::TakeoutImport
+        | JobType::SpaceTransfer => Some(WorkGroup::Uploads),
         JobType::TelegramImport | JobType::InboxImport => Some(WorkGroup::Downloads),
         JobType::Ocr | JobType::TextExtract => Some(WorkGroup::TextExtraction),
         JobType::Thumbnail

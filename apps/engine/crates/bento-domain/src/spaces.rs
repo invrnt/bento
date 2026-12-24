@@ -189,17 +189,6 @@ impl DomainError {
     }
 }
 
-/// The space of a request that only takes the personal one (backup sources, until Stage 36b): any other id is
-/// `space_not_found`. Every other route asks the application's `SpaceAccess`.
-pub fn resolve_space(value: Option<&str>, allow_all: bool) -> Result<String, DomainError> {
-    let trimmed = crate::search_terms::strip_ws(value.unwrap_or(""));
-    let space_id = if trimmed.is_empty() { PERSONAL_SPACE_ID } else { trimmed };
-    if space_id == PERSONAL_SPACE_ID || (allow_all && space_id == ALL_SPACES) {
-        return Ok(space_id.to_string());
-    }
-    Err(DomainError::space_not_found(space_id))
-}
-
 /// What a listing or search reads: one mounted space, or every mounted space (`all`).
 ///
 /// `spaces` holds the resolved ids, never the word `all`, so a query built from a scope cannot show a space this
@@ -333,17 +322,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    #[test]
-    fn only_the_personal_space_resolves() {
-        assert_eq!(resolve_space(None, false).unwrap(), "personal");
-        assert_eq!(resolve_space(Some("  "), false).unwrap(), "personal");
-        assert_eq!(resolve_space(Some("all"), true).unwrap(), "all");
-        let error = resolve_space(Some("all"), false).unwrap_err();
-        assert_eq!(error.code, SPACE_NOT_FOUND);
-        assert_eq!(error.details.get("space_id"), Some(&json!("all")));
-        assert_eq!(resolve_space(Some("spc_x"), true).unwrap_err().code, SPACE_NOT_FOUND);
-    }
 
     #[test]
     fn scopes_hold_mounted_spaces_only() {

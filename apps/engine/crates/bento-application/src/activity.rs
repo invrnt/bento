@@ -356,9 +356,12 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
     }
 }
 
-/// Good news that asks nothing of the person.
+/// News that asks nothing of the person: they go away by themselves.
 fn is_news(kind: AttentionKind) -> bool {
-    matches!(kind, AttentionKind::SpaceJoined | AttentionKind::SpaceMemberJoined)
+    matches!(
+        kind,
+        AttentionKind::SpaceJoined | AttentionKind::SpaceMemberJoined | AttentionKind::SpaceBulkTrash
+    )
 }
 
 /// (files uploaded, files in the batch): finished uploads plus running, queued and not-yet-prepared ones.

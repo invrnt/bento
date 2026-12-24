@@ -9,6 +9,7 @@ use bento_domain::backup::{BackupFile, BackupFileState};
 use bento_domain::errors::DomainError;
 use bento_domain::file_io::IO_CHUNK_BYTES;
 use bento_domain::filenames::sanitize_filename;
+use bento_domain::spaces::SpaceScope;
 use bento_domain::storage::{BlobKind, StorageBackend};
 use chrono::{DateTime, Utc};
 use rusqlite::types::Value;
@@ -16,6 +17,7 @@ use rusqlite::types::Value;
 use super::repositories::{FILE_COLUMNS, query_files};
 use super::sql::{DbExt, db_err, opt_time, placeholders, sql_err, text_values, to_db_time};
 use crate::db::Database;
+use crate::repositories::space_filter::{in_live_folder, in_scope};
 use crate::storage::make_temp_file;
 
 /// Reads a content stream once per call; staged copies land next to the blob store (same volume).
@@ -106,14 +108,23 @@ impl SQLiteMediaBackupCatalog {
         self.db.read(|conn| query_files(conn, &sql, &params))
     }
 
-    pub async fn verified_originals(&self, asset_ids: &[String]) -> Result<HashMap<String, String>, DomainError> {
+    /// Live assets of `scope` whose original is in the cloud: one of a space that ended does not vouch for a file, nor
+    /// one inside a folder that is in the trash.
+    pub async fn verified_originals(
+        &self,
+        asset_ids: &[String],
+        scope: &SpaceScope,
+    ) -> Result<HashMap<String, String>, DomainError> {
         if asset_ids.is_empty() {
             return Ok(HashMap::new());
         }
         let sql = format!(
             "SELECT assets.id, assets.sha256 FROM assets JOIN blob_refs ON blob_refs.asset_id = assets.id \
-             WHERE assets.id IN ({}) AND assets.deleted_at IS NULL AND blob_refs.kind = ? AND blob_refs.backend = ?",
-            placeholders(asset_ids.len())
+             WHERE assets.id IN ({}) AND assets.deleted_at IS NULL AND blob_refs.kind = ? AND blob_refs.backend = ? \
+             AND {} AND {}",
+            placeholders(asset_ids.len()),
+            in_scope("assets", "assets", scope),
+            in_live_folder("assets")
         );
         let mut params = text_values(asset_ids);
         params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
@@ -229,5 +240,58 @@ mod tests {
         assert_eq!(file_suffix(".bashrc"), "");
         assert_eq!(file_suffix("media"), "");
         assert_eq!(file_suffix("a."), "");
+    }
+
+    /// "Free up space" deletes what this names: only live items of the personal space or of a mounted one count.
+    #[tokio::test]
+    async fn only_live_originals_of_mounted_spaces_vouch_for_a_file() {
+        let (_dir, db) = crate::db::test_support::migrated_database();
+        db.with_conn(|conn| {
+            conn.execute_batch(
+                "INSERT INTO folders (id, name, created_at, updated_at, deleted_at) \
+                 VALUES ('gone', 'x', '2026-01-01', '2026-01-01', '2026-01-02')",
+            )?;
+            for (id, space, folder, deleted, backend) in [
+                ("mine", "personal", None, None, "telegram"),
+                ("family", "spc_a", None, None, "telegram"),
+                ("ended", "spc_b", None, None, "telegram"),
+                ("trashed", "personal", None, Some("2026-01-02"), "telegram"),
+                ("in_trash", "personal", Some("gone"), None, "telegram"),
+                ("here", "personal", None, None, "local"),
+            ] {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
+                     processing_state, created_at, updated_at, space_id, folder_id, deleted_at) VALUES (?1, 'image', \
+                     'photos', 'a.jpg', 'a.jpg', 'image/jpeg', 3, ?1, 'indexed', '2026-01-01', '2026-01-01', ?2, ?3, ?4)",
+                    rusqlite::params![id, space, folder, deleted],
+                )?;
+                conn.execute(
+                    "INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, sha256, created_at, \
+                     format_version, space_id) VALUES ('b_' || ?1, ?1, ?2, 'original', ?1, 3, ?1, '2026-01-01', 1, ?3)",
+                    [id, backend, space],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        let catalog = SQLiteMediaBackupCatalog::new(db);
+        let ids: Vec<String> = ["mine", "family", "ended", "trashed", "in_trash", "here"]
+            .map(str::to_owned)
+            .to_vec();
+        let found = |scope: SpaceScope| {
+            let (catalog, ids) = (&catalog, &ids);
+            async move {
+                let mut found: Vec<String> = catalog
+                    .verified_originals(ids, &scope)
+                    .await
+                    .unwrap()
+                    .into_keys()
+                    .collect();
+                found.sort();
+                found
+            }
+        };
+        assert_eq!(found(SpaceScope::default()).await, ["mine"]);
+        assert_eq!(found(SpaceScope::all(["spc_a".to_owned()])).await, ["family", "mine"]);
     }
 }

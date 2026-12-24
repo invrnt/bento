@@ -92,6 +92,17 @@ impl SpaceAccess {
         }
     }
 
+    /// The mounted shared spaces that take changes now. Costs nothing while there are none.
+    pub async fn writable_shared(&self) -> Result<Vec<String>, DomainError> {
+        let mut open = Vec::new();
+        for space_id in self.shared_ids().await? {
+            if self.require_writable(&space_id).await.is_ok() {
+                open.push(space_id);
+            }
+        }
+        Ok(open)
+    }
+
     /// The space of a new item: the one of its parent, and `requested` must agree; without a parent, `requested`
     /// (default: the personal space).
     pub async fn target(&self, requested: Option<&str>, parent_space: Option<&str>) -> Result<String, DomainError> {

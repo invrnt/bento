@@ -1,7 +1,7 @@
-//! Journeys S1-S8 of shared spaces (`docs/design/shared-spaces.md`) across real processes: several people, each with
+//! Journeys S1-S9 and S12 of shared spaces (`docs/design/shared-spaces.md`) across real processes: several people, each with
 //! their own Telegram account and devices, over one fake cloud. Everything a person does goes through HTTP.
 //!
-//! Three stories, because each step needs what the ones before it left. They run by default (CI runs no ignored test),
+//! Four stories, because each step needs what the ones before it left. They run by default (CI runs no ignored test),
 //! on Linux only: the other platforms' jobs are about their native libraries.
 #![cfg(target_os = "linux")]
 
@@ -151,6 +151,181 @@ async fn the_family_organizes_its_library_together() {
     .await;
     assert!(!in_trash(&carlos, &space, &photo).await);
     assert_eq!(carlos.download(&photo).await, photo_bytes());
+}
+
+/// S9 and S12: files go from one space to the other, and a folder of Carlos feeds the family's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn files_move_between_a_library_and_the_family_space() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path(), "");
+    let ((ana, _), (carlos, _)) = tokio::join!(
+        first_device(&world, "ana", "laptop"),
+        first_device(&world, "carlos", "laptop")
+    );
+    let space = create_space(&ana, "Familia").await;
+    admit(&ana, &carlos, &space, CARLOS).await;
+
+    s9_what_carlos_moves_changes_library_and_comes_back(&ana, &carlos, &space).await;
+    s9_carlos_takes_a_photo_of_ana_with_him(&ana, &carlos, &space).await;
+    s12_a_folder_for_the_family_reaches_nothing_else(&world, &ana, &carlos, &space).await;
+}
+
+/// Starts a transfer of one file, waits for its end and returns it with the id of the copy.
+async fn transfer(device: &Device, asset_id: &str, target: &str, mode: &str) -> (Value, String) {
+    let body = json!({"asset_ids": [asset_id], "target_space_id": target, "mode": mode});
+    let started = device
+        .request(Method::POST, "/spaces/transfer", Some(body), &[202])
+        .await
+        .json();
+    assert_eq!(started["accepted"], 1);
+    let id = s(&started["transfer_id"]);
+    let ended = settle_until(
+        &[],
+        async || {
+            let transfer = device.get(&format!("/spaces/transfers/{id}")).await;
+            (transfer["state"] != "running").then_some(transfer)
+        },
+        &format!("the {mode} to {target}"),
+    )
+    .await;
+    assert_eq!(
+        (&ended["state"], &ended["done"]),
+        (&json!("completed"), &json!(1)),
+        "{ended}"
+    );
+    let sql = format!("SELECT copy_asset_id FROM space_transfer_items WHERE transfer_id = '{id}'");
+    (ended, query(device, &sql).remove(0))
+}
+
+async fn undo(device: &Device, transfer: &Value) {
+    let undone = device
+        .post(&format!("/spaces/transfers/{}/undo", s(&transfer["id"])), Value::Null)
+        .await;
+    assert_eq!(undone["state"], "cancelled", "{undone}");
+    assert!(!undone["undone_at"].is_null());
+}
+
+async fn wait_for_trash(device: &Device, space: &str, asset_id: &str) {
+    settle_until(
+        &[],
+        async || in_trash(device, space, asset_id).await.then_some(()),
+        &format!("{asset_id} in the trash of {}", device.name),
+    )
+    .await;
+}
+
+async fn s9_what_carlos_moves_changes_library_and_comes_back(ana: &Device, carlos: &Device, space: &str) {
+    let photo = photo_bytes();
+    let own = add_to_space(carlos, "personal", "playa.jpg", &photo, "image/jpeg").await;
+    let (moved, copy) = transfer(carlos, &own, space, "move").await;
+    assert_ne!(copy, own);
+    assert!(
+        in_trash(carlos, "personal", &own).await,
+        "a move leaves the original in its trash"
+    );
+    assert_eq!(telegram_originals(carlos, &copy), [format!("{space} {}", photo.len())]);
+
+    let seen = wait_for_asset(ana, &copy).await;
+    assert_eq!(
+        (&seen["space_id"], &seen["filename"]),
+        (&json!(space), &json!("playa.jpg"))
+    );
+    assert_eq!(added_by(ana, space, &copy).await, "Carlos Ruiz");
+    assert_eq!(ana.download(&copy).await, photo);
+    assert!(ana.asset(&own).await.is_none());
+
+    // It is news for Ana, once, and not for Carlos.
+    let events = format!("/spaces/{space}/events");
+    let news = items(&ana.get(&events).await);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert_eq!(
+        (&news[0]["user"]["user_id"], &news[0]["count"]),
+        (&json!(CARLOS), &json!(1))
+    );
+    assert_eq!(
+        (&news[0]["sample_asset_ids"], &news[0]["notify"]),
+        (&json!([copy]), &json!(true))
+    );
+    let shown = json!({"mark": "notified", "items": [
+        {"id": news[0]["id"], "count": news[0]["count"], "last_at": news[0]["last_at"]}
+    ]});
+    let told = ana.post(&format!("{events}/ack"), shown).await;
+    assert_eq!(items(&told)[0]["notify"], false);
+    assert!(items(&carlos.get(&events).await).is_empty());
+
+    undo(carlos, &moved).await;
+    assert!(is_live(carlos, &own));
+    assert_eq!(carlos.download(&own).await, photo);
+    wait_for_trash(ana, space, &copy).await;
+}
+
+async fn s9_carlos_takes_a_photo_of_ana_with_him(ana: &Device, carlos: &Device, space: &str) {
+    let content = unique_bytes("receta");
+    let hers = upload_to_space(ana, space, "receta.txt", &content, "text/plain").await;
+    wait_for_asset(carlos, &hers).await;
+
+    // A copy: the family keeps its own, and nobody else sees the new one.
+    let (copied, copy) = transfer(carlos, &hers, "personal", "copy").await;
+    assert!(is_live(carlos, &hers));
+    assert_eq!(carlos.asset(&copy).await.unwrap()["space_id"], "personal");
+    assert_eq!(carlos.download(&copy).await, content);
+    // Trashed before its upload, it would wait for the next backfill when the move below brings it back.
+    wait_for_remote_upload(carlos, &copy, 60.0).await;
+    undo(carlos, &copied).await;
+    assert!(in_trash(carlos, "personal", &copy).await && is_live(carlos, &hers));
+
+    // A move: Ana sees who took it, and gets it back.
+    let (moved, copy) = transfer(carlos, &hers, "personal", "move").await;
+    wait_for_trash(ana, space, &hers).await;
+    let trash = items(&ana.get(&format!("/trash?space={space}")).await);
+    let entry = trash.iter().find(|item| item["id"] == hers.as_str()).unwrap();
+    assert_eq!(entry["deleted_by"]["user_id"], CARLOS);
+    assert!(ana.asset(&copy).await.is_none(), "his own copy is only his");
+    undo(carlos, &moved).await;
+    settle_until(
+        &[],
+        async || is_live(ana, &hers).then_some(()),
+        "Ana's file back in the space",
+    )
+    .await;
+    assert!(is_live(carlos, &hers) && !is_live(carlos, &copy));
+}
+
+async fn s12_a_folder_for_the_family_reaches_nothing_else(world: &World, ana: &Device, carlos: &Device, space: &str) {
+    let folder = world.root.join("carlos-camara");
+    std::fs::create_dir(&folder).unwrap();
+    write_settled(&folder.join("vieja.txt"), &unique_bytes("vieja"));
+    let personal = || query(carlos, "SELECT id FROM assets WHERE space_id = 'personal' ORDER BY id");
+    let before = personal();
+
+    let source = carlos
+        .post(
+            "/backup/sources",
+            json!({"path": folder.display().to_string(), "label": "Cámara", "space_id": space}),
+        )
+        .await;
+    assert_eq!(source["space_id"], space);
+    // Written now: what was there before the family got the folder stays out.
+    std::fs::write(folder.join("nueva.txt"), unique_bytes("nueva")).unwrap();
+    let arrived = settle_until(
+        &[],
+        async || {
+            let sql = "SELECT id FROM assets WHERE original_filename = 'nueva.txt'";
+            query(ana, sql).into_iter().next()
+        },
+        "the new file on Ana's device",
+    )
+    .await;
+    assert_eq!(ana.download(&arrived).await, unique_bytes("nueva"));
+    assert_eq!(carlos.asset(&arrived).await.unwrap()["space_id"], space);
+    assert_eq!(personal(), before, "nothing reached his own library");
+    assert!(query(carlos, "SELECT id FROM assets WHERE original_filename = 'vieja.txt'").is_empty());
+    let sources = items(&carlos.get("/backup/sources").await);
+    assert_eq!(
+        (&sources[0]["files_done"], &sources[0]["error"]),
+        (&json!(1), &Value::Null),
+        "{sources:?}"
+    );
 }
 
 /// What `/drive/items` lists in a space, at its root or in a folder.

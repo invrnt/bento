@@ -30,6 +30,17 @@ pub fn in_scope(table: &str, alias: &str, scope: &SpaceScope) -> String {
     format!("+{alias}.space_id IN ({})", ids.join(", "))
 }
 
+/// `alias` (a row of `assets`) is not inside a folder that is in the trash, at any depth: trashing a folder marks only
+/// that folder. For queries that name their assets one by one.
+pub fn in_live_folder(alias: &str) -> String {
+    format!(
+        "NOT EXISTS (WITH RECURSIVE above(id, parent_id, deleted_at) AS (\
+         SELECT id, parent_id, deleted_at FROM folders WHERE id = {alias}.folder_id UNION \
+         SELECT folders.id, folders.parent_id, folders.deleted_at FROM folders JOIN above ON folders.id = above.parent_id) \
+         SELECT 1 FROM above WHERE deleted_at IS NOT NULL)"
+    )
+}
+
 /// `(hint, condition)` for queries that would otherwise read the whole library: `hint` goes right after `FROM
 /// <table>`. One shared space is read through its own index; the personal space and `all` keep the listing index.
 pub fn by_space(table: &str, scope: &SpaceScope) -> (String, String) {

@@ -11,7 +11,7 @@
 //! same transaction right before it commits.
 //! Raw SQL executed on the connection is not captured.
 //!
-//! The schema comes from `schema.sql` (Alembic head `0018_takeout_imports`). [`Database::open`] (migrations and
+//! The schema comes from `schema.sql` (Alembic head `0019_space_transfers`). [`Database::open`] (migrations and
 //! tests) creates a new database from it and stamps it with that revision; an existing one opens when its
 //! `alembic_version` is the head, or is upgraded in place through [`MIGRATIONS`] (every Alembic revision from
 //! `0001_initial_sqlite_schema`, in `db::migrations`), with the same result as `alembic upgrade head`; an unknown
@@ -34,7 +34,7 @@ use bento_domain::errors::DomainError;
 use crate::db::models::{Model, ModelValues, primary_key_of, quote_ident};
 
 /// Alembic revision that `schema.sql` describes.
-pub const ALEMBIC_HEAD: &str = "0018_takeout_imports";
+pub const ALEMBIC_HEAD: &str = "0019_space_transfers";
 
 /// The catalog schema at [`ALEMBIC_HEAD`] (tables, indexes, FTS5 table, seed rows).
 pub const SCHEMA_SQL: &str = include_str!("schema.sql");

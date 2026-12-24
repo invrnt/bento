@@ -1,4 +1,4 @@
--- SQLite schema of the Bento catalog at Alembic head `0018_takeout_imports` (apps/api/migrations), generated
+-- SQLite schema of the Bento catalog at Alembic head `0019_space_transfers` (apps/api/migrations), generated
 -- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
 -- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
 -- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
@@ -188,7 +188,7 @@ CREATE TABLE backup_files (
 	asset_id VARCHAR(64), 
 	state VARCHAR(16) NOT NULL, 
 	error_code VARCHAR(64), 
-	updated_at DATETIME NOT NULL, source_key VARCHAR(64), 
+	updated_at DATETIME NOT NULL, source_key VARCHAR(64), space_id VARCHAR(64), 
 	PRIMARY KEY (source_id, relative_path), 
 	FOREIGN KEY(source_id) REFERENCES backup_sources (id) ON DELETE CASCADE
 );
@@ -623,6 +623,43 @@ CREATE TABLE takeout_import_items (
 );
 CREATE INDEX ix_takeout_import_items_status ON takeout_import_items (import_id, status);
 CREATE INDEX ix_takeout_import_items_open ON takeout_import_items (import_id, idx) WHERE status IN ('pending', 'importing');
+CREATE TABLE space_transfers (
+	id VARCHAR(64) NOT NULL, 
+	mode VARCHAR(8) NOT NULL, 
+	source_space_id VARCHAR(64) NOT NULL, 
+	target_space_id VARCHAR(64) NOT NULL, 
+	target_album_id VARCHAR(64), 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	cancelled_at DATETIME, 
+	finished_at DATETIME, 
+	undone_at DATETIME, 
+	PRIMARY KEY (id)
+);
+CREATE INDEX ix_space_transfers_finished_at ON space_transfers (finished_at);
+CREATE TABLE space_transfer_items (
+	transfer_id VARCHAR(64) NOT NULL, 
+	idx INTEGER NOT NULL, 
+	source_asset_id VARCHAR(64) NOT NULL, 
+	target_folder_id VARCHAR(64), 
+	copy_asset_id VARCHAR(64) NOT NULL, 
+	created BOOLEAN DEFAULT 0 NOT NULL, 
+	status VARCHAR(16) NOT NULL, 
+	error VARCHAR(64), 
+	PRIMARY KEY (transfer_id, idx), 
+	FOREIGN KEY(transfer_id) REFERENCES space_transfers (id) ON DELETE CASCADE
+);
+CREATE INDEX ix_space_transfer_items_open ON space_transfer_items (status, copy_asset_id) WHERE status IN ('pending', 'copying', 'stored');
+CREATE TABLE space_transfer_folders (
+	transfer_id VARCHAR(64) NOT NULL, 
+	idx INTEGER NOT NULL, 
+	source_folder_id VARCHAR(64) NOT NULL, 
+	target_folder_id VARCHAR(64) NOT NULL, 
+	created BOOLEAN DEFAULT 0 NOT NULL, 
+	trashed BOOLEAN DEFAULT 0 NOT NULL, 
+	PRIMARY KEY (transfer_id, idx), 
+	FOREIGN KEY(transfer_id) REFERENCES space_transfers (id) ON DELETE CASCADE
+);
 
 -- Seed rows written by the migrations (0003, 0009, 0015). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);

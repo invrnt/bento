@@ -138,8 +138,8 @@ Pairing sessions live in API memory; restarting the API cancels them.
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/backup/sources` | – | `{items: [BackupSource]}` |
-| POST | `/backup/sources` | `{path, label?}` | `BackupSource` (validates existing readable directory, not filesystem root, not inside data dir, no duplicates/overlaps) |
-| PATCH | `/backup/sources/{id}` | `{enabled?, label?, since_ms?}` | `BackupSource` |
+| POST | `/backup/sources` | `{path, label?, space_id?}` | `BackupSource` (validates existing readable directory, not filesystem root, not inside data dir, no duplicates/overlaps) |
+| PATCH | `/backup/sources/{id}` | `{enabled?, label?, since_ms?, space_id?}` | `BackupSource` |
 | DELETE | `/backup/sources/{id}` | – | `{removed: true}` (never deletes uploaded files) |
 | POST | `/backup/sources/{id}/scan` | – | `BackupSource` |
 | GET | `/backup/suggestions` | – | `{items: [{path, label, kind: "pictures|documents|desktop|downloads", recommended, is_new, ...}]}` existing folders only (full shape in `photo-backup-contract.md`) |
@@ -148,7 +148,7 @@ Pairing sessions live in API memory; restarting the API cancels them.
 | POST | `/backup/power` | `{on_battery}` | policy (desktop main reports power state) |
 | GET | `/activity` | – | `Activity` |
 
-`BackupSource`: `{id, kind, bucket_id, bucket_kind, path, label, enabled, state: "idle|scanning|uploading|paused|error", files_total, files_done, files_pending, bytes_pending, last_scan_at, error, since_ms, one_shot}`.
+`BackupSource`: `{id, space_id, kind, bucket_id, bucket_kind, path, label, enabled, state: "idle|scanning|uploading|paused|error", files_total, files_done, files_pending, bytes_pending, last_scan_at, error, since_ms, one_shot}`.
 MediaStore sources, one-shot imports, backup status, run-now and free-up-space: [`photo-backup-contract.md`](photo-backup-contract.md).
 
 `Activity`:

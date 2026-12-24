@@ -164,7 +164,7 @@ fn the_steps_form_one_chain_from_0001_to_the_schema_sql_head() {
         expected_from = migration.to;
     }
     assert_eq!(head_revision(), ALEMBIC_HEAD);
-    assert_eq!(ALEMBIC_HEAD, "0018_takeout_imports");
+    assert_eq!(ALEMBIC_HEAD, "0019_space_transfers");
 }
 
 #[test]
@@ -259,11 +259,11 @@ fn an_unknown_revision_or_unversioned_tables_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = legacy_catalog(dir.path(), ALEMBIC_HEAD);
     raw(&path)
-        .execute("UPDATE alembic_version SET version_num = '0019_from_a_newer_bento'", [])
+        .execute("UPDATE alembic_version SET version_num = '0099_from_a_newer_bento'", [])
         .unwrap();
     match Database::open(&path) {
         Err(DbError::SchemaRevision { found, expected }) => {
-            assert_eq!(found.as_deref(), Some("0019_from_a_newer_bento"));
+            assert_eq!(found.as_deref(), Some("0099_from_a_newer_bento"));
             assert_eq!(expected, ALEMBIC_HEAD);
         }
         other => panic!("unexpected {other:?}"),
@@ -1062,6 +1062,82 @@ fn migration_0018_adds_empty_takeout_tables_whose_items_follow_their_import() {
                     .get::<_, i64>(0))?,
                 0
             );
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn migration_0019_keeps_a_populated_library_and_its_backups_personal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = legacy_catalog(dir.path(), "0018_takeout_imports");
+    let sha = "a".repeat(64);
+    raw(&path)
+        .execute_batch(&format!(
+            "INSERT INTO folders (id, name, created_at, updated_at) VALUES ('folder_1', 'Docs', '{TS}', '{TS}');
+             INSERT INTO assets (id, kind, mode, folder_id, filename, original_filename, mime_type, size_bytes, sha256, \
+             processing_state, created_at, updated_at) VALUES ('asset_1', 'image', 'photos', 'folder_1', 'a.jpg', \
+             'a.jpg', 'image/jpeg', 10, '{sha}', 'indexed', '{TS}', '{TS}');
+             INSERT INTO backup_sources (id, path, label, created_at, updated_at) \
+             VALUES ('bsrc_1', '/fotos', 'Fotos', '{TS}', '{TS}');
+             INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, sha256, asset_id, state, \
+             updated_at, source_key) VALUES ('bsrc_1', 'a.jpg', 10, 1, '{sha}', 'asset_1', 'done', '{TS}', '7'), \
+             ('bsrc_1', 'b.jpg', 10, 1, NULL, NULL, 'pending', '{TS}', '8');
+             INSERT INTO jobs (id, type, status, priority, payload, max_attempts, created_at, updated_at) \
+             VALUES ('job_1', 'backup_upload', 'queued', 6, '{{}}', 5, '{TS}', '{TS}')"
+        ))
+        .unwrap();
+    let kept = |path: &Path| {
+        rows_text(
+            &raw(path),
+            "SELECT source_id, relative_path, size_bytes, mtime_ns, sha256, asset_id, state, error_code, updated_at, \
+             source_key FROM backup_files ORDER BY relative_path",
+            None,
+        )
+    };
+    let before = kept(&path);
+
+    upgrade_file(&path);
+
+    assert_eq!(kept(&path), before);
+    assert_eq!(
+        scalar::<i64>(&path, "SELECT count(*) FROM backup_files WHERE space_id IS NULL"),
+        2
+    );
+    for (table, rows) in [
+        ("assets", 1),
+        ("folders", 1),
+        ("jobs", 1),
+        ("space_transfers", 0),
+        ("space_transfer_items", 0),
+        ("space_transfer_folders", 0),
+    ] {
+        assert_eq!(
+            scalar::<i64>(&path, &format!("SELECT count(*) FROM {table}")),
+            rows,
+            "{table}"
+        );
+    }
+    // Items and folders follow their transfer.
+    let database = Database::open(&path).unwrap();
+    database
+        .with_conn(|conn| {
+            conn.execute_batch(&format!(
+                "INSERT INTO space_transfers (id, mode, source_space_id, target_space_id, created_at, updated_at) \
+                 VALUES ('trf_1', 'copy', 'personal', 'spc_a', '{TS}', '{TS}');
+                 INSERT INTO space_transfer_items (transfer_id, idx, source_asset_id, copy_asset_id, status) \
+                 VALUES ('trf_1', 0, 'asset_1', 'asset_2', 'pending');
+                 INSERT INTO space_transfer_folders (transfer_id, idx, source_folder_id, target_folder_id) \
+                 VALUES ('trf_1', 0, 'folder_1', 'folder_2');
+                 DELETE FROM space_transfers;"
+            ))?;
+            for table in ["space_transfer_items", "space_transfer_folders"] {
+                assert_eq!(
+                    conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get::<_, i64>(0))?,
+                    0,
+                    "{table}"
+                );
+            }
             Ok(())
         })
         .unwrap();

@@ -28,6 +28,19 @@ where
     })
 }
 
+/// Free bytes of the disk that holds `path` (or its closest existing parent); `None` when the system does not say.
+pub fn free_bytes(path: &Path) -> Option<i64> {
+    let mut probe = path;
+    while !probe.exists() {
+        match probe.parent() {
+            Some(parent) => probe = parent,
+            None => break,
+        }
+    }
+    let free = fs4::available_space(probe).ok()?;
+    Some(i64::try_from(free).unwrap_or(i64::MAX))
+}
+
 /// `Path.resolve()` (non-strict): absolute, symlinks of the existing prefix resolved, `.`/`..` collapsed.
 pub(crate) fn resolve_path(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
@@ -141,6 +154,12 @@ mod tests {
             std::os::unix::fs::symlink(root.join("a"), root.join("link")).unwrap();
             assert_eq!(resolve_path(&root.join("link/b")), root.join("a/b"));
         }
+    }
+
+    #[test]
+    fn free_space_is_read_from_the_closest_folder_that_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(free_bytes(&tmp.path().join("not/yet/here")).unwrap() > 0);
     }
 
     #[test]

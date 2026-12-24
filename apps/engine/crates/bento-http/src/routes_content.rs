@@ -148,7 +148,9 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
         return StatusCode::NOT_FOUND;
     }
     match code {
-        "settings_source_locked" | "settings_revision_conflict" | "duplicate_asset" => StatusCode::CONFLICT,
+        "settings_source_locked" | "settings_revision_conflict" | "duplicate_asset" | "space_not_ready" => {
+            StatusCode::CONFLICT
+        }
         "space_purge_not_allowed" => StatusCode::FORBIDDEN,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
         "storage_unavailable"

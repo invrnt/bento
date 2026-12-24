@@ -167,6 +167,7 @@ export type BackupSourceCreateRequest = {
   one_shot?: boolean;
   path?: string | null;
   since_ms?: number | null;
+  /** Where its files go; the personal space without it. */
   space_id?: string | null;
 };
 
@@ -174,6 +175,7 @@ export type BackupSourcePatchRequest = {
   enabled?: boolean | null;
   label?: string | null;
   since_ms?: number | null;
+  /** New destination, for files found from now on. */
   space_id?: string | null;
 };
 
@@ -193,6 +195,7 @@ export type BackupSourceResponse = {
   one_shot: boolean;
   path: string;
   since_ms: number | null;
+  /** Where its new files go. */
   space_id: string;
   state: string;
 };
@@ -845,6 +848,45 @@ export type SpaceDismissedResponse = {
   dismissed: boolean;
 };
 
+export type SpaceEventAckItem = {
+  count: number;
+  id: string;
+  last_at: string;
+};
+
+export type SpaceEventResponse = {
+  count: number;
+  /** `YYYY-MM-DD` in the time zone of this device. */
+  day: string;
+  /** Stable: `<kind>:<user_id>:<day>`. */
+  id: string;
+  /** One of `added`, `trashed`. */
+  kind: string;
+  last_at: string;
+  /** Post a system notification for it now, then acknowledge it as `notified`. */
+  notify: boolean;
+  /** Newest first, at most 50. */
+  sample_asset_ids: string[];
+  /** Acknowledged as `seen` on this device and nothing came in since. */
+  seen: boolean;
+  user: SpaceEventUserResponse;
+};
+
+export type SpaceEventUserResponse = {
+  /** Null until the member's name arrives. */
+  name: string | null;
+  user_id: number;
+};
+
+export type SpaceEventsAckRequest = {
+  items: SpaceEventAckItem[];
+  mark: "seen" | "notified";
+};
+
+export type SpaceEventsResponse = {
+  items: SpaceEventResponse[];
+};
+
 export type SpaceInviteApprovedResponse = {
   name: string;
   user_id: number;
@@ -1002,6 +1044,53 @@ export type SpaceResponse = {
   /** One of `active`, `bootstrapping`, `left`, `removed`, `closed`. */
   state: string;
   usage: SpaceUsageResponse;
+};
+
+export type SpaceTransferFailureResponse = {
+  /** The original. */
+  asset_id: string;
+  code: string;
+};
+
+export type SpaceTransferRequest = {
+  asset_ids?: string[];
+  /** Their whole content goes with them, and the tree is kept. */
+  folder_ids?: string[];
+  mode: "copy" | "move";
+  target_album_id?: string | null;
+  /** Without it photos are placed by date and files at the root. */
+  target_folder_id?: string | null;
+  target_space_id: string;
+};
+
+export type SpaceTransferResponse = {
+  cancelled: number;
+  /** Items whose copy is in the target space, the done ones included. */
+  copied: number;
+  created_at: string;
+  /** For a move, items whose original is in the trash of its space. */
+  done: number;
+  failed: number;
+  /** At most 100. */
+  failures: SpaceTransferFailureResponse[];
+  finished_at: string | null;
+  id: string;
+  /** One of `copy`, `move`. */
+  mode: string;
+  source_space_id: string;
+  /** One of `running`, `completed`, `failed`, `cancelled`. */
+  state: string;
+  target_album_id: string | null;
+  target_space_id: string;
+  total: number;
+  undoable: boolean;
+  undone_at: string | null;
+};
+
+export type SpaceTransferStartResponse = {
+  /** Files to copy, those inside the folders included. */
+  accepted: number;
+  transfer_id: string;
 };
 
 export type SpaceUpdateRequest = {
