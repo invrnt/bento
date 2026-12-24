@@ -74,6 +74,7 @@ async fn others_are_news_once_and_what_was_there_before_is_not() {
         (entry.user.user_id, entry.kind, entry.count),
         (CARLOS, SpaceEventKind::Added, 2)
     );
+    assert_eq!(entry.media_count, 2);
     assert_eq!(entry.sample_asset_ids, ["asset_2", "asset_1"]);
     assert_eq!(entry.last_at, last_at);
     assert!(entry.user.name.is_some());

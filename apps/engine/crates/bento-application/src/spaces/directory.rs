@@ -17,6 +17,8 @@ pub struct SpaceListing {
     pub items: Vec<SpaceOverview>,
     pub limit: i64,
     pub can_create: bool,
+    /// Whether shared spaces are on here. While they are off the listing looks like one without shared spaces.
+    pub enabled: bool,
 }
 
 /// What a client changes in a space; `None` leaves it as it is.
@@ -54,6 +56,7 @@ impl SpaceDirectory {
             items,
             limit: MAX_SHARED_SPACES,
             can_create,
+            enabled: self.shared.is_some(),
         })
     }
 
@@ -138,7 +141,7 @@ mod tests {
         assert_eq!(listing.items.len(), 1);
         assert_eq!(listing.items[0].info.space_id, PERSONAL_SPACE_ID);
         assert_eq!(listing.items[0].joined_at, Some(created_at));
-        assert!(!listing.can_create);
+        assert!(!listing.can_create && !listing.enabled);
         assert_eq!(directory.space("spc_x").await.unwrap_err().code, "space_not_found");
     }
 }

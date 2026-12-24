@@ -4472,6 +4472,11 @@
             "title": "Last At",
             "type": "string"
           },
+          "media_count": {
+            "description": "Of `count`, the photos and videos.",
+            "title": "Media Count",
+            "type": "integer"
+          },
           "notify": {
             "description": "Post a system notification for it now, then acknowledge it as `notified`.",
             "title": "Notify",
@@ -4499,6 +4504,7 @@
           "user",
           "kind",
           "count",
+          "media_count",
           "day",
           "last_at",
           "sample_asset_ids",
@@ -5627,6 +5633,11 @@
             "title": "Can Create",
             "type": "boolean"
           },
+          "enabled": {
+            "description": "Whether shared spaces are on. While they are off, every other route of shared spaces answers `spaces_disabled`.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SpaceResponse"
@@ -5642,7 +5653,8 @@
         "required": [
           "items",
           "limit",
-          "can_create"
+          "can_create",
+          "enabled"
         ],
         "title": "SpacesResponse",
         "type": "object"

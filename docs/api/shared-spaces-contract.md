@@ -8,7 +8,7 @@ All routes live under `/api`, use the error model in [`error-model.md`](error-mo
 
 ## 1. Feature flag
 
-Setting `spaces_enabled` (boolean, env `BENTO_SPACES_ENABLED`, default `false` until the program's final gate, then `true`). While it is `false`: `GET /spaces` lists only the personal space, every other `/spaces` route answers `404 spaces_disabled`, the `space` parameter accepts only `personal`, and no client shows a shared-space entry point. The schema migration and the space-scoped sync engine are active regardless.
+Setting `spaces_enabled` (boolean, env `BENTO_SPACES_ENABLED`, default `false` until the program's final gate, then `true`). While it is `false`: `GET /spaces` lists only the personal space with `enabled: false`, every other `/spaces` route answers `404 spaces_disabled`, the `space` parameter accepts only `personal`, and no client shows a shared-space entry point. The schema migration and the space-scoped sync engine are active regardless.
 
 As implemented (Stage 35a): `Settings.spaces_enabled`, read only from the environment variable. It is not in the
 settings registry, so `/settings` neither shows nor changes it and a stored value is ignored. While it is off, or
@@ -161,7 +161,7 @@ Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP 
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/spaces` | – | `{items: [Space], limit: 4, can_create: bool}` (personal first, then by `joined_at`) |
+| GET | `/spaces` | – | `{items: [Space], limit: 4, can_create: bool, enabled: bool}` (personal first, then by `joined_at`) |
 | POST | `/spaces` | `{name, color}` | `Space` (creates the channels, keys and genesis; ≤ 10 s). `409 space_limit_reached`, `409 vault_not_ready` |
 | GET | `/spaces/{id}` | – | `Space` |
 | PATCH | `/spaces/{id}` | `{name?, color?, notify?}` | `Space`. `name`/`color` need the owner (`403 space_owner_required`); `notify` is this device's preference |
@@ -183,6 +183,11 @@ Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP 
  "error": {"code": "…", "message": "…", "details": {}} | null}
 ```
 
+- `enabled` says whether shared spaces are on here (§ 1). When it is `false` the rest reads like a person without shared
+  spaces, so clients decide with this field alone, never with `can_create`, which is also `false` while the personal
+  vault is not ready or no place is left.
+- `state` is `active` from the moment the space is mounted: no code path sets `bootstrapping` today. What says that the
+  first download is still under way is `bootstrap` not being `null`.
 - The personal space has `name: null` (clients show "Mi espacio"), `color: null`, `owner: null`.
 - `color` is one of `indigo`, `shu`, `green`, `amber`: four `space-*` tokens that alias hues the design system already has (accent, shu, success, folder). The default is the first one no other space of this person uses.
 - `pending_requests` (owner only) counts join requests awaiting a decision.
@@ -217,7 +222,7 @@ avatar, is `Cache-Control: no-store`. A change goes on when the client stops wai
 |---|---|---|---|
 | GET | `/spaces/{id}/members` | `?include_former` | `{items: [Member]}` (owner first, then by `added_at`) |
 | DELETE | `/spaces/{id}/members/{user_id}` | – | `{member: Member, telegram_removed: bool}` owner only. `409 space_owner_cannot_be_removed` |
-| GET | `/spaces/{id}/members/{user_id}/avatar` | – | small JPEG or 404 (Telegram profile photo, cached) |
+| GET | `/spaces/{id}/members/{user_id}/avatar` | – | small JPEG or 404 (Telegram profile photo; `Cache-Control: private, max-age=300`) |
 | POST | `/spaces/{id}/members/{user_id}/verify` | `{verified: bool, safety_emojis?: [str]}` | `Member` (records or clears the mark for the emojis currently shown). `409 space_request_changed` when `safety_emojis`, the ones that were on the screen, are not the member's now |
 
 `Member`: `{user_id, name, username, role, me: bool, added_at, removed_at, left_at, verified: bool, safety_emojis: ["🐙", …10] | null, key_changed: bool}`. `safety_emojis` is null for `me`. `key_changed` is true when a mark was recorded for other keys.
@@ -225,9 +230,17 @@ avatar, is `Cache-Control: no-store`. A change goes on when the client stops wai
 As implemented: `telegram_removed` says whether Telegram took the account out of both channels in this
 call; the removal is done only when `Space.pending_removals` no longer lists the person, and clients must not
 show it as done before (S35-R7). Removing someone already removed answers `true`. Photos are read from Telegram on each
-request, for members and for people with a request that was not dismissed (`space_member_not_found` otherwise); they are
-not cached, and the real adapter finds none for someone it has not met since the process started. The verification mark
-(`verify`, `verified`, `key_changed`) is not implemented.
+request, for members and for people with a request that was not dismissed (`space_member_not_found` otherwise); the
+engine keeps no copy of them (`avatar_checked_at` is not written), and only the client may reuse an answer, for five
+minutes. The real adapter finds none for someone it has not met since the process started.
+
+`verify` writes down the signing key whose emojis were compared, on this device only (Stage 35b). `verified` is true
+while it is the member's key, and `key_changed` when the member has another one now; `verified: false` clears the mark.
+Nobody marks themselves (`400 validation_failed`).
+
+When the emojis do not match, the organizer removes the person. **That Telegram account cannot join the same space again
+in this version** (`space_former_member`, and its ban from the channels is permanent), so clients must not offer to
+invite it again: the way on is a new space, or another Telegram account of that person.
 
 ## 6. Invitations
 
@@ -427,11 +440,21 @@ What other members did ("Novedades"):
 
 ```json
 {"id": "added:777:2026-12-23", "user": {"user_id": 777, "name": "Carlos Ruiz"}, "kind": "added|trashed",
- "count": 24, "day": "2026-12-23", "last_at": "ISO", "sample_asset_ids": ["asset_…"], "seen": false, "notify": true}
+ "count": 24, "media_count": 20, "day": "2026-12-23", "last_at": "ISO", "sample_asset_ids": ["asset_…"], "seen": false, "notify": true}
 ```
 
 - One entry per person, kind and day of this device's time zone. `sample_asset_ids` has the newest 50. `user.name` is
   `null` until the member's name arrives. Own actions, on any of this person's devices, are never in it.
+- `count` counts every file; `media_count`, those of them that are photos or videos. What to call them, in the strip and
+  in the notification alike:
+
+  | When | Spanish | English |
+  |---|---|---|
+  | `media_count == count` | "1 foto", "24 fotos" | "1 photo", "24 photos" |
+  | `media_count == 0` | "1 archivo", "24 archivos" | "1 file", "24 files" |
+  | anything else | "24 elementos" | "24 items" |
+
+  "Fotos" includes the videos, as the section Fotos does. The number is always `count`.
 - It is derived from the items: `added` counts what is still there, `trashed` what is still in the trash, with the content
   of trashed folders. It goes back 30 days at most, and starts when this device first caught up with the space: what a
   new device or a new member downloads is not news.
@@ -442,15 +465,18 @@ What other members did ("Novedades"):
 - `notify: true`: post one system notification for this entry now. The engine decides: only `added`, only while
   `Space.notify` is on, only what was not seen, and at most one per person and day of this device. It stays `true` until
   the client answers `mark: "notified"`.
-- `ack` sends back `id`, `count` and `last_at` exactly as they were shown, so what arrived in between stays new. Marks
+- `ack` sends back `id`, `count` and `last_at` exactly as they were shown (not `media_count`, which decides nothing), so what arrived in between stays new. Marks
   are kept on this device and survive restarts. Unknown ids are ignored.
 - New content fires the topic `library`, and `ack` fires `spaces`: read the news again on both.
 
-`GET /api/events` has the topic `spaces` (membership, invites, joins, space list, keys to compare, and what is under way), whoever caused the change: a request, the reconciler or sync. A pass that changes nothing shown does not fire it; usage and bootstrap progress do not either (`library` and `sync` do). Library topics are announced as today for any space. `jobs` also fires when a transfer advances and when the destination or the error of a backup source changes.
+`GET /api/events` has the topic `spaces` (membership, invites, joins, space list, keys to compare, and what is under way), whoever caused the change: a request, the reconciler or sync. The start and the end of the first download of a space fire it too (`bootstrap` appears or becomes `null`), also on a device that got the space without a join. A pass that changes nothing shown does not fire it; usage and how far that download got do not either (`library` and `sync` do). Library topics are announced as today for any space. `jobs` also fires when a transfer advances and when the destination or the error of a backup source changes.
 
 ## 9. Deep links and site
 
 - `bento://invite?v=1&d=…` and `https://<site>/invite#v=1&d=…` open the join preview; they never join by themselves.
+- `POST /spaces/joins/preview` and `POST /spaces/joins` also take the web link as the address bar shows it after the
+  site's redirect, `/invite/#…`, and its English page, `/en/invite#…` and `/en/invite/#…`. Clients pass on what was
+  pasted and do not rewrite it. `web_link` is always `/invite#…`.
 - Desktop: `parseDeepLink` returns `{kind: "invite", link}`; the web app navigates to `/invite?d=…`.
 - Android: `bento://invite` and the verified App Link `/invite`.
 - Site: `apps/site/src/invite/index.html` (+ `en/`), same behaviour as `/join` (reads the fragment locally, offers "Abrir Bento" and the downloads, no network request).
@@ -602,8 +628,8 @@ client handles `404 space_not_found` (the space ended here: go back to Mi espaci
 `409 space_not_ready` (its keys are on their way: say so and offer to retry) on every call about a space.
 
 **Switcher (all).** `GET /spaces`, again on the topic `spaces`. Pass `space` on every listing, drop the cursors when it
-changes, and pass `space_id` on everything that creates. `404 spaces_disabled` on any other `/spaces` route: hide every
-entry point. Released clients that send neither keep seeing the personal space.
+changes, and pass `space_id` on everything that creates. `enabled: false` (or `404 spaces_disabled` on any other
+`/spaces` route): hide every entry point. Released clients that send neither keep seeing the personal space.
 
 **Create and invite.** `POST /spaces` (`vault_not_ready`, `space_limit_reached`) → `POST /spaces/{id}/invites`
 (`space_sync_pending`: the space is still being published, repeat every second or so; `space_members_limit`,
@@ -612,7 +638,7 @@ entry point. Released clients that send neither keep seeing the personal space.
 
 **Join.** `POST /spaces/joins/preview` → `POST /spaces/joins` (`space_invite_invalid`, `space_invite_expired`,
 `space_invite_revoked`, `space_already_member`, `space_former_member`, `space_limit_reached`) → `GET /spaces/joins/{id}` on
-`spaces` until `completed`; then `GET /spaces` until `bootstrap` is `null`.
+`spaces` until `completed`; `GET /spaces`, on `spaces` too, until `bootstrap` is `null`.
 
 **Copy or move** (web, desktop, Android; the CLI with `spaces transfer`):
 
@@ -659,7 +685,8 @@ takes its files by itself; the others wait.
 **Novedades** (all but the CLI):
 
 1. On `library` and `spaces`, and when the app opens: `GET /spaces/{id}/events` of each active space.
-2. Strip: the newest entry with `kind: "added"` and `seen: false`. Tapping it opens `sample_asset_ids`; opening or
+2. Strip: the newest entry with `kind: "added"` and `seen: false`. Say "fotos", "archivos" or "elementos" by
+   `media_count` (§ 8). Tapping it opens `sample_asset_ids`; opening or
    dismissing it → `ack` `seen`.
 3. Notifications: for each entry with `notify: true`, post it, then `ack` `notified`. Nothing else decides; do not count
    days in the client. One process per device posts them: the desktop host, not each window; on Android, the engine's

@@ -44,6 +44,8 @@ pub struct SpaceAction {
     pub kind: SpaceEventKind,
     pub at: DateTime<Utc>,
     pub asset_id: String,
+    /// A photo or a video.
+    pub media: bool,
 }
 
 /// What one member did on one day of this device's calendar.
@@ -53,6 +55,8 @@ pub struct SpaceNews {
     pub user: SpacePerson,
     pub kind: SpaceEventKind,
     pub count: i64,
+    /// Of `count`, the photos and videos.
+    pub media_count: i64,
     pub day: NaiveDate,
     pub last_at: DateTime<Utc>,
     pub sample_asset_ids: Vec<String>,
@@ -127,6 +131,7 @@ pub fn group_news(mut actions: Vec<SpaceAction>, zone: Option<&str>) -> Vec<Spac
                 user: action.user.clone(),
                 kind: action.kind,
                 count: 0,
+                media_count: 0,
                 day,
                 last_at: action.at,
                 sample_asset_ids: Vec::new(),
@@ -137,6 +142,7 @@ pub fn group_news(mut actions: Vec<SpaceAction>, zone: Option<&str>) -> Vec<Spac
         });
         let entry = &mut news[position];
         entry.count += 1;
+        entry.media_count += i64::from(action.media);
         if entry.sample_asset_ids.len() < MAX_NEWS_SAMPLES {
             entry.sample_asset_ids.push(action.asset_id);
         }
@@ -291,6 +297,7 @@ mod tests {
             kind,
             at,
             asset_id: asset_id.to_owned(),
+            media: true,
         }
     }
 
@@ -331,6 +338,23 @@ mod tests {
         );
         assert_eq!(news[2].sample_asset_ids, ["after", "noon"]);
         assert_eq!(news[2].last_at, at(2, 15, 1));
+    }
+
+    #[test]
+    fn photos_and_videos_are_counted_apart_and_change_no_mark() {
+        let note = SpaceAction {
+            media: false,
+            ..added(2, at(2, 9, 0), "note")
+        };
+        let mut news = group_news(vec![added(2, at(2, 10, 0), "photo"), note.clone()], None);
+        assert_eq!((news[0].count, news[0].media_count), (2, 1));
+        assert_eq!(group_news(vec![note], None)[0].media_count, 0);
+        // What was shown is still told by `count` and `last_at` alone.
+        let mut marks = NewsMarks::default();
+        marks.mark(SpaceNewsMark::Seen, &[shown(&news[0])], at(2, 11, 0), None);
+        news[0].media_count = 2;
+        marks.apply(&mut news, true, at(2, 11, 0), None);
+        assert!(news[0].seen);
     }
 
     #[test]
