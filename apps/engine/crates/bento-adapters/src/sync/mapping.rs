@@ -9,14 +9,17 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value};
 
+use bento_domain::assets::AssetMode;
 use bento_domain::errors::DomainError;
+use bento_domain::ids::is_entity_id;
+use bento_domain::storage::{MAX_BLOB_PARTS, MAX_PART_BYTES};
 use bento_domain::sync::SyncEntity;
-use bento_domain::sync_codec::{coerce_int, display_str, float_repr};
+use bento_domain::sync_codec::{coerce_int, float_repr};
 
 use super::records::sql_error;
 
@@ -423,6 +426,13 @@ pub fn sql_to_json(value: &SqlValue) -> Value {
     }
 }
 
+// What a peer may write. Every device drops the same fields (no clock is recorded for them), so the newest value that
+// passes wins everywhere. Widening a rule needs a new field: older devices never keep what they dropped.
+
+/// Text columns and labels, in characters.
+const MAX_TEXT_CHARS: usize = 4096;
+/// 64 TiB: sums over a library stay far from the integer limits.
+const MAX_FILE_BYTES: i64 = 1 << 46;
 const PLAIN_INTS: [&str; 4] = ["size_bytes", "format_version", "rotation", "entry_count"];
 const NULLABLE_INTS: [&str; 7] = [
     "key_epoch",
@@ -434,7 +444,95 @@ const NULLABLE_INTS: [&str; 7] = [
     "motion_video_bytes",
 ];
 
-/// Column value for a wire value; `Err` on malformed input.
+/// The values an integer field may take.
+fn int_in_range(field: &str, value: i64) -> bool {
+    match field {
+        "size_bytes" | "motion_video_bytes" => (0..=MAX_FILE_BYTES).contains(&value),
+        "format_version" => (1..=i64::from(i32::MAX)).contains(&value),
+        "key_epoch" => (0..=i64::from(i32::MAX)).contains(&value),
+        "entry_count" | "width" | "height" => (0..=1_000_000).contains(&value),
+        "duration_ms" => (0..=1_000_000_000_000).contains(&value),
+        "taken_offset_min" => (-1440..=1440).contains(&value),
+        "rotation" => matches!(value, 0 | 90 | 180 | 270),
+        _ => true,
+    }
+}
+
+fn wire_int_in_range(field: &str, value: &Value) -> Result<SqlValue, String> {
+    let number = wire_int(value)?;
+    if int_in_range(field, number) {
+        Ok(SqlValue::Integer(number))
+    } else {
+        Err(format!("{field} is out of range"))
+    }
+}
+
+/// Enumerations that may grow: a value this version does not know is stored as it came and read as unknown, so it is
+/// there when the device updates. It only has to look like one.
+fn is_open_enum(entity: &SyncEntity, field: &str) -> bool {
+    match entity {
+        SyncEntity::Asset => matches!(field, "kind" | "media_subtype" | "placement" | "taken_source"),
+        SyncEntity::Blob => matches!(field, "kind" | "encryption_mode"),
+        _ => false,
+    }
+}
+
+fn is_enum_token(text: &str) -> bool {
+    (1..=32).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
+/// Fields that name another synced row.
+fn is_reference(field: &str) -> bool {
+    matches!(
+        field,
+        "asset_id" | "blob_id" | "folder_id" | "parent_id" | "album_id" | "replaced_by"
+    )
+}
+
+/// A wall time as `format_taken_local` writes it (`YYYY-MM-DDTHH:MM:SS.ffffff`), or at least its date.
+fn is_local_time(text: &str) -> bool {
+    let is_wall_time = text
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || matches!(byte, b'-' | b':' | b'.' | b'T' | b' '));
+    is_wall_time
+        && text.len() <= 32
+        && text.as_bytes().first().is_some_and(u8::is_ascii_digit)
+        && text
+            .get(..10)
+            .is_some_and(|day| NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok())
+}
+
+fn check_text(entity: &SyncEntity, field: &str, text: &str) -> Result<(), String> {
+    if is_open_enum(entity, field) {
+        return if is_enum_token(text) {
+            Ok(())
+        } else {
+            Err(format!("{field} is not a known kind of value"))
+        };
+    }
+    // Which app an item shows in: a row of an unknown one would show in neither.
+    if *entity == SyncEntity::Asset && field == "mode" && text.parse::<AssetMode>().is_err() {
+        return Err("mode is not a known one".to_owned());
+    }
+    if matches!(field, "taken_local" | "min_taken_local" | "max_taken_local")
+        && !text.is_empty()
+        && !is_local_time(text)
+    {
+        return Err(format!("{field} is not a local time"));
+    }
+    if is_reference(field) && !text.is_empty() && !is_entity_id(text) {
+        return Err(format!("{field} is not an id"));
+    }
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err(format!("{field} is too long"));
+    }
+    Ok(())
+}
+
+/// Column value for a wire value; `Err` on malformed or out of range input.
 pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<SqlValue, String> {
     if tracked.is_datetime(field) {
         return Ok(match parse_datetime(value)? {
@@ -459,25 +557,33 @@ pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<S
         };
     }
     if PLAIN_INTS.contains(&field) {
-        return Ok(SqlValue::Integer(wire_int(value)?));
+        return wire_int_in_range(field, value);
     }
     if NULLABLE_INTS.contains(&field) {
         return if value.is_null() {
             Ok(SqlValue::Null)
         } else {
-            Ok(SqlValue::Integer(wire_int(value)?))
+            wire_int_in_range(field, value)
         };
     }
     if field == "gps_lat" || field == "gps_lon" {
-        return if value.is_null() {
-            Ok(SqlValue::Null)
+        if value.is_null() {
+            return Ok(SqlValue::Null);
+        }
+        let degrees = wire_float(value)?;
+        let limit = if field == "gps_lat" { 90.0 } else { 180.0 };
+        return if (-limit..=limit).contains(&degrees) {
+            Ok(SqlValue::Real(degrees))
         } else {
-            Ok(SqlValue::Real(wire_float(value)?))
+            Err(format!("{field} is out of range"))
         };
     }
     match value {
         Value::Null => Ok(SqlValue::Null),
-        Value::String(text) => Ok(SqlValue::Text(text.clone())),
+        Value::String(text) => {
+            check_text(&tracked.entity, field, text)?;
+            Ok(SqlValue::Text(text.clone()))
+        }
         _ => Err(format!("{field} must be a string")),
     }
 }
@@ -552,6 +658,9 @@ pub fn parts_from_wire(blob_id: &str, value: &Value) -> Result<Vec<BlobPartRow>,
     let Value::Array(items) = value else {
         return Err("parts must be a list".to_owned());
     };
+    if items.len() > MAX_BLOB_PARTS {
+        return Err("too many parts".to_owned());
+    }
     let mut parts = Vec::with_capacity(items.len());
     for item in items {
         let get = |name: &str| -> Result<&Value, String> {
@@ -560,12 +669,20 @@ pub fn parts_from_wire(blob_id: &str, value: &Value) -> Result<Vec<BlobPartRow>,
                 _ => Err("part must be an object".to_owned()),
             }
         };
+        let message_id = wire_int(get("message_id")?)?;
+        if !(1..=i64::from(i32::MAX)).contains(&message_id) {
+            return Err("message_id is out of range".to_owned());
+        }
+        let size_bytes = wire_int(get("size_bytes")?)?;
+        if !(0..=MAX_PART_BYTES).contains(&size_bytes) {
+            return Err("part size is out of range".to_owned());
+        }
         parts.push(BlobPartRow {
             blob_ref_id: blob_id.to_owned(),
             part_index: wire_int(get("index")?)?,
-            channel_id: SqlValue::Text(display_str(get("channel_id")?)),
-            message_id: SqlValue::Text(display_str(get("message_id")?)),
-            size_bytes: wire_int(get("size_bytes")?)?,
+            channel_id: SqlValue::Text(wire_int(get("channel_id")?)?.to_string()),
+            message_id: SqlValue::Text(message_id.to_string()),
+            size_bytes,
         });
     }
     let mut indexes: Vec<i64> = parts.iter().map(|part| part.part_index).collect();
@@ -609,7 +726,7 @@ pub fn asset_ids_from_wire(pack_id: &str, value: &Value) -> Result<Vec<String>, 
         let Value::String(asset_id) = item else {
             return Err("invalid asset_id in thumbnail_pack".to_owned());
         };
-        if asset_id.is_empty() || asset_id.chars().count() > 64 {
+        if !is_entity_id(asset_id) {
             return Err("invalid asset_id in thumbnail_pack".to_owned());
         }
         if seen.insert(asset_id.clone()) {
@@ -680,11 +797,12 @@ pub fn parse_iso_datetime(text: &str) -> Option<DateTime<Utc>> {
     None
 }
 
-/// A wire timestamp: `null` or an ISO-8601 string.
+/// A wire timestamp: `null` or an ISO-8601 string of the years the catalog format can order as text.
 pub fn parse_datetime(value: &Value) -> Result<Option<DateTime<Utc>>, String> {
     match value {
         Value::Null => Ok(None),
         Value::String(text) => parse_iso_datetime(text)
+            .filter(|parsed| (1..=9999).contains(&parsed.year()))
             .map(Some)
             .ok_or_else(|| format!("Invalid isoformat string: {text:?}")),
         _ => Err("timestamps must be ISO-8601 strings".to_owned()),
@@ -938,6 +1056,100 @@ mod tests {
     }
 
     #[test]
+    fn values_out_of_range_are_refused() {
+        let accepted = [
+            (&ASSET, "size_bytes", json!(0)),
+            (&ASSET, "size_bytes", json!(MAX_FILE_BYTES)),
+            (&ASSET, "rotation", json!(270)),
+            (&ASSET, "taken_offset_min", json!(-720)),
+            (&ASSET, "gps_lat", json!(-90)),
+            (&ASSET, "gps_lon", json!(180.0)),
+            (&ASSET, "mode", json!("drive")),
+            (&ASSET, "taken_local", json!("2026-11-28T21:30:00.000000")),
+            (&THUMBNAIL_PACK, "min_taken_local", json!("2026-11-28T21:30:00")),
+            (&ASSET, "folder_id", json!("folder_1")),
+            (&ASSET, "folder_id", json!("")),
+            (&BLOB, "key_epoch", json!(1)),
+            (&DEVICE, "telegram_auth_hash", json!(i64::MIN)),
+            (&FOLDER, "deleted_at", json!("9999-12-31T00:00:00+00:00")),
+            (&FOLDER, "name", json!("n".repeat(MAX_TEXT_CHARS))),
+        ];
+        for (tracked, field, value) in accepted {
+            assert!(from_wire(tracked, field, &value).is_ok(), "{field} {value}");
+        }
+        let refused = [
+            (&ASSET, "size_bytes", json!(-1)),
+            (&ASSET, "size_bytes", json!(i64::MAX)),
+            (&ASSET, "size_bytes", json!(u64::MAX)),
+            (&ASSET, "width", json!(-4)),
+            (&ASSET, "duration_ms", json!(i64::MAX)),
+            (&ASSET, "motion_video_bytes", json!(-1)),
+            (&ASSET, "taken_offset_min", json!(100_000)),
+            (&ASSET, "rotation", json!(45)),
+            (&ASSET, "gps_lat", json!(90.5)),
+            (&ASSET, "gps_lon", json!(-181)),
+            (&ASSET, "mode", json!("elsewhere")),
+            (&ASSET, "taken_local", json!("some day")),
+            (&ASSET, "taken_local", json!("2026-13-01T00:00:00")),
+            (&ASSET, "taken_local", json!("2026-11-28 ñ")),
+            (&ASSET, "folder_id", json!("../folder")),
+            (&ASSET, "replaced_by", json!("a/b")),
+            (&BLOB, "asset_id", json!("..")),
+            (&BLOB, "key_epoch", json!(-1)),
+            (&BLOB, "format_version", json!(0)),
+            (&BLOB, "size_bytes", json!(i64::MIN)),
+            (&THUMBNAIL_PACK, "entry_count", json!(-1)),
+            (&FOLDER, "deleted_at", json!("0000-01-01T00:00:00+00:00")),
+            (&FOLDER, "name", json!("n".repeat(MAX_TEXT_CHARS + 1))),
+        ];
+        for (tracked, field, value) in refused {
+            assert!(from_wire(tracked, field, &value).is_err(), "{field} {value}");
+        }
+    }
+
+    #[test]
+    fn a_kind_of_a_newer_version_is_kept_as_it_came() {
+        for (tracked, field) in [
+            (&ASSET, "kind"),
+            (&ASSET, "media_subtype"),
+            (&ASSET, "placement"),
+            (&ASSET, "taken_source"),
+            (&BLOB, "kind"),
+            (&BLOB, "encryption_mode"),
+        ] {
+            assert_eq!(
+                from_wire(tracked, field, &json!("hologram_2")),
+                Ok(SqlValue::Text("hologram_2".into()))
+            );
+            for malformed in ["", "a b", "a\u{1b}[2J", &"x".repeat(33)] {
+                assert!(from_wire(tracked, field, &json!(malformed)).is_err(), "{field}");
+            }
+        }
+    }
+
+    #[test]
+    fn parts_are_bounded() {
+        let part = |index: usize, channel: Value, message: Value, size: i64| json!({"index": index, "channel_id": channel, "message_id": message, "size_bytes": size});
+        assert!(parts_from_wire("b", &json!([part(0, json!("-1001"), json!("7"), 0)])).is_ok());
+        for bad in [
+            part(0, json!("me"), json!(7), 1),
+            part(0, json!(-1001), json!(0), 1),
+            part(0, json!(-1001), json!(-7), 1),
+            part(0, json!(-1001), json!(i64::from(i32::MAX) + 1), 1),
+            part(0, json!(-1001), json!("abc"), 1),
+            part(0, json!(-1001), json!(7), -1),
+            part(0, json!(-1001), json!(7), i64::MAX),
+        ] {
+            assert!(parts_from_wire("b", &json!([bad.clone()])).is_err(), "{bad}");
+        }
+        let many: Vec<Value> = (0..=MAX_BLOB_PARTS)
+            .map(|index| part(index, json!(-1001), json!(index + 1), 1))
+            .collect();
+        assert!(parts_from_wire("b", &Value::Array(many.clone())).is_err());
+        assert!(parts_from_wire("b", &Value::Array(many[..MAX_BLOB_PARTS].to_vec())).is_ok());
+    }
+
+    #[test]
     fn parts_use_integer_ids_on_the_wire_and_must_be_contiguous() {
         let parts = vec![
             BlobPartRow {
@@ -1009,6 +1221,7 @@ mod tests {
             vec!["x", "y"]
         );
         assert!(asset_ids_from_wire("p", &json!([""])).is_err());
+        assert!(asset_ids_from_wire("p", &json!(["../x"])).is_err());
         assert!(asset_ids_from_wire("p", &json!("x")).is_err());
     }
 

@@ -109,7 +109,10 @@ fn member_value(field: &str, value: &Value) -> Result<Option<SqlValue>, String> 
             _ => Err("expected base64url".to_owned()),
         },
         "key_version" if value.is_null() => Ok(None),
-        "key_version" => wire_int(value).map(|version| Some(SqlValue::Integer(version))),
+        "key_version" => match wire_int(value)? {
+            version if (0..=i64::from(i32::MAX)).contains(&version) => Ok(Some(SqlValue::Integer(version))),
+            _ => Err("key_version is out of range".to_owned()),
+        },
         "added_at" => Ok(db_datetime(value)?.map(SqlValue::Text)),
         "removed_at" | "left_at" => Ok(Some(db_datetime(value)?.map_or(SqlValue::Null, SqlValue::Text))),
         _ => Err("unknown field".to_owned()),

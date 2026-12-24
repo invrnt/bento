@@ -44,12 +44,14 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
+use bento_domain::ids::{is_entity_id, is_remote_blob_id};
 use bento_domain::photo_layout::is_photo_folder_id;
 use bento_domain::space_rules::{self, OpTarget, Registry, is_attributed};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_merge::{DEFAULT_CYCLE_LIMIT, cycle_breaker, find_folder_cycle};
 use bento_domain::sync_state::{BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES};
+use bento_domain::telegram::is_same_channel;
 use bento_ports::indexing::SyncIndexTriggerPort;
 use bento_ports::sync::{
     AttributionRow, EntityState, EntityStateStream, PurgedEntry, SignedApply, SyncApplyPort, SyncOutboxPort,
@@ -59,11 +61,13 @@ use crate::db::engine::Database;
 use crate::db::exif_repair::repair_asset;
 use crate::db::models::{JsonDumpStyle, dump_json};
 use crate::repositories::space_filter::release_foreign_children;
+use crate::spaces::trash_seen;
 
+use super::files_channel::files_channel_id;
 use super::index_data::AssetIndexData;
 use super::mapping::BlobPartRow;
 use super::mapping::{
-    ALBUM_ITEM, ASSET, ASSET_IDS_FIELD, ASSET_SOURCE, PARTS_FIELD, REMOTE_OBJECT_KEY_PREFIX, REMOVED_FIELD, Row,
+    ALBUM_ITEM, ASSET, ASSET_IDS_FIELD, ASSET_SOURCE, BLOB, PARTS_FIELD, REMOTE_OBJECT_KEY_PREFIX, REMOVED_FIELD, Row,
     TELEGRAM_BACKEND, TrackedModel, asset_ids_from_wire, by_entity, col, col_text, fetch_by_columns, fetch_row,
     format_datetime, from_wire, parse_db_datetime, parts_from_wire, query_rows, split_album_item_key,
     split_composite_key, to_db_datetime,
@@ -700,6 +704,10 @@ struct ApplyContext<'c> {
     device_id: Option<String>,
     hlc: Option<HlcCursor<'c>>,
     source: Option<String>,
+    /// Who signed the op being applied (shared spaces, ops only).
+    signer: Option<i64>,
+    /// The Files channel of the space, once read.
+    files_channel: Option<Option<i64>>,
     reviewed: bool,
     removed_devices: Option<HashSet<String>>,
     clocks: HashMap<EntityKey, BTreeMap<String, String>>,
@@ -740,6 +748,8 @@ impl<'c> ApplyContext<'c> {
             device_id,
             hlc,
             source,
+            signer: None,
+            files_channel: None,
             reviewed,
             removed_devices: None,
             clocks: HashMap::new(),
@@ -776,6 +786,10 @@ impl<'c> ApplyContext<'c> {
                 "Integrity: skipped a {} op whose clock runs ahead of this device",
                 operation.entity.as_str()
             );
+            return Ok((0, BTreeSet::new()));
+        }
+        if !is_valid_key(&operation.entity, &operation.entity_id) {
+            tracing::warn!(target: LOGGER, "Integrity: skipped a {} op with a malformed id", operation.entity.as_str());
             return Ok((0, BTreeSet::new()));
         }
         self.observe(&operation.hlc);
@@ -832,7 +846,10 @@ impl<'c> ApplyContext<'c> {
     fn apply_signed_op(&mut self, operation: &SyncOperation, signer: i64) -> Result<i64, DomainError> {
         let attributed = is_attributed(operation.entity) && operation.kind == SyncOpKind::Upsert;
         let existed = attributed && self.exists(&operation.entity, &operation.entity_id)?;
-        let (applied, written) = self.apply_op_fields(operation)?;
+        self.signer = Some(signer);
+        let result = self.apply_op_fields(operation);
+        self.signer = None;
+        let (applied, written) = result?;
         if attributed && !written.is_empty() {
             let created = !existed && self.exists(&operation.entity, &operation.entity_id)?;
             let attribution = space_rules::attribution(operation, signer, created, written.contains("deleted_at"));
@@ -886,27 +903,46 @@ impl<'c> ApplyContext<'c> {
         })
     }
 
-    /// The creator of the asset whose content an upsert would rewrite (`OpTarget::rewrites_content_of`).
+    /// The creator of the asset whose content an upsert would rewrite (`OpTarget::rewrites_content_of`). A row that
+    /// moves to another asset rewrites both; an asset that is not here has no known creator. Assets are posted before
+    /// their originals, so the order of the channel gives every device the same answer.
     fn rewrites_content_of(&self, operation: &SyncOperation) -> Result<Option<Option<i64>>, DomainError> {
         let entity_id = &operation.entity_id;
         let creator = |asset_id: &str| space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Asset, asset_id);
         match operation.entity {
             SyncEntity::Blob | SyncEntity::Thumbnail => {
                 let tracked = by_entity(&operation.entity).expect("a tracked entity");
+                let named = match operation
+                    .fields
+                    .get("asset_id")
+                    .map(|id| from_wire(tracked, "asset_id", id))
+                {
+                    Some(Ok(SqlValue::Text(asset_id))) if !asset_id.is_empty() => Some(asset_id),
+                    _ => None,
+                };
                 if let Some(row) = fetch_row(self.conn, tracked, entity_id)? {
-                    let asset_id = col_text(&row, "asset_id").filter(|id| !id.is_empty());
-                    return Ok(Some(match asset_id {
-                        Some(asset_id) => creator(&asset_id)?,
+                    let current = col_text(&row, "asset_id").filter(|id| !id.is_empty());
+                    let author = match &current {
+                        Some(asset_id) => creator(asset_id)?,
                         None => None,
-                    }));
+                    };
+                    return Ok(Some(
+                        match named.filter(|asset_id| current.as_ref() != Some(asset_id)) {
+                            Some(asset_id) if creator(&asset_id)? != author => None,
+                            _ => author,
+                        },
+                    ));
                 }
-                let text = |field: &str| operation.fields.get(field).and_then(Value::as_str);
-                // A new row without a readable `kind` becomes an original (`default_values`).
-                let new_original =
-                    operation.entity == SyncEntity::Blob && text("kind").is_none_or(|kind| kind == "original");
-                match text("asset_id").filter(|_| new_original) {
-                    Some(asset_id) if fetch_row(self.conn, &ASSET, asset_id)?.is_some() => Ok(Some(creator(asset_id)?)),
-                    _ => Ok(None),
+                // A new row without a readable `kind` becomes an original (`creator`).
+                let kind = operation
+                    .fields
+                    .get("kind")
+                    .map(|value| from_wire(&BLOB, "kind", value));
+                let new_original = operation.entity == SyncEntity::Blob
+                    && !matches!(kind, Some(Ok(SqlValue::Text(kind))) if kind != "original");
+                match named.filter(|_| new_original) {
+                    Some(asset_id) => Ok(Some(creator(&asset_id)?)),
+                    None => Ok(None),
                 }
             }
             SyncEntity::Asset => {
@@ -968,6 +1004,10 @@ impl<'c> ApplyContext<'c> {
 
     fn apply_state(&mut self, state: &EntityState) -> Result<i64, DomainError> {
         if !self.in_scope(&state.entity) {
+            return Ok(0);
+        }
+        if !is_valid_key(&state.entity, &state.entity_id) {
+            tracing::warn!(target: LOGGER, "Integrity: skipped a snapshot {} with a malformed id", state.entity.as_str());
             return Ok(0);
         }
         let snapshot_clocks: BTreeMap<String, String> = state
@@ -1039,7 +1079,7 @@ impl<'c> ApplyContext<'c> {
             }
             return Ok(0);
         }
-        if !self.in_scope(&entity) || space_apply::is_space_entity(&entity) {
+        if !self.in_scope(&entity) || space_apply::is_space_entity(&entity) || !is_valid_key(&entity, entity_id) {
             return Ok(0);
         }
         self.purge(&entity, entity_id, hlc)
@@ -1192,6 +1232,7 @@ impl<'c> ApplyContext<'c> {
                     &[folder_id, space.as_str(), hlc],
                 )?;
             }
+            trash_seen::forget_put_at_root(self.conn, &space).map_err(sql_error)?;
             // Whoever made the folder that was purged did not make this one.
             self.exec(
                 "UPDATE folders SET added_by_user_id = NULL WHERE id = ?1 AND space_id = ?2",
@@ -1247,10 +1288,46 @@ impl<'c> ApplyContext<'c> {
     /// If this is a dated folder that came back, what waited for it goes in.
     fn put_back(&mut self, entity: &SyncEntity, entity_id: &str) -> Result<(), DomainError> {
         if self.last_dated_purge(entity, entity_id)?.is_some() && !self.is_purged(entity, entity_id)? {
-            let folders = placements::put_back(self.conn, &self.space_id, entity_id)?;
-            self.touched_folders.extend(folders);
+            for placed in placements::put_back(self.conn, &self.space_id, entity_id)? {
+                self.stamp_put_back(&placed)?;
+                if placed.entity == SyncEntity::Folder {
+                    self.touched_folders.insert(placed.entity_id);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// The folder may have gone to the trash here before this went in it: it counts from now, like anything put in a
+    /// trashed folder ([`Self::stamp_trash`]). What is in the trash by itself keeps its date.
+    fn stamp_put_back(&self, placed: &Placement) -> Result<(), DomainError> {
+        let Some((table, _)) = parent_field(&placed.entity) else {
+            return Ok(());
+        };
+        let trashed: bool = self
+            .conn
+            .query_row(
+                &format!("SELECT deleted_at IS NOT NULL FROM {table} WHERE id = ?"),
+                [placed.entity_id.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(sql_error)?;
+        if trashed {
+            return Ok(());
+        }
+        let entity = placed.entity.as_str();
+        if !trash_seen::is_in_trash(self.conn, &self.space_id, &placed.folder_id).map_err(sql_error)? {
+            return trash_seen::remove(self.conn, entity, &placed.entity_id).map_err(sql_error);
+        }
+        let stamp = trash_seen::Stamp {
+            entity,
+            entity_id: &placed.entity_id,
+            space_id: &self.space_id,
+            deleted_at: None,
+            seen_at: &self.now_text,
+            by_user_id: self.signer,
+        };
+        trash_seen::put(self.conn, &stamp).map_err(sql_error)
     }
 
     fn purge(&mut self, entity: &SyncEntity, entity_id: &str, hlc: &str) -> Result<i64, DomainError> {
@@ -1329,7 +1406,9 @@ impl<'c> ApplyContext<'c> {
             "UPDATE assets SET folder_id = NULL WHERE folder_id = ? AND space_id = ?",
             &[folder_id, space],
         )?;
-        self.exec("DELETE FROM folders WHERE id = ? AND space_id = ?", &[folder_id, space])
+        self.exec("DELETE FROM folders WHERE id = ? AND space_id = ?", &[folder_id, space])?;
+        trash_seen::remove(self.conn, "folder", folder_id).map_err(sql_error)?;
+        trash_seen::forget_put_at_root(self.conn, space).map_err(sql_error)
     }
 
     fn purge_asset(&mut self, asset_id: &str) -> Result<(), DomainError> {
@@ -1356,6 +1435,7 @@ impl<'c> ApplyContext<'c> {
         )?;
         self.exec("UPDATE jobs SET asset_id = NULL WHERE asset_id = ?", &[asset_id])?;
         self.exec("DELETE FROM assets WHERE id = ? AND space_id = ?", &[asset_id, &space])?;
+        trash_seen::remove(self.conn, "asset", asset_id).map_err(sql_error)?;
         self.outcome.purged_assets.push(asset_id.to_owned());
         self.outcome.index_work.remove(asset_id);
         self.outcome.touched_assets.remove(asset_id);
@@ -1510,7 +1590,11 @@ impl<'c> ApplyContext<'c> {
         if *entity == SyncEntity::Blob {
             if let Some(value) = fields.get(PARTS_FIELD) {
                 match parts_from_wire(entity_id, value) {
-                    Ok(parsed) => parts = Some(parsed),
+                    Ok(parsed) if self.in_files_channel(&parsed)? => parts = Some(parsed),
+                    Ok(_) => tracing::warn!(
+                        target: LOGGER,
+                        "Integrity: skipped blob parts outside the Files channel of the space"
+                    ),
                     Err(_) => tracing::warn!(target: LOGGER, "Skipped malformed blob parts"),
                 }
             }
@@ -1580,7 +1664,7 @@ impl<'c> ApplyContext<'c> {
         if tracked.updated_at {
             assignments.push(("updated_at".to_owned(), SqlValue::Text(self.now_text.clone())));
         }
-        match row {
+        match &row {
             None => {
                 let mut columns = self.creator(tracked, entity_id, &key_values);
                 for (column, value) in assignments {
@@ -1610,6 +1694,9 @@ impl<'c> ApplyContext<'c> {
                         .map_err(sql_error)?;
                 }
             }
+        }
+        if !parent_field.is_empty() {
+            self.stamp_trash(entity, entity_id, parent_field, row.as_ref(), &values)?;
         }
         if let Some(parts) = &parts {
             self.replace_parts(entity_id, parts)?;
@@ -1649,6 +1736,88 @@ impl<'c> ApplyContext<'c> {
             written.insert(ASSET_IDS_FIELD.to_owned());
         }
         Ok(written)
+    }
+
+    /// Whether every part is in the Files channel of this space. A device that does not know the channel cannot tell;
+    /// the blob store checks again before it reads or deletes anything.
+    fn in_files_channel(&mut self, parts: &[BlobPartRow]) -> Result<bool, DomainError> {
+        let channel = match self.files_channel {
+            Some(known) => known,
+            None => {
+                let read = files_channel_id(self.conn, &self.space_id)?;
+                self.files_channel = Some(read);
+                read
+            }
+        };
+        let Some(channel) = channel else {
+            return Ok(true);
+        };
+        Ok(parts
+            .iter()
+            .all(|part| stored_id(&part.channel_id).is_some_and(|part_channel| is_same_channel(part_channel, channel))))
+    }
+
+    /// Shared spaces: note when this device first saw a folder or asset in the trash, whatever date the op claims
+    /// (`spaces::trash_seen`). `before` is the row this write changed (`None` when it created it).
+    fn stamp_trash(
+        &self,
+        entity: &SyncEntity,
+        entity_id: &str,
+        parent_field: &str,
+        before: Option<&Row>,
+        values: &BTreeMap<String, SqlValue>,
+    ) -> Result<(), DomainError> {
+        let moved = match (before, values.get(parent_field)) {
+            (_, None) => false,
+            (Some(before), Some(parent)) => col(before, parent_field) != parent,
+            (None, Some(_)) => true,
+        };
+        if self.personal || (before.is_some() && !moved && !values.contains_key("deleted_at")) {
+            return Ok(());
+        }
+        let was = before.and_then(|row| col_text(row, "deleted_at"));
+        let is = match values.get("deleted_at") {
+            Some(SqlValue::Text(at)) => Some(at.clone()),
+            Some(_) => None,
+            None => was.clone(),
+        };
+        let entity = entity.as_str();
+        let seen_at = match (&was, &is) {
+            (Some(was), Some(is)) if was == is => return Ok(()),
+            // Another date for something already in the trash moves nothing.
+            (Some(was), Some(_)) => trash_seen::start_of(self.conn, entity, entity_id, was)
+                .map_err(sql_error)?
+                .min(self.now_text.clone()),
+            (None, Some(_)) => self.now_text.clone(),
+            (_, None) => {
+                if before.is_some() && was.is_none() && !moved {
+                    return Ok(());
+                }
+                // Not in the trash itself, but what is in a trashed folder goes with it.
+                let parent = match values.get(parent_field) {
+                    Some(SqlValue::Text(parent)) => Some(parent.clone()),
+                    Some(_) => None,
+                    None => before.and_then(|row| col_text(row, parent_field)),
+                };
+                let in_trash = match parent.filter(|parent| !parent.is_empty()) {
+                    Some(parent) => trash_seen::is_in_trash(self.conn, &self.space_id, &parent).map_err(sql_error)?,
+                    None => false,
+                };
+                if !in_trash {
+                    return trash_seen::remove(self.conn, entity, entity_id).map_err(sql_error);
+                }
+                self.now_text.clone()
+            }
+        };
+        let stamp = trash_seen::Stamp {
+            entity,
+            entity_id,
+            space_id: &self.space_id,
+            deleted_at: is.as_deref(),
+            seen_at: &seen_at,
+            by_user_id: self.signer,
+        };
+        trash_seen::put(self.conn, &stamp).map_err(sql_error)
     }
 
     /// Column values of a row first created by a remote op (`_CREATORS`), before the op's own values.
@@ -1747,17 +1916,12 @@ impl<'c> ApplyContext<'c> {
     }
 
     fn replace_parts(&self, blob_id: &str, parts: &[BlobPartRow]) -> Result<(), DomainError> {
-        let wanted: Vec<i64> = parts.iter().map(|part| part.part_index).collect();
-        let marks = vec!["?"; wanted.len()].join(", ");
-        let mut params = vec![SqlValue::Text(blob_id.to_owned())];
-        params.extend(wanted.iter().map(|index| SqlValue::Integer(*index)));
-        let sql = if wanted.is_empty() {
-            "DELETE FROM blob_parts WHERE blob_ref_id = ?".to_owned()
-        } else {
-            format!("DELETE FROM blob_parts WHERE blob_ref_id = ? AND part_index NOT IN ({marks})")
-        };
+        // Indexes are contiguous from 0 (`parts_from_wire`).
         self.conn
-            .execute(&sql, rusqlite::params_from_iter(params.iter()))
+            .execute(
+                "DELETE FROM blob_parts WHERE blob_ref_id = ? AND part_index >= ?",
+                rusqlite::params![blob_id, parts.len() as i64],
+            )
             .map_err(sql_error)?;
         let mut sorted: Vec<&BlobPartRow> = parts.iter().collect();
         sorted.sort_by_key(|part| part.part_index);
@@ -2204,11 +2368,44 @@ impl<'c> ApplyContext<'c> {
     }
 }
 
+/// Whether an id has the shape of the ids of its entity (`bento_domain::ids`): caches and exports make paths of them.
+/// Devices, members and spaces have their own rules.
+fn is_valid_key(entity: &SyncEntity, entity_id: &str) -> bool {
+    match entity {
+        SyncEntity::Folder
+        | SyncEntity::Asset
+        | SyncEntity::Album
+        | SyncEntity::Thumbnail
+        | SyncEntity::ThumbnailPack
+        | SyncEntity::AssetIndex => is_entity_id(entity_id),
+        SyncEntity::Blob => is_remote_blob_id(entity_id),
+        SyncEntity::AlbumItem => split_album_item_key(entity_id)
+            .is_ok_and(|(album_id, asset_id)| is_entity_id(&album_id) && is_entity_id(&asset_id)),
+        SyncEntity::AssetSource => {
+            split_composite_key(&ASSET_SOURCE, entity_id).is_ok_and(|parts| is_entity_id(&parts[0]))
+        }
+        SyncEntity::Device
+        | SyncEntity::Space
+        | SyncEntity::Member
+        | SyncEntity::SpaceMembership
+        | SyncEntity::SpaceInvite => true,
+    }
+}
+
 /// The op that creates a folder, asset or album: `created_at` never changes, so no other op carries it.
 fn is_creation(operation: &SyncOperation) -> bool {
     is_attributed(operation.entity)
         && operation.kind == SyncOpKind::Upsert
         && operation.fields.contains_key("created_at")
+}
+
+/// An id column stored as text.
+fn stored_id(value: &SqlValue) -> Option<i64> {
+    match value {
+        SqlValue::Integer(id) => Some(*id),
+        SqlValue::Text(text) => text.parse().ok(),
+        _ => None,
+    }
 }
 
 /// Whether this `created_at` is one a folder can be written with.

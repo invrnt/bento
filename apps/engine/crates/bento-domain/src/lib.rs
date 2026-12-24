@@ -20,6 +20,7 @@ pub mod events;
 pub mod exif;
 pub mod file_io;
 pub mod filenames;
+pub mod ids;
 pub mod imports;
 pub mod indexing;
 pub mod jobs;

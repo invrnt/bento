@@ -20,6 +20,9 @@ pub const MAX_LISTED_TRANSFERS: usize = 100;
 /// `error` of a `stored` item whose original is being sent to the trash, written before that is done: a process that
 /// stops in between leaves a trace an undo can follow.
 pub const TRASHING_ORIGINAL: &str = "trashing_original";
+/// `error` of a `stored` item whose copy is known to hold the bytes of the original: this device stored them, or
+/// downloaded them from the target space and compared them.
+pub const COPY_VERIFIED: &str = "copy_verified";
 
 /// Unknown, or finished longer ago than [`TRANSFER_RETENTION_DAYS`].
 pub const SPACE_TRANSFER_NOT_FOUND: &str = "space_transfer_not_found";
@@ -27,6 +30,8 @@ pub const SPACE_TRANSFER_NOT_FOUND: &str = "space_transfer_not_found";
 pub const SPACE_TRANSFER_UPLOAD_FAILED: &str = "space_transfer_upload_failed";
 /// Somebody trashed the copy before the move was done: the original stays.
 pub const SPACE_TRANSFER_COPY_GONE: &str = "space_transfer_copy_gone";
+/// The target space lists the same file, added by somebody else, but what is there is not this file: the original stays.
+pub const SPACE_TRANSFER_COPY_UNVERIFIED: &str = "space_transfer_copy_unverified";
 
 crate::str_enum! {
     pub enum TransferMode {
@@ -189,6 +194,10 @@ impl SpaceTransfer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredCopy {
     pub item: TransferItem,
+    /// This person added it, or it is in their personal space.
+    pub own: bool,
+    /// Another member added it: only their word says what is in it.
+    pub of_another_member: bool,
     /// In the target space and not in its trash, nor inside a folder that is.
     pub live: bool,
     /// This device knows a file for its original, here or in the cloud.
@@ -197,6 +206,15 @@ pub struct StoredCopy {
     pub in_cloud: bool,
     /// Its upload was given up (Activity offers to retry it).
     pub upload_failed: bool,
+}
+
+impl StoredCopy {
+    /// Whether this person knows that the copy holds the bytes of the original, so that it may take its place. An
+    /// upload is only given up for a copy this device stored.
+    pub fn is_vouched_for(&self) -> bool {
+        let known = [COPY_VERIFIED, TRASHING_ORIGINAL, SPACE_TRANSFER_UPLOAD_FAILED];
+        self.own || self.item.error.as_deref().is_some_and(|error| known.contains(&error))
+    }
 }
 
 /// A folder of a selected tree.

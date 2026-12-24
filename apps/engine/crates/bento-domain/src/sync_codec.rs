@@ -54,7 +54,7 @@ pub fn encode_vector(vector: &[f64]) -> String {
 
 pub fn decode_vector(text: &str, dimensions: i64) -> Result<Vec<f64>, DomainError> {
     let raw = b64url_decode(text)?;
-    if dimensions < 1 || raw.len() as i64 != dimensions * 4 {
+    if dimensions < 1 || dimensions.checked_mul(4) != Some(raw.len() as i64) {
         return Err(DomainError::validation_failed(
             "Embedding vector does not match its dimensions",
             None,
@@ -320,6 +320,7 @@ mod tests {
         assert_eq!(decode_vector(&encoded, 2).expect("decodes"), vec![0.0, 1.0]);
         assert!(decode_vector(&encoded, 3).is_err());
         assert!(decode_vector(&encoded, 0).is_err());
+        assert!(decode_vector(&encoded, i64::MAX).is_err());
         assert!(decode_vector(&encode_vector(&[f64::NAN]), 1).is_err());
     }
 

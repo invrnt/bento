@@ -136,6 +136,10 @@ pub trait RemotePartStorePort: Send + Sync {
 
     async fn read_part_range(&self, part: &RemotePart, offset: i64, length: i64) -> Result<Vec<u8>, DomainError>;
 
+    /// The document name of each part's message, in order; `None` when there is no such document (any more).
+    async fn part_names(&self, parts: &[RemotePart]) -> Result<Vec<Option<String>>, DomainError>;
+
+    /// Deletes messages of channels only. Those that are gone, or that this person may not delete, are skipped.
     async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError>;
 }
 

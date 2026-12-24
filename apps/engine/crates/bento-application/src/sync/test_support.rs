@@ -904,6 +904,14 @@ impl MemorySyncTransport {
         self.add(kind, Some(document), None, options)
     }
 
+    /// Somebody who controls the channel puts another document in the place of a posted one, without marking it edited.
+    pub fn replace_document(&self, message_id: i64, document: Vec<u8>) {
+        let mut inner = self.inner.lock();
+        let message = inner.messages.get_mut(&message_id).expect("posted message");
+        message.reference.size_bytes = document.len() as i64;
+        message.document = Some(document);
+    }
+
     pub fn add_text(&self, kind: SyncMessageKind, text: &str, edited: bool) -> i64 {
         self.add(
             kind,

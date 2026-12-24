@@ -384,7 +384,8 @@ fn member_rows_are_never_purged_and_ids_must_be_numeric() {
         } else {
             Map::new()
         };
-        for entity_id in ["abc", "1.5", ""] {
+        let other_spellings = [format!("+{A}"), format!("0{A}")];
+        for entity_id in ["abc", "1.5", "", &other_spellings[0], &other_spellings[1]] {
             let operation = op(SyncEntity::Member, entity_id, kind, op_fields.clone());
             let target = OpTarget {
                 exists: true,

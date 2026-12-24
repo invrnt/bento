@@ -104,6 +104,7 @@ INSERT INTO sync_outbox (op_id, hlc, entity, entity_id, kind, fields, size_bytes
   VALUES ('op_{tag}', '1', 'asset', 'asset_{tag}', 'upsert', '{}', 2, '{at}', '{space}');
 INSERT INTO sync_field_clocks (space_id, entity, entity_id, field, hlc) VALUES ('{space}', 'asset', 'asset_{tag}', 'filename', '1');
 INSERT INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) VALUES ('{space}', 'asset', 'purged_{tag}', '1', '{at}');
+INSERT INTO trash_seen (entity, entity_id, space_id, deleted_at, seen_at) VALUES ('asset', 'trashed_{tag}', '{space}', '{at}', '{at}');
 INSERT INTO sync_applied_batches (space_id, batch_id, message_id, applied_at) VALUES ('{space}', 'bat_{tag}', {n}, '{at}');
 INSERT INTO space_sync_state (space_id, key, value, updated_at) VALUES ('{space}', 'last_applied_message_id', '{n}', '{at}');
 INSERT INTO space_events (space_id, user_id, day, kind, last_at, sample_asset_ids)

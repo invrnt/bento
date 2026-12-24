@@ -310,3 +310,19 @@ fn malformed_or_mismatched_spaces_are_unknown() {
     assert_eq!(valid_space(Some(&Value::Null), 4), None);
     assert_eq!(valid_space(Some(&json!(unknown_peer_space_id("mock", 4))), 4), None);
 }
+
+#[tokio::test]
+async fn the_index_of_an_unknown_asset_is_left_out() {
+    let (_dir, db) = test_db();
+    let data = AssetIndexData::new(db.clone(), clock(), Some(3), None, None);
+    let mut fields = embedding_fields("managed", 3, &unit(&[1.0, 0.0, 0.0]), None, None, None);
+    fields.insert("ocr_text".to_string(), json!("texto"));
+    fields.insert("pdf_pages".to_string(), json!([{"page": 1, "text": "texto"}]));
+
+    data.write("asset_nobody_sent", &fields).await.unwrap();
+    assert!(chunk_spaces(&db, "asset_nobody_sent").is_empty());
+
+    add_assets(&db, &["asset_nobody_sent"]);
+    data.write("asset_nobody_sent", &fields).await.unwrap();
+    assert_eq!(chunk_spaces(&db, "asset_nobody_sent").len(), 1);
+}

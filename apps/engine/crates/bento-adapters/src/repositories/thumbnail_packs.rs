@@ -15,7 +15,11 @@ use bento_ports::thumbnail_packs::{
 use crate::backup::pipeline::COPIES_BEING_UNDONE;
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{BlobRefModel, Model, ThumbnailPackEntryModel, ThumbnailPackModel, query_models, read_column};
-use crate::repositories::mappers::{blob_refs_with_parts, merge_blob_ref};
+use crate::repositories::mappers::{blob_refs_by_id, merge_blob_ref};
+use crate::repositories::space_filter::BLOB_OF_ITS_SPACE;
+
+/// Packs of one asset looked at for one this version can read.
+const MAX_PACKS_TRIED: usize = 8;
 
 #[derive(Clone)]
 pub struct SQLiteThumbnailPackCatalog {
@@ -48,22 +52,33 @@ impl SQLiteThumbnailPackCatalog {
                 "SELECT {}, {}, {} FROM thumbnail_packs \
                  JOIN thumbnail_pack_entries ON thumbnail_pack_entries.pack_id = thumbnail_packs.id \
                  JOIN blob_refs ON blob_refs.id = thumbnail_packs.blob_ref_id \
+                 JOIN assets ON assets.id = thumbnail_pack_entries.asset_id \
                  WHERE thumbnail_pack_entries.asset_id = ? AND thumbnail_packs.deleted_at IS NULL \
-                 ORDER BY thumbnail_packs.created_at DESC, thumbnail_packs.id DESC LIMIT 1",
+                 AND thumbnail_packs.space_id = assets.space_id AND {BLOB_OF_ITS_SPACE} \
+                 ORDER BY thumbnail_packs.created_at DESC, thumbnail_packs.id DESC LIMIT {MAX_PACKS_TRIED}",
                 ThumbnailPackModel::select_columns("thumbnail_packs"),
                 ThumbnailPackEntryModel::select_columns("thumbnail_pack_entries"),
                 BlobRefModel::select_columns("blob_refs"),
             );
             let mut statement = conn.prepare(&sql)?;
-            let mut rows = statement.query([asset_id])?;
-            let Some(row) = rows.next()? else {
+            let rows = statement
+                .query_map([asset_id], |row| {
+                    Ok((
+                        ThumbnailPackModel::from_row_at(row, 0)?,
+                        ThumbnailPackEntryModel::from_row_at(row, pack_columns)?,
+                        BlobRefModel::from_row_at(row, pack_columns + entry_columns)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let models: Vec<BlobRefModel> = rows.iter().map(|row| row.2.clone()).collect();
+            let mut refs = blob_refs_by_id(conn, &models)?;
+            // The newest one this version can read.
+            let found = rows
+                .into_iter()
+                .find_map(|(pack, entry, blob)| Some((pack, entry, refs.remove(&blob.id)?)));
+            let Some((pack, entry, blob_ref)) = found else {
                 return Ok(None);
             };
-            let pack = ThumbnailPackModel::from_row_at(row, 0)?;
-            let entry = ThumbnailPackEntryModel::from_row_at(row, pack_columns)?;
-            let blob = BlobRefModel::from_row_at(row, pack_columns + entry_columns)?;
-            drop(rows);
-            let blob_ref = blob_refs_with_parts(conn, &[blob])?.remove(0);
             Ok(Some(PackLookup {
                 pack_id: pack.id,
                 blob_ref,
@@ -93,15 +108,16 @@ impl SQLiteThumbnailPackCatalog {
                 "SELECT assets.id, assets.taken_local, thumbnails.width, thumbnails.height, thumbnails.created_at, {} \
                  FROM assets JOIN thumbnails ON thumbnails.asset_id = assets.id \
                  JOIN blob_refs ON blob_refs.id = thumbnails.blob_ref_id \
-                 WHERE assets.space_id = ? AND assets.deleted_at IS NULL AND assets.id NOT IN (\
+                 WHERE assets.space_id = ? AND assets.deleted_at IS NULL AND {BLOB_OF_ITS_SPACE} AND assets.id NOT IN (\
                  SELECT thumbnail_pack_entries.asset_id FROM thumbnail_pack_entries \
                  JOIN thumbnail_packs ON thumbnail_packs.id = thumbnail_pack_entries.pack_id \
-                 WHERE thumbnail_packs.deleted_at IS NULL) AND assets.id NOT IN ({COPIES_BEING_UNDONE}) \
+                 WHERE thumbnail_packs.deleted_at IS NULL AND thumbnail_packs.space_id = ?) \
+                 AND assets.id NOT IN ({COPIES_BEING_UNDONE}) \
                  ORDER BY assets.taken_local DESC NULLS LAST, assets.created_at DESC, assets.id DESC LIMIT ?",
                 BlobRefModel::select_columns("blob_refs")
             );
             let mut statement = conn.prepare(&sql)?;
-            let rows = statement.query_map(rusqlite::params![space_id, (limit * 2).max(1)], |row| {
+            let rows = statement.query_map(rusqlite::params![space_id, space_id, (limit * 2).max(1)], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, Option<String>>(1)?,
@@ -113,12 +129,15 @@ impl SQLiteThumbnailPackCatalog {
             })?;
             let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             let models: Vec<BlobRefModel> = rows.iter().map(|row| row.5.clone()).collect();
-            let refs = blob_refs_with_parts(conn, &models)?;
+            let refs = blob_refs_by_id(conn, &models)?;
 
             // Pick the smallest thumbnail per asset (preferring 256px micro over legacy 1024px).
             let mut chosen: HashMap<String, (i64, UnpackedThumbnailCandidate)> = HashMap::new();
             let mut order: Vec<String> = Vec::new();
-            for ((asset_id, taken_local, width, height, created_at, _), blob) in rows.into_iter().zip(refs) {
+            for (asset_id, taken_local, width, height, created_at, model) in rows {
+                let Some(blob) = refs.get(&model.id).cloned() else {
+                    continue;
+                };
                 let side = match width.unwrap_or(0).max(height.unwrap_or(0)) {
                     0 => 999_999,
                     side => side,
@@ -216,7 +235,7 @@ impl SQLiteThumbnailPackCatalog {
             let pack_columns = ThumbnailPackModel::COLUMNS.len();
             let sql = format!(
                 "SELECT {}, {} FROM thumbnail_packs JOIN blob_refs ON blob_refs.id = thumbnail_packs.blob_ref_id \
-                 WHERE thumbnail_packs.deleted_at IS NULL \
+                 WHERE thumbnail_packs.deleted_at IS NULL AND blob_refs.space_id = thumbnail_packs.space_id \
                  ORDER BY thumbnail_packs.max_taken_local DESC NULLS LAST, thumbnail_packs.created_at DESC, \
                  thumbnail_packs.id DESC LIMIT ?",
                 ThumbnailPackModel::select_columns("thumbnail_packs"),
@@ -231,14 +250,15 @@ impl SQLiteThumbnailPackCatalog {
             })?;
             let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             let models: Vec<BlobRefModel> = rows.iter().map(|row| row.1.clone()).collect();
-            let refs = blob_refs_with_parts(conn, &models)?;
+            let refs = blob_refs_by_id(conn, &models)?;
             Ok(rows
                 .into_iter()
-                .zip(refs)
-                .map(|((pack, blob_model), blob_ref)| PackPrefetchCandidate {
-                    pack_id: pack.id,
-                    blob_ref,
-                    size_bytes: blob_model.size_bytes,
+                .filter_map(|(pack, blob_model)| {
+                    Some(PackPrefetchCandidate {
+                        pack_id: pack.id,
+                        blob_ref: refs.get(&blob_model.id)?.clone(),
+                        size_bytes: blob_model.size_bytes,
+                    })
                 })
                 .collect())
         })
@@ -408,5 +428,48 @@ mod tests {
         let newest = catalog.newest_packs(4).await.unwrap();
         assert_eq!(newest.len(), 1);
         assert_eq!(newest[0].size_bytes, 42);
+    }
+    #[tokio::test]
+    async fn a_pack_never_shows_on_an_item_of_another_space() {
+        let (_dir, db) = migrated_database();
+        SQLiteAssetRepository::new(db.clone())
+            .add(&make_asset("asset_1", SHA, None, AssetKind::Image, AssetMode::Photos))
+            .await
+            .unwrap();
+        let catalog = SQLiteThumbnailPackCatalog::new(db.clone());
+        let entry = PackIndexEntry {
+            asset_id: "asset_1".into(),
+            width: 256,
+            height: 256,
+            fmt: PackFormat::from_label(Some("webp")),
+            offset: 0,
+            length: 100,
+        };
+        for id in ["mine", "theirs"] {
+            let pack = SavePack {
+                pack_id: format!("pack_{id}"),
+                blob_ref: blob(&format!("blob_{id}"), BlobKind::ThumbnailPack, None),
+                min_taken_local: None,
+                max_taken_local: None,
+                entries: vec![entry.clone()],
+                payload_offset: 64,
+                created_at: now(),
+            };
+            catalog.save_pack(&pack).await.unwrap();
+        }
+        // The newest pack that lists the item came from a shared space.
+        let exec = |sql: &str| db.with_conn(|conn| Ok(conn.execute_batch(sql)?)).unwrap();
+        exec(
+            "UPDATE thumbnail_packs SET space_id = 'spc_a', created_at = '2099-01-01 00:00:00.000000' \
+             WHERE id = 'pack_theirs'; \
+             UPDATE blob_refs SET space_id = 'spc_a', backend = 'telegram' WHERE id = 'blob_theirs';",
+        );
+        let lookup = catalog.lookup_for_asset("asset_1").await.unwrap().unwrap();
+        assert_eq!(lookup.pack_id, "pack_mine");
+
+        // A newer version's encryption: that pack is passed over, and nothing fails.
+        exec("UPDATE blob_refs SET encryption_mode = 'later' WHERE id = 'blob_mine'");
+        assert_eq!(catalog.lookup_for_asset("asset_1").await.unwrap(), None);
+        assert_eq!(catalog.newest_packs(4).await.unwrap().len(), 1);
     }
 }

@@ -164,7 +164,7 @@ fn the_steps_form_one_chain_from_0001_to_the_schema_sql_head() {
         expected_from = migration.to;
     }
     assert_eq!(head_revision(), ALEMBIC_HEAD);
-    assert_eq!(ALEMBIC_HEAD, "0019_space_transfers");
+    assert_eq!(ALEMBIC_HEAD, "0020_trash_seen");
 }
 
 #[test]
@@ -1144,6 +1144,43 @@ fn migration_0019_keeps_a_populated_library_and_its_backups_personal() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn migration_0020_counts_the_shared_trash_from_the_upgrade_and_leaves_the_personal_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = legacy_catalog(dir.path(), "0019_space_transfers");
+    let sha = "a".repeat(64);
+    raw(&path)
+        .execute_batch(&format!(
+            "INSERT INTO folders (id, name, created_at, updated_at, deleted_at, space_id, deleted_by_user_id) VALUES \
+             ('folder_mine', 'Docs', '{TS}', '{TS}', '{TS}', 'personal', NULL), \
+             ('folder_ours', 'Docs', '{TS}', '{TS}', '{TS}', 'spc_a', 7), \
+             ('folder_live', 'Docs', '{TS}', '{TS}', NULL, 'spc_a', NULL);
+             INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
+             processing_state, created_at, updated_at, deleted_at, space_id) VALUES \
+             ('asset_mine', 'image', 'photos', 'a.jpg', 'a.jpg', 'image/jpeg', 10, '{sha}', 'indexed', '{TS}', '{TS}', \
+             '{TS}', 'personal'), \
+             ('asset_ours', 'image', 'photos', 'a.jpg', 'a.jpg', 'image/jpeg', 10, '{sha}', 'indexed', '{TS}', '{TS}', \
+             '{TS}', 'spc_a')"
+        ))
+        .unwrap();
+
+    upgrade_file(&path);
+
+    assert_eq!(
+        strings(
+            &path,
+            "SELECT entity || ' ' || entity_id || ' ' || space_id || ' ' || coalesce(by_user_id, '') FROM trash_seen \
+             ORDER BY entity"
+        ),
+        vec!["asset asset_ours spc_a ", "folder folder_ours spc_a 7"]
+    );
+    assert_eq!(strings(&path, "SELECT DISTINCT deleted_at FROM trash_seen"), vec![TS]);
+    for seen_at in strings(&path, "SELECT seen_at FROM trash_seen") {
+        assert!(seen_at.as_str() > "2026-02-01", "{seen_at}");
+        assert!(parse_datetime(&seen_at).is_some());
+    }
 }
 
 // ---- remaining migration assertions ----------------------------------------------------------------------------

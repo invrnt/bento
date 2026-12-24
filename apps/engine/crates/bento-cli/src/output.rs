@@ -66,6 +66,24 @@ pub fn display_width(text: &str) -> usize {
         .sum()
 }
 
+/// Text somebody else chose (a file's, a person's or a space's name), without what could rewrite the terminal around
+/// it.
+pub fn safe_text(text: &str) -> String {
+    text.chars().filter(|c| !is_steering(*c)).collect()
+}
+
+/// [`safe_text`] that keeps line breaks and tabs, for whole messages.
+fn safe_lines(text: &str) -> String {
+    text.chars()
+        .filter(|c| matches!(c, '\n' | '\t') || !is_steering(*c))
+        .collect()
+}
+
+/// Control characters and the ones that change the direction of the text.
+fn is_steering(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 pub fn pad(text: &str, width: usize) -> String {
     let mut padded = text.to_string();
     padded.push_str(&" ".repeat(width.saturating_sub(display_width(text))));
@@ -340,7 +358,7 @@ impl Output {
 
     /// Human result text (stdout).
     pub fn line(&mut self, text: &str) {
-        self.out_bytes(format!("{text}\n").as_bytes());
+        self.out_bytes(format!("{}\n", safe_lines(text)).as_bytes());
     }
 
     /// Progress event for long-running commands: one compact NDJSON line on stderr in JSON mode
@@ -364,7 +382,7 @@ impl Output {
         if self.json_mode || self.quiet {
             return;
         }
-        self.err_text(&format!("{text}\n"));
+        self.err_text(&format!("{}\n", safe_lines(text)));
     }
 
     pub fn table(&mut self, headers: &[String], rows: &[Vec<String>], empty: Option<&str>) {
@@ -374,8 +392,12 @@ impl Output {
             }
             return;
         }
+        let rows: Vec<Vec<String>> = rows
+            .iter()
+            .map(|row| row.iter().map(|cell| safe_text(cell)).collect())
+            .collect();
         let mut widths: Vec<usize> = headers.iter().map(|h| display_width(h)).collect();
-        for row in rows {
+        for row in &rows {
             for (index, cell) in row.iter().enumerate() {
                 if index >= widths.len() {
                     widths.push(0);
@@ -395,7 +417,7 @@ impl Output {
         };
         let header_line = render(headers);
         self.line(&header_line);
-        for row in rows {
+        for row in &rows {
             let text = render(row);
             self.line(&text);
         }
@@ -453,13 +475,13 @@ impl Output {
             text.push_str(&self.t.t_with("error.next", &[("command", next.clone())]));
             text.push('\n');
         }
-        self.err_text(&text);
+        self.err_text(&safe_lines(&text));
     }
 
     // Prompts ---------------------------------------------------------------------------------
 
     pub fn prompt(&mut self, question: &str, secret: bool) -> Result<String, CliError> {
-        self.err_text(&format!("{question} "));
+        self.err_text(&format!("{} ", safe_lines(question)));
         if secret && self.stdin_tty {
             return read_secret_line().map_err(|_| eof_error());
         }
@@ -686,6 +708,37 @@ mod tests {
             stdout,
             stderr,
         )
+    }
+
+    #[test]
+    fn names_cannot_steer_the_terminal() {
+        let name = "foto\u{1b}]52;c;eA==\u{7}\u{9b}2K\u{202e}gpj.jpg";
+        let (mut out, stdout, stderr) = output(false, "es");
+        out.line(&format!("{name}\n\tfin"));
+        out.table(
+            &["Nombre".into(), "B".into()],
+            &[vec![format!("{name}\nfalsa"), "x".into()]],
+            None,
+        );
+        out.fields(&[("Nombre".into(), Some(name.into()))]);
+        out.note(name);
+        out.error(&CliError::new("other", name, Map::new(), Some(1)));
+        let shown = stdout.contents();
+        assert!(shown.starts_with("foto]52;c;eA==2Kgpj.jpg\n\tfin\n"), "{shown:?}");
+        assert!(
+            shown.contains("gpj.jpgfalsa  x\n"),
+            "a cell stays in its row: {shown:?}"
+        );
+        for text in [shown, stderr.contents()] {
+            assert!(text.contains("gpj.jpg"));
+            assert!(
+                text.chars().all(|c| matches!(c, '\n' | '\t') || !is_steering(c)),
+                "{text:?}"
+            );
+        }
+        let (mut out, stdout, _) = output(false, "es");
+        out.line("Año 2026 · 👨\u{200d}👩\u{200d}👧 日本");
+        assert_eq!(stdout.contents(), "Año 2026 · 👨\u{200d}👩\u{200d}👧 日本\n");
     }
 
     #[test]

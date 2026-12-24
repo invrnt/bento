@@ -450,7 +450,7 @@ impl SpaceRepositoryPort for SQLiteSpaceRepository {
         run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
                 conn.query_row(
-                    "SELECT count(*), coalesce(sum(size_bytes), 0) FROM assets \
+                    "SELECT count(*), CAST(total(size_bytes) AS INTEGER) FROM assets \
                      WHERE space_id = ?1 AND deleted_at IS NULL",
                     [&space_id],
                     |row| {

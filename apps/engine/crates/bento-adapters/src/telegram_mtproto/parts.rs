@@ -21,8 +21,8 @@ use bento_ports::telegram::RemotePartStorePort;
 
 use super::errors::{MtprotoError, storage_unavailable};
 use super::messages::{
-    RawMessage, delete_messages, document_location, get_messages, history_page, message_document, message_file,
-    send_album, send_document,
+    DELETE_BATCH, FoundMessage, RawMessage, delete_allowed_messages, document_location, get_messages, history_page,
+    message_document, message_file, send_album, send_document,
 };
 use super::session::{MtprotoSession, TransferLimiter};
 use super::transport::download_location;
@@ -620,15 +620,65 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
         Ok(buffer[start..end].to_vec())
     }
 
+    async fn part_names(&self, parts: &[RemotePart]) -> Result<Vec<Option<String>>, DomainError> {
+        let mut wanted: Vec<(i64, Vec<i32>)> = Vec::new();
+        for part in parts {
+            let Some(message_id) = wire_message_id(part) else {
+                continue;
+            };
+            match wanted
+                .iter_mut()
+                .find(|(channel_id, ids)| *channel_id == part.channel_id && ids.len() < DELETE_BATCH)
+            {
+                Some((_, ids)) => ids.push(message_id),
+                None => wanted.push((part.channel_id, vec![message_id])),
+            }
+        }
+        let session = &self.0.session;
+        let mut names: HashMap<(i64, i64), String> = HashMap::new();
+        for (channel_id, message_ids) in &wanted {
+            let channel_id = *channel_id;
+            let found = self
+                .0
+                .session
+                .call(|client| async move {
+                    let channel = session.input_peer(&client, channel_id).await?;
+                    get_messages(&client, &channel, message_ids).await
+                })
+                .await?;
+            for (message_id, message) in message_ids.iter().zip(&found) {
+                if matches!(message, FoundMessage::Unanswered) {
+                    return Err(storage_unavailable());
+                }
+                let name = message
+                    .here()
+                    .and_then(RawMessage::regular)
+                    .and_then(message_file)
+                    .and_then(|file| file.name);
+                if let Some(name) = name {
+                    names.insert((channel_id, i64::from(*message_id)), name);
+                }
+            }
+        }
+        Ok(parts
+            .iter()
+            .map(|part| names.get(&(part.channel_id, part.message_id)).cloned())
+            .collect())
+    }
+
     async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError> {
         let mut by_channel: Vec<(i64, Vec<i32>)> = Vec::new();
         for part in parts {
+            // No message has such an id: there is nothing to delete.
+            let Some(message_id) = wire_message_id(part) else {
+                continue;
+            };
             match by_channel
                 .iter_mut()
                 .find(|(channel_id, _)| *channel_id == part.channel_id)
             {
-                Some((_, ids)) => ids.push(part.message_id as i32),
-                None => by_channel.push((part.channel_id, vec![part.message_id as i32])),
+                Some((_, ids)) => ids.push(message_id),
+                None => by_channel.push((part.channel_id, vec![message_id])),
             }
             self.0.doc_cache.lock().remove((part.channel_id, part.message_id));
         }
@@ -639,7 +689,7 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
                 .session
                 .call(|client| async move {
                     let channel = session.input_peer(&client, channel_id).await?;
-                    delete_messages(&client, &channel, message_ids).await
+                    delete_allowed_messages(&client, &channel, message_ids).await
                 })
                 .await?;
         }
@@ -695,6 +745,10 @@ impl PartSliceUploader for MtprotoRemotePartStore {
         self.upload_part_with_range(layout, source, Some((offset, length)), filename)
             .await
     }
+}
+
+fn wire_message_id(part: &RemotePart) -> Option<i32> {
+    i32::try_from(part.message_id).ok().filter(|id| *id > 0)
 }
 
 /// Upload progress → the shared upload meter and the bandwidth budget (only the bytes not yet counted).

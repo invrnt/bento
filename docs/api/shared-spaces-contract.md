@@ -76,7 +76,8 @@ Stage 35a implementation notes (binding until amended). State keys added; all ar
 | `space.lost_epochs` | space | `[{epoch, commitment, message_id, sender?, scanned, key_version?, deferred?}]`; `deferred` is the first share for a later version of this person's keys than `key_version` |
 | `space.share_epochs` | space | `[{epoch, message_id}]` |
 | `space.removed_users` | space | `{"<user_id>": epoch}`: the last accepted keys message that removed each person |
-| `space.reserved_creators` | space | `{"<entity>:<id>": user_id}` |
+| `space.reserved_creators` | space | `{"<entity>:<id>": user_id}`, at most 10,000 and 2,000 of one person |
+| `space.own_digests` | space | `{"<message_id>": digest}`: the documents behind `own_batch_message_ids`, so that only what this device posted is sent again |
 | `space.posted_keys` | space | `{epoch, message_id}` of the last keys message this device posted |
 | `space.snapshot_epoch` | space, owner | number: the epoch a snapshot was last asked for |
 | `space.hello.<invite_id>` | space, owner | `{from, after, hellos: {<user_id>: {message_id, name, username, key_version, sign_pub, box_pub}}, granted?, shut_out?, approved_keys?: {user_id, sign_pub, readmission}, overflowed, read_again_for?, link_key_retired_at?, admission?: {user_id, looks, last, inside?}, settling}`; goes last when the invitation is closed |
@@ -100,6 +101,10 @@ The `<space_id>`, `<invite_id>` and `<join_id>` in key store names are encoded b
 Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`). New `JobType` values (append-only): `space_rekey` (also `device_id`, and `unrecorded: true` when the re-key could not be noted in `space.steps`) and `space_unmount` exist since Stage 35a ([jobs contract](jobs-events-contract.md)); `space_transfer` (`transfer_id`, `idx`, and `space_id`, the target space) since Stage 36b.
 
 Migration `0019_space_transfers` (Stage 36b): `space_transfers`, `space_transfer_items` and `space_transfer_folders` (what each copy or move went through) and `backup_files.space_id` (where that file goes; `NULL` is the personal space). All of it is of this device and never synced. The `space_events` table of 0015 stays unused: what others did is read from the items themselves.
+
+Migration `0020_trash_seen`: `trash_seen (entity, entity_id, space_id, deleted_at, seen_at, by_user_id)`, when this device first saw a folder or asset of a shared space in the trash ([architecture](../architecture/shared-spaces.md#trash)). Device-local. What is in a shared trash at the upgrade counts from then.
+
+What a synced value may be, and which messages the parts of a blob may name: [architecture](../architecture/shared-spaces.md#what-a-value-may-say).
 
 Stage 32 implementation notes (personal space only; binding until amended):
 
@@ -126,6 +131,10 @@ Built with Stage 35b:
   recorded for may be purged only while this device has not sent it yet. A dated folder that came back after a purge is
   only for the organizer to purge again. A folder counts as one item: it stays whole when
   anything in it may not be purged. Purging by retention follows the same rule.
+- `purge_at` is when this device will purge the item. In a shared space it counts from when this device first saw it in the
+  trash, whatever `deleted_at` says, so two devices may show different dates. `deleted_at` is never later than that
+  moment. Clients show the days left from `purge_at`, never from `deleted_at`.
+- An item that cannot be purged now is in `deferred`, and the others go on.
 - Items of a space that is not mounted here, or of any while the flag is off, stay in the trash and count as `kept`.
   Telegram is not asked, and the rest of the batch goes on.
 
@@ -415,7 +424,10 @@ the disk (the backup budget: 10 % of the free space, between 200 MiB and 2 GiB),
 **When the original goes to the trash** (this replaces "stored locally" of the first draft). A move trashes its original
 only when the copy is **durable**: it is live in a target space that is still open here, and its original, with the same
 sha256, is confirmed in the Telegram channel of that space. A crash, a full disk, a space that ends or an upload that
-fails leave the original where it was. So a move of files that were only on this device lasts as long as their upload.
+fails leave the original where it was. A copy the target already had and another member added is known only by the hash
+that person wrote: the move first downloads it from the channel and compares its bytes with the original, and if they
+are not the same the item fails and the original stays. If its file has not arrived yet, the move waits for it. So a move
+of files that were only on this device lasts as long as their upload.
 
 **Failures** (`failures[].code`), all with the original untouched:
 
@@ -427,6 +439,7 @@ fails leave the original where it was. So a move of files that were only on this
 | `storage_unavailable`, `integrity_failed` | The original could not be downloaded, or its bytes are not the recorded ones |
 | `space_transfer_upload_failed` | The copy is in the target here, but its upload was given up. Retrying that upload in Activity finishes the move |
 | `space_transfer_copy_gone` | Somebody trashed the copy before the move ended |
+| `space_transfer_copy_unverified` | Moves only: the target lists the same file, added by another member, but the bytes there are not those of the original |
 
 Other codes are possible; clients show a generic text for them. Failed files also appear in Activity, where
 `POST /jobs/{id}/retry` tries again and reopens the transfer.
@@ -442,7 +455,8 @@ parent or created, when the transfer is accepted. A move trashes the source fold
 something failed, or was added meanwhile, stays.
 
 **Duplicates**: a file the target already has is the copy, nothing is stored, and the item counts as done. One that is in
-the target's trash comes back from it. A move still waits until that copy is durable.
+the target's trash comes back from it. A move still waits until that copy is durable, and reads it first when another
+member added it. A copy does not: it only says that the target lists the file.
 
 **Cancel** stops the files that have not started. The one being copied finishes, and so do the moves whose copy is on its
 way up: the state stays `running` until they end. The copies already made stay in the target and are uploaded: to take
@@ -493,8 +507,9 @@ The `space_rekey` and `space_unmount` jobs count in the Activity group `sync`; `
   are not known. Dismissing the space ends its notice.
 - `space_key_changed` ends when the member is verified again or the mark is cleared.
 - `space_bulk_trash` shows for 72 h since this device found out, also when the items were restored. Its `count` may grow
-  under the same id. What was trashed before this device caught up with the space does not count. Items dated after now
-  count as trashed now.
+  under the same id. What was trashed before this device caught up with the space does not count. Each item counts from
+  when this device saw it in the trash, whatever date it carries, so a device that was off for days may count together
+  what was trashed over them. An edited original does not count, for one edited copy of the same person each.
 - None of these depends on `Space.notify`, which is for what others add (below).
 
 What other members did ("Novedades"):
@@ -753,7 +768,7 @@ route the Telegram and vault codes of the account routes. `space_former_member`:
 or the space closed) asks to join it again, or the owner approves such a person. `space_grant_invalid` has
 `details.reason` (`owner`, `keyring`, `layout`, `content`) inside the engine; a join keeps only the code.
 
-`space_transfer_upload_failed` and `space_transfer_copy_gone` are only in the `failures` of a transfer, and `space_ended`
+`space_transfer_upload_failed`, `space_transfer_copy_gone` and `space_transfer_copy_unverified` are only in the `failures` of a transfer, and `space_ended`
 only in the `error` of a backup source; no route answers them.
 
 `sync_message_missing` is internal: a Sync document whose message Telegram says was deleted. Sync skips it and no route returns it.

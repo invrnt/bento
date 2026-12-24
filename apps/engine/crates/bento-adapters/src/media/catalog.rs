@@ -4,6 +4,7 @@
 //! Writes go through `Session` helpers so sync change capture sees them;
 //! `pin_cipher_header` runs on the raw connection, below capture, like any raw connection statement.
 
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,10 +15,23 @@ use bento_ports::blob_store::BlobStorePort;
 use bento_ports::repositories::ClockPort;
 use rusqlite::types::Value;
 
-use crate::backup::sql::{get_blob_ref, opt_int, query_blob_refs, upsert_blob_ref};
+use crate::backup::sql::{IN_LIST, get_blob_ref, id_list, opt_int, query_blob_refs, upsert_blob_ref};
 use crate::db::engine::Database;
 use crate::db::models::format_datetime;
 use crate::repositories::ids::new_id;
+use crate::repositories::space_filter::{BLOB_OF_ITS_SPACE, ORIGINAL_OF_ITS_ASSET};
+use crate::sync::files_channel::files_channel_id;
+
+/// Refs of one asset looked at for one this version can read.
+const MAX_REFS_TRIED: usize = 8;
+
+/// Reads only the rows of those messages: the `+` keeps SQLite from going through every blob of the space instead.
+fn used_by_other_assets_sql() -> String {
+    format!(
+        "SELECT DISTINCT CAST(p.message_id AS INTEGER) FROM blob_parts p JOIN blob_refs b ON b.id = p.blob_ref_id \
+         WHERE p.message_id {IN_LIST} AND b.id <> ? AND +b.space_id = ? AND (b.asset_id IS NULL OR b.asset_id IS NOT ?)"
+    )
+}
 
 #[derive(Clone)]
 pub struct SQLiteBlobRefCatalog {
@@ -66,6 +80,38 @@ impl SQLiteBlobRefCatalog {
             .map_err(DomainError::from)
     }
 
+    /// The Files channel this device recorded for the space.
+    pub async fn files_channel_id(&self, space_id: &str) -> Result<Option<i64>, DomainError> {
+        let space_id = space_id.to_string();
+        self.database
+            .with_conn_async(move |conn| Ok(files_channel_id(conn, &space_id)?))
+            .await
+            .map_err(DomainError::from)
+    }
+
+    /// Which of these messages, of the Files channel of the ref's space, a blob of another asset names as a part.
+    pub async fn used_by_other_assets(
+        &self,
+        blob_ref: &BlobRef,
+        message_ids: &[i64],
+    ) -> Result<HashSet<i64>, DomainError> {
+        let ids: Vec<String> = message_ids.iter().map(i64::to_string).collect();
+        let params = vec![
+            id_list(&ids),
+            Value::Text(blob_ref.id.clone()),
+            Value::Text(blob_ref.space_id.clone()),
+            blob_ref.asset_id.clone().map_or(Value::Null, Value::Text),
+        ];
+        self.database
+            .with_conn_async(move |conn| {
+                let mut statement = conn.prepare(&used_by_other_assets_sql())?;
+                let rows = statement.query_map(rusqlite::params_from_iter(params), |row| row.get::<_, i64>(0))?;
+                Ok(rows.collect::<Result<HashSet<_>, _>>()?)
+            })
+            .await
+            .map_err(DomainError::from)
+    }
+
     pub async fn latest_for_asset(&self, asset_id: &str, kind: BlobKind) -> Result<Option<BlobRef>, DomainError> {
         let params = vec![
             Value::Text(asset_id.to_string()),
@@ -73,10 +119,15 @@ impl SQLiteBlobRefCatalog {
         ];
         self.database
             .with_conn_async(move |conn| {
+                // The newest one this version can read.
                 let refs = query_blob_refs(
                     conn,
-                    "FROM blob_refs WHERE blob_refs.asset_id = ? AND blob_refs.kind = ? \
-                     ORDER BY blob_refs.created_at DESC, blob_refs.id DESC LIMIT 1",
+                    &format!(
+                        "FROM blob_refs JOIN assets ON assets.id = blob_refs.asset_id \
+                         WHERE blob_refs.asset_id = ? AND blob_refs.kind = ? AND {BLOB_OF_ITS_SPACE} \
+                         AND {ORIGINAL_OF_ITS_ASSET} \
+                         ORDER BY blob_refs.created_at DESC, blob_refs.id DESC LIMIT {MAX_REFS_TRIED}"
+                    ),
                     &params,
                 )?;
                 Ok(refs.into_iter().next())
@@ -131,9 +182,13 @@ impl SQLiteThumbnailCatalog {
                 // `width DESC`: NULL widths sort last.
                 let refs = query_blob_refs(
                     conn,
-                    "FROM blob_refs JOIN thumbnails ON thumbnails.blob_ref_id = blob_refs.id \
-                     WHERE thumbnails.asset_id = ? \
-                     ORDER BY thumbnails.width DESC, thumbnails.created_at DESC, thumbnails.id DESC LIMIT 1",
+                    &format!(
+                        "FROM blob_refs JOIN thumbnails ON thumbnails.blob_ref_id = blob_refs.id \
+                         JOIN assets ON assets.id = thumbnails.asset_id \
+                         WHERE thumbnails.asset_id = ? AND {BLOB_OF_ITS_SPACE} \
+                         ORDER BY thumbnails.width DESC, thumbnails.created_at DESC, thumbnails.id DESC \
+                         LIMIT {MAX_REFS_TRIED}"
+                    ),
                     &params,
                 )?;
                 Ok(refs.into_iter().next())
@@ -287,6 +342,56 @@ mod tests {
             3,
         )
         .unwrap()
+    }
+
+    /// Asked for every blob that is deleted: with a big library it must not go through all of them.
+    #[test]
+    fn the_blobs_that_share_a_message_are_found_by_the_message() {
+        let (_dir, db) = crate::db::test_support::migrated_database();
+        let params = [
+            id_list(&["7", "8"]),
+            Value::Text("blob_1".into()),
+            Value::Text("personal".into()),
+            Value::Text("asset_1".into()),
+        ];
+        let plan = crate::db::test_support::query_plan(&db, &used_by_other_assets_sql(), &params);
+        assert!(plan.contains("ix_blob_parts_message_id (message_id=?)"), "{plan}");
+        assert!(!plan.contains("ix_blob_refs_space_id"), "{plan}");
+        assert!(!plan.contains("SCAN p") && !plan.contains("SCAN b"), "{plan}");
+    }
+
+    /// What a member files under an item before that item arrives is not its original either.
+    #[tokio::test]
+    async fn an_original_of_a_shared_item_has_the_content_the_item_names() {
+        let (_dir, db) = crate::db::test_support::migrated_database();
+        let (named, other) = ("a".repeat(64), "b".repeat(64));
+        db.with_conn(|conn| {
+            for (id, space) in [("mine", "personal"), ("ours", "spc_a")] {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
+                     processing_state, created_at, updated_at, space_id) VALUES (?1, 'image', 'photos', 'a.jpg', \
+                     'a.jpg', 'image/jpeg', 3, ?3, 'indexed', '2026-01-01', '2026-01-01', ?2)",
+                    [id, space, named.as_str()],
+                )?;
+                for (name, sha256, at) in [("named", &named, "2026-01-01"), ("other", &other, "2026-01-02")] {
+                    conn.execute(
+                        "INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, sha256, created_at, \
+                         format_version, space_id) VALUES (?1 || '_' || ?2, ?1, 'telegram', 'original', ?2, 3, ?3, ?4, 1, ?5)",
+                        [id, name, sha256.as_str(), at, space],
+                    )?;
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        let catalog = SQLiteBlobRefCatalog::new(
+            db,
+            crate::db::test_support::FixedClock::new(crate::db::test_support::now()),
+        );
+        for (asset_id, expected) in [("ours", "ours_named"), ("mine", "mine_other")] {
+            let found = catalog.latest_for_asset(asset_id, BlobKind::Original).await.unwrap();
+            assert_eq!(found.unwrap().id, expected);
+        }
     }
 
     #[test]

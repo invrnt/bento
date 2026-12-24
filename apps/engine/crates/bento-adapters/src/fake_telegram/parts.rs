@@ -12,7 +12,7 @@ use bento_domain::vault::VaultLayout;
 use bento_ports::telegram::RemotePartStorePort;
 
 use super::cloud::PostMessageOptions;
-use super::model::{DocumentUpload, io_error, validation_failed};
+use super::model::{DocumentUpload, MESSAGE_DELETE_FORBIDDEN, io_error, validation_failed};
 use super::session::FakeTelegramSession;
 use super::store;
 
@@ -97,11 +97,43 @@ impl FakeRemotePartStore {
         }
         for (channel_id, message_ids) in by_channel {
             self.session
-                .run(move |cloud| cloud.delete_messages(channel_id, &message_ids, Some(actor)))
+                .run(
+                    move |cloud| match cloud.delete_messages(channel_id, &message_ids, Some(actor)) {
+                        Err(error) if is_forbidden(&error) => {
+                            for message_id in message_ids {
+                                match cloud.delete_messages(channel_id, &[message_id], Some(actor)) {
+                                    Err(error) if !is_forbidden(&error) => return Err(error),
+                                    _ => {}
+                                }
+                            }
+                            Ok(())
+                        }
+                        other => other.map(drop),
+                    },
+                )
                 .await?;
         }
         Ok(())
     }
+
+    pub async fn part_names(&self, parts: &[RemotePart]) -> Result<Vec<Option<String>>, DomainError> {
+        let parts = parts.to_vec();
+        self.session
+            .call_as(move |cloud, actor| {
+                parts
+                    .iter()
+                    .map(|part| {
+                        let message = cloud.message(part.channel_id, part.message_id, Some(actor))?;
+                        Ok(message.and_then(|message| message.media).map(|media| media.filename))
+                    })
+                    .collect()
+            })
+            .await
+    }
+}
+
+fn is_forbidden(error: &DomainError) -> bool {
+    error.details.get("reason").and_then(|reason| reason.as_str()) == Some(MESSAGE_DELETE_FORBIDDEN)
 }
 
 fn read_range(path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, DomainError> {
@@ -127,6 +159,9 @@ impl RemotePartStorePort for FakeRemotePartStore {
     }
     async fn read_part_range(&self, part: &RemotePart, offset: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         FakeRemotePartStore::read_part_range(self, part, offset, length).await
+    }
+    async fn part_names(&self, parts: &[RemotePart]) -> Result<Vec<Option<String>>, DomainError> {
+        FakeRemotePartStore::part_names(self, parts).await
     }
     async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError> {
         FakeRemotePartStore::delete_parts(self, parts).await

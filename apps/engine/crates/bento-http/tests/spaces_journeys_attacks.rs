@@ -8,6 +8,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
+use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -264,6 +265,40 @@ async fn s6_a_forged_purge_deletes_only_what_its_signer_added() {
     for (name, device) in devices {
         assert_eq!(device.download(&trashed).await, b"de Ana, en la papelera", "{name}");
     }
+}
+
+#[tokio::test]
+async fn s6_the_date_a_member_claims_does_not_empty_the_trash() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, _) = Person::with_vault(dir.path(), "ana", ANA).await;
+    let (carlos, _) = Person::with_vault(dir.path(), "carlos", CARLOS).await;
+    let space = ana.create_space("Familia").await;
+    admit(&ana, &carlos, &space, CARLOS).await;
+    let hers = share(&ana, &space, "familia.txt", b"foto de familia").await;
+    settle_devices(&[&ana, &carlos]).await;
+
+    let started = Utc::now();
+    let signer = carlos.signer(&space).await;
+    let long_ago = operation(
+        NO_DEVICE,
+        SyncEntity::Asset,
+        &hers,
+        SyncOpKind::Upsert,
+        json!({"deleted_at": "2020-01-01T00:00:00.000000Z"}),
+    );
+    carlos.post_forged(&space, &signer, vec![long_ago]).await;
+    settle_devices(&[&ana, &carlos]).await;
+
+    for (name, device) in [("Ana", &ana), ("Carlos", &carlos)] {
+        let trash = device.get(&format!("/trash?space={space}")).await.expect(200);
+        let purge_at = trash["items"][0]["purge_at"].as_str().unwrap();
+        let purge_at = purge_at.parse::<DateTime<Utc>>().unwrap();
+        assert!(purge_at >= started + Duration::days(29), "{name}: {purge_at}");
+    }
+    let restored = ana.post("/trash/restore", json!({"ids": [hers]})).await.expect(200);
+    assert_eq!(restored["restored"], 1);
+    assert_eq!(ana.download(&hers).await, b"foto de familia");
 }
 
 // S11 ------------------------------------------------------------------------------------------------------------

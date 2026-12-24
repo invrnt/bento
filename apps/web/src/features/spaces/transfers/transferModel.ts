@@ -253,6 +253,7 @@ const failureKeys: Record<string, MessageKey> = {
   space_not_found: "spaceTransfers.failure.spaceGone",
   space_not_ready: "spaceTransfers.failure.notReady",
   space_transfer_copy_gone: "spaceTransfers.failure.copyGone",
+  space_transfer_copy_unverified: "spaceTransfers.failure.copyUnverified",
   space_transfer_upload_failed: "spaceTransfers.failure.upload",
   storage_unavailable: "spaceTransfers.failure.unreadable",
 };

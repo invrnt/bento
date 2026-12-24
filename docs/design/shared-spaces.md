@@ -48,9 +48,17 @@ These are product choices the contracts already assume. Each has the recommended
 - **One database, `space_id` column.** A database per space would duplicate search indexes and make "search all my spaces" and a single upload queue hard. Android has one catalog and a tight memory budget.
 - **Organizer-only snapshots.** A snapshot is a claim about the whole library. Letting any member write it would let one compromised device rewrite history for every device that joins later.
 
-## Residual risks (to be recorded in the threat model at Stage 40)
+## Residual risks (also in the [threat model](../security/threat-model.md#shared-spaces))
 
-- A member can leak everything they can read, trash (not destroy) everything, and rename or move things. The trash, the bulk-deletion alert and attribution are the mitigations.
+- A member can leak everything they can read, trash (not destroy) everything, and rename or move things. The trash, the bulk-deletion alert and attribution are the mitigations. The days in the trash count from when each device saw the item there, so a false date does not shorten them.
+- A member can replace the preview, thumbnail or recognised text of someone else's item, and Bento does not show who did. Only whoever added the item, or the organizer, can change or replace its original.
+- An item a member adds may claim the sha256 of another file. A full download finds out; a range of a large video is not checked. A move reads such a copy before it trashes the original, and "Liberar espacio" ignores it, but a *copy* counts as done without reading it, and an upload of the same file is taken as a duplicate.
+- A member can fill the space with junk and use up everyone's storage, traffic and processing. There is no quota per person.
+- A member can keep things in the trash longer than 30 days by restoring and trashing them again, or by moving something new into a trashed folder. "Vaciar papelera" still deletes what the person may delete.
+- The alert of many deletions counts by each device's clock: one that was off for days may tell at once what was trashed over them. A member can also write a false creation date so that what they add is not told as new, and hide a trashed item from the alert by adding a live file of their own as its edited copy, one for each.
+- Emptying the trash by hand deletes whatever this person may delete, including what somebody else put there a moment ago.
+- Bento reads and deletes messages of a space only in that space's Files channel, and deletes only documents that carry the name of the blob. A part it leaves alone may stay in the channel for ever, encrypted.
+- Telegram together with a removed member who kept the old keys may be able to present old-epoch batches of theirs to a device that is still reading the space for the first time. Plausible, not traced fully.
 - An attacker who reads the invitation link **and** can rewrite Sync messages (Telegram, for a link sent through Telegram) can substitute the invitee's keys unless the two people compare the safety emojis.
 - Any member who holds an open link can introduce keys of their own in another person's name. For a member, that only
   works if the organizer says that emojis match which do not. For someone new, whose comparison is optional, the

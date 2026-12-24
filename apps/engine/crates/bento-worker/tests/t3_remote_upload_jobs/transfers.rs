@@ -213,8 +213,14 @@ async fn a_stopped_process_never_leaves_two_copies_nor_loses_the_original() {
                 "stored"
             }
         };
+        let error = if stopped_at == "trashed" {
+            "'trashing_original'"
+        } else {
+            "error"
+        };
         library.sql(&format!(
-            "UPDATE space_transfer_items SET status = '{status}'; UPDATE space_transfers SET finished_at = NULL; \
+            "UPDATE space_transfer_items SET status = '{status}', error = {error}; \
+             UPDATE space_transfers SET finished_at = NULL; \
              DELETE FROM jobs WHERE type = 'space_transfer'"
         ));
         if stopped_at != "trashed" {
@@ -302,6 +308,73 @@ async fn a_file_the_space_already_has_is_the_copy() {
     library.components.transfers.undo(&transfer).await.unwrap();
     assert!(library.is_live(&mine).await);
     assert!(library.is_live(&shared).await, "it was there before");
+}
+
+/// The hash of that copy is the word of whoever added it: a move reads the bytes before it lets the original go.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_copy_somebody_else_added_is_read_before_the_original_goes() {
+    let mut other_bytes = PHOTO.to_vec();
+    other_bytes[0] ^= 1;
+    for (content, same) in [(PHOTO.to_vec(), true), (other_bytes, false), (b"short".to_vec(), false)] {
+        let (store, library) = library_with_space();
+        let shared = library.add_to_space().await;
+        library.run_uploads().await;
+        let blob = library.latest(&shared, BlobKind::Original).await;
+        assert_eq!(blob.backend, StorageBackend::Telegram);
+        store.replace(&blob.id, &content);
+        library.sql(&format!(
+            "UPDATE assets SET added_by_user_id = 200 WHERE id = '{shared}'"
+        ));
+        let mine = library.ingest("playa.jpg", PHOTO).await.asset.id;
+
+        let transfer = library.transfer(command(TransferMode::Move, &[&mine], SPACE)).await;
+        library.run_transfers().await;
+
+        assert_eq!(library.copy_id(&transfer), shared);
+        assert_eq!(store.downloads(), [blob.id]);
+        assert_eq!(library.is_live(&mine).await, !same);
+        assert!(library.is_live(&shared).await);
+        let view = library.view(&transfer).await;
+        if same {
+            assert_eq!(view.state, TransferState::Completed);
+        } else {
+            assert_eq!(view.state, TransferState::Failed);
+            assert_eq!(
+                view.failures[0].error.as_deref(),
+                Some("space_transfer_copy_unverified")
+            );
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_move_waits_for_the_file_of_somebody_else_and_then_reads_it() {
+    let (store, library) = library_with_space();
+    let shared = library.add_to_space().await;
+    library.run_uploads().await;
+    let blob = library.latest(&shared, BlobKind::Original).await;
+    // Their item is here, and its file is not yet.
+    library.sql(&format!(
+        "UPDATE assets SET added_by_user_id = 200 WHERE id = '{shared}'; \
+         UPDATE blob_refs SET asset_id = NULL WHERE asset_id = '{shared}'"
+    ));
+    let mine = library.ingest("playa.jpg", PHOTO).await.asset.id;
+    let transfer = library.transfer(command(TransferMode::Move, &[&mine], SPACE)).await;
+    library.run_transfers().await;
+    library.components.transfers.settle().await.unwrap();
+    assert_eq!(library.progress(&transfer).await, (TransferState::Running, 1, 0, 0));
+    assert!(library.is_live(&mine).await);
+
+    library.sql(&format!(
+        "UPDATE blob_refs SET asset_id = '{shared}' WHERE id = '{}'",
+        blob.id
+    ));
+    library.components.transfers.settle().await.unwrap();
+    assert!(library.is_live(&mine).await, "nobody read it yet");
+    library.run_transfers().await;
+    assert_eq!(library.progress(&transfer).await, (TransferState::Completed, 1, 1, 0));
+    assert!(!library.is_live(&mine).await);
+    assert_eq!(store.downloads(), [blob.id]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

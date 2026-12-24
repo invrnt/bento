@@ -6,7 +6,7 @@
 //! (`VaultStatePort`, `VaultUsagePort`, `StorageBackendPreferencePort`, `InboxItemStorePort`, `SyncSignalPort`,
 //! `BlobRefLookupPort`) are bridged here by small `Wired*` newtypes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -499,6 +499,14 @@ impl BlobRefLookupPort for WiredBlobRefLookup {
 
     async fn pin_cipher_header(&self, blob_id: &str, cipher_header_sha256: &str) -> Result<bool, DomainError> {
         self.0.pin_cipher_header(blob_id, cipher_header_sha256).await
+    }
+
+    async fn files_channel_id(&self, space_id: &str) -> Result<Option<i64>, DomainError> {
+        self.0.files_channel_id(space_id).await
+    }
+
+    async fn used_by_other_assets(&self, blob_ref: &BlobRef, message_ids: &[i64]) -> Result<HashSet<i64>, DomainError> {
+        self.0.used_by_other_assets(blob_ref, message_ids).await
     }
 }
 

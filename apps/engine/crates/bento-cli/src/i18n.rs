@@ -2369,6 +2369,10 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
         "space_transfer_copy_gone",
         "alguien envió la copia a la papelera antes de terminar",
     ),
+    (
+        "space_transfer_copy_unverified",
+        "el espacio ya tenía una copia que no es el mismo archivo; el original sigue en su sitio",
+    ),
     ("space_ended", "El espacio terminó"),
     (
         "space_emojis_unavailable",
@@ -2584,6 +2588,10 @@ pub static ERRORS_EN: &[(&str, &str)] = &[
     (
         "space_transfer_copy_gone",
         "somebody sent the copy to the trash before the end",
+    ),
+    (
+        "space_transfer_copy_unverified",
+        "the space already had a copy that is not the same file; the original is still in its place",
     ),
     ("space_ended", "The space ended"),
     (

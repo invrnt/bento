@@ -2575,7 +2575,7 @@ mod shared_spaces {
     };
 
     use crate::sync::shared::{SPACE_KEYS_MISSING_CODE, epoch_gap};
-    use bento_domain::sync_state::SPACE_RESERVED_CREATORS;
+    use bento_domain::sync_state::{SPACE_OWN_DIGESTS, SPACE_RESERVED_CREATORS};
 
     /// The owner's snapshot of the channel through `covers`, sealed at the current epoch of `keyring`, and its header.
     fn post_owner_snapshot(world: &EngineWorld, keyring: &VaultKeyring, covers: i64) {
@@ -3078,6 +3078,95 @@ mod shared_spaces {
         assert_eq!(
             world.stored_json(SPACE_RESERVED_CREATORS),
             Some(json!({"folder:fld_theirs": 3}))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_document_put_in_the_place_of_an_own_batch_is_never_signed_again() {
+        for below_floor in [true, false] {
+            // Without its digest (posted by an earlier version) the signature decides.
+            for remembered in [true, false] {
+                for genuine in [true, false] {
+                    let case = format!("below {below_floor} remembered {remembered} genuine {genuine}");
+                    let world = shared_world(2);
+                    let shared = world.shared();
+                    let context = world.engine.prepare(world.context().await).await.unwrap();
+                    if below_floor {
+                        let rotated = world.crypto.rotate_keyring(&world.keyring).unwrap();
+                        post_keys(&world, owner_keys(&world, 2, &rotated));
+                    }
+                    world.outbox.add(upsert("fld_mine", &hlc(1)), None);
+                    assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
+                    let own = world.stored_json(OWN_BATCHES).unwrap()[0].as_i64().unwrap();
+                    if !remembered {
+                        world.state.remove(SPACE_OWN_DIGESTS);
+                    }
+                    if !genuine {
+                        // Whoever holds the epoch key can write this person's names, but not sign for them.
+                        let forged = shared.signed_batch(
+                            &world.keyring,
+                            2,
+                            &shared.keys_of(3),
+                            vec![upsert("fld_forged", &hlc(2))],
+                            &world.device_id(),
+                        );
+                        world.transport.replace_document(own, forged);
+                    }
+
+                    world.engine.pull(context).await.unwrap();
+
+                    let queued: Vec<String> = world.outbox.recorded().into_iter().map(|op| op.entity_id).collect();
+                    if genuine && below_floor {
+                        assert_eq!(queued, ["fld_mine"], "{case}");
+                    } else {
+                        assert!(queued.is_empty(), "{case}");
+                    }
+                    if !genuine {
+                        assert_eq!(last_reason(&world), "signature", "{case}");
+                    }
+                    assert!(world.applier.batches().is_empty(), "{case}");
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn nobody_uses_up_the_reservations_of_the_others() {
+        let world = shared_world(2);
+        let shared = world.shared();
+        let context = world.engine.prepare(world.context().await).await.unwrap();
+        let rotated = world.crypto.rotate_keyring(&world.keyring).unwrap();
+        post_keys(&world, owner_keys(&world, 2, &rotated));
+        let created = |id: String| {
+            let fields = json!({"name": "Fotos", "created_at": "2026-01-01T00:00:00+00:00"});
+            upsert_of(SyncEntity::Folder, &id, &hlc(1), fields, PEER)
+        };
+        let post = |user_id: i64, ops: Vec<bento_domain::sync::SyncOperation>| {
+            let batch = shared.signed_batch(&world.keyring, user_id, &shared.keys_of(user_id), ops, "dev_x");
+            world
+                .transport
+                .add_document(SyncMessageKind::Batch, batch, AddOptions::default());
+        };
+        post(3, (0..2_100).map(|index| created(format!("fld_{index:05}"))).collect());
+        post(1, vec![created("fld_owner".to_string())]);
+
+        let (context, _) = world.engine.pull(context).await.unwrap();
+
+        let reserved = world.stored_json(SPACE_RESERVED_CREATORS).unwrap();
+        let reserved = reserved.as_object().unwrap();
+        assert_eq!(reserved.len(), 2_001);
+        assert_eq!(reserved["folder:fld_owner"], json!(1));
+
+        // What was kept for somebody goes with them.
+        let third = world.crypto.rotate_keyring(&rotated).unwrap();
+        post_keys(
+            &world,
+            keys_document(shared, 1, 3, &third, &grantees(shared, &[1, 2]), &[3], None),
+        );
+        world.engine.pull(context).await.unwrap();
+        assert_eq!(
+            world.stored_json(SPACE_RESERVED_CREATORS),
+            Some(json!({"folder:fld_owner": 1}))
         );
     }
 }

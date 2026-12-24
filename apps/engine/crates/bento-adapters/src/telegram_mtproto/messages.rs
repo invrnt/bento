@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use bento_domain::errors::DomainError;
 use chrono::{DateTime, TimeZone, Utc};
 use grammers_tl_types as tl;
 
@@ -17,6 +18,7 @@ pub const HISTORY_BATCH: i32 = 100;
 pub const DIALOG_BATCH: i32 = 100;
 /// Message ids per `channels.deleteMessages` request (Telethon chunks the same way).
 pub const DELETE_BATCH: usize = 100;
+const DELETE_FORBIDDEN: &str = "MESSAGE_DELETE_FORBIDDEN";
 
 pub fn timestamp(seconds: i32) -> DateTime<Utc> {
     Utc.timestamp_opt(i64::from(seconds), 0)
@@ -751,33 +753,52 @@ pub async fn unpin_message(client: &MtprotoClient, peer: &tl::enums::InputPeer, 
     Ok(())
 }
 
-/// Telethon `delete_messages(peer, ids)` (revoked for everyone; channels in chunks of 100).
+/// Telethon `delete_messages(channel, ids)` in chunks of 100, for channels only: ids outside a channel name messages
+/// of the person's own chats, which Bento never deletes.
 pub async fn delete_messages(
     client: &MtprotoClient,
     peer: &tl::enums::InputPeer,
     ids: &[i32],
 ) -> Result<(), MtprotoError> {
+    let channel = input_channel(peer).ok_or_else(|| MtprotoError::Domain(not_a_channel()))?;
     for chunk in ids.chunks(DELETE_BATCH) {
-        match input_channel(peer) {
-            Some(channel) => {
-                client
-                    .invoke(&tl::functions::channels::DeleteMessages {
-                        channel,
-                        id: chunk.to_vec(),
-                    })
-                    .await?;
+        client
+            .invoke(&tl::functions::channels::DeleteMessages {
+                channel: channel.clone(),
+                id: chunk.to_vec(),
+            })
+            .await?;
+    }
+    Ok(())
+}
+
+/// [`delete_messages`] that leaves in place the ones this person may not delete.
+pub async fn delete_allowed_messages(
+    client: &MtprotoClient,
+    channel: &tl::enums::InputPeer,
+    ids: &[i32],
+) -> Result<(), MtprotoError> {
+    for chunk in ids.chunks(DELETE_BATCH) {
+        match delete_messages(client, channel, chunk).await {
+            Err(error) if error.is(DELETE_FORBIDDEN) => {}
+            other => {
+                other?;
+                continue;
             }
-            None => {
-                client
-                    .invoke(&tl::functions::messages::DeleteMessages {
-                        revoke: true,
-                        id: chunk.to_vec(),
-                    })
-                    .await?;
+        }
+        // One such message fails the whole request.
+        for id in chunk {
+            match delete_messages(client, channel, &[*id]).await {
+                Err(error) if error.is(DELETE_FORBIDDEN) => {}
+                other => other?,
             }
         }
     }
     Ok(())
+}
+
+fn not_a_channel() -> DomainError {
+    DomainError::validation_failed("Messages are only deleted in channels", None)
 }
 
 /// `channels.getFullChannel` → the channel's full info (`about`, `pinned_msg_id`).

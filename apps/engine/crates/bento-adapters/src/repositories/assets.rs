@@ -4,10 +4,13 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use chrono::NaiveDate;
 use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value as JsonValue;
 
 use bento_domain::assets::{Asset, AssetKind, AssetMode, MediaSubtype};
 use bento_domain::errors::DomainError;
+use bento_domain::photo_layout::Placement;
+use bento_domain::photo_time::CaptureSource;
 use bento_domain::photos::{MemoryDay, TimelineFilter, TimelineFilterSpec, TimelineGroup, TimelineMonth};
 use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::AssetRepositoryPort;
@@ -34,6 +37,41 @@ fn text(value: &str) -> Value {
 
 fn to_assets(models: &[AssetModel]) -> Result<Vec<Asset>, DbError> {
     models.iter().map(asset_from_model).collect()
+}
+
+/// A newer device may have synced a kind, subtype, placement or date source this version reads as unknown: an edit made
+/// here leaves it as it is, so it is there when this device updates.
+fn keep_unread_values(conn: &Connection, model: &mut AssetModel) -> Result<(), DbError> {
+    let stored = conn
+        .query_row(
+            "SELECT kind, media_subtype, placement, taken_source FROM assets WHERE id = ?",
+            [&model.id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((kind, media_subtype, placement, taken_source)) = stored else {
+        return Ok(());
+    };
+    if model.kind == AssetKind::Other.as_str() && kind.parse::<AssetKind>().is_err() {
+        model.kind = kind;
+    }
+    if model.placement == Placement::Auto.as_str() && placement.parse::<Placement>().is_err() {
+        model.placement = placement;
+    }
+    if model.media_subtype.is_none() {
+        model.media_subtype = media_subtype.filter(|value| value.parse::<MediaSubtype>().is_err());
+    }
+    if model.taken_source.is_none() {
+        model.taken_source = taken_source.filter(|value| value.parse::<CaptureSource>().is_err());
+    }
+    Ok(())
 }
 
 impl SQLiteAssetRepository {
@@ -136,8 +174,11 @@ impl SQLiteAssetRepository {
     }
 
     pub fn save_sync(&self, asset: &Asset) -> Result<(), DbError> {
-        self.db
-            .transaction(|session| session.merge_model_without(&asset_to_model(asset), ASSET_UNMAPPED))
+        self.db.transaction(|session| {
+            let mut model = asset_to_model(asset);
+            keep_unread_values(session, &mut model)?;
+            session.merge_model_without(&model, ASSET_UNMAPPED)
+        })
     }
 
     /// Non-trashed assets in id order, after `after_id` (keyset pages for whole-library jobs).
@@ -244,8 +285,9 @@ impl SQLiteAssetRepository {
         let mut groups: Vec<(NaiveDate, Vec<String>)> = Vec::new();
         let mut positions: HashMap<NaiveDate, usize> = HashMap::new();
         for (asset_id, taken_local, created_at) in visible {
-            let day = match taken_local.as_deref().filter(|value| !value.is_empty()) {
-                Some(taken_local) => day_of(taken_local)?,
+            // A capture time that is no date counts as none: one row never takes the whole timeline down.
+            let day = match taken_local.as_deref().and_then(day_of) {
+                Some(day) => day,
                 None => parse_datetime(created_at)
                     .ok_or_else(|| DbError::invalid(format!("invalid created_at {created_at:?}")))?
                     .date_naive(),
@@ -549,11 +591,8 @@ fn recent_sql(favorite_only: bool, scope: &SpaceScope) -> String {
     ))
 }
 
-fn day_of(taken_local: &str) -> Result<NaiveDate, DbError> {
-    taken_local
-        .get(..10)
-        .and_then(|day| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok())
-        .ok_or_else(|| DbError::invalid(format!("invalid taken_local {taken_local:?}")))
+fn day_of(taken_local: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(taken_local.get(..10)?, "%Y-%m-%d").ok()
 }
 
 #[async_trait]

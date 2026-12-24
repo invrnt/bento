@@ -12,6 +12,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use bento_domain::errors::DomainError;
+use bento_domain::ids::is_entity_id;
 use bento_domain::sync::SyncEntity;
 use bento_domain::sync_state::SPACE_PLACEMENT_PREFIX;
 
@@ -49,7 +50,7 @@ impl Placement {
         Some(Self {
             entity,
             entity_id: entity_id.to_owned(),
-            folder_id: value["folder_id"].as_str()?.to_owned(),
+            folder_id: value["folder_id"].as_str().filter(|id| is_entity_id(id))?.to_owned(),
             hlc: value["hlc"].as_str()?.to_owned(),
         })
     }
@@ -159,14 +160,15 @@ pub fn keep_newer(
     Ok(())
 }
 
-/// `folder_id` is here again: put back what waited for it. Returns the folders among them, whose new place may close a
-/// cycle.
-pub fn put_back(conn: &Connection, space_id: &str, folder_id: &str) -> Result<Vec<String>, DomainError> {
-    let mut folders = Vec::new();
+/// `folder_id` is here again: put back what waited for it. Returns what moved: a folder may close a cycle in its new
+/// place, and the new place may be in the trash.
+pub fn put_back(conn: &Connection, space_id: &str, folder_id: &str) -> Result<Vec<Placement>, DomainError> {
+    let mut moved = Vec::new();
     for placement in stored(conn, space_id)? {
         if placement.folder_id != folder_id {
             continue;
         }
+        delete_state(conn, &placement.key(), space_id)?;
         if placement.counts(conn, space_id)?
             && let Some((table, field)) = parent_field(&placement.entity)
         {
@@ -175,11 +177,8 @@ pub fn put_back(conn: &Connection, space_id: &str, folder_id: &str) -> Result<Ve
                 [folder_id, placement.entity_id.as_str(), space_id],
             )
             .map_err(sql_error)?;
-            if placement.entity == SyncEntity::Folder {
-                folders.push(placement.entity_id.clone());
-            }
+            moved.push(placement);
         }
-        delete_state(conn, &placement.key(), space_id)?;
     }
-    Ok(folders)
+    Ok(moved)
 }

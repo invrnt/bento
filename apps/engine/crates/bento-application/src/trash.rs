@@ -34,7 +34,12 @@ fn remote_unavailable(error: &DomainError) -> bool {
     matches!(
         error.code.as_str(),
         // `space_not_found`: unmounted since it was checked; the next attempt keeps the item.
-        "storage_unavailable" | "telegram_flood_wait" | "vault_locked" | "vault_not_found" | "space_not_found"
+        "storage_unavailable"
+            | "telegram_flood_wait"
+            | "vault_locked"
+            | "vault_not_found"
+            | "space_not_found"
+            | "space_not_ready"
     ) || error.is_telegram_account()
 }
 
@@ -251,6 +256,25 @@ impl TrashService {
         Ok(PurgeResult { purged, deferred, kept })
     }
 
+    /// [`Self::purge`] where an item that fails stays in the trash, among the deferred, and the rest still goes.
+    async fn purge_each(&self, ids: &[String]) -> PurgeResult {
+        let mut total = PurgeResult::default();
+        for id in ids {
+            match self.purge(std::slice::from_ref(id), false).await {
+                Ok(result) => {
+                    total.purged += result.purged;
+                    total.kept += result.kept;
+                    total.deferred.extend(result.deferred);
+                }
+                Err(error) => {
+                    tracing::warn!("Could not delete {id} for good: {}", error.code);
+                    total.deferred.push(id.clone());
+                }
+            }
+        }
+        total
+    }
+
     /// Purges what this person may of the trash of `scope`; the other spaces keep theirs.
     pub async fn empty(&self, scope: &SpaceScope) -> Result<PurgeResult, DomainError> {
         let mut purged = 0;
@@ -270,7 +294,7 @@ impl TrashService {
                 break;
             }
             attempted.extend(ids.iter().cloned());
-            let result = self.purge(&ids, false).await?;
+            let result = self.purge_each(&ids).await;
             purged += result.purged;
             kept += result.kept;
             deferred.extend(result.deferred);
@@ -281,34 +305,57 @@ impl TrashService {
         Ok(PurgeResult { purged, deferred, kept })
     }
 
-    /// Default: `limit = 100`.
+    /// Deletes for good up to `limit` expired items (default 100). What stays, because it is somebody else's or because
+    /// it fails, is looked past, so it never holds back the rest. Once the cloud of a space turns out to be out of
+    /// reach, the run tries no more of that space.
     pub async fn purge_expired(&self, limit: i64) -> Result<PurgeResult, DomainError> {
         let now = self.clock.now();
-        let mut window = limit.max(1);
+        let limit = limit.max(1);
+        let mut total = PurgeResult::default();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut out_of_reach: HashSet<String> = HashSet::new();
+        let mut window = limit;
         loop {
             let items = self.catalog.expired(now, window).await?;
-            let last = (items.len() as i64) < window;
+            let mut all_seen = (items.len() as i64) < window;
             let mut ids = Vec::new();
-            let mut kept = 0;
             for item in items {
+                if total.purged + ids.len() as i64 >= limit {
+                    all_seen = false;
+                    break;
+                }
+                if !seen.insert(item.id.clone()) || out_of_reach.contains(&item.space_id) {
+                    continue;
+                }
                 let scope = self.catalog.expand(std::slice::from_ref(&item.id)).await?;
                 if self.may_purge(&scope).await? {
-                    ids.push(item.id);
+                    ids.push((item.id, item.space_id));
                 } else {
-                    kept += 1;
+                    total.kept += 1;
                 }
             }
-            // The oldest ones may all be somebody else's: look past them.
-            if ids.is_empty() && !last {
-                window *= 2;
-                continue;
+            for (id, space_id) in ids {
+                let result = self.purge(std::slice::from_ref(&id), false).await;
+                match result {
+                    Ok(result) => {
+                        total.purged += result.purged;
+                        total.kept += result.kept;
+                        if !result.deferred.is_empty() {
+                            out_of_reach.insert(space_id);
+                        }
+                        total.deferred.extend(result.deferred);
+                    }
+                    Err(error) => {
+                        tracing::warn!("Could not delete {id} for good: {}", error.code);
+                        total.deferred.push(id);
+                    }
+                }
             }
-            ids.truncate(limit.max(1) as usize);
-            let result = self.purge(&ids, false).await?;
-            return Ok(PurgeResult {
-                kept: result.kept + kept,
-                ..result
-            });
+            if all_seen || total.purged >= limit {
+                return Ok(total);
+            }
+            // What was seen and is still in the trash comes first again.
+            window = (window * 2).max(limit + seen.len() as i64);
         }
     }
 
@@ -959,6 +1006,57 @@ mod tests {
                 .code,
             "integrity_failed"
         );
+    }
+
+    #[tokio::test]
+    async fn an_item_that_cannot_be_purged_does_not_hold_back_the_rest() {
+        for retention in [false, true] {
+            let h = harness();
+            // The first in line has a remote copy whose deletion fails for good; the others need nothing remote.
+            trash(
+                &h.catalog,
+                "ast_a",
+                vec![blob("blb_a", "ast_a", StorageBackend::Telegram, 1)],
+            );
+            trash(&h.catalog, "ast_b", vec![]);
+            *h.remote.fail_with.lock() = Some("validation_failed".to_string());
+
+            let result = if retention {
+                h.service.purge_expired(100).await.unwrap()
+            } else {
+                h.service.empty(&SpaceScope::default()).await.unwrap()
+            };
+
+            assert_eq!((result.purged, result.deferred), (1, vec!["ast_a".to_string()]));
+            assert!(h.catalog.items.lock().contains_key("ast_a"));
+        }
+    }
+
+    /// More of them than one run deletes, and first in line every time.
+    #[tokio::test]
+    async fn expired_items_that_always_fail_do_not_use_up_a_run() {
+        let h = harness();
+        for index in 0..5 {
+            let (id, blob_id) = (format!("ast_a{index}"), format!("blb_{index}"));
+            trash(&h.catalog, &id, vec![blob(&blob_id, &id, StorageBackend::Telegram, 1)]);
+        }
+        for id in ["ast_b", "ast_c", "ast_d"] {
+            trash(&h.catalog, id, vec![]);
+        }
+        *h.remote.fail_with.lock() = Some("validation_failed".to_string());
+
+        let result = h.service.purge_expired(2).await.unwrap();
+        assert_eq!((result.purged, result.deferred.len()), (2, 5));
+        assert!(
+            h.catalog.items.lock().contains_key("ast_d"),
+            "that is all one run deletes"
+        );
+
+        // Out of reach is another matter: nothing else of that space is tried.
+        *h.remote.fail_with.lock() = Some("storage_unavailable".to_string());
+        let result = h.service.purge_expired(2).await.unwrap();
+        assert_eq!((result.purged, result.deferred.len()), (0, 2));
+        assert!(h.catalog.items.lock().contains_key("ast_d"));
     }
 
     #[tokio::test]

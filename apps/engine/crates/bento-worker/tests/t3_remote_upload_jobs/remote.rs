@@ -62,6 +62,11 @@ impl RecordingRemote {
         self.downloads.lock().unwrap().clone()
     }
 
+    /// What Telegram has of that blob from now on.
+    pub fn replace(&self, blob_id: &str, content: &[u8]) {
+        std::fs::write(self.part_path(blob_id), content).unwrap();
+    }
+
     fn part_path(&self, blob_id: &str) -> PathBuf {
         self.dir.path().join(blob_id)
     }

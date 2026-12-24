@@ -176,6 +176,7 @@ private fun failureText(code: String): Int = when (code) {
     "space_not_found" -> StringsR.string.spaces_transfer_failure_space_gone
     "space_not_ready" -> StringsR.string.spaces_transfer_failure_not_ready
     "space_transfer_copy_gone" -> StringsR.string.spaces_transfer_failure_copy_gone
+    "space_transfer_copy_unverified" -> StringsR.string.spaces_transfer_failure_copy_unverified
     "space_transfer_upload_failed" -> StringsR.string.spaces_transfer_failure_upload
     else -> StringsR.string.spaces_transfer_failure_generic
 }

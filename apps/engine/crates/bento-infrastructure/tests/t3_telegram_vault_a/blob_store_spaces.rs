@@ -14,7 +14,7 @@ use bento_adapters::storage::telegram_vault_blob_store::{
 use bento_domain::errors::DomainError;
 use bento_domain::security::{BlobCipherParams, VaultKeyring};
 use bento_domain::spaces::{PERSONAL_SPACE, PERSONAL_SPACE_ID, SpaceInfo, SpaceKind, SpaceRole};
-use bento_domain::storage::BlobKind;
+use bento_domain::storage::{BlobKind, BlobPart};
 use bento_domain::telegram::RemotePart;
 use bento_domain::vault::VaultLayout;
 use bento_ports::blob_store::RemoteBlobUpload;
@@ -398,4 +398,122 @@ async fn upload_sessions_persist_their_space() {
         sessions.get("up_personal").await.unwrap().unwrap().space_id,
         PERSONAL_SPACE_ID
     );
+}
+
+#[tokio::test]
+async fn parts_of_any_other_channel_are_neither_read_nor_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let device = ready_device(tmp.path()).await;
+    let store = device.blob_store_with(StoreOptions {
+        spaces: Some(two_spaces(&device).await),
+        ..StoreOptions::default()
+    });
+    let layout = device.vault.require().await.unwrap().layout;
+    let elsewhere = device.cloud().create_channel("Otro", "", true, None).unwrap().id;
+    let (path, metadata) = webp(tmp.path(), 150_000, "video.mp4");
+    for space_id in [PERSONAL_SPACE_ID, SHARED] {
+        let blob_ref = store
+            .store(
+                path_str(&path),
+                Some("asset_1"),
+                BlobKind::Original,
+                &metadata,
+                None,
+                space_id,
+            )
+            .await
+            .unwrap();
+        let before = device.file_documents().await;
+        assert!(blob_ref.parts.len() > 1);
+        for channel in [layout.sync_channel_id, elsewhere, 777_000] {
+            let mut forged = blob_ref.clone();
+            let mut parts = blob_ref.parts.clone();
+            for part in &mut parts {
+                part.channel_id = channel.to_string();
+            }
+            forged.parts = parts;
+            let out = tmp.path().join("forged.bin");
+            assert_eq!(
+                store.download(&forged, &out).await.unwrap_err().code,
+                "integrity_failed"
+            );
+            assert_eq!(
+                store.read_range(&forged, 0, 10).await.unwrap_err().code,
+                "integrity_failed"
+            );
+            // The blob counts as deleted, so its purge ends; no message went.
+            store.delete_ref(&forged).await.unwrap();
+        }
+        assert_eq!(device.file_documents().await, before, "{space_id}");
+
+        // One foreign part does not keep the good ones, and a bare channel id names the same channel.
+        let mut mixed = blob_ref.clone();
+        let mut parts = blob_ref.parts.clone();
+        parts[0].channel_id = elsewhere.to_string();
+        let bare = -layout.files_channel_id - 1_000_000_000_000;
+        parts[1].channel_id = bare.to_string();
+        mixed.parts = parts;
+        store.delete_ref(&mixed).await.unwrap();
+        assert_eq!(
+            device.file_documents().await,
+            [blob_ref.parts[0].message_id.parse::<i64>().unwrap()],
+            "{space_id}"
+        );
+        store.delete_ref(&blob_ref).await.unwrap();
+        assert!(device.file_documents().await.is_empty(), "{space_id}");
+    }
+}
+
+#[tokio::test]
+async fn deleting_a_blob_leaves_the_messages_of_others_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let device = ready_device(tmp.path()).await;
+    let store = device.blob_store_with(StoreOptions {
+        spaces: Some(two_spaces(&device).await),
+        ..StoreOptions::default()
+    });
+    let (path, metadata) = webp(tmp.path(), 4_000, "a.jpg");
+    let (other_path, other_metadata) = webp(tmp.path(), 5_000, "b.jpg");
+    let mut kept = Vec::new();
+    for space_id in [PERSONAL_SPACE_ID, SHARED] {
+        let theirs = store
+            .store(
+                path_str(&other_path),
+                Some("asset_theirs"),
+                BlobKind::Original,
+                &other_metadata,
+                None,
+                space_id,
+            )
+            .await
+            .unwrap();
+        let mine = store
+            .store(
+                path_str(&path),
+                Some("asset_mine"),
+                BlobKind::Original,
+                &metadata,
+                None,
+                space_id,
+            )
+            .await
+            .unwrap();
+        let mut forged = mine.clone();
+        let mut parts = mine.parts.clone();
+        parts.push(BlobPart {
+            index: 1,
+            ..theirs.parts[0].clone()
+        });
+        forged.parts = parts;
+        if space_id == PERSONAL_SPACE_ID {
+            // A row that points to the message keeps it.
+            let mut row = theirs.clone();
+            row.asset_id = None;
+            device.catalog().add(&row).await.unwrap();
+        }
+        // In a shared space not even that is needed: no row names an upload that is still under way.
+        store.delete_ref(&forged).await.unwrap();
+        kept.push(theirs.parts[0].message_id.parse::<i64>().unwrap());
+        assert_eq!(device.file_documents().await, kept, "{space_id}");
+    }
 }

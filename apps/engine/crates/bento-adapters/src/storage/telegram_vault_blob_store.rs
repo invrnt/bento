@@ -13,11 +13,15 @@
 //! Every blob belongs to one space (`BlobRef.space_id`, `upload_sessions.space_id`): its parts go to that space's
 //! Files channel, sealed with that space's keyring (`SpaceSessionPort`).
 //!
+//! What a ref says about its parts may come from somebody else, so it never chooses what is touched: a part of any
+//! other channel is neither read nor deleted, and deleting leaves alone the messages another asset's blob points to
+//! and, in a shared space, those whose document is not the part this very blob uploaded (`part_name`).
+//!
 //! Works with any `RemotePartStorePort` (MTProto or the fake cloud). The optional part-store
 //! capabilities are explicit: the composition root hands them over in
 //! `PartStoreCapabilities` (usually the same `Arc` as `parts`, coerced to each capability trait).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,8 +31,8 @@ use bento_domain::assets::AssetMetadata;
 use bento_domain::errors::DomainError;
 use bento_domain::security::{BlobCipherParams, EncryptionMetadata, EncryptionMode, VaultKeyring};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
-use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
-use bento_domain::telegram::{ALBUM_MAX_DOCUMENTS, RemotePart};
+use bento_domain::storage::{BlobKind, BlobPart, BlobRef, MAX_BLOB_PARTS, StorageBackend};
+use bento_domain::telegram::{ALBUM_MAX_DOCUMENTS, RemotePart, is_same_channel};
 use bento_domain::vault::VaultLayout;
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
 use bento_ports::repositories::ClockPort;
@@ -129,6 +133,12 @@ pub trait BlobRefLookupPort: Send + Sync {
 
     /// Store the header digest of a ref that has none (local only, no sync op); never overwrite a set one.
     async fn pin_cipher_header(&self, blob_id: &str, cipher_header_sha256: &str) -> Result<bool, DomainError>;
+
+    /// The Files channel this device recorded for the space, readable while the space is locked.
+    async fn files_channel_id(&self, space_id: &str) -> Result<Option<i64>, DomainError>;
+
+    /// Which of these messages (of the Files channel of its space) a blob of another asset also names as a part.
+    async fn used_by_other_assets(&self, blob_ref: &BlobRef, message_ids: &[i64]) -> Result<HashSet<i64>, DomainError>;
 }
 
 /// Optional capability of a part store: one album request for up to 10 documents.
@@ -476,6 +486,7 @@ impl TelegramVaultBlobStore {
     pub async fn download(&self, blob_ref: &BlobRef, destination_path: &Path) -> Result<PathBuf, DomainError> {
         require_remote(blob_ref)?;
         let context = self.spaces.require(&blob_ref.space_id).await?;
+        require_own_channel(blob_ref, context.layout.files_channel_id)?;
         let destination = destination_path.to_path_buf();
         if let Some(parent) = destination.parent() {
             let parent = parent.to_path_buf();
@@ -536,6 +547,7 @@ impl TelegramVaultBlobStore {
         }
         let length = length.min(blob_ref.size_bytes - start);
         let context = self.spaces.require(&blob_ref.space_id).await?;
+        require_own_channel(blob_ref, context.layout.files_channel_id)?;
         let parts: Arc<Vec<BlobPart>> = Arc::new(blob_ref.parts.iter().cloned().collect());
         let store = Arc::clone(&self.parts);
         let ciphertext_size: i64 = parts.iter().map(|part| part.size_bytes).sum();
@@ -578,25 +590,77 @@ impl TelegramVaultBlobStore {
 
     /// Delete every part message of the blob (missing messages are ignored) and its upload session.
     ///
-    /// Parts name their channel and deleting needs no key, so a locked space can still be cleaned up; the space
-    /// must be mounted, though.
+    /// Deleting needs no key, so a locked space can still be cleaned up; the space must be mounted, though. A part
+    /// that is not this blob's to delete is skipped for good: the blob counts as deleted all the same.
     pub async fn delete_ref(&self, blob_ref: &BlobRef) -> Result<(), DomainError> {
         let mounted = self.spaces.spaces().await?;
         if !mounted.iter().any(|space| space.space_id == blob_ref.space_id) {
             return Err(DomainError::space_not_found(&blob_ref.space_id));
         }
         if !blob_ref.parts.is_empty() {
-            let remotes = blob_ref
-                .parts
-                .iter()
-                .map(BlobPart::remote)
-                .collect::<Result<Vec<RemotePart>, DomainError>>()?;
-            self.parts.delete_parts(&remotes).await?;
+            let channel_id = self.files_channel(&blob_ref.space_id).await?;
+            let remotes = self.deletable_parts(blob_ref, channel_id).await?;
+            if remotes.len() < blob_ref.parts.len() {
+                tracing::warn!(
+                    "Left {} of {} messages named by blob {} alone",
+                    blob_ref.parts.len() - remotes.len(),
+                    blob_ref.parts.len(),
+                    blob_ref.id
+                );
+            }
+            if !remotes.is_empty() {
+                self.parts.delete_parts(&remotes).await?;
+            }
         }
         self.sessions.delete_for_blob(&blob_ref.id).await
     }
 
     // Internals
+
+    async fn files_channel(&self, space_id: &str) -> Result<i64, DomainError> {
+        if let Some(channel_id) = self.catalog.files_channel_id(space_id).await? {
+            return Ok(channel_id);
+        }
+        match self.spaces.current(space_id).await? {
+            Some(context) => Ok(context.layout.files_channel_id),
+            None => Err(DomainError::vault_locked()),
+        }
+    }
+
+    /// The parts of the blob whose messages may be deleted, all of them in `channel_id`.
+    async fn deletable_parts(&self, blob_ref: &BlobRef, channel_id: i64) -> Result<Vec<RemotePart>, DomainError> {
+        let mut own: Vec<(i64, RemotePart)> = blob_ref
+            .parts
+            .iter()
+            .filter_map(|part| {
+                let remote = part.remote().ok()?;
+                is_same_channel(remote.channel_id, channel_id)
+                    .then_some((part.index, RemotePart { channel_id, ..remote }))
+            })
+            .collect();
+        if own.is_empty() {
+            return Ok(Vec::new());
+        }
+        let message_ids: Vec<i64> = own.iter().map(|(_, part)| part.message_id).collect();
+        let used = self.catalog.used_by_other_assets(blob_ref, &message_ids).await?;
+        own.retain(|(_, part)| !used.contains(&part.message_id));
+        if blob_ref.space_id != PERSONAL_SPACE_ID && !own.is_empty() {
+            // Somebody else may have written this ref, and the message may be an upload no ref names yet: only the
+            // name of the document tells whose part it is.
+            let remotes: Vec<RemotePart> = own.iter().map(|(_, part)| *part).collect();
+            let names = self.parts.part_names(&remotes).await?;
+            own = own
+                .into_iter()
+                .zip(names)
+                .filter(|((index, _), name)| {
+                    let expected = expected_part_name(blob_ref, *index);
+                    expected.is_some() && *name == expected
+                })
+                .map(|(part, _)| part)
+                .collect();
+        }
+        Ok(own.into_iter().map(|(_, part)| part).collect())
+    }
 
     /// The ref's header digest, or the one a full download backfilled for a ref synced before the field existed.
     async fn pinned_header(&self, blob_ref: &BlobRef) -> Result<Option<String>, DomainError> {
@@ -674,6 +738,16 @@ impl TelegramVaultBlobStore {
             .is_some_and(|session| session.space_id != context.space_id)
         {
             existing = None; // never resume (or delete the parts of) another space's upload
+        }
+        let files_channel_id = context.layout.files_channel_id;
+        if let Some(stale) = existing.take_if(|session| {
+            !session
+                .completed_parts
+                .iter()
+                .all(|part| is_same_channel(part.channel_id, files_channel_id))
+        }) {
+            // Parts of a Files channel this space no longer has cannot be read back: start over in the right one.
+            self.sessions.delete(&stale.id).await?;
         }
         if let Some(session) = existing {
             // Resume/dedup safety (GCM nonce reuse): verify the file bytes match `metadata.sha256` before reusing
@@ -758,7 +832,11 @@ impl TelegramVaultBlobStore {
         // Parts are uploaded in order, so a resumed session keeps the split it started with.
         let part_size = completed
             .first()
-            .map_or_else(|| self.effective_part_size(context), |part| part.size_bytes);
+            // Other devices refuse a blob of more parts than `MAX_BLOB_PARTS`.
+            .map_or_else(
+                || self.effective_part_size(context).max(total / MAX_BLOB_PARTS as i64 + 1),
+                |part| part.size_bytes,
+            );
         let part_size = part_size.max(1);
         let count = 1.max((total + part_size - 1) / part_size);
         let first_missing = completed.len() as i64;
@@ -1148,6 +1226,16 @@ fn require_remote(blob_ref: &BlobRef) -> Result<(), DomainError> {
     Ok(())
 }
 
+/// A part of any other channel is not this blob's, whoever wrote it: nothing is fetched.
+fn require_own_channel(blob_ref: &BlobRef, files_channel_id: i64) -> Result<(), DomainError> {
+    for part in blob_ref.parts.iter() {
+        if !is_same_channel(part.remote()?.channel_id, files_channel_id) {
+            return Err(DomainError::integrity("blob"));
+        }
+    }
+    Ok(())
+}
+
 fn check_part_size(remote: &RemotePart, expected: i64) -> Result<(), DomainError> {
     if remote.size_bytes != expected {
         return Err(DomainError::integrity("blob_part"));
@@ -1168,8 +1256,24 @@ fn sha256_hex(text: &str) -> String {
 /// `blob_ref_id` is random per session (a restarted session gets a new one), so a name never points at a part of
 /// another blob or of an abandoned session.
 pub fn part_filename(session: &UploadSession, index: i64) -> String {
-    let digest = sha256_hex(&format!("bento/v1/part:{}:{}:{index}", session.id, session.blob_ref_id));
+    part_name(&session.id, &session.blob_ref_id, index)
+}
+
+fn part_name(session_id: &str, blob_ref_id: &str, index: i64) -> String {
+    let digest = sha256_hex(&format!("bento/v1/part:{session_id}:{blob_ref_id}:{index}"));
     format!("{}{PART_SUFFIX}", &digest[..24])
+}
+
+/// The name under which this blob uploaded part `index`, worked out from the ref alone.
+fn expected_part_name(blob_ref: &BlobRef, index: i64) -> Option<String> {
+    let session = session_id(
+        blob_ref.asset_id.as_deref(),
+        blob_ref.kind,
+        blob_ref.sha256.as_deref()?,
+        blob_ref.size_bytes,
+        &blob_ref.space_id,
+    );
+    Some(part_name(&session, &blob_ref.id, index))
 }
 
 /// Personal ids keep their pre-spaces form so interrupted uploads still resume after the upgrade.
@@ -1328,6 +1432,32 @@ mod tests {
         );
         assert_eq!(first, part_filename(&session(), 0));
         assert_ne!(first, part_filename(&session(), 1));
+    }
+
+    #[test]
+    fn a_ref_tells_the_names_its_parts_were_uploaded_under() {
+        let sha = "c".repeat(64);
+        let mut upload = session();
+        upload.asset_id = Some("asset_1".to_owned());
+        upload.space_id = "spc_family".to_owned();
+        upload.id = session_id(Some("asset_1"), upload.blob_kind, &sha, 10, "spc_family");
+        let mut stored = blob_ref(&upload, &sha, "digest".to_owned());
+        assert_eq!(expected_part_name(&stored, 0), Some(part_filename(&upload, 0)));
+        stored.id = "tgb_2".to_owned();
+        assert_ne!(expected_part_name(&stored, 0), Some(part_filename(&upload, 0)));
+        stored.sha256 = None;
+        assert_eq!(expected_part_name(&stored, 0), None);
+    }
+
+    #[test]
+    fn a_part_of_another_channel_is_refused() {
+        let stored = blob_ref(&session(), &"b".repeat(64), "digest".to_owned());
+        assert!(require_own_channel(&stored, 1).is_ok());
+        assert!(
+            require_own_channel(&stored, -1_000_000_000_001).is_ok(),
+            "bare and marked ids"
+        );
+        assert_eq!(require_own_channel(&stored, 2).unwrap_err().code, "integrity_failed");
     }
 
     #[test]

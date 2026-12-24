@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use bento_domain::errors::DomainError;
+use bento_domain::ids::path_component;
 use image::DynamicImage;
 use pdfium_render::prelude::PdfRenderConfig;
 
@@ -40,7 +41,7 @@ impl PdfiumPageRenderer {
     fn render_pages_sync(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
         let pdfium = pdfium().ok_or_else(|| runtime_error("PDFium is required to render PDF pages"))?;
         let io = |error: std::io::Error| runtime_error(error.to_string());
-        let target_dir = self.output_dir.join(asset_id);
+        let target_dir = self.output_dir.join(path_component(asset_id)?);
         if target_dir.exists() {
             std::fs::remove_dir_all(&target_dir).map_err(io)?;
         }

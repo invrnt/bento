@@ -22,7 +22,7 @@ use bento_ports::space_transfers::SpaceTransferRepositoryPort;
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{format_datetime, parse_datetime};
 use crate::repositories::batching::{chunks, in_condition};
-use crate::repositories::space_filter::{in_live_folder, in_scope};
+use crate::repositories::space_filter::{added_by_me, in_live_folder, in_scope};
 
 const TRANSFER_COLUMNS: &str = "id, mode, source_space_id, target_space_id, target_album_id, created_at, updated_at, \
                                 cancelled_at, finished_at, undone_at";
@@ -145,6 +145,9 @@ fn copies_sql(condition: &str) -> String {
     let local = StorageBackend::Local.as_str();
     format!(
         "SELECT {ITEM_COLUMNS}, \
+         EXISTS (SELECT 1 FROM assets AS a WHERE a.id = item.copy_asset_id AND {mine}) AS own, \
+         EXISTS (SELECT 1 FROM assets AS a WHERE a.id = item.copy_asset_id AND a.added_by_user_id IS NOT NULL \
+             AND {mine} IS NOT TRUE) AS of_another_member, \
          EXISTS (SELECT 1 FROM assets AS a WHERE a.id = item.copy_asset_id AND a.deleted_at IS NULL \
              AND +a.space_id = transfer.target_space_id AND {live}) AS live, \
          EXISTS (SELECT 1 FROM blob_refs AS b WHERE b.asset_id = item.copy_asset_id AND b.kind = '{original}' \
@@ -157,6 +160,7 @@ fn copies_sql(condition: &str) -> String {
          FROM space_transfer_items AS item JOIN space_transfers AS transfer ON transfer.id = item.transfer_id \
          WHERE {condition}",
         live = in_live_folder("a"),
+        mine = added_by_me("a"),
         failed = uploads("status = 'failed'"),
         active = uploads(ACTIVE_JOB),
     )
@@ -190,6 +194,8 @@ fn unattended_sql() -> String {
 fn copy_from_row(row: &Row<'_>) -> rusqlite::Result<StoredCopy> {
     Ok(StoredCopy {
         item: item_from_row(row)?,
+        own: row.get("own")?,
+        of_another_member: row.get("of_another_member")?,
         live: row.get("live")?,
         has_file: row.get("has_file")?,
         in_cloud: row.get("in_cloud")?,

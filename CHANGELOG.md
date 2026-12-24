@@ -42,6 +42,17 @@ turns `[Unreleased]` into the dated release section.
   for in them, and a month folder deleted for good comes back on every device when someone adds a photo of that month.
 - **Sync**: turning shared spaces on in a device that was already in use finds the spaces of your other devices.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
+- **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken
+  date no longer hides the photo timeline.
+
+### Security
+
+- **Sync**: ids, sizes, dates and lists that arrive from other devices are checked before they are stored, and Bento
+  reads and deletes Telegram messages of your files only in the Files channel they belong to.
+- **Sync**: in shared spaces only the person who added an item, or the organizer, can change the file behind it, and
+  moving a file to a space that already has a copy from someone else checks that copy before the original goes to the
+  trash.
+- **CLI**: control characters in file, folder and people names can no longer change what the terminal shows.
 
 ## [0.5.0] - 2026-12-17
 

@@ -136,6 +136,7 @@
     <string name="spaces_transfer_failure_unreadable">No se pudo leer el original</string>
     <string name="spaces_transfer_failure_upload">La copia no se pudo subir. Puedes reintentarla en Actividad</string>
     <string name="spaces_transfer_failure_copy_gone">Alguien borró la copia antes de terminar</string>
+    <string name="spaces_transfer_failure_copy_unverified">La copia que ya había en el espacio no es el mismo archivo</string>
     <string name="spaces_transfer_failure_generic">Algo falló al copiarlo</string>
     <string name="spaces_transfer_error_asset_gone">Algo de lo que elegiste ya no está aquí. Vuelve a elegir y repite.</string>
     <string name="spaces_transfer_error_disk_full">No hay espacio suficiente en este teléfono.</string>

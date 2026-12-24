@@ -20,16 +20,19 @@ use bento_ports::trash::{PurgeBlob, PurgeScope, TrashRepositoryPort};
 
 use crate::backup::repositories::IN_CHUNK;
 use crate::backup::sql::{
-    DbExt, db_err, parse_enum, placeholders, query_blob_refs, req_time, sql_err, text_values, to_db_time,
+    DbExt, IN_LIST, db_err, id_list, opt_time, parse_enum, placeholders, query_blob_refs, req_time, sql_err, sum_sql,
+    text_values, to_db_time,
 };
 use crate::db::{Database, Session};
 use crate::repositories::pagination::decode_offset_cursor;
 use crate::repositories::space_filter::by_space;
 use crate::spaces::attribution::{MemberNames, member_names};
+use crate::spaces::trash_seen;
 
 /// The trashed assets and folders of `scope` (`None`: of every space) as one relation, a [`ListingRow`] per row.
-fn listing(scope: Option<&SpaceScope>) -> String {
-    let part = |table: &str, columns: &str| {
+/// `shared`: whether any can be of a shared space, whose items count from when this device saw them there.
+fn listing(scope: Option<&SpaceScope>, shared: bool) -> String {
+    let part = |table: &str, entity: &str, columns: &str| {
         let (hint, space) = match scope {
             Some(scope) => {
                 let (hint, condition) = by_space(table, scope);
@@ -37,15 +40,20 @@ fn listing(scope: Option<&SpaceScope>) -> String {
             }
             None => Default::default(),
         };
+        let counted_from = if shared {
+            trash_seen::start_sql(entity, table)
+        } else {
+            "deleted_at".to_owned()
+        };
         format!(
-            "SELECT {columns}, deleted_at, space_id, added_by_user_id, deleted_by_user_id FROM {table}{hint} \
-             WHERE deleted_at IS NOT NULL{space}"
+            "SELECT {columns}, deleted_at, {counted_from} AS counted_from, space_id, added_by_user_id, \
+             deleted_by_user_id FROM {table}{hint} WHERE deleted_at IS NOT NULL{space}"
         )
     };
     format!(
         "{} UNION ALL {}",
-        part("assets", "'asset' AS type, id, filename AS name, size_bytes"),
-        part("folders", "'folder' AS type, id, name, 0 AS size_bytes")
+        part("assets", "asset", "'asset' AS type, id, filename AS name, size_bytes"),
+        part("folders", "folder", "'folder' AS type, id, name, 0 AS size_bytes")
     )
 }
 
@@ -53,7 +61,7 @@ fn listing(scope: Option<&SpaceScope>) -> String {
 fn page_sql(scope: &SpaceScope) -> String {
     format!(
         "SELECT * FROM ({}) ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?",
-        listing(Some(scope))
+        listing(Some(scope), !scope.is_personal())
     )
 }
 
@@ -63,6 +71,8 @@ struct ListingRow {
     name: String,
     size_bytes: i64,
     deleted_at: DateTime<Utc>,
+    /// When its days in the trash began.
+    counted_from: DateTime<Utc>,
     space_id: String,
     added_by: Option<i64>,
     deleted_by: Option<i64>,
@@ -77,6 +87,7 @@ fn listing_row(row: &Row<'_>) -> rusqlite::Result<ListingRow> {
         name: row.get("name")?,
         size_bytes: size_bytes.unwrap_or(0),
         deleted_at: req_time(row, "deleted_at")?,
+        counted_from: req_time(row, "counted_from")?,
         space_id: row.get("space_id")?,
         added_by: row.get("added_by_user_id")?,
         deleted_by: row.get("deleted_by_user_id")?,
@@ -130,7 +141,7 @@ impl SQLiteTrashRepository {
         self.db.read(|conn| {
             let sql = format!(
                 "SELECT * FROM ({}) ORDER BY deleted_at DESC, id DESC LIMIT ?",
-                listing(Some(scope))
+                listing(Some(scope), !scope.is_personal())
             );
             let rows = query_listing(conn, &sql, &[Value::Integer(limit.max(1))])?;
             Ok(rows.into_iter().map(|row| row.id).collect())
@@ -160,18 +171,41 @@ impl SQLiteTrashRepository {
     /// Of every space. Default: `limit = 100`.
     pub async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
         let cutoff = now - Duration::days(self.retention_days);
+        let limit = limit.max(1);
         self.db.read(|conn| {
             let sql = format!(
-                "SELECT * FROM ({}) WHERE deleted_at <= ? ORDER BY deleted_at ASC, id ASC LIMIT ?",
-                listing(None)
+                "SELECT * FROM ({}) WHERE counted_from <= ? ORDER BY counted_from ASC, id ASC LIMIT ? OFFSET ?",
+                listing(None, true)
             );
-            let rows = query_listing(
-                conn,
-                &sql,
-                &[Value::Text(to_db_time(&cutoff)), Value::Integer(limit.max(1))],
-            )?;
-            let names = names_of(conn, &rows)?;
-            rows.into_iter().map(|row| self.item(conn, row, &names)).collect()
+            let mut found = Vec::new();
+            let mut offset = 0;
+            loop {
+                let rows = query_listing(
+                    conn,
+                    &sql,
+                    &[
+                        Value::Text(to_db_time(&cutoff)),
+                        Value::Integer(limit),
+                        Value::Integer(offset),
+                    ],
+                )?;
+                let read = rows.len() as i64;
+                let names = names_of(conn, &rows)?;
+                for row in rows {
+                    let item = self.item(conn, row, &names)?;
+                    // A shared folder also waits for what was put in it later.
+                    if item.purge_at <= now {
+                        found.push(item);
+                    }
+                    if found.len() as i64 == limit {
+                        return Ok(found);
+                    }
+                }
+                if read < limit {
+                    return Ok(found);
+                }
+                offset += read;
+            }
         })
     }
 
@@ -219,17 +253,16 @@ impl SQLiteTrashRepository {
             return Ok(Vec::new());
         }
         self.db.read(|conn| {
-            let marks = placeholders(asset_ids.len());
-            let params = text_values(asset_ids);
+            let params = [id_list(asset_ids)];
             let refs = query_blob_refs(
                 conn,
-                &format!("FROM blob_refs WHERE blob_refs.asset_id IN ({marks})"),
+                &format!("FROM blob_refs WHERE blob_refs.asset_id {IN_LIST}"),
                 &params,
             )
             .map_err(sql_err)?;
             let deleted: HashSet<String> = query_strings(
                 conn,
-                &format!("SELECT id FROM blob_refs WHERE asset_id IN ({marks}) AND remote_deleted_at IS NOT NULL"),
+                &format!("SELECT id FROM blob_refs WHERE asset_id {IN_LIST} AND remote_deleted_at IS NOT NULL"),
                 &params,
             )?
             .into_iter()
@@ -254,8 +287,8 @@ impl SQLiteTrashRepository {
                 .update_where(
                     "blob_refs",
                     &[("remote_deleted_at", now)],
-                    &format!("id IN ({})", placeholders(blob_ids.len())),
-                    &text_values(blob_ids),
+                    &format!("id {IN_LIST}"),
+                    &[id_list(blob_ids)],
                 )
                 .map_err(db_err)?;
             Ok(())
@@ -267,11 +300,9 @@ impl SQLiteTrashRepository {
             return Ok(HashSet::new());
         }
         self.db.read(|conn| {
-            let mut params = text_values(asset_ids);
-            params.push(Value::Text(BlobKind::Thumbnail.as_str().to_owned()));
+            let params = [id_list(asset_ids), Value::Text(BlobKind::Thumbnail.as_str().to_owned())];
             let sql = format!(
-                "SELECT asset_id FROM blob_refs WHERE asset_id IN ({}) AND kind = ? AND asset_id IS NOT NULL",
-                placeholders(asset_ids.len())
+                "SELECT asset_id FROM blob_refs WHERE asset_id {IN_LIST} AND kind = ? AND asset_id IS NOT NULL"
             );
             Ok(query_strings(conn, &sql, &params)?.into_iter().collect())
         })
@@ -332,9 +363,8 @@ impl SQLiteTrashRepository {
             }
             let asset_ids = &scope.asset_ids;
             if !asset_ids.is_empty() {
-                let marks = placeholders(asset_ids.len());
-                let params = text_values(asset_ids);
-                let in_assets = format!("asset_id IN ({marks})");
+                let params = vec![id_list(asset_ids)];
+                let in_assets = format!("asset_id {IN_LIST}");
                 session
                     .delete_where("thumbnails", &in_assets, &params)
                     .map_err(db_err)?;
@@ -345,7 +375,7 @@ impl SQLiteTrashRepository {
                 session
                     .delete_where(
                         "blob_parts",
-                        &format!("blob_ref_id IN (SELECT id FROM blob_refs WHERE asset_id IN ({marks}))"),
+                        &format!("blob_ref_id IN (SELECT id FROM blob_refs WHERE asset_id {IN_LIST})"),
                         &params,
                     )
                     .map_err(db_err)?;
@@ -370,7 +400,7 @@ impl SQLiteTrashRepository {
                     .delete_where("jobs", &format!("{in_assets} AND status IN (?, ?)"), &job_params)
                     .map_err(db_err)?;
                 session
-                    .delete_where("assets", &format!("id IN ({marks})"), &params)
+                    .delete_where("assets", &format!("id {IN_LIST}"), &params)
                     .map_err(db_err)?;
             }
             // Children first so no row is left pointing at a deleted parent.
@@ -379,23 +409,31 @@ impl SQLiteTrashRepository {
                     .delete_where("folders", "id = ?", &[Value::Text(folder_id.clone())])
                     .map_err(db_err)?;
             }
+            for (entity, ids) in [("asset", &scope.asset_ids), ("folder", &scope.folder_ids)] {
+                session
+                    .execute(
+                        &format!("DELETE FROM trash_seen WHERE entity = ? AND entity_id {IN_LIST}"),
+                        params_from_iter([Value::Text(entity.to_owned()), id_list(ids)]),
+                    )
+                    .map_err(sql_err)?;
+            }
             Ok(scope.top_level_ids.len() as i64)
         })
     }
 
     fn item(&self, conn: &Connection, row: ListingRow, names: &MemberNames) -> Result<TrashItem, DomainError> {
         let mut size = row.size_bytes;
+        let mut counted_from = row.counted_from;
         if row.type_ == TrashItemType::Folder {
             let mut folder_ids = vec![row.id.clone()];
             folder_ids.extend(descendants(conn, std::slice::from_ref(&row.id))?);
-            let sql = format!(
-                "SELECT coalesce(sum(size_bytes), 0) FROM assets WHERE folder_id IN ({})",
-                placeholders(folder_ids.len())
-            );
-            let total: Option<i64> = conn
-                .query_row(&sql, params_from_iter(text_values(&folder_ids)), |row| row.get(0))
+            let sql = format!("SELECT {} FROM assets WHERE folder_id {IN_LIST}", sum_sql("size_bytes"));
+            size = conn
+                .query_row(&sql, [id_list(&folder_ids)], |row| row.get(0))
                 .map_err(sql_err)?;
-            size = total.unwrap_or(0);
+            if row.space_id != PERSONAL_SPACE_ID {
+                counted_from = counted_from.max(latest_start(conn, &folder_ids)?.unwrap_or(counted_from));
+            }
         }
         let person = |user_id: Option<i64>| {
             user_id.map(|user_id| SpacePerson {
@@ -410,8 +448,9 @@ impl SQLiteTrashRepository {
             type_: row.type_,
             name: row.name,
             size_bytes: size,
-            deleted_at: row.deleted_at,
-            purge_at: purge_at(row.deleted_at, self.retention_days),
+            // Never later than when it was seen here, whatever the date a peer sent.
+            deleted_at: row.deleted_at.min(row.counted_from),
+            purge_at: purge_at(counted_from, self.retention_days),
             space_id: row.space_id,
         })
     }
@@ -439,6 +478,19 @@ impl TrashRepositoryPort for SQLiteTrashRepository {
     async fn purge(&self, ids: &[String]) -> Result<i64, DomainError> {
         SQLiteTrashRepository::purge(self, ids).await
     }
+}
+
+/// The latest moment something in these folders of a shared space went to the trash with them.
+fn latest_start(conn: &Connection, folder_ids: &[String]) -> Result<Option<DateTime<Utc>>, DomainError> {
+    let sql = format!(
+        "SELECT max(at) AS at FROM (SELECT {} AS at FROM folders WHERE id {IN_LIST} \
+         UNION ALL SELECT {} FROM assets WHERE folder_id {IN_LIST})",
+        trash_seen::start_sql("folder", "folders"),
+        trash_seen::start_sql("asset", "assets")
+    );
+    let ids = id_list(folder_ids);
+    conn.query_row(&sql, [&ids, &ids], |row| opt_time(row, "at"))
+        .map_err(sql_err)
 }
 
 fn query_listing(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<ListingRow>, DomainError> {
@@ -499,16 +551,15 @@ fn expand(conn: &Connection, ids: &[String]) -> Result<PurgeScope, DomainError> 
     if ids.is_empty() {
         return Ok(PurgeScope::default());
     }
-    let marks = placeholders(ids.len());
-    let params = text_values(ids);
+    let params = [id_list(ids)];
     let top_assets = query_strings(
         conn,
-        &format!("SELECT id FROM assets WHERE id IN ({marks}) AND deleted_at IS NOT NULL"),
+        &format!("SELECT id FROM assets WHERE id {IN_LIST} AND deleted_at IS NOT NULL"),
         &params,
     )?;
     let top_folders = query_strings(
         conn,
-        &format!("SELECT id FROM folders WHERE id IN ({marks}) AND deleted_at IS NOT NULL"),
+        &format!("SELECT id FROM folders WHERE id {IN_LIST} AND deleted_at IS NOT NULL"),
         &params,
     )?;
     let mut folder_ids = top_folders.clone();
@@ -518,11 +569,8 @@ fn expand(conn: &Connection, ids: &[String]) -> Result<PurgeScope, DomainError> 
     } else {
         query_strings(
             conn,
-            &format!(
-                "SELECT id FROM assets WHERE folder_id IN ({})",
-                placeholders(folder_ids.len())
-            ),
-            &text_values(&folder_ids),
+            &format!("SELECT id FROM assets WHERE folder_id {IN_LIST}"),
+            &[id_list(&folder_ids)],
         )?
     };
     let asset_ids = unique(top_assets.iter().chain(nested_assets.iter()));
@@ -547,11 +595,8 @@ fn descendants(conn: &Connection, roots: &[String]) -> Result<Vec<String>, Domai
     let mut seen: HashSet<String> = roots.iter().cloned().collect();
     let mut frontier: Vec<String> = roots.to_vec();
     while !frontier.is_empty() {
-        let sql = format!(
-            "SELECT id FROM folders WHERE parent_id IN ({})",
-            placeholders(frontier.len())
-        );
-        let children: Vec<String> = query_strings(conn, &sql, &text_values(&frontier))?
+        let sql = format!("SELECT id FROM folders WHERE parent_id {IN_LIST}");
+        let children: Vec<String> = query_strings(conn, &sql, &[id_list(&frontier)])?
             .into_iter()
             .filter(|child| seen.insert(child.clone()))
             .collect();
@@ -649,7 +694,7 @@ mod tests {
         // Without spaces: the same relation with no condition on them.
         let unscoped = format!(
             "SELECT * FROM ({}) ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?",
-            listing(None)
+            listing(None, false)
         );
         // The scans and sorts of a plan; SQLite numbers its subqueries, so the numbers do not count.
         let costly = |plan: &str| -> Vec<String> {

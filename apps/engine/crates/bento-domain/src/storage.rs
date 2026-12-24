@@ -28,6 +28,11 @@ str_enum! {
     }
 }
 
+/// The most parts one blob may have, on the wire and when this device uploads (640 GB at the smallest part size).
+pub const MAX_BLOB_PARTS: usize = 10_000;
+/// The most bytes one part may claim (Telegram takes documents of up to 4 GB).
+pub const MAX_PART_BYTES: i64 = 1 << 32;
+
 /// A slice of a remote ciphertext stream stored as one Telegram document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlobPart {

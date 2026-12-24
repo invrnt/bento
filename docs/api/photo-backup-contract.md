@@ -338,7 +338,9 @@ A source has a destination, `space_id` (default `personal`), chosen folder by fo
   not a personal backup, and no screen should call it one.
 - **Free up space** offers a phone original only while a live item with the same sha256, its original confirmed in the
   cloud, is in the personal space or in a shared space this device has mounted. An item in the trash or in a trashed
-  folder does not count, nor one of a space that ended or whose message was deleted from the cloud. The item must also be
+  folder does not count, nor one of a space that ended or whose message was deleted from the cloud, nor one that another
+  member added: only their word says that the photo is there. One whose author is not known yet counts only while this
+  device still has to send it. The item must also be
   the version that was backed up: its change token and size are read from the phone again, in the preview and in the
   confirmation (there, for the ones still on the phone). This holds for the personal space too.
 - **The space ends.** Nothing is sent to a shared space that the person did not choose for those files. The files that were
