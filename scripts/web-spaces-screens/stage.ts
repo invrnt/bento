@@ -89,8 +89,8 @@ export class Stage {
     );
   }
 
-  shot(screen: Screen, name: string): Promise<void> {
-    return screen.shot(this.recorder.number(name));
+  shot(screen: Screen, name: string, passing = false): Promise<void> {
+    return screen.shot(this.recorder.number(name), passing);
   }
 
   /** Starts Bento for `ids`, tells the story and closes it. */

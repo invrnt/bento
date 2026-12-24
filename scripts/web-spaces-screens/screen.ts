@@ -199,7 +199,8 @@ export class Screen {
     await this.page.getByRole("menu", { name: this.t("spaces.menu.label") }).waitFor();
   }
 
-  async shot(name: string): Promise<void> {
+  /** Waits for the fonts, the images on screen and the fades. */
+  private async settle(): Promise<void> {
     await this.page.evaluate(async () => {
       await document.fonts.ready;
       const visible = (image: HTMLImageElement) => image.getBoundingClientRect().width > 0;
@@ -210,8 +211,14 @@ export class Screen {
       // The fade of what has just loaded.
       await new Promise((done) => setTimeout(done, 350));
     });
+  }
+
+  /** `passing` does not wait for the images of the page: for a state that is about to end. */
+  async shot(name: string, passing = false): Promise<void> {
+    if (!passing) await this.settle();
     const { height, locale, theme, width } = this.variant;
     const file = `${name}.${locale}-${theme}-${width}x${height}.png`;
+    if (passing) await this.page.screenshot({ animations: "disabled", path: join(this.recorder.out, file) });
     const cut = await this.page.evaluate(() => {
       const texts: string[] = [];
       for (const element of document.querySelectorAll<HTMLElement>("body *")) {
@@ -223,7 +230,7 @@ export class Screen {
       const root = document.documentElement;
       return { sideways: root.scrollWidth > root.clientWidth, texts: [...new Set(texts)] };
     });
-    await this.page.screenshot({ animations: "disabled", path: join(this.recorder.out, file) });
+    if (!passing) await this.page.screenshot({ animations: "disabled", path: join(this.recorder.out, file) });
     this.recorder.shots.push({
       consoleErrors: this.consoleErrors.splice(0),
       failedRequests: this.failedRequests.splice(0),

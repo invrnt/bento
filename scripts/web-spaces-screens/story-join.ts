@@ -46,7 +46,7 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     await screen.dialogButton("createSpace.submit").click();
     await stage.ifCaught("creating the space", async () => {
       await screen.see("createSpace.creating.body", undefined, 3_000);
-      await stage.shot(screen, "creating");
+      await stage.shot(screen, "creating", true);
     });
     await screen.dialogButton("inviteSpace.copy").waitFor({ timeout: settleMs });
     await stage.shot(screen, "created-invite");
@@ -100,8 +100,15 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     );
     const newcomer = await stage.open(dani, invitation());
     await newcomer.button("joinSpace.setUp").click();
-    await newcomer.see("spaces.invitation.title");
-    await stage.shot(newcomer, "first-run-with-invitation");
+    await newcomer.see("spaces.invitation.body");
+    await stage.shot(newcomer, "first-run-with-invitation", true);
+    // The code of the kit is on this screen, so there is no picture of it.
+    await newcomer.button("recovery.later").click();
+    await newcomer.button("firstRun.done.open").waitFor();
+    await stage.shot(newcomer, "first-run-done");
+    await newcomer.button("firstRun.done.open").click();
+    await newcomer.button("joinSpace.ask").waitFor();
+    await stage.shot(newcomer, "back-to-the-invitation");
   });
 
   const shownEmojis = (screen: Screen) =>
@@ -164,11 +171,11 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     await screen.button("people.request.admit").click();
     await stage.ifCaught("Ana while Carlos gets his keys", async () => {
       await screen.see("people.granting", { name: carlos.name }, 5_000);
-      await stage.shot(screen, "granting-list");
+      await stage.shot(screen, "granting-list", true);
     });
     await stage.ifCaught("Carlos while he gets his keys", async () => {
       await guest.see("joinSpace.joining.title", { space: familia }, 5_000);
-      await stage.shot(guest, "joining");
+      await stage.shot(guest, "joining", true);
     });
     // The page of the invitation opens the space by itself.
     await guest.page.waitForURL(`**${inSpace(space, "/photos")}`, { timeout: settleMs });
@@ -198,7 +205,7 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     await screen.dialogButton("people.request.admit").click();
     await stage.ifCaught("the dialog while Beto has Bento closed", async () => {
       await screen.see("people.granting", { name: beto.name }, 5_000);
-      await stage.shot(screen, "invite-dialog-granting");
+      await stage.shot(screen, "invite-dialog-granting", true);
     });
     await beto.relaunch();
     await stage.ifCaught("the dialog when Beto is in", async () => {
@@ -268,8 +275,10 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     link = inviting.web_link;
     const guest = await stage.open(again, invitation());
     await guest.button("joinSpace.ask").click();
-    await guest.page.getByRole("list", { name: guest.t("safety.label") }).waitFor();
-    const emojis = await shownEmojis(guest);
+    // This account is already in the channels, so nobody has to admit it: the screen of who waits is skipped.
+    await guest.see("joinSpace.joining.title", { space: familia });
+    const [asked] = (await again.device.get("/spaces/joins")).items;
+    const emojis: string[] = asked.safety_emojis;
     await stage.shot(guest, "regain-asking");
     await stage.everyVariant(ana, "regain-card", inSpace(space, "/people"), (screen) =>
       screen.see("people.readmit.title", { name: beto.name }, settleMs),
@@ -298,7 +307,6 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
   });
 
   await stage.scene("stranger", async () => {
-    await dani.signIn();
     link = (await ana.invite(space)).web_link;
     await dani.device.post("/spaces/joins", { link });
     await ana.waitForRequest(space, dani.userId);

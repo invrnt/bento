@@ -63,7 +63,7 @@ export async function endingsStory(stage: Stage, { ana, carlos, beto }: Record<P
         .waitFor({ timeout: 5_000 });
       if (await discard.isVisible()) await discard.click();
       await screen.see("people.leaving", { space: "Viaje a la costa" }, 5_000);
-      await stage.shot(screen, "leaving");
+      await stage.shot(screen, "leaving", true);
     });
     await beto.waitForEnd(trip);
     await screen.page.waitForURL("**/photos", { timeout: settleMs });
@@ -87,7 +87,7 @@ export async function endingsStory(stage: Stage, { ana, carlos, beto }: Record<P
     await screen.dialogButton("people.remove.confirm").click();
     await stage.ifCaught("the removal under way", async () => {
       await screen.see("people.removing", undefined, 5_000);
-      await stage.shot(screen, "removing");
+      await stage.shot(screen, "removing", true);
     });
     await stage.ifCaught("the removal done", async () => {
       await screen.see("people.remove.done", { name: carlos.name, space: familia }, settleMs);
@@ -146,7 +146,7 @@ export async function endingsStory(stage: Stage, { ana, carlos, beto }: Record<P
     await screen.dialogButton("people.delete.confirm").click();
     await stage.ifCaught("the deletion under way", async () => {
       await screen.see("people.deleting", { space: familia }, 5_000);
-      await stage.shot(screen, "deleting");
+      await stage.shot(screen, "deleting", true);
     });
     await ana.waitForEnd(space);
     await screen.page.waitForURL("**/photos", { timeout: settleMs });

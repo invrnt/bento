@@ -45,13 +45,14 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
     await news.page.getByRole("button", { name: news.t("spaceNews.dismiss") }).waitFor();
     await stage.shot(news, "news-open");
     const details = await stage.open(ana, inSpace(space, "/drive"));
+    await details.button("drive.toolbar.details").click();
+    const pane = details.page.getByRole("complementary", { name: details.t("drive.pane.label") });
+    // The last one is the file itself; before it are the recent ones, which open it.
     await details.page
       .getByText("lista-del-viaje.txt")
       .filter({ visible: true })
-      .first()
+      .last()
       .click({ modifiers: ["Control"] });
-    const pane = details.page.getByRole("complementary", { name: details.t("drive.pane.label") });
-    if (!(await pane.isVisible())) await details.button("drive.toolbar.details").click();
     await pane.getByText(carlos.name).waitFor();
     await stage.shot(details, "drive-details");
     const albums = await stage.open(beto, inSpace(space, "/albums"));
@@ -84,6 +85,7 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
     const screen = await stage.open(carlos, "/photos");
     const mine = photo(screen, own[0] as string);
     const choose = async (key: "spaceTransfers.copy.to" | "spaceTransfers.move.to") => {
+      await mine.focus();
       await mine.click({ button: "right" });
       await screen.menuItem(key, { space: familia }).waitFor();
       if (key === "spaceTransfers.copy.to") await stage.shot(screen, "photo-menu");
@@ -103,7 +105,7 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
     await screen.dialogButton("spaceTransfers.dialog.startMove").click();
     await stage.ifCaught("the move under way", async () => {
       await screen.see("spaceTransfers.title.moving.one", { count: 1, space: familia }, 3_000);
-      await stage.shot(screen, "moving");
+      await stage.shot(screen, "moving", true);
     });
     await screen.button("spaceTransfers.undo").waitFor({ timeout: settleMs });
     await screen.page
@@ -133,6 +135,7 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
     const picker = screen.page.getByLabel(screen.t("spaceBackup.labelFor", { folder: "Cámara" }));
     await picker.scrollIntoViewIfNeeded();
     await stage.shot(screen, "backup-destination");
+    await picker.focus();
     await picker.selectOption({ label: familia });
     await screen.see("spaceBackup.dialog.visible", { space: familia });
     await stage.shot(screen, "backup-dialog");
