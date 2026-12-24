@@ -752,7 +752,7 @@ fn wire_message_id(part: &RemotePart) -> Option<i32> {
 }
 
 /// Upload progress → the shared upload meter and the bandwidth budget (only the bytes not yet counted).
-fn progress(token: Option<i64>, transfers: &Arc<dyn TransferLimiter>) -> Progress {
+pub(super) fn progress(token: Option<i64>, transfers: &Arc<dyn TransferLimiter>) -> Progress {
     let sent = Arc::new(AtomicI64::new(0));
     let transfers = Arc::clone(transfers);
     Arc::new(move |current: i64, _total: i64| -> BoxFuture<'static, ()> {

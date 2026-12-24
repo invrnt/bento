@@ -2580,6 +2580,7 @@ pub(crate) mod tests_support {
             _: &Path,
             file: &bento_domain::telegram::OutgoingFile,
             _: Option<&str>,
+            _: Option<bento_ports::telegram::SendProgress>,
         ) -> Result<bento_domain::telegram::TelegramFileCopy, DomainError> {
             Ok(bento_domain::telegram::TelegramFileCopy {
                 chat_id,

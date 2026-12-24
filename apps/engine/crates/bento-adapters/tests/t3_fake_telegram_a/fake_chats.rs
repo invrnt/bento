@@ -155,6 +155,7 @@ async fn send_file_posts_a_document_with_caption() {
                 ..OutgoingFile::default()
             },
             Some("Aquí está"),
+            None,
         )
         .await
         .unwrap();
@@ -182,7 +183,8 @@ async fn send_file_posts_a_document_with_caption() {
                     filename: "x.bin".into(),
                     ..OutgoingFile::default()
                 },
-                Some(&caption)
+                Some(&caption),
+                None,
             )
             .await
             .unwrap_err()

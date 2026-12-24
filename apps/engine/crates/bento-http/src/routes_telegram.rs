@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use bento_adapters::sync::SQLiteSyncStateStore;
-use bento_application::sharing::{ContentResolver, ShareVersion, SharingService};
+use bento_application::sharing::{ContentResolver, ShareVersion, SharingService, TelegramSendTracker};
 use bento_application::telegram_import::{ChatsResolver, TelegramImportService};
 use bento_domain::errors::DomainError;
 use bento_infrastructure::mtproto::wiring;
@@ -285,7 +285,7 @@ fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
     });
     let assets: Arc<dyn AssetRepositoryPort> = state.services.assets.clone();
     let jobs: Arc<dyn JobQueuePort> = state.services.jobs_queue.clone();
-    let sharing = SharingService::new(assets, content, chats.clone());
+    let sharing = SharingService::new(assets, content, chats.clone()).with_tracker(TelegramSendTracker::shared());
     TelegramRouteDependencies {
         sharing: Arc::new(match wiring::try_session_factory(&state.settings) {
             Ok(database) => sharing.with_copies(Arc::new(SQLiteSyncStateStore::new(database))),

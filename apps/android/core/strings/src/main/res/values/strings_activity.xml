@@ -83,6 +83,14 @@
         <item quantity="many">Descargando %d de archivos</item>
         <item quantity="other">Descargando %d archivos</item>
     </plurals>
+    <plurals name="activity_status_sending_telegram">
+        <item quantity="one">Enviando %d archivo a Telegram</item>
+        <item quantity="many">Enviando %d de archivos a Telegram</item>
+        <item quantity="other">Enviando %d archivos a Telegram</item>
+    </plurals>
+    <string name="activity_telegram_send_preparing">Preparando el archivo…</string>
+    <string name="activity_telegram_send_failed">No se pudo enviar. Vuelve a intentarlo desde el archivo.</string>
+    <string name="activity_telegram_send_label">Envío de %1$s a Telegram, %2$s</string>
     <string name="activity_backup_row">Respaldo del teléfono</string>
     <string name="activity_expand">Ver detalles</string>
     <string name="activity_collapse">Ocultar detalles</string>

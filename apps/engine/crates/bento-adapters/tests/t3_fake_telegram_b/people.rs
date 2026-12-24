@@ -530,6 +530,7 @@ async fn each_account_sees_only_its_own_private_chats() {
                 ..OutgoingFile::default()
             },
             None,
+            None,
         )
         .await
         .unwrap();

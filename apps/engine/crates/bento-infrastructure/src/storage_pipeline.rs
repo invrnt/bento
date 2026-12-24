@@ -81,6 +81,7 @@ use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photo_selection::{PhotoSelectionStore, PhotoSelectionStoreOptions};
 use bento_application::photo_versions::PhotoVersionService;
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
+use bento_application::sharing::TelegramSendTracker;
 use bento_application::spaces::access::SpaceAccess;
 use bento_application::spaces::lifecycle::notices::SpaceNotice;
 use bento_application::spaces::transfer::{SpaceTransferDeps, SpaceTransferService};
@@ -502,6 +503,7 @@ pub fn build_storage_pipeline(
             announced: Some(Arc::new(SyncStateAnnouncedStore(Arc::new(SQLiteSyncStateStore::new(
                 factory.clone(),
             ))))),
+            telegram_sends: Some(TelegramSendTracker::shared()),
         },
     );
     let activity = Arc::new(activity.with_spaces(spaces.clone()));

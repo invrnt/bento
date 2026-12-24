@@ -235,6 +235,17 @@ describe("describeActivity", () => {
     expect(activityPollInterval(normalized)).toBe(3000);
     expect(activityPollInterval(activity())).toBe(15000);
   });
+
+  it("polls fast while a file goes to Telegram, but not for a failed one", () => {
+    const send = { asset_id: "a1", bytes_done: 10, bytes_total: 100, filename: "paseo.mp4", id: "s1" };
+    const sending = normalizeActivity({ telegram_sends: [{ ...send, state: "sending" }, { id: 3 }] });
+    const failed = normalizeActivity({ telegram_sends: [{ ...send, error_code: "flood_wait", state: "failed" }] });
+
+    expect(sending.telegram_sends).toEqual([{ ...send, error_code: null, state: "sending" }]);
+    expect(activityPollInterval(sending)).toBe(3000);
+    expect(activityPollInterval(failed)).toBe(15000);
+    expect(normalizeActivity({}).telegram_sends).toEqual([]);
+  });
 });
 
 describe("activity store", () => {

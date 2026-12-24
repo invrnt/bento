@@ -10,7 +10,7 @@ use bento_domain::telegram::{
     OutgoingFile, TelegramChat, TelegramChatKind, TelegramFileCopy, TelegramMediaItem, TelegramMediaKind,
 };
 use bento_domain::vault::has_bento_marker;
-use bento_ports::telegram::TelegramChatsPort;
+use bento_ports::telegram::{SendProgress, TelegramChatsPort};
 
 use super::cloud::PostMessageOptions;
 use super::model::{DocumentUpload, FakeChat, details, io_error, missing_remote, validation_failed};
@@ -56,6 +56,7 @@ impl FakeTelegramChats {
         source: &Path,
         file: &OutgoingFile,
         caption: Option<&str>,
+        progress: Option<SendProgress>,
     ) -> Result<TelegramFileCopy, DomainError> {
         let kind = if file.video.is_some() {
             TelegramMediaKind::Video
@@ -76,6 +77,9 @@ impl FakeTelegramChats {
             .call_as(move |cloud, actor| cloud.post_message(chat_id, &options, Some(actor)))
             .await?;
         let media = sent.media.ok_or_else(missing_remote)?;
+        if let Some(progress) = progress {
+            progress(media.size_bytes, media.size_bytes);
+        }
         Ok(TelegramFileCopy {
             chat_id,
             message_id: sent.id,
@@ -211,8 +215,9 @@ impl TelegramChatsPort for FakeTelegramChats {
         source: &Path,
         file: &OutgoingFile,
         caption: Option<&str>,
+        progress: Option<SendProgress>,
     ) -> Result<TelegramFileCopy, DomainError> {
-        FakeTelegramChats::send_file(self, chat_id, source, file, caption).await
+        FakeTelegramChats::send_file(self, chat_id, source, file, caption, progress).await
     }
     async fn resend_file(
         &self,
@@ -301,7 +306,7 @@ mod tests {
             ..OutgoingFile::default()
         };
         let copy = chats
-            .send_file(DEFAULT_USER_ID, &source, &file, Some("La factura"))
+            .send_file(DEFAULT_USER_ID, &source, &file, Some("La factura"), None)
             .await
             .unwrap();
         let sent = chats.list_media(DEFAULT_USER_ID, None, 1, "document").await.unwrap();

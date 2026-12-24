@@ -12,8 +12,9 @@ use bento_adapters::repositories::SQLiteAssetRepository;
 use bento_adapters::sync::SQLiteSyncStateStore;
 use bento_application::inbox::IngestionPort;
 use bento_application::ingestion::UploadedAssetFile;
-use bento_application::sharing::{ShareVersion, SharingService};
+use bento_application::sharing::{ShareVersion, SharingService, TelegramSendTracker};
 use bento_application::telegram_import::{ChatsResolver, PAGE_SIZE, TelegramImportService};
+use bento_domain::activity::TelegramSendState;
 use bento_domain::assets::AssetOrigin;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
@@ -265,9 +266,11 @@ async fn a_second_share_reuses_telegrams_copy_until_it_is_gone() {
     std::fs::write(&cached, b"video largo").unwrap();
     let assets = Arc::new(SQLiteAssetRepository::new(device.db.clone()));
     let copies = Arc::new(SQLiteSyncStateStore::new(device.db.clone()));
+    let tracker = Arc::new(TelegramSendTracker::default());
     let with_content = |content: Arc<dyn AssetContentPort>| {
         SharingService::new(assets.clone(), Arc::new(move || content.clone()), chats(&device))
             .with_copies(copies.clone())
+            .with_tracker(tracker.clone())
     };
     let readable = with_content(Arc::new(LocalContent {
         paths: HashMap::from([(result.asset.id.clone(), cached)]),
@@ -304,6 +307,17 @@ async fn a_second_share_reuses_telegrams_copy_until_it_is_gone() {
             .code,
         "storage_unavailable"
     );
+    // Activity shows the failed send for a while; a send that goes through leaves nothing behind.
+    let failed = tracker.snapshot();
+    assert_eq!(failed.len(), 1);
+    assert_eq!(
+        (
+            failed[0].state,
+            failed[0].filename.as_str(),
+            failed[0].error_code.as_deref()
+        ),
+        (TelegramSendState::Failed, "paseo.bin", Some("storage_unavailable"))
+    );
     assert!(
         !readable
             .share(id, CARLOS, None, ShareVersion::Original)
@@ -311,6 +325,7 @@ async fn a_second_share_reuses_telegrams_copy_until_it_is_gone() {
             .unwrap()
             .reused
     );
+    assert!(tracker.snapshot().is_empty());
     assert!(
         unreadable
             .share(id, me, None, ShareVersion::Original)

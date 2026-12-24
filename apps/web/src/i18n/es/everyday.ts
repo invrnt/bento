@@ -110,6 +110,11 @@ export const esEveryday = {
   "activity.error": "No se pudo cargar la actividad.",
   "activity.loading": "Cargando actividad",
   "activity.subtitle": "Lo que Bento está haciendo por ti en segundo plano. Puedes seguir usándolo mientras tanto.",
+  "activity.telegramSends.failed": "No se pudo enviar. Vuelve a intentarlo desde el archivo.",
+  "activity.telegramSends.preparing": "Preparando el archivo…",
+  "activity.telegramSends.progress": "{done} de {total}",
+  "activity.telegramSends.progressLabel": "Envío de {name} a Telegram",
+  "activity.telegramSends.title": "Enviando a Telegram ({count})",
   "activity.title": "Actividad",
 
   "trash.deletedBy": "Eliminado por {name} · {date}",

@@ -111,6 +111,11 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "activity.error": "Activity couldn’t be loaded.",
   "activity.loading": "Loading activity",
   "activity.subtitle": "What Bento is doing for you in the background. You can keep using it meanwhile.",
+  "activity.telegramSends.failed": "Could not send it. Try again from the file.",
+  "activity.telegramSends.preparing": "Getting the file ready…",
+  "activity.telegramSends.progress": "{done} of {total}",
+  "activity.telegramSends.progressLabel": "Sending {name} to Telegram",
+  "activity.telegramSends.title": "Sending to Telegram ({count})",
   "activity.title": "Activity",
 
   "trash.deletedBy": "Deleted by {name} · {date}",

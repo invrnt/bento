@@ -143,18 +143,23 @@ pub trait RemotePartStorePort: Send + Sync {
     async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError>;
 }
 
+/// `progress(sent_bytes, total_bytes)` of a file going up to a chat.
+pub type SendProgress = Arc<dyn Fn(i64, i64) + Send + Sync>;
+
 #[async_trait]
 pub trait TelegramChatsPort: Send + Sync {
     /// Defaults: `query = None`, `limit = 30`.
     async fn list_chats(&self, query: Option<&str>, limit: i64) -> Result<Vec<TelegramChat>, DomainError>;
 
-    /// Upload `source` and send it to `chat_id`. Default: `caption = None`. Returns where the sent copy now is.
+    /// Upload `source` and send it to `chat_id`, reporting `progress(sent_bytes, total_bytes)` as parts go up.
+    /// Defaults: `caption = None`, `progress = None`. Returns where the sent copy now is.
     async fn send_file(
         &self,
         chat_id: i64,
         source: &Path,
         file: &OutgoingFile,
         caption: Option<&str>,
+        progress: Option<SendProgress>,
     ) -> Result<TelegramFileCopy, DomainError>;
 
     /// Send the document of `copy` to `chat_id` without uploading it again (Telegram reuses its own copy). `None`

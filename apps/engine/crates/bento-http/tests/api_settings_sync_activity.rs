@@ -415,6 +415,7 @@ async fn activity_snapshot_for_an_idle_and_a_busy_library() {
             "downloads": idle,
             "attention": [],
             "paused_on_battery": false,
+            "telegram_sends": [],
         })
     );
 

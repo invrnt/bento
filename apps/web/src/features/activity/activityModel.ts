@@ -4,6 +4,8 @@ import type {
   AttentionAction,
   AttentionItem,
   AttentionKind,
+  TelegramSend,
+  TelegramSendState,
   TransferStats,
 } from "../../api/activity";
 import type { StatusTone } from "../../components/StatusIndicator";
@@ -71,8 +73,38 @@ export function normalizeActivity(raw: unknown): Activity {
     downloads: normalizeStats(record.downloads),
     paused_on_battery: record.paused_on_battery === true,
     summary,
+    telegram_sends: Array.isArray(record.telegram_sends) ? record.telegram_sends.flatMap(normalizeTelegramSend) : [],
     uploads: normalizeStats(record.uploads),
   };
+}
+
+const telegramSendStates: readonly TelegramSendState[] = ["preparing", "sending", "failed"];
+
+function normalizeTelegramSend(raw: unknown): TelegramSend[] {
+  if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.filename !== "string") {
+    return [];
+  }
+  const state = telegramSendStates.includes(raw.state as TelegramSendState)
+    ? (raw.state as TelegramSendState)
+    : "preparing";
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0);
+
+  return [
+    {
+      asset_id: typeof raw.asset_id === "string" ? raw.asset_id : "",
+      bytes_done: count(raw.bytes_done),
+      bytes_total: count(raw.bytes_total),
+      error_code: typeof raw.error_code === "string" ? raw.error_code : null,
+      filename: raw.filename,
+      id: raw.id,
+      state,
+    },
+  ];
+}
+
+/** Sends still on their way to Telegram (failed ones stay listed but no longer move). */
+export function activeTelegramSends(activity: Activity | null): TelegramSend[] {
+  return activity?.telegram_sends?.filter((send) => send.state !== "failed") ?? [];
 }
 
 export function transferCount(stats: TransferStats): number {
@@ -91,7 +123,8 @@ export function hasActiveTransfers(activity: Activity | null): boolean {
   return (
     ["uploading", "downloading", "syncing"].includes(activity.summary) ||
     transferCount(activity.uploads) > 0 ||
-    transferCount(activity.downloads) > 0
+    transferCount(activity.downloads) > 0 ||
+    activeTelegramSends(activity).length > 0
   );
 }
 

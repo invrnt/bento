@@ -18,6 +18,7 @@ import type { ActivityStore } from "./activityStore";
 import { activityStore, useActivity } from "./activityStore";
 import { NoticeList } from "./NoticeList";
 import { TechnicalDetails } from "./TechnicalDetails";
+import { TelegramSendsSection } from "./TelegramSendsSection";
 import type { UploadHeadline } from "./uploadModel";
 import { describeUploadHeadline, describeUploads, hasDiskFullFailure, uploadEtaSeconds } from "./uploadModel";
 import type { ActivityPageApi } from "./useActivityActions";
@@ -112,6 +113,8 @@ export function ActivityPage({
           <UpToDateSection groups={upToDateGroups(summary)} />
         </>
       ) : null}
+
+      <TelegramSendsSection sends={cloud.activity?.telegram_sends ?? []} />
 
       {attentionCount > 0 ? (
         <Card aria-labelledby="work-attention-title" as="section" className="overflow-hidden" padding="none">

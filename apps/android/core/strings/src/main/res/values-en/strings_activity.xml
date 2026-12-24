@@ -75,6 +75,13 @@
         <item quantity="one">Downloading %d file</item>
         <item quantity="other">Downloading %d files</item>
     </plurals>
+    <plurals name="activity_status_sending_telegram">
+        <item quantity="one">Sending %d file to Telegram</item>
+        <item quantity="other">Sending %d files to Telegram</item>
+    </plurals>
+    <string name="activity_telegram_send_preparing">Getting the file ready…</string>
+    <string name="activity_telegram_send_failed">Could not send it. Try again from the file.</string>
+    <string name="activity_telegram_send_label">Sending %1$s to Telegram, %2$s</string>
     <string name="activity_backup_row">Phone backup</string>
     <string name="activity_expand">Show details</string>
     <string name="activity_collapse">Hide details</string>

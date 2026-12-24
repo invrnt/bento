@@ -168,9 +168,19 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
       "action": "retry|open_settings|save_recovery_kit|open_devices|none"
     }
   ],
-  "paused_on_battery": false
+  "paused_on_battery": false,
+  "telegram_sends": [
+    { "id": "…", "asset_id": "…", "filename": "paseo.mp4", "state": "preparing|sending|failed",
+      "bytes_done": 5242880, "bytes_total": 20971520, "error_code": null }
+  ]
 }
 ```
+
+`telegram_sends` lists the first sends to a Telegram chat (`POST /assets/{id}/share/telegram`) this engine is working
+on: `preparing` while the file is read from the cloud and decrypted, `sending` with bytes uploaded, and `failed` (with
+`error_code`) for 10 minutes after a failure, so a send that went wrong after the dialog closed is still visible. A
+send that goes through disappears, and a reused copy never shows. Active sends report `summary: "uploading"`. The list
+is in memory only and is never synced.
 
 `paused_on_battery` is `true` when `summary` is `paused` only because the computer runs on battery with "Pause on
 battery" on (not paused by the person), so clients can say why ("En pausa por batería").

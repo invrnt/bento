@@ -50,13 +50,34 @@ data class AttentionDto(
     fun long(key: String): Long? = (params[key] as? JsonPrimitive)?.longOrNull
 }
 
+/**
+ * A file going out to a Telegram chat for the first time (later sends reuse Telegram's copy and are instant).
+ * [state] is `preparing`, `sending` or `failed`; a failed one stays listed for a few minutes.
+ */
+@Serializable
+data class TelegramSendDto(
+    val id: String,
+    val filename: String,
+    val state: String = "preparing",
+    @SerialName("bytes_done") val bytesDone: Long = 0,
+    @SerialName("bytes_total") val bytesTotal: Long = 0,
+    @SerialName("error_code") val errorCode: String? = null
+) {
+    val failed: Boolean get() = state == "failed"
+    val fraction: Float? get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else null
+}
+
 @Serializable
 data class ActivityDto(
     val summary: String = "up_to_date",
     val uploads: TransferStatsDto = TransferStatsDto(),
     val downloads: TransferStatsDto = TransferStatsDto(),
-    val attention: List<AttentionDto> = emptyList()
+    val attention: List<AttentionDto> = emptyList(),
+    @SerialName("telegram_sends") val telegramSends: List<TelegramSendDto> = emptyList()
 ) {
+    /** Sends still on their way; failed ones no longer move. */
+    val activeTelegramSends: Int get() = telegramSends.count { !it.failed }
+
     companion object {
         fun parse(
             json: JsonObject
@@ -128,6 +149,8 @@ sealed interface StatusLine {
 
     data class Downloading(val count: Int) : StatusLine
 
+    data class SendingToTelegram(val count: Int) : StatusLine
+
     data object Syncing : StatusLine
 
     data object Offline : StatusLine
@@ -180,7 +203,10 @@ data class ActivityOverview(
 
     /** Something is (or should be) moving: worth following live while a screen shows it. */
     val transferring: Boolean
-        get() = activity.uploads.count > 0 || activity.downloads.count > 0 || (backupOn && (backup?.pending ?: 0) > 0)
+        get() = activity.uploads.count > 0 ||
+            activity.downloads.count > 0 ||
+            activity.activeTelegramSends > 0 ||
+            (backupOn && (backup?.pending ?: 0) > 0)
 
     val offline: Boolean get() = activity.summary == "offline" || engine is EngineState.Degraded
 
@@ -218,6 +244,8 @@ object StatusLines {
             a.uploads.count > 0 -> StatusLine.Uploading(a.uploads.count, a.uploads.etaSeconds)
 
             a.downloads.count > 0 -> StatusLine.Downloading(a.downloads.count)
+
+            a.activeTelegramSends > 0 -> StatusLine.SendingToTelegram(a.activeTelegramSends)
 
             o.policy?.effectivePaused == true -> StatusLine.Paused(lowBattery = true)
 

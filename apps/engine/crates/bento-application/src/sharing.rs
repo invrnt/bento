@@ -5,17 +5,22 @@
 //! and sends that same copy to any later chat without uploading it again. Files imported from a Telegram chat start
 //! with the message they came from. Bento never stores a plaintext copy of its own.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
+use parking_lot::Mutex;
 use serde_json::{Map, Value};
 use tracing::info;
 
+use bento_domain::activity::{TelegramSend, TelegramSendState};
 use bento_domain::assets::{Asset, AssetKind};
 use bento_domain::errors::DomainError;
 use bento_domain::telegram::{INLINE_VIDEO_MIME_TYPES, OutgoingFile, TelegramFileCopy, VideoDetails, file_copy_key};
 use bento_ports::content::AssetContentPort;
 use bento_ports::repositories::AssetRepositoryPort;
 use bento_ports::sync::SyncStateStorePort;
+use bento_ports::telegram::SendProgress;
 
 use crate::telegram_import::ChatsResolver;
 
@@ -51,12 +56,90 @@ pub struct Shared {
     pub reused: bool,
 }
 
+/// How long a failed send stays in Activity.
+pub const FAILED_SEND_KEEP: Duration = Duration::from_secs(10 * 60);
+
+/// The Telegram sends this process is working on, for Activity (in memory: a send lives as long as its request).
+#[derive(Default)]
+pub struct TelegramSendTracker {
+    next: AtomicU64,
+    sends: Mutex<Vec<(TelegramSend, Option<Instant>)>>,
+}
+
+impl TelegramSendTracker {
+    /// The tracker every share and Activity of this process use.
+    pub fn shared() -> Arc<Self> {
+        static SHARED: OnceLock<Arc<TelegramSendTracker>> = OnceLock::new();
+        SHARED.get_or_init(|| Arc::new(Self::default())).clone()
+    }
+
+    /// Sends in progress and those that failed in the last [`FAILED_SEND_KEEP`], oldest first.
+    pub fn snapshot(&self) -> Vec<TelegramSend> {
+        let mut sends = self.sends.lock();
+        sends.retain(|(_, failed_at)| failed_at.is_none_or(|at| at.elapsed() < FAILED_SEND_KEEP));
+        sends.iter().map(|(send, _)| send.clone()).collect()
+    }
+
+    fn start(&self, asset_id: &str, filename: &str, bytes_total: i64) -> String {
+        let id = format!("send_{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        let mut sends = self.sends.lock();
+        // A new try of the same file replaces its failure.
+        sends.retain(|(send, failed_at)| !(failed_at.is_some() && send.asset_id == asset_id));
+        sends.push((
+            TelegramSend {
+                id: id.clone(),
+                asset_id: asset_id.to_string(),
+                filename: filename.to_string(),
+                state: TelegramSendState::Preparing,
+                bytes_done: 0,
+                bytes_total: bytes_total.max(0),
+                error_code: None,
+            },
+            None,
+        ));
+        id
+    }
+
+    fn update(&self, id: &str, change: impl FnOnce(&mut TelegramSend)) {
+        if let Some((send, _)) = self.sends.lock().iter_mut().find(|(send, _)| send.id == id) {
+            change(send);
+        }
+    }
+
+    fn progress(self: &Arc<Self>, id: &str) -> SendProgress {
+        let tracker = Arc::clone(self);
+        let id = id.to_string();
+        Arc::new(move |sent: i64, total: i64| {
+            tracker.update(&id, |send| {
+                send.state = TelegramSendState::Sending;
+                send.bytes_total = total.max(send.bytes_total);
+                send.bytes_done = sent.clamp(0, send.bytes_total);
+            });
+        })
+    }
+
+    fn finish(&self, id: &str, result: &Result<TelegramFileCopy, DomainError>) {
+        let mut sends = self.sends.lock();
+        match result {
+            Ok(_) => sends.retain(|(send, _)| send.id != id),
+            Err(error) => {
+                if let Some((send, failed_at)) = sends.iter_mut().find(|(send, _)| send.id == id) {
+                    send.state = TelegramSendState::Failed;
+                    send.error_code = Some(error.code.clone());
+                    *failed_at = Some(Instant::now());
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct SharingService {
     assets: Arc<dyn AssetRepositoryPort>,
     content: ContentResolver,
     chats: ChatsResolver,
     copies: Option<Arc<dyn SyncStateStorePort>>,
+    tracker: Option<Arc<TelegramSendTracker>>,
 }
 
 impl SharingService {
@@ -66,7 +149,14 @@ impl SharingService {
             content,
             chats,
             copies: None,
+            tracker: None,
         }
+    }
+
+    /// Show each send that uploads in Activity, with its progress.
+    pub fn with_tracker(mut self, tracker: Arc<TelegramSendTracker>) -> Self {
+        self.tracker = Some(tracker);
+        self
     }
 
     /// Remember where each sent file is, so later sends reuse Telegram's copy.
@@ -109,12 +199,28 @@ impl SharingService {
                 let _ = store.delete_value(&key).await;
             }
         }
-        let content = (self.content)();
-        let source = match version {
-            ShareVersion::Original => content.materialize_original(asset_id).await?,
-            ShareVersion::Playback => content.materialize_playback(asset_id).await?,
+        let total = match version {
+            ShareVersion::Original => asset.metadata.size_bytes,
+            ShareVersion::Playback => 0,
         };
-        let copy = chats.send_file(chat_id, &source, &file, caption).await?;
+        let tracked = self
+            .tracker
+            .as_ref()
+            .map(|tracker| (tracker, tracker.start(&asset.id, &file.filename, total)));
+        let result = async {
+            let content = (self.content)();
+            let source = match version {
+                ShareVersion::Original => content.materialize_original(asset_id).await?,
+                ShareVersion::Playback => content.materialize_playback(asset_id).await?,
+            };
+            let progress = tracked.as_ref().map(|(tracker, id)| tracker.progress(id));
+            chats.send_file(chat_id, &source, &file, caption, progress).await
+        }
+        .await;
+        if let Some((tracker, id)) = &tracked {
+            tracker.finish(id, &result);
+        }
+        let copy = result?;
         if let Some(store) = &self.copies {
             save_copy(store.as_ref(), &key, &copy).await;
         }
@@ -214,6 +320,37 @@ mod tests {
         assert_eq!(playback_filename("viaje.2024.mkv"), "viaje.2024.mp4");
         assert_eq!(playback_filename("sin-extension"), "sin-extension.mp4");
         assert_eq!(playback_filename(".oculto"), ".oculto.mp4");
+    }
+
+    #[test]
+    fn the_tracker_shows_a_send_until_it_is_done_and_a_failure_for_a_while() {
+        let tracker = Arc::new(TelegramSendTracker::default());
+        let copy = TelegramFileCopy {
+            chat_id: 1,
+            message_id: 2,
+            filename: "paseo.mov".into(),
+            size_bytes: 1_000,
+        };
+        let id = tracker.start("asset_1", "paseo.mov", 1_000);
+        assert_eq!(tracker.snapshot()[0].state, TelegramSendState::Preparing);
+        tracker.progress(&id)(250, 1_000);
+        let sending = &tracker.snapshot()[0];
+        assert_eq!(
+            (sending.state, sending.bytes_done, sending.bytes_total),
+            (TelegramSendState::Sending, 250, 1_000)
+        );
+        tracker.finish(&id, &Ok(copy));
+        assert!(tracker.snapshot().is_empty());
+
+        let failing = tracker.start("asset_1", "paseo.mov", 1_000);
+        tracker.finish(&failing, &Err(DomainError::storage_unavailable("telegram")));
+        let failed = &tracker.snapshot()[0];
+        assert_eq!(failed.state, TelegramSendState::Failed);
+        assert_eq!(failed.error_code.as_deref(), Some("storage_unavailable"));
+        // Trying the same file again replaces its failure.
+        tracker.start("asset_1", "paseo.mov", 1_000);
+        assert_eq!(tracker.snapshot().len(), 1);
+        assert_eq!(tracker.snapshot()[0].state, TelegramSendState::Preparing);
     }
 
     #[test]
