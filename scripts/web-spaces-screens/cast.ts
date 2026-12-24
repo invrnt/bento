@@ -221,3 +221,26 @@ export function photoName(days: number, index: number): string {
   const day = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10).replaceAll("-", "");
   return `IMG_${day}_10${String(index % 60).padStart(2, "0")}00.jpg`;
 }
+
+/** Eight photos, a folder, two documents and an album, from Ana and Carlos; returns what each one added. */
+export async function fillSpace(
+  space: string,
+  ana: Person,
+  carlos: Person,
+  picture: (index: number) => Uint8Array,
+): Promise<{ ana: string[]; carlos: string[] }> {
+  const shared: { ana: string[]; carlos: string[] } = { ana: [], carlos: [] };
+  for (let index = 0; index < 8; index += 1) {
+    const [from, added] = index % 2 ? [carlos, shared.carlos] : [ana, shared.ana];
+    added.push(await from.upload(space, photoName(Math.floor(index / 3), 20 + index), picture(index), "image/jpeg"));
+  }
+  await ana.device.post("/drive/folders", { name: "Recibos de la casa", space_id: space });
+  const text = (line: string) => new TextEncoder().encode(line.repeat(20));
+  shared.ana.push(await ana.upload(space, "recibo-luz.txt", text("Recibo de la luz. Total: 84.300\n"), "text/plain"));
+  const list = text("Lista para el viaje: linterna, botas, mapa\n");
+  shared.carlos.push(await carlos.upload(space, "lista-del-viaje.txt", list, "text/plain"));
+  await Promise.all([ana.waitForAssets(shared.carlos), carlos.waitForAssets(shared.ana)]);
+  const album = await ana.device.post("/photos/albums", { space_id: space, title: "Vacaciones" });
+  await ana.device.post(`/photos/albums/${album.id}/items`, { asset_id: shared.ana[0] });
+  return shared;
+}

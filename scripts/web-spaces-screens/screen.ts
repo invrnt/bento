@@ -64,21 +64,24 @@ export class Recorder {
   scenario = "start";
   private count = 0;
 
-  constructor(readonly out: string) {
+  constructor(
+    readonly out: string,
+    readonly story: string,
+  ) {
     mkdirSync(out, { recursive: true });
   }
 
   /** The same number for every variant of a screen, in the order of the story. */
   number(name: string): string {
     this.count += 1;
-    return `${String(this.count).padStart(3, "0")}-${name}`;
+    return `${this.story}-${String(this.count).padStart(2, "0")}-${name}`;
   }
 
   save(): void {
     const { failures, focus, notCaptured, shots } = this;
     const sorted = [...shots].sort((a, b) => a.file.localeCompare(b.file));
     writeFileSync(
-      join(this.out, "index.json"),
+      join(this.out, `index-${this.story}.json`),
       `${JSON.stringify({ failures, focus, notCaptured, shots: sorted }, null, 2)}\n`,
     );
   }
