@@ -209,9 +209,9 @@ describe("InviteDialog, once it is over", () => {
     [
       { result: "expired" as const },
       "Luis no llegó a entrar",
-      "Se acabó el plazo de la invitación. Puedes enviarle otra.",
+      "Se acabó el plazo de la invitación. Normalmente podrás enviarle otra.",
     ],
-    [{ result: "cancelled" as const }, "Se canceló el acceso de Luis", /^Si Luis todavía no había abierto Bento/],
+    [{ result: "cancelled" as const }, "Se canceló el acceso de Luis", /^Si su Bento todavía no había respondido/],
     [{ result: "keys_changed" as const }, "Luis no llegó a entrar", /cambiaste tus dispositivos/],
     [{ result: "ended" as const }, "Luis no llegó a entrar", /terminó en otro de tus dispositivos/],
     [{ result: "granted" as const, user_id: 30 }, "Luis no llegó a entrar", /^Con esa invitación entró Marta/],
@@ -231,6 +231,18 @@ describe("InviteDialog, once it is over", () => {
     },
     10_000,
   );
+
+  it("does not promise another invitation when the time ran out for somebody else", async () => {
+    const api = routeSpaces({ "GET /spaces/spc_fam/invites": { items: [approved] } });
+    render(<InviteDialog invite={approved} onClose={vi.fn()} space={owned} />);
+    expect(await screen.findByText("Dando acceso a Luis…")).toBeInTheDocument();
+    const marta = { ...approved, approved: { name: "Marta", user_id: 30 } };
+    api.on("GET /spaces/spc_fam/invites", { items: [ended(marta, { result: "expired" })] });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByText("Luis no llegó a entrar", {}, { timeout: 7_000 })).toBeInTheDocument();
+    expect(screen.getByText(/Si ya había respondido, esa cuenta de Telegram no podrá entrar/)).toBeInTheDocument();
+    expect(screen.queryByText(/Normalmente/)).not.toBeInTheDocument();
+  }, 10_000);
 
   it("says why an invitation nobody used is closed", async () => {
     const over = ended(makeInvite({ requests: [makeRequest()] }), { result: "expired" });

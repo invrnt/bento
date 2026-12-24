@@ -63,14 +63,14 @@ Personas › `Invitar` (organizer only) opens a dialog:
 
 - Telegram photo, name, `@usuario`, and one of: "Está en tus contactos de Telegram" (success tone) or "No está en tus contactos de Telegram. Admítelo solo si sabes quién es." (warning tone). When it is not known, the card says nothing about contacts: unknown is not a stranger.
 - Buttons `Admitir` (primary) and `No lo conozco`.
-- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". While they have not arrived: "Entrará en cuanto abra Bento. Tiene hasta el 14 de diciembre; si no llega a tiempo, podrás enviarle otra invitación."
+- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". While they have not arrived: "Entrará en cuanto abra Bento. Tiene hasta el 14 de diciembre; si no llega a tiempo, normalmente podrás enviarle otra invitación."
 - Open invitations are listed under Personas › Invitaciones with `Copiar enlace` and `Cancelar`.
-- **Cancelling after admitting** has its own question, because it may be final. Someone whose Bento never answered can be invited again; someone whose Bento did cannot enter with that Telegram account any more.
+- **Cancelling after admitting** has its own question, because it may be final. What decides is whether their Bento answered after they were let in, not whether they opened it to ask. If it never did they can be invited again; if it did they cannot enter with that Telegram account any more.
   - Their Bento answered already: "Ya admitiste a Carlos y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación."
-  - Otherwise it can still answer meanwhile, so both cases are said: "Si todavía no abrió Bento para entrar, podrás enviarle otra; si ya lo abrió, esa cuenta de Telegram no podrá entrar a Familia."
+  - Otherwise it can still answer meanwhile, so both cases are said: "Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar a Familia."
   - Someone who was already in the space and only gets their access back stays in it, and the text says that instead.
 - **How it ended** comes from the invitation (`outcome`), never from the list of people. "Carlos ya está en Familia" (or "Carlos recuperó el acceso a Familia") is the only success; the rest say what happened and what can be done:
-  - Out of time: "Carlos no llegó a entrar. Se acabó el plazo de la invitación. Puedes enviarle otra."
+  - Out of time: "Carlos no llegó a entrar. Se acabó el plazo de la invitación. Normalmente podrás enviarle otra." When the invitation was for somebody else by then, both cases as above.
   - Cancelled: "Se canceló el acceso de Carlos", with both cases as above.
   - Someone else got in with the same link: "Carlos no llegó a entrar. Con esa invitación entró Marta, y cada una sirve para una sola persona."
   - The organizer's devices changed, or another of them ended it: the reason, and both cases as above.
@@ -87,7 +87,7 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
 - **New to Bento**: the link opens the site page (`/invite`), which offers the downloads; after install the link opens first run with a header "Ana te invita a Familia". First run is the normal one (Telegram, personal space, recovery kit), then lands on the invitation screen. The kit step says: "Este kit también recupera tu acceso a los espacios compartidos."
 - Problems, in human words: "Esta invitación caducó. Pídele a Ana una nueva." · "Esta invitación ya se usó." · "Ya estás en este espacio." · "Para unirte necesitas conectar tu Telegram." (local-only mode) · "Ana cambió sus dispositivos después de crear esta invitación. Pídele una nueva."
 - Turned down or closed, which look the same from here: "Ana no te admitió o cerró esta invitación. Si crees que es un error, pídele otra. Si tampoco funciona, puede invitar a otra cuenta de Telegram tuya."
-- The invitation knows its space by its id, not by its name: `Abrir Familia` opens exactly that one, and a newer link of the same space is offered instead of a request that still waits with an old one.
+- The invitation knows its space by its id, not by its name: `Abrir Familia` opens exactly that one, and a newer link of the same space is offered instead of a request that still waits with an old one, or that was accepted but whose invitation ran out of time.
 
 ## Living in a shared space
 
@@ -140,7 +140,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 
 ## CLI
 
-`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation. Someone who lost access and comes back is let in only after comparing emojis: a question on a terminal, `--emojis` elsewhere, never `--yes` alone. `create` repeats a creation without an answer as the same one, `invites --finished` says how each invitation ended, and `repair` asks first when it would remove somebody or lose content.
+`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation. Someone who lost access and comes back is let in only after comparing emojis: a question on a terminal, `--emojis` elsewhere, never `--yes` alone. `create` repeats a creation without an answer as the same one, `invites --finished` says how each invitation ended, `revoke` asks first when it takes the access away from somebody who was let in and is not in yet, and `repair` when it would remove somebody or lose content.
 
 ## Accessibility
 

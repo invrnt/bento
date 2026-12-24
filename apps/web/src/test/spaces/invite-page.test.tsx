@@ -154,9 +154,34 @@ describe("InvitePage", () => {
     expect(api.callsTo("POST /spaces/joins")).toHaveLength(1);
   });
 
-  it("goes on with a request that was accepted, whatever the invitation", async () => {
-    const joining = makeFamilyJoin({ expires_at: "2026-12-22T10:00:00Z", state: "joining" });
+  it("goes on with a request that was accepted while its invitation lasts", async () => {
+    const joining = makeFamilyJoin({ expires_at: "2998-01-01T00:00:00Z", state: "joining" });
+    open({
+      "GET /spaces/joins": { items: [joining] },
+      "GET /spaces/joins/join_1": joining,
+      "POST /spaces/joins/preview": makePreview({ expires_at: "2999-01-01T00:00:00Z" }),
+    });
+    expect(await screen.findByRole("heading", { name: "Ya te admitieron en Familia" })).toBeInTheDocument();
+  });
+
+  it("offers a newer invitation when the one that was accepted ran out of time", async () => {
+    const joining = makeFamilyJoin({ expires_at: "2020-01-01T00:00:00Z", state: "joining" });
     open({ "GET /spaces/joins": { items: [joining] }, "GET /spaces/joins/join_1": joining });
+    expect(await screen.findByRole("button", { name: "Pedir entrar" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ya te admitieron en Familia" })).not.toBeInTheDocument();
+  });
+
+  it("still shows an accepted request whose time ran out when its own link is opened", async () => {
+    const joining = makeFamilyJoin({ expires_at: "2020-01-01T00:00:00Z", state: "joining" });
+    open({
+      "GET /spaces/joins": { items: [joining] },
+      "GET /spaces/joins/join_1": joining,
+      "POST /spaces/joins/preview": makePreview({
+        can_join: false,
+        expires_at: "2020-01-01T00:00:00Z",
+        reason: "expired",
+      }),
+    });
     expect(await screen.findByRole("heading", { name: "Ya te admitieron en Familia" })).toBeInTheDocument();
   });
 

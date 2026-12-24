@@ -38,7 +38,7 @@ export const esSpacesPeople = {
   "inviteSpace.steps.label": "Cómo funciona",
   "inviteSpace.title": "Invita a alguien a {name}",
   "people.access.cancel.body":
-    "Ya admitiste a {name}. Si cancelas ahora, esta invitación dejará de servirle. Si todavía no abrió Bento para entrar, podrás enviarle otra; si ya lo abrió, esa cuenta de Telegram no podrá entrar a {space}.",
+    "Ya admitiste a {name}. Si cancelas ahora, esta invitación dejará de servirle. Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar a {space}.",
   "people.access.cancel.confirm": "Cancelar el acceso",
   "people.access.cancel.final":
     "Ya admitiste a {name} y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a {space}, tampoco con otra invitación.",
@@ -58,7 +58,7 @@ export const esSpacesPeople = {
   "people.edit": "Cambiar nombre y color",
   "people.edit.body": "Lo verán así todas las personas del espacio.",
   "people.edit.save": "Guardar",
-  "people.end.again": "Puedes enviarle otra.",
+  "people.end.again": "Normalmente podrás enviarle otra.",
   "people.end.cancelled": "La invitación se canceló.",
   "people.end.elsewhere": "La invitación terminó en otro de tus dispositivos.",
   "people.end.expired": "Se acabó el plazo de la invitación.",
@@ -70,11 +70,11 @@ export const esSpacesPeople = {
   "people.end.keysInUse.body": "Su Bento todavía puede abrir {space}, así que no cambió nada.",
   "people.end.lost": "Con esa invitación entró {other}, y cada una sirve para una sola persona.",
   "people.end.maybeAgain":
-    "Si {name} todavía no había abierto Bento para entrar, puedes enviarle otra invitación. Si ya lo había abierto, esa cuenta de Telegram no podrá entrar a {space}.",
+    "Si su Bento todavía no había respondido, puedes enviarle otra invitación. Si ya había respondido, esa cuenta de Telegram no podrá entrar a {space}.",
   "people.full": "Ya son {count} personas, el máximo.",
   "people.granting": "Dando acceso a {name}…",
   "people.granting.body":
-    "Entrará en cuanto abra Bento. Tiene hasta el {date}; si no llega a tiempo, podrás enviarle otra invitación.",
+    "Entrará en cuanto abra Bento. Tiene hasta el {date}; si no llega a tiempo, normalmente podrás enviarle otra invitación.",
   "people.granting.member":
     "Lo tendrá en cuanto abra Bento. Si no lo abre antes del {date}, seguirá en {space} sin acceso y podrás enviarle otra invitación.",
   "people.invitation.cancel": "Cancelar",

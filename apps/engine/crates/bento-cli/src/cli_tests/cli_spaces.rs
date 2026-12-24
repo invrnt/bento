@@ -374,10 +374,56 @@ async fn a_creation_without_an_answer_is_repeated_with_its_id() {
     assert_eq!(all.len(), 5);
     assert_ne!(all[2], first[0]);
     assert_eq!(result.error()["details"]["creation_id"], all[2]);
+    // Said at the first request without an answer, once.
+    let events: Vec<Value> = result
+        .stderr
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|event| event["event"] == "space_creation")
+        .collect();
+    assert_eq!(
+        events,
+        [json!({"event": "space_creation", "creation_id": all[2].clone()})]
+    );
 
     api.cli(&["spaces", "create", "Viaje", "--creation-id", "mi-id_1", "--json"], "")
         .await;
     assert_eq!(ids(&api).pop().unwrap(), "mi-id_1");
+}
+
+#[tokio::test]
+async fn a_creation_that_telegram_makes_wait_can_be_continued() {
+    let api = with_spaces().await;
+    let wait = || error_response(429, "telegram_flood_wait", json!({"retry_after_seconds": 30}));
+    api.on("POST", "/spaces", vec![wait()]);
+    let result = api.cli(&["spaces", "create", "Viaje", "--json"], "").await;
+    assert_eq!(result.error()["code"], "telegram_flood_wait");
+    let calls = api.calls("POST", "/spaces");
+    assert_eq!(calls.len(), 1);
+    let id = calls[0].json()["creation_id"].clone();
+    assert_eq!(result.error()["details"]["creation_id"], id);
+    assert_eq!(result.error()["details"]["retry_after_seconds"], 30);
+    let (_, _, stderr) = run_tty(&["spaces", "create", "Viaje"], &api, "").await;
+    assert!(stderr.contains("--creation-id"), "{stderr}");
+}
+
+#[tokio::test]
+async fn a_refusal_after_a_lost_answer_keeps_the_id() {
+    let api = with_spaces().await;
+    let not_ready = || error_response(409, "vault_not_ready", json!({}));
+    api.on("POST", "/spaces", vec![not_ready()]);
+    let result = api.cli(&["spaces", "create", "Viaje", "--json"], "").await;
+    assert!(result.error()["details"].get("creation_id").is_none());
+
+    api.on(
+        "POST",
+        "/spaces",
+        vec![error_response(503, "storage_unavailable", json!({})), not_ready()],
+    );
+    let result = api.cli(&["spaces", "create", "Viaje", "--json"], "").await;
+    assert_eq!(result.error()["code"], "vault_not_ready");
+    let sent = api.calls("POST", "/spaces").pop().unwrap().json()["creation_id"].clone();
+    assert_eq!(result.error()["details"]["creation_id"], sent);
 }
 
 #[tokio::test]
@@ -712,9 +758,9 @@ async fn invitations_say_how_they_ended() {
     for (result, approved, readmission, expected) in [
         ("granted", carlos(), false, "Carlos Ruiz (@carlos) ya entró"),
         ("granted", carlos(), true, "recuperó el acceso"),
-        ("expired", carlos(), false, "Puedes enviarle otra."),
+        ("expired", carlos(), false, "Normalmente podrás enviarle otra."),
         ("expired", Value::Null, false, "Se acabó el plazo"),
-        ("cancelled", carlos(), false, "Si todavía no había abierto Bento"),
+        ("cancelled", carlos(), false, "Si su Bento todavía no había respondido"),
         ("cancelled", carlos(), true, "sigue en el espacio"),
         ("cancelled", Value::Null, false, "La invitación se anuló."),
         ("keys_changed", carlos(), false, "tus dispositivos cambiaron"),
@@ -731,18 +777,6 @@ async fn invitations_say_how_they_ended() {
             .param("include_finished")
             .as_deref(),
         Some("true")
-    );
-
-    // Another device let in Marta with the link Carlos had been approved for.
-    let mut lost = finished(
-        outcome("granted", json!(9), false),
-        json!({"user_id": 9, "name": "Marta"}),
-    );
-    lost["requests"][0]["state"] = json!("approved");
-    let stdout = show(lost).await;
-    assert!(
-        stdout.contains("Marta ya entró") && stdout.contains("Carlos Ruiz (@carlos) no entró"),
-        "{stdout}"
     );
 
     // Without the flag nothing else is asked for.
@@ -765,26 +799,79 @@ async fn an_unknown_contact_is_not_a_stranger() {
 }
 
 #[tokio::test]
-async fn cancelling_after_approving_says_whether_they_can_be_invited_again() {
+async fn cancelling_after_approving_is_asked_first() {
     let api = with_spaces().await;
     let path = "/spaces/spc_1/invites/inv_1";
-    let carlos = json!({"user_id": 7, "name": "Carlos Ruiz"});
-    let argv = ["spaces", "revoke", "Familia", "inv_1"];
+    let carlos = || json!({"user_id": 7, "name": "Carlos Ruiz"});
+    let approved = |introduced: bool| {
+        let mut invite = invite(false, "k1");
+        invite["state"] = json!("approved");
+        invite["approved"] = carlos();
+        if !introduced {
+            invite["introduced"] = json!([]);
+        }
+        invite
+    };
+    api.on("GET", "/spaces/spc_1/members", one(json!({"items": [{"user_id": 1}]})));
     api.on(
         "DELETE",
         path,
-        one(finished(outcome("cancelled", json!(7), false), carlos)),
+        one(finished(outcome("cancelled", json!(7), false), carlos())),
     );
-    let (code, stdout, stderr) = run_tty(&argv, &api, "").await;
+    let argv = ["spaces", "revoke", "Familia", "inv_1"];
+
+    api.on("GET", path, one(approved(true)));
+    let refused = api.cli(&["spaces", "revoke", "Familia", "inv_1", "--json"], "").await;
+    assert_eq!(
+        (refused.code, refused.error()["code"].clone()),
+        (2, json!("confirmation_required"))
+    );
+    assert_eq!(refused.error()["details"]["approved"], carlos());
+    assert_eq!(refused.error()["details"]["introduced"], true);
+    let (code, _, stderr) = run_tty(&argv, &api, "n\n").await;
+    assert_eq!(code, 1);
+    assert!(stderr.contains("tampoco con otra invitación"), "{stderr}");
+    assert!(api.calls("DELETE", path).is_empty());
+
+    api.on("GET", path, one(approved(false)));
+    let (code, stdout, stderr) = run_tty(&argv, &api, "s\n").await;
     assert_eq!(code, 0, "{stderr}");
+    assert!(stderr.contains("Si su Bento todavía no ha respondido"), "{stderr}");
     assert!(stdout.contains("puedes enviarle otra invitación"), "{stdout}");
+    let result = api
+        .cli(&["spaces", "revoke", "Familia", "inv_1", "--yes", "--json"], "")
+        .await;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    assert_eq!(api.calls("DELETE", path).len(), 2);
+}
+
+#[tokio::test]
+async fn cancelling_what_costs_nobody_their_place_asks_nothing() {
+    let api = with_spaces().await;
+    let path = "/spaces/spc_1/invites/inv_1";
+    api.on(
+        "GET",
+        "/spaces/spc_1/members",
+        one(json!({"items": [{"user_id": 1}, {"user_id": 7}]})),
+    );
     api.on(
         "DELETE",
         path,
         one(finished(outcome("cancelled", Value::Null, false), Value::Null)),
     );
-    let (_, stdout, _) = run_tty(&argv, &api, "").await;
+    // Nobody was let in yet.
+    api.on("GET", path, one(invite(false, "k1")));
+    let (code, stdout, stderr) = run_tty(&["spaces", "revoke", "Familia", "inv_1"], &api, "").await;
+    assert_eq!(code, 0, "{stderr}");
     assert!(stdout.contains("el enlace ya no sirve"), "{stdout}");
+    // A member who only gets their access back.
+    let mut back = invite(true, "k1");
+    back["state"] = json!("approved");
+    back["approved"] = json!({"user_id": 7, "name": "Carlos Ruiz"});
+    api.on("GET", path, one(back));
+    let result = api.cli(&["spaces", "revoke", "Familia", "inv_1", "--json"], "").await;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    assert_eq!(api.calls("DELETE", path).len(), 2);
 }
 
 // Joining --------------------------------------------------------------------------------------

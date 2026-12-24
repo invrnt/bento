@@ -24,7 +24,8 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.cancel.title": "Cancel your request?",
   "joinSpace.cancelled": "You cancelled your request.",
   "joinSpace.downloading.body": "You can go in now: what’s there will keep appearing.",
-  "joinSpace.ended.expired": "The invitation expired. Ask {owner} for a new one.",
+  "joinSpace.ended.expired":
+    "The invitation expired. Ask {owner} for a new one. If that doesn’t work either, they can invite another Telegram account of yours.",
   "joinSpace.ended.generic": "Something went wrong while joining. Ask {owner} for a new invitation.",
   "joinSpace.ended.gone": "This request no longer exists. Open the invitation link again.",
   "joinSpace.ended.lost": "Access to {space} was lost before the download finished. Talk to {owner}.",

@@ -23,7 +23,8 @@ export const esSpacesJoin = {
   "joinSpace.cancel.title": "¿Cancelar tu solicitud?",
   "joinSpace.cancelled": "Cancelaste tu solicitud.",
   "joinSpace.downloading.body": "Ya puedes entrar: lo que hay irá apareciendo.",
-  "joinSpace.ended.expired": "La invitación caducó. Pídele a {owner} una nueva.",
+  "joinSpace.ended.expired":
+    "La invitación caducó. Pídele a {owner} una nueva. Si tampoco funciona, puede invitar a otra cuenta de Telegram tuya.",
   "joinSpace.ended.generic": "Algo falló al entrar. Pídele a {owner} una invitación nueva.",
   "joinSpace.ended.gone": "Esta solicitud ya no existe. Abre otra vez el enlace de la invitación.",
   "joinSpace.ended.lost": "Se perdió el acceso a {space} antes de terminar de descargarlo. Habla con {owner}.",

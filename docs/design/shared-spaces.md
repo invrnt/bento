@@ -332,9 +332,8 @@ How the pieces of Library work:
 - The confirmations of a transfer and of a backup destination cannot be closed while their request is out: the card
   cancels or undoes. "Elegir una carpeta" needs a real folder, since the top of Drive is no `target_folder_id`.
 - The transfer cards go above any tray in the corner marked with `data-corner-tray` (Fotos, Drive and Downloads).
-- The news strip hides what was dismissed even when the mark could not be saved, until the entry grows. Its entries do
-  not say which samples are photos: in a mix, the strip asks for the file (`GET /photos/{id}`) when it is opened, and
-  shows it in its folder of Drive unless it is a photo or a video.
+- The news strip hides what was dismissed even when the mark could not be saved, until the entry grows. Its `samples`
+  say what each file is, its name and its folder: one that is not a photo or a video is shown in its folder of Drive.
 - The backup picker reads the folder again before it lets the person confirm (the files an ended space left behind may
   have changed) and sends `space_id` alone, or with `since_ms: null` when going back to Mi espacio with what was there.
   When the folder's own space ended, the engine keeps its start point, so the picker names that date. It checks the

@@ -45,7 +45,7 @@ A Telegram name and photo can be imitated. If in doubt, call the person before l
 
 In **People** › **Invitations** you can copy the link of an open invitation again or cancel it.
 
-If you let someone in and they don’t open Bento before the time runs out, you can send them another invitation. If you cancel their access after their Bento had already answered, that Telegram account can’t join that space.
+If you let someone in and they don’t open Bento before the time runs out, you can usually send them another invitation. If you cancel their access after their Bento had already answered, that Telegram account can’t join that space.
 
 ## Join with an invitation
 

@@ -1029,7 +1029,7 @@ pub static ES: &[(&str, &str)] = &[
     ),
     (
         "spaces.create_unknown",
-        "No se sabe si el espacio llegó a crearse. Repite el comando con `--creation-id {id}`: no se creará dos veces.",
+        "No se sabe si el espacio llegó a crearse. Si esto no termina bien, repite el comando con `--creation-id {id}`: no se creará dos veces.",
     ),
     ("spaces.renamed", "Ahora se llama {space}"),
     (
@@ -1119,14 +1119,10 @@ pub static ES: &[(&str, &str)] = &[
     ("spaces.outcome.granted", "{person} ya entró al espacio."),
     ("spaces.outcome.regained", "{person} recuperó el acceso."),
     ("spaces.outcome.used", "Se usó."),
-    (
-        "spaces.outcome.lost",
-        "{person} no entró: cada invitación sirve para una sola persona.",
-    ),
     ("spaces.outcome.cancelled", "La invitación se anuló."),
     (
         "spaces.outcome.cancelled_guest",
-        "Se anuló el acceso de {person}. Si todavía no había abierto Bento para entrar, puedes enviarle otra invitación; si ya lo había abierto, esa cuenta de Telegram no podrá entrar a este espacio.",
+        "Se anuló el acceso de {person}. Si su Bento todavía no había respondido, puedes enviarle otra invitación; si ya había respondido, esa cuenta de Telegram no podrá entrar a este espacio.",
     ),
     (
         "spaces.outcome.cancelled_member",
@@ -1135,7 +1131,7 @@ pub static ES: &[(&str, &str)] = &[
     ("spaces.outcome.expired", "Se acabó el plazo de la invitación."),
     (
         "spaces.outcome.expired_guest",
-        "{person} no llegó a entrar: se acabó el plazo de la invitación. Puedes enviarle otra.",
+        "{person} no llegó a entrar: se acabó el plazo de la invitación. Normalmente podrás enviarle otra.",
     ),
     (
         "spaces.outcome.expired_member",
@@ -1191,6 +1187,14 @@ pub static ES: &[(&str, &str)] = &[
     ),
     ("spaces.rejected", "Solicitud de {person} rechazada."),
     ("spaces.revoked", "Invitación anulada: el enlace ya no sirve."),
+    (
+        "spaces.revoke_question",
+        "Ya admitiste a {person}. Si su Bento todavía no ha respondido, podrás enviarle otra invitación; si ya respondió, esa cuenta de Telegram no podrá entrar a «{space}». ¿Cancelar su acceso?",
+    ),
+    (
+        "spaces.revoke_question_final",
+        "Ya admitiste a {person} y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a «{space}», tampoco con otra invitación. ¿Cancelar su acceso?",
+    ),
     ("spaces.join.link_required", "Falta el enlace de invitación"),
     ("spaces.join.asked", "Pediste entrar a «{space}», de {owner}."),
     ("spaces.join.emojis", "Si {owner} te lo pide, léele estos emojis:"),
@@ -1952,7 +1956,7 @@ pub static EN: &[(&str, &str)] = &[
     ),
     (
         "spaces.create_unknown",
-        "It is not known whether the space was created. Repeat the command with `--creation-id {id}`: it will not be created twice.",
+        "It is not known whether the space was created. If this does not end well, repeat the command with `--creation-id {id}`: it will not be created twice.",
     ),
     ("spaces.renamed", "It is now called {space}"),
     ("spaces.deleted", "“{space}” is being deleted for everybody."),
@@ -2039,14 +2043,10 @@ pub static EN: &[(&str, &str)] = &[
     ("spaces.outcome.granted", "{person} joined the space."),
     ("spaces.outcome.regained", "{person} has access again."),
     ("spaces.outcome.used", "It was used."),
-    (
-        "spaces.outcome.lost",
-        "{person} did not get in: each invitation works for one person only.",
-    ),
     ("spaces.outcome.cancelled", "The invitation was cancelled."),
     (
         "spaces.outcome.cancelled_guest",
-        "The access of {person} was cancelled. If they had not opened Bento to join yet, you can send them another invitation; if they had, that Telegram account cannot join this space.",
+        "The access of {person} was cancelled. If their Bento had not answered yet, you can send them another invitation; if it had, that Telegram account cannot join this space.",
     ),
     (
         "spaces.outcome.cancelled_member",
@@ -2055,7 +2055,7 @@ pub static EN: &[(&str, &str)] = &[
     ("spaces.outcome.expired", "The invitation ran out of time."),
     (
         "spaces.outcome.expired_guest",
-        "{person} did not get in: the invitation ran out of time. You can send them another one.",
+        "{person} did not get in: the invitation ran out of time. You can usually send them another one.",
     ),
     (
         "spaces.outcome.expired_member",
@@ -2111,6 +2111,14 @@ pub static EN: &[(&str, &str)] = &[
     ),
     ("spaces.rejected", "The request of {person} was rejected."),
     ("spaces.revoked", "Invitation cancelled: the link no longer works."),
+    (
+        "spaces.revoke_question",
+        "You already let {person} in. If their Bento has not answered yet, you can send them another invitation; if it has, that Telegram account cannot join “{space}”. Cancel their access?",
+    ),
+    (
+        "spaces.revoke_question_final",
+        "You already let {person} in and their Bento has answered. If you cancel now, that Telegram account cannot join “{space}”, not even with another invitation. Cancel their access?",
+    ),
     ("spaces.join.link_required", "The invitation link is missing"),
     ("spaces.join.asked", "You asked to join “{space}”, by {owner}."),
     ("spaces.join.emojis", "If {owner} asks, read these emojis to them:"),

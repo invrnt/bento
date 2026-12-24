@@ -39,7 +39,7 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "inviteSpace.steps.label": "How it works",
   "inviteSpace.title": "Invite someone to {name}",
   "people.access.cancel.body":
-    "You already let {name} in. If you cancel now, this invitation will stop working for them. If they haven’t opened Bento to join yet, you can send them another one; if they have, that Telegram account won’t be able to join {space}.",
+    "You already let {name} in. If you cancel now, this invitation will stop working for them. If their Bento hasn’t answered yet, you can send them another one; if it has, that Telegram account won’t be able to join {space}.",
   "people.access.cancel.confirm": "Cancel access",
   "people.access.cancel.final":
     "You already let {name} in and their Bento has answered. If you cancel now, that Telegram account won’t be able to join {space}, not even with another invitation.",
@@ -59,7 +59,7 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.edit": "Change name and color",
   "people.edit.body": "Everyone in the space will see it this way.",
   "people.edit.save": "Save",
-  "people.end.again": "You can send them another one.",
+  "people.end.again": "You can usually send them another one.",
   "people.end.cancelled": "The invitation was cancelled.",
   "people.end.elsewhere": "The invitation ended on another of your devices.",
   "people.end.expired": "The invitation ran out of time.",
@@ -71,11 +71,11 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.end.keysInUse.body": "Their Bento can still open {space}, so nothing changed.",
   "people.end.lost": "{other} got in with that invitation, and each one works for one person only.",
   "people.end.maybeAgain":
-    "If {name} hadn’t opened Bento to join yet, you can send them another invitation. If they had, that Telegram account won’t be able to join {space}.",
+    "If their Bento hadn’t answered yet, you can send them another invitation. If it had, that Telegram account won’t be able to join {space}.",
   "people.full": "There are already {count} people, the maximum.",
   "people.granting": "Giving {name} access…",
   "people.granting.body":
-    "They’ll get in as soon as they open Bento. They have until {date}; if they don’t make it in time, you can send them another invitation.",
+    "They’ll get in as soon as they open Bento. They have until {date}; if they don’t make it in time, you can usually send them another invitation.",
   "people.granting.member":
     "They’ll have it as soon as they open Bento. If they don’t open it before {date}, they’ll stay in {space} without access and you can send them another invitation.",
   "people.invitation.cancel": "Cancel",

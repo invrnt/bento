@@ -70,8 +70,12 @@ export function admissionEnd(
   if (member && (!lost || Date.parse(member.added_at) < Date.parse(invite.created_at))) {
     return say("people.inviteOver", sentences(reason, formatMessage("people.inviteOver.body", names)));
   }
-  // The organizer is not told whether they had introduced themselves, which is what decides if they can come back.
-  const next = outcome.result === "expired" ? t("people.end.again") : formatMessage("people.end.maybeAgain", names);
+  // What decides if they can come back is whether their Bento had answered, and the engine does not say it. When the
+  // time ran out for them it normally had not; when it was for somebody else by then, nothing is known.
+  const next =
+    outcome.result === "expired" && approved?.user_id === guest.userId
+      ? t("people.end.again")
+      : formatMessage("people.end.maybeAgain", names);
   return say(
     outcome.result === "cancelled" ? "people.access.cancelled" : "people.notJoined",
     sentences(outcome.result === "cancelled" ? null : reason, next),

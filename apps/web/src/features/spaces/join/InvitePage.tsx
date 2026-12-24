@@ -520,15 +520,15 @@ function spaceHere(preview: SpaceJoinPreview, spaces: SpacesData | null): { id: 
 }
 
 /**
- * The request to join this space that is under way. One that nobody answered gives way to a newer invitation of the
- * same space, so that one is offered instead.
+ * The request to join this space that is under way. As in the engine, one that nobody answered, or whose invitation
+ * ran out of time, gives way to a newer invitation of the same space: that one is offered instead.
  */
 function findJoin(spaces: SpacesData | null, preview: SpaceJoinPreview, except: string | null): SpaceJoin | undefined {
+  const now = Date.now();
+  const givesWay = (join: SpaceJoin) =>
+    (isWaitingJoin(join) || Date.parse(join.expires_at) <= now) &&
+    Date.parse(preview.expires_at) > Date.parse(join.expires_at);
   return spaces?.joins.find(
-    (join) =>
-      join.space_id === preview.space_id &&
-      join.id !== except &&
-      isUnfinishedJoin(join) &&
-      !(isWaitingJoin(join) && Date.parse(preview.expires_at) > Date.parse(join.expires_at)),
+    (join) => join.space_id === preview.space_id && join.id !== except && isUnfinishedJoin(join) && !givesWay(join),
   );
 }

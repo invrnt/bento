@@ -440,10 +440,12 @@ describe("someone who was let in and has not arrived", () => {
       "GET /spaces/spc_fam/invites": { items: [approved] },
     });
     render(<Page initial={owned} />);
-    expect(await screen.findByText(/Tiene hasta el .*2099.*podrás enviarle otra invitación/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Tiene hasta el .*2099.*normalmente podrás enviarle otra invitación/),
+    ).toBeInTheDocument();
     fireEvent.click(button("Cancelar el acceso de Luis"));
     expect(dialog()).toHaveAccessibleName("¿Cancelar el acceso de Luis?");
-    expect(dialog()).toHaveTextContent("Si todavía no abrió Bento para entrar, podrás enviarle otra; si ya lo abrió");
+    expect(dialog()).toHaveTextContent("Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió");
     expect(inDialog("Volver")).toHaveFocus();
     api.on("GET /spaces/spc_fam/invites", { items: [ended(approved, { result: "cancelled" })] });
     fireEvent.click(inDialog("Cancelar el acceso"));
@@ -478,7 +480,7 @@ describe("someone who was let in and has not arrived", () => {
   it.each([
     [{ result: "granted" as const }, "Luis ya está en Familia"],
     [{ result: "expired" as const }, /^Luis no llegó a entrar\. Se acabó el plazo/],
-    [{ result: "cancelled" as const }, /^Se canceló el acceso de Luis\. Si Luis todavía no había abierto/],
+    [{ result: "cancelled" as const }, /^Se canceló el acceso de Luis\. Si su Bento todavía no había respondido/],
     [{ result: "granted" as const, user_id: 30 }, /^Luis no llegó a entrar\. Con esa invitación entró otra persona/],
   ])("tells %o once, when it happens", async (outcome, text) => {
     const api = routeSpaces({ "GET /spaces/spc_fam/invites": { items: [approved] } });

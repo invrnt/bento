@@ -29,6 +29,22 @@ const CREATE_TIMEOUT: f64 = 60.0;
 /// A creation without a clear answer is asked for again with the same `creation_id`, which never makes two spaces.
 const CREATE_ATTEMPTS: usize = 3;
 const CREATE_RETRY_SECONDS: f64 = if cfg!(test) { 0.0 } else { 2.0 };
+/// Refusals that leave nothing under way with the `creation_id` that was sent (or whose space is gone already).
+const NOTHING_CREATED: [&str; 4] = [
+    "validation_failed",
+    "request_validation_failed",
+    "space_limit_reached",
+    "space_not_found",
+];
+/// Refusals that come before the engine looks for the creation: an earlier request with that id may be under way.
+const NOT_LOOKED_AT: [&str; 6] = [
+    "vault_not_ready",
+    "spaces_disabled",
+    "endpoint_not_available",
+    "api_token_required",
+    "desktop_auth_required",
+    "desktop_origin_rejected",
+];
 /// How many times a request that changed while it was on screen is shown again.
 const APPROVE_ROUNDS: usize = 5;
 
@@ -277,18 +293,7 @@ fn outcome_text(t: &Translator, invite: &Value) -> Option<String> {
         } else {
             "spaces.outcome.granted"
         };
-        let mut text = t.t_with(key, &[("person", person_of(invite, user_id))]);
-        // Another device of the organizer let in somebody else with the same link.
-        let lost = list(invite, "requests").into_iter().find(|request| {
-            request.get("state").and_then(Value::as_str) == Some("approved") && request.get("user_id") != Some(user_id)
-        });
-        if let Some(lost) = lost {
-            text = format!(
-                "{text} {}",
-                t.t_with("spaces.outcome.lost", &[("person", person(&lost))])
-            );
-        }
-        return Some(text);
+        return Some(t.t_with(key, &[("person", person_of(invite, user_id))]));
     }
     let guest = get_truthy(invite, "approved").map(person);
     let key = match (result.as_str(), guest.is_some(), readmission) {
@@ -454,7 +459,7 @@ fn free_color(spaces: &[Value]) -> &'static str {
         .unwrap_or(COLORS[0])
 }
 
-/// Whether the engine may have done what was asked although it did not say so.
+/// No answer, or one that does not say what happened: worth asking again at once.
 fn answer_unknown(error: &CliError) -> bool {
     error.code == "bento_unreachable" || error.status.is_some_and(|status| status >= 500)
 }
@@ -468,29 +473,45 @@ pub async fn create(ctx: &mut Context) -> Result<i32, CliError> {
         Some(color) => color,
         None => free_color(&list_spaces(ctx).await?).to_owned(),
     };
-    let creation_id = ctx
-        .flag_str("creation_id")
-        .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+    let given = ctx.flag_str("creation_id");
+    // Whether an earlier request with this id may have left the creation under way.
+    let mut asked_before = given.is_some();
+    let creation_id = given.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
     let timeout = ctx.timeout().max(CREATE_TIMEOUT);
     let body = json!({"name": name, "color": color, "creation_id": creation_id});
     let api = ctx.api().await?;
     let mut attempt = 1;
+    let mut told = false;
     let space = loop {
         match api
             .request("POST", "/spaces", None, Some(body.clone()), Some(timeout))
             .await
         {
-            Err(mut error) if answer_unknown(&error) => {
-                if attempt == CREATE_ATTEMPTS {
-                    let text = ctx.t.t_with("spaces.create_unknown", &[("id", creation_id.clone())]);
-                    ctx.out.note(&text);
+            Ok(space) => break space,
+            Err(mut error) => {
+                let refused = NOTHING_CREATED.contains(&error.code.as_str())
+                    || (!asked_before && NOT_LOOKED_AT.contains(&error.code.as_str()));
+                if refused {
+                    return Err(error);
+                }
+                asked_before = true;
+                if !told {
+                    // Now, not after the last attempt: whoever stops waiting needs it to go on with this creation.
+                    told = true;
+                    ctx.out.event("space_creation", json!({"creation_id": creation_id}));
+                    if !ctx.out.json_mode {
+                        let text = ctx.t.t_with("spaces.create_unknown", &[("id", creation_id.clone())]);
+                        ctx.out.write_stderr(&format!("{text}\n"));
+                    }
+                }
+                // A wait that Telegram asks for (429) is for the person to decide.
+                if attempt == CREATE_ATTEMPTS || !answer_unknown(&error) {
                     error.details.insert("creation_id".to_owned(), s(creation_id));
                     return Err(error);
                 }
                 attempt += 1;
                 tokio::time::sleep(Duration::from_secs_f64(CREATE_RETRY_SECONDS)).await;
             }
-            other => break other?,
         }
     };
     ctx.out.result(&space, |out, space| {
@@ -1013,9 +1034,64 @@ pub async fn reject(ctx: &mut Context) -> Result<i32, CliError> {
     Ok(0)
 }
 
+/// Taking the access away from somebody let in who is not in the space yet may shut their account out: asked first.
+async fn confirm_revoke(ctx: &mut Context, space: &Value, invite_id: &str) -> Result<(), CliError> {
+    const COMMAND: &str = "spaces revoke";
+    let id = id_of(space);
+    let api = ctx.api().await?;
+    let invite = api.get(&format!("/spaces/{id}/invites/{invite_id}"), None).await?;
+    if get_str(&invite, "state").as_deref() != Some("approved") {
+        return Ok(());
+    }
+    let Some(approved) = get_truthy(&invite, "approved") else {
+        return Ok(());
+    };
+    let user_id = approved.get("user_id");
+    let members = api.get(&format!("/spaces/{id}/members"), None).await?;
+    if list(&members, "items")
+        .iter()
+        .any(|member| member.get("user_id") == user_id)
+    {
+        // They only get their access back, and stay in the space either way.
+        return Ok(());
+    }
+    let introduced = list(&invite, "introduced")
+        .iter()
+        .any(|keys| keys.get("user_id") == user_id);
+    if !can_ask(ctx) {
+        return Err(needs_confirmation(
+            COMMAND,
+            "This person was let in already: if their Bento answered (details.introduced), their Telegram account cannot \
+             join this space any more; pass --yes to cancel their access",
+            map_of(vec![
+                ("space_id", s(id)),
+                ("invite_id", s(invite_id)),
+                ("approved", approved.clone()),
+                ("introduced", Value::Bool(introduced)),
+            ]),
+        ));
+    }
+    let key = if introduced {
+        "spaces.revoke_question_final"
+    } else {
+        "spaces.revoke_question"
+    };
+    let params = [("person", person(approved)), ("space", space_name(&ctx.t, space))];
+    let question = ctx.t.t_with(key, &params);
+    if ctx.out.confirm(&question, false)? {
+        Ok(())
+    } else {
+        Err(cancelled(COMMAND))
+    }
+}
+
 pub async fn revoke(ctx: &mut Context) -> Result<i32, CliError> {
     let invite_id = id_flag(ctx, "invite");
-    let id = id_of(&shared_space(ctx).await?);
+    let space = shared_space(ctx).await?;
+    let id = id_of(&space);
+    if !ctx.yes() {
+        confirm_revoke(ctx, &space, &invite_id).await?;
+    }
     let data = ctx
         .api()
         .await?
@@ -1417,8 +1493,8 @@ pub fn commands() -> Vec<Command> {
         ),
         command(
             vec!["spaces", "revoke"],
-            "Cancel an invitation",
-            "Anula una invitación",
+            "Cancel an invitation (needs confirmation when somebody was let in with it)",
+            "Anula una invitación (pide confirmación si ya se admitió a alguien con ella)",
             vec![space_arg(), invite_arg()],
             "SpaceInvite",
         ),
