@@ -378,7 +378,8 @@ impl InviteLink {
         format!("{}/invite#{}", site.trim_end_matches('/'), self.parameters())
     }
 
-    /// Read either form. Fails with `space_invite_invalid`; the text is never echoed.
+    /// Read either form. The site redirects its page to `/invite/`, so a web link copied from the address bar has that
+    /// slash; `/en/invite` is the same page in English. Fails with `space_invite_invalid`; the text is never echoed.
     pub fn parse(text: &str) -> Result<Self, DomainError> {
         let text = text.trim();
         if text.len() > 8 * 1024 {
@@ -387,7 +388,9 @@ impl InviteLink {
         let parameters = if let Some(rest) = text.strip_prefix("bento://invite") {
             rest.trim_start_matches('/').strip_prefix('?')
         } else if text.starts_with("https://") {
-            text.split_once("/invite#").map(|(_, rest)| rest)
+            text.split_once("/invite#")
+                .or_else(|| text.split_once("/invite/#"))
+                .map(|(_, rest)| rest)
         } else {
             None
         }
@@ -794,6 +797,29 @@ mod tests {
         assert_eq!(InviteLink::parse(&format!("  {site}\n")).unwrap(), link);
         assert!(!format!("{link:?}").contains("SyncHash1"));
         assert!(link.is_expired(link.expires_at));
+    }
+
+    #[test]
+    fn a_web_link_is_read_as_the_address_bar_shows_it() {
+        let link = link();
+        let site = link.site_link("https://bento.example");
+        for page in ["/invite#", "/invite/#", "/en/invite#", "/en/invite/#"] {
+            let copied = site.replace("/invite#", page);
+            assert_eq!(InviteLink::parse(&copied).unwrap(), link, "{page}");
+        }
+        for page in [
+            "/invite//#",
+            "/invites#",
+            "/invite/x#",
+            "/invite?",
+            "/invite/?",
+            "/join/#",
+        ] {
+            let error = InviteLink::parse(&site.replace("/invite#", page)).unwrap_err();
+            assert_eq!(error.code, SPACE_INVITE_INVALID, "{page}");
+        }
+        let insecure = site.replace("https://", "http://").replace("/invite#", "/invite/#");
+        assert!(InviteLink::parse(&insecure).is_err());
     }
 
     #[test]

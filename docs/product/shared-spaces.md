@@ -86,7 +86,7 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
   - First time only, a line under the toast: "Los verán todas las personas de Familia."
 - **Who added it**: the info panel of a file or photo shows "Añadido por Carlos · 3 dic". Folder and album headers show a small face. Lists stay clean: no per-row names.
 - **Favoritos** in a shared space are the group's: the page is titled "Favoritos de Familia" and the heart tooltip says "Lo verán todos".
-- **Novedades**: a slim, dismissible strip at the top of Fotos in a shared space, "Carlos añadió 24 fotos · hoy", opening those items. One notification per person per day at most ("Carlos añadió 24 fotos a Familia"), switchable per space in Personas › `Avisarme de novedades`.
+- **Novedades**: a slim, dismissible strip at the top of Fotos in a shared space, "Carlos añadió 24 fotos · hoy", opening those items. It says "fotos" / "photos" only when all of them are photos or videos; "archivos" / "files" when none is; "elementos" / "items" when there is some of each ("Carlos añadió 24 elementos · hoy", "Carlos added 24 items · today"). The notification uses the same word. One notification per person per day at most ("Carlos añadió 24 fotos a Familia"), switchable per space in Personas › `Avisarme de novedades`.
 - **Papelera** of a shared space: shared. Rows show "Eliminado por Carlos · hace 2 días". Anyone can restore. `Eliminar para siempre` is offered on what the person added (the organizer on everything); otherwise the row says "Solo quien lo añadió o Ana puede eliminarlo para siempre". `Vaciar papelera` says how many items it will leave for others.
 - **Many deletions**: when someone sends more than 200 items to the trash in a day, the others get an attention item "Carlos movió 240 elementos a la papelera de Familia" → `Ver papelera`.
 - **Photo backup to a space**: Ajustes › Respaldo, each folder row gets `Guardar en: Mi espacio ▾`. Choosing a shared space asks once: "Las fotos nuevas de «Cámara» las verán todas las personas de Familia." Existing photos are not moved.
@@ -102,9 +102,9 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 - `Avisarme de novedades` switch.
 - Danger zone: `Salir de Familia…` (members) or `Eliminar Familia…` (organizer).
 
-**Verificar.** A dialog with ten emojis in two rows: "Comprueba con Carlos, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio." Buttons `Coinciden` / `No coinciden` (the latter explains: quitar a la persona y volver a invitarla). If a verified person's emojis change: attention item "La seguridad de Carlos cambió. Vuelve a verificar."
+**Verificar.** A dialog with ten emojis in two rows: "Comprueba con Carlos, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio." Buttons `Coinciden` / `No coinciden` (the latter explains, to the organizer: "Quita a Carlos de Familia. Esa cuenta de Telegram no podrá volver a este espacio: para seguir compartiendo, crea un espacio nuevo o invita a otra cuenta suya."; to anyone else: "Avisa a Ana, que organiza Familia."). In this version a removed account cannot rejoin the same space, so never suggest inviting it again. If a verified person's emojis change: attention item "La seguridad de Carlos cambió. Vuelve a verificar."
 
-**Quitar a alguien.** "¿Quitar a Carlos de Familia? Dejará de ver el espacio en todos sus dispositivos. Lo que ya descargó se queda en sus equipos. Lo que añadió se queda en Familia." → `Quitar`. No new recovery kit is involved. Result toast "Carlos ya no está en Familia".
+**Quitar a alguien.** "¿Quitar a Carlos de Familia? Dejará de ver el espacio en todos sus dispositivos. Lo que ya descargó se queda en sus equipos. Lo que añadió se queda en Familia. No podrá volver a este espacio con esa cuenta de Telegram." → `Quitar`. No new recovery kit is involved. Result toast "Carlos ya no está en Familia".
 
 **Salir.** "¿Salir de Familia? Dejarás de verla en todos tus dispositivos. Lo que añadiste se queda para los demás. Si quieres conservar algo, guárdalo antes en tu espacio." → `Salir`.
 
@@ -137,4 +137,4 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 
 ## Not in this version
 
-Transferring the organizer role, co-organizers, read-only members, permissions per folder, a shared Bandeja, public links, comments or reactions, sharing a single album without a space, and automatic sharing rules ("comparte las fotos donde aparece…").
+Letting an account that was removed or left back into the same space, transferring the organizer role, co-organizers, read-only members, permissions per folder, a shared Bandeja, public links, comments or reactions, sharing a single album without a space, and automatic sharing rules ("comparte las fotos donde aparece…").

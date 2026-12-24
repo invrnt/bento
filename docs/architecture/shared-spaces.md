@@ -309,8 +309,8 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 - **A member who left** gets a removal step from any owner device that replayed the channel. An account that is gone
   from the channels without a `left_at` is not detected.
 - **Safety emojis** are computed between this device's own key (the one it holds, not the registry's copy, which the
-  organizer writes) and another member's registered key. The mark that records a comparison (`verified_fingerprint`) is not
-  implemented: the column exists and nothing writes it.
+  organizer writes) and another member's registered key. The mark that records a comparison (`verified_fingerprint`) came
+  with Stage 35b (below).
 
 **Invitations, organizer.**
 
@@ -516,6 +516,8 @@ One protocol for in-person and remote invitations. The link is the only thing th
 bento://invite?v=1&d=<base64url>            (QR and in-app)
 https://<site>/invite#v=1&d=<base64url>     (fragment never reaches a server; the page offers "Abrir Bento")
 ```
+
+A pasted web link is also read as `/invite/#…` (the site redirects there), `/en/invite#…` and `/en/invite/#…`.
 
 `d` is canonical JSON:
 

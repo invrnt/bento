@@ -58,10 +58,10 @@ These are product choices the contracts already assume. Each has the recommended
   of an account wins, so an impostor can also spoil an invitation for the person it was meant for: cancel it and send
   a new one to that person only.
 - The organizer admits a Telegram account by its name and photo, which can be imitated. The card says whether the account is a contact.
-- A device that a person is removing from their personal vault, if it is hostile and still has its Telegram session, can race that person's re-key in a shared space and take over their membership there. The organizer's remedy is to remove and invite that person again. (The personal vault has the same class of race between a removed device and a rotation.)
+- A device that a person is removing from their personal vault, if it is hostile and still has its Telegram session, can race that person's re-key in a shared space and take over their membership there. The organizer's remedy is to remove that person. The removed account cannot rejoin that space in this version, so sharing goes on in a new space or with another Telegram account of theirs. (The personal vault has the same class of race between a removed device and a rotation.)
 - A removed member keeps what their devices downloaded. Old ciphertext is not re-encrypted, but they can no longer fetch it.
 - A person's personal recovery kit plus their Telegram account opens the shared spaces they belong to.
-- If the organizer loses every device **and** the kit, nobody can invite or remove; if the organizer's Telegram account is deleted or banned, the space is gone for everyone. Members keep what is cached. (No ownership transfer in v1.)
+- If the organizer loses every device **and** the kit, nobody can invite or remove; if the organizer's Telegram account is deleted or banned, the space is gone for everyone. Members do not keep it: once Telegram refuses both channels for long enough, the space ends on their devices, and its keys, items and cached files are deleted there ([The end of a space](../architecture/shared-spaces.md#stage-35a-implementation-notes)). Only what someone copied to their own space, or downloaded out of Bento, stays. (No ownership transfer in v1.)
 - Telegram learns which accounts share a space and, as today, sizes and timing.
 - Until an organizer device comes online, a re-key by a member is not reflected in the header; new devices then replay the log instead of using the snapshot (slower, not unsafe).
 

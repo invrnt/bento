@@ -867,6 +867,8 @@ export type SpaceEventResponse = {
   /** One of `added`, `trashed`. */
   kind: string;
   last_at: string;
+  /** Of `count`, the photos and videos. */
+  media_count: number;
   /** Post a system notification for it now, then acknowledge it as `notified`. */
   notify: boolean;
   /** Newest first, at most 50. */
@@ -1120,6 +1122,8 @@ export type SpaceVerifyRequest = {
 
 export type SpacesResponse = {
   can_create: boolean;
+  /** Whether shared spaces are on. While they are off, every other route of shared spaces answers `spaces_disabled`. */
+  enabled: boolean;
   items: SpaceResponse[];
   limit: number;
 };

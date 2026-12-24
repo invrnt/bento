@@ -39,17 +39,19 @@ impl SQLiteChangeSignatures {
 }
 
 /// One value each: every row's visible columns, in a fixed order.
-const SPACES_CONTENT: [&str; 7] = [
+const SPACES_CONTENT: [&str; 8] = [
     // Not `updated_at`: mounting a space again writes the same row.
     "SELECT group_concat(line, ';') FROM (SELECT id || ',' || coalesce(name, '') || ',' || coalesce(color, '') || ',' || \
      role || ',' || coalesce(owner_user_id, '') || ',' || state || ',' || notify || ',' || coalesce(ended_at, '') \
      AS line FROM spaces ORDER BY id)",
-    "SELECT group_concat(line, ';') FROM (SELECT space_id || ',' || user_id || ',' || name || ',' || role || ',' || \
+    "SELECT group_concat(line, ';') FROM (SELECT space_id || ',' || user_id || ',' || name || ',' || \
+     coalesce(username, '') || ',' || role || ',' || \
      key_version || ',' || coalesce(removed_at, '') || ',' || coalesce(left_at, '') || ',' || \
      coalesce(verified_fingerprint, '') AS line FROM space_members ORDER BY space_id, user_id)",
     "SELECT group_concat(line, ';') FROM (SELECT id || ',' || state || ',' || coalesce(approved_user_id, '') AS line \
      FROM space_invites ORDER BY id)",
-    "SELECT group_concat(line, ';') FROM (SELECT invite_id || ',' || user_id || ',' || state || ',' || name AS line \
+    "SELECT group_concat(line, ';') FROM (SELECT invite_id || ',' || user_id || ',' || state || ',' || name || ',' || \
+     coalesce(username, '') || ',' || is_contact AS line \
      FROM space_invite_requests ORDER BY invite_id, user_id)",
     "SELECT group_concat(line, ';') FROM (SELECT id || ',' || state || ',' || coalesce(error_code, '') AS line \
      FROM space_joins ORDER BY id)",
@@ -57,6 +59,10 @@ const SPACES_CONTENT: [&str; 7] = [
     // library topic: they are the items themselves.
     "SELECT group_concat(line, ';') FROM (SELECT space_id || ',' || key || ',' || value AS line \
      FROM space_sync_state WHERE key IN ('space.steps', 'space.notices', 'space.keys_missing', 'space.news') ORDER BY space_id, key)",
+    // Which spaces are still on their first download, not how far they got: the row of a space does not say it, and on
+    // another device of the same person there is no join that ends with it.
+    "SELECT group_concat(space_id, ';') FROM (SELECT space_id FROM space_sync_state WHERE key = 'bootstrap' \
+     ORDER BY space_id)",
     // Who introduced their device for an invitation: those keys are shown to the organizer.
     "SELECT group_concat(line, ';') FROM (SELECT s.key || ',' || h.key || ',' || \
      coalesce(json_extract(h.value, '$.message_id'), '') AS line FROM space_sync_state s, \
@@ -195,6 +201,23 @@ mod tests {
             "INSERT INTO space_joins (id, space_id, invite_id, name, state, created_at, expires_at, updated_at) \
              VALUES ('join_a', 'spc_b', 'inv_b', 'Primos', 'waiting_approval', ?1, ?1, ?1)",
             "UPDATE space_joins SET state = 'joining'",
+            "UPDATE space_joins SET state = 'completed'",
+            "DELETE FROM space_joins",
+            "UPDATE space_invite_requests SET is_contact = 1",
+            "UPDATE space_invite_requests SET state = 'approved'",
+            "UPDATE space_invites SET state = 'approved', approved_user_id = 3",
+            "UPDATE space_members SET username = 'carlos'",
+            "UPDATE space_members SET left_at = ?1",
+            "INSERT INTO space_sync_state (space_id, key, value, updated_at) \
+             VALUES ('personal', 'space.steps', '{\"spc_a\": {\"removals\": [{\"user_id\": 2}]}}', ?1)",
+            "UPDATE spaces SET state = 'bootstrapping' WHERE id = 'spc_a'",
+            "UPDATE spaces SET state = 'active' WHERE id = 'spc_a'",
+            // The first download starts and ends.
+            "INSERT INTO space_sync_state (space_id, key, value, updated_at) \
+             VALUES ('spc_a', 'bootstrap', '{\"done\": 0, \"total\": 0}', ?1)",
+            "DELETE FROM space_sync_state WHERE key = 'bootstrap'",
+            "INSERT INTO space_sync_state (space_id, key, value, updated_at) \
+             VALUES ('spc_a', 'bootstrap', '{\"done\": 0, \"total\": 40}', ?1)",
         ];
         for sql in visible {
             db.with_conn(|conn| {
@@ -212,6 +235,7 @@ mod tests {
         }
         for sql in [
             "INSERT INTO space_sync_state (space_id, key, value, updated_at) VALUES ('spc_a', 'loop', '{}', 'x')",
+            "UPDATE space_sync_state SET value = '{\"done\": 20, \"total\": 40}' WHERE key = 'bootstrap'",
             "UPDATE space_sync_state SET value = '{\"after\": 9, \"hellos\": {\"3\": {\"message_id\": 7}}}' \
              WHERE key = 'space.hello.inv_a'",
         ] {
@@ -222,6 +246,20 @@ mod tests {
             .unwrap();
             let now = signatures.signatures(&topics).await.unwrap()[&ChangeTopic::Spaces].clone();
             assert_eq!(now, last, "{sql}");
+        }
+        // The space ends, and its notice is dismissed.
+        for sql in [
+            "UPDATE spaces SET state = 'closed', ended_at = 'x' WHERE id = 'spc_a'",
+            "DELETE FROM spaces WHERE id = 'spc_a'",
+        ] {
+            db.with_conn(|conn| {
+                conn.execute(sql, [])?;
+                Ok(())
+            })
+            .unwrap();
+            let now = signatures.signatures(&topics).await.unwrap()[&ChangeTopic::Spaces].clone();
+            assert_ne!(now, last, "{sql}");
+            last = now;
         }
     }
 }
