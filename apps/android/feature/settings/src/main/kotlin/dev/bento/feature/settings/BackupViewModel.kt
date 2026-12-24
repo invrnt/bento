@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -232,17 +233,20 @@ class BackupViewModel internal constructor(
     /** On start and every resume: permissions may have changed in system settings meanwhile ("revoked later"). */
     fun refresh() {
         viewModelScope.launch {
-            val previous = _state.value.access
             val access = withContext(io) { media.access() }
             val location = withContext(io) { media.location() }
             val visible = if (access == MediaAccess.Partial) withContext(io) { media.visibleCount() } else 0
             val unmetered = withContext(io) { media.unmetered() }
-            _state.update {
-                it.copy(access = access, location = location, visibleCount = visible, unmetered = unmetered)
-            }
-            if (!_state.value.loading && previous != access) media.accessChanged()
+            _state.update { it.copy(location = location, unmetered = unmetered) }
+            storeAccess(access, visible)
             load()
         }
+    }
+
+    /** Keeps the access just read; a change after the first load is told to the engine. */
+    private fun storeAccess(access: MediaAccess, visibleCount: Int) {
+        val before = _state.getAndUpdate { it.copy(access = access, visibleCount = visibleCount) }
+        if (!before.loading && before.access != access) media.accessChanged()
     }
 
     private suspend fun load() {
@@ -279,8 +283,15 @@ class BackupViewModel internal constructor(
 
     // Turning backup on -----------------------------------------------------------------------------------------
 
-    /** `Respaldar fotos` / the on switch: one-line rationale first, then the system permission (never at launch). */
+    /**
+     * `Respaldar fotos` / the on switch: one-line rationale first, then the system permission (never at launch).
+     * Reads the access itself: a tap can come before [refresh] ends, when the state still has the old or initial one.
+     */
     fun turnOn() {
+        val access = media.access()
+        if (access != _state.value.access) {
+            storeAccess(access, if (access == MediaAccess.Partial) media.visibleCount() else 0)
+        }
         val s = _state.value
         when {
             s.access != MediaAccess.Denied -> openChooser()
@@ -351,7 +362,7 @@ class BackupViewModel internal constructor(
     }
 
     /** Ajustes › Carpetas: the chooser, or first the permission when photos cannot be read. */
-    fun openFolders() = if (_state.value.access == MediaAccess.Denied) turnOn() else openChooser()
+    fun openFolders() = turnOn()
 
     /** "Hay 1 carpeta nueva: Snapseed · Revisar": opens the chooser with the new folders in view, then acknowledges. */
     fun reviewNewFolders() {

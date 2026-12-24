@@ -248,6 +248,37 @@ class BackupViewModelTest {
     }
 
     @Test
+    fun aTapBeforeTheFirstRefreshUsesTheAccessAlreadyGiven() = runTest(main.dispatcher) {
+        noSources()
+        media.access = MediaAccess.Partial
+        val vm = vm()
+        assertEquals(MediaAccess.Denied, vm.state.value.access) // the refresh has not run yet
+        vm.turnOn()
+        assertFalse(vm.state.value.showRationale)
+        assertEquals(MediaAccess.Partial, vm.state.value.access)
+        assertEquals(12, vm.state.value.visibleCount)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.chooser != null)
+        assertFalse(vm.state.value.showRationale)
+        assertEquals(0, media.accessEvents) // the first read is not a change
+    }
+
+    @Test
+    fun foldersTappedBeforeTheResumeRefreshSeeTheRevokedAccess() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        val vm = vm()
+        advanceUntilIdle()
+        media.access = MediaAccess.Denied
+        vm.refresh()
+        vm.openFolders()
+        assertTrue(vm.state.value.showRationale)
+        advanceUntilIdle()
+        assertNull(vm.state.value.chooser)
+        assertTrue(vm.state.value.revoked)
+        assertEquals(1, media.accessEvents) // told once, by the tap or by the refresh
+    }
+
+    @Test
     fun partialAccessIsRespectedAndExplained() = runTest(main.dispatcher) {
         media.access = MediaAccess.Partial
         media.visible = 12

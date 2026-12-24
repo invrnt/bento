@@ -57,6 +57,8 @@ turns `[Unreleased]` into the dated release section.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
 - **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken
   date no longer hides the photo timeline.
+- **Android**: turning on photo backup right after opening its screen no longer asks for access you already gave, and
+  Search no longer erases the text it was opened with.
 
 ### Security
 
