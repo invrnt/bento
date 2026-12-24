@@ -170,10 +170,26 @@ impl SpaceTransportPort for FakeSpaceTransport {
                     Err(error) if has_reason(&error, USER_NOT_PARTICIPANT) => {}
                     Err(error) => return Err(error),
                 }
-                cloud.edit_banned(channel_id, user_id, true, Some(actor))
+                cloud.edit_banned(channel_id, user_id, true, None, Some(actor))
             })
             .await;
         located(removed)
+    }
+
+    async fn put_out_member(&self, channel_id: i64, user_id: i64, until: DateTime<Utc>) -> Result<(), DomainError> {
+        let put_out = self
+            .session
+            .call_as(move |cloud, actor| {
+                match cloud.edit_admin(channel_id, user_id, None, Some(actor)) {
+                    Ok(_) => {}
+                    Err(error) if has_reason(&error, USER_NOT_PARTICIPANT) => {}
+                    Err(error) => return Err(error),
+                }
+                cloud.edit_banned(channel_id, user_id, true, Some(until), Some(actor))?;
+                cloud.edit_banned(channel_id, user_id, false, None, Some(actor))
+            })
+            .await;
+        located(put_out)
     }
 
     async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError> {
@@ -488,6 +504,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn someone_put_out_may_ask_again_and_someone_removed_may_not() {
+        let directory = tempfile::tempdir().unwrap();
+        let clock = ManualClock::new(START);
+        let (_ana, owner) = person(directory.path(), &clock, None).await;
+        let (_carlos, member) = person(directory.path(), &clock, Some(CARLOS_PHONE)).await;
+        let sync = owner.create_space_channels(SPACE).await.unwrap().sync_channel_id;
+        admit(&owner, &member, sync, CARLOS).await;
+        for _ in 0..2 {
+            owner.put_out_member(sync, CARLOS, in_a_day()).await.unwrap();
+        }
+        assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::None);
+        admit(&owner, &member, sync, CARLOS).await;
+        assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::Admin);
+
+        owner.remove_member(sync, CARLOS).await.unwrap();
+        let link = owner.export_join_link(sync, "Bento", in_a_day()).await.unwrap();
+        clock.advance(3600.0);
+        assert!(member.request_join(&hash_of(&link)).await.is_err());
+    }
+
+    #[tokio::test]
     async fn dead_links_are_reported_as_revoked() {
         let directory = tempfile::tempdir().unwrap();
         let clock = ManualClock::new(START);
@@ -560,6 +597,7 @@ mod tests {
                 .await
                 .unwrap_err(),
             owner.remove_member(-1, CARLOS).await.unwrap_err(),
+            owner.put_out_member(-1, CARLOS, in_a_day()).await.unwrap_err(),
         ] {
             assert_eq!(error.code, CHANNEL_NOT_LISTED);
         }

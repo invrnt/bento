@@ -16,13 +16,13 @@ use bento_domain::space_crypto::{
     SIG_FIELD, document_signing_message, invite_grant_aad, key_commitment, keys_grant_aad, rekey_proof_message,
 };
 use bento_domain::space_invites::{
-    GrantSecrets, InviteLink, InviteState, JoinSecret, JoinState, RequestState, SPACE_INVITE_STALE,
-    SPACE_READMISSION_UNCONFIRMED, SPACE_REQUEST_CHANGED, SPACE_REQUEST_NOT_FOUND, SpaceGrantDocument, SpaceHello,
-    TAG_FIELD,
+    GrantSecrets, InviteLink, InviteResult, InviteState, JoinSecret, JoinState, RepairForecast, RequestState,
+    SPACE_INVITE_STALE, SPACE_READMISSION_UNCONFIRMED, SPACE_REQUEST_CHANGED, SPACE_REQUEST_NOT_FOUND,
+    SpaceGrantDocument, SpaceHello, TAG_FIELD,
 };
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, join_store_name};
 use bento_domain::space_rules::{KeysGrant, Rekey, SpaceHeader, SpaceKeysMessage};
-use bento_domain::spaces::SpaceState;
+use bento_domain::spaces::{SpacePerson, SpaceState};
 use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncOpKind};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{LAST_SKIPPED, SPACE_KEYS_MISSING};
@@ -35,7 +35,7 @@ use serde_json::{Map, Value};
 use spaces_lifecycle_support::{
     Device, Fault, World, admit, approve, as_shown, ask_to_join, create_space, settle, without_keys,
 };
-use spaces_support::{ANA, BETO, CARLOS, asset_fields, hlc, raw_op, space_crypto};
+use spaces_support::{ANA, BETO, CARLOS, asset_fields, display_name, hlc, raw_op, space_crypto};
 
 const DAY: f64 = 86_400.0;
 
@@ -670,6 +670,8 @@ async fn a_guest_left_without_keys_by_a_re_key_is_told_and_comes_back_with_a_new
     assert_eq!(ana.key_version(&space).await, 2);
     let invite = ana.shared.invites.invite(&invite_id).await.unwrap().unwrap();
     assert_eq!(invite.state, InviteState::Revoked);
+    let ended = ana.spaces().invite(&space, &invite_id).await.unwrap().outcome.unwrap();
+    assert_eq!((ended.result, ended.user_id), (InviteResult::KeysChanged, Some(CARLOS)));
 
     carlos.cycle().await;
     let join = carlos.spaces().joins().await.unwrap().remove(0);
@@ -726,6 +728,7 @@ async fn a_member_whose_only_device_was_lost_gets_new_keys_with_a_new_approval()
     assert!(!on_carlos.is_empty());
     assert_eq!(shown[0].safety_emojis, on_carlos);
     assert_eq!(invites[0].requests[0].state, RequestState::Pending);
+    assert_eq!(invites[0].requests[0].is_contact, None, "nobody asked Telegram");
     assert!(!carlos.is_mounted(&space).await, "nothing happens before she decides");
     let row = ana.shared.repository.member(&space, CARLOS).await.unwrap().unwrap();
     assert_eq!((row.key_version, ana.epoch(&space).await), (1, 1));
@@ -734,6 +737,15 @@ async fn a_member_whose_only_device_was_lost_gets_new_keys_with_a_new_approval()
     settle(&[&ana, &carlos, &beto]).await;
     assert!(carlos.is_mounted(&space).await);
     assert_eq!(carlos.key_version(&space).await, 2);
+    let ended = ana
+        .spaces()
+        .invite(&space, &view.invite.id)
+        .await
+        .unwrap()
+        .outcome
+        .unwrap();
+    assert_eq!((ended.result, ended.user_id), (InviteResult::Granted, Some(CARLOS)));
+    assert!(ended.readmission);
     for device in [&ana, &beto, &carlos] {
         assert_eq!(device.epoch(&space).await, 2, "{}", device.name);
         assert_eq!(device.members(&space).await, [ANA, CARLOS, BETO], "{}", device.name);
@@ -1171,6 +1183,16 @@ async fn r3_a_repair_takes_the_offender_out_of_telegram_before_it_writes_keys() 
     }
     let refused = ana.spaces().create_invite(&space).await.unwrap_err();
     assert_eq!(refused.code, SPACE_KEYS_MISSING_CODE);
+    // Ana is told whom it takes out before she decides; Carlos cannot repair anything.
+    let forecast = RepairForecast {
+        epoch: 2,
+        removes: Some(SpacePerson {
+            user_id: BETO,
+            name: Some(display_name(BETO).to_string()),
+        }),
+    };
+    assert_eq!(ana.overview(&space).await.repair, Some(forecast));
+    assert_eq!(carlos.overview(&space).await.repair, None);
 
     // Telegram does not take Beto out: no new keys yet.
     ana.faults.plan(0, Fault::Before);
@@ -1196,7 +1218,8 @@ async fn r3_a_repair_takes_the_offender_out_of_telegram_before_it_writes_keys() 
         // The repair is epoch 3, the removal epoch 4.
         assert_eq!(device.epoch(&space).await, 4, "{}", device.name);
         assert_eq!(device.members(&space).await, [ANA, CARLOS], "{}", device.name);
-        assert_eq!(device.overview(&space).await.sync_error, None, "{}", device.name);
+        let overview = device.overview(&space).await;
+        assert_eq!((overview.sync_error, overview.repair), (None, None), "{}", device.name);
         assert_eq!(device.state_value(&space, SPACE_KEYS_MISSING).await, None);
         assert_eq!(device.added_by("asset_carlos"), Some(CARLOS), "{}", device.name);
     }

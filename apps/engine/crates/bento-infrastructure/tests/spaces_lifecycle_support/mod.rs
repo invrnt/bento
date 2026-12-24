@@ -197,6 +197,12 @@ impl SpaceTransportPort for FaultyTelegram {
         self.faults.run(self.inner.remove_member(channel_id, user_id)).await
     }
 
+    async fn put_out_member(&self, channel_id: i64, user_id: i64, until: DateTime<Utc>) -> Result<(), DomainError> {
+        self.faults
+            .run(self.inner.put_out_member(channel_id, user_id, until))
+            .await
+    }
+
     async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError> {
         if self.faults.unlisted.load(Ordering::SeqCst) {
             return Err(channel_not_listed());
@@ -865,7 +871,7 @@ pub async fn settle(devices: &[&Device]) {
 
 /// `owner` creates a space and it reaches its channel.
 pub async fn create_space(owner: &Device) -> String {
-    let info = owner.spaces().create("Familia", "green").await.unwrap();
+    let info = owner.spaces().create("Familia", "green", None).await.unwrap();
     settle(&[owner]).await;
     info.space_id
 }

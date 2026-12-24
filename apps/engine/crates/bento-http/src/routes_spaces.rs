@@ -16,7 +16,7 @@ use axum::response::Response;
 use axum::routing::{delete, get, post};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Map;
+use serde_json::{Map, Value, json};
 
 use bento_adapters::spaces::SQLiteSpaceRepository;
 use bento_application::spaces::directory::{SpaceChanges, SpaceDirectory};
@@ -24,9 +24,12 @@ use bento_application::spaces::lifecycle::SharedSpaces;
 use bento_application::spaces::lifecycle::invites::{InviteView, RequestApproval, RequestKeys};
 use bento_application::spaces::lifecycle::members::MemberView;
 use bento_application::spaces::transfer::{SpaceTransferService, StartTransferCommand, TransferView};
+use bento_application::sync::shared::SPACE_KEYS_MISSING_CODE;
+use bento_domain::details;
 use bento_domain::errors::DomainError;
 use bento_domain::space_invites::{
-    JoinPreview, JoinRow, SPACE_GRANT_INVALID, SPACES_DISABLED, SpaceOverview, grant_invalid, invite_error,
+    JoinPreview, JoinRow, RepairForecast, SPACE_GRANT_INVALID, SPACES_DISABLED, SpaceOverview, grant_invalid,
+    invite_error,
 };
 use bento_domain::space_news::{DEFAULT_SPACE_NEWS, MAX_SPACE_NEWS, SeenNews, SpaceNews, SpaceNewsMark};
 use bento_domain::space_transfer::TransferMode;
@@ -124,7 +127,8 @@ pub struct SpaceInviteRequestResponse {
     pub user_id: i64,
     pub name: String,
     pub username: Option<String>,
-    pub is_contact: bool,
+    /// `None` when Telegram was not asked (someone who is in the channels already).
+    pub is_contact: Option<bool>,
     pub requested_at: String,
     pub state: String,
 }
@@ -143,6 +147,14 @@ pub struct SpaceInviteApprovedResponse {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceInviteOutcomeResponse {
+    pub result: String,
+    pub user_id: Option<i64>,
+    pub readmission: bool,
+    pub finished_at: Option<String>,
+}
+
 /// Carries the link: not `Debug`.
 #[derive(Clone, PartialEq, Serialize)]
 pub struct SpaceInviteResponse {
@@ -158,6 +170,8 @@ pub struct SpaceInviteResponse {
     pub readmissions: Vec<SpaceRequestKeysResponse>,
     pub introduced: Vec<SpaceRequestKeysResponse>,
     pub approved: Option<SpaceInviteApprovedResponse>,
+    /// How it ended; `None` while it is open or approved.
+    pub outcome: Option<SpaceInviteOutcomeResponse>,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -178,6 +192,7 @@ pub struct JoinOwnerResponse {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SpaceJoinPreviewResponse {
+    pub space_id: String,
     pub space: JoinSpaceResponse,
     pub owner: JoinOwnerResponse,
     pub expires_at: String,
@@ -224,6 +239,9 @@ pub struct SpaceDismissedResponse {
 pub struct SpaceCreateRequest {
     pub name: String,
     pub color: String,
+    /// The client's own id of this creation: asking again with it answers with the same space.
+    #[serde(default)]
+    pub creation_id: Option<String>,
 }
 
 impl Validate for SpaceCreateRequest {}
@@ -311,6 +329,15 @@ pub struct SpaceEventUserResponse {
     pub name: Option<String>,
 }
 
+/// What a client needs to show and open an item.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceEventItemResponse {
+    pub asset_id: String,
+    pub kind: String,
+    pub name: String,
+    pub folder_id: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SpaceEventResponse {
     pub id: String,
@@ -323,6 +350,8 @@ pub struct SpaceEventResponse {
     pub day: String,
     pub last_at: String,
     pub sample_asset_ids: Vec<String>,
+    /// The same items as `sample_asset_ids`, in the same order.
+    pub samples: Vec<SpaceEventItemResponse>,
     pub seen: bool,
     pub notify: bool,
 }
@@ -438,7 +467,10 @@ pub fn router() -> Router<AppState> {
         .route("/spaces/{space_id}/members/{user_id}/avatar", get(member_avatar))
         .route("/spaces/{space_id}/members/{user_id}/verify", post(verify_member))
         .route("/spaces/{space_id}/invites", get(list_invites).post(create_invite))
-        .route("/spaces/{space_id}/invites/{invite_id}", delete(revoke_invite))
+        .route(
+            "/spaces/{space_id}/invites/{invite_id}",
+            get(invite_detail).delete(revoke_invite),
+        )
         .route("/spaces/{space_id}/invites/{invite_id}/approve", post(approve_request))
         .route("/spaces/{space_id}/invites/{invite_id}/reject", post(reject_request))
 }
@@ -468,7 +500,9 @@ pub async fn create_space(
 ) -> Response {
     let result = async {
         let info = _carry_out(&runtime, move |spaces| async move {
-            spaces.create(&body.name, &body.color).await
+            spaces
+                .create(&body.name, &body.color, body.creation_id.as_deref())
+                .await
         })
         .await?;
         _space(&state, &runtime, &info.space_id).await
@@ -672,12 +706,38 @@ pub async fn create_invite(Spaces(runtime): Spaces, Path(space_id): Path<String>
     _respond(&headers, result)
 }
 
-pub async fn list_invites(Spaces(runtime): Spaces, Path(space_id): Path<String>, headers: HeaderMap) -> Response {
+pub async fn list_invites(
+    Spaces(runtime): Spaces,
+    Path(space_id): Path<String>,
+    query: QueryParams,
+    headers: HeaderMap,
+) -> Response {
+    let include_finished = match query.boolean("include_finished", false) {
+        Ok(include_finished) => include_finished,
+        Err(issue) => return request_validation_response(&[issue]),
+    };
     let result = async {
-        let invites = runtime.spaces.invites(&space_id).await?;
+        let invites = if include_finished {
+            runtime.spaces.recent_invites(&space_id).await?
+        } else {
+            runtime.spaces.invites(&space_id).await?
+        };
         Ok(SpaceInvitesResponse {
             items: invites.iter().map(_invite_response).collect(),
         })
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+pub async fn invite_detail(
+    Spaces(runtime): Spaces,
+    Path((space_id, invite_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let invite = runtime.spaces.invite(&space_id, &invite_id).await?;
+        Ok(_invite_response(&invite))
     }
     .await;
     _respond(&headers, result)
@@ -1070,7 +1130,22 @@ pub fn _space_response(space: &SpaceOverview) -> SpaceResponse {
         deleting: space.deleting,
         repairing: space.repairing,
         pending_removals: space.pending_removals.clone(),
-        error: space.sync_error.as_ref().map(|code| _error(code, Map::new())),
+        error: space.sync_error.as_ref().map(|code| {
+            let repair = space.repair.as_ref().filter(|_| code == SPACE_KEYS_MISSING_CODE);
+            _error(code, repair.map(_repair_details).unwrap_or_default())
+        }),
+    }
+}
+
+/// What `POST /spaces/{space_id}/repair` would do, for whoever has to confirm it.
+fn _repair_details(repair: &RepairForecast) -> Map<String, Value> {
+    let removes = repair
+        .removes
+        .as_ref()
+        .map(|person| json!({"user_id": person.user_id, "name": person.name}));
+    details! {
+        "epoch" => repair.epoch,
+        "repair" => json!({"removes": removes, "may_lose_content": true}),
     }
 }
 
@@ -1092,6 +1167,17 @@ pub fn _member_response(member: &MemberView) -> SpaceMemberResponse {
 }
 
 fn _event_response(news: SpaceNews) -> SpaceEventResponse {
+    let sample_asset_ids = news.samples.iter().map(|item| item.asset_id.clone()).collect();
+    let samples = news
+        .samples
+        .into_iter()
+        .map(|item| SpaceEventItemResponse {
+            asset_id: item.asset_id,
+            kind: item.kind.as_str().to_string(),
+            name: item.name,
+            folder_id: item.folder_id,
+        })
+        .collect();
     SpaceEventResponse {
         id: news.id,
         user: SpaceEventUserResponse {
@@ -1103,7 +1189,8 @@ fn _event_response(news: SpaceNews) -> SpaceEventResponse {
         media_count: news.media_count,
         day: news.day.to_string(),
         last_at: isoformat(&news.last_at),
-        sample_asset_ids: news.sample_asset_ids,
+        sample_asset_ids,
+        samples,
         seen: news.seen,
         notify: news.notify,
     }
@@ -1182,11 +1269,18 @@ pub fn _invite_response(view: &InviteView) -> SpaceInviteResponse {
                 .map(|request| request.name.clone())
                 .unwrap_or_default(),
         }),
+        outcome: view.outcome.as_ref().map(|outcome| SpaceInviteOutcomeResponse {
+            result: outcome.result.as_str().to_string(),
+            user_id: outcome.user_id,
+            readmission: outcome.readmission,
+            finished_at: isoformat_opt(outcome.finished_at.as_ref()),
+        }),
     }
 }
 
 fn _preview_response(preview: &JoinPreview) -> SpaceJoinPreviewResponse {
     SpaceJoinPreviewResponse {
+        space_id: preview.space_id.clone(),
         space: JoinSpaceResponse {
             name: preview.name.clone(),
             color: preview.color.clone(),
@@ -1240,6 +1334,7 @@ fn _join_error(code: &str) -> SyncErrorResponse {
 mod tests {
     use super::*;
     use bento_domain::space_invites::{InviteRow, InviteState};
+    use bento_domain::spaces::SpacePerson;
     use chrono::{Duration, TimeZone, Utc};
 
     #[test]
@@ -1253,6 +1348,25 @@ mod tests {
         assert_eq!(grant.code, "space_grant_invalid");
         assert!(grant.details.is_empty());
         assert_eq!(_join_error("telegram_network").message, "Telegram is unreachable");
+    }
+
+    #[test]
+    fn a_repair_says_whom_it_removes() {
+        let mut repair = RepairForecast {
+            epoch: 3,
+            removes: Some(SpacePerson {
+                user_id: 7,
+                name: Some("Beto".into()),
+            }),
+        };
+        let details = Value::Object(_repair_details(&repair));
+        let removes = json!({"user_id": 7, "name": "Beto"});
+        assert_eq!(
+            details,
+            json!({"epoch": 3, "repair": {"removes": removes, "may_lose_content": true}})
+        );
+        repair.removes = None;
+        assert_eq!(_repair_details(&repair)["repair"]["removes"], Value::Null);
     }
 
     #[test]
@@ -1277,6 +1391,7 @@ mod tests {
             }],
             deep_link: Some("bento://invite?v=1&d=abc".into()),
             web_link: None,
+            outcome: None,
         };
 
         let open = _invite_response(&view);

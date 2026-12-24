@@ -78,6 +78,17 @@ fn invite_row(row: &Row<'_>) -> rusqlite::Result<Decoded<InviteRow>> {
     }))
 }
 
+/// What `is_contact` holds when Telegram was not asked: the column, of released catalogs, takes no NULL.
+const CONTACT_UNKNOWN: i64 = 2;
+
+fn is_contact(value: i64) -> Option<bool> {
+    match value {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
 fn request_row(row: &Row<'_>) -> rusqlite::Result<Decoded<InviteRequestRow>> {
     let requested_at = datetime(row, "requested_at")?;
     let state = row.get::<_, String>("state")?.parse::<RequestState>().ok();
@@ -89,7 +100,7 @@ fn request_row(row: &Row<'_>) -> rusqlite::Result<Decoded<InviteRequestRow>> {
         user_id: row.get("user_id")?,
         name: row.get("name")?,
         username: row.get("username")?,
-        is_contact: row.get("is_contact")?,
+        is_contact: is_contact(row.get("is_contact")?),
         requested_at,
         state,
     }))
@@ -237,7 +248,7 @@ impl SpaceInviteRepositoryPort for SQLiteSpaceInvites {
                     request.user_id,
                     request.name,
                     request.username,
-                    request.is_contact,
+                    request.is_contact.map_or(CONTACT_UNKNOWN, i64::from),
                     to_db_datetime(&request.requested_at),
                     request.state.as_str(),
                 ],

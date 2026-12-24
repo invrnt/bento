@@ -1049,6 +1049,7 @@ async fn what_another_member_added_is_news_until_it_was_shown() {
             "media_count",
             "notify",
             "sample_asset_ids",
+            "samples",
             "seen",
             "user"
         ]
@@ -1057,6 +1058,12 @@ async fn what_another_member_added_is_news_until_it_was_shown() {
     assert_eq!((&entry["kind"], &entry["count"]), (&json!("added"), &json!(1)));
     assert_eq!(entry["media_count"], 0, "a note is not a photo");
     assert_eq!(entry["sample_asset_ids"], json!([added]));
+    let there = ana.get(&format!("/assets/{added}")).await.expect(200);
+    assert_eq!(
+        entry["samples"],
+        json!([{"asset_id": added, "kind": there["kind"], "name": "recibo.txt", "folder_id": there["folder_id"]}])
+    );
+    assert_eq!(there["kind"], "document");
     assert_eq!((&entry["seen"], &entry["notify"]), (&json!(false), &json!(true)));
     assert!(items(&carlos.get(&events).await.expect(200)).is_empty(), "their own");
 

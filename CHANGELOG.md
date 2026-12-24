@@ -28,6 +28,8 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and
+  undoing a copy made by mistake also stops the uploads that were still waiting.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
 
 ## [0.5.0] - 2026-12-17

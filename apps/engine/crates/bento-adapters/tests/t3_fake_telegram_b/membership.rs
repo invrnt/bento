@@ -847,7 +847,7 @@ fn removed_account_loses_access_to_the_channel() {
     cloud.add_to_folder("Bento", &[chat_id], None).unwrap();
 
     cloud.edit_admin(chat_id, CARLOS, None, None).unwrap();
-    cloud.edit_banned(chat_id, CARLOS, true, None).unwrap();
+    cloud.edit_banned(chat_id, CARLOS, true, None, None).unwrap();
 
     expect_reason(cloud.read_chat(chat_id, Some(CARLOS)), CHANNEL_PRIVATE);
     expect_reason(
@@ -871,11 +871,11 @@ fn banned_account_cannot_rejoin_until_the_ban_is_lifted() {
         .export_chat_invite(chat_id, &ExportInviteOptions::default(), None)
         .unwrap();
     cloud.import_chat_invite(&invite.hash, Some(CARLOS)).unwrap();
-    cloud.edit_banned(chat_id, CARLOS, true, None).unwrap();
+    cloud.edit_banned(chat_id, CARLOS, true, None, None).unwrap();
 
     expect_reason(cloud.import_chat_invite(&invite.hash, Some(CARLOS)), CHANNEL_PRIVATE);
 
-    cloud.edit_banned(chat_id, CARLOS, false, None).unwrap();
+    cloud.edit_banned(chat_id, CARLOS, false, None, None).unwrap();
     let joined = cloud.import_chat_invite(&invite.hash, Some(CARLOS)).unwrap();
     assert_eq!(joined.role, Some(ChatRole::Subscriber));
     assert!(dialog_ids(&cloud, CARLOS).contains(&chat_id));
@@ -891,15 +891,21 @@ fn ban_rules() {
         .unwrap();
     cloud.edit_admin(chat_id, DANI, Some(&post()), None).unwrap();
 
-    expect_reason(cloud.edit_banned(chat_id, ANA, true, Some(CARLOS)), USER_ADMIN_INVALID);
     expect_reason(
-        cloud.edit_banned(chat_id, CARLOS, true, Some(BETO)),
+        cloud.edit_banned(chat_id, ANA, true, None, Some(CARLOS)),
+        USER_ADMIN_INVALID,
+    );
+    expect_reason(
+        cloud.edit_banned(chat_id, CARLOS, true, None, Some(BETO)),
         CHAT_ADMIN_REQUIRED,
     );
-    expect_reason(cloud.edit_banned(chat_id, BETO, true, Some(DANI)), CHAT_ADMIN_REQUIRED);
+    expect_reason(
+        cloud.edit_banned(chat_id, BETO, true, None, Some(DANI)),
+        CHAT_ADMIN_REQUIRED,
+    );
     assert_eq!(participant_ids(&cloud, chat_id, None), vec![ANA, CARLOS, BETO, DANI]);
 
-    cloud.edit_banned(chat_id, BETO, true, Some(CARLOS)).unwrap();
+    cloud.edit_banned(chat_id, BETO, true, None, Some(CARLOS)).unwrap();
     expect_reason(cloud.read_chat(chat_id, Some(BETO)), CHANNEL_PRIVATE);
 }
 

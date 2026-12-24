@@ -254,8 +254,8 @@ pub struct ChannelParticipant {
 /// effect that is in place already is a success. Failures carry the codes of the other Telegram ports.
 ///
 /// A channel is "gone" only when Telegram refuses a request about that very channel (it was deleted, or this account is
-/// not in it). `my_role`, `revoke_join_link`, `remove_member`, `tidy_channel`, `leave_channel` and `delete_channel` fail
-/// with `CHANNEL_NOT_LISTED` for one that could not be located: never take that for gone.
+/// not in it). `my_role`, `revoke_join_link`, `remove_member`, `put_out_member`, `tidy_channel`, `leave_channel` and
+/// `delete_channel` fail with `CHANNEL_NOT_LISTED` for one that could not be located: never take that for gone.
 #[async_trait]
 pub trait SpaceTransportPort: Send + Sync {
     /// Find (by the marker in their description) or create the Files and Sync channels of `space_id`, muted, archived
@@ -292,6 +292,11 @@ pub trait SpaceTransportPort: Send + Sync {
     /// Take away every right and ban the person from the channel for good. Also succeeds for someone who is no longer
     /// in it; a channel that is gone is an error. Fails with `CHANNEL_NOT_LISTED` when it could not be located.
     async fn remove_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError>;
+
+    /// As [`Self::remove_member`], but they may come back with a new invitation: Telegram bans them only until `until`
+    /// (more than half a minute and less than a year ahead: it takes anything else for ever), and the ban is lifted at
+    /// once when that can be done.
+    async fn put_out_member(&self, channel_id: i64, user_id: i64, until: DateTime<Utc>) -> Result<(), DomainError>;
 
     /// `ChannelRole::None` only after Telegram refused this account for that channel (or answered that it left or is
     /// banned). Fails with `CHANNEL_NOT_LISTED` when the channel could not be located.

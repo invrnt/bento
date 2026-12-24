@@ -9,7 +9,7 @@ mod spaces_support;
 mod sync_support;
 
 use bento_domain::errors::TELEGRAM_NETWORK;
-use bento_domain::space_invites::{InviteState, JoinState, RequestState};
+use bento_domain::space_invites::{InviteResult, InviteState, JoinState, RequestState};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceState};
 use bento_domain::sync_state::{SPACE_HELLO_PREFIX, SPACE_STEPS};
 use bento_ports::spaces::SpaceRegistryPort;
@@ -168,20 +168,21 @@ async fn family(world: &World) -> (Device, Device, String) {
 // Create -------------------------------------------------------------------------------------------------------
 
 /// `ask_again`: the person repeats the request after the restart; otherwise the device finishes it by itself.
-async fn create_broken_at(at: usize, fault: Fault, ask_again: bool) -> bool {
+/// `id`: the client names the creation, and asks once more when it is over.
+async fn create_broken_at(at: usize, fault: Fault, ask_again: bool, id: Option<&str>) -> bool {
     let tmp = tempfile::tempdir().unwrap();
     let world = World::new(tmp.path());
     let mut ana = world.person("ana", ANA).await;
-    let when = format!("{fault:?} call {at}, asking again: {ask_again}");
+    let when = format!("{fault:?} call {at}, asking again: {ask_again}, id: {id:?}");
 
     ana.faults.plan(at, fault);
-    let created = ana.spaces().create("Familia", "green").await;
+    let created = ana.spaces().create("Familia", "green", id).await;
     let hit = ana.faults.heal();
     assert_eq!(created.is_err(), hit, "{when}");
     ana.restart();
     let asked = match created {
         Ok(info) => Some(info.space_id),
-        Err(_) if ask_again => Some(ana.spaces().create("Familia", "green").await.unwrap().space_id),
+        Err(_) if ask_again => Some(ana.spaces().create("Familia", "green", id).await.unwrap().space_id),
         Err(_) => None,
     };
     settle(&[&ana]).await;
@@ -190,6 +191,13 @@ async fn create_broken_at(at: usize, fault: Fault, ask_again: bool) -> bool {
     assert_eq!(mounted.len(), 1, "{when}");
     let space_id = &mounted[0];
     assert!(asked.is_none_or(|asked| asked == *space_id), "{when}");
+    if id.is_some() {
+        // The answer was lost, the device finished it, and only then the client asks again.
+        ana.restart();
+        let again = ana.spaces().create("Familia", "green", id).await.unwrap();
+        assert_eq!(again.space_id, *space_id, "{when}");
+        settle(&[&ana]).await;
+    }
     assert_eq!(world.channels_of(ANA, space_id).len(), 2, "{when}");
     assert_eq!(world.channels_of(ANA, "bento:v1:space-").len(), 2, "{when}");
     assert_eq!(
@@ -210,11 +218,14 @@ async fn create_broken_at(at: usize, fault: Fault, ask_again: bool) -> bool {
 
 async fn create_survives(fault: Fault) {
     for at in 0..MAX_CALLS {
-        if !create_broken_at(at, fault, true).await {
+        if !create_broken_at(at, fault, true, None).await {
             assert!(at >= 5, "only {at} calls were broken");
             return;
         }
-        create_broken_at(at, fault, false).await;
+        create_broken_at(at, fault, false, None).await;
+        for ask_again in [true, false] {
+            create_broken_at(at, fault, ask_again, Some("creation-1")).await;
+        }
     }
     panic!("creating never ends");
 }
@@ -227,6 +238,39 @@ async fn create_survives_calls_that_fail() {
 #[tokio::test]
 async fn create_survives_lost_replies() {
     create_survives(Fault::After).await;
+}
+
+#[tokio::test]
+async fn each_creation_id_is_one_space() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let create = async |id: Option<&'static str>| ana.spaces().create("Familia", "green", id).await.unwrap().space_id;
+
+    // A creation under way is only taken over by a request that has no id, or when it has none.
+    ana.faults.plan(3, Fault::Before);
+    assert!(ana.spaces().create("Familia", "green", Some("first")).await.is_err());
+    assert!(ana.faults.heal());
+    let second = create(Some("second")).await;
+    let first = create(Some("first")).await;
+    assert_ne!(first, second);
+    assert_eq!(create(Some("second")).await, second);
+    settle(&[&ana]).await;
+    assert_eq!(ana.mounted().await.len(), 2);
+
+    // Changed meanwhile, or asked for with something else: it is still that one.
+    ana.spaces().update(&first, Some("La familia"), None).await.unwrap();
+    assert_eq!(create(Some("first")).await, first);
+    let row = ana.spaces().create("Otra", "shu", Some("first")).await.unwrap();
+    assert_eq!(
+        (row.space_id.as_str(), row.name.as_deref()),
+        (first.as_str(), Some("La familia"))
+    );
+    // Without an id, one more, as always.
+    let third = create(None).await;
+    assert!(third != first && third != second);
+    settle(&[&ana]).await;
+    assert_eq!(ana.mounted().await.len(), 3);
 }
 
 // Admit --------------------------------------------------------------------------------------------------------
@@ -280,6 +324,77 @@ async fn admitting_survives_calls_of_the_organizer_that_fail() {
 #[tokio::test]
 async fn admitting_survives_lost_replies_to_the_organizer() {
     approve_survives(Fault::After).await;
+}
+
+/// Someone was approved and never opened Bento: the organizer cancels, or the days pass, and her device breaks while it
+/// puts them out.
+async fn put_out_broken_at(at: usize, fault: Fault, cancel: bool) -> bool {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let mut ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space_id = create_space(&ana).await;
+    let view = ask_to_join(&ana, &carlos, &space_id).await;
+    approve(&ana, &carlos, &space_id, &view.invite.id).await;
+    ana.cycle().await;
+    let when = format!("{fault:?} call {at}, cancelled: {cancel}");
+    assert_eq!(world.channels_of(CARLOS, &space_id).len(), 2, "{when}");
+
+    if !cancel {
+        world.clock.advance(8.0 * 86_400.0);
+    }
+    ana.faults.plan(at, fault);
+    if cancel {
+        ana.spaces().revoke_invite(&space_id, &view.invite.id).await.unwrap();
+    }
+    let mut done = false;
+    for _ in 0..MAX_PASSES {
+        let pass = pass(&ana).await;
+        done = !pass.down && !pass.pending;
+        if pass.down || done {
+            break;
+        }
+    }
+    let hit = ana.faults.heal();
+    assert!(hit || done, "the whole journey was covered, {when}");
+    ana.restart();
+    settle(&[&ana]).await;
+
+    assert!(world.channels_of(CARLOS, &space_id).is_empty(), "{when}");
+    assert_eq!(ana.members(&space_id).await, vec![ANA], "{when}");
+    let ended = ana.spaces().invite(&space_id, &view.invite.id).await.unwrap();
+    let expected = if cancel {
+        InviteResult::Cancelled
+    } else {
+        InviteResult::Expired
+    };
+    assert_eq!(ended.outcome.map(|outcome| outcome.result), Some(expected), "{when}");
+    // Whatever broke, a new invitation lets them in.
+    settle(&[&ana, &carlos]).await;
+    admit(&ana, &carlos, &space_id).await;
+    hit
+}
+
+async fn put_out_survives(fault: Fault, cancel: bool) {
+    for at in 0..MAX_CALLS {
+        if !put_out_broken_at(at, fault, cancel).await {
+            assert!(at >= 6, "only {at} calls were broken");
+            return;
+        }
+    }
+    panic!("putting out never ends");
+}
+
+#[tokio::test]
+async fn putting_out_survives_calls_that_fail() {
+    put_out_survives(Fault::Before, true).await;
+    put_out_survives(Fault::Before, false).await;
+}
+
+#[tokio::test]
+async fn putting_out_survives_lost_replies() {
+    put_out_survives(Fault::After, true).await;
+    put_out_survives(Fault::After, false).await;
 }
 
 /// The guest's device breaks from the moment it opens the link.

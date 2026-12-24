@@ -96,7 +96,7 @@ adapter (`telegram_mtproto::spaces`) are **unverified** until it does:
 | T3 | An admitted admin reads the whole history, and a deleted message comes back empty to a member too | Unverified |
 | T4 | `exportChatInvite` takes approval and expiry together; importing again answers `INVITE_REQUEST_SENT` again; a dead link gives only `INVITE_HASH_EXPIRED`, `INVITE_HASH_INVALID` or `INVITE_HASH_EMPTY`; `chatInviteAlready` carries a usable access hash; revoking an expired link is accepted | Unverified |
 | T5 | `getChatInviteImporters(requested)` returns full users with and without a link; `HIDE_REQUESTER_MISSING` means that nobody waits; `editAdmin` works right after the approval. `UpdatePendingJoinRequests` is not used: requests are polled | Unverified |
-| T6 | `editAdmin` without rights demotes; a `view_messages` ban with `until_date` 0 is permanent, repeatable and effective at once; the kicked list returns access hashes | Unverified |
+| T6 | `editAdmin` without rights demotes; a `view_messages` ban with `until_date` 0 is permanent, repeatable and effective at once; the kicked list returns access hashes. A ban with an `until_date` between 30 seconds and 366 days ends by itself ([`chatBannedRights`](https://core.telegram.org/constructor/chatBannedRights)), and empty rights lift it, after which the account can ask to join again | Unverified |
 | T7 | Muting, archiving and foldering work on channels the account does not own; an outsider gets `CHANNEL_PRIVATE` (400 or 406), `CHANNEL_INVALID` or `USER_NOT_PARTICIPANT` | Unverified |
 | T8 | The dialog walk, with one `getFullChannel` per owned channel titled `Bento…` (now also the shared ones), and the participant lists stay within the flood limits | Unverified |
 | T9 | Nothing yet (Stage 41) | Not used |
@@ -142,8 +142,9 @@ Rules, limits and formats: [architecture](../architecture/shared-spaces.md#stage
 - What is under way is known only to the device it was asked on. If that device is lost, a removal that Telegram already
   carried out may still need its keys message: ask for it again from another owner device.
 - A member's Telegram account that disappears without leaving the space is not detected.
-- An account approved by mistake that never proves it holds the link, or that loses to another approval of the same
-  invitation, is banned from that space until the organizer lifts the ban in Telegram.
+- An account that introduced itself with an invitation that then ended without registering it, or that loses to another
+  approval of the same invitation after that, is banned from that space until the organizer lifts the ban in Telegram.
+  One that never introduced itself is only put out, and can be invited again.
 - Former members cannot come back with the same account. The readmission protocol would be safe for them too; what is
   missing is lifting the Telegram ban, a second life for the tombstone in their vault, and waiting for the purge.
 - A readmission is carried out only by the owner device it was approved on; if that one is lost, approve it on another.

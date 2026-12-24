@@ -14,6 +14,7 @@ const makePreview = (overrides: Partial<SpaceJoinPreview> = {}): SpaceJoinPrevie
   owner: { name: "Ana" },
   reason: null,
   space: { color: "shu", name: "Familia" },
+  space_id: "spc_fam",
   ...overrides,
 });
 const makeFamilyJoin = (overrides = {}) =>

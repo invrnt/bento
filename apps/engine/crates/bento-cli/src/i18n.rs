@@ -1113,6 +1113,7 @@ pub static ES: &[(&str, &str)] = &[
     ),
     ("spaces.contact.yes", "está en tus contactos de Telegram"),
     ("spaces.contact.no", "no está en tus contactos de Telegram"),
+    ("spaces.contact.unknown", "ya participa en el espacio"),
     (
         "spaces.approve_question",
         "¿Admitir a {person}? Verá todo lo que hay en el espacio.",
@@ -1965,6 +1966,7 @@ pub static EN: &[(&str, &str)] = &[
     ),
     ("spaces.contact.yes", "in your Telegram contacts"),
     ("spaces.contact.no", "not in your Telegram contacts"),
+    ("spaces.contact.unknown", "already in the space"),
     (
         "spaces.approve_question",
         "Let {person} in? They will see everything in the space.",

@@ -292,7 +292,8 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   under way (an open invitation, an unfinished join or a cancelled one still watched counts).
 - **Create** stores the keys first, then finds or creates the channels by the marker in their description, mounts the
   space, records the genesis batch and publishes `space_membership`. Asking again for the same name and color resumes a
-  creation that stopped halfway. A creation or a join under way takes one of the four places.
+  creation that stopped halfway. With a client's `creation_id` the id is in the step from before the first effect, and
+  moves to `space.creations` before the step goes, so at every moment one of the two finds the space again. A creation or a join under way takes one of the four places.
 
 **Members and keys.**
 
@@ -316,17 +317,27 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
 
 - The link secret and both Telegram links are one key store value (`space.invite.<id>`), stored before the row exists
   and deleted last. A finished invitation that still has it is closed again on the next pass: waiting requests are
-  turned down, both links revoked, and an approved account without a `member` row banned from the channels. That ban is
-  permanent: Bento has no call to lift it, so the account cannot come back to that space with another link unless the
-  owner lifts it in Telegram. `space.hello.<id>` goes last and marks a closing that is not done.
+  turned down, both links revoked, and an approved account without a `member` row taken out of the channels (next
+  point). `space.hello.<id>` goes last and marks a closing that is not done.
+- **Put out, or banned.** Keys are only ever sealed to the ones an account introduced itself with. So an approved account
+  that is in no `member` row and wrote no hello for that invitation never had one, and what it could see in the channels
+  is ciphertext. It is *put out*: a ban with an end (10 minutes) that is lifted at once. If the device stops between the
+  two, or Telegram refuses the second, the ban ends by itself; so nobody is left out by a crash, and a new link and a new
+  approval let them in. The permanent ban stays for everyone who was registered or removed, and whenever this device
+  cannot rule out that they got, or are getting, a key: a hello of theirs, a grant that names them, hellos passed over for
+  lack of room, or a channel too long to read in one pass. A hello counts here without checking its tag. Someone another
+  invitation is approved for is left in. The clock matters only if lifting fails: Telegram takes an end less than 30
+  seconds away as for ever.
+- **How it ended** is written in `space.invite_outcomes` just before the final state, so a crash between them ends the
+  invitation again. It stays on that device; the others derive what the synced state tells.
 - The keys of the link must still be the owner's. The invitation's secret says which version they had (`kv`), so after
   a re-key every owner device revokes it.
 - **One person per invitation.** Two owner devices may approve different accounts before they hear of each other. All
   read the same channel and settle on the same person: whoever the first owner-signed grant is for, else the first who
   introduced themselves among those registered with it, else the approval that won in personal sync. The others are
-  banned, or removed like any member if they were registered. A member from before the invitation always stays (added
+  put out or banned, or removed like any member if they were registered. A member from before the invitation always stays (added
   before it was made, or given new keys by it), and so does a registered member still in the channels when nobody won
-  (readmission). Nobody is banned or removed this way until this device's space cursor is at the end of the channel and
+  (readmission). Nobody is put out, banned or removed this way until this device's space cursor is at the end of the channel and
   no key is missing: another owner device may have registered them. Until then the invitation is not done closing. A device that put an account out watches until 7 days after the expiry for a `member` row
   another device wrote without knowing, and removes that member.
 - **Hellos kept.** The first authentic one of each account, 50 in all, since anyone with the link can claim any account.
@@ -473,7 +484,8 @@ requirement.
   holder posts nothing once a share gives them the key, so one that leaves other people out can go uncorrected.
 - **R3, chained bad epochs.** "Reparar acceso" with a key missing removes whoever posted that epoch (never this person)
   from Telegram first, then repairs until this device holds the key of the channel's epoch, then posts the removals.
-  Admissions stay blocked meanwhile and the new epoch gets a snapshot.
+  Admissions stay blocked meanwhile and the new epoch gets a snapshot. `SpaceOverview::repair` tells the owner
+  beforehand whom that would be, with the same rule.
 - **R4, waiting for a key.** The loop reports `space_keys_missing` and `space_keys_unreadable` as paused, with the
   error, and polls every 5 seconds without growing its backoff.
 - **R5, released versions.** See [below](#personal-snapshots-and-released-versions).
@@ -597,6 +609,11 @@ stored → done`, and every step is written down before and after it happens:
   the next pass finishes it, and an undo or a copy that is gone by then brings the source back.
 - An undo restores first and trashes the copy after, and only if the original is live again (out of the trash, and out of
   any folder that is in it), so at every moment at least one of the two is live.
+- **An undo stops the uploads that wait.** While its transfer has `undone_at` and no `finished_at`, a copy it created is
+  held: the upload job defers instead of sending, the backfill does not queue it and no thumbnail pack takes it. The undo
+  ends each hold by trashing the copy (a trashed asset is not uploaded either) or by keeping it (`created` goes off, and
+  the backfill queues it). `created` is off for bytes the target already had, so those are never held. An upload that
+  passed that check before the undo was written ends normally: its blob is recorded, and purging the item deletes it.
 - Each transfer gets its turn when the worker looks at what waits, so one that cannot go on does not hold back later ones.
 - A copy is postponed, not failed, while the staged originals fill the backup budget or the cloud is out of reach.
 
