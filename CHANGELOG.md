@@ -23,6 +23,8 @@ turns `[Unreleased]` into the dated release section.
 - **Desktop**: shared spaces, where the engine has them turned on (they are still off by default): create one, invite
   with a link or a code, admit people, compare security emojis, leave or delete it, and accept an invitation, also
   before setting Bento up. Everything is in the page Personas of each space and in Ajustes › Espacios.
+- **Desktop**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
+  undo), see what others added at the top of Fotos, and choose which space each backup folder saves to.
 
 ### Fixed
 

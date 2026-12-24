@@ -17,7 +17,7 @@ class EventTopicsTest {
         )
         assertEquals(setOf(Topic.ACTIVITY, Topic.DEVICES, Topic.ACCOUNT), topicsOf(change("""{"topics":["sync"]}""")))
         assertEquals(setOf(Topic.ACTIVITY, Topic.SETTINGS), topicsOf(change("""{"topics":["jobs","imports"]}""")))
-        assertEquals(setOf(Topic.ACTIVITY), topicsOf(change("""{"topics":["spaces"]}""")))
+        assertEquals(setOf(Topic.SPACES, Topic.ACTIVITY), topicsOf(change("""{"topics":["spaces"]}""")))
         // A topic from a newer backend refreshes everything instead of being missed.
         assertEquals(Topic.entries.toSet(), topicsOf(change("""{"topics":["library","photos_v2"]}""")))
         val all = EventsClient.ALL_TOPICS.joinToString(",", """{"topics":[""", "]}") { "\"$it\"" }

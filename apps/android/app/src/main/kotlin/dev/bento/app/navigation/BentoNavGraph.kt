@@ -39,6 +39,10 @@ import dev.bento.feature.photos.PhotosRoute
 import dev.bento.feature.recovery.RecoveryManageScreen
 import dev.bento.feature.settings.BackupSetupScreen
 import dev.bento.feature.settings.SettingsSection
+import dev.bento.feature.spaces.SpaceAdmitScreen
+import dev.bento.feature.spaces.SpaceInviteScreen
+import dev.bento.feature.spaces.SpacePeopleScreen
+import dev.bento.feature.spaces.SpacesSettingsScreen
 import dev.bento.feature.viewer.ViewerArgs
 import dev.bento.feature.viewer.ViewerNavigation
 import dev.bento.feature.viewer.ViewerRoute
@@ -121,6 +125,15 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
         DeviceReviewScreen(key.deviceId, onClose = { navigator.back() }, recoveryKit = recoveryKitSlot)
     }
     entry<Route.DeviceRemoved> { DeviceRemovedDestination(navigator) }
+    // Shared spaces: wrappers in SpacesDestinations.kt.
+    entry<Route.SpaceCreate> { SpaceCreateDestination(navigator) }
+    entry<Route.SpacePeople> { key ->
+        SpacePeopleScreen(key.spaceId, spacesNavigation(navigator), onBack = { navigator.back() })
+    }
+    entry<Route.SpaceInvite> { key -> SpaceInviteScreen(key.spaceId, onBack = { navigator.back() }) }
+    entry<Route.SpaceAdmit> { key -> SpaceAdmitScreen(key.spaceId, key.inviteId, onBack = { navigator.back() }) }
+    entry<Route.SpaceInvitation> { key -> SpaceInvitationDestination(navigator, key) }
+    entry<Route.SpacesSettings> { SpacesSettingsScreen(spacesNavigation(navigator), onBack = { navigator.back() }) }
 }
 
 private fun photosNavigation(navigator: Navigator) = PhotosNavigation(

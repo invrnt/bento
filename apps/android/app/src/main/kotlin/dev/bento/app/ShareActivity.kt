@@ -17,6 +17,7 @@ import dev.bento.feature.settings.AppLockGate
 import dev.bento.feature.settings.AppLockState
 import dev.bento.feature.settings.LocalSettings
 import dev.bento.feature.share.ShareSheetHost
+import dev.bento.feature.spaces.ShareSpaceSlots
 import javax.inject.Inject
 
 /**
@@ -42,7 +43,7 @@ class ShareActivity : ComponentActivity() {
         setContent {
             BentoTheme {
                 AppLockGate(localSettings, appLock) {
-                    ShareSheetHost(intent = shared, onFinish = ::finishFast)
+                    ShareSpaceSlots { ShareSheetHost(intent = shared, onFinish = ::finishFast) }
                 }
             }
         }

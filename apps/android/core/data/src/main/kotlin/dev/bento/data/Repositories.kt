@@ -42,20 +42,28 @@ class DriveRepository(
     private val api: BentoEndpoints,
     private val invalidations: Invalidations,
     private val uiCache: UiCache,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     private val overlay = OverlayStore<DriveItemResponse>()
 
-    fun cachedRoot(): List<DriveItemResponse>? = uiCache.read(CACHE_KEY, DriveItemResponse.serializer())
+    fun cachedRoot(space: SpaceRef = spaces.value): List<DriveItemResponse>? =
+        uiCache.read(CACHE_KEY, DriveItemResponse.serializer(), space)
 
     fun items(folderId: String?, pageSize: Int = PageSizes.LIST): Flow<PagingData<DriveItemResponse>> {
+        val space = spaces.value
         val factory = invalidations.pagingFactory(scope, Topic.DRIVE) {
             CursorPagingSource { cursor, limit ->
-                val page = api.driveItems(folderId = folderId, cursor = cursor, limit = limit.toLong())
+                val page = api.driveItems(
+                    folderId = folderId,
+                    cursor = cursor,
+                    limit = limit.toLong(),
+                    space = spaces.wire(space)
+                )
                 if (cursor == null &&
                     folderId == null
                 ) {
-                    uiCache.write(CACHE_KEY, page.items, DriveItemResponse.serializer())
+                    uiCache.write(CACHE_KEY, page.items, DriveItemResponse.serializer(), space = space)
                 }
                 CursorPage(page.items, page.nextCursor)
             }
@@ -78,20 +86,26 @@ class DriveRepository(
 
     /** Subfolders of [folderId] (root when null), for folder pickers; reads up to [maxPages] pages. */
     suspend fun folders(folderId: String?, maxPages: Int = 10): List<DriveItemResponse> {
+        val space = spaces.value
         val out = ArrayList<DriveItemResponse>()
         var cursor: String? = null
         repeat(maxPages) {
-            val page = api.driveItems(folderId = folderId, cursor = cursor, limit = 200)
+            val page = api.driveItems(
+                folderId = folderId,
+                cursor = cursor,
+                limit = 200,
+                space = spaces.wire(space)
+            )
             out += page.items.filter { it.folder != null }
             cursor = page.nextCursor ?: return out
         }
         return out
     }
 
-    suspend fun createFolder(name: String, parentId: String?): FolderResponse =
-        api.createFolder(FolderCreateRequest(name = name, parentId = parentId)).also {
-            invalidations.invalidate(Topic.DRIVE)
-        }
+    suspend fun createFolder(name: String, parentId: String?, space: SpaceRef = spaces.value): FolderResponse =
+        api.createFolder(
+            FolderCreateRequest(name = name, parentId = parentId, spaceId = spaces.wire(space))
+        ).also { invalidations.invalidate(Topic.DRIVE) }
 
     suspend fun rename(item: DriveItemResponse, name: String): Undoable {
         val previous = item.name
@@ -139,15 +153,19 @@ data class SearchQuery(
     val type: SearchResultType? = null,
     val folderId: String? = null,
     val dateFrom: String? = null,
-    val dateTo: String? = null
+    val dateTo: String? = null,
+    /** "Todos mis espacios": every mounted space instead of the current one. */
+    val allSpaces: Boolean = false
 )
 
 class SearchRepository(
     private val api: BentoEndpoints,
     private val invalidations: Invalidations,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     fun search(query: SearchQuery, pageSize: Int = PageSizes.SEARCH): Flow<PagingData<SearchItemResponse>> {
+        val space = if (query.allSpaces) SpaceRef.ALL else spaces.wire()
         val factory = invalidations.pagingFactory(scope, Topic.SEARCH) {
             CursorPagingSource { cursor, limit ->
                 val page = api.search(
@@ -157,7 +175,8 @@ class SearchRepository(
                     dateFrom = query.dateFrom,
                     dateTo = query.dateTo,
                     limit = limit.coerceAtMost(MAX_LIMIT).toLong(),
-                    cursor = cursor
+                    cursor = cursor,
+                    space = space
                 )
                 CursorPage(page.items, page.nextCursor)
             }
@@ -180,12 +199,14 @@ class SearchRepository(
 class AlbumsRepository(
     private val api: BentoEndpoints,
     private val invalidations: Invalidations,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     fun albums(pageSize: Int = PageSizes.LIST): Flow<PagingData<AlbumResponse>> {
+        val space = spaces.wire()
         val factory = invalidations.pagingFactory(scope, Topic.ALBUMS) {
             CursorPagingSource { cursor, limit ->
-                val page = api.listAlbums(cursor = cursor, limit = limit.toLong())
+                val page = api.listAlbums(cursor = cursor, limit = limit.toLong(), space = space)
                 CursorPage(page.items, page.nextCursor)
             }
         }
@@ -194,12 +215,18 @@ class AlbumsRepository(
 
     suspend fun album(albumId: String): AlbumResponse = api.albumDetail(albumId)
 
-    /** Albums that contain [assetId] (viewer info sheet; the backend has no reverse lookup, albums are few). */
-    suspend fun albumsContaining(assetId: String, maxPages: Int = 10): List<AlbumResponse> {
+    /**
+     * Albums of [space] that contain [assetId] (viewer info sheet; the backend has no reverse lookup, albums are few).
+     */
+    suspend fun albumsContaining(
+        assetId: String,
+        maxPages: Int = 10,
+        space: SpaceRef = spaces.value
+    ): List<AlbumResponse> {
         val out = ArrayList<AlbumResponse>()
         var cursor: String? = null
         repeat(maxPages) {
-            val page = page(cursor)
+            val page = page(cursor, space = space)
             out += page.items.filter { assetId in it.assetIds }
             cursor = page.nextCursor ?: return out
         }
@@ -207,12 +234,14 @@ class AlbumsRepository(
     }
 
     /** One page of albums (sheets that list every album without Paging). */
-    suspend fun page(cursor: String?, limit: Int = 100): CursorPage<AlbumResponse> =
-        api.listAlbums(cursor = cursor, limit = limit.toLong()).let { CursorPage(it.items, it.nextCursor) }
+    suspend fun page(cursor: String?, limit: Int = 100, space: SpaceRef = spaces.value): CursorPage<AlbumResponse> =
+        api.listAlbums(cursor = cursor, limit = limit.toLong(), space = spaces.wire(space))
+            .let { CursorPage(it.items, it.nextCursor) }
 
-    suspend fun create(title: String): AlbumResponse = api.createAlbum(AlbumCreateRequest(title = title)).also {
-        invalidations.invalidate(Topic.ALBUMS)
-    }
+    suspend fun create(title: String): AlbumResponse =
+        api.createAlbum(AlbumCreateRequest(title = title, spaceId = spaces.wire())).also {
+            invalidations.invalidate(Topic.ALBUMS)
+        }
 
     /** Renames the album on every device (the title syncs, last writer wins). */
     suspend fun rename(
@@ -263,7 +292,7 @@ class AlbumsRepository(
 
     /** Nuevo álbum: create it, then add the picked photos. */
     suspend fun createWith(title: String, assetIds: List<String>): AlbumResponse {
-        val album = api.createAlbum(AlbumCreateRequest(title = title))
+        val album = api.createAlbum(AlbumCreateRequest(title = title, spaceId = spaces.wire()))
         var latest = album
         assetIds.forEach { latest = api.addAlbumItem(album.id, AlbumItemRequest(it)) }
         invalidations.invalidate(*ALBUM_ITEMS)
@@ -288,12 +317,14 @@ class AlbumsRepository(
 class TrashRepository(
     private val api: BentoEndpoints,
     private val invalidations: Invalidations,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     fun items(pageSize: Int = PageSizes.LIST): Flow<PagingData<TrashItemResponse>> {
+        val space = spaces.wire()
         val factory = invalidations.pagingFactory(scope, Topic.TRASH) {
             CursorPagingSource { cursor, limit ->
-                val page = api.listTrash(cursor = cursor, limit = limit.toLong())
+                val page = api.listTrash(cursor = cursor, limit = limit.toLong(), space = space)
                 CursorPage(page.items, page.nextCursor)
             }
         }
@@ -302,11 +333,12 @@ class TrashRepository(
 
     /** Count and bytes of everything in the trash (Vaciar papelera confirmation), reading at most [maxPages] pages. */
     suspend fun summary(maxPages: Int = 40): Pair<Int, Long> {
+        val space = spaces.wire()
         var cursor: String? = null
         var count = 0
         var bytes = 0L
         repeat(maxPages) {
-            val page = api.listTrash(cursor = cursor, limit = 200)
+            val page = api.listTrash(cursor = cursor, limit = 200, space = space)
             count += page.items.size
             bytes += page.items.sumOf { it.sizeBytes }
             cursor = page.nextCursor ?: return count to bytes
@@ -324,8 +356,9 @@ class TrashRepository(
         invalidations.invalidate(Topic.TRASH)
     }
 
-    suspend fun empty() {
-        api.emptyTrash()
+    /** Empties [space]'s trash only (the space on screen when the person confirmed). */
+    suspend fun empty(space: SpaceRef = spaces.value) {
+        api.emptyTrash(space = spaces.wire(space))
         invalidations.invalidate(Topic.TRASH)
     }
 }
@@ -380,7 +413,8 @@ class SettingsRepository(private val api: BentoEndpoints, private val invalidati
 class SessionRepository(
     private val api: BentoEndpoints,
     private val uiCache: UiCache,
-    private val invalidations: Invalidations
+    private val invalidations: Invalidations,
+    private val spaces: CurrentSpace = CurrentSpace()
 ) {
     private val _vaultId = MutableStateFlow(uiCache.currentVault())
     val vaultId: StateFlow<String?> = _vaultId.asStateFlow()
@@ -391,6 +425,8 @@ class SessionRepository(
     suspend fun vault() = api.vaultStatus().also { status ->
         uiCache.bindVault(status.vaultId)
         if (_vaultId.value != status.vaultId) {
+            // Another vault: its shared spaces are not this one's. The first answer after an install changes nothing.
+            if (_vaultId.value != null) spaces.reset()
             _vaultId.value = status.vaultId
             invalidations.invalidateAll()
         }
@@ -398,6 +434,7 @@ class SessionRepository(
 
     suspend fun logOut() = api.logOut().also {
         uiCache.clear()
+        spaces.reset()
         _vaultId.value = null
         invalidations.invalidateAll()
     }

@@ -144,6 +144,9 @@ class FilesViewModel @Inject constructor(
     val state: StateFlow<FilesState> = _state.asStateFlow()
     private val effects = Channel<FilesEffect>(Channel.BUFFERED)
     val effect: Flow<FilesEffect> = effects.receiveAsFlow()
+
+    /** The space this screen was opened in: the navigation rebuilds the screen, with a new view model, on a switch. */
+    private val space = repository.currentSpace
     private var loadJob: Job? = null
     private var prepareJob: Job? = null
     private var started = false
@@ -166,7 +169,7 @@ class FilesViewModel @Inject constructor(
         if (started) return
         started = true
         _state.update { it.copy(startFolderId = folderId) }
-        if (revealId != null) navigateTo(folderId, revealId) else navigateTo(repository.lastOpen(folderId))
+        if (revealId != null) navigateTo(folderId, revealId) else navigateTo(repository.lastOpen(folderId, space))
     }
 
     /** Drill-in/out inside Archivos (the navigation bar stays; back goes up one level). */
@@ -178,8 +181,9 @@ class FilesViewModel @Inject constructor(
     private fun navigateTo(folderId: String?, reveal: String?) {
         pendingReveal = reveal
         loadJob?.cancel()
-        repository.rememberOpen(_state.value.startFolderId, folderId)
-        val cached = repository.cached(folderId) ?: if (folderId == null) repository.cachedRoot() else null
+        repository.rememberOpen(_state.value.startFolderId, folderId, space)
+        val cached = repository.cached(folderId, space)
+            ?: if (folderId == null) repository.cachedRoot(space) else null
         _state.update {
             it.copy(
                 folderId = folderId,
@@ -220,7 +224,7 @@ class FilesViewModel @Inject constructor(
     fun loadTree(parentId: String?) {
         viewModelScope.launch {
             try {
-                val folders = FolderSort().apply(repository.folders(parentId))
+                val folders = FolderSort().apply(repository.folders(parentId, space))
                 _state.update { it.copy(tree = it.tree + (parentId to folders)) }
             } catch (error: ApiException) {
                 Unit
@@ -240,7 +244,7 @@ class FilesViewModel @Inject constructor(
         if (!quiet && _state.value.items.isEmpty()) _state.update { it.copy(loading = true, loadFailed = false) }
         loadJob = viewModelScope.launch {
             try {
-                val listing = repository.listing(folderId, _state.value.sort)
+                val listing = repository.listing(folderId, _state.value.sort, space)
                 _state.update { state ->
                     state.copy(
                         loading = false,
@@ -297,7 +301,8 @@ class FilesViewModel @Inject constructor(
                         viewModelScope,
                         blocked = sheet.items.filter {
                             it.folder != null
-                        }.map { it.id }.toSet()
+                        }.map { it.id }.toSet(),
+                        space = space
                     )
                 moveBrowser.open(_state.value.folderId)
             }
@@ -474,7 +479,11 @@ class FilesViewModel @Inject constructor(
         _state.update { it.copy(busy = true, newFolderError = null) }
         viewModelScope.launch {
             try {
-                val folder = repository.drive.createFolder(DisplayNames.folder(trimmed), _state.value.folderId)
+                val folder = repository.drive.createFolder(
+                    DisplayNames.folder(trimmed),
+                    _state.value.folderId,
+                    space
+                )
                 _state.update { it.copy(busy = false, sheet = null) }
                 message(UiText.of(StringsR.string.files_new_folder_created, folder.name))
                 load(quiet = true)
@@ -547,7 +556,7 @@ class FilesViewModel @Inject constructor(
         dismissSheet()
         clearSelection()
         if (destination.id == from) return
-        preferences.rememberDestination(destination)
+        preferences.rememberDestination(destination.copy(spaceId = space.id))
         hideLocal(items.map { it.id })
         viewModelScope.launch {
             val undos = ArrayList<Undoable>()
@@ -659,19 +668,28 @@ class FilesViewModel @Inject constructor(
 
     fun upload(items: List<PickedContent>) {
         dismissSheet()
-        if (items.isNotEmpty()) uploads.submit(items, UploadTarget(_state.value.folderId))
+        if (items.isEmpty() || refusedAfterSwitch()) return
+        uploads.submit(items, UploadTarget(_state.value.folderId, space = space))
+    }
+
+    /** The app moved to another space while files were being picked: nothing goes to one the screen does not name. */
+    private fun refusedAfterSwitch(): Boolean {
+        val switched = repository.currentSpace.id != space.id
+        if (switched) message(UiText.of(StringsR.string.spaces_upload_switched), danger = true)
+        return switched
     }
 
     /** `Subir una carpeta`: recreates the picked tree under the current folder. */
     fun uploadTree(treeUri: String) {
         dismissSheet()
+        if (refusedAfterSwitch()) return
         val parent = _state.value.folderId
         viewModelScope.launch {
             try {
                 val importer = FolderTreeImport(treeReader, repository, uploads)
                 val name = DisplayNames.folder(runCatching { treeReader.rootName(treeUri) }.getOrNull())
                 message(UiText.of(StringsR.string.files_folder_upload_started, name))
-                val result = importer.run(treeUri, parent)
+                val result = importer.run(treeUri, parent, space)
                 if (result.truncated) {
                     message(
                         UiText.of(StringsR.string.files_folder_upload_truncated, FolderTreeImport.MAX_FILES)

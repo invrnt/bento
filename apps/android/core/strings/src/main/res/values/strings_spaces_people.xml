@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/spaces: create, Personas, invite, admit and Ajustes › Espacios (owner: the People writer of Stage 38). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="spaces_create_title">Un espacio para compartir</string>
+    <string name="spaces_create_body">Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo.</string>
+    <string name="spaces_people_title">Personas</string>
+    <string name="spaces_invite_title">Invita a alguien a %1$s</string>
+    <string name="spaces_admit_title">Solicitudes</string>
+    <string name="spaces_settings_title">Espacios</string>
+    <string name="spaces_settings_summary">Tus espacios compartidos y quién está en ellos</string>
+    <string name="spaces_settings_empty">Todavía no tienes espacios compartidos.</string>
+    <string name="spaces_screen_pending">Esta parte todavía no está lista en el teléfono.</string>
+</resources>

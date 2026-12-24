@@ -33,6 +33,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.rememberAsyncImagePainter
 import dev.bento.api.generated.AlbumResponse
+import dev.bento.data.SpaceRef
 import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
@@ -44,6 +45,7 @@ import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.KindIcon
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.format.BentoFormat
@@ -64,7 +66,8 @@ data class ShareActions(
     val onSave: () -> Unit = {},
     val onClose: () -> Unit = {},
     val onPicker: (SharePicker?) -> Unit = {},
-    val onAlbum: (AlbumResponse?) -> Unit = {}
+    val onAlbum: (AlbumResponse?) -> Unit = {},
+    val onSpace: (spaceId: String) -> Unit = {}
 )
 
 /**
@@ -88,7 +91,8 @@ fun ShareSheetHost(intent: Intent?, onFinish: () -> Unit, viewModel: ShareViewMo
         },
         onClose = onFinish,
         onPicker = viewModel::showPicker,
-        onAlbum = viewModel::setAlbum
+        onAlbum = viewModel::setAlbum,
+        onSpace = { viewModel.setSpace(SpaceRef(it)) }
     )
     CompositionLocalProvider(LocalBentoImageLoader provides loader) {
         BentoSheet(onDismissRequest = { if (state.picker != null) viewModel.showPicker(null) else onFinish() }) {
@@ -183,6 +187,7 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
                 icon = BentoIcons.TriangleAlert
             )
         }
+        LocalSpaceSlots.current.shareDestination?.invoke(state.spaceId, actions.onSpace)
         if (state.library) {
             SettingsRow(
                 title = stringResource(StringsR.string.share_library),

@@ -3,6 +3,7 @@ package dev.bento.feature.files
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.upload.ContentHandles
 import dev.bento.data.upload.ImportFailureLog
 import dev.bento.data.upload.PickedContent
@@ -90,7 +91,7 @@ class UploadsTest {
                 PickedContent("content://a/2"),
                 PickedContent("content://a/3", displayName = "..\\..\\boot.ini")
             ),
-            UploadTarget("f_1")
+            UploadTarget("f_1", space = SpaceRef.PERSONAL)
         )
         settle(1_000)
         val body = BentoJson.decodeFromString(
@@ -128,7 +129,7 @@ class UploadsTest {
                 PickedContent("content://a/gone", displayName = "Recibo.pdf"),
                 PickedContent("content://a/late")
             ),
-            UploadTarget(null)
+            UploadTarget(null, space = SpaceRef.PERSONAL)
         )
         assertEquals(UploadStatus.Failed, rows[1].status)
         settle(1_000)
@@ -170,7 +171,8 @@ class UploadsTest {
         val api = importApi(listOf("done"))
         val transfers = FakeTransfers()
         val uploads = coordinator(api, FakeHandles(mapOf("content://a/1" to "a.pdf")), ImportFailureLog(dir), transfers)
-        uploads.submit(listOf(PickedContent("content://a/1", sizeBytes = 4_000)), UploadTarget(null))
+        val big = PickedContent("content://a/1", sizeBytes = 4_000)
+        uploads.submit(listOf(big), UploadTarget(null, space = SpaceRef.PERSONAL))
         assertTrue(uploads.state.value.active)
         uploads.pause()
         assertTrue(uploads.state.value.paused)
@@ -186,7 +188,7 @@ class UploadsTest {
         val api = FakeApiTransport().apply { fail("POST /api/android/imports", 422, "validation_failed") }
         val log = ImportFailureLog(dir)
         val uploads = coordinator(api, FakeHandles(mapOf("content://a/1" to "a.pdf")), log)
-        uploads.submit(listOf(PickedContent("content://a/1")), UploadTarget(null))
+        uploads.submit(listOf(PickedContent("content://a/1")), UploadTarget(null, space = SpaceRef.PERSONAL))
         settle()
         assertEquals(listOf("a.pdf"), log.entries.value.map { it.name })
     }

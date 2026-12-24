@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/spaces: what an invitation link opens (owner: the People writer of Stage 38). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="spaces_join_title">%1$s te invita a %2$s</string>
+    <string name="spaces_join_title_unknown">Te invitaron a %1$s</string>
+    <string name="spaces_join_title_generic">Invitación a un espacio compartido</string>
+    <string name="spaces_join_body">Un espacio compartido de Bento. Verás lo que hay y podrás añadir fotos y archivos.</string>
+    <string name="spaces_join_loading">Abriendo la invitación…</string>
+    <string name="spaces_join_setup">Primero termina de configurar Bento. Después volverás a esta invitación.</string>
+    <string name="spaces_join_invalid">Esta invitación no es válida. Pide una nueva.</string>
+    <string name="spaces_join_not_now">Ahora no</string>
+    <string name="spaces_join_not_offered">Los espacios compartidos todavía no están disponibles</string>
+    <string name="spaces_join_open_again">Abre otra vez el enlace de la invitación para continuar</string>
+</resources>

@@ -1,13 +1,16 @@
 package dev.bento.feature.search
 
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.SpacesRepository
 import dev.bento.data.UiCache
 import dev.bento.feature.files.Destination
 import dev.bento.feature.files.FilesRepository
 import dev.bento.feature.files.InMemoryFilesPreferences
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
+import dev.bento.testing.SpaceFixtures
 import java.nio.file.Files
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -52,7 +55,9 @@ class SearchViewModelTest {
         }
     }
 
-    private fun TestScope.vm(): SearchViewModel {
+    private val current = CurrentSpace()
+
+    private fun TestScope.vm(spaces: SpacesRepository? = null): SearchViewModel {
         val endpoints = api.endpoints()
         val cache = UiCache(tmp, "1")
         val files =
@@ -61,9 +66,10 @@ class SearchViewModelTest {
                 null,
                 DriveRepository(endpoints, Invalidations(), cache, backgroundScope),
                 Invalidations(),
-                cache
+                cache,
+                current
             )
-        return SearchViewModel(endpoints, recents, files, preferences).also {
+        return SearchViewModel(endpoints, recents, files, preferences, spaces).also {
             it.today = { LocalDate.of(2026, 11, 24) }
         }
     }
@@ -250,5 +256,94 @@ class SearchViewModelTest {
         vm.start("factura", null)
         settle()
         assertTrue(vm.state.value.failed)
+    }
+
+    private suspend fun TestScope.spaces(): SpacesRepository {
+        api.on("GET /api/spaces") {
+            SpaceFixtures.list(SpaceFixtures.space(), SpaceFixtures.space("space_old", "Piso", state = "closed"))
+        }
+        api.on("GET /api/spaces/joins") { SpaceFixtures.joins() }
+        return SpacesRepository(
+            api.endpoints(),
+            current,
+            Invalidations(),
+            UiCache(tmp, "1"),
+            backgroundScope
+        ).also { it.refresh() }
+    }
+
+    private fun lastSearch() = api.calls.last { it.path == "/api/search" }.query
+
+    @Test
+    fun withoutSharedSpacesNothingAboutThemIsSentOrOffered() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start("factura", null)
+        settle()
+        assertTrue(api.calls.none { "space" in it.query })
+        assertTrue(vm.state.value.spaces.isEmpty())
+    }
+
+    @Test
+    fun looksInTheSpaceOnScreenOrInAllOfThem() = runTest(main.dispatcher) {
+        val spaces = spaces()
+        val vm = vm(spaces)
+        spaces.select(SpaceFixtures.FAMILY)
+        vm.start("factura", null)
+        settle()
+        assertEquals(mapOf(SpaceFixtures.FAMILY to "Familia"), vm.state.value.spaces)
+        assertEquals(SpaceFixtures.FAMILY, lastSearch()["space"])
+        vm.setAllSpaces(true)
+        settle()
+        assertEquals("all", lastSearch()["space"])
+        // A folder belongs to one space.
+        vm.setFolder(Destination("f_work", "Trabajo"))
+        settle()
+        assertEquals(false, vm.state.value.allSpaces)
+        assertEquals("the engine never takes the space from the folder", SpaceFixtures.FAMILY, lastSearch()["space"])
+        assertEquals("f_work", lastSearch()["folder_id"])
+        vm.setAllSpaces(true)
+        settle()
+        assertEquals("all", lastSearch()["space"])
+        assertEquals(null, lastSearch()["folder_id"])
+    }
+
+    @Test
+    fun aSwitchUnderTheSearchDropsTheFolderAndAsksAgain() = runTest(main.dispatcher) {
+        val spaces = spaces()
+        val vm = vm(spaces)
+        vm.start("factura", Destination("f_work", "Trabajo"))
+        settle()
+        assertEquals("personal", lastSearch()["space"])
+        assertEquals("f_work", lastSearch()["folder_id"])
+        assertEquals(1, vm.state.value.suggestions.folders.size)
+        spaces.select(SpaceFixtures.FAMILY)
+        settle()
+        assertEquals(SpaceFixtures.FAMILY, vm.state.value.spaceId)
+        assertEquals(null, vm.state.value.scope)
+        assertEquals(null, vm.state.value.filters.folder)
+        assertEquals(SpaceFixtures.FAMILY, lastSearch()["space"])
+        assertEquals(null, lastSearch()["folder_id"])
+        assertTrue("those of the space before are gone", vm.state.value.suggestions.folders.isEmpty())
+        assertEquals(
+            SpaceFixtures.FAMILY,
+            api.calls.last { it.path == "/api/photos/timeline/index" }.query["space"]
+        )
+    }
+
+    @Test
+    fun aHitOfAnotherSpaceSaysWhichOne() = runTest(main.dispatcher) {
+        val vm = vm(spaces())
+        val effects = mutableListOf<SearchEffect>()
+        backgroundScope.launch { vm.effect.collect { effects += it } }
+        vm.open(SearchFixtures.d(SearchFixtures.hit("p1", "photo", "a.jpg", "r")))
+        vm.open(SearchFixtures.d(SearchFixtures.hit("p2", "photo", "b.jpg", "r", spaceId = SpaceFixtures.FAMILY)))
+        settle()
+        assertEquals(
+            listOf(
+                SearchEffect.OpenViewer("p1"),
+                SearchEffect.OpenViewer("p2", SpaceFixtures.FAMILY)
+            ),
+            effects
+        )
     }
 }

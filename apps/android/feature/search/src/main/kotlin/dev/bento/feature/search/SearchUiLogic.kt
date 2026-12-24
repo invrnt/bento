@@ -1,6 +1,7 @@
 package dev.bento.feature.search
 
 import dev.bento.api.generated.SearchItemResponse
+import dev.bento.data.SpaceRef
 import dev.bento.designsystem.component.FileKind
 import dev.bento.feature.files.FileKinds
 import dev.bento.feature.files.OpenKind
@@ -102,14 +103,14 @@ private fun imageTextCopy(item: SearchItemResponse): ReasonCopy {
     return pageCopy(item) ?: ReasonCopy(res, quotesQuery = true)
 }
 
-/** Where a result lives in Archivos: the folder that holds it (null = root) and the item to select there. */
-data class FileLocation(val folderId: String?, val itemId: String)
+/** Where a result lives in Archivos: the folder that holds it (null = root of its space) and the item to select. */
+data class FileLocation(val folderId: String?, val itemId: String, val spaceId: String = SpaceRef.PERSONAL_ID)
 
 /** A file's or folder's location for "Abrir ubicación"; null for albums, which live in no folder. */
 fun fileLocation(item: SearchItemResponse): FileLocation? = when (item.type) {
     "album" -> null
-    "folder" -> FileLocation(item.folderId, item.id)
-    else -> item.assetId?.let { FileLocation(item.folderId, it) }
+    "folder" -> FileLocation(item.folderId, item.id, item.spaceId)
+    else -> item.assetId?.let { FileLocation(item.folderId, it, item.spaceId) }
 }
 
 internal fun openLocationLabelRes(item: SearchItemResponse): Int = when (item.type) {

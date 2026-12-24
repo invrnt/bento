@@ -88,13 +88,18 @@ object SettingsFixtures {
         enabled: Boolean = true,
         pending: Int = 0,
         sinceMs: Long? = null,
-        kind: String = "camera"
+        kind: String = "camera",
+        spaceId: String = "personal",
+        endedFiles: Int = 0,
+        error: String? = null
     ) =
-        """{"id":"$id","kind":"media_store","bucket_id":"$bucket","bucket_kind":"$kind","label":"$bucket",""" +
+        """{"id":"$id","space_id":"$spaceId","space_ended_files":$endedFiles,""" +
+            """"kind":"media_store","bucket_id":"$bucket","bucket_kind":"$kind","label":"$bucket",""" +
             """"path":"media_store:$bucket",""" +
             """"enabled":$enabled,"state":"idle","files_total":0,"files_done":0,"files_pending":$pending,""" +
             """"bytes_pending":0,""" +
-            """"one_shot":false,"since_ms":${sinceMs ?: "null"},"error":null,"last_scan_at":null}"""
+            """"one_shot":false,"since_ms":${sinceMs ?: "null"},""" +
+            """"error":${error?.let { "\"$it\"" } ?: "null"},"last_scan_at":null}"""
 
     fun status(pending: Int = 0, waiting: String = "{}", last: String? = "2026-11-24T09:57:00+00:00") =
         """{"pending":$pending,"waiting":$waiting,"uploaded_today":0,"last_backup_at":${last?.let {

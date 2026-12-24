@@ -275,8 +275,8 @@ creation of `apps/web` bound to the space on screen. How it works:
 - `useCurrentSpace()` gives the space on screen and the others; `spaceModel.ts` has the names, states and texts.
 
 The rest of Stage 37 fills these pieces in place. They are mounted, with their final props, and show nothing or almost
-nothing until then. Each owner edits only its own directory and i18n module (`i18n/{es,en}/<module>.ts`); nobody edits
-`App.tsx`, `routeConfig.ts`, `dictionary.ts` or the pages of Fotos and Drive.
+nothing until then; those of Library are built. Each owner edits only its own directory and i18n module
+(`i18n/{es,en}/<module>.ts`); nobody edits `App.tsx`, `routeConfig.ts`, `dictionary.ts` or the pages of Fotos and Drive.
 
 | Piece | File (`apps/web/src/`) | Props | i18n module | Owner |
 |---|---|---|---|---|
@@ -285,9 +285,9 @@ nothing until then. Each owner edits only its own directory and i18n module (`i1
 | `SpacesSection` (Ajustes › Espacios) | `features/settings/spaces/SpacesSection.tsx` | `onNavigate(href)` | `spacesPeople` | People |
 | `InvitePage` (`/invite`, also before the first run) | `features/spaces/join/InvitePage.tsx` | `link, member, onBack, onOpenSpace(id), onSetUp` | `spacesJoin` | Join |
 | `InvitationNote` (first run, when an invitation waits) | `features/spaces/join/InvitationNote.tsx` | `link` | `spacesJoin` | Join |
-| `SpaceNewsStrip` (Fotos) | `features/spaces/news/SpaceNewsStrip.tsx` | `space, onOpenAsset(id)` | `spacesNews` | Library |
-| `useSpaceTransfers` (menus and selection bars of Fotos and Drive) | `features/spaces/transfers/useSpaceTransfers.ts` | `{onDone}` → `{dialogs, itemsFor(selection \| null)}` | `spacesTransfers` | Library |
-| `BackupDestinationPicker` | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |
+| `SpaceNewsStrip` (Fotos), built | `features/spaces/news/SpaceNewsStrip.tsx` | `space, onOpenAsset(id)` | `spacesNews` | Library |
+| `useSpaceTransfers` (menus and selection bars of Fotos and Drive), built | `features/spaces/transfers/useSpaceTransfers.tsx` | `{onDone}` → `{dialogs, itemsFor(selection)}` | `spacesTransfers` | Library |
+| `BackupDestinationPicker`, built | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |
 
 Built: the People and Join pieces. How they work:
 
@@ -314,7 +314,66 @@ For the owners:
 - When the emojis of a verification do not match, the copy must say that removing the person is final for that Telegram
   account in this version: it cannot join the same space again.
 - The web answers the news with `seen` only; the desktop host posts the notifications and answers `notified`.
-- `itemsFor(null)` is "select all" of a timeline, a selection the engine holds: `POST /spaces/transfer` takes ids only.
+
+How the pieces of Library work:
+
+- `itemsFor` takes `{assetIds, folderIds}` or, for "select all" of a timeline, `{selectionId, count}`: the selection the
+  engine holds, sent alone. `onStarted` runs once the engine accepts it; Fotos lets its selection go there.
+- `features/spaces/transfers/transfersStore.ts` belongs to the window, not to a page. It reads `GET /spaces/transfers`
+  (on `jobs`; every 2 s while files are copied and 10 s while only the upload is left, or 10 and 30 s with the change
+  stream open), stops and forgets everything on `spaces_disabled`, and follows what is running through a change of page or space, an undo
+  included. The cards of Fotos and Drive show it; anywhere else its end is a toast. A list asked for before an action
+  never overwrites the answer of that action.
+- The engine keeps moves for 7 days: "Deshacer movimientos…", in the same menus, lists those that can still be undone,
+  also when no other space is left. The card offers the undo at any moment the engine says `undoable`, next to Cancelar
+  while files are being copied. Undoing trashes the copies in the target; a queued upload of one is not sent, but one
+  already in progress ends and stays with its file in that space's trash.
+- The confirmations of a transfer and of a backup destination cannot be closed while their request is out: the card
+  cancels or undoes. "Elegir una carpeta" needs a real folder, since the top of Drive is no `target_folder_id`.
+- The transfer cards go above any tray in the corner marked with `data-corner-tray` (Fotos, Drive and Downloads).
+- The news strip hides what was dismissed even when the mark could not be saved, until the entry grows. Its entries do
+  not say which samples are photos: in a mix, the strip asks for the file (`GET /photos/{id}`) when it is opened, and
+  shows it in its folder of Drive unless it is a photo or a video.
+- The backup picker reads the folder again before it lets the person confirm (the files an ended space left behind may
+  have changed) and sends `space_id` alone, or with `since_ms: null` when going back to Mi espacio with what was there.
+  When the folder's own space ended, the engine keeps its start point, so the picker names that date. It checks the
+  answer (`space_id`, `space_ended_files`, `error`) before it says that the change is done.
+
+#### Stage 38a. Android foundation and frame
+
+Done: the data layer, the space on screen, the chip and its sheet, "Todos mis espacios" in Buscar, the links, and the
+places below, already wired and showing nothing or a plain "not ready yet" page. Two writers fill them without touching
+shared files (`Routes.kt`, `BentoNavGraph.kt`, `BentoApp.kt`, the manifest, `SpacesHost.kt`, the library's screens).
+Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/dev/bento/feature/spaces/`.
+
+| Piece | File | Parameters | Owner |
+|---|---|---|---|
+| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People |
+| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People |
+| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People |
+| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People |
+| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `onContinueSetup`, `onDecline` | People |
+| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | the list works; notifications are missing | People |
+| `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library |
+| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(selection, onStarted)` with `SpaceTransferSelection(assetIds, folderIds, selectionIds, count)`; viewer, photo selection, Archivos item and selection | Library |
+| `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
+| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `folder: SpaceBackupFolder` (`sourceId`, `label`, `spaceId`, `error`, `endedFiles`, `sinceMs`), `onSelect(spaceId)`, `reload()`; folders of the backup chooser that are on or that an ended space left waiting | Library |
+| `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library |
+| `SpaceSlots.messages` | filled by `SpacesHost` | `BentoSnackbarHostState` over every screen, for results and undo; null in Compartir con Bento | Library |
+
+- `transferActions` stay offered when a selection covers photos that are not loaded: those come as `selectionIds`, the
+  tokens of `POST /photos/selection`, for the `selection_id` that `POST /spaces/transfer` will take. Until then the
+  writer resolves them or says why it cannot. `onStarted()` clears the selection.
+- `backupDestination`: call `onSelect` whenever the person picks, also the space it already had; the shell sends the
+  `PATCH` alone (contract §13). Call `reload()` just before asking about `endedFiles`.
+- Strings: `strings_spaces_people.xml` and `strings_spaces_join.xml` are People's, `strings_spaces_library.xml` is
+  Library's, `strings_spaces.xml` is shared and finished (`values` and `values-en`).
+- Every `/spaces` operation is already in `SpacesRepository` (`core/data`); its errors are `ApiProblem.code`. Tiles and
+  colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place that maps a color to its `space-*` tokens.
+- `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
+  existing screens do not change.
+- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, trash rows, "Se guardará en Familia" on
+  the upload surfaces, notifications, the goldens of `feature/spaces` and the emulator journeys.
 
 ### Stage 40. Integration gate
 

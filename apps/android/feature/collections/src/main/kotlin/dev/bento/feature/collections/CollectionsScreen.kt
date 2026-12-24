@@ -135,7 +135,8 @@ fun CollectionsContent(
                     BentoIcons.Heart,
                     StringsR.string.collections_favorites,
                     StringsR.string.collections_favorites_summary,
-                    navigation.openFavorites
+                    navigation.openFavorites,
+                    headline = favoritesTitle()
                 )
             }
             fullLine("videos") {
@@ -225,10 +226,16 @@ private fun HubHeading(text: String) {
 }
 
 @Composable
-private fun HubRow(icon: ImageVector, title: Int, summary: Int, onClick: () -> Unit) {
+private fun HubRow(
+    icon: ImageVector,
+    title: Int,
+    summary: Int,
+    onClick: () -> Unit,
+    headline: String = stringResource(title)
+) {
     val c = BentoTheme.colors
     ListRow(
-        headline = stringResource(title),
+        headline = headline,
         supporting = stringResource(summary),
         leading = {
             Box(Modifier.clip(BentoShapes.md).background(c.subtle).padding(10.dp)) {

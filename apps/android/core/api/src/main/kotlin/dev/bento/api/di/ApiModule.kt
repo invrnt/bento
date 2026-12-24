@@ -11,6 +11,8 @@ import dev.bento.api.BentoHttp
 import dev.bento.api.BinaryEndpoints
 import dev.bento.api.EngineEndpointProvider
 import dev.bento.api.EventsClient
+import dev.bento.api.SpaceErrorTransport
+import dev.bento.api.SpaceErrors
 import dev.bento.api.bentoImageLoader
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.loopbackOkHttp
@@ -41,7 +43,8 @@ object ApiModule {
 
     @Provides
     @Singleton
-    fun endpoints(http: BentoHttp): BentoEndpoints = BentoEndpoints(http)
+    fun endpoints(http: BentoHttp, errors: SpaceErrors): BentoEndpoints =
+        BentoEndpoints(SpaceErrorTransport(http, errors))
 
     @Provides
     @Singleton

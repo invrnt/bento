@@ -8,6 +8,7 @@ import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.UiCache
 import dev.bento.data.upload.ContentHandles
 import dev.bento.data.upload.ImportFailureLog
@@ -361,6 +362,32 @@ class ShareTest {
         await { vm.state.value.destination.name == "Trabajo" && !vm.state.value.loading }
         assertEquals(Destination("f_work", "Trabajo"), vm.state.value.destination)
         assertFalse(vm.state.value.library)
+    }
+
+    @Test
+    fun savesInMiEspacioUnlessAnotherSpaceIsChosen() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start(payload("content://p/1"), "Archivos", "Nota")
+        await { !vm.state.value.loading }
+        assertEquals(SpaceRef.PERSONAL_ID, vm.state.value.spaceId)
+        vm.save()
+        settle()
+        assertNull(importRequest().spaceId)
+    }
+
+    @Test
+    fun choosingASpaceStartsTheFolderOverAndStaysOutOfDirectShare() = runTest(main.dispatcher) {
+        val vm = vm()
+        vm.start(payload("content://docs/9"), "Archivos", "Nota")
+        await { !vm.state.value.loading }
+        assertEquals("f_last", vm.state.value.destination.id)
+        vm.setSpace(SpaceRef("space_family", "Familia"))
+        assertEquals(Destination(null, "Archivos", "space_family"), vm.state.value.destination)
+        vm.save()
+        settle()
+        assertEquals("space_family", importRequest().spaceId)
+        assertNull(importRequest().folderId)
+        assertEquals(listOf(listOf(Destination("f_last", "Recibos"))), published)
     }
 
     @Test

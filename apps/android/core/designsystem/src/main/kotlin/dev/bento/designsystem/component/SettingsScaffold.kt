@@ -1,4 +1,4 @@
-package dev.bento.feature.settings
+package dev.bento.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -25,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
@@ -37,7 +35,7 @@ import dev.bento.strings.R as StringsR
  * stays pinned under the scrolling content (the chooser's summary and primary button).
  */
 @Composable
-fun SettingsPage(
+public fun SettingsPage(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -100,10 +98,14 @@ fun SettingsPage(
 
 /** A compartment of related rows (`raised`, 14 dp radius) with an optional section title above it. */
 @Composable
-fun SettingsGroup(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+public fun SettingsGroup(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(modifier.fillMaxWidth()) {
         if (title != null) {
-            dev.bento.designsystem.component.SectionHeader(title)
+            SectionHeader(title)
         }
         Column(
             Modifier
@@ -118,7 +120,7 @@ fun SettingsGroup(modifier: Modifier = Modifier, title: String? = null, content:
 
 /** Plain explanatory text under a group (privacy, consequences). */
 @Composable
-fun SettingsNote(text: String, modifier: Modifier = Modifier) {
+public fun SettingsNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         color = BentoTheme.colors.inkMuted,
@@ -126,6 +128,3 @@ fun SettingsNote(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp)
     )
 }
-
-@Composable
-internal fun SectionSpacer() = Spacer(Modifier.height(8.dp))

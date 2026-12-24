@@ -13,6 +13,7 @@ import dev.bento.background.TransferScheduler
 import dev.bento.data.Invalidations
 import dev.bento.data.Outcome
 import dev.bento.data.attempt
+import dev.bento.designsystem.component.SpaceBackupFolder
 import dev.bento.engine.BentoEngine
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -506,6 +507,18 @@ class BackupViewModel internal constructor(
 
     private suspend fun refreshStatus() {
         (attempt { backup.status() } as? Outcome.Ok)?.let { ok -> _state.update { it.copy(status = ok.value) } }
+    }
+
+    /** `Guardar en`: sent also when it is the space the folder already had (that answers for an ended one), alone. */
+    fun setDestination(row: BucketRow, spaceId: String) {
+        val sourceId = row.sourceId ?: return
+        mutate { backup.setDestination(sourceId, spaceId) }
+    }
+
+    /** [row]'s destination read again from the engine, just before asking about its waiting photos; null on failure. */
+    suspend fun reloadDestination(row: BucketRow): SpaceBackupFolder? {
+        val sources = (attempt { backup.sources() } as? Outcome.Ok)?.value.orEmpty()
+        return sources.firstOrNull { it.id == row.sourceId }?.let { row.with(it).destination }
     }
 
     private fun mutate(block: suspend () -> Unit) {

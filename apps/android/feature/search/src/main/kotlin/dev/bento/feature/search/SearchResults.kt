@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -42,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.rememberAsyncImagePainter
 import dev.bento.api.BentoImage
 import dev.bento.api.generated.SearchItemResponse
+import dev.bento.data.SpaceRef
+import dev.bento.designsystem.component.Badge
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoIcon
@@ -111,7 +114,7 @@ internal fun Results(state: SearchState, actions: SearchActions) {
                 )
             }
         }
-        groups.forEach { (group, items) -> group(group, items, state.query, actions) }
+        groups.forEach { (group, items) -> group(group, items, state, actions) }
         if (state.nextCursor != null) {
             item {
                 BentoButton(
@@ -129,7 +132,7 @@ internal fun Results(state: SearchState, actions: SearchActions) {
 private fun LazyListScope.group(
     group: ResultGroup,
     items: List<SearchItemResponse>,
-    query: String,
+    state: SearchState,
     actions: SearchActions
 ) {
     val title = groupTitleRes(group)
@@ -140,18 +143,19 @@ private fun LazyListScope.group(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(items, key = { "${it.type}:${it.id}" }) { item -> PhotoHit(item, actions) }
+                items(items, key = { "${it.type}:${it.id}" }) { item -> PhotoHit(item, state, actions) }
             }
         }
     } else {
-        items(items, key = { "${it.type}:${it.id}" }) { item -> ResultRow(item, query, actions) }
+        items(items, key = { "${it.type}:${it.id}" }) { item -> ResultRow(item, state, actions) }
     }
 }
 
 @Composable
-private fun PhotoHit(item: SearchItemResponse, actions: SearchActions) {
+private fun PhotoHit(item: SearchItemResponse, state: SearchState, actions: SearchActions) {
     val loader = LocalBentoImageLoader.current
-    val label = stringResource(photoHitLabelRes(item), item.title)
+    val space = spaceText(item, state)
+    val label = listOfNotNull(stringResource(photoHitLabelRes(item), item.title), space).joinToString()
     val painter = if (loader != null &&
         item.assetId != null
     ) {
@@ -179,8 +183,22 @@ private fun PhotoHit(item: SearchItemResponse, actions: SearchActions) {
                 }
             }
         )
+        if (space != null) {
+            Badge(space, Modifier.align(Alignment.BottomStart).padding(4.dp).clearAndSetSemantics {})
+        }
         if (location != null) LocationMenu(menu, locationLabel, { menu = false }) { actions.onOpenLocation(location) }
     }
+}
+
+/** "En Familia" on the hits of `Todos mis espacios`; null when every hit is from the space on screen. */
+@Composable
+private fun spaceText(item: SearchItemResponse, state: SearchState): String? {
+    if (!state.allSpaces) return null
+    val name = when (item.spaceId) {
+        SpaceRef.PERSONAL_ID -> stringResource(StringsR.string.spaces_personal)
+        else -> state.spaces[item.spaceId] ?: stringResource(StringsR.string.spaces_unnamed)
+    }
+    return stringResource(StringsR.string.spaces_search_result, name)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -219,7 +237,8 @@ private fun LocationMenu(expanded: Boolean, label: String, onDismiss: () -> Unit
 const val OPEN_LOCATION_TAG = "search-open-location"
 
 @Composable
-private fun ResultRow(item: SearchItemResponse, query: String, actions: SearchActions) {
+private fun ResultRow(item: SearchItemResponse, state: SearchState, actions: SearchActions) {
+    val query = state.query
     val c = BentoTheme.colors
     val kind = resultKind(item)
     val reasons = MatchReasons.of(item)
@@ -233,8 +252,9 @@ private fun ResultRow(item: SearchItemResponse, query: String, actions: SearchAc
             stringResource(typeLabel)
         } else {
             resultSubtitle(item)
-        }
-    ).joinToString()
+        },
+        spaceText(item, state)
+    ).joinToString(" · ")
     val location = remember(item) { fileLocation(item) }
     val locationLabel = stringResource(openLocationLabelRes(item))
     var menu by remember { mutableStateOf(false) }

@@ -1,6 +1,7 @@
 package dev.bento.feature.settings
 
 import dev.bento.api.generated.BackupSuggestionResponse
+import dev.bento.designsystem.component.SpaceBackupFolder
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +48,17 @@ class BackupChooserTest {
             enabled = enabled,
             sinceMs = sinceMs
         )
+
+    @Test
+    fun `a folder has a destination while it is backed up or an ended space left it waiting`() {
+        val camera = row("b_cam", BucketKind.Camera, 10, sourceId = "s_1", enabled = true, sinceMs = 5)
+        assertEquals(SpaceBackupFolder("s_1", "b_cam", "personal", sinceMs = 5), camera.destination)
+        assertEquals(null, camera.copy(sourceId = null).destination)
+        val off = camera.copy(enabled = false)
+        assertEquals(null, off.destination)
+        assertEquals(3L, off.copy(spaceEndedFiles = 3).destination?.endedFiles)
+        assertEquals("space_ended", off.copy(error = "space_ended").destination?.error)
+    }
 
     @Test
     fun `recommended first, then screenshots, then by count`() {

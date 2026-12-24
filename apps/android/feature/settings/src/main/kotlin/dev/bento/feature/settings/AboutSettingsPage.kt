@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.bento.designsystem.component.ListRow
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsNote
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme

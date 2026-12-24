@@ -3,6 +3,8 @@ package dev.bento.feature.settings
 import android.net.Uri
 import dev.bento.api.generated.BackupSourceResponse
 import dev.bento.api.generated.BackupSuggestionResponse
+import dev.bento.data.SpaceRef
+import dev.bento.designsystem.component.SpaceBackupFolder
 import java.time.Instant
 import java.time.ZoneId
 
@@ -44,7 +46,11 @@ data class BucketRow(
     val pending: Int = 0,
     val scanned: Boolean = true,
     val error: String? = null,
-    val thumbnails: List<Uri> = emptyList()
+    val thumbnails: List<Uri> = emptyList(),
+    /** Where its photos are saved. */
+    val spaceId: String = SpaceRef.PERSONAL_ID,
+    /** Photos a space that ended left without a copy; they wait until the person chooses again. */
+    val spaceEndedFiles: Long = 0
 ) {
     val placeholder: Boolean get() = bucketId == null
 
@@ -54,8 +60,29 @@ data class BucketRow(
     /** Backed up right now (an enabled source). */
     val active: Boolean get() = sourceId != null && enabled
 
+    /** For its "Guardar en" row: a folder that is backed up, or one an ended space left waiting for an answer. */
+    val destination: SpaceBackupFolder?
+        get() {
+            val waiting = spaceEndedFiles > 0 || error == SPACE_ENDED
+            if (sourceId == null || !(enabled || waiting)) return null
+            return SpaceBackupFolder(sourceId, name, spaceId, error, spaceEndedFiles, sinceMs)
+        }
+
+    /** The same folder with what the engine says now about its source. */
+    fun with(source: BackupSourceResponse): BucketRow = copy(
+        sourceId = source.id,
+        enabled = source.enabled,
+        sinceMs = source.sinceMs,
+        error = source.error,
+        spaceId = source.spaceId,
+        spaceEndedFiles = source.spaceEndedFiles
+    )
+
     companion object {
         const val CAMERA_KEY = "camera:placeholder"
+
+        /** `BackupSource.error`: the shared space it was saved in is gone. */
+        const val SPACE_ENDED = "space_ended"
     }
 }
 
@@ -119,7 +146,9 @@ object BackupChooser {
                 pending = (source?.filesPending ?: 0L).toInt(),
                 scanned = source == null || source.lastScanAt != null,
                 error = source?.error,
-                thumbnails = s.bucketId?.let(thumbnails).orEmpty()
+                thumbnails = s.bucketId?.let(thumbnails).orEmpty(),
+                spaceId = source?.spaceId ?: SpaceRef.PERSONAL_ID,
+                spaceEndedFiles = source?.spaceEndedFiles ?: 0L
             )
         }
         return rows.sortedWith(order)

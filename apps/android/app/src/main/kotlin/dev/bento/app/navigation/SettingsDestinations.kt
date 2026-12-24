@@ -12,6 +12,7 @@ import dev.bento.feature.settings.SettingsNavigation
 import dev.bento.feature.settings.SettingsScreen
 import dev.bento.feature.settings.SettingsSection
 import dev.bento.feature.settings.StallDetector
+import dev.bento.feature.spaces.SpacesSettingsRow
 
 /** Navigation glue for Ajustes and Cuenta y actividad: features expose callbacks, the shell decides where they lead. */
 @Composable
@@ -56,7 +57,8 @@ internal fun SettingsDestination(navigator: Navigator, key: Route.Settings) {
             onReconnect = { navigator.navigate(Route.Reconnect) },
             // Importar de Telegram lives in Colecciones.
             onImportTelegram = { navigator.navigate(Route.Collections) },
-            onSignedOut = { navigator.reset(Route.Photos, Route.Reconnect) }
+            onSignedOut = { navigator.reset(Route.Photos, Route.Reconnect) },
+            spacesRow = { SpacesSettingsRow(onOpen = { navigator.navigate(Route.SpacesSettings) }) }
         ),
         initialSection = key.section?.let { runCatching { SettingsSection.valueOf(it) }.getOrNull() },
         siteUrl = BuildConfig.SITE_URL,

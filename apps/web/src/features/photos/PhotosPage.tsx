@@ -162,7 +162,12 @@ export function PhotosPage({
   });
   const transfers = useSpaceTransfers({ onDone: () => void refreshAll() });
   const selectionTransfers = () =>
-    transfers.itemsFor(selection.state.all ? null : { assetIds: [...selection.state.ids], folderIds: [] });
+    transfers.itemsFor({
+      onStarted: selection.clear,
+      ...(selection.state.all
+        ? { count: selection.state.all.count, selectionId: selection.state.all.selection_id }
+        : { assetIds: [...selection.state.ids], folderIds: [] }),
+    });
   const { bulkBusy, nextAsset, previousAsset, selectedAsset, selectedIndex, setSelectedAsset } = actions;
 
   function openMemory(item: MemoryItem) {

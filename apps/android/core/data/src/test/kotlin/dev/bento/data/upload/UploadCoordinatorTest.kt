@@ -2,7 +2,9 @@ package dev.bento.data.upload
 
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
+import dev.bento.data.CurrentSpace
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.testing.FakeApiTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -53,6 +55,10 @@ class UploadCoordinatorTest {
         }
     }
 
+    private val spaces = CurrentSpace()
+    private val family = SpaceRef("space_family", "Familia")
+    private val photo = listOf(PickedContent("content://media/1"))
+
     private fun TestScope.coordinator() =
         UploadCoordinator(
             api.endpoints(),
@@ -61,7 +67,8 @@ class UploadCoordinatorTest {
             MemoryFailures(),
             Invalidations(),
             backgroundScope,
-            pollMs = 10
+            pollMs = 10,
+            spaces = spaces
         )
 
     private fun sent(): BentoInterfacesHttpRoutesAndroidImportRequest = BentoJson.decodeFromString(
@@ -84,6 +91,38 @@ class UploadCoordinatorTest {
         coordinator().enqueue(listOf("content://media/1"), folderId = "f_1", mode = UploadCoordinator.MODE_FILES)
         advanceTimeBy(1_000)
         assertEquals("f_1", sent().folderId)
+    }
+
+    @Test
+    fun `an upload goes to the space of the screen that started it`() = runTest {
+        spaces.enabled = true
+        // The app is already in another space.
+        spaces.select(SpaceRef("space_other", "Piso"))
+        coordinator().submit(photo, UploadTarget(folderId = null, space = family))
+        spaces.reset()
+        advanceTimeBy(1_000)
+        assertEquals(family.id, sent().spaceId)
+    }
+
+    @Test
+    fun `with shared spaces on every import names its space, the personal one and folders included`() = runTest {
+        spaces.enabled = true
+        val uploads = coordinator()
+        uploads.submit(photo, UploadTarget(folderId = "f_1", space = SpaceRef.PERSONAL))
+        advanceTimeBy(1_000)
+        assertEquals("personal", sent().spaceId)
+        api.calls.clear()
+        uploads.submit(photo, UploadTarget(folderId = "f_2", space = family))
+        advanceTimeBy(1_000)
+        assertEquals("f_2", sent().folderId)
+        assertEquals(family.id, sent().spaceId)
+    }
+
+    @Test
+    fun `with shared spaces off nothing about them is sent`() = runTest {
+        coordinator().submit(photo, UploadTarget(folderId = null, space = SpaceRef.PERSONAL))
+        advanceTimeBy(1_000)
+        assertNull(sent().spaceId)
     }
 
     @Test

@@ -17,7 +17,11 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** Importado de Telegram and Enviar por Telegram: chats, a chat's media, import jobs, sending a copy. */
-class TelegramMediaRepository(private val api: BentoEndpoints, private val invalidations: Invalidations) {
+class TelegramMediaRepository(
+    private val api: BentoEndpoints,
+    private val invalidations: Invalidations,
+    private val spaces: CurrentSpace = CurrentSpace()
+) {
     /** Mensajes guardados first (the backend lists them first), then recent chats. */
     suspend fun chats(
         query: String? = null
@@ -31,7 +35,12 @@ class TelegramMediaRepository(private val api: BentoEndpoints, private val inval
     /** Imports in background (a job); [messageIds] null with [all] imports the whole chat's media. */
     suspend fun import(chatId: Long, messageIds: List<Long>?, all: Boolean): ImportResponse =
         api.importMedia(
-            BentoInterfacesHttpRoutesTelegramImportRequest(all = all, chatId = chatId, messageIds = messageIds)
+            BentoInterfacesHttpRoutesTelegramImportRequest(
+                all = all,
+                chatId = chatId,
+                messageIds = messageIds,
+                spaceId = spaces.wire()
+            )
         )
             .also { invalidations.invalidate(Topic.TIMELINE, Topic.DRIVE, Topic.ACTIVITY) }
 
@@ -175,11 +184,16 @@ data class DocumentEntry(
  * Documentos: a thin list from `GET /drive/tree` (the backend has no kind filter yet), capped at [maxNodes]
  * nodes; `truncated` tells the UI to say so. Newest first.
  */
-class DocumentsRepository(private val api: BentoEndpoints) {
+class DocumentsRepository(private val api: BentoEndpoints, private val spaces: CurrentSpace = CurrentSpace()) {
     data class Result(val items: List<DocumentEntry>, val truncated: Boolean)
 
     suspend fun documents(maxNodes: Int = 2_000): Result = parseDocuments(
-        api.driveTree(depth = MAX_TREE_DEPTH.toLong(), includeAssets = true, maxNodes = maxNodes.toLong())
+        api.driveTree(
+            depth = MAX_TREE_DEPTH.toLong(),
+            includeAssets = true,
+            maxNodes = maxNodes.toLong(),
+            space = spaces.wire()
+        )
     )
 
     companion object {
