@@ -118,8 +118,11 @@ class StringResourceParityTest {
     fun spanishManyFormsSayDe() {
         // Quantities that can never reach a million.
         val exempt = setOf("ds_code_progress")
-        // Placeholders that hold a person's name, not a quantity ("Ana movió …").
-        val people = setOf("activity_attention_space_bulk_trash" to "%2\$s")
+        // Placeholders that hold the name of a person or a space, not a quantity ("Ana movió …").
+        val names = setOf(
+            "activity_attention_space_bulk_trash" to "%2\$s",
+            "spaces_transfer_move_body" to "%1\$s"
+        )
         val factory = DocumentBuilderFactory.newInstance()
         val files = File(res, "values").listFiles { f ->
             f.name.startsWith("strings") && f.extension == "xml"
@@ -137,7 +140,7 @@ class StringResourceParityTest {
                 val many = byQuantity["many"].orEmpty()
                 for (match in Regex("(%\\d\\$[sd]) (\\p{L}+)").findAll(byQuantity["other"].orEmpty())) {
                     val (placeholder, word) = match.destructured
-                    if (word == "de" || (name to placeholder) in people) continue
+                    if (word == "de" || (name to placeholder) in names) continue
                     assertTrue(
                         "$name: many needs \"$placeholder de $word\" (got \"$many\")",
                         many.contains("$placeholder de ")

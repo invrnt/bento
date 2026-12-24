@@ -190,32 +190,64 @@ private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actio
     val preview = state.preview
     // Unlocking is all this phone needs: Bento is set up already.
     val locked = state.block == InvitationBlock.NeedsSetup(InvitationSetup.Unlock)
+    val open = state.block.isOpen
     InvitationPage(
-        invitationTitle(preview.owner.name, preview.space.name),
+        state.title(),
         SpaceLabel("", preview.space.name, preview.space.color)
     ) {
-        CenteredText(stringResource(StringsR.string.spaces_join_body))
-        CenteredText(stringResource(StringsR.string.spaces_join_private))
+        if (open) {
+            CenteredText(stringResource(StringsR.string.spaces_join_body))
+            CenteredText(stringResource(StringsR.string.spaces_join_private))
+        }
         when {
-            inSetup && !locked ->
+            open && inSetup && !locked ->
                 Callout(tone = CalloutTone.Info, body = stringResource(StringsR.string.spaces_join_setup))
 
             state.block != null -> BlockCallout(state.block, preview)
 
-            else -> {
-                TrustDates.long(preview.expiresAt)?.let {
-                    CenteredText(stringResource(StringsR.string.spaces_join_expires, it))
-                }
-                state.problem?.let {
-                    Callout(
-                        tone = CalloutTone.Danger,
-                        body = it.text(preview.space.name),
-                        announce = BentoAnnounce.Assertive
-                    )
-                }
-            }
+            else -> Offer(state)
         }
         InvitationButtons(state, inSetup, locked, actions)
+    }
+}
+
+/** Who invites, or what became of the invitation. */
+@Composable
+private fun InvitationState.Ready.title(): String {
+    val space = preview.space.name
+    return when (block) {
+        InvitationBlock.Own -> stringResource(StringsR.string.spaces_join_own_title, space)
+        InvitationBlock.Expired -> stringResource(StringsR.string.spaces_join_expired_title, space)
+        InvitationBlock.Used -> stringResource(StringsR.string.spaces_join_used_title, space)
+        InvitationBlock.Former -> stringResource(StringsR.string.spaces_join_former_title, space)
+        else -> invitationTitle(preview.owner.name, space)
+    }
+}
+
+/** Whether it still leads into the space, now or once something is solved: only then the page says what is inside. */
+private val InvitationBlock?.isOpen: Boolean
+    get() = when (this) {
+        null, InvitationBlock.Preparing, is InvitationBlock.Limit, is InvitationBlock.NeedsSetup -> true
+
+        InvitationBlock.Already,
+        InvitationBlock.Expired,
+        InvitationBlock.Former,
+        InvitationBlock.Own,
+        InvitationBlock.Used -> false
+    }
+
+/** Until when it can be used, and why the last try did not go through. */
+@Composable
+private fun Offer(state: InvitationState.Ready) {
+    TrustDates.long(state.preview.expiresAt)?.let {
+        CenteredText(stringResource(StringsR.string.spaces_join_expires, it))
+    }
+    state.problem?.let {
+        Callout(
+            tone = CalloutTone.Danger,
+            body = it.text(state.preview.space.name),
+            announce = BentoAnnounce.Assertive
+        )
     }
 }
 

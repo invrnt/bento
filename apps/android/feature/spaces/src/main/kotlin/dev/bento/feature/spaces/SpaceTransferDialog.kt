@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -81,7 +82,7 @@ internal fun TransferDialogBody(draft: TransferDraft, actions: TransferDialogAct
         if (!target.isPersonal) {
             Callout(
                 tone = CalloutTone.Info,
-                body = stringResource(StringsR.string.spaces_transfer_visible, name),
+                body = pluralStringResource(StringsR.plurals.spaces_transfer_visible, draft.selection.count, name),
                 icon = BentoIcons.Eye
             )
         }
@@ -146,8 +147,15 @@ private fun TransferDraft.consequence(target: String): String {
     if (!isMove) return stringResource(StringsR.string.spaces_transfer_copy_body, target)
     // Files are what an undo puts back, and nobody knows here whether a folder has any.
     val onlyFolders = selection.folderIds.size == selection.count
+    // What a folder holds are several originals.
+    val originals = if (selection.folderIds.isEmpty()) selection.count else MANY
     return listOfNotNull(
-        stringResource(StringsR.string.spaces_transfer_move_body, source.inSentence(), target),
+        pluralStringResource(
+            StringsR.plurals.spaces_transfer_move_body,
+            originals,
+            source.inSentence(),
+            target
+        ),
         stringResource(
             if (onlyFolders) {
                 StringsR.string.spaces_transfer_undo_folders
@@ -158,10 +166,16 @@ private fun TransferDraft.consequence(target: String): String {
         if (source.isPersonal) {
             null
         } else {
-            stringResource(StringsR.string.spaces_transfer_move_from_shared, source.inSentence())
+            pluralStringResource(
+                StringsR.plurals.spaces_transfer_move_from_shared,
+                selection.count,
+                source.inSentence()
+            )
         }
     ).joinToString(" ")
 }
+
+private const val MANY = 2
 
 /** No folder until one is picked: the top of Archivos is not a folder. */
 @Composable

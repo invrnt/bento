@@ -35,10 +35,15 @@ object SpaceFixtures {
         """{"items":[${(listOf(personal()) + shared).joinToString(",")}],"limit":4,""" +
             """"can_create":$canCreate,"enabled":$enabled}"""
 
-    fun join(id: String = "join_1", state: String = "waiting_approval", name: String = "Familia"): String =
+    fun join(
+        id: String = "join_1",
+        state: String = "waiting_approval",
+        name: String = "Familia",
+        readmission: Boolean = false
+    ): String =
         """{"id":"$id","state":"$state","space_id":"$FAMILY","space":{"name":"$name","color":"green"},""" +
             """"owner":{"name":"Ana"},"created_at":"2026-12-01T00:00:00Z",""" +
-            """"expires_at":"2026-12-08T00:00:00Z","safety_emojis":[],"error":null}"""
+            """"expires_at":"2026-12-08T00:00:00Z","readmission":$readmission,"safety_emojis":[],"error":null}"""
 
     fun joins(vararg joins: String): String = """{"items":[${joins.joinToString(",")}]}"""
 

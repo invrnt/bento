@@ -102,6 +102,7 @@ class ActivityLogicTest {
         assertEquals(AvatarStatus.Idle, o.avatar)
         assertEquals(StatusLine.UpToDate, o.status)
         assertEquals(1, o.news.size)
+        assertTrue("they do not use the warning colour", o.news.all { it.isNews })
     }
 
     @Test

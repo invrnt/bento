@@ -80,7 +80,7 @@ sealed interface AttentionEntry {
     }
 }
 
-private val AttentionEntry.isNews: Boolean get() = this is AttentionEntry.Backend && item.isNews
+internal val AttentionEntry.isNews: Boolean get() = this is AttentionEntry.Backend && item.isNews
 
 /** The single action of an attention item. */
 enum class AttentionAction {

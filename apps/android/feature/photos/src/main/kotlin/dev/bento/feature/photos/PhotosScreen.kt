@@ -59,9 +59,9 @@ import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
-import dev.bento.designsystem.component.SpaceUploadNote
 import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.format.formatCount
 import dev.bento.designsystem.format.pluralCountResource
@@ -329,37 +329,19 @@ fun PhotosContent(
 
                     PhotosLoad.Empty -> Column(Modifier.fillMaxSize()) {
                         card?.let { PhotosCardView(it, navigation, onDismissBackupCard) }
-                        if (backupProgress != null) {
+                        // The backup of the phone says nothing about a space of several people.
+                        if (backupProgress != null && LocalSharedSpace.current == null) {
                             FirstBackupEmptyState(
                                 progress = backupProgress,
                                 navigation = navigation,
                                 modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)
                             )
                         } else {
-                            EmptyState(
-                                title = stringResource(StringsR.string.photos_empty_title),
-                                body = stringResource(StringsR.string.photos_empty_body),
-                                icon = BentoIcons.Images,
+                            PhotosEmpty(
+                                navigation = navigation,
+                                onUpload = onUpload,
                                 modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)
-                            ) {
-                                Column {
-                                    BentoButton(
-                                        stringResource(StringsR.string.photos_empty_backup),
-                                        navigation.openBackupSettings,
-                                        variant = BentoButtonVariant.Primary,
-                                        leadingIcon = BentoIcons.Smartphone,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    BentoButton(
-                                        stringResource(StringsR.string.photos_empty_upload),
-                                        onUpload,
-                                        variant = BentoButtonVariant.Secondary,
-                                        leadingIcon = BentoIcons.Upload,
-                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                    )
-                                    SpaceUploadNote(Modifier.padding(top = 12.dp))
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -599,6 +581,45 @@ private fun backupDetail(progress: BackupLiveProgress): String {
         null
     }
     return listOfNotNull(countPart, bytesPart).joinToString(" · ")
+}
+
+/** Nothing yet. In a shared space it says who will see what is added, and leaves out the backup of the phone. */
+@Composable
+private fun PhotosEmpty(navigation: PhotosNavigation, onUpload: () -> Unit, modifier: Modifier = Modifier) {
+    val space = LocalSharedSpace.current
+    EmptyState(
+        title = if (space == null) {
+            stringResource(StringsR.string.photos_empty_title)
+        } else {
+            stringResource(StringsR.string.spaces_empty_photos, space.name)
+        },
+        body = if (space == null) {
+            stringResource(StringsR.string.photos_empty_body)
+        } else {
+            stringResource(StringsR.string.spaces_empty_body, space.name)
+        },
+        icon = BentoIcons.Images,
+        modifier = modifier
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (space == null) {
+                BentoButton(
+                    stringResource(StringsR.string.photos_empty_backup),
+                    navigation.openBackupSettings,
+                    variant = BentoButtonVariant.Primary,
+                    leadingIcon = BentoIcons.Smartphone,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            BentoButton(
+                stringResource(StringsR.string.photos_empty_upload),
+                onUpload,
+                variant = if (space == null) BentoButtonVariant.Secondary else BentoButtonVariant.Primary,
+                leadingIcon = BentoIcons.Upload,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 @Composable

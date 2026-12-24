@@ -34,6 +34,9 @@ turns `[Unreleased]` into the dated release section.
   can also take what it already had.
 - **Android**: with shared spaces turned on, Actividad says what happened in them and takes you there, Ajustes ›
   Avanzado shows how each space is syncing, and a notification opens the place it is about also when the app was closed.
+- **Android**: with shared spaces turned on, asking for your access back shows the emojis to compare with the organizer,
+  what you leave or delete yourself is said as yours and leaves no notice, and an empty space says who will see what you
+  add.
 
 ### Fixed
 

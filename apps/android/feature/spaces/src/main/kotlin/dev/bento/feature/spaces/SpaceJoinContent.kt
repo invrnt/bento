@@ -19,6 +19,9 @@ private enum class JoinStage {
     Lost,
     Failed,
     Waiting,
+
+    /** Already in the space: the organizer compares the emojis before giving the keys again. */
+    Readmission,
     Cancelled,
     Arriving
 }
@@ -36,6 +39,8 @@ private val InvitationState.Following.stage: JoinStage
 
         join.state == JoinStates.WAITING -> JoinStage.Waiting
 
+        join.awaitsReadmission -> JoinStage.Readmission
+
         join.state == JoinStates.CANCELLED -> JoinStage.Cancelled
 
         else -> JoinStage.Arriving
@@ -52,6 +57,7 @@ internal fun FollowedJoin(state: InvitationState.Following, actions: InvitationA
             JoinStage.Lost -> Ended(actions, stringResource(StringsR.string.spaces_join_ended_gone))
             JoinStage.Failed -> Ended(actions, join.failureText(), shutOut = join.mayBeShutOut)
             JoinStage.Waiting -> Waiting(join, actions)
+            JoinStage.Readmission -> Readmission(join, actions)
             JoinStage.Cancelled -> Cancelled(actions)
             JoinStage.Arriving -> Arriving(state, actions)
         }
@@ -63,18 +69,15 @@ private fun SpaceJoinResponse.title(stage: JoinStage): String = when (stage) {
     JoinStage.Inside -> stringResource(StringsR.string.spaces_join_ready_title, space.name)
     JoinStage.Lost, JoinStage.Failed -> stringResource(StringsR.string.spaces_join_ended_title, space.name)
     JoinStage.Waiting -> stringResource(StringsR.string.spaces_join_waiting_title, space.name)
+    JoinStage.Readmission -> stringResource(StringsR.string.spaces_join_readmission_title, inviter(owner.name))
     JoinStage.Cancelled -> invitationTitle(owner.name, space.name)
     JoinStage.Arriving -> stringResource(StringsR.string.spaces_join_joining_title, space.name)
 }
 
 @Composable
 private fun Waiting(join: SpaceJoinResponse, actions: InvitationActions) {
-    val owner = inviter(join.owner.name)
-    CenteredText(stringResource(StringsR.string.spaces_join_waiting_body, owner))
-    if (join.safetyEmojis.isNotEmpty()) {
-        BodyText(stringResource(StringsR.string.spaces_join_waiting_emojis, owner))
-        SafetyEmojis(join.safetyEmojis)
-    }
+    CenteredText(stringResource(StringsR.string.spaces_join_waiting_body, inviter(join.owner.name)))
+    JoinEmojis(join)
     TrustDates.long(join.expiresAt)?.let {
         CenteredText(stringResource(StringsR.string.spaces_join_waiting_until, it))
     }
@@ -84,6 +87,13 @@ private fun Waiting(join: SpaceJoinResponse, actions: InvitationActions) {
         { actions.onAskCancel(true) },
         variant = BentoButtonVariant.Ghost
     )
+}
+
+/** Nobody has to let them in again, and it cannot be cancelled: all that is left is comparing. */
+@Composable
+private fun Readmission(join: SpaceJoinResponse, actions: InvitationActions) {
+    JoinEmojis(join)
+    CloseButton(actions, BentoButtonVariant.Primary)
 }
 
 /** Let in, and the keys are on their way. There is no date to show: this has no deadline a person can act on. */

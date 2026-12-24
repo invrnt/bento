@@ -1,5 +1,6 @@
 package dev.bento.feature.viewer
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -16,7 +17,10 @@ import androidx.test.core.app.ApplicationProvider
 import dev.bento.api.AssetPaths
 import dev.bento.api.generated.AssetResponse
 import dev.bento.api.generated.AssetSourceResponse
+import dev.bento.api.generated.SpacePerson
 import dev.bento.designsystem.component.BentoSnackbarHostState
+import dev.bento.designsystem.component.LocalSpaceSlots
+import dev.bento.designsystem.component.SpaceSlots
 import dev.bento.designsystem.theme.BentoMediaTheme
 import dev.bento.feature.photos.LocalBentoImageLoader
 import dev.bento.feature.photos.MediaSamples
@@ -168,7 +172,12 @@ class ViewerEditsTest {
     }
 
     @Composable
-    private fun Viewer(harness: MediaTestHarness, infoOpen: Boolean = false) {
+    private fun Viewer(
+        harness: MediaTestHarness,
+        infoOpen: Boolean = false,
+        photo: AssetResponse = motionPhoto,
+        photoDetail: AssetResponse = detail
+    ) {
         CompositionLocalProvider(
             LocalBentoImageLoader provides remember {
                 fakeImageLoader(ApplicationProvider.getApplicationContext())
@@ -176,11 +185,11 @@ class ViewerEditsTest {
         ) {
             BentoMediaTheme(reducedMotion = true) {
                 ViewerContent(
-                    items = ViewerItems.Fixed(listOf(motionPhoto)),
-                    opening = motionPhoto,
+                    items = ViewerItems.Fixed(listOf(photo)),
+                    opening = photo,
                     initialPage = 0,
                     expectedCount = 1,
-                    info = ViewerInfo(motionPhoto.id, loaded = true, detail = detail),
+                    info = ViewerInfo(photo.id, loaded = true, detail = photoDetail),
                     actions = harness.actions,
                     busy = false,
                     snackbar = remember { BentoSnackbarHostState() },
@@ -212,6 +221,24 @@ class ViewerEditsTest {
         compose.onNodeWithText("Fecha estimada por el nombre del archivo · Editar").assertExists()
         compose.onNodeWithText("Añadido desde Pixel de Ana").assertExists()
         compose.onNodeWithText("Versión editada · la anterior está en la Papelera").assertExists()
+    }
+
+    @Test
+    fun `in a shared space the person who added it takes the place of the device`() {
+        val carlos = SpacePerson(name = "Carlos", userId = 9)
+        val slots = SpaceSlots(addedBy = { Text("Añadido por ${it.name}") })
+        compose.setContent {
+            CompositionLocalProvider(LocalSpaceSlots provides slots) {
+                Viewer(
+                    harness(),
+                    infoOpen = true,
+                    photo = motionPhoto.copy(addedBy = carlos),
+                    photoDetail = detail.copy(addedBy = carlos)
+                )
+            }
+        }
+        await { compose.onAllNodes(hasText("Añadido por Carlos")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Añadido desde", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -242,10 +242,13 @@ class SpacePeopleUiTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("Cancelar la solicitud para entrar a Piso").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Cancelar la solicitud para entrar a Viaje")
+        compose.onNodeWithContentDescription("Cancelar la solicitud para entrar en Piso").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cancelar la solicitud para entrar en Viaje")
             .performScrollTo()
             .performClick()
         assertEquals(listOf<String?>("join_1"), cancelled)
+        compose.onNodeWithText("Todavía no compartes ningún espacio").assertDoesNotExist()
+        compose.onNodeWithText("Tus espacios compartidos").assertDoesNotExist()
+        button("Crear un espacio compartido…").assertIsEnabled()
     }
 }

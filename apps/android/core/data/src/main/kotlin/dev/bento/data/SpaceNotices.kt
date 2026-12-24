@@ -43,7 +43,7 @@ internal object SpaceNotices {
             if (open.isNotEmpty()) addAll(aboutOpenSpaces)
             if (open.any { it.pendingRequests > 0 }) add(JOIN_REQUEST)
             if (spaces.any { it.state == SpaceValues.REMOVED }) add(REMOVED)
-            if (spaces.any { it.state == SpaceValues.CLOSED }) add(CLOSED)
+            if (spaces.any { it.state == SpaceValues.CLOSED && !it.endedByMe }) add(CLOSED)
         }
     }
 }

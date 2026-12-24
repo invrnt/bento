@@ -37,7 +37,7 @@
     <string name="spaces_people_menu_verify">Verify…</string>
     <string name="spaces_people_menu_unverify">Clear the verified mark</string>
     <string name="spaces_people_menu_remove">Remove from %1$s…</string>
-    <string name="spaces_people_unverified">%1$s is no longer marked as verified</string>
+    <string name="spaces_people_unverified">You removed the verified mark from %1$s</string>
     <string name="spaces_people_organizer">whoever organizes the space</string>
     <string name="spaces_edit">Change name and color</string>
     <string name="spaces_edit_body">Everyone in the space will see it this way.</string>
@@ -69,7 +69,7 @@
     <string name="spaces_verify_title">Verify %1$s</string>
     <string name="spaces_verify_body">Check with %1$s, in person or on a call, that they see the same emojis in their Bento. That way you know nobody got in between.</string>
     <string name="spaces_verify_where">%1$s can find them in People, under “Verify…” next to your name.</string>
-    <string name="spaces_verify_done">%1$s is verified</string>
+    <string name="spaces_verify_done">You verified %1$s</string>
     <string name="spaces_invitations_title">Invitations</string>
     <string name="spaces_invitations_body">Each one works for one person.</string>
     <string name="spaces_invitation_row">Created %1$s</string>

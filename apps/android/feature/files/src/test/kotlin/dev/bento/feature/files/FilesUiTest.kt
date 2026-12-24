@@ -1,7 +1,9 @@
 package dev.bento.feature.files
 
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -27,6 +29,8 @@ import dev.bento.api.generated.DriveBreadcrumbResponse
 import dev.bento.data.upload.UploadRow
 import dev.bento.data.upload.UploadStatus
 import dev.bento.data.upload.UploadsState
+import dev.bento.designsystem.component.LocalSharedSpace
+import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.designsystem.theme.BentoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,6 +67,23 @@ class FilesUiTest {
         compose.onNodeWithText("Ordenado por nombre").assertExists()
         val notes = compose.onNode(hasText("Notas de la reunión.md"), useUnmergedTree = false).fetchSemanticsNode()
         assertEquals("Solo en este teléfono", notes.config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    fun anEmptySharedSpaceSaysWhoWillSeeWhatIsAdded() {
+        var root by mutableStateOf(true)
+        compose.setContent {
+            BentoTheme {
+                CompositionLocalProvider(LocalSharedSpace provides SpaceLabel("space_family", "Familia", "green")) {
+                    FilesEmpty(root, onNew = {})
+                }
+            }
+        }
+        compose.onNodeWithText("Todavía no hay archivos en Familia").assertIsDisplayed()
+        compose.onNodeWithText("Lo que añadas aquí lo verán todas las personas de Familia.").assertIsDisplayed()
+        compose.runOnUiThread { root = false }
+        compose.onNodeWithText("Esta carpeta está vacía").assertIsDisplayed()
+        compose.onNodeWithText("Lo que añadas aquí lo verán todas las personas de Familia.").assertIsDisplayed()
     }
 
     @Test

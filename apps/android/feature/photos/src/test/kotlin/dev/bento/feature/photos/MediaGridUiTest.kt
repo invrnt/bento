@@ -23,7 +23,9 @@ import androidx.test.core.app.ApplicationProvider
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.FloatingAction
+import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.component.LocalSpaceSlots
+import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.designsystem.component.SpaceSlots
 import dev.bento.designsystem.component.SpaceTransferAction
 import dev.bento.designsystem.component.SpaceTransferSelection
@@ -479,5 +481,20 @@ class PhotosContentTest {
         compose.onNodeWithText("Respalda las fotos de este teléfono").assertIsDisplayed()
         compose.onNodeWithText("Tus fotos aparecerán aquí").assertIsDisplayed()
         compose.onNodeWithText("Subir fotos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an empty shared space says who will see what is added`() {
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                CompositionLocalProvider(LocalSharedSpace provides SpaceLabel("space_family", "Familia", "green")) {
+                    Screen(harness(), load = PhotosLoad.Empty, selection = remember { SelectionState() })
+                }
+            }
+        }
+        compose.onNodeWithText("Todavía no hay fotos en Familia").assertIsDisplayed()
+        compose.onNodeWithText("Lo que añadas aquí lo verán todas las personas de Familia.").assertIsDisplayed()
+        compose.onNodeWithText("Subir fotos").assertIsDisplayed()
+        compose.onNodeWithText("Respaldar fotos del teléfono").assertDoesNotExist()
     }
 }

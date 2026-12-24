@@ -119,7 +119,7 @@
     <string name="activity_action_open_space">Abrir el espacio</string>
     <string name="activity_action_open_space_trash">Ver papelera</string>
     <string name="activity_attention_space_unnamed">un espacio compartido</string>
-    <string name="activity_attention_space_join_request">%2$s quiere entrar a %1$s</string>
+    <string name="activity_attention_space_join_request">%2$s quiere entrar en %1$s</string>
     <string name="activity_attention_space_join_request_body">Comprueba quién es antes de aceptar.</string>
     <string name="activity_attention_space_joined">Ya estás en %1$s</string>
     <string name="activity_attention_space_joined_body">Todo lo que añadas ahí lo verán las demás personas.</string>

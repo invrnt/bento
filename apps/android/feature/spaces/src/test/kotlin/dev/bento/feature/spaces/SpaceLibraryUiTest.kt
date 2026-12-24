@@ -70,9 +70,23 @@ class SpaceLibraryUiTest {
     fun aMoveSaysWhoWillSeeItAndEverythingThatGoes() {
         dialog(TransferDraft(SpaceValues.MOVE, SpaceRef.PERSONAL, listOf(family), folder))
         compose.onNodeWithText("Mover 1 carpeta a Familia").assertIsDisplayed()
-        compose.onNodeWithText("Los verán todas las personas de Familia.").assertExists()
+        compose.onNodeWithText("Lo verán todas las personas de Familia.").assertExists()
+        compose.onNodeWithText("Los originales irán", substring = true).assertExists()
         compose.onNodeWithText("1 carpeta y todo lo que contiene.").assertExists()
         compose.onNodeWithText("Mover").assertIsEnabled()
+    }
+
+    @Test
+    fun oneItemIsSaidInSingular() {
+        val photo = SpaceTransferSelection(listOf("a1"))
+        var draft by mutableStateOf(TransferDraft(SpaceValues.MOVE, SpaceRef.PERSONAL, listOf(family), photo))
+        show { SpaceDialogCard("", {}) { TransferDialogBody(draft, TransferDialogActions()) } }
+        compose.onNodeWithText("Lo verán todas las personas de Familia.").assertExists()
+        compose.onNodeWithText("El original irá a la papelera de tu espacio", substring = true).assertExists()
+        compose.runOnUiThread { draft = TransferDraft(SpaceValues.MOVE, family, listOf(SpaceRef.PERSONAL), photo) }
+        compose.onNodeWithText("Dejarán de verlo las demás personas", substring = true).assertExists()
+        compose.runOnUiThread { draft = draft.copy(selection = SpaceTransferSelection(listOf("a1", "a2"))) }
+        compose.onNodeWithText("Dejarán de verlos las demás personas", substring = true).assertExists()
     }
 
     @Test

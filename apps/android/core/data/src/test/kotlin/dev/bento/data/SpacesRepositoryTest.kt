@@ -137,7 +137,7 @@ class SpacesRepositoryTest {
         val repository = repository()
         repository.refresh()
         repository.select(FAMILY)
-        answer(SpaceFixtures.space(state = "closed"))
+        answer(SpaceFixtures.space(state = "closed", role = "member"))
         repository.refresh()
         assertTrue(current.value.isPersonal)
         assertEquals(SpaceNotice.Unavailable("Familia"), repository.notice.value)
@@ -265,11 +265,40 @@ class SpacesRepositoryTest {
         val repository = repository()
         repository.refresh()
         repository.select(FAMILY)
-        answer(SpaceFixtures.space(state = "left"))
+        answer(SpaceFixtures.space(state = "left", role = "member"))
         repository.leave(FAMILY)
         assertTrue(current.value.isPersonal)
         assertNull(repository.notice.value)
         assertTrue(transport.calls.any { it.path.endsWith("/leave") })
+    }
+
+    @Test
+    fun `what the person ended elsewhere needs no notice and asks for nothing`() = runTest {
+        for ((state, role) in listOf("left" to "member", "closed" to "owner")) {
+            answer(SpaceFixtures.space(role = role))
+            val repository = repository()
+            repository.refresh()
+            repository.select(FAMILY)
+            answer(SpaceFixtures.space(state = state, role = role))
+            repository.refresh()
+            assertTrue(state, current.value.isPersonal)
+            assertNull(state, repository.notice.value)
+            assertFalse(state, (repository.state.value as SpacesState.Ready).attention)
+        }
+    }
+
+    @Test
+    fun `a request that fails while the person deletes the space needs no notice`() = runTest {
+        answer(SpaceFixtures.space().replace(""""deleting":false""", """"deleting":true"""))
+        val repository = repository()
+        repository.refresh()
+        repository.select(FAMILY)
+        answer()
+        transport.fail("GET /api/drive/items", 404, "space_not_found")
+        attempt { endpoints.driveItems(space = current.wire()) }
+        runCurrent()
+        assertTrue(current.value.isPersonal)
+        assertNull(repository.notice.value)
     }
 
     @Test

@@ -104,7 +104,7 @@ class ActivityUiTest {
     fun everyNoticeAboutASpaceSaysWhatHappenedAndWhere() {
         screen(ActivityFixtures.overview(ActivityFixtures.SPACES))
         listOf(
-            "Carlos quiere entrar a Familia",
+            "Carlos quiere entrar en Familia",
             "Ya estás en Familia",
             "Luis entró en Familia",
             "Ya no formas parte de Viaje",
