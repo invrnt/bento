@@ -25,6 +25,9 @@ turns `[Unreleased]` into the dated release section.
   before setting Bento up. Everything is in the page Personas of each space and in Ajustes › Espacios.
 - **Desktop**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
   undo), see what others added at the top of Fotos, and choose which space each backup folder saves to.
+- **Android**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
+  undo), see and be notified of what others added, choose which space each backup folder and each share saves to, and
+  see in the shared trash who deleted what and what you may delete forever.
 
 ### Fixed
 

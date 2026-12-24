@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.ApiException
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.data.CurrentSpace
 import dev.bento.data.SpaceRef
 import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.UploadCoordinator
@@ -55,8 +56,9 @@ data class ShareState(
      * goes to a folder as before.
      */
     val library: Boolean = false,
-    /** The space it is saved to. Always Mi espacio at first: nothing private moves by accident. */
-    val spaceId: String = SpaceRef.PERSONAL_ID
+    /** The space it is saved to: the one of the last share, always named. A Direct Share is personal. */
+    val spaceId: String = SpaceRef.PERSONAL_ID,
+    val spaceName: String? = null
 ) {
     val readable: List<SharedDescription> get() = items.filter { it.readable }
     val unreadable: List<SharedDescription> get() = items.filterNot { it.readable }
@@ -80,7 +82,8 @@ class ShareViewModel @Inject constructor(
     private val files: FilesRepository,
     private val api: BentoEndpoints,
     private val notes: NoteStore,
-    private val directShare: DirectShare
+    private val directShare: DirectShare,
+    private val current: CurrentSpace = CurrentSpace()
 ) : ViewModel() {
     private val _state = MutableStateFlow(ShareState())
     val state: StateFlow<ShareState> = _state.asStateFlow()
@@ -89,15 +92,20 @@ class ShareViewModel @Inject constructor(
     private var space = SpaceRef.PERSONAL
     private var root = ""
 
+    /** A Direct Share says nothing about where the next share goes, unless a space was chosen in it. */
+    private var remembers = true
+
     fun start(payload: SharePayload, rootName: String, noteFallback: String) {
         if (started) return
         started = true
         root = rootName
+        // Direct Share only offers folders of Mi espacio.
+        if (payload.shortcutFolderId == null) setSpace(current.shareSpace) else remembers = false
         val recent = preferences.recentDestinations(space)
         val destination =
             payload.shortcutFolderId?.let { id -> recent.firstOrNull { it.id == id } ?: Destination(id, rootName) }
                 ?: recent.firstOrNull()
-                ?: Destination(null, rootName)
+                ?: Destination(null, rootName, space.id)
         val note = if (payload.noteOnly) payload.text else null
         _state.update {
             it.copy(
@@ -127,12 +135,15 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun resolveName(folderId: String) = viewModelScope.launch {
+        val asked = space
         val name = try {
-            files.listing(folderId, space = space).breadcrumbs.lastOrNull()?.name
+            files.listing(folderId, space = asked).breadcrumbs.lastOrNull()?.name
         } catch (error: ApiException) {
             null
         }
-        if (name != null) _state.update { it.copy(destination = Destination(folderId, name)) }
+        // Another space or folder may have been chosen meanwhile.
+        if (name == null || asked.id != space.id) return@launch
+        _state.update { if (it.destination.id == folderId) it.copy(destination = Destination(folderId, name)) else it }
     }
 
     fun showPicker(picker: SharePicker?) {
@@ -146,12 +157,18 @@ class ShareViewModel @Inject constructor(
 
     /** "Guardar en: …": the folder and the album belong to the space, so both start over in [next]. */
     fun setSpace(next: SpaceRef) {
-        if (next.id == space.id) return
+        if (next.id == space.id) {
+            space = next
+            _state.update { it.copy(spaceName = next.name) }
+            return
+        }
         space = next
+        remembers = true
         folderBrowser.bind(next)
         _state.update {
             it.copy(
                 spaceId = next.id,
+                spaceName = next.name,
                 destination = preferences.recentDestinations(next).firstOrNull()
                     ?: Destination(null, root, next.id),
                 album = null,
@@ -175,8 +192,10 @@ class ShareViewModel @Inject constructor(
         }
     }
 
-    fun setDestination(destination: Destination) =
-        _state.update { it.copy(destination = destination, picker = null, library = false) }
+    /** A folder of the space being saved to: the picker does not know which one that is. */
+    fun setDestination(destination: Destination) = _state.update {
+        it.copy(destination = destination.copy(spaceId = space.id), picker = null, library = false)
+    }
 
     fun setAlbum(album: AlbumResponse?) = _state.update { it.copy(album = album, picker = null) }
 
@@ -187,6 +206,7 @@ class ShareViewModel @Inject constructor(
     fun save(): Boolean {
         val state = _state.value
         if (!state.canSave) return false
+        if (remembers && current.enabled) current.shareSpace = space
         val picked =
             state.items.map {
                 PickedContent(

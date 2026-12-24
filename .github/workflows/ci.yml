@@ -279,7 +279,7 @@ jobs:
       - name: Drift, ktlint, detekt, unit and screenshot tests, debug build
         working-directory: apps/android
         run: >-
-          ./gradlew --console=plain
+          ./gradlew --console=plain --continue
           :core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift
           ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug
           -PbentoCargoJobs=4

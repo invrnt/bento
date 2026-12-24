@@ -16,15 +16,19 @@ import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.TelegramMediaResponse
 import dev.bento.api.generated.TrashItemResponse
 import dev.bento.data.AlbumsRepository
+import dev.bento.data.CurrentSpace
 import dev.bento.data.DocumentsRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.Outcome
 import dev.bento.data.SessionRepository
+import dev.bento.data.SpacesRepository
 import dev.bento.data.TelegramMediaRepository
 import dev.bento.data.TimelineEntry
 import dev.bento.data.TimelineFilter
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Topic
 import dev.bento.data.TrashRepository
+import dev.bento.data.attempt
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.feature.photos.AccountSummary
 import dev.bento.feature.photos.GridCell
@@ -34,6 +38,7 @@ import dev.bento.feature.photos.ViewerSessions
 import dev.bento.feature.photos.toGridCells
 import dev.bento.strings.R as StringsR
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +48,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Generic load state for list screens. */
@@ -415,7 +421,10 @@ data class TrashItem(
     val sizeBytes: Long,
     val deletedAt: String?,
     val purgeAt: String?,
-    val hasThumbnail: Boolean
+    val hasThumbnail: Boolean,
+    /** Shared spaces only: who sent it to the trash, and the user id of who added it. */
+    val deletedBy: String? = null,
+    val addedBy: Long? = null
 ) {
     companion object {
         fun from(item: TrashItemResponse): TrashItem = TrashItem(
@@ -425,7 +434,9 @@ data class TrashItem(
             sizeBytes = item.sizeBytes,
             deletedAt = item.deletedAt,
             purgeAt = item.purgeAt,
-            hasThumbnail = item.thumbnailUrl != null
+            hasThumbnail = item.thumbnailUrl != null,
+            deletedBy = item.deletedBy?.name,
+            addedBy = item.addedBy?.userId
         )
 
         /** Whole days left before [purgeAt] (0 = today), from [nowMs]. */
@@ -443,22 +454,82 @@ data class TrashItem(
 class TrashViewModel @Inject constructor(
     private val trash: TrashRepository,
     private val timeline: TimelineRepository,
+    private val spaces: SpacesRepository,
+    current: CurrentSpace,
     val imageLoader: ImageLoader
 ) : ViewModel() {
+    /** The space this trash belongs to, whatever is on screen when an answer arrives. */
+    private val space = current.value
     val items: Flow<PagingData<TrashItem>> = trash.items().map { data -> data.map { TrashItem.from(it) } }
         .cachedIn(viewModelScope)
-    private val _summary = MutableStateFlow<Pair<Int, Long>?>(null)
-    val summary: StateFlow<Pair<Int, Long>?> = _summary.asStateFlow()
+    private val _summary = MutableStateFlow<TrashRepository.Summary?>(null)
+    val summary: StateFlow<TrashRepository.Summary?> = _summary.asStateFlow()
+    private val _shared = MutableStateFlow(SharedTrash.of(space, spaces.state.value))
+
+    /** Null in Mi espacio. */
+    val shared: StateFlow<SharedTrash?> = _shared.asStateFlow()
+    private var people: Job? = null
+    private var counting: Job? = null
     private val _message = MutableStateFlow<UiText?>(null)
     val message: StateFlow<UiText?> = _message.asStateFlow()
+
+    init {
+        if (!space.isPersonal) loadShared()
+    }
+
+    private fun loadShared() {
+        spaces.state.onEach { state ->
+            _shared.update { known ->
+                SharedTrash.of(space, state)?.keeping(known)
+            }
+        }.launchIn(viewModelScope)
+        people = askPeople()
+    }
+
+    private fun askPeople(): Job = viewModelScope.launch {
+        val members = (attempt { spaces.members(space.id) } as? Outcome.Ok)?.value
+        _shared.update { it?.knowing(members) }
+    }
+
+    /** Waits for the list of people, and asks for it again when it could not be read. */
+    private suspend fun knowsMine(): Boolean {
+        fun known() = _shared.value?.knowsMine == true
+        if (known()) return true
+        people?.join()
+        if (!known()) people = askPeople().also { it.join() }
+        return known()
+    }
 
     fun messageShown() {
         _message.value = null
     }
 
     fun loadSummary() {
-        viewModelScope.launch { _summary.value = runCatching { trash.summary() }.getOrNull() }
+        counting?.cancel()
+        counting = viewModelScope.launch {
+            if (space.isPersonal) {
+                _summary.value = (attempt { trash.summary(space) } as? Outcome.Ok)?.value
+            } else {
+                countShared()
+            }
+        }
     }
+
+    /** What goes and what stays depends on whose each item is, so people come first and then the items. */
+    private suspend fun countShared() {
+        // Another person may have changed it since: an old count never stands for this one.
+        _summary.value = null
+        _shared.update { it?.copy(stays = null, countFailed = false) }
+        val total = if (knowsMine()) {
+            (attempt { trash.summary(space, SHARED_PAGES, ::isTheirs) } as? Outcome.Ok)?.value
+        } else {
+            null
+        }
+        _summary.value = total
+        _shared.update { it?.copy(stays = total?.stays, countFailed = total == null) }
+    }
+
+    private fun isTheirs(item: TrashItemResponse): Boolean = _shared.value?.canPurge(item.addedBy?.userId) == false
 
     private val _undo = MutableStateFlow<Pair<UiText, dev.bento.data.Undoable>?>(null)
 
@@ -483,16 +554,30 @@ class TrashViewModel @Inject constructor(
 
     fun purge(ids: List<String>) = run(StringsR.string.collections_trash_purged) { trash.purge(ids) }
 
-    fun empty() = run(StringsR.string.collections_trash_emptied) { trash.empty() }
+    fun empty() = run(StringsR.string.collections_trash_emptied) { trash.empty(space) }
 
-    private fun run(done: Int, block: suspend () -> Unit) {
+    /** [block] returns how many items stayed because they are not this person's to delete. */
+    private fun run(done: Int, block: suspend () -> Int) {
         viewModelScope.launch {
-            _message.value = try {
-                block()
-                UiText(done)
-            } catch (error: ApiException) {
-                UiText(StringsR.string.common_error_generic)
+            _message.value = when (val result = attempt { block() }) {
+                is Outcome.Ok -> if (result.value > 0) keptText(result.value) else UiText(done)
+
+                is Outcome.Err -> if (result.problem.code == PURGE_NOT_ALLOWED) {
+                    keptText(1)
+                } else {
+                    UiText(StringsR.string.common_error_generic)
+                }
             }
         }
+    }
+
+    private fun keptText(count: Int) =
+        UiText(StringsR.plurals.spaces_trash_kept, listOf(count.toString()), plural = true, quantity = count)
+
+    private companion object {
+        const val PURGE_NOT_ALLOWED = "space_purge_not_allowed"
+
+        /** Of 200 items: the question names every item that goes. */
+        const val SHARED_PAGES = 1_000
     }
 }

@@ -138,5 +138,5 @@ cargo test --manifest-path apps/engine/Cargo.toml -p bento-cli --test e2e_journe
 In the harness (`crates/bento-cli/tests/e2e_support`), `world.device("a", …)` is a device of Ana;
 `world.person_device("carlos", "laptop")` is a device named `carlos-laptop` that signs in to Carlos's account (names
 that are not seeded are added to the cloud). Each device writes its engine log to `<root>/logs/api.log`.
-`e2e_two_people.rs` (two people signing in to their own accounts) and `e2e_spaces.rs` (shared spaces, journeys S1–S8 of
-[the design](../design/shared-spaces.md)) run by default.
+`e2e_two_people.rs` (two people signing in to their own accounts), `e2e_spaces.rs` and `spaces_journeys.rs` (shared
+spaces; see [which test covers each journey](../testing/critical-journeys.md#shared-space-journeys)) run by default.

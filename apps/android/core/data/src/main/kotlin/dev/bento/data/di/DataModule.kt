@@ -10,6 +10,8 @@ import dev.bento.api.BinaryEndpoints
 import dev.bento.api.EventsClient
 import dev.bento.api.SpaceErrors
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.background.AndroidSpaceNewsPoster
+import dev.bento.background.SpaceNewsCheck
 import dev.bento.data.ActivityRepository
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.CurrentSpace
@@ -21,7 +23,9 @@ import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.SearchRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
+import dev.bento.data.SharedPostedNews
 import dev.bento.data.SharedSpaceStore
+import dev.bento.data.SpaceNewsNotifier
 import dev.bento.data.SpaceStore
 import dev.bento.data.SpacesRepository
 import dev.bento.data.TelegramMediaRepository
@@ -69,6 +73,24 @@ object DataModule {
         errors: SpaceErrors,
         @ApplicationScope scope: CoroutineScope
     ) = SpacesRepository(api, current, invalidations, cache, scope, errors, binary)
+
+    @Provides
+    @Singleton
+    fun spaceNewsNotifier(
+        @ApplicationContext context: Context,
+        spaces: SpacesRepository,
+        invalidations: Invalidations,
+        @ApplicationScope scope: CoroutineScope
+    ) = SpaceNewsNotifier(
+        spaces,
+        invalidations,
+        scope,
+        AndroidSpaceNewsPoster(context),
+        SharedPostedNews.create(context)
+    )
+
+    @Provides
+    fun spaceNewsCheck(notifier: SpaceNewsNotifier): SpaceNewsCheck = notifier
 
     @Provides
     @Singleton

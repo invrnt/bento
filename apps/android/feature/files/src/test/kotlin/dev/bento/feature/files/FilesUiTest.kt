@@ -281,6 +281,16 @@ class FilesUiTest {
     }
 
     @Test
+    fun aFolderThatDidNotLoadCannotBeChosen() {
+        val browser = FolderBrowserState(folderId = "f_x", loading = false, failed = true)
+        compose.setContent {
+            BentoTheme { FolderPickerBody("Mover a…", "Mover aquí", browser, {}, {}, {}, {}, {}) }
+        }
+        compose.onNodeWithText("Mover aquí").assertIsNotEnabled()
+        compose.onNodeWithText("Archivos").assertDoesNotExist()
+    }
+
+    @Test
     fun disclosureRemembersDontShowAgain() {
         val result = mutableListOf<Boolean>()
         compose.setContent { BentoTheme { DisclosureSheetBody(Disclosure.OpenWith, { result += it }, {}) } }

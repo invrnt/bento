@@ -46,6 +46,15 @@ internal suspend fun BentoEngine.heldRunResult(
         null
     }
 
+/** The news need the engine too; without it they wait for the next run. */
+internal suspend fun BentoEngine.heldCheck(news: SpaceNewsCheck) {
+    try {
+        withHolder(EngineHolder.Work("news")) { news.check() }
+    } catch (error: Exception) {
+        if (error is kotlinx.coroutines.CancellationException) throw error
+    }
+}
+
 /** Content-URI triggered backup run (new media in the camera roll), re-armed after each run. */
 @HiltWorker
 class BackupWorker @AssistedInject constructor(
@@ -72,16 +81,18 @@ class BackupWorker @AssistedInject constructor(
     override suspend fun getForegroundInfo(): ForegroundInfo = transferForegroundInfo(applicationContext)
 }
 
-/** Periodic sync pull/flush, inbox import, small uploads, reconcile. */
+/** Periodic sync pull/flush, inbox import, small uploads, reconcile; then what others added to shared spaces. */
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val engine: BentoEngine,
-    private val scheduler: BackgroundScheduler
+    private val scheduler: BackgroundScheduler,
+    private val news: SpaceNewsCheck
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val next = engine.heldRun("sync", BUDGET_MS, kinds = null)
+        if (news.wanted) engine.heldCheck(news)
         return scheduler.apply(next, BackgroundScheduler.SYNC_FOLLOW_UP) { delay -> scheduler.enqueueFlush(delay) }
     }
 

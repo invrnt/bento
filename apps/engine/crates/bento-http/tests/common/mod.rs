@@ -7,6 +7,7 @@
 //! storage pipelines, the sync change-capture switch) as a real process does.
 #![allow(dead_code)]
 
+pub mod journeys;
 pub mod people;
 
 use std::collections::HashMap;

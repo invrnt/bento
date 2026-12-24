@@ -184,13 +184,14 @@ class TimelineRepository(
         filter: TimelineFilter,
         fromLocal: String?,
         toLocal: String?,
-        assetIds: List<String> = emptyList()
+        assetIds: List<String> = emptyList(),
+        space: SpaceRef = spaces.value
     ): PhotoSelectionResponse = api.createPhotoSelection(
         PhotoSelectionRequest(
             assetIds = assetIds.takeIf { it.isNotEmpty() },
             filter = filter.wire,
             fromLocal = fromLocal,
-            spaceId = spaces.wire(),
+            spaceId = spaces.wire(space),
             toLocal = toLocal
         )
     )

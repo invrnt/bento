@@ -253,6 +253,39 @@ pub async fn add_to_space(device: &Device, space_id: &str, filename: &str, conte
     s(&asset["id"])
 }
 
+/// Starts a transfer of one file, waits for its end and returns it with the id of the copy.
+pub async fn transfer(device: &Device, asset_id: &str, target: &str, mode: &str) -> (Value, String) {
+    let body = json!({"asset_ids": [asset_id], "target_space_id": target, "mode": mode});
+    let started = device
+        .request(Method::POST, "/spaces/transfer", Some(body), &[202])
+        .await
+        .json();
+    assert_eq!(started["accepted"], 1);
+    let id = s(&started["transfer_id"]);
+    let ended = settle_until(
+        &[],
+        async || {
+            let transfer = device.get(&format!("/spaces/transfers/{id}")).await;
+            (transfer["state"] != "running").then_some(transfer)
+        },
+        &format!("the {mode} to {target}"),
+    )
+    .await;
+    assert_eq!(
+        (&ended["state"], &ended["done"]),
+        (&json!("completed"), &json!(1)),
+        "{ended}"
+    );
+    let sql = format!("SELECT copy_asset_id FROM space_transfer_items WHERE transfer_id = '{id}'");
+    (ended, query(device, &sql).remove(0))
+}
+
+/// Whether `device` has the file and it is not in the trash.
+pub fn is_live(device: &Device, asset_id: &str) -> bool {
+    let sql = format!("SELECT id FROM assets WHERE id = '{asset_id}' AND deleted_at IS NULL");
+    query(device, &sql) == [asset_id]
+}
+
 /// The space and the size of the originals of an asset in Telegram.
 pub fn telegram_originals(device: &Device, asset_id: &str) -> Vec<String> {
     let sql = format!(

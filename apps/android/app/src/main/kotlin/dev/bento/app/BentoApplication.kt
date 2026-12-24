@@ -10,6 +10,7 @@ import dev.bento.background.BackgroundScheduler
 import dev.bento.background.BentoNotifications
 import dev.bento.background.NotificationDriver
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceNewsNotifier
 import dev.bento.designsystem.theme.preloadBentoFonts
 import dev.bento.engine.BentoEngine
 import javax.inject.Inject
@@ -31,6 +32,9 @@ class BentoApplication : Application(), Configuration.Provider {
 
     /** Injected so server events start invalidating repositories. */
     @Inject lateinit var invalidations: Invalidations
+
+    /** Injected so what others add to a shared space is announced while the app runs. */
+    @Inject lateinit var spaceNews: SpaceNewsNotifier
 
     @Inject lateinit var shareCacheJanitor: ShareCacheJanitor
 

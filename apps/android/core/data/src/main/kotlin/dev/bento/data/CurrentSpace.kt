@@ -29,11 +29,15 @@ interface SpaceStore {
 
     /** Shared spaces were on the last time the engine answered: the chip shows at once instead of popping in. */
     var enabled: Boolean
+
+    /** The last choice of "Guardar en" in Compartir con Bento. */
+    var shareSpace: SpaceRef
 }
 
 class InMemorySpaceStore(
     override var space: SpaceRef = SpaceRef.PERSONAL,
-    override var enabled: Boolean = false
+    override var enabled: Boolean = false,
+    override var shareSpace: SpaceRef = SpaceRef.PERSONAL
 ) : SpaceStore
 
 class SharedSpaceStore(private val prefs: SharedPreferences) : SpaceStore {
@@ -53,7 +57,22 @@ class SharedSpaceStore(private val prefs: SharedPreferences) : SpaceStore {
         get() = prefs.getBoolean(KEY_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_ENABLED, value).apply()
 
+    override var shareSpace: SpaceRef
+        get() = SpaceRef(
+            id = prefs.getString(KEY_SHARE_ID, null)?.ifEmpty { null } ?: SpaceRef.PERSONAL_ID,
+            name = prefs.getString(KEY_SHARE_NAME, null),
+            color = prefs.getString(KEY_SHARE_COLOR, null)
+        )
+        set(value) = prefs.edit()
+            .putString(KEY_SHARE_ID, value.id)
+            .putString(KEY_SHARE_NAME, value.name)
+            .putString(KEY_SHARE_COLOR, value.color)
+            .apply()
+
     companion object {
+        private const val KEY_SHARE_ID = "share_id"
+        private const val KEY_SHARE_NAME = "share_name"
+        private const val KEY_SHARE_COLOR = "share_color"
         private const val KEY_ID = "current_id"
         private const val KEY_NAME = "current_name"
         private const val KEY_COLOR = "current_color"
@@ -77,6 +96,13 @@ class CurrentSpace(private val store: SpaceStore = InMemorySpaceStore()) {
 
     /** Shared spaces are on (the last known answer until the engine gives a new one). */
     var enabled: Boolean by store::enabled
+
+    /** Where Compartir saves unless the person chooses again: the last choice, Mi espacio without shared spaces. */
+    var shareSpace: SpaceRef
+        get() = if (enabled) store.shareSpace else SpaceRef.PERSONAL
+        set(value) {
+            store.shareSpace = value
+        }
     private val listeners = CopyOnWriteArrayList<(SpaceRef) -> Unit>()
 
     /**
