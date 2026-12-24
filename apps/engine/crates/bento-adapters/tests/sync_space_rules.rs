@@ -1188,4 +1188,202 @@ async fn the_authors_own_device_knows_who_added_what_it_captured() {
     assert!(signed(&test, "b3", ANA, &[repaired]).await.refused.is_empty());
     applier.record_own_creations(&[creation], LUIS).await.unwrap();
     assert_eq!(attribution_of(&test, "assets", "asset_a").0, Some(ANA));
+
+    // Who trashed it: the person whose op decides `deleted_at`, and nobody once it is restored.
+    let trash = op(SyncEntity::Asset, "asset_a", 30, json!({"deleted_at": iso()}));
+    assert!(
+        signed(&test, "b4", LUIS, std::slice::from_ref(&trash))
+            .await
+            .refused
+            .is_empty()
+    );
+    applier.apply_attribution(&[row(Some(ANA))]).await.unwrap();
+    let stale = op(SyncEntity::Asset, "asset_a", 29, json!({"deleted_at": iso()}));
+    applier.record_own_creations(&[stale], ANA).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").1, None);
+    applier.record_own_creations(&[trash], LUIS).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").1, Some(LUIS));
+    let restore = op(SyncEntity::Asset, "asset_a", 31, json!({"deleted_at": null}));
+    assert!(
+        signed(&test, "b5", ANA, std::slice::from_ref(&restore))
+            .await
+            .refused
+            .is_empty()
+    );
+    applier
+        .apply_attribution(&[AttributionRow {
+            deleted_by: Some(LUIS),
+            ..row(Some(ANA))
+        }])
+        .await
+        .unwrap();
+    applier.record_own_creations(&[restore], ANA).await.unwrap();
+    assert_eq!(attribution_of(&test, "assets", "asset_a").1, None);
+}
+
+/// A dated folder: every device makes it with the same id.
+fn month(at: i64) -> SyncOperation {
+    let fields = json!({"name": "2026-11 noviembre", "parent_id": null, "created_at": iso(), "deleted_at": null});
+    op(SyncEntity::Folder, "folder_month", at, fields)
+}
+
+/// The folder as this device made it, with the clocks of `month(at)`.
+fn own_month(test: &TestDb, at: i64) {
+    let now = now_text();
+    test.exec(&format!(
+        "INSERT INTO folders (id, name, created_at, updated_at, space_id) \
+         VALUES ('folder_month', '2026-11 noviembre', '{now}', '{now}', '{SPACE}')"
+    ));
+    for field in ["name", "parent_id", "created_at", "deleted_at"] {
+        test.exec(&format!(
+            "INSERT INTO sync_field_clocks (space_id, entity, entity_id, field, hlc) \
+             VALUES ('{SPACE}', 'folder', 'folder_month', '{field}', '{}')",
+            hlc(at)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn the_first_creation_in_the_channel_names_the_creator_on_every_device() {
+    // Ana's batch comes first. Luis made the folder too, before or after her by the clock.
+    for own_clock in [5, 50] {
+        let luis = setup();
+        own_month(&luis, own_clock);
+        // An edit says nothing about who created it.
+        let edit = op(SyncEntity::Folder, "folder_month", 60, json!({"name": "Noviembre"}));
+        assert!(signed(&luis, "b0", OWNER, &[edit]).await.refused.is_empty());
+        assert_eq!(attribution_of(&luis, "folders", "folder_month").0, None);
+
+        assert!(signed(&luis, "b1", ANA, &[month(10)]).await.refused.is_empty());
+        assert_eq!(attribution_of(&luis, "folders", "folder_month").0, Some(ANA));
+        applier(&luis, SPACE)
+            .record_own_creations(&[month(own_clock)], LUIS)
+            .await
+            .unwrap();
+        assert_eq!(attribution_of(&luis, "folders", "folder_month").0, Some(ANA));
+
+        // Another device, which had no folder, agrees: Luis may not purge it, Ana may.
+        let other = setup();
+        for (batch, signer, at) in [("b1", ANA, 10), ("b2", LUIS, own_clock)] {
+            assert!(signed(&other, batch, signer, &[month(at)]).await.refused.is_empty());
+        }
+        for test in [&luis, &other] {
+            assert_eq!(attribution_of(test, "folders", "folder_month").0, Some(ANA));
+            let theirs = purge(SyncEntity::Folder, "folder_month", 70);
+            let result = signed(test, "b3", LUIS, std::slice::from_ref(&theirs)).await;
+            assert_eq!(result.refused, refused(&theirs, OpRefusal::CreatorRequired));
+            let by_ana = purge(SyncEntity::Folder, "folder_month", 71);
+            assert!(signed(test, "b4", ANA, &[by_ana]).await.refused.is_empty());
+            assert_eq!(purged_count(test, "folder_month"), 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_own_creation_met_first_keeps_its_author() {
+    let test = setup();
+    own_month(&test, 5);
+    let applier = applier(&test, SPACE);
+    applier.record_own_creations(&[month(5)], LUIS).await.unwrap();
+    assert!(signed(&test, "b1", ANA, &[month(10)]).await.refused.is_empty());
+    assert_eq!(attribution_of(&test, "folders", "folder_month").0, Some(LUIS));
+
+    // A snapshot names nobody for a row its owner had not sent: the creation that follows it does.
+    let unnamed = AttributionRow {
+        entity: SyncEntity::Folder,
+        entity_id: "folder_month".into(),
+        added_by: None,
+        deleted_by: None,
+    };
+    applier.apply_attribution(&[unnamed]).await.unwrap();
+    assert!(signed(&test, "b2", OWNER, &[month(5)]).await.refused.is_empty());
+    assert_eq!(attribution_of(&test, "folders", "folder_month").0, Some(OWNER));
+
+    // A clock this device does not trust names nobody either: its fields were not taken.
+    let test = setup();
+    own_month(&test, 5);
+    let ahead = month(10_000_000_000_000);
+    signed(&test, "b1", ANA, &[ahead]).await;
+    assert_eq!(attribution_of(&test, "folders", "folder_month").0, None);
+}
+
+// Parents ----------------------------------------------------------------------------------------------------
+
+fn parent_of(test: &TestDb, table: &str, column: &str, id: &str) -> Option<String> {
+    test.conn(|conn| {
+        conn.query_row(&format!("SELECT {column} FROM {table} WHERE id = ?"), [id], |row| {
+            row.get(0)
+        })
+        .unwrap()
+    })
+}
+
+#[tokio::test]
+async fn an_item_never_enters_a_folder_of_another_space() {
+    let test = setup();
+    let now = now_text();
+    test.exec(&format!(
+        "INSERT INTO folders (id, name, created_at, updated_at, space_id) \
+         VALUES ('folder_mine', 'Privada', '{now}', '{now}', '{PERSONAL_SPACE_ID}')"
+    ));
+    let asset_in = |id: &str, folder: &str, at: i64| {
+        let mut fields = asset_fields();
+        fields["folder_id"] = json!(folder);
+        op(SyncEntity::Asset, id, at, fields)
+    };
+    let folder_in = |id: &str, parent: Value, at: i64| {
+        let fields = json!({"name": "Docs", "parent_id": parent, "created_at": iso(), "deleted_at": null});
+        op(SyncEntity::Folder, id, at, fields)
+    };
+    let ops = [
+        asset_in("asset_a", "folder_mine", 10),
+        folder_in("folder_a", json!("folder_mine"), 11),
+        // Not here yet: it keeps the id and shows up in the folder when that arrives.
+        asset_in("asset_b", "folder_later", 12),
+        // Ids that the personal space will use later.
+        asset_in("asset_c", "folder_foreseen", 13),
+        folder_in("folder_c", json!("folder_foreseen"), 14),
+    ];
+    assert!(signed(&test, "b1", ANA, &ops).await.refused.is_empty());
+    assert_eq!(parent_of(&test, "assets", "folder_id", "asset_a"), None);
+    assert_eq!(parent_of(&test, "folders", "parent_id", "folder_a"), None);
+
+    let later = [folder_in("folder_later", Value::Null, 20)];
+    assert!(signed(&test, "b2", LUIS, &later).await.refused.is_empty());
+    assert_eq!(
+        parent_of(&test, "assets", "folder_id", "asset_b").as_deref(),
+        Some("folder_later")
+    );
+
+    let foreseen = [folder_in("folder_foreseen", Value::Null, 30)];
+    SyncApplyPort::apply_batch(&applier(&test, PERSONAL_SPACE_ID), "p1", 1, &foreseen)
+        .await
+        .unwrap();
+    assert_eq!(parent_of(&test, "assets", "folder_id", "asset_c"), None);
+    assert_eq!(parent_of(&test, "folders", "parent_id", "folder_c"), None);
+}
+
+#[tokio::test]
+async fn a_file_of_a_purged_folder_goes_to_the_root() {
+    let test = setup();
+    assert!(signed(&test, "b1", ANA, &[month(10)]).await.refused.is_empty());
+    let gone = purge(SyncEntity::Folder, "folder_month", 11);
+    assert!(signed(&test, "b2", ANA, &[gone]).await.refused.is_empty());
+
+    // Luis's device made the folder again; its id stays purged here.
+    let mut photo = asset_fields();
+    photo["folder_id"] = json!("folder_month");
+    let ops = [month(20), op(SyncEntity::Asset, "asset_l", 21, photo.clone())];
+    assert!(signed(&test, "b3", LUIS, &ops).await.refused.is_empty());
+    assert_eq!(test.count("SELECT count(*) FROM folders WHERE id = 'folder_month'"), 0);
+    assert_eq!(parent_of(&test, "assets", "folder_id", "asset_l"), None);
+
+    // A device that made it again itself has where to put the file.
+    own_month(&test, 30);
+    let ops = [op(SyncEntity::Asset, "asset_m", 31, photo)];
+    assert!(signed(&test, "b4", LUIS, &ops).await.refused.is_empty());
+    assert_eq!(
+        parent_of(&test, "assets", "folder_id", "asset_m").as_deref(),
+        Some("folder_month")
+    );
 }

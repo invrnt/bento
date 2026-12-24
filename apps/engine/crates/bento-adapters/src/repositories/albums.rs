@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use bento_domain::errors::DomainError;
 use bento_domain::photos::Album;
+use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::AlbumRepositoryPort;
 
 use crate::db::engine::{Database, DbError, Session};
@@ -14,6 +15,7 @@ use crate::db::models::{AlbumAssetModel, AlbumModel, Model, query_model, query_m
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{ALBUM_UNMAPPED, album_from_model, album_to_model};
 use crate::repositories::pagination::decode_offset_cursor;
+use crate::repositories::space_filter::by_space;
 
 #[derive(Clone)]
 pub struct SQLiteAlbumRepository {
@@ -36,6 +38,18 @@ impl SQLiteAlbumRepository {
             };
             let ids = album_asset_ids(conn, album_id)?;
             Ok(Some(album_from_model(&model, ids)))
+        })
+    }
+
+    pub fn space_of_sync(&self, album_id: &str) -> Result<Option<String>, DbError> {
+        self.db.with_conn(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT space_id FROM albums WHERE id = ? AND deleted_at IS NULL",
+                    [album_id],
+                    |row| row.get(0),
+                )
+                .optional()?)
         })
     }
 
@@ -101,11 +115,18 @@ impl SQLiteAlbumRepository {
         })
     }
 
-    pub fn list_sync(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<Album>, Option<String>), DbError> {
+    pub fn list_sync(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<(Vec<Album>, Option<String>), DbError> {
+        let (hint, space) = by_space("albums", scope);
         let offset = decode_offset_cursor(cursor);
         self.db.with_conn(|conn| {
             let sql = format!(
-                "{} WHERE albums.deleted_at IS NULL ORDER BY albums.updated_at DESC, albums.id DESC LIMIT ? OFFSET ?",
+                "{}{hint} WHERE albums.deleted_at IS NULL AND {space} \
+                 ORDER BY albums.updated_at DESC, albums.id DESC LIMIT ? OFFSET ?",
                 AlbumModel::select_sql()
             );
             let models = query_models::<AlbumModel>(conn, &sql, &[Value::Integer(limit + 1), Value::Integer(offset)])?;
@@ -152,6 +173,10 @@ impl AlbumRepositoryPort for SQLiteAlbumRepository {
         Ok(self.get_sync(album_id)?)
     }
 
+    async fn space_of(&self, album_id: &str) -> Result<Option<String>, DomainError> {
+        Ok(self.space_of_sync(album_id)?)
+    }
+
     async fn add(&self, album: &Album) -> Result<(), DomainError> {
         Ok(self.add_sync(album)?)
     }
@@ -160,8 +185,13 @@ impl AlbumRepositoryPort for SQLiteAlbumRepository {
         Ok(self.save_sync(album)?)
     }
 
-    async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<Album>, Option<String>), DomainError> {
-        Ok(self.list_sync(cursor, limit)?)
+    async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+        scope: &SpaceScope,
+    ) -> Result<(Vec<Album>, Option<String>), DomainError> {
+        Ok(self.list_sync(cursor, limit, scope)?)
     }
 
     async fn add_assets(
@@ -209,7 +239,7 @@ mod tests {
         albums.save(&updated).await.unwrap();
 
         assert_eq!(albums.get("album_1").await.unwrap(), Some(updated.clone()));
-        let (listed, next) = albums.list(None, 50).await.unwrap();
+        let (listed, next) = albums.list(None, 50, &SpaceScope::default()).await.unwrap();
         assert_eq!(next, None);
         assert_eq!(listed, vec![updated.clone()]);
 

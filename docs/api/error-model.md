@@ -42,8 +42,8 @@ Use consistent JSON errors:
 - `folder_not_found`
 - `album_not_found`
 - `job_not_found`
-- `space_not_found` (`404`, `details: {space_id}`): a `space`/`space_id` that is not mounted on this device; until Stage 36, only uploads accept a shared space; elsewhere, anything other than `personal` (and `all` where a route allows it). See [`shared-spaces-contract.md`](shared-spaces-contract.md) § 3.
-- `space_mismatch` (`400`): a request mixes items of two spaces (for example a new folder whose parent is in another space).
+- `space_not_found` (`404`, `details: {space_id}`): a `space`/`space_id` that is not mounted on this device, any shared one while `spaces_enabled` is off, and `all` where a route does not allow it. See [`shared-spaces-contract.md`](shared-spaces-contract.md) § 3.
+- `space_mismatch` (`400`): a request mixes items of two spaces (for example a new folder whose parent is in another space, or a bulk action over photos of two). Nothing changes.
 - `duplicate_asset`
 - `invalid_folder_move`
 - `unsupported_media_type`

@@ -1123,6 +1123,8 @@ pub struct RecordingApplier {
     pub snapshots: Mutex<Vec<AppliedSnapshot>>,
     /// Attribution rows handed over by shared-space snapshots.
     pub attribution: Mutex<Vec<AttributionRow>>,
+    /// `(person, entity id)` of each op of an own batch met in the channel.
+    pub own_creations: Mutex<Vec<(i64, String)>>,
 }
 
 impl RecordingApplier {
@@ -1133,6 +1135,7 @@ impl RecordingApplier {
             batches: Mutex::new(Vec::new()),
             snapshots: Mutex::new(Vec::new()),
             attribution: Mutex::new(Vec::new()),
+            own_creations: Mutex::new(Vec::new()),
         })
     }
 
@@ -1231,6 +1234,12 @@ impl SyncApplierPort for RecordingApplier {
 
     async fn apply_attribution(&self, rows: &[AttributionRow]) -> Result<(), DomainError> {
         self.attribution.lock().extend(rows.iter().cloned());
+        Ok(())
+    }
+
+    async fn record_own_creations(&self, operations: &[SyncOperation], user_id: i64) -> Result<(), DomainError> {
+        let ids = operations.iter().map(|op| (user_id, op.entity_id.clone()));
+        self.own_creations.lock().extend(ids);
         Ok(())
     }
 }

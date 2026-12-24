@@ -7,6 +7,8 @@
 //! storage pipelines, the sync change-capture switch) as a real process does.
 #![allow(dead_code)]
 
+pub mod people;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};

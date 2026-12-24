@@ -13,13 +13,14 @@ use bento_domain::errors::DomainError;
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::photo_time::{CaptureSource, CaptureTime, format_taken_local, shift_capture_time, user_capture_time};
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{SpaceScope, require_same_space};
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AlbumRepositoryPort, AssetRepositoryPort, ClockPort};
 
 use crate::drive::{DriveUseCases, MoveAssetCommand};
 use crate::photo_placement::{PhotoPlacementService, object};
 use crate::photo_selection::{PhotoSelection, PhotoSelectionStore, PhotoSelectionStoreOptions};
+use crate::spaces::access::SpaceAccess;
 
 pub const MEMORY_MIN_COUNT: i64 = 3;
 pub const MEMORY_MAX_YEARS: i64 = 10;
@@ -88,6 +89,8 @@ pub struct TimelineResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateAlbumCommand {
     pub title: String,
+    /// Default: the personal space.
+    pub space_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,6 +219,7 @@ pub struct PhotosUseCases {
     drive: Option<Arc<DriveUseCases>>,
     placement: Option<Arc<PhotoPlacementService>>,
     selections: Arc<PhotoSelectionStore>,
+    spaces: SpaceAccess,
 }
 
 impl PhotosUseCases {
@@ -239,19 +243,37 @@ impl PhotosUseCases {
             drive: options.drive,
             placement: options.placement,
             selections,
+            spaces: SpaceAccess::default(),
         }
+    }
+
+    /// Default: only the personal space.
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
     }
 
     pub async fn timeline(&self, query: &TimelineQuery) -> Result<TimelineResult, DomainError> {
         let (groups, next_cursor) = self
             .assets
-            .list_photos_timeline(&query.filter, query.cursor.as_deref(), query.limit)
+            .list_photos_timeline(
+                &query.filter,
+                query.filter.scope.open_cursor(query.cursor.as_deref())?,
+                query.limit,
+            )
             .await?;
-        Ok(TimelineResult { groups, next_cursor })
+        Ok(TimelineResult {
+            groups,
+            next_cursor: query.filter.scope.seal_cursor(next_cursor),
+        })
     }
 
     pub async fn month_index(&self, spec: &TimelineFilterSpec) -> Result<Vec<TimelineMonth>, DomainError> {
-        self.assets.photos_month_index(spec).await
+        let mut months = self.assets.photos_month_index(spec).await?;
+        for month in &mut months {
+            month.first_cursor = sealed(&spec.scope, std::mem::take(&mut month.first_cursor));
+        }
+        Ok(months)
     }
 
     pub async fn create_selection(&self, command: &SelectPhotosCommand) -> Result<PhotoSelection, DomainError> {
@@ -261,8 +283,13 @@ impl PhotosUseCases {
             .filter(|asset_id| !asset_id.trim().is_empty())
             .cloned()
             .collect();
+        // One selection holds items of one space, or an action on it would have to be refused.
+        let explicit_space = self.space_of(&explicit).await?;
         let mut ids: Vec<String> = Vec::new();
         if command.from_local.is_some() || command.to_local.is_some() || explicit.is_empty() {
+            if let Some(space_id) = &explicit_space {
+                require_same_space(command.filter.scope.id(), space_id)?;
+            }
             let local_from = bound_after(command.to_local.as_deref())?;
             let local_to = bound_after(command.from_local.as_deref())?;
             ids = self
@@ -290,6 +317,11 @@ impl PhotosUseCases {
         let mut seen: HashSet<String> = HashSet::with_capacity(ids.len());
         ids.retain(|asset_id| seen.insert(asset_id.clone()));
         let action = command.action;
+        // Checked before anything changes: a request never touches two spaces.
+        let space_id = self.space_of(&ids).await?;
+        if let Some(space_id) = &space_id {
+            self.spaces.require_writable(space_id).await?;
+        }
         if action == BulkAction::AddToAlbum {
             return self.bulk_add_to_album(command.album_id.as_deref(), &ids).await;
         }
@@ -302,6 +334,11 @@ impl PhotosUseCases {
                 return Err(validation_failed("set_date requires taken_local", json!({})));
             };
             capture = Some(user_capture_time(parse_local(taken_local)?, command.offset_min)?);
+        }
+        if let (BulkAction::Move, Some(space_id)) = (action, &space_id) {
+            self.require_drive()?
+                .require_destination(space_id, command.folder_id.as_deref())
+                .await?;
         }
         let mut count = 0;
         for asset_id in &ids {
@@ -343,12 +380,14 @@ impl PhotosUseCases {
 
     pub async fn edit_date(&self, command: &EditPhotoDateCommand) -> Result<Asset, DomainError> {
         let asset = self.require_asset(&command.asset_id).await?;
+        self.spaces.require_writable(&asset.space_id).await?;
         let capture = user_capture_time(parse_local(&command.taken_local)?, command.offset_min)?;
         self.apply_capture(asset, &capture).await
     }
 
     pub async fn rotate(&self, asset_id: &str, degrees: i64) -> Result<Asset, DomainError> {
         let asset = self.require_asset(asset_id).await?;
+        self.spaces.require_writable(&asset.space_id).await?;
         let updated = asset.rotate(degrees, self.clock.now())?;
         self.assets.save(&updated).await?;
         self.require_manifest()?
@@ -364,12 +403,12 @@ impl PhotosUseCases {
 
     /// Days of earlier years with the same local `MM-DD` as `today`: one per year, at least
     /// `MEMORY_MIN_COUNT` items, newest year first, at most `MEMORY_MAX_YEARS`.
-    pub async fn memories(&self, today: NaiveDate) -> Result<Vec<MemoryDay>, DomainError> {
+    pub async fn memories(&self, today: NaiveDate, scope: &SpaceScope) -> Result<Vec<MemoryDay>, DomainError> {
         use chrono::Datelike;
         let month_day = format!("{:02}-{:02}", today.month(), today.day());
         let days = self
             .assets
-            .on_this_day(&month_day, i64::from(today.year()), MEMORY_MAX_YEARS)
+            .on_this_day(&month_day, i64::from(today.year()), MEMORY_MAX_YEARS, scope)
             .await?;
         let mut by_year: BTreeMap<i64, MemoryDay> = BTreeMap::new();
         for day in days {
@@ -384,7 +423,14 @@ impl PhotosUseCases {
                 by_year.insert(day.years_ago, day);
             }
         }
-        Ok(by_year.into_values().take(MEMORY_MAX_YEARS as usize).collect())
+        Ok(by_year
+            .into_values()
+            .take(MEMORY_MAX_YEARS as usize)
+            .map(|mut day| {
+                day.cursor = sealed(scope, day.cursor);
+                day
+            })
+            .collect())
     }
 
     async fn apply_capture(&self, asset: Asset, capture: &CaptureTime) -> Result<Asset, DomainError> {
@@ -415,6 +461,7 @@ impl PhotosUseCases {
             return Err(validation_failed("add_to_album requires album_id", json!({})));
         };
         let mut album = self.require_album(album_id).await?;
+        self.require_album_accepts(&album.space_id, ids).await?;
         let now = self.clock.now();
         let mut count = 0;
         for asset_id in ids {
@@ -455,6 +502,7 @@ impl PhotosUseCases {
             .get(asset_id)
             .await?
             .ok_or_else(|| asset_not_found(asset_id))?;
+        self.spaces.require_writable(&asset.space_id).await?;
         let updated = asset.toggle_favorite(self.clock.now());
         self.assets.save(&updated).await?;
         Ok(updated)
@@ -470,6 +518,7 @@ impl PhotosUseCases {
         if asset.favorite == favorite {
             return Ok(asset);
         }
+        self.spaces.require_writable(&asset.space_id).await?;
         let updated = asset.toggle_favorite(self.clock.now());
         self.assets.save(&updated).await?;
         Ok(updated)
@@ -485,6 +534,12 @@ impl PhotosUseCases {
             if self.assets.get(asset_id).await?.is_none() {
                 return Err(asset_not_found(asset_id));
             }
+        }
+        if !asset_ids.is_empty() {
+            let Some(album_space) = self.albums.space_of(album_id).await? else {
+                return Err(album_not_found(album_id));
+            };
+            self.require_album_accepts(&album_space, asset_ids).await?;
         }
         self.albums
             .add_assets(album_id, asset_ids, self.clock.now())
@@ -502,7 +557,7 @@ impl PhotosUseCases {
             updated_at: now,
             deleted_at: None,
             cover_asset_id: None,
-            space_id: PERSONAL_SPACE_ID.to_string(),
+            space_id: self.spaces.target(command.space_id.as_deref(), None).await?,
         };
         if album.title.trim().is_empty() {
             return Err(validation_failed("Album title is required", json!({})));
@@ -516,12 +571,16 @@ impl PhotosUseCases {
         &self,
         cursor: Option<&str>,
         limit: i64,
+        scope: &SpaceScope,
     ) -> Result<(Vec<Album>, Option<String>), DomainError> {
-        self.albums.list(cursor, limit).await
+        let (albums, next) = self.albums.list(scope.open_cursor(cursor)?, limit, scope).await?;
+        Ok((albums, scope.seal_cursor(next)))
     }
 
     pub async fn get_album(&self, album_id: &str) -> Result<Album, DomainError> {
-        self.require_album(album_id).await
+        let album = self.require_album(album_id).await?;
+        self.spaces.require_mounted(&album.space_id).await?;
+        Ok(album)
     }
 
     pub async fn add_asset_to_album(&self, command: &AddAlbumAssetCommand) -> Result<Album, DomainError> {
@@ -529,6 +588,8 @@ impl PhotosUseCases {
         if self.assets.get(&command.asset_id).await?.is_none() {
             return Err(asset_not_found(&command.asset_id));
         }
+        self.require_album_accepts(&album.space_id, std::slice::from_ref(&command.asset_id))
+            .await?;
         let updated = album.add_asset(&command.asset_id, self.clock.now())?;
         self.albums.save(&updated).await?;
         Ok(updated)
@@ -536,6 +597,7 @@ impl PhotosUseCases {
 
     pub async fn remove_asset_from_album(&self, command: &AddAlbumAssetCommand) -> Result<Album, DomainError> {
         let album = self.require_album(&command.album_id).await?;
+        self.spaces.require_writable(&album.space_id).await?;
         let updated = album.remove_asset(&command.asset_id, self.clock.now());
         self.albums.save(&updated).await?;
         Ok(updated)
@@ -544,6 +606,7 @@ impl PhotosUseCases {
     /// Rename (synced through the album's `title`) and/or choose the cover (device-local).
     pub async fn update_album(&self, command: &UpdateAlbumCommand) -> Result<Album, DomainError> {
         let mut album = self.require_album(&command.album_id).await?;
+        self.spaces.require_writable(&album.space_id).await?;
         if command.title.is_none() && !command.set_cover {
             return Err(validation_failed(
                 "Album update requires title or cover_asset_id",
@@ -564,9 +627,51 @@ impl PhotosUseCases {
     /// Deletes the album only (synced through `deleted_at`); its photos stay in the library.
     pub async fn delete_album(&self, album_id: &str) -> Result<Album, DomainError> {
         let album = self.require_album(album_id).await?;
+        self.spaces.require_writable(&album.space_id).await?;
         let deleted = album.mark_deleted(self.clock.now());
         self.albums.save(&deleted).await?;
         Ok(deleted)
+    }
+
+    /// The space an import into `folder_id` and `album_id` goes to; `requested` must agree with both. A folder or
+    /// album that no longer exists decides nothing: each imported item reports it.
+    pub async fn import_space(
+        &self,
+        requested: Option<&str>,
+        folder_id: Option<&str>,
+        album_id: Option<&str>,
+    ) -> Result<String, DomainError> {
+        let folder_space = match (&self.drive, folder_id) {
+            (Some(drive), Some(folder_id)) => drive.space_of_folder(folder_id).await?,
+            _ => None,
+        };
+        let album_space = match album_id {
+            Some(album_id) => self.albums.space_of(album_id).await?,
+            None => None,
+        };
+        if let (Some(folder), Some(album)) = (&folder_space, &album_space) {
+            require_same_space(folder, album)?;
+        }
+        self.spaces
+            .target(requested, folder_space.or(album_space).as_deref())
+            .await
+    }
+
+    /// The one space of the live assets among `asset_ids` (`None` without any); two are a mismatch.
+    async fn space_of(&self, asset_ids: &[String]) -> Result<Option<String>, DomainError> {
+        let mut spaces = self.assets.spaces_of(asset_ids).await?.into_iter();
+        let first = spaces.next();
+        if let (Some(first), Some(second)) = (&first, spaces.next()) {
+            require_same_space(first, &second)?;
+        }
+        Ok(first)
+    }
+
+    async fn require_album_accepts(&self, album_space: &str, asset_ids: &[String]) -> Result<(), DomainError> {
+        if let Some(space_id) = self.space_of(asset_ids).await? {
+            require_same_space(&space_id, album_space)?;
+        }
+        self.spaces.require_writable(album_space).await
     }
 
     async fn require_album(&self, album_id: &str) -> Result<Album, DomainError> {
@@ -575,6 +680,11 @@ impl PhotosUseCases {
             .await?
             .ok_or_else(|| album_not_found(album_id))
     }
+}
+
+/// A timeline cursor of a month or a day, usable only in `scope`.
+fn sealed(scope: &SpaceScope, cursor: String) -> String {
+    scope.seal_cursor(Some(cursor)).unwrap_or_default()
 }
 
 /// ISO-8601 of a UTC instant (`+00:00` suffix, microseconds only when non-zero).
@@ -676,6 +786,7 @@ fn parse_local(value: &str) -> Result<NaiveDateTime, DomainError> {
 mod tests {
     use super::*;
     use crate::photo_placement::test_fakes::*;
+    use crate::spaces::access::test_support::open_spaces;
 
     fn use_cases(assets: Arc<Assets>) -> PhotosUseCases {
         PhotosUseCases::new(
@@ -704,7 +815,7 @@ mod tests {
         let assets = Assets::with(vec![]);
         *assets.days.lock() = days;
         let result = use_cases(assets.clone())
-            .memories(NaiveDate::from_ymd_opt(2026, 11, 29).unwrap())
+            .memories(NaiveDate::from_ymd_opt(2026, 11, 29).unwrap(), &SpaceScope::default())
             .await
             .unwrap();
         let years: Vec<i64> = result.iter().map(|day| day.years_ago).collect();
@@ -834,6 +945,7 @@ mod tests {
         let album = photos
             .create_album(&CreateAlbumCommand {
                 title: "Viaje".to_string(),
+                space_id: None,
             })
             .await
             .unwrap();
@@ -898,6 +1010,7 @@ mod tests {
         let album = photos
             .create_album(&CreateAlbumCommand {
                 title: "Viaje".to_string(),
+                space_id: None,
             })
             .await
             .unwrap();
@@ -929,6 +1042,7 @@ mod tests {
         let album = photos
             .create_album(&CreateAlbumCommand {
                 title: "Vacaciones".to_string(),
+                space_id: None,
             })
             .await
             .unwrap();
@@ -946,5 +1060,73 @@ mod tests {
         );
         let removed = photos.remove_asset_from_album(&membership).await.unwrap();
         assert!(removed.asset_ids.is_empty());
+    }
+
+    #[tokio::test]
+    async fn one_request_never_mixes_spaces() {
+        let created = at(2026, 11, 29, 12, 0);
+        let shared = |id: &str, space_id: &str| Asset {
+            space_id: space_id.to_string(),
+            ..photo(id, created, PhotoOptions::default())
+        };
+        let assets = Assets::with(vec![
+            photo("mine", created, PhotoOptions::default()),
+            shared("a1", "spc_a"),
+            shared("a2", "spc_a"),
+            shared("b1", "spc_b"),
+            shared("locked", "spc_locked"),
+        ]);
+        let photos = use_cases(assets.clone()).with_spaces(open_spaces(&["spc_a", "spc_b"]));
+        let ids = |values: &[&str]| values.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let album = photos
+            .create_album(&CreateAlbumCommand {
+                title: "Familia".to_string(),
+                space_id: Some("spc_a".to_string()),
+            })
+            .await
+            .unwrap();
+        assert_eq!(album.space_id, "spc_a");
+
+        for mixed in [ids(&["mine", "a1"]), ids(&["a1", "b1"])] {
+            let mut command = PhotoBulkCommand::new(BulkAction::Favorite);
+            command.asset_ids = mixed.clone();
+            assert_eq!(photos.bulk(&command).await.unwrap_err().code, "space_mismatch");
+            let selection = SelectPhotosCommand {
+                asset_ids: mixed,
+                ..Default::default()
+            };
+            assert_eq!(
+                photos.create_selection(&selection).await.unwrap_err().code,
+                "space_mismatch"
+            );
+        }
+        // Refused as a whole: nothing changed.
+        assert!(!assets.get_now("a1").unwrap().favorite && !assets.get_now("mine").unwrap().favorite);
+
+        let error = photos
+            .add_assets_to_album(&album.id, &ids(&["mine"]))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "space_mismatch");
+        let mut into_album = PhotoBulkCommand::new(BulkAction::AddToAlbum);
+        into_album.album_id = Some(album.id.clone());
+        into_album.asset_ids = ids(&["b1"]);
+        assert_eq!(photos.bulk(&into_album).await.unwrap_err().code, "space_mismatch");
+        into_album.asset_ids = ids(&["a1", "a2"]);
+        assert_eq!(photos.bulk(&into_album).await.unwrap(), 2);
+
+        assert_eq!(
+            photos.toggle_favorite("locked").await.unwrap_err().code,
+            "space_not_ready"
+        );
+        assert_eq!(photos.rotate("locked", 90).await.unwrap_err().code, "space_not_ready");
+
+        let family = SpaceScope::one("spc_a");
+        let (listed, _) = photos.list_albums(None, 50, &family).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        let (mine, _) = photos.list_albums(None, 50, &SpaceScope::default()).await.unwrap();
+        assert!(mine.is_empty());
+        let foreign = photos.list_albums(Some("50"), 50, &family).await.unwrap_err();
+        assert_eq!(foreign.code, "validation_failed");
     }
 }

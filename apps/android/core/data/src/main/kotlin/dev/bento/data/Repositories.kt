@@ -26,13 +26,13 @@ import dev.bento.api.generated.SearchItemResponse
 import dev.bento.api.generated.SearchResultType
 import dev.bento.api.generated.SettingsResponse
 import dev.bento.api.generated.TrashIdsRequest
+import dev.bento.api.generated.TrashItemResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -284,18 +284,18 @@ class AlbumsRepository(
     }
 }
 
-/**
- * Papelera. `/api/trash` has no response model in the OpenAPI schema yet, so items are [JsonObject]s with
- * the backend's keys (`id`, …); a typed DTO appears automatically once the route declares one.
- */
+/** Papelera. */
 class TrashRepository(
     private val api: BentoEndpoints,
     private val invalidations: Invalidations,
     private val scope: CoroutineScope
 ) {
-    fun items(pageSize: Int = PageSizes.LIST): Flow<PagingData<JsonObject>> {
+    fun items(pageSize: Int = PageSizes.LIST): Flow<PagingData<TrashItemResponse>> {
         val factory = invalidations.pagingFactory(scope, Topic.TRASH) {
-            CursorPagingSource { cursor, limit -> untypedPage(api.listTrash(cursor = cursor, limit = limit.toLong())) }
+            CursorPagingSource { cursor, limit ->
+                val page = api.listTrash(cursor = cursor, limit = limit.toLong())
+                CursorPage(page.items, page.nextCursor)
+            }
         }
         return Pager(PagingConfig(pageSize = pageSize, enablePlaceholders = false), pagingSourceFactory = factory).flow
     }
@@ -306,13 +306,9 @@ class TrashRepository(
         var count = 0
         var bytes = 0L
         repeat(maxPages) {
-            val page = untypedPage(api.listTrash(cursor = cursor, limit = 200))
+            val page = api.listTrash(cursor = cursor, limit = 200)
             count += page.items.size
-            bytes +=
-                page.items.sumOf {
-                    (it["size_bytes"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toLongOrNull()
-                        ?: 0L
-                }
+            bytes += page.items.sumOf { it.sizeBytes }
             cursor = page.nextCursor ?: return count to bytes
         }
         return count to bytes
@@ -332,14 +328,6 @@ class TrashRepository(
         api.emptyTrash()
         invalidations.invalidate(Topic.TRASH)
     }
-}
-
-/** Parses `{items: [...], next_cursor}` from an untyped response. */
-internal fun untypedPage(element: JsonElement): CursorPage<JsonObject> {
-    val root = element as? JsonObject ?: return CursorPage(emptyList(), null)
-    val items = (root["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-    val next = (root["next_cursor"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-    return CursorPage(items, next)
 }
 
 /** Cuenta y actividad: the activity feed and sync status. */

@@ -832,6 +832,8 @@ async fn backup_folder_for(
                     .create_folder(CreateFolderCommand {
                         name: name.clone(),
                         parent_id: parent_id.clone(),
+                        // Backups are personal until sources have a space of their own.
+                        space_id: Some(PERSONAL_SPACE_ID.to_string()),
                     })
                     .await?
                     .id
@@ -1668,7 +1670,7 @@ impl BackupService {
                     placement: None,
                     sidecar_taken_ms: None,
                     sidecar_gps: None,
-                    space_id: PERSONAL_SPACE_ID.to_string(),
+                    space_id: Some(PERSONAL_SPACE_ID.to_string()),
                 })
                 .await?;
             Ok(self.ingested(&result, AssetSourceKind::FolderBackup, source).await?)
@@ -2269,7 +2271,7 @@ impl BackupService {
                         placement: Some(Placement::Auto),
                         sidecar_taken_ms: None,
                         sidecar_gps: None,
-                        space_id: PERSONAL_SPACE_ID.to_string(),
+                        space_id: Some(PERSONAL_SPACE_ID.to_string()),
                     })
                     .await?;
                 let linked = self.ingested(&result, AssetSourceKind::PhoneFolder, source).await?;

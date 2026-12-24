@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use bento_application::trash::{PurgeResult, TrashEntry};
 use bento_domain::errors::DomainError;
-use bento_domain::spaces::resolve_space;
+use bento_domain::spaces::SpacePerson;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
@@ -41,6 +41,12 @@ pub struct TrashItemResponse {
     pub deleted_at: String,
     pub purge_at: String,
     pub thumbnail_url: Option<String>,
+    pub space_id: String,
+    /// Who added it and who trashed it; only in shared spaces, once known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<SpacePerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted_by: Option<SpacePerson>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -78,10 +84,10 @@ pub async fn list_trash(State(state): State<AppState>, query: QueryParams, heade
     let cursor = query.string("cursor");
     let space = query.string("space");
     let result = async {
-        resolve_space(space.as_deref(), false)?;
+        let scope = state.services.space_access.scope(space.as_deref(), false).await?;
         pipeline(&state)?
             .trash
-            .list(cursor.as_deref(), limit.clamp(1, 200))
+            .list(cursor.as_deref(), limit.clamp(1, 200), &scope)
             .await
     }
     .await;
@@ -116,8 +122,15 @@ pub async fn purge_trash(
     )
 }
 
-pub async fn empty_trash(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    _purge_reply(&headers, async { pipeline(&state)?.trash.empty().await }.await)
+/// Empties the trash of `space` (default: the personal one).
+pub async fn empty_trash(State(state): State<AppState>, query: QueryParams, headers: HeaderMap) -> Response {
+    let space = query.string("space");
+    let result = async {
+        let scope = state.services.space_access.scope(space.as_deref(), false).await?;
+        pipeline(&state)?.trash.empty(&scope).await
+    }
+    .await;
+    _purge_reply(&headers, result)
 }
 
 fn _purge_reply(headers: &HeaderMap, result: Result<PurgeResult, DomainError>) -> Response {
@@ -143,6 +156,9 @@ pub fn _entry(entry: &TrashEntry) -> TrashItemResponse {
         thumbnail_url: entry
             .has_thumbnail
             .then(|| format!("/api/assets/{}/thumbnail", item.id)),
+        space_id: item.space_id.clone(),
+        added_by: item.added_by.clone(),
+        deleted_by: item.deleted_by.clone(),
     }
 }
 
@@ -161,6 +177,9 @@ mod tests {
             size_bytes: 0,
             deleted_at: Utc.with_ymd_and_hms(2026, 4, 1, 10, 0, 0).unwrap(),
             purge_at: Utc.with_ymd_and_hms(2026, 5, 1, 10, 0, 0).unwrap(),
+            space_id: "personal".into(),
+            added_by: None,
+            deleted_by: None,
         }
     }
 
@@ -180,6 +199,7 @@ mod tests {
                 "deleted_at": "2026-04-01T10:00:00+00:00",
                 "purge_at": "2026-05-01T10:00:00+00:00",
                 "thumbnail_url": null,
+                "space_id": "personal",
             })
         );
     }

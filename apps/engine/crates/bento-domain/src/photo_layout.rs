@@ -4,6 +4,7 @@ use chrono::{Datelike, NaiveDate};
 use sha2::{Digest, Sha256};
 
 use crate::drive_paths::casefold;
+use crate::spaces::PERSONAL_SPACE_ID;
 
 pub const PHOTOS_ROOT_NAME: &str = "Fotos";
 pub const MONTH_NAMES_ES: [&str; 12] = [
@@ -50,12 +51,21 @@ pub fn photo_folder_names(local_date: NaiveDate) -> (String, String, String) {
     (PHOTOS_ROOT_NAME.to_string(), year, month)
 }
 
-pub fn photo_folder_ids(local_date: NaiveDate) -> (String, String, String) {
+/// `Fotos`, year and month folder ids of `local_date` in a space. They depend only on the space and the date, so
+/// every device of every member creates the same folder; the personal ids are the ones released versions made.
+pub fn photo_folder_ids(space_id: &str, local_date: NaiveDate) -> (String, String, String) {
+    let scoped = |key: &str| {
+        if space_id == PERSONAL_SPACE_ID {
+            folder_id(key)
+        } else {
+            folder_id(&format!("{space_id}/{key}"))
+        }
+    };
     let year = format!("{:04}", local_date.year());
     (
-        folder_id("root"),
-        folder_id(&year),
-        folder_id(&format!("{year}-{:02}", local_date.month())),
+        scoped("root"),
+        scoped(&year),
+        scoped(&format!("{year}-{:02}", local_date.month())),
     )
 }
 
@@ -115,9 +125,9 @@ mod tests {
 
     #[test]
     fn folder_ids_are_deterministic_and_shaped_like_new_ids() {
-        let (root, year, month) = photo_folder_ids(date(2026, 11, 29));
+        let (root, year, month) = photo_folder_ids(PERSONAL_SPACE_ID, date(2026, 11, 29));
         assert_eq!(
-            photo_folder_ids(date(2026, 11, 1)),
+            photo_folder_ids(PERSONAL_SPACE_ID, date(2026, 11, 1)),
             (root.clone(), year.clone(), month.clone())
         );
         for value in [&root, &year, &month] {
@@ -135,10 +145,22 @@ mod tests {
     }
 
     #[test]
+    fn folder_ids_differ_per_space() {
+        let day = date(2026, 11, 29);
+        let personal = photo_folder_ids(PERSONAL_SPACE_ID, day);
+        let family = photo_folder_ids("spc_a", day);
+        assert_eq!(family, photo_folder_ids("spc_a", date(2026, 11, 2)));
+        assert_ne!(family, photo_folder_ids("spc_b", day));
+        for id in [&family.0, &family.1, &family.2] {
+            assert!(![&personal.0, &personal.1, &personal.2].contains(&id));
+        }
+    }
+
+    #[test]
     fn folder_ids_differ_per_month_and_year() {
-        let a = photo_folder_ids(date(2026, 11, 1));
-        let b = photo_folder_ids(date(2026, 12, 1));
-        let c = photo_folder_ids(date(2025, 11, 1));
+        let a = photo_folder_ids(PERSONAL_SPACE_ID, date(2026, 11, 1));
+        let b = photo_folder_ids(PERSONAL_SPACE_ID, date(2026, 12, 1));
+        let c = photo_folder_ids(PERSONAL_SPACE_ID, date(2025, 11, 1));
         assert!(a.0 == b.0 && b.0 == c.0);
         assert!(a.1 == b.1 && b.1 != c.1);
         let months: HashSet<_> = [a.2, b.2, c.2].into_iter().collect();

@@ -12,7 +12,7 @@ use bento_domain::backup::{
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobStatus, JobType};
 use bento_domain::media_buckets::BucketKind;
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 use bento_ports::backup::{
     BackupFileRepositoryPort, BackupPolicyRepositoryPort, BackupSeenBucketsPort, BackupSourceRepositoryPort,
     MediaReconcileState, MediaStoreCursorPort,
@@ -29,6 +29,7 @@ use super::sql::{
     sql_err, text_values, to_db_time, upsert_sync_state,
 };
 use crate::db::{Database, DbError, Session};
+use crate::repositories::space_filter::in_scope;
 use crate::settings::sqlite_settings::SQLiteSettingsRepository;
 
 pub const POLICY_PAUSED_KEY: &str = "backup.paused";
@@ -800,8 +801,9 @@ impl SQLiteFolderLookup {
                 "parent_id = ?"
             };
             let sql = format!(
-                "SELECT id FROM folders WHERE {parent_clause} AND name = ? AND deleted_at IS NULL \
-                 ORDER BY created_at, id LIMIT 1"
+                "SELECT id FROM folders WHERE {parent_clause} AND name = ? AND deleted_at IS NULL AND {} \
+                 ORDER BY created_at, id LIMIT 1",
+                in_scope("folders", "folders", &SpaceScope::default())
             );
             let mut params = Vec::new();
             if let Some(parent_id) = parent_id {

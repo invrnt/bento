@@ -475,7 +475,7 @@ async fn bulk_date_shift_and_set_move_auto_photos_to_their_month() {
     assert_eq!(moved["taken_source"], "user");
     assert_eq!(
         moved["folder_id"],
-        json!(photo_folder_ids(NaiveDate::from_ymd_opt(2026, 3, 11).unwrap()).2)
+        json!(photo_folder_ids("personal", NaiveDate::from_ymd_opt(2026, 3, 11).unwrap()).2)
     );
 
     let set = app

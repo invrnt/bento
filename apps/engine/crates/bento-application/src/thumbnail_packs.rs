@@ -20,6 +20,7 @@ use bento_ports::repositories::ClockPort;
 use bento_ports::thumbnail_packs::{SavePack, ThumbnailPackCatalogPort};
 
 use crate::content::{AssetContentService, ContentCachePort};
+use crate::spaces::access::SpaceAccess;
 use crate::storage_pipeline::{RemoteStoreProvider, plain_asset_metadata};
 use crate::work_budget::spawn_blocking_with_deadline;
 
@@ -101,6 +102,7 @@ pub struct ThumbnailPackReader {
     content: Arc<dyn PackContentPort>,
     cache: Arc<dyn ContentCachePort>,
     pack_locks: PackLocks,
+    spaces: SpaceAccess,
 }
 
 impl ThumbnailPackReader {
@@ -114,13 +116,21 @@ impl ThumbnailPackReader {
             content,
             cache,
             pack_locks: PackLocks::default(),
+            spaces: SpaceAccess::default(),
         }
+    }
+
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
     }
 
     pub async fn read_thumbnail(&self, asset_id: &str) -> Result<Option<PackedThumbnail>, DomainError> {
         let Some(lookup) = self.catalog.lookup_for_asset(asset_id).await? else {
             return Ok(None);
         };
+        // A pack holds thumbnails of one space.
+        self.spaces.require_mounted(&lookup.blob_ref.space_id).await?;
         let etag = format!("{}:{asset_id}", lookup.pack_id);
 
         // Fast path: pack is cached on disk and this entry's byte range is already indexed.

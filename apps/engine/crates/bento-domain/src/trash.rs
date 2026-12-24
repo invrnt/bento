@@ -1,6 +1,7 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::spaces::{PERSONAL_SPACE_ID, SpacePerson};
 use crate::str_enum;
 
 pub const DEFAULT_TRASH_RETENTION_DAYS: i64 = 30;
@@ -21,6 +22,17 @@ pub struct TrashItem {
     pub size_bytes: i64,
     pub deleted_at: DateTime<Utc>,
     pub purge_at: DateTime<Utc>,
+    #[serde(default = "personal_space")]
+    pub space_id: String,
+    /// Who added and who trashed an item of a shared space; `None` in the personal one and until it is known.
+    #[serde(default)]
+    pub added_by: Option<SpacePerson>,
+    #[serde(default)]
+    pub deleted_by: Option<SpacePerson>,
+}
+
+fn personal_space() -> String {
+    PERSONAL_SPACE_ID.to_string()
 }
 
 /// A trashed row of a shared space (also one inside a trashed folder), as the purge rule sees it.

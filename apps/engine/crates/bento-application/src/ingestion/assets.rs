@@ -13,7 +13,6 @@ use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::media_buckets::BucketKind;
 use bento_domain::photo_layout::Placement;
 use bento_domain::photo_time::{CaptureTime, resolve_capture_time};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobRef};
 use bento_ports::device::TimeZonePort;
 use bento_ports::ingestion::{ExtractedUploadMetadata, MediaFacts};
@@ -21,6 +20,7 @@ use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
 pub use crate::media::service::BlobRefCatalogPort;
+use crate::spaces::access::SpaceAccess;
 use crate::upload::{UploadAssetCommand, UploadAssetResult, UploadAssetUseCase};
 
 /// Drive-mode folder backup: chooses the folder from the inferred mode (`UploadAssetCommand.folder_resolver`).
@@ -118,8 +118,8 @@ pub struct UploadedAssetFile {
     pub sidecar_taken_ms: Option<i64>,
     /// `(latitude, longitude)` from that metadata file; used only when the file has no GPS of its own.
     pub sidecar_gps: Option<(f64, f64)>,
-    /// The space the file is added to. Default: the personal space.
-    pub space_id: String,
+    /// The space the file is added to. Default: the space of `folder_id`, else the personal one.
+    pub space_id: Option<String>,
 }
 
 impl UploadedAssetFile {
@@ -143,7 +143,7 @@ impl UploadedAssetFile {
             placement: None,
             sidecar_taken_ms: None,
             sidecar_gps: None,
-            space_id: PERSONAL_SPACE_ID.to_string(),
+            space_id: None,
         }
     }
 }
@@ -309,6 +309,7 @@ pub struct AssetFileQueryService {
     blob_refs: Arc<dyn BlobRefCatalogPort>,
     manifest: Arc<dyn ManifestJournalPort>,
     clock: Arc<dyn ClockPort>,
+    spaces: SpaceAccess,
 }
 
 impl AssetFileQueryService {
@@ -323,18 +324,28 @@ impl AssetFileQueryService {
             blob_refs,
             manifest,
             clock,
+            spaces: SpaceAccess::default(),
         }
     }
 
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
+    }
+
     pub async fn get_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        self.assets
+        let asset = self
+            .assets
             .get(asset_id)
             .await?
-            .ok_or_else(|| DomainError::asset_not_found(asset_id))
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))?;
+        self.spaces.require_mounted(&asset.space_id).await?;
+        Ok(asset)
     }
 
     pub async fn delete_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
         let asset = self.get_asset(asset_id).await?;
+        self.spaces.require_writable(&asset.space_id).await?;
         let updated = asset.mark_deleted(self.clock.now());
         self.assets.save(&updated).await?;
         self.manifest

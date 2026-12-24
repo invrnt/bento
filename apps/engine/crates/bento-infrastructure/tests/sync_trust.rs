@@ -40,6 +40,7 @@ fn folder(name: &str) -> CreateFolderCommand {
     CreateFolderCommand {
         name: name.into(),
         parent_id: None,
+        space_id: None,
     }
 }
 

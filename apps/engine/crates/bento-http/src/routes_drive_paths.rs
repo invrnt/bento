@@ -17,13 +17,13 @@ use bento_application::drive_paths::{
     DEFAULT_TREE_DEPTH, DEFAULT_TREE_NODES, DrivePathUseCases, DriveTreeNode, ResolvedDriveItem,
 };
 use bento_domain::dev_content::plan_upload;
+use bento_domain::drive::Folder;
 use bento_domain::drive_paths::{DriveNodeKind, ROOT_PATH, parse_drive_ref};
 use bento_domain::errors::DomainError;
-use bento_domain::spaces::resolve_space;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    _apply_local_state, _apply_local_states, _asset_response, _domain_error_response, _folder_response,
+    _apply_local_state, _apply_local_states, _asset_response, _attributed, _domain_error_response, _folder_response,
     _product_dependencies, AssetResponse,
 };
 use crate::routes_system::support::{app_cached, isoformat, parse_body, parse_query, respond};
@@ -31,6 +31,9 @@ use crate::routes_system::support::{app_cached, isoformat, parse_body, parse_que
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct EnsureFolderRequest {
     pub path: String,
+    /// Default: `personal`.
+    #[serde(default)]
+    pub space_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -43,6 +46,9 @@ pub struct DrivePathsRequest {
 pub struct AssetLookupRequest {
     #[serde(default)]
     pub sha256: Vec<String>,
+    /// Whose copies count. Default: `personal`.
+    #[serde(default)]
+    pub space_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -59,6 +65,7 @@ pub const MAX_UPLOAD_PLAN_PATHS: usize = 1_000_000;
 #[derive(Debug, Clone, Default, Deserialize)]
 struct ResolveParams {
     path: Option<String>,
+    space: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -88,7 +95,9 @@ async fn resolve_drive_path(State(state): State<AppState>, headers: HeaderMap, u
     let path = params.path.unwrap_or_else(|| ROOT_PATH.to_owned());
     let result = async {
         let use_cases = drive_path_use_cases(&state);
-        let item = use_cases.resolve(parse_drive_ref(&path)?).await?;
+        let item = use_cases
+            .resolve(parse_drive_ref(&path)?, params.space.as_deref())
+            .await?;
         _resolved(&state, &item).await
     }
     .await;
@@ -102,10 +111,11 @@ async fn ensure_drive_folder(State(state): State<AppState>, headers: HeaderMap, 
     };
     let result = async {
         let result = drive_path_use_cases(&state)
-            .ensure_folder(parse_drive_ref(&body.path)?)
+            .ensure_folder(parse_drive_ref(&body.path)?, body.space_id.as_deref())
             .await?;
+        let folder = _folder_value(&state, result.folder.as_ref()).await?;
         Ok::<_, DomainError>(json!({
-            "folder": result.folder.as_ref().map(|folder| to_value(&_folder_response(folder))),
+            "folder": folder,
             "path": result.path,
             "created": result.created.iter().cloned().collect::<Vec<String>>(),
         }))
@@ -120,7 +130,6 @@ async fn drive_tree(State(state): State<AppState>, headers: HeaderMap, uri: Uri)
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
         let path = params.path.clone().unwrap_or_else(|| ROOT_PATH.to_owned());
         let result = drive_path_use_cases(&state)
             .tree(
@@ -128,6 +137,7 @@ async fn drive_tree(State(state): State<AppState>, headers: HeaderMap, uri: Uri)
                 params.depth.unwrap_or(DEFAULT_TREE_DEPTH as i64),
                 params.include_assets.unwrap_or(true),
                 params.max_nodes.unwrap_or(DEFAULT_TREE_NODES as i64),
+                params.space.as_deref(),
             )
             .await?;
         Ok::<_, DomainError>(json!({
@@ -167,7 +177,12 @@ async fn lookup_assets(State(state): State<AppState>, headers: HeaderMap, body: 
         Err(response) => return response,
     };
     let result = async {
-        let matches = drive_path_use_cases(&state).lookup_sha256(&body.sha256).await?;
+        let scope = state
+            .services
+            .space_access
+            .scope(body.space_id.as_deref(), false)
+            .await?;
+        let matches = drive_path_use_cases(&state).lookup_sha256(&body.sha256, &scope).await?;
         let ordered: Vec<(String, String, AssetResponse)> = matches
             .iter()
             .map(|(sha256, found)| (sha256.clone(), found.path.clone(), _asset_response(&found.asset, false)))
@@ -219,15 +234,24 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
+async fn _folder_value(state: &AppState, folder: Option<&Folder>) -> Result<Option<Value>, DomainError> {
+    let Some(folder) = folder else {
+        return Ok(None);
+    };
+    let response = _attributed(state, _folder_response(folder)).await?;
+    Ok(Some(to_value(&response)))
+}
+
 async fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Result<Value, DomainError> {
     let asset = match &item.asset {
         Some(asset) => Some(_apply_local_state(state, _asset_response(asset, false)).await?),
         None => None,
     };
+    let folder = _folder_value(state, item.folder.as_ref()).await?;
     Ok(json!({
         "kind": item.kind.as_str(),
         "path": item.path,
-        "folder": item.folder.as_ref().map(|folder| to_value(&_folder_response(folder))),
+        "folder": folder,
         "asset": asset.as_ref().map(to_value),
         "breadcrumbs": item
             .breadcrumbs

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::assets::ProcessingState;
 use crate::search_terms::{casefold, split_ws, strip_ws};
+use crate::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 use crate::str_enum;
 
 str_enum! {
@@ -74,6 +75,7 @@ pub struct SearchQuery {
     pub origin: Option<SearchOrigin>,
     /// Assets added from that device (`asset_sources`); folders and albums are left out while it is set.
     pub device_id: Option<String>,
+    pub scope: SpaceScope,
 }
 
 impl SearchQuery {
@@ -97,6 +99,7 @@ impl Default for SearchQuery {
             cursor: None,
             origin: None,
             device_id: None,
+            scope: SpaceScope::default(),
         }
     }
 }
@@ -111,6 +114,7 @@ pub struct SearchFacet {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchHit {
     pub id: String,
+    pub space_id: String,
     #[serde(rename = "type")]
     pub type_: SearchResultType,
     pub title: String,
@@ -143,6 +147,7 @@ impl SearchHit {
     ) -> Self {
         Self {
             id: id.into(),
+            space_id: PERSONAL_SPACE_ID.to_string(),
             type_,
             title: title.into(),
             score,

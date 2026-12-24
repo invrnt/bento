@@ -17,12 +17,11 @@ use bento_application::drive::{
 use bento_application::drive_quick_access::QUICK_ACCESS_DEFAULT_LIMIT;
 use bento_domain::drive::{DriveItem, DriveSort, Folder, SortOrder};
 use bento_domain::errors::DomainError;
-use bento_domain::spaces::resolve_space;
 use bento_ports::repositories::FolderRepositoryPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    _apply_grid_details, _asset_response, _check_parent_space, _domain_error_response, _folder_response,
+    _apply_added_by, _apply_grid_details, _asset_response, _attributed, _domain_error_response, _folder_response,
     _product_dependencies, _safe_limit, AssetResponse, FolderResponse, ProductRouteDependencies,
 };
 use crate::routes_system::support::{
@@ -172,12 +171,12 @@ async fn drive_items(State(state): State<AppState>, headers: HeaderMap, uri: Uri
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
         let dependencies = _product_dependencies(&state);
         let result = dependencies
             .drive
             .list_items(ListDriveItemsQuery {
                 folder_id: params.folder_id.clone(),
+                space: params.space.clone(),
                 cursor: params.cursor.clone(),
                 limit: _safe_limit(params.limit.unwrap_or(50)),
                 sort,
@@ -200,6 +199,11 @@ async fn drive_items(State(state): State<AppState>, headers: HeaderMap, uri: Uri
         for (index, asset) in positions.into_iter().zip(assets) {
             items[index].asset = Some(asset);
         }
+        _apply_added_by(
+            &state,
+            items.iter_mut().filter_map(|item| item.folder.as_mut()).collect(),
+        )
+        .await?;
         Ok::<_, DomainError>(DriveItemsResponse {
             breadcrumbs: _drive_breadcrumbs(&dependencies, params.folder_id.as_deref()).await?,
             items,
@@ -219,19 +223,15 @@ async fn create_folder(State(state): State<AppState>, headers: HeaderMap, body: 
         return response;
     }
     let result = async {
-        let dependencies = _product_dependencies(&state);
-        let space_id = resolve_space(body.space_id.as_deref(), false)?;
-        if body.space_id.is_some() {
-            _check_parent_space(&dependencies, &space_id, body.parent_id.as_deref(), None).await?;
-        }
-        let folder = dependencies
+        let folder = _product_dependencies(&state)
             .drive
             .create_folder(CreateFolderCommand {
                 name: body.name.clone(),
                 parent_id: body.parent_id.clone(),
+                space_id: body.space_id.clone(),
             })
             .await?;
-        Ok::<_, DomainError>(_folder_response(&folder))
+        _attributed(&state, _folder_response(&folder)).await
     }
     .await;
     respond(result, |error| _domain_error_response(&headers, error))
@@ -276,18 +276,18 @@ async fn update_folder(
                 None,
             ));
         };
-        Ok(_folder_response(&folder))
+        _attributed(&state, _folder_response(&folder)).await
     }
     .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
 async fn delete_folder(State(state): State<AppState>, Path(folder_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state)
-        .drive
-        .delete_folder(&folder_id)
-        .await
-        .map(|folder| _folder_response(&folder));
+    let result = async {
+        let folder = _product_dependencies(&state).drive.delete_folder(&folder_id).await?;
+        _attributed(&state, _folder_response(&folder)).await
+    }
+    .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
@@ -304,38 +304,46 @@ async fn pin_folder(
         Err(response) => return response,
     };
     let position = body.and_then(|body| body.position);
-    let result = _product_dependencies(&state)
-        .quick_access
-        .pin(&folder_id, position)
-        .await
-        .map(|folder| _folder_response(&folder));
+    let result = async {
+        let folder = _product_dependencies(&state)
+            .quick_access
+            .pin(&folder_id, position)
+            .await?;
+        _attributed(&state, _folder_response(&folder)).await
+    }
+    .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
 async fn unpin_folder(State(state): State<AppState>, Path(folder_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state)
-        .quick_access
-        .unpin(&folder_id)
-        .await
-        .map(|folder| _folder_response(&folder));
+    let result = async {
+        let folder = _product_dependencies(&state).quick_access.unpin(&folder_id).await?;
+        _attributed(&state, _folder_response(&folder)).await
+    }
+    .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
 /// Live pinned folders by `pin_position` with child counts; live `mode=drive` assets by `updated_at` desc
 /// (`starred`: favorites only), with `remote_state` and local states like `/drive/items`. Limits: 1..50.
-/// `space` scopes it like `/drive/items` (only `personal` while shared spaces are not mounted).
+/// `space` scopes it like `/drive/items`.
 async fn drive_quick_access(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
     let params: QuickAccessParams = match parse_query(&uri) {
         Ok(params) => params,
         Err(response) => return response,
     };
     let result = async {
-        resolve_space(params.space.as_deref(), false)?;
+        let scope = state
+            .services
+            .space_access
+            .scope(params.space.as_deref(), false)
+            .await?;
         let result = _product_dependencies(&state)
             .quick_access
             .quick_access(
                 params.recent_limit.unwrap_or(QUICK_ACCESS_DEFAULT_LIMIT),
                 params.starred_limit.unwrap_or(QUICK_ACCESS_DEFAULT_LIMIT),
+                &scope,
             )
             .await?;
         let recent = result
@@ -348,15 +356,17 @@ async fn drive_quick_access(State(state): State<AppState>, headers: HeaderMap, u
             .iter()
             .map(|asset| _asset_response(asset, false))
             .collect();
+        let mut pinned: Vec<QuickAccessFolderResponse> = result
+            .pinned
+            .iter()
+            .map(|item| QuickAccessFolderResponse {
+                folder: _folder_response(&item.folder),
+                item_count: item.item_count,
+            })
+            .collect();
+        _apply_added_by(&state, pinned.iter_mut().map(|item| &mut item.folder).collect()).await?;
         Ok::<_, DomainError>(QuickAccessResponse {
-            pinned: result
-                .pinned
-                .iter()
-                .map(|item| QuickAccessFolderResponse {
-                    folder: _folder_response(&item.folder),
-                    item_count: item.item_count,
-                })
-                .collect(),
+            pinned,
             recent: _apply_grid_details(&state, recent).await?,
             starred: _apply_grid_details(&state, starred).await?,
         })
@@ -375,14 +385,17 @@ async fn rename_drive_asset(
         Ok(body) => body,
         Err(response) => return response,
     };
-    let result = _product_dependencies(&state)
-        .drive
-        .rename_asset(UpdateAssetCommand {
-            asset_id,
-            filename: body.name,
-        })
-        .await
-        .map(|asset| _asset_response(&asset, false));
+    let result = async {
+        let asset = _product_dependencies(&state)
+            .drive
+            .rename_asset(UpdateAssetCommand {
+                asset_id,
+                filename: body.name,
+            })
+            .await?;
+        _attributed(&state, _asset_response(&asset, false)).await
+    }
+    .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
@@ -396,14 +409,17 @@ async fn move_drive_asset(
         Ok(body) => body,
         Err(response) => return response,
     };
-    let result = _product_dependencies(&state)
-        .drive
-        .move_asset(MoveAssetCommand {
-            asset_id,
-            folder_id: body.folder_id,
-        })
-        .await
-        .map(|asset| _asset_response(&asset, false));
+    let result = async {
+        let asset = _product_dependencies(&state)
+            .drive
+            .move_asset(MoveAssetCommand {
+                asset_id,
+                folder_id: body.folder_id,
+            })
+            .await?;
+        _attributed(&state, _asset_response(&asset, false)).await
+    }
+    .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 

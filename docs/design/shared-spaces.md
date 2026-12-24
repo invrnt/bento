@@ -161,8 +161,7 @@ screen uses it.
 Gate: `bento-http/tests/api_spaces.rs`, and multi-process e2e on the fake cloud for journeys S1–S8 below
 (`bento-cli/tests/e2e_spaces.rs`). What the e2e does not cover:
 
-- S1 and S6: what a client shows. "Añadido por" is checked in the catalog and the member list, because no DTO names who
-  added an item until Stage 36.
+- S1 and S6: what a client shows.
 - The ten minutes that lost access must last are shortened by ageing the stored refusals.
 
 Taken early from Stage 36, because S1 needs it: uploads accept the `space_id` of an open shared space, and duplicates
@@ -186,9 +185,32 @@ are looked for within one space.
 
 Scoping of every listing, search and creating route; `space_mismatch`; photo placement ids per space; thumbnails and packs per space; trash rules and `kept` counts; copy/move transfers; backup destination; `space_events`; usage per space. Gate: journeys S9–S12, and the search and timeline benchmarks do not regress in the personal space.
 
-Left by Stage 35b: with the flag on, items of a shared space show among the personal ones and count in the personal
-usage of `GET /vault`, until listings are scoped. An upload to a shared space of something the personal space also has is
-not matched with an earlier copy in that shared space.
+Split in two pull requests.
+
+**36a. The existing library in each space. Built**, behind the flag:
+
+- One scope type (`bento_domain::spaces::SpaceScope`) and one place that resolves it and decides who may write
+  (`bento_application::spaces::access::SpaceAccess`), used by every listing, search and creating route, the jobs and the
+  imports. Contract § 3 lists them.
+- `space_mismatch`, checked before anything changes; duplicates, dated folders, usage, trash and Activity per space;
+  `added_by` and `deleted_by`.
+- Queries take their condition from `bento_adapters::repositories::space_filter`. The personal space keeps the indexes it
+  used: tests assert the query plans of the timeline, the month index, the drive, the trash and search. No migration.
+- Vector search filters inside the nearest-neighbor query. It costs one lookup while there is no shared content.
+
+Gate: `bento-http/tests/api_spaces_library.rs` (every route of its `SCOPED` table over three look-alike spaces; a listing
+route of the OpenAPI contract that is in neither table fails the test) and `the_family_organizes_its_library_together` in
+`bento-cli/tests/e2e_spaces.rs`. The search and timeline benchmarks have not been run.
+
+**36b. Left:** `/spaces/transfer` (S9), backup sources with `space_id`, so folder and phone backups can go to a space
+(S12), `GET /spaces/{id}/events` and the `space_bulk_trash` notice. Backups and Takeout imports go to the personal space until
+then.
+
+For the clients (Stages 37–39): pass `space` on every listing and drop the cursors when it changes; `added_by` is absent
+when unknown.
+
+Known limits: the text ranking (bm25) counts the words of every space, so shared content can shift the order of close
+personal hits, never which ones appear. Two people who create a folder with the same name while apart keep both.
 
 Left by the review of Stage 35a:
 
@@ -217,6 +239,17 @@ Suggested split for the wave (each writer owns its files, nobody else edits them
     never learned again (`find_space_channel`).
   - **Grants signed with old owner keys.** Every key the owner ever had counts when a device looks for whom the first
     grant of an invitation is for (`scan_invite`). Whoever holds a retired owner key could decide who wins it.
+- Left by the review of Stage 36a:
+  - **Index for large spaces.** The first page of the timeline of a shared space with 20,000 items took 20–40 ms in the
+    review. An index on `assets (space_id, mode, deleted_at, taken_local, id)` would avoid the sort. It needs a migration
+    and costs every write, the personal ones included, so measure on a phone first.
+  - **A purged dated folder does not come back on the other devices.** Whoever adds a photo of that month afterwards
+    creates the folder again with the same id, and every device that applied the purge drops its ops (`sync_purged`).
+    Until this is solved those photos show at the root of the space there, and in their month on the device that added
+    them. To bring it back, a creation newer than the purge would have to lift the tombstone, only for the ids of
+    `photo_folder_ids`. That touches ops, snapshots and tombstones that arrive in either order, change capture (which
+    keeps the tombstone of a recreated row), and the attribution. Released versions would keep dropping the ops, so the
+    personal space needs its own decision.
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.

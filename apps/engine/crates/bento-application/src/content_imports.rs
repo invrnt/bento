@@ -171,11 +171,13 @@ impl ContentImportService {
         }
     }
 
+    /// `space_id` is the space of the folder and the album (`PhotosUseCases::import_space`).
     pub async fn start(
         &self,
         items: Vec<ContentImportItem>,
         folder_id: Option<String>,
         album_id: Option<String>,
+        space_id: String,
     ) -> Result<ContentImport, DomainError> {
         if items.is_empty() || items.len() > MAX_IMPORT_ITEMS {
             return Err(DomainError::validation_failed(
@@ -187,6 +189,7 @@ impl ContentImportService {
         let job = ContentImport {
             folder_id,
             album_id,
+            space_id,
             ..ContentImport::new(
                 format!("imp_{}", uuid::Uuid::new_v4().simple()),
                 (0..items.len() as i64).map(ImportItemState::new).collect(),
@@ -312,9 +315,14 @@ async fn run_items(
     items: &[ContentImportItem],
 ) -> Result<(), DomainError> {
     let total = items.len() as i64;
-    let (import_id, folder_id, album_id) = {
+    let (import_id, folder_id, album_id, space_id) = {
         let job = shared.lock();
-        (job.id.clone(), job.folder_id.clone(), job.album_id.clone())
+        (
+            job.id.clone(),
+            job.folder_id.clone(),
+            job.album_id.clone(),
+            job.space_id.clone(),
+        )
     };
     for (index, item) in items.iter().enumerate() {
         let state = {
@@ -324,7 +332,7 @@ async fn run_items(
         };
         inner.store.save_item(&import_id, &state).await?;
         let mut state = state;
-        match import_one(inner, item, folder_id.clone()).await {
+        match import_one(inner, item, folder_id.clone(), space_id.clone()).await {
             Err(ImportOneError::Domain(error)) => {
                 state.status = ImportItemStatus::Failed.as_str().to_string();
                 state.error = Some(error.code.chars().take(64).collect());
@@ -367,6 +375,7 @@ async fn import_one(
     inner: &Arc<Inner>,
     item: &ContentImportItem,
     folder_id: Option<String>,
+    space_id: String,
 ) -> Result<UploadAssetResult, ImportOneError> {
     let mut description: Option<ContentDescription> = None;
     let has_name = item.display_name.as_deref().is_some_and(|name| !name.is_empty());
@@ -420,6 +429,7 @@ async fn import_one(
     let file = UploadedAssetFile {
         declared_mime_type: mime,
         folder_id,
+        space_id: Some(space_id),
         allow_duplicate: true,
         mediastore_taken_ms: item.date_taken_ms,
         source: Some(source_hint(AssetSourceKind::Share, None, None, "")),
@@ -678,7 +688,7 @@ mod tests {
         let world = world(vec![Some(b"one"), None, Some(b"one"), Some(b"too-big")], None);
         let job = world
             .service
-            .start((0..4).map(item).collect(), None, None)
+            .start((0..4).map(item).collect(), None, None, "personal".to_string())
             .await
             .unwrap();
         let done = finished(&world.service, &job.id).await;
@@ -711,7 +721,11 @@ mod tests {
             },
             item(1),
         ];
-        let job = world.service.start(items, None, None).await.unwrap();
+        let job = world
+            .service
+            .start(items, None, None, "personal".to_string())
+            .await
+            .unwrap();
         finished(&world.service, &job.id).await;
         assert_eq!(*world.ingestion.taken.lock(), vec![Some(1_600_000_000_000), None]);
     }
@@ -720,12 +734,22 @@ mod tests {
     async fn rejects_empty_and_oversized_batches() {
         let world = world(vec![], None);
         assert_eq!(
-            world.service.start(Vec::new(), None, None).await.unwrap_err().code,
+            world
+                .service
+                .start(Vec::new(), None, None, "personal".to_string())
+                .await
+                .unwrap_err()
+                .code,
             "validation_failed"
         );
         let many: Vec<ContentImportItem> = (0..501).map(item).collect();
         assert_eq!(
-            world.service.start(many, None, None).await.unwrap_err().code,
+            world
+                .service
+                .start(many, None, None, "personal".to_string())
+                .await
+                .unwrap_err()
+                .code,
             "validation_failed"
         );
     }
@@ -736,7 +760,7 @@ mod tests {
         let world = world(vec![Some(b"x")], Some(failing));
         let job = world
             .service
-            .start(vec![item(0)], None, Some("album_1".to_string()))
+            .start(vec![item(0)], None, Some("album_1".to_string()), "spc_a".to_string())
             .await
             .unwrap();
         let done = finished(&world.service, &job.id).await;
@@ -815,7 +839,11 @@ mod tests {
     #[tokio::test]
     async fn progress_is_persisted_and_failures_raise_attention() {
         let world = world(vec![Some(b"payload")], None);
-        let job = world.service.start(vec![item(0), item(7)], None, None).await.unwrap();
+        let job = world
+            .service
+            .start(vec![item(0), item(7)], None, None, "personal".to_string())
+            .await
+            .unwrap();
         finished(&world.service, &job.id).await;
         let stored = world.store.get(&job.id).await.unwrap().unwrap();
         assert!(stored.done);
@@ -840,7 +868,10 @@ mod tests {
         let ingestion = GatedIngestion::closed();
         // The first process never gets past the first item.
         let first = service_with(store.clone(), ingestion.clone(), Arc::new(Notifier::default())).with_owner("p1");
-        let job = first.start(vec![item(0), item(1)], None, None).await.unwrap();
+        let job = first
+            .start(vec![item(0), item(1)], None, None, "personal".to_string())
+            .await
+            .unwrap();
         let mut statuses = Vec::new();
         for _ in 0..200 {
             let stored = store.get(&job.id).await.unwrap().unwrap();
@@ -882,7 +913,10 @@ mod tests {
         let store = Arc::new(Store::default());
         let ingestion = GatedIngestion::closed();
         let service = service_with(store.clone(), ingestion.clone(), Arc::new(Notifier::default())).with_owner("p1");
-        let job = service.start(vec![item(0)], None, None).await.unwrap();
+        let job = service
+            .start(vec![item(0)], None, None, "personal".to_string())
+            .await
+            .unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert!(!service.dismiss(&job.id).await.unwrap());
         assert_eq!(service.recover().await.unwrap(), 0);

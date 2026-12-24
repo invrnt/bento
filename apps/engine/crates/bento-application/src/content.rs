@@ -21,6 +21,7 @@ use bento_ports::content::AssetContentPort;
 
 use crate::content_chunks::ChunkedRemoteReader;
 pub use crate::content_chunks::{STREAM_CHUNK_BYTES, StreamChunkCachePort};
+use crate::spaces::access::SpaceAccess;
 use crate::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider, SourceFilesPort};
 
 /// Remote originals up to this size are downloaded whole on first open; larger ones stream by range.
@@ -195,6 +196,7 @@ pub struct AssetContentService {
     full_fetch_threshold: i64,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     chunks: Option<ChunkedRemoteReader>,
+    spaces: SpaceAccess,
 }
 
 impl AssetContentService {
@@ -218,7 +220,13 @@ impl AssetContentService {
             full_fetch_threshold: options.full_fetch_threshold,
             locks: Mutex::new(HashMap::new()),
             chunks: options.stream_chunks.map(ChunkedRemoteReader::new),
+            spaces: SpaceAccess::default(),
         }
+    }
+
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
     }
 
     pub fn tracker(&self) -> Arc<TransferTracker> {
@@ -426,10 +434,13 @@ impl AssetContentService {
     }
 
     async fn asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        self.assets
+        let asset = self
+            .assets
             .get(asset_id)
             .await?
-            .ok_or_else(|| DomainError::asset_not_found(asset_id))
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))?;
+        self.spaces.require_mounted(&asset.space_id).await?;
+        Ok(asset)
     }
 
     async fn original(&self, asset_id: &str) -> Result<(Asset, BlobRef), DomainError> {

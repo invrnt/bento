@@ -223,9 +223,9 @@ pub trait SyncApplierPort: SyncApplyPort {
         Ok(())
     }
 
-    /// Shared spaces, before this device posts `operations`: rows they create that name no author yet are recorded as
-    /// added by `user_id`, as every receiver will. Without it this device would refuse what the same person's other
-    /// devices do to them.
+    /// Shared spaces, when this device meets a batch of its own in the channel: rows it creates that name no author yet
+    /// are recorded as added by `user_id`, as every receiver does at that same message, and rows it trashes as trashed
+    /// by them. Without it this device would refuse what the same person's other devices do to them.
     async fn record_own_creations(&self, _operations: &[SyncOperation], _user_id: i64) -> Result<(), DomainError> {
         Ok(())
     }

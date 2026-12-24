@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 
 use bento_domain::errors::DomainError;
 use bento_domain::search::{SearchOrigin, SearchQuery, SearchResultType, SearchResults};
+use bento_domain::spaces::SpaceScope;
 use bento_ports::search::SearchIndexPort;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +21,7 @@ pub struct SearchAssetsQuery {
     pub cursor: Option<String>,
     pub origin: Option<SearchOrigin>,
     pub device_id: Option<String>,
+    pub scope: SpaceScope,
 }
 
 impl SearchAssetsQuery {
@@ -43,6 +45,7 @@ impl Default for SearchAssetsQuery {
             cursor: None,
             origin: None,
             device_id: None,
+            scope: SpaceScope::default(),
         }
     }
 }
@@ -57,7 +60,8 @@ impl SearchUseCase {
     }
 
     pub async fn execute(&self, query: &SearchAssetsQuery) -> Result<SearchResults, DomainError> {
-        self.index
+        let mut results = self
+            .index
             .search(&SearchQuery {
                 text: query.text.clone(),
                 result_type: query.result_type,
@@ -65,11 +69,14 @@ impl SearchUseCase {
                 date_from: query.date_from,
                 date_to: query.date_to,
                 limit: query.limit.min(100).max(1),
-                cursor: query.cursor.clone(),
+                cursor: query.scope.open_cursor(query.cursor.as_deref())?.map(str::to_string),
                 origin: query.origin,
                 device_id: query.device_id.clone(),
+                scope: query.scope.clone(),
             })
-            .await
+            .await?;
+        results.next_cursor = query.scope.seal_cursor(results.next_cursor);
+        Ok(results)
     }
 }
 
@@ -131,6 +138,25 @@ mod tests {
             assert_eq!(sent.folder_id.as_deref(), Some("folder_1"));
             assert_eq!(sent.device_id.as_deref(), Some("device_1"));
             assert_eq!(sent.cursor.as_deref(), Some("c"));
+            assert_eq!(sent.scope, SpaceScope::default());
         }
+    }
+
+    #[tokio::test]
+    async fn a_cursor_of_another_space_never_reaches_the_index() {
+        let index = Arc::new(RecordingIndex::default());
+        let use_case = SearchUseCase::new(index.clone());
+        let scope = SpaceScope::one("spc_a");
+        let ask = |cursor: Option<String>| SearchAssetsQuery {
+            cursor,
+            scope: scope.clone(),
+            ..SearchAssetsQuery::new("playa")
+        };
+        let error = use_case.execute(&ask(Some("50".to_string()))).await.unwrap_err();
+        assert_eq!(error.code, "validation_failed");
+        assert!(index.queries.lock().is_empty());
+        let _ = use_case.execute(&ask(scope.seal_cursor(Some("50".to_string())))).await;
+        let sent = index.queries.lock().last().cloned().unwrap();
+        assert_eq!((sent.cursor.as_deref(), sent.scope), (Some("50"), scope));
     }
 }

@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 
+use crate::spaces::PERSONAL_SPACE_ID;
+
 /// Error code of items whose import was cut short by a process restart: their fds died with the process.
 pub const IMPORT_INTERRUPTED: &str = "import_interrupted";
 pub const CONTENT_UNREADABLE: &str = "content_unreadable";
@@ -63,6 +65,13 @@ pub struct ContentImport {
     pub done: bool,
     #[serde(default)]
     pub dismissed: bool,
+    /// Where the items go; the folder and the album are in it.
+    #[serde(default = "personal_space")]
+    pub space_id: String,
+}
+
+fn personal_space() -> String {
+    PERSONAL_SPACE_ID.to_string()
 }
 
 impl ContentImport {
@@ -74,6 +83,7 @@ impl ContentImport {
             album_id: None,
             done: false,
             dismissed: false,
+            space_id: personal_space(),
         }
     }
 

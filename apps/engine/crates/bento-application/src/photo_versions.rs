@@ -11,6 +11,7 @@ use bento_domain::assets::Asset;
 use bento_domain::errors::DomainError;
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::photo_layout::unique_filename;
+use bento_domain::spaces::{SpaceScope, require_same_space};
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AlbumRepositoryPort, AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort};
 
@@ -43,13 +44,17 @@ impl PhotoVersionService {
         }
     }
 
-    /// Returns the new asset as saved. `old` and `new` must be different assets.
+    /// Returns the new asset as saved. `old` and `new` must be different assets of the same space.
     pub async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Asset, DomainError> {
         if old.id == new.id {
             return Ok(new.clone());
         }
+        require_same_space(&old.space_id, &new.space_id)?;
         let now = self.clock.now();
-        let mut taken = self.assets.names_in_folder(old.folder_id.as_deref()).await?;
+        let mut taken = self
+            .assets
+            .names_in_folder(old.folder_id.as_deref(), &old.space_id)
+            .await?;
         taken.remove(&old.filename);
         if new.folder_id == old.folder_id {
             taken.remove(&new.filename);
@@ -82,7 +87,7 @@ impl PhotoVersionService {
                 })),
             )
             .await?;
-        self.copy_albums(&old.id, &inherited.id).await?;
+        self.copy_albums(&old.id, &inherited).await?;
         self.sources.copy(&old.id, &inherited.id).await?;
         if !old.is_deleted() {
             let mut trashed = old.mark_deleted(now);
@@ -105,10 +110,12 @@ impl PhotoVersionService {
         Ok(inherited)
     }
 
-    async fn copy_albums(&self, old_id: &str, new_id: &str) -> Result<(), DomainError> {
+    async fn copy_albums(&self, old_id: &str, new: &Asset) -> Result<(), DomainError> {
+        let new_id = new.id.as_str();
+        let scope = SpaceScope::one(new.space_id.as_str());
         let mut cursor: Option<String> = None;
         loop {
-            let (albums, next) = self.albums.list(cursor.as_deref(), ALBUM_PAGE).await?;
+            let (albums, next) = self.albums.list(cursor.as_deref(), ALBUM_PAGE, &scope).await?;
             for album in albums {
                 if !album.asset_ids.contains(old_id) {
                     continue;

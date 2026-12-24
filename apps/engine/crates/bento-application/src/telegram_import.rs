@@ -14,11 +14,13 @@ use bento_domain::asset_sources::AssetSourceKind;
 use bento_domain::assets::AssetOrigin;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobPriority, JobType};
+use bento_domain::spaces::{job_space_id, with_space};
 use bento_domain::telegram::{TelegramChat, TelegramMediaItem};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::telegram::TelegramChatsPort;
 
 use crate::inbox::{IngestionPort, new_temp_file, payload_i64, remove_temp_file, telegram_upload};
+use crate::spaces::access::SpaceAccess;
 use crate::upload::source_hint;
 
 pub const PAGE_SIZE: i64 = 60;
@@ -54,6 +56,7 @@ pub struct TelegramImportService {
     jobs: Arc<dyn JobQueuePort>,
     ingestion: Option<Arc<dyn IngestionPort>>,
     temp_dir: Option<PathBuf>,
+    spaces: SpaceAccess,
 }
 
 impl TelegramImportService {
@@ -69,7 +72,14 @@ impl TelegramImportService {
             jobs,
             ingestion,
             temp_dir,
+            spaces: SpaceAccess::default(),
         }
+    }
+
+    /// Default: only the personal space.
+    pub fn with_spaces(mut self, spaces: SpaceAccess) -> Self {
+        self.spaces = spaces;
+        self
     }
 
     /// Defaults: `query = None`, `limit = 30`.
@@ -92,12 +102,13 @@ impl TelegramImportService {
         Ok(MediaPage { items, next_cursor })
     }
 
-    /// Defaults: `message_ids = ()`, `all_items = False`.
+    /// Defaults: `message_ids = ()`, `all_items = False`, `space_id = None` (the personal space).
     pub async fn enqueue(
         &self,
         chat_id: i64,
         message_ids: &[i64],
         all_items: bool,
+        space_id: Option<&str>,
     ) -> Result<ImportQueued, DomainError> {
         if !all_items && message_ids.is_empty() {
             return Err(DomainError::validation_failed(
@@ -105,6 +116,7 @@ impl TelegramImportService {
                 Some(reason("nothing_selected")),
             ));
         }
+        let space_id = self.spaces.target(space_id, None).await?;
         let wanted: HashSet<i64> = message_ids.iter().copied().collect();
         let mut found: Vec<TelegramMediaItem> = Vec::new();
         let chats = self.require_chats()?;
@@ -155,7 +167,7 @@ impl TelegramImportService {
             .enqueue(
                 JobType::TelegramImport,
                 JobPriority::Metadata.value(),
-                payload,
+                with_space(&payload, &space_id),
                 EnqueueOptions::default(),
             )
             .await?;
@@ -174,6 +186,7 @@ impl TelegramImportService {
             ));
         };
         let chat_id = payload_i64(&job.payload, "chat_id")?;
+        let space_id = job_space_id(Some(&job.payload));
         let items: Vec<Value> = match job.payload.get("items") {
             Some(Value::Array(items)) => items.clone(),
             _ => Vec::new(),
@@ -209,6 +222,7 @@ impl TelegramImportService {
                 // Telegram strips EXIF from compressed photos; without the message date every item would land
                 // on the import day. The file's own metadata (EXIF, video tags, file name) still wins.
                 upload.file_mtime = message_date(entry);
+                upload.space_id = Some(space_id.clone());
                 ingestion.upload_file(upload).await
             }
             .await;
@@ -297,6 +311,7 @@ fn parse_int_text(raw: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spaces::access::test_support::open_spaces;
     use crate::vault::tests_support::{FakeChats, MemoryJobs};
 
     fn service(chats: Arc<FakeChats>, jobs: Arc<MemoryJobs>) -> TelegramImportService {
@@ -342,14 +357,14 @@ mod tests {
         let jobs = Arc::new(MemoryJobs::default());
         let import = service(chats, jobs.clone());
 
-        let nothing = import.enqueue(7, &[], false).await.unwrap_err();
+        let nothing = import.enqueue(7, &[], false, None).await.unwrap_err();
         assert_eq!(nothing.details.get("reason"), Some(&Value::from("nothing_selected")));
-        let missing = import.enqueue(7, &[100_000], false).await.unwrap_err();
+        let missing = import.enqueue(7, &[100_000], false, None).await.unwrap_err();
         assert_eq!(missing.details.get("reason"), Some(&Value::from("no_media")));
 
-        let queued = import.enqueue(7, &[3, 5], false).await.unwrap();
+        let queued = import.enqueue(7, &[3, 5], false, None).await.unwrap();
         assert_eq!(queued.queued, 2);
-        let all = import.enqueue(7, &[], true).await.unwrap();
+        let all = import.enqueue(7, &[], true, None).await.unwrap();
         assert_eq!(all.queued, 130);
 
         let enqueued = jobs.enqueued();
@@ -381,6 +396,7 @@ mod tests {
             file: crate::ingestion::assets::UploadedAssetFile,
         ) -> Result<crate::upload::UploadAssetResult, DomainError> {
             self.mtimes.lock().unwrap().push(file.file_mtime);
+            assert_eq!(file.space_id.as_deref(), Some("spc_a"));
             Err(DomainError::simple("refused", "refused"))
         }
     }
@@ -390,7 +406,8 @@ mod tests {
         let chats = Arc::new(FakeChats::with_media(7, 3));
         let jobs = Arc::new(MemoryJobs::default());
         import_service(chats.clone(), jobs.clone(), None)
-            .enqueue(7, &[2], false)
+            .with_spaces(open_spaces(&["spc_a"]))
+            .enqueue(7, &[2], false, Some("spc_a"))
             .await
             .unwrap();
         let (_, payload) = jobs.enqueued().remove(0);

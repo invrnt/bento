@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use bento_domain::assets::{AssetKind, AssetMode};
 use bento_domain::drive::Folder;
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 use bento_ports::repositories::{AssetRepositoryPort, FolderRepositoryPort};
 
 use super::SQLiteFolderRepository;
@@ -60,14 +60,14 @@ async fn batch_queries() {
         .unwrap();
     assert_eq!(found.keys().cloned().collect::<HashSet<_>>(), set(&["folder_a"]));
     let roots: Vec<String> = folders
-        .list_children(&[None])
+        .list_children(&[None], &SpaceScope::default())
         .unwrap()
         .into_iter()
         .map(|f| f.id)
         .collect();
     assert_eq!(roots, ids(&["folder_a"]));
     let children: HashSet<String> = folders
-        .list_children(&[None, Some("folder_a".to_string())])
+        .list_children(&[None, Some("folder_a".to_string())], &SpaceScope::default())
         .unwrap()
         .into_iter()
         .map(|f| f.id)
@@ -81,14 +81,14 @@ async fn batch_queries() {
     );
 
     let listed: Vec<String> = assets
-        .list_in_folders(&[None, Some("folder_b".to_string())], None)
+        .list_in_folders(&[None, Some("folder_b".to_string())], None, &SpaceScope::default())
         .unwrap()
         .into_iter()
         .map(|a| a.id)
         .collect();
     assert_eq!(listed, ids(&["asset_root", "asset_b1", "asset_b2"])); // root first, then filename
     let capped: Vec<String> = assets
-        .list_in_folders(&[Some("folder_b".to_string()), None], Some(2))
+        .list_in_folders(&[Some("folder_b".to_string()), None], Some(2), &SpaceScope::default())
         .unwrap()
         .into_iter()
         .map(|a| a.id)
@@ -96,7 +96,9 @@ async fn batch_queries() {
     assert_eq!(capped, ids(&["asset_root", "asset_b1"]));
     let by_id = assets.get_many(&ids(&["asset_b1", "nope"])).unwrap();
     assert_eq!(by_id.keys().cloned().collect::<HashSet<_>>(), set(&["asset_b1"]));
-    let by_sha = assets.get_many_by_sha256(&[two.clone(), one.clone()]).unwrap();
+    let by_sha = assets
+        .get_many_by_sha256(&[two.clone(), one.clone()], &SpaceScope::default())
+        .unwrap();
     assert_eq!(
         by_sha.keys().cloned().collect::<BTreeSet<_>>(),
         BTreeSet::from([one.clone(), two.clone()])
@@ -108,7 +110,7 @@ async fn batch_queries() {
     let mut parents: Vec<Option<String>> = many.iter().cloned().map(Some).collect();
     parents.push(None);
     let roots: Vec<String> = folders
-        .list_children(&parents)
+        .list_children(&parents, &SpaceScope::default())
         .unwrap()
         .into_iter()
         .map(|f| f.id)

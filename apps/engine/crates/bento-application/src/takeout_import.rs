@@ -86,6 +86,7 @@ impl TakeoutLibraryPort for PhotosUseCases {
             self,
             &CreateAlbumCommand {
                 title: title.to_string(),
+                space_id: None,
             },
         )
         .await?;

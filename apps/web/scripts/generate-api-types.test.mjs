@@ -37,6 +37,7 @@ const document = {
           extra: { additionalProperties: true, type: "object" },
           ids: { items: { anyOf: [{ type: "string" }, { type: "integer" }] }, type: "array" },
           kind: { description: "Where it came from.", type: "string" },
+          owner: { anyOf: [{ type: "string" }, { type: "null" }], "x-omitted-when-null": true },
           parent: { anyOf: [{ $ref: "#/components/schemas/ThingOut" }, { type: "null" }] },
           raw: {},
         },
@@ -53,7 +54,7 @@ describe("generate-api-types", () => {
     expect([...requestReachable(document)].sort()).toEqual(["Options", "ThingIn"]);
   });
 
-  it("keeps the snapshot's optionality on request schemas and makes response-only fields required", () => {
+  it("makes response-only fields required, except those the engine leaves out", () => {
     const output = generate(document, "openapi.json");
 
     expect(output).toContain(`export type ThingIn = {
@@ -71,6 +72,7 @@ export type ThingOut = {
   ids: (string | number)[];
   /** Where it came from. */
   kind: string;
+  owner?: string | null;
   parent: ThingOut | null;
   raw: unknown;
 };`);

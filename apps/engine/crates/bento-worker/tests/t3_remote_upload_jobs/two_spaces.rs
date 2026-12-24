@@ -5,6 +5,7 @@
 use std::time::{Duration, SystemTime};
 
 use bento_adapters::spaces::SQLiteSpaceCleanup;
+use bento_application::spaces::access::SharedSpacesPort;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::blob_store::BlobStorePort;
 use bento_ports::spaces::SpaceCleanupPort;
@@ -13,6 +14,24 @@ use super::*;
 
 const SPACE: &str = "spc_FAMILYAAAAAAAAAAAAAAAA";
 const PHOTO: &[u8] = b"\xff\xd8\xff\xe0photophotophotophotophotophotophotophotophotophoto";
+
+/// The shared space open on this device.
+pub struct OnlyFamily;
+
+#[async_trait]
+impl SharedSpacesPort for OnlyFamily {
+    async fn mounted(&self) -> Result<Vec<String>, DomainError> {
+        Ok(vec![SPACE.to_owned()])
+    }
+
+    async fn require_open(&self, space_id: &str) -> Result<(), DomainError> {
+        if space_id == SPACE {
+            Ok(())
+        } else {
+            Err(DomainError::space_not_found(space_id))
+        }
+    }
+}
 
 fn library_with_space() -> (Arc<RecordingRemote>, Library) {
     let (store, library) = remote_library();
@@ -37,7 +56,7 @@ impl Library {
         std::fs::create_dir_all(source.parent().unwrap()).unwrap();
         std::fs::write(&source, PHOTO).unwrap();
         let mut file = UploadedAssetFile::new(&source, "familia.jpg");
-        file.space_id = SPACE.to_owned();
+        file.space_id = Some(SPACE.to_owned());
         let result = self.components.ingestion.upload_file(file).await.unwrap();
         assert_eq!(result.asset.space_id, SPACE);
         result.asset.id

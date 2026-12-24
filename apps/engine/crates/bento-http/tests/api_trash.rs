@@ -51,6 +51,7 @@ async fn delete_moves_to_trash_and_the_trash_id_restores_or_purges() {
             "deleted_at": folder_item["deleted_at"],
             "purge_at": folder_item["purge_at"],
             "thumbnail_url": null,
+            "space_id": "personal",
         })
     );
     let page = app

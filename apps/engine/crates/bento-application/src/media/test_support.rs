@@ -17,7 +17,7 @@ use bento_domain::manifest::{ManifestEntityType, ManifestEvent, ManifestEventTyp
 use bento_domain::photo_layout::Placement;
 use bento_domain::photos::{MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
 use bento_domain::security::{EncryptionMetadata, EncryptionMode};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
 use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
 use bento_ports::jobs::{
@@ -208,12 +208,12 @@ impl AssetRepositoryPort for FakeAssets {
             .cloned())
     }
 
-    async fn names_in_folder(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DomainError> {
+    async fn names_in_folder(&self, folder_id: Option<&str>, space_id: &str) -> Result<HashSet<String>, DomainError> {
         Ok(self
             .assets
             .lock()
             .values()
-            .filter(|asset| asset.folder_id.as_deref() == folder_id)
+            .filter(|asset| asset.folder_id.as_deref() == folder_id && asset.space_id == space_id)
             .map(|asset| asset.filename.clone())
             .collect())
     }
@@ -246,6 +246,7 @@ impl AssetRepositoryPort for FakeAssets {
         _month_day: &str,
         _before_year: i64,
         _limit_years: i64,
+        _scope: &SpaceScope,
     ) -> Result<Vec<MemoryDay>, DomainError> {
         Ok(Vec::new())
     }

@@ -43,7 +43,7 @@ export type DriveAsset = Loose<
 >;
 
 /** `pin_position`: pinned in "Fijadas" when set (ascending); per device until pins sync. */
-export type DriveFolder = Loose<Api.FolderResponse, "deleted_at" | "pin_position" | "space_id">;
+export type DriveFolder = Loose<Api.FolderResponse, "added_by" | "deleted_at" | "pin_position" | "space_id">;
 
 type DriveItemBase = Loose<Pick<Api.DriveItemResponse, "id" | "name" | "updated_at">, "id" | "name" | "updated_at">;
 

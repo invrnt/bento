@@ -140,15 +140,15 @@ async fn import_lists_media_queues_a_job_and_dedupes() {
         "validation_failed"
     );
     assert_eq!(
-        service.enqueue(me, &[], false).await.unwrap_err().code,
+        service.enqueue(me, &[], false, None).await.unwrap_err().code,
         "validation_failed"
     );
     assert_eq!(
-        service.enqueue(me, &[999], false).await.unwrap_err().code,
+        service.enqueue(me, &[999], false, None).await.unwrap_err().code,
         "validation_failed"
     );
 
-    let queued = service.enqueue(me, &[], true).await.unwrap();
+    let queued = service.enqueue(me, &[], true, None).await.unwrap();
     assert_eq!(queued.queued, 2);
     let job = jobs.get(&queued.job_id).await.unwrap().unwrap();
     assert_eq!(job.type_, JobType::TelegramImport);
@@ -184,7 +184,7 @@ async fn import_lists_media_queues_a_job_and_dedupes() {
     // Original messages are untouched.
     let (_, messages) = device.cloud().read_chat(me, None).unwrap();
     assert_eq!(messages.iter().filter(|message| message.media.is_some()).count(), 2);
-    assert_eq!(service.enqueue(CARLOS, &[2], false).await.unwrap().queued, 1);
+    assert_eq!(service.enqueue(CARLOS, &[2], false, None).await.unwrap().queued, 1);
 }
 
 #[tokio::test]
@@ -222,7 +222,7 @@ async fn import_pages_through_long_chats() {
     let first_ids: HashSet<i64> = first.items.iter().map(|item| item.message_id).collect();
     assert!(second.items.iter().all(|item| !first_ids.contains(&item.message_id)));
     assert_eq!(
-        service.enqueue(CARLOS, &[], true).await.unwrap().queued,
+        service.enqueue(CARLOS, &[], true, None).await.unwrap().queued,
         PAGE_SIZE + 5 + 2
     );
 }

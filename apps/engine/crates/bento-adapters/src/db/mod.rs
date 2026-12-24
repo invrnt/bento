@@ -18,6 +18,8 @@ pub(crate) mod test_support {
 
     use chrono::{DateTime, TimeZone, Utc};
     use parking_lot::Mutex;
+    use rusqlite::params_from_iter;
+    use rusqlite::types::Value;
 
     use bento_domain::assets::{Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState};
     use bento_domain::photo_layout::Placement;
@@ -56,6 +58,17 @@ pub(crate) mod test_support {
         let dir = tempfile::tempdir().unwrap();
         let database = Database::open(dir.path().join("bento.sqlite3")).unwrap();
         (dir, database)
+    }
+
+    /// What `EXPLAIN QUERY PLAN` says about `sql`, one step per line.
+    pub fn query_plan(database: &Database, sql: &str, params: &[Value]) -> String {
+        database
+            .with_conn(|conn| {
+                let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+                let steps = statement.query_map(params_from_iter(params.iter()), |row| row.get::<_, String>(3))?;
+                Ok(steps.collect::<rusqlite::Result<Vec<_>>>()?.join("\n"))
+            })
+            .unwrap()
     }
 
     pub fn make_asset(

@@ -261,7 +261,8 @@ pub fn create_import_service(settings: &Settings) -> Result<TelegramImportServic
                 .join("telegram")
                 .join("import"),
         ),
-    ))
+    )
+    .with_spaces(wiring::space_access(settings)))
 }
 
 /// The upload endpoint's ingestion: local first, with the vault upload queued right away.

@@ -806,9 +806,6 @@ impl SyncEngine {
                     return Ok(0);
                 }
             };
-            if shared.is_some() {
-                self.record_own_creations(&context, &batch.ops).await?;
-            }
             self.pace().await;
             let sent_at = self.clock.now();
             let message = self

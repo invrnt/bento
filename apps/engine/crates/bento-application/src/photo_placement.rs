@@ -13,7 +13,6 @@ use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::photo_layout::{Placement, photo_folder_ids, photo_folder_names, unique_filename};
-use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort, FolderRepositoryPort};
 
@@ -46,12 +45,13 @@ impl PhotoPlacementService {
         }
     }
 
-    /// Ensure `Fotos`, the year and the month folder exist; returns the month folder id.
+    /// Ensure `Fotos`, the year and the month folder of `space_id` exist; returns the month folder id. Every space
+    /// has its own three folders.
     ///
     /// Existing folders are left as they are (a person may rename them). A trashed layout folder is brought back
     /// (`save` upserts) so the deterministic id stays the one every device uses.
-    pub async fn folder_for(&self, local_date: NaiveDate) -> Result<String, DomainError> {
-        let (root_id, year_id, month_id) = photo_folder_ids(local_date);
+    pub async fn folder_for(&self, space_id: &str, local_date: NaiveDate) -> Result<String, DomainError> {
+        let (root_id, year_id, month_id) = photo_folder_ids(space_id, local_date);
         let (root_name, year_name, month_name) = photo_folder_names(local_date);
         let mut parent_id: Option<String> = None;
         for (folder_id, name) in [(root_id, root_name), (year_id, year_name), (month_id, month_name)] {
@@ -64,7 +64,7 @@ impl PhotoPlacementService {
                     created_at: now,
                     updated_at: now,
                     deleted_at: None,
-                    space_id: PERSONAL_SPACE_ID.to_string(),
+                    space_id: space_id.to_string(),
                     pin_position: None,
                 };
                 self.folders.save(&folder).await?;
@@ -89,7 +89,7 @@ impl PhotoPlacementService {
         if !auto_photo(&asset) {
             return Ok(asset);
         }
-        let folder_id = self.folder_for(local_date_of(&asset)).await?;
+        let folder_id = self.folder_for(&asset.space_id, local_date_of(&asset)).await?;
         self.moved(asset, &folder_id).await
     }
 
@@ -99,7 +99,7 @@ impl PhotoPlacementService {
         if !auto_photo(&asset) {
             return Ok(asset);
         }
-        let folder_id = self.folder_for(local_date_of(&asset)).await?;
+        let folder_id = self.folder_for(&asset.space_id, local_date_of(&asset)).await?;
         if asset.folder_id.as_deref() == Some(folder_id.as_str()) {
             return Ok(asset);
         }
@@ -120,7 +120,7 @@ impl PhotoPlacementService {
         if asset.folder_id.as_deref() == Some(folder_id) {
             return Ok(asset);
         }
-        let taken = self.assets.names_in_folder(Some(folder_id)).await?;
+        let taken = self.assets.names_in_folder(Some(folder_id), &asset.space_id).await?;
         let filename = unique_filename(&asset.filename, &taken);
         let moved = asset.move_to(Some(folder_id.to_string()), self.clock.now(), Placement::Auto);
         if filename == asset.filename {
@@ -172,7 +172,7 @@ pub(crate) mod test_fakes {
     use bento_domain::photo_layout::Placement;
     use bento_domain::photo_time::CaptureSource;
     use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
-    use bento_domain::spaces::PERSONAL_SPACE_ID;
+    use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceScope};
     use bento_ports::manifest::ManifestJournalPort;
     use bento_ports::repositories::{
         AlbumRepositoryPort, AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort, FolderRepositoryPort,
@@ -340,12 +340,18 @@ pub(crate) mod test_fakes {
                 .map(|asset| (*asset).clone()))
         }
 
-        async fn names_in_folder(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DomainError> {
+        async fn names_in_folder(
+            &self,
+            folder_id: Option<&str>,
+            space_id: &str,
+        ) -> Result<HashSet<String>, DomainError> {
             Ok(self
                 .by_id
                 .lock()
                 .values()
-                .filter(|asset| asset.folder_id.as_deref() == folder_id && !asset.is_deleted())
+                .filter(|asset| {
+                    asset.folder_id.as_deref() == folder_id && asset.space_id == space_id && !asset.is_deleted()
+                })
                 .map(|asset| asset.filename.clone())
                 .collect())
         }
@@ -384,6 +390,7 @@ pub(crate) mod test_fakes {
             month_day: &str,
             before_year: i64,
             limit_years: i64,
+            _scope: &SpaceScope,
         ) -> Result<Vec<MemoryDay>, DomainError> {
             self.calls.lock().push(json!({
                 "month_day": month_day,
@@ -422,6 +429,10 @@ pub(crate) mod test_fakes {
                 .get(folder_id)
                 .filter(|folder| !folder.is_deleted())
                 .cloned())
+        }
+
+        async fn space_of(&self, folder_id: &str) -> Result<Option<String>, DomainError> {
+            Ok(self.by_id.lock().get(folder_id).map(|folder| folder.space_id.clone()))
         }
 
         async fn add(&self, folder: &Folder) -> Result<(), DomainError> {
@@ -527,8 +538,19 @@ pub(crate) mod test_fakes {
             Ok(())
         }
 
-        async fn list(&self, _cursor: Option<&str>, _limit: i64) -> Result<(Vec<Album>, Option<String>), DomainError> {
-            let mut albums: Vec<Album> = self.by_id.lock().values().cloned().collect();
+        async fn list(
+            &self,
+            _cursor: Option<&str>,
+            _limit: i64,
+            scope: &SpaceScope,
+        ) -> Result<(Vec<Album>, Option<String>), DomainError> {
+            let mut albums: Vec<Album> = self
+                .by_id
+                .lock()
+                .values()
+                .filter(|album| scope.includes(&album.space_id))
+                .cloned()
+                .collect();
             albums.sort_by(|a, b| a.id.cmp(&b.id));
             Ok((albums, None))
         }
@@ -576,6 +598,7 @@ pub(crate) mod test_fakes {
 mod tests {
     use super::test_fakes::*;
     use super::*;
+    use bento_domain::spaces::PERSONAL_SPACE_ID;
     use chrono::{DateTime, Utc};
 
     fn now() -> DateTime<Utc> {
@@ -596,10 +619,10 @@ mod tests {
         let placement = service(assets, folders.clone(), manifest.clone());
         let date = day(2026, 11, 28);
 
-        let month = placement.folder_for(date).await.unwrap();
-        let again = placement.folder_for(date).await.unwrap();
+        let month = placement.folder_for(PERSONAL_SPACE_ID, date).await.unwrap();
+        let again = placement.folder_for(PERSONAL_SPACE_ID, date).await.unwrap();
 
-        let (root_id, year_id, month_id) = photo_folder_ids(date);
+        let (root_id, year_id, month_id) = photo_folder_ids(PERSONAL_SPACE_ID, date);
         assert_eq!(month, month_id);
         assert_eq!(again, month_id);
         let by_id = folders.by_id.lock();
@@ -638,7 +661,7 @@ mod tests {
     #[tokio::test]
     async fn folder_for_keeps_renamed_folders_and_revives_trashed_ones() {
         let date = day(2026, 1, 5);
-        let (root_id, year_id, month_id) = photo_folder_ids(date);
+        let (root_id, year_id, month_id) = photo_folder_ids(PERSONAL_SPACE_ID, date);
         let folder = |id: &str, name: &str, parent: Option<&str>, deleted: bool| Folder {
             id: id.to_string(),
             name: name.to_string(),
@@ -655,7 +678,7 @@ mod tests {
         ]);
         let manifest = Manifest::new();
         service(Assets::with(vec![]), folders.clone(), manifest.clone())
-            .folder_for(date)
+            .folder_for(PERSONAL_SPACE_ID, date)
             .await
             .unwrap();
         assert_eq!(folders.by_id.lock()[&root_id].name, "Mis fotos");
@@ -666,7 +689,7 @@ mod tests {
 
     #[tokio::test]
     async fn place_new_uses_local_date_and_unique_name() {
-        let (_, _, month_id) = photo_folder_ids(day(2026, 11, 28));
+        let (_, _, month_id) = photo_folder_ids(PERSONAL_SPACE_ID, day(2026, 11, 28));
         let month: &'static str = Box::leak(month_id.clone().into_boxed_str());
         let assets = Assets::with(vec![photo(
             "x",
@@ -684,6 +707,39 @@ mod tests {
         assert_eq!(placed.filename, "IMG_1 (2).jpg");
         assert_eq!(placed.placement, Placement::Auto);
         assert!(assets.get_now("new").is_none()); // not persisted by place_new
+    }
+
+    #[tokio::test]
+    async fn two_devices_place_photos_of_a_shared_space_in_the_same_folders() {
+        let shared = |id: &str| Asset {
+            space_id: "spc_a".to_string(),
+            ..photo(id, now(), PhotoOptions::default())
+        };
+        let mut trees = Vec::new();
+        for (device, at) in [("one", now()), ("two", now() + chrono::Duration::hours(3))] {
+            let folders = Folders::with(vec![]);
+            let assets = Assets::with(vec![]);
+            let placement = PhotoPlacementService::new(folders.clone(), assets, Manifest::new(), Clock::at(at));
+            let placed = placement.place_new(shared(device)).await.unwrap();
+            // The same date in the personal space goes to a tree of its own.
+            let mine = placement
+                .place_new(photo("mine", now(), PhotoOptions::default()))
+                .await
+                .unwrap();
+            assert_ne!(placed.folder_id, mine.folder_id);
+            let mut tree: Vec<(String, String, Option<String>)> = folders
+                .by_id
+                .lock()
+                .values()
+                .filter(|folder| folder.space_id == "spc_a")
+                .map(|folder| (folder.id.clone(), folder.name.clone(), folder.parent_id.clone()))
+                .collect();
+            tree.sort();
+            assert_eq!(tree.len(), 3);
+            assert_eq!(folders.by_id.lock().len(), 6);
+            trees.push((placed.folder_id, tree));
+        }
+        assert_eq!(trees[0], trees[1]);
     }
 
     #[tokio::test]
@@ -736,7 +792,7 @@ mod tests {
 
     #[tokio::test]
     async fn replace_after_date_edit_moves_auto_only() {
-        let (_, _, old_month) = photo_folder_ids(day(2026, 11, 28));
+        let (_, _, old_month) = photo_folder_ids(PERSONAL_SPACE_ID, day(2026, 11, 28));
         let old_month: &'static str = Box::leak(old_month.into_boxed_str());
         let (assets, folders, manifest) = (Assets::with(vec![]), Folders::with(vec![]), Manifest::new());
         let placement = service(assets.clone(), folders, manifest.clone());
@@ -752,7 +808,7 @@ mod tests {
 
         let moved = placement.replace_after_date_edit(edited).await.unwrap();
 
-        let (_, _, new_month) = photo_folder_ids(day(2025, 3, 1));
+        let (_, _, new_month) = photo_folder_ids(PERSONAL_SPACE_ID, day(2025, 3, 1));
         assert_eq!(moved.folder_id.as_deref(), Some(new_month.as_str()));
         assert_eq!(assets.get_now("a"), Some(moved.clone()));
         assert_eq!(

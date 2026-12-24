@@ -35,6 +35,7 @@ use bento_adapters::telegram_mtproto::vault_state::{
 use bento_application::account::{AccountResolver, AccountService};
 use bento_application::inbox::InboxItemStorePort;
 use bento_application::spaces::SpaceSessions;
+use bento_application::spaces::access::SpaceAccess;
 use bento_application::vault::{
     DeviceDescription, LAYOUT_KEY, StorageBackendPreferencePort, SyncSignalPort, SyncSignalResolver, TelegramPorts,
     TelegramResolver, VaultService, VaultServiceOptions, VaultStatePort, VaultUsagePort,
@@ -193,6 +194,13 @@ pub fn space_sessions(settings: &Settings) -> Arc<SpaceSessions> {
     }
     let spaces = Arc::new(SpaceSessions::new(vault_session(settings)));
     Arc::clone(SPACE_SESSIONS.lock().entry(cache_key).or_insert(spaces))
+}
+
+/// Which spaces requests and jobs may read and change. The sessions are resolved on use: building shared spaces
+/// needs services that take this one.
+pub fn space_access(settings: &Settings) -> SpaceAccess {
+    let settings = settings.clone();
+    SpaceAccess::lazy(move || space_sessions(&settings))
 }
 
 pub fn account_service(settings: &Settings) -> Arc<AccountService> {

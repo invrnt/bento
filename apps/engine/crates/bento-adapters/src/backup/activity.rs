@@ -14,6 +14,7 @@ use bento_domain::backup::BackupFileState;
 use bento_domain::errors::DomainError;
 use bento_domain::imports::{IMPORT_INTERRUPTED, ImportItemStatus, PROCESS_OWNER, UNFINISHED_ITEM_STATUSES};
 use bento_domain::jobs::{Job, JobStatus, JobType};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, job_space_id};
 use bento_domain::storage::{BlobKind, StorageBackend};
 use bento_ports::activity::{
     ActivitySnapshot, FailedBackupSource, FailedImport, FailedInboxItem, FailedUpload, NewDevice,
@@ -26,6 +27,7 @@ use crate::backup::sql::{
     to_db_time,
 };
 use crate::db::Database;
+use crate::repositories::space_filter::quoted;
 use crate::sync::mapping::parse_iso_datetime;
 use crate::upload_meter;
 
@@ -44,28 +46,59 @@ impl SQLiteActivitySource {
     }
 
     pub async fn snapshot(&self, now: DateTime<Utc>) -> Result<ActivitySnapshot, DomainError> {
-        self.db.read(|conn| snapshot(conn, now))
+        self.snapshot_of(now, None).await
+    }
+
+    /// `space`: only what concerns that space (`None`: everything). Waits and failures of the whole device, like a
+    /// stopped worker or a Telegram flood wait, hold every space back and are in all of them.
+    pub async fn snapshot_of(&self, now: DateTime<Utc>, space: Option<&str>) -> Result<ActivitySnapshot, DomainError> {
+        self.db.read(|conn| snapshot(conn, now, OneSpace(space)))
+    }
+}
+
+/// Narrows the queries of a snapshot to one space; nothing is added for `None`.
+#[derive(Clone, Copy)]
+struct OneSpace<'a>(Option<&'a str>);
+
+impl OneSpace<'_> {
+    /// ` AND ...` over `jobs`. Jobs of earlier versions carry no space: they are personal.
+    fn jobs(self) -> String {
+        let space_id = job_payload_value("space_id");
+        self.and(&format!("coalesce({space_id}, '{PERSONAL_SPACE_ID}')"))
+    }
+
+    fn and(self, column: &str) -> String {
+        match self.0 {
+            Some(space_id) => format!(" AND {column} = {}", quoted(space_id)),
+            None => String::new(),
+        }
+    }
+
+    /// Whether this is about the personal vault too (devices, inbox).
+    fn has_personal(self) -> bool {
+        self.0.is_none_or(|space_id| space_id == PERSONAL_SPACE_ID)
     }
 }
 
 // Older workers completed a job whenever they scheduled a replacement. Count only the latest
 // completion per blob, and exclude blobs that are still local (including parked failures).
-fn completed_uploads_sql() -> String {
+fn completed_uploads_sql(space: OneSpace<'_>) -> String {
+    let in_space = space.jobs();
     let blob = job_payload_value("blob_id");
     let local = StorageBackend::Local.as_str();
     format!(
         "SELECT payload, max(updated_at) AS updated_at FROM jobs \
-         WHERE type = ? AND status = ? AND updated_at >= ? \
+         WHERE type = ? AND status = ? AND updated_at >= ?{in_space} \
          AND NOT EXISTS (SELECT 1 FROM blob_refs WHERE id = {blob} AND backend = '{local}') \
          GROUP BY coalesce({blob}, jobs.id)"
     )
 }
 
-fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, DomainError> {
+fn snapshot(conn: &Connection, now: DateTime<Utc>, space: OneSpace<'_>) -> Result<ActivitySnapshot, DomainError> {
     let upload_type = JobType::RemoteUpload.as_str();
     let sql = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE jobs.type = ? AND jobs.status IN (?, ?, ?)");
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
-    let uploads = statement
+    let mut uploads = statement
         .query_map(
             [
                 upload_type,
@@ -78,10 +111,18 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         .map_err(sql_err)?
         .collect::<rusqlite::Result<Vec<Job>>>()
         .map_err(sql_err)?;
+    // The meter knows bytes, not spaces: it only speaks for a space when nothing else is being sent.
+    let mut metered = true;
+    if let Some(space_id) = space.0 {
+        let is_running = |job: &&Job| job.status == JobStatus::Running;
+        let running = uploads.iter().filter(is_running).count();
+        uploads.retain(|job| job_space_id(Some(&job.payload)) == space_id);
+        metered = uploads.iter().filter(is_running).count() == running;
+    }
     let (running, waiting): (Vec<&Job>, Vec<&Job>) = uploads.iter().partition(|job| job.status == JobStatus::Running);
     let original = BlobKind::Original.as_str();
     let bytes_total: i64 = uploads.iter().map(size).sum();
-    let sending = upload_meter::sending_bytes();
+    let sending = if metered { upload_meter::sending_bytes() } else { 0 };
     let mut bytes_done = sending;
     for job in &running {
         bytes_done += progress(conn, job)?;
@@ -91,7 +132,7 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         (Some(job), None) if size(job) > 0 => Some(((progress(conn, job)? + sending).min(size(job)), size(job))),
         _ => None,
     };
-    let (completed_bytes, completed_files) = batch_completed(conn, &uploads)?;
+    let (completed_bytes, completed_files) = batch_completed(conn, &uploads, space)?;
     let flood_until = waiting
         .iter()
         .filter_map(|job| flood_until(job))
@@ -99,7 +140,7 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         .max();
 
     let window_start = now - Duration::seconds(THROUGHPUT_WINDOW_SECONDS);
-    let mut statement = conn.prepare(&completed_uploads_sql()).map_err(sql_err)?;
+    let mut statement = conn.prepare(&completed_uploads_sql(space)).map_err(sql_err)?;
     let recent = statement
         .query_map(
             [
@@ -120,9 +161,12 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
 
     let (backup_files, backup_bytes): (i64, i64) = conn
         .query_row(
-            "SELECT count(*), coalesce(sum(backup_files.size_bytes), 0) FROM backup_files \
-             JOIN backup_sources ON backup_sources.id = backup_files.source_id \
-             WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1",
+            &format!(
+                "SELECT count(*), coalesce(sum(backup_files.size_bytes), 0) FROM backup_files \
+                 JOIN backup_sources ON backup_sources.id = backup_files.source_id \
+                 WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1{}",
+                space.and("backup_sources.space_id")
+            ),
             [BackupFileState::Pending.as_str(), BackupFileState::Uploading.as_str()],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -135,8 +179,8 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         derived_pending: uploads.iter().filter(|job| kind(job) != original).count() as i64,
         upload_bytes_total: bytes_total,
         upload_bytes_done: bytes_done,
-        upload_bytes_per_second: upload_meter::bytes_per_second(),
-        upload_seconds_since_progress: upload_meter::seconds_since_progress(),
+        upload_bytes_per_second: metered.then(upload_meter::bytes_per_second).flatten(),
+        upload_seconds_since_progress: metered.then(upload_meter::seconds_since_progress).flatten(),
         current_upload,
         upload_bytes_completed: completed_bytes,
         upload_files_completed: completed_files,
@@ -148,11 +192,17 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
             .unwrap_or(0.0),
         flood_wait_until: flood_until,
         telegram_flood_wait_until: telegram_flood_until(conn, now)?,
-        failed_uploads: failed_uploads(conn)?,
-        failed_backups: failed_backups(conn)?,
-        failed_inbox: failed_inbox(conn)?,
-        new_devices: new_devices(conn)?,
-        failed_imports: failed_imports(conn)?,
+        failed_uploads: failed_uploads(conn, space)?,
+        failed_backups: failed_backups(conn, space)?,
+        failed_inbox: match space.has_personal() {
+            true => failed_inbox(conn)?,
+            false => Vec::new(),
+        },
+        new_devices: match space.has_personal() {
+            true => new_devices(conn)?,
+            false => Vec::new(),
+        },
+        failed_imports: failed_imports(conn, space)?,
         worker_failed_at,
         worker_error,
     })
@@ -163,13 +213,16 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
 ///
 /// It starts at the oldest pending work and reaches back through every finished upload that overlapped it, so
 /// `done / total` grows from 0 to 100 % over the batch instead of only counting the file in flight.
-fn batch_completed(conn: &Connection, uploads: &[Job]) -> Result<(i64, i64), DomainError> {
+fn batch_completed(conn: &Connection, uploads: &[Job], space: OneSpace<'_>) -> Result<(i64, i64), DomainError> {
     let mut anchors: Vec<DateTime<Utc>> = uploads.iter().map(|job| job.created_at).collect();
     let backup_oldest: Option<String> = conn
         .query_row(
-            "SELECT min(backup_files.updated_at) FROM backup_files \
-             JOIN backup_sources ON backup_sources.id = backup_files.source_id \
-             WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1",
+            &format!(
+                "SELECT min(backup_files.updated_at) FROM backup_files \
+                 JOIN backup_sources ON backup_sources.id = backup_files.source_id \
+                 WHERE backup_files.state IN (?, ?) AND backup_sources.enabled = 1{}",
+                space.and("backup_sources.space_id")
+            ),
             [BackupFileState::Pending.as_str(), BackupFileState::Uploading.as_str()],
             |row| row.get(0),
         )
@@ -185,7 +238,10 @@ fn batch_completed(conn: &Connection, uploads: &[Job]) -> Result<(i64, i64), Dom
     for _ in 0..MAX_BATCH_WIDENING_STEPS {
         let earlier: Option<String> = conn
             .query_row(
-                "SELECT min(created_at) FROM jobs WHERE type = ? AND status = ? AND updated_at >= ?",
+                &format!(
+                    "SELECT min(created_at) FROM jobs WHERE type = ? AND status = ? AND updated_at >= ?{}",
+                    space.jobs()
+                ),
                 [upload_type.to_owned(), succeeded.to_owned(), to_db_time(&start)],
                 |row| row.get(0),
             )
@@ -203,7 +259,7 @@ fn batch_completed(conn: &Connection, uploads: &[Job]) -> Result<(i64, i64), Dom
                  coalesce(sum(CASE WHEN coalesce(json_extract(payload, '$.kind'), '{original}') = '{original}' \
                  THEN 1 ELSE 0 END), 0) \
                  FROM ({})",
-                completed_uploads_sql()
+                completed_uploads_sql(space)
             ),
             [upload_type.to_owned(), succeeded.to_owned(), to_db_time(&start)],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -262,12 +318,13 @@ fn progress(conn: &Connection, job: &Job) -> Result<i64, DomainError> {
     Ok(0)
 }
 
-fn failed_uploads(conn: &Connection) -> Result<Vec<FailedUpload>, DomainError> {
+fn failed_uploads(conn: &Connection, space: OneSpace<'_>) -> Result<Vec<FailedUpload>, DomainError> {
     let blob_id = job_payload_value("blob_id");
     let sql = format!(
         "SELECT jobs.id, jobs.asset_id, jobs.error, {blob_id} FROM jobs JOIN blob_refs ON blob_refs.id = {blob_id} \
-         WHERE jobs.type = ? AND jobs.status = ? AND blob_refs.backend = ? \
-         ORDER BY jobs.updated_at DESC, jobs.id DESC"
+         WHERE jobs.type = ? AND jobs.status = ? AND blob_refs.backend = ?{} \
+         ORDER BY jobs.updated_at DESC, jobs.id DESC",
+        space.jobs()
     );
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
     let rows = statement
@@ -306,7 +363,7 @@ fn failed_uploads(conn: &Connection) -> Result<Vec<FailedUpload>, DomainError> {
     Ok(result)
 }
 
-fn failed_backups(conn: &Connection) -> Result<Vec<FailedBackupSource>, DomainError> {
+fn failed_backups(conn: &Connection, space: OneSpace<'_>) -> Result<Vec<FailedBackupSource>, DomainError> {
     let mut statement = conn
         .prepare("SELECT source_id, count(*) FROM backup_files WHERE state = ? GROUP BY source_id")
         .map_err(sql_err)?;
@@ -320,8 +377,9 @@ fn failed_backups(conn: &Connection) -> Result<Vec<FailedBackupSource>, DomainEr
     }
     let ids: Vec<&String> = failed_counts.keys().collect();
     let sql = format!(
-        "SELECT id, label FROM backup_sources WHERE id IN ({})",
-        placeholders(ids.len())
+        "SELECT id, label FROM backup_sources WHERE id IN ({}){}",
+        placeholders(ids.len()),
+        space.and("backup_sources.space_id")
     );
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
     let labels: HashMap<String, String> = statement
@@ -386,15 +444,16 @@ fn new_devices(conn: &Connection) -> Result<Vec<NewDevice>, DomainError> {
 
 /// Finished, undismissed imports with failed items, plus unfinished ones of an earlier process (their fds are gone;
 /// the import service fails those items on its first use).
-fn failed_imports(conn: &Connection) -> Result<Vec<FailedImport>, DomainError> {
+fn failed_imports(conn: &Connection, space: OneSpace<'_>) -> Result<Vec<FailedImport>, DomainError> {
     let sql = format!(
         "SELECT content_imports.id, content_import_items.status, content_import_items.error_code FROM content_imports \
          JOIN content_import_items ON content_import_items.import_id = content_imports.id \
          WHERE content_imports.dismissed_at IS NULL AND (\
          (content_imports.finished_at IS NOT NULL AND content_import_items.status = ?) OR \
-         (content_imports.finished_at IS NULL AND content_imports.owner != ? AND content_import_items.status IN ({}))) \
+         (content_imports.finished_at IS NULL AND content_imports.owner != ? AND content_import_items.status IN ({}))){} \
          ORDER BY content_imports.created_at DESC, content_imports.id",
-        placeholders(UNFINISHED_ITEM_STATUSES.len())
+        placeholders(UNFINISHED_ITEM_STATUSES.len()),
+        space.and("content_imports.space_id")
     );
     let mut params: Vec<String> = vec![ImportItemStatus::Failed.as_str().to_owned(), PROCESS_OWNER.clone()];
     params.extend(UNFINISHED_ITEM_STATUSES.iter().map(|status| (*status).to_owned()));
@@ -685,6 +744,56 @@ mod tests {
         assert_eq!(
             snapshot.flood_wait_until.map(|until| until.timestamp()),
             Some((at + TimeDelta::minutes(5)).timestamp())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_space_counts_only_its_own_work() {
+        let (_dir, db) = migrated_database();
+        let at = now();
+        // Jobs of earlier versions have no space.
+        insert_job(&db, "mine", "queued", json!({"size_bytes": 100}), at, at);
+        insert_job(
+            &db,
+            "a",
+            "queued",
+            json!({"size_bytes": 20, "space_id": "spc_a"}),
+            at,
+            at,
+        );
+        for (id, space_id, bytes) in [
+            ("done_mine", "personal", 4),
+            ("done_a", "spc_a", 2),
+            ("done_b", "spc_b", 1),
+        ] {
+            let payload = json!({"size_bytes": bytes, "space_id": space_id});
+            insert_job(&db, id, "succeeded", payload, at, at + TimeDelta::seconds(1));
+        }
+        db.with_conn(|conn| {
+            let at = to_db_time(&at);
+            conn.execute(
+                "INSERT INTO inbox_items (message_id, state, created_at, updated_at) VALUES (1, 'failed', ?1, ?1)",
+                [&at],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let source = SQLiteActivitySource::new(db);
+        let mut seen = Vec::new();
+        for space in [None, Some("personal"), Some("spc_a"), Some("spc_b")] {
+            let of = source.snapshot_of(at + TimeDelta::minutes(1), space).await.unwrap();
+            seen.push((
+                of.uploads_queued,
+                of.upload_bytes_total,
+                of.upload_bytes_completed,
+                of.recent_uploaded_bytes,
+                of.failed_inbox.len(),
+            ));
+        }
+        // Nothing is pending in the last one, so it has no batch either.
+        assert_eq!(
+            seen,
+            [(2, 120, 7, 7, 1), (1, 100, 4, 4, 1), (1, 20, 2, 2, 0), (0, 0, 0, 1, 0)]
         );
     }
 

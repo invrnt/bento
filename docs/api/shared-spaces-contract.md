@@ -104,7 +104,7 @@ Stage 32 implementation notes (personal space only; binding until amended):
 
 - Listing and search routes take `space`: a space id, `personal` (default), or `all` where noted. Routes: the photo routes (`GET /photos/timeline`, `/photos/timeline/index`, `/photos/memories`, `/photos/albums`; favorites and documents are filters of these and of the drive), `GET /drive/items`, `GET /drive/tree`, `GET /drive/quick-access`, `GET /trash`, `GET /search` (`all` allowed; every hit then carries `space_id`), `GET /activity` (`all` is the default there).
 - Creating routes take `space_id` in the body or multipart form (`POST /assets/upload`, `POST /drive/folders`, `POST /photos/albums`, `POST /android/imports`, `POST /telegram/import`). When a parent (`folder_id`, `album_id`) is given the space is the parent's and a different `space_id` is `400 space_mismatch`.
-- While only the personal space exists, `space` accepts `personal` (and `all` on `/search` and `/activity`, where it means the same); anything else is `404 space_not_found`.
+- A space this device does not have mounted (unknown, ended, or any shared one while the flag is off) is `404 space_not_found`, and so is `all` where it is not allowed. Reading needs the space mounted; changing something in it also needs its keys (`409 space_not_ready`).
 - Routes addressed by an entity id act in that entity's space. Mixing spaces in one request (moving an asset to a folder of another space, adding it to an album of another space) is `400 space_mismatch`; clients offer copy or move between spaces instead (§ 7).
 - Every asset, folder and album DTO gains `space_id` (non-required in OpenAPI with default `personal`, so generated clients that build DTOs keep compiling), and in shared spaces `added_by: {user_id, name} | null` and, in trash listings, `deleted_by: {user_id, name} | null`.
 - `POST /trash/purge` and `POST /trash/empty` skip what this person may not purge and report it: `{purged: n, deferred: [id], kept: n}`. A single forbidden purge is `403 space_purge_not_allowed`.
@@ -119,9 +119,40 @@ Built with Stage 35b; the rest of this section is Stage 36:
   anything in it may not be purged. Purging by retention follows the same rule.
 - Items of a space that is not mounted here, or of any while the flag is off, stay in the trash and count as `kept`.
   Telegram is not asked, and the rest of the batch goes on.
-- `POST /assets/upload` and `/assets/upload-local` accept as `space_id` a shared space this device has open. Content is
-  a duplicate only within its space. The other creating routes still accept only `personal`, and listings do not tell
-  spaces apart yet: with the flag on, items of a shared space show among the personal ones.
+
+Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP API, the worker and the CLI alike):
+
+- `space` also on `GET /drive/resolve` (a path starts at the root of that space; an id must be in it when it is given)
+  and `POST /trash/empty`. `space_id` also in the bodies of `POST /drive/folders/ensure`, `POST /assets/lookup` and
+  `POST /photos/selection` (the space its `filter` reads). All default to `personal`.
+- `GET /drive/items?folder_id=` without `space` lists the folder in its own space; with another one it is
+  `space_mismatch`. The timeline filters `album:<id>` and `device:<id>` are read inside `space`, so a client passes the
+  space of the album.
+- A creating request without `space_id` takes the space of its parent, uploads included. An import takes the one of its
+  folder or album; when that no longer exists the import starts and each item reports it.
+- `next_cursor`, `first_cursor` and the memories' `cursor` belong to the space that gave them. In another one they are
+  `400 validation_failed`. Those of the personal space keep their format; treat all of them as opaque.
+- One request changes items of one space: `POST /photos/bulk`, `/photos/selection` and `/trash/restore` with items of
+  two are `space_mismatch` and change nothing. `POST /trash/purge` decides item by item.
+- Any member adds, renames, moves, favorites, edits, trashes and restores. Pins are of this device and need no keys.
+- `added_by` is absent (not `null`) in the personal space and until this device knows it: something added here has no
+  author until it is sent. In trash listings `deleted_by` follows the same rule. `name` is `null` while the member's name
+  has not arrived.
+- Copies are duplicates only within one space, for uploads and for `/assets/lookup`.
+- `Fotos`, year and month folders exist per space. Their ids derive from the space and the date, so every member's device
+  creates the same ones. Two folders a person names alike are two folders, as in the personal space.
+- `GET /vault` `usage` counts the personal space only; `Space.usage` each shared one. Neither counts the trash.
+- `GET /activity?space=` keeps the uploads, backups, imports and notices of that space. What holds the whole device back
+  (a Telegram wait, a stopped worker) is in every one; downloads, the sync state, the recovery kit, the inbox
+  and new devices are in `personal` and `all`. Speed is `null` while other spaces are sending too.
+- `DELETE`/`PATCH`/`GET` by id, `POST /drive/paths` and thumbnails take no `space`: the item says which. That space must
+  be mounted to read it too: details, content, downloads, thumbnails, albums, and `id:` references of `/drive/resolve`
+  and `/drive/tree` are `404 space_not_found`; `/drive/paths` lists such ids as `missing`.
+- An upload into a folder of a shared space that is in the trash or gone is `404 folder_not_found`, whatever the file. It
+  never falls back to the personal space. In the personal space a duplicate is still answered before a missing folder.
+- `GET /trash` answers `TrashListResponse`. Response fields the engine leaves out instead of sending `null` (`added_by`,
+  `deleted_by`) carry `x-omitted-when-null` in the OpenAPI contract; the generated web types make them optional.
+- Folder backups, phone backups and Takeout imports still go to the personal space (Stage 36b).
 
 ## 4. Spaces
 

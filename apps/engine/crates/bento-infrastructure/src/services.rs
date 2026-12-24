@@ -28,6 +28,7 @@ use bento_adapters::device_zone::SystemTimeZone;
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::manifest::SQLiteManifestJournal;
 use bento_adapters::repositories::{SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository};
+use bento_adapters::spaces::SQLiteSpaceAttribution;
 use bento_adapters::sync::{SQLiteSyncOutbox, SQLiteSyncStateStore};
 use bento_application::account::AccountService;
 use bento_application::drive::DriveUseCases;
@@ -39,6 +40,7 @@ use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photo_selection::{PhotoSelectionStore, PhotoSelectionStoreOptions};
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
 use bento_application::spaces::SpaceSessions;
+use bento_application::spaces::access::SpaceAccess;
 use bento_application::sync::SyncStatusService;
 use bento_application::vault::VaultService;
 use bento_domain::device::{DeviceConditions, JobDeferral};
@@ -54,7 +56,7 @@ use bento_ports::playback::{PlaybackSourcePort, VideoTranscoderPort};
 use bento_ports::providers::{OCRProviderPort, TextExtractorPort};
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{BlobCipherPort, PairingCryptoFactoryPort, VaultCryptoPort};
-use bento_ports::spaces::SpaceSessionPort;
+use bento_ports::spaces::{SpaceAttributionPort, SpaceSessionPort};
 use bento_ports::sync::SyncStatusProviderPort;
 use bento_ports::vault::VaultSessionPort;
 
@@ -405,6 +407,9 @@ pub struct Services {
     pub pairing_crypto: Arc<dyn PairingCryptoFactoryPort>,
     pub vault_session: Arc<VaultService>,
     pub space_sessions: Arc<SpaceSessions>,
+    /// Which spaces a request may read and change.
+    pub space_access: SpaceAccess,
+    pub attribution: Arc<dyn SpaceAttributionPort>,
     pub account_service: Arc<AccountService>,
     pub sync_status_provider: Arc<dyn SyncStatusProviderPort>,
 
@@ -466,13 +471,12 @@ impl Services {
             data_dir.join("journal"),
         ));
         let jobs_queue = Arc::new(SQLiteJobQueue::new(database.clone(), clock_port.clone()));
-        let drive = Arc::new(DriveUseCases::new(
-            assets.clone(),
-            folders.clone(),
-            manifest.clone(),
-            clock_port.clone(),
-        ));
-        let photos = Arc::new(PhotosUseCases::new(
+        let space_access = wiring::space_access(&settings);
+        let drive = Arc::new(
+            DriveUseCases::new(assets.clone(), folders.clone(), manifest.clone(), clock_port.clone())
+                .with_spaces(space_access.clone()),
+        );
+        let photos = PhotosUseCases::new(
             assets.clone(),
             albums.clone(),
             clock_port.clone(),
@@ -490,7 +494,9 @@ impl Services {
                     PhotoSelectionStoreOptions::default(),
                 ))),
             },
-        ));
+        );
+        let photos = Arc::new(photos.with_spaces(space_access.clone()));
+        let attribution = Arc::new(SQLiteSpaceAttribution::new(database.clone()));
         let jobs = Arc::new(JobsUseCases::new(jobs_queue.clone(), clock_port.clone()));
 
         Ok(Self {
@@ -502,6 +508,8 @@ impl Services {
             pairing_crypto: get_pairing_crypto(),
             vault_session,
             space_sessions,
+            space_access,
+            attribution,
             account_service,
             sync_status_provider: get_sync_status_provider(&settings)?,
             asset_content: storage_pipeline.content.clone(),

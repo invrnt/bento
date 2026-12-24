@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -9,6 +9,7 @@ use serde_json::Value as JsonValue;
 use bento_domain::assets::{Asset, AssetKind, AssetMode, MediaSubtype};
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{MemoryDay, TimelineFilter, TimelineFilterSpec, TimelineGroup, TimelineMonth};
+use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::AssetRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
@@ -16,6 +17,7 @@ use crate::db::models::{AssetModel, JsonDumpStyle, Model, dump_json, parse_datet
 use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{ASSET_UNMAPPED, asset_from_model, asset_to_model};
+use crate::repositories::space_filter::{by_space, in_scope};
 
 #[derive(Clone)]
 pub struct SQLiteAssetRepository {
@@ -76,13 +78,19 @@ impl SQLiteAssetRepository {
         })
     }
 
-    pub fn get_many_by_sha256(&self, sha256s: &[String]) -> Result<HashMap<String, Asset>, DbError> {
+    pub fn get_many_by_sha256(
+        &self,
+        sha256s: &[String],
+        scope: &SpaceScope,
+    ) -> Result<HashMap<String, Asset>, DbError> {
+        let space = in_scope("assets", "assets", scope);
         self.db.with_conn(|conn| {
             let mut found: HashMap<String, Asset> = HashMap::new();
             for chunk in chunks(sha256s) {
                 let (condition, params) = in_condition("assets.sha256", &chunk);
                 let sql = select_assets(&format!(
-                    "WHERE {condition} AND assets.deleted_at IS NULL ORDER BY assets.created_at DESC, assets.id DESC"
+                    "WHERE {condition} AND assets.deleted_at IS NULL AND {space} \
+                     ORDER BY assets.created_at DESC, assets.id DESC"
                 ));
                 for model in query_models::<AssetModel>(conn, &sql, &params)? {
                     if !found.contains_key(&model.sha256) {
@@ -94,7 +102,13 @@ impl SQLiteAssetRepository {
         })
     }
 
-    pub fn list_in_folders(&self, folder_ids: &[Option<String>], limit: Option<i64>) -> Result<Vec<Asset>, DbError> {
+    pub fn list_in_folders(
+        &self,
+        folder_ids: &[Option<String>],
+        limit: Option<i64>,
+        scope: &SpaceScope,
+    ) -> Result<Vec<Asset>, DbError> {
+        let space = in_scope("assets", "assets", scope);
         self.db.with_conn(|conn| {
             let mut found: Vec<Asset> = Vec::new();
             for (condition, mut params) in parent_conditions("assets.folder_id", folder_ids) {
@@ -103,7 +117,8 @@ impl SQLiteAssetRepository {
                     break;
                 }
                 let mut sql = select_assets(&format!(
-                    "WHERE {condition} AND assets.deleted_at IS NULL ORDER BY assets.folder_id, assets.filename, assets.id"
+                    "WHERE {condition} AND assets.deleted_at IS NULL AND {space} \
+                     ORDER BY assets.folder_id, assets.filename, assets.id"
                 ));
                 if let Some(remaining) = remaining {
                     sql.push_str(" LIMIT ?");
@@ -141,13 +156,15 @@ impl SQLiteAssetRepository {
     }
 
     /// Live assets of one mode, most recently updated first (ties by id).
-    pub fn list_recent_sync(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DbError> {
+    pub fn list_recent_sync(
+        &self,
+        mode: AssetMode,
+        limit: i64,
+        favorite_only: bool,
+        scope: &SpaceScope,
+    ) -> Result<Vec<Asset>, DbError> {
+        let sql = recent_sql(favorite_only, scope);
         self.db.with_conn(|conn| {
-            let favorite = if favorite_only { " AND assets.favorite IS 1" } else { "" };
-            let sql = select_assets(&format!(
-                "WHERE assets.mode = ? AND assets.deleted_at IS NULL{favorite} \
-                 ORDER BY assets.updated_at DESC, assets.id DESC LIMIT ?"
-            ));
             to_assets(&query_models::<AssetModel>(
                 conn,
                 &sql,
@@ -170,15 +187,35 @@ impl SQLiteAssetRepository {
         })
     }
 
-    /// File names of the live assets directly in `folder_id` (`None` = the Drive root).
-    pub fn names_in_folder_sync(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DbError> {
+    /// The spaces of the live assets among `asset_ids`.
+    pub fn spaces_of_sync(&self, asset_ids: &[String]) -> Result<BTreeSet<String>, DbError> {
+        self.db.with_conn(|conn| {
+            let mut spaces = BTreeSet::new();
+            for chunk in chunks(asset_ids) {
+                let (condition, params) = in_condition("id", &chunk);
+                let mut statement = conn.prepare(&format!(
+                    "SELECT DISTINCT space_id FROM assets WHERE {condition} AND deleted_at IS NULL"
+                ))?;
+                let rows =
+                    statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
+                for row in rows {
+                    spaces.insert(row?);
+                }
+            }
+            Ok(spaces)
+        })
+    }
+
+    /// File names of the live assets directly in `folder_id` (`None` = the root of `space_id`).
+    pub fn names_in_folder_sync(&self, folder_id: Option<&str>, space_id: &str) -> Result<HashSet<String>, DbError> {
+        let space = in_scope("assets", "assets", &SpaceScope::one(space_id));
         self.db.with_conn(|conn| {
             let (condition, params) = match folder_id {
                 None => ("folder_id IS NULL", vec![]),
                 Some(folder_id) => ("folder_id = ?", vec![text(folder_id)]),
             };
             let mut statement = conn.prepare(&format!(
-                "SELECT filename FROM assets WHERE {condition} AND deleted_at IS NULL"
+                "SELECT filename FROM assets WHERE {condition} AND deleted_at IS NULL AND {space}"
             ))?;
             let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
             Ok(rows.collect::<rusqlite::Result<HashSet<String>>>()?)
@@ -194,18 +231,7 @@ impl SQLiteAssetRepository {
     ) -> Result<(Vec<TimelineGroup>, Option<String>), DbError> {
         let keyset = decode_timeline_cursor(cursor)?;
         let limit = limit.max(1);
-        let (joins, mut conditions, mut params) = filter_sql(filter);
-        if let Some((taken_local, asset_id)) = &keyset {
-            let (clause, values) = before(taken_local.as_deref(), asset_id);
-            conditions.push(clause);
-            params.extend(values);
-        }
-        params.push(Value::Integer(limit + 1));
-        let sql = format!(
-            "SELECT assets.id, assets.taken_local, assets.created_at FROM assets{joins} WHERE {} \
-             ORDER BY assets.taken_local DESC, assets.id DESC LIMIT ?",
-            conditions.join(" AND ")
-        );
+        let (sql, params) = timeline_sql(filter, keyset.as_ref(), limit + 1);
         let rows: Vec<(String, Option<String>, String)> = self.db.with_conn(|conn| {
             let mut statement = conn.prepare(&sql)?;
             let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
@@ -249,13 +275,7 @@ impl SQLiteAssetRepository {
 
     /// Local months newest first with counts and the cursor of each month's first item: one grouped query.
     pub fn photos_month_index_sync(&self, filter: &TimelineFilterSpec) -> Result<Vec<TimelineMonth>, DbError> {
-        let (joins, mut conditions, params) = filter_sql(filter);
-        conditions.push("assets.taken_local IS NOT NULL".into());
-        let sql = format!(
-            "SELECT substr(assets.taken_local, 1, 7) AS month, count(*) FROM assets{joins} WHERE {} \
-             GROUP BY month ORDER BY month DESC",
-            conditions.join(" AND ")
-        );
+        let (sql, params) = month_index_sql(filter);
         self.db.with_conn(|conn| {
             let mut statement = conn.prepare(&sql)?;
             let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
@@ -284,7 +304,7 @@ impl SQLiteAssetRepository {
         local_to: Option<&str>,
         limit: i64,
     ) -> Result<Vec<String>, DbError> {
-        let (joins, mut conditions, mut params) = filter_sql(filter);
+        let (from, mut conditions, mut params) = filter_sql(filter);
         if let Some(local_from) = local_from {
             conditions.push("assets.taken_local >= ?".into());
             params.push(text(local_from));
@@ -295,7 +315,7 @@ impl SQLiteAssetRepository {
         }
         params.push(Value::Integer(limit.max(0)));
         let sql = format!(
-            "SELECT assets.id FROM assets{joins} WHERE {} ORDER BY assets.taken_local DESC, assets.id DESC LIMIT ?",
+            "SELECT assets.id FROM {from} WHERE {} ORDER BY assets.taken_local DESC, assets.id DESC LIMIT ?",
             conditions.join(" AND ")
         );
         self.db.with_conn(|conn| {
@@ -312,6 +332,7 @@ impl SQLiteAssetRepository {
         month_day: &str,
         before_year: i64,
         limit_years: i64,
+        scope: &SpaceScope,
     ) -> Result<Vec<MemoryDay>, DomainError> {
         let bytes = month_day.as_bytes();
         let valid = month_day.chars().count() == 5
@@ -325,10 +346,7 @@ impl SQLiteAssetRepository {
             ));
         }
         let oldest = (before_year - limit_years.max(0)).max(0);
-        let (_, mut conditions, mut params) = filter_sql(&TimelineFilterSpec {
-            kind: TimelineFilter::All,
-            value: None,
-        });
+        let (from, mut conditions, mut params) = filter_sql(&TimelineFilterSpec::default().in_scope(scope.clone()));
         conditions.push("substr(assets.taken_local, 6, 5) = ?".into());
         params.push(text(month_day));
         conditions.push("substr(assets.taken_local, 1, 4) < ?".into());
@@ -337,7 +355,7 @@ impl SQLiteAssetRepository {
         params.push(text(&format!("{oldest:04}")));
         let sql = format!(
             "SELECT substr(assets.taken_local, 1, 10) AS day, count(*), max(assets.taken_local || '|' || assets.id) \
-             FROM assets WHERE {} GROUP BY day ORDER BY day DESC",
+             FROM {from} WHERE {} GROUP BY day ORDER BY day DESC",
             conditions.join(" AND ")
         );
         let rows: Vec<(Option<String>, i64, Option<String>)> = self.db.with_conn(|conn| {
@@ -440,11 +458,18 @@ fn before(taken_local: Option<&str>, asset_id: &str) -> (String, Vec<Value>) {
     }
 }
 
-/// `(joins, conditions, params)` of a timeline filter (`_filter_joins` + `_filter_conditions`).
+/// `(tables, conditions, params)` of a timeline filter; the conditions keep it inside the filter's space.
 fn filter_sql(spec: &TimelineFilterSpec) -> (String, Vec<String>, Vec<Value>) {
     let mut conditions = vec!["assets.deleted_at IS NULL".to_string()];
     let mut params = Vec::new();
     let mut joins = String::new();
+    // An album or a device already narrows the rows; the other filters read the whole space.
+    let (hint, space) = if spec.kind.valued() {
+        (String::new(), in_scope("assets", "assets", &spec.scope))
+    } else {
+        by_space("assets", &spec.scope)
+    };
+    conditions.push(space);
     if spec.kind != TimelineFilter::Album {
         // An album shows every member, whatever its mode.
         conditions.push("assets.mode = ?".into());
@@ -479,7 +504,49 @@ fn filter_sql(spec: &TimelineFilterSpec) -> (String, Vec<String>, Vec<Value>) {
         }
         TimelineFilter::All => {}
     }
-    (joins, conditions, params)
+    (format!("assets{hint}{joins}"), conditions, params)
+}
+
+/// One page of the timeline, newest first, after `keyset`.
+fn timeline_sql(
+    filter: &TimelineFilterSpec,
+    keyset: Option<&(Option<String>, String)>,
+    limit: i64,
+) -> (String, Vec<Value>) {
+    let (from, mut conditions, mut params) = filter_sql(filter);
+    if let Some((taken_local, asset_id)) = keyset {
+        let (clause, values) = before(taken_local.as_deref(), asset_id);
+        conditions.push(clause);
+        params.extend(values);
+    }
+    params.push(Value::Integer(limit));
+    let sql = format!(
+        "SELECT assets.id, assets.taken_local, assets.created_at FROM {from} WHERE {} \
+         ORDER BY assets.taken_local DESC, assets.id DESC LIMIT ?",
+        conditions.join(" AND ")
+    );
+    (sql, params)
+}
+
+fn month_index_sql(filter: &TimelineFilterSpec) -> (String, Vec<Value>) {
+    let (from, mut conditions, params) = filter_sql(filter);
+    conditions.push("assets.taken_local IS NOT NULL".into());
+    let sql = format!(
+        "SELECT substr(assets.taken_local, 1, 7) AS month, count(*) FROM {from} WHERE {} \
+         GROUP BY month ORDER BY month DESC",
+        conditions.join(" AND ")
+    );
+    (sql, params)
+}
+
+/// Parameters: the mode and the limit.
+fn recent_sql(favorite_only: bool, scope: &SpaceScope) -> String {
+    let (hint, space) = by_space("assets", scope);
+    let favorite = if favorite_only { " AND assets.favorite IS 1" } else { "" };
+    select_assets(&format!(
+        "{hint} WHERE assets.mode = ? AND assets.deleted_at IS NULL AND {space}{favorite} \
+         ORDER BY assets.updated_at DESC, assets.id DESC LIMIT ?"
+    ))
 }
 
 fn day_of(taken_local: &str) -> Result<NaiveDate, DbError> {
@@ -515,8 +582,12 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
         Ok(self.get_by_sha256_any_sync(sha256, space_id)?)
     }
 
-    async fn names_in_folder(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DomainError> {
-        Ok(self.names_in_folder_sync(folder_id)?)
+    async fn spaces_of(&self, asset_ids: &[String]) -> Result<BTreeSet<String>, DomainError> {
+        Ok(self.spaces_of_sync(asset_ids)?)
+    }
+
+    async fn names_in_folder(&self, folder_id: Option<&str>, space_id: &str) -> Result<HashSet<String>, DomainError> {
+        Ok(self.names_in_folder_sync(folder_id, space_id)?)
     }
 
     async fn list_photos_timeline(
@@ -547,15 +618,16 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
         month_day: &str,
         before_year: i64,
         limit_years: i64,
+        scope: &SpaceScope,
     ) -> Result<Vec<MemoryDay>, DomainError> {
-        self.on_this_day_sync(month_day, before_year, limit_years)
+        self.on_this_day_sync(month_day, before_year, limit_years, scope)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{SHA, make_asset, make_named_asset, migrated_database, now};
+    use crate::db::test_support::{SHA, make_asset, make_named_asset, migrated_database, now, query_plan};
     use bento_domain::spaces::PERSONAL_SPACE_ID;
 
     fn photo(id: &str, taken_local: Option<&str>) -> Asset {
@@ -572,10 +644,7 @@ mod tests {
     }
 
     fn all() -> TimelineFilterSpec {
-        TimelineFilterSpec {
-            kind: TimelineFilter::All,
-            value: None,
-        }
+        TimelineFilterSpec::default()
     }
 
     #[tokio::test]
@@ -602,7 +671,63 @@ mod tests {
                 .is_some()
         );
         assert!(assets.get_by_sha256_any(SHA, "spc_other").await.unwrap().is_none());
-        assert!(assets.names_in_folder(None).await.unwrap().is_empty());
+        assert!(
+            assets
+                .names_in_folder(None, PERSONAL_SPACE_ID)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn photo_listings_keep_their_index_in_every_space() {
+        let (_dir, db) = migrated_database();
+        let plan = |(sql, params): (String, Vec<Value>)| query_plan(&db, &sql, &params);
+        let recent = |scope: &SpaceScope| {
+            let params = [text(AssetMode::Drive.as_str()), Value::Integer(10)];
+            query_plan(&db, &recent_sql(false, scope), &params)
+        };
+        let position = (Some("2026-03-02T10:00:00.000000".to_string()), "a1".to_string());
+
+        // The personal space: the listing index drives, already in order; shared rows come from an index of their own.
+        for keyset in [None, Some(&position)] {
+            let page = plan(timeline_sql(&all(), keyset, 50));
+            assert!(page.contains("SEARCH assets USING INDEX ix_assets_timeline"), "{page}");
+            assert!(
+                page.contains("SEARCH shared USING COVERING INDEX ix_assets_space_id"),
+                "{page}"
+            );
+            assert!(!page.contains("SCAN assets") && !page.contains("TEMP B-TREE"), "{page}");
+        }
+        let months = plan(month_index_sql(&all()));
+        assert!(
+            months.contains("SEARCH assets USING COVERING INDEX ix_assets_timeline"),
+            "{months}"
+        );
+        assert!(!months.contains("SCAN assets"), "{months}");
+        let drive = recent(&SpaceScope::default());
+        assert!(
+            drive.contains("SEARCH assets USING INDEX ix_assets_mode_deleted"),
+            "{drive}"
+        );
+
+        // One shared space reads its own rows only.
+        let family = SpaceScope::one("spc_a");
+        let filter = TimelineFilterSpec {
+            scope: family.clone(),
+            ..all()
+        };
+        for shared in [
+            plan(timeline_sql(&filter, None, 50)),
+            plan(month_index_sql(&filter)),
+            recent(&family),
+        ] {
+            assert!(
+                shared.contains("SEARCH assets USING INDEX ix_assets_space_id"),
+                "{shared}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -686,14 +811,22 @@ mod tests {
             .add(&photo("this_year", Some("2026-12-08T10:00:00.000000")))
             .await
             .unwrap();
-        let days = assets.on_this_day("12-08", 2026, 10).await.unwrap();
+        let days = assets
+            .on_this_day("12-08", 2026, 10, &SpaceScope::default())
+            .await
+            .unwrap();
         assert_eq!(
             days.iter()
                 .map(|day| (day.years_ago, day.cover_asset_id.as_str()))
                 .collect::<Vec<_>>(),
             vec![(2, "old"), (3, "older")]
         );
-        assert!(assets.on_this_day("1208", 2026, 10).await.is_err());
+        assert!(
+            assets
+                .on_this_day("1208", 2026, 10, &SpaceScope::default())
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -725,19 +858,27 @@ mod tests {
 
         let ids = |list: Vec<Asset>| list.into_iter().map(|asset| asset.id).collect::<Vec<_>>();
         assert_eq!(
-            ids(assets.list_recent_sync(AssetMode::Drive, 10, false).unwrap()),
+            ids(assets
+                .list_recent_sync(AssetMode::Drive, 10, false, &SpaceScope::default())
+                .unwrap()),
             ["asset_new", "asset_star", "asset_old"]
         );
         assert_eq!(
-            ids(assets.list_recent_sync(AssetMode::Drive, 1, false).unwrap()),
+            ids(assets
+                .list_recent_sync(AssetMode::Drive, 1, false, &SpaceScope::default())
+                .unwrap()),
             ["asset_new"]
         );
         assert_eq!(
-            ids(assets.list_recent_sync(AssetMode::Drive, 0, true).unwrap()),
+            ids(assets
+                .list_recent_sync(AssetMode::Drive, 0, true, &SpaceScope::default())
+                .unwrap()),
             ["asset_star"]
         );
         assert_eq!(
-            ids(assets.list_recent_sync(AssetMode::Photos, 10, true).unwrap()),
+            ids(assets
+                .list_recent_sync(AssetMode::Photos, 10, true, &SpaceScope::default())
+                .unwrap()),
             ["asset_photo"]
         );
     }
@@ -763,22 +904,33 @@ impl bento_ports::drive_paths::AssetTreeQueryPort for SQLiteAssetRepository {
         Ok(SQLiteAssetRepository::get_many(self, asset_ids)?)
     }
 
-    async fn get_many_by_sha256(&self, sha256s: &[String]) -> Result<HashMap<String, Asset>, DomainError> {
-        Ok(SQLiteAssetRepository::get_many_by_sha256(self, sha256s)?)
+    async fn get_many_by_sha256(
+        &self,
+        sha256s: &[String],
+        scope: &SpaceScope,
+    ) -> Result<HashMap<String, Asset>, DomainError> {
+        Ok(SQLiteAssetRepository::get_many_by_sha256(self, sha256s, scope)?)
     }
 
     async fn list_in_folders(
         &self,
         folder_ids: &[Option<String>],
         limit: Option<i64>,
+        scope: &SpaceScope,
     ) -> Result<Vec<Asset>, DomainError> {
-        Ok(SQLiteAssetRepository::list_in_folders(self, folder_ids, limit)?)
+        Ok(SQLiteAssetRepository::list_in_folders(self, folder_ids, limit, scope)?)
     }
 }
 
 #[async_trait]
 impl bento_ports::repositories::RecentAssetsPort for SQLiteAssetRepository {
-    async fn list_recent(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DomainError> {
-        Ok(self.list_recent_sync(mode, limit, favorite_only)?)
+    async fn list_recent(
+        &self,
+        mode: AssetMode,
+        limit: i64,
+        favorite_only: bool,
+        scope: &SpaceScope,
+    ) -> Result<Vec<Asset>, DomainError> {
+        Ok(self.list_recent_sync(mode, limit, favorite_only, scope)?)
     }
 }

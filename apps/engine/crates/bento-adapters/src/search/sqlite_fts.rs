@@ -19,6 +19,7 @@ use super::{dump_json, format_isoformat_space, format_timestamp, session, sql_er
 use crate::db::engine::Database;
 use crate::repositories::ids::new_id;
 use crate::repositories::pagination::decode_offset_cursor;
+use crate::repositories::space_filter::in_scope;
 
 /// `asset_text.source` of text read from the file itself (`text_extract`); preferred over `ocr` when both exist.
 pub const DOCUMENT_TEXT_SOURCE: &str = "document";
@@ -206,7 +207,8 @@ impl SQLiteFTSSearchIndex {
 
         let offset = decode_offset_cursor(query.cursor.as_deref());
         let limit = query.limit.clamp(1, 100);
-        let mut filters: Vec<&str> = vec!["asset_fts MATCH ?", "a.deleted_at IS NULL"];
+        let in_space = in_scope("assets", "a", &query.scope);
+        let mut filters: Vec<&str> = vec!["asset_fts MATCH ?", "a.deleted_at IS NULL", in_space.as_str()];
         let mut values: Vec<SqlValue> = vec![SqlValue::Text(fts)];
         if let Some(kind) = kind_filter(query.result_type.as_ref()) {
             filters.push("a.kind = ?");
@@ -227,22 +229,7 @@ impl SQLiteFTSSearchIndex {
         values.push(SqlValue::Integer(limit + 1));
         values.push(SqlValue::Integer(offset));
 
-        let statement = format!(
-            "SELECT
-                a.id AS asset_id,
-                a.kind AS kind,
-                a.filename AS filename,
-                a.mime_type AS mime_type,
-                a.processing_state AS processing_state,
-                bm25(asset_fts) AS rank,
-                snippet(asset_fts, 2, '', '', '...', 16) AS snippet_text
-            FROM asset_fts
-            JOIN assets AS a ON a.id = asset_fts.asset_id
-            WHERE {}
-            ORDER BY rank ASC, a.updated_at DESC, a.id ASC
-            LIMIT ? OFFSET ?",
-            filters.join(" AND ")
-        );
+        let statement = page_sql(&filters);
 
         let rows: Vec<FtsRow> = session(&self.db, |conn| {
             let mut prepared = conn.prepare(&statement).map_err(sql_err)?;
@@ -256,6 +243,7 @@ impl SQLiteFTSSearchIndex {
                         processing_state: row.get(4)?,
                         rank: row.get(5)?,
                         snippet_text: row.get(6)?,
+                        space_id: row.get(7)?,
                     })
                 })
                 .map_err(sql_err)?;
@@ -280,6 +268,27 @@ impl SQLiteFTSSearchIndex {
             next_cursor,
         })
     }
+}
+
+/// One page of matches, best first. The last two parameters are the limit and the offset.
+fn page_sql(filters: &[&str]) -> String {
+    format!(
+        "SELECT
+            a.id AS asset_id,
+            a.kind AS kind,
+            a.filename AS filename,
+            a.mime_type AS mime_type,
+            a.processing_state AS processing_state,
+            bm25(asset_fts) AS rank,
+            snippet(asset_fts, 2, '', '', '...', 16) AS snippet_text,
+            a.space_id AS space_id
+        FROM asset_fts
+        JOIN assets AS a ON a.id = asset_fts.asset_id
+        WHERE {}
+        ORDER BY rank ASC, a.updated_at DESC, a.id ASC
+        LIMIT ? OFFSET ?",
+        filters.join(" AND ")
+    )
 }
 
 #[async_trait]
@@ -313,6 +322,7 @@ struct FtsRow {
     processing_state: String,
     rank: Option<f64>,
     snippet_text: Option<String>,
+    space_id: String,
 }
 
 /// `Counter(hit.type for hit in hits).items()`: one facet per type, in first-seen order.
@@ -491,6 +501,7 @@ fn hit_from_row(row: &FtsRow, requested_type: Option<&SearchResultType>) -> Sear
     let snippet = row.snippet_text.as_deref().unwrap_or("").trim().to_string();
     SearchHit {
         id: row.asset_id.clone(),
+        space_id: row.space_id.clone(),
         type_: result_type,
         title: row.filename.clone(),
         score: row.rank.unwrap_or(0.0) * -1.0,
@@ -582,6 +593,8 @@ fn sha1(data: &[u8]) -> [u8; 20] {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::db::test_support::query_plan;
+    use bento_domain::spaces::SpaceScope;
     use chrono::{DateTime, TimeZone, Utc};
 
     pub(crate) struct FixedClock(pub DateTime<Utc>);
@@ -694,6 +707,7 @@ pub(crate) mod tests {
             cursor: None,
             origin: None,
             device_id: None,
+            scope: SpaceScope::default(),
         }
     }
 
@@ -841,6 +855,27 @@ pub(crate) mod tests {
         let remaining = hits(&fts, "recibo").await;
         assert_eq!(remaining.len(), 2);
         assert!(!remaining.contains(&"asset_0".to_string()));
+    }
+
+    #[test]
+    fn a_search_starts_at_the_text_match_in_every_space() {
+        let (_dir, db) = test_db();
+        for scope in [SpaceScope::default(), SpaceScope::one("spc_a")] {
+            let in_space = in_scope("assets", "a", &scope);
+            let sql = page_sql(&["asset_fts MATCH ?", "a.deleted_at IS NULL", in_space.as_str()]);
+            let params = [
+                SqlValue::Text("recibo".into()),
+                SqlValue::Integer(21),
+                SqlValue::Integer(0),
+            ];
+            let plan = query_plan(&db, &sql, &params);
+            assert!(plan.starts_with("SCAN asset_fts VIRTUAL TABLE INDEX"), "{plan}");
+            assert!(
+                plan.contains("SEARCH a USING INDEX sqlite_autoindex_assets_1 (id=?)"),
+                "{plan}"
+            );
+            assert!(!plan.contains("SCAN a\n") && !plan.contains("SCAN shared"), "{plan}");
+        }
     }
 }
 
