@@ -227,9 +227,7 @@ class SpaceTransfers(
         val byIds = part.selectionId == null && part.assetIds.size + part.folderIds.size <= MAX_IDS
         val selection = when {
             byIds -> null
-
             part.selectionId != null -> part.selectionId
-
             else -> timeline.select(TimelineFilter.All, null, null, part.assetIds, draft.source).selectionId
         }
         return SpaceTransferRequest(
