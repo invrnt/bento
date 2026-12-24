@@ -12,6 +12,8 @@ export const esSpacesCore = {
   "spaces.attention.access": "Falta recuperar el acceso",
   "spaces.bootstrap.title": "Descargando {name}…",
   "spaces.create.limit": "Puedes tener hasta {count} espacios compartidos.",
+  "spaces.create.limitRequests":
+    "Entre tus espacios y tus solicitudes ya llegas a {count}, el máximo. Cancela una solicitud en Ajustes › Espacios.",
   "spaces.create.notReady": "Aún no se puede: Mi espacio no está listo en tu Telegram.",
   "spaces.destination": "Se guardará en {name}",
   "spaces.ended.closed": "{owner} eliminó {name}",
@@ -38,6 +40,9 @@ export const esSpacesCore = {
   "spaces.people.other": "{count} personas",
   "spaces.personal": "Mi espacio",
   "spaces.personal.detail": "Solo tú",
+  "spaces.recovery.device": "También renovamos tu acceso a tus espacios compartidos.",
+  "spaces.recovery.kit": "Este kit también recupera tu acceso a los espacios compartidos.",
+  "spaces.recovery.section": "También recupera tus espacios compartidos.",
   "spaces.requests.one": "{count} solicitud pendiente",
   "spaces.requests.other": "{count} solicitudes pendientes",
   "spaces.role.member": "Miembro",

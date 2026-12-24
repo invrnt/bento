@@ -14,6 +14,8 @@ export const enSpacesCore: Record<keyof typeof esSpacesCore, string> = {
   "spaces.attention.access": "Access needs to be restored",
   "spaces.bootstrap.title": "Downloading {name}…",
   "spaces.create.limit": "You can have up to {count} shared spaces.",
+  "spaces.create.limitRequests":
+    "Your spaces and your requests already add up to {count}, the maximum. Cancel a request in Settings › Spaces.",
   "spaces.create.notReady": "Not yet: My space is not ready in your Telegram.",
   "spaces.destination": "It will be saved to {name}",
   "spaces.ended.closed": "{owner} deleted {name}",
@@ -40,6 +42,9 @@ export const enSpacesCore: Record<keyof typeof esSpacesCore, string> = {
   "spaces.people.other": "{count} people",
   "spaces.personal": "My space",
   "spaces.personal.detail": "Only you",
+  "spaces.recovery.device": "We also renew your access to your shared spaces.",
+  "spaces.recovery.kit": "This kit also recovers your access to shared spaces.",
+  "spaces.recovery.section": "It also recovers your shared spaces.",
   "spaces.requests.one": "{count} pending request",
   "spaces.requests.other": "{count} pending requests",
   "spaces.role.member": "Member",

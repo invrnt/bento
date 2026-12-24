@@ -1,7 +1,7 @@
 import type { Space, SpaceColor, SpaceJoin } from "../../api/spaces";
 import { personalSpaceId, spaceColors } from "../../api/spaces";
 import { t } from "../../i18n/dictionary";
-import { formatMessage, formatPlural } from "../../lib/format";
+import { formatMessage, formatNumber, formatPlural } from "../../lib/format";
 
 /** What `GET /spaces` and `GET /spaces/joins` say together. */
 export type SpacesData = {
@@ -94,6 +94,21 @@ export function pendingJoins(data: SpacesData | null): SpaceJoin[] {
   return data.joins.filter(
     (join) => ["waiting_approval", "joining", "bootstrapping"].includes(join.state) && !listed.has(join.space_id),
   );
+}
+
+/** The limit counts the requests under way too: with any, the way out is to cancel one. */
+export function createLimitText(data: SpacesData | null): string {
+  return formatMessage(pendingJoins(data).length > 0 ? "spaces.create.limitRequests" : "spaces.create.limit", {
+    count: formatNumber(data?.limit || 4),
+  });
+}
+
+/** Why another space cannot be created now; null when it can. */
+export function createBlockedText(data: SpacesData): string | null {
+  if (data.canCreate) return null;
+  return mountedSharedSpaces(data).length + pendingJoins(data).length >= data.limit
+    ? createLimitText(data)
+    : t("spaces.create.notReady");
 }
 
 /** What the URL's space is on this device. */

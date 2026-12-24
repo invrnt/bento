@@ -8,6 +8,8 @@ import { formatPlural } from "../../lib/format";
 import { tf } from "../onboarding/format";
 import { RecoveryKit } from "../recovery/RecoveryKit";
 import { recoveryQrFrom } from "../recovery/recoveryCode";
+import { mountedSharedSpaces } from "../spaces/spaceModel";
+import { useSpaces } from "../spaces/spacesStore";
 import { alsoRemovedCount } from "./deviceModel";
 
 /** After a removal: what happened, open sessions to close by hand, and the new recovery kit to save. */
@@ -26,6 +28,7 @@ export function NewRecoveryKitDialog({
   onConfirmed: () => void;
   removal: DeviceRemoval | null;
 }) {
+  const shared = mountedSharedSpaces(useSpaces().data);
   const alsoRemoved = alsoRemovedCount(removal);
 
   return (
@@ -48,6 +51,7 @@ export function NewRecoveryKitDialog({
                 )
               : tf("devices.removed", { name: removal.device.name })}
           </Callout>
+          {shared.length > 0 ? <p>{t("spaces.recovery.device")}</p> : null}
           {!removal.telegram_session_closed ? (
             <Callout role="status" tone="warning">
               {tf("devices.sessionOpen", { name: removal.device.name })}

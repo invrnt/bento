@@ -104,6 +104,14 @@ describe("SpaceSwitcher", () => {
     expect(props.onDismiss).toHaveBeenCalledWith(ended);
   });
 
+  it("counts the requests in the limit and suggests cancelling one", () => {
+    renderSwitcher({
+      data: makeSpacesData({ canCreate: false, joins: [makeJoin()], limit: 2, spaces: [personalSpace, makeSpace()] }),
+    });
+    const create = within(open()).getByRole("menuitem", { name: /^Crear un espacio compartido/ });
+    expect(create).toHaveTextContent("Entre tus espacios y tus solicitudes ya llegas a 2");
+  });
+
   it("explains why another space cannot be created", () => {
     const props = renderSwitcher({ data: makeSpacesData({ canCreate: false, limit: 1 }) });
     const create = within(open()).getByRole("menuitem", { name: /^Crear un espacio compartido/ });

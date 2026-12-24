@@ -251,6 +251,7 @@ export function App() {
     return (
       <InvitePage
         link={arrivedLink ?? invitation}
+        locked={gate.kind === "locked"}
         member={member}
         onBack={leaveInvitation}
         onOpenSpace={(spaceId) => void openSpace(spaceId)}
