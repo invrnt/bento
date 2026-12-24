@@ -20,9 +20,10 @@
     <string name="spaces_sheet_create">Crear un espacio compartido…</string>
     <string name="spaces_sheet_people">Personas y ajustes</string>
     <string name="spaces_join_pending">%1$s · pendiente</string>
-    <string name="spaces_join_pending_body">Esperando a que te admitan</string>
     <string name="spaces_ended_removed">%1$s te quitó de %2$s</string>
     <string name="spaces_ended_closed">%1$s eliminó %2$s</string>
+    <string name="spaces_ended_closed_by_me">Eliminaste %1$s</string>
+    <string name="spaces_ended_left">Saliste de %1$s</string>
     <string name="spaces_ended_other">Ya no tienes acceso a %1$s</string>
     <string name="spaces_ended_ok">Entendido</string>
     <string name="spaces_bootstrap">Descargando %1$s…</string>

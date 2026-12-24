@@ -43,6 +43,12 @@ class SpaceNoticesTest {
     }
 
     @Test
+    fun `nobody keeps a notice of what they deleted themselves`() = runTest {
+        assertTrue("space_closed" in outdated(ready(SpaceFixtures.space(state = "closed"))).single())
+        assertFalse("space_closed" in outdated(ready(SpaceFixtures.space(state = "closed", role = "member"))).single())
+    }
+
+    @Test
     fun `with shared spaces off nothing stays`() = runTest {
         assertEquals(8, outdated(SpacesState.Disabled).single().size)
     }

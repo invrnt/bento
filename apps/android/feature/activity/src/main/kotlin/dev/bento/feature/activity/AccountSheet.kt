@@ -414,9 +414,7 @@ private fun AttentionRow(
         Modifier.fillMaxWidth().clip(BentoShapes.lg).background(c.raised).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(32.dp).clip(BentoShapes.md).background(c.warningSoft), contentAlignment = Alignment.Center) {
-            BentoIcon(attentionIcon(entry), contentDescription = null, tint = c.warningInk)
-        }
+        AttentionMark(entry)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Text(title, color = c.ink, style = BentoTheme.typography.bodyStrong)
@@ -432,6 +430,16 @@ private fun AttentionRow(
                 )
             }
         }
+    }
+}
+
+/** The warning colour is for what needs the person; news do not. */
+@Composable
+private fun AttentionMark(entry: AttentionEntry) {
+    val c = BentoTheme.colors
+    val (background, ink) = if (entry.isNews) c.accentSoft to c.accentInk else c.warningSoft to c.warningInk
+    Box(Modifier.size(32.dp).clip(BentoShapes.md).background(background), contentAlignment = Alignment.Center) {
+        BentoIcon(attentionIcon(entry), contentDescription = null, tint = ink)
     }
 }
 

@@ -19,9 +19,10 @@
     <string name="spaces_sheet_create">Create a shared space…</string>
     <string name="spaces_sheet_people">People and settings</string>
     <string name="spaces_join_pending">%1$s · pending</string>
-    <string name="spaces_join_pending_body">Waiting to be let in</string>
     <string name="spaces_ended_removed">%1$s removed you from %2$s</string>
     <string name="spaces_ended_closed">%1$s deleted %2$s</string>
+    <string name="spaces_ended_closed_by_me">You deleted %1$s</string>
+    <string name="spaces_ended_left">You left %1$s</string>
     <string name="spaces_ended_other">You no longer have access to %1$s</string>
     <string name="spaces_ended_ok">Got it</string>
     <string name="spaces_bootstrap">Downloading %1$s…</string>

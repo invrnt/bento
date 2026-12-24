@@ -141,7 +141,7 @@ class NotificationsTest {
             "device_removed" to Triple("Este teléfono se quitó de tu nube", "Revisar", OpenTarget.DeviceRemoved),
             "storage_full" to Triple("El teléfono no tiene espacio", "Liberar espacio", OpenTarget.Storage),
             "new_device" to Triple("Se añadió un dispositivo a tu nube", "Revisar", OpenTarget.Devices),
-            "space_join_request" to Triple("Alguien quiere entrar a tu espacio", "Revisar", OpenTarget.Spaces),
+            "space_join_request" to Triple("Alguien quiere entrar en tu espacio", "Revisar", OpenTarget.Spaces),
             "space_joined" to Triple("Ya te admitieron", "Abrir", OpenTarget.Activity),
             "space_something_new" to Triple("Bento necesita tu atención", "Revisar", OpenTarget.Activity),
             "something_new" to Triple("Bento necesita tu atención", "Revisar", OpenTarget.Activity)

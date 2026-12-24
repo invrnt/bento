@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import dev.bento.api.generated.SpaceResponse
 import dev.bento.data.SpaceRef
 import dev.bento.data.SpaceValues
+import dev.bento.data.endedByMe
 import dev.bento.data.isOwner
 import dev.bento.data.isPersonal
 import dev.bento.data.needsAttention
@@ -47,12 +48,16 @@ internal fun SpaceResponse.supportingText(): String {
     )
 }
 
-/** "Ana te quitó de Familia", "Ana eliminó Familia" or "Ya no tienes acceso a Familia". */
+/** "Ana te quitó de Familia", "Eliminaste Familia" or "Ya no tienes acceso a Familia". */
 @Composable
 internal fun SpaceResponse.endedText(): String {
     val space = displayName()
     val organizer = owner?.name?.ifBlank { null }
     return when {
+        state == SpaceValues.LEFT -> stringResource(StringsR.string.spaces_ended_left, space)
+
+        endedByMe -> stringResource(StringsR.string.spaces_ended_closed_by_me, space)
+
         state == SpaceValues.REMOVED && organizer != null ->
             stringResource(StringsR.string.spaces_ended_removed, organizer, space)
 

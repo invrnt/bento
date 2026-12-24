@@ -175,7 +175,8 @@ fun ViewerInfoContent(
                 }
             }
         }
-        addedFrom(detail?.sources)?.let { devices ->
+        // In a shared space who added it says more, and the devices of other people have no name here.
+        addedFrom(detail?.sources)?.takeIf { asset.addedBy == null }?.let { devices ->
             ListRow(
                 headline = stringResource(StringsR.string.viewer_info_added_from, devices),
                 supporting = stringResource(StringsR.string.viewer_info_device),

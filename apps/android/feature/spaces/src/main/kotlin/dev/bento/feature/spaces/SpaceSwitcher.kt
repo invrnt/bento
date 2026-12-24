@@ -163,11 +163,12 @@ private fun SelectedMark(selected: Boolean) {
     if (selected) BentoIcon(BentoIcons.Check, contentDescription = null, tint = BentoTheme.colors.accentInk)
 }
 
-/** "Familia · pendiente": nothing to open until somebody lets the person in. */
+/** "Familia · pendiente" and what it waits for: there is nothing to open yet. */
 @Composable
 private fun PendingJoinRow(join: SpaceJoinResponse) = ListRow(
     headline = stringResource(StringsR.string.spaces_join_pending, join.space.name),
-    supporting = stringResource(StringsR.string.spaces_join_pending_body),
+    supporting = join.stateText(),
+    supportingMaxLines = Int.MAX_VALUE,
     leading = { SpaceTile(SpaceLabel(join.spaceId, join.space.name, join.space.color)) }
 )
 

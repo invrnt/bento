@@ -64,13 +64,18 @@ val SpaceResponse.isPersonal: Boolean get() = id == SpaceRef.PERSONAL_ID
 val SpaceResponse.hasEnded: Boolean
     get() = state == SpaceValues.LEFT || state == SpaceValues.REMOVED || state == SpaceValues.CLOSED
 
+/** The person left it or deleted it: nobody has to tell them. */
+val SpaceResponse.endedByMe: Boolean
+    get() = state == SpaceValues.LEFT || (state == SpaceValues.CLOSED && isOwner)
+
 /** Still downloading its library to this device: `state` stays `active` meanwhile. */
 val SpaceResponse.isBootstrapping: Boolean get() = bootstrap != null
 val SpaceResponse.isOwner: Boolean get() = role == SpaceValues.OWNER
 val SpaceResponse.ref: SpaceRef get() = SpaceRef(id, name, color)
 
-/** The dot of the switcher: a request to let in, an error, or a space that ended and was not dismissed. */
-val SpaceResponse.needsAttention: Boolean get() = pendingRequests > 0 || error != null || hasEnded
+/** The dot of the switcher: a request to let in, an error, or a space somebody else ended and was not dismissed. */
+val SpaceResponse.needsAttention: Boolean
+    get() = pendingRequests > 0 || error != null || (hasEnded && !endedByMe)
 val SpaceJoinResponse.isPending: Boolean get() = state !in SpaceValues.FINISHED_JOINS
 
 /** What `GET /spaces` and `GET /spaces/joins` say. */
@@ -209,7 +214,7 @@ class SpacesRepository(
         if (shown.isPersonal) return
         val now = ready.find(shown.id)
         if (now == null || now.hasEnded) {
-            leaveCurrent(now?.name ?: shown.name)
+            leaveCurrent(now ?: before?.find(shown.id), shown.name)
             return
         }
         current.select(now.ref)
@@ -237,12 +242,16 @@ class SpacesRepository(
             return
         }
         // A late answer about a space that is no longer on screen changes nothing.
-        if (error.spaceId == shown.id && !shown.isPersonal) leaveCurrent(shown.name)
+        if (error.spaceId == shown.id && !shown.isPersonal) {
+            leaveCurrent((_state.value as? SpacesState.Ready)?.find(shown.id), shown.name)
+        }
         if (started) scope.launch { refresh() }
     }
 
-    private fun leaveCurrent(name: String?) {
-        _notice.value = SpaceNotice.Unavailable(name)
+    /** Back to Mi espacio, saying so unless the person is the one who left or deleted [space], here or elsewhere. */
+    private fun leaveCurrent(space: SpaceResponse?, name: String?) {
+        val mine = space != null && (space.endedByMe || space.leaving || space.deleting)
+        if (!mine) _notice.value = SpaceNotice.Unavailable(space?.name ?: name)
         current.reset()
     }
 
@@ -388,7 +397,7 @@ class SpacesRepository(
         SpaceApproveRequest(emojisMatch = emojisMatch, signPub = signPub, userId = request.userId)
     ).also { reload() }
 
-    /** `No lo conozco`. */
+    /** `No conozco a esta persona`. */
     suspend fun reject(spaceId: String, inviteId: String, userId: Long): SpaceInviteResponse =
         api.rejectSpaceRequest(spaceId, inviteId, SpaceRejectRequest(userId = userId)).also { reload() }
 

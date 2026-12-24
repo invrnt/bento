@@ -174,7 +174,7 @@ private fun SpacesList(ready: SpacesState.Ready, navigation: SpacesNavigation) {
     val spaces = ready.shared.filterNot { it.hasEnded }
     // Requests under way take up a place too.
     val full = !ready.canCreate && spaces.size + ready.pendingJoins.size >= ready.limit
-    if (spaces.isEmpty()) {
+    if (spaces.isEmpty() && ready.pendingJoins.isEmpty()) {
         EmptyState(
             title = stringResource(StringsR.string.spaces_settings_empty),
             body = stringResource(StringsR.string.spaces_settings_empty_body),
@@ -190,7 +190,8 @@ private fun SpacesList(ready: SpacesState.Ready, navigation: SpacesNavigation) {
             )
         }
     } else {
-        SettingsGroup(title = stringResource(StringsR.string.spaces_settings_list)) {
+        val title = stringResource(StringsR.string.spaces_settings_list).takeIf { spaces.isNotEmpty() }
+        SettingsGroup(title = title) {
             spaces.forEach { space -> SpaceRow(space, selected = false) { navigation.people(space.id) } }
             SettingsRow(
                 stringResource(StringsR.string.spaces_sheet_create),
@@ -231,25 +232,25 @@ private fun JoinRow(join: SpaceJoinResponse, supporting: String) = ListRow(
 @Composable
 private fun PendingJoin(join: SpaceJoinResponse, state: SpacesSettingsState, actions: SpacesSettingsActions) {
     JoinRow(join, join.stateText())
-    // Once they are let in it cannot be cancelled: the way out is leaving, from Personas.
-    if (join.state != JoinStates.WAITING) return
+    val waiting = join.state == JoinStates.WAITING
+    if (!waiting && !join.awaitsReadmission) return
     val cancel = stringResource(StringsR.string.spaces_settings_join_cancel, join.space.name)
     Column(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (join.safetyEmojis.isNotEmpty()) {
-            BodyText(stringResource(StringsR.string.spaces_join_waiting_emojis, inviter(join.owner.name)))
-            SafetyEmojis(join.safetyEmojis)
+        JoinEmojis(join)
+        // Once they are let in it cannot be cancelled: the way out is leaving, from Personas.
+        if (waiting) {
+            BentoButton(
+                stringResource(StringsR.string.spaces_join_cancel),
+                { actions.onAskCancel(join) },
+                Modifier.semantics { contentDescription = cancel },
+                variant = BentoButtonVariant.DangerGhost,
+                size = BentoButtonSize.Small,
+                enabled = !state.busy
+            )
         }
-        BentoButton(
-            stringResource(StringsR.string.spaces_join_cancel),
-            { actions.onAskCancel(join) },
-            Modifier.semantics { contentDescription = cancel },
-            variant = BentoButtonVariant.DangerGhost,
-            size = BentoButtonSize.Small,
-            enabled = !state.busy
-        )
     }
 }
 

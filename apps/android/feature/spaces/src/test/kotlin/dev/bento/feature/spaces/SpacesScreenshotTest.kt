@@ -39,8 +39,9 @@ class SpacesScreenshotTest {
     private fun Invitation(state: InvitationState, inSetup: Boolean = false) =
         SpaceInvitationContent(state, inSetup, InvitationActions())
 
-    private fun following(state: String) =
-        InvitationState.Following(PeopleFixtures.toJoin(SpaceFixtures.join(state = state)).copy(safetyEmojis = EMOJIS))
+    private fun following(state: String, readmission: Boolean = false) = InvitationState.Following(
+        PeopleFixtures.toJoin(SpaceFixtures.join(state = state, readmission = readmission)).copy(safetyEmojis = EMOJIS)
+    )
 
     private fun blocked(block: InvitationBlock?) =
         InvitationState.Ready(PeopleFixtures.toPreview(PeopleFixtures.preview()), block)
@@ -127,11 +128,19 @@ class SpacesScreenshotTest {
 
     @Test fun invitationFull() = shot("join-full") { Invitation(blocked(InvitationBlock.Limit(4))) }
 
+    @Test fun invitationOwn() = shot("join-own") { Invitation(blocked(InvitationBlock.Own)) }
+
+    @Test fun invitationUsed() = shot("join-used") { Invitation(blocked(InvitationBlock.Used)) }
+
     @Test fun invitationInvalid() = shot("join-invalid") { Invitation(InvitationState.Invalid) }
 
     @Test fun invitationWaiting() = shot("join-waiting") { Invitation(following("waiting_approval")) }
 
     @Test fun invitationJoining() = shot("join-joining") { Invitation(following("joining")) }
+
+    @Test fun invitationReadmission() = shot("join-readmission") {
+        Invitation(following("joining", readmission = true))
+    }
 
     @Test fun invitationReady() = shot("join-ready") { Invitation(following("completed").copy(mounted = true)) }
 
@@ -146,7 +155,8 @@ class SpacesScreenshotTest {
     @Test fun settings() = shot("settings-spaces") {
         val spaces = listOf(
             SpaceFixtures.space(pendingRequests = 1),
-            SpaceFixtures.space("space_old", "Piso", state = "removed", role = "member")
+            SpaceFixtures.space("space_old", "Piso", state = "removed", role = "member"),
+            SpaceFixtures.space("space_club", "Club", state = "closed")
         ).map(PeopleFixtures::toSpace)
         val joins = listOf(PeopleFixtures.toJoin(SpaceFixtures.join(name = "Viaje")).copy(spaceId = "space_trip"))
         Settings(SpacesState.Ready(spaces, limit = 4, canCreate = true, joins), alerts = false)
@@ -154,6 +164,11 @@ class SpacesScreenshotTest {
 
     @Test fun settingsEmpty() = shot("settings-spaces-empty") {
         Settings(SpacesState.Ready(emptyList(), limit = 4, canCreate = true, emptyList()))
+    }
+
+    @Test fun settingsPending() = shot("settings-spaces-pending") {
+        val joins = listOf(following("waiting_approval").join)
+        Settings(SpacesState.Ready(emptyList(), limit = 4, canCreate = true, joins))
     }
 
     @Test fun settingsSync() = shot("settings-sync") {

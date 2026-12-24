@@ -27,6 +27,7 @@ import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoChip
 import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.EmptyState
+import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
@@ -69,9 +70,18 @@ internal fun FilesToolbar(state: FilesState, actions: FilesActions) {
 
 @Composable
 internal fun FilesEmpty(root: Boolean, onNew: () -> Unit) {
+    val space = LocalSharedSpace.current
     EmptyState(
-        title = stringResource(emptyTitleRes(root)),
-        body = stringResource(emptyBodyRes(root)),
+        title = if (space != null && root) {
+            stringResource(StringsR.string.spaces_empty_files, space.name)
+        } else {
+            stringResource(emptyTitleRes(root))
+        },
+        body = if (space != null) {
+            stringResource(StringsR.string.spaces_empty_body, space.name)
+        } else {
+            stringResource(emptyBodyRes(root))
+        },
         icon = BentoIcons.FolderClosed,
         modifier = Modifier.fillMaxSize().padding(24.dp),
         action = {

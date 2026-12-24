@@ -31,6 +31,7 @@ import dev.bento.testing.SpaceFixtures.FAMILY
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +77,7 @@ class SpacesUiTest {
         compose.onNodeWithText("Mi espacio").assertIsDisplayed()
         compose.onNodeWithText("Organizador/a · 3 personas").assertIsDisplayed()
         compose.onNodeWithText("Viaje · pendiente").assertIsDisplayed()
+        compose.onNodeWithText("Esperando a que te admitan").assertIsDisplayed()
         compose.onNodeWithText("Personas y ajustes").assertDoesNotExist()
         compose.onNodeWithText("Familia").performClick()
         assertEquals(listOf(FAMILY), chosen)
@@ -99,6 +101,26 @@ class SpacesUiTest {
         compose.onNodeWithText("Ana te quitó de Familia").assertIsDisplayed()
         compose.onNodeWithText("Entendido").performClick()
         assertEquals(listOf(FAMILY), dismissed)
+    }
+
+    @Test
+    fun whatThePersonEndedIsSaidAsTheirsAndAsksForNothing() {
+        val deleted = SpaceFixtures.space(state = "closed", role = "owner")
+        val left = SpaceFixtures.space("space_trip", "Viaje", state = "left", role = "member")
+        val closed = SpaceFixtures.space("space_flat", "Piso", state = "closed", role = "member")
+        sheet(ready(deleted, left, closed))
+        compose.onNodeWithText("Eliminaste Familia").assertIsDisplayed()
+        compose.onNodeWithText("Saliste de Viaje").assertIsDisplayed()
+        compose.onNodeWithText("Ana eliminó Piso").assertIsDisplayed()
+        assertFalse(ready(deleted, left).attention)
+        assertTrue(ready(closed).attention)
+    }
+
+    @Test
+    fun somebodyComingBackIsNotToldThatTheyWereLetIn() {
+        sheet(ready(joins = listOf(SpaceFixtures.join(state = "joining", readmission = true))))
+        compose.onNodeWithText("Esperando a que Ana te devuelva el acceso").assertIsDisplayed()
+        compose.onNodeWithText("Ya te admitieron", substring = true).assertDoesNotExist()
     }
 
     @Test

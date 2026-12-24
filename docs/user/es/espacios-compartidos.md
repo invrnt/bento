@@ -45,7 +45,7 @@ El nombre y la foto de Telegram se pueden imitar. Si tienes dudas, llama a esa p
 
 En **Personas** › **Invitaciones** puedes copiar otra vez el enlace de una invitación abierta o cancelarla.
 
-Si admites a alguien y no abre Bento antes de que acabe el plazo, normalmente podrás enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar a ese espacio.
+Si admites a alguien y no abre Bento antes de que acabe el plazo, normalmente podrás enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar en ese espacio.
 
 ## Entrar con una invitación
 

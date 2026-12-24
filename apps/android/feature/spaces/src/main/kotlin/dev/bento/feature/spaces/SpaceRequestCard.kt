@@ -30,7 +30,7 @@ data class RequestActions(
     val onCompare: (CompareSubject) -> Unit = {}
 )
 
-/** "Carlos Ruiz quiere entrar a Familia", or a member who asks for their access back. */
+/** "Carlos Ruiz quiere entrar en Familia", or a member who asks for their access back. */
 @Composable
 internal fun SpaceRequestCard(
     request: SpaceRequest,

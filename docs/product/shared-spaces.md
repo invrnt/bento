@@ -59,15 +59,15 @@ Personas › `Invitar` (organizer only) opens a dialog:
 - A quiet line: "Verá todo lo que ya hay en Familia."
 - While the dialog is open and a request arrives, it turns into the admit card below without the person doing anything.
 
-**Admitting.** A request shows as a card in Personas, as an Activity item and as a notification ("Carlos Ruiz quiere entrar a Familia"):
+**Admitting.** A request shows as a card in Personas, as an Activity item and as a notification ("Carlos Ruiz quiere entrar en Familia"):
 
 - Telegram photo, name, `@usuario`, and one of: "Está en tus contactos de Telegram" (success tone) or "No está en tus contactos de Telegram. Admítelo solo si sabes quién es." (warning tone). When it is not known, the card says nothing about contacts: unknown is not a stranger.
-- Buttons `Admitir` (primary) and `No lo conozco`.
+- Buttons `Admitir` (primary) and `No conozco a esta persona`.
 - After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". While they have not arrived: "Entrará en cuanto abra Bento. Tiene hasta el 14 de diciembre; si no llega a tiempo, normalmente podrás enviarle otra invitación."
 - Open invitations are listed under Personas › Invitaciones with `Copiar enlace` and `Cancelar`.
 - **Cancelling after admitting** has its own question, because it may be final. What decides is whether their Bento answered after they were let in, not whether they opened it to ask. If it never did they can be invited again; if it did they cannot enter with that Telegram account any more.
-  - Their Bento answered already: "Ya admitiste a Carlos y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación."
-  - Otherwise it can still answer meanwhile, so both cases are said: "Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar a Familia."
+  - Their Bento answered already: "Ya admitiste a Carlos y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar en Familia, tampoco con otra invitación."
+  - Otherwise it can still answer meanwhile, so both cases are said: "Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar en Familia."
   - Someone who was already in the space and only gets their access back stays in it, and the text says that instead.
 - **How it ended** comes from the invitation (`outcome`), never from the list of people. "Carlos ya está en Familia" (or "Carlos recuperó el acceso a Familia") is the only success; the rest say what happened and what can be done:
   - Out of time: "Carlos no llegó a entrar. Se acabó el plazo de la invitación. Normalmente podrás enviarle otra." When the invitation was for somebody else by then, both cases as above.
@@ -82,9 +82,11 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
 
 - The space tile, "Ana te invita a **Familia**", "Un espacio compartido de Bento. Verás lo que hay y podrás añadir fotos y archivos."
 - Primary `Pedir entrar`. Secondary `Ahora no`.
-- Then "Esperando a que Ana te admita" with "Puedes cerrar esta pantalla. Te avisaremos." The space appears in the switcher as "Familia · pendiente".
+- Then "Esperando a que Ana te admita" with "Puedes cerrar esta pantalla. Te avisaremos." The space appears in the switcher as "Familia · pendiente". The person's emojis are shown for later: the organizer has no keys to compare until they are in, so the text says that both can compare them once inside, in Personas › `Verificar…`.
+- **Somebody who is in the space already** and asks again, because their Bento lost the access, is not told that they were let in: "Esperando a que Ana te devuelva el acceso", with the emojis Ana has to compare with them in person or on a call.
 - When admitted: notification "Ya estás en Familia", the space opens and fills in progressively.
 - **New to Bento**: the link opens the site page (`/invite`), which offers the downloads; after install the link opens first run with a header "Ana te invita a Familia". First run is the normal one (Telegram, personal space, recovery kit), then lands on the invitation screen. The kit step says: "Este kit también recupera tu acceso a los espacios compartidos."
+- What is inside is only promised by an invitation that still leads in. The person's own one is titled "Tu invitación a Familia" and says that it is theirs.
 - Problems, in human words: "Esta invitación caducó. Pídele a Ana una nueva." · "Esta invitación ya se usó." · "Ya estás en este espacio." · "Para unirte necesitas conectar tu Telegram." (local-only mode) · "Ana cambió sus dispositivos después de crear esta invitación. Pídele una nueva."
 - Turned down or closed, which look the same from here: "Ana no te admitió o cerró esta invitación. Si crees que es un error, pídele otra. Si tampoco funciona, puede invitar a otra cuenta de Telegram tuya."
 - The invitation knows its space by its id, not by its name: `Abrir Familia` opens exactly that one, and a newer link of the same space is offered instead of a request that still waits with an old one, or that was accepted but whose invitation ran out of time.
@@ -96,8 +98,9 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
   - In Mi espacio: `Copiar a Familia`, `Mover a Familia` (a submenu when there are several spaces). A short dialog confirms it: who will see it, and a folder if the person wants one.
   - In a shared space: `Guardar en mi espacio`, `Mover a mi espacio`.
   - A card (a toast on Android) says "Copiando 24 elementos a Familia…" with its progress, also in Actividad, then "24 elementos copiados a Familia · Ver" and what could not be sent, with the reason. A move says "Copiado a Familia; terminando de subir" while it waits for the upload, and ends with "· Deshacer" (restores the originals from the trash). Hiding the card or leaving the page stops nothing. On the web a move can also be undone while it is still running, next to `Cancelar`, and `Deshacer movimientos…` keeps the undo at hand for 7 days.
-  - Before a transfer into a shared space: "Los verán todas las personas de Familia." (on the web always, in the dialog; elsewhere at least the first time).
-- **Who added it**: the info panel of a file or photo shows "Añadido por Carlos · 3 dic". Folder and album headers show a small face. Lists stay clean: no per-row names.
+  - Before a transfer into a shared space: "Los verán todas las personas de Familia." ("Lo verán…" for one item) (on the web always, in the dialog; elsewhere at least the first time).
+- **Nothing in it yet**: Fotos and Archivos say "Lo que añadas aquí lo verán todas las personas de Familia."
+- **Who added it**: the info panel of a file or photo shows "Añadido por Carlos · 3 dic", which takes the place of the device it came from. Folder and album headers show a small face. Lists stay clean: no per-row names.
 - **Favoritos** in a shared space are the group's: the page is titled "Favoritos de Familia" and the heart tooltip says "Lo verán todos".
 - **Novedades**: a slim, dismissible strip at the top of Fotos in a shared space, "Carlos añadió 24 fotos · hoy", opening those items. It says "fotos" / "photos" only when all of them are photos or videos; "archivos" / "files" when none is; "elementos" / "items" when there is some of each ("Carlos añadió 24 elementos · hoy", "Carlos added 24 items · today"). Its samples show the thumbnail of a photo or a video, and the icon and the name of anything else; opening one that is not a photo or a video goes to its folder in Drive with it selected. The notification uses the same word. One notification per person per day at most ("Carlos añadió 24 fotos a Familia"), switchable per space in Personas › `Avisarme de novedades`.
 - **Papelera** of a shared space: shared. Rows show "Eliminado por Carlos · hace 2 días". Anyone can restore. `Eliminar para siempre` is offered on what the person added (the organizer on everything); otherwise the row says "Solo quien lo añadió o Ana puede eliminarlo para siempre". `Vaciar papelera` says how many items it will leave for others.
@@ -124,7 +127,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 
 **Eliminar.** "Eliminar Familia para todos. Las 3 personas perderán el acceso y los archivos se borrarán de Telegram. No se puede deshacer." The person types the space name → `Eliminar para todos`.
 
-**When it happens to you**: an attention item and a one-time notice in the switcher: "Ana te quitó de Familia" / "Ana eliminó Familia" / "Ya no tienes acceso a Familia" → `Entendido` removes it from the list.
+**When it happens to you**: an attention item and a one-time notice in the switcher: "Ana te quitó de Familia" / "Ana eliminó Familia" / "Ya no tienes acceso a Familia" → `Entendido` removes it from the list. What the person did themselves is said as theirs ("Eliminaste Familia", "Saliste de Familia") and is neither announced nor marked as needing attention.
 
 ## Devices, recovery, trust
 

@@ -27,6 +27,8 @@ import dev.bento.api.generated.FolderResponse
 import dev.bento.api.generated.TelegramChatResponse
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.designsystem.component.BentoSnackbarHostState
+import dev.bento.designsystem.component.LocalSharedSpace
+import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.testing.BentoScreenshots
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +124,11 @@ class PhotosScreenshotTest(private val state: ScreenState) {
             ScreenState("photos-card-partial") { Photos(card = PhotosCard.PartialAccess(12)) },
             ScreenState("photos-selection") { Photos(selected = 4) },
             ScreenState("photos-empty") { Photos(load = PhotosLoad.Empty, card = PhotosCard.BackupOff) },
+            ScreenState("photos-empty-shared") {
+                CompositionLocalProvider(LocalSharedSpace provides SpaceLabel("space_family", "Familia", "green")) {
+                    Photos(load = PhotosLoad.Empty)
+                }
+            },
             ScreenState("photos-error") { Photos(load = PhotosLoad.Error) },
             ScreenState("photos-first-run") { Photos(load = PhotosLoad.FirstRun) }
         ).map { arrayOf<Any>(it) }

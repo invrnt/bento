@@ -36,14 +36,43 @@ internal fun invitationTitle(owner: String?, space: String): String {
 internal val SpaceJoinResponse.hasFailed: Boolean
     get() = state == JoinStates.REJECTED || state == JoinStates.EXPIRED || state == "failed"
 
+/** Somebody who was in the space already: the organizer compares the emojis before giving the keys again. */
+internal val SpaceJoinResponse.awaitsReadmission: Boolean
+    get() = readmission && state == JoinStates.JOINING
+
+/**
+ * The emojis of a request and what they are for. Of somebody new the organizer has no keys to compare until they are
+ * in; of somebody coming back they are what the organizer is waiting for.
+ */
+@Composable
+internal fun JoinEmojis(join: SpaceJoinResponse) {
+    if (join.safetyEmojis.isEmpty()) return
+    val text = if (join.readmission) {
+        StringsR.string.spaces_join_readmission_emojis
+    } else {
+        StringsR.string.spaces_join_waiting_emojis
+    }
+    BodyText(stringResource(text, inviter(join.owner.name)))
+    SafetyEmojis(join.safetyEmojis)
+}
+
 /** One line about a request, for a list. A `joining` one is never "expired": the keys may take weeks. */
 @Composable
 internal fun SpaceJoinResponse.stateText(): String = when (state) {
     JoinStates.WAITING -> stringResource(StringsR.string.spaces_join_state_waiting)
-    JoinStates.JOINING -> stringResource(StringsR.string.spaces_join_state_joining)
+
+    JoinStates.JOINING -> if (readmission) {
+        stringResource(StringsR.string.spaces_join_readmission_title, inviter(owner.name))
+    } else {
+        stringResource(StringsR.string.spaces_join_state_joining)
+    }
+
     JoinStates.BOOTSTRAPPING -> stringResource(StringsR.string.spaces_join_state_downloading)
+
     JoinStates.COMPLETED -> stringResource(StringsR.string.spaces_join_ready_title, space.name)
+
     JoinStates.CANCELLED -> stringResource(StringsR.string.spaces_join_cancelled)
+
     else -> failureText()
 }
 
