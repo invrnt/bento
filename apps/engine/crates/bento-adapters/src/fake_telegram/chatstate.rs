@@ -6,7 +6,7 @@
 //! {"id", "kind", "title", "about", "broadcast", "pinned_message_id", "next_message_id", "deleted",
 //!  "messages": [{"id", "date", "text", "media", "from_id", "reactions": {"<user_id>": emoji}, "edit_date"}],
 //!  "members": {"<user_id>": {"role", "rights", "date", "inviter_id", "promoted_by"}},
-//!  "banned": {"<user_id>": {"date", "by"}}, "views": {"<user_id>": {"muted", "archived"}},
+//!  "banned": {"<user_id>": {"date", "by", "until"?}}, "views": {"<user_id>": {"muted", "archived"}},
 //!  "invites": {"<hash>": {...}}, "requests": {"<user_id>": {"date", "invite_hash", "about"}},
 //!  "importers": [{"user_id", "date", "invite_hash", "approved_by"}]}
 //! ```
@@ -294,6 +294,15 @@ fn legacy_reactions(reactions: &[Value]) -> Map<String, Value> {
         upgraded.insert(DEFAULT_USER_ID.to_string(), last.clone());
     }
     upgraded
+}
+
+/// Whether `user_id` is banned at `now`.
+pub(crate) fn is_banned(payload: &Payload, user_id: i64, now: DateTime<Utc>) -> bool {
+    let ban = object(payload, "banned").and_then(|banned| banned.get(&user_id.to_string()));
+    ban.is_some_and(|ban| match ban.get("until").and_then(Value::as_str) {
+        Some(until) => parse_date(until) > now,
+        None => true,
+    })
 }
 
 // Roles and rights -----------------------------------------------------------------------------------------------

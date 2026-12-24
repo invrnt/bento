@@ -9,6 +9,7 @@
 use std::collections::HashSet;
 
 use base64::Engine as _;
+use chrono::{DateTime, Duration, Utc};
 use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
@@ -63,7 +64,7 @@ impl FakeTelegramCloud {
         let now = isoformat(&self.now());
         for user_id in user_ids {
             self.require_account(*user_id)?;
-            if object(&payload, "banned").is_some_and(|banned| banned.contains_key(&user_id.to_string())) {
+            if chatstate::is_banned(&payload, *user_id, self.now()) {
                 return Err(telegram_error(USER_KICKED));
             }
             if chatstate::member(&payload, *user_id).is_none() {
@@ -78,7 +79,8 @@ impl FakeTelegramCloud {
         Ok(chatstate::chat_view(&payload, viewer))
     }
 
-    /// `channels.editAdmin`: promote a participant, change its rights, or demote it (None / no rights).
+    /// `channels.editAdmin`: promote a participant, change its rights, or demote it (None / no rights). As Telegram may,
+    /// it adds whoever it promotes that is not in the chat, unless they are banned.
     ///
     /// Needs the creator or `add_admins`; an admin grants only rights it has and edits only admins it promoted.
     pub fn edit_admin(
@@ -95,11 +97,26 @@ impl FakeTelegramCloud {
             Some(own) if own.add_admins => own,
             _ => return Err(telegram_error(CHAT_ADMIN_REQUIRED)),
         };
-        let Some(target) = chatstate::member(&payload, user_id) else {
-            return Err(telegram_error(USER_NOT_PARTICIPANT));
-        };
-        let target_role = target.get("role").and_then(Value::as_str).unwrap_or("").to_owned();
-        let promoted_by = json_opt_int(target.get("promoted_by"));
+        let target = chatstate::member(&payload, user_id);
+        let joins = target.is_none();
+        let target_role = target
+            .and_then(|target| target.get("role"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let promoted_by = target.and_then(|target| json_opt_int(target.get("promoted_by")));
+        if joins {
+            if !rights.is_some_and(|rights| rights.any()) {
+                return Err(telegram_error(USER_NOT_PARTICIPANT));
+            }
+            self.require_account(user_id)?;
+            if chatstate::is_banned(&payload, user_id, self.now()) {
+                return Err(telegram_error(USER_KICKED));
+            }
+            if !chatstate::can_invite(&payload, viewer) {
+                return Err(telegram_error(CHAT_ADMIN_REQUIRED));
+            }
+        }
         if target_role == ChatRole::Creator.as_str() {
             return Err(telegram_error(USER_CREATOR));
         }
@@ -111,6 +128,14 @@ impl FakeTelegramCloud {
             if rights.is_some_and(|rights| !own.covers(rights)) {
                 return Err(telegram_error(RIGHT_FORBIDDEN));
             }
+        }
+        if joins {
+            let now = isoformat(&self.now());
+            object_mut(&mut payload, "requests").remove(&user_id.to_string());
+            object_mut(&mut payload, "members").insert(
+                user_id.to_string(),
+                Value::Object(member_record(ChatRole::Subscriber, &now, None, Some(viewer), None)),
+            );
         }
         if let Some(Value::Object(target)) = object_mut(&mut payload, "members").get_mut(&user_id.to_string()) {
             match rights.filter(|rights| rights.any()) {
@@ -131,12 +156,14 @@ impl FakeTelegramCloud {
         participant(&payload, user_id, &contacts).ok_or_else(|| telegram_error(USER_NOT_PARTICIPANT))
     }
 
-    /// `channels.editBanned`: with `view_messages` remove and ban the account; without, lift the ban.
+    /// `channels.editBanned`: with `view_messages` remove and ban the account until `until` (`None`, less than 30
+    /// seconds or more than 366 days: for good); without, lift the ban.
     pub fn edit_banned(
         &self,
         chat_id: i64,
         user_id: i64,
         view_messages: bool,
+        until: Option<DateTime<Utc>>,
         actor: Option<i64>,
     ) -> Result<(), DomainError> {
         let viewer = actor_of(actor);
@@ -165,6 +192,12 @@ impl FakeTelegramCloud {
             let mut ban = Map::new();
             ban.insert("date".to_owned(), Value::from(isoformat(&self.now())));
             ban.insert("by".to_owned(), Value::from(viewer));
+            let ahead = until.map(|until| until - self.now());
+            if let Some(until) = until
+                && ahead.is_some_and(|ahead| ahead >= Duration::seconds(30) && ahead <= Duration::days(366))
+            {
+                ban.insert("until".to_owned(), Value::from(isoformat(&until)));
+            }
             object_mut(&mut payload, "banned").insert(key, Value::Object(ban));
             if drop_from_folders(&mut state, chat_id, &[user_id]) {
                 self.write_cloud(&state)?;
@@ -181,7 +214,7 @@ impl FakeTelegramCloud {
         let _lock = self.locked()?;
         let mut state = self.read_cloud()?;
         let mut payload = self.read_chat_payload(chat_id, viewer)?.ok_or_else(missing_remote)?;
-        let banned = object(&payload, "banned").is_some_and(|banned| banned.contains_key(&viewer.to_string()));
+        let banned = chatstate::is_banned(&payload, viewer, self.now());
         if chatstate::is_deleted(&payload) || banned {
             return Err(telegram_error(CHANNEL_PRIVATE));
         }
@@ -382,7 +415,7 @@ impl FakeTelegramCloud {
         if chatstate::member(&payload, viewer).is_some() {
             return Err(telegram_error(USER_ALREADY_PARTICIPANT));
         }
-        if object(&payload, "banned").is_some_and(|banned| banned.contains_key(&viewer.to_string())) {
+        if chatstate::is_banned(&payload, viewer, self.now()) {
             return Err(telegram_error(CHANNEL_PRIVATE));
         }
         let record = invite_record(&payload, invite_hash)?;
@@ -930,7 +963,7 @@ mod tests {
         );
         expect_reason(
             cloud.edit_admin(chat_id, 777000999, Some(&post()), None),
-            USER_NOT_PARTICIPANT,
+            USER_ID_INVALID,
         );
         expect_reason(cloud.edit_admin(chat_id, ANA, Some(&post()), Some(ANA)), USER_CREATOR);
         let manager = FakeAdminRights {
@@ -1120,18 +1153,18 @@ mod tests {
         let link = cloud
             .export_chat_invite(chat_id, &ExportInviteOptions::default(), None)
             .unwrap();
-        expect_reason(cloud.edit_banned(chat_id, ANA, true, None), USER_ADMIN_INVALID);
+        expect_reason(cloud.edit_banned(chat_id, ANA, true, None, None), USER_ADMIN_INVALID);
         expect_reason(
-            cloud.edit_banned(chat_id, BETO, true, Some(CARLOS)),
+            cloud.edit_banned(chat_id, BETO, true, None, Some(CARLOS)),
             CHAT_ADMIN_REQUIRED,
         );
-        cloud.edit_banned(chat_id, CARLOS, true, None).unwrap();
+        cloud.edit_banned(chat_id, CARLOS, true, None, None).unwrap();
         assert!(!dialog_ids(&cloud, CARLOS).contains(&chat_id));
         assert!(cloud.folders(Some(CARLOS)).unwrap()["Bento"].is_empty());
         expect_reason(cloud.read_chat(chat_id, Some(CARLOS)), CHANNEL_PRIVATE);
         expect_reason(cloud.import_chat_invite(&link.hash, Some(CARLOS)), CHANNEL_PRIVATE);
         expect_reason(cloud.invite_to_channel(chat_id, &[CARLOS], None), USER_KICKED);
-        cloud.edit_banned(chat_id, CARLOS, false, None).unwrap();
+        cloud.edit_banned(chat_id, CARLOS, false, None, None).unwrap();
         cloud.import_chat_invite(&link.hash, Some(CARLOS)).unwrap();
 
         expect_reason(cloud.leave_channel(chat_id, None), USER_CREATOR);
@@ -1147,6 +1180,28 @@ mod tests {
         expect_reason(cloud.check_chat_invite(&link.hash, Some(DANI)), INVITE_HASH_INVALID);
         let saved = cloud.read_chat(ANA, None).unwrap().0;
         expect_reason(cloud.delete_channel(saved.id, None), CHAT_TYPE_INVALID);
+    }
+
+    #[test]
+    fn a_ban_with_an_end_is_over_then_unless_telegram_takes_it_for_ever() {
+        let directory = tempfile::tempdir().unwrap();
+        let (cloud, clock) = cloud_at(directory.path());
+        let chat_id = make_channel(&cloud, &[CARLOS, BETO]);
+        let link = cloud
+            .export_chat_invite(chat_id, &ExportInviteOptions::default(), None)
+            .unwrap();
+        let after = |seconds: i64| Some(cloud.now() + Duration::seconds(seconds));
+        cloud.edit_banned(chat_id, CARLOS, true, after(600), None).unwrap();
+        cloud.edit_banned(chat_id, BETO, true, after(20), None).unwrap();
+        assert!(!dialog_ids(&cloud, CARLOS).contains(&chat_id));
+        expect_reason(cloud.import_chat_invite(&link.hash, Some(CARLOS)), CHANNEL_PRIVATE);
+        clock.advance(601.0);
+        assert!(
+            !dialog_ids(&cloud, CARLOS).contains(&chat_id),
+            "nobody comes back alone"
+        );
+        cloud.import_chat_invite(&link.hash, Some(CARLOS)).unwrap();
+        expect_reason(cloud.import_chat_invite(&link.hash, Some(BETO)), CHANNEL_PRIVATE);
     }
 
     #[test]

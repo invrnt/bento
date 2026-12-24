@@ -53,7 +53,11 @@ pub trait PipelineCatalogPort: Send + Sync {
 
     async fn has_active_upload(&self, blob_id: &str) -> Result<bool, DomainError>;
 
+    /// Whether the asset is a copy between spaces that an undo in progress is about to take to the trash.
+    async fn is_being_undone(&self, asset_id: &str) -> Result<bool, DomainError>;
+
     /// Local blobs of non-trashed assets without a queued, running, retrying, or failed upload job; originals first.
+    /// Without the copies [`is_being_undone`](Self::is_being_undone) tells of.
     async fn unscheduled_local_blobs(&self, limit: i64) -> Result<Vec<BlobRef>, DomainError>;
 
     /// Claim (lock as running) due, unlocked `remote_upload` jobs of these blob kinds, in queue order.
@@ -417,8 +421,8 @@ impl StoragePipelineService {
         let Some((asset_metadata, is_deleted)) = self.catalog.asset_metadata(&asset_id).await? else {
             return Ok(Prepared::Done(RemoteUploadResult::new(UploadOutcome::Missing)));
         };
-        if is_deleted {
-            // Trashed before upload: restoring it lets the backfill pick it up again.
+        if is_deleted || self.catalog.is_being_undone(&asset_id).await? {
+            // Trashed before upload, or about to be: the backfill picks it up again if it is restored or stays.
             return Ok(Prepared::Done(RemoteUploadResult::new(UploadOutcome::Deferred)));
         }
         let Some(store) = (self.remote)() else {
@@ -669,6 +673,7 @@ mod tests {
     struct Catalog {
         refs: Mutex<HashMap<String, BlobRef>>,
         deleted_assets: Mutex<HashSet<String>>,
+        undoing_assets: Mutex<HashSet<String>>,
         active: Mutex<HashSet<String>>,
         /// Local refs dropped while their upload runs (`replace_with_remote` answers False).
         purged_during_upload: Mutex<HashSet<String>>,
@@ -709,6 +714,10 @@ mod tests {
 
         async fn has_active_upload(&self, blob_id: &str) -> Result<bool, DomainError> {
             Ok(self.active.lock().contains(blob_id))
+        }
+
+        async fn is_being_undone(&self, asset_id: &str) -> Result<bool, DomainError> {
+            Ok(self.undoing_assets.lock().contains(asset_id))
         }
 
         async fn unscheduled_local_blobs(&self, limit: i64) -> Result<Vec<BlobRef>, DomainError> {
@@ -985,6 +994,14 @@ mod tests {
         );
 
         kit.catalog.deleted_assets.lock().clear();
+        kit.catalog.undoing_assets.lock().insert("asset_1".into());
+        assert_eq!(
+            kit.service.upload("orig").await.unwrap().outcome,
+            UploadOutcome::Deferred
+        );
+        assert!(kit.store.deleted.lock().is_empty());
+
+        kit.catalog.undoing_assets.lock().clear();
         kit.catalog.purged_during_upload.lock().insert("thumb".into());
         assert_eq!(
             kit.service.upload("thumb").await.unwrap().outcome,

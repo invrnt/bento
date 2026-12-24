@@ -103,6 +103,9 @@ pub const SPACE_ENTITY_DEVICES: &str = "space.entity.devices";
 pub const SPACE_ENTITY_SNAPSHOT_AT: &str = "space.entity.snapshot_at";
 /// Personal space: the multi-step space operations under way on this device (`application/spaces/lifecycle/steps.rs`).
 pub const SPACE_STEPS: &str = "space.steps";
+/// Personal space: `{creation id: {space_id, at}}`, the spaces created here lately by clients that named the creation, so
+/// that asking again finds the same one (`application/spaces/lifecycle/steps.rs`).
+pub const SPACE_CREATIONS: &str = "space.creations";
 /// Personal space: what the notices about shared spaces need later (`application/spaces/lifecycle/notices.rs`).
 pub const SPACE_NOTICES: &str = "space.notices";
 /// Personal space: this device was removed from the vault and some key of a shared space may still be on it.
@@ -143,6 +146,9 @@ pub const SPACE_MEMBER_ACTIVITY: &str = "space.member_activity";
 /// Shared spaces, owner devices: prefix of what this device read about each invitation (the hellos and the grant found
 /// up to a message).
 pub const SPACE_HELLO_PREFIX: &str = "space.hello.";
+/// Shared spaces, owner devices: `{invite_id: InviteOutcome}`, how the invitations this device ended lately did
+/// (`domain/space_invites.rs`).
+pub const SPACE_INVITE_OUTCOMES: &str = "space.invite_outcomes";
 
 /// Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
 ///

@@ -55,6 +55,7 @@ export function makeInvite(overrides: Partial<SpaceInvite> = {}): SpaceInvite {
     id: "inv_1",
     introduced: [],
     link: "bento://invite?v=1&d=secreto",
+    outcome: null,
     qr: { ...qrMatrix, logo_modules: 0 },
     readmissions: [],
     requests: [],

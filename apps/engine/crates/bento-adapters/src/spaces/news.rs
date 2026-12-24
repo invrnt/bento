@@ -7,12 +7,12 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params};
 
 use bento_domain::errors::DomainError;
-use bento_domain::space_news::{SpaceAction, SpaceEventKind};
+use bento_domain::space_news::{NewsItem, SpaceAction, SpaceEventKind};
 use bento_domain::spaces::SpacePerson;
 use bento_ports::spaces::SpaceNewsPort;
 
 use super::attribution::member_names;
-use crate::backup::sql::req_time;
+use crate::backup::sql::{parse_enum, req_time};
 use crate::db::Database;
 use crate::db::models::format_datetime;
 use crate::repositories::space_filter::in_live_folder;
@@ -31,7 +31,7 @@ impl SQLiteSpaceNews {
 fn added_sql() -> String {
     format!(
         "SELECT added_by_user_id AS user_id, created_at AS at, id AS asset_id, \
-         kind IN ('image', 'video') AS media FROM assets INDEXED BY ix_assets_space_id \
+         kind AS kind, filename AS name, folder_id AS folder_id FROM assets INDEXED BY ix_assets_space_id \
          WHERE space_id = ?1 AND created_at >= ?3 AND added_by_user_id IS NOT NULL AND added_by_user_id != ?2 \
          AND deleted_at IS NULL AND replaced_by IS NULL AND {}",
         in_live_folder("assets")
@@ -45,11 +45,11 @@ const TRASHED_SQL: &str = "WITH RECURSIVE gone(folder_id, user_id, at) AS (\
      AND deleted_by_user_id IS NOT NULL AND deleted_by_user_id != ?2 \
      UNION SELECT folders.id, gone.user_id, gone.at FROM folders JOIN gone ON folders.parent_id = gone.folder_id \
      WHERE folders.deleted_at IS NULL) \
-     SELECT deleted_by_user_id AS user_id, deleted_at AS at, id AS asset_id, \
-     kind IN ('image', 'video') AS media FROM assets \
+     SELECT deleted_by_user_id AS user_id, deleted_at AS at, id AS asset_id, kind AS kind, filename AS name, \
+     folder_id AS folder_id FROM assets \
      WHERE mode IN ('drive', 'photos') AND deleted_at >= ?3 AND +space_id = ?1 AND deleted_by_user_id IS NOT NULL \
      AND deleted_by_user_id != ?2 AND replaced_by IS NULL \
-     UNION ALL SELECT gone.user_id, gone.at, assets.id, assets.kind IN ('image', 'video') \
+     UNION ALL SELECT gone.user_id, gone.at, assets.id, assets.kind, assets.filename, assets.folder_id \
      FROM assets JOIN gone ON assets.folder_id = gone.folder_id \
      WHERE assets.deleted_at IS NULL AND assets.replaced_by IS NULL";
 
@@ -75,8 +75,12 @@ fn actions(
             },
             kind,
             at: req_time(row, "at")?,
-            asset_id: row.get("asset_id")?,
-            media: row.get("media")?,
+            item: NewsItem {
+                asset_id: row.get("asset_id")?,
+                kind: parse_enum(&row.get::<_, String>("kind")?)?,
+                name: row.get("name")?,
+                folder_id: row.get("folder_id")?,
+            },
         })
     })?;
     rows.collect()
@@ -101,6 +105,7 @@ impl SpaceNewsPort for SQLiteSpaceNews {
 mod tests {
     use super::*;
     use crate::db::test_support::{migrated_database, now};
+    use bento_domain::assets::AssetKind;
     use chrono::Duration;
 
     const SPACE: &str = "spc_a";
@@ -176,7 +181,7 @@ mod tests {
             .await
             .unwrap()
             .into_iter()
-            .map(|action| (action.asset_id, action.user.user_id))
+            .map(|action| (action.item.asset_id, action.user.user_id))
             .collect();
         found.sort();
         found
@@ -252,18 +257,35 @@ mod tests {
         }
         let news = SQLiteSpaceNews::new(db);
         for (kind, expected) in [
-            (SpaceEventKind::Added, vec!["clip", "photo"]),
-            (SpaceEventKind::Trashed, vec!["gone_photo", "inside_clip"]),
+            (
+                SpaceEventKind::Added,
+                [
+                    ("clip", AssetKind::Video, None),
+                    ("note", AssetKind::Document, None),
+                    ("photo", AssetKind::Image, None),
+                    ("song", AssetKind::Audio, None),
+                ],
+            ),
+            (
+                SpaceEventKind::Trashed,
+                [
+                    ("gone_pdf", AssetKind::Pdf, None),
+                    ("gone_photo", AssetKind::Image, None),
+                    ("inside_clip", AssetKind::Video, Some("f_gone")),
+                    ("inside_zip", AssetKind::Other, Some("f_gone")),
+                ],
+            ),
         ] {
             let actions = news.others_did(SPACE, 1, kind, since).await.unwrap();
-            assert_eq!(actions.len(), 4);
-            let mut media: Vec<&str> = actions
-                .iter()
-                .filter(|action| action.media)
-                .map(|action| action.asset_id.as_str())
-                .collect();
-            media.sort_unstable();
-            assert_eq!(media, expected);
+            let mut items: Vec<NewsItem> = actions.into_iter().map(|action| action.item).collect();
+            items.sort_by(|left, right| left.asset_id.cmp(&right.asset_id));
+            let expected = expected.map(|(asset_id, kind, folder_id)| NewsItem {
+                asset_id: asset_id.into(),
+                kind,
+                name: "x.jpg".into(),
+                folder_id: folder_id.map(str::to_owned),
+            });
+            assert_eq!(items, expected);
         }
     }
 

@@ -256,7 +256,7 @@ class SpacesRepositoryTest {
     @Test
     fun `opening an invitation only reads it`() = runTest {
         transport.on("POST /api/spaces/joins/preview") {
-            """{"space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
+            """{"space_id":"spc_a","space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
                 """"expires_at":"2026-12-08T00:00:00Z","already_member":false,"can_join":true,"reason":null}"""
         }
         val preview = repository().previewJoin("bento://invite?v=1&d=abc")

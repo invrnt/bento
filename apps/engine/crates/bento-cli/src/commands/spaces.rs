@@ -290,10 +290,10 @@ fn render_invite(out: &mut Output, invite: &Value) {
 }
 
 fn contact_text(t: &Translator, request: &Value) -> String {
-    t.t(if get_truthy(request, "is_contact").is_some() {
-        "spaces.contact.yes"
-    } else {
-        "spaces.contact.no"
+    t.t(match request.get("is_contact").and_then(Value::as_bool) {
+        Some(true) => "spaces.contact.yes",
+        Some(false) => "spaces.contact.no",
+        None => "spaces.contact.unknown",
     })
 }
 

@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
-use bento_domain::space_invites::{SPACE_LIMIT_REACHED, invite_error, valid_space_color, valid_space_name};
+use bento_domain::space_invites::{
+    SPACE_LIMIT_REACHED, invite_error, valid_creation_id, valid_space_color, valid_space_name,
+};
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, keyring_from_json, keyring_store_name, member_store_name};
 use bento_domain::spaces::{MAX_SHARED_SPACES, SHARED_SPACE_PREFIX, SpaceGrant, SpaceInfo, SpaceKind, SpaceRole};
 use bento_domain::sync_codec::b64url_encode;
@@ -20,16 +22,51 @@ const SPACE_ID_BYTES: usize = 16;
 impl SharedSpaces {
     /// Create a space this person organizes: its two channels, keys and first batch. A creation that failed halfway
     /// is resumed (not repeated) by asking for the same name and color, and by the reconciler.
-    pub async fn create(&self, name: &str, color: &str) -> Result<SpaceInfo, DomainError> {
+    ///
+    /// `creation_id` is the client's own name for this creation: asking again with it answers with the same space,
+    /// under way or finished, whatever the name and color now. Two creations with different ids are two spaces.
+    pub async fn create(&self, name: &str, color: &str, creation_id: Option<&str>) -> Result<SpaceInfo, DomainError> {
         let name = valid_space_name(name)?;
         let color = valid_space_color(color)?;
+        let creation_id = creation_id.map(valid_creation_id).transpose()?;
         let _guard = self.locked().await;
         self.personal().await?;
-        let started = self.steps.all().await?.into_iter().find_map(|(space_id, steps)| {
-            let step = steps.create.filter(|_| steps.delete.is_none())?;
-            (step.name == name && step.color == color).then_some((space_id, step))
+        if let Some(id) = &creation_id
+            && let Some(space_id) = self.steps.created(id).await?
+        {
+            return Ok(self.row(&space_id).await?.info());
+        }
+        let all = self.steps.all().await?;
+        let named = all.iter().find(|(_, steps)| {
+            let step = steps.create.as_ref();
+            creation_id.is_some() && step.is_some_and(|step| step.creation_id == creation_id)
         });
+        if let Some((space_id, _)) = named.filter(|(_, steps)| steps.delete.is_some()) {
+            return Ok(self.row(space_id).await?.info());
+        }
+        let same = || {
+            all.iter().find(|(_, steps)| {
+                steps.delete.is_none()
+                    && steps.create.as_ref().is_some_and(|step| {
+                        (creation_id.is_none() || step.creation_id.is_none())
+                            && step.name == name
+                            && step.color == color
+                    })
+            })
+        };
+        let started = named
+            .or_else(same)
+            .and_then(|(space_id, steps)| Some((space_id.clone(), steps.create.clone()?)));
         let (space_id, step) = match started {
+            Some((space_id, mut step)) if creation_id.is_some() && step.creation_id.is_none() => {
+                // From an earlier request that did not name it.
+                step.creation_id = creation_id;
+                let saved = step.clone();
+                self.steps
+                    .update(&space_id, move |steps| steps.create = Some(saved))
+                    .await?;
+                (space_id, step)
+            }
             Some(started) => started,
             None => {
                 if self.free_slots().await? <= 0 {
@@ -41,6 +78,7 @@ impl SharedSpaces {
                     name,
                     color,
                     created_at: self.deps.clock.now(),
+                    creation_id,
                 };
                 let saved = step.clone();
                 self.steps
@@ -177,6 +215,11 @@ impl SharedSpaces {
         }
         self.deps.membership.publish_membership(space_id).await?;
         self.request_sync(&parts).await?;
+        if let Some(creation_id) = &step.creation_id {
+            self.steps
+                .remember_creation(creation_id, space_id, self.deps.clock.now())
+                .await?;
+        }
         self.steps.update(space_id, |steps| steps.create = None).await
     }
 
