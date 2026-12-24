@@ -53,6 +53,8 @@ export interface DeviceOptions {
   manualLogin?: boolean;
   /** Fake account this device's QR signs in to (`ana`, `carlos`, ...); empty: the default account. */
   account?: string;
+  /** Settings of this device only, over the ones above (for example `BENTO_SPACES_ENABLED`). */
+  extraEnv?: Record<string, string>;
 }
 
 /** One Bento installation: API + worker processes over a private data directory. */
@@ -65,6 +67,7 @@ export class Device {
   readonly webPort: number;
   readonly manualLogin: boolean;
   readonly account: string;
+  readonly extraEnv: Record<string, string>;
   api: Spawned | null = null;
   worker: Spawned | null = null;
   private apiExit: number | null | undefined;
@@ -79,6 +82,7 @@ export class Device {
     this.webPort = options.webPort ?? 5173;
     this.manualLogin = options.manualLogin ?? false;
     this.account = options.account ?? "";
+    this.extraEnv = options.extraEnv ?? {};
   }
 
   get dataDir(): string {
@@ -108,10 +112,13 @@ export class Device {
     };
     if (this.manualLogin) values.BENTO_FAKE_TELEGRAM_MANUAL_LOGIN = "1";
     if (this.account) values.BENTO_FAKE_TELEGRAM_ACCOUNT = this.account;
-    return deviceEnviron(values);
+    return deviceEnviron({ ...values, ...this.extraEnv });
   }
 
+  /** Also after `stop()`: the same installation, opened again. */
   async start(): Promise<Device> {
+    this.apiExit = undefined;
+    this.workerExit = undefined;
     mkdirSync(this.dataDir, { recursive: true });
     mkdirSync(this.logsDir, { recursive: true });
     const sidecar = engineBinary("bento-sidecar");
@@ -243,7 +250,7 @@ export class World {
 
   async device(
     name: string,
-    options: { port?: number; webPort?: number; manualLogin?: boolean; account?: string; root?: string } = {},
+    options: Omit<Partial<DeviceOptions>, "cloudDir" | "name" | "relayUrl"> = {},
   ): Promise<Device> {
     const device = new Device({
       name,
@@ -254,6 +261,7 @@ export class World {
       webPort: options.webPort,
       manualLogin: options.manualLogin,
       account: options.account,
+      extraEnv: options.extraEnv,
     });
     this.devices.set(name, device);
     await device.start();
@@ -261,7 +269,11 @@ export class World {
   }
 
   /** A device of `person`'s own account, named `<person>-<device>`, with its data under `<root>/<person>/<device>`. */
-  personDevice(person: string, device: string, options: { port?: number; webPort?: number } = {}): Promise<Device> {
+  personDevice(
+    person: string,
+    device: string,
+    options: Pick<DeviceOptions, "extraEnv" | "webPort"> & { port?: number } = {},
+  ): Promise<Device> {
     return this.device(`${person}-${device}`, { ...options, account: person, root: join(this.root, person, device) });
   }
 

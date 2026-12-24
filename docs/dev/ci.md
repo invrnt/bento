@@ -15,6 +15,7 @@ Run times are not documented here: look at a recent run on the
 | CI | `ci.yml` | every pull request, every push to `main`, manual | yes, through `CI result` |
 | Android | `android.yml` | pushes to `main` that touch Android or the engine (`apps/engine`), weekly, manual | no |
 | Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the engine, manual | no |
+| Web spaces screens | `web-spaces-screens.yml` | manual | no |
 | Desktop native | `desktop-native.yml` | pull requests and pushes that touch the desktop app, the CLI crate or the engine build scripts, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
 | Site deploy | `site-deploy.yml` | every published release, pushes to `main` that touch `apps/site`, manual | no |
@@ -174,6 +175,22 @@ Every desktop job in `release-build.yml` and `desktop-native.yml` (and the CLI-o
 - `verify-artifacts.mjs` checks that both libraries sit next to `bento-sidecar`.
 
 The packages stay unsigned.
+
+### Web spaces screens (`web-spaces-screens.yml`)
+
+Photographs the shared-spaces screens of the web UI, for a person to look at. It checks no pixels and blocks nothing.
+`scripts/web-spaces-screens/run.ts` starts one engine per person (Ana, who organizes, Carlos, Beto and Dani) on one
+fake Telegram cloud, serves them the production build of `apps/web`, and does with Playwright what a person would do.
+Three stories run at the same time: `join` (create, invite, ask, admit, people), `library` (photos, Drive, uploads,
+copies and moves, backup, trash) and `endings` (leave, remove, delete, Telegram out of reach).
+
+The artifact `web-spaces-screens` (14 days) has the PNGs, in Spanish, light and 1280x800, with the main screens also in
+dark, 390x844 and English. Its `index.json` lists, for each image, the scenario, console errors, failed requests and
+texts cut with an ellipsis; and also what the keyboard found in each dialog (`focus`), the states that passed too fast
+(`notCaptured`) and the steps that did not appear (`failures`, with a `FAIL-*.png`). A failed step fails its job.
+
+Playwright is a dependency of that script only, with its own `bun.lock`. The selectors are the texts of the i18n
+dictionary, so new wording does not break them.
 
 ## The required check
 
