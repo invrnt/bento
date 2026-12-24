@@ -191,7 +191,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           bun "$PASS" status --root "$RUNNER_TEMP/pass"
-          cat "$RUNNER_TEMP"/report/*.md >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP"/report/*.md | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Clean up
         if: ${{ !cancelled() }}
         run: bun "$PASS" cleanup --root "$RUNNER_TEMP/pass" --fake

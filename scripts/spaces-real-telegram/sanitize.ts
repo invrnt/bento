@@ -3,6 +3,9 @@
 /** Names of errors and settings look like long tokens but say nothing about anybody. */
 const PLAIN_NAME = /^(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[a-z][a-z0-9]*(?:[_-][a-z]+)+)$/;
 
+/** Public names of the Telegram API that no rule tells from a token: listed one by one, so the mask stays strict. */
+const PUBLIC_NAMES = new Set(["UpdatePendingJoinRequests"]);
+
 const learned = new Set<string>();
 
 /** Texts of this run that must never be shown: names, user ids, links, codes, passwords. */
@@ -30,7 +33,9 @@ export function sanitize(text: string): string {
     .replace(/\S*#v=1&d=\S*/g, "<link>")
     .replace(/\b(?:spc|inv|join|asset|dev|vlt|xfer|pair|req|job|folder|album|blob)_[A-Za-z0-9_-]{6,}/g, "<id>")
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{18,}/gi, "<id>")
-    .replace(/[A-Za-z0-9_=-]{24,}/g, (token) => (PLAIN_NAME.test(token) ? token : "<secret>"))
+    .replace(/[A-Za-z0-9_=-]{24,}/g, (token) =>
+      PLAIN_NAME.test(token) || PUBLIC_NAMES.has(token) ? token : "<secret>",
+    )
     .replace(/(?<![\w/])@[A-Za-z]\w{3,}/g, "<user>")
     .replace(/(?<![\w.])[+-]?\d(?:[ ()]?\d){6,}(?![\w.])/g, "<number>")
     .replace(/(?:\p{Extended_Pictographic}|\u200d|\ufe0f)+/gu, "<emoji>");

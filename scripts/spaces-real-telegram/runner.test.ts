@@ -38,6 +38,12 @@ describe("sanitize", () => {
     expect(clean).toMatch(/^before <\w+> after$/);
   });
 
+  test("keeps the fixed text of the report", () => {
+    for (const { asks, id, otherwise } of questions) {
+      for (const text of [id, asks, otherwise]) expect(sanitize(text)).toBe(text);
+    }
+  });
+
   test("hides what it learned, whole words only", () => {
     learn("Ana María", 42, "Ruiz");
     expect(sanitize("Ana María and Ruizito, Ruiz")).toBe("<private> and Ruizito, <private>");
