@@ -2,7 +2,7 @@
 // merged into `es` in ../dictionary.ts. Keep parity with ../en/spacesPeople.ts.
 export const esSpacesPeople = {
   "createSpace.body":
-    "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo.",
+    "Las personas que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Ámbar",
   "createSpace.color.green": "Verde",
@@ -28,20 +28,20 @@ export const esSpacesPeople = {
   "inviteSpace.link": "Enlace de la invitación",
   "inviteSpace.link.manual": "No se pudo copiar solo. Selecciona el enlace y cópialo.",
   "inviteSpace.preparing": "Preparando la invitación…",
-  "inviteSpace.qr": "Código para entrar a {name}",
+  "inviteSpace.qr": "Código para entrar en {name}",
   "inviteSpace.sees": "Verá todo lo que ya hay en {name}.",
   "inviteSpace.share": "Compartir…",
   "inviteSpace.share.text": "Te invito a {name}, un espacio compartido de Bento.",
   "inviteSpace.step1": "Envíale el enlace o muéstrale el código.",
   "inviteSpace.step2": "Te avisaremos cuando pida entrar.",
-  "inviteSpace.step3": "Tú decides si lo admites.",
+  "inviteSpace.step3": "Tú decides si entra.",
   "inviteSpace.steps.label": "Cómo funciona",
   "inviteSpace.title": "Invita a alguien a {name}",
   "people.access.cancel.body":
-    "Ya admitiste a {name}. Si cancelas ahora, esta invitación dejará de servirle. Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar a {space}.",
+    "Ya admitiste a {name}. Si cancelas ahora, esta invitación dejará de servirle. Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar en {space}.",
   "people.access.cancel.confirm": "Cancelar el acceso",
   "people.access.cancel.final":
-    "Ya admitiste a {name} y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a {space}, tampoco con otra invitación.",
+    "Ya admitiste a {name} y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar en {space}, tampoco con otra invitación.",
   "people.access.cancel.title": "¿Cancelar el acceso de {name}?",
   "people.access.cancelled": "Se canceló el acceso de {name}",
   "people.alone": "Por ahora solo estás tú. Invita a alguien para empezar a compartir.",
@@ -70,7 +70,7 @@ export const esSpacesPeople = {
   "people.end.keysInUse.body": "Su Bento todavía puede abrir {space}, así que no cambió nada.",
   "people.end.lost": "Con esa invitación entró {other}, y cada una sirve para una sola persona.",
   "people.end.maybeAgain":
-    "Si su Bento todavía no había respondido, puedes enviarle otra invitación. Si ya había respondido, esa cuenta de Telegram no podrá entrar a {space}.",
+    "Si su Bento todavía no había respondido, puedes enviarle otra invitación. Si ya había respondido, esa cuenta de Telegram no podrá entrar en {space}.",
   "people.full": "Ya son {count} personas, el máximo.",
   "people.granting": "Dando acceso a {name}…",
   "people.granting.body":
@@ -179,11 +179,11 @@ export const esSpacesPeople = {
   "people.request.different": "No coinciden",
   "people.request.different.body":
     "No admitas esta solicitud: puede venir de otra persona. Si la admites y luego la quitas, esa cuenta de Telegram no podrá volver a {space}.",
-  "people.request.reject": "No lo conozco",
+  "people.request.reject": "No conozco a esta persona",
   "people.request.rejected": "No se admitió a {name}",
   "people.request.same": "Coinciden",
-  "people.request.stranger": "No está en tus contactos de Telegram. Admítelo solo si sabes quién es.",
-  "people.request.wants": "{name} quiere entrar a {space}",
+  "people.request.stranger": "No está en tus contactos de Telegram. Comprueba quién es antes de admitir su solicitud.",
+  "people.request.wants": "{name} quiere entrar en {space}",
   "people.requests.body": "Admite solo a quien conozcas.",
   "people.requests.title": "Solicitudes",
   "people.settings.title": "Ajustes del espacio",
@@ -196,8 +196,8 @@ export const esSpacesPeople = {
   "people.verify.changed": "Los emojis cambiaron mientras los comparabas. Compáralos otra vez.",
   "people.verify.clearFailed":
     "No se pudo quitar la marca de verificado de {name}. Quítala desde sus opciones en Personas.",
-  "people.verify.cleared": "{name} ya no está marcado como verificado",
-  "people.verify.done": "{name} está verificado",
+  "people.verify.cleared": "Quitaste la marca de verificado de {name}",
+  "people.verify.done": "Verificaste a {name}",
   "people.verify.title": "Verificar a {name}",
   "people.verify.where": "{name} los encuentra en Personas, en la opción «Verificar…» de tu nombre.",
   "people.working": "Un momento…",
@@ -305,7 +305,7 @@ export const esSpacesPeople = {
     "Crea uno para tu familia o un viaje: todos ven y añaden fotos y archivos en el mismo sitio.",
   "spacesSettings.ended": "Espacios que ya no tienes",
   "spacesSettings.joins": "Solicitudes para entrar",
-  "spacesSettings.joins.cancel": "Cancelar la solicitud para entrar a {name}",
+  "spacesSettings.joins.cancel": "Cancelar la solicitud para entrar en {name}",
   "spacesSettings.open": "Abrir Personas y ajustes de {name}",
   "spacesSettings.title": "Tus espacios compartidos",
 } as const;

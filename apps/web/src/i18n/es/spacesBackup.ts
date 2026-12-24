@@ -11,7 +11,7 @@ export const esSpacesBackup = {
   "spaceBackup.dialog.endedAll": "También irá todo lo que hay en la carpeta y todavía no se ha guardado.",
   "spaceBackup.dialog.endedSince": "También irá lo que llegó a la carpeta desde el {date} y todavía no se ha guardado.",
   "spaceBackup.dialog.fixed":
-    "Cada archivo se queda en el espacio que tenía la carpeta la primera vez que Bento lo vio, también si lo editas después.",
+    "Lo que Bento ya encontró en la carpeta sigue en el espacio de antes, también si lo editas después.",
   "spaceBackup.dialog.newOneShot": "Lo que falta por importar de «{folder}» se guardará en {space}.",
   "spaceBackup.dialog.newOnly": "Las fotos y archivos nuevos de «{folder}» se guardarán en {space}.",
   "spaceBackup.dialog.onlyYou": "Solo los verás tú.",

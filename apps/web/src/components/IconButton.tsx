@@ -11,7 +11,8 @@ const variantClasses: Record<IconButtonVariant, string> = {
   ghost: "border-transparent bg-transparent text-ink-muted hover:bg-hover hover:text-ink active:bg-pressed",
   overlay:
     "border-white/10 bg-black/35 text-white backdrop-blur-md hover:bg-white/15 active:bg-white/25 disabled:bg-black/20",
-  secondary: "border-line bg-raised text-ink shadow-xs hover:border-line-strong hover:bg-subtle active:bg-sunken",
+  secondary:
+    "border-line bg-raised text-ink shadow-xs hover:border-line-strong hover:bg-subtle active:bg-sunken dark:border-ink-subtle/50 dark:hover:border-ink-subtle",
 };
 
 const sizeClasses: Record<IconButtonSize, string> = {

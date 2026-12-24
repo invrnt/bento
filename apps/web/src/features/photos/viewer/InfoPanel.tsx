@@ -31,8 +31,8 @@ export type InfoPanelProps = {
 export function InfoPanel({ asset, className, id, onClose, onEditDate }: InfoPanelProps) {
   const captured = formatCaptureDate(asset);
   const estimated = isEstimatedCapture(asset);
-  const devices = sourceDevices(asset);
   const addedBy = addedByText(asset.added_by, asset.created_at);
+  const devices = sourceDevices(asset, addedBy !== null);
   const camera = cameraLine(asset);
   const exposure = exposureLine(asset);
   const coordinates = coordinatesOf(asset);
@@ -143,8 +143,11 @@ function Row({ children, icon, label }: { children: ReactNode; icon: ReactNode; 
   );
 }
 
-function sourceDevices(asset: Asset): string[] {
-  const names = (asset.sources ?? []).map((source) => source.device_name?.trim() || t("viewer.info.unknownDevice"));
+/** Someone else's device has no name here: who added it says enough. */
+function sourceDevices(asset: Asset, authored: boolean): string[] {
+  const names = (asset.sources ?? []).flatMap(
+    (source) => source.device_name?.trim() || (authored ? [] : t("viewer.info.unknownDevice")),
+  );
   return Array.from(new Set(names));
 }
 

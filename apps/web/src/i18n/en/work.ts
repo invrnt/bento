@@ -123,7 +123,8 @@ export const enWork: Record<keyof typeof esWork, string> = {
   "smartSearch.repair.running": "Repair in progress",
   "smartSearch.repair.runningAll": "Rebuilding the whole index (from the command line)",
   "smartSearch.repair.queued": "queued",
-  "smartSearch.repair.progress": "{done} of {total} files",
+  "smartSearch.repair.progress.one": "{done} of {total} file",
+  "smartSearch.repair.progress.other": "{done} of {total} files",
   "smartSearch.repair.progressLabel": "Repair progress",
   "smartSearch.repair.cliNote": "Rebuilding everything from scratch is only available from the command line:",
 };

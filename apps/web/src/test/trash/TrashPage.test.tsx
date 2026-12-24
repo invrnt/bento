@@ -51,8 +51,8 @@ describe("TrashPage", () => {
     const list = await screen.findByRole("list", { name: "Elementos en la papelera" });
     expect(within(list).getByText("factura.pdf")).toBeInTheDocument();
     expect(within(list).getAllByText(/Eliminado el 20 de octubre/)).not.toHaveLength(0);
-    expect(within(list).getAllByText("Se borrará el 19 de noviembre")).not.toHaveLength(0);
-    expect(within(list).getAllByText("Se borrará el 1 de noviembre")[0]).toHaveClass("text-warning-ink");
+    expect(within(list).getAllByText(/^Se borrará el 19 nov/)).not.toHaveLength(0);
+    expect(within(list).getAllByText(/^Se borrará el 1 nov/)[0]).toHaveClass("text-warning-ink");
     expect(screen.getByText("2 elementos · 4 KB")).toBeInTheDocument();
   });
 

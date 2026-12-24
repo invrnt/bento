@@ -212,6 +212,9 @@ pub struct SpaceJoinResponse {
     pub expires_at: String,
     /// What to compare with the organizer's screen; empty once the join needs its keys no more.
     pub safety_emojis: Vec<String>,
+    /// This account was already in the space when it asked: while `joining`, the keys wait for the organizer to
+    /// compare the emojis.
+    pub readmission: bool,
     pub error: Option<SyncErrorResponse>,
 }
 
@@ -1245,7 +1248,8 @@ pub fn _invite_response(view: &InviteView) -> SpaceInviteResponse {
         expires_at: isoformat(&invite.expires_at),
         link: view.deep_link.clone(),
         web_link: view.web_link.clone(),
-        qr: scanned.map(|link| qr_matrix(link, true)),
+        // Plain: the room a logo takes is paid with a third more modules a side, and this link is long.
+        qr: scanned.map(|link| qr_matrix(link, false)),
         requests: view
             .requests
             .iter()
@@ -1310,6 +1314,7 @@ async fn _join_response(spaces: &SharedSpaces, join: &JoinRow) -> Result<SpaceJo
         created_at: isoformat(&join.created_at),
         expires_at: isoformat(&join.expires_at),
         safety_emojis: spaces.join_safety_emojis(&join.id).await?,
+        readmission: spaces.join_readmission(&join.id).await?,
         error: join.error_code.as_deref().map(_join_error),
     })
 }
@@ -1395,12 +1400,15 @@ mod tests {
         };
 
         let open = _invite_response(&view);
-        assert_eq!(open.qr, Some(qr_matrix("bento://invite?v=1&d=abc", true)));
+        assert_eq!(open.qr, Some(qr_matrix("bento://invite?v=1&d=abc", false)));
         assert_eq!(open.introduced[0].sign_pub, "AQID");
 
         view.web_link = Some("https://bento.example/invite#v=1&d=abc".into());
         let site = _invite_response(&view);
-        assert_eq!(site.qr, Some(qr_matrix("https://bento.example/invite#v=1&d=abc", true)));
+        assert_eq!(
+            site.qr,
+            Some(qr_matrix("https://bento.example/invite#v=1&d=abc", false))
+        );
 
         (view.deep_link, view.web_link) = (None, None);
         view.invite.state = InviteState::Revoked;

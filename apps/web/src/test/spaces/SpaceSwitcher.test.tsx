@@ -41,6 +41,20 @@ describe("SpaceSwitcher", () => {
     expect(family()).toHaveAttribute("aria-keyshortcuts", "Control+2");
   });
 
+  it("tells a request that waits to be let in from one that waits for the access back", () => {
+    renderSwitcher({
+      data: makeSpacesData({
+        joins: [
+          makeJoin(),
+          makeJoin({ id: "join_2", readmission: true, space: { color: "shu", name: "Casa" }, state: "joining" }),
+        ],
+      }),
+    });
+    const menu = open();
+    expect(within(menu).getByText("Club de lectura · pendiente")).toBeInTheDocument();
+    expect(within(menu).getByText("Casa · esperando el acceso")).toBeInTheDocument();
+  });
+
   it("names the space on screen and lists the others with role and people", () => {
     const props = renderSwitcher();
     expect(trigger()).toHaveAccessibleName("Espacio actual: Mi espacio. Cambiar de espacio");

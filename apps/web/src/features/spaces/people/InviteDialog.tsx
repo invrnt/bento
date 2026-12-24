@@ -211,8 +211,8 @@ function InviteCode({ invite, name }: { invite: SpaceInvite; name: string }) {
 
   return (
     <>
-      <div className="grid gap-6 sm:grid-cols-[13.5rem_minmax(0,1fr)] sm:items-center">
-        <div className="mx-auto w-full max-w-[13.5rem] rounded-xl border border-line bg-white p-1.5 shadow-xs">
+      <div className="grid gap-6 sm:grid-cols-[18rem_minmax(0,1fr)] sm:items-center">
+        <div className="w-full rounded-xl border border-line bg-white p-1.5 shadow-xs">
           {invite.qr ? <QrCode label={formatMessage("inviteSpace.qr", { name })} matrix={invite.qr} /> : null}
         </div>
         <div className="grid min-w-0 gap-4">

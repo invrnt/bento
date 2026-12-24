@@ -82,11 +82,11 @@ export function SpaceNewsStrip({ api, onOpenAsset, space, stream }: SpaceNewsStr
   return (
     <aside
       aria-label={formatMessage("spaceNews.label", { space: spaceName(space) })}
-      className="mb-4 grid gap-2 rounded-lg border border-line bg-raised py-1.5 pl-3 pr-1.5 shadow-xs"
+      className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-line bg-raised py-1.5 pl-3 pr-1.5 shadow-xs"
     >
       <div className="flex min-h-9 items-center gap-3">
         <Sparkles aria-hidden="true" className="size-4 shrink-0 text-accent-ink" />
-        <p aria-live="polite" className="min-w-0 flex-1 truncate text-base text-ink">
+        <p aria-live="polite" className="line-clamp-2 min-w-0 flex-1 text-base text-ink">
           <span className="font-medium">{message}</span>
           <span className="text-ink-muted"> · {newsDay(event.day)}</span>
         </p>

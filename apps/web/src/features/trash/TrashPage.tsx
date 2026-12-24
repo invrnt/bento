@@ -17,7 +17,7 @@ import { VirtualList } from "../../components/VirtualList";
 import { t } from "../../i18n/dictionary";
 import { checkRange } from "../../lib/checkRange";
 import { cx } from "../../lib/cx";
-import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
+import { formatBytes, formatDate, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
 import { errorCode } from "../onboarding/apiErrors";
 import { formatRelativeTime } from "../onboarding/format";
@@ -239,7 +239,7 @@ export function TrashPage({ api: givenApi, now }: TrashPageProps) {
             <div className="relative min-h-[24rem] flex-1 overflow-hidden rounded-lg border border-line bg-raised shadow-xs">
               <VirtualList
                 ariaLabel={t("trash.listLabel")}
-                estimateSize={limited ? 80 : 64}
+                estimateSize={limited ? 96 : 64}
                 fill
                 getKey={(item) => item.id}
                 items={items}
@@ -425,13 +425,8 @@ function TrashRow({
 }) {
   const purgeTime = new Date(item.purge_at).getTime();
   const purgeSoon = Number.isFinite(purgeTime) && purgeTime - (now ?? new Date()).getTime() < soonMs;
-  const purgeText = formatMessage("trash.purgeOn", { date: formatDay(item.purge_at, now) });
-  const meta = [
-    item.type === "folder" ? t("drive.item.folder") : formatBytes(item.size_bytes),
-    deletedText(item, inSharedSpace, now),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const purgeText = formatMessage("trash.purgeOn", { date: shortDay(item.purge_at, now) });
+  const size = item.type === "folder" ? t("drive.item.folder") : formatBytes(item.size_bytes);
 
   return (
     <ActionContextMenu
@@ -442,7 +437,7 @@ function TrashRow({
     >
       <article
         className={cx(
-          "grid h-full grid-cols-[1rem_2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-3 transition-colors duration-150 sm:grid-cols-[1rem_2.25rem_minmax(0,1fr)_12rem_auto]",
+          "grid h-full grid-cols-[1rem_2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-3 transition-colors duration-150 sm:grid-cols-[1rem_2.25rem_minmax(0,1fr)_minmax(12rem,max-content)_auto]",
           selected ? "bg-accent-soft" : "hover:bg-hover",
         )}
       >
@@ -460,14 +455,23 @@ function TrashRow({
         <div className="grid min-w-0 gap-0.5">
           <span className="truncate text-base font-medium text-ink">{item.name}</span>
           <span className="truncate text-xs tabular-nums text-ink-subtle">
-            {meta}
-            <span className="sm:hidden"> · {purgeText}</span>
+            {/* On a phone the line is for who deleted it and when. */}
+            {size ? <span className="max-sm:hidden">{size} · </span> : null}
+            {deletedText(item, inSharedSpace, now)}
+          </span>
+          <span
+            className={cx(
+              "text-xs tabular-nums sm:hidden",
+              purgeSoon ? "font-medium text-warning-ink" : "text-ink-subtle",
+            )}
+          >
+            {purgeText}
           </span>
           {note ? <span className="line-clamp-2 text-xs text-ink-muted">{note}</span> : null}
         </div>
         <span
           className={cx(
-            "hidden truncate text-sm sm:block",
+            "hidden whitespace-nowrap text-sm sm:block",
             purgeSoon ? "font-medium text-warning-ink" : "text-ink-muted",
           )}
         >
@@ -494,6 +498,12 @@ function TrashRow({
       </article>
     </ActionContextMenu>
   );
+}
+
+/** "23 ene", with the year when it is another one: it has to fit whole in its column. */
+function shortDay(value: string, now: Date = new Date()): string {
+  const sameYear = new Date(value).getFullYear() === now.getFullYear();
+  return formatDate(value, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 /** "Eliminado por Carlos · hace 2 días" in a shared space, when it is known who did it. */

@@ -220,7 +220,7 @@ describe("Verificar", () => {
     expect(within(emojis).getAllByRole("listitem")).toHaveLength(10);
     expect(within(emojis).getByText("Pulpo")).toBeInTheDocument();
     fireEvent.click(inDialog("Coinciden"));
-    expect(await screen.findByText("Carlos está verificado")).toBeInTheDocument();
+    expect(await screen.findByText("Verificaste a Carlos")).toBeInTheDocument();
     expect(api.callsTo("POST /spaces/spc_fam/members/9/verify")[0].body).toEqual({
       safety_emojis: tenEmojis,
       verified: true,
@@ -244,7 +244,7 @@ describe("Verificar", () => {
     api.on("POST /spaces/spc_fam/members/9/verify", makeMember({ verified: true }));
     fireEvent.click(inDialog("Comparar otra vez"));
     fireEvent.click(inDialog("Coinciden"));
-    expect(await screen.findByText("Carlos está verificado")).toBeInTheDocument();
+    expect(await screen.findByText("Verificaste a Carlos")).toBeInTheDocument();
     expect(api.callsTo("POST /spaces/spc_fam/members/9/verify").at(-1)?.body).toMatchObject({
       safety_emojis: otherEmojis,
     });
@@ -295,7 +295,7 @@ describe("requests", () => {
       "POST /spaces/spc_fam/invites/inv_1/approve": approved,
     });
     render(<Page initial={owned} />);
-    expect(await screen.findByRole("heading", { name: "Luis quiere entrar a Familia" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Luis quiere entrar en Familia" })).toBeInTheDocument();
     expect(screen.getByText(/No está en tus contactos de Telegram/)).toBeInTheDocument();
     api.on("GET /spaces/spc_fam/invites", { items: [approved] });
     fireEvent.click(button("Admitir"));
@@ -312,7 +312,7 @@ describe("requests", () => {
       "GET /spaces/spc_fam/invites": { items: [makeInvite({ requests: [makeRequest({ is_contact: null })] })] },
     });
     render(<Page initial={owned} />);
-    expect(await screen.findByRole("heading", { name: "Luis quiere entrar a Familia" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Luis quiere entrar en Familia" })).toBeInTheDocument();
     expect(screen.queryByText(/en tus contactos de Telegram/)).not.toBeInTheDocument();
   });
 
@@ -385,7 +385,7 @@ describe("requests", () => {
       "POST /spaces/spc_fam/invites/inv_1/reject": makeInvite(),
     });
     render(<Page initial={owned} />);
-    const reject = await screen.findByRole("button", { name: "No lo conozco" });
+    const reject = await screen.findByRole("button", { name: "No conozco a esta persona" });
     api.on("GET /spaces/spc_fam/invites", { items: [makeInvite()] });
     fireEvent.click(reject);
     expect(await screen.findByText("No se admitió a Luis")).toBeInTheDocument();
@@ -457,7 +457,9 @@ describe("someone who was let in and has not arrived", () => {
     routeSpaces({ "GET /spaces/spc_fam/invites": { items: [{ ...approved, introduced: [keys] }] } });
     render(<Page initial={owned} />);
     fireEvent.click(await screen.findByRole("button", { name: "Cancelar el acceso de Luis" }));
-    expect(dialog()).toHaveTextContent("esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación");
+    expect(dialog()).toHaveTextContent(
+      "esa cuenta de Telegram no podrá entrar en Familia, tampoco con otra invitación",
+    );
   });
 
   it("does not say so of a member who only gets the access back", async () => {
@@ -527,6 +529,8 @@ describe("leaving and deleting", () => {
     api.on("GET /spaces", list([{ ...mine, leaving: true }]));
     fireEvent.click(inDialog("Salir y descartarlo"));
     expect(await screen.findByText("Saliendo de Familia…")).toBeInTheDocument();
+    // The same people as in the list, whatever the space counts meanwhile.
+    expect(screen.getByText(/^2 personas/)).toBeInTheDocument();
     expect(api.callsTo("POST /spaces/spc_fam/leave").at(-1)?.body).toEqual({ discard_pending: true });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Salir de Familia…" })).not.toBeInTheDocument();

@@ -44,6 +44,7 @@ export function makeJoin(overrides: Partial<SpaceJoin> = {}): SpaceJoin {
     expires_at: "2026-12-27T10:00:00Z",
     id: "join_1",
     owner: { name: "Luis" },
+    readmission: false,
     safety_emojis: [],
     space: { color: "green", name: "Club de lectura" },
     space_id: "spc_club",

@@ -38,20 +38,20 @@ En **Personas** › **Invitar** verás un código QR y un enlace. Muestra el có
 
 Cuando esa persona pida entrar, Bento te avisa y te muestra su nombre y su foto de Telegram, y si está en tus contactos:
 
-- **Admitir**: entra al espacio. Si alguno de los dos no tiene Bento abierto, terminará cuando lo abra.
-- **No lo conozco**: rechaza la solicitud. Telegram no avisa a la otra persona de que la rechazaste.
+- **Admitir**: entra en el espacio. Si alguno de los dos no tiene Bento abierto, terminará cuando lo abra.
+- **No conozco a esta persona**: rechaza la solicitud. Telegram no avisa a la otra persona de que la rechazaste.
 
 El nombre y la foto de Telegram se pueden imitar. Si tienes dudas, llama a esa persona antes de admitirla.
 
 En **Personas** › **Invitaciones** puedes copiar otra vez el enlace de una invitación abierta o cancelarla.
 
-Si admites a alguien y no abre Bento antes de que acabe el plazo, normalmente podrás enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar a ese espacio.
+Si admites a alguien y no abre Bento antes de que acabe el plazo, normalmente podrás enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar en ese espacio.
 
 ## Entrar con una invitación
 
 1. Abre el enlace o escanea el código QR. Si se abre una página web, pulsa **Abrir Bento**. Si no tienes Bento, la página te ofrece la descarga: instálalo, conecta tu Telegram, guarda tu [kit de recuperación](kit-de-recuperacion.md) y vuelve a abrir el enlace.
 2. Bento te dice quién te invita y a qué espacio. Pulsa **Pedir entrar**.
-3. Espera a que te admitan. Puedes cerrar la pantalla: Bento te avisará.
+3. Espera a que te admitan. Puedes cerrar la pantalla: Bento te avisará. Los emojis que ves ahí sirven para después: cuando entres, tú y quien organiza pueden [compararlos](#verificar-a-una-persona).
 
 Cuando te admitan, el espacio aparece en el selector y se va llenando poco a poco.
 
@@ -129,7 +129,12 @@ Si una persona verificada recibe un acceso nuevo, por ejemplo tras quitar uno de
 - Tu [kit de recuperación](kit-de-recuperacion.md) también los recupera. No tienen un kit aparte.
 - Al [quitar uno de tus dispositivos](anadir-dispositivo.md#quitar-un-dispositivo), Bento renueva también tu acceso a los espacios. No tienes que hacer nada más.
 
-**Si pierdes todos tus dispositivos y tu kit**, empieza de nuevo con la misma cuenta de Telegram y pide otra invitación. Como ya eras miembro, para admitirte tendrán que comparar los emojis.
+**Si pierdes todos tus dispositivos y tu kit**, puedes volver a tus espacios compartidos, pero no recuperar lo que tenías en Mi espacio: sin el kit nadie puede leerlo. Asegúrate antes de que no te queda ningún dispositivo con Bento ni ninguna copia del kit. Después:
+
+1. En Telegram, elimina los tres canales de tu nube anterior: «Bento · Archivos», «Bento · Sync» y «Bento · Bandeja». Mientras existan, Bento no puede crear una nube nueva con esa cuenta. Esto borra para siempre lo que había en Mi espacio. **No toques los que se llaman «Bento · Compartido · …»**: son de tus espacios compartidos.
+2. Configura Bento de nuevo con la misma cuenta de Telegram y guarda el kit nuevo.
+3. Pide otra invitación a quien organiza, ábrela y pulsa **Pedir entrar**.
+4. Compara con esa persona los diez emojis, en persona o por llamada. Hasta que no confirme que coinciden, no te devolverá el acceso.
 
 **Si le pasa a quien organiza**, nadie podrá invitar ni quitar a personas de ese espacio. Y si su cuenta de Telegram se elimina, el espacio se pierde para todos. Conviene que cada persona guarde en Mi espacio una copia de lo importante.
 

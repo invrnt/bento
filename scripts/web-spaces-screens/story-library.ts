@@ -90,7 +90,7 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
       await screen.menuItem(key, { space: familia }).waitFor();
       if (key === "spaceTransfers.copy.to") await stage.shot(screen, "photo-menu");
       await screen.menuItem(key, { space: familia }).click();
-      await screen.see("spaceTransfers.dialog.visible", { space: familia });
+      await screen.see("spaceTransfers.dialog.visible.one", { space: familia });
     };
     await mine.waitFor();
     await choose("spaceTransfers.copy.to");

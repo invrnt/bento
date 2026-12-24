@@ -84,10 +84,11 @@ export function RepairIndexCard({ api, client, store }: RepairIndexCardProps) {
             <p className="text-sm text-ink">
               {t(repair.scope === "all" ? "smartSearch.repair.runningAll" : "smartSearch.repair.running")}
               {repair.total > 0
-                ? ` · ${formatMessage("smartSearch.repair.progress", {
-                    done: formatNumber(repair.done),
-                    total: formatNumber(repair.total),
-                  })}`
+                ? ` · ${formatPlural(
+                    repair.total,
+                    { one: "smartSearch.repair.progress.one", other: "smartSearch.repair.progress.other" },
+                    { done: formatNumber(repair.done), total: formatNumber(repair.total) },
+                  )}`
                 : ` · ${t(repair.state === "queued" ? "smartSearch.repair.queued" : "work.progress.preparing")}`}
             </p>
             {repair.total > 0 ? (

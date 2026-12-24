@@ -13,7 +13,7 @@ import { statusToneMap } from "../../components/StatusIndicator";
 import { t } from "../../i18n/dictionary";
 import { formatMessage, formatNumber } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
-import { actionableAttention, describeActivity } from "./activityModel";
+import { actionableAttention, describeActivity, isNews } from "./activityModel";
 import type { ActivityStore } from "./activityStore";
 import { activityStore, useActivity } from "./activityStore";
 import { NoticeList } from "./NoticeList";
@@ -73,6 +73,7 @@ export function ActivityPage({
   const notices = cloud.activity
     ? actionableAttention(cloud.activity).filter((item) => item.kind !== "upload_failed")
     : [];
+  const news = cloud.activity?.attention.filter(isNews) ?? [];
   const failures = summary?.attention ?? [];
   const attentionCount = failures.length + notices.length;
 
@@ -132,6 +133,21 @@ export function ActivityPage({
               />
             </div>
           ) : null}
+        </Card>
+      ) : null}
+
+      {news.length > 0 ? (
+        <Card aria-labelledby="activity-news-title" as="section" className="overflow-hidden" padding="none">
+          <div className="px-5 pt-4">
+            <SectionTitle id="activity-news-title">{t("activity.news.title")}</SectionTitle>
+          </div>
+          <NoticeList
+            focusId={focusAttentionId}
+            items={news}
+            label={t("activity.news.title")}
+            onRun={(item) => void runAttention(item)}
+            pendingId={pendingItemId}
+          />
         </Card>
       ) : null}
 

@@ -973,6 +973,8 @@ export type SpaceJoinResponse = {
   expires_at: string;
   id: string;
   owner: JoinOwnerResponse;
+  /** This account was already in the space when it asked: while `joining`, the keys wait for the organizer to compare the emojis. */
+  readmission: boolean;
   /** What to compare with the organizer's screen; empty once the join needs its keys no more. */
   safety_emojis: string[];
   space: JoinSpaceResponse;
