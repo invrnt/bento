@@ -1,0 +1,67 @@
+# Records the Roborazzi goldens of some Android modules on a runner and uploads the new and changed images. It commits
+# nothing: a maintainer looks at them, then commits them through Git LFS. See docs/dev/android.md.
+name: Android goldens
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to record
+        required: true
+        type: string
+      modules:
+        description: "Gradle modules, separated by spaces (for example: feature:spaces feature:collections)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-goldens-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    name: Record goldens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/android-setup
+        with:
+          lfs: "true"
+          ndk: "false"
+      - name: Record
+        working-directory: apps/android
+        env:
+          MODULES: ${{ inputs.modules }}
+        run: |
+          read -ra modules <<< "$MODULES"
+          tasks=()
+          for module in "${modules[@]}"; do
+            [[ "$module" =~ ^[a-z0-9-]+(:[a-z0-9-]+)*$ ]] || { echo "Not a module: $module" >&2; exit 1; }
+            tasks+=(":$module:recordRoborazziDebug")
+          done
+          ./gradlew --console=plain --continue "${tasks[@]}"
+      - name: Collect new and changed images
+        if: always()
+        run: |
+          mkdir -p goldens
+          git ls-files -z --modified --others --exclude-standard -- 'apps/android/**/screenshots/**/*.png' |
+            while IFS= read -r -d '' image; do
+              [ -f "$image" ] && cp --parents "$image" goldens/
+            done
+          find goldens -name '*.png' | sort
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-goldens
+          retention-days: 7
+          if-no-files-found: warn
+          path: goldens

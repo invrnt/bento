@@ -61,6 +61,8 @@ Every feature module keeps its goldens in `feature/<name>/screenshots/<state>/` 
 ./gradlew :feature:photos:recordRoborazziDebug     # rewrite goldens after an intended change
 ```
 
+Without the RAM for Gradle, record them on GitHub Actions: `gh workflow run android-goldens.yml -f ref=<branch> -f modules="feature:spaces feature:photos"`. The run uploads only the new and changed images (`gh run download <run-id> -n android-goldens`) and commits nothing.
+
 Review the PNG diffs before committing recorded goldens. The public site's Android page uses some light goldens: after they change, run `node apps/site/scripts/import-android-screenshots.mjs` (needs ImageMagick) and commit the WebP files it writes.
 
 ## Instrumented journeys and e2e harnesses
