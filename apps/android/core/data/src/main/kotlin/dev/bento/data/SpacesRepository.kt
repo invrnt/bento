@@ -328,7 +328,7 @@ class SpacesRepository(
     suspend fun memberAvatar(spaceId: String, userId: Long): ByteArray? = binary?.spaceMemberAvatar(spaceId, userId)
 
     suspend fun removeMember(spaceId: String, userId: Long): SpaceMemberRemovalResponse =
-        api.removeSpaceMember(spaceId, userId).also { reload() }
+        api.removeSpaceMember(spaceId, userId.toString()).also { reload() }
 
     /** [safetyEmojis] are the ones the person compared, so a key that changed meanwhile is not marked verified. */
     suspend fun verifyMember(
@@ -338,7 +338,7 @@ class SpacesRepository(
         safetyEmojis: List<String>? = null
     ): SpaceMemberResponse = api.verifySpaceMember(
         spaceId,
-        userId,
+        userId.toString(),
         SpaceVerifyRequest(safetyEmojis = safetyEmojis, verified = verified)
     ).also { reload() }
 

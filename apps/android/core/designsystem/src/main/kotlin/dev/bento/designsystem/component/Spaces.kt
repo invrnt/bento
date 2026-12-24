@@ -133,18 +133,17 @@ public val LocalSpaceSlots: ProvidableCompositionLocal<SpaceSlots> = composition
 public data class SpaceColors(val container: Color, val content: Color)
 
 /**
- * The one place that maps a space color to tokens that keep text contrast in light and dark. An unknown color reads as
- * `indigo`.
+ * The one place that maps a space color to its `space-*` tokens. An unknown color reads as `indigo`.
  */
 @Composable
 @ReadOnlyComposable
 public fun spaceColors(color: String?): SpaceColors {
     val c = BentoTheme.colors
     return when (color) {
-        "shu" -> SpaceColors(c.shuSoft, c.shuInk)
-        "green" -> SpaceColors(c.successSoft, c.successInk)
-        "amber" -> SpaceColors(c.warningSoft, c.warningInk)
-        else -> SpaceColors(c.accentSoft, c.accentInk)
+        "shu" -> SpaceColors(c.spaceShu, c.onSpaceShu)
+        "green" -> SpaceColors(c.spaceGreen, c.onSpaceGreen)
+        "amber" -> SpaceColors(c.spaceAmber, c.onSpaceAmber)
+        else -> SpaceColors(c.spaceIndigo, c.onSpaceIndigo)
     }
 }
 

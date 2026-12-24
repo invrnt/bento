@@ -18,9 +18,10 @@ object SpaceFixtures {
     ): String {
         val personal = id == "personal"
         val progress = bootstrap?.let { (done, total) -> """{"done":$done,"total":$total}""" } ?: "null"
+        val organizer = owner?.let { """{"user_id":7,"name":"$it"}""" } ?: "null"
         return """{"id":"$id","kind":"${if (personal) "personal" else "shared"}","name":${text(name)},""" +
             """"color":${if (personal) "null" else "\"green\""},"role":"$role","state":"$state",""" +
-            """"owner":{"user_id":7,"name":${text(owner)}},"members_count":$members,""" +
+            """"owner":$organizer,"members_count":$members,""" +
             """"created_at":"2026-12-01T00:00:00Z","joined_at":null,"ended_at":null,""" +
             """"usage":{"files":10,"bytes":1000},"bootstrap":$progress,"notify":true,""" +
             """"pending_requests":$pendingRequests,"leaving":false,"deleting":false,"repairing":false,""" +

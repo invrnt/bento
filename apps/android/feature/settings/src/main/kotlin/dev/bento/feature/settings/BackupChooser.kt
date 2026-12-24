@@ -148,7 +148,7 @@ object BackupChooser {
                 error = source?.error,
                 thumbnails = s.bucketId?.let(thumbnails).orEmpty(),
                 spaceId = source?.spaceId ?: SpaceRef.PERSONAL_ID,
-                spaceEndedFiles = source?.spaceEndedFiles ?: 0
+                spaceEndedFiles = source?.spaceEndedFiles ?: 0L
             )
         }
         return rows.sortedWith(order)
