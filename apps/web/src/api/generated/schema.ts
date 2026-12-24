@@ -1061,6 +1061,8 @@ export type SpaceTransferRequest = {
   /** Their whole content goes with them, and the tree is kept. */
   folder_ids?: string[];
   mode: "copy" | "move";
+  /** Of POST /photos/selection, instead of asset_ids. At most 50,000 items. */
+  selection_id?: string | null;
   target_album_id?: string | null;
   /** Without it photos are placed by date and files at the root. */
   target_folder_id?: string | null;

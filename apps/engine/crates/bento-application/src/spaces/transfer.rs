@@ -12,6 +12,9 @@
 //! A copy waits, without spending an attempt, while the originals prepared on this device already fill what they may
 //! take of the disk (they are uploaded meanwhile) and while the cloud is out of reach.
 //!
+//! A transfer of any size keeps at most [`QUEUED_COPIES`] jobs in the queue: a claim sorts everything that waits. The
+//! next items are queued as those end. An undo goes in turns too, and `settle` carries on with what is left.
+//!
 //! `settle` closes what waited for an upload, a lost job or a stopped process; the worker calls it after every upload
 //! and every so often.
 
@@ -31,9 +34,9 @@ use bento_domain::errors::{
 };
 use bento_domain::jobs::{Job, JobStatus, JobType};
 use bento_domain::space_transfer::{
-    MAX_LISTED_TRANSFERS, MAX_TRANSFER_FAILURES, MAX_TRANSFER_IDS, SPACE_TRANSFER_COPY_GONE, SPACE_TRANSFER_NOT_FOUND,
-    SPACE_TRANSFER_UPLOAD_FAILED, SpaceTransfer, StoredCopy, TRANSFER_RETENTION_DAYS, TRASHING_ORIGINAL,
-    TransferCounts, TransferFolder, TransferItem, TransferItemStatus, TransferMode, TransferState,
+    MAX_LISTED_TRANSFERS, MAX_TRANSFER_FAILURES, MAX_TRANSFER_IDS, MAX_TRANSFER_SELECTION, SPACE_TRANSFER_COPY_GONE,
+    SPACE_TRANSFER_NOT_FOUND, SPACE_TRANSFER_UPLOAD_FAILED, SpaceTransfer, StoredCopy, TRANSFER_RETENTION_DAYS,
+    TRASHING_ORIGINAL, TransferCounts, TransferFolder, TransferItem, TransferItemStatus, TransferMode, TransferState,
 };
 use bento_domain::spaces::{SPACE_ID_PARAM, SPACE_MISMATCH, SPACE_NOT_FOUND, require_same_space};
 use bento_ports::backup::StagedUploadsPort;
@@ -45,6 +48,7 @@ use crate::backup::STAGING_RETRY_SECONDS;
 use crate::content::AssetContentService;
 use crate::drive::{CreateFolderCommand, DriveUseCases, MoveAssetCommand};
 use crate::ingestion::assets::AssetIngestionService;
+use crate::photo_selection::PhotoSelectionStore;
 use crate::spaces::access::SpaceAccess;
 use crate::storage_pipeline::REMOTE_UPLOAD_MAX_ATTEMPTS;
 use crate::trash::TrashService;
@@ -54,12 +58,20 @@ use crate::work::DISK_FULL_CODE;
 /// `details.reason` of a transfer that cannot start (`validation_failed`).
 pub const REASON_NOTHING_SELECTED: &str = "nothing_selected";
 pub const REASON_TOO_MANY_IDS: &str = "too_many_ids";
+pub const REASON_TOO_MANY_ITEMS: &str = "too_many_items";
+pub const REASON_SELECTION_AND_IDS: &str = "selection_and_ids";
 pub const REASON_SAME_SPACE: &str = "same_space";
 
 /// After the backup (5 and 6) and what the person is looking at: a big transfer never holds back new photos.
 pub const SPACE_TRANSFER_PRIORITY: i64 = 8;
 /// Items of one transfer looked at per [`SpaceTransferService::settle`].
 const SETTLE_LIMIT: usize = 500;
+/// Jobs a transfer puts in the queue at once: what one could name before selections were accepted.
+const QUEUED_COPIES: usize = MAX_TRANSFER_IDS;
+/// Items put back without letting other work in between.
+const UNDO_BATCH: usize = 500;
+/// Batches of one undo per request, and per [`SpaceTransferService::settle`].
+const UNDO_BATCHES: usize = 4;
 /// How soon a copy that failed because the cloud is out of reach is tried again.
 const OFFLINE_RETRY_SECONDS: f64 = 30.0;
 
@@ -82,6 +94,8 @@ const RUNNABLE: [TransferItemStatus; 3] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartTransferCommand {
+    /// A selection made here, instead of `asset_ids`: what is live of it now is what the transfer takes.
+    pub selection_id: Option<String>,
     pub asset_ids: Vec<String>,
     pub folder_ids: Vec<String>,
     pub target_space_id: String,
@@ -113,6 +127,8 @@ pub struct SpaceTransferDeps {
     pub assets: Arc<dyn AssetRepositoryPort>,
     pub folders: Arc<dyn FolderRepositoryPort>,
     pub albums: Arc<dyn AlbumRepositoryPort>,
+    /// The ones `POST /photos/selection` makes.
+    pub selections: Arc<PhotoSelectionStore>,
     pub content: Arc<AssetContentService>,
     pub ingestion: Arc<AssetIngestionService>,
     pub drive: Arc<DriveUseCases>,
@@ -139,6 +155,8 @@ pub struct SpaceTransferService {
     copying: Mutex<()>,
     /// Trashing originals and undoing look at the same items.
     settling: Mutex<()>,
+    /// Choosing the items to queue and queueing them, or two would queue the same.
+    queueing: Mutex<()>,
     leftovers_removed: AtomicBool,
 }
 
@@ -192,6 +210,7 @@ impl SpaceTransferService {
             deps,
             copying: Mutex::new(()),
             settling: Mutex::new(()),
+            queueing: Mutex::new(()),
             leftovers_removed: AtomicBool::new(false),
         }
     }
@@ -201,14 +220,24 @@ impl SpaceTransferService {
         let asset_ids = unique(&command.asset_ids);
         let folder_ids = unique(&command.folder_ids);
         let named = asset_ids.len() + folder_ids.len();
-        if named == 0 {
+        let selection_id = command.selection_id.as_deref().filter(|id| !id.is_empty());
+        if selection_id.is_some() && !asset_ids.is_empty() {
+            return Err(refused(
+                "Send a selection or a list of items, not both",
+                REASON_SELECTION_AND_IDS,
+            ));
+        }
+        if named == 0 && selection_id.is_none() {
             return Err(refused("Choose what to copy or move", REASON_NOTHING_SELECTED));
         }
         if named > MAX_TRANSFER_IDS {
             return Err(refused("Too many items in one transfer", REASON_TOO_MANY_IDS));
         }
 
-        let (files, source_space) = self.selected(&asset_ids, &folder_ids).await?;
+        let (files, source_space) = match selection_id {
+            Some(selection_id) => self.selection(selection_id, &folder_ids).await?,
+            None => self.selected(&asset_ids, &folder_ids).await?,
+        };
         let target_folder = match &command.target_folder_id {
             Some(folder_id) => Some(
                 deps.folders
@@ -262,13 +291,18 @@ impl SpaceTransferService {
         let items = self
             .plan(&transfer, files, &folders, command.target_folder_id.as_deref())
             .await?;
-        deps.transfers.create(&transfer, &items, &folders).await?;
-        // A process that stops here leaves items without a job: `settle` queues them.
-        let jobs = items
-            .iter()
-            .map(|item| job_for(item, &transfer.target_space_id))
-            .collect();
-        deps.jobs.enqueue_many(jobs).await?;
+        {
+            let _queueing = self.queueing.lock().await;
+            deps.transfers.create(&transfer, &items, &folders).await?;
+            // A process that stops here leaves items without a job: `settle` queues them, as it does the rest of a
+            // long transfer.
+            let jobs = items
+                .iter()
+                .take(QUEUED_COPIES)
+                .map(|item| job_for(item, &transfer.target_space_id))
+                .collect();
+            deps.jobs.enqueue_many(jobs).await?;
+        }
         if items.is_empty() {
             let _settling = self.settling.lock().await;
             self.close(&transfer.id).await?;
@@ -295,6 +329,38 @@ impl SpaceTransferService {
                 .ok_or_else(|| DomainError::asset_not_found(asset_id))?;
             spaces.insert(asset.space_id);
         }
+        let source = self.source_space(spaces, folder_ids).await?;
+        Ok((asset_ids.to_vec(), source))
+    }
+
+    /// The live files of a selection, as `POST /photos/bulk` takes them, and the space everything is in.
+    async fn selection(&self, selection_id: &str, folder_ids: &[String]) -> Result<(Vec<String>, String), DomainError> {
+        let selected = self.deps.selections.get(selection_id)?.asset_ids;
+        if selected.len() > MAX_TRANSFER_SELECTION {
+            return Err(DomainError::validation_failed(
+                "Too many items in one transfer",
+                details! {
+                    "reason" => REASON_TOO_MANY_ITEMS,
+                    "count" => selected.len(),
+                    "max" => MAX_TRANSFER_SELECTION
+                },
+            ));
+        }
+        let mut spaces = BTreeSet::new();
+        let mut files = Vec::with_capacity(selected.len());
+        for (asset_id, space_id) in self.deps.transfers.live_files(&selected).await? {
+            spaces.insert(space_id);
+            files.push(asset_id);
+        }
+        if files.is_empty() && folder_ids.is_empty() {
+            return Err(refused("Nothing of the selection is left", REASON_NOTHING_SELECTED));
+        }
+        let source = self.source_space(spaces, folder_ids).await?;
+        Ok((files, source))
+    }
+
+    /// The one space of the files, which are in `spaces`, and of the folders.
+    async fn source_space(&self, mut spaces: BTreeSet<String>, folder_ids: &[String]) -> Result<String, DomainError> {
         for folder_id in folder_ids {
             let folder = self
                 .deps
@@ -312,7 +378,7 @@ impl SpaceTransferService {
         if let Some(other) = spaces.next() {
             require_same_space(&source, &other)?;
         }
-        Ok((asset_ids.to_vec(), source))
+        Ok(source)
     }
 
     /// The folders of the selected trees in the target, found by name or created, each after its parent.
@@ -475,6 +541,7 @@ impl SpaceTransferService {
     /// Puts everything back: the moved originals leave the trash first, then the copies this transfer made go to it.
     /// Items the target already had stay, and so does the only copy left: when the original is in the trash because of
     /// somebody else, alone or with its folder, or is gone. At any moment of the transfer, while this device remembers it.
+    /// A long one is still `running` when this returns, and [`settle`](Self::settle) goes on with it.
     pub async fn undo(&self, transfer_id: &str) -> Result<TransferView, DomainError> {
         let transfer = self.require(transfer_id).await?;
         if transfer.mode == TransferMode::Move {
@@ -488,11 +555,19 @@ impl SpaceTransferService {
             .transfers
             .begin_undo(transfer_id, self.deps.clock.now())
             .await?;
-        {
-            let _settling = self.settling.lock().await;
-            self.put_back(transfer_id).await?;
-        }
+        self.put_back_in_turns(transfer_id).await?;
         self.get(transfer_id).await
+    }
+
+    /// Other transfers get their turn between two batches.
+    async fn put_back_in_turns(&self, transfer_id: &str) -> Result<(), DomainError> {
+        for _ in 0..UNDO_BATCHES {
+            let _settling = self.settling.lock().await;
+            if !self.put_back(transfer_id).await? {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// `false` once the target space ended: its copies went with it.
@@ -504,14 +579,28 @@ impl SpaceTransferService {
         }
     }
 
-    async fn put_back(&self, transfer_id: &str) -> Result<(), DomainError> {
+    /// The originals leave the trash; a source space that ended took them with it, and then their copies stay.
+    async fn restore_originals(&self, ids: &[String]) -> Result<(), DomainError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        match self.deps.trash.restore(ids).await {
+            Err(error) if !error.is(SPACE_NOT_FOUND) => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// Puts back the next [`UNDO_BATCH`] items; `true` when there may be more. The caller holds `settling`.
+    async fn put_back(&self, transfer_id: &str) -> Result<bool, DomainError> {
         let deps = &self.deps;
         let transfer = self.require(transfer_id).await?;
-        let items = deps.transfers.items(transfer_id).await?;
+        let items = deps.transfers.to_put_back(transfer_id, UNDO_BATCH).await?;
+        let more = items.len() == UNDO_BATCH;
         let folders = deps.transfers.folders(transfer_id).await?;
         let target_open = self.target_is_open(&transfer).await?;
         let trashed: Vec<&TransferFolder> = folders.iter().filter(|folder| folder.trashed).collect();
         if transfer.mode == TransferMode::Move {
+            // The folders with the first batch: a file whose folder is in the trash would go to the root.
             let mut ids: Vec<String> = trashed.iter().map(|folder| folder.source_folder_id.clone()).collect();
             ids.extend(
                 items
@@ -519,9 +608,7 @@ impl SpaceTransferService {
                     .filter(|item| item.may_have_trashed_original())
                     .map(|item| item.source_asset_id.clone()),
             );
-            if !ids.is_empty() {
-                deps.trash.restore(&ids).await?;
-            }
+            self.restore_originals(&ids).await?;
             for folder in trashed {
                 deps.transfers
                     .set_folder_trashed(transfer_id, folder.idx, false)
@@ -529,11 +616,6 @@ impl SpaceTransferService {
             }
         }
         for item in items {
-            let has_copy = matches!(item.status, TransferItemStatus::Stored | TransferItemStatus::Done)
-                || (item.status == TransferItemStatus::Failed && item.created);
-            if !has_copy {
-                continue;
-            }
             let from = item.status;
             let original_is_back = deps.transfers.is_live(&item.source_asset_id).await? == Some(true);
             let back = if original_is_back {
@@ -556,6 +638,9 @@ impl SpaceTransferService {
             };
             deps.transfers.advance(&back, &[from], deps.clock.now()).await?;
         }
+        if more {
+            return Ok(true);
+        }
         if target_open {
             for folder in folders.iter().rev().filter(|folder| folder.created) {
                 if !deps.transfers.has_content(&folder.target_folder_id).await? {
@@ -563,11 +648,43 @@ impl SpaceTransferService {
                 }
             }
         }
-        self.close(transfer_id).await
+        self.close(transfer_id).await?;
+        Ok(false)
     }
 
-    /// The `space_transfer` job: one file.
+    /// The `space_transfer` job: one file. Then the next ones are queued, when few are.
     pub async fn run_item(&self, job: &Job) -> Result<(), DomainError> {
+        let result = self.copy_item(job).await;
+        if let Err(error) = self.queue_items(QUEUED_COPIES / 2).await {
+            tracing::warn!("Could not queue more copies between spaces: {}", error.code);
+        }
+        result
+    }
+
+    /// Fills the queue up to [`QUEUED_COPIES`] with items that have no job, unless more than `enough` have one.
+    async fn queue_items(&self, enough: usize) -> Result<(), DomainError> {
+        let deps = &self.deps;
+        let _queueing = self.queueing.lock().await;
+        let active = deps.transfers.active_jobs().await?;
+        if active > enough || active >= QUEUED_COPIES {
+            return Ok(());
+        }
+        let mut jobs = Vec::new();
+        let mut targets: HashMap<String, String> = HashMap::new();
+        for item in deps.transfers.unattended(QUEUED_COPIES - active).await? {
+            if !targets.contains_key(&item.transfer_id) {
+                let transfer = self.require(&item.transfer_id).await?;
+                targets.insert(item.transfer_id.clone(), transfer.target_space_id);
+            }
+            jobs.push(job_for(&item, &targets[&item.transfer_id]));
+        }
+        if !jobs.is_empty() {
+            deps.jobs.enqueue_many(jobs).await?;
+        }
+        Ok(())
+    }
+
+    async fn copy_item(&self, job: &Job) -> Result<(), DomainError> {
         let transfer_id = job.payload.get("transfer_id").and_then(Value::as_str);
         let (Some(transfer_id), Some(idx)) = (transfer_id, job.payload.get("idx").and_then(Value::as_i64)) else {
             return Ok(());
@@ -837,24 +954,13 @@ impl SpaceTransferService {
     pub async fn settle(&self) -> Result<(), DomainError> {
         let deps = &self.deps;
         self.settle_stored().await?;
-        let mut jobs = Vec::new();
-        let mut targets: HashMap<String, String> = HashMap::new();
-        for item in deps.transfers.unattended(SETTLE_LIMIT).await? {
-            if !targets.contains_key(&item.transfer_id) {
-                let transfer = self.require(&item.transfer_id).await?;
-                targets.insert(item.transfer_id.clone(), transfer.target_space_id);
-            }
-            jobs.push(job_for(&item, &targets[&item.transfer_id]));
-        }
-        if !jobs.is_empty() {
-            deps.jobs.enqueue_many(jobs).await?;
-        }
-        let _settling = self.settling.lock().await;
+        self.queue_items(QUEUED_COPIES).await?;
         for transfer_id in deps.transfers.undoing().await? {
-            if let Err(error) = self.put_back(&transfer_id).await {
+            if let Err(error) = self.put_back_in_turns(&transfer_id).await {
                 tracing::warn!("Could not finish undoing a transfer between spaces: {}", error.code);
             }
         }
+        let _settling = self.settling.lock().await;
         for transfer_id in deps.transfers.unfinished().await? {
             self.close(&transfer_id).await?;
         }
@@ -902,7 +1008,7 @@ impl SpaceTransferService {
             return Ok(());
         };
         if transfer.undone_at.is_some() {
-            return self.put_back(transfer_id).await;
+            return self.put_back(transfer_id).await.map(|_| ());
         }
         let retried = copy.item.status == TransferItemStatus::Failed
             && copy.item.error.as_deref() == Some(SPACE_TRANSFER_UPLOAD_FAILED);
@@ -994,13 +1100,18 @@ impl SpaceTransferService {
     /// Once nothing is left to do: the source folders a move emptied go to the trash, and the transfer is finished.
     async fn close(&self, transfer_id: &str) -> Result<(), DomainError> {
         let deps = &self.deps;
-        let counts = deps.transfers.counts(transfer_id).await?;
-        if counts.is_open() {
+        // Asked after every item: counting them all each time would take longer than copying them.
+        if deps.transfers.is_open(transfer_id).await? {
             return Ok(());
         }
         let Some(transfer) = deps.transfers.get(transfer_id).await? else {
             return Ok(());
         };
+        let counts = deps.transfers.counts(transfer_id).await?;
+        if transfer.undone_at.is_some() && counts.undoable() {
+            // Not everything is back yet.
+            return Ok(());
+        }
         let moved = counts.done > 0 || counts.total() == 0;
         if transfer.mode == TransferMode::Move && transfer.undone_at.is_none() && moved {
             for folder in deps.transfers.folders(transfer_id).await?.iter().rev() {

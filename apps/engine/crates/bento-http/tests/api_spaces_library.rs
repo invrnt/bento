@@ -1120,7 +1120,32 @@ async fn a_transfer_is_accepted_followed_and_cancelled() {
         answer.expect_error(404, "space_transfer_not_found");
     }
 
+    // What was selected in Fotos, instead of ids.
+    let selected = ana
+        .post("/photos/selection", json!({"asset_ids": [note]}))
+        .await
+        .expect(200);
+    let of = |selection_id: &Value| json!({"selection_id": selection_id, "target_space_id": space, "mode": "copy"});
+    ana.post("/spaces/transfer", of(&json!("sel_nope")))
+        .await
+        .expect_error(404, "selection_not_found");
+    let mut both = of(&selected["selection_id"]);
+    both["asset_ids"] = json!([note]);
+    let error = ana
+        .post("/spaces/transfer", both)
+        .await
+        .expect_error(400, "validation_failed");
+    assert_eq!(error["error"]["details"]["reason"], "selection_and_ids");
+
     assert!(items(&ana.get("/spaces/transfers").await.expect(200)).is_empty());
+    let copied = ana
+        .post("/spaces/transfer", of(&selected["selection_id"]))
+        .await
+        .expect(202);
+    assert_eq!(copied["accepted"], 1);
+    let copied = format!("/spaces/transfers/{}", text_id_of(&copied, "transfer_id"));
+    assert_eq!(ana.get(&copied).await.expect(200)["source_space_id"], PERSONAL);
+    ana.request("DELETE", &copied, None).await.expect(200);
 
     // No worker runs here: the item waits.
     let started = ana

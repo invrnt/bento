@@ -7,6 +7,10 @@ use chrono::{DateTime, Utc};
 pub const TRANSFER_ID_PREFIX: &str = "xfer";
 /// Most ids (files and folders together) one request may name; a folder counts once, whatever it holds.
 pub const MAX_TRANSFER_IDS: usize = 2_000;
+/// Most items a selection made here (`POST /photos/selection`) may bring to one transfer. They are written in one
+/// transaction, which must end well within the 5 s other writers wait, and every upload looks through the items of the
+/// transfers it may finish.
+pub const MAX_TRANSFER_SELECTION: usize = 50_000;
 /// How long a finished transfer can be asked about and undone.
 pub const TRANSFER_RETENTION_DAYS: i64 = 7;
 /// Failures `GET /spaces/transfers/{id}` lists; `failed` counts them all.
@@ -167,7 +171,9 @@ impl TransferCounts {
 
 impl SpaceTransfer {
     pub fn state(&self, counts: &TransferCounts) -> TransferState {
-        if counts.is_open() {
+        // An undo of many items goes on after it is asked for.
+        let undoing = self.undone_at.is_some() && counts.undoable();
+        if counts.is_open() || undoing {
             TransferState::Running
         } else if self.undone_at.is_some() || counts.cancelled > 0 {
             TransferState::Cancelled
@@ -260,6 +266,11 @@ mod tests {
         assert_eq!(
             undone.state(&counts(&[TransferItemStatus::Undone, TransferItemStatus::Copying])),
             TransferState::Running
+        );
+        assert_eq!(
+            undone.state(&counts(&[TransferItemStatus::Undone, TransferItemStatus::Done])),
+            TransferState::Running,
+            "some are still to be put back"
         );
     }
 

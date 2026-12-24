@@ -5347,6 +5347,18 @@
             "title": "Mode",
             "type": "string"
           },
+          "selection_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of POST /photos/selection, instead of asset_ids. At most 50,000 items.",
+            "title": "Selection Id"
+          },
           "target_album_id": {
             "anyOf": [
               {
@@ -12492,7 +12504,7 @@
     },
     "/api/spaces/transfer": {
       "post": {
-        "description": "Copies or moves items of one space to another. At most 2,000 ids.",
+        "description": "Copies or moves items of one space to another. At most 2,000 ids, or a selection of at most 50,000 items.",
         "operationId": "start_space_transfer_api_spaces_transfer_post",
         "requestBody": {
           "content": {

@@ -37,7 +37,6 @@ use bento_application::ingestion::assets::UploadMetadataExtractorPort;
 use bento_application::jobs::{AlwaysEligible, JobEligibility, JobsUseCases};
 use bento_application::media::service::MediaGeneratorPort;
 use bento_application::photo_placement::PhotoPlacementService;
-use bento_application::photo_selection::{PhotoSelectionStore, PhotoSelectionStoreOptions};
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
 use bento_application::spaces::SpaceSessions;
 use bento_application::spaces::access::SpaceAccess;
@@ -489,10 +488,7 @@ impl Services {
                     manifest.clone(),
                     clock_port.clone(),
                 ))),
-                selections: Some(Arc::new(PhotoSelectionStore::new(
-                    clock_port.clone(),
-                    PhotoSelectionStoreOptions::default(),
-                ))),
+                selections: Some(storage_pipeline.selections.clone()),
             },
         );
         let photos = Arc::new(photos.with_spaces(space_access.clone()));

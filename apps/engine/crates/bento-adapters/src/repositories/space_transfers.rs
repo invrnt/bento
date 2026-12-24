@@ -1,7 +1,7 @@
 //! SQLite `SpaceTransferRepositoryPort`: copies and moves between spaces (migration 0019), device-local and never
 //! synced, so plain SQL outside the change-capturing session helpers.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 use async_trait::async_trait;
@@ -31,6 +31,8 @@ const ITEM_COLUMNS: &str = "item.transfer_id, item.idx, item.source_asset_id, it
 /// Written like the condition of `ix_space_transfer_items_open`: SQLite only uses a partial index for a query that has
 /// its condition word by word.
 const OPEN: &str = "status IN ('pending', 'copying', 'stored')";
+/// Items an undo has to put back: the ones that have a copy.
+const TO_PUT_BACK: &str = "status IN ('stored', 'done', 'failed') AND (created OR status != 'failed')";
 /// Statuses of a job that will still run, or runs.
 const ACTIVE_JOB: &str = "status IN ('queued', 'running', 'retrying')";
 
@@ -158,6 +160,12 @@ fn copies_sql(condition: &str) -> String {
         failed = uploads("status = 'failed'"),
         active = uploads(ACTIVE_JOB),
     )
+}
+
+/// Items are copied in order, so the last ones are the ones still open. The `+` keeps SQLite on the primary key: the
+/// partial index would go through what is open in every other transfer.
+fn is_open_sql() -> String {
+    format!("SELECT 1 FROM space_transfer_items WHERE transfer_id = ? AND +{OPEN} ORDER BY idx DESC LIMIT 1")
 }
 
 fn waiting_for_copies_sql() -> String {
@@ -349,6 +357,37 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
             .await?)
     }
 
+    async fn to_put_back(&self, transfer_id: &str, limit: usize) -> Result<Vec<TransferItem>, DomainError> {
+        let transfer_id = transfer_id.to_string();
+        Ok(self
+            .db
+            .with_conn_async(move |conn| {
+                query(
+                    conn,
+                    &format!(
+                        "SELECT {ITEM_COLUMNS} FROM space_transfer_items AS item \
+                         WHERE item.transfer_id = ? AND {TO_PUT_BACK} ORDER BY item.idx LIMIT ?"
+                    ),
+                    &[&transfer_id, &(limit as i64)],
+                    item_from_row,
+                )
+            })
+            .await?)
+    }
+
+    async fn is_open(&self, transfer_id: &str) -> Result<bool, DomainError> {
+        let transfer_id = transfer_id.to_string();
+        Ok(self
+            .db
+            .with_conn_async(move |conn| {
+                let open: Option<i64> = conn
+                    .query_row(&is_open_sql(), [&transfer_id], |row| row.get(0))
+                    .optional()?;
+                Ok(open.is_some())
+            })
+            .await?)
+    }
+
     async fn folders(&self, transfer_id: &str) -> Result<Vec<TransferFolder>, DomainError> {
         let transfer_id = transfer_id.to_string();
         Ok(self
@@ -457,7 +496,11 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
                 let conn = session.conn();
                 cancel_waiting(conn, &transfer_id)?;
                 conn.execute(
-                    "UPDATE space_transfers SET undone_at = coalesce(undone_at, ?1) WHERE id = ?2",
+                    &format!(
+                        "UPDATE space_transfers SET undone_at = coalesce(undone_at, ?1), finished_at = CASE \
+                         WHEN EXISTS (SELECT 1 FROM space_transfer_items WHERE transfer_id = ?2 AND {TO_PUT_BACK}) \
+                         THEN NULL ELSE finished_at END WHERE id = ?2"
+                    ),
                     [&at, &transfer_id],
                 )?;
                 touch(conn, &transfer_id, &at)
@@ -589,6 +632,18 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
             .await?)
     }
 
+    async fn active_jobs(&self) -> Result<usize, DomainError> {
+        let sql = format!(
+            "SELECT count(*) FROM jobs WHERE type = '{}' AND {ACTIVE_JOB}",
+            JobType::SpaceTransfer.as_str()
+        );
+        let active: i64 = self
+            .db
+            .with_conn_async(move |conn| Ok(conn.query_row(&sql, [], |row| row.get(0))?))
+            .await?;
+        Ok(active as usize)
+    }
+
     async fn unattended(&self, limit: usize) -> Result<Vec<TransferItem>, DomainError> {
         Ok(self
             .db
@@ -613,9 +668,11 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
             .with_conn_async(move |conn| {
                 query(
                     conn,
-                    "SELECT id FROM space_transfers WHERE undone_at IS NOT NULL AND EXISTS \
-                     (SELECT 1 FROM space_transfer_items WHERE transfer_id = space_transfers.id \
-                     AND status IN ('stored', 'done', 'failed') AND (created OR status != 'failed')) ORDER BY created_at",
+                    &format!(
+                        "SELECT id FROM space_transfers WHERE undone_at IS NOT NULL AND EXISTS \
+                         (SELECT 1 FROM space_transfer_items WHERE transfer_id = space_transfers.id \
+                         AND {TO_PUT_BACK}) ORDER BY created_at"
+                    ),
                     &[],
                     |row| row.get(0),
                 )
@@ -635,6 +692,33 @@ impl SpaceTransferRepositoryPort for SQLiteSpaceTransferRepository {
                 }
                 let pruned = conn.execute(&format!("DELETE FROM space_transfers WHERE id IN {old}"), [&before])?;
                 Ok(pruned as i64)
+            })
+            .await?)
+    }
+
+    async fn live_files(&self, asset_ids: &[String]) -> Result<Vec<(String, String)>, DomainError> {
+        let asset_ids = asset_ids.to_vec();
+        Ok(self
+            .db
+            .with_conn_async(move |conn| {
+                let mut found = Vec::new();
+                for chunk in chunks(&asset_ids) {
+                    let (condition, values) = in_condition("id", &chunk);
+                    let mut statement = conn.prepare(&format!(
+                        "SELECT id, space_id FROM assets WHERE {condition} AND deleted_at IS NULL"
+                    ))?;
+                    let mut spaces = statement
+                        .query_map(params_from_iter(values), |row| {
+                            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                        })?
+                        .collect::<rusqlite::Result<HashMap<String, String>>>()?;
+                    for asset_id in chunk {
+                        if let Some(space_id) = spaces.remove(&asset_id) {
+                            found.push((asset_id, space_id));
+                        }
+                    }
+                }
+                Ok(found)
             })
             .await?)
     }

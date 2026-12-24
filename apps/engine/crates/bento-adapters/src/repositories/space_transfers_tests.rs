@@ -127,6 +127,7 @@ async fn a_cancel_takes_the_waiting_items_and_their_jobs() {
         [2],
         "nobody will copy that one"
     );
+    assert_eq!(repository.active_jobs().await.unwrap(), 3);
 
     assert_eq!(repository.cancel("xfer_1", now()).await.unwrap(), 2);
     let counts = repository.counts("xfer_1").await.unwrap();
@@ -325,4 +326,63 @@ async fn old_transfers_are_forgotten_whole_and_an_undo_is_finished() {
     assert_eq!(repository.prune(now()).await.unwrap(), 0);
     assert_eq!(repository.prune(now() + Duration::seconds(1)).await.unwrap(), 1);
     assert!(repository.items("xfer_1").await.unwrap().is_empty());
+}
+
+/// More than a statement takes parameters (32,766).
+#[tokio::test]
+async fn a_transfer_of_a_whole_library_is_read_by_parts() {
+    use TransferItemStatus::{Done, Pending};
+    const COUNT: usize = 50_000;
+    let mut statuses = vec![Done; COUNT];
+    statuses[COUNT - 1] = Pending;
+    let (_dir, db, repository) = repository(&statuses).await;
+    assert_eq!(repository.counts("xfer_1").await.unwrap().total(), COUNT as i64);
+    assert!(repository.is_open("xfer_1").await.unwrap());
+    assert!(!repository.is_open("xfer_2").await.unwrap());
+    let plan = query_plan(&db, &is_open_sql(), &[Value::Text("xfer_1".into())]);
+    assert!(
+        plan.contains("sqlite_autoindex_space_transfer_items") && !plan.contains("TEMP B-TREE"),
+        "from the last item, without sorting: {plan}"
+    );
+
+    repository.finish("xfer_1", now()).await.unwrap();
+    repository.begin_undo("xfer_1", now()).await.unwrap();
+    assert!(!repository.is_open("xfer_1").await.unwrap(), "cancelled with the rest");
+    let first = repository.to_put_back("xfer_1", 2).await.unwrap();
+    assert_eq!(first.iter().map(|item| item.idx).collect::<Vec<_>>(), [0, 1]);
+
+    copy_with_blob(&db, 0, SPACE, "local", "sha_0");
+    copy_with_blob(&db, 1, "personal", "local", "sha_1");
+    copy_with_blob(&db, 2, SPACE, "local", "sha_2");
+    sql(&db, "UPDATE assets SET deleted_at = '2026-01-02' WHERE id = 'copy_2'");
+    let mut ids = vec!["copy_1".to_string()];
+    ids.extend((0..COUNT).map(|n| format!("missing_{n}")));
+    ids.extend(["copy_2".to_string(), "copy_0".to_string()]);
+    assert_eq!(
+        repository.live_files(&ids).await.unwrap(),
+        [
+            ("copy_1".to_string(), "personal".to_string()),
+            ("copy_0".to_string(), SPACE.to_string())
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_undo_reopens_a_finished_transfer_until_everything_is_back() {
+    use TransferItemStatus::{Done, Failed, Undone};
+    let (_dir, _db, repository) = repository(&[Done, Failed]).await;
+    let finished = |repository: &SQLiteSpaceTransferRepository| {
+        let repository = repository.clone();
+        async move { repository.get("xfer_1").await.unwrap().unwrap().finished_at }
+    };
+    repository.finish("xfer_1", now()).await.unwrap();
+    repository.begin_undo("xfer_1", now()).await.unwrap();
+    assert_eq!(finished(&repository).await, None);
+    let left = repository.to_put_back("xfer_1", 10).await.unwrap();
+    assert_eq!(left, [item(0, Done)], "the failed one left no copy");
+    repository.advance(&item(0, Undone), &[Done], now()).await.unwrap();
+    repository.finish("xfer_1", now()).await.unwrap();
+    // Asked again, with nothing to put back.
+    repository.begin_undo("xfer_1", now()).await.unwrap();
+    assert_eq!(finished(&repository).await, Some(now()));
 }
