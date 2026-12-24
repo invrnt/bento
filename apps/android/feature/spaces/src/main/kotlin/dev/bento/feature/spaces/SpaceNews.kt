@@ -2,7 +2,7 @@ package dev.bento.feature.spaces
 
 import android.content.res.Resources
 import android.text.format.DateFormat
-import dev.bento.api.generated.AssetResponse
+import dev.bento.api.generated.SpaceEventItemResponse
 import dev.bento.api.generated.SpaceEventResponse
 import dev.bento.data.Invalidations
 import dev.bento.data.Outcome
@@ -19,11 +19,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,22 +29,14 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Something somebody added; [name] is only known, and only needed, when not everything is a photo. */
-data class NewsItem(
-    val assetId: String,
-    val isMedia: Boolean,
-    val name: String? = null,
-    val mimeType: String? = null,
-    val folderId: String? = null
-)
+/** Opens in the viewer; anything else, in its folder. */
+internal val SpaceEventItemResponse.isMedia: Boolean get() = kind == "image" || kind == "video"
 
 data class NewsState(
     val space: SpaceRef = SpaceRef.PERSONAL,
     val event: SpaceEventResponse? = null,
-    /** "Ver" was tapped: [items] are shown until the person hides them. */
-    val open: Boolean = false,
-    /** Null while they are being read. */
-    val items: List<NewsItem>? = null
+    /** "Ver" was tapped: what the event brings is shown until the person hides it. */
+    val open: Boolean = false
 )
 
 /**
@@ -57,7 +45,6 @@ data class NewsState(
  */
 class SpaceNews(
     private val spaces: SpacesRepository,
-    private val detail: suspend (assetId: String) -> AssetResponse,
     invalidations: Invalidations,
     private val scope: CoroutineScope
 ) {
@@ -67,7 +54,6 @@ class SpaceNews(
     /** Hidden or opened here, so they stay away also when the engine could not be told. */
     private val handled = mutableSetOf<String>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
-    private var opening: Job? = null
 
     init {
         scope.launch {
@@ -83,7 +69,6 @@ class SpaceNews(
     fun show(space: SpaceRef?) {
         val next = space ?: SpaceRef.PERSONAL
         if (next.id != _state.value.space.id) {
-            opening?.cancel()
             _state.value = NewsState(next)
         }
         refresh()
@@ -110,20 +95,13 @@ class SpaceNews(
     fun open() {
         val (space, event) = _state.value
         if (event == null || _state.value.open) return
-        _state.update { it.copy(open = true, items = null) }
-        opening = scope.launch {
-            val items = items(event)
-            _state.update { state ->
-                if (state.space.id == space.id && state.event?.key == event.key) state.copy(items = items) else state
-            }
-        }
+        _state.update { it.copy(open = true) }
         seen(space, event)
     }
 
     fun dismiss() {
         val (space, event) = _state.value
         if (event == null) return
-        opening?.cancel()
         _state.value = NewsState(space)
         seen(space, event)
     }
@@ -140,29 +118,9 @@ class SpaceNews(
         }
     }
 
-    /** With other files among them, each one is read to know what it is: a document must not open as a photo. */
-    private suspend fun items(event: SpaceEventResponse): List<NewsItem> {
-        val ids = event.sampleAssetIds
-        if (event.mediaCount == event.count) return ids.map { NewsItem(it, isMedia = true) }
-        return coroutineScope {
-            ids.take(MIXED).map { id -> async { (attempt { detail(id) } as? Outcome.Ok)?.value } }.awaitAll()
-        }.filterNotNull().map { asset ->
-            NewsItem(
-                asset.id,
-                isMedia = asset.mimeType.startsWith("image/") || asset.mimeType.startsWith("video/"),
-                name = asset.filename,
-                mimeType = asset.mimeType,
-                folderId = asset.folderId
-            )
-        }
-    }
-
     private companion object {
         const val ADDED = "added"
         const val GAP_MS = 2_000L
-
-        /** Items read one by one when not all are photos. */
-        const val MIXED = 20
     }
 }
 

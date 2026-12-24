@@ -25,7 +25,7 @@ class SpaceLibraryViewModel @Inject constructor(
     invalidations: Invalidations
 ) : ViewModel() {
     val spaces: StateFlow<SpacesState> = repository.state
-    val news = SpaceNews(repository, files::asset, invalidations, viewModelScope)
+    val news = SpaceNews(repository, invalidations, viewModelScope)
     val backup = SpaceBackupChoices(viewModelScope)
     val folders = FolderBrowser(files, preferences, viewModelScope, space = SpaceRef.PERSONAL)
     private val _picking = MutableStateFlow(false)

@@ -35,12 +35,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.rememberAsyncImagePainter
 import dev.bento.api.BentoImage
+import dev.bento.api.generated.SpaceEventItemResponse
+import dev.bento.api.generated.SpaceEventResponse
+import dev.bento.data.SpaceRef
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoTextAction
+import dev.bento.designsystem.component.FileKind
 import dev.bento.designsystem.component.KindIcon
 import dev.bento.designsystem.component.ListRow
-import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.component.SpaceAttribution
 import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.component.bentoFocusRing
@@ -57,7 +60,7 @@ internal data class NewsActions(
     val onOpen: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     val onPhoto: (assetId: String) -> Unit = {},
-    val onFile: (NewsItem) -> Unit = {}
+    val onFile: (SpaceEventItemResponse) -> Unit = {}
 )
 
 /** "Carlos añadió 24 fotos · hoy"; once opened, those items below. */
@@ -98,37 +101,27 @@ internal fun NewsStrip(state: NewsState, actions: NewsActions, modifier: Modifie
             }
             BentoIconButton(BentoIcons.X, stringResource(StringsR.string.spaces_news_dismiss), actions.onDismiss)
         }
-        if (state.open) NewsItems(state, actions)
+        if (state.open) NewsItems(state.space, event, actions)
     }
 }
 
 @Composable
-private fun NewsItems(state: NewsState, actions: NewsActions) {
+private fun NewsItems(space: SpaceRef, event: SpaceEventResponse, actions: NewsActions) {
     val c = BentoTheme.colors
-    val items = state.items
+    val items = event.samples
     val note = when {
-        items == null -> null
-
-        items.isEmpty() ->
-            stringResource(StringsR.string.spaces_news_failed, spaceName(state.space.name))
-
-        items.size < (state.event?.count ?: 0L) ->
-            stringResource(StringsR.string.spaces_news_latest, formatCount(items.size))
-
+        items.isEmpty() -> stringResource(StringsR.string.spaces_news_failed, spaceName(space.name))
+        items.size < event.count -> stringResource(StringsR.string.spaces_news_latest, formatCount(items.size))
         else -> null
     }
     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (items == null) {
-            ProgressBar(null, Modifier.padding(horizontal = 14.dp), label = stringResource(StringsR.string.ds_loading))
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                itemsIndexed(items, key = { _, item -> item.assetId }) { index, item ->
-                    NewsTile(item, index + 1, items.size) {
-                        if (item.isMedia) actions.onPhoto(item.assetId) else actions.onFile(item)
-                    }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            itemsIndexed(items, key = { _, item -> item.assetId }) { index, item ->
+                NewsTile(item, index + 1, items.size) {
+                    if (item.isMedia) actions.onPhoto(item.assetId) else actions.onFile(item)
                 }
             }
         }
@@ -143,13 +136,26 @@ private fun NewsItems(state: NewsState, actions: NewsActions) {
     }
 }
 
+/** [SpaceEventItemResponse.kind] says less than the name for a sheet, a presentation or a compressed file. */
+private fun SpaceEventItemResponse.fileKind(): FileKind = when (kind) {
+    "image" -> FileKind.Image
+    "video" -> FileKind.Video
+    "audio" -> FileKind.Audio
+    "pdf" -> FileKind.Pdf
+    else -> FileKinds.fileKind(null, name)
+}
+
 /** A thumbnail, or the kind and name of a file that is not a photo. */
 @Composable
-private fun NewsTile(item: NewsItem, position: Int, total: Int, onClick: () -> Unit) {
+private fun NewsTile(item: SpaceEventItemResponse, position: Int, total: Int, onClick: () -> Unit) {
     val c = BentoTheme.colors
     val interaction = remember { MutableInteractionSource() }
-    val label = item.name
-        ?: stringResource(StringsR.string.spaces_news_photo, formatCount(position), formatCount(total))
+    // The name a camera gives says nothing.
+    val label = if (item.kind == "image") {
+        stringResource(StringsR.string.spaces_news_photo, formatCount(position), formatCount(total))
+    } else {
+        item.name
+    }
     Column(
         Modifier
             .width(80.dp)
@@ -171,12 +177,12 @@ private fun NewsTile(item: NewsItem, position: Int, total: Int, onClick: () -> U
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                KindIcon(FileKinds.fileKind(item.mimeType ?: "image/*", item.name.orEmpty()), large = true)
+                KindIcon(item.fileKind(), large = true)
             }
         }
         if (!item.isMedia) {
             Text(
-                item.name.orEmpty(),
+                item.name,
                 Modifier.clearAndSetSemantics {},
                 color = c.inkMuted,
                 style = BentoTheme.typography.caption,

@@ -392,8 +392,11 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
   also while it copies, and stays reachable from the menus and Papelera ("Deshacer movimientos…") without any other
   space. The list is read again on `ACTIVITY` events only while something runs.
 - **No folder is not the root.** Without a folder the engine files photos by date; only a real folder can be picked.
-- **News** (`SpaceNews`): the strip shows the newest unseen event with the `media_count` wording. When not everything is
-  a photo each sample is read first, and a document opens in its folder, never in the viewer.
+- **News** (`SpaceNews`): the strip shows the newest unseen event with the `media_count` wording. Opening it
+  shows the event's `samples` without asking for anything else: photos and videos open in the viewer, the rest shows its
+  kind and name and opens in its folder.
+- **Large fonts.** What a question is doing or what went wrong stays above its buttons, outside the text that scrolls. A
+  progress card keeps its title and buttons in sight, and may cover more of the screen above a 130 % font.
 - **Notifications** (`SpaceNewsNotifier` in `core/data`, `SpaceNewsPoster` in `core/background`): the engine decides
   with `notify`; each event is posted once and marked `notified`. It follows the events while the process lives and runs
   once after each periodic sync. The channel is created with the first notification. Tapping one switches to that space;

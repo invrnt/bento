@@ -1,10 +1,15 @@
 package dev.bento.feature.spaces
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +17,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.bento.data.SpaceRef
 import dev.bento.data.SpaceValues
@@ -24,6 +32,7 @@ import dev.bento.feature.spaces.SpaceLibraryFixtures.eventJson
 import dev.bento.feature.spaces.SpaceLibraryFixtures.family
 import dev.bento.feature.spaces.SpaceLibraryFixtures.group
 import dev.bento.feature.spaces.SpaceLibraryFixtures.ready
+import dev.bento.feature.spaces.SpaceLibraryFixtures.sample
 import dev.bento.feature.spaces.SpaceLibraryFixtures.transferJson
 import dev.bento.testing.SpaceFixtures
 import org.junit.Assert.assertEquals
@@ -46,7 +55,9 @@ class SpaceLibraryUiTest {
         compose.setContent { BentoTheme(reducedMotion = true) { content() } }
 
     private fun dialog(draft: TransferDraft, actions: TransferDialogActions = TransferDialogActions()) = show {
-        SpaceDialogCard(draft.title(), { TransferDialogButtons(draft, actions) }) { TransferDialogBody(draft, actions) }
+        SpaceDialogCard(draft.title(), { TransferDialogButtons(draft, actions) }, draft.status()) {
+            TransferDialogBody(draft, actions)
+        }
     }
 
     private fun tray(vararg groups: TransferGroup, actions: TransferCardActions = TransferCardActions()) = show {
@@ -154,6 +165,52 @@ class SpaceLibraryUiTest {
         compose.onNodeWithText("El original ya no estaba", substring = true).assertExists()
     }
 
+    /** A phone with the largest font. */
+    private fun large(height: Dp, content: @Composable () -> Unit) = show {
+        val density = Density(LocalDensity.current.density, fontScale = 2f)
+        CompositionLocalProvider(LocalDensity provides density) {
+            Box(Modifier.size(width = 360.dp, height = height)) { content() }
+        }
+    }
+
+    @Test
+    fun withTheLargestFontTheButtonsAndTheCloseOfACardStayInSight() {
+        val failed = transferJson(
+            state = "completed",
+            total = 24,
+            done = 21,
+            failed = 3,
+            failures = listOf("disk_full", "asset_not_found", "space_not_ready"),
+            undoable = true
+        )
+        large(800.dp) {
+            val height = trayMaxHeight(800.dp, 2f)
+            TransferTray(
+                listOf(group(failed)),
+                SpaceRef.PERSONAL_ID,
+                { state.nameOf(it) },
+                TransferCardActions(),
+                maxHeight = height
+            )
+        }
+        listOf("Ver en Actividad", "Deshacer", "Ver").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithContentDescription("Ocultar").assertIsDisplayed()
+        compose.onNodeWithText("3 elementos", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun withTheLargestFontWhatWentWrongStaysInSight() {
+        val draft = TransferDraft(SpaceValues.MOVE, SpaceRef.PERSONAL, listOf(family), folder)
+            .copy(sent = listOf("tr_1"), problem = TransferProblem("disk_full"))
+        large(800.dp) {
+            SpaceDialogCard(draft.title(), { TransferDialogButtons(draft, TransferDialogActions()) }, draft.status()) {
+                TransferDialogBody(draft, TransferDialogActions())
+            }
+        }
+        compose.onNodeWithText("Una parte ya está en marcha", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Reintentar").assertIsDisplayed()
+    }
+
     @Test
     fun theNewsSayFilesWhenNoneIsAPhoto() {
         var opened = 0
@@ -171,17 +228,17 @@ class SpaceLibraryUiTest {
     @Test
     fun aDocumentAmongTheNewsNeverOpensAsAPhoto() {
         val photos = mutableListOf<String>()
-        val files = mutableListOf<NewsItem>()
-        val document = NewsItem("a2", isMedia = false, name = "Plan.pdf", mimeType = "application/pdf")
+        val files = mutableListOf<String?>()
+        val document = sample("a2", "pdf", "Plan.pdf", "f_docs")
         show {
             NewsStrip(
-                NewsState(family, event(eventJson(count = 2, media = 1)), open = true, items = listOf(document)),
-                NewsActions(onPhoto = { photos += it }, onFile = { files += it })
+                NewsState(family, event(eventJson(count = 2, media = 1, samples = listOf(document))), open = true),
+                NewsActions(onPhoto = { photos += it }, onFile = { files += it.folderId })
             )
         }
         compose.onNodeWithContentDescription("Plan.pdf").performClick()
         assertTrue(photos.isEmpty())
-        assertEquals(listOf(document), files)
+        assertEquals(listOf("f_docs"), files)
     }
 
     @Test

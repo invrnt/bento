@@ -138,6 +138,7 @@ internal fun BackupQuestionDialog(question: BackupQuestion, choices: SpaceBackup
     busy = question.saving,
     onDismiss = choices::close,
     actions = { BackupQuestionButtons(question, choices::confirm, choices::check, choices::close) },
+    status = question.status(),
     content = { BackupQuestionBody(question) }
 )
 
@@ -183,22 +184,29 @@ internal fun BackupQuestionBody(question: BackupQuestion) {
         },
         icon = if (question.target.isPersonal) BentoIcons.Lock else BentoIcons.Eye
     )
-    when {
-        question.checking -> Callout(
-            body = stringResource(StringsR.string.spaces_backup_checking),
-            announce = BentoAnnounce.Polite
-        )
+    if (!question.checking && question.error != BackupChoiceError.Check) WhatGoes(question.folder, target)
+}
 
-        question.error != BackupChoiceError.Check -> WhatGoes(question.folder, target)
+/** What is going on or went wrong, always in sight; null while the answer is the person's. */
+internal fun BackupQuestion.status(): (@Composable () -> Unit)? {
+    if (!checking && !saving && error == null) return null
+    return { BackupQuestionStatus(this) }
+}
+
+@Composable
+private fun BackupQuestionStatus(question: BackupQuestion) {
+    val waiting = when {
+        question.checking -> StringsR.string.spaces_backup_checking
+        question.saving -> StringsR.string.spaces_backup_preparing
+        else -> null
     }
-    if (question.saving) {
-        Callout(
-            body = stringResource(StringsR.string.spaces_backup_preparing),
-            announce = BentoAnnounce.Polite
-        )
-    }
+    if (waiting != null) Callout(body = stringResource(waiting), announce = BentoAnnounce.Polite)
     question.error?.let {
-        Callout(tone = CalloutTone.Danger, body = it.text(target), announce = BentoAnnounce.Assertive)
+        Callout(
+            tone = CalloutTone.Danger,
+            body = it.text(question.target.inSentence()),
+            announce = BentoAnnounce.Assertive
+        )
     }
 }
 

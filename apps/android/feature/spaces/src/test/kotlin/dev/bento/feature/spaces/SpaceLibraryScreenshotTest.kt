@@ -2,12 +2,14 @@ package dev.bento.feature.spaces
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.bento.data.SpaceRef
@@ -21,6 +23,7 @@ import dev.bento.feature.spaces.SpaceLibraryFixtures.eventJson
 import dev.bento.feature.spaces.SpaceLibraryFixtures.family
 import dev.bento.feature.spaces.SpaceLibraryFixtures.group
 import dev.bento.feature.spaces.SpaceLibraryFixtures.ready
+import dev.bento.feature.spaces.SpaceLibraryFixtures.sample
 import dev.bento.feature.spaces.SpaceLibraryFixtures.transferJson
 import dev.bento.feature.spaces.SpaceLibraryFixtures.trip
 import dev.bento.testing.BentoScreenshots
@@ -60,10 +63,11 @@ class SpaceLibraryScreenshotTest {
         name: String,
         title: @Composable () -> String,
         actions: @Composable () -> Unit,
+        status: (@Composable () -> Unit)?,
         body: @Composable () -> Unit
     ) = shot(name) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            SpaceDialogCard(title(), actions, body)
+            SpaceDialogCard(title(), actions, status, body)
         }
     }
 
@@ -71,6 +75,7 @@ class SpaceLibraryScreenshotTest {
         name,
         { draft.title() },
         { TransferDialogButtons(draft, TransferDialogActions()) },
+        draft.status(),
         { TransferDialogBody(draft, TransferDialogActions()) }
     )
 
@@ -78,12 +83,19 @@ class SpaceLibraryScreenshotTest {
         name,
         { question.title() },
         { BackupQuestionButtons(question, {}, {}, {}) },
+        question.status(),
         { BackupQuestionBody(question) }
     )
 
     private fun tray(name: String, vararg groups: TransferGroup) = shot(name) {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-            TransferTray(groups.toList(), SpaceRef.PERSONAL_ID, { state.nameOf(it) }, TransferCardActions())
+        BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+            TransferTray(
+                groups.toList(),
+                SpaceRef.PERSONAL_ID,
+                { state.nameOf(it) },
+                TransferCardActions(),
+                maxHeight = trayMaxHeight(maxHeight, LocalDensity.current.fontScale)
+            )
         }
     }
 
@@ -157,12 +169,9 @@ class SpaceLibraryScreenshotTest {
     @Test fun news() = page("news-strip") { NewsStrip(NewsState(family, event(eventJson())), NewsActions()) }
 
     @Test fun newsOpen() = page("news-strip-open") {
-        val items = listOf(
-            NewsItem("a1", isMedia = true, name = "Playa.jpg", mimeType = "image/jpeg"),
-            NewsItem("a2", isMedia = false, name = "Itinerario del viaje.pdf", mimeType = "application/pdf")
-        )
+        val samples = listOf(sample("a1"), sample("a2", "pdf", "Itinerario del viaje.pdf"))
         NewsStrip(
-            NewsState(family, event(eventJson(count = 5, media = 4)), open = true, items = items),
+            NewsState(family, event(eventJson(count = 5, media = 4, samples = samples)), open = true),
             NewsActions()
         )
     }

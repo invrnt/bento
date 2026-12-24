@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,13 +73,11 @@ private fun Tray(
             ),
             // Above the tabs.
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
-            maxHeight = maxHeight * TRAY_SHARE,
+            maxHeight = trayMaxHeight(maxHeight, LocalDensity.current.fontScale),
             unsent = transfers.loose
         )
     }
 }
-
-private const val TRAY_SHARE = 0.45f
 
 @Composable
 private fun TransferQuestion(library: SpaceLibraryViewModel) {

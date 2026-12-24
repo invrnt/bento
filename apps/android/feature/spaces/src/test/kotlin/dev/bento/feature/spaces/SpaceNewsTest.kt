@@ -1,7 +1,5 @@
 package dev.bento.feature.spaces
 
-import dev.bento.api.ApiException
-import dev.bento.api.generated.AssetResponse
 import dev.bento.data.CurrentSpace
 import dev.bento.data.InMemorySpaceStore
 import dev.bento.data.Invalidations
@@ -11,9 +9,9 @@ import dev.bento.data.UiCache
 import dev.bento.feature.spaces.SpaceLibraryFixtures.eventJson
 import dev.bento.feature.spaces.SpaceLibraryFixtures.family
 import dev.bento.feature.spaces.SpaceLibraryFixtures.items
+import dev.bento.feature.spaces.SpaceLibraryFixtures.sample
 import dev.bento.feature.spaces.SpaceLibraryFixtures.trip
 import dev.bento.testing.FakeApiTransport
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -39,14 +37,12 @@ class SpaceNewsTest {
         on("GET /api/spaces/${trip.id}/events") { items() }
     }
 
-    private fun TestScope.news(
-        detail: suspend (String) -> AssetResponse = { throw ApiException.Network(java.io.IOException("offline")) }
-    ): SpaceNews {
+    private fun TestScope.news(): SpaceNews {
         val current = CurrentSpace(InMemorySpaceStore(enabled = true))
         val invalidations = Invalidations()
         val spaces =
             SpacesRepository(api.endpoints(), current, invalidations, UiCache(temp.root, "1"), backgroundScope)
-        return SpaceNews(spaces, detail, invalidations, backgroundScope).also { runCurrent() }
+        return SpaceNews(spaces, invalidations, backgroundScope).also { runCurrent() }
     }
 
     private fun TestScope.settle() {
@@ -55,70 +51,44 @@ class SpaceNewsTest {
         runCurrent()
     }
 
-    private fun asset(id: String, mime: String) = AssetResponse(
-        createdAt = "2026-12-20T10:00:00Z",
-        favorite = false,
-        filename = "$id.bin",
-        folderId = "f_docs",
-        id = id,
-        kind = "file",
-        mimeType = mime,
-        mode = "managed",
-        processingState = "done",
-        sha256 = "0",
-        sizeBytes = 1,
-        updatedAt = "2026-12-20T10:00:00Z"
-    )
-
     @Test
-    fun `only photos open without asking what each one is`() = runTest {
+    fun `opening shows what the event brings and asks for nothing else`() = runTest {
+        val document = sample("a2", "pdf", "Plan.pdf", "f_docs")
+        events = items(eventJson(count = 2, media = 1, samples = listOf(sample("a1"), document)))
         val news = news()
         news.show(family)
         settle()
         assertEquals("ev_1", news.state.value.event?.id)
         news.open()
         settle()
-        assertEquals(listOf(NewsItem("a1", isMedia = true), NewsItem("a2", isMedia = true)), news.state.value.items)
+        assertTrue(news.state.value.open)
+        val (photo, file) = news.state.value.event!!.samples
+        assertTrue(photo.isMedia)
+        assertFalse(file.isMedia)
+        assertEquals("f_docs", file.folderId)
+        assertTrue(api.calls.all { it.path.startsWith("/api/spaces/space_family/events") })
         // Marked exactly as it was shown.
         assertEquals(
-            """{"items":[{"count":24,"id":"ev_1","last_at":"2024-12-20T10:00:00Z"}],"mark":"seen"}""",
+            """{"items":[{"count":2,"id":"ev_1","last_at":"2024-12-20T10:00:00Z"}],"mark":"seen"}""",
             api.calls.single { it.method == "POST" }.body
         )
     }
 
     @Test
-    fun `with other files among them each one says what it is`() = runTest {
-        events = items(eventJson(count = 2, media = 1))
-        val news = news { id -> asset(id, if (id == "a1") "image/jpeg" else "application/pdf") }
-        news.show(family)
-        settle()
-        news.open()
-        settle()
-        val (photo, document) = news.state.value.items!!
-        assertTrue(photo.isMedia)
-        assertFalse(document.isMedia)
-        assertEquals("a2.bin", document.name)
-        assertEquals("f_docs", document.folderId)
-    }
-
-    @Test
     fun `a late answer never lands in another space`() = runTest {
-        events = items(eventJson(count = 2, media = 0))
-        val gate = CompletableDeferred<Unit>()
-        val news = news { id ->
-            gate.await()
-            asset(id, "application/pdf")
+        var shown: SpaceNews? = null
+        api.on(EVENTS) {
+            // The person goes to another space while this one is being asked.
+            shown?.show(trip)
+            events
         }
+        val news = news()
+        shown = news
         news.show(family)
-        settle()
-        news.open()
-        runCurrent()
-        news.show(trip)
-        gate.complete(Unit)
         settle()
         assertEquals(trip.id, news.state.value.space.id)
         assertNull(news.state.value.event)
-        assertNull(news.state.value.items)
+        assertFalse(news.state.value.open)
     }
 
     @Test

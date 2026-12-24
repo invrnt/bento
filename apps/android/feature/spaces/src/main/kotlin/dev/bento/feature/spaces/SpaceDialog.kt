@@ -3,9 +3,11 @@ package dev.bento.feature.spaces
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +43,7 @@ internal fun SpaceDialog(
     busy: Boolean,
     onDismiss: () -> Unit,
     actions: @Composable () -> Unit,
+    status: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) = Dialog(
     onDismissRequest = { if (!busy) onDismiss() },
@@ -50,16 +53,26 @@ internal fun SpaceDialog(
         usePlatformDefaultWidth = false
     )
 ) {
-    Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) { SpaceDialogCard(title, actions, content) }
+    Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+        SpaceDialogCard(title, actions, status, content)
+    }
 }
 
-/** The card alone, for screenshots. The text scrolls and the buttons stay, also at 200 % font. */
+/**
+ * The card alone, for screenshots. The text scrolls and the buttons stay, also at 200 % font. [status], what is going
+ * on or went wrong, stays above the buttons: it takes half of the height at most and then scrolls by itself.
+ */
 @Composable
-internal fun SpaceDialogCard(title: String, actions: @Composable () -> Unit, content: @Composable () -> Unit) {
+internal fun SpaceDialogCard(
+    title: String,
+    actions: @Composable () -> Unit,
+    status: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) = BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
     val c = BentoTheme.colors
+    val statusHeight = maxHeight / 2
     Column(
         Modifier
-            .widthIn(max = 480.dp)
             .fillMaxWidth()
             .bentoShadow(BentoElevation.Xl, BentoShapes.xl)
             .clip(BentoShapes.xl)
@@ -80,6 +93,14 @@ internal fun SpaceDialogCard(title: String, actions: @Composable () -> Unit, con
                 modifier = Modifier.semantics { heading() }
             )
             content()
+        }
+        if (status != null) {
+            Column(
+                Modifier
+                    .heightIn(max = statusHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp)
+            ) { status() }
         }
         FlowRow(
             Modifier.fillMaxWidth().padding(24.dp),

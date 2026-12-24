@@ -66,11 +66,14 @@ internal object SpaceLibraryFixtures {
         media: Int = count,
         seen: Boolean = false,
         notify: Boolean = false,
-        samples: List<String> = listOf("a1", "a2"),
+        samples: List<String> = listOf(sample("a1"), sample("a2", "video", "Paseo.mp4")),
         day: String = "2024-12-20"
     ): String = """{"id":"$id","user":{"user_id":9,"name":"$person"},"kind":"added","count":$count,""" +
         """"media_count":$media,"day":"$day","last_at":"${day}T10:00:00Z",""" +
-        """"sample_asset_ids":[${samples.joinToString(",") { "\"$it\"" }}],"seen":$seen,"notify":$notify}"""
+        """"sample_asset_ids":[],"samples":[${samples.joinToString(",")}],"seen":$seen,"notify":$notify}"""
+
+    fun sample(id: String, kind: String = "image", name: String = "Playa.jpg", folder: String? = null): String =
+        """{"asset_id":"$id","kind":"$kind","name":"$name","folder_id":${folder?.let { "\"$it\"" }}}"""
 
     fun event(json: String): SpaceEventResponse = BentoJson.decodeFromString(SpaceEventResponse.serializer(), json)
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bento.api.generated.SpaceEventItemResponse
 import dev.bento.data.SpaceRef
 import dev.bento.data.SpaceValues
 import dev.bento.designsystem.component.BentoSnackbarHostState
@@ -136,7 +137,7 @@ private fun transferAction(
 
 private fun newsSlot(
     library: SpaceLibraryViewModel,
-    onFile: (NewsItem) -> Unit
+    onFile: (SpaceEventItemResponse) -> Unit
 ): @Composable (onOpenItem: (assetId: String) -> Unit) -> Unit = { onPhoto ->
     val news by library.news.state.collectAsStateWithLifecycle()
     BentoImages {

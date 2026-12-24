@@ -38,6 +38,7 @@ internal fun TransferDialog(draft: TransferDraft, actions: TransferDialogActions
     busy = draft.sending,
     onDismiss = actions.onClose,
     actions = { TransferDialogButtons(draft, actions) },
+    status = draft.status(),
     content = { TransferDialogBody(draft, actions) }
 )
 
@@ -88,6 +89,16 @@ internal fun TransferDialogBody(draft: TransferDraft, actions: TransferDialogAct
         DialogText(draft.consequence(name))
         FolderChoice(draft, actions)
     }
+}
+
+/** What is going on or went wrong, always in sight; null while nothing was asked for. */
+internal fun TransferDraft.status(): (@Composable () -> Unit)? {
+    if (!sending && problem == null) return null
+    return { TransferDialogStatus(this) }
+}
+
+@Composable
+private fun TransferDialogStatus(draft: TransferDraft) {
     if (draft.sending) {
         Text(
             stringResource(StringsR.string.spaces_transfer_preparing),

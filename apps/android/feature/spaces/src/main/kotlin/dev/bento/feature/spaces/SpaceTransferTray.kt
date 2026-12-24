@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +66,8 @@ internal fun TransferTray(
 ) {
     if (groups.isEmpty() && unsent.isEmpty()) return
     val c = BentoTheme.colors
+    // One alone keeps its title and buttons in sight and scrolls its text; several, or little room, scroll whole.
+    val pinned = groups.size == 1 && unsent.isEmpty() && maxHeight >= PINNED_MIN * LocalDensity.current.fontScale
     val label = stringResource(StringsR.string.spaces_transfer_tray)
     Column(
         modifier
@@ -76,17 +79,28 @@ internal fun TransferTray(
             .background(c.raised)
             .border(1.dp, c.line, BentoShapes.lg)
             .semantics { paneTitle = label }
-            .verticalScroll(rememberScrollState())
+            .then(if (pinned) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         groups.forEach { group ->
             HideWhenDone(group, actions.onHide)
-            TransferCard(group, group.targetId == currentSpaceId, nameOf, actions)
+            TransferCard(group, group.targetId == currentSpaceId, nameOf, actions, pinned)
         }
         unsent.forEach { part -> UnsentCard(part, nameOf, actions.onHide) }
     }
 }
+
+/** How much of [available] the cards may cover: more with a large font, or their text would not fit. */
+internal fun trayMaxHeight(available: Dp, fontScale: Float): Dp =
+    available * if (fontScale > LARGE_FONT) LARGE_FONT_SHARE else SHARE
+
+private const val SHARE = 0.45f
+private const val LARGE_FONT_SHARE = 0.7f
+private const val LARGE_FONT = 1.3f
+
+/** Least room for a title, its buttons and some text between them, at 100 % font. */
+private val PINNED_MIN = 200.dp
 
 /** What went well leaves by itself; undoing it stays in the menus and in Papelera. */
 @Composable
@@ -113,11 +127,15 @@ private fun TransferCard(
     group: TransferGroup,
     here: Boolean,
     nameOf: @Composable (String) -> String,
-    actions: TransferCardActions
+    actions: TransferCardActions,
+    pinned: Boolean
 ) {
     val title = group.title(nameOf)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            if (pinned) Modifier.weight(1f, fill = false) else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             StatusIcon(group, Modifier.padding(top = 12.dp))
             Column(
                 // The numbers change with every file: only what is said here is announced.
@@ -130,7 +148,10 @@ private fun TransferCard(
                     color = BentoTheme.colors.ink,
                     style = BentoTheme.typography.bodyStrong
                 )
-                TransferDetails(group, nameOf)
+                Column(
+                    if (pinned) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) { TransferDetails(group, nameOf) }
             }
             BentoIconButton(
                 BentoIcons.X,

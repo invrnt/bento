@@ -50,8 +50,8 @@ class SpaceNewsNotifierTest {
 
     private fun event(id: String, notify: Boolean) =
         """{"id":"$id","user":{"user_id":9,"name":"Carlos"},"kind":"added","count":24,"media_count":20,""" +
-            """"day":"2026-12-20","last_at":"2026-12-20T10:00:00Z","sample_asset_ids":[],"seen":false,""" +
-            """"notify":$notify}"""
+            """"day":"2026-12-20","last_at":"2026-12-20T10:00:00Z","sample_asset_ids":[],"samples":[],""" +
+            """"seen":false,"notify":$notify}"""
 
     private fun TestScope.notifier(enabled: Boolean = true): SpaceNewsNotifier {
         val current = CurrentSpace(InMemorySpaceStore(enabled = enabled))

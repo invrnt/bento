@@ -497,6 +497,8 @@ fun TrashContent(
                             deletedBy(item, nowMs).takeIf { shared != null },
                             metadataPair(left, BentoFormat.bytes(context.resources, item.sizeBytes, locale))
                         ).joinToString("\n"),
+                        // Who deleted it never hides when it goes for good.
+                        supportingMaxLines = if (shared == null) 2 else Int.MAX_VALUE,
                         leading = { TrashThumb(item) },
                         trailing = {
                             BentoIconButton(
