@@ -21,13 +21,17 @@ import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoTextField
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.strings.R as StringsR
+import kotlinx.coroutines.flow.dropWhile
 
 @Composable
 internal fun SearchField(state: SearchState, actions: SearchActions, autoFocus: Boolean) {
     val field = rememberTextFieldState(state.query)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
-    LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect(actions.onQuery) }
+    LaunchedEffect(field) {
+        // Until something is written, an empty field must not erase the query Buscar was opened with.
+        snapshotFlow { field.text.toString() }.dropWhile { it.isEmpty() }.collect(actions.onQuery)
+    }
     LaunchedEffect(state.query) {
         if (field.text.toString() !=
             state.query
