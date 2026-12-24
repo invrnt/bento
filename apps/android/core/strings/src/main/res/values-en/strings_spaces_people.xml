@@ -50,7 +50,7 @@
     <string name="spaces_request_stranger">Not in your Telegram contacts. Let them in only if you know who they are.</string>
     <string name="spaces_request_new_key">The emojis of %1$s changed since you compared them. Compare them again before you decide.</string>
     <string name="spaces_request_admit">Let in</string>
-    <string name="spaces_request_reject">I don’t know this person</string>
+    <string name="spaces_request_reject">I don’t know them</string>
     <string name="spaces_request_rejected">%1$s was not let in</string>
     <string name="spaces_request_compare">Compare emojis (optional)</string>
     <string name="spaces_request_compare_body">To be sure, call %1$s and check that you both see the same ones.</string>
