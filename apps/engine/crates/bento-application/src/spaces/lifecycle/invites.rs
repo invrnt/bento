@@ -18,15 +18,15 @@ use bento_domain::space_invites::{
     TAG_FIELD, invite_error, telegram_invite_hash,
 };
 use bento_domain::space_membership::{InviteFields, MemberKeys, OwnerKeys, invite_store_name};
-use bento_domain::space_rules::{MemberEntry, MemberRecord, Readmission, Registry};
+use bento_domain::space_rules::{MemberEntry, MemberRecord, Readmission, Registry, Rekey, SpaceKeysMessage};
 use bento_domain::spaces::{INVITE_LIFETIME_DAYS, MAX_OPEN_INVITES, MAX_SPACE_MEMBERS, SpaceRole};
 use bento_domain::sync::{SYNC_MESSAGE_MISSING, SyncMessageKind};
 use bento_domain::sync_codec::b64url_encode;
-use bento_domain::sync_state::{CURSOR, SPACE_HELLO_PREFIX, SPACE_INVITE_OUTCOMES};
+use bento_domain::sync_state::{CURSOR, SPACE_HELLO_PREFIX, SPACE_INVITE_OUTCOMES, SPACE_OWNER_RETIRED};
 use bento_domain::vault::{VaultLayout, canonical_json, isoformat};
 use bento_ports::security::SpaceCryptoPort;
 use bento_ports::spaces::{ChannelRole, SpaceContext};
-use chrono::{DateTime, Duration};
+use chrono::{DateTime, Duration, Utc};
 
 use super::super::keys::{SPACE_SYNC_PENDING, safety_emojis};
 use super::{ReconcileReport, SharedSpaces, SpaceParts};
@@ -37,6 +37,8 @@ const SCAN_PAGE: i64 = 100;
 pub(super) const SCAN_PAGES: usize = 20;
 /// Largest hello or grant worth downloading.
 const MAX_INVITE_DOCUMENT_BYTES: i64 = 256 * 1024;
+/// What the space's own sync takes for a keys message (`SyncPolicy::max_keys_document_bytes`).
+const MAX_KEYS_DOCUMENT_BYTES: i64 = 1024 * 1024;
 /// People whose hello for one invitation is remembered. Members and the approved account take the place of others: anyone
 /// with the link can claim any account.
 const MAX_HELLOS: usize = 50;
@@ -46,6 +48,10 @@ const SHUT_OUT_WATCH_DAYS: i64 = 7;
 /// How long Telegram keeps out someone who may come back when their ban could not be lifted at once. Far more than the
 /// half minute below which it would be for ever, for a clock that is behind.
 const PUT_OUT_MINUTES: i64 = 10;
+/// Looks at the channels for an approved account at the reconciler's own pace, before they are spaced out.
+const ADMISSION_QUICK_LOOKS: u32 = 5;
+/// Longest wait between two looks, and the wait once the account is in both channels.
+const ADMISSION_MAX_MINUTES: i64 = 30;
 
 /// The keys someone introduced themselves with, as the organizer is shown them. Public.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +123,48 @@ struct ApprovedKeys {
     readmission: bool,
 }
 
+/// How often this device asks Telegram whether an approved account, which has not introduced itself yet, needs to be let
+/// into the channels: that takes a list of each channel, and the person may take the week the invitation lasts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct AdmissionPace {
+    user_id: i64,
+    looks: u32,
+    last: DateTime<Utc>,
+    /// The last look left them in both channels with the right to post: only their hello is missing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    inside: bool,
+}
+
+impl AdmissionPace {
+    /// The pace after one more look at `now`.
+    fn next(before: Option<&Self>, user_id: i64, now: DateTime<Utc>) -> Self {
+        let looks = before
+            .filter(|pace| pace.user_id == user_id)
+            .map_or(0, |pace| pace.looks);
+        Self {
+            user_id,
+            looks: looks.saturating_add(1),
+            last: now,
+            inside: false,
+        }
+    }
+
+    fn wait(&self) -> Duration {
+        if self.inside {
+            return Duration::minutes(ADMISSION_MAX_MINUTES);
+        }
+        match self.looks.checked_sub(ADMISSION_QUICK_LOOKS) {
+            None => Duration::zero(),
+            Some(doublings) => Duration::minutes((1_i64 << doublings.min(10)).min(ADMISSION_MAX_MINUTES)),
+        }
+    }
+
+    /// Whether it is time to look for `user_id` again. A clock that went back never makes it wait longer.
+    fn is_due(&self, user_id: i64, now: DateTime<Utc>) -> bool {
+        self.user_id != user_id || now < self.last || now - self.last >= self.wait()
+    }
+}
+
 /// What this device read about one invitation (`SPACE_HELLO_PREFIX + invite_id`, space sync state). It goes last when
 /// the invitation is closed: while it is there, closing is not done.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +191,12 @@ struct InviteProgress {
     /// The channel was read again because the hello of this approved account may have been one of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     read_again_for: Option<i64>,
+    /// The keys message with which the organizer retired the key of the link: no later grant signed with that key counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    link_key_retired_at: Option<i64>,
+    /// When the approved account was last looked for; `None` to look at once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    admission: Option<AdmissionPace>,
     /// The invitation is finished, but not what it leaves open: see [`SharedSpaces::settle_others`].
     settling: bool,
 }
@@ -176,6 +230,12 @@ impl InviteProgress {
             box_pub: hello.box_pub,
         };
         self.hellos.insert(hello.user_id, keys);
+        // Somebody holds the link and is there now.
+        self.admission = None;
+    }
+
+    fn admission_is_due(&self, user_id: i64, now: DateTime<Utc>) -> bool {
+        self.admission.as_ref().is_none_or(|pace| pace.is_due(user_id, now))
     }
 
     /// Whether an active member introduced keys that are not theirs in the space: only a readmission makes them so.
@@ -301,6 +361,42 @@ fn was_member_before(invite: &InviteRow, member: &MemberRecord, hello: Option<&H
     member.added_at < invite.created_at || hello.is_some_and(|hello| member.key_version > hello.key_version)
 }
 
+/// The keys message as the one with which the organizer replaced their key `version` (`key`) by the next one: the new key,
+/// if it is that.
+fn retires_owner_key<'a>(
+    crypto: &dyn SpaceCryptoPort,
+    message: &'a SpaceKeysMessage,
+    context: &SpaceContext,
+    version: i64,
+    key: &[u8],
+) -> Option<&'a Rekey> {
+    let rekey = message.rekey.as_ref()?;
+    let is_next = message.space_id == context.space_id
+        && message.sender_user_id == context.account.user_id
+        && message.sender_key_version == version
+        && rekey.key_version == version + 1;
+    (is_next && verify_document(crypto.verifier(), key, &message.document)).then_some(rekey)
+}
+
+/// A keys message that retires the key of a link, as read from the channel.
+struct SeenRetirement {
+    message_id: i64,
+    epoch: i64,
+    /// The keys it brings are the organizer's next ones.
+    trusted: bool,
+}
+
+/// When the owner key of `version` was retired: at the keys message this device's sync accepted (`recorded`). The one
+/// `seen` may be another that was refused, and posted again later with the same keys. A device that started from a later
+/// snapshot accepted none, and takes the one it sees once the channel (`epoch`) is past it.
+fn retired_at(recorded: Option<&str>, version: i64, epoch: i64, seen: &SeenRetirement) -> Option<i64> {
+    let recorded: Option<BTreeMap<i64, i64>> = recorded.and_then(|text| serde_json::from_str(text).ok());
+    match recorded.and_then(|retired| retired.get(&version).copied()) {
+        Some(message_id) => Some(message_id),
+        None => (seen.trusted && epoch >= seen.epoch).then_some(seen.message_id),
+    }
+}
+
 /// Whether the organizer may approve these keys: exactly the ones they were shown, and for a readmission only after
 /// comparing the emojis.
 fn check_approval(approval: &RequestApproval, hello: Option<&HelloKeys>, readmission: bool) -> Result<(), DomainError> {
@@ -323,7 +419,7 @@ impl SharedSpaces {
 
     /// A new invitation for one person, valid for [`INVITE_LIFETIME_DAYS`] days.
     pub async fn create_invite(&self, space_id: &str) -> Result<InviteView, DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let context = self.owned(space_id).await?;
         let parts = self.parts(space_id)?;
         self.require_admissions(space_id, &parts).await?;
@@ -401,7 +497,6 @@ impl SharedSpaces {
 
     /// The invitations still open or approved, newest first.
     pub async fn invites(&self, space_id: &str) -> Result<Vec<InviteView>, DomainError> {
-        let _guard = self.locked().await;
         let context = self.owned(space_id).await?;
         let mut views = Vec::new();
         for invite in self.deps.invites.invites(Some(space_id)).await? {
@@ -414,7 +509,6 @@ impl SharedSpaces {
 
     /// [`SharedSpaces::invites`] and those that ended in the last [`INVITE_OUTCOME_DAYS`] days, newest first.
     pub async fn recent_invites(&self, space_id: &str) -> Result<Vec<InviteView>, DomainError> {
-        let _guard = self.locked().await;
         let context = self.owned(space_id).await?;
         let since = self.deps.clock.now() - Duration::days(INVITE_OUTCOME_DAYS);
         let outcomes = self.outcomes(&self.parts(space_id)?).await?;
@@ -437,7 +531,6 @@ impl SharedSpaces {
 
     /// One invitation, whatever its state.
     pub async fn invite(&self, space_id: &str, invite_id: &str) -> Result<InviteView, DomainError> {
-        let _guard = self.locked().await;
         let context = self.owned(space_id).await?;
         let invite = self.invite_of(space_id, invite_id).await?;
         self.invite_view(&context, invite).await
@@ -445,7 +538,7 @@ impl SharedSpaces {
 
     /// Cancel an invitation. One already used stays so (`space_invite_used`).
     pub async fn revoke_invite(&self, space_id: &str, invite_id: &str) -> Result<InviteView, DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let context = self.owned(space_id).await?;
         let mut invite = self.invite_of(space_id, invite_id).await?;
         if invite.state == InviteState::Completed {
@@ -486,7 +579,7 @@ impl SharedSpaces {
         invite_id: &str,
         approval: &RequestApproval,
     ) -> Result<InviteView, DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let user_id = approval.user_id;
         let context = self.owned(space_id).await?;
         let parts = self.parts(space_id)?;
@@ -559,8 +652,12 @@ impl SharedSpaces {
             .membership
             .publish_invite(&invite.id, &invite_fields(&invite))
             .await?;
-        // The decision is taken; the reconciler repeats what Telegram did not take now.
-        if let Err(error) = self.admit_account(&context, &invite, user_id).await {
+        // The decision is taken; the reconciler repeats what Telegram did not take now, beginning at once.
+        progress.admission = None;
+        if let Err(error) = self
+            .look_for_account(&context, &parts, &invite, &mut progress, user_id)
+            .await
+        {
             tracing::warn!("Could not admit an approved account yet ({})", error.code);
         }
         self.invite_view(&context, invite).await
@@ -573,7 +670,7 @@ impl SharedSpaces {
         invite_id: &str,
         user_id: i64,
     ) -> Result<InviteView, DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let context = self.owned(space_id).await?;
         let invite = self.invite_of(space_id, invite_id).await?;
         if let Some(error) = state_error(invite.state) {
@@ -604,9 +701,11 @@ impl SharedSpaces {
             return Ok(());
         };
         let parts = self.parts(space_id)?;
+        // Once, however it goes: asked for again after a refusal, Telegram would only refuse for longer.
+        let hurried = self.locks.hurried.lock().remove(space_id);
         for invite in self.deps.invites.invites(Some(space_id)).await? {
             let id = invite.id.clone();
-            match self.step_invite(&context, &parts, invite).await {
+            match self.step_invite(&context, &parts, invite, hurried).await {
                 Ok(pending) => report.pending |= pending,
                 Err(error) => {
                     tracing::warn!("An invitation could not move on ({})", error.code);
@@ -638,12 +737,14 @@ impl SharedSpaces {
         Ok(())
     }
 
-    /// Returns whether someone is on the way in (an open invitation just waits for a person).
+    /// Returns whether someone is on the way in (an open invitation just waits for a person). `hurried`: the person asked
+    /// for this space to be looked at now.
     async fn step_invite(
         &self,
         context: &SpaceContext,
         parts: &SpaceParts,
         mut invite: InviteRow,
+        hurried: bool,
     ) -> Result<bool, DomainError> {
         let now = self.deps.clock.now();
         let secret = self.invite_secret(&invite.id).await?;
@@ -763,7 +864,10 @@ impl SharedSpaces {
                     .finish_invite(context, parts, &mut invite, &progress, InviteResult::Expired)
                     .await;
             }
-            self.admit_account(context, &invite, user_id).await?;
+            if hurried || progress.admission_is_due(user_id, now) {
+                self.look_for_account(context, parts, &invite, &mut progress, user_id)
+                    .await?;
+            }
             return Ok(true);
         };
         match member {
@@ -1103,16 +1207,43 @@ impl SharedSpaces {
         Ok(())
     }
 
+    /// [`SharedSpaces::admit_account`], written down before it asks Telegram anything: a refusal (a flood wait, no
+    /// network) is spaced out like an answer, also across a restart.
+    async fn look_for_account(
+        &self,
+        context: &SpaceContext,
+        parts: &SpaceParts,
+        invite: &InviteRow,
+        progress: &mut InviteProgress,
+        user_id: i64,
+    ) -> Result<(), DomainError> {
+        let mut pace = AdmissionPace::next(progress.admission.as_ref(), user_id, self.deps.clock.now());
+        progress.admission = Some(pace.clone());
+        self.save_progress(parts, &invite.id, progress).await?;
+        if self.admit_account(context, invite, user_id).await? {
+            pace.inside = true;
+            progress.admission = Some(pace);
+            self.save_progress(parts, &invite.id, progress).await?;
+        }
+        Ok(())
+    }
+
     /// Let an account approved for `invite` into both channels, with the right to post. Whatever has not reached a
-    /// channel yet is left for the next pass.
+    /// channel yet is left for a later look; `true` once nothing is.
     ///
     /// Another device of the organizer may have cancelled the invitation and put this account out without this one
     /// knowing. So it only lets in through a link Telegram still takes, and never promotes someone who is not there.
-    async fn admit_account(&self, context: &SpaceContext, invite: &InviteRow, user_id: i64) -> Result<(), DomainError> {
+    async fn admit_account(
+        &self,
+        context: &SpaceContext,
+        invite: &InviteRow,
+        user_id: i64,
+    ) -> Result<bool, DomainError> {
         let Some(secret) = self.invite_secret(&invite.id).await? else {
             // On its way from the device that made the invitation, or gone because another one ended it.
-            return Ok(());
+            return Ok(false);
         };
+        let mut inside = true;
         for (channel_id, link) in channels_and_links(context, &secret) {
             let participants = self.deps.telegram.participants(channel_id).await?;
             let role = participants
@@ -1125,7 +1256,7 @@ impl SharedSpaces {
                 ChannelRole::None => {
                     if self.is_revoked(link).await? {
                         tracing::info!("The link of an approved invitation is revoked; nobody is let in with it");
-                        return Ok(());
+                        return Ok(false);
                     }
                     // `false`: no request reached this channel yet, or the reply to its approval was lost; then they
                     // are in the list next time.
@@ -1135,15 +1266,17 @@ impl SharedSpaces {
                         .decide_join_request(channel_id, user_id, true)
                         .await?
                     {
+                        inside = false;
                         continue;
                     }
                 }
             }
             if !self.deps.telegram.promote_member(channel_id, user_id).await? {
+                inside = false;
                 tracing::info!("An approved account does not show in a channel yet; it is promoted later");
             }
         }
-        Ok(())
+        Ok(inside)
     }
 
     /// Whether Telegram says that nobody can join with `link` any more.
@@ -1170,6 +1303,10 @@ impl SharedSpaces {
 
     /// Read what was posted since the last pass into `progress`: who introduced themselves with this invitation and
     /// whom the organizer gave the keys. `false` when the pass ended before the channel did.
+    ///
+    /// Only the organizer's key that the link carries signs its grant, and only until the keys message that retires it:
+    /// whoever keeps that key (a device that was removed) can post one for another account later. The channel's order
+    /// decides, so a device that reads everything from the start takes the same grants as one that was there.
     async fn scan_invite(
         &self,
         context: &SpaceContext,
@@ -1182,12 +1319,16 @@ impl SharedSpaces {
         let mut known: BTreeSet<i64> = registry.active_members().map(|member| member.user_id).collect();
         known.extend(invite.approved_user_id);
         let crypto = self.deps.crypto.as_ref();
-        let mut owner_keys = vec![crypto.sign_public_key(&member_keys(context)?)?];
-        if let Some(anchor) = self.deps.registry.owner_keys(&context.space_id).await? {
-            owner_keys.extend(anchor.keys.into_values());
-        }
+        let mine = member_keys(context)?;
+        let link_version = secret.owner_key_version.unwrap_or(mine.key_version);
+        let link_key = if link_version == mine.key_version {
+            Some(crypto.sign_public_key(&mine)?)
+        } else {
+            self.owner_key(&context.space_id, link_version).await?
+        };
         for _ in 0..SCAN_PAGES {
-            let page = self.invite_documents(&context.layout, progress.after).await?;
+            let with_keys = progress.link_key_retired_at.is_none();
+            let page = self.documents(&context.layout, progress.after, with_keys).await?;
             let before = progress.clone();
             for (message_id, bytes) in &page.documents {
                 if let Some(hello) = SpaceHello::parse(bytes) {
@@ -1199,15 +1340,40 @@ impl SharedSpaces {
                     } else {
                         tracing::warn!("Ignored a hello that does not prove it holds the invitation");
                     }
-                } else if let Some(grant) = SpaceGrantDocument::parse(bytes)
-                    && progress.granted.is_none()
-                    && grant.space_id == invite.space_id
-                    && grant.invite_id == invite.id
-                    && owner_keys
-                        .iter()
-                        .any(|key| verify_document(crypto.verifier(), key, &grant.document))
+                } else if let Some(grant) = SpaceGrantDocument::parse(bytes) {
+                    if progress.granted.is_none()
+                        && progress.link_key_retired_at.is_none_or(|at| *message_id < at)
+                        && grant.space_id == invite.space_id
+                        && grant.invite_id == invite.id
+                        && link_key
+                            .as_ref()
+                            .is_some_and(|key| verify_document(crypto.verifier(), key, &grant.document))
+                    {
+                        progress.granted = Some(grant.user_id);
+                    }
+                } else if progress.link_key_retired_at.is_none()
+                    && let Some(key) = &link_key
+                    && let Ok(message) = SpaceKeysMessage::parse(bytes)
+                    && let Some(rekey) = retires_owner_key(crypto, &message, context, link_version, key)
                 {
-                    progress.granted = Some(grant.user_id);
+                    // Another keys message may have taken its epoch. The space's own sync tells, once it is past it.
+                    if self.cursor(parts).await? < *message_id {
+                        progress.after = progress.after.max(*message_id - 1);
+                        if *progress != before {
+                            self.save_progress(parts, &invite.id, progress).await?;
+                        }
+                        self.request_sync(parts).await?;
+                        return Ok(false);
+                    }
+                    let recorded = parts.state.get_value(SPACE_OWNER_RETIRED).await?;
+                    let next = self.owner_key(&context.space_id, link_version + 1).await?;
+                    let seen = SeenRetirement {
+                        message_id: *message_id,
+                        epoch: message.epoch,
+                        trusted: next.is_some_and(|next| next == rekey.sign_pub),
+                    };
+                    let epoch = self.position(parts).await?.0;
+                    progress.link_key_retired_at = retired_at(recorded.as_deref(), link_version, epoch, &seen);
                 }
             }
             progress.after = progress.after.max(page.through);
@@ -1219,6 +1385,12 @@ impl SharedSpaces {
             }
         }
         Ok(false)
+    }
+
+    /// The organizer's signing key of `version`, as this person trusts it.
+    async fn owner_key(&self, space_id: &str, version: i64) -> Result<Option<Vec<u8>>, DomainError> {
+        let anchor = self.deps.registry.owner_keys(space_id).await?;
+        Ok(anchor.and_then(|mut anchor| anchor.keys.remove(&version)))
     }
 
     /// Publish the `member` row of `user_id`, who wrote `hello`.
@@ -1656,6 +1828,11 @@ impl SharedSpaces {
     /// The unedited invitation documents among the messages after `after`. Damaged, oversized and deleted ones are
     /// passed over; any other failure ends the scan before its page counts as read.
     pub(super) async fn invite_documents(&self, layout: &VaultLayout, after: i64) -> Result<DocumentPage, DomainError> {
+        self.documents(layout, after, false).await
+    }
+
+    /// [`SharedSpaces::invite_documents`], with the keys messages in their place among them if `with_keys`.
+    async fn documents(&self, layout: &VaultLayout, after: i64, with_keys: bool) -> Result<DocumentPage, DomainError> {
         let messages = self.deps.transport.list_sync_messages(layout, after, SCAN_PAGE).await?;
         let mut page = DocumentPage {
             documents: Vec::new(),
@@ -1664,16 +1841,18 @@ impl SharedSpaces {
         };
         for message in messages {
             page.through = page.through.max(message.message_id);
-            if message.kind != SyncMessageKind::Invite
-                || message.edited
-                || message.size_bytes > MAX_INVITE_DOCUMENT_BYTES
-            {
+            let limit = match message.kind {
+                SyncMessageKind::Invite => MAX_INVITE_DOCUMENT_BYTES,
+                SyncMessageKind::Keys if with_keys => MAX_KEYS_DOCUMENT_BYTES,
+                _ => continue,
+            };
+            if message.edited || message.size_bytes > limit {
                 continue;
             }
             let document = self
                 .deps
                 .transport
-                .download_sync_document(layout, message.message_id, Some(MAX_INVITE_DOCUMENT_BYTES))
+                .download_sync_document(layout, message.message_id, Some(limit))
                 .await;
             match document {
                 Ok(bytes) => page.documents.push((message.message_id, bytes)),
@@ -1733,7 +1912,6 @@ mod tests {
     use super::super::super::test_support::{FakeSpaceCrypto, OWNER_ID, SPACE_ID, member_keys};
     use super::*;
     use crate::sync::test_support::start;
-    use chrono::Utc;
 
     const CARLOS: i64 = 7;
 
@@ -1932,6 +2110,69 @@ mod tests {
         // Registered with another invitation open at the same time; this one only gave them new keys.
         assert!(before(start() + Duration::hours(1), 2));
         assert!(!before(start() + Duration::hours(1), 1));
+    }
+
+    #[test]
+    fn looks_for_an_approved_account_are_spaced_out() {
+        let after = |looks: u32| {
+            (0..looks).fold(None, |pace: Option<AdmissionPace>, _| {
+                Some(AdmissionPace::next(pace.as_ref(), CARLOS, start()))
+            })
+        };
+        let minutes = |looks: u32| after(looks).unwrap().wait().num_minutes();
+        assert!((1..ADMISSION_QUICK_LOOKS).all(|looks| minutes(looks) == 0));
+        let first = ADMISSION_QUICK_LOOKS;
+        let waits: Vec<i64> = (first..first + 7).map(minutes).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
+        assert_eq!(minutes(200), ADMISSION_MAX_MINUTES);
+
+        let progress = InviteProgress {
+            admission: after(first + 1),
+            ..InviteProgress::default()
+        };
+        // As another process finds it.
+        let text = serde_json::to_string(&progress).unwrap();
+        let mut progress: InviteProgress = serde_json::from_str(&text).unwrap();
+        let due = |progress: &InviteProgress, user_id, seconds| {
+            progress.admission_is_due(user_id, start() + Duration::seconds(seconds))
+        };
+        assert!(!due(&progress, CARLOS, 119));
+        assert!(due(&progress, CARLOS, 120));
+        assert!(due(&progress, CARLOS, -1), "the clock went back");
+        assert!(due(&progress, 9, 1), "somebody else was approved");
+        progress.note_hello(30, hello(&link(), 9), &BTreeSet::new());
+        assert!(due(&progress, CARLOS, 1), "somebody with the link is there");
+    }
+
+    #[test]
+    fn what_an_earlier_release_read_of_an_invitation_is_still_read() {
+        let progress: InviteProgress = serde_json::from_str(r#"{"from": 3, "after": 9, "granted": 7}"#).unwrap();
+        assert_eq!((progress.after, progress.granted), (9, Some(CARLOS)));
+        assert!(progress.admission_is_due(CARLOS, start()));
+        assert_eq!(progress.link_key_retired_at, None);
+    }
+
+    #[test]
+    fn a_key_is_retired_by_the_message_that_was_accepted() {
+        let seen = |message_id| SeenRetirement {
+            message_id,
+            epoch: 4,
+            trusted: true,
+        };
+        // Refused at 20 and posted again, with the same keys, at 30.
+        assert_eq!(retired_at(Some(r#"{"1": 30}"#), 1, 4, &seen(20)), Some(30));
+        assert_eq!(
+            retired_at(Some(r#"{"2": 30}"#), 1, 3, &seen(20)),
+            None,
+            "refused, and not accepted yet"
+        );
+        // From a snapshot past it.
+        assert_eq!(retired_at(None, 1, 4, &seen(20)), Some(20));
+        let other = SeenRetirement {
+            trusted: false,
+            ..seen(20)
+        };
+        assert_eq!(retired_at(None, 1, 4, &other), None);
     }
 
     #[test]

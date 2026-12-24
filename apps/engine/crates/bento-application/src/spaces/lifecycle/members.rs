@@ -115,7 +115,6 @@ impl SharedSpaces {
         verified: bool,
         shown: Option<&[String]>,
     ) -> Result<MemberView, DomainError> {
-        let _guard = self.locked().await;
         self.row(space_id).await?;
         let member = self
             .deps
@@ -187,7 +186,7 @@ impl SharedSpaces {
     /// Remove a member: out of both channels, then new keys without them. Returns whether Telegram took them out
     /// already. The removal is done once `SpaceOverview::pending_removals` no longer lists them (S35-R7).
     pub async fn remove_member(&self, space_id: &str, user_id: i64) -> Result<bool, DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let context = self.owned(space_id).await?;
         if self.deps.registry.registry(space_id).await?.is_owner(user_id) {
             return Err(DomainError::simple(
@@ -221,7 +220,7 @@ impl SharedSpaces {
     /// "Reparar acceso": new keys for the current members, and past any epoch whose key this device could not take.
     /// Whoever posted such an epoch is removed from the space (S35-R3).
     pub async fn repair_access(&self, space_id: &str) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         self.owned(space_id).await?;
         let (floor, _) = self.position(&self.parts(space_id)?).await?;
         self.steps
@@ -236,15 +235,16 @@ impl SharedSpaces {
     /// Change this person's keys in one space after `device_id` was removed from the personal vault. Ask only once
     /// the personal vault's own keys were rotated: the new space keys are published under them.
     pub async fn request_rekey(&self, space_id: &str, device_id: &str) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         self.add_rekey(space_id, device_id).await?;
         self.step_members(space_id, &mut ReconcileReport::default()).await;
         Ok(())
     }
 
     /// [`SharedSpaces::request_rekey`] in every mounted shared space. Only records what to do; `reconcile` does it.
+    /// So it waits for no space.
     pub async fn device_removed(&self, device_id: &str) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.shared().await;
         for row in self.deps.spaces.list().await? {
             if row.kind == SpaceKind::Shared && is_mounted(row.state) {
                 match self.add_rekey(&row.space_id, device_id).await {

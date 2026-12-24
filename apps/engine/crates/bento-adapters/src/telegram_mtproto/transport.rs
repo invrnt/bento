@@ -128,7 +128,10 @@ impl MtprotoVaultTransport {
             .collect();
         set_peer_folders(client, folders).await?;
         let peers: Vec<tl::enums::InputPeer> = existing.iter().map(|(_, _, peer)| peer.clone()).collect();
-        cosmetic(add_to_folder(client, &peers).await, "folder")?;
+        {
+            let _guard = self.session.folder_lock.lock().await;
+            cosmetic(add_to_folder(client, &peers).await, "folder")?;
+        }
         let id_of = |role: VaultChannelRole| {
             existing
                 .iter()

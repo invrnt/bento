@@ -146,7 +146,6 @@ impl SharedSpaces {
 
     /// What a link offers and whether it can be joined from here. Reads the link only; asks nobody.
     pub async fn preview_join(&self, link: &str) -> Result<JoinPreview, DomainError> {
-        let _guard = self.locked().await;
         let link = InviteLink::parse(link)?;
         let personal = self.ready_personal().await?;
         let mounted = self.mounted(&link.space_id).await?;
@@ -182,8 +181,8 @@ impl SharedSpaces {
 
     /// Ask to join with `link`. Asking again with the same link carries on with the same join.
     pub async fn join(&self, link: &str) -> Result<JoinRow, DomainError> {
-        let _guard = self.locked().await;
         let link = InviteLink::parse(link)?;
+        let _guard = self.locks.space(&link.space_id).await;
         let now = self.deps.clock.now();
         if link.is_expired(now) {
             return Err(invite_error(SPACE_INVITE_EXPIRED));
@@ -203,6 +202,7 @@ impl SharedSpaces {
             }
             let resumable = join.invite_id == link.invite_id && join.state == JoinState::Cancelled;
             if resumable && self.join_secret(&join.id).await?.is_some() {
+                let _ledger = self.locks.ledger.lock().await;
                 self.require_slot().await?;
                 self.set_join(&mut join, JoinState::WaitingApproval, None).await?;
             }
@@ -261,9 +261,15 @@ impl SharedSpaces {
             state: JoinState::Cancelled,
             ..join.clone()
         };
+        let ledger = self.locks.ledger.lock().await;
+        // Something else may have taken the last place while Telegram answered.
+        if self.unfinished_join(&join.space_id).await?.is_none() {
+            self.require_slot().await?;
+        }
         self.deps.invites.save_join(&given_up).await?;
         self.save_join_secret(&join.id, &secret).await?;
         self.deps.invites.save_join(&join).await?;
+        drop(ledger);
         for join_id in replaced {
             self.forget_join(&join_id).await?;
             self.deps.invites.delete_join(&join_id).await?;
@@ -310,7 +316,9 @@ impl SharedSpaces {
     /// device introduces itself (`space_already_member`): from then on the organizer may have registered this person,
     /// and only leaving the space undoes that.
     pub async fn cancel_join(&self, join_id: &str) -> Result<JoinRow, DomainError> {
-        let _guard = self.locked().await;
+        // Its space never changes; what is decided on is read again.
+        let space_id = self.join_status(join_id).await?.space_id;
+        let _guard = self.locks.space(&space_id).await;
         let mut join = self.join_status(join_id).await?;
         if join.state.is_finished() {
             return Ok(join);
@@ -328,22 +336,19 @@ impl SharedSpaces {
         Ok(join)
     }
 
-    /// Joins that will take one of this device's places for shared spaces (a mounted one has taken it).
-    pub(super) async fn active_joins(&self) -> Result<i64, DomainError> {
-        let mut active = 0;
-        for join in self.deps.invites.joins().await? {
-            if !join.state.is_finished() && !self.mounted(&join.space_id).await? {
-                active += 1;
-            }
-        }
-        Ok(active)
+    /// The spaces of the joins under way: each takes one of this device's places for shared spaces.
+    pub(super) async fn joining(&self) -> Result<Vec<String>, DomainError> {
+        let mut joins = self.deps.invites.joins().await?;
+        joins.retain(|join| !join.state.is_finished());
+        Ok(joins.into_iter().map(|join| join.space_id).collect())
     }
 
     // The reconciler's part
 
-    /// Carry on with every join. One join's failure does not stop the others.
-    pub(super) async fn step_joins(&self, report: &mut ReconcileReport) -> Result<(), DomainError> {
-        let joins = self.deps.invites.joins().await?;
+    /// Carry on with every join of `space_id`. One join's failure does not stop the others.
+    pub(super) async fn step_joins(&self, space_id: &str, report: &mut ReconcileReport) -> Result<(), DomainError> {
+        let mut joins = self.deps.invites.joins().await?;
+        joins.retain(|join| join.space_id == space_id);
         if joins.is_empty() {
             return Ok(());
         }

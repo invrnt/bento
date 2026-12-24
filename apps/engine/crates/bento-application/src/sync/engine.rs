@@ -38,7 +38,7 @@ use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, CURSOR, DEVICE_REMOVED, EPOCH_FLOOR, INITIAL_PUBLISH, LAST_PULL_AT, LAST_PUSH_AT,
     LAST_SKIPPED, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
-    SNAPSHOT_REQUESTED_AT, SPACE_ENTITY_SNAPSHOT_AT, VAULT_SCOPED_KEYS,
+    SNAPSHOT_REQUESTED_AT, SPACE_ENTITIES_READ, SPACE_ENTITY_SNAPSHOT_AT, VAULT_SCOPED_KEYS,
 };
 use bento_domain::vault::{SnapshotPointer, VaultHeader, canonical_json};
 use bento_ports::device::{NotifierPort, new_device};
@@ -107,6 +107,9 @@ pub struct SyncPolicy {
     pub max_snapshot_document_bytes: i64,
     /// Inflated size limit of one batch (the default limit of the crypto adapter stays for snapshots).
     pub max_batch_json_bytes: i64,
+    /// Batches from before this date hold no `space_membership` nor `space_invite`: no release published them yet. A
+    /// device that starts to read these entities does not download older ones (`passed_entities.rs`).
+    pub secret_entities_since: DateTime<Utc>,
 }
 
 impl Default for SyncPolicy {
@@ -126,6 +129,8 @@ impl Default for SyncPolicy {
             max_keys_document_bytes: MIB,
             max_snapshot_document_bytes: 512 * MIB,
             max_batch_json_bytes: 16 * MIB,
+            // 2026-12-01T00:00:00Z.
+            secret_entities_since: DateTime::from_timestamp(1_796_083_200, 0).unwrap_or(DateTime::UNIX_EPOCH),
         }
     }
 }
@@ -139,6 +144,12 @@ pub struct EpochFloor {
 impl EpochFloor {
     pub(super) fn to_json(self) -> Value {
         json!({"epoch": self.epoch, "message_id": self.message_id})
+    }
+
+    pub(super) fn from_json(value: &Value) -> Option<Self> {
+        let epoch = value.get("epoch").and_then(json_int)?;
+        let message_id = value.get("message_id").and_then(json_int)?;
+        Some(Self { epoch, message_id })
     }
 }
 
@@ -412,6 +423,7 @@ impl SyncEngine {
         for key in VAULT_SCOPED_KEYS.iter() {
             self.values.delete(key).await?;
         }
+        self.values.delete(SPACE_ENTITIES_READ).await?;
         self.outbox.clear().await?;
         let mut runtime = self.runtime.lock();
         runtime.rescan();
@@ -448,6 +460,8 @@ impl SyncEngine {
             }
         }
         self.values.set_int(OPS_SINCE_SNAPSHOT, 0).await?;
+        // The snapshot brought them too; without one the pull reads everything.
+        self.note_entities_read(context, covers, self.floor().await?).await?;
         // The bootstrap marker stays until the following pull reaches the tip.
         self.values.set_int(CURSOR, covers).await
     }
@@ -939,6 +953,7 @@ impl SyncEngine {
         if let Some(message_id) = self.take_shared_keys(&mut context).await? {
             cursor = cursor.min(message_id);
         }
+        self.read_passed_entities(&context, cursor).await?;
         let mut own = self.own_batches().await?;
         let mut rebuilt = false;
         let (mut messages, mut batches, mut fields) = (0_i64, 0_i64, 0_i64);
@@ -993,6 +1008,7 @@ impl SyncEngine {
                     self.values.set_json(OWN_BATCHES, &json!(sorted)).await?;
                 }
             }
+            self.note_entities_read(&context, cursor, floor).await?;
             if page_len < self.policy.list_page_size {
                 if removed || !self.settle_epoch_gaps(&mut context, !rebuilt).await? {
                     break;
@@ -1218,7 +1234,11 @@ impl SyncEngine {
     }
 
     /// Ops whose clock is at most the allowed skew ahead of both the message date and this device's clock.
-    fn trusted_ops(&self, operations: Vec<SyncOperation>, sent_at: DateTime<Utc>) -> (Vec<SyncOperation>, i64) {
+    pub(super) fn trusted_ops(
+        &self,
+        operations: Vec<SyncOperation>,
+        sent_at: DateTime<Utc>,
+    ) -> (Vec<SyncOperation>, i64) {
         let limit = hlc_limit_ms(datetime_ms(&self.clock.now()), &[Some(datetime_ms(&sent_at))]);
         let total = operations.len() as i64;
         let mut kept: Vec<SyncOperation> = operations
@@ -1351,7 +1371,7 @@ impl SyncEngine {
         datetime_ms(value) <= datetime_ms(&self.clock.now()) + MAX_CLOCK_SKEW_MS
     }
 
-    fn header_valid(&self, keyring: &VaultKeyring, header: &VaultHeader) -> bool {
+    pub(super) fn header_valid(&self, keyring: &VaultKeyring, header: &VaultHeader) -> bool {
         if !keyring.keys.contains_key(&header.current_epoch) {
             return false;
         }
@@ -1364,14 +1384,8 @@ impl SyncEngine {
     }
 
     pub(super) async fn floor(&self) -> Result<Option<EpochFloor>, DomainError> {
-        let Some(Value::Object(value)) = self.values.get_json(EPOCH_FLOOR).await? else {
-            return Ok(None);
-        };
-        let epoch = value.get("epoch").and_then(json_int);
-        let message_id = value.get("message_id").and_then(json_int);
-        Ok(epoch
-            .zip(message_id)
-            .map(|(epoch, message_id)| EpochFloor { epoch, message_id }))
+        let stored = self.values.get_json(EPOCH_FLOOR).await?;
+        Ok(stored.as_ref().and_then(EpochFloor::from_json))
     }
 
     pub(super) async fn raise_floor(

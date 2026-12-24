@@ -127,8 +127,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val link = linkOf(intent, siteHost)
-        // The intent of an invitation is kept as long as it is open: it is what brings it back (restoreInvitation).
-        if (link is Route.SpaceInvitation || pendingInvitation == null) setIntent(intent)
+        // Only an invitation is read again later (restoreInvitation): any other intent leaves the first one in place.
+        if (link is Route.SpaceInvitation) setIntent(intent)
         openLink(link)
         handleOpenTarget(intent)
     }

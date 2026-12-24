@@ -67,7 +67,7 @@ pub(super) struct SpaceNote {
     pub bulk_trash: BTreeMap<i64, BulkTrash>,
 }
 
-/// Reads and writes the whole document: only the reconciler writes it, under the lifecycle lock.
+/// Reads and writes the whole document: only the reconciler writes it, one pass at a time.
 #[derive(Clone)]
 pub(super) struct NoteStore {
     state: Arc<dyn SyncStateStorePort>,
