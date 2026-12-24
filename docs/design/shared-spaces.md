@@ -456,16 +456,17 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
 - **Taps** (`OpenTargetRouter` in `app`) only move the navigator, so they work the same from a cold start, with the app
   open or behind the lock. A request, a removal, an ended space and unreadable keys open Ajustes › Espacios, which marks
   the space; an admission, someone new, a changed key and a full trash open Actividad; news open Fotos of their space.
-  The last tap wins, the same screen is never opened twice in a row, and nothing about spaces interrupts first run. News
-  of a space that is not here any more say so and leave the app where it was. Coming back from Recents repeats no tap.
+  The last tap wins, the same screen is never opened twice in a row, and no tap on a notice about spaces interrupts
+  first run, whatever it opens; resetting the phone also clears the notices. News of a space that is not here any more
+  say so and leave the app where it was. Coming back from Recents repeats no tap.
 - **Avanzado** (`SpacesSyncGroup`) shows the state and the last sync of each space, from `spaces` of `GET /sync/status`,
   read every 5 s while on screen. The web does not show this yet.
 - **Emulator journeys** S12 and S12b (`SpacesJourneysTest`, [harness](../../apps/android/feature/spaces/e2e/README.md)).
   They turn shared spaces on with the debug option `spaces`; the flag stays off by default.
 - The recovery kit and its page say that they also recover the shared spaces, and the favorite button of a shared space
   says that everyone sees the mark.
-- Not on Android yet: "Incluir lo que la carpeta ya tenía" when a backup folder goes back to Mi espacio, and the line
-  that says that removing a device also renewed the access to the shared spaces.
+- Removing a device says that it also renewed the access to the shared spaces, to who is in one. When a backup folder
+  goes back to Mi espacio, "Incluir lo que la carpeta ya tenía" moves its start point to the beginning too.
 
 ### Stage 40. Integration gate
 

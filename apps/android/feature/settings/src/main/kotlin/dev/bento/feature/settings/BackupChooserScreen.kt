@@ -271,7 +271,11 @@ internal fun FolderChoiceRow(row: BucketRow, choice: FolderChoice, actions: Back
 private fun FolderDestination(row: BucketRow, actions: BackupActions) {
     val folder = row.destination ?: return
     val slot = LocalSpaceSlots.current.backupDestination ?: return
-    slot(folder, { actions.onDestination(row, it) }, { actions.onReloadDestination(row) })
+    slot(
+        folder,
+        { spaceId, everything -> actions.onDestination(row, spaceId, everything) },
+        { actions.onReloadDestination(row) }
+    )
 }
 
 @Composable

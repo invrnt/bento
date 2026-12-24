@@ -252,6 +252,24 @@ class SpaceLibraryUiTest {
     }
 
     @Test
+    fun whatTheFolderHadBeforeIsOfferedForMiEspacio() {
+        val camera = SpaceBackupFolder("s_cam", "Cámara", family.id, sinceMs = 1_733_227_200_000)
+        var question by mutableStateOf(BackupQuestion(camera, SpaceRef.PERSONAL, checking = false))
+        show {
+            SpaceDialogCard("", {}) {
+                BackupQuestionBody(question) { question = question.copy(includeBefore = it) }
+            }
+        }
+        val onward = "El cambio solo cuenta para los que lleguen a partir de ahora."
+        compose.onNodeWithText(onward, substring = true).assertExists()
+        compose.onNodeWithText("Incluir lo que la carpeta ya tenía").performClick()
+        assertTrue(question.everything)
+        compose.onNodeWithText(onward, substring = true).assertDoesNotExist()
+        question = BackupQuestion(camera.copy(spaceId = SpaceRef.PERSONAL_ID), family, checking = false)
+        compose.onNodeWithText("Incluir lo que la carpeta ya tenía").assertDoesNotExist()
+    }
+
+    @Test
     fun aShareGoesBackToMiEspacioOnlyWhenItsSpaceIsGoneAndSaysIt() {
         var selected by mutableStateOf(family.id)
         var spaces by mutableStateOf<SpacesState>(SpacesState.Unknown)

@@ -97,7 +97,7 @@ data class BackupActions(
     val onNotNow: () -> Unit = {},
     val onContinueWithout: () -> Unit = {},
     val onImportTakeout: () -> Unit = {},
-    val onDestination: suspend (BucketRow, spaceId: String) -> SpaceBackupAnswer = { _, _ ->
+    val onDestination: suspend (BucketRow, spaceId: String, everything: Boolean) -> SpaceBackupAnswer = { _, _, _ ->
         SpaceBackupAnswer.Refused("")
     },
     val onReloadDestination: suspend (BucketRow) -> SpaceBackupFolder? = { null }

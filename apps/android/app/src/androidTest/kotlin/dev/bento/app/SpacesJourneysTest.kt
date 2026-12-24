@@ -17,7 +17,6 @@ import dev.bento.api.generated.SpaceResponse
 import dev.bento.api.generated.SpaceUpdateRequest
 import dev.bento.app.navigation.Route
 import dev.bento.data.Invalidations
-import dev.bento.data.SpaceRef
 import dev.bento.data.SpaceValues
 import dev.bento.feature.settings.BackupRepository
 import kotlinx.coroutines.runBlocking
@@ -69,7 +68,7 @@ class SpacesJourneysTest {
         val old = listOf(photo(MediaSeeder.CAMERA, "old_cam"), photo(FAMILY_PATH, "old_family"))
         backUpBothFolders(old)
         val family = joinFamily()
-        saveFolderIn(from = "Mi espacio", to = "Familia", confirm = "Guardar en Familia")
+        saveFolderInFamily(family)
         journey.capture("s12-destination")
 
         val shared = photo(FAMILY_PATH, "new_family")
@@ -97,7 +96,7 @@ class SpacesJourneysTest {
         val old = listOf(photo(MediaSeeder.CAMERA, "old_cam"), photo(FAMILY_PATH, "old_family"))
         backUpBothFolders(old)
         val family = joinFamily()
-        saveFolderIn(from = "Mi espacio", to = "Familia", confirm = "Guardar en Familia")
+        saveFolderInFamily(family)
 
         awaitValue("Ana removes Carlos", SETTLE_MS, stepMs = 1_000) {
             ana.call("DELETE", "/spaces/$family/members/$CARLOS")
@@ -173,10 +172,11 @@ class SpacesJourneysTest {
         return family
     }
 
-    private fun saveFolderIn(from: String, to: String, confirm: String) {
+    /** Points "Family photos" at "Familia", which is [family]. */
+    private fun saveFolderInFamily(family: String) {
         openChooser()
-        changeDestination(from, to, confirm)
-        assertTrue("the engine has it", familySource()?.spaceId != SpaceRef.PERSONAL_ID)
+        changeDestination(from = "Mi espacio", to = "Familia", confirm = "Guardar en Familia")
+        assertEquals("the engine has it", family, familySource()?.spaceId)
     }
 
     /** Ajustes › Respaldo › Elige qué respaldar, with "Family photos" in sight. */
@@ -227,11 +227,11 @@ class SpacesJourneysTest {
         runBlocking { backup.sources() }.firstOrNull { it.label == FAMILY_FOLDER }
 
     /**
-     * Has both devices look at their spaces now instead of at their next tick, up to a minute away. It changes
-     * nothing: there is no such space.
+     * Has the phone look at its spaces now instead of at its next tick, up to a minute away. It changes nothing: there
+     * is no such space. Ana's device cannot be hurried: its API and its worker are separate processes, so it does its
+     * part at its own next tick.
      */
     private fun nudge() {
-        runCatching { ana.call("PATCH", "/spaces/none", """{"notify":true}""") }
         val nothing = SpaceUpdateRequest(color = null, name = null, notify = true)
         runCatching { runBlocking { journey.phone.updateSpace("none", nothing) } }
     }

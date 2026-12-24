@@ -151,7 +151,8 @@ private fun BackupChange(library: SpaceLibraryViewModel, messages: BentoSnackbar
     val saved by library.backup.saved.collectAsStateWithLifecycle()
     question?.let { BackupQuestionDialog(it, library.backup) }
     saved?.let { change ->
-        val text = stringResource(StringsR.string.spaces_backup_done, change.folder, change.target.inSentence())
+        val done = if (change.everything) StringsR.string.spaces_backup_done_all else StringsR.string.spaces_backup_done
+        val text = stringResource(done, change.folder, change.target.inSentence())
         LaunchedEffect(change) {
             messages.show(text, tone = BentoSnackbarTone.Success)
             library.backup.savedShown()

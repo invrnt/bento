@@ -50,6 +50,7 @@
     <string name="spaces_sync_last_now">hace un momento</string>
     <string name="spaces_sync_never">Todavía no se ha sincronizado</string>
     <string name="spaces_sync_unreadable">No se pudo consultar la sincronización.</string>
+    <string name="spaces_recovery_device">También renovamos tu acceso a tus espacios compartidos.</string>
     <string name="spaces_recovery_kit">Este kit también recupera tu acceso a los espacios compartidos.</string>
     <string name="spaces_recovery_section">También recupera tus espacios compartidos.</string>
 </resources>

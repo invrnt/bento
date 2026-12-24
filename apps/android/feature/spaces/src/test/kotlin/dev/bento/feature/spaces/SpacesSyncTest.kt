@@ -57,6 +57,22 @@ class SpacesSyncUiTest {
     }
 
     @Test
+    fun theProgressIsOnlySaidWhileItIsDownloading() {
+        val progress = """{"done":1240,"total":3000}"""
+        show(
+            SyncFixtures.ready(SpaceFixtures.space()),
+            SpacesSyncState(
+                listOf(
+                    status("personal", "bootstrapping", progress = progress),
+                    status(FAMILY, "offline", progress = progress)
+                )
+            )
+        )
+        assertEquals(1, compose.onAllNodesWithText("Descargando", substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Sin conexión. Se reanudará al volver.", substring = true).assertExists()
+    }
+
+    @Test
     fun aStateThisVersionDoesNotKnowIsNotShownRaw() {
         show(SyncFixtures.ready(SpaceFixtures.space()), SpacesSyncState(listOf(status(FAMILY, "something_new"))))
         compose.onNodeWithText("Sin sincronizar", substring = true).assertExists()

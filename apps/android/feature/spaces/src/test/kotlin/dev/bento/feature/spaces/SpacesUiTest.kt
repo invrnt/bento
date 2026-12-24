@@ -21,6 +21,7 @@ import dev.bento.data.SpaceRef
 import dev.bento.data.SpacesRepository
 import dev.bento.data.SpacesState
 import dev.bento.data.UiCache
+import dev.bento.designsystem.component.LocalInSharedSpaces
 import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.component.LocalTopBarContent
 import dev.bento.designsystem.theme.BentoTheme
@@ -165,6 +166,7 @@ class SpacesUiTest {
                 SpacesHost(SpacesNavigation(), viewModel, library = null) { spaceId ->
                     val bar = LocalTopBarContent.current
                     Text("$spaceId bar=${bar != null} shared=${LocalSharedSpace.current?.name}")
+                    Text("member=${LocalInSharedSpaces.current}")
                     bar?.invoke()
                 }
             }
@@ -180,6 +182,7 @@ class SpacesUiTest {
             InMemorySpaceStore(SpaceRef(FAMILY, "Familia"), enabled = true)
         )
         compose.onNodeWithText("personal bar=false shared=null").assertExists()
+        compose.onNodeWithText("member=false").assertExists()
         assertTrue(transport.calls.all { it.path == "/api/spaces" })
     }
 
@@ -187,7 +190,14 @@ class SpacesUiTest {
     fun withTheFlagOnTheShellGetsTheChipAndTheSpace() {
         host(SpaceFixtures.list(SpaceFixtures.space()), InMemorySpaceStore(family, enabled = true))
         compose.onNodeWithText("$FAMILY bar=true shared=Familia").assertExists()
+        compose.onNodeWithText("member=true").assertExists()
         compose.onNodeWithContentDescription("Espacio actual: Familia. Cambiar de espacio").assertExists()
+    }
+
+    @Test
+    fun aSpaceThatEndedIsNotOneThePersonIsIn() {
+        host(SpaceFixtures.list(SpaceFixtures.space(state = "removed")), InMemorySpaceStore(enabled = true))
+        compose.onNodeWithText("member=false").assertExists()
     }
 
     @Test

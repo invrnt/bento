@@ -64,7 +64,9 @@ class ActivityStore @Inject constructor(
 
     private val snapshot = MutableStateFlow(ActivityOverview())
     private val refreshRequests = MutableStateFlow(0)
-    private val dismissSpaceFailed = MutableStateFlow(false)
+
+    /** The ended space whose `Entendido` failed. */
+    private val notDismissed = MutableStateFlow<String?>(null)
 
     @OptIn(FlowPreview::class)
     private val polling = channelFlow {
@@ -85,13 +87,13 @@ class ActivityStore @Inject constructor(
         engine.state,
         failures.entries,
         spaces.state,
-        dismissSpaceFailed
-    ) { loaded, state, imports, shared, dismissFailed ->
+        notDismissed
+    ) { loaded, state, imports, shared, failedId ->
         loaded.copy(
             engine = state,
             importFailures = imports,
             spaceNames = spaceNames(shared),
-            dismissSpaceFailed = dismissFailed
+            dismissSpaceFailed = shared.lists(failedId)
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_MS), ActivityOverview())
 
@@ -181,12 +183,12 @@ class ActivityStore @Inject constructor(
 
     /** `Entendido` on a space that ended: takes it off the list, and its notice with it. */
     suspend fun dismissSpace(spaceId: String): Boolean {
-        dismissSpaceFailed.value = false
+        notDismissed.value = null
         val ok = attempt { spaces.dismiss(spaceId) } is Outcome.Ok
         // It may be gone already, dismissed from Ajustes › Espacios or the switcher.
         if (!ok) spaces.refresh()
-        val listed = (spaces.state.value as? SpacesState.Ready)?.find(spaceId) != null
-        dismissSpaceFailed.value = !ok && listed
+        val listed = spaces.state.value.lists(spaceId)
+        notDismissed.value = spaceId.takeIf { !ok && listed }
         refresh()
         return ok || !listed
     }
@@ -204,6 +206,10 @@ class ActivityStore @Inject constructor(
         const val AUTO_START_COOLDOWN_MS = 2 * 60_000L
     }
 }
+
+/** Whether [spaceId] is still in the list: once it is gone, by whatever way, a failed `Entendido` is no news. */
+internal fun SpacesState.lists(spaceId: String?): Boolean =
+    spaceId != null && (this as? SpacesState.Ready)?.find(spaceId) != null
 
 private fun spaceNames(state: SpacesState): Map<String, String> = (state as? SpacesState.Ready)?.shared.orEmpty()
     .mapNotNull { space -> space.name?.ifBlank { null }?.let { space.id to it } }

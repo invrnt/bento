@@ -101,9 +101,10 @@ class OpenTargetRouterTest {
         val nav = Navigator(listOf(Route.Onboarding))
         val router = router(nav)
         answer("space_family").complete(true)
-        router.open(OpenTarget.Spaces)
-        router.open(OpenTarget.SpaceNews("space_family"))
-        runCurrent()
+        listOf(OpenTarget.Spaces, OpenTarget.Activity, OpenTarget.SpaceNews("space_family")).forEach {
+            router.open(it)
+            runCurrent()
+        }
         assertEquals(listOf<Route>(Route.Onboarding), stack(nav))
     }
 }

@@ -24,8 +24,8 @@ internal class OpenTargetRouter(
         opening?.cancel()
         opening = null
         when {
-            // Shared spaces come after first run: what is being set up stays on screen.
-            target.isAboutSpaces && navigator.inSetup -> Unit
+            // An old notification may still be there after a reset: what is being set up stays on screen.
+            target.waitsForSetup && navigator.inSetup -> Unit
 
             target is OpenTarget.SpaceNews -> opening = scope.launch { openNews(target) }
 
@@ -44,6 +44,7 @@ internal class OpenTargetRouter(
         if (TopLevel.of(route) != null || navigator.current != route) navigator.navigate(route)
     }
 
-    private val OpenTarget.isAboutSpaces: Boolean
-        get() = this == OpenTarget.Spaces || this is OpenTarget.SpaceNews
+    /** Everything a notice about shared spaces opens; Actividad, also for the rest: it has nothing to say before. */
+    private val OpenTarget.waitsForSetup: Boolean
+        get() = this == OpenTarget.Spaces || this == OpenTarget.Activity || this is OpenTarget.SpaceNews
 }

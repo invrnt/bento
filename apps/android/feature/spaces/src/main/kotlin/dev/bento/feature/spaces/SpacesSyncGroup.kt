@@ -79,7 +79,8 @@ internal fun syncText(resources: Resources, status: SyncSpaceStatusResponse, now
 
 private fun syncStateText(resources: Resources, status: SyncSpaceStatusResponse): String {
     val progress = status.bootstrap
-    if (progress != null && progress.total > 0) {
+    // The engine keeps the progress while it is offline, paused or failing: then that is what there is to say.
+    if (status.state == "bootstrapping" && progress != null && progress.total > 0) {
         return resources.getString(
             StringsR.string.spaces_sync_bootstrapping_progress,
             BentoFormat.count(resources, progress.done),

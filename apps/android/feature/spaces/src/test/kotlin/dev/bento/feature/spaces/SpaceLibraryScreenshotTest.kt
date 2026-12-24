@@ -176,6 +176,16 @@ class SpaceLibraryScreenshotTest {
     @Test fun backupOfAnEndedSpace() =
         backup("backup-question-ended", BackupQuestion(ended, family, checking = false))
 
+    @Test fun backupWithWhatItHad() = backup(
+        "backup-question-before",
+        BackupQuestion(
+            camera.copy(sinceMs = 1_733_227_200_000),
+            SpaceRef.PERSONAL,
+            checking = false,
+            includeBefore = true
+        )
+    )
+
     @Test fun backupNotApplied() = backup(
         "backup-question-not-applied",
         BackupQuestion(camera, SpaceRef.PERSONAL, checking = false, error = BackupChoiceError.NotApplied)

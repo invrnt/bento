@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.bento.designsystem.component.LocalInSharedSpaces
 import dev.bento.designsystem.component.LocalTopBarContent
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.testing.FakeApiTransport
@@ -137,6 +138,26 @@ class RecoveryUiTest {
         }
         compose.onNodeWithText("Guarda tu nuevo kit de recuperación").assertExists()
         compose.onNodeWithText("Más tarde").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRemovalSaysItAlsoRenewedTheAccessToSharedSpacesOnlyToWhoIsInOne() {
+        var occasion by mutableStateOf(KitOccasion.NewAfterRemoval)
+        var member by mutableStateOf(true)
+        compose.setContent {
+            BentoTheme {
+                CompositionLocalProvider(LocalInSharedSpaces provides member) {
+                    RecoveryKitContent(RecoveryKitUi(code, occasion), {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val line = "También renovamos tu acceso a tus espacios compartidos."
+        compose.onNodeWithText(line).assertExists()
+        occasion = KitOccasion.Rotated
+        compose.onNodeWithText(line).assertDoesNotExist()
+        occasion = KitOccasion.NewAfterRemoval
+        member = false
+        compose.onNodeWithText(line).assertDoesNotExist()
     }
 
     @Test

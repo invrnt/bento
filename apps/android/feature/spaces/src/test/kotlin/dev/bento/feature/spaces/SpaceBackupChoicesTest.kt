@@ -19,9 +19,13 @@ import org.junit.Test
 class SpaceBackupChoicesTest {
     private val camera = SpaceBackupFolder("s_cam", "Cámara", SpaceRef.PERSONAL_ID)
     private val sent = mutableListOf<String>()
+    private val everything = mutableListOf<Boolean>()
 
-    private fun saves(folder: (String) -> SpaceBackupFolder): suspend (String) -> SpaceBackupAnswer = { spaceId ->
+    private fun saves(
+        folder: (String) -> SpaceBackupFolder
+    ): suspend (String, Boolean) -> SpaceBackupAnswer = { spaceId, all ->
         sent += spaceId
+        everything += all
         SpaceBackupAnswer.Saved(folder(spaceId))
     }
 
@@ -54,10 +58,29 @@ class SpaceBackupChoicesTest {
     }
 
     @Test
+    fun `what the folder had before only goes to Mi espacio, and when it is asked for`() = runTest {
+        val choices = SpaceBackupChoices(backgroundScope)
+        val shared = camera.copy(spaceId = family.id, sinceMs = 1_733_227_200_000)
+        fun answer(from: SpaceBackupFolder, target: SpaceRef, include: Boolean) {
+            choices.ask(from, target, saves { from.copy(spaceId = it) }) { from }
+            runCurrent()
+            choices.includeBefore(include)
+            choices.confirm()
+            runCurrent()
+        }
+        answer(shared, SpaceRef.PERSONAL, include = false)
+        answer(shared, SpaceRef.PERSONAL, include = true)
+        assertEquals(BackupSaved("Cámara", SpaceRef.PERSONAL, everything = true), choices.saved.value)
+        answer(shared.copy(spaceId = SpaceRef.PERSONAL_ID), family, include = true)
+        answer(shared.copy(sinceMs = 0), SpaceRef.PERSONAL, include = true)
+        assertEquals(listOf(false, true, false, false), everything)
+    }
+
+    @Test
     fun `while it is being saved it cannot be closed`() = runTest {
         val gate = CompletableDeferred<SpaceBackupAnswer>()
         val choices = SpaceBackupChoices(backgroundScope)
-        choices.ask(camera, family, { gate.await() }) { camera }
+        choices.ask(camera, family, { _, _ -> gate.await() }) { camera }
         runCurrent()
         choices.confirm()
         runCurrent()

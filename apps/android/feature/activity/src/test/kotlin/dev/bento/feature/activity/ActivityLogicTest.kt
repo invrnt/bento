@@ -1,11 +1,15 @@
 package dev.bento.feature.activity
 
+import dev.bento.api.BentoJson
+import dev.bento.api.generated.SpaceResponse
+import dev.bento.data.SpacesState
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.engine.DegradedReason
 import dev.bento.engine.EngineState
 import dev.bento.feature.settings.BackupPolicy
 import dev.bento.feature.settings.BackupStatus
 import dev.bento.feature.settings.WaitReason
+import dev.bento.testing.SpaceFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -132,6 +136,22 @@ class ActivityLogicTest {
         val waiting = BackupStatus(pending = 340, waiting = mapOf("wifi" to 340))
         assertEquals(StatusLine.Waiting(340, WaitReason.Wifi), f.overview(backup = waiting).status)
         assertEquals(StatusLine.UpToDate, f.overview(backup = waiting, backupOn = false).status)
+    }
+
+    @Test
+    fun aFailedEntendidoIsOnlySaidWhileThatSpaceIsListed() {
+        fun listing(vararg ids: String) = SpacesState.Ready(
+            spaces = ids.map {
+                BentoJson.decodeFromString(SpaceResponse.serializer(), SpaceFixtures.space(it, state = "removed"))
+            },
+            limit = 4,
+            canCreate = true,
+            joins = emptyList()
+        )
+        assertTrue(listing("space_family", "space_trip").lists("space_family"))
+        assertFalse("another device took it off", listing("space_trip").lists("space_family"))
+        assertFalse("nothing failed", listing("space_family").lists(null))
+        assertFalse(SpacesState.Disabled.lists("space_family"))
     }
 
     @Test
