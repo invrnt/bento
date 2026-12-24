@@ -129,7 +129,74 @@ The Sync channel's message order is the order of authority. A receiver checks ea
 - **Two creators of one id.** Members who are apart create the same dated folders. The first accepted creation in the channel names the creator on every device: a creation (the op that carries `created_at`) that meets a row without an author records its signer, and later ones change nothing. That is why posting records nobody: a batch of somebody else may already be in the channel. Batches below the epoch floor name nobody. One case is left: a device that goes back for a batch it could not open (a lost epoch key) reads it out of order and may name the other creator.
 - **Parents.** An op never puts an item inside a folder of another space, nor a file inside a folder that was purged here: it goes to the root of its space. A folder nobody has sent yet keeps its place, and the item appears in it when it arrives; items of other spaces that waited under that id go to their own root.
 - A device **emits** a purge only when the rule above allows it. Automatic trash expiry and "Vaciar papelera" skip what the person may not purge; those items wait for a device of their creator or of the owner.
-- Remote deletion follows the same line by construction: a member can delete only the Telegram messages their own account posted, the owner any.
+- Remote deletion follows the same line by construction: a member can delete only the Telegram messages their own account posted, the owner any. What Bento asks Telegram to delete is limited further ([below](#which-messages-a-blob-may-touch)).
+- A `member` op names its row with the plain decimal user id; any other spelling of it is `invalid`.
+
+### What a value may say
+
+A signature proves who sent a value, not that it makes sense. Every receiver checks each field when it applies it, in
+batches and snapshots alike and in the personal space too (`bento_adapters::sync::mapping`). A field that fails is
+dropped with a warning; the rest of the op, and of the batch, applies.
+
+- **Ids** of folders, assets, albums, blobs, thumbnails and packs are one plain path component of at most 64 characters
+  (letters, digits, `-`, `_`, `.`; no leading or trailing dot, no Windows device name, not `playback`), and a synced
+  blob is never a `local_` one (`bento_domain::ids`). All ids of every released version are. An op with another id is
+  skipped. Whatever makes a path from an id checks it again.
+- **Numbers** have ranges: sizes 0 to 64 TiB, dimensions up to 1,000,000, rotation 0, 90, 180 or 270, coordinates on the
+  globe, part sizes up to 4 GiB. **Dates** are of the years 1 to 9999, `taken_local` starts with a real day, and texts
+  have at most 4,096 characters.
+- **Lists of values that may grow** (`asset.kind`, `media_subtype`, `placement`, `taken_source`; `blob.kind`,
+  `encryption_mode`) are stored as they came when they look like such a value (up to 32 letters, digits, `-`, `_`, `.`),
+  and read as unknown: the asset shows as a plain file, the blob is not used. A local edit leaves them alone, so after
+  an update the device reads them without anyone sending them again.
+- `asset.mode` is closed: an item of an unknown mode would show in no view.
+
+A dropped field records no clock, so every device ends with the newest value that passes, whatever the order. The price
+is that **a rule cannot be widened later in place**: older devices never keep what they dropped. A new `mode`, a larger
+range or another id shape needs a new field.
+
+A row that cannot be read, from before these rules or from a newer version, is left out by itself: it does not stop a
+listing, a total or a purge.
+
+### Which messages a blob may touch
+
+The `parts` of a blob say in which channel and message each piece is. They come from other people, and it is this
+person's Telegram account that would read or delete them. So they are never taken as they are:
+
+- **Only the Files channel of the blob's own space**, the one this device recorded when it created or joined the space
+  (`spaces.files_channel_id`; `vault.layout` for the personal space), compared in marked (`-100…`) or bare form. An op or
+  snapshot with a part elsewhere has its `parts` dropped, and the blob store checks again before it reads or deletes
+  anything. Deleting messages exists for channels only in the MTProto adapter.
+- **At most 10,000 parts** per blob, contiguous from 0. An upload uses larger parts rather than more.
+- **Deleting** leaves alone every message that a blob of another asset also names. In a shared space the message must
+  also hold the document this very blob uploaded: its name comes from the space, asset, kind, content hash, size, blob id
+  and part number, so it can be worked out from the row and tells apart an upload of somebody else that no row names yet.
+- A part that is not this blob's to delete, or that Telegram does not let this person delete, is skipped, and the purge
+  ends as usual. The message may stay in the channel; it is encrypted and nothing points to it.
+
+The channels of a vault or a space never change, so no legitimate blob has parts elsewhere. What a device kept from a
+vault it no longer uses could not be read before either; now its purge ends too.
+
+Previews, thumbnails and thumbnail packs only show on items of their own space. An original that another member added does
+not count as this person's copy when a phone frees up space.
+
+### Trash
+
+`deleted_at` is a value of whoever trashed the item. In a shared space it decides *whether* something is in the trash,
+never *for how long*:
+
+- Each device keeps in `trash_seen` (local, never synced) when it first saw an item of a shared space in the trash, by its
+  own clock. Retention, `purge_at` and the notices of what others trashed count from there. An item trashed on this
+  device counts from its `deleted_at`, which is the same moment.
+- Another date for something already in the trash moves nothing. Restoring ends the count, and trashing again starts a new
+  one. A date in the future counts from now, and `GET /trash` shows it as now.
+- What arrives already in the trash, in a batch or in the snapshot of a new device, counts from its arrival.
+- A trashed folder waits for the last thing that got there: something moved or uploaded into it later gives the whole
+  folder its days again.
+- Devices see things at different times, so each has its own date. The first device that may purge the item (its
+  creator's or the owner's) does it for everyone with an ordinary `purge` op.
+- What was in a shared trash when the device upgraded (migration 0020) counts from the upgrade.
+- The personal space goes by `deleted_at`, as always.
 
 ### Snapshots
 
@@ -509,9 +576,13 @@ requirement.
   This also holds for the personal space and does not depend on the flag.
 - **R9, authorship below the floor.** A batch of someone else that lands below the floor is opened once. If an active
   member signed it, the folders, assets and albums it creates are reserved for them (`space.reserved_creators`, at most
-  10,000) and ops of anyone else on those items are refused and counted in `skipped_ops`, until the author sends them
+  10,000, of them at most 2,000 of one person; removing somebody frees theirs) and ops of anyone else on those items are refused and counted in `skipped_ops`, until the author sends them
   again. *Limits*: no reservation when the author's keys changed before the batch was read, or on a device that
   bootstrapped past it.
+- **Own batches.** A batch below the floor that this device posted is signed and sent again, so it has to be sure it is
+  its own. It keeps the digest of each document it posts (`space.own_digests`) and takes a message for its own only when
+  the document is that one or, for messages from before the digests, when this person's keys signed it. Anything else in
+  its place is skipped with reason `signature`.
 
 #### Personal snapshots and released versions
 

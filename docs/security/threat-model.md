@@ -1,6 +1,6 @@
 # Threat model
 
-Describes Bento 0.1.x as implemented on `main` (2026-12-07).
+Describes Bento 0.5.x. The part about [shared spaces](#shared-spaces) was written on 2026-12-24, before their release.
 Formats and protocols are specified in [`docs/architecture/telegram-first.md`](../architecture/telegram-first.md).
 The user-facing summary is [privacy and security](../user/en/privacy-and-security.md). Bento has **not** had an
 external security audit; one is planned before 1.0 ([ROADMAP](../../ROADMAP.md)).
@@ -41,8 +41,9 @@ data. The only hosted component is a stateless pairing relay, used for a few min
 - Pairing: SPAKE2 over the 40-bit secret, key confirmation, then AES-256-GCM with counter nonces, plus a 24-bit
   emoji SAS. The fallback through the Sync channel uses commit-then-reveal X25519 and a mandatory SAS confirmation
   on the new device.
-- Libraries: the RustCrypto crates (`aes-gcm`, `hkdf`, `hmac`, `sha2`, `subtle`), `x25519-dalek` and `spake2`, the
-  same build on desktop, CLI and Android.
+- Shared spaces: every change also carries a strict Ed25519 signature of its author, inside the encryption.
+- Libraries: the RustCrypto crates (`aes-gcm`, `hkdf`, `hmac`, `sha2`, `subtle`), `x25519-dalek`, `ed25519-dalek` and `spake2`,
+  the same build on desktop, CLI and Android.
 
 ## Adversaries
 
@@ -178,6 +179,80 @@ and WebSocket request then needs `Authorization: Bearer <token>` (`401 api_token
 sends it when `BENTO_API_TOKEN` is set next to `--api-url` / `BENTO_API_URL`. The browser web client does **not**
 send a bearer token, so a token-protected headless API cannot be used from the browser UI; use the desktop app for
 a UI, and the plain headless mode only on a single-user machine you trust. Keep `HOST` on loopback.
+
+## Shared spaces
+
+Shared spaces are off by default (`spaces_enabled`) while they are finished. This section describes them as
+implemented.
+
+A shared space is a library that several people use, each with their own Telegram account and their own Bento. It
+has two private channels, separate from everyone's personal vault, and its own keys. Every person has a signing key
+and an encryption key per space. The person who creates the space is its organizer. The format is in
+[shared spaces](../architecture/shared-spaces.md).
+
+Being in a shared space never gives access to anyone's personal vault or to their other spaces.
+
+### What Bento guarantees
+
+- Telegram and people outside the space cannot read its content.
+- Every change is signed by the person who made it, and every device checks the signature and that person's rights.
+  The app is not trusted to have hidden a button.
+- Only the organizer adds or removes people, renames or deletes the space, and publishes its snapshots.
+- Only the person who added an item, or the organizer, can delete it for good. Items stay in the trash for the
+  retention time, counted from when each device saw them there, whatever date the change claims.
+- What other people send never chooses which Telegram messages your account reads or deletes: a file's pieces are only
+  looked for in the Files channel of its own space, and only the documents that very file uploaded are deleted.
+- Ids, numbers, dates and lists that other devices send are checked before they are stored. A value that makes no sense
+  is dropped; it does not stop the others, a listing or a purge.
+- After a removal, new content uses keys that the removed person does not get.
+
+### 10. A current member acting maliciously
+
+They can read, copy and leak everything in the space. They can rename, move and send to the trash anything, and
+replace the preview, thumbnail or recognised text of someone else's item; Bento does not show who replaced those. They
+cannot replace the original of somebody else's item or delete it for good. They can fill the space with junk: there is
+no quota per person. They can keep things in the trash longer than the retention time, and give what they add a false
+date so that it is not told as new. **Mitigations:** the trash, the notice about bulk deletions, the name of who added
+or trashed each item, and removal by the organizer. The notice counts by each device's clock, so a device that was off
+for days may tell at once what was trashed over them.
+
+### 11. A removed member
+
+They keep what their devices downloaded and the old keys. Old content is not encrypted again; what protects it is
+that Telegram no longer lets them into the channels. If Telegram gave them the old messages, they could read them.
+Telegram together with a removed member might also present changes signed before the removal to a device that is
+still downloading the space for the first time.
+
+### 12. Someone who has an invitation link
+
+The link is a secret, valid for 7 days and for one person. It does not open the space: the organizer has to admit
+the Telegram account, whose name and photo can be imitated. A current member who has the link can introduce their
+own keys in the guest's name, so that the invitation goes to the wrong keys or is spoiled. Telegram can substitute
+the guest's keys if it can read the link, for example because it was sent in a Telegram chat. **Comparing the
+safety emojis detects both.** It is optional for someone new and required to give a member new keys.
+
+### 13. Telegram, for a shared space
+
+It knows which accounts share a space, and the sizes and times of what they post. It can withhold or delete
+messages. It cannot read content, sign as a member or change roles. If the organizer's account is deleted or banned,
+the space ends for everyone.
+
+### 14. A stolen or hostile device of a member
+
+Until it is removed it can do whatever that person can. Removing it changes that person's keys in every shared
+space. If it is hostile and still has its Telegram session, it can race that change and take over the membership;
+the organizer then has to remove that person, whose account cannot come back to the same space.
+
+### Limits to know
+
+- A person's recovery kit and their Telegram account together open every shared space they belong to.
+- If the organizer loses every device and the kit, nobody can invite or remove people. Ownership cannot be
+  transferred.
+- When a space ends, Bento deletes its keys, items and cached files from the members' devices. Only what somebody
+  copied to their own space or downloaded stays.
+- Emptying the trash by hand deletes at once whatever that person may delete, however recently it got there.
+- Messages Bento may not or does not dare to delete can stay in the space's channel, encrypted.
+- Shared spaces have had an internal code review, not an external audit.
 
 ## Out of scope
 

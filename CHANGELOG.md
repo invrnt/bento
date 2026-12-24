@@ -39,6 +39,14 @@ turns `[Unreleased]` into the dated release section.
 - **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and
   undoing a copy made by mistake also stops the uploads that were still waiting.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
+- **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken
+  date no longer hides the photo timeline.
+
+### Security
+
+- **Sync**: ids, sizes, dates and lists that arrive from other devices are checked before they are stored, and Bento
+  reads and deletes Telegram messages of your files only in the Files channel they belong to.
+- **CLI**: control characters in file, folder and people names can no longer change what the terminal shows.
 
 ## [0.5.0] - 2026-12-17
 
