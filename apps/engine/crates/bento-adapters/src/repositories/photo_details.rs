@@ -14,7 +14,8 @@ use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{BlobRefModel, Model, read_column};
 use crate::repositories::batching::{chunks, in_condition};
-use crate::repositories::mappers::blob_refs_with_parts;
+use crate::repositories::mappers::blob_refs_by_id;
+use crate::repositories::space_filter::BLOB_OF_ITS_SPACE;
 use crate::repositories::space_filter::in_scope;
 
 const ACTIVE: [JobStatus; 3] = [JobStatus::Queued, JobStatus::Running, JobStatus::Retrying];
@@ -120,7 +121,9 @@ impl SQLitePhotoDetails {
                      thumbnail_pack_entries.height FROM thumbnail_pack_entries \
                      JOIN thumbnail_packs ON thumbnail_packs.id = thumbnail_pack_entries.pack_id \
                      JOIN blob_refs ON blob_refs.id = thumbnail_packs.blob_ref_id \
-                     WHERE {condition} AND thumbnail_packs.deleted_at IS NULL"
+                     JOIN assets ON assets.id = thumbnail_pack_entries.asset_id \
+                     WHERE {condition} AND thumbnail_packs.deleted_at IS NULL \
+                     AND thumbnail_packs.space_id = assets.space_id"
                 ))?;
                 let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<i64>>(2)?, row.get::<_, Option<i64>>(3)?))
@@ -303,7 +306,7 @@ impl SQLitePhotoDetails {
         self.db.with_conn(|conn| {
             Ok(conn
                 .query_row(
-                    "SELECT coalesce(sum(size_bytes), 0) FROM blob_refs WHERE kind IN (?, ?, ?) AND backend = ?",
+                    "SELECT CAST(total(size_bytes) AS INTEGER) FROM blob_refs WHERE kind IN (?, ?, ?) AND backend = ?",
                     [
                         BlobKind::Thumbnail.as_str(),
                         BlobKind::ThumbnailPack.as_str(),
@@ -322,7 +325,9 @@ impl SQLitePhotoDetails {
             let columns = BlobRefModel::COLUMNS.len();
             let sql = format!(
                 "SELECT {}, thumbnails.width, thumbnails.height, thumbnails.created_at FROM blob_refs \
-                 JOIN thumbnails ON thumbnails.blob_ref_id = blob_refs.id WHERE thumbnails.asset_id = ?",
+                 JOIN thumbnails ON thumbnails.blob_ref_id = blob_refs.id \
+                 JOIN assets ON assets.id = thumbnails.asset_id \
+                 WHERE thumbnails.asset_id = ? AND {BLOB_OF_ITS_SPACE}",
                 BlobRefModel::select_columns("blob_refs")
             );
             let mut statement = conn.prepare(&sql)?;
@@ -336,12 +341,12 @@ impl SQLitePhotoDetails {
             })?;
             let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             let models: Vec<BlobRefModel> = rows.iter().map(|row| row.0.clone()).collect();
-            let refs = blob_refs_with_parts(conn, &models)?;
+            let refs = blob_refs_by_id(conn, &models)?;
             Ok(rows
                 .into_iter()
-                .zip(refs)
-                .map(|((_, width, height, created_at), blob)| {
-                    (width.unwrap_or(0).max(height.unwrap_or(0)), created_at, blob)
+                .filter_map(|(model, width, height, created_at)| {
+                    let blob = refs.get(&model.id)?.clone();
+                    Some((width.unwrap_or(0).max(height.unwrap_or(0)), created_at, blob))
                 })
                 .collect())
         })?;

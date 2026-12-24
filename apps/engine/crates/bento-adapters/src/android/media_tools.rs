@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use bento_domain::assets::{Asset, AssetKind};
 use bento_domain::errors::DomainError;
+use bento_domain::ids::path_component;
 use bento_domain::playback::{PlaybackSpec, TRANSCODE_UNSUPPORTED};
 use bento_domain::storage::BlobKind;
 use bento_ports::media::GeneratedMediaFile;
@@ -190,7 +191,8 @@ impl BridgeMediaGenerator {
 }
 
 fn target_dir(cache_dir: &Path, asset_id: &str) -> Result<PathBuf, BridgeError> {
-    let target = cache_dir.join(asset_id);
+    let name = path_component(asset_id).map_err(|_| BridgeError::io("the asset id cannot name a directory"))?;
+    let target = cache_dir.join(name);
     std::fs::create_dir_all(&target).map_err(|_| BridgeError::io("cannot create the output directory"))?;
     Ok(target)
 }
@@ -370,7 +372,7 @@ impl BridgePDFPageRenderer {
 
     pub async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
         let bridge = Arc::clone(&self.bridge);
-        let target = self.output_dir.join(asset_id);
+        let target = self.output_dir.join(path_component(asset_id)?);
         let source = source_path.to_path_buf();
         let max_pages = self.max_pages;
         Ok(

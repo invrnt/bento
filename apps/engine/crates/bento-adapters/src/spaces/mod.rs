@@ -12,6 +12,8 @@ mod repository;
 #[cfg(test)]
 mod repository_tests;
 
+pub(crate) mod trash_seen;
+
 pub use attribution::SQLiteSpaceAttribution;
 pub use cleanup::SQLiteSpaceCleanup;
 pub use invites::SQLiteSpaceInvites;

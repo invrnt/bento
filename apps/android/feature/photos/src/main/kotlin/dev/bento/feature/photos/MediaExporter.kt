@@ -31,7 +31,7 @@ class MediaExporter @Inject constructor(@ApplicationContext private val context:
     /** Decrypts [asset] into a temporary file and returns its content URI. */
     suspend fun temporaryCopy(asset: AssetResponse): Uri = withContext(Dispatchers.IO) {
         pruneOldCopies()
-        val dir = File(shareDir, asset.id).apply { mkdirs() }
+        val dir = File(shareDir, safeName(asset.id)).apply { mkdirs() }
         val file = File(dir, safeName(asset.filename))
         if (!file.exists() || file.length() != asset.sizeBytes) {
             val tmp = File(dir, ".${file.name}.part")

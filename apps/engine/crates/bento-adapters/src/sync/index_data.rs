@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use rusqlite::Connection;
 use rusqlite::types::Value as SqlValue;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
@@ -160,7 +160,13 @@ impl AssetIndexData {
 
     // Writes from applied ops (after the apply transaction committed)
 
+    /// An asset this device does not have is left out: its rows have no asset to hang from, and an error here would be
+    /// retried before every later batch.
     pub async fn write(&self, asset_id: &str, fields: &Map<String, Value>) -> Result<(), DomainError> {
+        if !self.asset_exists(asset_id).await? {
+            tracing::info!(target: LOGGER, "Skipped the synced index of an unknown asset");
+            return Ok(());
+        }
         if fields.contains_key("ocr_text") || fields.contains_key("pdf_pages") {
             self.write_text(asset_id, fields).await?;
         }
@@ -182,6 +188,19 @@ impl AssetIndexData {
         })
         .await?;
         self.vectors.remove_asset(asset_id, None).await
+    }
+
+    async fn asset_exists(&self, asset_id: &str) -> Result<bool, DomainError> {
+        let owned = asset_id.to_owned();
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| {
+                conn.query_row("SELECT 1 FROM assets WHERE id = ?", [&owned], |_| Ok(()))
+                    .optional()
+                    .map(|found| found.is_some())
+                    .map_err(sql_error)
+            })
+        })
+        .await
     }
 
     async fn write_text(&self, asset_id: &str, fields: &Map<String, Value>) -> Result<(), DomainError> {
@@ -501,7 +520,8 @@ fn pages(value: Option<&Value>) -> Vec<(i64, String)> {
 }
 
 fn block_id(asset_id: &str, page_number: Option<i64>) -> String {
-    let suffix = page_number.map(|page| format!("_p{page}")).unwrap_or_default();
+    // No id has a `:`, so the page of one asset is never the id of another one's text.
+    let suffix = page_number.map(|page| format!(":p{page}")).unwrap_or_default();
     truncate(&format!("ocrsync_{asset_id}{suffix}"), 58)
 }
 
@@ -521,7 +541,7 @@ mod tests {
 
     #[test]
     fn block_ids_are_capped() {
-        assert_eq!(block_id("asset_1", Some(3)), "ocrsync_asset_1_p3");
+        assert_eq!(block_id("asset_1", Some(3)), "ocrsync_asset_1:p3");
         assert_eq!(block_id("asset_1", None), "ocrsync_asset_1");
         assert_eq!(block_id(&"x".repeat(80), Some(1)).chars().count(), 58);
     }

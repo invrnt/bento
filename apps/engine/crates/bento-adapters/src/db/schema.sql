@@ -1,4 +1,4 @@
--- SQLite schema of the Bento catalog at Alembic head `0019_space_transfers` (apps/api/migrations), generated
+-- SQLite schema of the Bento catalog at Alembic head `0020_trash_seen` (apps/api/migrations), generated
 -- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
 -- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
 -- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
@@ -660,6 +660,16 @@ CREATE TABLE space_transfer_folders (
 	PRIMARY KEY (transfer_id, idx), 
 	FOREIGN KEY(transfer_id) REFERENCES space_transfers (id) ON DELETE CASCADE
 );
+CREATE TABLE trash_seen (
+	entity VARCHAR(16) NOT NULL, 
+	entity_id VARCHAR(64) NOT NULL, 
+	space_id VARCHAR(64) NOT NULL, 
+	deleted_at DATETIME, 
+	seen_at DATETIME NOT NULL, 
+	by_user_id BIGINT, 
+	PRIMARY KEY (entity, entity_id)
+);
+CREATE INDEX ix_trash_seen_space_id ON trash_seen (space_id);
 
 -- Seed rows written by the migrations (0003, 0009, 0015). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);

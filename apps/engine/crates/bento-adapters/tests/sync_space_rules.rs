@@ -7,15 +7,19 @@ mod sync_db_support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use bento_adapters::backup::trash::SQLiteTrashRepository;
+use bento_adapters::repositories::assets::SQLiteAssetRepository;
 use bento_adapters::sync::mapping::format_datetime;
 use bento_adapters::sync::{AssetIndexData, SQLiteSnapshotSource, SQLiteSyncApplier, SQLiteSyncStateStore};
+use bento_domain::assets::AssetKind;
+use bento_domain::photos::TimelineFilterSpec;
 use bento_domain::space_rules::{MemberEntry, OpRefusal, Registry};
-use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole, SpaceScope};
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_codec::b64url_encode;
-use bento_ports::repositories::ClockPort;
+use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 use bento_ports::sync::{AttributionRow, EntityState, SignedApply, SnapshotSourcePort, SyncApplierPort, SyncApplyPort};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use futures::{StreamExt, stream};
 use serde_json::{Value, json};
 use sync_db_support::*;
@@ -1386,4 +1390,296 @@ async fn a_file_of_a_purged_folder_goes_to_the_root() {
         parent_of(&test, "assets", "folder_id", "asset_m").as_deref(),
         Some("folder_month")
     );
+}
+
+// What a peer's values may do ----------------------------------------------------------------------------------
+
+struct At(DateTime<Utc>);
+
+impl ClockPort for At {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
+
+fn day(days: i64) -> DateTime<Utc> {
+    *NOW + TimeDelta::days(days)
+}
+
+/// A batch signed by Ana that this device applies on day `days`.
+async fn on_day(test: &TestDb, days: i64, batch: &str, operations: &[SyncOperation]) -> SignedApply {
+    let now = day(days);
+    let applier = SQLiteSyncApplier::with_clock(
+        test.db.clone(),
+        SPACE,
+        None,
+        None,
+        fixed_ms(1_000 + days),
+        Arc::new(move || now),
+    );
+    SyncApplierPort::apply_signed_batch(&applier, batch, 1, operations, ANA, &registry())
+        .await
+        .unwrap()
+}
+
+fn trashed(entity: SyncEntity, id: &str, at: i64, claimed: DateTime<Utc>) -> SyncOperation {
+    op(entity, id, at, json!({"deleted_at": format_datetime(&claimed)}))
+}
+
+fn trash_on(test: &TestDb, days: i64) -> SQLiteTrashRepository {
+    SQLiteTrashRepository::new(test.db.clone(), Arc::new(At(day(days))), Some(30))
+}
+
+async fn expired_on(test: &TestDb, days: i64) -> Vec<String> {
+    let items = trash_on(test, days).expired(day(days), 100).await.unwrap();
+    let mut ids: Vec<String> = items.into_iter().map(|item| item.id).collect();
+    ids.sort();
+    ids
+}
+
+/// What the trash shows, which is what the purge does: `(deleted_at, purge_at)`.
+async fn shown(test: &TestDb, id: &str) -> (DateTime<Utc>, DateTime<Utc>) {
+    let scope = SpaceScope::one(SPACE);
+    let (items, _) = trash_on(test, 0).list(None, 50, &scope).await.unwrap();
+    let item = items.into_iter().find(|item| item.id == id).unwrap();
+    (item.deleted_at, item.purge_at)
+}
+
+#[tokio::test]
+async fn the_date_a_member_claims_does_not_shorten_the_trash() {
+    let test = setup();
+    let ops: Vec<SyncOperation> = ["asset_old", "asset_ahead", "asset_kept"]
+        .iter()
+        .map(|id| op(SyncEntity::Asset, id, 10, asset_fields()))
+        .collect();
+    on_day(&test, 0, "b1", &ops).await;
+    let ops = [
+        trashed(SyncEntity::Asset, "asset_old", 20, day(-60)),
+        trashed(SyncEntity::Asset, "asset_ahead", 20, day(4_000)),
+    ];
+    on_day(&test, 0, "b2", &ops).await;
+
+    assert_eq!(shown(&test, "asset_old").await, (day(-60), day(30)));
+    assert_eq!(
+        shown(&test, "asset_ahead").await,
+        (day(0), day(30)),
+        "a date ahead counts from now too"
+    );
+    assert!(expired_on(&test, 29).await.is_empty());
+
+    // Sent again with an older date it keeps its days; in and out of the trash it gets new ones.
+    on_day(&test, 5, "b3", &[trashed(SyncEntity::Asset, "asset_old", 30, day(-90))]).await;
+    assert_eq!(shown(&test, "asset_old").await.1, day(30));
+    let restored = op(SyncEntity::Asset, "asset_ahead", 30, json!({"deleted_at": null}));
+    on_day(&test, 5, "b4", &[restored]).await;
+    assert_eq!(test.count("SELECT count(*) FROM trash_seen"), 1);
+    on_day(
+        &test,
+        6,
+        "b5",
+        &[trashed(SyncEntity::Asset, "asset_ahead", 40, day(-60))],
+    )
+    .await;
+    assert_eq!(expired_on(&test, 30).await, ["asset_old"]);
+    assert_eq!(expired_on(&test, 36).await, ["asset_ahead", "asset_old"]);
+}
+
+#[tokio::test]
+async fn what_arrives_in_the_trash_counts_from_its_arrival() {
+    let test = setup();
+    let mut born = asset_fields();
+    born["deleted_at"] = json!(format_datetime(&day(-60)));
+    on_day(&test, 0, "b1", &[op(SyncEntity::Asset, "asset_born", 10, born.clone())]).await;
+    // The same in a snapshot, where nobody signs each value.
+    let clocks = born
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|field| (field.clone(), hlc(10)))
+        .collect();
+    let state = EntityState {
+        entity: SyncEntity::Asset,
+        entity_id: "asset_snap".into(),
+        fields: born.as_object().cloned().unwrap(),
+        clocks,
+    };
+    SyncApplyPort::apply_snapshot(&applier(&test, SPACE), stream::iter([Ok(state)]).boxed(), &[], None)
+        .await
+        .unwrap();
+    assert!(expired_on(&test, 29).await.is_empty());
+    assert_eq!(expired_on(&test, 30).await, ["asset_born", "asset_snap"]);
+
+    // The personal space goes by the date alone, as it always did.
+    let ops = [op(SyncEntity::Asset, "asset_mine", 10, born)];
+    SyncApplyPort::apply_batch(&applier(&test, PERSONAL_SPACE_ID), "p1", 1, &ops)
+        .await
+        .unwrap();
+    assert_eq!(expired_on(&test, 0).await, ["asset_mine"]);
+    assert_eq!(
+        test.count("SELECT count(*) FROM trash_seen WHERE entity_id = 'asset_mine'"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn a_folder_waits_for_what_was_put_in_it() {
+    let test = setup();
+    let mut inside = asset_fields();
+    inside["folder_id"] = json!("folder_f");
+    let folder = op(
+        SyncEntity::Folder,
+        "folder_f",
+        10,
+        json!({"name": "F", "created_at": iso(), "deleted_at": null}),
+    );
+    let ops = [
+        folder,
+        op(SyncEntity::Asset, "asset_in", 11, inside),
+        op(SyncEntity::Asset, "asset_out", 11, asset_fields()),
+    ];
+    on_day(&test, 0, "b1", &ops).await;
+    on_day(&test, 0, "b2", &[trashed(SyncEntity::Folder, "folder_f", 20, day(-60))]).await;
+    assert!(
+        expired_on(&test, 29).await.is_empty(),
+        "the contents go with it, not before"
+    );
+    // Moved into a folder that is about to go.
+    let moved = op(SyncEntity::Asset, "asset_out", 30, json!({"folder_id": "folder_f"}));
+    on_day(&test, 28, "b3", &[moved]).await;
+    assert_eq!(shown(&test, "folder_f").await.1, day(58));
+    assert!(expired_on(&test, 57).await.is_empty());
+    assert_eq!(expired_on(&test, 58).await, ["folder_f"]);
+
+    let trash = trash_on(&test, 58);
+    assert_eq!(trash.purge(&["folder_f".to_string()]).await.unwrap(), 1);
+    assert_eq!(test.count("SELECT count(*) FROM trash_seen"), 0);
+    assert_eq!(test.count("SELECT count(*) FROM assets"), 0);
+}
+
+#[tokio::test]
+async fn blob_parts_outside_the_files_channel_are_dropped() {
+    let test = setup();
+    test.exec(&format!(
+        "UPDATE spaces SET files_channel_id = -1000000000077 WHERE id = '{SPACE}'"
+    ));
+    let parts = |channel: Value, message: i64| json!([{"index": 0, "channel_id": channel, "message_id": message, "size_bytes": 10}]);
+    let blob = |id: &str, at: i64, parts: Value| {
+        let mut fields = blob_fields("asset_a");
+        fields["parts"] = parts;
+        op(SyncEntity::Blob, id, at, fields)
+    };
+    let ops = [
+        op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+        blob("blob_marked", 11, parts(json!(-1_000_000_000_077_i64), 5)),
+        blob("blob_bare", 11, parts(json!(77), 6)),
+        blob("blob_person", 11, parts(json!(777_000), 7)),
+        blob("blob_other", 11, parts(json!(-1_000_000_000_078_i64), 8)),
+    ];
+    signed(&test, "b1", ANA, &ops).await;
+    let mut kept = test.strings("SELECT blob_ref_id FROM blob_parts");
+    kept.sort();
+    assert_eq!(kept, ["blob_bare", "blob_marked"]);
+
+    // Nor can a later op move the parts of a blob elsewhere; the good ones stay.
+    let away = op(
+        SyncEntity::Blob,
+        "blob_marked",
+        20,
+        json!({"parts": parts(json!(777_000), 1)}),
+    );
+    signed(&test, "b2", ANA, &[away]).await;
+    assert_eq!(
+        test.strings("SELECT message_id FROM blob_parts WHERE blob_ref_id = 'blob_marked'"),
+        ["5"]
+    );
+}
+
+#[tokio::test]
+async fn ids_that_could_name_another_path_are_refused() {
+    let test = setup();
+    let bad = [
+        "../../x", "/etc", "a/b", "..", ".hidden", "a\\b", "C:x", "playback", "a b",
+    ];
+    let mut ops: Vec<SyncOperation> = bad
+        .iter()
+        .map(|id| op(SyncEntity::Asset, id, 10, asset_fields()))
+        .collect();
+    ops.push(op(SyncEntity::Asset, "asset_a", 10, asset_fields()));
+    signed(&test, "b1", ANA, &ops).await;
+    assert_eq!(
+        test.strings("SELECT id FROM assets"),
+        ["asset_a"],
+        "the rest of the batch still counts"
+    );
+}
+
+#[tokio::test]
+async fn a_value_that_makes_no_sense_leaves_the_field_as_it_was() {
+    let test = setup();
+    signed(
+        &test,
+        "b1",
+        ANA,
+        &[op(SyncEntity::Asset, "asset_a", 10, asset_fields())],
+    )
+    .await;
+    let odd = json!({"mode": "x", "size_bytes": -5, "filename": "b.jpg", "kind": "hologram"});
+    signed(&test, "b2", ANA, &[op(SyncEntity::Asset, "asset_a", 20, odd)]).await;
+    let row = "SELECT mode || ' ' || size_bytes || ' ' || filename || ' ' || kind FROM assets";
+    // A kind some newer version may know is kept as it came; the good field of the op counts.
+    assert_eq!(test.strings(row), ["photos 10 b.jpg hologram"]);
+    // The dropped fields left no clock behind: an older valid op still wins on every device.
+    let older = op(
+        SyncEntity::Asset,
+        "asset_a",
+        15,
+        json!({"mode": "drive", "size_bytes": 12}),
+    );
+    signed(&test, "b3", ANA, &[older]).await;
+    assert_eq!(test.strings(row), ["drive 12 b.jpg hologram"]);
+    let listed = SQLiteAssetRepository::new(test.db.clone());
+    let asset = listed.get("asset_a").await.unwrap().unwrap();
+    assert_eq!(asset.kind, AssetKind::Other);
+}
+
+#[tokio::test]
+async fn one_odd_row_does_not_stop_the_timeline_or_a_purge() {
+    let test = setup();
+    let mut later = blob_fields("asset_a");
+    later["encryption_mode"] = json!("later_v9");
+    let ops = [
+        op(SyncEntity::Asset, "asset_a", 10, asset_fields()),
+        op(SyncEntity::Asset, "asset_b", 10, asset_fields()),
+        op(SyncEntity::Blob, "blob_a", 11, later),
+    ];
+    on_day(&test, 0, "b1", &ops).await;
+    // As a version without these checks left it.
+    test.exec("UPDATE assets SET taken_local = 'some day', placement = 'elsewhere' WHERE id = 'asset_a'");
+
+    let assets = SQLiteAssetRepository::new(test.db.clone());
+    let filter = TimelineFilterSpec {
+        scope: SpaceScope::one(SPACE),
+        ..TimelineFilterSpec::default()
+    };
+    let (groups, _) = assets.list_photos_timeline(&filter, None, 50).await.unwrap();
+    let mut shown: Vec<String> = groups.into_iter().flat_map(|group| group.asset_ids).collect();
+    shown.sort();
+    assert_eq!(shown, ["asset_a", "asset_b"]);
+
+    // An edit made here leaves what this version cannot read as it was.
+    let mut asset = assets.get("asset_a").await.unwrap().unwrap();
+    asset.favorite = true;
+    assets.save(&asset).await.unwrap();
+    assert_eq!(
+        test.strings("SELECT placement || ' ' || favorite FROM assets WHERE id = 'asset_a'"),
+        ["elsewhere 1"]
+    );
+
+    on_day(&test, 0, "b2", &[trashed(SyncEntity::Asset, "asset_a", 20, day(0))]).await;
+    let trash = trash_on(&test, 30);
+    assert_eq!(expired_on(&test, 30).await, ["asset_a"]);
+    let scope = trash.expand(&["asset_a".to_string()]).await.unwrap();
+    assert!(trash.purge_blobs(&scope.asset_ids).await.unwrap().is_empty());
+    assert_eq!(trash.purge(&["asset_a".to_string()]).await.unwrap(), 1);
+    assert_eq!(test.count("SELECT count(*) FROM blob_refs"), 0);
 }

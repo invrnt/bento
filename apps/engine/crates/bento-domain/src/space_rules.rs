@@ -233,6 +233,10 @@ fn member_op(op: &SyncOperation, signer: i64, registry: &Registry, target: &OpTa
     let Ok(subject) = op.entity_id.parse::<i64>() else {
         return Err(OpRefusal::Invalid);
     };
+    // `+7` and `007` are the row of 7 under other clocks.
+    if op.entity_id != subject.to_string() {
+        return Err(OpRefusal::Invalid);
+    }
     if op.kind == SyncOpKind::Purge {
         // Member rows are never purged: a removal is `removed_at` plus a keys message.
         return Err(OpRefusal::Immutable);

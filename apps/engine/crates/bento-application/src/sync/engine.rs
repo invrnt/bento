@@ -38,7 +38,7 @@ use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, CURSOR, DEVICE_REMOVED, EPOCH_FLOOR, INITIAL_PUBLISH, LAST_PULL_AT, LAST_PUSH_AT,
     LAST_SKIPPED, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
-    SNAPSHOT_REQUESTED_AT, SPACE_ENTITY_SNAPSHOT_AT, VAULT_SCOPED_KEYS,
+    SNAPSHOT_REQUESTED_AT, SPACE_ENTITY_SNAPSHOT_AT, SPACE_OWN_DIGESTS, VAULT_SCOPED_KEYS,
 };
 use bento_domain::vault::{SnapshotPointer, VaultHeader, canonical_json};
 use bento_ports::device::{NotifierPort, new_device};
@@ -818,7 +818,8 @@ impl SyncEngine {
                 runtime.caught_up = false;
             }
             // Remembered before the outbox rows go: if this batch lands below a key epoch floor, it is re-published.
-            self.remember_own_batch(message.message_id).await?;
+            let posted = shared.map(|_| digest(&envelope));
+            self.remember_own_batch(message.message_id, posted).await?;
             // Only after Telegram confirmed the message; a crash before this re-sends ops that peers ignore by HLC.
             let seqs: Vec<i64> = entries.iter().map(|entry| entry.seq).collect();
             self.outbox.remove(&seqs).await?;
@@ -1413,6 +1414,13 @@ impl SyncEngine {
             .await
     }
 
+    pub(super) async fn own_digests(&self) -> Result<BTreeMap<i64, String>, DomainError> {
+        let stored = self.values.get_json(SPACE_OWN_DIGESTS).await?;
+        Ok(stored
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default())
+    }
+
     pub(super) async fn own_batches(&self) -> Result<HashSet<i64>, DomainError> {
         Ok(match self.values.get_json(OWN_BATCHES).await? {
             // JSON integers only (booleans and floats are not ints).
@@ -1421,9 +1429,16 @@ impl SyncEngine {
         })
     }
 
-    async fn remember_own_batch(&self, message_id: i64) -> Result<(), DomainError> {
+    /// `posted`: the digest of the document, in a shared space (`SPACE_OWN_DIGESTS`).
+    async fn remember_own_batch(&self, message_id: i64, posted: Option<String>) -> Result<(), DomainError> {
         let mut own = self.own_batches().await?;
         own.insert(message_id);
+        if let Some(posted) = posted {
+            let mut digests = self.own_digests().await?;
+            digests.retain(|id, _| own.contains(id));
+            digests.insert(message_id, posted);
+            self.values.set_json(SPACE_OWN_DIGESTS, &json!(digests)).await?;
+        }
         let mut sorted: Vec<i64> = own.into_iter().collect();
         sorted.sort_unstable();
         self.values.set_json(OWN_BATCHES, &json!(sorted)).await

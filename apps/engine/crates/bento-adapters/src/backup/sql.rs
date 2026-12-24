@@ -95,6 +95,19 @@ pub(crate) fn placeholders(count: usize) -> String {
     vec!["?"; count.max(1)].join(", ")
 }
 
+/// A sum of bytes that stays a number whatever the rows hold (`sum` fails when integers overflow).
+pub(crate) fn sum_sql(column: &str) -> String {
+    format!("CAST(total({column}) AS INTEGER)")
+}
+
+/// `IN` list of any number of ids in one parameter ([`id_list`]).
+pub(crate) const IN_LIST: &str = "IN (SELECT value FROM json_each(?))";
+
+pub(crate) fn id_list<S: AsRef<str>>(ids: &[S]) -> Value {
+    let ids: Vec<&str> = ids.iter().map(AsRef::as_ref).collect();
+    Value::Text(JsonValue::from(ids).to_string())
+}
+
 pub(crate) fn text_values<S: AsRef<str>>(items: &[S]) -> Vec<Value> {
     items.iter().map(|item| Value::Text(item.as_ref().to_owned())).collect()
 }
@@ -125,20 +138,24 @@ pub(crate) const BLOB_REF_COLUMNS: &str = "blob_refs.id, blob_refs.asset_id, blo
      blob_refs.cipher_header_sha256, blob_refs.space_id, blob_refs.created_at, blob_refs.remote_deleted_at";
 
 /// A `blob_refs` row selected with `BLOB_REF_COLUMNS` (parts loaded separately with `load_blob_parts`), or None for
-/// a kind this version does not know (a newer device synced it): readers skip such rows instead of failing.
+/// a kind, backend or encryption this version does not know (a newer device synced it): readers skip such rows
+/// instead of failing.
 pub(crate) fn blob_ref_from_row(row: &Row<'_>) -> rusqlite::Result<Option<BlobRef>> {
-    let kind: String = row.get("kind")?;
-    let Ok(kind) = kind.parse::<BlobKind>() else {
+    let (kind, backend, mode): (String, String, String) =
+        (row.get("kind")?, row.get("backend")?, row.get("encryption_mode")?);
+    let (Ok(kind), Ok(backend), Ok(mode)) = (
+        kind.parse::<BlobKind>(),
+        backend.parse::<StorageBackend>(),
+        mode.parse::<EncryptionMode>(),
+    ) else {
         return Ok(None);
     };
-    let backend: String = row.get("backend")?;
-    let mode: String = row.get("encryption_mode")?;
     let format_version: Option<i64> = row.get("format_version")?;
     let space_id: Option<String> = row.get("space_id")?;
     Ok(Some(BlobRef {
         id: row.get("id")?,
         asset_id: row.get("asset_id")?,
-        backend: parse_enum::<StorageBackend>(&backend)?,
+        backend,
         kind,
         object_key: row.get("object_key")?,
         size_bytes: row.get("size_bytes")?,
@@ -148,7 +165,7 @@ pub(crate) fn blob_ref_from_row(row: &Row<'_>) -> rusqlite::Result<Option<BlobRe
         file_id: row.get("file_id")?,
         file_unique_id: row.get("file_unique_id")?,
         encryption: EncryptionMetadata {
-            mode: parse_enum::<EncryptionMode>(&mode)?,
+            mode,
             key_id: row.get("encryption_key_id")?,
             nonce: row.get("encryption_nonce")?,
             tag: row.get("encryption_tag")?,
@@ -194,8 +211,8 @@ pub(crate) fn get_blob_ref(conn: &Connection, blob_id: &str) -> rusqlite::Result
     }
 }
 
-/// Every ref matching `where_sql` (a clause on `blob_refs`, with `params`), parts loaded. Rows of a kind this
-/// version does not know are left out.
+/// Every ref matching `where_sql` (a clause on `blob_refs`, with `params`), parts loaded. Rows this version cannot
+/// read (`blob_ref_from_row`) are left out.
 pub(crate) fn query_blob_refs(
     conn: &Connection,
     from_where_sql: &str,
@@ -249,14 +266,13 @@ pub(crate) fn upsert_blob_ref(session: &mut Session<'_>, blob_ref: &BlobRef, cre
         ],
     )?;
     // The ORM relationship replaces the collection: parts no longer listed are deleted, the rest merged.
-    let keep: Vec<i64> = blob_ref.parts.iter().map(|part| part.index).collect();
-    let mut params = vec![Value::Text(blob_ref.id.clone())];
-    let mut where_sql = "blob_ref_id = ?".to_owned();
-    if !keep.is_empty() {
-        where_sql.push_str(&format!(" AND part_index NOT IN ({})", placeholders(keep.len())));
-        params.extend(keep.iter().map(|index| Value::Integer(*index)));
-    }
-    session.delete_where("blob_parts", &where_sql, &params)?;
+    // Their indexes are contiguous from 0 (`BlobRef::validate`).
+    let kept = Value::Integer(blob_ref.parts.len() as i64);
+    session.delete_where(
+        "blob_parts",
+        "blob_ref_id = ? AND part_index >= ?",
+        &[Value::Text(blob_ref.id.clone()), kept],
+    )?;
     for part in &blob_ref.parts {
         session.upsert(
             "blob_parts",

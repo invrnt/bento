@@ -14,6 +14,7 @@ use std::time::Duration;
 use base64::Engine;
 use bento_domain::assets::{Asset, AssetKind};
 use bento_domain::errors::DomainError;
+use bento_domain::ids::path_component;
 use bento_domain::storage::BlobKind;
 use bento_domain::thumbnail_pack::PackFormat;
 use bento_ports::media::GeneratedMediaFile;
@@ -319,7 +320,7 @@ impl LocalMediaGenerator {
     }
 
     fn asset_cache_dir(&self, asset_id: &str) -> Result<PathBuf, DomainError> {
-        let target_dir = self.cache_dir.join(asset_id);
+        let target_dir = self.cache_dir.join(path_component(asset_id)?);
         std::fs::create_dir_all(&target_dir).map_err(io_error)?;
         Ok(target_dir)
     }

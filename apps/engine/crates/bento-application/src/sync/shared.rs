@@ -11,7 +11,8 @@
 //! - The pinned `space-header` (owner-signed) only points at the owner's latest snapshot; it never raises the floor.
 //!   Only owner devices create snapshots and publish the header.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -39,7 +40,7 @@ use bento_domain::sync_state::{
 };
 use bento_domain::vault::canonical_json;
 use bento_ports::repositories::ClockPort as _;
-use bento_ports::security::SpaceCryptoPort;
+use bento_ports::security::{OpenedSigned, SpaceCryptoPort};
 use bento_ports::spaces::{
     LoadedSpaceMember, SpaceMember, SpaceRegistryPort, SpaceRepositoryPort, SpaceSessionPort, StateWrite,
 };
@@ -66,6 +67,8 @@ const OUTBOX_SCAN_PAGE: i64 = 500;
 /// Keys messages above the next epoch that are remembered (`SPACE_EPOCH_GAP`); the owner's take precedence.
 const MAX_EPOCH_GAPS: usize = 32;
 const MAX_RESERVED_CREATORS: usize = 10_000;
+/// Of one person, so that nobody can use up everyone else's.
+const MAX_RESERVED_PER_CREATOR: usize = 2_000;
 
 /// Signed snapshot payload key (shared spaces): the channel's epoch at `covers_through_message_id`.
 pub const CHANNEL_EPOCH_FIELD: &str = "channel_epoch";
@@ -132,6 +135,12 @@ fn skip(why: &str) -> ProcessError {
 /// The epoch the Sync channel reached: the floor's, `1` before any keys message (genesis keyring).
 fn channel_epoch(floor: Option<EpochFloor>) -> i64 {
     floor.map_or(1, |floor| floor.epoch)
+}
+
+fn is_signed_with(shared: &SharedSpaceSync, context: &VaultContext, keys: &[Vec<u8>], opened: &OpenedSigned) -> bool {
+    let signed = payload_signing_message(&context.space_id, SealPurpose::Sync, opened.epoch, &opened.compressed);
+    keys.iter()
+        .any(|key| shared.crypto.verify(key, &signed, &opened.signature))
 }
 
 impl SyncEngine {
@@ -281,6 +290,15 @@ impl SyncEngine {
         // Both must match: another member could name this device in a batch of theirs, and the below-floor path
         // would then re-publish their ops under this person's signature.
         let is_own = batch.device_id == context.device.device_id && opened.user_id == member.user_id();
+        // Names prove nothing, and neither does the message id: only what this device posted is taken for its own.
+        if own
+            && is_own
+            && !self
+                .is_posted_here(shared, context, message, &envelope, &opened)
+                .await?
+        {
+            return Err(skip("signature"));
+        }
         if below_floor {
             if !is_own {
                 return Err(skip("below_epoch_floor"));
@@ -297,7 +315,9 @@ impl SyncEngine {
             return Ok(None);
         }
         if own {
-            self.claim_own_creations(context, &batch.ops).await?;
+            if is_own {
+                self.claim_own_creations(context, &batch.ops).await?;
+            }
             return Ok(None);
         }
         let creations = creation_keys(&batch.ops);
@@ -378,6 +398,36 @@ impl SyncEngine {
         Ok(Some(result.applied))
     }
 
+    /// Whether `envelope` is what this device posted as `message`: the very document, or, for one it kept no digest
+    /// of, one signed with this person's keys.
+    async fn is_posted_here(
+        &self,
+        shared: &SharedSpaceSync,
+        context: &VaultContext,
+        message: &SyncMessageRef,
+        envelope: &[u8],
+        opened: &OpenedSigned,
+    ) -> Result<bool, DomainError> {
+        if let Some(posted) = self.own_digests().await?.get(&message.message_id) {
+            return Ok(*posted == digest(envelope));
+        }
+        let keys = self.own_sign_keys(shared, context).await?;
+        Ok(is_signed_with(shared, context, &keys, opened))
+    }
+
+    /// This person's public signing keys: the ones they hold and the ones the registry has.
+    async fn own_sign_keys(
+        &self,
+        shared: &SharedSpaceSync,
+        context: &VaultContext,
+    ) -> Result<Vec<Vec<u8>>, DomainError> {
+        let member = member_of(context)?;
+        let registry = shared.registry.registry(&context.space_id).await?;
+        let mut keys = vec![shared.crypto.sign_public_key(&member.keys())?];
+        keys.extend(registry.member(member.user_id()).map(|entry| entry.sign_pub.to_vec()));
+        Ok(keys)
+    }
+
     /// Remember that `user_id` signed `message_id` with keys that counted there ([`signed_after`]).
     async fn note_activity(&self, user_id: i64, key_version: i64, message_id: i64) -> Result<(), DomainError> {
         let mut activity = member_activity(self.values.get_json(SPACE_MEMBER_ACTIVITY).await?);
@@ -437,11 +487,15 @@ impl SyncEngine {
         }
         let mut reserved = self.reserved_creators().await?;
         let before = reserved.len();
+        let mut theirs = reserved.values().filter(|creator| **creator == user_id).count();
         for key in creations {
-            if reserved.len() >= MAX_RESERVED_CREATORS {
+            if theirs >= MAX_RESERVED_PER_CREATOR || reserved.len() >= MAX_RESERVED_CREATORS {
                 break;
             }
-            reserved.entry(key).or_insert(user_id);
+            if let Entry::Vacant(free) = reserved.entry(key) {
+                free.insert(user_id);
+                theirs += 1;
+            }
         }
         if reserved.len() != before {
             self.values.set_json(SPACE_RESERVED_CREATORS, &json!(reserved)).await?;
@@ -570,6 +624,7 @@ impl SyncEngine {
             ),
         ];
         state.extend(self.removed_users_write(&effect).await?);
+        state.extend(self.reserved_creators_write(&effect).await?);
         if missing.is_none() && registry.is_owner(effect.sender_user_id) {
             // The owner lacks these: the others who moved on without them get them from this device.
             let unknown: Vec<i64> = self
@@ -988,6 +1043,21 @@ impl SyncEngine {
         Ok(Some((SPACE_REMOVED_USERS, Some(compact_json(&Value::Object(removed))))))
     }
 
+    /// Nobody removed from the space sends again what was reserved for them.
+    async fn reserved_creators_write(&self, effect: &KeysEffect) -> Result<Option<StateWrite>, DomainError> {
+        if effect.removed_user_ids.is_empty() {
+            return Ok(None);
+        }
+        let mut reserved = self.reserved_creators().await?;
+        let before = reserved.len();
+        reserved.retain(|_, creator| !effect.removed_user_ids.contains(creator));
+        if reserved.len() == before {
+            return Ok(None);
+        }
+        let left = (!reserved.is_empty()).then(|| compact_json(&json!(reserved)));
+        Ok(Some((SPACE_RESERVED_CREATORS, left)))
+    }
+
     /// Unmount a space this person was removed from (`SPACE_REMOVED`), now or after a crash in between.
     pub(super) async fn finish_space_removal(&self, context: &VaultContext) -> Result<(), DomainError> {
         let Some(shared) = self.shared_for(context)? else {
@@ -1346,7 +1416,7 @@ impl SyncEngine {
         let known = self.own_batches().await?;
         let mut unseen: BTreeSet<i64> = known.iter().copied().filter(|id| *id > covers).collect();
         let since = floor.map_or(0, |floor| floor.message_id);
-        for own in self.own_batches_since(shared, &rebuilt, since, &known).await? {
+        for own in self.own_batches_since(shared, &rebuilt, since).await? {
             if own.message_id > covers {
                 unseen.insert(own.message_id);
             } else if own.epoch < channel {
@@ -1430,17 +1500,16 @@ impl SyncEngine {
         Ok(keyrings)
     }
 
-    /// The batches this device posted after message `since` (`known`: ids it remembers; others need its signature).
+    /// The batches this device posted after message `since`: the documents it remembers, or signed with its keys.
     async fn own_batches_since(
         &self,
         shared: &SharedSpaceSync,
         context: &VaultContext,
         since: i64,
-        known: &HashSet<i64>,
     ) -> Result<Vec<OwnBatch>, DomainError> {
         let member = member_of(context)?;
-        let my_key = shared.crypto.sign_public_key(&member.keys())?;
-        let registry = shared.registry.registry(&context.space_id).await?;
+        let my_keys = self.own_sign_keys(shared, context).await?;
+        let digests = self.own_digests().await?;
         let page = self.policy.list_page_size;
         let mut found = Vec::new();
         let mut after = since;
@@ -1477,14 +1546,11 @@ impl SyncEngine {
                 if batch.device_id != context.device.device_id || opened.user_id != member.user_id() {
                     continue;
                 }
-                let signed =
-                    payload_signing_message(&context.space_id, SealPurpose::Sync, opened.epoch, &opened.compressed);
-                let registered = registry.member(opened.user_id).map(|entry| entry.sign_pub.as_slice());
-                let mine = [Some(my_key.as_slice()), registered]
-                    .into_iter()
-                    .flatten()
-                    .any(|key| shared.crypto.verify(key, &signed, &opened.signature));
-                if mine || known.contains(&message.message_id) {
+                let mine = match digests.get(&message.message_id) {
+                    Some(posted) => *posted == digest(&envelope),
+                    None => is_signed_with(shared, context, &my_keys, &opened),
+                };
+                if mine {
                     found.push(OwnBatch {
                         message_id: message.message_id,
                         epoch: opened.epoch,

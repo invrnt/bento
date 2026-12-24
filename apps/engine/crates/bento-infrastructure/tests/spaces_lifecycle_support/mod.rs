@@ -701,6 +701,9 @@ impl Device {
         };
         SQLiteAssetRepository::new(self.db.clone()).add(&asset).await.unwrap();
         let blob_id = format!("blob_{asset_id}");
+        let files_channel = self.count(&format!(
+            "SELECT coalesce((SELECT files_channel_id FROM spaces WHERE id = '{space_id}'), -1001000000001)"
+        ));
         let blob = BlobRef {
             sha256: Some(sha256_hex(asset_id)),
             encryption: EncryptionMetadata {
@@ -710,7 +713,7 @@ impl Device {
             },
             parts: vec![BlobPart {
                 index: 0,
-                channel_id: "-1001000000001".into(),
+                channel_id: files_channel.to_string(),
                 message_id: "7".into(),
                 size_bytes: 1290,
             }],

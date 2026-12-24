@@ -44,6 +44,9 @@ pub const OWN_BATCHES: &str = "own_batch_message_ids";
 /// (`skew_ms > 0`, peers drop its ops) or behind it (`skew_ms < 0`, it drops peers' ops).
 pub const CLOCK_SKEW: &str = "clock_skew";
 
+/// The channels of this device's vault (`bento_application::vault`): `{"vault_id", "files", "sync", "inbox", ...}`.
+pub const VAULT_LAYOUT: &str = "vault.layout";
+
 /// Keys reset when this device is attached to a different vault.
 pub const VAULT_SCOPED_KEYS: &[&str] = &[
     INITIAL_PUBLISH,
@@ -140,6 +143,9 @@ pub const SPACE_POSTED_KEYS: &str = "space.posted_keys";
 /// Shared spaces: `{"<entity>:<id>": user_id}`, who created what a batch below the epoch floor introduces, until its
 /// author sends it again (S35-R9).
 pub const SPACE_RESERVED_CREATORS: &str = "space.reserved_creators";
+/// Shared spaces: `{message_id: digest}` of the documents behind [`OWN_BATCHES`], so that only what this device really
+/// posted is ever signed and sent again.
+pub const SPACE_OWN_DIGESTS: &str = "space.own_digests";
 /// Shared spaces, owner devices: `{user_id: {message_id, key_version}}`, the last batch each member signed. Whoever
 /// still signs has not lost their keys.
 pub const SPACE_MEMBER_ACTIVITY: &str = "space.member_activity";

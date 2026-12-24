@@ -1,6 +1,7 @@
 //! SQLite adapters of the sync engine (change capture, outbox, apply, snapshots).
 pub mod apply;
 pub mod capture;
+pub mod files_channel;
 pub mod index_data;
 pub mod mapping;
 pub mod records;

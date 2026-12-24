@@ -34,7 +34,12 @@ fn remote_unavailable(error: &DomainError) -> bool {
     matches!(
         error.code.as_str(),
         // `space_not_found`: unmounted since it was checked; the next attempt keeps the item.
-        "storage_unavailable" | "telegram_flood_wait" | "vault_locked" | "vault_not_found" | "space_not_found"
+        "storage_unavailable"
+            | "telegram_flood_wait"
+            | "vault_locked"
+            | "vault_not_found"
+            | "space_not_found"
+            | "space_not_ready"
     ) || error.is_telegram_account()
 }
 
@@ -251,6 +256,25 @@ impl TrashService {
         Ok(PurgeResult { purged, deferred, kept })
     }
 
+    /// [`Self::purge`] where an item that fails stays in the trash, among the deferred, and the rest still goes.
+    async fn purge_each(&self, ids: &[String]) -> PurgeResult {
+        let mut total = PurgeResult::default();
+        for id in ids {
+            match self.purge(std::slice::from_ref(id), false).await {
+                Ok(result) => {
+                    total.purged += result.purged;
+                    total.kept += result.kept;
+                    total.deferred.extend(result.deferred);
+                }
+                Err(error) => {
+                    tracing::warn!("Could not delete {id} for good: {}", error.code);
+                    total.deferred.push(id.clone());
+                }
+            }
+        }
+        total
+    }
+
     /// Purges what this person may of the trash of `scope`; the other spaces keep theirs.
     pub async fn empty(&self, scope: &SpaceScope) -> Result<PurgeResult, DomainError> {
         let mut purged = 0;
@@ -270,7 +294,7 @@ impl TrashService {
                 break;
             }
             attempted.extend(ids.iter().cloned());
-            let result = self.purge(&ids, false).await?;
+            let result = self.purge_each(&ids).await;
             purged += result.purged;
             kept += result.kept;
             deferred.extend(result.deferred);
@@ -304,7 +328,7 @@ impl TrashService {
                 continue;
             }
             ids.truncate(limit.max(1) as usize);
-            let result = self.purge(&ids, false).await?;
+            let result = self.purge_each(&ids).await;
             return Ok(PurgeResult {
                 kept: result.kept + kept,
                 ..result
@@ -959,6 +983,30 @@ mod tests {
                 .code,
             "integrity_failed"
         );
+    }
+
+    #[tokio::test]
+    async fn an_item_that_cannot_be_purged_does_not_hold_back_the_rest() {
+        for retention in [false, true] {
+            let h = harness();
+            // The first in line has a remote copy whose deletion fails for good; the others need nothing remote.
+            trash(
+                &h.catalog,
+                "ast_a",
+                vec![blob("blb_a", "ast_a", StorageBackend::Telegram, 1)],
+            );
+            trash(&h.catalog, "ast_b", vec![]);
+            *h.remote.fail_with.lock() = Some("validation_failed".to_string());
+
+            let result = if retention {
+                h.service.purge_expired(100).await.unwrap()
+            } else {
+                h.service.empty(&SpaceScope::default()).await.unwrap()
+            };
+
+            assert_eq!((result.purged, result.deferred), (1, vec!["ast_a".to_string()]));
+            assert!(h.catalog.items.lock().contains_key("ast_a"));
+        }
     }
 
     #[tokio::test]

@@ -145,7 +145,7 @@ fn render_ls(out: &mut Output, data: &Value, long: bool) {
             } else {
                 ""
             };
-            out.line(&format!("{name}{suffix}"));
+            out.line(&format!("{}{suffix}", safe_text(&name)));
         }
     }
     if data.get("next_cursor").is_some_and(truthy) {
@@ -206,7 +206,7 @@ fn render_children(out: &mut Output, children: &[Value], prefix: &str) {
         let last = index + 1 == children.len();
         let branch = if last { "└── " } else { "├── " };
         let is_folder = node.get("kind").and_then(Value::as_str) == Some("folder");
-        let mut label = node.get("name").map(display_str).unwrap_or_default();
+        let mut label = safe_text(&node.get("name").map(display_str).unwrap_or_default());
         if is_folder {
             label.push('/');
         }

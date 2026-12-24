@@ -12,6 +12,7 @@ use crate::commands::common::{get_str, list, map_of, opt, s, truthy};
 use crate::context::Context;
 use crate::errors::{CliError, EXIT_CONFLICT, usage};
 use crate::i18n::Translator;
+pub use crate::output::safe_text;
 
 pub const PERSONAL: &str = "personal";
 /// Every space at once: only the commands of [`ALL_COMMANDS`] take it.
@@ -83,16 +84,6 @@ pub fn id_of(space: &Value) -> String {
 
 pub fn is_shared(space: &Value) -> bool {
     !matches!(space.get("id").and_then(Value::as_str), None | Some(PERSONAL | ALL))
-}
-
-/// Text somebody else chose (a person's or a space's name), without what could rewrite the terminal around it.
-pub fn safe_text(text: &str) -> String {
-    text.chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(*c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-        })
-        .collect()
 }
 
 /// What people read: the space's name, or "Mi espacio".

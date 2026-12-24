@@ -21,7 +21,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::{is_relative_to, resolve_path, to_thread};
-use crate::backup::sql::{DbExt, db_err, placeholders, req_time, sql_err, text_values, to_db_time};
+use crate::backup::sql::{DbExt, IN_LIST, db_err, id_list, placeholders, req_time, sql_err, text_values, to_db_time};
 use crate::db::Database;
 
 pub const EVICTABLE_KINDS: [BlobKind; 2] = [BlobKind::Original, BlobKind::Playback];
@@ -189,17 +189,11 @@ impl SQLiteBlobCache {
             return Ok(0);
         }
         let deletable = self.db.write(|conn| {
-            let sql = format!(
-                "SELECT path FROM cache_entries WHERE blob_ref_id IN ({})",
-                placeholders(blob_ids.len())
-            );
-            let paths = query_strings(conn, &sql, &text_values(blob_ids))?;
-            conn.delete_where(
-                "cache_entries",
-                &format!("blob_ref_id IN ({})", placeholders(blob_ids.len())),
-                &text_values(blob_ids),
-            )
-            .map_err(db_err)?;
+            let ids = [id_list(blob_ids)];
+            let sql = format!("SELECT path FROM cache_entries WHERE blob_ref_id {IN_LIST}");
+            let paths = query_strings(conn, &sql, &ids)?;
+            conn.delete_where("cache_entries", &format!("blob_ref_id {IN_LIST}"), &ids)
+                .map_err(db_err)?;
             let mut deletable = Vec::new();
             for path in paths.into_iter().map(PathBuf::from) {
                 if self.is_managed(&path) && !self.path_in_use(conn, &path, blob_ids)? {
@@ -428,11 +422,8 @@ impl SQLiteBlobCache {
         let mut sql = "SELECT COUNT(*) FROM cache_entries WHERE path = ?".to_owned();
         let mut params = vec![Value::Text(path_string(&resolved))];
         if !exclude_blob_ids.is_empty() {
-            sql.push_str(&format!(
-                " AND blob_ref_id NOT IN ({})",
-                placeholders(exclude_blob_ids.len())
-            ));
-            params.extend(text_values(exclude_blob_ids));
+            sql.push_str(&format!(" AND blob_ref_id NOT {IN_LIST}"));
+            params.push(id_list(exclude_blob_ids));
         }
         let count: i64 = conn
             .query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))
@@ -459,8 +450,8 @@ impl SQLiteBlobCache {
             Value::Text(object_key),
         ];
         if !exclude_blob_ids.is_empty() {
-            sql.push_str(&format!(" AND id NOT IN ({})", placeholders(exclude_blob_ids.len())));
-            params.extend(text_values(exclude_blob_ids));
+            sql.push_str(&format!(" AND id NOT {IN_LIST}"));
+            params.push(id_list(exclude_blob_ids));
         }
         let count: i64 = conn
             .query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))

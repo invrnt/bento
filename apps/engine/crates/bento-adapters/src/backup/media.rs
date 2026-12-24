@@ -89,6 +89,11 @@ pub struct SQLiteMediaBackupCatalog {
     db: Database,
 }
 
+/// `added_by_user_id` is empty until this device's own creation was sent.
+const OWN_ORIGINAL: &str = "(assets.space_id = 'personal' OR assets.added_by_user_id IS NULL \
+     OR assets.added_by_user_id = (SELECT json_extract(value, '$.account_user_id') FROM space_sync_state \
+     WHERE space_id = 'personal' AND key = 'vault.layout'))";
+
 impl SQLiteMediaBackupCatalog {
     pub fn new(db: Database) -> Self {
         Self { db }
@@ -109,7 +114,8 @@ impl SQLiteMediaBackupCatalog {
     }
 
     /// Live assets of `scope` whose original is in the cloud: one of a space that ended does not vouch for a file, nor
-    /// one inside a folder that is in the trash, nor one whose message was deleted from the cloud.
+    /// one inside a folder that is in the trash, nor one whose message was deleted from the cloud, nor one another
+    /// member of a shared space added: only their word says what is in it.
     pub async fn verified_originals(
         &self,
         asset_ids: &[String],
@@ -120,7 +126,7 @@ impl SQLiteMediaBackupCatalog {
             let sql = format!(
                 "SELECT assets.id, assets.sha256 FROM assets JOIN blob_refs ON blob_refs.asset_id = assets.id \
                  WHERE assets.id IN ({}) AND assets.deleted_at IS NULL AND blob_refs.kind = ? \
-                 AND blob_refs.backend = ? AND blob_refs.remote_deleted_at IS NULL AND {} AND {}",
+                 AND blob_refs.backend = ? AND blob_refs.remote_deleted_at IS NULL AND {} AND {} AND {OWN_ORIGINAL}",
                 placeholders(chunk.len()),
                 in_scope("assets", "assets", scope),
                 in_live_folder("assets")
@@ -255,6 +261,8 @@ mod tests {
                 ("mine", "personal", None, None, "telegram"),
                 ("lost", "personal", None, None, "telegram"),
                 ("family", "spc_a", None, None, "telegram"),
+                ("theirs", "spc_a", None, None, "telegram"),
+                ("sent", "spc_a", None, None, "telegram"),
                 ("ended", "spc_b", None, None, "telegram"),
                 ("trashed", "personal", None, Some("2026-01-02"), "telegram"),
                 ("in_trash", "personal", Some("gone"), None, "telegram"),
@@ -276,13 +284,21 @@ mod tests {
                 "UPDATE blob_refs SET remote_deleted_at = '2026-01-02' WHERE id = 'b_lost'",
                 [],
             )?;
+            conn.execute_batch(
+                "UPDATE assets SET added_by_user_id = 2 WHERE id = 'theirs'; \
+                 UPDATE assets SET added_by_user_id = 1 WHERE id = 'sent'; \
+                 INSERT INTO space_sync_state (space_id, key, value, updated_at) \
+                 VALUES ('personal', 'vault.layout', '{\"account_user_id\": 1}', '2026-01-01');",
+            )?;
             Ok(())
         })
         .unwrap();
         let catalog = SQLiteMediaBackupCatalog::new(db);
-        let ids: Vec<String> = ["mine", "lost", "family", "ended", "trashed", "in_trash", "here"]
-            .map(str::to_owned)
-            .to_vec();
+        let ids: Vec<String> = [
+            "mine", "lost", "family", "theirs", "sent", "ended", "trashed", "in_trash", "here",
+        ]
+        .map(str::to_owned)
+        .to_vec();
         let found = |scope: SpaceScope| {
             let (catalog, ids) = (&catalog, &ids);
             async move {
@@ -297,6 +313,10 @@ mod tests {
             }
         };
         assert_eq!(found(SpaceScope::default()).await, ["mine"]);
-        assert_eq!(found(SpaceScope::all(["spc_a".to_owned()])).await, ["family", "mine"]);
+        // What another member says is in the cloud does not free a file of this person.
+        assert_eq!(
+            found(SpaceScope::all(["spc_a".to_owned()])).await,
+            ["family", "mine", "sent"]
+        );
     }
 }

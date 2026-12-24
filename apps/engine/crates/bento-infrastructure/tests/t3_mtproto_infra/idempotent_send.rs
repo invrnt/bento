@@ -105,6 +105,10 @@ impl RemotePartStorePort for LossyParts {
         self.inner.read_part_range(part, offset, length).await
     }
 
+    async fn part_names(&self, parts: &[RemotePart]) -> Result<Vec<Option<String>>, DomainError> {
+        self.inner.part_names(parts).await
+    }
+
     async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError> {
         self.inner.delete_parts(parts).await
     }

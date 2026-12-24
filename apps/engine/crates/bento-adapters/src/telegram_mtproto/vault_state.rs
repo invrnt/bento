@@ -41,7 +41,7 @@ impl SQLiteVaultUsage {
             .with_conn_async(|conn| {
                 Ok(conn.query_row(
                     &format!(
-                        "SELECT count(*), coalesce(sum(size_bytes), 0) FROM assets WHERE deleted_at IS NULL AND {}",
+                        "SELECT count(*), CAST(total(size_bytes) AS INTEGER) FROM assets WHERE deleted_at IS NULL AND {}",
                         in_scope("assets", "assets", &SpaceScope::default())
                     ),
                     [],

@@ -35,7 +35,7 @@ use bento_domain::errors::{
 use bento_domain::security::{DeviceIdentity, RecoveryWrap, VaultKeyring};
 use bento_domain::sync::{SyncMessageKind, SyncState, SyncStatus};
 use bento_domain::sync_codec::b64url_encode;
-use bento_domain::sync_state::{DEVICE_REMOVED, REMOVED_DEVICES};
+use bento_domain::sync_state::{DEVICE_REMOVED, REMOVED_DEVICES, VAULT_LAYOUT};
 use bento_domain::vault::{
     DEVICE_REMOVED_REASON, JsonDumpOptions, SESSION_CLOSED_REASON, VaultChannelRole, VaultCreationProgress,
     VaultCreationState, VaultCreationStep, VaultHeader, VaultLayout, VaultState, VaultStatus, VaultUsage, isoformat,
@@ -50,7 +50,7 @@ use bento_ports::telegram::{OnChannel, TelegramAccountPort, VaultTransportPort};
 use bento_ports::vault::{HeaderMutation, RecoveryKitRecorderPort, VaultContext, VaultSessionPort};
 
 // `sync_state` keys owned by the vault session.
-pub const LAYOUT_KEY: &str = "vault.layout";
+pub const LAYOUT_KEY: &str = VAULT_LAYOUT;
 pub const CREATED_AT_KEY: &str = "vault.created_at";
 pub const OTHER_VAULTS_KEY: &str = "vault.other_vaults";
 pub const RECOVERY_KIT_SAVED_KEY: &str = "vault.recovery_kit_saved";

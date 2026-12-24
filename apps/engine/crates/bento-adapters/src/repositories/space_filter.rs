@@ -41,6 +41,10 @@ pub fn in_live_folder(alias: &str) -> String {
     )
 }
 
+/// Over `blob_refs` joined with `assets`: the blob is of the asset's own space, so what a member of one space writes
+/// never shows on an item of another. Local refs are this device's own.
+pub const BLOB_OF_ITS_SPACE: &str = "(blob_refs.backend = 'local' OR blob_refs.space_id = assets.space_id)";
+
 /// `(hint, condition)` for queries that would otherwise read the whole library: `hint` goes right after `FROM
 /// <table>`. One shared space is read through its own index; the personal space and `all` keep the listing index.
 pub fn by_space(table: &str, scope: &SpaceScope) -> (String, String) {

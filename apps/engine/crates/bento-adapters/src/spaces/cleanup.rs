@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use bento_domain::backup::{BackupFileState, SPACE_ENDED};
 use bento_domain::errors::DomainError;
+use bento_domain::ids::is_path_component;
 use bento_domain::jobs::JobStatus;
 use bento_domain::spaces::{SpaceState, is_shared_space_id};
 use bento_domain::storage::{StorageBackend, UPLOADABLE_KINDS};
@@ -96,6 +97,7 @@ const SPACE_TABLES: &[(&str, &str)] = &[
     ("sync_field_clocks", "space_id = ?1"),
     ("sync_purged", "space_id = ?1"),
     ("sync_applied_batches", "space_id = ?1"),
+    ("trash_seen", "space_id = ?1"),
     ("space_events", "space_id = ?1"),
     (
         "space_invite_requests",
@@ -120,6 +122,7 @@ const MARKER_TABLES: &[&str] = &[
     "sync_field_clocks",
     "sync_purged",
     "sync_applied_batches",
+    "trash_seen",
     "space_events",
     "space_invites",
     "space_members",
@@ -689,15 +692,9 @@ fn exists(conn: &Connection, sql: &str, value: &str) -> Result<bool, DomainError
         .map_err(sql_error)
 }
 
-/// `root/<id>` when `id` is one plain path component.
+/// `root/<id>` when `id` is one plain path component (and not `cache/media/playback`, shared by every asset).
 fn child(root: &Path, id: &str) -> Option<PathBuf> {
-    let plain = !id.is_empty()
-        && !id.starts_with('.')
-        && id
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'));
-    // `cache/media/playback` is shared by every asset.
-    (plain && id != "playback").then(|| root.join(id))
+    is_path_component(id).then(|| root.join(id))
 }
 
 fn remove_directory(path: &Path) -> Result<(), DomainError> {

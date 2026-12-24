@@ -71,7 +71,8 @@ fn json_object(value: Option<&JsonValue>) -> Option<Map<String, JsonValue>> {
 pub fn asset_from_model(model: &AssetModel) -> Result<Asset, DbError> {
     Ok(Asset {
         id: model.id.clone(),
-        kind: required_enum::<AssetKind>(&model.kind, "asset kind")?,
+        // A kind of a newer version is a file like any other here, and the row keeps it.
+        kind: model.kind.parse().unwrap_or(AssetKind::Other),
         mode: required_enum::<AssetMode>(&model.mode, "asset mode")?,
         folder_id: model.folder_id.clone(),
         filename: model.filename.clone(),
@@ -414,13 +415,17 @@ pub fn load_blob_parts(conn: &Connection, blob_ref_ids: &[String]) -> Result<Vec
     Ok(found)
 }
 
-/// Domain refs for ref rows, loading their parts in one batch (`lazy="selectin"`). Rows of a blob kind this version
-/// does not know (a newer device synced them) are skipped, not an error.
+/// Whether this version can read a ref: a newer device may sync a kind, backend or encryption it does not know.
+fn is_readable(model: &BlobRefModel) -> bool {
+    model.kind.parse::<BlobKind>().is_ok()
+        && model.backend.parse::<StorageBackend>().is_ok()
+        && model.encryption_mode.parse::<EncryptionMode>().is_ok()
+}
+
+/// Domain refs for ref rows, loading their parts in one batch (`lazy="selectin"`). Rows this version cannot read are
+/// skipped, not an error, so the result may be shorter than `models`: pair it with [`blob_refs_by_id`].
 pub fn blob_refs_with_parts(conn: &Connection, models: &[BlobRefModel]) -> Result<Vec<BlobRef>, DbError> {
-    let models: Vec<&BlobRefModel> = models
-        .iter()
-        .filter(|model| model.kind.parse::<BlobKind>().is_ok())
-        .collect();
+    let models: Vec<&BlobRefModel> = models.iter().filter(|model| is_readable(model)).collect();
     let ids: Vec<String> = models.iter().map(|model| model.id.clone()).collect();
     let parts = load_blob_parts(conn, &ids)?;
     let mut by_ref: HashMap<&str, Vec<BlobPartModel>> = HashMap::new();
@@ -431,6 +436,14 @@ pub fn blob_refs_with_parts(conn: &Connection, models: &[BlobRefModel]) -> Resul
         .iter()
         .map(|model| blob_ref_from_model(model, by_ref.get(model.id.as_str()).map(Vec::as_slice).unwrap_or(&[])))
         .collect()
+}
+
+/// [`blob_refs_with_parts`], by id.
+pub fn blob_refs_by_id(conn: &Connection, models: &[BlobRefModel]) -> Result<HashMap<String, BlobRef>, DbError> {
+    Ok(blob_refs_with_parts(conn, models)?
+        .into_iter()
+        .map(|blob_ref| (blob_ref.id.clone(), blob_ref))
+        .collect())
 }
 
 /// One blob ref with its parts, by id.
