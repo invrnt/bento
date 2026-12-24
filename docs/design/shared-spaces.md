@@ -384,8 +384,10 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
 - **Copy and move** (`SpaceTransfers`, one per process). One request per server selection plus one for what was picked
   by hand, so nothing more and nothing less than the selection goes; over 2,000 loose photos become a selection of
   exactly those ids first. The phone remembers which transfers were started together and shows them as one. If only a
-  part was accepted, the dialog says so and tries again with what is left. The question cannot be closed while it is
-  being sent. Progress, cancel, failures and undo are a card over every screen; undo follows the engine's `undoable`,
+  part was accepted, the dialog says so and tries again with what is left; an expired or too big selection offers no
+  retry, only selecting again. What is left to send is written on the phone before the first request (`UnsentPart`): if
+  the app is closed in between, the card says that part was not sent and stays in its space. The question cannot be
+  closed while it is being sent. Progress, cancel, failures and undo are a card over every screen; undo follows the engine's `undoable`,
   also while it copies, and stays reachable from the menus and Papelera ("Deshacer movimientos…") without any other
   space. The list is read again on `ACTIVITY` events only while something runs.
 - **No folder is not the root.** Without a folder the engine files photos by date; only a real folder can be picked.
@@ -393,10 +395,17 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
   a photo each sample is read first, and a document opens in its folder, never in the viewer.
 - **Notifications** (`SpaceNewsNotifier` in `core/data`, `SpaceNewsPoster` in `core/background`): the engine decides
   with `notify`; each event is posted once and marked `notified`. It follows the events while the process lives and runs
-  once after each periodic sync. The channel is created with the first notification. Tapping one switches to that space.
+  once after each periodic sync. The channel is created with the first notification. Tapping one switches to that space;
+  on a cold start the list is asked for a few times before saying it could not be opened. What the engine could not be
+  told is remembered on the phone and not posted again, a locked screen shows no names, and the notifications of a space
+  go away when it ends or is left. "Avisarme de novedades" is applied by the engine, and the app skips spaces with
+  `notify: false`.
 - **Backup destination** (`SpaceBackupChoices`): asks first, with the waiting files and the start date read again, and
   claims success only when the engine's answer has the new space.
-- **Compartir** starts with the space of the last share, always named with who will see it; Direct Share stays in Mi
+- **Vaciar papelera** in a shared space waits for the people and then counts; until the numbers are known it cannot be
+  confirmed, and if they cannot be read it offers to try again.
+- **Compartir** starts with the space of the last share that was saved, always named, with who will see it and on the
+  button ("Guardar en Familia"); Direct Share stays in Mi
   espacio. If that space is gone it goes back to Mi espacio and says so.
 - **Papelera** of a shared space: who deleted each item, `Eliminar para siempre` only by the purge rule (the engine has
   the last word), and how many items emptying leaves.

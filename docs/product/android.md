@@ -184,7 +184,7 @@ Channels (user-controllable, named and described in Spanish):
 | `Respaldo y transferencias` | Low, silent | One ongoing progress notification for long transfers (required by the system), with `Pausar`. Never one per file. Removed on completion; a completion summary only after an initial backup ("Listo: 18.000 fotos respaldadas"). |
 | `Necesita tu atención` | Default | Sign in to Telegram again, kit pending after 3 days, device removed, storage full on the phone, a file that failed for good. Coalesced; at most one per day per kind. |
 | `Dispositivos` | High | "Un dispositivo nuevo quiere unirse" (fallback pairing), "Se añadió «Portátil de Ana»" (new device review). Tap opens the review screen. |
-| `Novedades de espacios compartidos` | Default | What other people added to a shared space ("Carlos añadió 24 fotos a Familia"), at most as often as the engine asks; opens that space. Created with the first one, so it does not exist without shared spaces. |
+| `Novedades de espacios compartidos` | Default | What other people added to a shared space ("Carlos añadió 24 fotos a Familia"), at most as often as the engine asks; opens that space. No names on a locked screen that hides private content; removed when the space ends. Created with the first one, so it does not exist without shared spaces. |
 
 No marketing notifications, ever.
 

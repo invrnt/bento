@@ -32,6 +32,9 @@ interface SpaceNewsPoster {
     fun canPost(): Boolean
 
     fun post(news: SpaceNews)
+
+    /** Takes away what was posted about any space that is not in [spaceIds]: it ended or was left. */
+    fun keepOnly(spaceIds: Set<String>)
 }
 
 /** "Carlos añadió 24 fotos a Familia": opens Fotos of that space. */
@@ -45,6 +48,13 @@ class AndroidSpaceNewsPoster(private val context: Context) : SpaceNewsPoster {
         NotificationManagerCompat.from(context).notify("${news.spaceId}:${news.key}", ID, build(news))
     }
 
+    override fun keepOnly(spaceIds: Set<String>) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications
+            .filter { it.id == ID && it.tag?.substringBefore(':') !in spaceIds }
+            .forEach { manager.cancel(it.tag, ID) }
+    }
+
     fun build(news: SpaceNews): Notification {
         val text =
             SpaceNewsText.inSpace(context.resources, news.person, news.count, news.mediaCount, news.space)
@@ -55,8 +65,17 @@ class AndroidSpaceNewsPoster(private val context: Context) : SpaceNewsPoster {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(BentoNotifications.openApp(context, OpenTarget.SpaceNews(news.spaceId)))
+            // Names of people and spaces are not for a locked screen that hides private content.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion())
             .build()
     }
+
+    private fun publicVersion(): Notification = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(DesignR.drawable.ic_stat_bento)
+        .setContentTitle(context.getString(StringsR.string.spaces_news_public))
+        .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+        .build()
 
     /** Made with the first one, so phones without shared spaces never see the channel. */
     private fun createChannel() {

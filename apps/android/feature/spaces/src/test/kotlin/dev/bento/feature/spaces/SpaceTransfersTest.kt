@@ -97,7 +97,8 @@ class SpaceTransfersTest {
         assertEquals("tr_1", group.key)
         assertEquals(30, group.total)
         // Still one after the app is closed.
-        assertEquals("tr_1", memory.groups["tr_3"])
+        assertEquals("tr_1", memory.record.groups["tr_3"])
+        assertTrue(memory.record.unsent.isEmpty())
     }
 
     @Test
@@ -119,7 +120,7 @@ class SpaceTransfersTest {
         var cleared = 0
         api.on(START) { call ->
             if (call.body!!.contains("sel_2")) {
-                throw ApiErrors.from(404, """{"error":{"code":"selection_not_found","message":"x"}}""")
+                throw ApiErrors.from(503, """{"error":{"code":"disk_full","message":"x"}}""")
             }
             """{"transfer_id":"tr_${++next}","accepted":5}"""
         }
@@ -129,7 +130,8 @@ class SpaceTransfersTest {
         settle()
         val stopped = transfers.draft.value!!
         assertFalse(stopped.sending)
-        assertEquals("selection_not_found", stopped.problem?.code)
+        assertEquals("disk_full", stopped.problem?.code)
+        assertEquals("closing the app now would hide it", 1, memory.record.unsent.single().left)
         assertEquals(listOf(TransferPart("sel_2")), stopped.left)
         assertFalse("where it goes is fixed once a part went", stopped.canChange)
         assertEquals(0, cleared)
@@ -138,8 +140,89 @@ class SpaceTransfersTest {
         assertEquals(1, sent().count { it.contains("sel_1") })
         assertEquals(2, sent().count { it.contains("sel_2") })
         transfers.close()
+        settle()
         assertNull(transfers.draft.value)
         assertEquals(1, cleared)
+        assertTrue("it was told", memory.record.unsent.isEmpty())
+    }
+
+    @Test
+    fun `an expired selection is not tried again`() = runTest {
+        api.fail(START, 404, "selection_not_found")
+        val transfers = transfers()
+        transfers.ask(draft()) {}
+        transfers.send()
+        settle()
+        assertTrue(transfers.draft.value!!.mustSelectAgain)
+        transfers.send()
+        settle()
+        assertEquals(1, sent().size)
+        assertTrue("nothing went, and it was said", memory.record.unsent.isEmpty())
+    }
+
+    private fun unsent(left: Int, group: String?) =
+        UnsentPart(1_000, left, SpaceValues.MOVE, SpaceRef.PERSONAL_ID, family.id, group)
+
+    @Test
+    fun `what is left to send is written before each request`() = runTest {
+        val seen = mutableListOf<UnsentPart>()
+        api.on(START) {
+            seen += memory.record.unsent.single()
+            """{"transfer_id":"tr_${++next}","accepted":5}"""
+        }
+        val transfers = transfers()
+        transfers.ask(draft(SpaceTransferSelection(listOf("a1"), selectionIds = listOf("sel_1"), count = 6))) {}
+        transfers.send()
+        settle()
+        assertEquals(listOf(2 to null, 1 to "tr_1"), seen.map { it.left to it.group })
+        assertTrue(memory.record.unsent.isEmpty())
+    }
+
+    @Test
+    fun `an app closed between two parts does not end as if all of it had gone`() = runTest {
+        memory.record = TransferRecord(unsent = listOf(unsent(left = 1, group = "tr_1")))
+        listed = items(transferJson(state = "completed", done = 10, undoable = true))
+        val transfers = transfers()
+        transfers.refresh()
+        settle()
+        val group = transfers.state.value.cards.single()
+        assertEquals(TransferPhase.Completed, group.phase)
+        assertTrue(group.unsent)
+        assertFalse("its card stays", group.wentWell)
+        assertTrue(transfers.state.value.loose.isEmpty())
+        assertEquals("until it is closed", 1, memory.record.unsent.size)
+        transfers.dismiss("tr_1")
+        settle()
+        assertTrue(memory.record.unsent.isEmpty())
+        assertTrue(transfers.state.value.groups.single().wentWell)
+    }
+
+    @Test
+    fun `it says so also when nothing of it is left to follow`() = runTest {
+        memory.record = TransferRecord(unsent = listOf(unsent(left = 2, group = null)))
+        val transfers = transfers()
+        transfers.refresh()
+        settle()
+        val part = transfers.state.value.loose.single()
+        assertEquals(2, part.left)
+        transfers.dismiss(part.key)
+        settle()
+        assertTrue(transfers.state.value.loose.isEmpty())
+        assertTrue(memory.record.unsent.isEmpty())
+    }
+
+    @Test
+    fun `a part the engine took without the app hearing it was sent`() = runTest {
+        memory.record = TransferRecord(unsent = listOf(unsent(left = 1, group = "tr_1")))
+        listed = items(transferJson("tr_2"), transferJson("tr_1"), transferJson("tr_other", mode = "copy"))
+        val transfers = transfers()
+        transfers.refresh()
+        settle()
+        val group = transfers.state.value.group("tr_1")!!
+        assertEquals(2, group.parts.size)
+        assertFalse(group.unsent)
+        assertTrue(memory.record.unsent.isEmpty())
+        assertEquals("tr_1", memory.record.groups["tr_2"])
     }
 
     @Test

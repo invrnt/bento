@@ -1,6 +1,9 @@
 package dev.bento.background
 
+import android.Manifest
+import android.app.Application
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.service.quicksettings.Tile
@@ -114,6 +117,20 @@ class NotificationsTest {
         assertEquals(AndroidSpaceNewsPoster.CHANNEL, photos.channelId)
         val mixed = poster.build(SpaceNews("space_family", "Familia", "ev_1", null, 3, 1))
         assertEquals("Alguien añadió 3 elementos a Familia", mixed.title())
+        assertEquals(Notification.VISIBILITY_PRIVATE, photos.visibility)
+        assertEquals("Hay novedades en un espacio compartido", photos.publicVersion.title())
+    }
+
+    @Test
+    fun newsOfASpaceThatEndedAreTakenAway() {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val poster = AndroidSpaceNewsPoster(context)
+        poster.post(SpaceNews("space_family", "Familia", "added:9:2026-12-20", "Carlos", 24, 24))
+        poster.post(SpaceNews("space_trip", "Viaje", "added:9:2026-12-20", "Carlos", 2, 2))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertEquals(2, manager.activeNotifications.size)
+        poster.keepOnly(setOf("space_trip"))
+        assertEquals(listOf("space_trip:added:9:2026-12-20"), manager.activeNotifications.map { it.tag })
     }
 
     @Test

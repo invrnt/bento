@@ -407,6 +407,30 @@ class ShareTest {
     }
 
     @Test
+    fun onlySavingRemembersTheSpace() = runTest(main.dispatcher) {
+        val current = CurrentSpace(InMemorySpaceStore(enabled = true))
+        val family = SpaceRef("space_family", "Familia", "green")
+        val closed = vm(current = current)
+        closed.start(payload("content://p/1"), "Archivos", "Nota")
+        await { !closed.state.value.loading }
+        closed.setSpace(family)
+        assertEquals("Familia", closed.state.value.spaceName)
+        val reopened = vm(current = current)
+        reopened.start(payload("content://p/1"), "Archivos", "Nota")
+        assertEquals("picked and closed", SpaceRef.PERSONAL_ID, reopened.state.value.spaceId)
+        await { !reopened.state.value.loading }
+        reopened.setSpace(family)
+        assertTrue(reopened.save())
+        assertEquals(family, current.shareSpace)
+        val direct = vm(current = current)
+        direct.start(SharePayload(listOf(SharedItem("content://p/1")), shortcutFolderId = "f_last"), "Archivos", "Nota")
+        await { !direct.state.value.loading }
+        assertTrue(direct.save())
+        assertEquals("a Direct Share chose nothing", family, current.shareSpace)
+        settle()
+    }
+
+    @Test
     fun aFolderPickedInASharedSpaceIsRememberedThereAndNotInMiEspacio() = runTest(main.dispatcher) {
         val vm = vm()
         vm.start(payload("content://docs/9"), "Archivos", "Nota")

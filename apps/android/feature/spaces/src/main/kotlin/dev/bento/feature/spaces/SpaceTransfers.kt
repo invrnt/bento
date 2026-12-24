@@ -1,5 +1,6 @@
 package dev.bento.feature.spaces
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import dev.bento.api.ApiException
 import dev.bento.api.generated.SpaceTransferRequest
@@ -38,6 +39,9 @@ import kotlinx.serialization.json.longOrNull
 
 /** Why the engine refused a transfer, its cancel or its undo, with what its text needs. */
 data class TransferProblem(val code: String, val reason: String? = null, val max: Long? = null) {
+    val expired: Boolean get() = code == "selection_not_found"
+    val tooMany: Boolean get() = code == "validation_failed" && reason in TOO_MANY
+
     companion object {
         fun from(error: ApiException): TransferProblem {
             val details = (error as? ApiException.Http)?.details
@@ -47,6 +51,8 @@ data class TransferProblem(val code: String, val reason: String? = null, val max
                 max = (details?.get("max") as? JsonPrimitive)?.longOrNull
             )
         }
+
+        private val TOO_MANY = setOf("too_many_ids", "too_many_items")
     }
 }
 
@@ -73,13 +79,18 @@ data class TransferDraft(
     /** What is left to send, once the first try began. */
     val left: List<TransferPart>? = null,
     /** Transfers already accepted; the first one names the group. */
-    val sent: List<String> = emptyList()
+    val sent: List<String> = emptyList(),
+    /** When the first try began (epoch ms); it names the draft in [TransferMemory]. */
+    val startedAt: Long = 0
 ) {
     val isMove: Boolean get() = mode == SpaceValues.MOVE
     val canSend: Boolean get() = target != null && !sending
 
     /** Where it goes can only change while nothing went. */
     val canChange: Boolean get() = !sending && sent.isEmpty()
+
+    /** Sending the same again would be refused again: only a new selection helps. */
+    val mustSelectAgain: Boolean get() = problem?.let { it.expired || it.tooMany } == true
 }
 
 /**
@@ -93,23 +104,59 @@ internal fun SpaceTransferSelection.parts(): List<TransferPart> = selectionIds.m
         }
     )
 
-/** Which transfers were started as one, kept so they are still one after the app is closed. */
+/** What outlives the app being closed. */
+data class TransferRecord(
+    /** Which transfers were started as one: a transfer id to the id of the first of its group. */
+    val groups: Map<String, String> = emptyMap(),
+    /** What was still to be sent; empty unless something is being sent or the app was closed meanwhile. */
+    val unsent: List<UnsentPart> = emptyList()
+)
+
+/** Keeps the [TransferRecord], always whole: its two halves only make sense together. */
 interface TransferMemory {
-    /** Transfer id to the id of the first of its group. */
-    var groups: Map<String, String>
+    var record: TransferRecord
 }
 
-class InMemoryTransferMemory(override var groups: Map<String, String> = emptyMap()) : TransferMemory
+class InMemoryTransferMemory(override var record: TransferRecord = TransferRecord()) : TransferMemory
 
 class SharedTransferMemory(private val prefs: SharedPreferences) : TransferMemory {
-    override var groups: Map<String, String>
-        get() = prefs.getStringSet(KEY, null).orEmpty().mapNotNull { line ->
-            line.split('=').takeIf { it.size == 2 }?.let { (id, key) -> id to key }
-        }.toMap()
-        set(value) = prefs.edit().putStringSet(KEY, value.map { (id, key) -> "$id=$key" }.toSet()).apply()
+    override var record: TransferRecord
+        get() = TransferRecord(
+            groups = lines(GROUPS).filter { it.size == 2 }.associate { (id, key) -> id to key },
+            unsent = lines(UNSENT).mapNotNull(::unsentPart)
+        )
+
+        // On disk before the request leaves: nobody can say later that the app was about to be closed.
+        @SuppressLint("ApplySharedPref")
+        set(value) {
+            prefs.edit()
+                .putStringSet(GROUPS, value.groups.map { (id, key) -> "$id=$key" }.toSet())
+                .putStringSet(UNSENT, value.unsent.map(::line).toSet())
+                .commit()
+        }
+
+    private fun lines(key: String): List<List<String>> = prefs.getStringSet(key, null).orEmpty().map { it.split('=') }
+
+    private fun line(part: UnsentPart): String =
+        listOf(part.at, part.left, part.mode, part.sourceId, part.targetId, part.group.orEmpty()).joinToString("=")
+
+    private fun unsentPart(fields: List<String>): UnsentPart? {
+        if (fields.size != UNSENT_FIELDS) return null
+        val next = fields.iterator()
+        return UnsentPart(
+            at = next.next().toLongOrNull() ?: return null,
+            left = next.next().toIntOrNull() ?: return null,
+            mode = next.next(),
+            sourceId = next.next(),
+            targetId = next.next(),
+            group = next.next().ifEmpty { null }
+        )
+    }
 
     private companion object {
-        const val KEY = "transfer_groups"
+        const val GROUPS = "transfer_groups"
+        const val UNSENT = "transfer_unsent"
+        const val UNSENT_FIELDS = 6
     }
 }
 
@@ -129,12 +176,15 @@ class SpaceTransfers(
     /** Where a screen is told that its selection went. */
     private val main: CoroutineContext = Dispatchers.Main.immediate
 ) {
-    private val _state = MutableStateFlow(TransfersState(keys = memory.groups))
+    private val _state = MutableStateFlow(TransfersState(keys = memory.record.groups))
     val state: StateFlow<TransfersState> = _state.asStateFlow()
     private val _draft = MutableStateFlow<TransferDraft?>(null)
     val draft: StateFlow<TransferDraft?> = _draft.asStateFlow()
 
     @Volatile private var onStarted: (() -> Unit)? = null
+
+    /** What a closed app left without sending, until the first list tells which of it the engine did take. */
+    private var interrupted: List<UnsentPart> = memory.record.unsent
 
     /** Grows with every answer to an action: a list that was asked for before it is already old. */
     private val answers = AtomicInteger()
@@ -186,7 +236,11 @@ class SpaceTransfers(
         if (draft.sending) return
         _draft.value = null
         // Part of it went: what is still selected no longer says what is left.
-        if (draft.sent.isNotEmpty()) onStarted?.invoke()
+        if (draft.sent.isNotEmpty()) {
+            onStarted?.invoke()
+            // Said in the question that is being closed.
+            scope.launch { remember { it.without(draft.startedAt) } }
+        }
         onStarted = null
     }
 
@@ -199,12 +253,19 @@ class SpaceTransfers(
     /** `Copiar` / `Mover`, or trying again with what is left. */
     fun send() {
         val asked = _draft.value?.takeIf { it.canSend } ?: return
-        val draft = asked.copy(sending = true, problem = null, left = asked.left ?: asked.selection.parts())
+        if (asked.mustSelectAgain) return
+        val draft = asked.copy(
+            sending = true,
+            problem = null,
+            left = asked.left ?: asked.selection.parts(),
+            startedAt = asked.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+        )
         if (_draft.compareAndSet(asked, draft)) scope.launch { deliver(draft) }
     }
 
     private suspend fun deliver(asked: TransferDraft) {
         var draft = asked
+        remember { it.with(draft) }
         try {
             asked.left.orEmpty().forEach { part ->
                 val answer = spaces.transfer(request(draft, part))
@@ -217,6 +278,7 @@ class SpaceTransfers(
                 onStarted = null
             }
         } catch (error: ApiException) {
+            if (draft.sent.isEmpty()) remember { it.without(draft.startedAt) }
             _draft.value = draft.copy(sending = false, problem = TransferProblem.from(error))
             // Without an answer nobody knows whether it was accepted: the list does.
             refresh()
@@ -251,8 +313,32 @@ class SpaceTransfers(
                 places = state.places + (key to TransferPlace(draft.folder?.id, draft.selection.fromFiles))
             )
         }
-        memory.groups = _state.value.keys
+        remember { it.with(draft).copy(groups = _state.value.keys) }
         refresh()
+    }
+
+    private fun remember(change: (TransferRecord) -> TransferRecord) = synchronized(memory) {
+        val record = memory.record
+        val next = change(record)
+        if (next != record) memory.record = next
+    }
+
+    private fun TransferRecord.without(at: Long) = copy(unsent = unsent.filter { it.at != at })
+
+    /** With what [draft] still has to send; nothing once all of it went. */
+    private fun TransferRecord.with(draft: TransferDraft): TransferRecord {
+        val left = draft.left.orEmpty().size
+        val rest = without(draft.startedAt)
+        if (left == 0) return rest
+        val part = UnsentPart(
+            at = draft.startedAt,
+            left = left,
+            mode = draft.mode,
+            sourceId = draft.source.id,
+            targetId = requireNotNull(draft.target).id,
+            group = draft.sent.firstOrNull()
+        )
+        return rest.copy(unsent = rest.unsent + part)
     }
 
     /** The transfer as it starts, until the list brings the engine's own. */
@@ -277,7 +363,15 @@ class SpaceTransfers(
 
     // Following ---------------------------------------------------------------------------------------------------
 
-    fun dismiss(key: String) = _state.update { it.copy(shown = it.shown - key, problems = it.problems - key) }
+    fun dismiss(key: String) {
+        val told = _state.value.unsent.filter { it.key == key }
+        _state.update {
+            it.copy(shown = it.shown - key, problems = it.problems - key, unsent = it.unsent - told.toSet())
+        }
+        if (told.isNotEmpty()) {
+            scope.launch { remember { record -> told.fold(record) { next, part -> next.without(part.at) } } }
+        }
+    }
 
     /** Stops what has not started; what is on its way ends. */
     fun cancel(key: String) = act(key, TransferBusy.Cancelling, { it.isRunning && it.undoneAt == null }) {
@@ -338,10 +432,17 @@ class SpaceTransfers(
             refresh()
             return
         }
-        _state.update { it.following(listed + found, gone) }
+        val before = interrupted
+        interrupted = emptyList()
+        _state.update { state -> state.following(listed + found, gone).interrupted(before, listed, state.items) }
         val known = _state.value.items.map { it.id }.toSet()
-        val keys = _state.value.keys.filterKeys { it in known }
-        if (keys != memory.groups) memory.groups = keys
+        remember { record ->
+            val told = before.fold(record) { next, part -> next.without(part.at) }
+            told.copy(
+                groups = _state.value.keys.filterKeys { it in known },
+                unsent = told.unsent + _state.value.unsent.filter { part -> before.any { it.at == part.at } }
+            )
+        }
     }
 
     private companion object {

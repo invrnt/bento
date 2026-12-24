@@ -23,6 +23,7 @@ import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.SearchRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
+import dev.bento.data.SharedPostedNews
 import dev.bento.data.SharedSpaceStore
 import dev.bento.data.SpaceNewsNotifier
 import dev.bento.data.SpaceStore
@@ -80,7 +81,13 @@ object DataModule {
         spaces: SpacesRepository,
         invalidations: Invalidations,
         @ApplicationScope scope: CoroutineScope
-    ) = SpaceNewsNotifier(spaces, invalidations, scope, AndroidSpaceNewsPoster(context))
+    ) = SpaceNewsNotifier(
+        spaces,
+        invalidations,
+        scope,
+        AndroidSpaceNewsPoster(context),
+        SharedPostedNews.create(context)
+    )
 
     @Provides
     fun spaceNewsCheck(notifier: SpaceNewsNotifier): SpaceNewsCheck = notifier

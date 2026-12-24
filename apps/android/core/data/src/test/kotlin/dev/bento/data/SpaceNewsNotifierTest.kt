@@ -30,7 +30,14 @@ class SpaceNewsNotifierTest {
         override fun post(news: SpaceNews) {
             posted += news
         }
+
+        override fun keepOnly(spaceIds: Set<String>) {
+            kept += spaceIds
+        }
     }
+    private val kept = mutableListOf<Set<String>>()
+    private val marks = InMemoryPostedNews()
+    private lateinit var spaces: SpacesRepository
     private val invalidations = Invalidations()
     private val transport = FakeApiTransport().apply {
         on("GET /api/spaces/joins") { SpaceFixtures.joins() }
@@ -48,14 +55,14 @@ class SpaceNewsNotifierTest {
 
     private fun TestScope.notifier(enabled: Boolean = true): SpaceNewsNotifier {
         val current = CurrentSpace(InMemorySpaceStore(enabled = enabled))
-        val spaces = SpacesRepository(
+        spaces = SpacesRepository(
             transport.endpoints(),
             current,
             invalidations,
             UiCache(temp.root, "1"),
             backgroundScope
         )
-        return SpaceNewsNotifier(spaces, invalidations, backgroundScope, poster).also { runCurrent() }
+        return SpaceNewsNotifier(spaces, invalidations, backgroundScope, poster, marks).also { runCurrent() }
     }
 
     @Test
@@ -95,6 +102,40 @@ class SpaceNewsNotifierTest {
         off.check()
         assertTrue(transport.calls.isEmpty())
         assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun `what the engine could not be told is not posted twice, also after a restart`() = runTest {
+        transport.fail(ACK, 503, "storage_unavailable")
+        notifier().check()
+        notifier().check()
+        assertEquals(1, posted.size)
+        assertEquals("it is told again", 2, transport.count(ACK))
+        transport.on(ACK) { """{"items":[]}""" }
+        notifier().check()
+        assertEquals(1, posted.size)
+        assertTrue(marks.keys.isEmpty())
+    }
+
+    @Test
+    fun `with the news of a space turned off nothing is asked`() = runTest {
+        transport.on("GET /api/spaces") {
+            SpaceFixtures.list(SpaceFixtures.space().replace("\"notify\":true", "\"notify\":false"))
+        }
+        notifier().check()
+        assertEquals(0, transport.count("GET /api/spaces/$FAMILY/events"))
+        assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun `what was posted goes away with its space`() = runTest {
+        notifier().check()
+        runCurrent()
+        assertEquals(listOf(setOf(FAMILY)), kept)
+        transport.on("GET /api/spaces") { SpaceFixtures.list(SpaceFixtures.space(state = "removed")) }
+        spaces.refresh()
+        runCurrent()
+        assertEquals(emptySet<String>(), kept.last())
     }
 
     private companion object {

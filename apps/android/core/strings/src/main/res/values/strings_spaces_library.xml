@@ -51,6 +51,10 @@
     <string name="spaces_transfer_start_move">Mover</string>
     <string name="spaces_transfer_preparing">Preparando… En cuanto empiece podrás cancelarlo.</string>
     <string name="spaces_transfer_partly_sent">Una parte ya está en marcha; el resto no se envió. Reintenta para enviar lo que falta. Si cierras, tendrás que volver a elegirlo.</string>
+    <string name="spaces_transfer_partly_stopped">Una parte ya está en marcha; el resto no se envió y sigue donde estaba.</string>
+    <string name="spaces_transfer_unsent_move">No todo se movió a %1$s</string>
+    <string name="spaces_transfer_unsent_copy">No todo se copió a %1$s</string>
+    <string name="spaces_transfer_unsent">Lo que falta no se envió porque Bento se cerró antes. Sigue en %1$s: vuelve a seleccionarlo para enviarlo.</string>
     <string name="spaces_transfer_close">Cerrar</string>
     <string name="spaces_transfer_hide">Ocultar</string>
     <string name="spaces_transfer_open">Ver</string>
@@ -181,6 +185,7 @@
     <string name="spaces_news_notification">%1$s añadió %2$s a %3$s</string>
     <string name="spaces_news_channel">Novedades de espacios compartidos</string>
     <string name="spaces_news_channel_body">Cuando alguien añade fotos o archivos a uno de tus espacios.</string>
+    <string name="spaces_news_public">Hay novedades en un espacio compartido</string>
     <!-- Who added an item, and where new ones go -->
     <string name="spaces_added_by">Añadido por %1$s</string>
     <string name="spaces_added_by_dated">Añadido por %1$s · %2$s</string>
@@ -189,6 +194,7 @@
     <string name="spaces_share_label">Guardar en</string>
     <string name="spaces_share_change">Guardar en %1$s. Cambiar de espacio</string>
     <string name="spaces_share_visible">Se guardará en %1$s. Lo verán todas sus personas.</string>
+    <string name="spaces_share_save">Guardar en %1$s</string>
     <string name="spaces_share_gone">%1$s ya no está disponible. Se guardará en tu espacio.</string>
     <!-- Where a folder of the phone is backed up -->
     <string name="spaces_backup_label">Guardar en</string>
@@ -240,5 +246,7 @@
     </plurals>
     <string name="spaces_trash_purge_body">Desaparecerá para siempre para todas las personas de %1$s. No se puede deshacer.</string>
     <string name="spaces_trash_empty_body">Desaparecerán para siempre para todas las personas de %1$s.</string>
+    <string name="spaces_trash_counting">Contando lo que se eliminará…</string>
+    <string name="spaces_trash_count_failed">No se pudo contar lo que se eliminaría, así que no se eliminó nada.</string>
     <string name="spaces_trash_nothing_yours">Aquí no hay nada que puedas eliminar para siempre: solo puede hacerlo quien lo añadió o quien organiza el espacio.</string>
 </resources>

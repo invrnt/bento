@@ -122,6 +122,12 @@ class SpaceLibraryScreenshotTest {
         )
     )
 
+    @Test fun closedInTheMiddle() = tray(
+        "transfer-tray-unsent",
+        group(transferJson(state = "completed", total = 24, copied = 24, done = 24, undoable = true))
+            .copy(unsent = true)
+    )
+
     @Test fun undoneInPart() = tray(
         "transfer-tray-undone",
         group(transferJson(state = "completed", total = 24, failed = 4, undone = true))

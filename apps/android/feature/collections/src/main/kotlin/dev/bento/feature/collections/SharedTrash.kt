@@ -15,10 +15,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.bento.api.generated.SpaceMemberResponse
 import dev.bento.data.SpaceRef
+import dev.bento.data.SpaceValues
 import dev.bento.data.SpacesState
 import dev.bento.data.isOwner
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoSheet
+import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
@@ -39,8 +41,13 @@ data class SharedTrash(
     val me: Long? = null,
     val meAsked: Boolean = false,
     /** Items that would stay; null until they are counted. */
-    val stays: Int? = null
+    val stays: Int? = null,
+    /** What emptying would do could not be counted: it is not offered until it can. */
+    val countFailed: Boolean = false
 ) {
+    /** Whose each item is, for sure: what a count of the items that go and stay needs. */
+    val knowsMine: Boolean get() = organizing || me != null
+
     /** The organizer deletes anything; the others, what they added and what nobody is recorded for. */
     fun canPurge(addedBy: Long?): Boolean = when {
         organizing || addedBy == null -> true
@@ -62,8 +69,17 @@ data class SharedTrash(
 }
 
 /** [members] as `GET /spaces/{id}/members` gave them; null when it failed: then the engine decides. */
-internal fun SharedTrash.knowing(members: List<SpaceMemberResponse>?): SharedTrash =
-    copy(me = members?.firstOrNull { it.me }?.userId, meAsked = true)
+internal fun SharedTrash.knowing(members: List<SpaceMemberResponse>?): SharedTrash {
+    val mine = members?.firstOrNull { it.me } ?: return copy(meAsked = true)
+    return copy(me = mine.userId, meAsked = true, organizing = organizing || mine.role == SpaceValues.OWNER)
+}
+
+/** What is known about the space now, with what was found out about its people and its items before. */
+internal fun SharedTrash.keeping(known: SharedTrash?): SharedTrash = if (known == null) {
+    this
+} else {
+    known.copy(name = name, organizer = organizer ?: known.organizer, organizing = organizing || known.organizing)
+}
 
 @Composable
 internal fun SharedTrash.onlyTheirs(): String = organizer?.let {
@@ -90,6 +106,17 @@ internal fun NothingToEmpty(onClose: () -> Unit) =
             color = BentoTheme.colors.inkMuted,
             style = BentoTheme.typography.body,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+
+/** `Vaciar papelera` when what it would delete could not be counted: it never asks with numbers that may be wrong. */
+@Composable
+internal fun CannotCount(onRetry: () -> Unit, onClose: () -> Unit) =
+    BentoSheet(onDismissRequest = onClose, title = stringResource(StringsR.string.collections_trash_empty_action)) {
+        ErrorState(
+            stringResource(StringsR.string.spaces_trash_count_failed),
+            Modifier.fillMaxWidth().padding(24.dp),
+            onRetry = onRetry
         )
     }
 

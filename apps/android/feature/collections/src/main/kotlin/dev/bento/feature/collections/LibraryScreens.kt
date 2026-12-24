@@ -553,29 +553,60 @@ fun TrashContent(
         )
     }
     if (confirmEmpty) {
-        val deletable = if (shared == null) items else items.filter { shared.canPurge(it.addedBy) }
-        val count = summary?.first ?: deletable.size
-        val bytes = summary?.second ?: deletable.sumOf { it.sizeBytes }
-        if (shared != null && count == 0) {
-            NothingToEmpty { confirmEmpty = false }
-            return
-        }
-        BentoDialog(
-            title = stringResource(StringsR.string.collections_trash_empty_confirm_title),
-            consequence = pluralStringResource(
+        EmptyTrashDialog(
+            items = items,
+            summary = summary,
+            shared = shared,
+            onRetry = onAskEmpty,
+            onEmpty = {
+                confirmEmpty = false
+                onEmpty()
+            },
+            onClose = { confirmEmpty = false }
+        )
+    }
+}
+
+/** In a shared space nothing can be confirmed until what goes and what stays was counted. */
+@Composable
+private fun EmptyTrashDialog(
+    items: List<TrashItem>,
+    summary: Pair<Int, Long>?,
+    shared: SharedTrash?,
+    onRetry: () -> Unit,
+    onEmpty: () -> Unit,
+    onClose: () -> Unit
+) {
+    val counted = shared == null || (summary != null && shared.stays != null)
+    if (shared?.countFailed == true) {
+        CannotCount(onRetry, onClose)
+        return
+    }
+    val count = summary?.first ?: items.size
+    if (shared != null && counted && count == 0) {
+        NothingToEmpty(onClose)
+        return
+    }
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val bytes = summary?.second ?: items.sumOf { it.sizeBytes }
+    BentoDialog(
+        title = stringResource(StringsR.string.collections_trash_empty_confirm_title),
+        consequence = if (counted) {
+            pluralStringResource(
                 StringsR.plurals.collections_trash_empty_confirm_body,
                 count,
                 BentoFormat.count(count, locale),
                 BentoFormat.bytes(context.resources, bytes, locale)
-            ) + shared?.let { " " + it.emptyNote() }.orEmpty(),
-            confirmLabel = stringResource(StringsR.string.collections_trash_empty_action),
-            onConfirm = {
-                confirmEmpty = false
-                onEmpty()
-            },
-            onDismissRequest = { confirmEmpty = false }
-        )
-    }
+            ) + shared?.let { " " + it.emptyNote() }.orEmpty()
+        } else {
+            stringResource(StringsR.string.spaces_trash_counting)
+        },
+        confirmLabel = stringResource(StringsR.string.collections_trash_empty_action),
+        onConfirm = onEmpty,
+        onDismissRequest = onClose,
+        confirmEnabled = counted
+    )
 }
 
 @Composable

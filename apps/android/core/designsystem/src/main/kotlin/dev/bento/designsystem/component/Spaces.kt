@@ -114,8 +114,8 @@ public typealias SpaceBackupDestination = @Composable (
 @Immutable
 public data class SpaceAttribution(val userId: Long, val name: String?, val addedAt: String)
 
-/** Picks a space: `selected` is a space id (`personal` for Mi espacio). */
-public typealias SpaceDestination = @Composable (selected: String, onSelect: (String) -> Unit) -> Unit
+/** Picks a space: `selected` is a space id (`personal` for Mi espacio, which `onSelect` gives as null). */
+public typealias SpaceDestination = @Composable (selected: String, onSelect: (SpaceLabel?) -> Unit) -> Unit
 
 /**
  * The places of the library's screens that shared spaces fill (design/shared-spaces.md, Stage 38). Features read them

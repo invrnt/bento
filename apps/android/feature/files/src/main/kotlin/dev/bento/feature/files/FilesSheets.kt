@@ -352,7 +352,7 @@ fun FolderPickerBody(
             { onConfirm(Destination(state.folderId, state.currentName ?: root)) },
             Modifier.fillMaxWidth().padding(top = 8.dp),
             variant = BentoButtonVariant.Primary,
-            enabled = state.canChooseHere && !state.loading && !atForbiddenRoot
+            enabled = state.canChooseHere && !state.loading && !state.failed && !atForbiddenRoot
         )
     }
 }
@@ -360,6 +360,7 @@ fun FolderPickerBody(
 @Composable
 private fun FolderPickerList(state: FolderBrowserState, root: String, onOpen: (String?) -> Unit, onUp: () -> Unit) {
     val c = BentoTheme.colors
+    val atRoot = state.folderId == null && state.crumbs.isEmpty()
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(top = 8.dp)) {
         if (state.query.isNotBlank()) {
             items(state.results, key = { "r:${it.id}" }) { folder ->
@@ -367,7 +368,7 @@ private fun FolderPickerList(state: FolderBrowserState, root: String, onOpen: (S
             }
         } else {
             val recent = state.recent.filter { it.id != state.folderId }.take(3)
-            if (recent.isNotEmpty() && state.crumbs.isEmpty()) {
+            if (recent.isNotEmpty() && atRoot) {
                 item { SectionHeader(stringResource(StringsR.string.files_move_recent)) }
                 items(recent, key = { "recent:${it.id}" }) { destination ->
                     FolderPickRow(
@@ -381,14 +382,17 @@ private fun FolderPickerList(state: FolderBrowserState, root: String, onOpen: (S
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.crumbs.isNotEmpty()) {
+                    if (!atRoot) {
                         dev.bento.designsystem.component.BentoIconButton(
                             BentoIcons.ArrowLeft,
                             stringResource(StringsR.string.files_up),
                             onUp
                         )
                     }
-                    SectionHeader(state.currentName ?: root, Modifier.weight(1f))
+                    SectionHeader(
+                        state.currentName ?: if (atRoot) root else stringResource(StringsR.string.files_folder),
+                        Modifier.weight(1f)
+                    )
                 }
             }
             when {

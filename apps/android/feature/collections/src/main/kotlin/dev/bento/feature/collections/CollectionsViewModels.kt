@@ -38,6 +38,7 @@ import dev.bento.feature.photos.ViewerSessions
 import dev.bento.feature.photos.toGridCells
 import dev.bento.strings.R as StringsR
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -467,6 +468,8 @@ class TrashViewModel @Inject constructor(
 
     /** Null in Mi espacio. */
     val shared: StateFlow<SharedTrash?> = _shared.asStateFlow()
+    private var people: Job? = null
+    private var counting: Job? = null
     private val _message = MutableStateFlow<UiText?>(null)
     val message: StateFlow<UiText?> = _message.asStateFlow()
 
@@ -477,17 +480,24 @@ class TrashViewModel @Inject constructor(
     private fun loadShared() {
         spaces.state.onEach { state ->
             _shared.update { known ->
-                SharedTrash.of(space, state)?.copy(
-                    me = known?.me,
-                    meAsked = known?.meAsked == true,
-                    stays = known?.stays
-                )
+                SharedTrash.of(space, state)?.keeping(known)
             }
         }.launchIn(viewModelScope)
-        viewModelScope.launch {
-            val members = (attempt { spaces.members(space.id) } as? Outcome.Ok)?.value
-            _shared.update { it?.knowing(members) }
-        }
+        people = askPeople()
+    }
+
+    private fun askPeople(): Job = viewModelScope.launch {
+        val members = (attempt { spaces.members(space.id) } as? Outcome.Ok)?.value
+        _shared.update { it?.knowing(members) }
+    }
+
+    /** Waits for the list of people, and asks for it again when it could not be read. */
+    private suspend fun knowsMine(): Boolean {
+        fun known() = _shared.value?.knowsMine == true
+        if (known()) return true
+        people?.join()
+        if (!known()) people = askPeople().also { it.join() }
+        return known()
     }
 
     fun messageShown() {
@@ -495,14 +505,28 @@ class TrashViewModel @Inject constructor(
     }
 
     fun loadSummary() {
-        // Another person may have changed it since: an old count never stands for this one.
-        if (!space.isPersonal) _summary.value = null
-        _shared.update { it?.copy(stays = null) }
-        viewModelScope.launch {
-            val total = (attempt { trash.summary(space, stays = ::isTheirs) } as? Outcome.Ok)?.value
-            _summary.value = total
-            _shared.update { it?.copy(stays = total?.stays) }
+        counting?.cancel()
+        counting = viewModelScope.launch {
+            if (space.isPersonal) {
+                _summary.value = (attempt { trash.summary(space) } as? Outcome.Ok)?.value
+            } else {
+                countShared()
+            }
         }
+    }
+
+    /** What goes and what stays depends on whose each item is, so people come first and then the items. */
+    private suspend fun countShared() {
+        // Another person may have changed it since: an old count never stands for this one.
+        _summary.value = null
+        _shared.update { it?.copy(stays = null, countFailed = false) }
+        val total = if (knowsMine()) {
+            (attempt { trash.summary(space, SHARED_PAGES, ::isTheirs) } as? Outcome.Ok)?.value
+        } else {
+            null
+        }
+        _summary.value = total
+        _shared.update { it?.copy(stays = total?.stays, countFailed = total == null) }
     }
 
     private fun isTheirs(item: TrashItemResponse): Boolean = _shared.value?.canPurge(item.addedBy?.userId) == false
@@ -552,5 +576,8 @@ class TrashViewModel @Inject constructor(
 
     private companion object {
         const val PURGE_NOT_ALLOWED = "space_purge_not_allowed"
+
+        /** Of 200 items: the question names every item that goes. */
+        const val SHARED_PAGES = 1_000
     }
 }

@@ -26,8 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -137,9 +139,12 @@ internal fun BentoDialogCard(
     onConfirm: () -> Unit,
     dismissLabel: String,
     onDismiss: () -> Unit,
-    icon: ImageVector
+    icon: ImageVector,
+    confirmEnabled: Boolean = true
 ) {
     val c = BentoTheme.colors
+    // Opened before the consequence was known: it is read out when it arrives.
+    val waited = remember { !confirmEnabled }
     Column(
         Modifier
             .widthIn(max = 440.dp)
@@ -164,18 +169,29 @@ internal fun BentoDialogCard(
             consequence,
             color = c.inkMuted,
             style = BentoTheme.typography.body,
-            modifier = Modifier.padding(top = 6.dp)
+            modifier = Modifier.padding(top = 6.dp).semantics { if (waited) liveRegion = LiveRegionMode.Polite }
         )
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
             if (maxWidth < 340.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BentoButton(confirmLabel, onConfirm, Modifier.fillMaxWidth(), variant = BentoButtonVariant.Danger)
+                    BentoButton(
+                        confirmLabel,
+                        onConfirm,
+                        Modifier.fillMaxWidth(),
+                        variant = BentoButtonVariant.Danger,
+                        enabled = confirmEnabled
+                    )
                     BentoButton(dismissLabel, onDismiss, Modifier.fillMaxWidth(), variant = BentoButtonVariant.Ghost)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     BentoButton(dismissLabel, onDismiss, variant = BentoButtonVariant.Secondary)
-                    BentoButton(confirmLabel, onConfirm, variant = BentoButtonVariant.Danger)
+                    BentoButton(
+                        confirmLabel,
+                        onConfirm,
+                        variant = BentoButtonVariant.Danger,
+                        enabled = confirmEnabled
+                    )
                 }
             }
         }
@@ -184,7 +200,8 @@ internal fun BentoDialogCard(
 
 /**
  * Only for destructive confirmations ("Eliminar para siempre", "Quitar dispositivo"). [consequence] explains, in one
- * sentence, what will happen; never "¿Estás seguro?". Back and outside taps dismiss.
+ * sentence, what will happen; never "¿Estás seguro?". Back and outside taps dismiss. Without [confirmEnabled] it is
+ * still finding out what would happen, and [consequence] says so.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -195,14 +212,24 @@ public fun BentoDialog(
     onConfirm: () -> Unit,
     onDismissRequest: () -> Unit,
     dismissLabel: String = stringResource(StringsR.string.common_action_cancel),
-    icon: ImageVector = BentoIcons.Trash2
+    icon: ImageVector = BentoIcons.Trash2,
+    confirmEnabled: Boolean = true
 ) {
     BasicAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-            BentoDialogCard(title, consequence, confirmLabel, onConfirm, dismissLabel, onDismissRequest, icon)
+            BentoDialogCard(
+                title,
+                consequence,
+                confirmLabel,
+                onConfirm,
+                dismissLabel,
+                onDismissRequest,
+                icon,
+                confirmEnabled
+            )
         }
     }
 }

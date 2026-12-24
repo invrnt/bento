@@ -28,15 +28,21 @@ class SpaceShareViewModel @Inject constructor(
     val visible: StateFlow<Boolean> = repository.visible
     val state: StateFlow<SpacesState> = repository.state
 
-    /** The choice of the last time; the sheet starts with it, named, before the list answers. */
-    val last: SpaceRef get() = current.shareSpace
+    /** What was picked here, else the space of the last share: named before the list answers. Saving remembers it. */
+    var last: SpaceRef = current.shareSpace
+        private set
 
     init {
         if (repository.visible.value) viewModelScope.launch { repository.refresh() }
     }
 
-    fun remember(space: SpaceRef) {
-        current.shareSpace = space
+    fun pick(space: SpaceRef) {
+        last = space
+    }
+
+    /** [spaceId] ended: a remembered one is not offered again. */
+    fun gone(spaceId: String) {
+        if (current.shareSpace.id == spaceId) current.shareSpace = SpaceRef.PERSONAL
     }
 }
 
@@ -50,18 +56,25 @@ internal fun ShareDestination(
     state: SpacesState,
     last: SpaceRef,
     selected: String,
+    onGone: (spaceId: String) -> Unit = {},
     onSelect: (SpaceRef) -> Unit
 ) {
     var lost by rememberSaveable { mutableStateOf<String?>(null) }
     val spaces = state.destinations()
-    val chosen = spaces.firstOrNull { it.id == selected } ?: last.takeIf { it.id == selected } ?: SpaceRef(selected)
-    val gone = !chosen.isPersonal && state != SpacesState.Unknown && spaces.none { it.id == selected }
+    val listed = spaces.firstOrNull { it.id == selected }
+    val chosen = listed ?: last.takeIf { it.id == selected } ?: SpaceRef(selected)
+    val gone = !chosen.isPersonal && state != SpacesState.Unknown && listed == null
     val name = spaceTitle(chosen)
     LaunchedEffect(gone) {
         if (gone) {
             lost = name
+            onGone(selected)
             onSelect(SpaceRef.PERSONAL)
         }
+    }
+    LaunchedEffect(listed) {
+        // Renamed since the last share: the button says it too.
+        if (listed != null && listed.id == last.id && listed != last) onSelect(listed)
     }
     val missing = lost
     if (!visible) return

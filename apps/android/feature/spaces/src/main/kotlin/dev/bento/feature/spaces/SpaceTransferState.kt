@@ -2,6 +2,7 @@ package dev.bento.feature.spaces
 
 import dev.bento.api.generated.SpaceTransferResponse
 import dev.bento.data.SpaceValues
+import java.time.OffsetDateTime
 
 /** Values of `SpaceTransferResponse.state` (contract §7). */
 internal object SpaceTransferStates {
@@ -36,7 +37,9 @@ data class TransferGroup(
     val parts: List<SpaceTransferResponse>,
     val busy: TransferBusy? = null,
     val problem: TransferProblem? = null,
-    val place: TransferPlace? = null
+    val place: TransferPlace? = null,
+    /** The app was closed before all of it was sent. */
+    val unsent: Boolean = false
 ) {
     val isMove: Boolean get() = parts.first().mode == SpaceValues.MOVE
     val sourceId: String get() = parts.first().sourceSpaceId
@@ -87,7 +90,7 @@ data class TransferGroup(
 
     /** Everything went as asked: the card can leave by itself. */
     val wentWell: Boolean
-        get() = problem == null && failed == 0 &&
+        get() = problem == null && failed == 0 && !unsent &&
             (phase == TransferPhase.Completed || (phase == TransferPhase.Undone && notReturned == 0))
 
     /** The failure codes with how many of each; [exact] when the engine listed them all (it stops at 100). */
@@ -102,6 +105,36 @@ data class TransferGroup(
     }
 }
 
+/**
+ * What a copy or a move still had to send: [left] requests of it. Written before the first one, so that a closed app
+ * does not end as if everything had gone.
+ */
+data class UnsentPart(
+    /** When it was started (epoch ms). */
+    val at: Long,
+    val left: Int,
+    val mode: String,
+    val sourceId: String,
+    val targetId: String,
+    /** The first transfer that was accepted; null when none is known to be. */
+    val group: String? = null
+) {
+    val key: String get() = group ?: "unsent:$at"
+    val isMove: Boolean get() = mode == SpaceValues.MOVE
+
+    /** [transfer] is one of its requests: the engine took it and the app was closed before the answer. */
+    internal fun covers(transfer: SpaceTransferResponse): Boolean {
+        val created = runCatching { OffsetDateTime.parse(transfer.createdAt).toInstant().toEpochMilli() }.getOrNull()
+        val sameWay = transfer.mode == mode && transfer.sourceSpaceId == sourceId && transfer.targetSpaceId == targetId
+        // The engine's time may come without its milliseconds.
+        return sameWay && created != null && created >= at - SECOND_MS
+    }
+
+    private companion object {
+        const val SECOND_MS = 1_000L
+    }
+}
+
 /** Every transfer this phone knows about. */
 data class TransfersState(
     val items: List<SpaceTransferResponse> = emptyList(),
@@ -110,12 +143,17 @@ data class TransfersState(
     val shown: Set<String> = emptySet(),
     val busy: Map<String, TransferBusy> = emptyMap(),
     val problems: Map<String, TransferProblem> = emptyMap(),
-    val places: Map<String, TransferPlace> = emptyMap()
+    val places: Map<String, TransferPlace> = emptyMap(),
+    /** What a closed app did not send, until its card is closed. */
+    val unsent: List<UnsentPart> = emptyList()
 ) {
     val groups: List<TransferGroup> = items.groupBy { keys[it.id] ?: it.id }.map { (key, parts) ->
-        TransferGroup(key, parts, busy[key], problems[key], places[key])
+        TransferGroup(key, parts, busy[key], problems[key], places[key], unsent.any { it.key == key })
     }
     val cards: List<TransferGroup> get() = groups.filter { it.key in shown }
+
+    /** The ones with no transfer left to tell it in its card. */
+    val loose: List<UnsentPart> get() = unsent.filter { group(it.key) == null }
 
     /** The moves of the last 7 days that can still be undone. */
     val undoable: List<TransferGroup> get() = groups.filter { it.undoable }
@@ -133,5 +171,29 @@ data class TransfersState(
         val next = copy(items = (kept + news.filter { it.id !in known }).sortedByDescending { it.createdAt })
         val turned = next.groups.filter { it.isRunning != (group(it.key)?.isRunning ?: false) }.map { it.key }
         return next.copy(shown = shown + turned)
+    }
+
+    /**
+     * With what a closed app left without sending. Requests in [listed] whose answer never arrived are part of it and
+     * were sent; the ones in [started] are of this time.
+     */
+    internal fun interrupted(
+        parts: List<UnsentPart>,
+        listed: List<SpaceTransferResponse>,
+        started: List<SpaceTransferResponse>
+    ): TransfersState {
+        val taken = (started.map { it.id } + keys.keys + parts.mapNotNull { it.group }).toMutableSet()
+        return parts.fold(this) { state, part ->
+            val answered = listed.filter { it.id !in taken && part.covers(it) }.sortedBy { it.createdAt }
+                .take(part.left).map { it.id }
+            taken += answered
+            val key = part.group ?: answered.firstOrNull() ?: part.key
+            val rest = part.copy(left = part.left - answered.size, group = part.group ?: answered.firstOrNull())
+            state.copy(
+                keys = state.keys + answered.filter { it != key }.associateWith { key },
+                shown = state.shown + key,
+                unsent = state.unsent + listOfNotNull(rest.takeIf { it.left > 0 })
+            )
+        }
     }
 }

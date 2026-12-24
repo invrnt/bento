@@ -1,5 +1,6 @@
 package dev.bento.feature.spaces
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import dev.bento.data.SpaceRef
 import dev.bento.data.SpaceValues
 import dev.bento.data.SpacesState
@@ -80,6 +82,51 @@ class SpaceLibraryUiTest {
         compose.onNodeWithText("Copiar").assertIsNotEnabled()
         compose.onNodeWithText("Viaje").performClick()
         assertEquals(listOf(SpaceLibraryFixtures.trip), chosen)
+    }
+
+    @Test
+    fun anExpiredSelectionAsksToSelectAgainInsteadOfRetrying() {
+        val problem = TransferProblem("selection_not_found")
+        val draft = TransferDraft(SpaceValues.MOVE, SpaceRef.PERSONAL, listOf(family), folder, sent = listOf("tr_1"))
+        dialog(draft.copy(problem = problem))
+        compose.onNodeWithText("Vuelve a seleccionarlo todo", substring = true).assertExists()
+        compose.onNodeWithText("Reintentar").assertDoesNotExist()
+        compose.onNodeWithText("Reintenta para", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cerrar").assertIsEnabled()
+    }
+
+    @Test
+    fun tooManyIdsNamesTheMostAlsoWhenTheEngineDoesNot() {
+        val problem = TransferProblem("validation_failed", "too_many_ids")
+        dialog(TransferDraft(SpaceValues.COPY, SpaceRef.PERSONAL, listOf(family), folder, problem = problem))
+        compose.onNodeWithText("el máximo es 2", substring = true).assertExists()
+        compose.onNodeWithText("Copiar").assertDoesNotExist()
+    }
+
+    @Test
+    fun whatWasNotSentIsStillKnownAfterTheAppIsClosed() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("transfers_test", Context.MODE_PRIVATE)
+        val part = UnsentPart(1_000, 2, SpaceValues.MOVE, SpaceRef.PERSONAL_ID, family.id)
+        val record = TransferRecord(mapOf("tr_2" to "tr_1"), listOf(part, part.copy(at = 2_000, group = "tr_1")))
+        SharedTransferMemory(prefs).record = record
+        val read = SharedTransferMemory(prefs).record
+        assertEquals(record.groups, read.groups)
+        assertEquals(record.unsent, read.unsent.sortedBy { it.at })
+    }
+
+    @Test
+    fun aMoveTheAppWasClosedInTheMiddleOfSaysWhatStayed() {
+        val part = UnsentPart(1_000, 1, SpaceValues.MOVE, SpaceRef.PERSONAL_ID, family.id)
+        val hidden = mutableListOf<String>()
+        show {
+            val actions = TransferCardActions(onHide = { hidden += it })
+            TransferTray(emptyList(), SpaceRef.PERSONAL_ID, { state.nameOf(it) }, actions, unsent = listOf(part))
+        }
+        compose.onNodeWithText("No todo se movió a Familia", substring = true).assertExists()
+        compose.onNodeWithText("Sigue en tu espacio", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Ocultar").performClick()
+        assertEquals(listOf(part.key), hidden)
     }
 
     @Test

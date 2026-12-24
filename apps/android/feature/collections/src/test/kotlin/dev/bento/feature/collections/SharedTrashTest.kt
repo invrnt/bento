@@ -3,11 +3,18 @@ package dev.bento.feature.collections
 import android.content.Context
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import dev.bento.api.generated.ApiTransport
+import dev.bento.api.generated.BentoEndpoints
 import dev.bento.data.CurrentSpace
 import dev.bento.data.InMemorySpaceStore
 import dev.bento.data.Invalidations
@@ -23,10 +30,12 @@ import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import dev.bento.testing.SpaceFixtures
 import dev.bento.testing.SpaceFixtures.FAMILY
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.KSerializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,11 +93,14 @@ class SharedTrashTest {
             """"deleted_at":"2024-03-18T11:00:00Z","purge_at":"2024-04-17T11:00:00Z"}"""
     }
 
-    private suspend fun TestScope.vm(space: SpaceRef = SpaceRef(FAMILY, "Familia")): TrashViewModel {
+    private suspend fun TestScope.vm(
+        space: SpaceRef = SpaceRef(FAMILY, "Familia"),
+        transport: ApiTransport = api
+    ): TrashViewModel {
         val current = CurrentSpace(InMemorySpaceStore(space, enabled = true))
         val invalidations = Invalidations()
         val cache = UiCache(temp.root, "1")
-        val endpoints = api.endpoints()
+        val endpoints = BentoEndpoints(transport)
         val spaces = SpacesRepository(endpoints, current, invalidations, cache, backgroundScope)
         spaces.refresh()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -129,6 +141,57 @@ class SharedTrashTest {
     }
 
     @Test
+    fun `asked before the people are known, it waits for them and then counts`() = runTest(main.dispatcher) {
+        val answer = CompletableDeferred<Unit>()
+        val waiting = object : ApiTransport by api {
+            override suspend fun <B, R> call(
+                method: String,
+                path: String,
+                query: List<Pair<String, String?>>,
+                body: B?,
+                bodySerializer: KSerializer<B>?,
+                responseSerializer: KSerializer<R>
+            ): R {
+                if (path.endsWith("/members")) answer.await()
+                return api.call(method, path, query, body, bodySerializer, responseSerializer)
+            }
+        }
+        val vm = vm(transport = waiting)
+        vm.loadSummary()
+        runCurrent()
+        assertNull("nothing to confirm yet", vm.summary.value)
+        assertNull(vm.shared.value?.stays)
+        assertFalse(vm.shared.value!!.countFailed)
+        assertEquals(0, api.count("GET /api/trash"))
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(TrashRepository.Summary(count = 2, bytes = 2000, stays = 1), vm.summary.value)
+        assertEquals(1, vm.shared.value?.stays)
+    }
+
+    @Test
+    fun `without the people or the items there is no number, and it can be tried again`() = runTest(main.dispatcher) {
+        api.fail("GET /api/spaces/$FAMILY/members", 503, "storage_unavailable")
+        val vm = vm()
+        vm.loadSummary()
+        runCurrent()
+        assertTrue(vm.shared.value!!.countFailed)
+        assertNull(vm.summary.value)
+        assertEquals(0, api.count("GET /api/trash"))
+        api.on("GET /api/spaces/$FAMILY/members") { """{"items":[${member(ME, true)}]}""" }
+        val items = """{"items":[${item("mine", ME)},${item("theirs", CARLOS)}],"next_cursor":null}"""
+        api.fail("GET /api/trash", 503, "storage_unavailable")
+        vm.loadSummary()
+        runCurrent()
+        assertTrue(vm.shared.value!!.countFailed)
+        api.on("GET /api/trash") { items }
+        vm.loadSummary()
+        runCurrent()
+        assertFalse(vm.shared.value!!.countFailed)
+        assertEquals(TrashRepository.Summary(count = 1, bytes = 1000, stays = 1), vm.summary.value)
+    }
+
+    @Test
     fun `a refused purge says who may do it`() = runTest(main.dispatcher) {
         val vm = vm()
         api.fail("POST /api/trash/purge", 403, "space_purge_not_allowed")
@@ -155,6 +218,9 @@ class SharedTrashUiTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private var asked = 0
+    private var emptied = 0
+
     private fun show(shared: SharedTrash?, summary: Pair<Int, Long>? = null) = compose.setContent {
         BentoTheme(reducedMotion = true) {
             TrashContent(
@@ -166,8 +232,8 @@ class SharedTrashUiTest {
                 onBack = {},
                 onRestore = {},
                 onPurge = {},
-                onAskEmpty = {},
-                onEmpty = {},
+                onAskEmpty = { asked++ },
+                onEmpty = { emptied++ },
                 onRetry = {},
                 nowMs = TRASH_NOW,
                 shared = shared
@@ -191,6 +257,26 @@ class SharedTrashUiTest {
         compose.onNodeWithText("Vaciar papelera").performClick()
         compose.onNodeWithText("para todas las personas de Familia", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Se quedarán 3 elementos", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun untilItIsCountedNothingCanBeConfirmed() {
+        show(SharedTrash("Familia", "Ana"))
+        compose.onNodeWithText("Vaciar papelera").performClick()
+        compose.onNodeWithText("Contando lo que se eliminará…").assertIsDisplayed()
+        val confirm = hasText("Vaciar papelera") and hasClickAction() and hasAnyAncestor(isDialog())
+        compose.onNode(confirm).assertIsNotEnabled()
+        assertEquals(0, emptied)
+    }
+
+    @Test
+    fun whenItCannotBeCountedItOffersToTryAgain() {
+        show(SharedTrash("Familia", "Ana", countFailed = true))
+        compose.onNodeWithText("Vaciar papelera").performClick()
+        compose.onNodeWithText("No se pudo contar", substring = true).assertExists()
+        compose.onNodeWithText("Reintentar").performClick()
+        assertEquals(2, asked)
+        assertEquals(0, emptied)
     }
 
     @Test

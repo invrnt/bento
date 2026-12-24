@@ -57,7 +57,8 @@ data class ShareState(
      */
     val library: Boolean = false,
     /** The space it is saved to: the one of the last share, always named. A Direct Share is personal. */
-    val spaceId: String = SpaceRef.PERSONAL_ID
+    val spaceId: String = SpaceRef.PERSONAL_ID,
+    val spaceName: String? = null
 ) {
     val readable: List<SharedDescription> get() = items.filter { it.readable }
     val unreadable: List<SharedDescription> get() = items.filterNot { it.readable }
@@ -91,12 +92,15 @@ class ShareViewModel @Inject constructor(
     private var space = SpaceRef.PERSONAL
     private var root = ""
 
+    /** A Direct Share says nothing about where the next share goes, unless a space was chosen in it. */
+    private var remembers = true
+
     fun start(payload: SharePayload, rootName: String, noteFallback: String) {
         if (started) return
         started = true
         root = rootName
         // Direct Share only offers folders of Mi espacio.
-        if (payload.shortcutFolderId == null) setSpace(current.shareSpace)
+        if (payload.shortcutFolderId == null) setSpace(current.shareSpace) else remembers = false
         val recent = preferences.recentDestinations(space)
         val destination =
             payload.shortcutFolderId?.let { id -> recent.firstOrNull { it.id == id } ?: Destination(id, rootName) }
@@ -153,12 +157,18 @@ class ShareViewModel @Inject constructor(
 
     /** "Guardar en: …": the folder and the album belong to the space, so both start over in [next]. */
     fun setSpace(next: SpaceRef) {
-        if (next.id == space.id) return
+        if (next.id == space.id) {
+            space = next
+            _state.update { it.copy(spaceName = next.name) }
+            return
+        }
         space = next
+        remembers = true
         folderBrowser.bind(next)
         _state.update {
             it.copy(
                 spaceId = next.id,
+                spaceName = next.name,
                 destination = preferences.recentDestinations(next).firstOrNull()
                     ?: Destination(null, root, next.id),
                 album = null,
@@ -196,6 +206,7 @@ class ShareViewModel @Inject constructor(
     fun save(): Boolean {
         val state = _state.value
         if (!state.canSave) return false
+        if (remembers && current.enabled) current.shareSpace = space
         val picked =
             state.items.map {
                 PickedContent(

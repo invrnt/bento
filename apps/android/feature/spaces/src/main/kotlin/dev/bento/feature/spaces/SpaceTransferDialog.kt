@@ -57,6 +57,7 @@ internal fun TransferDialogButtons(draft: TransferDraft, actions: TransferDialog
         variant = BentoButtonVariant.Ghost,
         enabled = !draft.sending
     )
+    if (draft.mustSelectAgain) return
     val send = when {
         started -> StringsR.string.common_action_retry
         draft.isMove -> StringsR.string.spaces_transfer_start_move
@@ -101,7 +102,13 @@ internal fun TransferDialogBody(draft: TransferDraft, actions: TransferDialogAct
             title = if (draft.sent.isEmpty()) {
                 null
             } else {
-                stringResource(StringsR.string.spaces_transfer_partly_sent)
+                stringResource(
+                    if (draft.mustSelectAgain) {
+                        StringsR.string.spaces_transfer_partly_stopped
+                    } else {
+                        StringsR.string.spaces_transfer_partly_sent
+                    }
+                )
             },
             body = problem.text(),
             announce = BentoAnnounce.Assertive

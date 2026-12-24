@@ -52,7 +52,7 @@ private fun Tray(
 ) {
     val state by library.spaces.collectAsStateWithLifecycle()
     val transfers by library.transfers.state.collectAsStateWithLifecycle()
-    if (transfers.cards.isEmpty()) return
+    if (transfers.cards.isEmpty() && transfers.loose.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
         TransferTray(
             transfers.cards,
@@ -72,7 +72,8 @@ private fun Tray(
             ),
             // Above the tabs.
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
-            maxHeight = maxHeight * TRAY_SHARE
+            maxHeight = maxHeight * TRAY_SHARE,
+            unsent = transfers.loose
         )
     }
 }

@@ -48,6 +48,10 @@
     <string name="spaces_transfer_start_move">Move</string>
     <string name="spaces_transfer_preparing">Preparing… You can cancel it as soon as it starts.</string>
     <string name="spaces_transfer_partly_sent">One part is already under way; the rest was not sent. Try again to send what is left. If you close this, you will have to choose it again.</string>
+    <string name="spaces_transfer_partly_stopped">One part is already under way; the rest was not sent and is still where it was.</string>
+    <string name="spaces_transfer_unsent_move">Not everything was moved to %1$s</string>
+    <string name="spaces_transfer_unsent_copy">Not everything was copied to %1$s</string>
+    <string name="spaces_transfer_unsent">What is left was not sent because Bento closed first. It is still in %1$s: select it again to send it.</string>
     <string name="spaces_transfer_close">Close</string>
     <string name="spaces_transfer_hide">Hide</string>
     <string name="spaces_transfer_open">View</string>
@@ -165,6 +169,7 @@
     <string name="spaces_news_notification">%1$s added %2$s to %3$s</string>
     <string name="spaces_news_channel">News from shared spaces</string>
     <string name="spaces_news_channel_body">When someone adds photos or files to one of your spaces.</string>
+    <string name="spaces_news_public">There is something new in a shared space</string>
     <!-- Who added an item, and where new ones go -->
     <string name="spaces_added_by">Added by %1$s</string>
     <string name="spaces_added_by_dated">Added by %1$s · %2$s</string>
@@ -173,6 +178,7 @@
     <string name="spaces_share_label">Save to</string>
     <string name="spaces_share_change">Save to %1$s. Change space</string>
     <string name="spaces_share_visible">It will be saved to %1$s. Everyone in it will see it.</string>
+    <string name="spaces_share_save">Save to %1$s</string>
     <string name="spaces_share_gone">%1$s is no longer available. It will be saved to your space.</string>
     <!-- Where a folder of the phone is backed up -->
     <string name="spaces_backup_label">Save to</string>
@@ -220,5 +226,7 @@
     </plurals>
     <string name="spaces_trash_purge_body">It will be gone forever for everyone in %1$s. This can’t be undone.</string>
     <string name="spaces_trash_empty_body">They will be gone forever for everyone in %1$s.</string>
+    <string name="spaces_trash_counting">Counting what will be deleted…</string>
+    <string name="spaces_trash_count_failed">What would be deleted could not be counted, so nothing was deleted.</string>
     <string name="spaces_trash_nothing_yours">There is nothing here you can delete forever: only the person who added it or the space’s organizer can.</string>
 </resources>

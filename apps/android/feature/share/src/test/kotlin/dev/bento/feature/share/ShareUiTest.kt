@@ -39,6 +39,13 @@ class ShareUiTest {
     }
 
     @Test
+    fun theButtonNamesTheSharedSpace() {
+        body(ShareFixtures.media.copy(spaceId = "space_family", spaceName = "Familia"), ShareActions())
+        compose.onNode(hasText("Guardar en Familia") and hasClickAction()).assertExists()
+        compose.onNode(hasText("Guardar en Bento") and hasClickAction()).assertDoesNotExist()
+    }
+
+    @Test
     fun unreadableItemsAreNamed() {
         body(ShareFixtures.mixed, ShareActions())
         compose.onNodeWithText("No se puede leer").assertExists()

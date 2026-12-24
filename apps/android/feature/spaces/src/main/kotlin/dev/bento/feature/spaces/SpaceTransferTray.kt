@@ -60,9 +60,10 @@ internal fun TransferTray(
     nameOf: @Composable (String) -> String,
     actions: TransferCardActions,
     modifier: Modifier = Modifier,
-    maxHeight: Dp = 360.dp
+    maxHeight: Dp = 360.dp,
+    unsent: List<UnsentPart> = emptyList()
 ) {
-    if (groups.isEmpty()) return
+    if (groups.isEmpty() && unsent.isEmpty()) return
     val c = BentoTheme.colors
     val label = stringResource(StringsR.string.spaces_transfer_tray)
     Column(
@@ -83,6 +84,7 @@ internal fun TransferTray(
             HideWhenDone(group, actions.onHide)
             TransferCard(group, group.targetId == currentSpaceId, nameOf, actions)
         }
+        unsent.forEach { part -> UnsentCard(part, nameOf, actions.onHide) }
     }
 }
 
@@ -141,13 +143,32 @@ private fun TransferCard(
     }
 }
 
+/** A copy or a move the app was closed in the middle of, with nothing of it left to follow. */
+@Composable
+private fun UnsentCard(part: UnsentPart, nameOf: @Composable (String) -> String, onHide: (String) -> Unit) = Row(
+    horizontalArrangement = Arrangement.spacedBy(12.dp)
+) {
+    val c = BentoTheme.colors
+    BentoIcon(BentoIcons.CircleAlert, contentDescription = null, Modifier.padding(top = 12.dp), tint = c.dangerInk)
+    Column(
+        Modifier.weight(1f).padding(top = 12.dp).semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+        },
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(part.title(nameOf(part.targetId)), color = c.ink, style = BentoTheme.typography.bodyStrong)
+        Text(unsentText(nameOf(part.sourceId)), color = c.inkMuted, style = BentoTheme.typography.metadata)
+    }
+    BentoIconButton(BentoIcons.X, stringResource(StringsR.string.spaces_transfer_hide), { onHide(part.key) })
+}
+
 @Composable
 private fun StatusIcon(group: TransferGroup, modifier: Modifier) {
     val c = BentoTheme.colors
     val (icon, tint) = when {
         group.isRunning -> (if (group.isMove) BentoIcons.FolderInput else BentoIcons.Copy) to c.inkMuted
         group.wentWell -> BentoIcons.CircleCheck to c.successInk
-        group.failed == 0 && group.problem == null -> BentoIcons.CircleCheck to c.inkMuted
+        group.failed == 0 && group.problem == null && !group.unsent -> BentoIcons.CircleCheck to c.inkMuted
         else -> BentoIcons.CircleAlert to c.dangerInk
     }
     BentoIcon(icon, contentDescription = null, modifier = modifier, tint = tint)
@@ -168,7 +189,7 @@ private fun TransferDetails(group: TransferGroup, nameOf: @Composable (String) -
         )
     }
     group.hint(nameOf)?.let { Text(it, color = c.inkMuted, style = BentoTheme.typography.metadata) }
-    val problems = group.problemLines()
+    val problems = group.problemLines(nameOf)
     if (problems.isNotEmpty()) {
         Text(
             problems.joinToString("\n"),

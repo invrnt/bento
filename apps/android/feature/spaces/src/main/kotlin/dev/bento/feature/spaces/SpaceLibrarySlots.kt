@@ -16,6 +16,7 @@ import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.SpaceBackupDestination
+import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.designsystem.component.SpaceSlots
 import dev.bento.designsystem.component.SpaceTransferAction
 import dev.bento.designsystem.generated.BentoIcons
@@ -172,9 +173,9 @@ fun ShareSpaceSlots(viewModel: SpaceShareViewModel = hiltViewModel(), content: @
             shareDestination = { selected, onSelect ->
                 val visible by viewModel.visible.collectAsStateWithLifecycle()
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                ShareDestination(visible, state, viewModel.last, selected) { space ->
-                    viewModel.remember(space)
-                    onSelect(space.id)
+                ShareDestination(visible, state, viewModel.last, selected, viewModel::gone) { space ->
+                    viewModel.pick(space)
+                    onSelect(if (space.isPersonal) null else SpaceLabel(space.id, space.name.orEmpty(), space.color))
                 }
             }
         )

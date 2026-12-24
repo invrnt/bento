@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
     /** News of a space open in that space, whichever is on screen; if it ended the app says so and stays put. */
     private fun openSpace(spaceId: String, target: OpenTarget) {
         lifecycleScope.launch {
-            if (navigator.inSetup || !spaces.offered() || !spaces.select(spaceId)) return@launch
+            if (navigator.inSetup || !spaces.open(spaceId)) return@launch
             navigator.showSpace(spaceId)
             navigator.navigate(routeFor(target))
         }

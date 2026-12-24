@@ -124,7 +124,7 @@ internal fun TransferGroup.hint(nameOf: @Composable (String) -> String): String?
 
 /** What did not go through: how many first, then why. Empty when all of it did. */
 @Composable
-internal fun TransferGroup.problemLines(): List<String> {
+internal fun TransferGroup.problemLines(nameOf: @Composable (String) -> String): List<String> {
     val undone = phase == TransferPhase.Undone || phase == TransferPhase.Undoing
     val lines = mutableListOf<String>()
     if (phase == TransferPhase.Undone && notReturned > 0) {
@@ -138,8 +138,20 @@ internal fun TransferGroup.problemLines(): List<String> {
     if (phase == TransferPhase.Cancelled && cancelled > 0) {
         lines += pluralCountResource(StringsR.plurals.spaces_transfer_skipped, cancelled)
     }
-    return lines + failureReasons()
+    lines += failureReasons()
+    if (unsent) lines += unsentText(nameOf(sourceId))
+    return lines
 }
+
+/** Nothing was lost: what was not sent is where it was. */
+@Composable
+internal fun unsentText(source: String): String = stringResource(StringsR.string.spaces_transfer_unsent, source)
+
+@Composable
+internal fun UnsentPart.title(target: String): String = stringResource(
+    if (isMove) StringsR.string.spaces_transfer_unsent_move else StringsR.string.spaces_transfer_unsent_copy,
+    target
+)
 
 @Composable
 private fun TransferGroup.failureReasons(): List<String> {
@@ -171,13 +183,12 @@ private fun failureText(code: String): Int = when (code) {
 /** Why a transfer, its cancel or its undo was refused. */
 @Composable
 internal fun TransferProblem.text(): String {
-    if (code == "validation_failed" && max != null && reason in TOO_MANY) {
-        return stringResource(StringsR.string.spaces_transfer_error_too_many, formatCount(max))
-    }
+    if (tooMany) return stringResource(StringsR.string.spaces_transfer_error_too_many, formatCount(max ?: MAX_IDS))
     return stringResource(if (code == "validation_failed") refusalText(reason) else errorText(code))
 }
 
-private val TOO_MANY = setOf("too_many_ids", "too_many_items")
+/** The engine names the most only for a selection; the most ids of one request are fixed (contract §7). */
+private const val MAX_IDS = 2_000L
 
 @StringRes
 private fun refusalText(reason: String?): Int = when (reason) {
