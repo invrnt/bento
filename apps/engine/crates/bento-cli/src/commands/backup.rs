@@ -1,11 +1,15 @@
 //! Backup: watched folders and the backup policy.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::catalog::{Arg, ArgOptions, Command, arg};
-use crate::commands::common::{cell, date_text, list, map_of, merged, obj, s, size_text, truthy};
+use crate::commands::common::{cell, date_text, get_str, list, map_of, merged, obj, s, size_text, truthy};
+use crate::commands::space_scope::{
+    PERSONAL, can_ask, chosen_space, id_of, is_shared, needs_confirmation, space_name, space_names,
+};
 use crate::context::Context;
 use crate::errors::{CliError, usage};
 use crate::i18n::display_str;
@@ -66,9 +70,38 @@ fn file_name(path: &str) -> String {
         .unwrap_or_default()
 }
 
-fn render_sources(out: &mut Output, data: &Value) {
+fn space_of(source: &Value) -> String {
+    get_str(source, "space_id").unwrap_or_else(|| PERSONAL.to_owned())
+}
+
+/// Files that were only in a space that ended, or on their way there: nobody backs them up until a space is chosen.
+fn ended_files(source: &Value) -> i64 {
+    source.get("space_ended_files").and_then(Value::as_i64).unwrap_or(0)
+}
+
+fn lost_its_space(source: &Value) -> bool {
+    ended_files(source) > 0 || source.get("error").and_then(Value::as_str) == Some("space_ended")
+}
+
+/// Prints folders; people also see the space of each one, when any goes to a shared space.
+async fn show(ctx: &mut Context, document: &Value, sources: Vec<Value>) {
+    let shared = sources.iter().any(|source| space_of(source) != PERSONAL);
+    let names = if shared && !ctx.out.json_mode {
+        Some(space_names(ctx).await.unwrap_or_default())
+    } else {
+        None
+    };
+    ctx.out
+        .result(document, |out, _| render_sources(out, &sources, names.as_ref()));
+}
+
+async fn show_one(ctx: &mut Context, source: &Value) {
+    show(ctx, source, vec![source.clone()]).await;
+}
+
+fn render_sources(out: &mut Output, sources: &[Value], names: Option<&HashMap<String, String>>) {
     let mut rows = Vec::new();
-    for source in list(data, "items") {
+    for source in sources {
         let path = source.get("path").map(display_str).unwrap_or_default();
         let label = match source.get("label").filter(|value| truthy(value)) {
             Some(label) => display_str(label),
@@ -82,7 +115,7 @@ fn render_sources(out: &mut Output, data: &Value) {
         };
         let done = source.get("files_done").map_or_else(|| "0".to_owned(), display_str);
         let total = source.get("files_total").map_or_else(|| "0".to_owned(), display_str);
-        rows.push(vec![
+        let mut row = vec![
             label,
             path,
             state,
@@ -90,24 +123,104 @@ fn render_sources(out: &mut Output, data: &Value) {
             size_text(out, source.get("bytes_pending")),
             date_text(source.get("last_scan_at")),
             cell(source.get("id")),
-        ]);
+        ];
+        if let Some(names) = names {
+            let id = space_of(source);
+            row.push(names.get(&id).cloned().unwrap_or(id));
+        }
+        rows.push(row);
     }
-    let headers: Vec<String> = ["name", "folder", "state", "files", "pending", "scanned", "id"]
-        .iter()
-        .map(|name| out.t.t(&format!("col.{name}")))
-        .collect();
+    let mut columns = vec!["name", "folder", "state", "files", "pending", "scanned", "id"];
+    if names.is_some() {
+        columns.push("space");
+    }
+    let headers: Vec<String> = columns.iter().map(|name| out.t.t(&format!("col.{name}"))).collect();
     let empty = out.t.t("backup.empty");
     out.table(&headers, &rows, Some(&empty));
+    for source in sources.iter().filter(|source| lost_its_space(source)) {
+        let text = out.t.t_with(
+            "backup.space_ended",
+            &[
+                ("path", cell(source.get("path"))),
+                ("count", ended_files(source).to_string()),
+            ],
+        );
+        out.note(&text);
+    }
 }
 
 pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     let data = ctx.api().await?.get("/backup/sources", None).await?;
-    ctx.out.result(&data, render_sources);
+    let sources = list(&data, "items");
+    show(ctx, &data, sources).await;
     Ok(0)
 }
 
-fn render_source(out: &mut Output, source: &Value) {
-    render_sources(out, &json!({ "items": [source] }));
+/// Other people will see what is in this folder: `--yes`, or a yes on a terminal, with the number of files that go
+/// besides the new ones.
+fn confirm_shared(ctx: &mut Context, space: &Value, directory: &str, ended: i64) -> Result<(), CliError> {
+    let name = space_name(&ctx.t, space);
+    let key = if ended > 0 {
+        "backup.shared_question_ended"
+    } else {
+        "backup.shared_question"
+    };
+    let question = ctx.t.t_with(
+        key,
+        &[
+            ("space", name.clone()),
+            ("path", directory.to_owned()),
+            ("count", ended.to_string()),
+        ],
+    );
+    if ctx.yes() || can_ask(ctx) {
+        return ctx.require_confirmation("backup add", &question);
+    }
+    Err(needs_confirmation(
+        "backup add",
+        "Everybody in this space will see the files of the folder; pass --yes to confirm",
+        map_of(vec![
+            ("reason", s("shared_space")),
+            ("space_id", s(id_of(space))),
+            ("space", s(name)),
+            ("space_ended_files", Value::from(ended)),
+        ]),
+    ))
+}
+
+/// `PATCH` with `space_id` and nothing else, except the start point that `--include-existing` clears: choosing a space
+/// is its own request, and it also sends there the files that were left without one.
+async fn choose_space(
+    ctx: &mut Context,
+    source: Value,
+    space: &Value,
+    directory: &str,
+    include_existing: bool,
+) -> Result<Value, CliError> {
+    let space_id = id_of(space);
+    if space_of(&source) == space_id && !lost_its_space(&source) && !include_existing {
+        return Ok(source);
+    }
+    if is_shared(space) {
+        confirm_shared(ctx, space, directory, ended_files(&source))?;
+    }
+    let mut patch = map_of(vec![("space_id", s(space_id))]);
+    if include_existing {
+        patch.insert("since_ms".to_owned(), Value::Null);
+    }
+    let id = cell(source.get("id"));
+    ctx.api()
+        .await?
+        .patch(&format!("/backup/sources/{id}"), Some(Value::Object(patch)))
+        .await
+}
+
+/// "Solo las fotos nuevas": a folder of a shared space starts from now.
+fn note_only_new(ctx: &mut Context, source: &Value) {
+    if space_of(source) != PERSONAL && source.get("since_ms").is_some_and(|since| !since.is_null()) {
+        let text = ctx.t.t("backup.only_new");
+        ctx.out.note(&text);
+    }
 }
 
 pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
@@ -120,11 +233,20 @@ pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
     }
     let absolute = resolve_path(&directory).to_string_lossy().into_owned();
     let label = ctx.flag_str("label").filter(|label| !label.is_empty());
+    // Without `--space` nothing here names one: a folder that goes to a shared space keeps going there.
+    let space = chosen_space(ctx).await?;
+    let include_existing = ctx.flag_bool("include_existing");
+    if include_existing && space.as_ref().map(id_of).as_deref() != Some(PERSONAL) {
+        return Err(usage(&ctx.t.t("backup.include_existing_personal"), Map::new()));
+    }
     let sources = ctx.api().await?.get("/backup/sources", None).await?;
     let existing = list(&sources, "items")
         .into_iter()
         .find(|source| same(source.get("path"), &absolute));
     if let Some(mut existing) = existing {
+        if let Some(space) = &space {
+            existing = choose_space(ctx, existing, space, &absolute, include_existing).await?;
+        }
         if let Some(label) = &label {
             if existing.get("label").and_then(Value::as_str) != Some(label.as_str()) {
                 let id = existing.get("id").map(display_str).unwrap_or_default();
@@ -136,10 +258,17 @@ pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
             }
         }
         let document = Value::Object(merged(obj(existing), map_of(vec![("existing", Value::Bool(true))])));
-        ctx.out.result(&document, render_source);
+        show_one(ctx, &document).await;
+        note_only_new(ctx, &document);
         return Ok(0);
     }
+    if let Some(space) = space.as_ref().filter(|space| is_shared(space)) {
+        confirm_shared(ctx, space, &absolute, 0)?;
+    }
     let mut body = map_of(vec![("path", s(absolute))]);
+    if let Some(space) = &space {
+        body.insert("space_id".to_owned(), s(id_of(space)));
+    }
     if let Some(label) = label {
         body.insert("label".to_owned(), s(label));
     }
@@ -149,7 +278,8 @@ pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
         .post("/backup/sources", Some(Value::Object(body)))
         .await?;
     let document = Value::Object(merged(obj(source), map_of(vec![("existing", Value::Bool(false))])));
-    ctx.out.result(&document, render_source);
+    show_one(ctx, &document).await;
+    note_only_new(ctx, &document);
     let hint = ctx.t.t("backup.added_hint");
     ctx.out.note(&hint);
     Ok(0)
@@ -180,7 +310,7 @@ async fn set_enabled(ctx: &mut Context, enabled: bool) -> Result<i32, CliError> 
         .await?
         .patch(&format!("/backup/sources/{id}"), Some(json!({ "enabled": enabled })))
         .await?;
-    ctx.out.result(&source, render_source);
+    show_one(ctx, &source).await;
     Ok(0)
 }
 
@@ -199,7 +329,7 @@ pub async fn scan(ctx: &mut Context) -> Result<i32, CliError> {
         .await?
         .post(&format!("/backup/sources/{id}/scan"), None)
         .await?;
-    ctx.out.result(&source, render_source);
+    show_one(ctx, &source).await;
     Ok(0)
 }
 
@@ -330,8 +460,8 @@ pub fn commands() -> Vec<Command> {
         ),
         command(
             vec!["backup", "add"],
-            "Back up a local folder (idempotent)",
-            "Respalda una carpeta local (idempotente)",
+            "Back up a local folder (idempotent); --space chooses or changes where its photos and files go",
+            "Respalda una carpeta local (idempotente); --space elige o cambia adónde van sus fotos y archivos",
             vec![
                 arg(
                     &["directory"],
@@ -348,6 +478,15 @@ pub fn commands() -> Vec<Command> {
                     "Nombre visible",
                     ArgOptions {
                         metavar: Some("L"),
+                        ..Default::default()
+                    },
+                ),
+                arg(
+                    &["--include-existing"],
+                    "With --space personal, also what the folder had before (a shared space only gets new files)",
+                    "Con --space personal, también lo que la carpeta ya tenía (a un espacio compartido solo va lo nuevo)",
+                    ArgOptions {
+                        action: Some("store_true"),
                         ..Default::default()
                     },
                 ),

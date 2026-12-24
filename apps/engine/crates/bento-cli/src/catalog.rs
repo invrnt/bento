@@ -145,6 +145,10 @@ impl Command {
         if let Some(child) = self.default_child {
             data.insert("default_subcommand".into(), json!(child));
         }
+        // `--space` parses everywhere; only these commands take it.
+        if crate::commands::space_scope::accepts_space(&self.name()) {
+            data.insert("accepts_space".into(), json!(true));
+        }
         Value::Object(data)
     }
 }
@@ -235,6 +239,15 @@ pub fn global_args() -> Vec<Arg> {
             "Idioma de la salida",
             ArgOptions {
                 choices: Some(vec!["es", "en"]),
+                ..ArgOptions::default()
+            },
+        ),
+        arg(
+            &["--space"],
+            "Space to work in: a shared space's name or id, or personal (default: personal)",
+            "Espacio en el que trabajar: nombre o id de un espacio compartido, o personal (por defecto: personal)",
+            ArgOptions {
+                metavar: Some("SPACE"),
                 ..ArgOptions::default()
             },
         ),

@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::common::{date_text, iterate, kind_label, pages, size_text};
+use crate::commands::space_scope::{chosen_space, chosen_space_id, is_shared, safe_text, space_name, space_param};
 use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::Output;
@@ -23,6 +24,7 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     let all = ctx.flag_bool("all");
     let mut params = Map::new();
     params.insert("limit".into(), json!(if all { 200 } else { 50 }));
+    params.insert("space".into(), space_param(ctx).await?);
     let (items, next_cursor, _) = pages(ctx, "/trash", params, all, "items").await?;
     ctx.out
         .result(&json!({"items": items, "next_cursor": next_cursor}), render_ls);
@@ -31,6 +33,17 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
 
 fn render_ls(out: &mut Output, data: &Value) {
     let t = out.t;
+    // Only a shared space says who sent each item here.
+    let deleted_by = |item: &Value| {
+        item.get("deleted_by")
+            .and_then(|who| who.get("name"))
+            .and_then(Value::as_str)
+            .map(safe_text)
+    };
+    let attributed = data
+        .get("items")
+        .and_then(Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| deleted_by(item).is_some()));
     let rows: Vec<Vec<String>> = data
         .get("items")
         .and_then(Value::as_array)
@@ -38,22 +51,27 @@ fn render_ls(out: &mut Output, data: &Value) {
             items
                 .iter()
                 .map(|item| {
-                    vec![
+                    let mut row = vec![
                         kind_label(out, item.get("type").and_then(Value::as_str)),
                         display_str(item.get("name")),
                         size_text(out, item.get("size_bytes")),
                         date_text(item.get("deleted_at")),
                         date_text(item.get("purge_at")),
                         format!("id:{}", display_str(item.get("id"))),
-                    ]
+                    ];
+                    if attributed {
+                        row.push(deleted_by(item).unwrap_or_default());
+                    }
+                    row
                 })
                 .collect()
         })
         .unwrap_or_default();
-    let headers: Vec<String> = ["type", "name", "size", "deleted", "purge", "id"]
-        .iter()
-        .map(|name| t.t(&format!("col.{name}")))
-        .collect();
+    let mut columns = vec!["type", "name", "size", "deleted", "purge", "id"];
+    if attributed {
+        columns.push("deleted_by");
+    }
+    let headers: Vec<String> = columns.iter().map(|name| t.t(&format!("col.{name}"))).collect();
     out.table(&headers, &rows, Some(&t.t("trash.empty")));
     if data
         .get("next_cursor")
@@ -62,6 +80,18 @@ fn render_ls(out: &mut Output, data: &Value) {
     {
         out.note(&t.t("ls.more"));
     }
+}
+
+fn trashed_id(entries: &[Value], id: &str) -> Result<String, CliError> {
+    if entries
+        .iter()
+        .any(|entry| entry.get("id").and_then(Value::as_str) == Some(id))
+    {
+        return Ok(id.to_string());
+    }
+    let mut details = Map::new();
+    details.insert("input".into(), json!(format!("id:{id}")));
+    Err(CliError::new("trash_item_not_found", "Not in the trash", details, None))
 }
 
 /// Pure part of `_trash_ids`: match one input against the trashed entries.
@@ -111,17 +141,25 @@ pub fn match_trash_entry(entries: &[Value], value: &str) -> Result<String, CliEr
 async fn trash_ids(ctx: &mut Context, values: &[String]) -> Result<Vec<String>, CliError> {
     let mut entries: Option<Vec<Value>> = None;
     let mut ids: Vec<String> = Vec::new();
+    let space = chosen_space_id(ctx).await?;
     for value in values {
-        if let Some(id) = value.strip_prefix("id:") {
+        // The routes take ids of any space: with `--space` they are looked up in the trash of that one.
+        let by_id = value.strip_prefix("id:");
+        if let Some(id) = by_id.filter(|_| space.is_none()) {
             ids.push(id.to_string());
             continue;
         }
         if entries.is_none() {
             let mut params = Map::new();
             params.insert("limit".into(), json!(200));
+            params.insert("space".into(), json!(space));
             entries = Some(iterate(ctx, "/trash", params, "items").await?);
         }
-        ids.push(match_trash_entry(entries.as_deref().unwrap_or(&[]), value)?);
+        let entries = entries.as_deref().unwrap_or(&[]);
+        ids.push(match by_id {
+            Some(id) => trashed_id(entries, id)?,
+            None => match_trash_entry(entries, value)?,
+        });
     }
     Ok(ids)
 }
@@ -149,6 +187,10 @@ fn render_purged(out: &mut Output, doc: &Value) {
         .t
         .t_with("trash.purged", &[("count", count_text(doc.get("purged")))]);
     out.line(&text);
+    if doc.get("kept").and_then(Value::as_i64).unwrap_or(0) > 0 {
+        let text = out.t.t_with("trash.kept", &[("count", count_text(doc.get("kept")))]);
+        out.line(&text);
+    }
 }
 
 pub async fn purge(ctx: &mut Context) -> Result<i32, CliError> {
@@ -162,9 +204,20 @@ pub async fn purge(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 pub async fn empty(ctx: &mut Context) -> Result<i32, CliError> {
-    let question = ctx.t.t("trash.confirm_empty");
+    let space = chosen_space(ctx).await?;
+    let question = match space.as_ref().filter(|space| is_shared(space)) {
+        Some(space) => ctx
+            .t
+            .t_with("trash.confirm_empty_space", &[("space", space_name(&ctx.t, space))]),
+        None => ctx.t.t("trash.confirm_empty"),
+    };
     ctx.require_confirmation("trash empty", &question)?;
-    let data = ctx.api().await?.post("/trash/empty", None).await?;
+    let params = json!({"space": space_param(ctx).await?});
+    let data = ctx
+        .api()
+        .await?
+        .request("POST", "/trash/empty", Some(params), None, None)
+        .await?;
     ctx.out.result(&data, render_purged);
     Ok(0)
 }

@@ -10,7 +10,8 @@ organization, and tell them what you did.
 - Always pass `--json`. Each command prints exactly one JSON document on stdout; errors are one JSON
   document on stderr: `{"error": {"code", "message", "details", "exit_code"}}`. Branch on `error.code`
   and the exit code, never on human text.
-- Long-running commands (`login`, `pair --wait`, `join`, `addons install`) also write progress events to
+- Long-running commands (`login`, `pair --wait`, `join`, `addons install`, `spaces join --wait`,
+  `spaces transfer`) also write progress events to
   stderr as one JSON object per line, e.g. `{"event": "pairing_code", "code": "K7Q2-MXR9-T4WA", ...}`,
   `{"event": "pairing_sas", "sas": [...]}`, `{"event": "login_qr", "qr_url": "tg://login?token=..."}`.
   Read them to relay the code, emojis or QR link to the person while the command keeps waiting.
@@ -23,6 +24,8 @@ organization, and tell them what you did.
   asked for that exact action. They need `--yes` and you should not add it on your own.
 - Never print, store or repeat secrets: recovery codes, Telegram codes or passwords. If the person must
   type one, ask them to run the command themselves in their terminal.
+- **Nothing goes to a shared space unless the person asked for it**, naming the space and the files. Other
+  people see everything in it. Without `--space` you are always in the personal space (§ 11).
 - `bento share` sends an **unencrypted** copy to a Telegram chat. Only on explicit request.
 
 ## 2. Exit codes
@@ -187,3 +190,47 @@ bento addons install llama-server --no-wait --json   # returns at once; poll `be
   the archive). Report it; do not retry in a loop. `addon_install_timeout` (exit `1`): the download goes
   on in the background; check `bento addons --json` later.
 - `bento addons remove ID` needs `--yes`; only on explicit request.
+
+## 11. Shared spaces
+
+A shared space is a second library that several people see and change, for example "Familia". The personal space
+("Mi espacio") is only the person's.
+
+```sh
+bento spaces --json                                     # the spaces: id, name, role, state, usage
+bento tree / --space Familia --json                     # any library command, inside one space
+bento find "receta" --space all --json                  # every space at once (only find and activity)
+bento upload ./foto.jpg --to /Fotos --space Familia --json
+bento spaces transfer --to Familia /Fotos/2024/Viaje --json          # copy from the personal space
+bento spaces transfer --to Familia --move /Fotos/2024/Viaje --json   # the originals go to the trash
+bento spaces transfers undo xfer_… --json               # put everything back
+```
+
+Rules:
+
+- **Default to the personal space.** Use `--space`, `spaces transfer --to` or `backup add --space` with a shared space
+  only when the person asked for that space and those files. If you are not sure which space they mean, ask. Never
+  "tidy up" by moving things between spaces.
+- Every member sees at once what you add, rename, move or trash in a shared space. Before reorganizing one, tell the
+  person that it changes for everybody.
+- `mv` works inside one space. Between spaces it fails with `space_mismatch`: use `spaces transfer`. Undo a transfer with
+  `spaces transfers undo`, never with `trash restore`.
+- `spaces transfer` exits `7` when some files failed: read `failures[].code`. A move may answer `"state": "running"` with
+  everything copied: the upload ends by itself and only then the originals go to the trash. Do not wait for it.
+- `space_ambiguous`: use an id from `details.candidates`. `space_not_ready` and `space_sync_pending`: try again in a
+  moment. `space_not_found`: the space may have ended; look at `bento spaces --json`.
+- `backup add DIR --space S` sends every new file of that folder to the space from then on. It asks for confirmation
+  (`confirmation_required`, `details.space_ended_files` is how many more files go with it): ask the person, saying who
+  will see them.
+
+People are the person's decision, never yours:
+
+- Run `spaces invite`, `approve`, `reject`, `remove`, `leave`, `delete` or `join` only when asked for exactly that. Do not
+  add `--yes` or `--discard-pending` on your own.
+- An invitation link is a secret: give it only to the person you work for, and do not save it or write it anywhere
+  else.
+- Before `spaces approve`, relay who is asking (`space_request` event: Telegram name, username and whether they are a
+  contact) and wait for a yes.
+- `space_readmission_unconfirmed`: somebody who is already in comes with new keys. The person has to compare the ten
+  emojis with the other one, in person or on a call. Pass `--emojis` **only with the emojis the person tells you they
+  see on the other screen**; never copy them from the output of a command. The same goes for `spaces verify`.

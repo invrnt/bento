@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::common::{resolve, truthy};
+use crate::commands::space_scope::{chosen_space_id, note_destination, space_param};
 use crate::context::Context;
 use crate::errors::{CliError, EXIT_PARTIAL, EXIT_UNREACHABLE, usage};
 use crate::local_files::{WalkOptions, safe_local_name};
@@ -91,7 +92,9 @@ pub async fn upload(ctx: &mut Context) -> Result<i32, CliError> {
         jobs,
         dry_run,
         dedupe: !ctx.flag_bool("no_dedupe"),
+        space_id: chosen_space_id(ctx).await?,
     };
+    note_destination(ctx).await?;
     // The progress bar exists only once the folders are ready; bytes reported before that are dropped.
     let progress: Arc<Mutex<Option<Progress>>> = Arc::new(Mutex::new(None));
     let hook = Arc::clone(&progress);
@@ -139,9 +142,10 @@ async fn wait_remote(ctx: &mut Context) -> Result<Value, CliError> {
     let deadline = Instant::now() + Duration::from_secs_f64(limit.max(0.0));
     let note = ctx.t.t("upload.waiting_remote");
     ctx.out.note(&note);
+    let params = json!({"space": space_param(ctx).await?});
     let api = ctx.api().await?;
     loop {
-        let activity = api.get("/activity", None).await?;
+        let activity = api.get("/activity", Some(params.clone())).await?;
         let uploads = match activity.get("uploads") {
             Some(Value::Object(map)) if !map.is_empty() => Value::Object(map.clone()),
             _ => json!({}),
@@ -255,6 +259,7 @@ pub async fn download(ctx: &mut Context) -> Result<i32, CliError> {
     let on_bytes: Arc<dyn Fn(i64) + Send + Sync> = Arc::new(move |amount: i64| bar.advance(amount));
     let api = ctx.api().await?;
     let mut downloader = Downloader::new(api, overwrite, Some(on_bytes));
+    downloader.space_id = chosen_space_id(ctx).await?;
     for resolved in &resolved_items {
         let kind = resolved.get("kind").and_then(Value::as_str);
         let path = match resolved.get("path") {

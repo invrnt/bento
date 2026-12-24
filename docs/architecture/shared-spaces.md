@@ -633,7 +633,7 @@ Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
 - Stage 36a: `bento_application::spaces::access` (which spaces a request reads and may change),
   `bento_adapters::repositories::space_filter` (the SQL condition of every listing), `bento_adapters::spaces::attribution`
   (who added what).
-- Later: `bento_cli::commands::spaces`.
+- Stage 39: `bento_cli::commands::{space_scope, spaces, space_transfers}` (`--space`, `bento spaces …`, copy and move).
 
 Stage 35b notes:
 

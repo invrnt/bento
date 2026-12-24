@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::common::{BatchResult, date_text, iterate, obj, pages, paths_for, resolve, run_batch, truthy};
+use crate::commands::space_scope::{require_in_space, space_param, with_space_id};
 use crate::context::Context;
 use crate::errors::{CliError, usage};
 use crate::output::Output;
@@ -39,6 +40,7 @@ pub async fn timeline(ctx: &mut Context) -> Result<i32, CliError> {
     let limit = ctx.flag_i64("limit").unwrap_or(50);
     let mut params = Map::new();
     params.insert("limit".into(), json!(limit));
+    params.insert("space".into(), space_param(ctx).await?);
     let (groups, next_cursor, _) = pages(ctx, "/photos/timeline", params, false, "groups").await?;
     let ids: Vec<String> = groups
         .iter()
@@ -136,10 +138,13 @@ pub fn pick_album(albums: Vec<Value>, value: &str) -> Result<Map<String, Value>,
 
 pub async fn find_album(ctx: &mut Context, value: &str) -> Result<Map<String, Value>, CliError> {
     if let Some(id) = value.strip_prefix("id:") {
-        return Ok(obj(ctx.api().await?.get(&format!("/photos/albums/{id}"), None).await?));
+        let album = ctx.api().await?.get(&format!("/photos/albums/{id}"), None).await?;
+        require_in_space(ctx, &album).await?;
+        return Ok(obj(album));
     }
     let mut params = Map::new();
     params.insert("limit".into(), json!(200));
+    params.insert("space".into(), space_param(ctx).await?);
     let albums = iterate(ctx, "/photos/albums", params, "items").await?;
     pick_album(albums, value)
 }
@@ -147,6 +152,7 @@ pub async fn find_album(ctx: &mut Context, value: &str) -> Result<Map<String, Va
 pub async fn albums_ls(ctx: &mut Context) -> Result<i32, CliError> {
     let mut params = Map::new();
     params.insert("limit".into(), json!(200));
+    params.insert("space".into(), space_param(ctx).await?);
     let items = iterate(ctx, "/photos/albums", params, "items").await?;
     ctx.out
         .result(&json!({"items": items}), |out: &mut Output, data: &Value| {
@@ -176,11 +182,8 @@ pub async fn albums_create(ctx: &mut Context) -> Result<i32, CliError> {
     if title.is_empty() {
         return Err(usage("Album name is required", Map::new()));
     }
-    let album = ctx
-        .api()
-        .await?
-        .post("/photos/albums", Some(json!({"title": title})))
-        .await?;
+    let body = with_space_id(ctx, json!({"title": title})).await?;
+    let album = ctx.api().await?.post("/photos/albums", Some(body)).await?;
     ctx.out.result(&album, |out: &mut Output, data: &Value| {
         let text = out.t.t_with(
             "albums.created",

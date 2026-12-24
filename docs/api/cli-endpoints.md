@@ -27,6 +27,8 @@ Endpoints and authentication used by the CLI (`product/cli.md`). All under `/api
 | GET | `/imports/takeout` | | `{imports: [TakeoutImport]}` (`bento import takeout --status`: the newest) |
 | POST | `/imports/takeout/{import_id}/pause` · `/resume` · `/retry-failed` · `/cancel` | | `TakeoutImport` (`bento import takeout --pause ID`, `--resume ID`, `--retry-failed ID`, `--cancel ID`; resume and retry-failed are followed like a start) |
 
+With `--space` the CLI adds `space` to the query of `/drive/resolve` and `/drive/tree`, and `space_id` to the body of `/drive/folders/ensure` and `/assets/lookup`; without the flag it sends neither ([`shared-spaces-contract.md`](shared-spaces-contract.md) § 3 and § 11).
+
 `ResolvedItem`: `{kind: "root|folder|asset", path: "/A/B", folder: Folder | null, asset: Asset | null, breadcrumbs: [{id, name}]}`. `Folder` and `Asset` are the shared response models (`FolderResponse`, `AssetResponse`).
 
 `TreeNode`: `{kind: "root|folder|asset", id: string | null, name: string, path, size_bytes?: int, mime_type?: string, created_at?: ISO, children?: [TreeNode]}`. Folders before assets, each sorted by name (casefold) then id. `children` omitted at the depth limit for folders that have children, with `"has_more": true`.

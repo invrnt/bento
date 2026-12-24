@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI**: shared spaces, where the engine has them turned on (they are still off by default): `bento spaces …` to
+  create one, invite, let people in, join, leave, and copy or move files between spaces (with undo), and `--space` to
+  list, search, upload, organize and back up in one. Without `--space` everything works as before.
+
 ### Fixed
 
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.

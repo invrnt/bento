@@ -589,7 +589,8 @@ folders) and `SpaceAccess::writable_shared`.
 
 ## 11. CLI
 
-Global flag `--space <id|name|personal>` (default `personal`) on every library command. New group:
+Global flag `--space <id|name|personal>` (default `personal`) on every library command. Built in Stage 39a
+(`bento_cli::commands::{space_scope, spaces, space_transfers}`). New group:
 
 ```txt
 bento spaces [ls]                      bento spaces create NAME [--color C]
@@ -601,9 +602,60 @@ bento spaces revoke SPACE INVITE       bento spaces join LINK [--wait]
 bento spaces joins                     bento spaces leave SPACE
 bento spaces delete SPACE --confirm NAME
 bento spaces verify SPACE USER         bento spaces transfer --to SPACE [--move] PATH…
+bento spaces dismiss SPACE             bento spaces repair SPACE
+bento spaces cancel-join JOIN          bento spaces transfers [ls]
+bento spaces transfers show ID         bento spaces transfers undo ID
+bento spaces transfers cancel ID
 ```
 
-Output shapes are the DTOs above. In JSON mode `spaces invite` emits `{"event": "space_invite", "link": …}` on stderr and `spaces join --wait` emits state changes as NDJSON.
+Options: `members --former`; `approve --emojis E`; `verify --emojis E` or `--clear`; `leave --discard-pending`;
+`transfer --folder PATH` (an existing folder of the target), `--wait`, `--no-wait`; `backup add --include-existing`.
+
+Output shapes are the DTOs above. `remove` adds `pending` (the space still lists the person in `pending_removals`), and
+`leave`, `delete` and `dismiss` add `space_id`. In JSON mode these events go to stderr as NDJSON:
+
+| Event | From | Fields |
+|---|---|---|
+| `space_invite` | `invite` | `id`, `space_id`, `link`, `web_link`, `expires_at` |
+| `space_request` | `approve`, before deciding | `space_id`, `request`, `readmission`, `safety_emojis` |
+| `space_join` | `join --wait`, on every change | the `Join` without `created_at` |
+| `space_download` | `join --wait`, once `completed` | `space_id`, `progress: {done, total}` |
+| `space_transfer` | `transfer`, on every change | `id`, `mode`, `state`, `total`, `copied`, `done`, `failed`, `cancelled` |
+
+**`--space`**
+
+- Without the flag no request names a space, so what scripts sent before is what they send now. `all` is only for `find`
+  and `activity`.
+- A name is compared exactly first, then without case, among the open spaces and then among those that ended. Several
+  matches are `space_ambiguous` (exit 4) with `details.candidates`; `personal` is always the personal space.
+- Commands that act in a space say `"accepts_space": true` in `bento commands --json`. Any other refuses the flag
+  (`usage_error`), also with `personal`, instead of ignoring it.
+- `upload --to id:FOLDER` with a folder of a shared space needs `--space`; without it, it is `space_mismatch`.
+- `backup add DIR --space S` on a folder that is already backed up is the `PATCH` of § 13, alone; the label goes in
+  another request. A shared destination has to be confirmed (`--yes`, or a yes on a terminal);
+  `confirmation_required` then has `details.reason: "shared_space"` and `space_ended_files`. `--include-existing` sends
+  `since_ms: null` and only goes with `personal`.
+
+**Confirmations**
+
+- `USER` is a Telegram id or an `@username`; never a display name, which anybody can choose.
+- `approve` always shows the request first and sends the `sign_pub` it showed. `--yes` lets in somebody new. A
+  readmission needs a yes to the emoji question on a terminal, or `--emojis` with the emojis of the other screen:
+  otherwise `space_readmission_unconfirmed`, whatever `--yes` says. Emojis that are not the current ones are
+  `space_request_changed`. On a terminal a request that changed is shown again.
+- `verify` has the same question or `--emojis`; a no is `space_emojis_mismatch`.
+- `leave --yes` does not cover `space_uploads_pending`: that needs `--discard-pending`, or a second yes on a terminal.
+- `delete --confirm NAME` is the confirmation.
+
+**Waiting**
+
+- `invite` repeats `space_sync_pending` every second until `--timeout`. `join --wait` has no limit unless `--timeout` is
+  given (`space_join_timeout`, exit 1); a join that fails exits 4 with its error code, or `space_join_<state>`.
+- `transfer` follows until it ends or, for a move, until everything is copied; `--wait` stays until the uploads end. It
+  exits 7 when files failed. `--timeout` stops looking, not the transfer.
+
+Exit codes of § 12: 3 for `*_not_found`; 2 for `space_mismatch`, `space_confirm_mismatch` and `space_invite_invalid`; 5 for
+`channel_not_listed`; 1 for `spaces_disabled`; 4 for the rest.
 
 ## 12. Error codes
 

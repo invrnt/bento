@@ -246,7 +246,7 @@ personal hits, never which ones appear. Two people who create a folder with the 
 
 - **37 Web and desktop**: switcher, `/spaces/<id>/…` routes, create, invite and admit, join screen, Personas, transfer menus, trash rows, attribution, Novedades, Ajustes › Espacios, `bento://invite`, Send-to destination, `space-*` tokens in `apps/web/src/styles/tokens.css`.
 - **38 Android**: space chip and sheet, the same flows in Compose, backup destination, share-sheet destination, notifications, App Link `/invite`, Roborazzi goldens, emulator journeys.
-- **39 CLI, site, user docs**: `bento spaces …` and `--space`, `/invite` page, guides in `docs/user/{es,en}/`.
+- **39 CLI, site, user docs**: `bento spaces …` and `--space` with `docs/user/{es,en}/cli.md` (39a, built), `/invite` page, the other guides in `docs/user/{es,en}/`.
 
 Suggested split for the wave (each writer owns its files, nobody else edits them): web shell and routing · web spaces feature (create, Personas, invites) · web join and deep link · web library surfaces (menus, trash, info panel, uploads) · web i18n and tests · desktop main and Send-to · Android navigation and data · Android spaces feature · Android library surfaces and backup · Android strings and screenshots · CLI · site. Shared files (`routeConfig.ts`, `dictionary.ts`, `Routes.kt`, `bento-cli/src/commands/mod.rs`) get stubs from the orchestrator beforehand.
 
