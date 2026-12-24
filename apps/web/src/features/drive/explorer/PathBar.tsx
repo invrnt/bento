@@ -78,6 +78,14 @@ export function PathBar({ breadcrumbs, className, editRequest, onNavigate, rende
     }
   }, [editing]);
 
+  // An answer that arrives after leaving the page (or its space) must not bring the person back.
+  useEffect(
+    () => () => {
+      requestRef.current += 1;
+    },
+    [],
+  );
+
   function submit() {
     const request = requestRef.current + 1;
     requestRef.current = request;

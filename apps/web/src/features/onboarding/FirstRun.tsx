@@ -22,6 +22,7 @@ import { t } from "../../i18n/dictionary";
 import { AccountAvatar } from "../account/AccountAvatar";
 import { TelegramSignIn } from "../account/TelegramSignIn";
 import { RecoveryKit } from "../recovery/RecoveryKit";
+import { InvitationNote } from "../spaces/join/InvitationNote";
 import { isLaunchAtLoginError, setDesktopPreferences } from "./desktopHost";
 import { tf } from "./format";
 import { chooseLocalMode, forgetLocalMode } from "./localMode";
@@ -34,6 +35,8 @@ export type FirstRunStep = "welcome" | "telegram" | "creating" | "kit" | "done";
 export type FirstRunProps = {
   client?: ApiClient;
   initialStep?: Extract<FirstRunStep, "welcome" | "telegram" | "creating">;
+  /** The link of an invitation that opens when setup ends. */
+  invitation?: string | null;
   loginPollIntervalMs?: number;
   /** The Telegram account already has a vault: continue with the join/recovery choice. */
   onExistingVault: () => void;
@@ -56,6 +59,7 @@ const totalSteps = 4;
 export function FirstRun({
   client = apiClient,
   initialStep = "welcome",
+  invitation = null,
   loginPollIntervalMs,
   onExistingVault,
   onFinish,
@@ -98,6 +102,7 @@ export function FirstRun({
   if (step === "welcome") {
     return (
       <WelcomeStep
+        invitation={invitation}
         leaving={leaving}
         onJoin={onJoin}
         onLocalOnly={() => void keepLocal()}
@@ -119,6 +124,7 @@ export function FirstRun({
         steps={steps}
         title={t("firstRun.telegram.title")}
       >
+        {invitation ? <InvitationNote link={invitation} /> : null}
         <TelegramSignIn
           client={client}
           onAuthorized={(next) => {
@@ -169,11 +175,13 @@ export function FirstRun({
 }
 
 function WelcomeStep({
+  invitation,
   leaving,
   onJoin,
   onLocalOnly,
   onStart,
 }: {
+  invitation: string | null;
   leaving: boolean;
   onJoin: () => void;
   onLocalOnly: () => void;
@@ -196,6 +204,7 @@ function WelcomeStep({
       title={t("firstRun.welcome.title")}
       width="md"
     >
+      {invitation ? <InvitationNote link={invitation} /> : null}
       <ul className="grid gap-3.5">
         {points.map(({ body, icon: Icon, title }) => (
           <li className="flex gap-3" key={title}>

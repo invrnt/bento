@@ -1,9 +1,11 @@
-import { Download, FolderInput, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, Download, FolderInput, Trash2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
 import { IconButton } from "../../components/IconButton";
+import type { MenuItem } from "../../components/Menu";
+import { Menu } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 
 export function SelectAllBar({
@@ -51,6 +53,7 @@ export function SelectionBar({
   onBulkMove,
   onClear,
   selectedCount,
+  transferItems = [],
 }: {
   downloadableCount: number;
   onBulkDelete: () => void;
@@ -58,6 +61,8 @@ export function SelectionBar({
   onBulkMove: () => void;
   onClear: () => void;
   selectedCount: number;
+  /** "Copiar a…" and "Mover a…" another space. */
+  transferItems?: MenuItem[];
 }) {
   return (
     <section
@@ -77,6 +82,14 @@ export function SelectionBar({
       >
         {t("drive.action.move")}
       </Button>
+      {transferItems.length > 0 ? (
+        <Menu
+          items={transferItems}
+          label={t("spaces.transfer.menu")}
+          trigger={<ArrowRightLeft aria-hidden="true" />}
+          triggerVariant="ghost"
+        />
+      ) : null}
       {downloadableCount > 0 ? (
         <Button
           aria-label={t("drive.action.bulkDownload")}

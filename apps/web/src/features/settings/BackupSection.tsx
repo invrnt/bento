@@ -25,7 +25,9 @@ import { t } from "../../i18n/dictionary";
 import { hasCloudVault } from "../devices/deviceModel";
 import { backupKindIcon, backupSuggestionLabel } from "../onboarding/backupSources";
 import { tf } from "../onboarding/format";
+import { useCurrentSpace } from "../spaces/SpaceContext";
 import { TakeoutImportDialog } from "../takeout/TakeoutImportDialog";
+import { BackupDestinationPicker } from "./backup/BackupDestinationPicker";
 import { BackupSourceRow } from "./backup/BackupSourceRow";
 import { quickAddSuggestions, speedOptions } from "./backup/backupModel";
 import { FolderPickerButton } from "./backup/FolderPickerButton";
@@ -42,6 +44,7 @@ export type BackupSectionProps = {
 export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault }: BackupSectionProps) {
   const backup = useBackupSettings(client, pollIntervalMs);
   const { currentPolicy, policy, sources } = backup;
+  const spacesOn = useCurrentSpace().enabled;
   const [removing, setRemoving] = useState<BackupSource | null>(null);
   const [takeoutOpen, setTakeoutOpen] = useState(false);
   const takeoutApi = useMemo(() => createTakeoutApi(client), [client]);
@@ -90,6 +93,11 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
         ) : null}
         {items.map((source) => (
           <BackupSourceRow
+            destination={
+              spacesOn ? (
+                <BackupDestinationPicker client={client} onChanged={() => void sources.refresh()} source={source} />
+              ) : null
+            }
             key={source.id}
             onRemove={() => setRemoving(source)}
             onScan={() => void backup.scanSource(source)}

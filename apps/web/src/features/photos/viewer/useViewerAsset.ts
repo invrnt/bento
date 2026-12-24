@@ -5,7 +5,12 @@ import type { Asset, PhotosApi } from "../../../api/photos";
 export function mergeViewerAsset(assetProp: Asset, override: Asset | null, detail: Asset | null): Asset {
   const base = override?.id === assetProp.id ? override : assetProp;
   return detail?.id === base.id
-    ? { ...base, previous_version_id: detail.previous_version_id, sources: detail.sources }
+    ? {
+        ...base,
+        added_by: detail.added_by ?? base.added_by,
+        previous_version_id: detail.previous_version_id,
+        sources: detail.sources,
+      }
     : base;
 }
 

@@ -4,7 +4,8 @@ import type { MenuItem } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 
 export type TrashActionHandlers = {
-  onPurge: () => void;
+  /** Missing when this person may not delete them forever. */
+  onPurge?: () => void;
   onRestore: () => void;
 };
 
@@ -12,14 +13,18 @@ export type TrashActionHandlers = {
 export function trashItemActions({ onPurge, onRestore }: TrashActionHandlers): MenuItem[] {
   return [
     { icon: <ArchiveRestore />, id: "restore", label: t("trash.restore"), onSelect: onRestore },
-    {
-      icon: <Trash2 />,
-      id: "purge",
-      label: t("trash.purge"),
-      onSelect: onPurge,
-      separatorBefore: true,
-      tone: "danger",
-    },
+    ...(onPurge
+      ? [
+          {
+            icon: <Trash2 />,
+            id: "purge",
+            label: t("trash.purge"),
+            onSelect: onPurge,
+            separatorBefore: true,
+            tone: "danger" as const,
+          },
+        ]
+      : []),
   ];
 }
 

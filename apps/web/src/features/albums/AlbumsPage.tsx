@@ -1,7 +1,6 @@
 import { Plus, SquareLibrary } from "lucide-react";
 import { useState } from "react";
 import type { Album, AlbumsApi } from "../../api/albums";
-import { albumsApi } from "../../api/albums";
 import { assetThumbnailUrl } from "../../api/photos";
 import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
@@ -11,6 +10,7 @@ import type { MenuItem } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
+import { useSpaceApis } from "../spaces/SpaceContext";
 import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
 import { AlbumCover } from "./AlbumCover";
 import { useAlbums } from "./useAlbums";
@@ -20,7 +20,9 @@ export type AlbumsPageProps = {
   onOpenAlbum?: (albumId: string) => void;
 };
 
-export function AlbumsPage({ api = albumsApi, onOpenAlbum }: AlbumsPageProps) {
+export function AlbumsPage({ api: givenApi, onOpenAlbum }: AlbumsPageProps) {
+  const spaceApis = useSpaceApis();
+  const api = givenApi ?? spaceApis.albums;
   const list = useAlbums(api);
   const { albums, creating, error, loadState } = list;
   const [title, setTitle] = useState("");

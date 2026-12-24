@@ -12,6 +12,8 @@ export const generalShortcuts = {
   help: { keys: ["?", "Mod+/"], label: "shortcuts.general.help" },
   undo: { keys: ["Mod+Z"], label: "shortcuts.general.undo" },
   close: { keys: ["Escape"], label: "shortcuts.general.close" },
+  /** Mi espacio first, then the shared ones; only while shared spaces are on, in the desktop app. */
+  spaces: { keys: ["Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5"], label: "shortcuts.general.spaces" },
 } as const satisfies Record<string, ShortcutDefinition>;
 
 export const driveShortcuts = {

@@ -21,9 +21,20 @@ export type SidebarProps = {
   id?: string;
   items: SidebarItem[];
   onNavigate: (href: string) => void;
+  /** The space on screen and the way to the others, under the logo. */
+  switcher?: ReactNode;
 };
 
-export function Sidebar({ activePath, className, footer, homeHref = "/photos", id, items, onNavigate }: SidebarProps) {
+export function Sidebar({
+  activePath,
+  className,
+  footer,
+  homeHref = "/photos",
+  id,
+  items,
+  onNavigate,
+  switcher,
+}: SidebarProps) {
   const groups = groupItems(items);
 
   return (
@@ -38,6 +49,7 @@ export function Sidebar({ activePath, className, footer, homeHref = "/photos", i
       >
         <BrandLogo label={t("app.brand")} />
       </a>
+      {switcher ? <div className="-my-2">{switcher}</div> : null}
       <nav aria-label={t("nav.label")} className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1">
         {groups.map((group) => (
           <div className="grid gap-0.5" key={group.label ?? "default"}>

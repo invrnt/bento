@@ -19,6 +19,8 @@ export type UseDriveListingOptions = {
    */
   globalSearch?: string;
   initialFolderId: string | null;
+  /** "Todos mis espacios" on the results page: names the space of each result. Undefined searches one space. */
+  allSpacesLabel?: (spaceId: string) => string;
   /** Another folder is shown (navigation or the URL changed): drop what belonged to the old one. */
   onFolderShown?: () => void;
   onNavigate?: (folderId: string | null, revealKey?: string) => void;
@@ -66,6 +68,7 @@ export type DriveListing = {
 
 /** The open folder, its sorted and filtered listing and breadcrumbs, and the search over it or over all of Drive. */
 export function useDriveListing({
+  allSpacesLabel,
   api,
   globalSearch,
   initialFolderId,
@@ -84,9 +87,23 @@ export function useDriveListing({
   onFolderShownRef.current = onFolderShown;
 
   const itemsState = useDriveItems(api, folderId, reloadKey, sort, globalSearch === undefined);
-  const searchState = useDriveSearch(api, searchScope === "everywhere" ? null : folderId, submittedQuery, reloadKey);
+  const searchState = useDriveSearch(
+    api,
+    searchScope === "everywhere" ? null : folderId,
+    submittedQuery,
+    reloadKey,
+    allSpacesLabel ? "all" : undefined,
+  );
   const entries = useMemo(() => (itemsState.data?.items ?? []).map(entryFromItem), [itemsState.data]);
-  const searchEntries = useMemo(() => entriesFromSearchItems(searchState.data?.items ?? []), [searchState.data]);
+  const searchEntries = useMemo(() => {
+    const found = entriesFromSearchItems(searchState.data?.items ?? []);
+    if (!allSpacesLabel) return found;
+    return found.map((entry) =>
+      entry.spaceId
+        ? { ...entry, reason: [allSpacesLabel(entry.spaceId), entry.reason].filter(Boolean).join(" · ") }
+        : entry,
+    );
+  }, [allSpacesLabel, searchState.data]);
   const showingSearch = submittedQuery.trim().length > 0;
   const listedEntries = useMemo(
     () => (showingSearch ? (searchSort ? sortDriveEntries(searchEntries, searchSort) : searchEntries) : entries),

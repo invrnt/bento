@@ -1,11 +1,14 @@
 import { Upload } from "lucide-react";
 import type { ChangeEvent } from "react";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import type { ButtonVariant } from "../../components/Button";
 import { Button } from "../../components/Button";
 import { t } from "../../i18n/dictionary";
+import { DestinationNote } from "../spaces/DestinationNote";
 
 export type PhotoUploadButtonProps = {
+  /** "Se guardará en Familia", beside the button and as its description. */
+  destination?: string | null;
   label?: string;
   /** Receives every chosen file; the upload queue does the transfer and progress. */
   onFiles: (files: File[]) => void;
@@ -13,11 +16,13 @@ export type PhotoUploadButtonProps = {
 };
 
 export function PhotoUploadButton({
+  destination = null,
   label = t("photos.upload"),
   onFiles,
   variant = "primary",
 }: PhotoUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const destinationId = useId();
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -40,7 +45,13 @@ export function PhotoUploadButton({
         tabIndex={-1}
         type="file"
       />
-      <Button leadingIcon={<Upload />} onClick={() => inputRef.current?.click()} variant={variant}>
+      <DestinationNote id={destinationId} text={destination} />
+      <Button
+        aria-describedby={destination ? destinationId : undefined}
+        leadingIcon={<Upload />}
+        onClick={() => inputRef.current?.click()}
+        variant={variant}
+      >
         {label}
       </Button>
     </>

@@ -2,14 +2,18 @@ import { useState } from "react";
 import type { AttentionItem } from "../../api/activity";
 import type { JobsListResponse, ListJobsParams } from "../../api/jobs";
 import { listJobs, retryJob } from "../../api/jobs";
+import { spacesApi } from "../../api/spaces";
 import { requestSyncNow } from "../../api/sync";
 import type { WorkAttentionItem } from "../../api/work";
 import { pauseWork, resumeWork } from "../../api/work";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
-import { attentionHref, attentionJobId } from "./activityModel";
+import { spacesStore } from "../spaces/spacesStore";
+import { attentionHref, attentionJobId, attentionSpaceId } from "./activityModel";
 
 export type ActivityPageApi = {
+  /** "Entendido" on a space that ended: takes it off the list. */
+  dismissSpace?: (spaceId: string) => Promise<unknown>;
   listJobs: (params: ListJobsParams) => Promise<JobsListResponse>;
   pauseWork: () => Promise<unknown>;
   resumeWork: () => Promise<unknown>;
@@ -18,6 +22,10 @@ export type ActivityPageApi = {
 };
 
 export const defaultActivityPageApi: ActivityPageApi = {
+  dismissSpace: async (spaceId) => {
+    await spacesApi.dismiss(spaceId);
+    await spacesStore.refresh();
+  },
   listJobs: (params) => listJobs(params),
   pauseWork: () => pauseWork(),
   resumeWork: () => resumeWork(),
@@ -85,6 +93,18 @@ export function useActivityActions(
     }
   }
 
+  async function dismissSpace(key: string, spaceId: string) {
+    setPendingItemId(key);
+    try {
+      await api.dismissSpace?.(spaceId);
+      await refreshers.refreshActivity();
+    } catch {
+      showToast({ message: t("activity.action.failed"), tone: "danger" });
+    } finally {
+      setPendingItemId(null);
+    }
+  }
+
   async function retryFailure(item: WorkAttentionItem) {
     await retry(item.job_id, () => api.retryJob(item.job_id));
   }
@@ -93,6 +113,12 @@ export function useActivityActions(
     const href = attentionHref(item);
     if (href) {
       onNavigate(href);
+      return;
+    }
+
+    const spaceId = attentionSpaceId(item);
+    if (item.action === "dismiss_space" && spaceId) {
+      await dismissSpace(item.id, spaceId);
       return;
     }
 

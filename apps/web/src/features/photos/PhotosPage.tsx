@@ -2,15 +2,15 @@ import { ChevronDown, Heart, ImageDown, Images, Import, Search, Send, SquareLibr
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumsApi } from "../../api/albums";
-import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, TimelineFilter } from "../../api/photos";
-import { assetDownloadUrl, photosApi } from "../../api/photos";
+import { assetDownloadUrl } from "../../api/photos";
 import type { TakeoutApi } from "../../api/takeout";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
 import { Menu } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
+import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { formatMessage, formatPlural } from "../../lib/format";
 import { downloadAssets } from "../downloads/assetDownloads";
@@ -18,6 +18,10 @@ import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import { AllSpacesChip } from "../spaces/AllSpacesChip";
+import { SpaceNewsStrip } from "../spaces/news/SpaceNewsStrip";
+import { useCurrentSpace, useDestinationText, useSpaceApis } from "../spaces/SpaceContext";
+import { useSpaceTransfers } from "../spaces/transfers/useSpaceTransfers";
 import { TakeoutImportDialog } from "../takeout/TakeoutImportDialog";
 import { assetLocalDate, localDateString, monthOf } from "./dateGrouping";
 import type { PhotoContextMenu } from "./PhotoCard";
@@ -53,6 +57,8 @@ export type PhotosPageProps = {
   importApi?: ImportApi;
   /** Leaves the search results for the timeline (the route drops `?q=`). */
   onClearSearch?: () => void;
+  /** Runs the shown query over every space of the person. */
+  onSearchAllSpaces?: () => void;
   /** Runs the shown query over all of Bento (the results page). */
   onSearchEverywhere?: () => void;
   /** Called after assets are taken out of the album shown by an `album:<id>` filter. */
@@ -70,14 +76,15 @@ export type PhotosPageProps = {
 const noMonths: TimelineMonth[] = [];
 
 export function PhotosPage({
-  albumsApi = defaultAlbumsApi,
-  api = photosApi,
+  albumsApi: givenAlbumsApi,
+  api: givenApi,
   description,
   eyebrow,
   fixedFilter,
   importApi,
   onClearSearch,
   onRemovedFromAlbum,
+  onSearchAllSpaces,
   onSearchEverywhere,
   query = "",
   restoreFromTrash = restoreTrash,
@@ -85,6 +92,11 @@ export function PhotosPage({
   takeoutApi,
   title,
 }: PhotosPageProps) {
+  const space = useCurrentSpace();
+  const spaceApis = useSpaceApis();
+  const albumsApi = givenAlbumsApi ?? spaceApis.albums;
+  const api = givenApi ?? spaceApis.photos;
+  const destination = useDestinationText();
   const [chosenFilter, setChosenFilter] = useState<TimelineFilter>("all");
   const filter = fixedFilter ?? chosenFilter;
   const isFavorites = fixedFilter === "favorites";
@@ -148,11 +160,22 @@ export function PhotosPage({
     selection,
     timeline,
   });
+  const transfers = useSpaceTransfers({ onDone: () => void refreshAll() });
+  const selectionTransfers = () =>
+    transfers.itemsFor(selection.state.all ? null : { assetIds: [...selection.state.ids], folderIds: [] });
   const { bulkBusy, nextAsset, previousAsset, selectedAsset, selectedIndex, setSelectedAsset } = actions;
 
   function openMemory(item: MemoryItem) {
     library.jumpTo(item.cursor);
     setScrollToDate(item.day);
+  }
+
+  async function openNews(assetId: string) {
+    try {
+      setSelectedAsset(await api.getPhoto(assetId));
+    } catch {
+      showToast({ message: t("photos.loadError"), tone: "danger" });
+    }
   }
 
   function showUploaded(asset: PhotoAsset) {
@@ -194,6 +217,7 @@ export function PhotosPage({
             onClear: selection.clear,
             onFavorite: (favorite) => void actions.bulkFavorite(favorite),
             onTrash: () => void actions.trashSelection(),
+            transferItems: selectionTransfers(),
           }),
         onOpenChange: (open) => {
           if (open) albumList.load();
@@ -213,6 +237,7 @@ export function PhotosPage({
           onShare: () => setShareTarget({ id: asset.id, name: asset.filename }),
           onToggleFavorite: () => void actions.toggleFavoriteFromMenu(asset),
           onTrash: () => void actions.trashIds([asset.id]),
+          transferItems: transfers.itemsFor({ assetIds: [asset.id], folderIds: [] }),
         }),
       onOpenChange: (open) => {
         if (!open) return;
@@ -231,6 +256,10 @@ export function PhotosPage({
       {t("photos.searchClear")}
     </Button>
   ) : null;
+
+  const favoritesTitle = space.shared
+    ? formatMessage("spaces.favorites.title", { name: space.name })
+    : t("favorites.title");
 
   const content = (
     <>
@@ -261,7 +290,12 @@ export function PhotosPage({
         <EmptyState
           action={
             main && filter === "all" ? (
-              <PhotoUploadButton label={t("photos.uploadFirst")} onFiles={uploads.add} variant="secondary" />
+              <PhotoUploadButton
+                destination={destination}
+                label={t("photos.uploadFirst")}
+                onFiles={uploads.add}
+                variant="secondary"
+              />
             ) : null
           }
           body={t(emptyCopy.body)}
@@ -297,12 +331,17 @@ export function PhotosPage({
               <Menu
                 items={[
                   { icon: <Send />, id: "telegram", label: t("import.action"), onSelect: () => setImportOpen(true) },
-                  {
-                    icon: <ImageDown />,
-                    id: "takeout",
-                    label: t("takeout.action"),
-                    onSelect: () => setTakeoutOpen(true),
-                  },
+                  // A Takeout always goes to Mi espacio.
+                  ...(space.shared
+                    ? []
+                    : [
+                        {
+                          icon: <ImageDown />,
+                          id: "takeout",
+                          label: t("takeout.action"),
+                          onSelect: () => setTakeoutOpen(true),
+                        },
+                      ]),
                 ]}
                 label={t("photos.import.menu")}
                 trigger={
@@ -314,7 +353,7 @@ export function PhotosPage({
                 }
                 triggerClassName="h-9 rounded-md px-3.5"
               />
-              <PhotoUploadButton onFiles={uploads.add} />
+              <PhotoUploadButton destination={destination} onFiles={uploads.add} />
             </>
           ) : null
         }
@@ -325,7 +364,7 @@ export function PhotosPage({
           )
         }
         eyebrow={eyebrow}
-        title={title ?? (isFavorites ? t("favorites.title") : t("photos.title"))}
+        title={title ?? (isFavorites ? favoritesTitle : t("photos.title"))}
         variant="toolbar"
       >
         {/* Same height with chips, the selection bar or nothing, so selecting never shifts the grid. */}
@@ -342,6 +381,7 @@ export function PhotosPage({
                 onFavorite={(favorite) => void actions.bulkFavorite(favorite)}
                 onLoadAlbums={albumList.load}
                 onTrash={() => void actions.trashSelection()}
+                transferItems={selectionTransfers()}
               />
             </div>
           ) : searching ? (
@@ -357,6 +397,7 @@ export function PhotosPage({
                   {formatPlural(assets.length, { one: "photos.searchCount.one", other: "photos.searchCount.other" })}
                 </span>
               ) : null}
+              {onSearchAllSpaces ? <AllSpacesChip active={false} onChange={onSearchAllSpaces} /> : null}
               {clearSearchButton}
             </section>
           ) : main ? (
@@ -366,12 +407,23 @@ export function PhotosPage({
       </PageHeader>
 
       {main ? (
-        <UploadDropZone onFiles={uploads.add}>{content}</UploadDropZone>
+        <UploadDropZone destination={destination} onFiles={uploads.add}>
+          {space.shared && filter === "all" && !searching ? (
+            <SpaceNewsStrip onOpenAsset={(assetId) => void openNews(assetId)} space={space.shared} />
+          ) : null}
+          {content}
+        </UploadDropZone>
       ) : (
         <div className="relative flex min-h-0 flex-1 flex-col">{content}</div>
       )}
 
-      <UploadTray items={uploads.items} onClose={uploads.clear} onRetry={uploads.retryFailed} onShow={showUploaded} />
+      <UploadTray
+        destination={destination}
+        items={uploads.items}
+        onClose={uploads.clear}
+        onRetry={uploads.retryFailed}
+        onShow={showUploaded}
+      />
       <PhotoLightbox
         api={api}
         asset={selectedAsset}
@@ -388,6 +440,7 @@ export function PhotosPage({
         position={selectedIndex >= 0 ? { index: selectedIndex, total: assets.length } : undefined}
         preload={neighborsToPreload(assets, selectedIndex)}
       />
+      {transfers.dialogs}
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />
       <TakeoutImportDialog api={takeoutApi} onClose={() => setTakeoutOpen(false)} open={takeoutOpen} />

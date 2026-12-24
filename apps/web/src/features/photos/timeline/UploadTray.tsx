@@ -10,6 +10,8 @@ import { formatMessage, formatNumber, formatPlural } from "../../../lib/format";
 import type { UploadItem } from "./useUploadQueue";
 
 export type UploadTrayProps = {
+  /** "Se guardará en Familia", while files go up. */
+  destination?: string | null;
   items: UploadItem[];
   onClose: () => void;
   onRetry: () => void;
@@ -17,7 +19,7 @@ export type UploadTrayProps = {
 };
 
 /** Bottom-right progress card for manual uploads, with the duplicate summary when done. */
-export function UploadTray({ items, onClose, onRetry, onShow }: UploadTrayProps) {
+export function UploadTray({ destination = null, items, onClose, onRetry, onShow }: UploadTrayProps) {
   if (items.length === 0) return null;
 
   const total = items.length;
@@ -51,6 +53,7 @@ export function UploadTray({ items, onClose, onRetry, onShow }: UploadTrayProps)
               ? formatMessage("photos.upload.progress", { done: formatNumber(finished), total: formatNumber(total) })
               : formatPlural(uploaded.length, { one: "photos.upload.done.one", other: "photos.upload.done.other" })}
           </p>
+          {busy && destination ? <p className="text-sm text-ink-muted">{destination}</p> : null}
           {duplicates > 0 ? (
             <p className="text-sm text-ink-muted">
               {formatMessage("photos.upload.duplicates", { count: formatNumber(duplicates) })}

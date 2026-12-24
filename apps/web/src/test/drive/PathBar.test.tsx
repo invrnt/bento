@@ -59,6 +59,21 @@ describe("PathBar", () => {
     expect(onNavigate).toHaveBeenCalledWith("conta");
   });
 
+  it("drops the answer that arrives after leaving", async () => {
+    let answer: (folderId: string) => void = () => undefined;
+    const { onNavigate, unmount } = setup({
+      resolvePath: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Escribir una ruta" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Ruta de la carpeta" }), { key: "Enter" });
+    unmount();
+    await act(async () => answer("uni"));
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   it("edits the path on click, resolves it on Enter and navigates", async () => {
     const { onNavigate, resolvePath } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Escribir una ruta" }));

@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronLeft, FileText, Film, Image, Import, Music, RotateCw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { TelegramMediaItem } from "../../api/telegram";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -16,6 +16,8 @@ import { navigateTo } from "../../lib/navigation";
 import { chatTitle, TelegramChatPicker } from "../share/TelegramChatPicker";
 import { telegramErrorMessage } from "../share/telegramErrors";
 import type { ListChats } from "../share/useTelegramChats";
+import { DestinationNote } from "../spaces/DestinationNote";
+import { useDestinationText } from "../spaces/SpaceContext";
 import type { ImportMedia } from "./useTelegramImport";
 import { useTelegramImport } from "./useTelegramImport";
 import type { ListMedia, MediaFilter } from "./useTelegramMedia";
@@ -81,6 +83,8 @@ function ImportDialogBody({
     wholeChat,
   } = useTelegramImport({ importMedia: api.importMedia, listMedia: api.listMedia, onClose, onNavigate });
   const backRef = useRef<HTMLButtonElement | null>(null);
+  const destination = useDestinationText();
+  const destinationId = useId();
 
   // The step's primary button changes under the cursor; keep keyboard focus inside the dialog.
   useEffect(() => {
@@ -96,6 +100,7 @@ function ImportDialogBody({
     <Dialog
       actions={
         <>
+          <DestinationNote className="mr-auto self-center" id={destinationId} text={destination} />
           <Button onClick={onClose} variant="ghost">
             {t("import.cancel")}
           </Button>
@@ -105,6 +110,7 @@ function ImportDialogBody({
             </Button>
           ) : (
             <Button
+              aria-describedby={destination ? destinationId : undefined}
               disabled={!wholeChat && selectedCount === 0}
               leadingIcon={<Import />}
               loading={submitting}

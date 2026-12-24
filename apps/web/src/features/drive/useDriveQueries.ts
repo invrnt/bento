@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { DriveApi, DriveItemsResponse, DriveSearchResponse, DriveSort, SortOrder } from "../../api/drive";
 
@@ -48,11 +48,13 @@ export function useDriveItems(
     error: null,
     loading: enabled,
   });
+  const requestRef = useRef(0);
 
   const refetch = useCallback(async () => {
     if (!enabled) {
       return;
     }
+    const request = ++requestRef.current;
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
       const data = await listAll(
@@ -60,9 +62,9 @@ export function useDriveItems(
         folderId,
         sortField && sortOrder ? { order: sortOrder, sort: sortField } : undefined,
       );
-      setState({ data, error: null, loading: false });
+      if (request === requestRef.current) setState({ data, error: null, loading: false });
     } catch (error) {
-      setState({ data: null, error: asError(error), loading: false });
+      if (request === requestRef.current) setState({ data: null, error: asError(error), loading: false });
     }
   }, [api, enabled, folderId, sortField, sortOrder]);
 
@@ -81,13 +83,14 @@ export function useDriveItems(
       return;
     }
     const timeout = window.setTimeout(async () => {
+      const request = requestRef.current;
       try {
         const data = await listAll(
           api,
           folderId,
           sortField && sortOrder ? { order: sortOrder, sort: sortField } : undefined,
         );
-        setState({ data, error: null, loading: false });
+        if (request === requestRef.current) setState({ data, error: null, loading: false });
       } catch {
         // Keep the current listing visible; the next explicit refresh can surface the error.
       }
@@ -107,14 +110,18 @@ export function useDriveSearch(
   folderId: string | null,
   query: string,
   reloadKey: number,
+  /** `all`, or nothing for the space of `api`. */
+  space?: string,
 ): AsyncState<DriveSearchResponse> {
   const [state, setState] = useState<Omit<AsyncState<DriveSearchResponse>, "refetch">>({
     data: null,
     error: null,
     loading: false,
   });
+  const requestRef = useRef(0);
 
   const refetch = useCallback(async () => {
+    const request = ++requestRef.current;
     const normalizedQuery = query.trim();
 
     if (!normalizedQuery) {
@@ -124,12 +131,12 @@ export function useDriveSearch(
 
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
-      const data = await api.search({ folderId, query: normalizedQuery });
-      setState({ data, error: null, loading: false });
+      const data = await api.search({ folderId, query: normalizedQuery, ...(space ? { space } : {}) });
+      if (request === requestRef.current) setState({ data, error: null, loading: false });
     } catch (error) {
-      setState({ data: null, error: asError(error), loading: false });
+      if (request === requestRef.current) setState({ data: null, error: asError(error), loading: false });
     }
-  }, [api, folderId, query]);
+  }, [api, folderId, query, space]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {

@@ -1,23 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TrashItem } from "../../api/trash";
+import { apiClient, clientForSpace } from "../../api/client";
+import type { TrashItem, TrashPurgeResult } from "../../api/trash";
 import { emptyTrash, listTrash, purgeTrash, restoreTrash } from "../../api/trash";
 
 export type TrashApi = {
-  empty: () => Promise<{ purged: number }>;
+  empty: () => Promise<TrashPurgeResult>;
   list: (params: {
     cursor?: string | null;
     limit?: number;
   }) => Promise<{ items: TrashItem[]; next_cursor: string | null }>;
-  purge: (ids: string[]) => Promise<{ purged: number }>;
+  purge: (ids: string[]) => Promise<TrashPurgeResult>;
   restore: (ids: string[]) => Promise<{ restored: number }>;
 };
 
-export const defaultTrashApi: TrashApi = {
-  empty: () => emptyTrash(),
-  list: (params) => listTrash(params),
-  purge: (ids) => purgeTrash(ids),
-  restore: (ids) => restoreTrash(ids),
-};
+/** The trash of one space; without `space`, the personal one. */
+export function createTrashApi(space?: string): TrashApi {
+  const client = space ? clientForSpace(space) : apiClient;
+  return {
+    empty: () => emptyTrash(client, space),
+    list: (params) => listTrash(space ? { ...params, space } : params, client),
+    purge: (ids) => purgeTrash(ids, client),
+    restore: (ids) => restoreTrash(ids, client),
+  };
+}
+
+export const defaultTrashApi: TrashApi = createTrashApi();
 
 const pageSize = 100;
 
@@ -96,18 +103,30 @@ export function useTrash(api: TrashApi) {
     removeLocally(ids);
   }
 
-  async function purge(ids: string[]) {
-    await api.purge(ids);
-    removeLocally(ids);
+  /** What was kept is not told by id: then the list is read again instead of guessing. */
+  async function purge(ids: string[]): Promise<TrashPurgeResult> {
+    const result = await api.purge(ids);
+    if (keptCount(result) > 0) await reload();
+    else removeLocally(ids);
+    return result;
   }
 
-  async function empty() {
-    await api.empty();
+  async function empty(): Promise<TrashPurgeResult> {
+    const result = await api.empty();
+    if (keptCount(result) > 0) {
+      await reload();
+      return result;
+    }
     generation.current += 1;
     setState({ error: null, items: [], loadingMore: false, nextCursor: null, status: "ready" });
+    return result;
   }
 
   return { ...state, empty, loadMore, purge, reload, restore };
+}
+
+export function keptCount(result: TrashPurgeResult | undefined): number {
+  return result?.kept ?? 0;
 }
 
 function asError(value: unknown): Error {

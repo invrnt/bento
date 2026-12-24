@@ -1,4 +1,5 @@
 import {
+  Check,
   Clock,
   CloudUpload,
   Inbox,
@@ -7,8 +8,11 @@ import {
   RefreshCw,
   RotateCw,
   Settings2,
+  Trash2,
   TriangleAlert,
   Unplug,
+  UserRoundPlus,
+  UsersRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
@@ -51,14 +55,26 @@ const noticeIcons: Record<string, ReactNode> = {
   inbox_failed: <Inbox />,
   new_device: <MonitorSmartphone />,
   recovery_kit: <KeyRound />,
+  space_bulk_trash: <Trash2 />,
+  space_closed: <UsersRound />,
+  space_join_request: <UserRoundPlus />,
+  space_joined: <UsersRound />,
+  space_key_changed: <KeyRound />,
+  space_keys_unreadable: <KeyRound />,
+  space_member_joined: <UserRoundPlus />,
+  space_removed: <UsersRound />,
   sync_error: <RefreshCw />,
   upload_failed: <CloudUpload />,
   worker_failed: <TriangleAlert />,
 };
 
 const actionContent: Record<Exclude<AttentionItem["action"], "none">, { icon: ReactNode; key: MessageKey }> = {
+  dismiss_space: { icon: <Check />, key: "activity.action.dismissSpace" },
   open_devices: { icon: <MonitorSmartphone />, key: "activity.action.openDevices" },
   open_settings: { icon: <Settings2 />, key: "activity.action.openSettings" },
+  open_space: { icon: <UsersRound />, key: "activity.action.openSpace" },
+  open_space_people: { icon: <UsersRound />, key: "activity.action.openPeople" },
+  open_space_trash: { icon: <Trash2 />, key: "activity.action.openSpaceTrash" },
   retry: { icon: <RotateCw />, key: "activity.action.retry" },
   save_recovery_kit: { icon: <KeyRound />, key: "activity.action.saveKit" },
 };

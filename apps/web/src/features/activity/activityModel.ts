@@ -10,6 +10,9 @@ import type { StatusTone } from "../../components/StatusIndicator";
 import type { MessageKey } from "../../i18n/dictionary";
 import { hasMessage, t } from "../../i18n/dictionary";
 import { formatBytes, formatDuration, formatMessage, formatPlural, interpolate } from "../../lib/format";
+import { spaceHref } from "../../lib/spacePath";
+import { spaceName } from "../spaces/spaceModel";
+import { spacesStore } from "../spaces/spacesStore";
 
 /** In-app destinations used by status, attention actions and desktop notifications. */
 export const appRoutes = {
@@ -216,7 +219,25 @@ const attentionKinds: readonly AttentionKind[] = [
   "device_removed",
   "clock_skew",
   "worker_failed",
+  "space_join_request",
+  "space_joined",
+  "space_member_joined",
+  "space_removed",
+  "space_closed",
+  "space_bulk_trash",
+  "space_key_changed",
+  "space_keys_unreadable",
 ];
+
+/** Their `name` is the space's; in the other `space_*` kinds it is a person's. */
+const namedAfterSpace: readonly AttentionKind[] = ["space_joined", "space_removed", "space_closed"];
+
+/** Pages of the space in `params.space_id`. */
+const spaceActionPaths: Partial<Record<AttentionAction, string>> = {
+  open_space: "/photos",
+  open_space_people: "/people",
+  open_space_trash: "/trash",
+};
 
 /** A kit saved before the cloud's keys changed (`params.reason = "stale"`) no longer opens it. */
 export function isStaleKitItem(item: AttentionItem): boolean {
@@ -225,7 +246,26 @@ export function isStaleKitItem(item: AttentionItem): boolean {
 
 /** Uses the backend's `title_key` when the dictionary knows it, else a sentence for the kind. */
 export function attentionTitle(item: AttentionItem): string {
-  return interpolate(t(attentionTitleKey(item)), stringParams(item.params));
+  const params = item.kind.startsWith("space_") ? spaceParams(item) : stringParams(item.params);
+  return interpolate(t(attentionTitleKey(item)), params);
+}
+
+/** The space a notice is about; null when it is about none. */
+export function attentionSpaceId(item: AttentionItem): string | null {
+  return nonEmptyString(item.params.space_id) ? (item.params.space_id as string) : null;
+}
+
+/** `{space}` and `{name}`, in words when this device does not know them. */
+function spaceParams(item: AttentionItem): Record<string, string | number> {
+  const params = stringParams(item.params);
+  const given = nonEmptyString(params.name) ? params.name : null;
+  const listed = spacesStore.getSnapshot().data?.spaces.find((space) => space.id === params.space_id);
+  const ownName = namedAfterSpace.includes(item.kind) ? given : null;
+  return {
+    ...params,
+    name: given ?? t("activity.attention.someone"),
+    space: ownName ?? (listed ? spaceName(listed) : t("activity.attention.unnamedSpace")),
+  };
 }
 
 function attentionTitleKey(item: AttentionItem): MessageKey {
@@ -248,6 +288,9 @@ export function attentionBody(item: AttentionItem): string {
 
 /** Where a navigation action leads; null for actions handled in place (`retry`) or none. */
 export function attentionHref(item: AttentionItem): string | null {
+  const spaceId = attentionSpaceId(item);
+  const spacePath = spaceActionPaths[item.action];
+  if (spacePath) return spaceId ? spaceHref(spacePath, spaceId) : null;
   switch (item.action) {
     case "open_devices":
       return appRoutes.devices;
@@ -307,6 +350,10 @@ const attentionActions: readonly AttentionAction[] = [
   "open_settings",
   "save_recovery_kit",
   "open_devices",
+  "open_space",
+  "open_space_people",
+  "open_space_trash",
+  "dismiss_space",
   "none",
 ];
 
