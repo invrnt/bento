@@ -481,12 +481,20 @@ impl<'c> OpWriter<'c> {
             if let Some(clocks) = self.clocks.get_mut(&key) {
                 clocks.clear();
             }
-            if !self.purged.contains(&key) {
-                self.purged.insert(key);
+            // A dated folder of a shared space may have come back since an earlier purge: the last one counts.
+            let comes_back = operation.entity == SyncEntity::Folder && space_id != PERSONAL_SPACE_ID;
+            if self.purged.insert(key) || comes_back {
+                let keep = if comes_back {
+                    "DO UPDATE SET hlc = excluded.hlc, purged_at = excluded.purged_at WHERE excluded.hlc > hlc"
+                } else {
+                    "DO NOTHING"
+                };
                 self.conn
                     .execute(
-                        "INSERT OR IGNORE INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) \
-                         VALUES (?, ?, ?, ?, ?)",
+                        &format!(
+                            "INSERT INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) \
+                             VALUES (?, ?, ?, ?, ?) ON CONFLICT (space_id, entity, entity_id) {keep}"
+                        ),
                         [
                             space_id,
                             entity,
@@ -635,5 +643,38 @@ mod tests {
         );
         delete_state(&conn, "last_applied_message_id", "space_a").unwrap();
         assert_eq!(get_state(&conn, "last_applied_message_id", "space_a").unwrap(), None);
+    }
+
+    #[test]
+    fn the_last_purge_of_a_folder_of_a_shared_space_counts() {
+        let conn = memory_db();
+        let config = CaptureConfig {
+            vault_id: "v".into(),
+            device_id: "dev_local".into(),
+        };
+        let now: Now = Arc::new(|| *NOW);
+        let mut writer = OpWriter::new(&conn, config, Arc::new(|| 1_000), now);
+        for space in ["spc_a", PERSONAL_SPACE_ID] {
+            for ms in [10, 30, 20] {
+                let purge = SyncOperation {
+                    op_id: format!("op-{space}-{ms}"),
+                    hlc: format!("{ms:016}-000000-dev_local"),
+                    device_id: "dev_local".into(),
+                    entity: SyncEntity::Folder,
+                    entity_id: "folder_1".into(),
+                    kind: SyncOpKind::Purge,
+                    fields: Map::new(),
+                };
+                writer.write(&purge, space).unwrap();
+            }
+        }
+        for (space, ms) in [("spc_a", 30), (PERSONAL_SPACE_ID, 10)] {
+            let stored: String = conn
+                .query_row("SELECT hlc FROM sync_purged WHERE space_id = ?", [space], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(stored, format!("{ms:016}-000000-dev_local"), "{space}");
+        }
     }
 }

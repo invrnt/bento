@@ -448,28 +448,23 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
 
 ### Stage 40. Integration gate
 
-- Left by the review of Stage 35a:
-  - **Flood-wait budget of `admit_account`.** It lists both channels on every pass for as long as an approved guest has
-    not introduced themselves, up to 7 days. Measure it against real limits and give it its own pace.
-  - **One lock across Telegram calls.** Every lifecycle operation holds the same lock while it waits for Telegram, so a
-    slow answer (or a flood wait) in one space delays every other operation, the ones a person asks for included.
-  - **Entities passed over with the flag off.** A device that read `space_membership` or `space_invite` entities while
-    the flag was off skipped them. Turning it on by default must make those devices read them again.
-  - **Stale access hashes.** A stored access hash of a space channel that Telegram answers with `CHANNEL_INVALID` is
-    never learned again (`find_space_channel`).
-  - **Grants signed with old owner keys.** Every key the owner ever had counts when a device looks for whom the first
-    grant of an invitation is for (`scan_invite`). Whoever holds a retired owner key could decide who wins it.
-- Left by the review of Stage 36a:
-  - **Index for large spaces.** The first page of the timeline of a shared space with 20,000 items took 20–40 ms in the
-    review. An index on `assets (space_id, mode, deleted_at, taken_local, id)` would avoid the sort. It needs a migration
-    and costs every write, the personal ones included, so measure on a phone first.
-  - **A purged dated folder does not come back on the other devices.** Whoever adds a photo of that month afterwards
-    creates the folder again with the same id, and every device that applied the purge drops its ops (`sync_purged`).
-    Until this is solved those photos show at the root of the space there, and in their month on the device that added
-    them. To bring it back, a creation newer than the purge would have to lift the tombstone, only for the ids of
-    `photo_folder_ids`. That touches ops, snapshots and tombstones that arrive in either order, change capture (which
-    keeps the tombstone of a recreated row), and the attribution. Released versions would keep dropping the ops, so the
-    personal space needs its own decision.
+- Left by the reviews of Stages 35a and 36a, done (rules in [`architecture/shared-spaces.md`](../architecture/shared-spaces.md)):
+  the pace of `admit_account`, a lock per space instead of one for all, the entities passed over with the flag off, stale
+  access hashes, grants signed with retired owner keys, and purged dated folders that come back. What each one leaves:
+  - **The pace is not measured.** It was chosen without real limits: at most two channel lists every 30 minutes per
+    approved guest once it slows down. Check it in the real-Telegram pass.
+  - **Within one space, operations still wait for each other**, Telegram's answers included. Tidying the Telegram folder
+    is the one thing spaces share while Telegram answers.
+  - **Dated folders.** Releases up to 0.5.0 still drop the ops of a folder that came back; none of them shows shared
+    spaces. The personal space keeps purges final: releases already in use would disagree with newer ones. Once a
+    dated folder was purged only the owner may purge it again, because devices may disagree about who made it since; the
+    name shown as its creator may differ too. One rare case remains, without losing a photo: two purges of one folder
+    made while apart, with a new creation between their clocks. A device that already has one purge refuses the other
+    unless the owner signed it, so a device may show those photos in the folder and another at the root. Folders of
+    years outside 1900–2099 are like any other folder.
+- **Index for large spaces** (Stage 36a). The first page of the timeline of a shared space with 20,000 items took
+  20–40 ms in the review. An index on `assets (space_id, mode, deleted_at, taken_local, id)` would avoid the sort. It
+  needs a migration and costs every write, the personal ones included, so measure on a phone first.
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.

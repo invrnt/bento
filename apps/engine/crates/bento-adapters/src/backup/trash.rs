@@ -286,11 +286,16 @@ impl SQLiteTrashRepository {
                 ("assets", "asset", &scope.asset_ids),
                 ("folders", "folder", &scope.folder_ids),
             ] {
+                // A folder that came back after a purge is only for the organizer to purge again (`sync/apply.rs`).
+                let purged_before = format!(
+                    "EXISTS (SELECT 1 FROM sync_purged p WHERE p.space_id = t.space_id AND p.entity = 'folder' \
+                     AND p.entity = '{entity}' AND p.entity_id = t.id)"
+                );
                 for chunk in ids.chunks(IN_CHUNK) {
                     let sql = format!(
                         "SELECT coalesce(s.state IN ('active', 'bootstrapping'), 0), coalesce(s.role = 'owner', 0), \
-                         t.added_by_user_id, \
-                         EXISTS (SELECT 1 FROM sync_outbox o WHERE o.space_id = t.space_id AND o.entity = '{entity}' \
+                         CASE WHEN {purged_before} THEN NULL ELSE t.added_by_user_id END, \
+                         NOT {purged_before} AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.space_id = t.space_id AND o.entity = '{entity}' \
                          AND o.entity_id = t.id AND json_extract(o.fields, '$.created_at') IS NOT NULL) \
                          FROM {table} t LEFT JOIN spaces s ON s.id = t.space_id \
                          WHERE t.id IN ({}) AND t.space_id != ?",
@@ -727,6 +732,21 @@ mod tests {
                 row(Some(2), false),
                 row(Some(2), false)
             ]
+        );
+        exec(
+            &db,
+            "INSERT INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) VALUES ('spc_a', 'folder', 'f1', 'h', ?)",
+            vec![text(&at)],
+        );
+        let folder_only = PurgeScope {
+            asset_ids: Vec::new(),
+            ..scope.clone()
+        };
+        let came_back = repo.shared_rows(&folder_only).await.unwrap();
+        assert_eq!(
+            came_back,
+            [row(None, false)],
+            "it came back after a purge: nobody but the organizer"
         );
         exec(&db, "UPDATE spaces SET role = 'owner' WHERE id = 'spc_a'", vec![]);
         assert!(repo.shared_rows(&scope).await.unwrap().iter().all(|row| row.owned));

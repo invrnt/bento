@@ -117,7 +117,7 @@ The Sync channel's message order is the order of authority. A receiver checks ea
 | `member`: `name`, `username` | that member, or the owner |
 | `member`: `left_at` | that member |
 | `space`: any field | the owner |
-| `purge` of a `folder`, `asset` or `album` | the owner, or the member who created that entity |
+| `purge` of a `folder`, `asset` or `album` | the owner, or the member who created that entity (only the owner for a dated folder purged before) |
 | `purge` of an `album_item`, `asset_source`, `blob`, `thumbnail`, `asset_index` | as for its asset (its album for `album_item`) |
 | upsert of a `blob` or `thumbnail` row that exists already (any field) | the owner, or the member who created its asset |
 | upsert that creates an `original` `blob` for an asset that exists already | the owner, or the member who created that asset |
@@ -128,6 +128,7 @@ The Sync channel's message order is the order of authority. A receiver checks ea
 - **Attribution** is derived, never taken from an op: when an upsert creates a `folder`, `asset` or `album`, the receiver stores the signer as `added_by_user_id`; when an accepted op sets `deleted_at`, it stores the signer as `deleted_by_user_id`. Both are local columns, included in snapshots, and ignored if they appear in op fields. A device records its own person as `added_by_user_id` of the rows it creates when it meets its own batch in the channel, so all devices of the author judge later ops on them alike; in the same way it records them as `deleted_by_user_id` of the rows it trashes, while that `deleted_at` still wins, and clears it on a restore.
 - **Two creators of one id.** Members who are apart create the same dated folders. The first accepted creation in the channel names the creator on every device: a creation (the op that carries `created_at`) that meets a row without an author records its signer, and later ones change nothing. That is why posting records nobody: a batch of somebody else may already be in the channel. Batches below the epoch floor name nobody. One case is left: a device that goes back for a batch it could not open (a lost epoch key) reads it out of order and may name the other creator.
 - **Parents.** An op never puts an item inside a folder of another space, nor a file inside a folder that was purged here: it goes to the root of its space. A folder nobody has sent yet keeps its place, and the item appears in it when it arrives; items of other spaces that waited under that id go to their own root.
+- **Dated folders come back.** A purge is final, except for the folders whose ids come from the date (`photo_folder_ids`) in a shared space: anyone who adds a photo of that month later creates the same id again. There the tombstone keeps the clock of the *last* purge, and the folder is purged while the clock of its `created_at` is not above it. Only an op that carries a readable `created_at` with a newer clock brings it back, from a batch or a snapshot. Ops, snapshot fields and placements at or below the purge clock never apply, so what the old folder held stays at the root of the space, and its creator does not become the creator of the new one. A purge that arrives after a newer creation leaves the folder, sends to the root what was placed in it up to the purge, and clears its creator. What somebody put in the folder *after* the purge, before anyone created it again, shows at the root meanwhile: the device keeps the folder it belongs in (`space.placement.<entity>:<id>`), snapshots say that folder instead of the root, and it goes in when the folder comes back, unless it was moved since or a later purge covers it. Where everything ends does not depend on the order of ops, snapshots and tombstones. Who made the folder may: so once a dated folder was purged, only the owner may purge it again, on every device that receives the purge and in what each one offers and emits. In the personal space every purge stays final.
 - A device **emits** a purge only when the rule above allows it. Automatic trash expiry and "Vaciar papelera" skip what the person may not purge; those items wait for a device of their creator or of the owner.
 - Remote deletion follows the same line by construction: a member can delete only the Telegram messages their own account posted, the owner any.
 
@@ -247,6 +248,12 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
   secret). A key or owner-key conflict while merging a received `space_membership` is logged and the op skipped, so
   personal sync never stalls on it. Older releases do not know these entity names and skip a whole personal batch
   that carries one; they are only emitted once this person has a shared space (behind `spaces_enabled`).
+- **Entities passed over.** A device with the flag off moves its cursor past these entities. An engine that reads them
+  writes down how far it did (`space.entity.read`, with the epoch floor there), and before its next pull reads what lies
+  between that and the cursor once more, for these entities only. It lists the channel's messages, downloads only the
+  batches Telegram dates 2026-12-01 or later (`SyncPolicy::secret_entities_since`: no release published these entities
+  before), and applies or counts nothing else. Progress is saved per page. Turning the flag off and on again reads what
+  came in between.
 - **Re-key ordering.** `SpaceWriter::rekey` adds the new member keys to the *pending* ones (`space.<id>.pending`, a list
   of `{epoch, key_version, sign_priv, box_priv}`) before it posts. They also travel in `space_membership.keys.pending`,
   so this person's other devices hold them. Telegram may accept a message whose post failed here, and two devices may
@@ -279,7 +286,7 @@ Binding until amended. Everything here runs only with `BENTO_SPACES_ENABLED` on
 [contract § 2](../api/shared-spaces-contract.md#2-storage-migration-0015_spaces).
 
 **The lifecycle service.** `SharedSpaces` (`bento_application::spaces::lifecycle`) is the only entry point: one per
-process, shared by the API and the worker, with one lock around every operation that changes something. An operation
+process, shared by the API and the worker. Whatever changes a space holds that space's lock (*Locks*, below). An operation
 writes down what was asked before its first effect, tries it at once, and leaves the rest to `reconcile`. What was asked
 lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, repair, leave, delete), the
 `space_invites` rows and the `space_joins` rows. Every effect may be repeated.
@@ -294,6 +301,21 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   space, records the genesis batch and publishes `space_membership`. Asking again for the same name and color resumes a
   creation that stopped halfway. With a client's `creation_id` the id is in the step from before the first effect, and
   moves to `space.creations` before the step goes, so at every moment one of the two finds the space again. A creation or a join under way takes one of the four places.
+
+**Locks.** Nothing global is held while Telegram answers, so a slow answer or a flood wait delays only its own space. In
+the order they are taken (`lifecycle/locks.rs`):
+
+1. *Passes*: one `reconcile` at a time. Operations never take it.
+2. *The gate*: every operation shares it; `forget_all` takes it alone, so no key is written after they were deleted.
+3. *The space*: whatever changes a space, its invitations or a join of it, also across Telegram's answers. It keeps one
+   keys message in flight per space, the limits of members and invitations, and the order of admitting, putting out,
+   leaving and deleting.
+4. *The ledger*: who takes the next of the four places, and which space a `creation_id` made. Local reads and writes only.
+
+`space.steps` and `space.creations` are whole documents every space shares, so their store does one read and write at a
+time. A pass takes the spaces at once, each with its own lock, and moves on without the ones that take longer than 20
+seconds: they finish on their own, also past the worker's stop, until the process ends. `purge_ended` skips a space that is busy. The Telegram folder is one document for all
+spaces, so tidying it has a lock of its own.
 
 **Members and keys.**
 
@@ -334,10 +356,15 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   seconds away as for ever.
 - **How it ended** is written in `space.invite_outcomes` just before the final state, so a crash between them ends the
   invitation again. It stays on that device; the others derive what the synced state tells.
+- **Looking for an approved account.** Letting someone in who has not introduced themselves takes a list of each channel,
+  and they may take the whole week. The device looks on the first five passes, then after 1, 2, 4, 8 and 16 minutes, and
+  then every 30 minutes; also every 30 once they are in both channels with the right to post. The pace is kept with the
+  invitation's progress (`space.hello.<id>`), so a restart does not start it over. An approval, a new valid hello or
+  "sync now" makes it look at once; "sync now" does so for one pass, also when Telegram refuses. Reading the Sync channel for the hello does not wait for it.
 - The keys of the link must still be the owner's. The invitation's secret says which version they had (`kv`), so after
   a re-key every owner device revokes it.
 - **One person per invitation.** Two owner devices may approve different accounts before they hear of each other. All
-  read the same channel and settle on the same person: whoever the first owner-signed grant is for, else the first who
+  read the same channel and settle on the same person: whoever the first valid grant is for, else the first who
   introduced themselves among those registered with it, else the approval that won in personal sync. The others are
   put out or banned, or removed like any member if they were registered. A member from before the invitation always stays (added
   before it was made, or given new keys by it), and so does a registered member still in the channels when nobody won
@@ -345,6 +372,11 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   no key is missing: another owner device may have registered them. Until then the invitation is not done closing. A device that put an account out watches until 7 days after the expiry for a `member` row
   another device wrote without knowing, and removes that member if they are not in the channels. One who is there stays:
   a newer invitation normally let them in, and nothing left of the old one can prove otherwise.
+- **Which grants count.** Only one signed with the owner key the link names (`kv`), and posted before the keys message
+  that retired that key. Both come from the channel's order, so a device that replays old history decides the same, and
+  whoever holds a retired owner key decides nothing. The message is the one the space's own sync accepted
+  (`owner.retired`): the same keys may have been posted before in one that was refused. *Limit*: a device that started
+  from a later snapshot accepted none, and takes the first one it sees with the owner's next keys.
 - **An owner device that has not heard of a cancellation** does not undo it. It approves a waiting request only while
   Telegram still takes the link of that invitation (cancelling revokes it), and `promote_member` answers `false` for
   someone who is not in the channel instead of promoting them, because `channels.editAdmin` can add people. The check and
@@ -440,7 +472,11 @@ permanent, the tombstone in that person's vault is final, and their devices may 
   located answers `channel_not_listed`. It ends no space and no join; the space keeps its sync error. Only Telegram's own
   answer about that channel counts. To be able to ask after a restart, the access hashes of the space channels are kept
   in the key store (`telegram.space_channels`), and each space's channels are asked about once while all works
-  (`space.channels_met`). The exceptions are an end somebody asked for: a space its owner deleted, and, after 24 hours,
+  (`space.channels_met`). A stored hash that Telegram answers with `CHANNEL_INVALID` is learned again from the account's
+  chats and the request is repeated once. While the space's sync fails, both channels are asked about, as either hash may
+  be the stale one. If the channel is not in the list the answer is `channel_not_listed` as well, and the list is not
+  walked again for that hash until 30 minutes pass or the process restarts:
+  a stale hash never says that a space ended. The exceptions are an end somebody asked for: a space its owner deleted, and, after 24 hours,
   leaving or deleting.
 - Ending closes the invitations locally, drops the keys, publishes the tombstone and clears the steps. The content goes
   later with `purge_ended`, after the space's loop stopped: jobs (not running ones, nor `space_unmount`), journal
@@ -450,8 +486,10 @@ permanent, the tombstone in that person's vault is final, and their devices may 
 - **Device removed from the personal vault**: the device that removes it notes a re-key in every mounted space, only
   once the vault's own keys rotated, because the new space keys are published under them (`DeviceRemovedPort`). The
   removed device deletes the keys of every space, invitation and join it knows (`forget_all`), also with the vault
-  closed. `forget_all` deletes all it can even if a listing or a deletion fails, and `space.forget_pending` makes
-  `reconcile` come back for the rest, unless the device was paired again. A re-key that could not be noted travels in its
+  closed. `forget_all` deletes all it can even if a listing or a deletion fails, and `space.forget_pending`, written
+  before it waits for the operations under way, makes
+  `reconcile` come back for the rest, unless the device was paired again. While `device_removed` is set nothing creates,
+  joins or carries on with a space, so no key is written between the space keys going and the vault's. A re-key that could not be noted travels in its
   job.
 
 **Local blobs.** The same bytes in two spaces are two assets, each with its own upload and Telegram original, so their

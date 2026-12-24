@@ -34,8 +34,8 @@ use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef,
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::sync_state::{
     BOOTSTRAP, CURSOR, EPOCH_FLOOR, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SNAPSHOT_REQUESTED_AT,
-    SPACE_EPOCH_GAP, SPACE_KEYS_MISSING, SPACE_MEMBER_ACTIVITY, SPACE_REMOVED, SPACE_REMOVED_USERS,
-    SPACE_RESERVED_CREATORS, SPACE_SHARE_EPOCHS,
+    SPACE_EPOCH_GAP, SPACE_KEYS_MISSING, SPACE_MEMBER_ACTIVITY, SPACE_OWNER_RETIRED, SPACE_REMOVED,
+    SPACE_REMOVED_USERS, SPACE_RESERVED_CREATORS, SPACE_SHARE_EPOCHS,
 };
 use bento_domain::vault::canonical_json;
 use bento_ports::repositories::ClockPort as _;
@@ -570,6 +570,18 @@ impl SyncEngine {
             ),
         ];
         state.extend(self.removed_users_write(&effect).await?);
+        if let Some(rekey) = effect
+            .rekey
+            .as_ref()
+            .filter(|_| registry.is_owner(effect.sender_user_id))
+        {
+            let mut retired = match self.values.get_json(SPACE_OWNER_RETIRED).await? {
+                Some(Value::Object(retired)) => retired,
+                _ => serde_json::Map::new(),
+            };
+            retired.insert((rekey.key_version - 1).to_string(), Value::from(message.message_id));
+            state.push((SPACE_OWNER_RETIRED, Some(compact_json(&Value::Object(retired)))));
+        }
         if missing.is_none() && registry.is_owner(effect.sender_user_id) {
             // The owner lacks these: the others who moved on without them get them from this device.
             let unknown: Vec<i64> = self

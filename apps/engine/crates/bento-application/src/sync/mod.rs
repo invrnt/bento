@@ -8,6 +8,7 @@ pub mod envelope;
 pub mod key_shares;
 pub mod keys;
 pub mod r#loop;
+mod passed_entities;
 pub mod ports;
 pub mod shared;
 pub mod snapshot;
