@@ -1,14 +1,11 @@
 # Records the Roborazzi goldens of some Android modules on a runner and uploads the new and changed images. It commits
-# nothing: a maintainer looks at them, then commits them through Git LFS. See docs/dev/android.md.
+# nothing: a maintainer looks at them, then commits them through Git LFS. Start it on the branch to record, never with
+# another ref as an input: its caches would then belong to the default branch. See docs/dev/android.md.
 name: Android goldens
 
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch, tag or commit to record
-        required: true
-        type: string
       modules:
         description: "Gradle modules, separated by spaces (for example: feature:spaces feature:collections)"
         required: true
@@ -18,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-goldens-${{ inputs.ref }}
+  group: android-goldens-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,7 +28,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/android-setup
         with:
