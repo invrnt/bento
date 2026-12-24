@@ -1,6 +1,6 @@
 /** The files the test shares: little drawn pictures and one block of random bytes. Nothing of the person's. */
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { deflateSync } from "node:zlib";
 
 export const bigFileBytes = 20 * 1024 * 1024;
@@ -19,15 +19,15 @@ function chunk(type: string, data: Uint8Array): Buffer {
 /** A PNG of a sky with a sun, 640x480; every call draws a different one. */
 export function drawPicture(): Uint8Array {
   const [width, height] = [640, 480];
-  const [red, green, sunX, sunY] = randomBytes(4) as unknown as [number, number, number, number];
+  const [red, green, sunX, sunY] = [randomInt(128), randomInt(128), randomInt(256), randomInt(128)];
   const pixels = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const at = y * (width * 3 + 1) + 1 + x * 3;
-      const sun = (x - 100 - sunX) ** 2 + (y - 60 - sunY / 2) ** 2 < 2_500;
+      const sun = (x - 100 - sunX) ** 2 + (y - 60 - sunY) ** 2 < 2_500;
       const shade = Math.floor((y * 120) / height);
-      pixels[at] = sun ? 255 : (red >> 1) + shade;
-      pixels[at + 1] = sun ? 230 : (green >> 1) + shade;
+      pixels[at] = sun ? 255 : red + shade;
+      pixels[at + 1] = sun ? 230 : green + shade;
       pixels[at + 2] = sun ? 120 : 210 - shade;
     }
   }

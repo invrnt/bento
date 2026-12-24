@@ -6,7 +6,7 @@ import { answer, assumptions, journeys, openQuestions, type Question } from "./q
 import { sanitize } from "./sanitize";
 import type { State } from "./state";
 
-const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+const cell = (text: string) => text.replace(/[\\|]/g, "\\$&").replace(/\s*\n\s*/g, " ");
 
 function table(questions: Question[], state: State): string[] {
   return [
