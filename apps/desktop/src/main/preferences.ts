@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DesktopPreferences, DesktopPreferencesPatch } from "../shared/contracts";
+import { isSharedSpaceId } from "./spaces";
 
 export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
   keepRunningInBackground: true,
@@ -17,6 +18,8 @@ const ATTENTION_ID = /^[A-Za-z0-9._:-]{1,200}$/u;
 interface InternalState {
   backgroundNoticeShown: boolean;
   notifiedAttentionIds: string[];
+  /** Last "Send to Bento" destination; `null` is the personal space. */
+  sendToSpaceId: string | null;
 }
 
 interface StateDocument {
@@ -70,6 +73,17 @@ export class DesktopStateStore {
     return new Set(this.document.internal.notifiedAttentionIds);
   }
 
+  get sendToSpaceId(): string | null {
+    return this.document.internal.sendToSpaceId;
+  }
+
+  async rememberSendToSpace(spaceId: string | null): Promise<void> {
+    this.assertLoaded();
+    if (spaceId === this.document.internal.sendToSpaceId) return;
+    this.document = { ...this.document, internal: { ...this.document.internal, sendToSpaceId: spaceId } };
+    await this.persist();
+  }
+
   /** Applies side effects first; the patch persists only if they succeed. */
   async updatePreferences(patch: DesktopPreferencesPatch, effect?: PreferencesEffect): Promise<DesktopPreferences> {
     this.assertLoaded();
@@ -114,7 +128,7 @@ function defaultDocument(): StateDocument {
   return {
     schemaVersion: 1,
     preferences: { ...DEFAULT_PREFERENCES },
-    internal: { backgroundNoticeShown: false, notifiedAttentionIds: [] },
+    internal: { backgroundNoticeShown: false, notifiedAttentionIds: [], sendToSpaceId: null },
   };
 }
 
@@ -130,6 +144,7 @@ function parseDocument(value: unknown): StateDocument | null {
     preferences[key] = candidate;
   }
   const internal = document.internal as Partial<InternalState> | undefined;
+  const sendToSpaceId: unknown = internal?.sendToSpaceId;
   const ids = Array.isArray(internal?.notifiedAttentionIds)
     ? internal.notifiedAttentionIds
         .filter((id): id is string => typeof id === "string" && ATTENTION_ID.test(id))
@@ -138,7 +153,11 @@ function parseDocument(value: unknown): StateDocument | null {
   return {
     schemaVersion: 1,
     preferences,
-    internal: { backgroundNoticeShown: internal?.backgroundNoticeShown === true, notifiedAttentionIds: ids },
+    internal: {
+      backgroundNoticeShown: internal?.backgroundNoticeShown === true,
+      notifiedAttentionIds: ids,
+      sendToSpaceId: isSharedSpaceId(sendToSpaceId) ? sendToSpaceId : null,
+    },
   };
 }
 

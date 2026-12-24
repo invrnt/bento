@@ -10,8 +10,17 @@ import {
   SendToUploader,
   validateSendToBatch,
 } from "../src/main/send-to";
+import type { SharedSpace } from "../src/main/spaces";
 
 const roots: string[] = [];
+
+const FAMILY: SharedSpace = {
+  id: "spc_AAAAAAAAAAAAAAAAAAAAAA",
+  name: "Familia",
+  ownerName: "Ana",
+  state: "active",
+  open: true,
+};
 
 async function workspace(): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), "bento-send-to-"));
@@ -221,5 +230,86 @@ describe("Send to Bento upload request", () => {
     });
     await expect(uploader.enqueue([file])).resolves.toEqual({ added: 0, failed: 1, rejected: 0 });
     expect(client.apiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Send to Bento destination", () => {
+  function fixture(
+    destination: () => Promise<{ space: SharedSpace | null } | null>,
+    answer: () => Response = () => new Response("{}", { status: 200 }),
+  ) {
+    const bodies: string[] = [];
+    const onComplete = vi.fn();
+    const uploader = new SendToUploader({
+      client: {
+        apiFetch: vi.fn(async (_pathname: string, init: RequestInit = {}) => {
+          bodies.push(await bodyText(init.body as ReadableStream<Uint8Array>));
+          return answer();
+        }),
+      },
+      waitUntilReady: async () => undefined,
+      destination,
+      onComplete,
+      boundary: () => "B0undary",
+      fs: {
+        lstat: async () => ({ isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false }),
+        realpath: async (value) => value,
+      },
+      openForUpload: async () => ({
+        chunks: (async function* () {
+          yield Buffer.from("x");
+        })(),
+        close: async () => undefined,
+      }),
+    });
+    return { bodies, files: [path.resolve("/tmp/a.jpg"), path.resolve("/tmp/b.jpg")], onComplete, uploader };
+  }
+
+  it("sends the space of every file, and none for the personal space", async () => {
+    const shared = fixture(async () => ({ space: FAMILY }));
+    await expect(shared.uploader.enqueue(shared.files)).resolves.toEqual({
+      added: 2,
+      failed: 0,
+      rejected: 0,
+      space: FAMILY,
+    });
+    expect(shared.bodies).toHaveLength(2);
+    for (const body of shared.bodies)
+      expect(body).toContain(`--B0undary\r\nContent-Disposition: form-data; name="space_id"\r\n\r\n${FAMILY.id}\r\n`);
+
+    const personal = fixture(async () => ({ space: null }));
+    await personal.uploader.enqueue(personal.files);
+    expect(personal.bodies.join("")).not.toContain("space_id");
+  });
+
+  it("uploads nothing and says nothing when the person cancels", async () => {
+    const { bodies, files, onComplete, uploader } = fixture(async () => null);
+    await uploader.enqueue(files);
+    expect(bodies).toEqual([]);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("counts the files as failed when the destination cannot be checked", async () => {
+    const { bodies, files, onComplete, uploader } = fixture(async () => {
+      throw new Error("spaces_unavailable");
+    });
+    await uploader.enqueue(files);
+    expect(bodies).toEqual([]);
+    expect(onComplete).toHaveBeenCalledWith({ added: 0, failed: 2, rejected: 0 });
+  });
+
+  it("stops when the space ended and sends the rest nowhere else", async () => {
+    const { bodies, files, uploader } = fixture(
+      async () => ({ space: FAMILY }),
+      () => new Response(JSON.stringify({ error: { code: "space_not_found" } }), { status: 404 }),
+    );
+    await expect(uploader.enqueue(files)).resolves.toEqual({
+      added: 0,
+      failed: 2,
+      rejected: 0,
+      space: FAMILY,
+      problem: "space_ended",
+    });
+    expect(bodies).toHaveLength(1);
   });
 });

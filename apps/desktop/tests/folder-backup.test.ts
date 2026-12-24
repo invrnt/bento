@@ -8,8 +8,17 @@ import {
   MAX_BACKUP_FOLDERS,
   validateBackupFolders,
 } from "../src/main/folder-backup";
+import type { SharedSpace } from "../src/main/spaces";
 
 const roots: string[] = [];
+
+const FAMILY: SharedSpace = {
+  id: "spc_AAAAAAAAAAAAAAAAAAAAAA",
+  name: "Familia",
+  ownerName: "Ana",
+  state: "active",
+  open: true,
+};
 
 async function workspace(): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), "bento-folder-backup-"));
@@ -66,11 +75,13 @@ describe("backup folder validation", () => {
     expect(backupFailureReason(rejected("not_readable"))).toBe("unreadable");
     expect(backupFailureReason({ code: "backup_source_invalid", details: { reason: "filesystem_root" } })).toBe("root");
     expect(backupFailureReason(null)).toBe("failed");
+    expect(backupFailureReason({ error: { code: "space_not_found" } })).toBe("space_ended");
+    expect(backupFailureReason({ error: { code: "space_not_ready" } })).toBe("space_not_ready");
   });
 });
 
 describe("FolderBackupController", () => {
-  async function fixture(options: { confirm?: boolean; ready?: boolean } = {}) {
+  async function fixture(options: { confirm?: boolean; ready?: boolean; space?: SharedSpace } = {}) {
     const root = await workspace();
     const photos = path.join(root, "Fotos");
     const notes = path.join(root, "Notas");
@@ -80,9 +91,11 @@ describe("FolderBackupController", () => {
       const body = JSON.parse(String(init?.body)) as { path: string };
       return body.path === notes
         ? response(409, { error: { code: "backup_source_invalid", details: { reason: "overlap" } } })
-        : response(201, { id: "src_1" });
+        : response(201, { id: "src_1", since_ms: options.space ? 1_766_500_000_000 : null });
     });
-    const confirm = vi.fn(async (_folders: string[]) => options.confirm ?? true);
+    const confirm = vi.fn(async (_folders: string[]) =>
+      options.confirm === false ? null : { space: options.space ?? null },
+    );
     const onComplete = vi.fn();
     const timers: Array<() => void> = [];
     const controller = new FolderBackupController({
@@ -110,6 +123,17 @@ describe("FolderBackupController", () => {
     );
     expect(summary).toEqual({ added: [photos], failed: [{ path: notes, reason: "overlap" }] });
     expect(onComplete).toHaveBeenCalledWith(summary);
+  });
+
+  it("sends the chosen shared space without a start point and reports that only new files go", async () => {
+    const { apiFetch, controller, photos } = await fixture({ space: FAMILY });
+    const summary = await controller.enqueue([photos]);
+    expect(JSON.parse(String(apiFetch.mock.calls[0]?.[1]?.body))).toEqual({
+      path: photos,
+      label: "Fotos",
+      space_id: FAMILY.id,
+    });
+    expect(summary).toEqual({ added: [photos], failed: [], space: FAMILY, onlyNew: true });
   });
 
   it("adds nothing when the person declines", async () => {

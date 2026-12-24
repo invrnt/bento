@@ -1,4 +1,5 @@
 import type { FolderBackupFailure } from "./folder-backup";
+import type { SpaceProblem } from "./spaces";
 
 export type MainLanguage = "es" | "en";
 
@@ -8,7 +9,25 @@ export type AttentionCopyKind =
   | "flood_wait"
   | "recovery_kit"
   | "inbox_failed"
+  | "space_join_request"
+  | "space_joined"
+  | "space_member_joined"
+  | "space_removed"
+  | "space_closed"
+  | "space_bulk_trash"
+  | "space_key_changed"
+  | "space_keys_unreadable"
   | "generic";
+
+export interface AttentionCopyParams {
+  waitMinutes?: number;
+  /** The person or the space the notice is about, by kind. */
+  name?: string;
+  by?: string;
+  count?: number;
+  /** The space's name when `name` is a person's. */
+  space?: string;
+}
 
 export interface MainStrings {
   language: MainLanguage;
@@ -42,7 +61,7 @@ export interface MainStrings {
   notifications: {
     backgroundTitle: string;
     backgroundBody(platform: NodeJS.Platform): string;
-    attentionTitle(kind: AttentionCopyKind, params: { waitMinutes?: number }): string;
+    attentionTitle(kind: AttentionCopyKind, params: AttentionCopyParams): string;
     attentionBody: string;
     attentionSummary(count: number): string;
     filesAdded(count: number): string;
@@ -70,6 +89,27 @@ export interface MainStrings {
     addedBody: string;
     failedTitle(count: number): string;
     failure(reason: FolderBackupFailure, name: string): string;
+  };
+  /** Shared spaces: where files go and what other people did (docs/product/shared-spaces.md). */
+  spaces: {
+    personal: string;
+    /** A shared space whose name is not known. */
+    unnamed: string;
+    destination(name: string): string;
+    visibleTo(name: string): string;
+    sendTitle(count: number): string;
+    save: string;
+    change: string;
+    cancel: string;
+    chooseTitle: string;
+    chooseDetail: string;
+    endedTitle: string;
+    endedDetail: string;
+    backupDetail(name: string): string;
+    onlyNew: string;
+    filesAdded(count: number, name: string): string;
+    problem(problem: SpaceProblem, name: string): string;
+    news(person: string | null, count: number, name: string): string;
   };
 }
 
@@ -163,6 +203,26 @@ function spanish(locale: string): MainStrings {
             return "Guarda tu kit de recuperación";
           case "inbox_failed":
             return "No se pudo importar algo de tu Bandeja";
+          case "space_join_request":
+            return `${params.name ?? "Alguien"} quiere entrar a ${params.space ?? "un espacio compartido"}`;
+          case "space_joined":
+            return `Ya estás en ${params.name ?? "el espacio compartido"}`;
+          case "space_member_joined":
+            return `${params.name ?? "Alguien"} ya está en ${params.space ?? "un espacio compartido"}`;
+          case "space_removed":
+            return params.by
+              ? `${params.by} te quitó de ${params.name ?? "un espacio compartido"}`
+              : `Ya no tienes acceso a ${params.name ?? "un espacio compartido"}`;
+          case "space_closed":
+            return params.by
+              ? `${params.by} eliminó ${params.name ?? "un espacio compartido"}`
+              : `Ya no tienes acceso a ${params.name ?? "un espacio compartido"}`;
+          case "space_bulk_trash":
+            return `${params.name ?? "Alguien"} movió ${params.count ? count(params.count) : "muchos"} elementos a la papelera de ${params.space ?? "un espacio compartido"}`;
+          case "space_key_changed":
+            return `La seguridad de ${params.name ?? "alguien"} cambió. Vuelve a verificar.`;
+          case "space_keys_unreadable":
+            return `Bento todavía no puede abrir ${params.space ?? "un espacio compartido"}`;
           default:
             return "Bento necesita tu atención";
         }
@@ -213,12 +273,43 @@ function spanish(locale: string): MainStrings {
             return `Bento no tiene permiso para leer «${name}».`;
           case "data_dir":
             return `«${name}» es parte de los datos de Bento.`;
+          case "space_ended":
+            return "Ese espacio compartido ya no está disponible.";
+          case "space_not_ready":
+            return "Ese espacio compartido todavía se está preparando. Inténtalo de nuevo en un rato.";
           case "not_ready":
             return "Abre Bento y termina de configurarlo, luego vuelve a intentarlo.";
           default:
             return `No se pudo añadir «${name}».`;
         }
       },
+    },
+    spaces: {
+      personal: "Mi espacio",
+      unnamed: "Espacio compartido",
+      destination: (name) => `Guardar en: ${name}`,
+      visibleTo: (name) => `Los verán todas las personas de ${name}.`,
+      sendTitle: (value) =>
+        value === 1 ? "¿Guardar 1 archivo en Bento?" : `¿Guardar ${count(value)} archivos en Bento?`,
+      save: "Guardar",
+      change: "Cambiar destino…",
+      cancel: "Cancelar",
+      chooseTitle: "¿Dónde quieres guardar?",
+      chooseDetail: "Lo que guardes en un espacio compartido lo verán todas sus personas.",
+      endedTitle: "El espacio que usabas ya no está. ¿Dónde quieres guardar?",
+      endedDetail: "Lo que guardes en un espacio compartido lo verán todas sus personas.",
+      backupDetail: (name) =>
+        `Desde ahora, Bento guardará en ${name} las fotos y archivos nuevos de la carpeta. Los verán todas las personas ` +
+        `de ${name}. Lo que la carpeta ya tiene no se envía. Puedes cambiarlo en Ajustes › Respaldo.`,
+      onlyNew: "Solo las fotos y archivos nuevos. Verás el avance en Actividad.",
+      filesAdded: (value, name) =>
+        value === 1 ? `1 archivo añadido a ${name}` : `${count(value)} archivos añadidos a ${name}`,
+      problem: (problem, name) =>
+        problem === "space_ended"
+          ? `${name} ya no está disponible.`
+          : `${name} todavía se está preparando. Inténtalo de nuevo en un rato.`,
+      news: (person, value, name) =>
+        `${person ?? "Alguien"} añadió ${value === 1 ? "1 foto" : `${count(value)} fotos`} a ${name}`,
     },
   };
 }
@@ -278,6 +369,26 @@ function english(locale: string): MainStrings {
             return "Save your recovery kit";
           case "inbox_failed":
             return "Something in your Inbox could not be imported";
+          case "space_join_request":
+            return `${params.name ?? "Someone"} wants to join ${params.space ?? "a shared space"}`;
+          case "space_joined":
+            return `You are now in ${params.name ?? "the shared space"}`;
+          case "space_member_joined":
+            return `${params.name ?? "Someone"} is now in ${params.space ?? "a shared space"}`;
+          case "space_removed":
+            return params.by
+              ? `${params.by} removed you from ${params.name ?? "a shared space"}`
+              : `You no longer have access to ${params.name ?? "a shared space"}`;
+          case "space_closed":
+            return params.by
+              ? `${params.by} deleted ${params.name ?? "a shared space"}`
+              : `You no longer have access to ${params.name ?? "a shared space"}`;
+          case "space_bulk_trash":
+            return `${params.name ?? "Someone"} moved ${params.count ? count(params.count) : "many"} items to the trash of ${params.space ?? "a shared space"}`;
+          case "space_key_changed":
+            return `The security of ${params.name ?? "someone"} changed. Verify them again.`;
+          case "space_keys_unreadable":
+            return `Bento cannot open ${params.space ?? "a shared space"} yet`;
           default:
             return "Bento needs your attention";
         }
@@ -328,12 +439,41 @@ function english(locale: string): MainStrings {
             return `Bento is not allowed to read “${name}”.`;
           case "data_dir":
             return `“${name}” is part of Bento's own data.`;
+          case "space_ended":
+            return "That shared space is no longer available.";
+          case "space_not_ready":
+            return "That shared space is still getting ready. Try again in a while.";
           case "not_ready":
             return "Open Bento and finish setting it up, then try again.";
           default:
             return `“${name}” could not be added.`;
         }
       },
+    },
+    spaces: {
+      personal: "My space",
+      unnamed: "Shared space",
+      destination: (name) => `Save in: ${name}`,
+      visibleTo: (name) => `Everyone in ${name} will see them.`,
+      sendTitle: (value) => (value === 1 ? "Save 1 file in Bento?" : `Save ${count(value)} files in Bento?`),
+      save: "Save",
+      change: "Change destination…",
+      cancel: "Cancel",
+      chooseTitle: "Where do you want to save?",
+      chooseDetail: "Everyone in a shared space sees what you save there.",
+      endedTitle: "The space you were using is gone. Where do you want to save?",
+      endedDetail: "Everyone in a shared space sees what you save there.",
+      backupDetail: (name) =>
+        `From now on, Bento will save new photos and files of the folder in ${name}. Everyone in ${name} will see them. ` +
+        "What the folder already has is not sent. You can change this in Settings › Backup.",
+      onlyNew: "Only new photos and files. You can follow it in Activity.",
+      filesAdded: (value, name) => (value === 1 ? `1 file added to ${name}` : `${count(value)} files added to ${name}`),
+      problem: (problem, name) =>
+        problem === "space_ended"
+          ? `${name} is no longer available.`
+          : `${name} is still getting ready. Try again in a while.`,
+      news: (person, value, name) =>
+        `${person ?? "Someone"} added ${value === 1 ? "1 photo" : `${count(value)} photos`} to ${name}`,
     },
   };
 }

@@ -110,7 +110,7 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
   uninstall; a Finder Quick Action in `~/Library/Services`; on Linux a Folio plugin (`<XDG_DATA_HOME>/folio/plugins/bento`),
   a Nautilus script and a Dolphin service menu, each written only when that file manager has a folder for the user and
   rewritten only when changed. Main gathers a burst of folders, validates them (absolute, existing directory, not a
-  root), always asks in a native dialog, then calls `POST /api/backup/sources`, which applies the engine's own checks.
+  root), always asks in a native dialog (also for the destination when there are shared spaces), then calls `POST /api/backup/sources`, which applies the engine's own checks.
   Setup never proposes folders to back up (`bento setup` asks nothing about them).
 - Validate selected paths, prevent traversal, and never allow the data directory to be a filesystem root. A data-directory migration target must be owned by the current user and not world-writable.
 

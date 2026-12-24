@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { displayName, isSharedSpaceId } from "./spaces";
 
 export const ACTIVITY_SUMMARIES = [
   "up_to_date",
@@ -9,8 +10,31 @@ export const ACTIVITY_SUMMARIES = [
   "offline",
   "attention",
 ] as const;
-export const ATTENTION_KINDS = ["upload_failed", "sync_error", "flood_wait", "recovery_kit", "inbox_failed"] as const;
-export const ATTENTION_ACTIONS = ["retry", "open_settings", "save_recovery_kit", "none"] as const;
+export const ATTENTION_KINDS = [
+  "upload_failed",
+  "sync_error",
+  "flood_wait",
+  "recovery_kit",
+  "inbox_failed",
+  "space_join_request",
+  "space_joined",
+  "space_member_joined",
+  "space_removed",
+  "space_closed",
+  "space_bulk_trash",
+  "space_key_changed",
+  "space_keys_unreadable",
+] as const;
+export const ATTENTION_ACTIONS = [
+  "retry",
+  "open_settings",
+  "save_recovery_kit",
+  "open_space",
+  "open_space_people",
+  "open_space_trash",
+  "dismiss_space",
+  "none",
+] as const;
 
 export type ActivitySummary = (typeof ACTIVITY_SUMMARIES)[number];
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
@@ -24,12 +48,21 @@ export interface TransferStats {
   etaSeconds: number | null;
 }
 
+/** What a `space_*` item says. `name` is the person's or the space's, by kind; names are absent when unknown. */
+export interface AttentionSpace {
+  id: string;
+  name?: string;
+  by?: string;
+  count?: number;
+}
+
 export interface AttentionItem {
   id: string;
   /** Unknown kinds from newer backends are kept as "unknown" so they still surface. */
   kind: AttentionKind | "unknown";
   action: AttentionAction;
   retryAfterSeconds?: number;
+  space?: AttentionSpace;
 }
 
 export interface ActivitySnapshot {
@@ -70,6 +103,13 @@ function transfer(value: unknown): TransferStats {
   };
 }
 
+function attentionSpace(id: string, params: Record<string, unknown>): AttentionSpace {
+  const name = displayName(params.name);
+  const by = displayName(params.by);
+  const items = count(params.count);
+  return { id, ...(name ? { name } : {}), ...(by ? { by } : {}), ...(items ? { count: items } : {}) };
+}
+
 /** Defensive parse of `GET /api/activity`; returns null for anything that is not a usable payload. */
 export function parseActivity(value: unknown): ActivitySnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -98,6 +138,9 @@ export function parseActivity(value: unknown): ActivitySnapshot | null {
         action,
         ...(typeof retry === "number" && Number.isFinite(retry) && retry > 0
           ? { retryAfterSeconds: Math.round(retry) }
+          : {}),
+        ...(kind.startsWith("space_") && isSharedSpaceId(params.space_id)
+          ? { space: attentionSpace(params.space_id, params) }
           : {}),
       });
     }
