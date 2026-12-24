@@ -153,6 +153,11 @@ pub const SPACE_HELLO_PREFIX: &str = "space.hello.";
 /// Shared spaces, owner devices: `{invite_id: InviteOutcome}`, how the invitations this device ended lately did
 /// (`domain/space_invites.rs`).
 pub const SPACE_INVITE_OUTCOMES: &str = "space.invite_outcomes";
+/// Shared spaces: prefix of `{folder_id, hlc}` per `<entity>:<id>`, the dated folder an item goes in once somebody creates
+/// it again after its purge (`adapters/sync/placements.rs`).
+pub const SPACE_PLACEMENT_PREFIX: &str = "space.placement.";
+/// Shared spaces: `{"<version>": message_id}`, the accepted keys message with which the owner retired each of their keys.
+pub const SPACE_OWNER_RETIRED: &str = "owner.retired";
 
 /// Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
 ///

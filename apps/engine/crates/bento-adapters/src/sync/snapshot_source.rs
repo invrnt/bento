@@ -30,6 +30,7 @@ use super::mapping::{
     THUMBNAIL, THUMBNAIL_PACK, TRACKED_MODELS, TrackedModel, col, col_text, entity_key, load_pack_asset_ids,
     load_parts_for, query_rows, row_fields, split_album_item_key,
 };
+use super::placements;
 use super::records::{
     Now, NowMs, OpWriter, load_capture_config, run_blocking, session_scope, sql_error, system_now_fn, system_now_ms_fn,
 };
@@ -213,7 +214,14 @@ impl StreamState {
                             .collect();
                         let keys: Vec<String> = keyed.iter().map(|(key, _)| key.clone()).collect();
                         let mut clocks = clocks_of(conn, &space, &tracked.entity, &keys)?;
-                        let states: Vec<EntityState> = keyed
+                        let folder_field = placements::parent_field(&tracked.entity)
+                            .filter(|_| space != PERSONAL_SPACE_ID)
+                            .map(|(_, field)| field);
+                        let mut waiting = match folder_field {
+                            Some(_) => placements::waiting(conn, &space)?,
+                            None => HashMap::new(),
+                        };
+                        let mut states: Vec<EntityState> = keyed
                             .into_iter()
                             .map(|(key, row)| EntityState {
                                 entity: tracked.entity.clone(),
@@ -222,6 +230,12 @@ impl StreamState {
                                 entity_id: key,
                             })
                             .collect();
+                        for state in &mut states {
+                            let folder = waiting.remove(&(state.entity, state.entity_id.clone()));
+                            if let Some((field, folder_id)) = folder_field.zip(folder) {
+                                state.fields.insert(field.to_owned(), Value::String(folder_id));
+                            }
+                        }
                         Ok((cursor, Some(states)))
                     })
                 })
