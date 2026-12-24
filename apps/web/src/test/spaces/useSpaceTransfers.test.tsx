@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../../api/client";
+import { ApiError, apiClient } from "../../api/client";
 import type { Space } from "../../api/spaces";
 import { Menu } from "../../components/Menu";
 import { clearToasts } from "../../components/Toast";
@@ -11,12 +11,14 @@ import type { TransfersStore } from "../../features/spaces/transfers/transfersSt
 import { createTransfersStore } from "../../features/spaces/transfers/transfersStore";
 import type { TransferSelection } from "../../features/spaces/transfers/useSpaceTransfers";
 import { useSpaceTransfers } from "../../features/spaces/transfers/useSpaceTransfers";
+import { fakeApi } from "../core/testkit";
 import { makeSpace, makeSpacesData, personalSpace } from "./fixtures";
 import { makeTransfer, transfersApi } from "./transferFixtures";
 
 afterEach(() => {
   cleanup();
   act(() => clearToasts());
+  vi.restoreAllMocks();
   window.history.pushState({}, "", "/");
 });
 
@@ -77,8 +79,9 @@ describe("useSpaceTransfers", () => {
   it("says who will see it, copies the picked items and shows how it goes", async () => {
     const { api } = setUp();
     choose("Copiar a Familia");
-    const dialog = screen.getByRole("dialog", { name: "Copiar 3 elementos a Familia" });
+    const dialog = screen.getByRole("dialog", { name: "Copiar 2 elementos y 1 carpeta a Familia" });
     expect(within(dialog).getByText("Los verán todas las personas de Familia.")).toBeInTheDocument();
+    expect(within(dialog).getByText("La carpeta va con todo lo que contiene.")).toBeInTheDocument();
     expect(api.startTransfer).not.toHaveBeenCalled();
 
     api.startTransfer.mockResolvedValue({ accepted: 24, transfer_id: "xfer_1" });
@@ -163,5 +166,110 @@ describe("useSpaceTransfers", () => {
       "Mi espacio",
       "Club",
     ]);
+  });
+
+  it("cannot be closed while it is being sent, and says so", async () => {
+    const { api } = setUp();
+    let refuse: (error: Error) => void = () => undefined;
+    api.startTransfer.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    choose("Copiar a Familia");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar" }));
+    expect(within(dialog).getByText(/^Preparando…/)).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
+    expect(dialog).toBeInTheDocument();
+
+    await act(async () => refuse(new TypeError("offline")));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Bento no responde");
+    expect(within(dialog).getByRole("button", { name: "Copiar" })).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("waits for a real folder, and never takes the top of Drive for one", async () => {
+    const drive = fakeApi({
+      "GET /drive/items": {
+        items: [
+          {
+            folder: { id: "fld_1", name: "Viajes", parent_id: null },
+            id: "fld_1",
+            name: "Viajes",
+            type: "folder",
+            updated_at: "",
+          },
+        ],
+        next_cursor: null,
+      },
+    });
+    vi.spyOn(apiClient, "request").mockImplementation((path, options) => drive.client.request(path, options));
+    const { api } = setUp();
+    choose("Copiar a Familia");
+    const dialog = screen.getByRole("dialog");
+    const send = within(dialog).getByRole("button", { name: "Copiar" });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Elegir una carpeta/ }));
+    expect(send).toBeDisabled();
+    const folder = await within(dialog).findByRole("treeitem", { name: "Viajes" });
+    const [root] = within(dialog).getAllByRole("treeitem");
+    fireEvent.click(root);
+    expect(root).toHaveAttribute("aria-selected", "false");
+    expect(send).toBeDisabled();
+    expect(within(dialog).getByText(/^Elige una carpeta dentro de Drive/)).toBeInTheDocument();
+
+    fireEvent.click(folder);
+    fireEvent.click(send);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(api.startTransfer.mock.calls[0][0]).toMatchObject({ target_folder_id: "fld_1", target_space_id: "spc_fam" });
+  });
+
+  it("cancels from the card and keeps the focus in it", async () => {
+    const { api } = setUp();
+    api.listTransfers.mockResolvedValue({ items: [makeTransfer({ copied: 6 })] });
+    choose("Copiar a Familia");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Copiar" }));
+    const tray = await screen.findByRole("complementary");
+    api.cancelTransfer.mockResolvedValue(makeTransfer({ cancelled: 18, copied: 6, done: 6, state: "cancelled" }));
+    const cancel = await within(tray).findByRole("button", { name: "Cancelar" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(await within(tray).findByText("Cancelado. 6 elementos ya habían llegado a Familia.")).toBeInTheDocument();
+    expect(api.cancelTransfer).toHaveBeenCalledWith("xfer_1");
+    await waitFor(() => expect(tray).toHaveFocus());
+  });
+
+  it("says that an undo brought nothing back", async () => {
+    const { api } = setUp();
+    api.startTransfer.mockResolvedValue({ accepted: 24, transfer_id: "xfer_1" });
+    const moving = makeTransfer({ copied: 6, mode: "move" });
+    api.listTransfers.mockResolvedValue({ items: [moving] });
+    choose("Mover a Familia");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
+    const undone = { ...moving, state: "failed", undoable: false, undone_at: "2026-12-24T10:00:00Z" } as const;
+    api.undoTransfer.mockResolvedValue({
+      ...undone,
+      failed: 24,
+      failures: [{ asset_id: "a", code: "asset_not_found" }],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Deshacer" }));
+    const tray = screen.getByRole("complementary");
+    expect(await within(tray).findByText("No se pudo deshacer. Nada volvió a tu espacio.")).toBeInTheDocument();
+  });
+
+  it("still offers the undo when no other space is left", async () => {
+    const { api } = setUp({ data: withSpaces() });
+    expect(screen.queryByRole("button", { name: "Enviar" })).not.toBeInTheDocument();
+    cleanup();
+
+    const moved = makeTransfer({ copied: 24, done: 24, mode: "move", state: "completed" });
+    api.listTransfers.mockResolvedValue({ items: [moved] });
+    render(
+      <SpaceProvider data={withSpaces()} spaceId="personal">
+        <Page onDone={() => undefined} selection={picked} store={createTransfersStore({ api, stream: null })} />
+      </SpaceProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Deshacer movimientos…"]);
   });
 });

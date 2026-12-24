@@ -4,7 +4,14 @@ import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
 import { navigateToSpace } from "../../../lib/navigation";
 import { spacesStore } from "../spacesStore";
-import { spaceNames, transferErrorText, transferPhase, transferProblems, transferTitle } from "./transferModel";
+import {
+  spaceNames,
+  transferErrorText,
+  transferOutcome,
+  transferPhase,
+  transferProblems,
+  transferTitle,
+} from "./transferModel";
 import type { TransfersStore } from "./transfersStore";
 
 export async function undoTransfer(store: TransfersStore, id: string): Promise<void> {
@@ -27,15 +34,22 @@ export function openTransfer(store: TransfersStore, transfer: SpaceTransfer): vo
   navigateToSpace(transfer.target_space_id, store.hrefOf(transfer.id));
 }
 
-/** Only a move offers it: undoing a copy would be deleting it. While files are being copied there is "Cancelar". */
+/**
+ * Only a move offers it: undoing a copy would be deleting it. The engine takes it at any moment, also with files on
+ * their way: "Cancelar" leaves there what already passed, and this brings it back.
+ */
 export function canUndo(transfer: SpaceTransfer): boolean {
-  const phase = transferPhase(transfer);
-  return transfer.mode === "move" && transfer.undoable && phase !== "copying" && phase !== "cancelling";
+  return transfer.mode === "move" && transfer.undoable;
 }
 
 /** Something of it is in the target space. */
 export function canOpen(transfer: SpaceTransfer): boolean {
-  return transfer.done > 0 && (transferPhase(transfer) === "completed" || transferPhase(transfer) === "cancelled");
+  const phase = transferPhase(transfer);
+  // Empty folders are there too, with nothing to count.
+  return (
+    (phase === "completed" && (transfer.done > 0 || transfer.total === 0)) ||
+    (phase === "cancelled" && transfer.done > 0)
+  );
 }
 
 /** Tells how a transfer ended on a page that has no card for it. */
@@ -51,6 +65,8 @@ export function announceTransfer(transfer: SpaceTransfer, store: TransfersStore)
   showToast({
     action,
     message: summary.length > 0 ? `${title.replace(/\.$/, "")}. ${summary.join(" ")}` : title,
-    tone: transferPhase(transfer) === "failed" ? "danger" : summary.length > 0 ? "neutral" : "success",
+    tone: ({ bad: "danger", good: "success", partial: "neutral", running: "neutral" } as const)[
+      transferOutcome(transfer)
+    ],
   });
 }

@@ -304,13 +304,24 @@ How the pieces of Library work:
 - `itemsFor` takes `{assetIds, folderIds}` or, for "select all" of a timeline, `{selectionId, count}`: the selection the
   engine holds, sent alone. `onStarted` runs once the engine accepts it; Fotos lets its selection go there.
 - `features/spaces/transfers/transfersStore.ts` belongs to the window, not to a page. It reads `GET /spaces/transfers`
-  (on `jobs`, every 2 s while something runs) and follows what is running through a change of page or space, an undo
+  (on `jobs`; every 2 s while files are copied and 10 s while only the upload is left, or 10 and 30 s with the change
+  stream open), stops and forgets everything on `spaces_disabled`, and follows what is running through a change of page or space, an undo
   included. The cards of Fotos and Drive show it; anywhere else its end is a toast. A list asked for before an action
   never overwrites the answer of that action.
-- The engine keeps moves for 7 days: "Deshacer movimientos…", in the same menus, lists those that can still be undone.
-- The news strip hides what was dismissed even when the mark could not be saved, until the entry grows.
+- The engine keeps moves for 7 days: "Deshacer movimientos…", in the same menus, lists those that can still be undone,
+  also when no other space is left. The card offers the undo at any moment the engine says `undoable`, next to Cancelar
+  while files are being copied. Undoing trashes the copies in the target; a queued upload of one is not sent, but one
+  already in progress ends and stays with its file in that space's trash.
+- The confirmations of a transfer and of a backup destination cannot be closed while their request is out: the card
+  cancels or undoes. "Elegir una carpeta" needs a real folder, since the top of Drive is no `target_folder_id`.
+- The transfer cards go above any tray in the corner marked with `data-corner-tray` (Fotos, Drive and Downloads).
+- The news strip hides what was dismissed even when the mark could not be saved, until the entry grows. Its entries do
+  not say which samples are photos: in a mix, the strip asks for the file (`GET /photos/{id}`) when it is opened, and
+  shows it in its folder of Drive unless it is a photo or a video.
 - The backup picker reads the folder again before it lets the person confirm (the files an ended space left behind may
   have changed) and sends `space_id` alone, or with `since_ms: null` when going back to Mi espacio with what was there.
+  When the folder's own space ended, the engine keeps its start point, so the picker names that date. It checks the
+  answer (`space_id`, `space_ended_files`, `error`) before it says that the change is done.
 
 ### Stage 40. Integration gate
 

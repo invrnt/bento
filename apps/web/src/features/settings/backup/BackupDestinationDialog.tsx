@@ -11,8 +11,31 @@ import { Checkbox } from "../../../components/Checkbox";
 import { Dialog } from "../../../components/Dialog";
 import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
-import { formatCount, formatMessage, formatPlural } from "../../../lib/format";
+import { useBusyFocus } from "../../../lib/focus";
+import { formatCount, formatDay, formatMessage, formatPlural } from "../../../lib/format";
 import { errorCode } from "../../onboarding/apiErrors";
+
+/** Which files the change counts for. A folder imported once goes whole, and says so elsewhere. */
+function scopeText(source: BackupSource, targetId: string): string | null {
+  if (source.one_shot) return null;
+  if (source.error === "space_ended") {
+    // The start point stays when its space ended: what came since then was meant to be saved, and goes too.
+    return source.since_ms == null
+      ? t("spaceBackup.dialog.endedAll")
+      : formatMessage("spaceBackup.dialog.endedSince", { date: formatDay(new Date(source.since_ms).toISOString()) });
+  }
+  // The same space again, for the files an ended one left behind: nothing changes for the rest.
+  return (source.space_id ?? personalSpaceId) === targetId ? null : t("spaceBackup.dialog.onward");
+}
+
+/** The engine answers with the folder as it is, also when nothing was changed. */
+function isApplied(saved: BackupSource, targetId: string): boolean {
+  return (
+    (saved.space_id ?? personalSpaceId) === targetId &&
+    saved.error !== "space_ended" &&
+    (saved.space_ended_files ?? 0) === 0
+  );
+}
 
 /**
  * Confirms where a backup folder saves from now on: who will see it and what goes. The folder is read again first, since
@@ -37,6 +60,7 @@ export function BackupDestinationDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = useRef(true);
+  const { buttonRef, statusRef } = useBusyFocus(saving);
   const personal = target.id === personalSpaceId;
   const names = { folder: source.label, space: target.name };
 
@@ -62,6 +86,7 @@ export function BackupDestinationDialog({
   }, [check]);
 
   const waiting = fresh?.space_ended_files ?? 0;
+  const ended = fresh?.error === "space_ended";
   const canIncludeBefore = personal && !source.one_shot && fresh?.since_ms != null;
 
   async function save() {
@@ -75,8 +100,21 @@ export function BackupDestinationDialog({
         { space_id: target.id, ...(canIncludeBefore && includeBefore ? { since_ms: null } : {}) },
         clientForSpace(target.id, client),
       );
+      if (!isApplied(saved, target.id)) {
+        // The folder changed meanwhile, for example another space ended: show how it is now and let them choose again.
+        onChanged();
+        if (!open.current) {
+          showToast({ message: t("spaceBackup.error.notApplied"), tone: "danger" });
+          return;
+        }
+        setFresh(saved);
+        setError(t("spaceBackup.error.notApplied"));
+        setSaving(false);
+        return;
+      }
+      const onlyNew = saved.since_ms != null && !ended && waiting === 0;
       showToast({
-        message: formatMessage(saved.since_ms == null ? "spaceBackup.done" : "spaceBackup.done.newOnly", names),
+        message: formatMessage(onlyNew ? "spaceBackup.done.newOnly" : "spaceBackup.done", names),
         tone: "success",
       });
       onChanged();
@@ -98,20 +136,27 @@ export function BackupDestinationDialog({
     }
   }
 
+  // Once it is sent, closing would look like cancelling.
+  function close() {
+    if (!saving) onClose();
+  }
+
+  const scope = fresh && !includeBefore ? scopeText(fresh, target.id) : null;
+
   return (
     <Dialog
       actions={
         <>
-          <Button data-autofocus onClick={onClose} variant="ghost">
+          <Button data-autofocus disabled={saving} onClick={close} variant="ghost">
             {t("spaceBackup.cancel")}
           </Button>
-          <Button disabled={!fresh} loading={saving} onClick={() => void save()} variant="primary">
+          <Button disabled={!fresh} loading={saving} onClick={() => void save()} ref={buttonRef} variant="primary">
             {formatMessage("spaceBackup.confirm", { space: target.name })}
           </Button>
         </>
       }
       icon={<HardDriveUpload />}
-      onOpenChange={(next) => !next && onClose()}
+      onOpenChange={(next) => !next && close()}
       open
       title={formatMessage("spaceBackup.dialog.title", names)}
     >
@@ -122,11 +167,9 @@ export function BackupDestinationDialog({
             : formatMessage("spaceBackup.dialog.visible", { space: target.name })}
         </Callout>
         <p>{formatMessage(source.one_shot ? "spaceBackup.dialog.newOneShot" : "spaceBackup.dialog.newOnly", names)}</p>
-        <p>
-          {t("spaceBackup.dialog.fixed")}
-          {source.one_shot || includeBefore ? null : ` ${t("spaceBackup.dialog.onward")}`}
-        </p>
-        <div aria-live="polite">
+        <p>{t("spaceBackup.dialog.fixed")}</p>
+        <div aria-live="polite" className="grid gap-3">
+          {scope ? <p className={ended ? "font-medium text-ink" : undefined}>{scope}</p> : null}
           {!fresh && !checkFailed ? <p>{t("spaceBackup.dialog.checking")}</p> : null}
           {waiting > 0 ? (
             <p className="font-medium text-ink">
@@ -147,6 +190,13 @@ export function BackupDestinationDialog({
             onChange={(event) => setIncludeBefore(event.target.checked)}
           />
         ) : null}
+        <div aria-live="polite">
+          {saving ? (
+            <p className="text-ink outline-none" ref={statusRef} tabIndex={-1}>
+              {t("spaceBackup.dialog.preparing")}
+            </p>
+          ) : null}
+        </div>
         {checkFailed ? (
           <Callout
             action={

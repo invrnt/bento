@@ -10,6 +10,7 @@ export const esSpacesNews = {
   "spaceNews.latest": "Se muestran los últimos {count}.",
   "spaceNews.message": "{name} añadió {what}",
   "spaceNews.open": "Ver",
+  "spaceNews.openFailed": "No se pudo abrir. Quizá ya no está en {space}.",
   "spaceNews.openItem": "Abrir {position} de {total}",
   "spaceNews.photos.one": "{count} foto",
   "spaceNews.photos.other": "{count} fotos",

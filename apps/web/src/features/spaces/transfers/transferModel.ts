@@ -22,6 +22,29 @@ export function selectionCount(selection: TransferSelection): number {
   return "selectionId" in selection ? selection.count : selection.assetIds.length + selection.folderIds.length;
 }
 
+/** "2 elementos y 1 carpeta". Only the folders are known as such: a selection the engine holds has none. */
+export function selectionText(selection: TransferSelection): string {
+  const folders = selectionFolders(selection);
+  const items = selectionCount(selection) - folders;
+  const itemsText = formatPlural(
+    items,
+    { one: "spaceTransfers.what.items.one", other: "spaceTransfers.what.items.other" },
+    { count: formatCount(items) },
+  );
+  if (folders === 0) return itemsText;
+  const foldersText = formatPlural(
+    folders,
+    { one: "spaceTransfers.what.folders.one", other: "spaceTransfers.what.folders.other" },
+    { count: formatCount(folders) },
+  );
+  if (items === 0) return foldersText;
+  return formatMessage("spaceTransfers.what.both", { folders: foldersText, items: itemsText });
+}
+
+export function selectionFolders(selection: TransferSelection): number {
+  return "selectionId" in selection ? 0 : selection.folderIds.length;
+}
+
 /** The engine takes ids or a selection, never both. */
 export function selectionRequest(
   selection: TransferSelection,
@@ -63,11 +86,32 @@ export function transferPhase(transfer: SpaceTransfer): TransferPhase {
   return mode === "move" && copied > 0 && copied + failed >= total ? "uploading" : "copying";
 }
 
+/** How many an undo put back. What had not left and what stayed in the target are not among them. */
+export function returnedCount(transfer: SpaceTransfer): number {
+  return Math.max(0, transfer.total - transfer.failed - transfer.cancelled);
+}
+
+export type TransferOutcome = "running" | "good" | "partial" | "bad";
+
+/** How it went, for the icon of the card and the tone of the toast. */
+export function transferOutcome(transfer: SpaceTransfer): TransferOutcome {
+  const phase = transferPhase(transfer);
+  if (transfer.state === "running") return "running";
+  if (phase === "failed") return "bad";
+  if (transfer.failed === 0) return phase === "cancelled" ? "partial" : "good";
+  return phase === "undone" && returnedCount(transfer) === 0 ? "bad" : "partial";
+}
+
 export function transferTitle(transfer: SpaceTransfer, nameOf: NameOf): string {
   const names = { source: nameOf(transfer.source_space_id), space: nameOf(transfer.target_space_id) };
   const move = transfer.mode === "move";
   switch (transferPhase(transfer)) {
     case "copying":
+      if (transfer.total === 0) {
+        return formatMessage(move ? "spaceTransfers.title.moving.empty" : "spaceTransfers.title.copying.empty", {
+          space: names.space,
+        });
+      }
       return formatPlural(
         transfer.total,
         move
@@ -82,7 +126,7 @@ export function transferTitle(transfer: SpaceTransfer, nameOf: NameOf): string {
     case "undoing":
       return t("spaceTransfers.title.undoing");
     case "undone":
-      return formatMessage("spaceTransfers.title.undone", { source: names.source });
+      return undoneTitle(transfer, names.source);
     case "failed":
       return formatMessage(move ? "spaceTransfers.title.failed.move" : "spaceTransfers.title.failed.copy", {
         space: names.space,
@@ -95,6 +139,12 @@ export function transferTitle(transfer: SpaceTransfer, nameOf: NameOf): string {
         { count: formatCount(transfer.done), space: names.space },
       );
     case "completed":
+      // Folders with nothing in them: they went, but there is no file to count nor to put back.
+      if (transfer.total === 0) {
+        return formatMessage(move ? "spaceTransfers.title.moved.empty" : "spaceTransfers.title.copied.empty", {
+          space: names.space,
+        });
+      }
       return formatPlural(
         transfer.done,
         move
@@ -105,16 +155,31 @@ export function transferTitle(transfer: SpaceTransfer, nameOf: NameOf): string {
   }
 }
 
+function undoneTitle(transfer: SpaceTransfer, source: string): string {
+  const returned = returnedCount(transfer);
+  if (transfer.failed === 0) {
+    return returned > 0
+      ? formatMessage("spaceTransfers.title.undone", { source })
+      : formatMessage("spaceTransfers.title.undone.untouched", { source });
+  }
+  if (returned === 0) return formatMessage("spaceTransfers.title.undone.none", { source });
+  return formatPlural(
+    returned,
+    { one: "spaceTransfers.title.undone.some.one", other: "spaceTransfers.title.undone.some.other" },
+    { count: formatCount(returned), source },
+  );
+}
+
 /** What to expect while it runs; null once it ended. */
-export function transferHint(transfer: SpaceTransfer): string | null {
+export function transferHint(transfer: SpaceTransfer, nameOf: NameOf): string | null {
   const hints: Partial<Record<TransferPhase, MessageKey>> = {
     cancelling: "spaceTransfers.detail.cancelling",
-    copying: "spaceTransfers.detail.background",
+    copying: transfer.mode === "move" ? "spaceTransfers.detail.backgroundMove" : "spaceTransfers.detail.background",
     undoing: "spaceTransfers.detail.undoing",
     uploading: "spaceTransfers.detail.uploading",
   };
   const hint = hints[transferPhase(transfer)];
-  return hint ? t(hint) : null;
+  return hint ? formatMessage(hint, { space: nameOf(transfer.target_space_id) }) : null;
 }
 
 /** 0–100 while files are being copied or uploaded; null when nothing honest can be said (an undo, a cancel). */
@@ -139,6 +204,15 @@ export function transferProblems(transfer: SpaceTransfer): { reasons: string[]; 
         { count: formatCount(transfer.failed) },
       ),
     );
+    if (!undone && originalsStay(transfer)) {
+      summary.push(
+        t(
+          transfer.failed === 1
+            ? "spaceTransfers.detail.originalStays.one"
+            : "spaceTransfers.detail.originalStays.other",
+        ),
+      );
+    }
   }
   if (transfer.cancelled > 0 && transfer.state !== "running" && !undone) {
     summary.push(
@@ -162,6 +236,14 @@ export function transferProblems(transfer: SpaceTransfer): { reasons: string[]; 
       : reason,
   );
   return { reasons, summary };
+}
+
+/** The failures after which nobody can say that the original is where it was. */
+const originalLost: ReadonlySet<string> = new Set(["asset_not_found", "space_not_found"]);
+
+function originalsStay({ failed, failures }: SpaceTransfer): boolean {
+  // With more failures than the engine lists, the others could be anything.
+  return failures.length >= failed && !failures.some(({ code }) => originalLost.has(code));
 }
 
 const failureKeys: Record<string, MessageKey> = {

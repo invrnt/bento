@@ -5,6 +5,7 @@ import { changeStream } from "../../../lib/changeStream";
 import { createPollingStore } from "../../../lib/pollingStore";
 import { errorCode } from "../../onboarding/apiErrors";
 import { announceTransfer } from "./transferActions";
+import { transferPhase } from "./transferModel";
 
 export type TransfersState = {
   /** The ones with a card in sight, newest first: running, or ended and not dismissed yet. */
@@ -32,8 +33,14 @@ type TransfersApi = Pick<
   "cancelTransfer" | "getTransfer" | "listTransfers" | "startTransfer" | "undoTransfer"
 >;
 
+/** While files are copied: the bar moves with them. */
 export const transfersActivePollMs = 2_000;
+/** While only the upload is awaited. */
+export const transfersUploadingPollMs = 10_000;
 export const transfersIdlePollMs = 60_000;
+/** Safety polls while the change stream is open, which tells of every change of the jobs. */
+export const transfersStreamPollMs = 10_000;
+export const transfersStreamUploadingPollMs = 30_000;
 
 const defaultHref = "/photos";
 
@@ -62,12 +69,24 @@ export function createTransfersStore({
   let recent: string[] = [];
   let snapshot: TransfersState = { followed: [], recent: [] };
   let release: (() => void) | null = null;
+  /** The engine said that shared spaces are off: nothing is asked until a page or an action needs it again. */
+  let off = false;
 
   const isRunning = (id: string) => known.get(id)?.state === "running";
   const anyRunning = () => [...known.keys()].some(isRunning);
   const pick = (ids: string[]) => ids.flatMap((id) => known.get(id) ?? []);
 
-  const polling = createPollingStore(load, () => (anyRunning() ? transfersActivePollMs : transfersIdlePollMs), {
+  function pollDelay(): number {
+    const running = [...known.values()].filter((transfer) => transfer.state === "running");
+    if (running.length === 0) return transfersIdlePollMs;
+    const open = stream?.isOpen() ?? false;
+    if (running.every((transfer) => transferPhase(transfer) === "uploading")) {
+      return open ? transfersStreamUploadingPollMs : transfersUploadingPollMs;
+    }
+    return open ? transfersStreamPollMs : transfersActivePollMs;
+  }
+
+  const polling = createPollingStore(load, pollDelay, {
     connect: stream ? (refetch) => stream.subscribe(["jobs"], refetch) : undefined,
   });
 
@@ -121,10 +140,30 @@ export function createTransfersStore({
     }
   }
 
+  function turnOff() {
+    off = true;
+    known.clear();
+    hrefs.clear();
+    dismissed.clear();
+    answeredAt.clear();
+    followed = [];
+    recent = [];
+    publish();
+  }
+
   async function load(): Promise<void> {
+    if (off) return;
     const askedAt = clock;
     const isStale = (id: string) => (answeredAt.get(id) ?? 0) > askedAt;
-    const answer = await api.listTransfers();
+    let answer: Awaited<ReturnType<TransfersApi["listTransfers"]>>;
+    try {
+      answer = await api.listTransfers();
+    } catch (error) {
+      if (errorCode(error) !== "spaces_disabled") throw error;
+      // An action answered meanwhile knows better.
+      if (clock === askedAt) turnOff();
+      return;
+    }
     const listed = Array.isArray(answer?.items) ? answer.items : [];
     const listedIds = new Set(listed.map((transfer) => transfer.id));
     // One that ended with nothing to undo leaves the list: ask for it by its id to know how it went.
@@ -146,6 +185,7 @@ export function createTransfersStore({
   }
 
   function answered(transfer: SpaceTransfer) {
+    off = false;
     clock += 1;
     answeredAt.set(transfer.id, clock);
     settle([record(transfer)]);
@@ -187,11 +227,13 @@ export function createTransfersStore({
         target_album_id: request.target_album_id ?? null,
         target_space_id: request.target_space_id,
         total: accepted,
-        undoable: true,
+        // An empty folder has nothing to put back.
+        undoable: accepted > 0,
         undone_at: null,
       });
     },
     subscribe(listener) {
+      off = false;
       listeners.add(listener);
       const stop = polling.subscribe(() => undefined);
       return () => {

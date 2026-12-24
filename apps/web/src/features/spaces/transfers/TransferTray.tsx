@@ -6,7 +6,7 @@ import { IconButton } from "../../../components/IconButton";
 import { ProgressBar } from "../../../components/ProgressBar";
 import { Spinner } from "../../../components/Spinner";
 import { t } from "../../../i18n/dictionary";
-import { cx } from "../../../lib/cx";
+import { rescueFocus } from "../../../lib/focus";
 import { formatCount, formatMessage, formatPercent } from "../../../lib/format";
 import { navigateTo } from "../../../lib/navigation";
 import { cancelTransfer, canOpen, canUndo, openTransfer, undoTransfer } from "./transferActions";
@@ -39,11 +39,17 @@ export function TransferTray({
   transfers: SpaceTransfer[];
 }) {
   const trayRef = useRef<HTMLElement | null>(null);
+  /** Grows after each button of a card: the button may be gone, or its whole card. */
+  const [acted, setActed] = useState(0);
 
   // Starting one from the selection bar takes the bar away, and the focus with it.
   useEffect(() => {
     if (started > 0 && document.activeElement === document.body) trayRef.current?.focus();
   }, [started]);
+
+  useEffect(() => {
+    if (acted > 0) rescueFocus(trayRef.current);
+  }, [acted]);
 
   return (
     <>
@@ -55,11 +61,8 @@ export function TransferTray({
       {transfers.length > 0 ? (
         <aside
           aria-label={t("spaceTransfers.trayLabel")}
-          className={cx(
-            "focus-ring fixed right-4 bottom-4 z-40 grid max-h-[min(60vh,28rem)] w-[min(22rem,calc(100vw-2rem))] gap-3 overflow-y-auto rounded-xl border border-line bg-raised p-4 shadow-lg",
-            // Above the upload cards of Fotos and Drive when they are in the corner too.
-            "[body:has(section.fixed.bottom-4.right-4)_&]:bottom-52 [body:has(section.fixed.inset-x-3.bottom-3)_&]:bottom-52",
-          )}
+          // Above the upload and download trays (`data-corner-tray`) while one is in the corner too.
+          className="focus-ring fixed right-4 bottom-4 z-40 grid max-h-[min(60vh,28rem)] w-[min(22rem,calc(100vw-2rem))] gap-3 overflow-y-auto rounded-xl border border-line bg-raised p-4 shadow-lg [body:has([data-corner-tray])_&]:bottom-52"
           ref={trayRef}
           tabIndex={-1}
         >
@@ -68,6 +71,7 @@ export function TransferTray({
               isHere={transfer.target_space_id === currentSpaceId}
               key={transfer.id}
               nameOf={nameOf}
+              onActed={() => setActed((count) => count + 1)}
               store={store}
               transfer={transfer}
             />
@@ -81,28 +85,32 @@ export function TransferTray({
 function TransferCard({
   isHere,
   nameOf,
+  onActed,
   store,
   transfer,
 }: {
   /** The target is the space on screen: "Ver" would go nowhere. */
   isHere: boolean;
   nameOf: NameOf;
+  /** One of its buttons did its work. */
+  onActed: () => void;
   store: TransfersStore;
   transfer: SpaceTransfer;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"cancel" | "undo" | null>(null);
   const phase = transferPhase(transfer);
   const running = transfer.state === "running";
   const title = transferTitle(transfer, nameOf);
-  const hint = transferHint(transfer);
+  const hint = transferHint(transfer, nameOf);
   const percent = transferPercent(transfer);
   const problems = transferProblems(transfer);
   const canCancel = running && phase === "copying";
 
-  async function run(action: (store: TransfersStore, id: string) => Promise<void>) {
-    setBusy(true);
-    await action(store, transfer.id);
-    setBusy(false);
+  async function run(name: "cancel" | "undo") {
+    setBusy(name);
+    await (name === "cancel" ? cancelTransfer : undoTransfer)(store, transfer.id);
+    setBusy(null);
+    onActed();
   }
 
   return (
@@ -111,7 +119,7 @@ function TransferCard({
         <span aria-hidden="true" className="mt-0.5 text-ink-muted">
           {running ? (
             <Spinner />
-          ) : transfer.failed > 0 ? (
+          ) : transfer.failed > 0 || phase === "failed" ? (
             <CircleAlert className="size-4 text-danger-ink" />
           ) : (
             <CircleCheck className="size-4 text-success-ink" />
@@ -119,7 +127,7 @@ function TransferCard({
         </span>
         <div className="grid min-w-0 flex-1 gap-0.5">
           <p className="text-base font-medium text-ink">{title}</p>
-          {phase === "copying" ? (
+          {phase === "copying" && transfer.total > 0 ? (
             <p className="text-sm tabular-nums text-ink-muted">
               {formatMessage("spaceTransfers.detail.progress", {
                 done: formatCount(transfer.copied),
@@ -144,7 +152,10 @@ function TransferCard({
         <IconButton
           icon={<X />}
           label={t("spaceTransfers.dismiss")}
-          onClick={() => store.dismiss(transfer.id)}
+          onClick={() => {
+            store.dismiss(transfer.id);
+            onActed();
+          }}
           size="sm"
         />
       </div>
@@ -156,12 +167,24 @@ function TransferCard({
           </Button>
         ) : null}
         {canCancel ? (
-          <Button loading={busy} onClick={() => void run(cancelTransfer)} size="sm" variant="secondary">
+          <Button
+            disabled={busy !== null}
+            loading={busy === "cancel"}
+            onClick={() => void run("cancel")}
+            size="sm"
+            variant="secondary"
+          >
             {t("spaceTransfers.cancel")}
           </Button>
         ) : null}
         {canUndo(transfer) ? (
-          <Button loading={busy} onClick={() => void run(undoTransfer)} size="sm" variant="secondary">
+          <Button
+            disabled={busy !== null}
+            loading={busy === "undo"}
+            onClick={() => void run("undo")}
+            size="sm"
+            variant="secondary"
+          >
             {t("spaceTransfers.undo")}
           </Button>
         ) : null}

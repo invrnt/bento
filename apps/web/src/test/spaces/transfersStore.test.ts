@@ -1,15 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import type { SpaceTransfer } from "../../api/spaces";
+import { canUndo } from "../../features/spaces/transfers/transferActions";
 import {
   spaceNames,
   transferErrorText,
+  transferOutcome,
   transferPercent,
   transferPhase,
   transferProblems,
   transferTitle,
 } from "../../features/spaces/transfers/transferModel";
-import { createTransfersStore, transfersActivePollMs } from "../../features/spaces/transfers/transfersStore";
+import {
+  createTransfersStore,
+  transfersActivePollMs,
+  transfersStreamPollMs,
+  transfersStreamUploadingPollMs,
+} from "../../features/spaces/transfers/transfersStore";
 import { makeSpace } from "./fixtures";
 import { makeTransfer, transfersApi } from "./transferFixtures";
 
@@ -53,10 +60,50 @@ describe("transfer texts", () => {
       }),
     );
     expect(summary).toEqual([
-      "3 elementos no se pudieron enviar. Los originales siguen donde estaban.",
+      "3 elementos no se pudieron enviar.",
+      "Los originales siguen donde estaban.",
       "1 elemento no se envió porque cancelaste.",
     ]);
     expect(reasons).toEqual(["Falta espacio en este dispositivo (2)", "Algo falló al copiarlo (1)"]);
+  });
+
+  it("does not place an original that is gone, nor failures it was not told about", () => {
+    const failed = { done: 23, failed: 1, state: "completed" } as const;
+    const gone = makeTransfer({ ...failed, failures: [{ asset_id: "a", code: "asset_not_found" }] });
+    expect(transferProblems(gone)).toEqual({
+      reasons: ["El original ya no estaba"],
+      summary: ["1 elemento no se pudo enviar."],
+    });
+    const more = makeTransfer({ ...failed, failed: 2, failures: [{ asset_id: "a", code: "disk_full" }] });
+    expect(transferProblems(more).summary).toEqual(["2 elementos no se pudieron enviar."]);
+  });
+
+  it("tells an undo that brought back all, some, nothing, or had nothing to bring back", () => {
+    const undone = { mode: "move", state: "cancelled", undoable: false, undone_at: "2026-12-24T10:00:00Z" } as const;
+    const texts = [{ cancelled: 4 }, { cancelled: 4, failed: 18 }, { cancelled: 4, failed: 20 }, { cancelled: 24 }].map(
+      (counts) => {
+        const transfer = makeTransfer({ ...undone, ...counts });
+        return [transferTitle(transfer, nameOf), transferOutcome(transfer)];
+      },
+    );
+    expect(texts).toEqual([
+      ["Deshecho. Lo que se movió volvió a tu espacio.", "good"],
+      ["Deshecho en parte. 2 elementos están de nuevo en tu espacio.", "partial"],
+      ["No se pudo deshacer. Nada volvió a tu espacio.", "bad"],
+      ["Deshecho. No llegó a salir nada de tu espacio.", "good"],
+    ]);
+  });
+
+  it("offers the undo of a move at any moment the engine takes it", () => {
+    expect(canUndo(makeTransfer({ copied: 3, mode: "move" }))).toBe(true);
+    expect(canUndo(makeTransfer({ cancelled: 3, mode: "move" }))).toBe(true);
+    expect(canUndo(makeTransfer({ mode: "move", undoable: false }))).toBe(false);
+    expect(canUndo(makeTransfer({ copied: 3 }))).toBe(false);
+  });
+
+  it("does not count files in an empty folder", () => {
+    const empty = makeTransfer({ mode: "move", state: "completed", total: 0, undoable: false });
+    expect(transferTitle(empty, nameOf)).toBe("Movido a Familia. No había archivos dentro.");
   });
 
   it("has its own text for each refusal", () => {
@@ -173,6 +220,43 @@ describe("createTransfersStore", () => {
     api.getTransfer.mockResolvedValue({ ...undoing, state: "cancelled" });
     await vi.advanceTimersByTimeAsync(transfersActivePollMs);
     expect(store.getSnapshot().followed).toMatchObject([{ id: "xfer_1", state: "cancelled" }]);
+    stop();
+  });
+
+  it("asks less with the stream open, and even less while only the upload is left", async () => {
+    vi.useFakeTimers();
+    const api = transfersApi();
+    const store = createTransfersStore({ api, stream: { isOpen: () => true, subscribe: () => () => undefined } });
+    api.listTransfers.mockResolvedValue({ items: [makeTransfer({ copied: 1, mode: "move" })] });
+    const stop = store.subscribe(() => undefined);
+    await flush();
+    expect(api.listTransfers).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(transfersStreamPollMs - 1);
+    expect(api.listTransfers).toHaveBeenCalledTimes(1);
+    api.listTransfers.mockResolvedValue({ items: [makeTransfer({ copied: 24, mode: "move" })] });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(api.listTransfers).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(transfersStreamUploadingPollMs - 1);
+    expect(api.listTransfers).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(api.listTransfers).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it("stops and forgets everything once shared spaces are off", async () => {
+    vi.useFakeTimers();
+    const api = transfersApi();
+    const store = createTransfersStore({ api, stream: null });
+    api.listTransfers.mockResolvedValue({ items: [makeTransfer()] });
+    const stop = store.subscribe(() => undefined);
+    await flush();
+    expect(store.getSnapshot().followed).toHaveLength(1);
+    api.listTransfers.mockRejectedValue(refusal("spaces_disabled"));
+    await vi.advanceTimersByTimeAsync(transfersActivePollMs);
+    expect(store.getSnapshot()).toEqual({ followed: [], recent: [] });
+    const asked = api.listTransfers.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(api.listTransfers).toHaveBeenCalledTimes(asked);
     stop();
   });
 });

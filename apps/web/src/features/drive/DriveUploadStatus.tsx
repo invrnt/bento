@@ -107,6 +107,7 @@ export function UploadStatusPanel({
     <section
       aria-live="polite"
       className="fixed inset-x-3 bottom-3 z-30 animate-slide-up rounded-xl border border-line bg-raised p-4 shadow-lg sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-80"
+      data-corner-tray
       role={error ? "alert" : "status"}
     >
       <div className="flex items-start gap-3">

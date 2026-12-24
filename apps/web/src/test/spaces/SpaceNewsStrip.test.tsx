@@ -5,9 +5,13 @@ import { newsDay, newsWhat } from "../../features/spaces/news/newsModel";
 import { SpaceNewsStrip } from "../../features/spaces/news/SpaceNewsStrip";
 import type { NewsApi } from "../../features/spaces/news/useSpaceNews";
 import type { ChangeStream } from "../../lib/changeStream";
+import { fakeApi } from "../core/testkit";
 import { makeSpace } from "./fixtures";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.pushState({}, "", "/");
+});
 
 const makeEvent = (overrides: Partial<SpaceEvent> = {}): SpaceEvent => ({
   count: 24,
@@ -37,8 +41,16 @@ function setUp(events: SpaceEvent[]) {
     },
   };
   const onOpenAsset = vi.fn();
-  render(<SpaceNewsStrip api={api} onOpenAsset={onOpenAsset} space={makeSpace()} stream={stream} />);
-  return { api, change: () => act(async () => change()), onOpenAsset };
+  const files = fakeApi({
+    "GET /photos/asset_1": { folder_id: null, kind: "image" },
+    "GET /photos/asset_2": { folder_id: "fld_1", kind: "pdf" },
+  });
+  render(
+    <main id="main-content" tabIndex={-1}>
+      <SpaceNewsStrip api={api} client={files.client} onOpenAsset={onOpenAsset} space={makeSpace()} stream={stream} />
+    </main>,
+  );
+  return { api, change: () => act(async () => change()), files, onOpenAsset };
 }
 
 describe("news texts", () => {
@@ -89,5 +101,25 @@ describe("SpaceNewsStrip", () => {
     api.listEvents.mockResolvedValue({ items: [makeEvent({ count: 30, last_at: "2026-12-20T12:00:00Z" })] });
     await change();
     expect(await screen.findByText("Carlos añadió 30 elementos")).toBeInTheDocument();
+  });
+
+  it("leaves the focus in the page when the last one is dismissed", async () => {
+    setUp([makeEvent()]);
+    const dismiss = await screen.findByRole("button", { name: "Ocultar novedad" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  });
+
+  it("opens a file that is not a photo in its folder of Drive", async () => {
+    const { files, onOpenAsset } = setUp([makeEvent({ count: 2, media_count: 1 })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver: Carlos añadió 2 elementos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir 1 de 2" }));
+    await waitFor(() => expect(onOpenAsset).toHaveBeenCalledWith("asset_1"));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir 2 de 2" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/spaces/spc_fam/drive/folders/fld_1"));
+    expect(window.history.state).toEqual({ bentoDriveReveal: "asset:asset_2" });
+    expect(onOpenAsset).toHaveBeenCalledTimes(1);
+    expect(files.callsTo("GET /photos/asset_2")).toHaveLength(1);
   });
 });

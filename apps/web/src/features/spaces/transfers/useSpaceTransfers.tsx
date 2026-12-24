@@ -23,7 +23,7 @@ export type { TransferSelection } from "./transferModel";
 export type SpaceTransfers = {
   /** The hook's dialogs (who will see it, which folder) and the progress cards; the page renders them once. */
   dialogs: ReactNode;
-  /** "Copiar a Familia" and "Mover a Familia" for menus and selection bars. Empty when there is nowhere to send it. */
+  /** "Copiar a Familia" and "Mover a Familia" for menus and selection bars, and "Deshacer movimientos…" while there is one. */
   itemsFor: (selection: TransferSelection) => MenuItem[];
 };
 
@@ -68,7 +68,6 @@ export function useSpaceTransfers({
   ];
 
   function itemsFor(selection: TransferSelection): MenuItem[] {
-    if (targets.length === 0 || selectionCount(selection) === 0) return [];
     const open = (mode: TransferMode, targetId: string) => () =>
       setDraft({ mode, selection, sourceId: currentId, targetId });
     const icons = { copy: <Copy />, move: <FolderSymlink /> };
@@ -97,13 +96,15 @@ export function useSpaceTransfers({
             });
       return { ...base, label, onSelect: open(mode, target.id) };
     };
+    // A move can be undone also when no other space is left to send anything to.
+    const sends = targets.length > 0 && selectionCount(selection) > 0 ? [entry("copy"), entry("move")] : [];
     const undoItem: MenuItem = {
       icon: <Undo2 />,
       id: "space-recent",
       label: t("spaceTransfers.recent.menu"),
       onSelect: () => setRecentOpen(true),
     };
-    return [entry("copy"), entry("move"), ...(state.recent.some(canUndo) ? [undoItem] : [])];
+    return [...sends, ...(state.recent.some(canUndo) ? [undoItem] : [])];
   }
 
   const dialogs = (
