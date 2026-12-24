@@ -159,10 +159,11 @@ class SpacesJourneysTest {
                 it.getString("id") == inviteId && it.getJSONArray("requests").length() > 0
             }
         }
-        val keys = asked.getJSONArray("introduced").objects().first { it.getLong("user_id") == CARLOS }
+        // Somebody new usually shows their keys once they are in: the ones of the request, if it came with any.
+        val keys = asked.getJSONArray("introduced").objects().firstOrNull { it.getLong("user_id") == CARLOS }
         val approval = JSONObject()
             .put("user_id", CARLOS)
-            .put("sign_pub", keys.getString("sign_pub"))
+            .put("sign_pub", keys?.getString("sign_pub") ?: JSONObject.NULL)
             .put("emojis_match", false)
         ana.call("POST", "/spaces/$family/invites/$inviteId/approve", approval.toString())
         awaitValue("Familia on the phone", SETTLE_MS, stepMs = 1_000) {
