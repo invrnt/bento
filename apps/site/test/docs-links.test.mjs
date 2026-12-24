@@ -123,7 +123,7 @@ describe("documentation links", () => {
 
   it("keeps Spanish and English user guides and legal documents in parity", async () => {
     for (const [directory, count] of [
-      ["docs/user", 15],
+      ["docs/user", 16],
       ["docs/legal", 3],
     ]) {
       const es = (await readdir(path.join(repoRoot, directory, "es"))).filter((name) => name.endsWith(".md"));

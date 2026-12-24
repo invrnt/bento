@@ -2,7 +2,7 @@
 
 Español: [Privacidad y seguridad](../es/privacidad-y-seguridad.md). Privacy policy: [docs/legal](../../legal/en/privacy.md).
 
-Bento is built so your cloud is unreadable to everyone but your devices. This guide explains, without fine print, what is encrypted, what Telegram can see, what the pairing relay sees and what we cannot protect. It is the same text as the security page on the website.
+Bento is built so your cloud is unreadable to everyone but your devices. This guide explains, without fine print, what is encrypted, what Telegram can see, what the pairing relay sees and what we cannot protect. It is the same text as the security page on the website, except for the section on [shared spaces](#shared-spaces), which are not available yet.
 
 ## In short
 
@@ -88,6 +88,32 @@ When you remove a device in Settings › Devices:
 3. It shows you a new recovery kit; the old one stops working.
 
 Whatever the removed device had already downloaded stays on that device: it cannot be erased remotely. The new keys protect what you add from then on; what was already in your cloud is not encrypted again, so a removed device that still reaches your Telegram could read it. Check Telegram › Settings › Devices and end any session you don’t recognise. Details in the [threat model](../../security/threat-model.md).
+
+## Shared spaces
+
+> **Not available yet.** This is what will apply when they are released. How to use them: [Shared spaces](shared-spaces.md).
+
+A shared space is encrypted the same way as your cloud, with its own keys. Only the people in the space have them.
+
+**Telegram sees:**
+
+- which accounts take part, who organizes the space and who asks to join;
+- two private channels per space, “Bento · Compartido · Archivos” and “Bento · Compartido · Sync”, which belong to the organizer’s account;
+- which account uploads each encrypted part, its size and the time.
+
+**Telegram does not see** the contents of the files, their names, the folders or the albums. The name of the space does not appear in the channels.
+
+**The invitation** carries the name of the space, the name of the person inviting and a secret code, but no key that opens the files. In the web link all of that comes after the “#”, so it never reaches the website’s server. If you send it through a Telegram chat, Telegram can read it. Someone who intercepts it can’t get in unless the organizer lets their account in.
+
+**The verification emojis** protect against an unlikely but possible attack: someone who reads the invitation and also controls Telegram’s messages could put their own keys in place of the guest’s. If the ten emojis match on both screens, that has not happened.
+
+**What we cannot protect:**
+
+- Anyone in the space can download, copy and show everything in it.
+- When someone is removed, Bento takes their account out of the channels and changes the keys, but what they already downloaded stays on their devices.
+- Photos keep their camera details and location, and the people in the space can see them.
+- The space depends on the organizer’s Telegram account. If that account is deleted, or someone deletes its channels from it, the space is lost for everyone.
+- Someone who gets both your Telegram account and your recovery kit can open your shared spaces too.
 
 ## Your devices
 

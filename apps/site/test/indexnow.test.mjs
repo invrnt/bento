@@ -45,7 +45,7 @@ describe("indexnow", () => {
       urlList: indexableUrls("https://bento.example"),
     });
     assert.ok(payload.urlList.includes("https://bento.example/en/android/"));
-    assert.ok(!payload.urlList.some((url) => url.includes("/join")));
+    assert.ok(!payload.urlList.some((url) => /\/(join|invite)\b/u.test(url)));
     const sitemap = await readFile(path.join(root, "dist", "sitemap.xml"), "utf8");
     const { origin } = JSON.parse(await readFile(path.join(root, "site.config.json"), "utf8"));
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1]);

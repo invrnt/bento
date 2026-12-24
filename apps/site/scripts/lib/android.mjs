@@ -1,5 +1,6 @@
 // Android distribution: the Digital Asset Links file that verifies the https://<site>/join
-// App Link, and the APK download links/SHA-256 values on the Android and join pages.
+// and /invite App Links, and the APK download links/SHA-256 values on the Android, join and invite pages.
+// The file covers the whole site: which paths open the app is declared in the Android manifest.
 // Everything comes from the `android` block of site.config.json.
 
 export const ANDROID_ASSET_IDS = Object.freeze(["android-arm64", "android-universal"]);

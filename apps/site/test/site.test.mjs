@@ -39,6 +39,12 @@ function urlPathFor(file) {
   return relative.endsWith("/index.html") ? relative.slice(0, -"index.html".length) : relative;
 }
 
+/** The only bento:// link the static markup of a page may have: the pages opened by a Bento link, or null. */
+function deepLinkOf(urlPath) {
+  const page = /\/(join|invite)\/$/u.exec(urlPath)?.[1];
+  return page ? `bento://${page}` : null;
+}
+
 async function resolveInternal(urlPath) {
   const clean = decodeURIComponent(urlPath);
   if (clean.endsWith("/"))
@@ -69,10 +75,12 @@ describe("site structure", () => {
       "/android/",
       "/en/",
       "/en/android/",
+      "/en/invite/",
       "/en/join/",
       "/en/privacy/",
       "/en/security/",
       "/en/terms/",
+      "/invite/",
       "/join/",
       "/privacy/",
       "/security/",
@@ -91,7 +99,7 @@ describe("site structure", () => {
       const spanish = isEnglish ? page.urlPath.slice(3) : page.urlPath;
       assert.equal(byLang.es, spanish, file);
       assert.equal(byLang.en, `/en${spanish}`, file);
-      if (!page.urlPath.endsWith("/join/")) {
+      if (!deepLinkOf(page.urlPath)) {
         assert.equal(byLang["x-default"], `/en${spanish}`, file);
         const canonical = page.tags.find((tag) => tag.name === "link" && tag.attrs.rel === "canonical");
         assert.equal(stripOrigin(canonical?.attrs.href), page.urlPath, `${file}: canonical`);
@@ -130,15 +138,14 @@ describe("links", () => {
     assert.deepEqual(problems, []);
   });
 
-  it("only links out to allowed hosts over https, and to bento:// only from the join pages", () => {
+  it("only links out to allowed hosts over https, and to bento:// only from the join and invite pages", () => {
     const problems = [];
     for (const page of pages.values()) {
       for (const tag of page.tags) {
         if (tag.name !== "a" || tag.attrs.href === undefined || !/^[a-z][a-z0-9+.-]*:/iu.test(tag.attrs.href)) continue;
         const href = tag.attrs.href;
         if (href.startsWith("bento:")) {
-          if (!page.urlPath.endsWith("/join/") || href !== "bento://join")
-            problems.push(`${page.urlPath}: unexpected ${href}`);
+          if (href !== deepLinkOf(page.urlPath)) problems.push(`${page.urlPath}: unexpected ${href}`);
           continue;
         }
         const url = new URL(href);
@@ -256,7 +263,7 @@ describe("no external requests", () => {
       /localStorage|sessionStorage|indexedDB|document\.cookie/u,
       /\blocation\s*\.\s*(assign|replace|href\s*=)/u,
       /\bwindow\.open\b/u,
-      /\bconsole\./u, // never log (the join page handles pairing codes)
+      /\bconsole\./u, // never log (the join and invite pages handle codes and invitations)
     ];
     const scripts = (await walk(dist)).filter((file) => file.endsWith(".js"));
     assert.ok(scripts.length >= 2);
@@ -289,9 +296,15 @@ describe("no external requests", () => {
       }
       assert.equal(headers["Referrer-Policy"], "no-referrer");
       assert.equal(headers["X-Content-Type-Options"], "nosniff");
-      if (page.urlPath.endsWith("/join/")) {
+      if (deepLinkOf(page.urlPath)) {
         assert.equal(headers["X-Robots-Tag"], "noindex");
         assert.equal(headers["Cache-Control"], "no-store");
+        assert.ok(
+          page.tags.some(
+            (tag) => tag.name === "meta" && tag.attrs.name === "robots" && tag.attrs.content === "noindex",
+          ),
+          page.urlPath,
+        );
       }
     }
   });
@@ -549,6 +562,7 @@ describe("seo", () => {
       assert.ok(sitemap.includes(`<loc>${origin}${loc}</loc>`), `sitemap missing ${loc}`);
     }
     assert.ok(!sitemap.includes("/join/"), "sitemap must exclude /join/");
+    assert.ok(!sitemap.includes("/invite/"), "sitemap must exclude /invite/");
     assert.ok(!sitemap.includes("/404.html"), "sitemap must exclude /404.html");
     const robots = await readFile(path.join(dist, "robots.txt"), "utf8");
     assert.ok(robots.includes(`Sitemap: ${origin}/sitemap.xml`));

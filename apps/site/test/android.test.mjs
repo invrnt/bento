@@ -136,11 +136,13 @@ describe("assetlinks.json", () => {
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), "application/json");
       assert.ok(Array.isArray(await response.json()));
-      // The App Link path is /join; Pages answers with a same-origin redirect that browsers
-      // follow keeping the fragment (the code never reaches the server either way).
-      const join = await fetch(`${base}/join`, { redirect: "manual" });
-      assert.equal(join.status, 308);
-      assert.equal(join.headers.get("location"), "/join/");
+      // The App Link paths are /join and /invite; Pages answers with a same-origin redirect that browsers
+      // follow keeping the fragment (what it carries never reaches the server either way).
+      for (const page of ["/join", "/invite"]) {
+        const redirect = await fetch(`${base}${page}`, { redirect: "manual" });
+        assert.equal(redirect.status, 308);
+        assert.equal(redirect.headers.get("location"), `${page}/`);
+      }
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -212,7 +214,14 @@ describe("Android release links", () => {
         assert.ok(html.includes("/releases/download/android-v1.4.0/bento-android-1.4.0-universal.apk"), page);
         assert.ok(html.includes(HASH_A) && html.includes(HASH_B), page);
       }
-      for (const page of ["join/index.html", "en/join/index.html", "index.html", "en/index.html"]) {
+      for (const page of [
+        "join/index.html",
+        "en/join/index.html",
+        "invite/index.html",
+        "en/invite/index.html",
+        "index.html",
+        "en/index.html",
+      ]) {
         const html = await readFile(path.join(output, page), "utf8");
         assert.ok(html.includes("/releases/download/android-v1.4.0/bento-android-1.4.0-arm64-v8a.apk"), page);
       }

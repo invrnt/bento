@@ -54,7 +54,11 @@ Todavía no hay app para iPhone. En cualquier móvil puedes usar Telegram para m
 
 ## ¿Puedo compartir con alguien que no usa Telegram?
 
-Todavía no. Por ahora puedes [enviar una copia por Telegram](compartir-e-importar.md) a cualquier chat. Los enlaces públicos y las nubes compartidas en familia aún no están disponibles.
+Todavía no. Por ahora puedes [enviar una copia por Telegram](compartir-e-importar.md) a cualquier chat. Los enlaces públicos aún no están disponibles.
+
+## ¿Puedo compartir una biblioteca con mi familia?
+
+Todavía no. Estamos preparando los [espacios compartidos](espacios-compartidos.md): una segunda biblioteca que varias personas ven y completan, cada una con su propio Bento y su propia cuenta de Telegram. Esa guía explica cómo funcionarán y sus límites. Mientras tanto, no compartas tu kit de recuperación ni tu cuenta de Telegram para lograrlo: darías acceso a toda tu nube.
 
 ## ¿Puedo ver mis archivos desde Telegram?
 
