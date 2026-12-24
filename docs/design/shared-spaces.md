@@ -275,8 +275,8 @@ creation of `apps/web` bound to the space on screen. How it works:
 - `useCurrentSpace()` gives the space on screen and the others; `spaceModel.ts` has the names, states and texts.
 
 The rest of Stage 37 fills these pieces in place. They are mounted, with their final props, and show nothing or almost
-nothing until then. Each owner edits only its own directory and i18n module (`i18n/{es,en}/<module>.ts`); nobody edits
-`App.tsx`, `routeConfig.ts`, `dictionary.ts` or the pages of Fotos and Drive.
+nothing until then; those of Library are built. Each owner edits only its own directory and i18n module
+(`i18n/{es,en}/<module>.ts`); nobody edits `App.tsx`, `routeConfig.ts`, `dictionary.ts` or the pages of Fotos and Drive.
 
 | Piece | File (`apps/web/src/`) | Props | i18n module | Owner |
 |---|---|---|---|---|
@@ -285,9 +285,9 @@ nothing until then. Each owner edits only its own directory and i18n module (`i1
 | `SpacesSection` (Ajustes › Espacios) | `features/settings/spaces/SpacesSection.tsx` | `onNavigate(href)` | `spacesPeople` | People |
 | `InvitePage` (`/invite`, also before the first run) | `features/spaces/join/InvitePage.tsx` | `link, member, onBack, onOpenSpace(id), onSetUp` | `spacesJoin` | Join |
 | `InvitationNote` (first run, when an invitation waits) | `features/spaces/join/InvitationNote.tsx` | `link` | `spacesJoin` | Join |
-| `SpaceNewsStrip` (Fotos) | `features/spaces/news/SpaceNewsStrip.tsx` | `space, onOpenAsset(id)` | `spacesNews` | Library |
-| `useSpaceTransfers` (menus and selection bars of Fotos and Drive) | `features/spaces/transfers/useSpaceTransfers.ts` | `{onDone}` → `{dialogs, itemsFor(selection \| null)}` | `spacesTransfers` | Library |
-| `BackupDestinationPicker` | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |
+| `SpaceNewsStrip` (Fotos), built | `features/spaces/news/SpaceNewsStrip.tsx` | `space, onOpenAsset(id)` | `spacesNews` | Library |
+| `useSpaceTransfers` (menus and selection bars of Fotos and Drive), built | `features/spaces/transfers/useSpaceTransfers.tsx` | `{onDone}` → `{dialogs, itemsFor(selection)}` | `spacesTransfers` | Library |
+| `BackupDestinationPicker`, built | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |
 
 "Añadido por" (`features/spaces/addedBy.ts`) already shows in both information panels; its texts and the switcher's
 are in `spacesCore`, which only the foundation edits.
@@ -298,7 +298,19 @@ For the owners:
 - When the emojis of a verification do not match, the copy must say that removing the person is final for that Telegram
   account in this version: it cannot join the same space again.
 - The web answers the news with `seen` only; the desktop host posts the notifications and answers `notified`.
-- `itemsFor(null)` is "select all" of a timeline, a selection the engine holds: `POST /spaces/transfer` takes ids only.
+
+How the pieces of Library work:
+
+- `itemsFor` takes `{assetIds, folderIds}` or, for "select all" of a timeline, `{selectionId, count}`: the selection the
+  engine holds, sent alone. `onStarted` runs once the engine accepts it; Fotos lets its selection go there.
+- `features/spaces/transfers/transfersStore.ts` belongs to the window, not to a page. It reads `GET /spaces/transfers`
+  (on `jobs`, every 2 s while something runs) and follows what is running through a change of page or space, an undo
+  included. The cards of Fotos and Drive show it; anywhere else its end is a toast. A list asked for before an action
+  never overwrites the answer of that action.
+- The engine keeps moves for 7 days: "Deshacer movimientos…", in the same menus, lists those that can still be undone.
+- The news strip hides what was dismissed even when the mark could not be saved, until the entry grows.
+- The backup picker reads the folder again before it lets the person confirm (the files an ended space left behind may
+  have changed) and sends `space_id` alone, or with `since_ms: null` when going back to Mi espacio with what was there.
 
 ### Stage 40. Integration gate
 

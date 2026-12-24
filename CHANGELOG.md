@@ -20,6 +20,8 @@ turns `[Unreleased]` into the dated release section.
 - **CLI**: shared spaces, where the engine has them turned on (they are still off by default): `bento spaces …` to
   create one, invite, let people in, join, leave, and copy or move files between spaces (with undo), and `--space` to
   list, search, upload, organize and back up in one. Without `--space` everything works as before.
+- **Desktop**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
+  undo), see what others added at the top of Fotos, and choose which space each backup folder saves to.
 
 ### Fixed
 
