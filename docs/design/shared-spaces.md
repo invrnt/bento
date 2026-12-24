@@ -423,11 +423,12 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
   - **Within one space, operations still wait for each other**, Telegram's answers included. Tidying the Telegram folder
     is the one thing spaces share while Telegram answers.
   - **Dated folders.** Releases up to 0.5.0 still drop the ops of a folder that came back; none of them shows shared
-    spaces. The personal space keeps purges final: releases already in use would disagree with newer ones. Two rare
-    cases remain, both without losing a photo. If a person's two devices purge the same folder while apart, and somebody
-    creates it again between the two clocks, a device that never saw that creation applied keeps it purged. And a folder
-    whose purge arrives after its new creation has no recorded creator there until a snapshot says it, so
-    meanwhile only the owner may purge it. Folders of years outside 1900–2099 are like any other folder.
+    spaces. The personal space keeps purges final: releases already in use would disagree with newer ones. Once a
+    dated folder was purged only the owner may purge it again, because devices may disagree about who made it since; the
+    name shown as its creator may differ too. One rare case remains, without losing a photo: two purges of one folder
+    made while apart, with a new creation between their clocks. A device that already has one purge refuses the other
+    unless the owner signed it, so a device may show those photos in the folder and another at the root. Folders of
+    years outside 1900–2099 are like any other folder.
 - **Index for large spaces** (Stage 36a). The first page of the timeline of a shared space with 20,000 items took
   20–40 ms in the review. An index on `assets (space_id, mode, deleted_at, taken_local, id)` would avoid the sort. It
   needs a migration and costs every write, the personal ones included, so measure on a phone first.
