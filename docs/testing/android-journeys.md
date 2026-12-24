@@ -56,6 +56,21 @@ Automated: P1-P3, P8, P9, P12 (`app` `PhotoBackupJourneysTest`).
 | P12 | Edited photo on phone becomes one item; previous in Papelera | Same favourite/albums/date; info sheet says "Versión editada". |
 | P13 | Web: 30k library | Scroll to 2018 via scrubber, Shift-select range, drag-and-drop 20 files. |
 
+## Shared-space journeys
+
+The phone's part of [S1–S13](critical-journeys.md#shared-space-journeys). **Not automated yet**: the engine side runs in the
+tests listed there, and these need the emulator with a host device of another person on the shared fake cloud (the
+multi-device e2e layer above), with shared spaces on.
+
+| # | Journey | Asserts |
+|---|---|---|
+| S12 | Carlos's phone has old photos in Cámara and Family photos. Ajustes › Copia: the folder Family photos goes to "Familia". Take one photo in each folder | The new one of Family photos reaches Ana's device as added by Carlos and is not in his "Mi espacio"; the one of Cámara goes only to "Mi espacio"; the photos from before the change stay where they were and are not sent to "Familia". |
+| S12b | The same folder after Ana removes Carlos, then one more photo | The backup of that folder pauses and says why; the photo goes nowhere until Carlos chooses another destination. |
+| S1 | Join from the phone with the invitation link | Waiting screen with the emojis, the space by itself once Ana approves, "Añadido por" in the info sheet. |
+| S2 | Join the vault from the phone when the desktop is already in "Familia" | The space appears and fills in without any action. |
+| S4 | Ana removes Carlos while his phone is in the background | One notice; the space and its files are gone from every screen, and "Mi espacio" is intact. |
+| S11 | The emojis of a guest and of the organizer | The same in the same order on both screens, readable with TalkBack and at 200 % font. |
+
 ## Device matrix (release)
 
 Pixel 8 or newer (latest Android), Pixel 7a (reference), Samsung Galaxy A35 (One UI, reference), Xiaomi/Redmi mid-range (HyperOS, background restrictions), a 4 GB RAM Android 10 device (floor), a tablet or foldable, a Chromebook (optional, keyboard/mouse).

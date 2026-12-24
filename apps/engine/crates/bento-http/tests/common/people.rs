@@ -28,6 +28,7 @@ use super::{App, Part, Resp, fake_settings, items};
 
 pub const ANA: i64 = 777000001;
 pub const CARLOS: i64 = 777000002;
+pub const BETO: i64 = 777000003;
 pub const SITE: &str = "https://bento.example";
 
 pub struct Person {
@@ -114,48 +115,17 @@ impl Person {
     pub async fn engine(&self, space_id: &str) -> Result<(SyncEngine, VaultContext), DomainError> {
         let settings = &self.app.settings;
         let runtime = self.runtime();
-        let database = wiring::try_session_factory(settings)?;
-        let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
         let vault = Arc::new(SpaceVaultSession::new(
             runtime.sessions.clone(),
             wiring::vault_session(settings),
             space_id.to_string(),
         ));
-        let adapters = SQLiteSyncAdapters::create(
-            database.clone(),
-            clock.clone(),
-            SQLiteSyncAdaptersOptions {
-                space_id: space_id.to_string(),
-                vector_dimensions: Some(settings.embedding_dimensions),
-                ..Default::default()
-            },
-        );
         let context = vault.require().await?;
-        let engine = SyncEngine::new(
-            SyncEngineDeps {
-                vault,
-                transport: wiring::telegram_runtime(settings)?.expect("the fake").transport.clone(),
-                crypto: wiring::vault_crypto(),
-                outbox: adapters.outbox.clone(),
-                state: adapters.state.clone(),
-                applier: adapters.applier.clone(),
-                snapshots: adapters.snapshots.clone(),
-                hlc: adapters.hlc.clone(),
-                holds: adapters.holds.clone(),
-                publisher: adapters.publisher.clone(),
-                devices: Arc::new(SQLiteDeviceRepository::new(database)),
-                clock,
-            },
-            SyncEngineOptions {
-                policy: SyncPolicy {
-                    post_interval_seconds: 0.0,
-                    ..SyncPolicy::default()
-                },
-                shared: Some(runtime.shared_sync()),
-                ..SyncEngineOptions::default()
-            },
-        );
-        Ok((engine, context))
+        let options = SyncEngineOptions {
+            shared: Some(runtime.shared_sync()),
+            ..SyncEngineOptions::default()
+        };
+        Ok((sync_engine(settings, space_id, vault, options)?, context))
     }
 
     /// Whether something is still under way.
@@ -251,6 +221,53 @@ impl Person {
             }
         }
     }
+}
+
+/// An engine of `space_id` that never waits before it posts.
+pub fn sync_engine(
+    settings: &Settings,
+    space_id: &str,
+    vault: Arc<dyn VaultSessionPort>,
+    options: SyncEngineOptions,
+) -> Result<SyncEngine, DomainError> {
+    let database = wiring::try_session_factory(settings)?;
+    let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
+    let adapters = sync_adapters(settings, space_id)?;
+    Ok(SyncEngine::new(
+        SyncEngineDeps {
+            vault,
+            transport: wiring::telegram_runtime(settings)?.expect("the fake").transport.clone(),
+            crypto: wiring::vault_crypto(),
+            outbox: adapters.outbox.clone(),
+            state: adapters.state.clone(),
+            applier: adapters.applier.clone(),
+            snapshots: adapters.snapshots.clone(),
+            hlc: adapters.hlc.clone(),
+            holds: adapters.holds.clone(),
+            publisher: adapters.publisher.clone(),
+            devices: Arc::new(SQLiteDeviceRepository::new(database)),
+            clock,
+        },
+        SyncEngineOptions {
+            policy: SyncPolicy {
+                post_interval_seconds: 0.0,
+                ..SyncPolicy::default()
+            },
+            ..options
+        },
+    ))
+}
+
+pub fn sync_adapters(settings: &Settings, space_id: &str) -> Result<SQLiteSyncAdapters, DomainError> {
+    Ok(SQLiteSyncAdapters::create(
+        wiring::try_session_factory(settings)?,
+        Arc::new(SystemClock),
+        SQLiteSyncAdaptersOptions {
+            space_id: space_id.to_string(),
+            vector_dimensions: Some(settings.embedding_dimensions),
+            ..Default::default()
+        },
+    ))
 }
 
 pub fn link_of(invite: &Value) -> String {
