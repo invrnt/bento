@@ -170,33 +170,6 @@ async fn files_move_between_a_library_and_the_family_space() {
     s12_a_folder_for_the_family_reaches_nothing_else(&world, &ana, &carlos, &space).await;
 }
 
-/// Starts a transfer of one file, waits for its end and returns it with the id of the copy.
-async fn transfer(device: &Device, asset_id: &str, target: &str, mode: &str) -> (Value, String) {
-    let body = json!({"asset_ids": [asset_id], "target_space_id": target, "mode": mode});
-    let started = device
-        .request(Method::POST, "/spaces/transfer", Some(body), &[202])
-        .await
-        .json();
-    assert_eq!(started["accepted"], 1);
-    let id = s(&started["transfer_id"]);
-    let ended = settle_until(
-        &[],
-        async || {
-            let transfer = device.get(&format!("/spaces/transfers/{id}")).await;
-            (transfer["state"] != "running").then_some(transfer)
-        },
-        &format!("the {mode} to {target}"),
-    )
-    .await;
-    assert_eq!(
-        (&ended["state"], &ended["done"]),
-        (&json!("completed"), &json!(1)),
-        "{ended}"
-    );
-    let sql = format!("SELECT copy_asset_id FROM space_transfer_items WHERE transfer_id = '{id}'");
-    (ended, query(device, &sql).remove(0))
-}
-
 async fn undo(device: &Device, transfer: &Value) {
     let undone = device
         .post(&format!("/spaces/transfers/{}/undo", s(&transfer["id"])), Value::Null)
@@ -344,11 +317,6 @@ struct FamilySpace {
     carlos_photo: String,
     /// The same bytes in Carlos's personal library.
     own_photo: String,
-}
-
-fn is_live(device: &Device, asset_id: &str) -> bool {
-    let sql = format!("SELECT id FROM assets WHERE id = '{asset_id}' AND deleted_at IS NULL");
-    query(device, &sql) == [asset_id]
 }
 
 async fn in_trash(device: &Device, space: &str, asset_id: &str) -> bool {

@@ -36,3 +36,34 @@ These journeys must be covered before release.
 28. Share and import: sending a file to a Telegram chat delivers the original; importing media from Saved Messages adds them without duplicates.
 29. Offline and flood wait: uploads queue offline and resume; a simulated flood wait shows a calm status and resumes automatically.
 30. Tray and deep link: closing the window keeps Bento in the tray with live status; opening `bento://join?v=1&c=…` jumps to the join screen.
+
+## Shared-Space Journeys
+
+The journeys of [the design](../design/shared-spaces.md#journeys-the-program-must-pass), all on the fake Telegram cloud.
+Where each one is tested, under `apps/engine/crates`:
+
+- **E2E**: `bento-cli/tests/e2e_spaces.rs` and `spaces_journeys.rs`. Real `bento-sidecar` processes with their workers,
+  over HTTP. Linux only.
+- **HTTP**: `bento-http/tests/spaces_journeys.rs` and `spaces_journeys_attacks.rs`. Several apps in one process, each with
+  its own data directory, account and passes asked for by the test.
+- **Devices**: `bento-infrastructure/tests/spaces_lifecycle.rs` and `spaces_lifecycle_keys.rs`. Whole devices without
+  HTTP, on a clock moved by hand.
+
+| # | Journey | Tested by |
+|---|---|---|
+| S1 | Ana creates "Familia" and admits Carlos; she sees what he adds as his | E2E `carlos_in_the_family_space`; Devices `s1_*` |
+| S2 | Carlos pairs a second device and the space fills in by itself | E2E `carlos_in_the_family_space`; Devices `s2_*` |
+| S3 | Carlos gets everything back with his recovery kit | E2E `carlos_in_the_family_space`; Devices `s3_*` |
+| S4 | Ana removes Carlos: his devices lose the space and say so, the others go on, what he still signs is ignored | E2E `the_family_space_loses_a_member_and_ends`; HTTP `s4_*` (old key, leaked new key and another person's name, on every device and on one that arrives later); Devices `s4_*` |
+| S5 | Carlos removes his lost phone; its keys open nothing new | E2E `carlos_in_the_family_space`; Devices `s5_*` |
+| S6 | Carlos may trash what Ana added, not delete it for good, not even with a forged purge | E2E `carlos_in_the_family_space`; HTTP `s6_*` (files, folder and blob, on every device); Devices `s6_*` |
+| S7 | Carlos leaves; his uploads stay and the keys change | E2E `carlos_in_the_family_space`; Devices `s7_*` |
+| S8 | Ana deletes the space; nothing of it remains anywhere | E2E `the_family_space_loses_a_member_and_ends`; Devices `s8_*` |
+| S9 | Copy and move in both directions, with undo | E2E `files_move_between_a_library_and_the_family_space` and `s9_*` |
+| S10 | Ana's engine stops between admitting and giving the keys; it finishes when it starts again | HTTP `s10_*` (restart); Devices `s10_*` (days away, expired invitation) and `spaces_lifecycle_crashes.rs` |
+| S11 | Substituted keys show other emojis; a hello without the link's secret gets no grant | HTTP `s11_*` (forged hellos, on every device); Devices `s11_*` |
+| S12 | A phone folder pointed at "Familia" uploads there and nowhere else | Engine side: E2E `files_move_between_a_library_and_the_family_space`. On Android: [pending](android-journeys.md#shared-space-journeys) |
+| S13 | A 0.1.0 library upgrades and shows nothing shared while the flag is off | HTTP `s13_*`; `migration_0015_*` in `bento-adapters/src/db/migrations_tests.rs`; `with_the_flag_off_*` in `bento-http/tests/api_spaces.rs` |
+
+These tests say what the engine does. What a client shows ("Añadido por Carlos", the notices, the emojis side by side) is
+covered by the component tests of each client. Real Telegram is a manual pass of Stage 40.
