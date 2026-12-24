@@ -851,17 +851,17 @@ mod tests {
         }
 
         /// The library of [`source`].
-        struct OneVideo;
+        struct OnlySource;
 
         #[async_trait]
-        impl ContentAssetsPort for OneVideo {
+        impl ContentAssetsPort for OnlySource {
             async fn get(&self, _: &str) -> Result<Option<Asset>, DomainError> {
                 Ok(Some(source().asset))
             }
         }
 
         #[async_trait]
-        impl ContentBlobCatalogPort for OneVideo {
+        impl ContentBlobCatalogPort for OnlySource {
             async fn latest_for_asset(&self, _: &str, _: BlobKind) -> Result<Option<BlobRef>, DomainError> {
                 Ok(Some(source().blob_ref))
             }
@@ -872,8 +872,8 @@ mod tests {
             let remote: Arc<dyn RemoteBlobStorePort> = RangeStore::new(Duration::ZERO);
             let provider: RemoteStoreProvider = Arc::new(move || Some(remote.clone()));
             let service = AssetContentService::new(
-                Arc::new(OneVideo),
-                Arc::new(OneVideo),
+                Arc::new(OnlySource),
+                Arc::new(OnlySource),
                 Arc::new(NullCache),
                 Arc::new(NoLocalFiles),
                 provider,
