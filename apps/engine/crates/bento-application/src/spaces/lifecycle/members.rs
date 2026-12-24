@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 
 use bento_domain::details;
 use bento_domain::errors::DomainError;
-use bento_domain::space_invites::{InviteState, RequestState, SPACE_REQUEST_CHANGED, invite_error};
+use bento_domain::space_invites::{InviteState, RepairForecast, RequestState, SPACE_REQUEST_CHANGED, invite_error};
 use bento_domain::space_rules::MemberRecord;
-use bento_domain::spaces::{PERSONAL_SPACE_ID, SPACE_NOT_READY, SpaceKind, SpaceRole};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SPACE_NOT_READY, SpaceKind, SpacePerson, SpaceRole};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CURSOR, SNAPSHOT_REQUESTED_AT, SPACE_POSTED_KEYS, SPACE_REMOVED_USERS, SPACE_SNAPSHOT_EPOCH,
@@ -25,6 +25,7 @@ use super::{ReconcileReport, SharedSpaces, SpaceParts, is_mounted};
 use crate::spaces::keys::{
     PostedKeys, SPACE_MEMBER_NOT_FOUND, SPACE_OWNER_CANNOT_BE_REMOVED, SPACE_SYNC_PENDING, safety_emojis,
 };
+use crate::sync::shared::MissingKey;
 use crate::sync::state::{SyncStateValues, format_timestamp};
 
 /// How long new keys of the organizer wait for a member registered already to get their grant.
@@ -346,12 +347,8 @@ impl SharedSpaces {
         }
 
         if let (Some(missing), Some(_)) = (&missing, steps.repair) {
-            let me = context.account.user_id;
-            let offender = missing.sender.filter(|sender| *sender != me);
-            if let Some(offender) = offender
-                && self.deps.registry.member(space_id, offender).await?.is_some()
-            {
-                self.add_removal(space_id, offender, floor).await?;
+            if let Some(offender) = self.offender(&context, missing).await? {
+                self.add_removal(space_id, offender.user_id, floor).await?;
                 steps = self.steps.get(space_id).await?;
             }
         }
@@ -401,6 +398,45 @@ impl SharedSpaces {
             parts.writer.write_keys_message(&context, &removed, None).await
         };
         self.note_posted(&parts, posted).await
+    }
+
+    /// Whom a repair past `missing` removes: whoever posted that epoch, unless it was this person or nobody the space
+    /// knows.
+    async fn offender(
+        &self,
+        context: &SpaceContext,
+        missing: &MissingKey,
+    ) -> Result<Option<MemberRecord>, DomainError> {
+        match missing.sender.filter(|sender| *sender != context.account.user_id) {
+            Some(sender) => self.deps.registry.member(&context.space_id, sender).await,
+            None => Ok(None),
+        }
+    }
+
+    /// What [`SharedSpaces::repair_access`] would do now to a space this person organizes. `None` while no key is
+    /// missing.
+    pub(super) async fn repair_forecast(
+        &self,
+        space_id: &str,
+        parts: &SpaceParts,
+    ) -> Result<Option<RepairForecast>, DomainError> {
+        let Some(missing) = self.position(parts).await?.1 else {
+            return Ok(None);
+        };
+        let Some(context) = self.deps.sessions.current(space_id).await? else {
+            return Ok(None);
+        };
+        // Someone removed already is not removed again.
+        let offender = self.offender(&context, &missing).await?;
+        Ok(Some(RepairForecast {
+            epoch: missing.epoch,
+            removes: offender
+                .filter(|member| member.removed_at.is_none())
+                .map(|member| SpacePerson {
+                    user_id: member.user_id,
+                    name: Some(member.name),
+                }),
+        }))
     }
 
     /// Whether the organizer's own new keys wait: an invitation's link vouches only for the organizer's current ones, so

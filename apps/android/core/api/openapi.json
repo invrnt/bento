@@ -4371,6 +4371,18 @@
             "title": "Color",
             "type": "string"
           },
+          "creation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1 to 64 of `A-Z a-z 0-9 _ -`, made by the client for this creation. Asking again with it answers with the same space.",
+            "title": "Creation Id"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4447,6 +4459,42 @@
         "title": "SpaceEventAckItem",
         "type": "object"
       },
+      "SpaceEventItemResponse": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "kind": {
+            "description": "One of `image`, `video`, `document`, `pdf`, `audio`, `other`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "kind",
+          "name",
+          "folder_id"
+        ],
+        "title": "SpaceEventItemResponse",
+        "type": "object"
+      },
       "SpaceEventResponse": {
         "properties": {
           "count": {
@@ -4490,6 +4538,14 @@
             "title": "Sample Asset Ids",
             "type": "array"
           },
+          "samples": {
+            "description": "The items of `sample_asset_ids`, in the same order.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceEventItemResponse"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
           "seen": {
             "description": "Acknowledged as `seen` on this device and nothing came in since.",
             "title": "Seen",
@@ -4508,6 +4564,7 @@
           "day",
           "last_at",
           "sample_asset_ids",
+          "samples",
           "seen",
           "notify"
         ],
@@ -4600,11 +4657,65 @@
         "title": "SpaceInviteApprovedResponse",
         "type": "object"
       },
+      "SpaceInviteOutcomeResponse": {
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when another device ended it.",
+            "title": "Finished At"
+          },
+          "readmission": {
+            "description": "It was for a member who asked for access again.",
+            "title": "Readmission",
+            "type": "boolean"
+          },
+          "result": {
+            "description": "One of `granted`, `cancelled`, `expired`, `keys_changed`, `keys_in_use`, `member_gone`, `ended`.",
+            "title": "Result",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it was approved for. With `granted`, who got in: not necessarily who was approved here.",
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "result",
+          "user_id",
+          "readmission",
+          "finished_at"
+        ],
+        "title": "SpaceInviteOutcomeResponse",
+        "type": "object"
+      },
       "SpaceInviteRequestResponse": {
         "properties": {
           "is_contact": {
-            "title": "Is Contact",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it is not known: someone who asks for access again.",
+            "title": "Is Contact"
           },
           "name": {
             "title": "Name",
@@ -4690,6 +4801,17 @@
             "description": "Secret. Null once the invitation is not open.",
             "title": "Link"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpaceInviteOutcomeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it ended. Null while it is `open` or `approved`."
+          },
           "qr": {
             "anyOf": [
               {
@@ -4748,7 +4870,8 @@
           "requests",
           "readmissions",
           "introduced",
-          "approved"
+          "approved",
+          "outcome"
         ],
         "title": "SpaceInviteResponse",
         "type": "object"
@@ -4800,9 +4923,14 @@
           },
           "space": {
             "$ref": "#/components/schemas/JoinSpaceResponse"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
           }
         },
         "required": [
+          "space_id",
           "space",
           "owner",
           "expires_at",
@@ -5197,7 +5325,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "For the owner, the `details` of `space_keys_missing` tell what a repair would do: `epoch` and `repair`, with `removes` (`user_id` and `name`, or null when nobody goes) and `may_lose_content`."
           },
           "id": {
             "title": "Id",
@@ -13011,6 +13140,18 @@
               "title": "Space Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Also those that ended in the last 30 days, with their `outcome`.",
+            "in": "query",
+            "name": "include_finished",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also those that ended in the last 30 days, with their `outcome`.",
+              "title": "Include Finished",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -13127,6 +13268,56 @@
           }
         },
         "summary": "Revoke Space Invite",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "get": {
+        "description": "Any invitation, also once it ended: `outcome` tells how.",
+        "operationId": "get_space_invite_api_spaces__space_id__invites__invite_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInviteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Space Invite",
         "tags": [
           "spaces"
         ]

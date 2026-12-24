@@ -107,10 +107,13 @@ impl SharedSpaces {
         let members = self.deps.registry.members(&row.space_id, false).await?;
         let note = self.notes.all().await?.remove(&row.space_id).unwrap_or_default();
         let mounted = is_mounted(row.state);
-        let (mut sync_error, mut bootstrap) = (None, None);
+        let (mut sync_error, mut bootstrap, mut repair) = (None, None, None);
         if mounted {
             let parts = self.parts(&row.space_id)?;
             sync_error = self.shown_error(&parts, note.unreadable_since.is_some()).await?;
+            if row.role == SpaceRole::Owner {
+                repair = self.repair_forecast(&row.space_id, &parts).await?;
+            }
             bootstrap = bootstrap_progress(
                 SyncStateValues::new(parts.state.clone())
                     .get_json(BOOTSTRAP)
@@ -141,6 +144,7 @@ impl SharedSpaces {
             deleting: steps.delete.is_some(),
             repairing: steps.repair.is_some(),
             sync_error,
+            repair,
         })
     }
 

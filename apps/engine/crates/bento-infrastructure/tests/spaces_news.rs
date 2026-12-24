@@ -8,6 +8,7 @@ mod sync_support;
 use bento_application::spaces::directory::SpaceChanges;
 use bento_application::spaces::lifecycle::notices::SpaceNotice;
 use bento_domain::activity::AttentionKind;
+use bento_domain::assets::AssetKind;
 use bento_domain::space_news::{SeenNews, SpaceEventKind, SpaceNews, SpaceNewsMark};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::repositories::ClockPort;
@@ -19,6 +20,10 @@ const HOUR: f64 = 3600.0;
 
 async fn news(device: &Device, space: &str) -> Vec<SpaceNews> {
     device.spaces().events(space, 50).await.unwrap()
+}
+
+fn sample_ids(entry: &SpaceNews) -> Vec<&str> {
+    entry.samples.iter().map(|item| item.asset_id.as_str()).collect()
 }
 
 fn shown(entry: &SpaceNews) -> [SeenNews; 1] {
@@ -75,12 +80,16 @@ async fn others_are_news_once_and_what_was_there_before_is_not() {
         (CARLOS, SpaceEventKind::Added, 2)
     );
     assert_eq!(entry.media_count, 2);
-    assert_eq!(entry.sample_asset_ids, ["asset_2", "asset_1"]);
+    assert_eq!(sample_ids(entry), ["asset_2", "asset_1"]);
+    assert_eq!(
+        (entry.samples[0].kind, entry.samples[0].name.as_str()),
+        (AssetKind::Image, "asset_2.jpg")
+    );
     assert_eq!(entry.last_at, last_at);
     assert!(entry.user.name.is_some());
     assert!(entry.notify && !entry.seen);
     let mine = news(&carlos, &space).await;
-    assert_eq!(mine[0].sample_asset_ids, ["asset_ana"]);
+    assert_eq!(sample_ids(&mine[0]), ["asset_ana"]);
 
     // Told, and the device restarts.
     let spaces = ana.spaces();
@@ -122,7 +131,7 @@ async fn others_are_news_once_and_what_was_there_before_is_not() {
         .await
         .into_iter()
         .filter(|entry| entry.notify)
-        .map(|entry| entry.sample_asset_ids[0].clone())
+        .map(|entry| entry.samples[0].asset_id.clone())
         .collect();
     assert_eq!(notified, ["asset_4"], "what went to the trash is not announced");
 

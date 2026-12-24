@@ -104,6 +104,7 @@ impl SpaceDirectory {
             deleting: false,
             repairing: false,
             sync_error,
+            repair: None,
         })
     }
 }

@@ -1054,6 +1054,7 @@ fn dispatch(cloud: &dyn FakeCloud, method: &str, a: &CallArgs) -> Result<Value, 
                 a.req(Some(0), "chat_id")?,
                 a.req(Some(1), "user_id")?,
                 a.or(None, "view_messages", true)?,
+                a.or(None, "until", None)?,
                 a.actor()?,
             )?
             .encode(),
@@ -2045,12 +2046,17 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         chat_id: i64,
         user_id: i64,
         view_messages: bool,
+        until: Option<DateTime<Utc>>,
         actor: Option<i64>,
     ) -> Result<(), DomainError> {
         self.invoke(
             "edit_banned",
             vec![chat_id.encode(), user_id.encode()],
-            vec![("view_messages", view_messages.encode()), Self::actor_kw(actor)],
+            vec![
+                ("view_messages", view_messages.encode()),
+                ("until", until.encode()),
+                Self::actor_kw(actor),
+            ],
         )
     }
     fn leave_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError> {

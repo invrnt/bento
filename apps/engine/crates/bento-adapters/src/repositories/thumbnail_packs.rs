@@ -12,6 +12,7 @@ use bento_ports::thumbnail_packs::{
     PackLookup, PackPrefetchCandidate, SavePack, ThumbnailPackCatalogPort, UnpackedThumbnailCandidate,
 };
 
+use crate::backup::pipeline::COPIES_BEING_UNDONE;
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{BlobRefModel, Model, ThumbnailPackEntryModel, ThumbnailPackModel, query_models, read_column};
 use crate::repositories::mappers::{blob_refs_with_parts, merge_blob_ref};
@@ -95,7 +96,7 @@ impl SQLiteThumbnailPackCatalog {
                  WHERE assets.space_id = ? AND assets.deleted_at IS NULL AND assets.id NOT IN (\
                  SELECT thumbnail_pack_entries.asset_id FROM thumbnail_pack_entries \
                  JOIN thumbnail_packs ON thumbnail_packs.id = thumbnail_pack_entries.pack_id \
-                 WHERE thumbnail_packs.deleted_at IS NULL) \
+                 WHERE thumbnail_packs.deleted_at IS NULL) AND assets.id NOT IN ({COPIES_BEING_UNDONE}) \
                  ORDER BY assets.taken_local DESC NULLS LAST, assets.created_at DESC, assets.id DESC LIMIT ?",
                 BlobRefModel::select_columns("blob_refs")
             );
@@ -341,6 +342,30 @@ mod tests {
         assert_eq!(
             candidates.iter().map(|item| item.asset_id.as_str()).collect::<Vec<_>>(),
             vec!["asset_1"]
+        );
+
+        // A copy between spaces whose undo is under way goes into no pack.
+        let undoing = |undone_at: &str| {
+            let sql = format!(
+                "INSERT OR REPLACE INTO space_transfers (id, mode, source_space_id, target_space_id, created_at, updated_at, \
+                 undone_at) VALUES ('xfer_1', 'copy', 'spc_a', 'personal', '2026-01-01', '2026-01-01', {undone_at}); \
+                 INSERT OR REPLACE INTO space_transfer_items (transfer_id, idx, source_asset_id, copy_asset_id, created, status) \
+                 VALUES ('xfer_1', 0, 'asset_0', 'asset_1', 1, 'done')"
+            );
+            db.with_conn(|conn| Ok(conn.execute_batch(&sql)?)).unwrap();
+        };
+        undoing("'2026-01-01'");
+        assert!(
+            catalog
+                .unpacked_candidates(500, PERSONAL_SPACE_ID)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        undoing("NULL");
+        assert_eq!(
+            catalog.unpacked_candidates(500, PERSONAL_SPACE_ID).await.unwrap().len(),
+            1
         );
 
         let entry = PackIndexEntry {

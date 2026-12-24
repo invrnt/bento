@@ -203,15 +203,20 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
             .await
     }
 
-    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError> {
+    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<bool, DomainError> {
         let session = &self.session;
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                let user = find_user(&client, &peer, user_id)
-                    .await?
-                    .ok_or_else(|| rpc_error(400, "USER_NOT_PARTICIPANT", None))?;
-                edit_admin(&client, &peer, &user, admin_rights(true)).await
+                let Some(user) = find_user(&client, &peer, user_id).await? else {
+                    return Ok(false);
+                };
+                // `editAdmin` can add people to a channel.
+                if !is_present(participant(&client, &peer, user.clone()).await)? {
+                    return Ok(false);
+                }
+                edit_admin(&client, &peer, &user, admin_rights(true)).await?;
+                Ok(true)
             })
             .await
     }
@@ -220,31 +225,25 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         let session = &self.session;
         self.session
             .call(move |client| async move {
-                let peer = located(session.find_space_channel(&client, channel_id).await?)?;
-                let Some(user) = find_user(&client, &peer, user_id).await? else {
-                    // Not in the channel, and Telegram does not tell us how to name them in a ban. They have no
-                    // access, and coming back needs an approval.
-                    info!("A removed member is no longer in the channel; there is no one to ban");
+                take_out(session, &client, channel_id, user_id, 0).await?;
+                Ok(())
+            })
+            .await
+    }
+
+    async fn put_out_member(&self, channel_id: i64, user_id: i64, until: DateTime<Utc>) -> Result<(), DomainError> {
+        let session = &self.session;
+        let until = unix_seconds(until);
+        self.session
+            .call(move |client| async move {
+                let Some((peer, user)) = take_out(session, &client, channel_id, user_id, until).await? else {
                     return Ok(());
                 };
-                // `editAdmin` can add people to a channel, so it is only used on someone who is an administrator.
-                let current = match participant(&client, &peer, user.clone()).await {
-                    Ok(current) => Some(current),
-                    Err(error) if error.is("USER_NOT_PARTICIPANT") => None,
-                    Err(error) => return Err(error),
-                };
-                if matches!(current, Some(tl::enums::ChannelParticipant::Admin(_))) {
-                    edit_admin(&client, &peer, &user, admin_rights(false)).await?;
+                let lifted = edit_banned(&client, &peer, user, ban_rights(false, 0)).await;
+                if lifted.is_err() {
+                    info!("The ban of someone who may come back was not lifted now; it ends by itself");
                 }
-                let banned = client
-                    .invoke(&tl::functions::channels::EditBanned {
-                        channel: channel_of(&peer)?,
-                        participant: user,
-                        banned_rights: ban_rights(),
-                    })
-                    .await
-                    .map(|_| ());
-                unless_not_modified(banned)
+                Ok(())
             })
             .await
     }
@@ -541,6 +540,15 @@ fn member_of(participant: &tl::enums::ChannelParticipant) -> Option<ChannelParti
     Some(ChannelParticipant { user_id, role })
 }
 
+/// Whether Telegram's answer about someone says they are in the channel.
+fn is_present(found: Result<tl::enums::ChannelParticipant, MtprotoError>) -> Result<bool, MtprotoError> {
+    match found {
+        Ok(found) => Ok(member_of(&found).is_some()),
+        Err(error) if error.is("USER_NOT_PARTICIPANT") => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 async fn edit_admin(
     client: &MtprotoClient,
     channel: &tl::enums::InputPeer,
@@ -585,10 +593,57 @@ fn admin_rights(post_messages: bool) -> tl::enums::ChatAdminRights {
     .into()
 }
 
-/// Out of the channel, for good.
-fn ban_rights() -> tl::enums::ChatBannedRights {
+/// Take someone's rights away and ban them from the channel until `until_date` (0: for good). Returns the channel and
+/// the person, or `None` when there was nobody to ban.
+async fn take_out(
+    session: &MtprotoSession,
+    client: &MtprotoClient,
+    channel_id: i64,
+    user_id: i64,
+    until_date: i32,
+) -> Result<Option<(tl::enums::InputPeer, tl::enums::InputPeer)>, MtprotoError> {
+    let peer = located(session.find_space_channel(client, channel_id).await?)?;
+    let Some(user) = find_user(client, &peer, user_id).await? else {
+        // Not in the channel, and Telegram does not tell us how to name them in a ban. They have no access, and coming
+        // back needs an approval.
+        info!("A removed member is no longer in the channel; there is no one to ban");
+        return Ok(None);
+    };
+    // `editAdmin` can add people to a channel, so it is only used on someone who is an administrator.
+    let current = match participant(client, &peer, user.clone()).await {
+        Ok(current) => Some(current),
+        Err(error) if error.is("USER_NOT_PARTICIPANT") => None,
+        Err(error) => return Err(error),
+    };
+    if matches!(current, Some(tl::enums::ChannelParticipant::Admin(_))) {
+        edit_admin(client, &peer, &user, admin_rights(false)).await?;
+    }
+    edit_banned(client, &peer, user.clone(), ban_rights(true, until_date)).await?;
+    Ok(Some((peer, user)))
+}
+
+async fn edit_banned(
+    client: &MtprotoClient,
+    channel: &tl::enums::InputPeer,
+    user: tl::enums::InputPeer,
+    banned_rights: tl::enums::ChatBannedRights,
+) -> Result<(), MtprotoError> {
+    let edited = client
+        .invoke(&tl::functions::channels::EditBanned {
+            channel: channel_of(channel)?,
+            participant: user,
+            banned_rights,
+        })
+        .await
+        .map(|_| ());
+    unless_not_modified(edited)
+}
+
+/// `out`: out of the channel until `until_date`. Telegram takes 0, less than 30 seconds and more than 366 days for ever.
+/// Otherwise nothing is forbidden, which lifts a ban.
+fn ban_rights(out: bool, until_date: i32) -> tl::enums::ChatBannedRights {
     tl::types::ChatBannedRights {
-        view_messages: true,
+        view_messages: out,
         send_messages: false,
         send_media: false,
         send_stickers: false,
@@ -611,7 +666,7 @@ fn ban_rights() -> tl::enums::ChatBannedRights {
         edit_rank: false,
         send_reactions: false,
         manage_linked_peers: false,
-        until_date: 0,
+        until_date,
     }
     .into()
 }
@@ -882,9 +937,14 @@ mod tests {
         none.post_messages = false;
         assert_eq!(admin_rights(false), tl::enums::ChatAdminRights::Rights(none));
         assert!(!rights.edit_messages && !rights.delete_messages && !rights.invite_users && !rights.add_admins);
-        let tl::enums::ChatBannedRights::Rights(ban) = ban_rights();
+        let tl::enums::ChatBannedRights::Rights(ban) = ban_rights(true, 0);
         assert!(ban.view_messages);
         assert_eq!(ban.until_date, 0);
+        let tl::enums::ChatBannedRights::Rights(ban) = ban_rights(true, 1_900_000_000);
+        assert!(ban.view_messages);
+        assert_eq!(ban.until_date, 1_900_000_000);
+        let tl::enums::ChatBannedRights::Rights(lifted) = ban_rights(false, 0);
+        assert!(!lifted.view_messages);
     }
 
     #[test]
@@ -947,11 +1007,18 @@ mod tests {
             peer: peer.clone(),
             kicked_by: 1,
             date: 0,
-            banned_rights: ban_rights(),
+            banned_rights: ban_rights(true, 0),
             rank: None,
         };
         assert_eq!(role(&banned.into()), None);
-        assert_eq!(role(&tl::types::ChannelParticipantLeft { peer }.into()), None);
+        let left: tl::enums::ChannelParticipant = tl::types::ChannelParticipantLeft { peer }.into();
+        assert_eq!(role(&left), None);
+
+        // Nobody else may be promoted: Telegram would add them.
+        assert!(is_present(Ok(admin(false))).unwrap());
+        assert!(!is_present(Ok(left)).unwrap());
+        assert!(!is_present(Err(rpc_error(400, "USER_NOT_PARTICIPANT", None))).unwrap());
+        assert!(is_present(Err(rpc_error(400, "CHANNEL_PRIVATE", None))).is_err());
     }
 
     #[test]

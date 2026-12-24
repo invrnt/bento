@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::assets::AssetKind;
 use crate::photo_time::local_date;
 use crate::spaces::SpacePerson;
 
@@ -43,9 +44,23 @@ pub struct SpaceAction {
     pub user: SpacePerson,
     pub kind: SpaceEventKind,
     pub at: DateTime<Utc>,
+    pub item: NewsItem,
+}
+
+/// What a client needs to show and open an item of the news.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewsItem {
     pub asset_id: String,
-    /// A photo or a video.
-    pub media: bool,
+    pub kind: AssetKind,
+    pub name: String,
+    /// `None` at the root and for photos that are in no folder.
+    pub folder_id: Option<String>,
+}
+
+impl NewsItem {
+    fn is_media(&self) -> bool {
+        matches!(self.kind, AssetKind::Image | AssetKind::Video)
+    }
 }
 
 /// What one member did on one day of this device's calendar.
@@ -59,7 +74,8 @@ pub struct SpaceNews {
     pub media_count: i64,
     pub day: NaiveDate,
     pub last_at: DateTime<Utc>,
-    pub sample_asset_ids: Vec<String>,
+    /// The newest [`MAX_NEWS_SAMPLES`].
+    pub samples: Vec<NewsItem>,
     pub seen: bool,
     /// Post a system notification for it now.
     pub notify: bool,
@@ -119,7 +135,12 @@ fn parse_news_id(id: &str) -> Option<(SpaceEventKind, i64, NaiveDate)> {
 
 /// The entries of `actions`, newest first. Days are those of `zone` (UTC when it is not known).
 pub fn group_news(mut actions: Vec<SpaceAction>, zone: Option<&str>) -> Vec<SpaceNews> {
-    actions.sort_by(|left, right| right.at.cmp(&left.at).then_with(|| right.asset_id.cmp(&left.asset_id)));
+    actions.sort_by(|left, right| {
+        right
+            .at
+            .cmp(&left.at)
+            .then_with(|| right.item.asset_id.cmp(&left.item.asset_id))
+    });
     let mut news: Vec<SpaceNews> = Vec::new();
     let mut positions: HashMap<(i64, SpaceEventKind, NaiveDate), usize> = HashMap::new();
     for action in actions {
@@ -134,7 +155,7 @@ pub fn group_news(mut actions: Vec<SpaceAction>, zone: Option<&str>) -> Vec<Spac
                 media_count: 0,
                 day,
                 last_at: action.at,
-                sample_asset_ids: Vec::new(),
+                samples: Vec::new(),
                 seen: false,
                 notify: false,
             });
@@ -142,9 +163,9 @@ pub fn group_news(mut actions: Vec<SpaceAction>, zone: Option<&str>) -> Vec<Spac
         });
         let entry = &mut news[position];
         entry.count += 1;
-        entry.media_count += i64::from(action.media);
-        if entry.sample_asset_ids.len() < MAX_NEWS_SAMPLES {
-            entry.sample_asset_ids.push(action.asset_id);
+        entry.media_count += i64::from(action.item.is_media());
+        if entry.samples.len() < MAX_NEWS_SAMPLES {
+            entry.samples.push(action.item);
         }
     }
     news
@@ -296,8 +317,12 @@ mod tests {
             },
             kind,
             at,
-            asset_id: asset_id.to_owned(),
-            media: true,
+            item: NewsItem {
+                asset_id: asset_id.to_owned(),
+                kind: AssetKind::Image,
+                name: format!("{asset_id}.jpg"),
+                folder_id: None,
+            },
         }
     }
 
@@ -336,16 +361,15 @@ mod tests {
                 ("added:2:2026-03-01", 1),
             ]
         );
-        assert_eq!(news[2].sample_asset_ids, ["after", "noon"]);
+        let samples: Vec<&str> = news[2].samples.iter().map(|item| item.asset_id.as_str()).collect();
+        assert_eq!(samples, ["after", "noon"]);
         assert_eq!(news[2].last_at, at(2, 15, 1));
     }
 
     #[test]
     fn photos_and_videos_are_counted_apart_and_change_no_mark() {
-        let note = SpaceAction {
-            media: false,
-            ..added(2, at(2, 9, 0), "note")
-        };
+        let mut note = added(2, at(2, 9, 0), "note");
+        note.item.kind = AssetKind::Document;
         let mut news = group_news(vec![added(2, at(2, 10, 0), "photo"), note.clone()], None);
         assert_eq!((news[0].count, news[0].media_count), (2, 1));
         assert_eq!(group_news(vec![note], None)[0].media_count, 0);
@@ -361,7 +385,7 @@ mod tests {
     fn samples_are_capped_and_the_count_is_not() {
         let actions = (0..120).map(|n| added(2, at(2, 10, 0), &format!("a{n:03}"))).collect();
         let news = group_news(actions, None);
-        assert_eq!((news[0].count, news[0].sample_asset_ids.len()), (120, MAX_NEWS_SAMPLES));
+        assert_eq!((news[0].count, news[0].samples.len()), (120, MAX_NEWS_SAMPLES));
     }
 
     #[test]

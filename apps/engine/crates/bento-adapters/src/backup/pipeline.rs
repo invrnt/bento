@@ -32,6 +32,13 @@ pub(crate) fn status_values(statuses: &[JobStatus]) -> Vec<Value> {
         .collect()
 }
 
+/// The copies made by transfers between spaces whose undo has not finished: nothing of them leaves the device. The
+/// undo ends by trashing each one, or by leaving it as an ordinary file (`created = 0`).
+pub(crate) const COPIES_BEING_UNDONE: &str = "SELECT item.copy_asset_id FROM space_transfers AS transfer \
+     JOIN space_transfer_items AS item ON item.transfer_id = transfer.id \
+     WHERE transfer.undone_at IS NOT NULL AND transfer.finished_at IS NULL AND item.created \
+     AND item.status IN ('copying', 'stored', 'done', 'failed')";
+
 pub struct SQLitePipelineCatalog {
     db: Database,
 }
@@ -105,6 +112,12 @@ impl SQLitePipelineCatalog {
         })
     }
 
+    pub async fn is_being_undone(&self, asset_id: &str) -> Result<bool, DomainError> {
+        let sql = format!("SELECT ? IN ({COPIES_BEING_UNDONE})");
+        self.db
+            .read(|conn| conn.query_row(&sql, [asset_id], |row| row.get(0)).map_err(sql_err))
+    }
+
     pub async fn unscheduled_local_blobs(&self, limit: i64) -> Result<Vec<BlobRef>, DomainError> {
         let mut scheduled_statuses = ACTIVE_JOB_STATUSES.to_vec();
         scheduled_statuses.push(JobStatus::Failed);
@@ -113,6 +126,7 @@ impl SQLitePipelineCatalog {
         let from_where = format!(
             "FROM blob_refs JOIN assets ON assets.id = blob_refs.asset_id \
              WHERE blob_refs.backend = ? AND blob_refs.kind IN ({kinds}) AND assets.deleted_at IS NULL \
+             AND assets.id NOT IN ({COPIES_BEING_UNDONE}) \
              AND blob_refs.id NOT IN (SELECT {blob_id} FROM jobs WHERE jobs.type = ? AND jobs.status IN ({statuses}) \
              AND {blob_id} IS NOT NULL) \
              ORDER BY CASE WHEN blob_refs.kind = ? THEN 0 WHEN blob_refs.kind = ? THEN 1 ELSE 2 END, \

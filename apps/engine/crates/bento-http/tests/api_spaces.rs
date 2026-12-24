@@ -58,6 +58,7 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
         ),
         ("GET", "/spaces/spc_a/invites", None),
         ("POST", "/spaces/spc_a/invites", None),
+        ("GET", "/spaces/spc_a/invites/inv_a", None),
         ("DELETE", "/spaces/spc_a/invites/inv_a", None),
         (
             "POST",
@@ -107,6 +108,7 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
         ("DELETE", "/spaces/spc_a"),
         ("POST", "/spaces/spc_a/leave"),
         ("GET", "/spaces/spc_a/members?include_former=x"),
+        ("GET", "/spaces/spc_a/invites?include_finished=x"),
         ("POST", "/spaces/spc_a/members/7/verify"),
         ("POST", "/spaces/spc_a/invites/inv_a/approve"),
         ("POST", "/spaces/spc_a/invites/inv_a/reject"),
@@ -199,7 +201,20 @@ async fn spaces_are_created_changed_and_deleted_by_their_owner() {
     }
     ana.post("/spaces", json!({"name": "Familia"})).await.expect(422);
 
-    let created = ana.post("/spaces", new).await;
+    for wrong in [json!(""), json!("a b"), json!("a".repeat(65))] {
+        let body = json!({"name": "Familia", "color": "green", "creation_id": wrong});
+        let refused = ana.post("/spaces", body).await;
+        refused.expect_error(400, "validation_failed");
+    }
+    ana.post(
+        "/spaces",
+        json!({"name": "Familia", "color": "green", "creation_id": 7}),
+    )
+    .await
+    .expect(422);
+
+    let new = json!({"name": "Familia", "color": "green", "creation_id": "web-1"});
+    let created = ana.post("/spaces", new.clone()).await;
     assert_eq!(created.header("cache-control").as_deref(), Some("no-store"));
     let created = created.expect(200);
     assert_eq!(
@@ -230,6 +245,8 @@ async fn spaces_are_created_changed_and_deleted_by_their_owner() {
     let id = created["id"].as_str().unwrap().to_string();
     let path = format!("/spaces/{id}");
     settle(&[&ana]).await;
+    // The answer was lost: the client asks again, and there is still one space.
+    assert_eq!(ana.post("/spaces", new).await.expect(200)["id"], id.as_str());
     let space = ana.get(&path).await.expect(200);
     assert_eq!(space["owner"], json!({"user_id": ANA, "name": "Ana Demo"}));
     assert_eq!(
@@ -508,6 +525,7 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
     let preview = preview.expect(200);
     assert_eq!(preview["space"], json!({"name": "Familia", "color": "green"}));
     assert_eq!(preview["owner"], json!({"name": "Ana Demo"}));
+    assert_eq!(preview["space_id"], space.as_str());
     assert_eq!((&preview["can_join"], &preview["reason"]), (&json!(true), &Value::Null));
     let own = ana
         .post("/spaces/joins/preview", json!({"link": link}))
@@ -518,7 +536,10 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
     let join = carlos.post("/spaces/joins", json!({"link": link})).await;
     assert_eq!(join.header("cache-control").as_deref(), Some("no-store"));
     let join = join.expect(200);
-    assert_eq!(join["state"], "waiting_approval");
+    assert_eq!(
+        (&join["state"], &join["space_id"]),
+        (&json!("waiting_approval"), &json!(space))
+    );
     assert!(!join["safety_emojis"].as_array().unwrap().is_empty());
     assert!(join["error"].is_null());
     let join_path = format!("/spaces/joins/{}", join["id"].as_str().unwrap());
@@ -532,6 +553,7 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
         (&request["user_id"], &request["name"], &request["state"]),
         (&json!(CARLOS), &json!("Carlos Ruiz"), &json!("pending"))
     );
+    assert!(request["is_contact"].is_boolean());
     assert_eq!(asked["introduced"], json!([]), "not in the channels yet");
     let notices = ana.attention("space_join_request").await;
     assert_eq!(notices.len(), 1, "{notices:?}");
@@ -567,7 +589,27 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
         .expect(200);
     assert_eq!(approved["approved"], json!({"user_id": CARLOS, "name": "Carlos Ruiz"}));
     assert_eq!((&approved["link"], &approved["qr"]), (&Value::Null, &Value::Null));
+    assert!(approved["outcome"].is_null(), "not over yet");
     settle(&[&ana, &carlos]).await;
+
+    let ended = ana.get(&invite_path).await.expect(200);
+    assert_eq!((&ended["state"], &ended["link"]), (&json!("completed"), &Value::Null));
+    let outcome = &ended["outcome"];
+    assert_eq!(keys(outcome), ["finished_at", "readmission", "result", "user_id"]);
+    assert_eq!(
+        (&outcome["result"], &outcome["user_id"]),
+        (&json!("granted"), &json!(CARLOS))
+    );
+    assert!(outcome["readmission"] == false && outcome["finished_at"].is_string());
+    let invites = format!("/spaces/{space}/invites");
+    assert!(items(&ana.get(&invites).await.expect(200)).is_empty(), "as before");
+    let all = ana.get(&format!("{invites}?include_finished=true")).await.expect(200);
+    assert_eq!(items(&all), [ended]);
+    ana.get(&format!("{invites}?include_finished=x")).await.expect(422);
+    ana.get(&format!("{invites}/inv_none"))
+        .await
+        .expect_error(404, "space_request_not_found");
+    carlos.get(&invite_path).await.expect_error(403, "space_owner_required");
 
     assert_eq!(carlos.get(&join_path).await.expect(200)["state"], "completed");
     let joined = carlos.attention("space_joined").await;
@@ -619,6 +661,7 @@ async fn invitations_are_rejected_revoked_and_given_up() {
     let second_path = format!("/spaces/{space}/invites/{}", second["id"].as_str().unwrap());
     let revoked = ana.request("DELETE", &second_path, None).await.expect(200);
     assert_eq!((&revoked["state"], &revoked["link"]), (&json!("revoked"), &Value::Null));
+    assert_eq!(revoked["outcome"]["result"], "cancelled");
     carlos
         .post("/spaces/joins", json!({"link": link_of(&second)}))
         .await
@@ -692,6 +735,7 @@ async fn a_readmission_needs_the_emojis_compared_and_verifies_nobody() {
     let asked = ana.invite_now(&space, &invite["id"]).await;
     let shown = asked["readmissions"][0].clone();
     assert_eq!(shown["user_id"], CARLOS, "{:?}", asked["readmissions"]);
+    assert_eq!(asked["requests"][0]["is_contact"], Value::Null, "not known");
     let join_path = format!("/spaces/joins/{}", join["id"].as_str().unwrap());
     assert_eq!(
         shown["safety_emojis"],
@@ -724,4 +768,12 @@ async fn a_readmission_needs_the_emojis_compared_and_verifies_nobody() {
     settle(&[&ana, &carlos]).await;
     assert_eq!(carlos.get(&join_path).await.expect(200)["state"], "completed");
     assert_eq!(ana.member(&space, CARLOS).await["verified"], false);
+    let ended = ana
+        .get(&format!("/spaces/{space}/invites/{}", invite["id"].as_str().unwrap()))
+        .await
+        .expect(200);
+    assert_eq!(
+        (&ended["outcome"]["result"], &ended["outcome"]["readmission"]),
+        (&json!("granted"), &json!(true))
+    );
 }

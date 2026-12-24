@@ -257,6 +257,7 @@ pub trait FakeCloud: Send + Sync {
         chat_id: i64,
         user_id: i64,
         view_messages: bool,
+        until: Option<DateTime<Utc>>,
         actor: Option<i64>,
     ) -> Result<(), DomainError>;
     fn leave_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError>;
@@ -1631,9 +1632,10 @@ impl FakeCloud for FakeTelegramCloud {
         chat_id: i64,
         user_id: i64,
         view_messages: bool,
+        until: Option<DateTime<Utc>>,
         actor: Option<i64>,
     ) -> Result<(), DomainError> {
-        FakeTelegramCloud::edit_banned(self, chat_id, user_id, view_messages, actor)
+        FakeTelegramCloud::edit_banned(self, chat_id, user_id, view_messages, until, actor)
     }
     fn leave_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError> {
         FakeTelegramCloud::leave_channel(self, chat_id, actor)
