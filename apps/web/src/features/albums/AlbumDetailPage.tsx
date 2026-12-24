@@ -1,13 +1,15 @@
 import { ArrowLeft, SquareLibrary } from "lucide-react";
 import type { AlbumsApi } from "../../api/albums";
-import { albumsApi } from "../../api/albums";
 import type { PhotosApi } from "../../api/photos";
 import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
+import { navigateTo } from "../../lib/navigation";
+import { currentSpaceHref } from "../../lib/spacePath";
 import type { PhotosPageProps } from "../photos/PhotosPage";
 import { PhotosPage } from "../photos/PhotosPage";
+import { useSpaceApis } from "../spaces/SpaceContext";
 import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
 import { useAlbum } from "./useAlbums";
 
@@ -21,11 +23,13 @@ export type AlbumDetailPageProps = {
 /** An album is a fixed timeline view (`album:<id>`): same grid, lightbox and selection as Fotos. */
 export function AlbumDetailPage({
   albumId,
-  api = albumsApi,
+  api: givenApi,
   onBack = backToAlbums,
   photosApi,
   ...rest
 }: AlbumDetailPageProps) {
+  const spaceApis = useSpaceApis();
+  const api = givenApi ?? spaceApis.albums;
   const { album, error, loadState, removeAssets, renameAlbum, retry } = useAlbum(api, albumId);
   const albumActions = useAlbumActions({ api, onDeleted: () => onBack(), onRenamed: renameAlbum });
 
@@ -63,7 +67,7 @@ export function AlbumDetailPage({
         eyebrow={
           <a
             className="focus-ring -ml-1 inline-flex items-center gap-1 rounded-xs px-1 transition-colors hover:text-ink"
-            href="/albums"
+            href={currentSpaceHref("/albums")}
             onClick={(event) => {
               event.preventDefault();
               onBack();
@@ -87,6 +91,5 @@ export function AlbumDetailPage({
 }
 
 function backToAlbums() {
-  window.history.pushState({}, "", "/albums");
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  navigateTo("/albums");
 }

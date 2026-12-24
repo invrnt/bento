@@ -16,6 +16,12 @@ import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
+import { enSpacesBackup } from "./en/spacesBackup";
+import { enSpacesCore } from "./en/spacesCore";
+import { enSpacesJoin } from "./en/spacesJoin";
+import { enSpacesNews } from "./en/spacesNews";
+import { enSpacesPeople } from "./en/spacesPeople";
+import { enSpacesTransfers } from "./en/spacesTransfers";
 import { enTakeout } from "./en/takeout";
 import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
@@ -36,6 +42,12 @@ import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
+import { esSpacesBackup } from "./es/spacesBackup";
+import { esSpacesCore } from "./es/spacesCore";
+import { esSpacesJoin } from "./es/spacesJoin";
+import { esSpacesNews } from "./es/spacesNews";
+import { esSpacesPeople } from "./es/spacesPeople";
+import { esSpacesTransfers } from "./es/spacesTransfers";
 import { esTakeout } from "./es/takeout";
 import { esUpdatePrompt } from "./es/updatePrompt";
 import { esWork } from "./es/work";
@@ -665,6 +677,12 @@ export const es = {
   ...esUpdatePrompt,
   ...esDownloads,
   ...esTakeout,
+  ...esSpacesCore,
+  ...esSpacesPeople,
+  ...esSpacesJoin,
+  ...esSpacesTransfers,
+  ...esSpacesNews,
+  ...esSpacesBackup,
 } as const;
 
 export type MessageKey = keyof typeof es;
@@ -693,6 +711,12 @@ export const en: Record<MessageKey, string> = {
   ...enUpdatePrompt,
   ...enDownloads,
   ...enTakeout,
+  ...enSpacesCore,
+  ...enSpacesPeople,
+  ...enSpacesJoin,
+  ...enSpacesTransfers,
+  ...enSpacesNews,
+  ...enSpacesBackup,
 };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {

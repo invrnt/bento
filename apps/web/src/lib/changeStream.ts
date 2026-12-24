@@ -1,7 +1,7 @@
 import { apiClient } from "../api/client";
 
 /** Topics of `GET /api/events` (`api/jobs-events-contract.md` § Change Stream). */
-export type ChangeTopic = "library" | "jobs" | "imports" | "sync";
+export type ChangeTopic = "library" | "jobs" | "imports" | "sync" | "spaces";
 
 /** The subset of `EventSource` the stream uses, so tests can pass a fake. */
 export type ChangeSource = {

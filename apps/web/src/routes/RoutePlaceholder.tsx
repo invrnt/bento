@@ -4,6 +4,7 @@ import { Button } from "../components/Button";
 import { EmptyState } from "../components/States";
 import type { MessageKey } from "../i18n/dictionary";
 import { t } from "../i18n/dictionary";
+import { navigateTo } from "../lib/navigation";
 
 export type RoutePlaceholderProps = {
   bodyKey: MessageKey;
@@ -15,7 +16,7 @@ export function RoutePlaceholder({ bodyKey, titleKey }: RoutePlaceholderProps) {
     <div className="mx-auto grid w-full max-w-3xl flex-1 content-center">
       <EmptyState
         action={
-          <Button leadingIcon={<ArrowLeft />} onClick={goHome}>
+          <Button leadingIcon={<ArrowLeft />} onClick={() => navigateTo("/photos")}>
             {t("route.notFound.action")}
           </Button>
         }
@@ -25,9 +26,4 @@ export function RoutePlaceholder({ bodyKey, titleKey }: RoutePlaceholderProps) {
       />
     </div>
   );
-}
-
-function goHome() {
-  window.history.pushState({}, "", "/photos");
-  window.dispatchEvent(new PopStateEvent("popstate"));
 }

@@ -14,10 +14,13 @@ function draggedFileCount(event: DragEvent<HTMLElement>): number {
 /** Drop target over the timeline with the "Suelta para subir 12 fotos" overlay. */
 export function UploadDropZone({
   children,
+  destination = null,
   disabled = false,
   onFiles,
 }: {
   children: ReactNode;
+  /** "Se guardará en Familia", under the invitation to drop. */
+  destination?: string | null;
   disabled?: boolean;
   onFiles: (files: File[]) => void;
 }) {
@@ -65,9 +68,12 @@ export function UploadDropZone({
           aria-live="polite"
           className="pointer-events-none absolute inset-0 z-40 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-accent-soft/80 backdrop-blur-sm"
         >
-          <span className="flex items-center gap-2 text-md font-semibold text-accent-ink">
-            <Upload aria-hidden="true" className="size-5" />
-            {formatMessage("photos.upload.drop", { count: formatNumber(count) })}
+          <span className="grid justify-items-center gap-1 text-accent-ink">
+            <span className="flex items-center gap-2 text-md font-semibold">
+              <Upload aria-hidden="true" className="size-5" />
+              {formatMessage("photos.upload.drop", { count: formatNumber(count) })}
+            </span>
+            {destination ? <span className="text-base">{destination}</span> : null}
           </span>
         </div>
       ) : null}

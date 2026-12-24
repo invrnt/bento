@@ -23,6 +23,8 @@ export type DriveEntry = {
   /** Search results: where the entry is and, when it was not found by a name, why it matched. */
   reason?: string;
   sizeBytes?: number;
+  /** Search results: the space the entry is in, when the search said so. */
+  spaceId?: string;
   thumbnailUrl?: string | null;
   updatedAt: string;
 };
@@ -69,6 +71,7 @@ export function entryFromSearchItem(item: DriveSearchItem): DriveEntry {
       parentId,
       processingState: item.processing_state,
       reason: searchResultContext(item),
+      ...(item.space_id ? { spaceId: item.space_id } : {}),
       thumbnailUrl: null,
       updatedAt: item.updated_at ?? "",
     };
@@ -83,6 +86,7 @@ export function entryFromSearchItem(item: DriveSearchItem): DriveEntry {
     processingState: item.processing_state,
     reason: searchResultContext(item),
     sizeBytes: item.size_bytes ?? undefined,
+    ...(item.space_id ? { spaceId: item.space_id } : {}),
     thumbnailUrl: item.thumbnail_url ? absoluteApiPath(item.thumbnail_url) : null,
     updatedAt: item.updated_at ?? "",
   };
@@ -113,8 +117,12 @@ export function entriesFromSearchItems(items: DriveSearchItem[]): DriveEntry[] {
 }
 
 /** The albums a search found by their title. */
-export function albumsFromSearchItems(items: DriveSearchItem[]): Array<{ id: string; title: string }> {
-  return items.filter((item) => item.type === "album").map((item) => ({ id: item.id, title: item.title }));
+export function albumsFromSearchItems(
+  items: DriveSearchItem[],
+): Array<{ id: string; spaceId?: string; title: string }> {
+  return items
+    .filter((item) => item.type === "album")
+    .map((item) => ({ id: item.id, title: item.title, ...(item.space_id ? { spaceId: item.space_id } : {}) }));
 }
 
 /**

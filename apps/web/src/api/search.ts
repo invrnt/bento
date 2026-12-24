@@ -28,6 +28,8 @@ export type SearchHit = Override<
     // MISMATCH: the backend sends the asset's `ProcessingState` or null; see `SearchProcessingState`.
     processing_state: SearchProcessingState;
     score?: number | null;
+    /** The space it is in; told apart when the search was in all of them. */
+    space_id?: string;
     subtitle?: string | null;
     thumbnail_url?: string | null;
     type: SearchResultType;
@@ -58,6 +60,8 @@ export type SearchRequest = {
   folderId?: string;
   limit?: number;
   q?: string;
+  /** A space id, or `all`; the personal space when missing. */
+  space?: string;
   type?: SearchResultType;
 };
 
@@ -65,12 +69,13 @@ export type SearchApi = {
   search: (request: SearchRequest) => Promise<SearchResponse>;
 };
 
-export function createSearchApi(options: ApiClientOptions = {}): SearchApi {
+/** `spaceId`: the space searched when a request names none. */
+export function createSearchApi(options: ApiClientOptions = {}, spaceId?: string): SearchApi {
   const client = options.baseUrl || options.fetcher ? createApiClient(options) : apiClient;
 
   return {
     search(request) {
-      return client.request<SearchResponse>(`/search${toQueryString(request)}`);
+      return client.request<SearchResponse>(`/search${toQueryString({ space: spaceId, ...request })}`);
     },
   };
 }
@@ -86,6 +91,7 @@ function toQueryString(request: SearchRequest): string {
   appendIfPresent(params, "date_from", request.dateFrom);
   appendIfPresent(params, "date_to", request.dateTo);
   appendIfPresent(params, "device_id", request.deviceId);
+  appendIfPresent(params, "space", request.space);
   appendIfPresent(params, "cursor", request.cursor);
 
   if (request.limit !== undefined) {

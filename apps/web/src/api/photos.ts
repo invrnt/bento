@@ -63,6 +63,7 @@ export type ExifSummary = Api.ExifSummaryResponse;
 export type PhotoAsset = Narrow<
   Pick<
     Api.AssetResponse,
+    | "added_by"
     | "created_at"
     | "date_estimated"
     | "duration_ms"
@@ -85,6 +86,7 @@ export type PhotoAsset = Narrow<
     | "rotation"
     | "size_bytes"
     | "sources"
+    | "space_id"
     | "taken_at"
     | "taken_local"
     | "taken_offset_min"
@@ -105,6 +107,7 @@ export type PhotoAsset = Narrow<
     preview_url?: string | null;
     processing_state: PhotoProcessingState;
     sources: PhotoAssetSource[];
+    space_id?: string;
     taken_at?: string | null;
     taken_source: PhotoCaptureSource | null;
     thumbnail_etag?: string | null;
@@ -194,7 +197,8 @@ type ApiRequest = <TResponse>(
 const assetKinds = new Set(["image", "video"]);
 const fallbackDate = "1970-01-01";
 
-export function createPhotosApi(request: ApiRequest = apiClient.request): PhotosApi {
+/** The photo routes of one space; without `spaceId` they send none, which means the personal one. */
+export function createPhotosApi(request: ApiRequest = apiClient.request, spaceId?: string): PhotosApi {
   return {
     async bulkAction(body) {
       const raw = await request<unknown>("/photos/bulk", { body: { ...body }, method: "POST" });
@@ -203,7 +207,7 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
 
     async createSelection(body) {
       const raw = await request<unknown>("/photos/selection", {
-        body: { asset_ids: [], filter: "all", ...body },
+        body: { asset_ids: [], filter: "all", ...body, ...(spaceId ? { space_id: spaceId } : {}) },
         method: "POST",
       });
       if (!isRecord(raw) || typeof raw.selection_id !== "string") {
@@ -222,6 +226,7 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
 
     async getMemories(today) {
       const params = new URLSearchParams({ today });
+      if (spaceId) params.set("space", spaceId);
       const raw = await request<unknown>(`/photos/memories?${params.toString()}`);
       const items = isRecord(raw) && Array.isArray(raw.items) ? raw.items : [];
       return items.filter(isRecord).map(normalizeMemory);
@@ -241,6 +246,7 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
       if (options.filter && options.filter !== "all") {
         params.set("filter", options.filter);
       }
+      if (spaceId) params.set("space", spaceId);
 
       const raw = await request<unknown>(`/photos/timeline?${params.toString()}`);
       return normalizeTimelineResponse(raw);
@@ -251,6 +257,7 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
       if (filter !== "all") {
         params.set("filter", filter);
       }
+      if (spaceId) params.set("space", spaceId);
       const query = params.toString();
       const raw = await request<unknown>(`/photos/timeline/index${query ? `?${query}` : ""}`);
       const months = isRecord(raw) && Array.isArray(raw.months) ? raw.months : [];
@@ -273,6 +280,7 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
       if (options.cursor) {
         params.set("cursor", options.cursor);
       }
+      if (spaceId) params.set("space", spaceId);
 
       return request<SearchPhotosResponse>(`/search?${params.toString()}`);
     },
@@ -289,6 +297,7 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
       const formData = new FormData();
       formData.set("file", file);
       formData.set("mode", "photos");
+      if (spaceId) formData.set("space_id", spaceId);
       if (Number.isFinite(file.lastModified) && file.lastModified > 0) {
         formData.set("file_mtime_ms", String(file.lastModified));
       }
@@ -475,6 +484,11 @@ export function normalizePhotoAsset(raw: unknown): PhotoAsset {
     thumbnail_url: optionalString(raw.thumbnail_url),
     updated_at: stringValue(raw.updated_at, stringValue(raw.created_at, new Date(0).toISOString())),
     width: optionalNumber(raw.width),
+    // Only shared spaces say who added something, and only once it is known.
+    ...(isRecord(raw.added_by) && typeof raw.added_by.user_id === "number"
+      ? { added_by: { name: optionalString(raw.added_by.name), user_id: raw.added_by.user_id } }
+      : {}),
+    ...(typeof raw.space_id === "string" ? { space_id: raw.space_id } : {}),
   };
 }
 

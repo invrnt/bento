@@ -1,5 +1,5 @@
 import { PhotosPage } from "../features/photos/PhotosPage";
-import { searchQueryFrom } from "./search";
+import { searchPath, searchQueryFrom } from "./search";
 
 export type PhotosRouteProps = {
   onNavigate?: (href: string) => void;
@@ -12,7 +12,8 @@ export function PhotosRoute({ onNavigate, search = "" }: PhotosRouteProps) {
   return (
     <PhotosPage
       onClearSearch={onNavigate ? () => onNavigate("/photos") : undefined}
-      onSearchEverywhere={onNavigate ? () => onNavigate(`/search?q=${encodeURIComponent(query)}`) : undefined}
+      onSearchAllSpaces={onNavigate ? () => onNavigate(searchPath(query, true)) : undefined}
+      onSearchEverywhere={onNavigate ? () => onNavigate(searchPath(query)) : undefined}
       query={query}
     />
   );

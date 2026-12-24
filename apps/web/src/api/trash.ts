@@ -11,7 +11,7 @@ export type TrashItem = Omit<Api.TrashItemResponse, "space_id" | "type"> & {
 type TrashList = Omit<Api.TrashListResponse, "items"> & { items: TrashItem[] };
 
 export function listTrash(
-  params: { cursor?: string | null; limit?: number } = {},
+  params: { cursor?: string | null; limit?: number; space?: string } = {},
   client: ApiClient = apiClient,
 ): Promise<TrashList> {
   return client.request<TrashList>("/trash", { query: params });
@@ -27,6 +27,7 @@ export function purgeTrash(ids: string[], client: ApiClient = apiClient): Promis
   return client.request<{ purged: number }>("/trash/purge", { body, method: "POST" });
 }
 
-export function emptyTrash(client: ApiClient = apiClient): Promise<{ purged: number }> {
-  return client.request<{ purged: number }>("/trash/empty", { method: "POST" });
+/** Without `space`, the personal space's trash. */
+export function emptyTrash(client: ApiClient = apiClient, space?: string): Promise<{ purged: number }> {
+  return client.request<{ purged: number }>("/trash/empty", { method: "POST", ...(space ? { query: { space } } : {}) });
 }

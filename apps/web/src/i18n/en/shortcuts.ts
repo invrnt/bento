@@ -30,6 +30,7 @@ export const enShortcuts: Record<keyof typeof esShortcuts, string> = {
   "shortcuts.general.close": "Close a dialog or menu",
   "shortcuts.general.help": "Show keyboard shortcuts",
   "shortcuts.general.search": "Search",
+  "shortcuts.general.spaces": "Switch space (My space is 1)",
   "shortcuts.general.undo": "Undo",
   "shortcuts.group.drive": "Drive",
   "shortcuts.group.general": "General",

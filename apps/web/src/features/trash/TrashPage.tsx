@@ -19,9 +19,10 @@ import { checkRange } from "../../lib/checkRange";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
+import { useSpaceApis } from "../spaces/SpaceContext";
 import { trashItemActions, trashListActions } from "./trashActions";
 import type { TrashApi } from "./useTrash";
-import { defaultTrashApi, useTrash } from "./useTrash";
+import { useTrash } from "./useTrash";
 
 export type TrashPageProps = {
   api?: TrashApi;
@@ -35,7 +36,9 @@ type Confirmation = { ids: string[]; type: "purge" } | { type: "empty" };
 
 const soonMs = 3 * 24 * 60 * 60 * 1000;
 
-export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
+export function TrashPage({ api: givenApi, now }: TrashPageProps) {
+  const spaceApis = useSpaceApis();
+  const api = givenApi ?? spaceApis.trash;
   const trash = useTrash(api);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const anchorRef = useRef<string | null>(null);

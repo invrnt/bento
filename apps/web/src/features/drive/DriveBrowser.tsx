@@ -2,15 +2,14 @@ import { Search, Send, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import type { AlbumsApi } from "../../api/albums";
-import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { DriveApi, DriveAsset } from "../../api/drive";
-import { absoluteApiPath, driveApi } from "../../api/drive";
+import { absoluteApiPath } from "../../api/drive";
 import type { PhotosApi } from "../../api/photos";
-import { photosApi as defaultPhotosApi } from "../../api/photos";
 import { restoreTrash } from "../../api/trash";
 import { IconButton } from "../../components/IconButton";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState } from "../../components/States";
+import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { copyText } from "../../lib/clipboard";
 import { formatMessage } from "../../lib/format";
@@ -21,6 +20,10 @@ import type { QuickLookItem } from "../quicklook/quickLookModel";
 import { useQuickLook } from "../quicklook/quickLookModel";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import { AllSpacesChip } from "../spaces/AllSpacesChip";
+import { useCurrentSpace, useDestinationText, useSpaceApis } from "../spaces/SpaceContext";
+import { spaceName } from "../spaces/spaceModel";
+import { useSpaceTransfers } from "../spaces/transfers/useSpaceTransfers";
 import { AlbumResults } from "./AlbumResults";
 import { DriveActionDialog } from "./DriveActionDialog";
 import { DriveAddActions, DriveEmptyActions } from "./DriveAddActions";
@@ -59,6 +62,8 @@ import { useInlineRename } from "./useInlineRename";
 export type DriveBrowserProps = {
   /** "Añadir a álbum" on photos and videos (Drive and Photos share asset ids). */
   albumsApi?: Pick<AlbumsApi, "addAlbumItem" | "createAlbum" | "listAlbums">;
+  /** The results page searches every space of the person, not only the one on screen. */
+  allSpaces?: boolean;
   api?: DriveApi;
   /** Whether "open in a new tab" and "copy link" apply; the desktop host refuses new windows. */
   browserTabs?: boolean;
@@ -70,8 +75,13 @@ export type DriveBrowserProps = {
   globalSearch?: string;
   importApi?: ImportApi;
   initialFolderId?: string | null;
-  /** Another folder opens; `revealKey` is an entry to focus and select there ("Abrir ubicación" on a search result). */
-  onNavigate?: (folderId: string | null, revealKey?: string) => void;
+  /** "Todos mis espacios" was pressed on the results page. */
+  onAllSpacesChange?: (allSpaces: boolean) => void;
+  /**
+   * Another folder opens; `revealKey` is an entry to focus and select there ("Abrir ubicación" on a search result) and
+   * `spaceId` the space of a result found in another one.
+   */
+  onNavigate?: (folderId: string | null, revealKey?: string, spaceId?: string) => void;
   photosApi?: Pick<PhotosApi, "toggleFavorite">;
   /** Undo for deletes (`POST /trash/restore`). */
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
@@ -82,19 +92,35 @@ export type DriveBrowserProps = {
 
 /** The Drive explorer (`docs/design/drive-explorer.md`): composes the panes and hooks and owns the wiring. */
 export function DriveBrowser({
-  albumsApi = defaultAlbumsApi,
-  api = driveApi,
+  albumsApi: givenAlbumsApi,
+  allSpaces: allSpacesWanted = false,
+  api: givenApi,
   browserTabs = supportsBrowserTabs(),
   copyToClipboard = copyText,
   globalSearch,
   importApi,
   initialFolderId = null,
+  onAllSpacesChange,
   onNavigate,
-  photosApi = defaultPhotosApi,
-  restoreFromTrash = restoreTrash,
+  photosApi: givenPhotosApi,
+  restoreFromTrash: givenRestore,
   revealKey = null,
   shareApi,
 }: DriveBrowserProps) {
+  const space = useCurrentSpace();
+  const spaceApis = useSpaceApis();
+  const albumsApi = givenAlbumsApi ?? spaceApis.albums;
+  const api = givenApi ?? spaceApis.drive;
+  const photosApi = givenPhotosApi ?? spaceApis.photos;
+  const destination = useDestinationText();
+  const allSpaces = allSpacesWanted && globalSearch !== undefined && space.sharedSpaces.length > 0;
+  const restoreFromTrash = givenRestore ?? (allSpaces ? restoreOneByOne : restoreTrash);
+  const { sharedSpaces } = space;
+  const allSpacesLabel = useMemo(() => {
+    if (!allSpaces) return undefined;
+    const names = new Map(sharedSpaces.map((item) => [item.id, spaceName(item)]));
+    return (spaceId: string) => names.get(spaceId) ?? t("spaces.personal");
+  }, [allSpaces, sharedSpaces]);
   const { preferences, update: updatePreference } = useDrivePreferences();
   const { density, detailsOpen, layout } = preferences;
   const gridLayout = gridLayoutFor(density);
@@ -111,6 +137,7 @@ export function DriveBrowser({
   const isGlobalSearch = globalSearch !== undefined;
   const globalQuery = globalSearch?.trim() ?? "";
   const listing = useDriveListing({
+    allSpacesLabel,
     api,
     globalSearch: isGlobalSearch ? globalQuery : undefined,
     initialFolderId,
@@ -143,9 +170,17 @@ export function DriveBrowser({
   });
   // The results page shows no folder: opening one leaves it for the explorer.
   const navigate = isGlobalSearch
-    ? (nextFolderId: string | null, key?: string) => onNavigate?.(nextFolderId, key)
+    ? (nextFolderId: string | null, key?: string, spaceId = spaceOfFolder(nextFolderId)) =>
+        spaceId ? onNavigate?.(nextFolderId, key, spaceId) : onNavigate?.(nextFolderId, key)
     : listing.navigate;
   const history = useFolderHistory(folderId, navigate);
+
+  /** With results of every space, a folder opens in its own. */
+  function spaceOfFolder(id: string | null): string | undefined {
+    return allSpaces ? visibleEntries.find((entry) => entry.kind === "folder" && entry.id === id)?.spaceId : undefined;
+  }
+
+  const isElsewhere = (entry: DriveEntry) => allSpaces && entry.spaceId !== undefined && entry.spaceId !== space.id;
 
   function submitSearch() {
     selection.clear();
@@ -193,13 +228,23 @@ export function DriveBrowser({
     selection.clear();
     rename.reset();
   };
+  const transfers = useSpaceTransfers({ onDone: () => void reload() });
+  const transferItems = (entries: DriveEntry[]) =>
+    entries.some(isElsewhere)
+      ? []
+      : transfers.itemsFor({
+          assetIds: entries.filter((entry) => entry.kind === "asset").map((entry) => entry.id),
+          folderIds: entries.filter((entry) => entry.kind === "folder").map((entry) => entry.id),
+        });
   const { entryHandlers, folderMenu, menuActions, selectionActions } = buildDriveHandlers({
     albums,
     api,
     breadcrumbs,
     browserTabs,
+    currentSpaceName: space.name,
     cut: clipboard.cut,
     dialog,
+    isElsewhere,
     mutations,
     navigate,
     openLocation,
@@ -209,6 +254,8 @@ export function DriveBrowser({
     selection,
     share: setShareTarget,
     showingSearch,
+    spaceOfFolder,
+    transferItems,
   });
   const moveItems = entryHandlers.moveInto;
 
@@ -252,6 +299,8 @@ export function DriveBrowser({
       // A search over the open folder: its listing is loaded, so only the search and the filters go.
       clearSearch();
       listing.setFilters(emptyDriveFilters);
+    } else if (isGlobalSearch && allSpaces && entry.spaceId) {
+      onNavigate?.(entry.parentId, key, entry.spaceId);
     } else {
       navigate(entry.parentId, key);
     }
@@ -290,7 +339,11 @@ export function DriveBrowser({
     },
     columns: focus.columns,
     count: visibleEntries.length,
-    cut: (index) => clipboard.cut(keyboardTargets(index)),
+    cut: (index) => {
+      const targets = keyboardTargets(index);
+      if (targets.some(isElsewhere)) showToast({ message: formatMessage("spaces.mixed", { name: space.name }) });
+      else clipboard.cut(targets);
+    },
     editPath: () => {
       if (browserTabs || isGlobalSearch) return false;
       setPathEditRequest((current) => current + 1);
@@ -387,7 +440,7 @@ export function DriveBrowser({
       {...(isGlobalSearch ? {} : upload.dropZoneProps)}
       ref={sectionRef}
     >
-      {upload.dragActive && !isGlobalSearch ? <DropOverlay /> : null}
+      {upload.dragActive && !isGlobalSearch ? <DropOverlay destination={destination} /> : null}
 
       {isGlobalSearch ? (
         <PageHeader
@@ -395,10 +448,14 @@ export function DriveBrowser({
           title={showingSearch ? formatMessage("search.results.title", { query: globalQuery }) : t("search.title")}
           titleId="drive-title"
           variant="toolbar"
-        />
+        >
+          {onAllSpacesChange && space.sharedSpaces.length > 0 ? (
+            <AllSpacesChip active={allSpaces} onChange={onAllSpacesChange} />
+          ) : null}
+        </PageHeader>
       ) : (
         <PageHeader
-          actions={<DriveAddActions {...addActions} onNewFolder={dialog.openCreateFolder} />}
+          actions={<DriveAddActions {...addActions} destination={destination} onNewFolder={dialog.openCreateFolder} />}
           title={t("drive.title")}
           titleId="drive-title"
         >
@@ -487,7 +544,10 @@ export function DriveBrowser({
             handlers={entryHandlers}
             header={
               isGlobalSearch ? (
-                <AlbumResults albums={albumsFromSearchItems(listing.searchState.data?.items ?? [])} />
+                <AlbumResults
+                  albums={albumsFromSearchItems(listing.searchState.data?.items ?? [])}
+                  spaceLabel={allSpacesLabel}
+                />
               ) : folderId === null && !showingSearch ? (
                 <DriveQuickAccess
                   collapsed={preferences.quickAccessCollapsed}
@@ -542,11 +602,13 @@ export function DriveBrowser({
           onBulkMove={selectionActions.move}
           onClear={selection.clear}
           selectedCount={selectedEntries.length}
+          transferItems={transferItems(selectedEntries)}
         />
       ) : null}
 
       {isGlobalSearch ? null : (
         <UploadStatusPanel
+          destination={destination}
           error={upload.error}
           onDismiss={upload.dismiss}
           progress={upload.progress}
@@ -580,7 +642,13 @@ export function DriveBrowser({
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />
 
+      {transfers.dialogs}
       <DriveActionDialog api={api} currentPath={breadcrumbFolderIds(breadcrumbs)} dialog={dialog} />
     </section>
   );
+}
+
+/** One request restores items of one space only; results of every space are mixed. */
+function restoreOneByOne(ids: string[]): Promise<unknown> {
+  return Promise.all(ids.map((id) => restoreTrash([id])));
 }

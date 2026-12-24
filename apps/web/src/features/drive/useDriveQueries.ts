@@ -107,6 +107,8 @@ export function useDriveSearch(
   folderId: string | null,
   query: string,
   reloadKey: number,
+  /** `all`, or nothing for the space of `api`. */
+  space?: string,
 ): AsyncState<DriveSearchResponse> {
   const [state, setState] = useState<Omit<AsyncState<DriveSearchResponse>, "refetch">>({
     data: null,
@@ -124,12 +126,12 @@ export function useDriveSearch(
 
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
-      const data = await api.search({ folderId, query: normalizedQuery });
+      const data = await api.search({ folderId, query: normalizedQuery, ...(space ? { space } : {}) });
       setState({ data, error: null, loading: false });
     } catch (error) {
       setState({ data: null, error: asError(error), loading: false });
     }
-  }, [api, folderId, query]);
+  }, [api, folderId, query, space]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {

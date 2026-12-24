@@ -35,6 +35,8 @@ export type SelectionMenuHandlers = {
   onClear: () => void;
   onFavorite: (favorite: boolean) => void;
   onTrash: () => void;
+  /** "Copiar a…" and "Mover a…" another space. */
+  transferItems?: MenuItem[];
 };
 
 /** Right-click menu for a multi-selection; the same actions as the bulk bar. */
@@ -62,6 +64,7 @@ export function selectionMenuItems(handlers: SelectionMenuHandlers): MenuItem[] 
       items: albumChoiceItems(albums, onAddToAlbum, currentAlbumId),
       label: t("photos.bulk.addToAlbum"),
     },
+    ...(handlers.transferItems ?? []),
     {
       disabled: busy,
       icon: <Trash2 />,
@@ -88,6 +91,8 @@ export type PhotoMenuHandlers = {
   onShare: () => void;
   onToggleFavorite: () => void;
   onTrash: () => void;
+  /** "Copiar a…" and "Mover a…" another space. */
+  transferItems?: MenuItem[];
 };
 
 /** Right-click menu for one photo. */
@@ -109,6 +114,7 @@ export function photoMenuItems(asset: PhotoAsset, handlers: PhotoMenuHandlers): 
       items: albumChoiceItems(handlers.albums, handlers.onAddToAlbum, handlers.currentAlbumId),
       label: t("photos.bulk.addToAlbum"),
     },
+    ...(handlers.transferItems ?? []),
   ];
   if (handlers.currentAlbumId && handlers.onRemoveFromAlbum) {
     items.push({

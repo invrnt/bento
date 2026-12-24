@@ -5,6 +5,8 @@ import { Menu } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 
 type DriveAddActionsProps = {
+  /** "Se guardará en Familia", as the button's description. */
+  destination?: string | null;
   onImport: () => void;
   onNewFolder: () => void;
   pickFiles: () => void;
@@ -13,13 +15,26 @@ type DriveAddActionsProps = {
 };
 
 /** The page header's "Nueva carpeta", "Subir" and its menu (upload a folder, import from Telegram). */
-export function DriveAddActions({ onImport, onNewFolder, pickFiles, pickFolder, uploading }: DriveAddActionsProps) {
+export function DriveAddActions({
+  destination,
+  onImport,
+  onNewFolder,
+  pickFiles,
+  pickFolder,
+  uploading,
+}: DriveAddActionsProps) {
   return (
     <div className="flex items-center gap-1">
       <Button className="mr-1" leadingIcon={<FolderPlus />} onClick={onNewFolder} variant="ghost">
         {t("drive.folder.new")}
       </Button>
-      <Button disabled={uploading} leadingIcon={<Upload />} onClick={pickFiles} variant="primary">
+      <Button
+        disabled={uploading}
+        leadingIcon={<Upload />}
+        onClick={pickFiles}
+        title={destination ?? undefined}
+        variant="primary"
+      >
         {t("drive.upload.pick")}
       </Button>
       <Menu

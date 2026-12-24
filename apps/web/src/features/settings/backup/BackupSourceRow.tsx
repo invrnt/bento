@@ -1,4 +1,5 @@
 import { RefreshCw, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { BackupSource } from "../../../api/backup";
 import type { BadgeTone } from "../../../components/Badge";
 import { Badge } from "../../../components/Badge";
@@ -19,11 +20,14 @@ const stateTones: Record<BackupSource["state"], BadgeTone> = {
 };
 
 export function BackupSourceRow({
+  destination,
   onRemove,
   onScan,
   onToggle,
   source,
 }: {
+  /** Where the folder is saved, under its path. */
+  destination?: ReactNode;
   onRemove: () => void;
   onScan: () => void;
   onToggle: (enabled: boolean) => void;
@@ -57,6 +61,7 @@ export function BackupSourceRow({
             {source.one_shot ? <Badge tone="neutral">{t("backup.source.oneShot")}</Badge> : null}
           </div>
           <span className="truncate font-mono text-xs text-ink-muted">{source.path}</span>
+          {destination}
           {active && source.files_total > 0 ? (
             <div className="mt-1 grid max-w-sm gap-1">
               <ProgressBar label={tf("backup.source.progressLabel", { name: source.label })} value={progress} />

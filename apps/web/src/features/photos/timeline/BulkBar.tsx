@@ -1,9 +1,10 @@
-import { Heart, HeartOff, SquareLibrary, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, Heart, HeartOff, SquareLibrary, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 
 import type { Album } from "../../../api/albums";
 import { Button } from "../../../components/Button";
 import { IconButton } from "../../../components/IconButton";
+import type { MenuItem } from "../../../components/Menu";
 import { Menu } from "../../../components/Menu";
 import { t } from "../../../i18n/dictionary";
 import { formatPlural } from "../../../lib/format";
@@ -21,6 +22,8 @@ export type BulkBarProps = {
   onFavorite: (favorite: boolean) => void;
   onLoadAlbums: () => void;
   onTrash: () => void;
+  /** "Copiar a…" and "Mover a…" another space. */
+  transferItems?: MenuItem[];
 };
 
 /** Floating action bar for a multi-selection (favourite, add to album, trash). */
@@ -34,6 +37,7 @@ export function BulkBar({
   onFavorite,
   onLoadAlbums,
   onTrash,
+  transferItems = [],
 }: BulkBarProps) {
   useEffect(() => {
     onLoadAlbums();
@@ -74,6 +78,14 @@ export function BulkBar({
         }
         triggerVariant="ghost"
       />
+      {transferItems.length > 0 ? (
+        <Menu
+          items={transferItems}
+          label={t("spaces.transfer.menu")}
+          trigger={<ArrowRightLeft aria-hidden="true" />}
+          triggerVariant="ghost"
+        />
+      ) : null}
       <Button disabled={busy} leadingIcon={<Trash2 />} onClick={onTrash} size="sm" variant="danger-ghost">
         {t("photos.delete")}
       </Button>

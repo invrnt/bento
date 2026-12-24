@@ -29,6 +29,7 @@ export const esShortcuts = {
   "shortcuts.general.close": "Cerrar diálogo o menú",
   "shortcuts.general.help": "Mostrar los atajos de teclado",
   "shortcuts.general.search": "Buscar",
+  "shortcuts.general.spaces": "Cambiar de espacio (Mi espacio es el 1)",
   "shortcuts.general.undo": "Deshacer",
   "shortcuts.group.drive": "Drive",
   "shortcuts.group.general": "General",

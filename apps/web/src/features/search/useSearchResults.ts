@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { SearchApi, SearchResponse } from "../../api/search";
-import { searchApi } from "../../api/search";
+import { useSpaceApis } from "../spaces/SpaceContext";
 import type { SearchFilters } from "./searchFilters";
 import { toSearchRequest } from "./searchFilters";
 
@@ -12,7 +12,9 @@ export type SearchResultsState = {
   refetch: () => void;
 };
 
-export function useSearchResults(filters: SearchFilters, client: SearchApi = searchApi): SearchResultsState {
+export function useSearchResults(filters: SearchFilters, givenClient?: SearchApi): SearchResultsState {
+  const spaceApis = useSpaceApis();
+  const client = givenClient ?? spaceApis.search;
   const request = useMemo(() => toSearchRequest(filters), [filters]);
   const [data, setData] = useState<SearchResponse | null>(null);
   const [error, setError] = useState<Error | null>(null);

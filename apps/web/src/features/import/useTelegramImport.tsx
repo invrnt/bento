@@ -1,13 +1,13 @@
 import { Import } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { TelegramChat, TelegramMediaItem } from "../../api/telegram";
-import { importFromTelegram } from "../../api/telegram";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { formatPlural } from "../../lib/format";
 import { appRoutes } from "../activity/activityModel";
 import { activityStore } from "../activity/activityStore";
 import { telegramErrorMessage } from "../share/telegramErrors";
+import { useSpaceApis } from "../spaces/SpaceContext";
 import type { ListMedia, MediaFilter } from "./useTelegramMedia";
 import { useTelegramMedia } from "./useTelegramMedia";
 
@@ -49,7 +49,7 @@ export type TelegramImport = {
 
 /** Chat → media selection and the background import it queues. */
 export function useTelegramImport({
-  importMedia = importFromTelegram,
+  importMedia: givenImport,
   listMedia,
   onClose,
   onNavigate,
@@ -59,6 +59,8 @@ export function useTelegramImport({
   onClose: () => void;
   onNavigate: (href: string) => void;
 }): TelegramImport {
+  const spaceApis = useSpaceApis();
+  const importMedia = givenImport ?? spaceApis.importFromTelegram;
   const [step, setStep] = useState<"chat" | "media">("chat");
   const [chat, setChat] = useState<TelegramChat | null>(null);
   const [kind, setKind] = useState<MediaFilter>("all");

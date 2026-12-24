@@ -32,7 +32,8 @@ type ApiRequest = <TResponse>(
   options?: { body?: BodyInit | Record<string, unknown>; method?: string },
 ) => Promise<TResponse>;
 
-export function createAlbumsApi(request: ApiRequest = apiClient.request): AlbumsApi {
+/** The album routes of one space; without `spaceId` they send none, which means the personal one. */
+export function createAlbumsApi(request: ApiRequest = apiClient.request, spaceId?: string): AlbumsApi {
   return {
     async addAlbumItem(albumId, assetId) {
       const raw = await request<unknown>(`/photos/albums/${encodeURIComponent(albumId)}/items`, {
@@ -44,7 +45,7 @@ export function createAlbumsApi(request: ApiRequest = apiClient.request): Albums
 
     async createAlbum(title) {
       const raw = await request<unknown>("/photos/albums", {
-        body: { title },
+        body: { title, ...(spaceId ? { space_id: spaceId } : {}) },
         method: "POST",
       });
       return normalizeAlbum(raw);
@@ -65,6 +66,7 @@ export function createAlbumsApi(request: ApiRequest = apiClient.request): Albums
       if (options.cursor) {
         params.set("cursor", options.cursor);
       }
+      if (spaceId) params.set("space", spaceId);
 
       const raw = await request<unknown>(`/photos/albums?${params.toString()}`);
       return normalizeAlbumsResponse(raw);

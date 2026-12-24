@@ -12,12 +12,17 @@ export type TrashApi = {
   restore: (ids: string[]) => Promise<{ restored: number }>;
 };
 
-export const defaultTrashApi: TrashApi = {
-  empty: () => emptyTrash(),
-  list: (params) => listTrash(params),
-  purge: (ids) => purgeTrash(ids),
-  restore: (ids) => restoreTrash(ids),
-};
+/** The trash of one space; without `space`, the personal one. */
+export function createTrashApi(space?: string): TrashApi {
+  return {
+    empty: () => (space ? emptyTrash(undefined, space) : emptyTrash()),
+    list: (params) => listTrash(space ? { ...params, space } : params),
+    purge: (ids) => purgeTrash(ids),
+    restore: (ids) => restoreTrash(ids),
+  };
+}
+
+export const defaultTrashApi: TrashApi = createTrashApi();
 
 const pageSize = 100;
 

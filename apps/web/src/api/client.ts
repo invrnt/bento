@@ -25,6 +25,16 @@ export class ApiError extends Error {
   }
 }
 
+type ApiErrorListener = (error: ApiError) => void;
+
+const apiErrorListeners = new Set<ApiErrorListener>();
+
+/** Hears every failed answer of the API, before its caller does. */
+export function onApiError(listener: ApiErrorListener): () => void {
+  apiErrorListeners.add(listener);
+  return () => apiErrorListeners.delete(listener);
+}
+
 export function resolveApiBaseUrl(explicitBaseUrl?: string): string {
   const configuredBaseUrl = explicitBaseUrl ?? import.meta.env.VITE_API_BASE_URL ?? "/api";
   const normalizedBaseUrl = configuredBaseUrl.trim() || "/api";
@@ -61,7 +71,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     if (!response.ok) {
       const details = await readResponseBody(response);
-      throw new ApiError(response.statusText || "API request failed", response.status, details);
+      const error = new ApiError(response.statusText || "API request failed", response.status, details);
+      for (const listener of apiErrorListeners) listener(error);
+      throw error;
     }
 
     if (response.status === 204) {

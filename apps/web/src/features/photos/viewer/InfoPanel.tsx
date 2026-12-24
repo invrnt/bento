@@ -1,10 +1,22 @@
-import { CalendarClock, Camera, ExternalLink, FileImage, History, MapPin, Pencil, Smartphone, X } from "lucide-react";
+import {
+  CalendarClock,
+  Camera,
+  ExternalLink,
+  FileImage,
+  History,
+  MapPin,
+  Pencil,
+  Smartphone,
+  UserRound,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import type { Asset } from "../../../api/photos";
 import { IconButton } from "../../../components/IconButton";
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { formatBytes, formatMessage, formatNumber } from "../../../lib/format";
+import { addedByText } from "../../spaces/addedBy";
 import { estimatedSourceKey, formatCaptureDate, isEstimatedCapture } from "./formatCaptureDate";
 
 export type InfoPanelProps = {
@@ -20,6 +32,7 @@ export function InfoPanel({ asset, className, id, onClose, onEditDate }: InfoPan
   const captured = formatCaptureDate(asset);
   const estimated = isEstimatedCapture(asset);
   const devices = sourceDevices(asset);
+  const addedBy = addedByText(asset.added_by, asset.created_at);
   const camera = cameraLine(asset);
   const exposure = exposureLine(asset);
   const coordinates = coordinatesOf(asset);
@@ -97,6 +110,12 @@ export function InfoPanel({ asset, className, id, onClose, onEditDate }: InfoPan
                 {formatMessage("viewer.info.addedFrom", { device })}
               </span>
             ))}
+          </Row>
+        ) : null}
+
+        {addedBy ? (
+          <Row icon={<UserRound />} label={t("spaces.addedBy.label")}>
+            {addedBy}
           </Row>
         ) : null}
 

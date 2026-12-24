@@ -18,6 +18,8 @@ import { TopSearch } from "./TopSearch";
 export type AppShellProps = {
   activePath: string;
   children: ReactNode;
+  /** Where the logo goes; `/photos` when missing. */
+  homeHref?: string;
   navItems: SidebarItem[];
   onNavigate: (href: string) => void;
   onSearch: (query: string) => void;
@@ -27,6 +29,8 @@ export type AppShellProps = {
   searchQuery?: string;
   /** Sidebar footer above the theme switcher: account, usage and a one-line status. */
   sidebarStatus?: ReactNode;
+  /** Switches between spaces, at the top of the sidebar; nothing while shared spaces are off. */
+  spaceSwitcher?: ReactNode;
   /** Top-bar status pill. */
   status?: ReactNode;
 };
@@ -38,12 +42,14 @@ export type AppShellProps = {
 export function AppShell({
   activePath,
   children,
+  homeHref,
   navItems,
   onNavigate,
   onSearch,
   searchContext,
   searchQuery,
   sidebarStatus,
+  spaceSwitcher,
   status,
 }: AppShellProps) {
   const [navOpen, setNavOpen] = useState(false);
@@ -53,6 +59,7 @@ export function AppShell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: activePath is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
+    setNavOpen(false);
   }, [activePath]);
 
   useEffect(() => {
@@ -110,9 +117,11 @@ export function AppShell({
             <ThemeSwitcher />
           </>
         }
+        homeHref={homeHref}
         id="app-sidebar"
         items={navItems}
         onNavigate={navigate}
+        switcher={spaceSwitcher}
       />
       <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl md:border md:border-line md:shadow-sm">

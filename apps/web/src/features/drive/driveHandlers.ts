@@ -11,8 +11,9 @@ import { openEntry } from "./DriveEntryCards";
 import type { DriveDragItem } from "./dragMove";
 import { dragItemFromEntry } from "./dragMove";
 import { breadcrumbFolderIds, entryKey, openInNewTab } from "./driveBrowserModel";
+import { drivePath } from "./driveLocation";
 import type { DriveMenuActions, DriveSelectionActions, FolderRef } from "./driveMenus";
-import { driveEntryMenu, driveFolderMenu, driveSelectionMenu, folderHref, isMediaEntry } from "./driveMenus";
+import { driveEntryMenu, driveFolderMenu, driveSelectionMenu, isMediaEntry } from "./driveMenus";
 import type { DriveEntry } from "./driveModel";
 import type { QuickAccessState } from "./explorer/useQuickAccess";
 import type { DriveActionDialog } from "./useDriveActionDialog";
@@ -44,9 +45,13 @@ export type DriveHandlersInput = {
   api: DriveApi;
   breadcrumbs: DriveBreadcrumb[];
   browserTabs: boolean;
+  /** The space on screen, for messages. */
+  currentSpaceName?: string;
   /** Mod+X: marks entries to move with Mod+V into another folder. */
   cut: (entries: DriveEntry[]) => void;
   dialog: DriveActionDialog;
+  /** A result of another space than the one on screen ("Todos mis espacios"). */
+  isElsewhere?: (entry: DriveEntry) => boolean;
   mutations: DriveMutations;
   navigate: (folderId: string | null) => void;
   /** A search result's "Abrir ubicación": its folder opens with the entry focused and selected. */
@@ -59,6 +64,10 @@ export type DriveHandlersInput = {
   share: (target: ShareTarget) => void;
   /** Search results come from many folders, so drops on them skip the ancestor check. */
   showingSearch: boolean;
+  /** The space of a listed folder, when it is another one. */
+  spaceOfFolder?: (folderId: string) => string | undefined;
+  /** "Copiar a…" and "Mover a…" another space, for one entry or the selection. */
+  transferItems?: (entries: DriveEntry[]) => MenuItem[];
 };
 
 export type DriveHandlers = {
@@ -74,8 +83,10 @@ export function buildDriveHandlers({
   api,
   breadcrumbs,
   browserTabs,
+  currentSpaceName,
   cut,
   dialog,
+  isElsewhere,
   mutations,
   navigate,
   openLocation,
@@ -85,15 +96,27 @@ export function buildDriveHandlers({
   selection,
   share,
   showingSearch,
+  spaceOfFolder,
+  transferItems,
 }: DriveHandlersInput): DriveHandlers {
   const { selectedEntries, selectedKeys } = selection;
+  const folderPath = (id: string) => drivePath(id, spaceOfFolder?.(id));
+
+  /** Moving needs one space: a selection with results of others says so instead of failing halfway. */
+  function inThisSpace(entries: DriveEntry[], run: () => void) {
+    if (entries.some((entry) => isElsewhere?.(entry))) {
+      showToast({ message: formatMessage("spaces.mixed", { name: currentSpaceName ?? t("spaces.personal") }) });
+      return;
+    }
+    run();
+  }
 
   const menuActions: DriveMenuActions = {
     addToAlbum: (entry, album) => void albums.addToAlbum(entry, album),
     albums: albums.albums,
     browserTabs,
     copyLink: (id) =>
-      void mutations.copyWithToast(`${window.location.origin}${folderHref(id)}`, "drive.menu.linkCopied"),
+      void mutations.copyWithToast(`${window.location.origin}${folderPath(id)}`, "drive.menu.linkCopied"),
     copyName: (entry) => void mutations.copyWithToast(entry.name, "drive.menu.nameCopied"),
     createAlbum: (entry) => dialog.open({ entry, type: "create-album" }),
     cut: (entry) => cut([entry]),
@@ -101,11 +124,12 @@ export function buildDriveHandlers({
       dialog.open({ parentId: parent.id, parentName: parent.name, type: "create-folder" }),
     delete: (entry) => void mutations.removeEntry(entry),
     download: (entry) => downloadDriveEntries(api, [entry]),
+    isElsewhere,
     isPinned: quickAccess.isPinned,
     isSelected: selection.isSelected,
     move: (entry) => dialog.open({ entry, type: "move" }),
     navigate,
-    openInNewTab: (id) => openInNewTab(folderHref(id)),
+    openInNewTab: (id) => openInNewTab(folderPath(id)),
     openLocation,
     quickLook: (entry) => openQuickLook(entry.id),
     rename,
@@ -113,17 +137,19 @@ export function buildDriveHandlers({
     toggleFavorite: (entry) => void mutations.toggleFavorite(entry),
     togglePin: (folder) => void togglePin(quickAccess, folder),
     toggleSelection: selection.toggle,
+    transferItems,
   };
 
   const selectionActions: DriveSelectionActions = {
     clear: selection.clear,
-    cut: () => cut(selectedEntries),
+    cut: () => inThisSpace(selectedEntries, () => cut(selectedEntries)),
     delete: () => {
       selection.clear();
       void mutations.removeEntries(selectedEntries);
     },
     download: () => downloadDriveEntries(api, selectedEntries),
-    move: () => dialog.open({ entries: selectedEntries, type: "bulk-move" }),
+    move: () => inThisSpace(selectedEntries, () => dialog.open({ entries: selectedEntries, type: "bulk-move" })),
+    transferItems,
   };
 
   const inMultiSelection = (entry: DriveEntry) => selectedEntries.length > 1 && selectedKeys.has(entryKey(entry));

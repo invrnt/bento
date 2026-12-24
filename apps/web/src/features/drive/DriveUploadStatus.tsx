@@ -8,7 +8,7 @@ import type { UploadProgress, UploadSummary } from "./folderUpload";
 import { UploadSkippedNotice } from "./UploadSkippedNotice";
 import type { DriveUpload } from "./useDriveUpload";
 
-export function DropOverlay() {
+export function DropOverlay({ destination = null }: { destination?: string | null }) {
   return (
     <div
       aria-live="assertive"
@@ -21,6 +21,7 @@ export function DropOverlay() {
         </span>
         <p className="mt-5 text-xl font-semibold tracking-tight text-ink">{t("drive.upload.dropTitle")}</p>
         <p className="mt-1.5 text-base text-ink-muted">{t("drive.upload.dropBody")}</p>
+        {destination ? <p className="mt-3 text-base font-medium text-accent-ink">{destination}</p> : null}
       </div>
     </div>
   );
@@ -69,11 +70,14 @@ export function UploadInputs({ upload }: { upload: DriveUpload }) {
 }
 
 export function UploadStatusPanel({
+  destination = null,
   error,
   onDismiss,
   progress,
   summary,
 }: {
+  /** "Se guardará en Familia", while files go up. */
+  destination?: string | null;
   error: string | null;
   onDismiss: () => void;
   progress: UploadProgress | null;
@@ -124,6 +128,7 @@ export function UploadStatusPanel({
             <h2 className="truncate text-base font-semibold text-ink">{title}</h2>
             {progress ? <span className="text-sm font-medium tabular-nums text-accent-ink">{percent}%</span> : null}
           </div>
+          {progress && destination ? <p className="mt-0.5 text-sm text-ink-muted">{destination}</p> : null}
           {progress ? (
             <>
               <ProgressBar className="mt-2.5" label={t("drive.upload.progressLabel")} value={percent} />
