@@ -203,8 +203,9 @@ pub struct OpTarget {
     /// For upserts that would rewrite what an existing asset is: whoever created that asset (`Some(None)` when
     /// unknown). `None` when the op rewrites nothing. Set for a `blob` or `thumbnail` op on an existing row (its
     /// parts, hash and key epoch are where the content is, and its `asset_id` decides who may purge it), for a new
-    /// `original` blob of an existing asset (readers take the newest one), and for an `asset` op that changes one of
-    /// [`ASSET_CONTENT_FIELDS`].
+    /// `original` blob of an asset (readers take the newest one), and for an `asset` op that changes one of
+    /// [`ASSET_CONTENT_FIELDS`]. A row that moves from the asset of one person to that of another, or to one the
+    /// receiver does not have, has no single creator: only the owner may do it.
     pub rewrites_content_of: Option<Option<i64>>,
 }
 

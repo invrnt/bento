@@ -123,6 +123,7 @@
     <string name="spaces_transfer_failure_unreadable">The original could not be read</string>
     <string name="spaces_transfer_failure_upload">The copy could not be uploaded. You can retry it in Activity</string>
     <string name="spaces_transfer_failure_copy_gone">Someone deleted the copy before it finished</string>
+    <string name="spaces_transfer_failure_copy_unverified">The copy already in the space is not the same file</string>
     <string name="spaces_transfer_failure_generic">Something went wrong while copying it</string>
     <string name="spaces_transfer_error_asset_gone">Something you chose is no longer here. Choose again and repeat.</string>
     <string name="spaces_transfer_error_disk_full">There is not enough room on this phone.</string>

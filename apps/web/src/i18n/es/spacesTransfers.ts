@@ -63,6 +63,7 @@ export const esSpacesTransfers = {
   "spaceTransfers.error.tooManyItems":
     "Son demasiados elementos para una sola vez: el máximo es {max}. Elige menos, por ejemplo unos meses, y repite.",
   "spaceTransfers.failure.copyGone": "Alguien borró la copia antes de terminar",
+  "spaceTransfers.failure.copyUnverified": "La copia que ya había en el espacio no es el mismo archivo",
   "spaceTransfers.failure.counted": "{reason} ({count})",
   "spaceTransfers.failure.diskFull": "Falta espacio en este dispositivo",
   "spaceTransfers.failure.generic": "Algo falló al copiarlo",

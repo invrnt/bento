@@ -63,6 +63,7 @@ export const enSpacesTransfers: Record<keyof typeof esSpacesTransfers, string> =
   "spaceTransfers.error.tooManyItems":
     "Too many items for one go: the most is {max}. Choose fewer, for example a few months, and repeat.",
   "spaceTransfers.failure.copyGone": "Someone deleted the copy before it finished",
+  "spaceTransfers.failure.copyUnverified": "The copy already in the space is not the same file",
   "spaceTransfers.failure.counted": "{reason} ({count})",
   "spaceTransfers.failure.diskFull": "Not enough room on this device",
   "spaceTransfers.failure.generic": "Something went wrong while copying it",

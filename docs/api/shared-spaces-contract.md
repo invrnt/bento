@@ -420,7 +420,10 @@ the disk (the backup budget: 10 % of the free space, between 200 MiB and 2 GiB),
 **When the original goes to the trash** (this replaces "stored locally" of the first draft). A move trashes its original
 only when the copy is **durable**: it is live in a target space that is still open here, and its original, with the same
 sha256, is confirmed in the Telegram channel of that space. A crash, a full disk, a space that ends or an upload that
-fails leave the original where it was. So a move of files that were only on this device lasts as long as their upload.
+fails leave the original where it was. A copy the target already had and another member added is known only by the hash
+that person wrote: the move first downloads it from the channel and compares its bytes with the original, and if they
+are not the same the item fails and the original stays. If its file has not arrived yet, the move waits for it. So a move
+of files that were only on this device lasts as long as their upload.
 
 **Failures** (`failures[].code`), all with the original untouched:
 
@@ -432,6 +435,7 @@ fails leave the original where it was. So a move of files that were only on this
 | `storage_unavailable`, `integrity_failed` | The original could not be downloaded, or its bytes are not the recorded ones |
 | `space_transfer_upload_failed` | The copy is in the target here, but its upload was given up. Retrying that upload in Activity finishes the move |
 | `space_transfer_copy_gone` | Somebody trashed the copy before the move ended |
+| `space_transfer_copy_unverified` | Moves only: the target lists the same file, added by another member, but the bytes there are not those of the original |
 
 Other codes are possible; clients show a generic text for them. Failed files also appear in Activity, where
 `POST /jobs/{id}/retry` tries again and reopens the transfer.
@@ -447,7 +451,8 @@ parent or created, when the transfer is accepted. A move trashes the source fold
 something failed, or was added meanwhile, stays.
 
 **Duplicates**: a file the target already has is the copy, nothing is stored, and the item counts as done. One that is in
-the target's trash comes back from it. A move still waits until that copy is durable.
+the target's trash comes back from it. A move still waits until that copy is durable, and reads it first when another
+member added it. A copy does not: it only says that the target lists the file.
 
 **Cancel** stops the files that have not started. The one being copied finishes, and so do the moves whose copy is on its
 way up: the state stays `running` until they end. The copies already made stay in the target and are uploaded: to take
@@ -759,7 +764,7 @@ route the Telegram and vault codes of the account routes. `space_former_member`:
 or the space closed) asks to join it again, or the owner approves such a person. `space_grant_invalid` has
 `details.reason` (`owner`, `keyring`, `layout`, `content`) inside the engine; a join keeps only the code.
 
-`space_transfer_upload_failed` and `space_transfer_copy_gone` are only in the `failures` of a transfer, and `space_ended`
+`space_transfer_upload_failed`, `space_transfer_copy_gone` and `space_transfer_copy_unverified` are only in the `failures` of a transfer, and `space_ended`
 only in the `error` of a backup source; no route answers them.
 
 `sync_message_missing` is internal: a Sync document whose message Telegram says was deleted. Sync skips it and no route returns it.

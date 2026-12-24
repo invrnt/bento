@@ -201,6 +201,41 @@ async fn a_copy_is_durable_only_live_in_its_space_with_its_own_bytes_in_the_clou
 }
 
 #[tokio::test]
+async fn a_copy_tells_whether_this_person_or_somebody_else_added_it() {
+    use TransferItemStatus::Stored;
+    let (_dir, db, repository) = repository(&[Stored; 4]).await;
+    for (idx, space) in [(0, "personal"), (1, SPACE), (2, SPACE), (3, SPACE)] {
+        copy_with_blob(&db, idx, space, "telegram", &format!("sha_{idx}"));
+    }
+    sql(
+        &db,
+        "UPDATE assets SET added_by_user_id = 1 WHERE id = 'copy_1'; \
+         UPDATE assets SET added_by_user_id = 2 WHERE id = 'copy_2'",
+    );
+    let authors = || async {
+        let copies = repository.settleable("xfer_1", true, 10).await.unwrap();
+        copies
+            .iter()
+            .map(|copy| (copy.own, copy.of_another_member))
+            .collect::<Vec<_>>()
+    };
+    // Until this device knows whose account it is, nobody's name is this person's.
+    assert_eq!(
+        authors().await,
+        [(true, false), (false, true), (false, true), (false, false)]
+    );
+    sql(
+        &db,
+        "INSERT INTO space_sync_state (space_id, key, value, updated_at) \
+         VALUES ('personal', 'vault.layout', '{\"account_user_id\": 1}', '2026-01-01')",
+    );
+    assert_eq!(
+        authors().await,
+        [(true, false), (true, false), (false, true), (false, false)]
+    );
+}
+
+#[tokio::test]
 async fn copies_that_wait_do_not_hide_the_ones_that_are_ready() {
     use TransferItemStatus::Stored;
     let (_dir, db, repository) = repository(&[Stored; 12]).await;

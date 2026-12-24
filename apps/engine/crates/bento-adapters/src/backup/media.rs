@@ -17,7 +17,7 @@ use rusqlite::types::Value;
 use super::repositories::{FILE_COLUMNS, IN_CHUNK, query_files};
 use super::sql::{DbExt, db_err, opt_time, placeholders, sql_err, text_values, to_db_time};
 use crate::db::Database;
-use crate::repositories::space_filter::{in_live_folder, in_scope};
+use crate::repositories::space_filter::{ORIGINAL_OF_ITS_ASSET, added_by_me, in_live_folder, in_scope};
 use crate::storage::make_temp_file;
 
 /// Reads a content stream once per call; staged copies land next to the blob store (same volume).
@@ -89,10 +89,16 @@ pub struct SQLiteMediaBackupCatalog {
     db: Database,
 }
 
-/// `added_by_user_id` is empty until this device's own creation was sent.
-const OWN_ORIGINAL: &str = "(assets.space_id = 'personal' OR assets.added_by_user_id IS NULL \
-     OR assets.added_by_user_id = (SELECT json_extract(value, '$.account_user_id') FROM space_sync_state \
-     WHERE space_id = 'personal' AND key = 'vault.layout'))";
+/// Items of this person. One without an author counts only while its creation waits in this device's outbox: an owner's
+/// snapshot, or a batch that could not be opened, may leave such rows of other people too.
+fn own_original() -> String {
+    format!(
+        "({} OR (assets.added_by_user_id IS NULL AND (assets.space_id, assets.id) IN \
+         (SELECT space_id, entity_id FROM sync_outbox WHERE entity = 'asset' \
+         AND json_extract(fields, '$.created_at') IS NOT NULL)))",
+        added_by_me("assets")
+    )
+}
 
 impl SQLiteMediaBackupCatalog {
     pub fn new(db: Database) -> Self {
@@ -122,11 +128,13 @@ impl SQLiteMediaBackupCatalog {
         scope: &SpaceScope,
     ) -> Result<HashMap<String, String>, DomainError> {
         let mut verified = HashMap::new();
+        let own_original = own_original();
         for chunk in asset_ids.chunks(IN_CHUNK) {
             let sql = format!(
                 "SELECT assets.id, assets.sha256 FROM assets JOIN blob_refs ON blob_refs.asset_id = assets.id \
                  WHERE assets.id IN ({}) AND assets.deleted_at IS NULL AND blob_refs.kind = ? \
-                 AND blob_refs.backend = ? AND blob_refs.remote_deleted_at IS NULL AND {} AND {} AND {OWN_ORIGINAL}",
+                 AND blob_refs.backend = ? AND blob_refs.remote_deleted_at IS NULL AND {} AND {} \
+                 AND {ORIGINAL_OF_ITS_ASSET} AND {own_original}",
                 placeholders(chunk.len()),
                 in_scope("assets", "assets", scope),
                 in_live_folder("assets")
@@ -261,6 +269,9 @@ mod tests {
                 ("mine", "personal", None, None, "telegram"),
                 ("lost", "personal", None, None, "telegram"),
                 ("family", "spc_a", None, None, "telegram"),
+                ("nobody", "spc_a", None, None, "telegram"),
+                ("renamed", "spc_a", None, None, "telegram"),
+                ("other_bytes", "spc_a", None, None, "telegram"),
                 ("theirs", "spc_a", None, None, "telegram"),
                 ("sent", "spc_a", None, None, "telegram"),
                 ("ended", "spc_b", None, None, "telegram"),
@@ -286,7 +297,12 @@ mod tests {
             )?;
             conn.execute_batch(
                 "UPDATE assets SET added_by_user_id = 2 WHERE id = 'theirs'; \
-                 UPDATE assets SET added_by_user_id = 1 WHERE id = 'sent'; \
+                 UPDATE assets SET added_by_user_id = 1 WHERE id IN ('sent', 'other_bytes'); \
+                 UPDATE blob_refs SET sha256 = 'x' WHERE id = 'b_other_bytes'; \
+                 INSERT INTO sync_outbox (op_id, hlc, entity, entity_id, kind, fields, size_bytes, created_at, space_id) \
+                 VALUES ('op_1', '1', 'asset', 'family', 'upsert', '{\"created_at\": \"2026-01-01\"}', 1, '2026-01-01', \
+                 'spc_a'), ('op_2', '2', 'asset', 'renamed', 'upsert', '{\"filename\": \"b\"}', 1, '2026-01-01', 'spc_a'), \
+                 ('op_3', '3', 'asset', 'nobody', 'upsert', '{\"created_at\": \"2026-01-01\"}', 1, '2026-01-01', 'spc_c'); \
                  INSERT INTO space_sync_state (space_id, key, value, updated_at) \
                  VALUES ('personal', 'vault.layout', '{\"account_user_id\": 1}', '2026-01-01');",
             )?;
@@ -295,7 +311,18 @@ mod tests {
         .unwrap();
         let catalog = SQLiteMediaBackupCatalog::new(db);
         let ids: Vec<String> = [
-            "mine", "lost", "family", "theirs", "sent", "ended", "trashed", "in_trash", "here",
+            "mine",
+            "lost",
+            "family",
+            "nobody",
+            "renamed",
+            "other_bytes",
+            "theirs",
+            "sent",
+            "ended",
+            "trashed",
+            "in_trash",
+            "here",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -313,7 +340,8 @@ mod tests {
             }
         };
         assert_eq!(found(SpaceScope::default()).await, ["mine"]);
-        // What another member says is in the cloud does not free a file of this person.
+        // What another member says is in the cloud does not free a file of this person. Nor does an item without an
+        // author, unless this device still has its creation to send.
         assert_eq!(
             found(SpaceScope::all(["spc_a".to_owned()])).await,
             ["family", "mine", "sent"]

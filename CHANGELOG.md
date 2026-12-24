@@ -46,6 +46,9 @@ turns `[Unreleased]` into the dated release section.
 
 - **Sync**: ids, sizes, dates and lists that arrive from other devices are checked before they are stored, and Bento
   reads and deletes Telegram messages of your files only in the Files channel they belong to.
+- **Sync**: in shared spaces only the person who added an item, or the organizer, can change the file behind it, and
+  moving a file to a space that already has a copy from someone else checks that copy before the original goes to the
+  trash.
 - **CLI**: control characters in file, folder and people names can no longer change what the terminal shows.
 
 ## [0.5.0] - 2026-12-17

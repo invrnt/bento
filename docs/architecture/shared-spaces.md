@@ -119,8 +119,8 @@ The Sync channel's message order is the order of authority. A receiver checks ea
 | `space`: any field | the owner |
 | `purge` of a `folder`, `asset` or `album` | the owner, or the member who created that entity |
 | `purge` of an `album_item`, `asset_source`, `blob`, `thumbnail`, `asset_index` | as for its asset (its album for `album_item`) |
-| upsert of a `blob` or `thumbnail` row that exists already (any field) | the owner, or the member who created its asset |
-| upsert that creates an `original` `blob` for an asset that exists already | the owner, or the member who created that asset |
+| upsert of a `blob` or `thumbnail` row that exists already (any field) | the owner, or the member who created its asset; to move it to another asset, the member who created both |
+| upsert that creates an `original` `blob` | the owner, or the member who created its asset |
 | upsert that changes an existing `asset`'s `sha256`, `size_bytes`, `mime_type`, `kind`, `original_filename` or `motion_video_bytes` | the owner, or the member who created it |
 | every other upsert (rename, move, `deleted_at`: trash and restore, favorite, dates, rotation, versions, albums; new assets, previews and thumbnails) | any member |
 
@@ -178,7 +178,8 @@ The channels of a vault or a space never change, so no legitimate blob has parts
 vault it no longer uses could not be read before either; now its purge ends too.
 
 Previews, thumbnails and thumbnail packs only show on items of their own space. An original that another member added does
-not count as this person's copy when a phone frees up space.
+not count as this person's copy when a phone frees up space, nor one without an author, unless its creation is still in
+this device's outbox.
 
 ### Trash
 
@@ -325,12 +326,18 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
   the accepted one only by pulling.
 - **Content of an asset.** A purge of a `blob` or `thumbnail` is authorized by its asset's creator, and a blob's parts,
   hash and key epoch say where the content is. So any upsert of an existing row of these (re-pointing it, emptying
-  `parts`), a new `original` blob for an existing asset (readers take the newest) and a changed content field of an
+  `parts`), a new `original` blob (readers take the newest) and a changed content field of an
   existing `asset` are refused (`immutable`) unless the signer is the owner or created that asset. No flow of this
   release writes those on another member's asset: a re-upload or a remote original after a preview come from the
   uploader's own device, a duplicate reuses the asset without touching them, and an edit is a new asset. An `asset` op
   that repeats the content fields unchanged is fine. Any member's device may still add previews, playback copies and
   thumbnails to an asset it did not create (derived data), but only the asset's creator or the owner changes them later.
+  A row moves to another asset only when the signer created both. **An asset that is not here has no known creator**, so
+  an `original` for it, or a row that moves to it, is taken from the owner only. An `asset` always leaves before its
+  original, so this refuses nothing legitimate, and as everyone reads the channel in the same order, every device
+  refuses the same ops. Previews and thumbnails of an asset that has not arrived are taken, as of any other.
+- **An original has the content its asset names.** In a shared space readers pass over an `original` whose `sha256` is not
+  the asset's, whoever wrote it, and a download whose row has no `sha256` is compared with the asset's.
 - **Own writes** (`SpaceWriter::record_ops`) are applied and queued in the space's outbox in one transaction: when the
   applier refuses any op, nothing is applied or queued.
 - **Secrets on re-publish.** An own personal batch that lands below the epoch floor is queued again. Its
@@ -683,7 +690,11 @@ stored → done`, and every step is written down before and after it happens:
 - The id of the copy is chosen when the transfer is accepted, and the target is asked for the bytes before anything is
   stored. A repeated attempt completes the same copy.
 - `stored` is only for moves: the copy exists here and waits until its original is confirmed in the target's channel.
-  Then the source is trashed, never before. The worker looks again after every upload and every 30 s.
+  Then the source is trashed, never before. For a copy this person did not add, that also takes having read it: its job
+  downloads it from the channel into `cache/transfers` and compares size and sha256 with the source. The item then says
+  `copy_verified` (so does one whose bytes this device stored). A copy whose file had not arrived goes back to `copying`
+  when it does, and its job reads it. This device never adds a file to an item of another member. The
+  worker looks again after every upload and every 30 s.
 - `settle` queues again the items whose job was lost, finishes undos that were cut in half, closes transfers and forgets
   the ones that ended more than 7 days ago.
 - A process may stop between trashing the source and writing `done`. The item says `trashing_original` from before, so

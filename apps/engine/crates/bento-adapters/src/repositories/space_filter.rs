@@ -41,9 +41,23 @@ pub fn in_live_folder(alias: &str) -> String {
     )
 }
 
+/// `alias` (a row of `assets`) is of the personal space, or says that this person added it. An item of a shared space
+/// names nobody until its creation is met in the channel.
+pub fn added_by_me(alias: &str) -> String {
+    format!(
+        "({alias}.space_id = 'personal' OR {alias}.added_by_user_id = (SELECT json_extract(value, '$.account_user_id') \
+         FROM space_sync_state WHERE space_id = 'personal' AND key = 'vault.layout'))"
+    )
+}
+
 /// Over `blob_refs` joined with `assets`: the blob is of the asset's own space, so what a member of one space writes
 /// never shows on an item of another. Local refs are this device's own.
 pub const BLOB_OF_ITS_SPACE: &str = "(blob_refs.backend = 'local' OR blob_refs.space_id = assets.space_id)";
+
+/// Over `blob_refs` joined with `assets`: in a shared space an original has the content its asset names, whoever wrote
+/// the row and whichever of the two arrived first.
+pub const ORIGINAL_OF_ITS_ASSET: &str = "(blob_refs.kind != 'original' OR assets.space_id = 'personal' \
+     OR blob_refs.sha256 IS NULL OR blob_refs.sha256 = assets.sha256)";
 
 /// `(hint, condition)` for queries that would otherwise read the whole library: `hint` goes right after `FROM
 /// <table>`. One shared space is read through its own index; the personal space and `all` keep the listing index.

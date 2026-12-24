@@ -13,8 +13,9 @@ use sha2::{Digest, Sha256};
 
 use bento_domain::activity::TransferStats;
 use bento_domain::assets::Asset;
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, INTEGRITY_FAILED};
 use bento_domain::file_io::IO_CHUNK_BYTES;
+use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort};
 use bento_ports::content::AssetContentPort;
@@ -457,18 +458,10 @@ impl AssetContentService {
     ) -> Result<CheckedOriginal, DomainError> {
         let (asset, blob_ref) = self.original(asset_id).await?;
         let lease = self.cache.lease(&blob_ref.id);
-        let require_space = |needed: i64| match free_bytes {
-            Some(free) if free < needed.saturating_add(COPY_DISK_RESERVE_BYTES) => Err(DomainError::new(
-                DISK_FULL_CODE,
-                "Not enough space on this device",
-                bento_domain::details! {"free_bytes" => free, "needed_bytes" => needed},
-            )),
-            _ => Ok(()),
-        };
         if let Some(path) = self.local_path(&blob_ref).await?
             && matches_original(&path, &asset).await
         {
-            require_space(blob_ref.size_bytes)?;
+            require_space(free_bytes, blob_ref.size_bytes)?;
             return Ok(CheckedOriginal {
                 asset,
                 path,
@@ -479,9 +472,55 @@ impl AssetContentService {
         if blob_ref.backend == StorageBackend::Local {
             return Err(DomainError::integrity("blob"));
         }
-        let store = self.require_remote()?;
         // The download and the copy are on disk together for a while.
-        require_space(blob_ref.size_bytes.saturating_mul(2))?;
+        require_space(free_bytes, blob_ref.size_bytes.saturating_mul(2))?;
+        let downloaded = self.download_checked(&blob_ref, &asset, temp_dir).await?;
+        Ok(CheckedOriginal {
+            asset,
+            path: downloaded.path.clone(),
+            _downloaded: Some(downloaded),
+            _lease: lease,
+        })
+    }
+
+    /// Whether the original of `asset_id` holds the bytes of `source`. What the cloud has is downloaded again, whatever
+    /// this device keeps of it: it is what every other device will read.
+    pub async fn holds_original_of(
+        &self,
+        asset_id: &str,
+        source: &Asset,
+        temp_dir: &Path,
+        free_bytes: Option<i64>,
+    ) -> Result<bool, DomainError> {
+        let asset = self.asset(asset_id).await?;
+        let Some(blob_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Original).await? else {
+            return Ok(false);
+        };
+        if blob_ref.size_bytes != source.metadata.size_bytes {
+            return Ok(false);
+        }
+        if blob_ref.backend == StorageBackend::Local {
+            return Ok(match self.local_files.resolve(&blob_ref) {
+                Ok(path) => matches_original(&path, source).await,
+                Err(_) => false,
+            });
+        }
+        require_space(free_bytes, blob_ref.size_bytes)?;
+        match self.download_checked(&blob_ref, source, temp_dir).await {
+            Ok(_) => Ok(true),
+            Err(error) if error.is(INTEGRITY_FAILED) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Downloads into `temp_dir`, outside the cache, and compares the bytes with the ones recorded for `asset`.
+    async fn download_checked(
+        &self,
+        blob_ref: &BlobRef,
+        asset: &Asset,
+        temp_dir: &Path,
+    ) -> Result<PartialFile, DomainError> {
+        let store = self.require_remote()?;
         tokio::fs::create_dir_all(temp_dir)
             .await
             .map_err(|error| io_error("download", error))?;
@@ -495,7 +534,7 @@ impl AssetContentService {
             tracker: &self.tracker,
             token: Some(token),
         };
-        let stored = store.download(&blob_ref, &path).await?;
+        let stored = store.download(blob_ref, &path).await?;
         if stored != path {
             downloaded = PartialFile {
                 path: stored.clone(),
@@ -504,15 +543,10 @@ impl AssetContentService {
         }
         self.tracker.advance(token, blob_ref.size_bytes);
         drop(transfer);
-        if !matches_original(&stored, &asset).await {
+        if !matches_original(&stored, asset).await {
             return Err(DomainError::integrity("blob"));
         }
-        Ok(CheckedOriginal {
-            asset,
-            path: stored,
-            _downloaded: Some(downloaded),
-            _lease: lease,
-        })
+        Ok(downloaded)
     }
 
     async fn asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
@@ -527,9 +561,13 @@ impl AssetContentService {
 
     async fn original(&self, asset_id: &str) -> Result<(Asset, BlobRef), DomainError> {
         let asset = self.asset(asset_id).await?;
-        let Some(blob_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Original).await? else {
+        let Some(mut blob_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Original).await? else {
             return Err(DomainError::asset_not_found(asset_id));
         };
+        if asset.space_id != PERSONAL_SPACE_ID && blob_ref.sha256.is_none() {
+            // What is downloaded is compared with what the item names, also when the row of the file says nothing.
+            blob_ref.sha256 = Some(asset.metadata.sha256.clone());
+        }
         Ok((asset, blob_ref))
     }
 
@@ -546,6 +584,17 @@ impl AssetContentPort for AssetContentService {
 
     async fn read_range(&self, asset_id: &str, start: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         AssetContentService::read_range(self, asset_id, start, length).await
+    }
+}
+
+fn require_space(free_bytes: Option<i64>, needed: i64) -> Result<(), DomainError> {
+    match free_bytes {
+        Some(free) if free < needed.saturating_add(COPY_DISK_RESERVE_BYTES) => Err(DomainError::new(
+            DISK_FULL_CODE,
+            "Not enough space on this device",
+            bento_domain::details! {"free_bytes" => free, "needed_bytes" => needed},
+        )),
+        _ => Ok(()),
     }
 }
 

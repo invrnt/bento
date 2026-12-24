@@ -671,6 +671,7 @@ CREATE TABLE trash_seen (
 	PRIMARY KEY (entity, entity_id)
 );
 CREATE INDEX ix_trash_seen_space_id ON trash_seen (space_id);
+CREATE INDEX ix_blob_parts_message_id ON blob_parts (message_id);
 INSERT INTO "alembic_version" VALUES ('0020_trash_seen');
 INSERT INTO "settings_meta" VALUES (1, 0, '2026-12-08 18:52:14');
 INSERT INTO "smart_search_status" VALUES (1, 'off', NULL, 0, 0, 0, 0, 0, NULL, NULL, 0, '2026-12-08 18:52:14');

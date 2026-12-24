@@ -8,6 +8,8 @@
 //! - A moved original goes to its trash only once the copy is **durable**: live in a target space that is still open
 //!   here, with its original confirmed in the Telegram channel of that space. Until then the item is `stored`, and
 //!   whatever goes wrong leaves the original where it was.
+//! - When the target already had the file and it was not this person who added it, the hash it is listed with is only the
+//!   word of whoever did: a move downloads that copy and compares it before the original goes anywhere.
 //!
 //! A copy waits, without spending an attempt, while the originals prepared on this device already fill what they may
 //! take of the disk (they are uploaded meanwhile) and while the cloud is out of reach.
@@ -34,9 +36,10 @@ use bento_domain::errors::{
 };
 use bento_domain::jobs::{Job, JobStatus, JobType};
 use bento_domain::space_transfer::{
-    MAX_LISTED_TRANSFERS, MAX_TRANSFER_FAILURES, MAX_TRANSFER_IDS, MAX_TRANSFER_SELECTION, SPACE_TRANSFER_COPY_GONE,
-    SPACE_TRANSFER_NOT_FOUND, SPACE_TRANSFER_UPLOAD_FAILED, SpaceTransfer, StoredCopy, TRANSFER_RETENTION_DAYS,
-    TRASHING_ORIGINAL, TransferCounts, TransferFolder, TransferItem, TransferItemStatus, TransferMode, TransferState,
+    COPY_VERIFIED, MAX_LISTED_TRANSFERS, MAX_TRANSFER_FAILURES, MAX_TRANSFER_IDS, MAX_TRANSFER_SELECTION,
+    SPACE_TRANSFER_COPY_GONE, SPACE_TRANSFER_COPY_UNVERIFIED, SPACE_TRANSFER_NOT_FOUND, SPACE_TRANSFER_UPLOAD_FAILED,
+    SpaceTransfer, StoredCopy, TRANSFER_RETENTION_DAYS, TRASHING_ORIGINAL, TransferCounts, TransferFolder,
+    TransferItem, TransferItemStatus, TransferMode, TransferState,
 };
 use bento_domain::spaces::{SPACE_ID_PARAM, SPACE_MISMATCH, SPACE_NOT_FOUND, require_same_space};
 use bento_ports::backup::StagedUploadsPort;
@@ -76,7 +79,7 @@ const UNDO_BATCHES: usize = 4;
 const OFFLINE_RETRY_SECONDS: f64 = 30.0;
 
 /// Failures another attempt would only repeat.
-const PERMANENT: [&str; 7] = [
+const PERMANENT: [&str; 8] = [
     ASSET_NOT_FOUND,
     FOLDER_NOT_FOUND,
     SPACE_NOT_FOUND,
@@ -84,6 +87,7 @@ const PERMANENT: [&str; 7] = [
     DISK_FULL_CODE,
     INTEGRITY_FAILED,
     VALIDATION_FAILED,
+    SPACE_TRANSFER_COPY_UNVERIFIED,
 ];
 
 const RUNNABLE: [TransferItemStatus; 3] = [
@@ -834,12 +838,15 @@ impl SpaceTransferService {
         deps.spaces.require_mounted(&source.space_id).await?;
         let existing = deps.assets.get_by_sha256_any(&source.metadata.sha256, target).await?;
         match existing {
-            Some(existing) => self.adopt(transfer, item, source, existing).await?,
+            Some(existing) => self.adopt(transfer, item, &source, existing).await?,
             None => {
                 item.created = true;
                 self.note(item).await?;
-                self.store(transfer, item, source).await?;
+                self.store(transfer, item, &source).await?;
             }
+        }
+        if transfer.mode == TransferMode::Move {
+            self.verify(item, &source).await?;
         }
         if let Some(album_id) = &transfer.target_album_id {
             // An album deleted meanwhile takes nothing; the copy stays in the space.
@@ -850,12 +857,36 @@ impl SpaceTransferService {
         Ok(())
     }
 
+    /// A copy this person did not add takes the place of the original only once its bytes were read. Whoever added it
+    /// may not have sent them yet: then the item waits, and comes back here when they arrive.
+    async fn verify(&self, item: &mut TransferItem, source: &Asset) -> Result<(), DomainError> {
+        let deps = &self.deps;
+        let Some(copy) = deps.transfers.stored_copy(&item.transfer_id, item.idx).await? else {
+            return Ok(());
+        };
+        if copy.own || item.error.as_deref() == Some(COPY_VERIFIED) || !copy.has_file {
+            return Ok(());
+        }
+        let same = deps
+            .content
+            .holds_original_of(&item.copy_asset_id, source, &deps.temp_dir, (deps.free_bytes)())
+            .await?;
+        if !same {
+            return Err(DomainError::simple(
+                SPACE_TRANSFER_COPY_UNVERIFIED,
+                "The copy in the target space is not the same file",
+            ));
+        }
+        item.error = Some(COPY_VERIFIED.into());
+        Ok(())
+    }
+
     /// The target has these bytes: from an earlier attempt, or from before.
     async fn adopt(
         &self,
         transfer: &SpaceTransfer,
         item: &mut TransferItem,
-        source: Asset,
+        source: &Asset,
         existing: Asset,
     ) -> Result<(), DomainError> {
         let deps = &self.deps;
@@ -883,7 +914,8 @@ impl SpaceTransferService {
                 })
                 .await?;
         }
-        if !copy.has_file && item.created {
+        // Nobody else would accept a file from here for an item somebody else added.
+        if !copy.has_file && item.created && !copy.of_another_member {
             self.store(transfer, item, source).await?;
         }
         Ok(())
@@ -905,7 +937,12 @@ impl SpaceTransferService {
         Ok(self.deps.folders.get(folder_id).await?.map(|folder| folder.id))
     }
 
-    async fn store(&self, transfer: &SpaceTransfer, item: &mut TransferItem, source: Asset) -> Result<(), DomainError> {
+    async fn store(
+        &self,
+        transfer: &SpaceTransfer,
+        item: &mut TransferItem,
+        source: &Asset,
+    ) -> Result<(), DomainError> {
         let original = self
             .deps
             .content
@@ -918,20 +955,22 @@ impl SpaceTransferService {
             space_id: Some(transfer.target_space_id.clone()),
             copy: Some(CopiedAsset {
                 asset_id: item.copy_asset_id.clone(),
-                metadata: source.metadata,
+                metadata: source.metadata.clone(),
                 rotation: source.rotation,
                 origin: source.origin,
             }),
             ..UploadAssetCommand::new(
                 original.path.to_string_lossy(),
-                source.filename,
+                source.filename.clone(),
                 metadata.mime_type,
                 metadata.size_bytes,
                 metadata.sha256,
             )
         };
         let stored = self.deps.ingestion.store_copy(command).await?;
-        if stored.asset.id != item.copy_asset_id {
+        if stored.asset.id == item.copy_asset_id {
+            item.error = Some(COPY_VERIFIED.into());
+        } else {
             // Somebody added the same bytes in between.
             item.copy_asset_id = stored.asset.id;
             item.created = false;
@@ -1018,6 +1057,16 @@ impl SpaceTransferService {
         let from = copy.item.status;
         match self.verdict(&transfer, &copy).await? {
             Verdict::Wait => Ok(()),
+            Verdict::Verify => {
+                // Its job is the one that downloads: `settle` queues it.
+                let again = TransferItem {
+                    status: TransferItemStatus::Copying,
+                    error: None,
+                    ..copy.item
+                };
+                deps.transfers.advance(&again, &[from], deps.clock.now()).await?;
+                Ok(())
+            }
             Verdict::Fail(_) if retried => Ok(()),
             Verdict::Fail(code) => {
                 if copy.item.may_have_trashed_original() {
@@ -1072,6 +1121,9 @@ impl SpaceTransferService {
         }
         if !copy.live {
             return Ok(Verdict::Fail(SPACE_TRANSFER_COPY_GONE));
+        }
+        if !copy.is_vouched_for() {
+            return Ok(if copy.has_file { Verdict::Verify } else { Verdict::Wait });
         }
         if copy.upload_failed {
             return Ok(Verdict::Fail(SPACE_TRANSFER_UPLOAD_FAILED));
@@ -1131,6 +1183,8 @@ impl SpaceTransferService {
 enum Verdict {
     /// Not yet: the original stays and the item too.
     Wait,
+    /// Somebody else's copy has its file now, and nobody compared it yet.
+    Verify,
     Done,
     /// The copy is durable: what is left of the move is its original.
     Trash,

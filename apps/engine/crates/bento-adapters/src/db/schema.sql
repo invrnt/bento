@@ -670,6 +670,7 @@ CREATE TABLE trash_seen (
 	PRIMARY KEY (entity, entity_id)
 );
 CREATE INDEX ix_trash_seen_space_id ON trash_seen (space_id);
+CREATE INDEX ix_blob_parts_message_id ON blob_parts (message_id);
 
 -- Seed rows written by the migrations (0003, 0009, 0015). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);

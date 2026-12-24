@@ -491,11 +491,85 @@ async fn a_member_cannot_repoint_another_members_blob_or_thumbnail_to_purge_it()
     assert_eq!(purged_count(&test, "blob_a"), 0);
     assert_eq!(purged_count(&test, "thumb_a"), 0);
 
-    // Ana (the asset's creator) and the owner may re-point.
-    let by_ana = op(SyncEntity::Thumbnail, "thumb_a", 31, json!({"asset_id": "asset_l"}));
-    assert!(signed(&test, "b6", ANA, &[by_ana]).await.refused.is_empty());
+    // Ana may move them to another item of theirs, and the owner to any.
+    let by_ana = [
+        op(SyncEntity::Asset, "asset_a2", 30, asset_fields()),
+        op(SyncEntity::Thumbnail, "thumb_a", 31, json!({"asset_id": "asset_a2"})),
+    ];
+    assert!(signed(&test, "b6", ANA, &by_ana).await.refused.is_empty());
+    assert_eq!(
+        one(&test, "SELECT asset_id FROM thumbnails WHERE id = 'thumb_a'").as_deref(),
+        Some("asset_a2")
+    );
     let by_owner = op(SyncEntity::Blob, "blob_a", 32, json!({"asset_id": "asset_l"}));
     assert!(signed(&test, "b7", OWNER, &[by_owner]).await.refused.is_empty());
+}
+
+/// The other direction: a file of one's own put under somebody else's item would be what everybody opens there. Before
+/// that item arrives too, so that a device that gets things in another order ends the same.
+#[tokio::test]
+async fn a_member_cannot_put_their_own_file_under_another_members_asset() {
+    let preview = |asset_id: &str| {
+        let mut fields = blob_fields(asset_id);
+        fields["kind"] = json!("preview");
+        fields
+    };
+    let theirs = [op(SyncEntity::Asset, "asset_a", 10, asset_fields())];
+    let own = [
+        op(SyncEntity::Asset, "asset_l", 11, asset_fields()),
+        op(SyncEntity::Blob, "blob_l", 12, blob_fields("asset_l")),
+        op(SyncEntity::Blob, "blob_p", 13, preview("asset_l")),
+        op(
+            SyncEntity::Thumbnail,
+            "thumb_l",
+            14,
+            json!({"asset_id": "asset_l", "blob_id": "blob_p"}),
+        ),
+    ];
+    let attacks = [
+        op(SyncEntity::Blob, "blob_l", 20, json!({"asset_id": "asset_a"})),
+        op(SyncEntity::Blob, "blob_l", 21, blob_fields("asset_a")),
+        op(
+            SyncEntity::Blob,
+            "blob_p",
+            22,
+            json!({"asset_id": "asset_a", "kind": "original"}),
+        ),
+        op(SyncEntity::Thumbnail, "thumb_l", 23, json!({"asset_id": "asset_a"})),
+        op(SyncEntity::Blob, "blob_new", 24, blob_fields("asset_a")),
+    ];
+    let refused: Vec<_> = attacks
+        .iter()
+        .map(|attack| (attack.op_id.clone(), OpRefusal::Immutable))
+        .collect();
+    for item_first in [true, false] {
+        let test = setup();
+        if item_first {
+            assert!(signed(&test, "b1", ANA, &theirs).await.refused.is_empty());
+        }
+        assert!(signed(&test, "b2", LUIS, &own).await.refused.is_empty());
+        assert_eq!(
+            signed(&test, "b3", LUIS, &attacks).await.refused,
+            refused,
+            "{item_first}"
+        );
+        if !item_first {
+            assert!(signed(&test, "b1", ANA, &theirs).await.refused.is_empty());
+        }
+        for table in ["blob_refs", "thumbnails"] {
+            let moved = format!("SELECT count(*) FROM {table} WHERE asset_id = 'asset_a'");
+            assert_eq!(test.count(&moved), 0, "{table} {item_first}");
+        }
+        // A preview somebody made does not become the original of an item that is not theirs either.
+        let made = op(SyncEntity::Blob, "blob_q", 30, preview("asset_a"));
+        assert!(signed(&test, "b4", LUIS, &[made]).await.refused.is_empty());
+        let promoted = op(SyncEntity::Blob, "blob_q", 31, json!({"kind": "original"}));
+        assert_eq!(signed(&test, "b5", LUIS, &[promoted]).await.refused.len(), 1);
+
+        // The owner may, and whoever added both items too.
+        let by_owner = op(SyncEntity::Blob, "blob_l", 40, json!({"asset_id": "asset_a"}));
+        assert!(signed(&test, "b6", OWNER, &[by_owner]).await.refused.is_empty());
+    }
 }
 
 #[tokio::test]

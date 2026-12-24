@@ -210,7 +210,11 @@ Being in a shared space never gives access to anyone's personal vault or to thei
 
 They can read, copy and leak everything in the space. They can rename, move and send to the trash anything, and
 replace the preview, thumbnail or recognised text of someone else's item; Bento does not show who replaced those. They
-cannot replace the original of somebody else's item or delete it for good. They can fill the space with junk: there is
+cannot replace the original of somebody else's item, put a file of theirs under it or delete it for good. What they
+add themselves may not be the file its fingerprint says; Bento finds out when it reads the whole file, not while a large
+video plays. So a file of yours never goes on the word of someone else: moving it into the space reads their copy first,
+and freeing up space on the phone does not count it. A *copy* into the space does not read theirs, and says it is there.
+They can fill the space with junk: there is
 no quota per person. They can keep things in the trash longer than the retention time, and give what they add a false
 date so that it is not told as new. **Mitigations:** the trash, the notice about bulk deletions, the name of who added
 or trashed each item, and removal by the organizer. The notice counts by each device's clock, so a device that was off

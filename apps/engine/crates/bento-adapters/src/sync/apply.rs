@@ -867,21 +867,36 @@ impl<'c> ApplyContext<'c> {
         })
     }
 
-    /// The creator of the asset whose content an upsert would rewrite (`OpTarget::rewrites_content_of`).
+    /// The creator of the asset whose content an upsert would rewrite (`OpTarget::rewrites_content_of`). A row that
+    /// moves to another asset rewrites both; an asset that is not here has no known creator. Assets are posted before
+    /// their originals, so the order of the channel gives every device the same answer.
     fn rewrites_content_of(&self, operation: &SyncOperation) -> Result<Option<Option<i64>>, DomainError> {
         let entity_id = &operation.entity_id;
         let creator = |asset_id: &str| space_apply::added_by(self.conn, &self.space_id, &SyncEntity::Asset, asset_id);
         match operation.entity {
             SyncEntity::Blob | SyncEntity::Thumbnail => {
                 let tracked = by_entity(&operation.entity).expect("a tracked entity");
+                let named = match operation
+                    .fields
+                    .get("asset_id")
+                    .map(|id| from_wire(tracked, "asset_id", id))
+                {
+                    Some(Ok(SqlValue::Text(asset_id))) if !asset_id.is_empty() => Some(asset_id),
+                    _ => None,
+                };
                 if let Some(row) = fetch_row(self.conn, tracked, entity_id)? {
-                    let asset_id = col_text(&row, "asset_id").filter(|id| !id.is_empty());
-                    return Ok(Some(match asset_id {
-                        Some(asset_id) => creator(&asset_id)?,
+                    let current = col_text(&row, "asset_id").filter(|id| !id.is_empty());
+                    let author = match &current {
+                        Some(asset_id) => creator(asset_id)?,
                         None => None,
-                    }));
+                    };
+                    return Ok(Some(
+                        match named.filter(|asset_id| current.as_ref() != Some(asset_id)) {
+                            Some(asset_id) if creator(&asset_id)? != author => None,
+                            _ => author,
+                        },
+                    ));
                 }
-                let text = |field: &str| operation.fields.get(field).and_then(Value::as_str);
                 // A new row without a readable `kind` becomes an original (`creator`).
                 let kind = operation
                     .fields
@@ -889,9 +904,9 @@ impl<'c> ApplyContext<'c> {
                     .map(|value| from_wire(&BLOB, "kind", value));
                 let new_original = operation.entity == SyncEntity::Blob
                     && !matches!(kind, Some(Ok(SqlValue::Text(kind))) if kind != "original");
-                match text("asset_id").filter(|_| new_original) {
-                    Some(asset_id) if fetch_row(self.conn, &ASSET, asset_id)?.is_some() => Ok(Some(creator(asset_id)?)),
-                    _ => Ok(None),
+                match named.filter(|_| new_original) {
+                    Some(asset_id) => Ok(Some(creator(&asset_id)?)),
+                    None => Ok(None),
                 }
             }
             SyncEntity::Asset => {
