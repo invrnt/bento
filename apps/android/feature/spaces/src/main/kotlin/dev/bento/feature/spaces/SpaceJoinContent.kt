@@ -21,13 +21,9 @@ internal fun FollowedJoin(state: InvitationState.Following, actions: InvitationA
     val lost = state.problem?.code == SpaceCodes.NOT_FOUND
     val title = when {
         inside -> stringResource(StringsR.string.spaces_join_ready_title, space)
-
         lost || join.hasFailed -> stringResource(StringsR.string.spaces_join_ended_title, space)
-
         join.state == JoinStates.WAITING -> stringResource(StringsR.string.spaces_join_waiting_title, space)
-
         join.state == JoinStates.CANCELLED -> invitationTitle(join.owner.name, space)
-
         else -> stringResource(StringsR.string.spaces_join_joining_title, space)
     }
     InvitationPage(title, SpaceLabel(join.spaceId, space, join.space.color)) {

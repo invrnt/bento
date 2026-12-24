@@ -151,9 +151,9 @@ class SpaceInviteViewModel @Inject constructor(
             _step.value = if (invite.pending().isEmpty()) InviteStep.Code(invite) else InviteStep.Requests(invite)
             return
         }
-        val readmission = invite.readmissions.any { it.userId == approved.userId } ||
-            granted?.takeIf { grantedId == approved.userId }?.readmission
-            ?: (approved.userId in before.orEmpty())
+        val known = granted?.takeIf { grantedId == approved.userId }?.readmission
+        val wasThere = known ?: (approved.userId in before.orEmpty())
+        val readmission = wasThere || invite.readmissions.any { it.userId == approved.userId }
         val step = InviteStep.Granting(approved.name, readmission, invite.expiresAt)
         granted = step
         grantedId = approved.userId
