@@ -29,7 +29,6 @@ const failureKeys: Readonly<Record<string, MessageKey>> = {
   space_access_lost: "joinSpace.ended.lost",
   space_former_member: "joinSpace.blocked.former",
   space_grant_invalid: "joinSpace.ended.unsafe",
-  // Someone who had been let in was put out by then, for good; the join does not say which it was.
   space_invite_expired: "joinSpace.ended.expired",
   space_invite_invalid: "joinSpace.invalid",
   space_invite_stale: "joinSpace.ended.stale",

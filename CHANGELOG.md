@@ -28,6 +28,8 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Desktop**, **CLI**: in shared spaces, retrying a creation that got no answer never makes a second space, an
+  invitation says how it really ended, and repairing the access says first who would be removed.
 - **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and
   undoing a copy made by mistake also stops the uploads that were still waiting.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.

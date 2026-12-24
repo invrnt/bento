@@ -136,7 +136,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
         &["spaces", "verify", "Familia", "7", "--emojis", "🐙 🌵"],
     ),
     ("spaces invite", &["spaces", "invite", "Familia"]),
-    ("spaces invites", &["spaces", "invites", "Familia"]),
+    ("spaces invites", &["spaces", "invites", "Familia", "--finished"]),
     ("spaces approve", &["spaces", "approve", "Familia", "inv_1", "7"]),
     ("spaces reject", &["spaces", "reject", "Familia", "inv_1", "7"]),
     ("spaces revoke", &["spaces", "revoke", "Familia", "inv_1"]),

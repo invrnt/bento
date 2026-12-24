@@ -2,7 +2,7 @@ import { ArrowLeft, CircleCheck, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { SpaceJoin, SpaceJoinPreview } from "../../../api/spaces";
-import { personalSpaceId, spacesApi } from "../../../api/spaces";
+import { spacesApi } from "../../../api/spaces";
 import { Button } from "../../../components/Button";
 import { Callout } from "../../../components/Callout";
 import { Input } from "../../../components/Input";
@@ -513,22 +513,22 @@ function blockText(block: InvitationBlock, names: { owner: string; space: string
   }
 }
 
-/** The preview does not say the id of its space: the one with that name here, or Mi espacio when it is not clear. */
-function spaceHere(preview: SpaceJoinPreview, spaces: SpacesData | null): { id: string; name: string } {
-  const same = mountedSharedSpaces(spaces).filter((space) => space.name === preview.space.name);
-  return same.length === 1
-    ? { id: same[0].id, name: spaceName(same[0]) }
-    : { id: personalSpaceId, name: t("spaces.personal") };
+/** The space of the invitation, when it is on this device. */
+function spaceHere(preview: SpaceJoinPreview, spaces: SpacesData | null): { id: string; name: string } | null {
+  const space = mountedSharedSpaces(spaces).find((candidate) => candidate.id === preview.space_id);
+  return space ? { id: space.id, name: spaceName(space) } : null;
 }
 
-/** The unfinished request made with this same invitation: a join does not carry its link, but it has all it offers. */
+/**
+ * The request to join this space that is under way. As in the engine, one that nobody answered, or whose invitation
+ * ran out of time, gives way to a newer invitation of the same space: that one is offered instead.
+ */
 function findJoin(spaces: SpacesData | null, preview: SpaceJoinPreview, except: string | null): SpaceJoin | undefined {
+  const now = Date.now();
+  const givesWay = (join: SpaceJoin) =>
+    (isWaitingJoin(join) || Date.parse(join.expires_at) <= now) &&
+    Date.parse(preview.expires_at) > Date.parse(join.expires_at);
   return spaces?.joins.find(
-    (join) =>
-      isUnfinishedJoin(join) &&
-      join.id !== except &&
-      join.space.name === preview.space.name &&
-      join.owner.name === preview.owner.name &&
-      Date.parse(join.expires_at) === Date.parse(preview.expires_at),
+    (join) => join.space_id === preview.space_id && join.id !== except && isUnfinishedJoin(join) && !givesWay(join),
   );
 }

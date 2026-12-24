@@ -30,7 +30,14 @@ export type SpaceInviteRequest = Narrow<
   Api.SpaceInviteRequestResponse,
   { state: "pending" | "approved" | "dismissed" }
 >;
-export type SpaceInvite = Narrow<Api.SpaceInviteResponse, { requests: SpaceInviteRequest[]; state: SpaceInviteState }>;
+export type SpaceInviteOutcome = Narrow<
+  Api.SpaceInviteOutcomeResponse,
+  { result: "granted" | "cancelled" | "expired" | "keys_changed" | "keys_in_use" | "member_gone" | "ended" }
+>;
+export type SpaceInvite = Narrow<
+  Api.SpaceInviteResponse,
+  { outcome: SpaceInviteOutcome | null; requests: SpaceInviteRequest[]; state: SpaceInviteState }
+>;
 
 export type SpaceJoinState =
   | "waiting_approval"
@@ -47,7 +54,11 @@ export type SpaceJoinPreview = Narrow<
   { reason: "limit" | "expired" | "vault_not_ready" | "own_space" | "former_member" | null }
 >;
 
-export type SpaceEvent = Narrow<Api.SpaceEventResponse, { kind: "added" | "trashed" }>;
+export type SpaceEventItem = Narrow<
+  Api.SpaceEventItemResponse,
+  { kind: "image" | "video" | "document" | "pdf" | "audio" | "other" }
+>;
+export type SpaceEvent = Narrow<Api.SpaceEventResponse, { kind: "added" | "trashed"; samples: SpaceEventItem[] }>;
 export type SpaceEventsAck = Api.SpaceEventsAckRequest;
 
 export type SpaceTransfer = Narrow<
@@ -66,7 +77,8 @@ export type SpacesApi = {
   avatarUrl(spaceId: string, userId: number): string;
   cancelJoin(joinId: string): Promise<SpaceJoin>;
   cancelTransfer(transferId: string): Promise<SpaceTransfer>;
-  create(request: { color: SpaceColor; name: string }): Promise<Space>;
+  /** Asking again with the same `creationId` answers with the same space, never with a second one. */
+  create(request: { color: SpaceColor; creationId: string; name: string }): Promise<Space>;
   createInvite(spaceId: string): Promise<SpaceInvite>;
   delete(spaceId: string, confirmName: string): Promise<Api.SpaceDeletedResponse>;
   /** Takes an ended space off the list. */
@@ -79,7 +91,8 @@ export type SpacesApi = {
   leave(spaceId: string, options?: Api.SpaceLeaveRequest): Promise<Api.SpaceLeftResponse>;
   list(): Promise<SpaceList>;
   listEvents(spaceId: string, options?: { limit?: number }): Promise<{ items: SpaceEvent[] }>;
-  listInvites(spaceId: string): Promise<{ items: SpaceInvite[] }>;
+  /** Open and approved ones; with `includeFinished`, also those that ended in the last 30 days, with their `outcome`. */
+  listInvites(spaceId: string, options?: { includeFinished?: boolean }): Promise<{ items: SpaceInvite[] }>;
   listJoins(): Promise<{ items: SpaceJoin[] }>;
   listMembers(spaceId: string, options?: { includeFormer?: boolean }): Promise<{ items: SpaceMember[] }>;
   listTransfers(): Promise<{ items: SpaceTransfer[] }>;
@@ -115,7 +128,8 @@ export function createSpacesApi(client: ApiClient = apiClient): SpacesApi {
     avatarUrl: (spaceId, userId) => absoluteApiPath(`${member(spaceId, userId)}/avatar`, client),
     cancelJoin: (joinId) => request(joinPath(joinId), { method: "DELETE" }),
     cancelTransfer: (transferId) => request(transfer(transferId), { method: "DELETE" }),
-    create: ({ color, name }) => request("/spaces", { body: { color, name }, method: "POST" }),
+    create: ({ color, creationId, name }) =>
+      request("/spaces", { body: { color, creation_id: creationId, name }, method: "POST" }),
     createInvite: (spaceId) => request(`${space(spaceId)}/invites`, { method: "POST" }),
     delete: (spaceId, confirmName) =>
       request(space(spaceId), { body: { confirm_name: confirmName }, method: "DELETE" }),
@@ -127,7 +141,8 @@ export function createSpacesApi(client: ApiClient = apiClient): SpacesApi {
     leave: (spaceId, options = {}) => request(`${space(spaceId)}/leave`, { body: { ...options }, method: "POST" }),
     list: () => request("/spaces"),
     listEvents: (spaceId, options = {}) => request(`${space(spaceId)}/events`, { query: { limit: options.limit } }),
-    listInvites: (spaceId) => request(`${space(spaceId)}/invites`),
+    listInvites: (spaceId, options = {}) =>
+      request(`${space(spaceId)}/invites`, { query: { include_finished: options.includeFinished } }),
     listJoins: () => request("/spaces/joins"),
     listMembers: (spaceId, options = {}) =>
       request(`${space(spaceId)}/members`, { query: { include_former: options.includeFormer } }),
