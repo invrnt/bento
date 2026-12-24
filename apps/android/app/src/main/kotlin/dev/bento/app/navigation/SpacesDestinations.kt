@@ -1,0 +1,57 @@
+package dev.bento.app.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation3.runtime.NavEntry
+import dev.bento.data.SpaceRef
+import dev.bento.feature.spaces.SpaceCreateScreen
+import dev.bento.feature.spaces.SpaceInvitationScreen
+import dev.bento.feature.spaces.SpacesNavigation
+import dev.bento.feature.spaces.SpacesViewModel
+
+/** Navigation glue for shared spaces: `feature/spaces` exposes callbacks, the shell decides where they lead. */
+internal fun spacesNavigation(navigator: Navigator) = SpacesNavigation(
+    create = { navigator.navigate(Route.SpaceCreate) },
+    people = { navigator.navigate(Route.SpacePeople(it)) },
+    invite = { navigator.navigate(Route.SpaceInvite(it)) },
+    admit = { navigator.navigate(Route.SpaceAdmit(it)) }
+)
+
+/** A new space: switch to it and open Invitar. */
+@Composable
+internal fun SpaceCreateDestination(navigator: Navigator) {
+    val spaces = hiltViewModel<SpacesViewModel>()
+    SpaceCreateScreen(
+        onBack = { navigator.back() },
+        onCreated = { spaceId ->
+            navigator.back()
+            if (spaces.select(spaceId)) navigator.showSpace(spaceId)
+            navigator.navigate(Route.SpaceInvite(spaceId))
+        }
+    )
+}
+
+@Composable
+internal fun SpaceInvitationDestination(navigator: Navigator, key: Route.SpaceInvitation) {
+    SpaceInvitationScreen(
+        link = key.link,
+        inSetup = navigator.inSetup,
+        onContinueSetup = { navigator.back() },
+        onDecline = { navigator.forgetInvitation() }
+    )
+}
+
+/** Switches to [spaceId] before opening one of its items from [from] (Buscar in every space), which stays below. */
+internal fun Navigator.enterSpace(spaces: SpacesViewModel, spaceId: String, from: Route) {
+    if (spaceId != spaces.current.value.id && spaces.select(spaceId)) showSpace(spaceId, keep = from)
+}
+
+/** The key that keeps a tab's state, scroll and ViewModel apart per space. Mi espacio keeps the original one. */
+internal fun spaceEntryKey(spaceId: String, contentKey: Any): Any =
+    if (spaceId == SpaceRef.PERSONAL_ID) contentKey else "$spaceId:$contentKey"
+
+/** Rebuilds the tab roots when the space changes; every other entry belongs to one space or to none. */
+internal fun NavEntry<Route>.inSpace(route: Route, spaceId: String): NavEntry<Route> {
+    if (spaceId == SpaceRef.PERSONAL_ID || TopLevel.of(route) == null) return this
+    return NavEntry(key = route, contentKey = spaceEntryKey(spaceId, contentKey), metadata = metadata) { Content() }
+}

@@ -18,9 +18,9 @@ import dev.bento.api.generated.SpaceJoinResponse
 import dev.bento.api.generated.SpaceResponse
 import dev.bento.data.SpaceNotice
 import dev.bento.data.SpaceRef
-import dev.bento.data.SpaceValues
 import dev.bento.data.SpacesState
 import dev.bento.data.hasEnded
+import dev.bento.data.isBootstrapping
 import dev.bento.data.isPersonal
 import dev.bento.data.needsAttention
 import dev.bento.designsystem.component.BentoAnnounce
@@ -78,7 +78,7 @@ internal fun SpaceTopBar(
         val shown = ready?.find(current.id)
         when {
             notice is SpaceNotice.NotReady -> NotReadyBanner(name, onRetry)
-            shown?.state == SpaceValues.BOOTSTRAPPING -> BootstrapBanner(shown)
+            shown?.isBootstrapping == true -> BootstrapBanner(shown)
         }
     }
 }

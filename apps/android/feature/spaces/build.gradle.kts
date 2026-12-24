@@ -25,8 +25,6 @@ roborazzi {
 dependencies {
     api(project(":core:designsystem"))
     api(project(":core:data"))
-    // SettingsPage and SettingsGroup, the frame of Ajustes pages (as feature/activity).
-    implementation(project(":feature:settings"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

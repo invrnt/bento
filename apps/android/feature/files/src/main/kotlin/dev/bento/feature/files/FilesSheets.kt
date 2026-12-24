@@ -42,10 +42,12 @@ import dev.bento.designsystem.component.FileKind
 import dev.bento.designsystem.component.KindIcon
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.SectionHeader
 import dev.bento.designsystem.component.SegmentOption
 import dev.bento.designsystem.component.SegmentedButtons
 import dev.bento.designsystem.component.SettingsRow
+import dev.bento.designsystem.component.SpaceTransferAction
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.format.BentoFormat
 import dev.bento.designsystem.generated.BentoIcons
@@ -198,7 +200,12 @@ fun menuActions(item: DriveItemResponse): List<MenuAction> = if (item.asset == n
 }
 
 @Composable
-fun ItemMenuBody(item: DriveItemResponse, pinned: Boolean, onAction: (MenuAction) -> Unit) {
+fun ItemMenuBody(
+    item: DriveItemResponse,
+    pinned: Boolean,
+    onClose: () -> Unit = {},
+    onAction: (MenuAction) -> Unit
+) {
     SheetBody(null) {
         ListRow(
             headline = item.name,
@@ -216,8 +223,22 @@ fun ItemMenuBody(item: DriveItemResponse, pinned: Boolean, onAction: (MenuAction
                 onClick = { onAction(action) }
             )
         }
+        LocalSpaceSlots.current.transferActions.forEach { action ->
+            ListRow(
+                headline = action.label,
+                leading = { BentoIcon(action.icon, null, tint = BentoTheme.colors.inkMuted) },
+                onClick = {
+                    onClose()
+                    action.onSelectItems(listOf(item))
+                }
+            )
+        }
     }
 }
+
+/** Copies or moves Archivos items to another space: files by their asset, folders whole. */
+internal fun SpaceTransferAction.onSelectItems(items: List<DriveItemResponse>) =
+    onSelect(items.mapNotNull { it.asset?.id }, items.mapNotNull { it.folder?.id })
 
 /** Label and icon of one menu entry (exhaustive table). */
 @Suppress("CyclomaticComplexMethod")

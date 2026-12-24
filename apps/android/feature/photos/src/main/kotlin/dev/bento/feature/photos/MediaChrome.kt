@@ -35,6 +35,7 @@ import dev.bento.api.generated.AssetResponse
 import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.FloatingAction
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
@@ -128,6 +129,7 @@ fun selectionActions(
             destructive = true
         )
     )
+    val transfers = LocalSpaceSlots.current.transferActions
     val overflow = buildList {
         handlers.removeFromAlbum?.let {
             add(FloatingAction(BentoIcons.X, stringResource(StringsR.string.collections_album_remove), it))
@@ -160,6 +162,9 @@ fun selectionActions(
                     handlers.sendTelegram
                 )
             )
+            transfers.forEach { action ->
+                add(FloatingAction(action.icon, action.label, { action.onSelect(selected.map { it.id }, emptyList()) }))
+            }
         }
     }
     return primary to overflow

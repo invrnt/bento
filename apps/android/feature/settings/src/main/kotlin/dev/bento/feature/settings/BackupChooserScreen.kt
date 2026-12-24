@@ -53,6 +53,10 @@ import dev.bento.designsystem.component.BentoSheet
 import dev.bento.designsystem.component.BentoSwitch
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
+import dev.bento.designsystem.component.LocalSpaceSlots
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsNote
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.component.bentoFocusRing
@@ -103,6 +107,7 @@ fun BackupChooserContent(
             SettingsGroup(title = stringResource(StringsR.string.backup_choose_recommended)) {
                 sections.recommended.forEach { row ->
                     FolderChoiceRow(row, draft.choice(row), actions, enabled = !state.saving)
+                    FolderDestination(row, actions)
                 }
             }
         }
@@ -110,6 +115,7 @@ fun BackupChooserContent(
             SettingsGroup(title = stringResource(StringsR.string.backup_choose_others)) {
                 sections.others.forEach { row ->
                     FolderChoiceRow(row, draft.choice(row), actions, enabled = !state.saving)
+                    FolderDestination(row, actions)
                 }
                 if (sections.hidden > 0) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -258,6 +264,13 @@ internal fun FolderChoiceRow(row: BucketRow, choice: FolderChoice, actions: Back
         }
         if (!row.placeholder) SinceMenu(row, choice, actions, enabled)
     }
+}
+
+/** "Guardar en: Mi espacio ▾" of a folder that is backed up; nothing without shared spaces. */
+@Composable
+private fun FolderDestination(row: BucketRow, actions: BackupActions) {
+    if (!row.active) return
+    LocalSpaceSlots.current.backupDestination?.invoke(row.spaceId) { actions.onDestination(row, it) }
 }
 
 @Composable

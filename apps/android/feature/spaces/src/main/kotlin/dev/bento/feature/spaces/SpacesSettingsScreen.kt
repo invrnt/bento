@@ -13,11 +13,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bento.data.SpacesState
 import dev.bento.data.hasEnded
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.settings.SettingsGroup
-import dev.bento.feature.settings.SettingsPage
 import dev.bento.strings.R as StringsR
 
 /** The `Espacios` row of Ajustes; renders nothing while shared spaces are off. */

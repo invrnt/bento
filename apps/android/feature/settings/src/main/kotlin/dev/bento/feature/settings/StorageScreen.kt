@@ -47,6 +47,8 @@ import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.SegmentOption
 import dev.bento.designsystem.component.SegmentedButtons
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes

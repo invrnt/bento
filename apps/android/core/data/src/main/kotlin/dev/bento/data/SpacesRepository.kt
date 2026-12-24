@@ -26,6 +26,7 @@ import dev.bento.api.generated.SpaceTransferResponse
 import dev.bento.api.generated.SpaceTransferStartResponse
 import dev.bento.api.generated.SpaceUpdateRequest
 import dev.bento.api.generated.SpaceVerifyRequest
+import dev.bento.api.generated.SpacesResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +40,6 @@ import kotlinx.coroutines.sync.withLock
 /** Values of `SpaceResponse.state`, `role` and `color`, and of a join's `state` (contract §4, §7). */
 object SpaceValues {
     const val ACTIVE = "active"
-    const val BOOTSTRAPPING = "bootstrapping"
     const val LEFT = "left"
     const val REMOVED = "removed"
     const val CLOSED = "closed"
@@ -59,6 +59,9 @@ val SpaceResponse.isPersonal: Boolean get() = id == SpaceRef.PERSONAL_ID
 /** The space can no longer be opened here; it stays in the list until the person dismisses it. */
 val SpaceResponse.hasEnded: Boolean
     get() = state == SpaceValues.LEFT || state == SpaceValues.REMOVED || state == SpaceValues.CLOSED
+
+/** Still downloading its library to this device: `state` stays `active` meanwhile. */
+val SpaceResponse.isBootstrapping: Boolean get() = bootstrap != null
 val SpaceResponse.isOwner: Boolean get() = role == SpaceValues.OWNER
 val SpaceResponse.ref: SpaceRef get() = SpaceRef(id, name, color)
 
@@ -71,7 +74,7 @@ sealed interface SpacesState {
     /** Not answered yet: nothing is offered unless it was on the last time. */
     data object Unknown : SpacesState
 
-    /** `spaces_disabled`: the app looks and behaves as if shared spaces did not exist. */
+    /** `enabled: false`: the app looks and behaves as if shared spaces did not exist. */
     data object Disabled : SpacesState
 
     data class Ready(
@@ -140,18 +143,13 @@ class SpacesRepository(
         current.onChange { _notice.value = (_notice.value as? SpaceNotice.Unavailable) }
     }
 
-    /** Reads the list and the joins. An error keeps what is on screen; `spaces_disabled` hides every entry point. */
+    /** Reads the list and the joins. An error keeps what is on screen; `enabled: false` hides every entry point. */
     suspend fun refresh(): Outcome<SpacesState> {
         started = true
         return refreshing.withLock {
             attempt {
-                val joins = try {
-                    api.listSpaceJoins().items
-                } catch (error: ApiException.Http) {
-                    if (error.code != SpaceError.DISABLED) throw error
-                    null
-                }
-                if (joins == null) disable() else accept(joins)
+                val list = api.listSpaces()
+                if (list.enabled) accept(list, api.listSpaceJoins().items) else disable()
                 _state.value
             }
         }
@@ -166,8 +164,7 @@ class SpacesRepository(
         current.reset()
     }
 
-    private suspend fun accept(joins: List<SpaceJoinResponse>) {
-        val list = api.listSpaces()
+    private fun accept(list: SpacesResponse, joins: List<SpaceJoinResponse>) {
         val before = _state.value as? SpacesState.Ready
         val ready = SpacesState.Ready(list.items, list.limit.toInt(), list.canCreate, joins)
         store.enabled = true
@@ -182,8 +179,8 @@ class SpacesRepository(
             return
         }
         current.select(now.ref)
-        val wasActive = before?.find(shown.id)?.state == SpaceValues.ACTIVE
-        if (now.state == SpaceValues.ACTIVE && !wasActive) {
+        val wasReady = before?.find(shown.id)?.let { it.state == SpaceValues.ACTIVE && !it.isBootstrapping } ?: false
+        if (now.state == SpaceValues.ACTIVE && !now.isBootstrapping && !wasReady) {
             clearNotReady()
             // Lists that failed or came back short while it was filling up.
             if (before != null) invalidations.invalidate(*LIBRARY)
@@ -192,7 +189,7 @@ class SpacesRepository(
 
     /** True while the engine is filling a space or a join is under way: their progress moves with `sync` events. */
     private fun syncing(): Boolean = (_state.value as? SpacesState.Ready)?.let { ready ->
-        ready.pendingJoins.isNotEmpty() || ready.shared.any { it.state == SpaceValues.BOOTSTRAPPING }
+        ready.pendingJoins.isNotEmpty() || ready.shared.any { it.isBootstrapping }
     } ?: false
 
     private fun onSpaceError(error: SpaceError) {

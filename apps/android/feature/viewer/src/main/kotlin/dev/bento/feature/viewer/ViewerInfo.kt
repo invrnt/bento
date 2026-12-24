@@ -37,8 +37,10 @@ import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoSheet
 import dev.bento.designsystem.component.BentoTextField
 import dev.bento.designsystem.component.ListRow
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.SegmentOption
 import dev.bento.designsystem.component.SegmentedButtons
+import dev.bento.designsystem.component.SpaceAttribution
 import dev.bento.designsystem.format.BentoFormat
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
@@ -179,6 +181,9 @@ fun ViewerInfoContent(
                 supporting = stringResource(StringsR.string.viewer_info_device),
                 leading = { BentoIcon(BentoIcons.MonitorSmartphone, null, tint = c.inkMuted) }
             )
+        }
+        asset.addedBy?.let { person ->
+            LocalSpaceSlots.current.addedBy?.invoke(SpaceAttribution(person.userId, person.name, asset.createdAt))
         }
         if (detail?.previousVersionId != null) {
             ListRow(

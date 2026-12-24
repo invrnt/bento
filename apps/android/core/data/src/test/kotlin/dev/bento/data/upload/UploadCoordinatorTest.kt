@@ -2,7 +2,9 @@ package dev.bento.data.upload
 
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
+import dev.bento.data.CurrentSpace
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.testing.FakeApiTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -53,6 +55,8 @@ class UploadCoordinatorTest {
         }
     }
 
+    private val spaces = CurrentSpace()
+
     private fun TestScope.coordinator() =
         UploadCoordinator(
             api.endpoints(),
@@ -61,7 +65,8 @@ class UploadCoordinatorTest {
             MemoryFailures(),
             Invalidations(),
             backgroundScope,
-            pollMs = 10
+            pollMs = 10,
+            spaces = spaces
         )
 
     private fun sent(): BentoInterfacesHttpRoutesAndroidImportRequest = BentoJson.decodeFromString(
@@ -84,6 +89,29 @@ class UploadCoordinatorTest {
         coordinator().enqueue(listOf("content://media/1"), folderId = "f_1", mode = UploadCoordinator.MODE_FILES)
         advanceTimeBy(1_000)
         assertEquals("f_1", sent().folderId)
+    }
+
+    @Test
+    fun `an upload keeps the space it started in`() = runTest {
+        val family = SpaceRef("space_family", "Familia")
+        spaces.select(family)
+        coordinator().submit(listOf(PickedContent("content://media/1")), UploadTarget(folderId = null))
+        spaces.reset()
+        advanceTimeBy(1_000)
+        assertEquals(family.id, sent().spaceId)
+    }
+
+    @Test
+    fun `nothing about spaces is sent from the personal one, nor with a folder`() = runTest {
+        val uploads = coordinator()
+        uploads.submit(listOf(PickedContent("content://media/1")), UploadTarget(folderId = null))
+        advanceTimeBy(1_000)
+        assertNull(sent().spaceId)
+        spaces.select(SpaceRef("space_family", "Familia"))
+        api.calls.clear()
+        uploads.submit(listOf(PickedContent("content://media/2")), UploadTarget(folderId = "f_1"))
+        advanceTimeBy(1_000)
+        assertNull("the folder says its space", sent().spaceId)
     }
 
     @Test

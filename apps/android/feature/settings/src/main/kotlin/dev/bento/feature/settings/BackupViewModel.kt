@@ -508,6 +508,11 @@ class BackupViewModel internal constructor(
         (attempt { backup.status() } as? Outcome.Ok)?.let { ok -> _state.update { it.copy(status = ok.value) } }
     }
 
+    fun setDestination(row: BucketRow, spaceId: String) {
+        val sourceId = row.sourceId ?: return
+        if (spaceId != row.spaceId) mutate { backup.setDestination(sourceId, spaceId) }
+    }
+
     private fun mutate(block: suspend () -> Unit) {
         viewModelScope.launch {
             _state.update { it.copy(saving = true, failed = false) }

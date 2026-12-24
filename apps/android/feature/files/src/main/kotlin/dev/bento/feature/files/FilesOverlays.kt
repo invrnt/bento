@@ -21,6 +21,7 @@ import dev.bento.designsystem.component.BentoSnackbarHost
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.FloatingAction
 import dev.bento.designsystem.component.FloatingActionBar
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.format.formatCount
 import dev.bento.designsystem.format.pluralCountResource
@@ -61,6 +62,7 @@ internal fun FilesOverlays(
 
 @Composable
 private fun FilesSelectionBar(selected: List<DriveItemResponse>, actions: FilesActions) {
+    val transfers = LocalSpaceSlots.current.transferActions
     FloatingActionBar(
         visible = true,
         title = pluralCountResource(StringsR.plurals.common_count_selected, selected.size),
@@ -88,7 +90,9 @@ private fun FilesSelectionBar(selected: List<DriveItemResponse>, actions: FilesA
                 stringResource(StringsR.string.common_action_select_all),
                 actions.onSelectAll
             )
-        ),
+        ) + transfers.map { action ->
+            FloatingAction(action.icon, action.label, { action.onSelectItems(selected) })
+        },
         onClose = actions.onClearSelection,
         modifier = Modifier.padding(16.dp)
     )

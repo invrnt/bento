@@ -44,13 +44,24 @@ class FolderBrowser(
     private val scope: CoroutineScope,
     blocked: Set<String> = emptySet(),
     private val debounceMs: Long = 150,
-    private val space: SpaceRef = repository.currentSpace
+    space: SpaceRef = repository.currentSpace
 ) {
+    private var space = space
     private val _state =
         MutableStateFlow(FolderBrowserState(blocked = blocked, recent = preferences.recentDestinations(space)))
     val state: StateFlow<FolderBrowserState> = _state.asStateFlow()
     private var loadJob: Job? = null
     private var searchJob: Job? = null
+
+    /** Browses [next] from its root from now on. */
+    fun bind(next: SpaceRef) {
+        if (next.id == space.id) return
+        loadJob?.cancel()
+        searchJob?.cancel()
+        space = next
+        _state.value =
+            FolderBrowserState(blocked = _state.value.blocked, recent = preferences.recentDestinations(next))
+    }
 
     fun open(folderId: String?) {
         loadJob?.cancel()

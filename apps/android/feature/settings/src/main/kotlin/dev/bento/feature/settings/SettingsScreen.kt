@@ -38,7 +38,9 @@ data class SettingsNavigation(
     val onRecovery: () -> Unit = {},
     val onReconnect: () -> Unit = {},
     val onImportTelegram: () -> Unit = {},
-    val onSignedOut: () -> Unit = {}
+    val onSignedOut: () -> Unit = {},
+    /** The Espacios group (feature/spaces); empty while shared spaces are off. */
+    val spacesRow: @Composable () -> Unit = {}
 )
 
 /** Every interaction of the Ajustes pages; defaults are no-ops for previews and screenshots. */
@@ -152,7 +154,13 @@ fun SettingsContent(
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(360.dp).fillMaxHeight()) {
-                    SettingsHome(state, navigation.onBack, open, selected = current ?: SettingsPageKey.General)
+                    SettingsHome(
+                        state,
+                        navigation.onBack,
+                        open,
+                        selected = current ?: SettingsPageKey.General,
+                        spacesRow = navigation.spacesRow
+                    )
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     SettingsPageContent(current ?: SettingsPageKey.General, state, actions, navigation, slots, null) {
@@ -161,7 +169,7 @@ fun SettingsContent(
                 }
             }
         } else if (current == null) {
-            SettingsHome(state, navigation.onBack, open, selected = null)
+            SettingsHome(state, navigation.onBack, open, selected = null, spacesRow = navigation.spacesRow)
         } else {
             val back = { page = parentPageOf(current) }
             BackHandler(onBack = back)

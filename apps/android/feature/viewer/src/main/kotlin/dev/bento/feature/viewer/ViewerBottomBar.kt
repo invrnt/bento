@@ -34,6 +34,7 @@ import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoSnackbarHost
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
@@ -153,6 +154,7 @@ private fun OverflowMenu(
     val c = BentoTheme.colors
     var menu by remember { mutableStateOf(false) }
     val isVideo = MediaFormat.isVideo(asset)
+    val transfers = LocalSpaceSlots.current.transferActions
     Box {
         BentoIconButton(BentoIcons.EllipsisVertical, stringResource(StringsR.string.ds_more_options), {
             menu = true
@@ -182,6 +184,9 @@ private fun OverflowMenu(
             }
             item(BentoIcons.FolderInput, stringResource(StringsR.string.photos_action_move_to_folder)) {
                 handlers.onSheet(MediaSheet.Move(listOf(asset)))
+            }
+            transfers.forEach { action ->
+                item(action.icon, action.label) { action.onSelect(listOf(asset.id), emptyList()) }
             }
             item(BentoIcons.PencilLine, stringResource(StringsR.string.common_action_rename), handlers.onRename)
             item(BentoIcons.Calendar, stringResource(StringsR.string.viewer_action_edit_date), handlers.onEditDate)

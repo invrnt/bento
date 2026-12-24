@@ -63,8 +63,8 @@ object SelectionBounds {
 }
 
 /**
- * Fotos: server-filtered positional timelines (one per space and [TimelineFilter]) with their month indexes, server selections,
- * bulk actions, date edits, rotation and Recuerdos, with optimistic edits layered over loaded pages.
+ * Fotos: server-filtered positional timelines (one per space and [TimelineFilter]) with their month indexes, server
+ * selections, bulk actions, date edits, rotation and Recuerdos, with optimistic edits layered over loaded pages.
  */
 class TimelineRepository(
     private val api: BentoEndpoints,
@@ -154,10 +154,11 @@ class TimelineRepository(
      */
     suspend fun jumpToCursor(cursor: String, day: String, filter: TimelineFilter = TimelineFilter.All): Int? {
         val view = view(filter)
-        val layout = view.layout.value.takeIf { it.months.isNotEmpty() } ?: TimelineLayout(monthIndex(filter, view.space))
-        val position =
-            TimelineJumps.dayPosition(layout, day) { pageCursor, limit -> fetchPhotos(view.space, filter, pageCursor, limit) }
-                ?: return null
+        val layout = view.layout.value.takeIf { it.months.isNotEmpty() }
+            ?: TimelineLayout(monthIndex(filter, view.space))
+        val position = TimelineJumps.dayPosition(layout, day) { pageCursor, limit ->
+            fetchPhotos(view.space, filter, pageCursor, limit)
+        } ?: return null
         view.seed.set(DaySeed(layout.months, position, cursor))
         jumpTo(position, filter)
         return position

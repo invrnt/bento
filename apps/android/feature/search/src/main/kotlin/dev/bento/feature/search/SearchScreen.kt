@@ -56,7 +56,8 @@ data class SearchActions(
     val onClearFilters: () -> Unit = {},
     val onEverywhere: () -> Unit = {},
     val onRetry: () -> Unit = {},
-    val onLoadMore: () -> Unit = {}
+    val onLoadMore: () -> Unit = {},
+    val onAllSpaces: (Boolean) -> Unit = {}
 )
 
 /**
@@ -76,6 +77,7 @@ fun SearchScreen(
     onOpenAlbum: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenLocation: (FileLocation) -> Unit = {},
+    onSwitchSpace: (String) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -87,6 +89,7 @@ fun SearchScreen(
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
+                is SearchEffect.SwitchSpace -> onSwitchSpace(effect.spaceId)
                 is SearchEffect.OpenViewer -> onOpenViewer(effect.assetId)
                 is SearchEffect.OpenDocument -> onOpenDocument(effect.assetId)
                 is SearchEffect.OpenFolder -> onOpenFolder(effect.folderId)
@@ -119,7 +122,8 @@ fun SearchScreen(
         onClearFilters = viewModel::clearFilters,
         onEverywhere = viewModel::searchEverywhere,
         onRetry = viewModel::retry,
-        onLoadMore = viewModel::loadMore
+        onLoadMore = viewModel::loadMore,
+        onAllSpaces = viewModel::setAllSpaces
     )
     CompositionLocalProvider(LocalBentoImageLoader provides loader) {
         SearchContent(state, actions, modifier)

@@ -7,6 +7,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsNote
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.strings.R as StringsR

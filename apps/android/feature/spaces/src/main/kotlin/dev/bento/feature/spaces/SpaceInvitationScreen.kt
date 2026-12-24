@@ -25,8 +25,8 @@ import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.generated.BentoIcons
-import dev.bento.feature.settings.SettingsPage
 import dev.bento.strings.R as StringsR
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,7 +105,11 @@ internal fun SpaceInvitationContent(
     onDecline: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
-) = SettingsPage(stringResource(StringsR.string.spaces_join_title_generic), onDecline, modifier) {
+) = SettingsPage(
+    stringResource(StringsR.string.spaces_join_title_generic),
+    onBack = if (inSetup) onContinueSetup else onDecline,
+    modifier = modifier
+) {
     when (state) {
         InvitationState.Loading -> LoadingState(label = stringResource(StringsR.string.spaces_join_loading))
 

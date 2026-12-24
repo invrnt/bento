@@ -250,6 +250,36 @@ personal hits, never which ones appear. Two people who create a folder with the 
 
 Suggested split for the wave (each writer owns its files, nobody else edits them): web shell and routing · web spaces feature (create, Personas, invites) · web join and deep link · web library surfaces (menus, trash, info panel, uploads) · web i18n and tests · desktop main and Send-to · Android navigation and data · Android spaces feature · Android library surfaces and backup · Android strings and screenshots · CLI · site. Shared files (`routeConfig.ts`, `dictionary.ts`, `Routes.kt`, `bento-cli/src/commands/mod.rs`) get stubs from the orchestrator beforehand.
 
+#### Stage 38a. Android foundation and frame
+
+Done: the data layer, the space on screen, the chip and its sheet, "Todos mis espacios" in Buscar, the links, and the
+places below, already wired and showing nothing or a plain "not ready yet" page. Two writers fill them without touching
+shared files (`Routes.kt`, `BentoNavGraph.kt`, `BentoApp.kt`, the manifest, `SpacesHost.kt`, the library's screens).
+Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/dev/bento/feature/spaces/`.
+
+| Piece | File | Parameters | Owner |
+|---|---|---|---|
+| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People |
+| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People |
+| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People |
+| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People |
+| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `onContinueSetup`, `onDecline` | People |
+| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | the list works; notifications are missing | People |
+| `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library |
+| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(assetIds, folderIds)`; viewer, photo selection, Archivos item and selection | Library |
+| `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
+| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `selected`, `onSelect(spaceId)`; each folder of the backup chooser, saved by `BackupRepository.setDestination` | Library |
+| `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library |
+
+- Strings: `strings_spaces_people.xml` and `strings_spaces_join.xml` are People's, `strings_spaces_library.xml` is
+  Library's, `strings_spaces.xml` is shared and finished (`values` and `values-en`).
+- Every `/spaces` operation is already in `SpacesRepository` (`core/data`); its errors are `ApiProblem.code`. Tiles and
+  colors: `SpaceTile`, `spaceColors` (`core/designsystem`).
+- `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
+  existing screens do not change.
+- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, trash rows, "Se guardará en Familia" on
+  the upload surfaces, notifications, the goldens of `feature/spaces` and the emulator journeys.
+
 ### Stage 40. Integration gate
 
 - Left by the review of Stage 35a:

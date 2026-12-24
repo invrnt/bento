@@ -23,6 +23,7 @@ import dev.bento.app.navigation.DeepLinks
 import dev.bento.app.navigation.Navigator
 import dev.bento.app.navigation.StartRouter
 import dev.bento.app.navigation.routeFor
+import dev.bento.app.navigation.spacesNavigation
 import dev.bento.background.OpenTargets
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.engine.BentoEngine
@@ -33,6 +34,7 @@ import dev.bento.feature.settings.AppLockState
 import dev.bento.feature.settings.LocalSettings
 import dev.bento.feature.settings.darkThemeFor
 import dev.bento.feature.settings.di.SettingsEntryPoint
+import dev.bento.feature.spaces.SpacesHost
 import dev.bento.trust.AppGateResolver
 import dev.bento.update.UpdateChecker
 import dev.bento.update.ui.UpdatePrompt
@@ -83,13 +85,16 @@ class MainActivity : ComponentActivity() {
                 // Tema (Automático/Claro/Oscuro) and the app lock gate (feature/settings).
                 BentoTheme(darkTheme = darkThemeFor(prefs.theme)) {
                     AppLockGate(localSettings, appLock) {
-                        BentoApp(
-                            navigator = nav,
-                            engineState = state,
-                            onExit = ::finish,
-                            onResetDevice = ::resetDevice,
-                            resetFailed = resetFailed
-                        )
+                        SpacesHost(spacesNavigation(nav)) { spaceId ->
+                            BentoApp(
+                                navigator = nav,
+                                engineState = state,
+                                onExit = ::finish,
+                                onResetDevice = ::resetDevice,
+                                resetFailed = resetFailed,
+                                spaceId = spaceId
+                            )
+                        }
                         UpdatePrompt()
                     }
                 }

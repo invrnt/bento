@@ -72,8 +72,8 @@ class SharedSpaceStore(private val prefs: SharedPreferences) : SpaceStore {
 
 /**
  * The space this phone is looking at. Everything that lists, searches, counts, creates or uploads reads [value] once,
- * when it is asked, and stays bound to it: an answer that arrives after a switch lands in the caches of the space it was
- * asked for, never in the new one's. Screens are rebuilt per space (`spaceEntryKey` in the app's navigation), which
+ * when it is asked, and stays bound to it: an answer that arrives after a switch lands in the caches of the space it
+ * was asked for, never in the new one's. Screens are rebuilt per space (`spaceEntryKey` in the app's navigation), which
  * drops their selection, scroll position and paging.
  */
 class CurrentSpace(private val store: SpaceStore = InMemorySpaceStore()) {

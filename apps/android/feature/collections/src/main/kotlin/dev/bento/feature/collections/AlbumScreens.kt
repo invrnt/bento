@@ -38,6 +38,7 @@ import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
@@ -417,6 +418,12 @@ internal fun copyOf(filter: MediaFilter): FilterCopy = when (filter) {
     )
 }
 
+/** "Favoritos de Familia" in a shared space: the marks are the group's, not only the person's. */
+@Composable
+internal fun favoritesTitle(): String = LocalSharedSpace.current?.let {
+    stringResource(StringsR.string.spaces_favorites_title, it.name)
+} ?: stringResource(StringsR.string.collections_favorites)
+
 /** Favoritos / Videos / Capturas. */
 @Composable
 fun FilteredRoute(filter: MediaFilter, navigation: CollectionsNavigation) {
@@ -429,7 +436,7 @@ fun FilteredRoute(filter: MediaFilter, navigation: CollectionsNavigation) {
     val copy = copyOf(filter)
     CompositionLocalProvider(LocalBentoImageLoader provides vm.imageLoader) {
         CollectionGridScreen(
-            title = stringResource(copy.title),
+            title = if (filter == MediaFilter.Favorites) favoritesTitle() else stringResource(copy.title),
             cellsFor = { if (it.dayHeaders) live else liveMonth },
             isEmpty = items.itemCount == 0 && refresh is LoadState.NotLoading,
             loading = items.itemCount == 0 && refresh is LoadState.Loading,

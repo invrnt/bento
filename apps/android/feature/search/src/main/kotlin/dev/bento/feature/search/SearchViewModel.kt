@@ -7,6 +7,10 @@ import dev.bento.api.ApiException
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.SearchItemResponse
+import dev.bento.data.SpaceRef
+import dev.bento.data.SpacesRepository
+import dev.bento.data.SpacesState
+import dev.bento.data.hasEnded
 import dev.bento.designsystem.trace.InteractionTrace
 import dev.bento.feature.files.Destination
 import dev.bento.feature.files.FileKinds
@@ -14,6 +18,7 @@ import dev.bento.feature.files.FilesPreferences
 import dev.bento.feature.files.FilesRepository
 import dev.bento.feature.files.FolderBrowser
 import dev.bento.feature.files.OpenKind
+import dev.bento.feature.files.recentDestinations
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -54,7 +59,11 @@ data class SearchState(
     /** Devices for the Dispositivo filter: the search response facet, or the device list when no facet came back. */
     val devices: List<SearchDevice> = emptyList(),
     /** Indexing still running for some hits (OCR pending): told once, calmly. */
-    val indexing: Boolean = false
+    val indexing: Boolean = false,
+    /** `Todos mis espacios`: looks in every space instead of the current one. */
+    val allSpaces: Boolean = false,
+    /** Shared spaces by id, to label hits; empty (and no chip) while there is none to look in. */
+    val spaces: Map<String, String?> = emptyMap()
 ) {
     /** Before typing and without filters: recents and suggestion chips. */
     val idle: Boolean get() = query.isBlank() && !filters.active
@@ -63,6 +72,9 @@ data class SearchState(
 }
 
 sealed interface SearchEffect {
+    /** The hit opened next lives in another space. */
+    data class SwitchSpace(val spaceId: String) : SearchEffect
+
     data class OpenViewer(val assetId: String) : SearchEffect
 
     data class OpenDocument(val assetId: String) : SearchEffect
@@ -75,14 +87,15 @@ sealed interface SearchEffect {
 /**
  * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters,
  * grouped results with match reasons, local recents and suggestion chips. Search by meaning is never offered on
- * Android.
+ * Android. It looks in the space on screen, or in all of them with [setAllSpaces].
  */
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val api: BentoEndpoints,
     private val recents: RecentSearches,
     private val files: FilesRepository,
-    private val filesPreferences: FilesPreferences
+    private val filesPreferences: FilesPreferences,
+    spaces: SpacesRepository? = null
 ) : ViewModel() {
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state.asStateFlow()
@@ -98,6 +111,13 @@ class SearchViewModel @Inject constructor(
 
     init {
         recents.items.onEach { items -> _state.update { it.copy(recents = items) } }.launchIn(viewModelScope)
+        spaces?.state?.onEach(::offerSpaces)?.launchIn(viewModelScope)
+    }
+
+    private fun offerSpaces(state: SpacesState) {
+        val names = (state as? SpacesState.Ready)?.shared.orEmpty().filterNot { it.hasEnded }
+            .associate { it.id to it.name }
+        _state.update { it.copy(spaces = names, allSpaces = it.allSpaces && names.isNotEmpty()) }
     }
 
     fun start(query: String, scope: Destination?) {
@@ -112,7 +132,7 @@ class SearchViewModel @Inject constructor(
         _state.update {
             it.copy(
                 suggestions = it.suggestions.copy(
-                    folders = filesPreferences.recentDestinations.value.filter { d ->
+                    folders = filesPreferences.recentDestinations(files.currentSpace).filter { d ->
                         d.id !=
                             null
                     }.take(4)
@@ -121,10 +141,10 @@ class SearchViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val years = runCatching {
-                detectedYears(api.photosTimelineIndex().months.map { it.month }, today())
+                detectedYears(api.photosTimelineIndex(space = files.currentSpace.wire).months.map { it.month }, today())
             }.getOrDefault(emptyList())
             val albums = try {
-                api.listAlbums(limit = MAX_ALBUMS.toLong()).items
+                api.listAlbums(limit = MAX_ALBUMS.toLong(), space = files.currentSpace.wire).items
             } catch (error: ApiException) {
                 emptyList()
             }
@@ -162,7 +182,16 @@ class SearchViewModel @Inject constructor(
 
     fun setDate(date: DateFilter?) = updateFilters { it.copy(date = date) }
 
-    fun setFolder(folder: Destination?) = updateFilters { it.copy(folder = folder) }
+    /** A folder belongs to one space, so it and `Todos mis espacios` turn each other off. */
+    fun setFolder(folder: Destination?) {
+        if (folder != null) _state.update { it.copy(allSpaces = false) }
+        updateFilters { it.copy(folder = folder) }
+    }
+
+    fun setAllSpaces(all: Boolean) {
+        _state.update { it.copy(allSpaces = all) }
+        updateFilters { if (all) it.copy(folder = null) else it }
+    }
 
     fun setOrigin(origin: OriginFilter?) = updateFilters { it.copy(origin = origin) }
 
@@ -240,6 +269,8 @@ class SearchViewModel @Inject constructor(
             try {
                 val (items, next) = fetch(snapshot, cursor)
                 _state.update { state ->
+                    // The search changed meanwhile: these hits (and their cursor) belong to the one before.
+                    if (!state.sameSearch(snapshot)) return@update state.copy(loadingMore = false)
                     val known = state.results.map { it.type to it.id }.toSet()
                     state.copy(
                         loadingMore = false,
@@ -266,7 +297,8 @@ class SearchViewModel @Inject constructor(
             limit = PAGE,
             cursor = cursor,
             origin = filters.origin?.wire,
-            deviceId = filters.device?.id
+            deviceId = filters.device?.id,
+            space = if (state.allSpaces) SpaceRef.ALL else files.currentSpace.ofRoot(filters.folder?.id)
         )
         if (page.devices.isNotEmpty()) {
             val facet = page.devices.map { SearchDevice(it.id, it.name?.ifBlank { null }) }
@@ -279,6 +311,7 @@ class SearchViewModel @Inject constructor(
     /** Opens a hit the way Archivos would: media in the viewer, PDF/text in the reader, others in their folder. */
     fun open(item: SearchItemResponse) {
         recents.add(_state.value.query)
+        if (item.spaceId != files.currentSpace.id) effects.trySend(SearchEffect.SwitchSpace(item.spaceId))
         when (item.type) {
             "folder" -> effects.trySend(SearchEffect.OpenFolder(item.id))
 
@@ -310,6 +343,9 @@ class SearchViewModel @Inject constructor(
     private fun stillIndexing(item: SearchItemResponse): Boolean =
         item.processingState in
             setOf("created", "blob_stored", "metadata_extracted", "thumbnail_pending", "thumbnail_ready", "ocr_pending")
+
+    private fun SearchState.sameSearch(other: SearchState): Boolean =
+        query == other.query && filters == other.filters && allSpaces == other.allSpaces
 
     companion object {
         const val DEBOUNCE_MS = 150L

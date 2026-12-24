@@ -33,7 +33,7 @@ enum class ThumbnailSize(val px: Int) {
 
 /** Operations excluded from generation (multipart, binary bodies). */
 class BinaryEndpoints(private val http: BentoHttp) {
-    /** `POST /api/assets/upload` (multipart field `file`, optional `folder_id`, `mode`, `space_id`; personal when null). */
+    /** `POST /api/assets/upload` (multipart `file`, optional `folder_id`, `mode`, `space_id`: null is personal). */
     suspend fun uploadAsset(
         source: UploadSource,
         folderId: String? = null,

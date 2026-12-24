@@ -3,6 +3,7 @@ package dev.bento.feature.settings
 import android.net.Uri
 import dev.bento.api.generated.BackupSourceResponse
 import dev.bento.api.generated.BackupSuggestionResponse
+import dev.bento.data.SpaceRef
 import java.time.Instant
 import java.time.ZoneId
 
@@ -44,7 +45,9 @@ data class BucketRow(
     val pending: Int = 0,
     val scanned: Boolean = true,
     val error: String? = null,
-    val thumbnails: List<Uri> = emptyList()
+    val thumbnails: List<Uri> = emptyList(),
+    /** Where its photos are saved; only an active folder has a say. */
+    val spaceId: String = SpaceRef.PERSONAL_ID
 ) {
     val placeholder: Boolean get() = bucketId == null
 
@@ -119,7 +122,8 @@ object BackupChooser {
                 pending = (source?.filesPending ?: 0L).toInt(),
                 scanned = source == null || source.lastScanAt != null,
                 error = source?.error,
-                thumbnails = s.bucketId?.let(thumbnails).orEmpty()
+                thumbnails = s.bucketId?.let(thumbnails).orEmpty(),
+                spaceId = source?.spaceId ?: SpaceRef.PERSONAL_ID
             )
         }
         return rows.sortedWith(order)

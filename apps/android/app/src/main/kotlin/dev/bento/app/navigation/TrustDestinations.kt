@@ -26,7 +26,7 @@ internal fun OnboardingDestination(navigator: Navigator, reconnect: Boolean) {
             }
         },
         onBackupSetup = { navigator.navigate(Route.BackupSetup) },
-        onFinished = { navigator.reset(Route.Photos) },
+        onFinished = { navigator.finishSetup() },
         onExit = { if (!navigator.back()) navigator.reset(Route.Photos) },
         // Removing a device closes its Telegram session first, so the removal is only found after signing in again.
         onRemoved = { navigator.reset(Route.Photos, Route.DeviceRemoved) },
@@ -39,7 +39,7 @@ internal fun JoinDestination(navigator: Navigator, key: Route.Join) {
     JoinScreen(
         code = key.code,
         startAtChoice = key.choose,
-        onDone = { navigator.reset(Route.Photos) },
+        onDone = { navigator.finishSetup() },
         onCreateVault = { navigator.reset(Route.Onboarding) },
         onExit = { if (!navigator.back()) navigator.reset(Route.Onboarding) },
         signIn = telegramSignInSlot,

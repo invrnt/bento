@@ -38,6 +38,9 @@ import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.ProgressBar
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsNote
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR

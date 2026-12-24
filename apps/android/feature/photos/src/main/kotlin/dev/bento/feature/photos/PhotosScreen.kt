@@ -59,6 +59,7 @@ import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.format.formatCount
@@ -313,6 +314,7 @@ fun PhotosContent(
                         )
                     }
                 )
+                LocalSpaceSlots.current.newsStrip?.invoke { assetId -> navigation.openViewer(assetId, -1) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (load) {

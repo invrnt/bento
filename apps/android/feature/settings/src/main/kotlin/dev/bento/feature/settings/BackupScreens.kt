@@ -49,6 +49,9 @@ import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.SettingsGroup
+import dev.bento.designsystem.component.SettingsNote
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.generated.BentoIcons
@@ -91,7 +94,8 @@ data class BackupActions(
     val onRetry: () -> Unit = {},
     val onNotNow: () -> Unit = {},
     val onContinueWithout: () -> Unit = {},
-    val onImportTakeout: () -> Unit = {}
+    val onImportTakeout: () -> Unit = {},
+    val onDestination: (BucketRow, spaceId: String) -> Unit = { _, _ -> }
 )
 
 /**
@@ -170,7 +174,8 @@ internal fun rememberBackupActions(viewModel: BackupViewModel, onFinished: () ->
         onStallDismiss = viewModel::dismissStall,
         onRetry = viewModel::refresh,
         onNotNow = viewModel::notNow,
-        onContinueWithout = viewModel::continueWithoutBackup
+        onContinueWithout = viewModel::continueWithoutBackup,
+        onDestination = viewModel::setDestination
     )
 }
 

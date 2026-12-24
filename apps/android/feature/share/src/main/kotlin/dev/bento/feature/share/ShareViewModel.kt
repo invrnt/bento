@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.ApiException
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.data.SpaceRef
 import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.UploadCoordinator
 import dev.bento.data.upload.UploadTarget
@@ -14,6 +15,7 @@ import dev.bento.feature.files.DisplayNames
 import dev.bento.feature.files.FilesPreferences
 import dev.bento.feature.files.FilesRepository
 import dev.bento.feature.files.FolderBrowser
+import dev.bento.feature.files.recentDestinations
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +54,9 @@ data class ShareState(
      * to choose. Picking a folder turns it off; anything else (other files, a file manager, a Direct Share folder)
      * goes to a folder as before.
      */
-    val library: Boolean = false
+    val library: Boolean = false,
+    /** The space it is saved to. Always Mi espacio at first: nothing private moves by accident. */
+    val spaceId: String = SpaceRef.PERSONAL_ID
 ) {
     val readable: List<SharedDescription> get() = items.filter { it.readable }
     val unreadable: List<SharedDescription> get() = items.filterNot { it.readable }
@@ -80,13 +84,16 @@ class ShareViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(ShareState())
     val state: StateFlow<ShareState> = _state.asStateFlow()
-    val folderBrowser = FolderBrowser(files, preferences, viewModelScope)
+    val folderBrowser = FolderBrowser(files, preferences, viewModelScope, space = SpaceRef.PERSONAL)
     private var started = false
+    private var space = SpaceRef.PERSONAL
+    private var root = ""
 
     fun start(payload: SharePayload, rootName: String, noteFallback: String) {
         if (started) return
         started = true
-        val recent = preferences.recentDestinations.value
+        root = rootName
+        val recent = preferences.recentDestinations(space)
         val destination =
             payload.shortcutFolderId?.let { id -> recent.firstOrNull { it.id == id } ?: Destination(id, rootName) }
                 ?: recent.firstOrNull()
@@ -121,7 +128,7 @@ class ShareViewModel @Inject constructor(
 
     private fun resolveName(folderId: String) = viewModelScope.launch {
         val name = try {
-            files.listing(folderId).breadcrumbs.lastOrNull()?.name
+            files.listing(folderId, space = space).breadcrumbs.lastOrNull()?.name
         } catch (error: ApiException) {
             null
         }
@@ -137,16 +144,34 @@ class ShareViewModel @Inject constructor(
         }
     }
 
+    /** "Guardar en: …": the folder and the album belong to the space, so both start over in [next]. */
+    fun setSpace(next: SpaceRef) {
+        if (next.id == space.id) return
+        space = next
+        folderBrowser.bind(next)
+        _state.update {
+            it.copy(
+                spaceId = next.id,
+                destination = preferences.recentDestinations(next).firstOrNull()
+                    ?: Destination(null, root, next.id),
+                album = null,
+                albums = emptyList(),
+                albumsLoading = false
+            )
+        }
+    }
+
     private fun loadAlbums() {
         if (_state.value.albums.isNotEmpty()) return
+        val asked = space
         _state.update { it.copy(albumsLoading = true) }
         viewModelScope.launch {
             val albums = try {
-                api.listAlbums(limit = MAX_ALBUMS).items
+                api.listAlbums(limit = MAX_ALBUMS, space = asked.wire).items
             } catch (error: ApiException) {
                 emptyList()
             }
-            _state.update { it.copy(albums = albums, albumsLoading = false) }
+            if (asked.id == space.id) _state.update { it.copy(albums = albums, albumsLoading = false) }
         }
     }
 
@@ -185,15 +210,19 @@ class ShareViewModel @Inject constructor(
                 )
         if (state.library) {
             // No folder: the engine places each item in Fotos by its capture date (EXIF, else MediaStore).
-            uploads.submit(picked, UploadTarget(folderId = null, albumId = state.album?.id))
+            uploads.submit(picked, UploadTarget(folderId = null, albumId = state.album?.id, space = space))
         } else {
-            uploads.submit(picked, UploadTarget(state.destination.id, state.album?.id))
+            uploads.submit(picked, UploadTarget(state.destination.id, state.album?.id, space))
             preferences.rememberDestination(state.destination)
-            runCatching { directShare.publish(preferences.recentDestinations.value.take(DIRECT_SHARE_TARGETS)) }
+            runCatching { directShare.publish(personalTargets()) }
         }
         _state.update { it.copy(saved = true) }
         return true
     }
+
+    /** The system's share sheet shows a bare folder name, so only folders of Mi espacio are offered there. */
+    private fun personalTargets(): List<Destination> =
+        preferences.recentDestinations(SpaceRef.PERSONAL).take(DIRECT_SHARE_TARGETS)
 
     companion object {
         const val DIRECT_SHARE_TARGETS = 4

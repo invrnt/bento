@@ -41,6 +41,14 @@ internal fun FilterRow(state: SearchState, actions: SearchActions) {
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (state.spaces.isNotEmpty()) {
+            BentoFilterChip(
+                stringResource(StringsR.string.spaces_search_all),
+                selected = state.allSpaces,
+                onSelectedChange = actions.onAllSpaces,
+                leadingIcon = BentoIcons.Users
+            )
+        }
         SearchFilterChip(
             name = stringResource(StringsR.string.search_filter_kind),
             value = filters.kind?.let { kindLabel(it) },
@@ -120,6 +128,16 @@ internal fun FilterPane(state: SearchState, actions: SearchActions, modifier: Mo
     val filters = state.filters
     LazyColumn(modifier.background(BentoTheme.colors.surface), contentPadding = PaddingValues(16.dp)) {
         item { SectionHeader(stringResource(StringsR.string.search_filters_title)) }
+        if (state.spaces.isNotEmpty()) {
+            item {
+                BentoFilterChip(
+                    stringResource(StringsR.string.spaces_search_all),
+                    selected = state.allSpaces,
+                    onSelectedChange = actions.onAllSpaces,
+                    leadingIcon = BentoIcons.Users
+                )
+            }
+        }
         item { SectionHeader(stringResource(StringsR.string.search_filter_kind)) }
         item {
             FlowRow(
