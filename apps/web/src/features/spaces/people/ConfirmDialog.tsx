@@ -1,0 +1,75 @@
+import type { ReactNode } from "react";
+import { useState } from "react";
+import { Button } from "../../../components/Button";
+import { Callout } from "../../../components/Callout";
+import { Dialog } from "../../../components/Dialog";
+import { t } from "../../../i18n/dictionary";
+import { useMounted } from "./useMounted";
+
+/** "¿Quitar a Carlos de Familia?": what will happen, the way back (focused) and the action. */
+export function ConfirmDialog({
+  cancelLabel = t("setup.cancel"),
+  children,
+  confirmLabel,
+  errorText,
+  icon,
+  onClose,
+  onConfirm,
+  title,
+  tone = "danger",
+}: {
+  cancelLabel?: string;
+  children: ReactNode;
+  confirmLabel: string;
+  errorText: (error: unknown) => string;
+  icon: ReactNode;
+  onClose: () => void;
+  /** The dialog closes when it ends, unless it answers false, and shows why when it fails. */
+  onConfirm: () => Promise<unknown>;
+  title: string;
+  tone?: "danger" | "default";
+}) {
+  const mounted = useMounted();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if ((await onConfirm()) !== false && mounted.current) onClose();
+    } catch (error) {
+      setProblem(errorText(error));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      actions={
+        <>
+          <Button data-autofocus onClick={onClose} variant={tone === "danger" ? "secondary" : "ghost"}>
+            {cancelLabel}
+          </Button>
+          <Button loading={busy} onClick={() => void confirm()} variant={tone === "danger" ? "danger" : "primary"}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+      icon={icon}
+      onOpenChange={(open) => !open && onClose()}
+      open
+      title={title}
+      tone={tone}
+    >
+      <div className="grid gap-3">
+        {children}
+        {problem ? (
+          <Callout role="alert" tone="danger">
+            {problem}
+          </Callout>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}

@@ -20,6 +20,9 @@ turns `[Unreleased]` into the dated release section.
 - **CLI**: shared spaces, where the engine has them turned on (they are still off by default): `bento spaces …` to
   create one, invite, let people in, join, leave, and copy or move files between spaces (with undo), and `--space` to
   list, search, upload, organize and back up in one. Without `--space` everything works as before.
+- **Desktop**: shared spaces, where the engine has them turned on (they are still off by default): create one, invite
+  with a link or a code, admit people, compare security emojis, leave or delete it, and accept an invitation, also
+  before setting Bento up. Everything is in the page Personas of each space and in Ajustes › Espacios.
 
 ### Fixed
 

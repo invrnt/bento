@@ -289,6 +289,20 @@ nothing until then. Each owner edits only its own directory and i18n module (`i1
 | `useSpaceTransfers` (menus and selection bars of Fotos and Drive) | `features/spaces/transfers/useSpaceTransfers.ts` | `{onDone}` → `{dialogs, itemsFor(selection \| null)}` | `spacesTransfers` | Library |
 | `BackupDestinationPicker` | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |
 
+Built: the People and Join pieces. How they work:
+
+- `features/spaces/people/useLiveResource.ts` reads what these screens show, again on the topic `spaces` and on a slow
+  poll; what was asked for later wins. `spaceErrors.ts` turns the codes of the
+  [contract § 12](../api/shared-spaces-contract.md) into texts. `InviteDialog` is used by the creation and by Personas,
+  and becomes the admission when somebody asks.
+- A creation whose answer was lost is not sent again as another space: the dialog keeps the name and color, looks for
+  the space the engine may have finished, and only then retries.
+- An approval sends the `sign_pub` whose emojis were on screen. A readmission needs "Coinciden" first; another key asks
+  for the comparison again. A verification sends the emojis that were on screen.
+- `POST /spaces/joins/preview` does not say the id of its space, nor a join which invitation it used. `/invite` matches
+  by name (and organizer and expiry, for a join); when "you are already in it" is not clear, it opens Mi espacio.
+- `/invite` takes a pasted link only on a device with a cloud: setup comes back only to a link that `App` holds.
+
 "Añadido por" (`features/spaces/addedBy.ts`) already shows in both information panels; its texts and the switcher's
 are in `spacesCore`, which only the foundation edits.
 
