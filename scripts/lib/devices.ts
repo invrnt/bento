@@ -5,6 +5,7 @@
  * device signs in to. Everything is driven over HTTP.
  */
 
+import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { engineBinary, freePort, type Spawned, spawnGroup, waitUntil } from "./engine";
@@ -55,6 +56,8 @@ export interface DeviceOptions {
   account?: string;
   /** Settings of this device only, over the ones above (for example `BENTO_SPACES_ENABLED`). */
   extraEnv?: Record<string, string>;
+  /** How long an answer of the API may take (default: 30 s). */
+  requestTimeoutMs?: number;
 }
 
 /** One Bento installation: API + worker processes over a private data directory. */
@@ -68,6 +71,7 @@ export class Device {
   readonly manualLogin: boolean;
   readonly account: string;
   readonly extraEnv: Record<string, string>;
+  readonly requestTimeoutMs: number;
   api: Spawned | null = null;
   worker: Spawned | null = null;
   private apiExit: number | null | undefined;
@@ -83,6 +87,7 @@ export class Device {
     this.manualLogin = options.manualLogin ?? false;
     this.account = options.account ?? "";
     this.extraEnv = options.extraEnv ?? {};
+    this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   }
 
   get dataDir(): string {
@@ -192,7 +197,7 @@ export class Device {
       method,
       headers,
       body: payload,
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(this.requestTimeoutMs),
     });
     if (!expect.includes(response.status)) {
       this.assertRunning();
@@ -235,6 +240,24 @@ export class Device {
   }
 }
 
+/**
+ * A device that both channels of a space refuse believes it only after ten minutes: makes the refusals it wrote down
+ * older, so that the next one decides (as `wait_for_end` of `bento-cli/tests/e2e_support/spaces.rs`). For the fake
+ * cloud only.
+ */
+export function ageRefusals(device: Device, spaceId: string): void {
+  const database = new Database(join(device.dataDir, "db", "bento.sqlite3"));
+  try {
+    database.exec("PRAGMA busy_timeout = 5000");
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().replace("Z", "000Z");
+    database
+      .query("UPDATE space_sync_state SET value = ? WHERE space_id = ? AND key = 'space.access_failures'")
+      .run(JSON.stringify({ count: 3, first_at: ago(20), last_at: ago(2) }), spaceId);
+  } finally {
+    database.close();
+  }
+}
+
 /** One fake Telegram cloud, an optional relay, and the devices using it. */
 export class World {
   readonly devices = new Map<string, Device>();
@@ -262,6 +285,7 @@ export class World {
       manualLogin: options.manualLogin,
       account: options.account,
       extraEnv: options.extraEnv,
+      requestTimeoutMs: options.requestTimeoutMs,
     });
     this.devices.set(name, device);
     await device.start();

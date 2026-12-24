@@ -1,15 +1,23 @@
 # Screenshots of every shared-spaces screen of the web UI, driven by a browser against the real engine and the fake
 # Telegram cloud (scripts/web-spaces-screens). For people to look at: it is not a merge check. See docs/dev/ci.md.
+# With `part: real-telegram-dry-run` it only proves, on the same fake cloud, the script a maintainer runs by hand against
+# real Telegram (scripts/spaces-real-telegram). No job here ever talks to Telegram.
 name: Web spaces screens
 
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: What to run
+        type: choice
+        default: screens
+        options: [screens, real-telegram-dry-run]
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-spaces-screens-${{ github.ref }}
+  group: web-spaces-screens-${{ inputs.part }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -63,6 +71,7 @@ jobs:
 
   web:
     name: Build web UI
+    if: inputs.part != 'real-telegram-dry-run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -138,11 +147,70 @@ jobs:
           if-no-files-found: ignore
           path: ${{ runner.temp }}/people/*.log
 
+  # The steps of the manual pass on real Telegram, on the fake cloud: with three accounts, and with two.
+  real-telegram-dry-run:
+    name: Real-Telegram pass, dry (${{ matrix.accounts }} accounts)
+    needs: engine
+    if: inputs.part == 'real-telegram-dry-run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - accounts: 2
+            beto: ""
+          - accounts: 3
+            beto: --beto
+    env:
+      BENTO_ENGINE_BIN_DIR: ${{ github.workspace }}/engine
+      PASS: scripts/spaces-real-telegram/run.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: libheif
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libheif1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spaces-screens-engine
+          path: engine
+      - name: Sign in
+        run: |
+          chmod +x engine/bento-sidecar
+          bun "$PASS" signin --root "$RUNNER_TEMP/pass" --fake ${{ matrix.beto }}
+      - name: Run
+        timeout-minutes: 20
+        run: bun "$PASS" run --root "$RUNNER_TEMP/pass" --fake --report-dir "$RUNNER_TEMP/report"
+      - name: Status, and nothing left to repeat
+        if: ${{ !cancelled() }}
+        run: |
+          bun "$PASS" status --root "$RUNNER_TEMP/pass"
+          cat "$RUNNER_TEMP"/report/*.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean up
+        if: ${{ !cancelled() }}
+        run: bun "$PASS" cleanup --root "$RUNNER_TEMP/pass" --fake
+      - name: Upload the engine logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spaces-dry-run-logs-${{ matrix.accounts }}
+          retention-days: 3
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/pass/**/logs/*.log
+            ${{ runner.temp }}/pass/spaces-real-telegram.json
+
   # Everything in one artifact, also when a story failed: its images say where.
   collect:
     name: Collect the screenshots
     needs: story
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.story.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
