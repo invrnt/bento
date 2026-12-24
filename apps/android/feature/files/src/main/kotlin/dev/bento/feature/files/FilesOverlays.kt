@@ -91,7 +91,7 @@ private fun FilesSelectionBar(selected: List<DriveItemResponse>, actions: FilesA
                 actions.onSelectAll
             )
         ) + transfers.map { action ->
-            FloatingAction(action.icon, action.label, { action.onSelectItems(selected) })
+            FloatingAction(action.icon, action.label, { action.onSelectItems(selected, actions.onClearSelection) })
         },
         onClose = actions.onClearSelection,
         modifier = Modifier.padding(16.dp)

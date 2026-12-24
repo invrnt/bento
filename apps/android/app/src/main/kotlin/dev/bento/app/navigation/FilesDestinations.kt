@@ -36,8 +36,9 @@ internal fun SearchDestination(navigator: Navigator, key: Route.Search) {
         onOpenFolder = { navigator.navigate(Route.Files(it)) },
         onOpenAlbum = { navigator.navigate(Route.Album(it)) },
         onOpenLocation = { location ->
-            navigator.enterSpace(spaces, location.spaceId, from = key)
-            navigator.navigate(Route.Files(location.folderId, location.itemId))
+            if (navigator.enterSpace(spaces, location.spaceId, from = key)) {
+                navigator.navigate(Route.Files(location.folderId, location.itemId))
+            }
         },
         onSwitchSpace = { spaceId -> navigator.enterSpace(spaces, spaceId, from = key) }
     )

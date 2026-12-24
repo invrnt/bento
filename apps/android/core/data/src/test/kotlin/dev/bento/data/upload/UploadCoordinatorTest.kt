@@ -56,6 +56,8 @@ class UploadCoordinatorTest {
     }
 
     private val spaces = CurrentSpace()
+    private val family = SpaceRef("space_family", "Familia")
+    private val photo = listOf(PickedContent("content://media/1"))
 
     private fun TestScope.coordinator() =
         UploadCoordinator(
@@ -92,26 +94,35 @@ class UploadCoordinatorTest {
     }
 
     @Test
-    fun `an upload keeps the space it started in`() = runTest {
-        val family = SpaceRef("space_family", "Familia")
-        spaces.select(family)
-        coordinator().submit(listOf(PickedContent("content://media/1")), UploadTarget(folderId = null))
+    fun `an upload goes to the space of the screen that started it`() = runTest {
+        spaces.enabled = true
+        // The app is already in another space.
+        spaces.select(SpaceRef("space_other", "Piso"))
+        coordinator().submit(photo, UploadTarget(folderId = null, space = family))
         spaces.reset()
         advanceTimeBy(1_000)
         assertEquals(family.id, sent().spaceId)
     }
 
     @Test
-    fun `nothing about spaces is sent from the personal one, nor with a folder`() = runTest {
+    fun `with shared spaces on every import names its space, the personal one and folders included`() = runTest {
+        spaces.enabled = true
         val uploads = coordinator()
-        uploads.submit(listOf(PickedContent("content://media/1")), UploadTarget(folderId = null))
+        uploads.submit(photo, UploadTarget(folderId = "f_1", space = SpaceRef.PERSONAL))
+        advanceTimeBy(1_000)
+        assertEquals("personal", sent().spaceId)
+        api.calls.clear()
+        uploads.submit(photo, UploadTarget(folderId = "f_2", space = family))
+        advanceTimeBy(1_000)
+        assertEquals("f_2", sent().folderId)
+        assertEquals(family.id, sent().spaceId)
+    }
+
+    @Test
+    fun `with shared spaces off nothing about them is sent`() = runTest {
+        coordinator().submit(photo, UploadTarget(folderId = null, space = SpaceRef.PERSONAL))
         advanceTimeBy(1_000)
         assertNull(sent().spaceId)
-        spaces.select(SpaceRef("space_family", "Familia"))
-        api.calls.clear()
-        uploads.submit(listOf(PickedContent("content://media/2")), UploadTarget(folderId = "f_1"))
-        advanceTimeBy(1_000)
-        assertNull("the folder says its space", sent().spaceId)
     }
 
     @Test

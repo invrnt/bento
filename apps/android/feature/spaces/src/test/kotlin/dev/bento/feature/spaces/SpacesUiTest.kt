@@ -157,8 +157,7 @@ class SpacesUiTest {
             current,
             Invalidations(),
             UiCache(temp.root, "1"),
-            CoroutineScope(Dispatchers.Unconfined),
-            store
+            CoroutineScope(Dispatchers.Unconfined)
         )
         val viewModel = SpacesViewModel(repository, current)
         compose.setContent {

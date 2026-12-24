@@ -36,6 +36,7 @@ import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.ProgressBar
+import dev.bento.designsystem.component.SpaceTransferSelection
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
@@ -186,7 +187,7 @@ private fun OverflowMenu(
                 handlers.onSheet(MediaSheet.Move(listOf(asset)))
             }
             transfers.forEach { action ->
-                item(action.icon, action.label) { action.onSelect(listOf(asset.id), emptyList()) }
+                item(action.icon, action.label) { action.onSelect(SpaceTransferSelection(listOf(asset.id))) {} }
             }
             item(BentoIcons.PencilLine, stringResource(StringsR.string.common_action_rename), handlers.onRename)
             item(BentoIcons.Calendar, stringResource(StringsR.string.viewer_action_edit_date), handlers.onEditDate)

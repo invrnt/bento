@@ -32,4 +32,5 @@
     <string name="spaces_bootstrap_progress">Downloading %1$s… %2$s of %3$s</string>
     <string name="spaces_not_ready">%1$s isn’t ready on this phone yet.</string>
     <string name="spaces_unavailable">You no longer have access to %1$s. You’re back in My space.</string>
+    <string name="spaces_cannot_open">%1$s couldn’t be opened on this phone.</string>
 </resources>

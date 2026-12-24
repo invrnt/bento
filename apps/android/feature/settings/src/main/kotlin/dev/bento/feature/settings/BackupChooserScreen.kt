@@ -269,8 +269,9 @@ internal fun FolderChoiceRow(row: BucketRow, choice: FolderChoice, actions: Back
 /** "Guardar en: Mi espacio ▾" of a folder that is backed up; nothing without shared spaces. */
 @Composable
 private fun FolderDestination(row: BucketRow, actions: BackupActions) {
-    if (!row.active) return
-    LocalSpaceSlots.current.backupDestination?.invoke(row.spaceId) { actions.onDestination(row, it) }
+    val folder = row.destination ?: return
+    val slot = LocalSpaceSlots.current.backupDestination ?: return
+    slot(folder, { actions.onDestination(row, it) }, { actions.onReloadDestination(row) })
 }
 
 @Composable

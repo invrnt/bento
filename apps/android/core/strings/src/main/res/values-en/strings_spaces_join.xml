@@ -9,4 +9,6 @@
     <string name="spaces_join_setup">Finish setting up Bento first. You’ll come back to this invitation afterwards.</string>
     <string name="spaces_join_invalid">This invitation isn’t valid. Ask for a new one.</string>
     <string name="spaces_join_not_now">Not now</string>
+    <string name="spaces_join_not_offered">Shared spaces aren’t available yet</string>
+    <string name="spaces_join_open_again">Open the invitation link again to continue</string>
 </resources>

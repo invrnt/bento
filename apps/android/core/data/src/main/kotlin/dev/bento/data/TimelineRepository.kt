@@ -75,6 +75,9 @@ class TimelineRepository(
 ) {
     private val overlay = OverlayStore<AssetResponse>()
 
+    /** The space on screen now. */
+    val currentSpace: SpaceRef get() = spaces.value
+
     /** First screen of Todas (All) from the UI cache (cold start), or null. Other filters are never cached. */
     fun cachedFirstScreen(): List<AssetResponse>? =
         uiCache.read(CACHE_KEY, AssetResponse.serializer(), spaces.value)
@@ -169,7 +172,7 @@ class TimelineRepository(
         filter: TimelineFilter = TimelineFilter.All,
         space: SpaceRef = spaces.value
     ): List<MonthIndexEntry> =
-        api.photosTimelineIndex(filter = filter.wire, space = space.wire).months.map { month ->
+        api.photosTimelineIndex(filter = filter.wire, space = spaces.wire(space)).months.map { month ->
             MonthIndexEntry(month.month, month.count.toInt(), month.firstCursor)
         }
 
@@ -187,7 +190,7 @@ class TimelineRepository(
             assetIds = assetIds.takeIf { it.isNotEmpty() },
             filter = filter.wire,
             fromLocal = fromLocal,
-            spaceId = spaces.value.wire,
+            spaceId = spaces.wire(),
             toLocal = toLocal
         )
     )
@@ -370,7 +373,7 @@ class TimelineRepository(
 
     /** Recuerdos for [today] (the device's local date): at most one day per past year, newest year first. */
     suspend fun memories(today: LocalDate): List<PhotoMemoryResponse> =
-        api.photoMemories(today = today.toString(), space = spaces.value.wire).items
+        api.photoMemories(today = today.toString(), space = spaces.wire()).items
 
     /** The latest optimistic view of [asset] (viewer pages render from paging snapshots). */
     fun current(asset: AssetResponse): AssetResponse = overlay.apply(asset.id, asset)
@@ -390,7 +393,8 @@ class TimelineRepository(
         cursor: String?,
         limit: Int
     ): CursorPage<TimelineEntry.Photo> {
-        val page = api.photosTimeline(cursor = cursor, limit = limit.toLong(), filter = filter.wire, space = space.wire)
+        val asked = spaces.wire(space)
+        val page = api.photosTimeline(cursor = cursor, limit = limit.toLong(), filter = filter.wire, space = asked)
         val items = page.groups.flatMap { group -> group.assets.map { TimelineEntry.Photo(group.date, it) } }
         if (cursor == null && filter == TimelineFilter.All) {
             uiCache.write(

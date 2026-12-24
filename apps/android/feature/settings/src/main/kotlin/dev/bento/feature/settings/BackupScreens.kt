@@ -53,6 +53,7 @@ import dev.bento.designsystem.component.SettingsGroup
 import dev.bento.designsystem.component.SettingsNote
 import dev.bento.designsystem.component.SettingsPage
 import dev.bento.designsystem.component.SettingsRow
+import dev.bento.designsystem.component.SpaceBackupFolder
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
@@ -95,7 +96,8 @@ data class BackupActions(
     val onNotNow: () -> Unit = {},
     val onContinueWithout: () -> Unit = {},
     val onImportTakeout: () -> Unit = {},
-    val onDestination: (BucketRow, spaceId: String) -> Unit = { _, _ -> }
+    val onDestination: (BucketRow, spaceId: String) -> Unit = { _, _ -> },
+    val onReloadDestination: suspend (BucketRow) -> SpaceBackupFolder? = { null }
 )
 
 /**
@@ -175,7 +177,8 @@ internal fun rememberBackupActions(viewModel: BackupViewModel, onFinished: () ->
         onRetry = viewModel::refresh,
         onNotNow = viewModel::notNow,
         onContinueWithout = viewModel::continueWithoutBackup,
-        onDestination = viewModel::setDestination
+        onDestination = viewModel::setDestination,
+        onReloadDestination = viewModel::reloadDestination
     )
 }
 

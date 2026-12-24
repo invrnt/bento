@@ -57,8 +57,47 @@ public val LocalTopBarContent: ProvidableCompositionLocal<(@Composable () -> Uni
 public class SpaceTransferAction(
     public val label: String,
     public val icon: ImageVector,
-    public val onSelect: (assetIds: List<String>, folderIds: List<String>) -> Unit
+    /** Call `onStarted` once the transfer is under way: the selection it came from is cleared then, not before. */
+    public val onSelect: (selection: SpaceTransferSelection, onStarted: () -> Unit) -> Unit
 )
+
+/**
+ * What a transfer acts on. [selectionIds] are server selections (`POST /photos/selection`) that stand for photos not
+ * loaded on the phone, never repeated in [assetIds]; [count] includes them.
+ */
+@Immutable
+public data class SpaceTransferSelection(
+    public val assetIds: List<String>,
+    public val folderIds: List<String> = emptyList(),
+    public val selectionIds: List<String> = emptyList(),
+    public val count: Int = assetIds.size + folderIds.size
+)
+
+/**
+ * A backed-up folder of the phone as its destination row needs it. [spaceId] is where its new photos go; [error] is
+ * the source's (`space_ended`, `space_not_ready`…); [endedFiles] are the ones an ended space left without a copy;
+ * [sinceMs] is its start point (null or 0 = everything).
+ */
+@Immutable
+public data class SpaceBackupFolder(
+    public val sourceId: String,
+    public val label: String,
+    public val spaceId: String,
+    public val error: String? = null,
+    public val endedFiles: Long = 0,
+    public val sinceMs: Long? = null
+)
+
+/**
+ * Picks where a folder is backed up. `onSelect` always tells the engine, also with the space it already had: choosing
+ * again is how the person answers for an ended one. `reload` reads the folder again, for the count in a question that
+ * is about to be asked (null when it could not).
+ */
+public typealias SpaceBackupDestination = @Composable (
+    folder: SpaceBackupFolder,
+    onSelect: (spaceId: String) -> Unit,
+    reload: suspend () -> SpaceBackupFolder?
+) -> Unit
 
 /** Who added an item to a shared space, and when (ISO 8601). */
 @Immutable
@@ -79,10 +118,12 @@ public class SpaceSlots(
     public val transferActions: List<SpaceTransferAction> = emptyList(),
     /** Information panel of an item in a shared space. */
     public val addedBy: (@Composable (SpaceAttribution) -> Unit)? = null,
-    /** Ajustes › Respaldo, on each folder that is backed up. */
-    public val backupDestination: SpaceDestination? = null,
+    /** Ajustes › Respaldo, on each folder that is backed up or that an ended space left waiting. */
+    public val backupDestination: SpaceBackupDestination? = null,
     /** Compartir con Bento: "Guardar en: Mi espacio ▾". */
-    public val shareDestination: SpaceDestination? = null
+    public val shareDestination: SpaceDestination? = null,
+    /** Messages and undo of what the slots do, over every screen: they outlive the menu or screen that started it. */
+    public val messages: BentoSnackbarHostState? = null
 )
 
 public val LocalSpaceSlots: ProvidableCompositionLocal<SpaceSlots> = compositionLocalOf { SpaceSlots() }
@@ -91,7 +132,10 @@ public val LocalSpaceSlots: ProvidableCompositionLocal<SpaceSlots> = composition
 @Immutable
 public data class SpaceColors(val container: Color, val content: Color)
 
-/** Maps a space color to tokens that keep text contrast in light and dark. An unknown color reads as `indigo`. */
+/**
+ * The one place that maps a space color to tokens that keep text contrast in light and dark. An unknown color reads as
+ * `indigo`.
+ */
 @Composable
 @ReadOnlyComposable
 public fun spaceColors(color: String?): SpaceColors {

@@ -266,15 +266,21 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
 | `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `onContinueSetup`, `onDecline` | People |
 | `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | the list works; notifications are missing | People |
 | `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library |
-| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(assetIds, folderIds)`; viewer, photo selection, Archivos item and selection | Library |
+| `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(selection, onStarted)` with `SpaceTransferSelection(assetIds, folderIds, selectionIds, count)`; viewer, photo selection, Archivos item and selection | Library |
 | `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
-| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `selected`, `onSelect(spaceId)`; each folder of the backup chooser, saved by `BackupRepository.setDestination` | Library |
+| `SpaceSlots.backupDestination` | `SpaceLibrarySlots.kt` | `folder: SpaceBackupFolder` (`sourceId`, `label`, `spaceId`, `error`, `endedFiles`, `sinceMs`), `onSelect(spaceId)`, `reload()`; folders of the backup chooser that are on or that an ended space left waiting | Library |
 | `SpaceSlots.shareDestination` | `SpaceLibrarySlots.kt`, in `ShareSpaceSlots` | `selected`, `onSelect(spaceId)`; share sheet, handled by `ShareViewModel.setSpace` | Library |
+| `SpaceSlots.messages` | filled by `SpacesHost` | `BentoSnackbarHostState` over every screen, for results and undo; null in Compartir con Bento | Library |
 
+- `transferActions` stay offered when a selection covers photos that are not loaded: those come as `selectionIds`, the
+  tokens of `POST /photos/selection`, for the `selection_id` that `POST /spaces/transfer` will take. Until then the
+  writer resolves them or says why it cannot. `onStarted()` clears the selection.
+- `backupDestination`: call `onSelect` whenever the person picks, also the space it already had; the shell sends the
+  `PATCH` alone (contract §13). Call `reload()` just before asking about `endedFiles`.
 - Strings: `strings_spaces_people.xml` and `strings_spaces_join.xml` are People's, `strings_spaces_library.xml` is
   Library's, `strings_spaces.xml` is shared and finished (`values` and `values-en`).
 - Every `/spaces` operation is already in `SpacesRepository` (`core/data`); its errors are `ApiProblem.code`. Tiles and
-  colors: `SpaceTile`, `spaceColors` (`core/designsystem`).
+  colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place to switch to the `space-*` tokens.
 - `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
   existing screens do not change.
 - Left for the next wave: `Pedir entrar` and the reasons it may not be possible, trash rows, "Se guardará en Familia" on

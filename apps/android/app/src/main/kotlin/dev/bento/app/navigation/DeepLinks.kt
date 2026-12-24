@@ -28,10 +28,16 @@ object DeepLinks {
     fun parse(link: String?, siteHost: String?): Route? {
         if (link.isNullOrBlank() || link.length > MAX_INVITATION_LENGTH) return null
         val uri = runCatching { URI(link) }.getOrNull() ?: return null
-        parseParams(uri, "invite", invitePaths, siteHost)?.let { params ->
-            val valid = params["v"] == "1" && params["d"]?.matches(invitation) == true
-            return Route.SpaceInvitation(link.takeIf { valid })
-        }
+        return parseInvitation(link, uri, siteHost) ?: parseJoin(link, uri, siteHost)
+    }
+
+    private fun parseInvitation(link: String, uri: URI, siteHost: String?): Route.SpaceInvitation? {
+        val params = parseParams(uri, "invite", invitePaths, siteHost) ?: return null
+        val valid = params["v"] == "1" && params["d"]?.matches(invitation) == true
+        return Route.SpaceInvitation(link.takeIf { valid })
+    }
+
+    private fun parseJoin(link: String, uri: URI, siteHost: String?): Route.Join? {
         if (link.length > MAX_LINK_LENGTH) return null
         val params = parseParams(uri, "join", joinPaths, siteHost) ?: return null
         val value = params["c"]?.takeIf { params["v"] == "1" && code.matches(it) }

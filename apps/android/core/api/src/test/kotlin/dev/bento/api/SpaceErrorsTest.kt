@@ -1,6 +1,7 @@
 package dev.bento.api
 
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.api.generated.FolderCreateRequest
 import dev.bento.testing.FakeApiTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.launchIn
@@ -40,6 +41,32 @@ class SpaceErrorsTest {
         assertEquals("space_not_ready", codeOf { endpoints.driveItems() })
         runCurrent()
         assertEquals(listOf(SpaceError("space_not_found", "space_a"), SpaceError("space_not_ready", null)), reported)
+    }
+
+    @Test
+    fun `a refused creation is reported with the space of its body`() = runTest {
+        collect()
+        transport.fail("POST /api/drive/folders", 409, "space_not_ready")
+        val body = FolderCreateRequest(name = "Viaje", parentId = null, spaceId = "space_a")
+        assertEquals("space_not_ready", codeOf { endpoints.createFolder(body) })
+        runCurrent()
+        assertEquals(listOf(SpaceError("space_not_ready", "space_a")), reported)
+    }
+
+    @Test
+    fun `only good answers of the watched space are told`() = runTest {
+        val recovered = mutableListOf<String>()
+        errors.recovered.onEach { recovered += it }.launchIn(backgroundScope)
+        runCurrent()
+        transport.on("GET /api/photos/albums") { """{"items":[],"next_cursor":null}""" }
+        endpoints.listAlbums(space = "space_a")
+        runCurrent()
+        assertTrue(recovered.isEmpty())
+        errors.watch("space_a")
+        endpoints.listAlbums(space = "space_b")
+        endpoints.listAlbums(space = "space_a")
+        runCurrent()
+        assertEquals(listOf("space_a"), recovered)
     }
 
     @Test

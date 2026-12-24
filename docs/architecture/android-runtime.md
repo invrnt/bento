@@ -174,8 +174,12 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 - **Shared spaces:** `CurrentSpace` (`core/data`) is the space on screen, kept per phone. Every listing, search, count,
   creation and upload reads it once and stays bound to it: paging sources, memory caches, UI cache files
   (`<key>--<hash of the space>.json`) and tab state are apart per space, so a late answer never shows in another one.
-  Mi espacio sends no `space`, exactly as before. `SpacesRepository` owns the `/spaces` routes; `SpaceErrorTransport`
-  hands it every `space_not_found` (back to Mi espacio, with a notice) and `space_not_ready` (retry). With
+  While shared spaces are on, every such request names its space (`CurrentSpace.wire`), `personal` and requests with a
+  folder included, so a mix-up is a `space_mismatch`; while they are off nothing is sent, exactly as before. Tab entries
+  are built again when the space changes, and an upload goes to the space of the screen that started it or is refused.
+  `SpacesRepository` owns the `/spaces` routes; `SpaceErrorTransport` hands it every `space_not_found` (back to Mi
+  espacio, with a notice) and `space_not_ready` that names the space on screen (a banner that asks again by itself,
+  further apart each time, and goes away with the first good answer). With
   `enabled: false` no entry point is composed. Frame for writers: `design/shared-spaces.md`, Stage 38a.
 - **Events:** one SSE/streaming connection to the existing jobs/events stream drives invalidation (`api/jobs-events-contract.md`); no polling while connected.
 - **Images:** Coil 3 with a custom fetcher hitting `/assets/{id}/thumbnail?size=` and `/preview`, memory cache sized to 20 % of the app heap, disk cache in `cacheDir`. Viewer uses subsampling (Telephoto) for originals.
@@ -191,6 +195,9 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
   8192 characters, the engine's limit) and hands the link over unchanged; a malformed one opens the invitation screen
   saying so. Opening one only calls `POST /spaces/joins/preview`: asking to join is always the person's tap. During first
   run the invitation waits and comes back when setup ends. The link is a secret: it is never logged and `Route` redacts it.
+  If the process ends meanwhile, the saved state holds only a mark (a hash) and the link is read again from the activity's
+  intent; when the intent no longer has it, the app asks to open the link again. A declined or used invitation is taken
+  out of the intent, and one relaunched from Recents is ignored. With shared spaces off nothing opens but a short message.
 - `MainActivity` is `singleTask` with `taskAffinity=""` (and `ShareActivity` keeps `taskAffinity=""`), so no other app can declare Bento's affinity to inject activities into its task (SEC-13).
 - Screen links are Bento-only (SEC-03): `MainActivity` is exported, so the `dev.bento.open` extra (notification targets
   such as Add device, a pairing approval, device review or recovery) and the `dev.bento.action.ADD_DEVICE` shortcut

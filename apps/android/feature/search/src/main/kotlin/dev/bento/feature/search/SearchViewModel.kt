@@ -60,28 +60,33 @@ data class SearchState(
     val devices: List<SearchDevice> = emptyList(),
     /** Indexing still running for some hits (OCR pending): told once, calmly. */
     val indexing: Boolean = false,
+    /** The space on screen: where it looks, and where the folder filter and the suggestions come from. */
+    val spaceId: String = SpaceRef.PERSONAL_ID,
     /** `Todos mis espacios`: looks in every space instead of the current one. */
     val allSpaces: Boolean = false,
     /** Shared spaces by id, to label hits; empty (and no chip) while there is none to look in. */
     val spaces: Map<String, String?> = emptyMap()
 ) {
+    /** The `space` this search asks for. */
+    val searched: String get() = if (allSpaces) SpaceRef.ALL else spaceId
+
     /** Before typing and without filters: recents and suggestion chips. */
     val idle: Boolean get() = query.isBlank() && !filters.active
     val noResults: Boolean get() = !idle && !loading && !failed && results.isEmpty()
     val grouped: Map<ResultGroup, List<SearchItemResponse>> get() = results.groupBy { groupOf(it) }.toSortedMap()
 }
 
+/** Where a hit opens. [spaceId] is its space: the app switches to it first, and opens nothing when it cannot. */
 sealed interface SearchEffect {
-    /** The hit opened next lives in another space. */
-    data class SwitchSpace(val spaceId: String) : SearchEffect
+    val spaceId: String
 
-    data class OpenViewer(val assetId: String) : SearchEffect
+    data class OpenViewer(val assetId: String, override val spaceId: String = SpaceRef.PERSONAL_ID) : SearchEffect
 
-    data class OpenDocument(val assetId: String) : SearchEffect
+    data class OpenDocument(val assetId: String, override val spaceId: String = SpaceRef.PERSONAL_ID) : SearchEffect
 
-    data class OpenFolder(val folderId: String?) : SearchEffect
+    data class OpenFolder(val folderId: String?, override val spaceId: String = SpaceRef.PERSONAL_ID) : SearchEffect
 
-    data class OpenAlbum(val albumId: String) : SearchEffect
+    data class OpenAlbum(val albumId: String, override val spaceId: String = SpaceRef.PERSONAL_ID) : SearchEffect
 }
 
 /**
@@ -97,7 +102,7 @@ class SearchViewModel @Inject constructor(
     private val filesPreferences: FilesPreferences,
     spaces: SpacesRepository? = null
 ) : ViewModel() {
-    private val _state = MutableStateFlow(SearchState())
+    private val _state = MutableStateFlow(SearchState(spaceId = files.currentSpace.id))
     val state: StateFlow<SearchState> = _state.asStateFlow()
     private val effects = Channel<SearchEffect>(Channel.BUFFERED)
     val effect: Flow<SearchEffect> = effects.receiveAsFlow()
@@ -112,6 +117,27 @@ class SearchViewModel @Inject constructor(
     init {
         recents.items.onEach { items -> _state.update { it.copy(recents = items) } }.launchIn(viewModelScope)
         spaces?.state?.onEach(::offerSpaces)?.launchIn(viewModelScope)
+        files.space.onEach(::follow).launchIn(viewModelScope)
+    }
+
+    /** The space changed under Buscar: a folder and the suggestions belong to the one before. */
+    private fun follow(space: SpaceRef) {
+        if (space.id == _state.value.spaceId) return
+        folderBrowser.bind(space)
+        _state.update {
+            it.copy(
+                spaceId = space.id,
+                scope = null,
+                filters = it.filters.copy(folder = null),
+                sheet = it.sheet.takeUnless { sheet -> sheet == FilterSheet.Folder },
+                suggestions = SearchSuggestions(),
+                results = if (it.allSpaces) it.results else emptyList(),
+                nextCursor = it.nextCursor.takeIf { _ -> it.allSpaces }
+            )
+        }
+        if (!started) return
+        loadSuggestions()
+        if (!_state.value.allSpaces) runSearch(immediate = true)
     }
 
     private fun offerSpaces(state: SpacesState) {
@@ -122,33 +148,32 @@ class SearchViewModel @Inject constructor(
 
     fun start(query: String, scope: Destination?) {
         if (started) return
+        follow(files.currentSpace)
         started = true
-        _state.update { it.copy(query = query, scope = scope, filters = it.filters.copy(folder = scope)) }
+        val folder = scope?.copy(spaceId = _state.value.spaceId)
+        _state.update { it.copy(query = query, scope = folder, filters = it.filters.copy(folder = folder)) }
         loadSuggestions()
         if (query.isNotBlank() || scope != null) runSearch(immediate = true)
     }
 
     private fun loadSuggestions() {
-        _state.update {
-            it.copy(
-                suggestions = it.suggestions.copy(
-                    folders = filesPreferences.recentDestinations(files.currentSpace).filter { d ->
-                        d.id !=
-                            null
-                    }.take(4)
-                )
-            )
-        }
+        val space = SpaceRef(_state.value.spaceId)
+        val folders = filesPreferences.recentDestinations(space).filter { it.id != null }.take(4)
+        _state.update { it.copy(suggestions = it.suggestions.copy(folders = folders)) }
         viewModelScope.launch {
             val years = runCatching {
-                detectedYears(api.photosTimelineIndex(space = files.currentSpace.wire).months.map { it.month }, today())
+                detectedYears(api.photosTimelineIndex(space = files.wire(space)).months.map { it.month }, today())
             }.getOrDefault(emptyList())
             val albums = try {
-                api.listAlbums(limit = MAX_ALBUMS.toLong(), space = files.currentSpace.wire).items
+                api.listAlbums(limit = MAX_ALBUMS.toLong(), space = files.wire(space)).items
             } catch (error: ApiException) {
                 emptyList()
             }
-            _state.update { it.copy(suggestions = it.suggestions.copy(years = years, albums = albums)) }
+            _state.update {
+                // Those of a space that is no longer on screen are dropped.
+                if (it.spaceId != space.id) return@update it
+                it.copy(suggestions = it.suggestions.copy(years = years, albums = albums))
+            }
         }
     }
 
@@ -298,7 +323,7 @@ class SearchViewModel @Inject constructor(
             cursor = cursor,
             origin = filters.origin?.wire,
             deviceId = filters.device?.id,
-            space = if (state.allSpaces) SpaceRef.ALL else files.currentSpace.ofRoot(filters.folder?.id)
+            space = if (state.allSpaces) SpaceRef.ALL else files.wire(SpaceRef(state.spaceId))
         )
         if (page.devices.isNotEmpty()) {
             val facet = page.devices.map { SearchDevice(it.id, it.name?.ifBlank { null }) }
@@ -311,13 +336,13 @@ class SearchViewModel @Inject constructor(
     /** Opens a hit the way Archivos would: media in the viewer, PDF/text in the reader, others in their folder. */
     fun open(item: SearchItemResponse) {
         recents.add(_state.value.query)
-        if (item.spaceId != files.currentSpace.id) effects.trySend(SearchEffect.SwitchSpace(item.spaceId))
+        val space = item.spaceId
         when (item.type) {
-            "folder" -> effects.trySend(SearchEffect.OpenFolder(item.id))
+            "folder" -> effects.trySend(SearchEffect.OpenFolder(item.id, space))
 
-            "album" -> effects.trySend(SearchEffect.OpenAlbum(item.id))
+            "album" -> effects.trySend(SearchEffect.OpenAlbum(item.id, space))
 
-            "photo", "video" -> item.assetId?.let { effects.trySend(SearchEffect.OpenViewer(it)) }
+            "photo", "video" -> item.assetId?.let { effects.trySend(SearchEffect.OpenViewer(it, space)) }
 
             else -> {
                 val assetId = item.assetId ?: return
@@ -328,10 +353,10 @@ class SearchViewModel @Inject constructor(
                         null
                     }
                     val effect = when (asset?.let { FileKinds.openKind(it) }) {
-                        OpenKind.Image, OpenKind.Video -> SearchEffect.OpenViewer(assetId)
-                        OpenKind.Pdf, OpenKind.Text -> SearchEffect.OpenDocument(assetId)
-                        null -> SearchEffect.OpenDocument(assetId)
-                        else -> SearchEffect.OpenFolder(asset.folderId)
+                        OpenKind.Image, OpenKind.Video -> SearchEffect.OpenViewer(assetId, space)
+                        OpenKind.Pdf, OpenKind.Text -> SearchEffect.OpenDocument(assetId, space)
+                        null -> SearchEffect.OpenDocument(assetId, space)
+                        else -> SearchEffect.OpenFolder(asset.folderId, space)
                     }
                     effects.trySend(effect)
                 }
@@ -345,7 +370,7 @@ class SearchViewModel @Inject constructor(
             setOf("created", "blob_stored", "metadata_extracted", "thumbnail_pending", "thumbnail_ready", "ocr_pending")
 
     private fun SearchState.sameSearch(other: SearchState): Boolean =
-        query == other.query && filters == other.filters && allSpaces == other.allSpaces
+        query == other.query && filters == other.filters && searched == other.searched
 
     companion object {
         const val DEBOUNCE_MS = 150L

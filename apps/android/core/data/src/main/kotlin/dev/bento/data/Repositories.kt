@@ -58,7 +58,7 @@ class DriveRepository(
                     folderId = folderId,
                     cursor = cursor,
                     limit = limit.toLong(),
-                    space = space.ofRoot(folderId)
+                    space = spaces.wire(space)
                 )
                 if (cursor == null &&
                     folderId == null
@@ -94,7 +94,7 @@ class DriveRepository(
                 folderId = folderId,
                 cursor = cursor,
                 limit = 200,
-                space = space.ofRoot(folderId)
+                space = spaces.wire(space)
             )
             out += page.items.filter { it.folder != null }
             cursor = page.nextCursor ?: return out
@@ -104,7 +104,7 @@ class DriveRepository(
 
     suspend fun createFolder(name: String, parentId: String?, space: SpaceRef = spaces.value): FolderResponse =
         api.createFolder(
-            FolderCreateRequest(name = name, parentId = parentId, spaceId = space.ofRoot(parentId))
+            FolderCreateRequest(name = name, parentId = parentId, spaceId = spaces.wire(space))
         ).also { invalidations.invalidate(Topic.DRIVE) }
 
     suspend fun rename(item: DriveItemResponse, name: String): Undoable {
@@ -165,7 +165,7 @@ class SearchRepository(
     private val spaces: CurrentSpace = CurrentSpace()
 ) {
     fun search(query: SearchQuery, pageSize: Int = PageSizes.SEARCH): Flow<PagingData<SearchItemResponse>> {
-        val space = if (query.allSpaces) SpaceRef.ALL else spaces.value.wire
+        val space = if (query.allSpaces) SpaceRef.ALL else spaces.wire()
         val factory = invalidations.pagingFactory(scope, Topic.SEARCH) {
             CursorPagingSource { cursor, limit ->
                 val page = api.search(
@@ -203,7 +203,7 @@ class AlbumsRepository(
     private val spaces: CurrentSpace = CurrentSpace()
 ) {
     fun albums(pageSize: Int = PageSizes.LIST): Flow<PagingData<AlbumResponse>> {
-        val space = spaces.value.wire
+        val space = spaces.wire()
         val factory = invalidations.pagingFactory(scope, Topic.ALBUMS) {
             CursorPagingSource { cursor, limit ->
                 val page = api.listAlbums(cursor = cursor, limit = limit.toLong(), space = space)
@@ -235,11 +235,11 @@ class AlbumsRepository(
 
     /** One page of albums (sheets that list every album without Paging). */
     suspend fun page(cursor: String?, limit: Int = 100, space: SpaceRef = spaces.value): CursorPage<AlbumResponse> =
-        api.listAlbums(cursor = cursor, limit = limit.toLong(), space = space.wire)
+        api.listAlbums(cursor = cursor, limit = limit.toLong(), space = spaces.wire(space))
             .let { CursorPage(it.items, it.nextCursor) }
 
     suspend fun create(title: String): AlbumResponse =
-        api.createAlbum(AlbumCreateRequest(title = title, spaceId = spaces.value.wire)).also {
+        api.createAlbum(AlbumCreateRequest(title = title, spaceId = spaces.wire())).also {
             invalidations.invalidate(Topic.ALBUMS)
         }
 
@@ -292,7 +292,7 @@ class AlbumsRepository(
 
     /** Nuevo álbum: create it, then add the picked photos. */
     suspend fun createWith(title: String, assetIds: List<String>): AlbumResponse {
-        val album = api.createAlbum(AlbumCreateRequest(title = title, spaceId = spaces.value.wire))
+        val album = api.createAlbum(AlbumCreateRequest(title = title, spaceId = spaces.wire()))
         var latest = album
         assetIds.forEach { latest = api.addAlbumItem(album.id, AlbumItemRequest(it)) }
         invalidations.invalidate(*ALBUM_ITEMS)
@@ -321,7 +321,7 @@ class TrashRepository(
     private val spaces: CurrentSpace = CurrentSpace()
 ) {
     fun items(pageSize: Int = PageSizes.LIST): Flow<PagingData<TrashItemResponse>> {
-        val space = spaces.value.wire
+        val space = spaces.wire()
         val factory = invalidations.pagingFactory(scope, Topic.TRASH) {
             CursorPagingSource { cursor, limit ->
                 val page = api.listTrash(cursor = cursor, limit = limit.toLong(), space = space)
@@ -333,7 +333,7 @@ class TrashRepository(
 
     /** Count and bytes of everything in the trash (Vaciar papelera confirmation), reading at most [maxPages] pages. */
     suspend fun summary(maxPages: Int = 40): Pair<Int, Long> {
-        val space = spaces.value.wire
+        val space = spaces.wire()
         var cursor: String? = null
         var count = 0
         var bytes = 0L
@@ -358,7 +358,7 @@ class TrashRepository(
 
     /** Empties [space]'s trash only (the space on screen when the person confirmed). */
     suspend fun empty(space: SpaceRef = spaces.value) {
-        api.emptyTrash(space = space.wire)
+        api.emptyTrash(space = spaces.wire(space))
         invalidations.invalidate(Topic.TRASH)
     }
 }

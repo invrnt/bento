@@ -11,14 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
 data class SpaceRef(val id: String, val name: String? = null, val color: String? = null) {
     val isPersonal: Boolean get() = id == PERSONAL_ID
 
-    /**
-     * The `space` / `space_id` a request carries. Null in Mi espacio (the engine's default), so a person without shared
-     * spaces sends exactly the requests they sent before spaces existed.
-     */
-    val wire: String? get() = id.takeUnless { isPersonal }
-
-    /** [wire] for the root only: a folder is listed, and created in, in its own space (another is `space_mismatch`). */
-    fun ofRoot(folderId: String?): String? = wire.takeIf { folderId == null }
+    /** Null in Mi espacio: what caches are named after. Requests carry [CurrentSpace.wire] instead. */
+    val sharedId: String? get() = id.takeUnless { isPersonal }
 
     companion object {
         const val PERSONAL_ID = "personal"
@@ -80,7 +74,17 @@ class CurrentSpace(private val store: SpaceStore = InMemorySpaceStore()) {
     private val _space = MutableStateFlow(store.space)
     val space: StateFlow<SpaceRef> = _space.asStateFlow()
     val value: SpaceRef get() = _space.value
+
+    /** Shared spaces are on (the last known answer until the engine gives a new one). */
+    var enabled: Boolean by store::enabled
     private val listeners = CopyOnWriteArrayList<(SpaceRef) -> Unit>()
+
+    /**
+     * The `space` / `space_id` of a request about [space]. While shared spaces are on it is always sent, Mi espacio and
+     * requests that name a folder included, so a mix-up is a `space_mismatch` and never lands in the wrong place. While
+     * they are off nothing is sent: those requests are exactly the ones from before spaces existed.
+     */
+    fun wire(space: SpaceRef = value): String? = if (enabled) space.id else space.sharedId
 
     /** Runs [listener] on every switch (not on a rename), before the screens of the new space ask for anything. */
     fun onChange(listener: (SpaceRef) -> Unit) {

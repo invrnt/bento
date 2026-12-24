@@ -58,7 +58,7 @@ class UiCache(
         directory.mkdirs()
         val target = file(key, space)
         val tmp = File(directory, ".${target.name}.tmp")
-        val envelope = Envelope(schemaVersion, currentVault(), nowMs, payload, space.wire)
+        val envelope = Envelope(schemaVersion, currentVault(), nowMs, payload, space.sharedId)
         tmp.writeText(json.encodeToString(Envelope.serializer(), envelope))
         tmp.renameTo(target)
     }
@@ -70,7 +70,7 @@ class UiCache(
         if (!target.exists()) return null
         val envelope = runCatching { json.decodeFromString(Envelope.serializer(), target.readText()) }.getOrNull()
         val valid = envelope != null && envelope.schema == schemaVersion && envelope.vault == currentVault() &&
-            envelope.space == space.wire
+            envelope.space == space.sharedId
         if (envelope == null || !valid) {
             target.delete()
             return null
@@ -98,7 +98,7 @@ class UiCache(
 
     private fun file(key: String, space: SpaceRef): File {
         require(key.matches(Regex("[a-z0-9_-]{1,64}")) && SPACE_SEPARATOR !in key) { "bad cache key" }
-        val suffix = space.wire?.let { SPACE_SEPARATOR + spaceHash(it) }.orEmpty()
+        val suffix = space.sharedId?.let { SPACE_SEPARATOR + spaceHash(it) }.orEmpty()
         return File(directory, "$key$suffix$SUFFIX")
     }
 

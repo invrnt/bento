@@ -5,6 +5,7 @@ import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.api.generated.EnsureFolderRequest
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.SpaceRef
 import dev.bento.data.UiCache
 import dev.bento.data.upload.ContentHandles
 import dev.bento.data.upload.ImportFailureLog
@@ -80,7 +81,7 @@ class FolderTreeImportTest {
             backgroundScope,
             pollMs = 5
         )
-        val result = FolderTreeImport(FakeTree(), repo, uploads).run("tree:1", "f_cur")
+        val result = FolderTreeImport(FakeTree(), repo, uploads).run("tree:1", "f_cur", SpaceRef.PERSONAL)
         settle()
         assertTrue(ensured.containsAll(listOf("/Trabajo/Escritorio_Viejo", "/Trabajo/Escritorio_Viejo/_2024")))
         assertTrue(ensured.none { it.contains("..") })

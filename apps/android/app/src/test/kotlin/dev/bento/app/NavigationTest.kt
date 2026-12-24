@@ -4,6 +4,7 @@ import dev.bento.app.navigation.DeepLinks
 import dev.bento.app.navigation.Navigator
 import dev.bento.app.navigation.Route
 import dev.bento.app.navigation.TopLevel
+import dev.bento.app.navigation.enterSpace
 import dev.bento.app.navigation.spaceEntryKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,6 +83,39 @@ class NavigatorTest {
         nav.showSpace("space_family", keep = search)
         nav.navigate(Route.Viewer("a1"))
         assertEquals(listOf(Route.Photos, search, Route.Viewer("a1")), nav.backStack.toList())
+    }
+
+    @Test
+    fun `a hit whose space cannot be opened changes nothing`() {
+        val nav = Navigator()
+        nav.showSpace("personal")
+        val search = Route.Search("playa")
+        nav.navigate(Route.Album("b"))
+        nav.navigate(search)
+        assertFalse(nav.enterSpace("personal", "space_old", search) { false })
+        assertEquals(listOf(Route.Photos, Route.Album("b"), search), nav.backStack.toList())
+        assertTrue("already there", nav.enterSpace("personal", "personal", search) { error("nothing to select") })
+        assertTrue(nav.enterSpace("personal", "space_family", search) { true })
+        assertEquals(listOf(Route.Photos, search), nav.backStack.toList())
+    }
+
+    @Test
+    fun `an invitation is pending until it is answered`() {
+        val nav = Navigator(listOf(Route.Onboarding))
+        var answered = 0
+        nav.onInvitationAnswered = { answered++ }
+        val invitation = Route.SpaceInvitation("bento://invite?v=1&d=AAAA")
+        nav.navigate(invitation)
+        nav.back()
+        assertEquals("it waits for first run to end", invitation, nav.pendingInvitation)
+        assertEquals(0, answered)
+        nav.finishSetup()
+        nav.back()
+        assertNull(nav.pendingInvitation)
+        assertEquals(1, answered)
+        nav.navigate(invitation)
+        nav.forgetInvitation()
+        assertEquals(2, answered)
     }
 
     @Test

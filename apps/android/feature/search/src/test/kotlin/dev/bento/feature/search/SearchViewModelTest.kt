@@ -299,7 +299,7 @@ class SearchViewModelTest {
         vm.setFolder(Destination("f_work", "Trabajo"))
         settle()
         assertEquals(false, vm.state.value.allSpaces)
-        assertEquals(null, lastSearch()["space"])
+        assertEquals("the engine never takes the space from the folder", SpaceFixtures.FAMILY, lastSearch()["space"])
         assertEquals("f_work", lastSearch()["folder_id"])
         vm.setAllSpaces(true)
         settle()
@@ -308,7 +308,30 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun aHitOfAnotherSpaceSwitchesBeforeOpening() = runTest(main.dispatcher) {
+    fun aSwitchUnderTheSearchDropsTheFolderAndAsksAgain() = runTest(main.dispatcher) {
+        val spaces = spaces()
+        val vm = vm(spaces)
+        vm.start("factura", Destination("f_work", "Trabajo"))
+        settle()
+        assertEquals("personal", lastSearch()["space"])
+        assertEquals("f_work", lastSearch()["folder_id"])
+        assertEquals(1, vm.state.value.suggestions.folders.size)
+        spaces.select(SpaceFixtures.FAMILY)
+        settle()
+        assertEquals(SpaceFixtures.FAMILY, vm.state.value.spaceId)
+        assertEquals(null, vm.state.value.scope)
+        assertEquals(null, vm.state.value.filters.folder)
+        assertEquals(SpaceFixtures.FAMILY, lastSearch()["space"])
+        assertEquals(null, lastSearch()["folder_id"])
+        assertTrue("those of the space before are gone", vm.state.value.suggestions.folders.isEmpty())
+        assertEquals(
+            SpaceFixtures.FAMILY,
+            api.calls.last { it.path == "/api/photos/timeline/index" }.query["space"]
+        )
+    }
+
+    @Test
+    fun aHitOfAnotherSpaceSaysWhichOne() = runTest(main.dispatcher) {
         val vm = vm(spaces())
         val effects = mutableListOf<SearchEffect>()
         backgroundScope.launch { vm.effect.collect { effects += it } }
@@ -318,8 +341,7 @@ class SearchViewModelTest {
         assertEquals(
             listOf(
                 SearchEffect.OpenViewer("p1"),
-                SearchEffect.SwitchSpace(SpaceFixtures.FAMILY),
-                SearchEffect.OpenViewer("p2")
+                SearchEffect.OpenViewer("p2", SpaceFixtures.FAMILY)
             ),
             effects
         )

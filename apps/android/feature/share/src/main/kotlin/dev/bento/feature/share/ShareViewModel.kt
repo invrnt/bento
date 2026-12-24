@@ -167,7 +167,7 @@ class ShareViewModel @Inject constructor(
         _state.update { it.copy(albumsLoading = true) }
         viewModelScope.launch {
             val albums = try {
-                api.listAlbums(limit = MAX_ALBUMS, space = asked.wire).items
+                api.listAlbums(limit = MAX_ALBUMS, space = files.wire(asked)).items
             } catch (error: ApiException) {
                 emptyList()
             }

@@ -69,11 +69,11 @@ fun SpacesHost(
         CompositionLocalProvider(
             LocalTopBarContent provides topBar.takeIf { visible },
             LocalSharedSpace provides if (visible) current.label() else null,
-            LocalSpaceSlots provides if (visible) rememberSpaceSlots(current) else NO_SLOTS
+            LocalSpaceSlots provides if (visible) rememberSpaceSlots(current, snackbar) else NO_SLOTS
         ) {
             content(current.id)
         }
-        UnavailableNotice(notice, snackbar, viewModel::noticeShown)
+        SpokenNotice(notice, snackbar, viewModel::noticeShown)
         BentoSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding())
     }
     if (open && visible) SpaceSheet(viewModel, current, navigation) { open = false }
@@ -81,12 +81,16 @@ fun SpacesHost(
 
 private val NO_SLOTS = SpaceSlots()
 
-/** The space on screen ended and the app went back to Mi espacio: said once. */
+/** Said once: the space on screen ended and the app went back to Mi espacio, or another one could not be opened. */
 @Composable
-private fun UnavailableNotice(notice: SpaceNotice?, snackbar: BentoSnackbarHostState, onShown: () -> Unit) {
-    if (notice !is SpaceNotice.Unavailable) return
-    val name = notice.name ?: stringResource(StringsR.string.spaces_unnamed)
-    val message = stringResource(StringsR.string.spaces_unavailable, name)
+private fun SpokenNotice(notice: SpaceNotice?, snackbar: BentoSnackbarHostState, onShown: () -> Unit) {
+    if (notice == null) return
+    val text = when (notice) {
+        is SpaceNotice.Unavailable -> StringsR.string.spaces_unavailable
+        is SpaceNotice.CannotOpen -> StringsR.string.spaces_cannot_open
+        is SpaceNotice.NotReady -> return
+    }
+    val message = stringResource(text, notice.name ?: stringResource(StringsR.string.spaces_unnamed))
     LaunchedEffect(notice) {
         snackbar.show(message)
         onShown()
@@ -101,7 +105,6 @@ private fun SpaceSheet(
     onClose: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel) { viewModel.refresh() }
     BentoSheet(onDismissRequest = onClose, title = stringResource(StringsR.string.spaces_sheet_title)) {
         SpaceSheetBody(
             state,

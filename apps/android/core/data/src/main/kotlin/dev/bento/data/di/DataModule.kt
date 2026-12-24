@@ -66,10 +66,9 @@ object DataModule {
         current: CurrentSpace,
         invalidations: Invalidations,
         cache: UiCache,
-        store: SpaceStore,
         errors: SpaceErrors,
         @ApplicationScope scope: CoroutineScope
-    ) = SpacesRepository(api, current, invalidations, cache, scope, store, errors, binary)
+    ) = SpacesRepository(api, current, invalidations, cache, scope, errors, binary)
 
     @Provides
     @Singleton

@@ -36,6 +36,7 @@ import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.FloatingAction
 import dev.bento.designsystem.component.LocalSpaceSlots
+import dev.bento.designsystem.component.SpaceTransferSelection
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
@@ -88,19 +89,22 @@ class SelectionHandlers(
     /** Album detail with exactly one photo selected: make it the album's cover (on this phone only). */
     val setCover: (() -> Unit)? = null,
     /** Fotos: `Editar fecha y hora` for the selection (overflow). */
-    val editDate: (() -> Unit)? = null
+    val editDate: (() -> Unit)? = null,
+    /** Empties the selection once a transfer to another space is under way. */
+    val clear: () -> Unit = {}
 )
 
 /**
- * The floating bar's actions. With [hasUnloaded] (a server token covers photos that are not loaded) the actions that
- * need every file's bytes on the phone (share, save, Telegram) are left out; the rest go through `POST /photos/bulk`.
+ * The floating bar's actions. With photos that are not loaded (a server token covers them) the actions that need
+ * every file's bytes on the phone (share, save, Telegram) are left out; the rest go through `POST /photos/bulk`.
  */
 @Composable
 fun selectionActions(
-    selected: Collection<AssetResponse>,
-    handlers: SelectionHandlers,
-    hasUnloaded: Boolean = false
+    selection: SelectionSnapshot,
+    handlers: SelectionHandlers
 ): Pair<List<FloatingAction>, List<FloatingAction>> {
+    val selected = selection.explicit
+    val hasUnloaded = selection.hasUnloaded
     val allFavorite = !hasUnloaded && selected.isNotEmpty() && selected.all { it.favorite }
     val primary = listOfNotNull(
         FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), handlers.share).takeIf {
@@ -162,13 +166,16 @@ fun selectionActions(
                     handlers.sendTelegram
                 )
             )
-            transfers.forEach { action ->
-                add(FloatingAction(action.icon, action.label, { action.onSelect(selected.map { it.id }, emptyList()) }))
-            }
+        }
+        transfers.forEach { action ->
+            add(FloatingAction(action.icon, action.label, { action.onSelect(selection.toTransfer(), handlers.clear) }))
         }
     }
     return primary to overflow
 }
+
+internal fun SelectionSnapshot.toTransfer() =
+    SpaceTransferSelection(explicitIds, selectionIds = ranges.map { it.selectionId }, count = count)
 
 /** Which media sheet is open over a screen. */
 sealed interface MediaSheet {

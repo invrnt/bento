@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.bento.data.SpaceRef
@@ -78,17 +79,24 @@ fun BentoApp(
             SharedTransitionLayout(Modifier.fillMaxSize().background(BentoTheme.colors.tray)) {
                 CompositionLocalProvider(LocalBentoSharedTransitionScope provides this) {
                     val space = currentSpace.value
-                    val provider = entryProvider { currentEntries.value(this) }
+                    val routes = navigator.backStack.toList()
+                    // NavDisplay(backStack = …) builds entries again only when the stack changes, and a switch on a tab
+                    // root leaves it as it is: the space is a key too.
+                    val built = remember(routes, space) {
+                        val provider = entryProvider<Route> { currentEntries.value(this) }
+                        routes.map { route -> provider(route).inSpace(route, space) }
+                    }
                     NavDisplay(
-                        backStack = navigator.backStack,
-                        onBack = { if (!navigator.back()) exit.value() },
-                        entryDecorators = listOf(
-                            rememberSaveableStateHolderNavEntryDecorator(),
-                            rememberViewModelStoreNavEntryDecorator(),
-                            remember { insetsDecorator { engine.value } }
+                        entries = rememberDecoratedNavEntries(
+                            entries = built,
+                            entryDecorators = listOf(
+                                rememberSaveableStateHolderNavEntryDecorator(),
+                                rememberViewModelStoreNavEntryDecorator(),
+                                remember { insetsDecorator { engine.value } }
+                            )
                         ),
                         sharedTransitionScope = this,
-                        entryProvider = { route -> provider(route).inSpace(route, space) }
+                        onBack = { if (!navigator.back()) exit.value() }
                     )
                 }
             }

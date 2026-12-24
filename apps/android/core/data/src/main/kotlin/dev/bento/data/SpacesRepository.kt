@@ -28,10 +28,14 @@ import dev.bento.api.generated.SpaceUpdateRequest
 import dev.bento.api.generated.SpaceVerifyRequest
 import dev.bento.api.generated.SpacesResponse
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -98,8 +102,11 @@ sealed interface SpaceNotice {
     /** The space ended here; the app went back to Mi espacio. */
     data class Unavailable(override val name: String?) : SpaceNotice
 
-    /** The space cannot be used yet: [SpacesRepository.retryCurrent]. */
+    /** The space on screen cannot be used yet: [SpacesRepository.retryCurrent]. Goes away by itself once it can. */
     data class NotReady(override val name: String?) : SpaceNotice
+
+    /** The space asked for could not be opened; the one on screen stays. */
+    data class CannotOpen(override val name: String?) : SpaceNotice
 }
 
 /**
@@ -107,7 +114,8 @@ sealed interface SpaceNotice {
  * one place that keeps [CurrentSpace] honest when a space ends or is not ready. Operations throw [ApiException] like
  * the other repositories (screens wrap them in [attempt]); `ApiProblem.code` carries the contract's error code.
  *
- * Nothing is asked until [refresh] is called once; after that the list follows [Topic.SPACES].
+ * Nothing is asked until [refresh] is called once; after that the list follows [Topic.SPACES]. The flag is read when
+ * the engine starts, inside this process, so after `enabled: false` nothing is asked again.
  */
 class SpacesRepository(
     private val api: BentoEndpoints,
@@ -115,15 +123,14 @@ class SpacesRepository(
     private val invalidations: Invalidations,
     private val uiCache: UiCache,
     private val scope: CoroutineScope,
-    private val store: SpaceStore = InMemorySpaceStore(),
-    spaceErrors: SpaceErrors = SpaceErrors(),
+    private val spaceErrors: SpaceErrors = SpaceErrors(),
     /** Null in JVM tests: no member photos. */
     private val binary: BinaryEndpoints? = null
 ) {
     private val _state = MutableStateFlow<SpacesState>(SpacesState.Unknown)
     val state: StateFlow<SpacesState> = _state.asStateFlow()
 
-    private val _visible = MutableStateFlow(store.enabled || !current.value.isPersonal)
+    private val _visible = MutableStateFlow(current.enabled || !current.value.isPersonal)
 
     /** Whether any entry point to shared spaces is shown (the last known answer until the engine gives a new one). */
     val visible: StateFlow<Boolean> = _visible.asStateFlow()
@@ -137,26 +144,53 @@ class SpacesRepository(
 
     init {
         invalidations.topics.onEach { topics ->
-            if (started && (Topic.SPACES in topics || (Topic.ACCOUNT in topics && syncing()))) refresh()
+            if (started && concerns(topics)) refresh()
         }.launchIn(scope)
         spaceErrors.errors.onEach(::onSpaceError).launchIn(scope)
-        current.onChange { _notice.value = (_notice.value as? SpaceNotice.Unavailable) }
+        spaceErrors.recovered.onEach { if (it == current.value.id) clearNotReady() }.launchIn(scope)
+        current.onChange { clearNotReady() }
+        scope.launch {
+            _notice.map { it is SpaceNotice.NotReady }.distinctUntilChanged().collectLatest { waiting ->
+                if (waiting) keepTrying()
+            }
+        }
+    }
+
+    private fun concerns(topics: Set<Topic>): Boolean =
+        Topic.SPACES in topics || (Topic.ACCOUNT in topics && syncing())
+
+    /** The engine may not say when the keys arrive, so the list is read a few times more, each one further apart. */
+    private suspend fun keepTrying() = RETRY_DELAYS_MS.forEach {
+        delay(it)
+        refresh()
     }
 
     /** Reads the list and the joins. An error keeps what is on screen; `enabled: false` hides every entry point. */
     suspend fun refresh(): Outcome<SpacesState> {
         started = true
-        return refreshing.withLock {
+        return refreshing.withLock { load() }
+    }
+
+    /** Whether an entry point from outside the app (an invitation link) may open. Only asks when nobody has yet. */
+    suspend fun offered(): Boolean {
+        started = true
+        refreshing.withLock { if (_state.value == SpacesState.Unknown) load() }
+        return _state.value != SpacesState.Disabled
+    }
+
+    private suspend fun load(): Outcome<SpacesState> =
+        if (_state.value == SpacesState.Disabled) {
+            Outcome.Ok(SpacesState.Disabled)
+        } else {
             attempt {
                 val list = api.listSpaces()
                 if (list.enabled) accept(list, api.listSpaceJoins().items) else disable()
                 _state.value
             }
         }
-    }
 
     private fun disable() {
-        store.enabled = false
+        current.enabled = false
         _visible.value = false
         _notice.value = null
         _state.value = SpacesState.Disabled
@@ -167,7 +201,7 @@ class SpacesRepository(
     private fun accept(list: SpacesResponse, joins: List<SpaceJoinResponse>) {
         val before = _state.value as? SpacesState.Ready
         val ready = SpacesState.Ready(list.items, list.limit.toInt(), list.canCreate, joins)
-        store.enabled = true
+        current.enabled = true
         _visible.value = true
         _state.value = ready
         uiCache.retainSpaces(ready.shared.filterNot { it.hasEnded }.map { it.id })
@@ -179,13 +213,16 @@ class SpacesRepository(
             return
         }
         current.select(now.ref)
-        val wasReady = before?.find(shown.id)?.let { it.state == SpaceValues.ACTIVE && !it.isBootstrapping } ?: false
-        if (now.state == SpaceValues.ACTIVE && !now.isBootstrapping && !wasReady) {
-            clearNotReady()
-            // Lists that failed or came back short while it was filling up.
-            if (before != null) invalidations.invalidate(*LIBRARY)
-        }
+        if (!now.isUsable) return
+        val waiting = _notice.value is SpaceNotice.NotReady
+        // The banner stays until something about the space answers again.
+        if (waiting) spaceErrors.watch(now.id)
+        // Lists that failed or came back short while it was filling up.
+        val filledUp = before != null && before.find(shown.id)?.isUsable != true
+        if (waiting || filledUp) invalidations.invalidate(*LIBRARY)
     }
+
+    private val SpaceResponse.isUsable: Boolean get() = state == SpaceValues.ACTIVE && !isBootstrapping
 
     /** True while the engine is filling a space or a join is under way: their progress moves with `sync` events. */
     private fun syncing(): Boolean = (_state.value as? SpacesState.Ready)?.let { ready ->
@@ -195,13 +232,12 @@ class SpacesRepository(
     private fun onSpaceError(error: SpaceError) {
         val shown = current.value
         if (error.code == SpaceError.NOT_READY) {
-            if (error.spaceId == null || error.spaceId == shown.id) {
-                if (!shown.isPersonal) _notice.value = SpaceNotice.NotReady(shown.name)
-            }
+            // Without its space the error is left to the screen that asked.
+            if (error.spaceId == shown.id && !shown.isPersonal) _notice.value = SpaceNotice.NotReady(shown.name)
             return
         }
         // A late answer about a space that is no longer on screen changes nothing.
-        if (error.spaceId != null && error.spaceId == shown.id) leaveCurrent(shown.name)
+        if (error.spaceId == shown.id && !shown.isPersonal) leaveCurrent(shown.name)
         if (started) scope.launch { refresh() }
     }
 
@@ -211,6 +247,7 @@ class SpacesRepository(
     }
 
     private fun clearNotReady() {
+        spaceErrors.watch(null)
         if (_notice.value is SpaceNotice.NotReady) _notice.value = null
     }
 
@@ -225,13 +262,17 @@ class SpacesRepository(
         scope.launch { refresh() }
     }
 
-    /** Switches to [spaceId]; false when it is not in the list or it ended. */
+    /** Switches to [spaceId]; false, with a [SpaceNotice.CannotOpen], when it is not in the list or it ended. */
     fun select(spaceId: String): Boolean {
         if (spaceId == SpaceRef.PERSONAL_ID) {
             current.reset()
             return true
         }
-        val space = (_state.value as? SpacesState.Ready)?.find(spaceId)?.takeUnless { it.hasEnded } ?: return false
+        val space = (_state.value as? SpacesState.Ready)?.find(spaceId)
+        if (space == null || space.hasEnded) {
+            _notice.value = SpaceNotice.CannotOpen(space?.name)
+            return false
+        }
         current.select(space.ref)
         return true
     }
@@ -384,6 +425,7 @@ class SpacesRepository(
     companion object {
         /** Entries of the news strip read at once. */
         const val EVENTS = 50
+        private val RETRY_DELAYS_MS = listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L)
         private val LIBRARY = arrayOf(
             Topic.TIMELINE,
             Topic.TIMELINE_CONTENT,

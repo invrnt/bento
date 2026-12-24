@@ -75,11 +75,7 @@ class FolderTreeImport(
     }
 
     /** [space]: where the whole tree goes, however long it takes and whatever is on screen meanwhile. */
-    suspend fun run(
-        treeUri: String,
-        parentFolderId: String?,
-        space: SpaceRef = repository.currentSpace
-    ): Result {
+    suspend fun run(treeUri: String, parentFolderId: String?, space: SpaceRef): Result {
         val (files, truncated) = plan(treeUri)
         val basePath = repository.pathOf(parentFolderId)
         val byFolder = files.groupBy { it.segments }

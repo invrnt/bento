@@ -41,9 +41,23 @@ internal fun SpaceInvitationDestination(navigator: Navigator, key: Route.SpaceIn
     )
 }
 
-/** Switches to [spaceId] before opening one of its items from [from] (Buscar in every space), which stays below. */
-internal fun Navigator.enterSpace(spaces: SpacesViewModel, spaceId: String, from: Route) {
-    if (spaceId != spaces.current.value.id && spaces.select(spaceId)) showSpace(spaceId, keep = from)
+/**
+ * Switches to [spaceId] before opening one of its items from [from] (Buscar in every space), which stays below. False
+ * when the space cannot be opened: the item must not open either, it would be asked for in the wrong space.
+ */
+internal fun Navigator.enterSpace(spaces: SpacesViewModel, spaceId: String, from: Route): Boolean =
+    enterSpace(spaces.current.value.id, spaceId, from, spaces::select)
+
+internal fun Navigator.enterSpace(
+    current: String,
+    spaceId: String,
+    from: Route,
+    select: (String) -> Boolean
+): Boolean {
+    if (spaceId == current) return true
+    if (!select(spaceId)) return false
+    showSpace(spaceId, keep = from)
+    return true
 }
 
 /** The key that keeps a tab's state, scroll and ViewModel apart per space. Mi espacio keeps the original one. */

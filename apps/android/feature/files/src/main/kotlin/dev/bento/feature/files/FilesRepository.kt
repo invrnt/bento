@@ -21,6 +21,7 @@ import dev.bento.data.Topic
 import dev.bento.data.UiCache
 import dev.bento.data.Undoable
 import dev.bento.data.optimistic
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,6 +60,12 @@ class FilesRepository(
 ) {
     /** The space on screen now. */
     val currentSpace: SpaceRef get() = spaces.value
+
+    /** [currentSpace] as it changes, for screens that outlive a switch (Buscar). */
+    val space: StateFlow<SpaceRef> get() = spaces.space
+
+    /** What a request about [space] carries ([CurrentSpace.wire]). */
+    fun wire(space: SpaceRef): String? = spaces.wire(space)
 
     private val memory = object : LinkedHashMap<Pair<String, String>, FolderListing>(MEMORY_FOLDERS, 0.75f, true) {
         override fun removeEldestEntry(
@@ -103,7 +110,7 @@ class FilesRepository(
                 limit = PAGE,
                 sort = sort.wireSort,
                 order = sort.wireOrder,
-                space = space.ofRoot(folderId)
+                space = spaces.wire(space)
             )
             if (cursor == null) breadcrumbs = page.breadcrumbs.orEmpty()
             items += page.items
@@ -126,7 +133,7 @@ class FilesRepository(
     /** Folders whose name matches [query] anywhere in Archivos (move sheet search). */
     suspend fun findFolders(query: String, space: SpaceRef = currentSpace): List<DriveItemResponse> {
         if (query.isBlank()) return emptyList()
-        val hits = api.search(q = query, type = SearchResultType.FOLDER, limit = 30L, space = space.wire).items
+        val hits = api.search(q = query, type = SearchResultType.FOLDER, limit = 30L, space = spaces.wire(space)).items
         return hits.map { hit ->
             DriveItemResponse(
                 asset = null,
@@ -194,7 +201,8 @@ class FilesRepository(
 
     /** Creates every missing folder of [path] in [space] (idempotent) and returns the id of the last one. */
     suspend fun ensureFolder(path: String, space: SpaceRef = currentSpace): String? {
-        val result = api.ensureDriveFolder(EnsureFolderRequest(path = path, spaceId = space.wire)) as? JsonObject
+        val request = EnsureFolderRequest(path = path, spaceId = spaces.wire(space))
+        val result = api.ensureDriveFolder(request) as? JsonObject
         val folder = result?.get("folder") as? JsonObject
         return (folder?.get("id") as? JsonPrimitive)?.contentOrNull.also { invalidations.invalidate(Topic.DRIVE) }
     }

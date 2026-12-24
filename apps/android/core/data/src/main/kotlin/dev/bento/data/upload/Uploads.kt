@@ -36,13 +36,10 @@ data class PickedContent(
 )
 
 /**
- * Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. [space] is the space it goes to;
- * null = the one on screen when it is submitted. Switching spaces later never moves a batch that already started.
+ * Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. [space] is the one of the
+ * screen that started it, always said by the caller: switching spaces never moves a batch.
  */
-data class UploadTarget(val folderId: String?, val albumId: String? = null, val space: SpaceRef? = null) {
-    /** What the import names: a folder or an album already says its space (another one is `space_mismatch`). */
-    internal val wireSpace: String? get() = space?.wire.takeIf { folderId == null && albumId == null }
-}
+data class UploadTarget(val folderId: String?, val albumId: String? = null, val space: SpaceRef)
 
 /**
  * Opens content URIs as one-time descriptor handles for `POST /api/android/imports` (the engine's
@@ -124,7 +121,6 @@ class UploadCoordinator(
      */
     fun submit(items: List<PickedContent>, target: UploadTarget): List<UploadRow> {
         clearJob?.cancel()
-        val bound = target.copy(space = target.space ?: spaces.value)
         val registered = items.map { item ->
             val key = keys.getAndIncrement()
             val fallbackName = SafeNames.file(item.displayName ?: item.uri.substringAfterLast('/'))
@@ -149,7 +145,7 @@ class UploadCoordinator(
         if (ready.isNotEmpty()) {
             transfers.start(ready.sumOf { it.first.sizeBytes ?: 0L })
             scope.launch {
-                mutex.withLock { runBatches(ready, bound) }
+                mutex.withLock { runBatches(ready, target) }
             }
         } else {
             scheduleClear()
@@ -169,7 +165,7 @@ class UploadCoordinator(
         albumId: String? = null
     ): List<UploadRow> {
         require(mode == MODE_PHOTOS || mode == MODE_FILES) { "unknown upload mode" }
-        val target = UploadTarget(folderId = if (mode == MODE_PHOTOS) null else folderId, albumId = albumId)
+        val target = UploadTarget(if (mode == MODE_PHOTOS) null else folderId, albumId, spaces.value)
         return submit(uris.map { PickedContent(it) }, target)
     }
 
@@ -214,7 +210,7 @@ class UploadCoordinator(
                         dateTakenMs = pending.dateTakenMs
                     )
                 },
-                spaceId = target.wireSpace
+                spaceId = spaces.wire(target.space)
             )
             val importId = try {
                 (api.startImport(request) as? JsonObject)?.string("import_id")

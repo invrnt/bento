@@ -144,7 +144,7 @@ fun CollectionGridScreen(
             }
             val selected = selection.selected.values.toList()
             val (primary, overflow) = selectionActions(
-                selected,
+                selection.snapshot(),
                 SelectionHandlers(
                     share = { actions.export(Disclosure.Share) { actions.share(selected) } },
                     addToAlbum = { sheet = MediaSheet.AddToAlbum(selected.map { it.id }) },
@@ -171,7 +171,8 @@ fun CollectionGridScreen(
                             selected.singleOrNull()?.let { set(it.id) }
                             selection.clear()
                         }
-                    }
+                    },
+                    clear = selection::clear
                 )
             )
             FloatingActionBar(

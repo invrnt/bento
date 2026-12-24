@@ -54,10 +54,35 @@ class CurrentSpaceTest {
     }
 
     @Test
-    fun `the personal space sends no space and a folder never does`() {
-        assertNull(SpaceRef.PERSONAL.wire)
-        assertEquals(FAMILY.id, FAMILY.ofRoot(null))
-        assertNull(FAMILY.ofRoot("folder_1"))
+    fun `the space is always named while shared spaces are on, and never while they are off`() {
+        val current = CurrentSpace()
+        assertNull(current.wire())
+        current.enabled = true
+        assertEquals("personal", current.wire())
+        assertEquals(FAMILY.id, current.wire(FAMILY))
+        current.select(FAMILY)
+        assertEquals(FAMILY.id, current.wire())
+        assertEquals("a screen of the space before keeps naming it", "personal", current.wire(SpaceRef.PERSONAL))
+    }
+
+    @Test
+    fun `folders are listed and created naming their space`() = runTest {
+        val current = CurrentSpace(InMemorySpaceStore(enabled = true))
+        val drive =
+            DriveRepository(
+                transport.endpoints(),
+                Invalidations(),
+                UiCache(temp.root, "1"),
+                backgroundScope,
+                spaces = current
+            )
+        attempt { drive.createFolder("Viaje", "f_1", SpaceRef.PERSONAL) }
+        assertTrue("\"space_id\":\"personal\"" in transport.calls.last().body!!)
+        attempt { drive.createFolder("Viaje", "f_2", FAMILY) }
+        assertTrue("\"space_id\":\"${FAMILY.id}\"" in transport.calls.last().body!!)
+        current.enabled = false
+        attempt { drive.createFolder("Viaje", "f_1", SpaceRef.PERSONAL) }
+        assertFalse("space_id" in transport.calls.last().body!!)
     }
 
     @Test

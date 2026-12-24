@@ -301,7 +301,8 @@ class FilesViewModel @Inject constructor(
                         viewModelScope,
                         blocked = sheet.items.filter {
                             it.folder != null
-                        }.map { it.id }.toSet()
+                        }.map { it.id }.toSet(),
+                        space = space
                     )
                 moveBrowser.open(_state.value.folderId)
             }
@@ -667,12 +668,21 @@ class FilesViewModel @Inject constructor(
 
     fun upload(items: List<PickedContent>) {
         dismissSheet()
-        if (items.isNotEmpty()) uploads.submit(items, UploadTarget(_state.value.folderId, space = space))
+        if (items.isEmpty() || refusedAfterSwitch()) return
+        uploads.submit(items, UploadTarget(_state.value.folderId, space = space))
+    }
+
+    /** The app moved to another space while files were being picked: nothing goes to one the screen does not name. */
+    private fun refusedAfterSwitch(): Boolean {
+        val switched = repository.currentSpace.id != space.id
+        if (switched) message(UiText.of(StringsR.string.spaces_upload_switched), danger = true)
+        return switched
     }
 
     /** `Subir una carpeta`: recreates the picked tree under the current folder. */
     fun uploadTree(treeUri: String) {
         dismissSheet()
+        if (refusedAfterSwitch()) return
         val parent = _state.value.folderId
         viewModelScope.launch {
             try {

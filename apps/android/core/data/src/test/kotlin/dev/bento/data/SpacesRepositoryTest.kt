@@ -8,6 +8,7 @@ import dev.bento.testing.SpaceFixtures
 import dev.bento.testing.SpaceFixtures.FAMILY
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -39,7 +40,6 @@ class SpacesRepositoryTest {
             invalidations,
             UiCache(temp.root, "1"),
             backgroundScope,
-            store,
             errors
         ).also { runCurrent() }
 
@@ -86,6 +86,7 @@ class SpacesRepositoryTest {
         assertTrue(repository.select(FAMILY))
         assertEquals("Familia", current.value.name)
         assertFalse("an ended space cannot be opened", repository.select("space_old"))
+        assertEquals(SpaceNotice.CannotOpen("Piso"), repository.notice.value)
         assertEquals(FAMILY, current.value.id)
     }
 
@@ -133,7 +134,7 @@ class SpacesRepositoryTest {
         repository.select(FAMILY)
         answer()
         transport.fail("GET /api/drive/items", 404, "space_not_found")
-        attempt { endpoints.driveItems(space = current.value.wire) }
+        attempt { endpoints.driveItems(space = current.wire()) }
         runCurrent()
         assertTrue(current.value.isPersonal)
         assertEquals(SpaceNotice.Unavailable("Familia"), repository.notice.value)
@@ -168,6 +169,56 @@ class SpacesRepositoryTest {
         runCurrent()
         assertNull(repository.notice.value)
         assertTrue(transport.count("GET /api/spaces") > asked)
+    }
+
+    @Test
+    fun `the not ready banner goes away by itself once the space answers`() = runTest {
+        answer(SpaceFixtures.space())
+        val repository = repository()
+        repository.refresh()
+        repository.select(FAMILY)
+        transport.fail("GET /api/photos/albums", 409, "space_not_ready")
+        attempt { endpoints.listAlbums(space = FAMILY) }
+        runCurrent()
+        assertEquals(SpaceNotice.NotReady("Familia"), repository.notice.value)
+        val asked = transport.count("GET /api/spaces")
+        val seen = mutableListOf<Set<Topic>>()
+        backgroundScope.launchCollect(invalidations, seen)
+        advanceTimeBy(5_001)
+        runCurrent()
+        assertEquals("nobody tapped Reintentar", asked + 1, transport.count("GET /api/spaces"))
+        assertTrue("the screens ask again", seen.any { Topic.TIMELINE in it })
+        assertEquals("until one of them gets its answer", SpaceNotice.NotReady("Familia"), repository.notice.value)
+        transport.on("GET /api/photos/albums") { """{"items":[],"next_cursor":null}""" }
+        endpoints.listAlbums(space = FAMILY)
+        runCurrent()
+        assertNull(repository.notice.value)
+        advanceTimeBy(600_000)
+        assertEquals("and nothing keeps asking", asked + 1, transport.count("GET /api/spaces"))
+    }
+
+    @Test
+    fun `a not ready error that names no space is not blamed on the one on screen`() = runTest {
+        answer(SpaceFixtures.space())
+        val repository = repository()
+        repository.refresh()
+        repository.select(FAMILY)
+        transport.fail("GET /api/drive/items", 409, "space_not_ready")
+        attempt { endpoints.driveItems() }
+        runCurrent()
+        assertNull(repository.notice.value)
+    }
+
+    @Test
+    fun `an invitation is offered only with the flag on, and that is asked once`() = runTest {
+        transport.on("GET /api/spaces") { SpaceFixtures.list(enabled = false, canCreate = false) }
+        val off = repository()
+        assertFalse(off.offered())
+        assertFalse(off.offered())
+        off.refresh()
+        assertEquals(1, transport.count("GET /api/spaces"))
+        answer()
+        assertTrue(repository().offered())
     }
 
     @Test

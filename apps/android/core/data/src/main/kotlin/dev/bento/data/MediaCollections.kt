@@ -39,7 +39,7 @@ class TelegramMediaRepository(
                 all = all,
                 chatId = chatId,
                 messageIds = messageIds,
-                spaceId = spaces.value.wire
+                spaceId = spaces.wire()
             )
         )
             .also { invalidations.invalidate(Topic.TIMELINE, Topic.DRIVE, Topic.ACTIVITY) }
@@ -192,7 +192,7 @@ class DocumentsRepository(private val api: BentoEndpoints, private val spaces: C
             depth = MAX_TREE_DEPTH.toLong(),
             includeAssets = true,
             maxNodes = maxNodes.toLong(),
-            space = spaces.value.wire
+            space = spaces.wire()
         )
     )
 

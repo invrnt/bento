@@ -21,6 +21,12 @@ class Navigator(initial: List<Route> = listOf(Route.Photos)) {
     /** An invitation opened and not answered yet: [finishSetup] comes back to it. */
     private var invitation: Route.SpaceInvitation? = null
 
+    /** The invitation that is open or waits for first run to end. */
+    val pendingInvitation: Route.SpaceInvitation? get() = invitation
+
+    /** The invitation was declined or used: its link must not come back when the activity starts again. */
+    var onInvitationAnswered: () -> Unit = {}
+
     /** First run or joining a cloud is under way. */
     val inSetup: Boolean get() = backStack.any { it is Route.Onboarding || it is Route.Join }
 
@@ -44,7 +50,7 @@ class Navigator(initial: List<Route> = listOf(Route.Photos)) {
 
     /** `Ahora no`, or the invitation was answered. */
     fun forgetInvitation() {
-        invitation = null
+        answered()
         backStack.removeAll { it is Route.SpaceInvitation }
         if (backStack.isEmpty()) backStack.add(Route.Photos)
     }
@@ -76,8 +82,14 @@ class Navigator(initial: List<Route> = listOf(Route.Photos)) {
     fun back(): Boolean {
         if (backStack.size <= 1) return false
         val left = backStack.removeAt(backStack.lastIndex)
-        if (left is Route.SpaceInvitation && !inSetup) invitation = null
+        if (left is Route.SpaceInvitation && !inSetup) answered()
         return true
+    }
+
+    private fun answered() {
+        if (invitation == null) return
+        invitation = null
+        onInvitationAnswered()
     }
 
     /** Replace the whole stack (deep links, onboarding finished). */

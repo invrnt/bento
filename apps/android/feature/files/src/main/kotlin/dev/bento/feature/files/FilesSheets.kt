@@ -48,6 +48,7 @@ import dev.bento.designsystem.component.SegmentOption
 import dev.bento.designsystem.component.SegmentedButtons
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.SpaceTransferAction
+import dev.bento.designsystem.component.SpaceTransferSelection
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.format.BentoFormat
 import dev.bento.designsystem.generated.BentoIcons
@@ -237,8 +238,8 @@ fun ItemMenuBody(
 }
 
 /** Copies or moves Archivos items to another space: files by their asset, folders whole. */
-internal fun SpaceTransferAction.onSelectItems(items: List<DriveItemResponse>) =
-    onSelect(items.mapNotNull { it.asset?.id }, items.mapNotNull { it.folder?.id })
+internal fun SpaceTransferAction.onSelectItems(items: List<DriveItemResponse>, onStarted: () -> Unit = {}) =
+    onSelect(SpaceTransferSelection(items.mapNotNull { it.asset?.id }, items.mapNotNull { it.folder?.id }), onStarted)
 
 /** Label and icon of one menu entry (exhaustive table). */
 @Suppress("CyclomaticComplexMethod")
