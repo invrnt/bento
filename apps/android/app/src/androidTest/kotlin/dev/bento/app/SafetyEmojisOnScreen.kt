@@ -8,7 +8,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 /** What a person compares: the [emojis] in reading order, and the [names] TalkBack says for them. */
@@ -49,7 +48,9 @@ private fun SemanticsNode.assertReadable() {
     config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
     val layout = layouts.single()
     assertEquals("${text()} on one line", 1, layout.lineCount)
-    assertFalse("${text()} fits", layout.didOverflowWidth)
+    // Not `didOverflowWidth`: the layout given to tests is as wide as the cell, so it always says yes.
+    val drawn = layout.getLineRight(0) - layout.getLineLeft(0)
+    assertTrue("${text()} fits: $drawn px in ${size.width}", drawn <= size.width + 1f)
 }
 
 private const val LABEL = "Emojis de seguridad: "
