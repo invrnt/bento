@@ -4968,6 +4968,12 @@
           "owner": {
             "$ref": "#/components/schemas/JoinOwnerResponse"
           },
+          "readmission": {
+            "default": false,
+            "description": "This account was already in the space when it asked: while `joining`, the keys wait for the organizer to compare the emojis.",
+            "title": "Readmission",
+            "type": "boolean"
+          },
           "safety_emojis": {
             "description": "What to compare with the organizer's screen; empty once the join needs its keys no more.",
             "items": {
