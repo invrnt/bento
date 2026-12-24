@@ -3,8 +3,9 @@ package dev.bento.feature.spaces
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.bento.api.generated.SpaceInviteApprovedResponse
+import dev.bento.api.generated.SpaceInviteOutcomeResponse
 import dev.bento.api.generated.SpaceInviteResponse
-import dev.bento.api.generated.SpaceMemberResponse
 import dev.bento.data.Invalidations
 import dev.bento.data.SpacesRepository
 import dev.bento.data.Topic
@@ -31,19 +32,38 @@ sealed interface InviteStep {
     /** Somebody asked: the page shows their card. */
     data class Requests(val invite: SpaceInviteResponse) : InviteStep
 
-    /** Let in, until [expiresAt] to arrive. */
-    data class Granting(val name: String, val readmission: Boolean, val expiresAt: String) : InviteStep
+    /** [name] was let in and has until the invitation ends to arrive. */
+    data class Granting(val name: String, val invite: SpaceInviteResponse) : InviteStep
 
-    data class Joined(val name: String) : InviteStep
+    /** The engine says that whoever was let in here has the keys. [readmission]: they were a member before. */
+    data class Joined(val name: String, val readmission: Boolean) : InviteStep
 
-    /** A member's invitation to come back ended. They were a member before too, so that proves nothing. */
-    data class Readmitted(val name: String) : InviteStep
+    /** Let in, but the invitation ended first. [shutOut]: that account cannot come in any more. */
+    data class NotJoined(val name: String, val shutOut: Boolean) : InviteStep
 
-    /** Let in, but the invitation ended first: that account is shut out. */
-    data class NotJoined(val name: String) : InviteStep
+    /** It ended. [name] is whoever was let in, for the ends about them. */
+    data class Ended(val end: InviteEnd, val name: String = "") : InviteStep
+}
 
-    /** Not open any more, and nobody was seen using it. */
-    data object Closed : InviteStep
+/** How an invitation ended without anything to celebrate. */
+enum class InviteEnd {
+    /** Used, cancelled or expired, and nobody was let in here. */
+    Closed,
+
+    /** The organizer's keys changed after the link was sent. */
+    KeysChanged,
+
+    /** The member who asked to come back still had their access. */
+    KeysInUse,
+
+    /** Whoever was let in left or was removed meanwhile. */
+    MemberGone,
+
+    /** Another device of the organizer let in somebody else with the same link. */
+    SomebodyElse,
+
+    /** They are in the space and their Bento has no access yet: only another invitation gives it. */
+    WithoutAccess
 }
 
 /** "Invita a alguien a Familia": makes one invitation and follows it. The link stays in memory and is never logged. */
@@ -63,14 +83,11 @@ class SpaceInviteViewModel @Inject constructor(
     private var creating: Job? = null
     private val following = Mutex()
 
-    /** People of the space when the invitation was made: only somebody new proves that it worked. */
-    private var before: Set<Long>? = null
+    /** Whoever was let in here: the engine changes `approved` when another device let in somebody else first. */
+    private var letIn: SpaceInviteApprovedResponse? = null
 
-    /** Whoever asked with this invitation or was let in with it, by id. */
-    private val seen = mutableMapOf<Long, String>()
-    private var granted: InviteStep.Granting? = null
-    private var grantedId: Long? = null
-    private var gone = 0
+    /** Their device showed its keys: without the invitation they stay out for good. */
+    private var introduced = false
 
     /** [known] is the invitation this screen had before the system closed the app. */
     fun open(id: String, known: String? = null) {
@@ -87,21 +104,16 @@ class SpaceInviteViewModel @Inject constructor(
         if (creating?.isActive == true) return
         _step.value = InviteStep.Preparing
         _inviteId.value = null
-        seen.clear()
-        granted = null
-        grantedId = null
-        gone = 0
+        letIn = null
+        introduced = false
         creating = viewModelScope.launch { create(id) }
     }
 
     /** A new space takes a few seconds to send its first changes: until then the engine asks to wait. */
     private suspend fun create(id: String) {
-        val members = trySpace { repository.members(id) }
-        before = (members as? SpaceResult.Ok)?.value?.ids()
         repeat(TRIES) { attempt ->
             when (val result = trySpace { repository.createInvite(id) }) {
                 is SpaceResult.Ok -> {
-                    if (before == null) before = peopleOf(id)?.ids()
                     _inviteId.value = result.value.id
                     _step.value = InviteStep.Code(result.value)
                     return
@@ -127,68 +139,73 @@ class SpaceInviteViewModel @Inject constructor(
     suspend fun look() = following.withLock {
         val id = spaceId ?: return@withLock
         val inviteId = _inviteId.value ?: return@withLock
-        if (isOver(_step.value)) return@withLock
-        val invites = (trySpace { repository.invites(id) } as? SpaceResult.Ok)?.value ?: return@withLock
-        val people = peopleOf(id) ?: return@withLock
-        // Another invitation was asked for while this one was being read.
+        if (_step.value.isOver) return@withLock
+        val result = trySpace { repository.invite(id, inviteId) }
+        // Another invitation may have been asked for while this one was being read.
         if (_inviteId.value != inviteId) return@withLock
-        val invite = invites.firstOrNull { it.id == inviteId }
-        if (invite != null) {
-            gone = 0
-            onInvite(invite, people)
-        } else {
-            onGone(people)
+        val step = when (result) {
+            is SpaceResult.Ok -> stepOf(id, result.value)
+
+            is SpaceResult.Failed ->
+                InviteStep.Ended(InviteEnd.Closed).takeIf { result.problem.code == SpaceCodes.REQUEST_GONE }
         }
+        if (step != null && _inviteId.value == inviteId) _step.value = step
     }
 
-    private fun onInvite(invite: SpaceInviteResponse, people: List<SpaceMemberResponse>) {
-        if (before == null) before = people.ids()
-        invite.requests.forEach { seen[it.userId] = it.name }
+    /** Null when it cannot be told yet. */
+    private suspend fun stepOf(spaceId: String, invite: SpaceInviteResponse): InviteStep? {
+        val outcome = invite.outcome
+        if (outcome != null) return endOf(spaceId, outcome)
         val approved = invite.approved
         if (approved == null) {
-            granted = null
-            grantedId = null
-            _step.value = if (invite.pending().isEmpty()) InviteStep.Code(invite) else InviteStep.Requests(invite)
-            return
+            return if (invite.pending().isEmpty()) InviteStep.Code(invite) else InviteStep.Requests(invite)
         }
-        val known = granted?.takeIf { grantedId == approved.userId }?.readmission
-        val wasThere = known ?: (approved.userId in before.orEmpty())
-        val readmission = wasThere || invite.readmissions.any { it.userId == approved.userId }
-        val step = InviteStep.Granting(approved.name, readmission, invite.expiresAt)
-        granted = step
-        grantedId = approved.userId
-        _step.value = step
+        val person = letIn ?: approved.also { letIn = it }
+        if (person.userId != approved.userId) return InviteStep.Ended(InviteEnd.SomebodyElse, person.name)
+        introduced = introduced || invite.approvedIntroduced
+        return InviteStep.Granting(person.name, invite)
     }
 
-    private fun onGone(people: List<SpaceMemberResponse>) {
-        val grant = granted
-        val members = people.ids()
-        val arrived = seen.filterKeys { it in members && it !in before.orEmpty() }.values.firstOrNull()
-        val end = when {
-            grant?.readmission == true -> InviteStep.Readmitted(grant.name)
-            grant != null && grantedId in members -> InviteStep.Joined(grant.name)
-            arrived != null -> InviteStep.Joined(arrived)
-            grant != null -> InviteStep.NotJoined(grant.name)
-            else -> InviteStep.Closed
+    /** Only `granted` to whoever was let in here is a success. */
+    private suspend fun endOf(spaceId: String, outcome: SpaceInviteOutcomeResponse): InviteStep? {
+        val person = letIn
+            ?: return InviteStep.Ended(if (outcome.result == KEYS_CHANGED) InviteEnd.KeysChanged else InviteEnd.Closed)
+        return when {
+            outcome.userId != null && outcome.userId != person.userId ->
+                InviteStep.Ended(InviteEnd.SomebodyElse, person.name)
+
+            outcome.result == GRANTED -> InviteStep.Joined(person.name, outcome.readmission)
+
+            outcome.result == KEYS_IN_USE -> InviteStep.Ended(InviteEnd.KeysInUse, person.name)
+
+            outcome.result == MEMBER_GONE -> InviteStep.Ended(InviteEnd.MemberGone, person.name)
+
+            else -> withoutArriving(spaceId, person)
         }
-        // Coming in and closing the invitation are two writes: bad news waits for a second look.
-        gone += 1
-        if (end is InviteStep.Joined || end is InviteStep.Readmitted || gone > 1) _step.value = end
     }
 
-    private suspend fun peopleOf(id: String): List<SpaceMemberResponse>? =
-        (trySpace { repository.members(id) } as? SpaceResult.Ok)?.value
-
-    private fun isOver(step: InviteStep): Boolean = when (step) {
-        is InviteStep.Joined, is InviteStep.Readmitted, is InviteStep.NotJoined, InviteStep.Closed -> true
-        else -> false
+    /** Somebody registered already stays a member, and a new invitation gives them the access. */
+    private suspend fun withoutArriving(spaceId: String, person: SpaceInviteApprovedResponse): InviteStep? {
+        val members = (trySpace { repository.members(spaceId) } as? SpaceResult.Ok)?.value ?: return null
+        return if (members.any { it.userId == person.userId }) {
+            InviteStep.Ended(InviteEnd.WithoutAccess, person.name)
+        } else {
+            InviteStep.NotJoined(person.name, shutOut = introduced)
+        }
     }
 
-    private fun List<SpaceMemberResponse>.ids(): Set<Long> = map { it.userId }.toSet()
+    private val InviteStep.isOver: Boolean
+        get() = this is InviteStep.Joined || this is InviteStep.NotJoined || this is InviteStep.Ended
 
     private companion object {
         const val TRIES = 60
         const val TRY_MS = 1_000L
         const val LOOK_MS = 5_000L
+
+        /** `outcome.result` (contract §4). */
+        const val GRANTED = "granted"
+        const val KEYS_CHANGED = "keys_changed"
+        const val KEYS_IN_USE = "keys_in_use"
+        const val MEMBER_GONE = "member_gone"
     }
 }

@@ -130,7 +130,12 @@ internal fun SpacesSettingsContent(
             LoadingState()
         }
 
-        SpacesState.Disabled -> Unit
+        // Only a notification from before they were turned off leads here.
+        SpacesState.Disabled -> EmptyState(
+            title = stringResource(StringsR.string.spaces_settings_off),
+            body = stringResource(StringsR.string.spaces_settings_off_body),
+            icon = BentoIcons.Users
+        )
 
         is SpacesState.Ready -> {
             Notices(state)

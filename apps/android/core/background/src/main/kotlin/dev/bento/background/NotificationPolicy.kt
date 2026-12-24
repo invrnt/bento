@@ -54,7 +54,7 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
             is EngineEvent.Attention -> {
                 val last = attentionShownAt[event.code]
                 val repeated = last != null && now - last < ATTENTION_INTERVAL_MS
-                if (repeated && !SpaceNews.isAbout(event.code)) {
+                if (repeated && !SpaceAttention.isAbout(event.code)) {
                     NotificationDecision.Ignore
                 } else {
                     attentionShownAt[event.code] = now

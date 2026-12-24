@@ -14,7 +14,7 @@
     <string name="spaces_create_submit">Create space</string>
     <string name="spaces_create_working">Creating %1$s…</string>
     <string name="spaces_create_working_body">It usually takes a few seconds. You can leave this screen: it carries on by itself.</string>
-    <string name="spaces_create_uncertain">There was no confirmation that %1$s is ready. If it was already being created, it will show up here as soon as it is done. You can also try again.</string>
+    <string name="spaces_create_uncertain">There was no confirmation that %1$s is ready. Try again whenever you like: it won’t be created twice.</string>
     <plurals name="spaces_create_limit">
         <item quantity="one">You can have up to %1$s shared space. Between your spaces and your requests you are already there. Cancel a request to join or, if you have none, leave a space.</item>
         <item quantity="other">You can have up to %1$s shared spaces. Between your spaces and your requests you already have that many. Cancel a request to join or, if you have none, leave a space.</item>
@@ -48,6 +48,8 @@
     <string name="spaces_request_title">%1$s wants to join %2$s</string>
     <string name="spaces_request_contact">In your Telegram contacts</string>
     <string name="spaces_request_stranger">Not in your Telegram contacts. Let them in only if you know who they are.</string>
+    <string name="spaces_request_unknown">It isn’t known whether they are in your Telegram contacts. Let them in only if you know who they are.</string>
+    <string name="spaces_request_new_key">The emojis of %1$s changed since you compared them. Compare them again before you decide.</string>
     <string name="spaces_request_admit">Let in</string>
     <string name="spaces_request_reject">I don’t know them</string>
     <string name="spaces_request_rejected">%1$s was not let in</string>
@@ -82,6 +84,9 @@
     <string name="spaces_granting">Giving %1$s access…</string>
     <string name="spaces_granting_body">If Bento isn’t open on their side, they’ll get in as soon as they open it.</string>
     <string name="spaces_granting_cancel">Cancel access for %1$s…</string>
+    <string name="spaces_grant_until">They have until %1$s to open Bento. If they don’t open it in time, you can invite them again.</string>
+    <string name="spaces_grant_cancelled">Access for %1$s was cancelled</string>
+    <string name="spaces_dialog_changed">Something changed while you were deciding, so nothing was done. Check how it is now.</string>
     <string name="spaces_readmit_until">They have until %1$s to open Bento.</string>
     <string name="spaces_readmit_cancel_title">Don’t give %1$s access back?</string>
     <string name="spaces_readmit_cancel_body">They stay in %1$s, but their Bento can’t open it until you give access back. You can do it later with another invitation.</string>
@@ -104,9 +109,15 @@
     <string name="spaces_invite_closed">This invitation is no longer open</string>
     <string name="spaces_invite_closed_body">It was used, cancelled or it expired. You can create another one.</string>
     <string name="spaces_invite_joined">%1$s is now in %2$s</string>
-    <string name="spaces_invite_readmitted">The invitation ended</string>
-    <string name="spaces_invite_readmitted_body">Ask %1$s whether they can open %2$s now. If they can’t, invite them again.</string>
+    <string name="spaces_invite_readmitted">%1$s can open %2$s again</string>
     <string name="spaces_invite_not_joined">%1$s didn’t get in</string>
+    <string name="spaces_invite_keys_changed">Your access changed after the link was sent and, to keep things safe, that link no longer works. Create another invitation.</string>
+    <string name="spaces_invite_keys_in_use">%1$s didn’t need it: their Bento can still open %2$s.</string>
+    <string name="spaces_invite_member_gone">%1$s is no longer in %2$s.</string>
+    <string name="spaces_invite_other">Somebody else was let in</string>
+    <string name="spaces_invite_other_body">%1$s didn’t get in: another of your devices let somebody else in first with this link. Check in People that you know who it is.</string>
+    <string name="spaces_invite_no_access">%1$s doesn’t have access yet</string>
+    <string name="spaces_invite_no_access_body">%1$s is in %2$s, but the invitation ended before their Bento could open it. Invite them again.</string>
     <string name="spaces_notify">Tell me what’s new</string>
     <string name="spaces_notify_body">At most one notification a day per person when they add something. Only on this phone.</string>
     <string name="spaces_notify_failed">The notification setting could not be changed. Try again.</string>
@@ -115,6 +126,9 @@
     <string name="spaces_repair_hint">Use it if someone can’t see what’s new in %1$s.</string>
     <string name="spaces_repair_title">Repair access to %1$s?</string>
     <string name="spaces_repair_body">Bento will renew access for the people who are in %1$s now. Nobody leaves and nothing is lost.</string>
+    <string name="spaces_repair_damaged">%1$s is missing an access that arrived damaged. Before repairing it, try opening Bento on your other devices: one of them may recover it.</string>
+    <string name="spaces_repair_nobody">As far as is known now, nobody is taken out of the space.</string>
+    <string name="spaces_repair_loss">Something added recently may be lost.</string>
     <string name="spaces_repair_confirm">Repair</string>
     <string name="spaces_repair_needed">Access to %1$s needs repairing</string>
     <string name="spaces_repair_needed_member">Ask %1$s to open People and choose “Repair access”.</string>
@@ -130,6 +144,7 @@
         <item quantity="other">%1$s files you added are only on this phone. If you leave now, they will be lost.</item>
     </plurals>
     <string name="spaces_leave_pending_changes">You made changes the others have not received yet. If you leave now, they never will.</string>
+    <string name="spaces_leave_pending_more">There is more waiting to be sent since you looked.</string>
     <string name="spaces_leave_pending_discard">Leave and discard it</string>
     <string name="spaces_leave_pending_wait">Wait until they are sent</string>
     <string name="spaces_leaving">Leaving %1$s…</string>
@@ -156,6 +171,8 @@
     <string name="spaces_settings_list">Your shared spaces</string>
     <string name="spaces_settings_empty">You don’t share a space yet</string>
     <string name="spaces_settings_empty_body">Create one for your family or a trip: everyone sees and adds photos and files in the same place.</string>
+    <string name="spaces_settings_off">Shared spaces are not turned on</string>
+    <string name="spaces_settings_off_body">Your photos and files are still in your space, as always.</string>
     <string name="spaces_settings_joins">Requests to join</string>
     <string name="spaces_settings_join_cancel">Cancel the request to join %1$s</string>
     <string name="spaces_settings_ended">Spaces you no longer have</string>
@@ -219,16 +236,18 @@
     <string name="spaces_ban_grant_until">They have until %1$s. If they have not got in by then, that Telegram account won’t be able to join %2$s any more.</string>
     <string name="spaces_ban_grant_cancel_title">Cancel access for %1$s?</string>
     <string name="spaces_ban_grant_cancel_body">That Telegram account won’t be able to join %1$s, not even with another invitation.</string>
+    <string name="spaces_ban_maybe_cancel_body">They won’t get into %1$s with this invitation. If they haven’t opened Bento yet, you can invite them again. If they have just opened it, that Telegram account may no longer be able to join.</string>
     <string name="spaces_ban_grant_cancel_confirm">Cancel access</string>
-    <string name="spaces_ban_grant_cancelled">%1$s can’t join any more</string>
     <string name="spaces_ban_not_joined">The invitation ended before they got in, and that Telegram account can’t join %1$s any more. To share with %2$s, invite another account of theirs or create a new space.</string>
+    <string name="spaces_ban_maybe_not_joined">The invitation ended before they got into %1$s. You can invite %2$s again. If they did open Bento, that Telegram account may no longer be able to join.</string>
     <string name="spaces_ban_former_member">This Telegram account was in %1$s before and can’t come back. Invite another account of theirs or create a new space.</string>
     <string name="spaces_ban_mismatch_owner">Remove %1$s from %2$s. That Telegram account can’t come back to this space: to keep sharing, create a new space or invite another account of theirs.</string>
     <string name="spaces_ban_mismatch_member">Tell %1$s, who organizes %3$s. If they remove %2$s, that Telegram account can’t come back to this space.</string>
     <string name="spaces_ban_mismatch_organizer">Talk to %1$s some other way and compare again. Until they match, don’t add anything private to %2$s. If you decide to leave, your Telegram account can’t come back to this space.</string>
     <string name="spaces_ban_mismatch_request">Don’t let this request in: it may come from someone else. If you let it in and remove it later, that Telegram account can’t come back to %1$s.</string>
     <string name="spaces_ban_mismatch_readmit">Don’t give access back: the request may come from someone else. If you think someone is using %1$s’s account, remove it from %2$s. That Telegram account can’t come back to this space: to keep sharing, create a new space or invite another account of theirs.</string>
-    <string name="spaces_ban_repair">%1$s is missing an access that arrived damaged. First, try opening Bento on your other devices: one of them may recover it. Repairing it may take whoever sent it out of the space, and their Telegram account could not come back. Something added recently may also be lost.</string>
+    <string name="spaces_ban_repair_person">Repairing it takes %1$s out of %2$s, and that Telegram account can’t come back.</string>
+    <string name="spaces_ban_repair_unknown">Repairing it may take whoever sent it out of the space, and their Telegram account couldn’t come back.</string>
     <!-- The 64 safety emojis, as people say them aloud. -->
     <string name="spaces_safety_alarm">Alarm clock</string>
     <string name="spaces_safety_anchor">Anchor</string>

@@ -13,6 +13,9 @@ android {
             it.maxHeapSize = "1536m"
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            // SpacePeopleUiTest checks that every safety emoji of the engine has a name.
+            it.inputs.file(rootProject.file("../engine/crates/bento-adapters/src/security/pairing_crypto.rs"))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
 }

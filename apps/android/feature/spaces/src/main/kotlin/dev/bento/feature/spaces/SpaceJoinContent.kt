@@ -11,31 +11,60 @@ import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.strings.R as StringsR
 import dev.bento.trust.TrustDates
 
+/** What the page of a request says. */
+private enum class JoinStage {
+    Inside,
+
+    /** The request does not exist any more. */
+    Lost,
+    Failed,
+    Waiting,
+    Cancelled,
+    Arriving
+}
+
+private val InvitationState.Following.stage: JoinStage
+    get() = when {
+        join.state == JoinStates.COMPLETED -> JoinStage.Inside
+
+        // Being in the list proves nothing by itself: somebody coming back was already there.
+        join.state == JoinStates.BOOTSTRAPPING && mounted -> JoinStage.Inside
+
+        problem?.code == SpaceCodes.NOT_FOUND -> JoinStage.Lost
+
+        join.hasFailed -> JoinStage.Failed
+
+        join.state == JoinStates.WAITING -> JoinStage.Waiting
+
+        join.state == JoinStates.CANCELLED -> JoinStage.Cancelled
+
+        else -> JoinStage.Arriving
+    }
+
 /** The page after `Pedir entrar`: waiting, being let in, inside, or why not. */
 @Composable
 internal fun FollowedJoin(state: InvitationState.Following, actions: InvitationActions) {
     val join = state.join
-    val space = join.space.name
-    // Being in the list proves nothing by itself: somebody coming back was already there.
-    val inside = join.state == JoinStates.COMPLETED || (join.state == JoinStates.BOOTSTRAPPING && state.mounted)
-    val lost = state.problem?.code == SpaceCodes.NOT_FOUND
-    val title = when {
-        inside -> stringResource(StringsR.string.spaces_join_ready_title, space)
-        lost || join.hasFailed -> stringResource(StringsR.string.spaces_join_ended_title, space)
-        join.state == JoinStates.WAITING -> stringResource(StringsR.string.spaces_join_waiting_title, space)
-        join.state == JoinStates.CANCELLED -> invitationTitle(join.owner.name, space)
-        else -> stringResource(StringsR.string.spaces_join_joining_title, space)
-    }
-    InvitationPage(title, SpaceLabel(join.spaceId, space, join.space.color)) {
-        when {
-            inside -> Inside(state, actions)
-            lost -> Ended(actions, stringResource(StringsR.string.spaces_join_ended_gone))
-            join.hasFailed -> Ended(actions, join.failureText(), shutOut = join.mayBeShutOut)
-            join.state == JoinStates.WAITING -> Waiting(join, actions)
-            join.state == JoinStates.CANCELLED -> Cancelled(actions)
-            else -> Arriving(state, actions)
+    val stage = state.stage
+    InvitationPage(join.title(stage), SpaceLabel(join.spaceId, join.space.name, join.space.color)) {
+        when (stage) {
+            JoinStage.Inside -> Inside(state, actions)
+            JoinStage.Lost -> Ended(actions, stringResource(StringsR.string.spaces_join_ended_gone))
+            JoinStage.Failed -> Ended(actions, join.failureText(), shutOut = join.mayBeShutOut)
+            JoinStage.Waiting -> Waiting(join, actions)
+            JoinStage.Cancelled -> Cancelled(actions)
+            JoinStage.Arriving -> Arriving(state, actions)
         }
     }
+}
+
+@Composable
+private fun SpaceJoinResponse.title(stage: JoinStage): String = when (stage) {
+    JoinStage.Inside -> stringResource(StringsR.string.spaces_join_ready_title, space.name)
+    JoinStage.Lost, JoinStage.Failed -> stringResource(StringsR.string.spaces_join_ended_title, space.name)
+    JoinStage.Waiting -> stringResource(StringsR.string.spaces_join_waiting_title, space.name)
+    JoinStage.Cancelled -> invitationTitle(owner.name, space.name)
+    JoinStage.Arriving -> stringResource(StringsR.string.spaces_join_joining_title, space.name)
 }
 
 @Composable

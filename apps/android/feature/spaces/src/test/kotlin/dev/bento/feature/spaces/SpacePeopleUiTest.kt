@@ -21,8 +21,8 @@ import dev.bento.feature.spaces.PeopleFixtures.CARLOS
 import dev.bento.feature.spaces.PeopleFixtures.EMOJIS
 import dev.bento.feature.spaces.PeopleFixtures.LUIS
 import dev.bento.testing.SpaceFixtures
+import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,10 +69,97 @@ class SpacePeopleUiTest {
     }
 
     @Test
-    fun theDialogSaysThatCancellingAnAccessIsForGood() {
-        dialog(PeopleStates.owner.copy(dialog = PeopleDialog.CancelInvite("i", CARLOS, "Carlos Ruiz")))
+    fun cancellingAnAccessIsOnlyForGoodOnceTheirDeviceShowedItsKeys() {
+        val cancel = PeopleDialog.CancelInvite("i", CARLOS, "Carlos Ruiz")
+        var state by mutableStateOf(PeopleStates.owner.copy(dialog = cancel))
+        compose.setContent { BentoTheme { PeopleDialogs(state, PeopleDialogActions()) } }
         compose.onNodeWithText("¿Cancelar el acceso de Carlos Ruiz?").assertIsDisplayed()
+        compose.onNodeWithText("podrás volver a invitarle", substring = true).assertIsDisplayed()
+        compose.runOnUiThread { state = state.copy(dialog = cancel.copy(introduced = true)) }
         compose.onNodeWithText("Esa cuenta de Telegram no podrá entrar a Familia", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("podrás volver a invitarle", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun repairingNamesWhomItTakesOut() {
+        val repair = PeopleDialog.Repair(damaged = true, RepairForecast("Beto"))
+        var state by mutableStateOf(PeopleStates.owner.copy(dialog = repair))
+        compose.setContent { BentoTheme { PeopleDialogs(state, PeopleDialogActions()) } }
+        compose.onNodeWithText("Beto sale de Familia", substring = true).assertIsDisplayed()
+        compose.runOnUiThread { state = state.copy(dialog = repair.copy(forecast = RepairForecast(null))) }
+        compose.onNodeWithText("no sale nadie", substring = true).assertIsDisplayed()
+        compose.runOnUiThread { state = state.copy(dialog = repair.copy(forecast = null)) }
+        compose.onNodeWithText("puede que quien lo envió", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRequestWhoseKeyChangedSaysSoAndCannotBeAdmittedYet() {
+        val state = PeopleStates.requesting(PeopleStates.asks)
+        val old = state.requests.single().key.copy(signPub = "key_0")
+        people(state.copy(compared = mapOf(old to true)))
+        compose.onNodeWithText("Los emojis de Carlos Ruiz cambiaron", substring = true).assertExists()
+        compose.onNodeWithText("Admitir").assertDoesNotExist()
+        button("Comparar otra vez").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun aRequestThatMayBeAContactIsNotCalledAStranger() {
+        val unknown = PeopleFixtures.toInvite(PeopleFixtures.invite(requests = PeopleFixtures.request(contact = null)))
+        people(PeopleStates.requesting(unknown))
+        compose.onNodeWithText("No se sabe si está en tus contactos", substring = true).assertExists()
+        compose.onNodeWithText("No está en tus contactos", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun somebodyVerifiedCanBeComparedAgain() {
+        val compared = mutableListOf<CompareSubject>()
+        val members = listOf(PeopleStates.ana, PeopleStates.luis)
+        people(PeopleStates.owner.copy(members = members), RequestActions(onCompare = { compared += it }))
+        compose.onNodeWithContentDescription("Opciones de Luis").performScrollTo().performClick()
+        button("Verificar…").performClick()
+        assertEquals(listOf<CompareSubject>(CompareSubject.Member(LUIS, "Luis")), compared)
+    }
+
+    @Test
+    fun aLockedPhoneIsAskedToUnlockAlsoDuringSetup() {
+        val block = InvitationBlock.NeedsSetup(InvitationSetup.Unlock)
+        val state = InvitationState.Ready(PeopleFixtures.toPreview(PeopleFixtures.preview("vault_not_ready")), block)
+        var continued = 0
+        compose.setContent {
+            BentoTheme {
+                SpaceInvitationContent(state, inSetup = true, InvitationActions(onContinueSetup = { continued++ }))
+            }
+        }
+        compose.onNodeWithText("Bento está bloqueado", substring = true).assertExists()
+        compose.onNodeWithText("Primero termina", substring = true).assertDoesNotExist()
+        button("Desbloquear Bento").performScrollTo().performClick()
+        assertEquals(1, continued)
+    }
+
+    @Test
+    fun whenTelegramAsksToWaitTheFormSaysHowLong() {
+        val problem = SpaceProblem("telegram_flood_wait", retryAfterSeconds = 90)
+        val state = SpaceCreateState(SpaceCreateStep.Uncertain, limit = 4, name = "Viaje", problem = problem)
+        compose.setContent { BentoTheme { SpaceCreateContent(state, {}, {}, {}, {}) } }
+        compose.onNodeWithText("Telegram pidió esperar 2 minutos", substring = true).assertExists()
+        compose.onNodeWithText("No llegó la confirmación", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun withSpacesOffTheirSettingsSaySo() {
+        compose.setContent {
+            BentoTheme {
+                SpacesSettingsContent(
+                    SpacesState.Disabled,
+                    SpacesSettingsState(),
+                    alerts = true,
+                    navigation = SpacesNavigation(),
+                    actions = SpacesSettingsActions(),
+                    onBack = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Los espacios compartidos no están activados").assertIsDisplayed()
     }
 
     @Test
@@ -102,15 +189,17 @@ class SpacePeopleUiTest {
     fun deletingNeedsTheNameAndCannotBeTappedTwice() {
         val typed = mutableListOf<String>()
         var state by mutableStateOf(PeopleStates.owner.copy(dialog = PeopleDialog.Delete))
-        compose.setContent { BentoTheme { PeopleDialogs(state, PeopleDialogActions(onDelete = { typed += it })) } }
+        val delete = { name: String ->
+            typed += name
+            state = state.copy(busy = true)
+        }
+        compose.setContent { BentoTheme { PeopleDialogs(state, PeopleDialogActions(onDelete = delete)) } }
         button("Eliminar para todos").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput("Familia")
         button("Eliminar para todos").performClick()
-        assertEquals(listOf("Familia"), typed)
-        compose.runOnUiThread { state = state.copy(busy = true) }
-        compose.waitForIdle()
+        button("Eliminar para todos").performClick()
         button("Volver").assertIsNotEnabled()
-        assertEquals(1, typed.size)
+        assertEquals(listOf("Familia"), typed)
     }
 
     @Test
@@ -122,8 +211,16 @@ class SpacePeopleUiTest {
 
     @Test
     fun everySafetyEmojiOfTheEngineHasAName() {
-        assertEquals(64, safetyEmojiNames.size)
-        assertTrue(EMOJIS.all { it in safetyEmojiNames })
+        val source = File("../../../engine/crates/bento-adapters/src/security/pairing_crypto.rs").readText()
+        val list = source.substringAfter("pub const SAS_EMOJIS: [&str; 64] = [").substringBefore("];")
+        val engine = Regex("^\\s*\"(.+?)\"", RegexOption.MULTILINE).findAll(list).map { line ->
+            Regex("""\\u\{([0-9a-f]+)\}""").findAll(line.groupValues[1])
+                .joinToString("") { String(Character.toChars(it.groupValues[1].toInt(radix = 16))) }
+                .replace("\uFE0F", "")
+        }.toList()
+        assertEquals(64, engine.size)
+        assertEquals(engine, safetyEmojiNames.keys.toList())
+        assertEquals("each has its own name", 64, safetyEmojiNames.values.toSet().size)
     }
 
     @Test

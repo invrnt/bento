@@ -40,6 +40,7 @@ import dev.bento.designsystem.component.SpaceTile
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.SecureWindow
 import dev.bento.trust.TrustDates
 
 /** What the invitation page can do; the shell decides where the ones that leave it lead. */
@@ -52,6 +53,8 @@ data class InvitationActions(
     val onOpenSpace: (spaceId: String) -> Unit = {},
     /** The spaces and requests that take up the person's places. */
     val onSpaces: () -> Unit = {},
+    /** A pasted message had this link. It is as secret as the one that opens the page: keep it in memory only. */
+    val onLink: (String) -> Unit = {},
     val onRetry: () -> Unit = {},
     val onPaste: (String) -> Boolean = { false },
     val onAsk: () -> Unit = {},
@@ -78,12 +81,14 @@ fun SpaceInvitationScreen(
         }
     }
     LaunchedEffect(state) { if (state == InvitationState.Disabled) actions.onDecline() }
+    // The field where the link is pasted shows it.
+    if (state == InvitationState.Invalid) SecureWindow()
     SpaceInvitationContent(
         state,
         inSetup,
         actions.copy(
             onRetry = viewModel::retry,
-            onPaste = viewModel::paste,
+            onPaste = { text -> viewModel.paste(text)?.also(actions.onLink) != null },
             onAsk = viewModel::ask,
             onAskCancel = viewModel::askCancel,
             onCancel = viewModel::cancel
@@ -183,6 +188,8 @@ private fun PasteInvitation(actions: InvitationActions) {
 @Composable
 private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actions: InvitationActions) {
     val preview = state.preview
+    // Unlocking is all this phone needs: Bento is set up already.
+    val locked = state.block == InvitationBlock.NeedsSetup(InvitationSetup.Unlock)
     InvitationPage(
         invitationTitle(preview.owner.name, preview.space.name),
         SpaceLabel("", preview.space.name, preview.space.color)
@@ -190,7 +197,8 @@ private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actio
         CenteredText(stringResource(StringsR.string.spaces_join_body))
         CenteredText(stringResource(StringsR.string.spaces_join_private))
         when {
-            inSetup -> Callout(tone = CalloutTone.Info, body = stringResource(StringsR.string.spaces_join_setup))
+            inSetup && !locked ->
+                Callout(tone = CalloutTone.Info, body = stringResource(StringsR.string.spaces_join_setup))
 
             state.block != null -> BlockCallout(state.block, preview)
 
@@ -207,32 +215,40 @@ private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actio
                 }
             }
         }
-        InvitationButtons(state, inSetup, actions)
+        InvitationButtons(state, inSetup, locked, actions)
     }
 }
 
 /** One thing to do, whatever the invitation is missing; `Ahora no` is always there. */
 @Composable
-private fun InvitationButtons(state: InvitationState.Ready, inSetup: Boolean, actions: InvitationActions) {
+private fun InvitationButtons(
+    state: InvitationState.Ready,
+    inSetup: Boolean,
+    locked: Boolean,
+    actions: InvitationActions
+) {
     val block = state.block
     when {
-        inSetup -> MainButton(stringResource(StringsR.string.common_action_continue), actions.onContinueSetup)
+        // Where that is done is the page below.
+        inSetup -> MainButton(
+            stringResource(if (locked) StringsR.string.spaces_join_unlock else StringsR.string.common_action_continue),
+            actions.onContinueSetup
+        )
 
         block == null ->
             MainButton(stringResource(StringsR.string.spaces_join_ask), actions.onAsk, loading = state.asking)
 
         block is InvitationBlock.NeedsSetup -> MainButton(
-            stringResource(
-                when (block.setup) {
-                    InvitationSetup.Connect -> StringsR.string.spaces_join_connect
-                    InvitationSetup.Reconnect -> StringsR.string.common_action_reconnect
-                    InvitationSetup.Unlock -> StringsR.string.spaces_join_unlock
-                }
-            ),
+            stringResource(block.setup.action),
             { actions.onSetUp(block.setup) }
         )
 
-        block is InvitationBlock.Limit || block == InvitationBlock.Already ->
+        block == InvitationBlock.Already -> MainButton(
+            stringResource(StringsR.string.spaces_join_open, state.preview.space.name),
+            { actions.onOpenSpace(state.preview.spaceId) }
+        )
+
+        block is InvitationBlock.Limit ->
             MainButton(stringResource(StringsR.string.spaces_join_see_spaces), actions.onSpaces)
 
         else -> Unit
@@ -251,6 +267,13 @@ private fun InvitationButtons(state: InvitationState.Ready, inSetup: Boolean, ac
         enabled = !state.asking
     )
 }
+
+private val InvitationSetup.action: Int
+    get() = when (this) {
+        InvitationSetup.Connect -> StringsR.string.spaces_join_connect
+        InvitationSetup.Reconnect -> StringsR.string.common_action_reconnect
+        InvitationSetup.Unlock -> StringsR.string.spaces_join_unlock
+    }
 
 @Composable
 private fun BlockCallout(block: InvitationBlock, preview: SpaceJoinPreviewResponse) = Callout(

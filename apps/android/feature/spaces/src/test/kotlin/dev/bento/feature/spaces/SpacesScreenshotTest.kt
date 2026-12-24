@@ -106,12 +106,14 @@ class SpacesScreenshotTest {
     }
 
     @Test fun inviteGranting() = shot("invite-granting") {
-        Invite(InviteStep.Granting("Carlos Ruiz", readmission = false, "2026-12-08T12:00:00Z"))
+        Invite(InviteStep.Granting("Carlos Ruiz", PeopleStates.granted))
     }
 
-    @Test fun inviteJoined() = shot("invite-joined") { Invite(InviteStep.Joined("Carlos Ruiz")) }
+    @Test fun inviteJoined() = shot("invite-joined") { Invite(InviteStep.Joined("Carlos Ruiz", readmission = false)) }
 
-    @Test fun inviteNotJoined() = shot("invite-not-joined") { Invite(InviteStep.NotJoined("Carlos Ruiz")) }
+    @Test fun inviteNotJoined() = shot("invite-not-joined") {
+        Invite(InviteStep.NotJoined("Carlos Ruiz", shutOut = false))
+    }
 
     // Invitation --------------------------------------------------------------------------------------------------
 

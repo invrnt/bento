@@ -279,8 +279,9 @@ class SpacesRepository(
 
     // Spaces ------------------------------------------------------------------------------------------------------
 
-    suspend fun create(name: String, color: String): SpaceResponse =
-        api.createSpace(SpaceCreateRequest(color = color, name = name)).also { reload() }
+    /** The same [creationId] always answers with the same space, so asking again never makes a second one. */
+    suspend fun create(name: String, color: String, creationId: String): SpaceResponse =
+        api.createSpace(SpaceCreateRequest(color = color, creationId = creationId, name = name)).also { reload() }
 
     suspend fun detail(spaceId: String): SpaceResponse = api.spaceDetail(spaceId)
 
@@ -345,6 +346,9 @@ class SpacesRepository(
     // Invites -----------------------------------------------------------------------------------------------------
 
     suspend fun invites(spaceId: String): List<SpaceInviteResponse> = api.listSpaceInvites(spaceId).items
+
+    /** One invitation in any state; `outcome` says how it ended. */
+    suspend fun invite(spaceId: String, inviteId: String): SpaceInviteResponse = api.getSpaceInvite(spaceId, inviteId)
 
     suspend fun createInvite(spaceId: String): SpaceInviteResponse = api.createSpaceInvite(spaceId).also { reload() }
 

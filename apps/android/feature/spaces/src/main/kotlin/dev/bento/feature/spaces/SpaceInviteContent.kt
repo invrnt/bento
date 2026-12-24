@@ -33,6 +33,7 @@ data class InviteActions(
     val onShare: (String) -> Unit = {},
     /** `Invitar a otra persona`, and `Reintentar` when it could not be made. */
     val onAnother: () -> Unit = {},
+    val onDone: () -> Unit = {},
     val requests: RequestActions = RequestActions()
 )
 
@@ -62,7 +63,7 @@ internal fun SpaceInviteContent(
                 requests.forEach { SpaceRequestCard(it, space, people, actions.requests) }
             }
 
-            else -> InvitePadding { InviteEnd(step, space, actions, onBack) }
+            else -> InvitePadding { InviteResult(step, people, space, actions.copy(onDone = onBack)) }
         }
     }
 }
@@ -129,7 +130,7 @@ internal fun InviteCode(invite: SpaceInviteResponse, space: String) = Column(
 
 /** After the answer: on their way, in, or not. */
 @Composable
-private fun InviteEnd(step: InviteStep, space: String, actions: InviteActions, onBack: () -> Unit) {
+private fun InviteResult(step: InviteStep, people: SpacePeopleState, space: String, actions: InviteActions) {
     when (step) {
         is InviteStep.Granting -> {
             Callout(
@@ -138,41 +139,61 @@ private fun InviteEnd(step: InviteStep, space: String, actions: InviteActions, o
                 body = stringResource(StringsR.string.spaces_granting_body),
                 announce = BentoAnnounce.Polite
             )
-            GrantDeadline(step.readmission, step.expiresAt, space)
+            GrantDeadline(step.invite, people.isReadmission(step.invite), space)
         }
 
         is InviteStep.Joined -> Callout(
             tone = CalloutTone.Success,
-            body = stringResource(StringsR.string.spaces_invite_joined, step.name, space),
-            announce = BentoAnnounce.Polite
-        )
-
-        is InviteStep.Readmitted -> Callout(
-            tone = CalloutTone.Info,
-            title = stringResource(StringsR.string.spaces_invite_readmitted),
-            body = stringResource(StringsR.string.spaces_invite_readmitted_body, step.name, space),
+            body = if (step.readmission) {
+                stringResource(StringsR.string.spaces_invite_readmitted, step.name, space)
+            } else {
+                stringResource(StringsR.string.spaces_invite_joined, step.name, space)
+            },
             announce = BentoAnnounce.Polite
         )
 
         is InviteStep.NotJoined -> Callout(
             tone = CalloutTone.Warning,
             title = stringResource(StringsR.string.spaces_invite_not_joined, step.name),
-            body = stringResource(StringsR.string.spaces_ban_not_joined, space, step.name),
+            body = if (step.shutOut) {
+                stringResource(StringsR.string.spaces_ban_not_joined, space, step.name)
+            } else {
+                stringResource(StringsR.string.spaces_ban_maybe_not_joined, space, step.name)
+            },
             announce = BentoAnnounce.Assertive
         )
 
-        else -> Callout(
-            tone = CalloutTone.Info,
-            title = stringResource(StringsR.string.spaces_invite_closed),
-            body = stringResource(StringsR.string.spaces_invite_closed_body),
-            announce = BentoAnnounce.Polite
-        )
+        is InviteStep.Ended -> EndCallout(step, space)
+
+        else -> Unit
     }
-    MainButton(stringResource(StringsR.string.spaces_done), onBack)
+    MainButton(stringResource(StringsR.string.spaces_done), actions.onDone)
     MainButton(
         stringResource(StringsR.string.spaces_invite_another),
         actions.onAnother,
         variant = BentoButtonVariant.Ghost
+    )
+}
+
+@Composable
+private fun EndCallout(step: InviteStep.Ended, space: String) {
+    val quiet = step.end == InviteEnd.Closed || step.end == InviteEnd.KeysInUse
+    Callout(
+        tone = if (quiet) CalloutTone.Info else CalloutTone.Warning,
+        title = when (step.end) {
+            InviteEnd.SomebodyElse -> stringResource(StringsR.string.spaces_invite_other)
+            InviteEnd.WithoutAccess -> stringResource(StringsR.string.spaces_invite_no_access, step.name)
+            else -> stringResource(StringsR.string.spaces_invite_closed)
+        },
+        body = when (step.end) {
+            InviteEnd.Closed -> stringResource(StringsR.string.spaces_invite_closed_body)
+            InviteEnd.KeysChanged -> stringResource(StringsR.string.spaces_invite_keys_changed)
+            InviteEnd.KeysInUse -> stringResource(StringsR.string.spaces_invite_keys_in_use, step.name, space)
+            InviteEnd.MemberGone -> stringResource(StringsR.string.spaces_invite_member_gone, step.name, space)
+            InviteEnd.SomebodyElse -> stringResource(StringsR.string.spaces_invite_other_body, step.name)
+            InviteEnd.WithoutAccess -> stringResource(StringsR.string.spaces_invite_no_access_body, step.name, space)
+        },
+        announce = if (quiet) BentoAnnounce.Polite else BentoAnnounce.Assertive
     )
 }
 

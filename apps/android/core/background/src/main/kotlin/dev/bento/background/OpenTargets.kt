@@ -52,6 +52,20 @@ object OpenTargets {
 
     private val ID = Regex("^[A-Za-z0-9_.:-]{1,128}$")
 
+    /** Targets that are only a word, by that word. */
+    private val plain: Map<String, OpenTarget> = listOf<OpenTarget>(
+        OpenTarget.Activity,
+        OpenTarget.Backup,
+        OpenTarget.Storage,
+        OpenTarget.Recovery,
+        OpenTarget.Reconnect,
+        OpenTarget.Devices,
+        OpenTarget.DeviceRemoved,
+        OpenTarget.Search,
+        OpenTarget.AddDevice,
+        OpenTarget.Spaces
+    ).associateBy { encode(it) }
+
     fun encode(target: OpenTarget): String = when (target) {
         OpenTarget.Activity -> "activity"
         OpenTarget.Backup -> "backup"
@@ -73,19 +87,9 @@ object OpenTargets {
         val kind = value.substringBefore(':')
         val id = value.substringAfter(':', "").takeIf { ID.matches(it) }
         return when (kind) {
-            "activity" -> OpenTarget.Activity
-            "backup" -> OpenTarget.Backup
-            "storage" -> OpenTarget.Storage
-            "recovery" -> OpenTarget.Recovery
-            "reconnect" -> OpenTarget.Reconnect
-            "devices" -> OpenTarget.Devices
-            "device_removed" -> OpenTarget.DeviceRemoved
-            "search" -> OpenTarget.Search
-            "add_device" -> OpenTarget.AddDevice
-            "spaces" -> OpenTarget.Spaces
             "pairing_request" -> id?.let(OpenTarget::PairingRequest)
             "device_review" -> id?.let(OpenTarget::DeviceReview)
-            else -> null
+            else -> plain[kind]
         }
     }
 

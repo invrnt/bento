@@ -37,7 +37,7 @@ enum class AttentionTopic(val target: OpenTarget) {
             "storage_full", "phone_storage_low", "storage_low" -> StorageFull
             "upload_failed", "backup_failed" -> UploadFailed
             "new_device" -> NewDevice
-            else -> if (SpaceNews.isAbout(code)) Space else Generic
+            else -> if (SpaceAttention.isAbout(code)) Space else Generic
         }
     }
 }
@@ -141,7 +141,7 @@ object NotificationContent {
                 topic.target
             )
 
-            AttentionTopic.Space -> SpaceNews.text(context, code)
+            AttentionTopic.Space -> SpaceAttention.text(context, code)
 
             AttentionTopic.Generic -> NotificationText(
                 context.getString(StringsR.string.bento_attention_title),

@@ -4,16 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.SpaceError
-import dev.bento.api.generated.SpaceResponse
 import dev.bento.data.ApiProblem
 import dev.bento.data.SpaceValues
 import dev.bento.data.SpacesRepository
 import dev.bento.data.SpacesState
 import dev.bento.data.hasEnded
-import dev.bento.data.isOwner
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +24,7 @@ enum class SpaceCreateStep {
     Editing,
     Creating,
 
-    /** Nobody confirmed it. It may still appear, so name and color stay as they were sent. */
+    /** Nobody confirmed it. It may be under way, so name and color stay as they were sent. */
     Uncertain
 }
 
@@ -41,18 +39,21 @@ data class SpaceCreateState(
     val color: String = SpaceValues.COLORS.first(),
     val name: String = "",
     val problem: SpaceProblem? = null,
-    /** The new space's id, once it is in the list. */
+    /** The new space's id. */
     val created: String? = null
 )
 
-/** "Un espacio para compartir". A lost answer never makes a second space: it looks for the first one before asking. */
+/**
+ * "Un espacio para compartir". Every retry carries the same [creationId], so a lost answer never makes a second space:
+ * asking again answers with the first one.
+ */
 @HiltViewModel
 class SpaceCreateViewModel @Inject constructor(private val repository: SpacesRepository) : ViewModel() {
     private val _state = MutableStateFlow(SpaceCreateState())
     val state: StateFlow<SpaceCreateState> = _state.asStateFlow()
 
-    /** Spaces there were before asking for the new one; null while nothing was asked. */
-    private var known: Set<String>? = null
+    /** Of this form. Only a space that was made with it and dismissed since makes it useless. */
+    private var creationId = newId()
     private var job: Job? = null
 
     init {
@@ -95,8 +96,6 @@ class SpaceCreateViewModel @Inject constructor(private val repository: SpacesRep
                 )
             }
         }
-        // One that nobody confirmed may turn up much later, while the person reads the message.
-        if (_state.value.step == SpaceCreateStep.Uncertain) arrived()?.let(::done)
     }
 
     fun pickColor(color: String) {
@@ -112,60 +111,25 @@ class SpaceCreateViewModel @Inject constructor(private val repository: SpacesRep
     }
 
     private suspend fun ask(name: String) {
-        if (known == null) {
-            val list = readList() ?: return editing(SpaceProblem(ApiProblem.ENGINE))
-            known = list.shared.map { it.id }.toSet()
-        } else {
-            repository.refresh()
-            arrived()?.let { return done(it) }
+        val problem = when (val result = trySpace { repository.create(name, _state.value.color, creationId) }) {
+            is SpaceResult.Ok -> return _state.update { it.copy(created = result.value.id, problem = null) }
+            is SpaceResult.Failed -> result.problem
         }
-        when (val result = trySpace { repository.create(name, _state.value.color) }) {
-            is SpaceResult.Ok -> done(result.value.id)
-
-            is SpaceResult.Failed ->
-                if (result.problem.code in REFUSALS) refused(result.problem) else look(result.problem)
-        }
+        if (problem.code == SpaceCodes.NOT_FOUND) creationId = newId()
+        // Anything else may have started: name and color stay as they were sent.
+        val step = if (problem.code in REFUSALS) SpaceCreateStep.Editing else SpaceCreateStep.Uncertain
+        _state.update { it.copy(step = step, problem = problem) }
     }
-
-    private fun refused(problem: SpaceProblem) {
-        known = null
-        editing(problem)
-    }
-
-    private fun editing(problem: SpaceProblem) =
-        _state.update { it.copy(step = SpaceCreateStep.Editing, problem = problem) }
-
-    /** The answer was lost or the creation stopped halfway: it shows up in the list if it goes on. */
-    private suspend fun look(problem: SpaceProblem) {
-        repeat(LOOKS) {
-            delay(LOOK_MS)
-            repository.refresh()
-            arrived()?.let { return done(it) }
-        }
-        _state.update { it.copy(step = SpaceCreateStep.Uncertain, problem = problem) }
-    }
-
-    private fun arrived(): String? {
-        val before = known ?: return null
-        val asked = _state.value
-        val list = repository.state.value as? SpacesState.Ready ?: return null
-        return list.shared.firstOrNull { it.id !in before && it.matches(asked) }?.id
-    }
-
-    private fun SpaceResponse.matches(asked: SpaceCreateState): Boolean =
-        state == SpaceValues.ACTIVE && isOwner && name == asked.name && color == asked.color
-
-    private fun done(spaceId: String) = _state.update { it.copy(created = spaceId, problem = null) }
 
     private companion object {
-        const val LOOKS = 8
-        const val LOOK_MS = 1_500L
+        fun newId(): String = UUID.randomUUID().toString()
 
-        /** The engine said no: nothing was started. */
+        /** The engine said no: nothing is under way. */
         val REFUSALS = setOf(
             SpaceCodes.LIMIT,
             SpaceCodes.VAULT,
             SpaceCodes.INVALID,
+            SpaceCodes.NOT_FOUND,
             SpaceError.DISABLED,
             "telegram_not_authorized",
             "telegram_not_configured"

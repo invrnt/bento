@@ -1,6 +1,7 @@
 package dev.bento.background
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.service.quicksettings.Tile
@@ -151,6 +152,20 @@ class NotificationsTest {
         }
         val kit = BentoNotifications.attention(context, "recovery_kit", 1)
         assertTrue(kit.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test
+    fun whatWasAnsweredIsTakenDownAndNothingElse() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        BentoNotifications.createChannels(context)
+        listOf("space_join_request", "space_removed", "recovery_kit").forEach {
+            manager.notify(BentoNotifications.attentionId(it), BentoNotifications.attention(context, it, 1))
+        }
+        BentoNotifications.clearAttention(context, listOf("space_join_request", "space_closed"))
+        assertEquals(
+            setOf("space_removed", "recovery_kit").map(BentoNotifications::attentionId).toSet(),
+            manager.activeNotifications.map { it.id }.toSet()
+        )
     }
 
     @Test

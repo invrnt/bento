@@ -144,8 +144,9 @@ private fun PeopleMessage.text(space: String): String = when (this) {
     is PeopleMessage.Unverified -> stringResource(StringsR.string.spaces_people_unverified, name)
     is PeopleMessage.Removed -> stringResource(StringsR.string.spaces_remove_done, name, space)
     is PeopleMessage.Rejected -> stringResource(StringsR.string.spaces_request_rejected, name)
-    is PeopleMessage.GrantCancelled -> stringResource(StringsR.string.spaces_ban_grant_cancelled, name)
+    is PeopleMessage.GrantCancelled -> stringResource(StringsR.string.spaces_grant_cancelled, name)
     PeopleMessage.InviteCancelled -> stringResource(StringsR.string.spaces_invitation_cancelled)
+    PeopleMessage.Changed -> stringResource(StringsR.string.spaces_dialog_changed)
     PeopleMessage.NotifyFailed -> stringResource(StringsR.string.spaces_notify_failed)
     is PeopleMessage.Failed -> problem.text(space)
 }

@@ -119,7 +119,9 @@ private fun CreateStatus(state: SpaceCreateState) = when {
 
     state.step == SpaceCreateStep.Uncertain -> Callout(
         tone = CalloutTone.Warning,
-        body = stringResource(StringsR.string.spaces_create_uncertain, state.name),
+        // Telegram did answer: it says how long to wait.
+        body = state.problem?.takeIf { it.code == SpaceCodes.FLOOD }?.text(state.name)
+            ?: stringResource(StringsR.string.spaces_create_uncertain, state.name),
         announce = BentoAnnounce.Assertive
     )
 

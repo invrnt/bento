@@ -14,7 +14,7 @@
     <string name="spaces_create_submit">Crear espacio</string>
     <string name="spaces_create_working">Creando %1$s…</string>
     <string name="spaces_create_working_body">Suele tardar unos segundos. Puedes salir de esta pantalla: seguirá por su cuenta.</string>
-    <string name="spaces_create_uncertain">No llegó la confirmación de que %1$s está listo. Si ya empezó a crearse, aparecerá aquí en cuanto termine. También puedes reintentar.</string>
+    <string name="spaces_create_uncertain">No llegó la confirmación de que %1$s está listo. Reintenta cuando quieras: no se creará dos veces.</string>
     <plurals name="spaces_create_limit">
         <item quantity="one">Puedes tener hasta %1$s espacio compartido. Entre tus espacios y tus solicitudes ya llegas. Cancela una solicitud para entrar o, si no tienes ninguna, sal de un espacio.</item>
         <item quantity="many">Puedes tener hasta %1$s de espacios compartidos. Entre tus espacios y tus solicitudes ya llegas. Cancela una solicitud para entrar o, si no tienes ninguna, sal de un espacio.</item>
@@ -50,6 +50,8 @@
     <string name="spaces_request_title">%1$s quiere entrar a %2$s</string>
     <string name="spaces_request_contact">Está en tus contactos de Telegram</string>
     <string name="spaces_request_stranger">No está en tus contactos de Telegram. Admite la solicitud solo si sabes quién es.</string>
+    <string name="spaces_request_unknown">No se sabe si está en tus contactos de Telegram. Admite la solicitud solo si sabes quién es.</string>
+    <string name="spaces_request_new_key">Los emojis de %1$s cambiaron desde que los comparaste. Compáralos otra vez antes de decidir.</string>
     <string name="spaces_request_admit">Admitir</string>
     <string name="spaces_request_reject">No lo conozco</string>
     <string name="spaces_request_rejected">No se admitió a %1$s</string>
@@ -84,6 +86,9 @@
     <string name="spaces_granting">Dando acceso a %1$s…</string>
     <string name="spaces_granting_body">Si no tiene Bento abierto, entrará en cuanto lo abra.</string>
     <string name="spaces_granting_cancel">Cancelar el acceso de %1$s…</string>
+    <string name="spaces_grant_until">Tiene hasta el %1$s para abrir Bento. Si no lo abre a tiempo, podrás volver a invitarle.</string>
+    <string name="spaces_grant_cancelled">Se canceló el acceso de %1$s</string>
+    <string name="spaces_dialog_changed">Algo cambió mientras decidías, así que no se hizo nada. Mira cómo está ahora.</string>
     <string name="spaces_readmit_until">Tiene hasta el %1$s para abrir Bento.</string>
     <string name="spaces_readmit_cancel_title">¿No devolver el acceso a %1$s?</string>
     <string name="spaces_readmit_cancel_body">Seguirá en %1$s, pero su Bento no podrá abrirlo hasta que se lo devuelvas. Puedes hacerlo más tarde con otra invitación.</string>
@@ -106,9 +111,15 @@
     <string name="spaces_invite_closed">Esta invitación ya no está abierta</string>
     <string name="spaces_invite_closed_body">Se usó, se canceló o caducó. Puedes crear otra.</string>
     <string name="spaces_invite_joined">%1$s ya está en %2$s</string>
-    <string name="spaces_invite_readmitted">La invitación terminó</string>
-    <string name="spaces_invite_readmitted_body">Pregúntale a %1$s si ya puede abrir %2$s. Si no puede, invítale otra vez.</string>
+    <string name="spaces_invite_readmitted">%1$s ya puede abrir %2$s otra vez</string>
     <string name="spaces_invite_not_joined">%1$s no llegó a entrar</string>
+    <string name="spaces_invite_keys_changed">Tu acceso cambió después de enviar el enlace y, por seguridad, ese enlace ya no sirve. Crea otra invitación.</string>
+    <string name="spaces_invite_keys_in_use">%1$s no la necesitaba: su Bento todavía puede abrir %2$s.</string>
+    <string name="spaces_invite_member_gone">%1$s ya no está en %2$s.</string>
+    <string name="spaces_invite_other">Se admitió a otra persona</string>
+    <string name="spaces_invite_other_body">%1$s no entró: otro de tus dispositivos admitió antes a otra persona con este enlace. Comprueba en Personas que sabes quién es.</string>
+    <string name="spaces_invite_no_access">%1$s todavía no tiene acceso</string>
+    <string name="spaces_invite_no_access_body">%1$s está en %2$s, pero la invitación terminó antes de que su Bento pudiera abrirlo. Invítale otra vez.</string>
     <string name="spaces_notify">Avisarme de novedades</string>
     <string name="spaces_notify_body">Un aviso al día como máximo por persona cuando añada algo. Solo en este teléfono.</string>
     <string name="spaces_notify_failed">No se pudo cambiar el aviso. Inténtalo de nuevo.</string>
@@ -117,6 +128,9 @@
     <string name="spaces_repair_hint">Úsalo si alguien no puede ver lo nuevo de %1$s.</string>
     <string name="spaces_repair_title">¿Reparar el acceso a %1$s?</string>
     <string name="spaces_repair_body">Bento renovará el acceso de las personas que están ahora en %1$s. Nadie sale y no se pierde nada.</string>
+    <string name="spaces_repair_damaged">A %1$s le falta un acceso que llegó dañado. Antes de repararlo, prueba a abrir Bento en tus otros dispositivos: puede que alguno lo recupere.</string>
+    <string name="spaces_repair_nobody">Por lo que se sabe ahora, no sale nadie del espacio.</string>
+    <string name="spaces_repair_loss">Puede perderse algo de lo añadido hace poco.</string>
     <string name="spaces_repair_confirm">Reparar</string>
     <string name="spaces_repair_needed">Hay que reparar el acceso a %1$s</string>
     <string name="spaces_repair_needed_member">Pídele a %1$s que abra Personas y elija «Reparar acceso».</string>
@@ -133,6 +147,7 @@
         <item quantity="other">%1$s archivos que añadiste solo están en este teléfono. Si sales ahora, se perderán.</item>
     </plurals>
     <string name="spaces_leave_pending_changes">Hiciste cambios que los demás todavía no han recibido. Si sales ahora, no les llegarán.</string>
+    <string name="spaces_leave_pending_more">Desde que lo miraste hay más cosas sin enviar.</string>
     <string name="spaces_leave_pending_discard">Salir y descartarlo</string>
     <string name="spaces_leave_pending_wait">Esperar a que se envíen</string>
     <string name="spaces_leaving">Saliendo de %1$s…</string>
@@ -160,6 +175,8 @@
     <string name="spaces_settings_list">Tus espacios compartidos</string>
     <string name="spaces_settings_empty">Todavía no compartes ningún espacio</string>
     <string name="spaces_settings_empty_body">Crea uno para tu familia o un viaje: todos ven y añaden fotos y archivos en el mismo sitio.</string>
+    <string name="spaces_settings_off">Los espacios compartidos no están activados</string>
+    <string name="spaces_settings_off_body">Tus fotos y archivos siguen en tu espacio, como siempre.</string>
     <string name="spaces_settings_joins">Solicitudes para entrar</string>
     <string name="spaces_settings_join_cancel">Cancelar la solicitud para entrar a %1$s</string>
     <string name="spaces_settings_ended">Espacios que ya no tienes</string>
@@ -224,16 +241,18 @@
     <string name="spaces_ban_grant_until">Tiene hasta el %1$s. Si para entonces no ha entrado, esa cuenta de Telegram ya no podrá entrar a %2$s.</string>
     <string name="spaces_ban_grant_cancel_title">¿Cancelar el acceso de %1$s?</string>
     <string name="spaces_ban_grant_cancel_body">Esa cuenta de Telegram no podrá entrar a %1$s, ni siquiera con otra invitación.</string>
+    <string name="spaces_ban_maybe_cancel_body">No entrará a %1$s con esta invitación. Si todavía no ha abierto Bento, podrás volver a invitarle. Si lo acaba de abrir, puede que esa cuenta de Telegram ya no pueda entrar.</string>
     <string name="spaces_ban_grant_cancel_confirm">Cancelar el acceso</string>
-    <string name="spaces_ban_grant_cancelled">%1$s ya no podrá entrar</string>
     <string name="spaces_ban_not_joined">La invitación terminó antes de que entrara, y esa cuenta de Telegram ya no puede entrar a %1$s. Para compartir con %2$s, invita a otra cuenta suya o crea un espacio nuevo.</string>
+    <string name="spaces_ban_maybe_not_joined">La invitación terminó antes de que entrara a %1$s. Puedes invitar a %2$s otra vez. Si llegó a abrir Bento, puede que esa cuenta de Telegram ya no pueda entrar.</string>
     <string name="spaces_ban_former_member">Esta cuenta de Telegram ya estuvo en %1$s y no puede volver. Invita a otra cuenta suya o crea un espacio nuevo.</string>
     <string name="spaces_ban_mismatch_owner">Quita a %1$s de %2$s. Esa cuenta de Telegram no podrá volver a este espacio: para seguir compartiendo, crea un espacio nuevo o invita a otra cuenta suya.</string>
     <string name="spaces_ban_mismatch_member">Avisa a %1$s, que organiza %3$s. Si quita a %2$s, esa cuenta de Telegram no podrá volver a este espacio.</string>
     <string name="spaces_ban_mismatch_organizer">Habla con %1$s por otro medio y comparen otra vez. Mientras no coincidan, no añadas nada privado a %2$s. Si decides salir, tu cuenta de Telegram no podrá volver a este espacio.</string>
     <string name="spaces_ban_mismatch_request">No admitas esta solicitud: puede venir de otra persona. Si la admites y luego la quitas, esa cuenta de Telegram no podrá volver a %1$s.</string>
     <string name="spaces_ban_mismatch_readmit">No le devuelvas el acceso: la solicitud puede venir de otra persona. Si crees que alguien usa la cuenta de %1$s, quítala de %2$s. Esa cuenta de Telegram no podrá volver a este espacio: para seguir compartiendo, crea un espacio nuevo o invita a otra cuenta suya.</string>
-    <string name="spaces_ban_repair">A %1$s le falta un acceso que llegó dañado. Antes, prueba a abrir Bento en tus otros dispositivos: puede que alguno lo recupere. Al repararlo, quien lo envió puede salir del espacio y su cuenta de Telegram no podría volver. También puede perderse algo de lo añadido hace poco.</string>
+    <string name="spaces_ban_repair_person">Al repararlo, %1$s sale de %2$s y esa cuenta de Telegram no podrá volver.</string>
+    <string name="spaces_ban_repair_unknown">Al repararlo, puede que quien lo envió salga del espacio y su cuenta de Telegram no pueda volver.</string>
     <!-- The 64 safety emojis, as people say them aloud. -->
     <string name="spaces_safety_alarm">Despertador</string>
     <string name="spaces_safety_anchor">Ancla</string>

@@ -68,6 +68,13 @@ internal fun SpaceRequestCard(
             }
         }
         RequestContext(request, space, matched)
+        if (state.hasNewKey(request)) {
+            Callout(
+                tone = CalloutTone.Warning,
+                body = stringResource(StringsR.string.spaces_request_new_key, name),
+                announce = BentoAnnounce.Assertive
+            )
+        }
         state.requestProblem?.takeIf { it.userId == request.person.userId }?.let {
             Callout(tone = CalloutTone.Danger, body = it.problem.text(space), announce = BentoAnnounce.Assertive)
         }
@@ -90,13 +97,16 @@ private fun RequestContext(request: SpaceRequest, space: String, matched: Boolea
             }
         )
 
-        // The engine cannot tell whether a member coming back is a contact, and it would not matter.
+        // Whether a member coming back is a contact is not known, and it would not matter.
         request.readmission -> BodyText(stringResource(StringsR.string.spaces_readmit_body, space, name))
 
-        request.person.isContact ->
+        request.person.isContact == true ->
             Callout(tone = CalloutTone.Success, body = stringResource(StringsR.string.spaces_request_contact))
 
-        else -> Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_request_stranger))
+        request.person.isContact == false ->
+            Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_request_stranger))
+
+        else -> Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_request_unknown))
     }
     if (matched == true) {
         Callout(tone = CalloutTone.Success, body = stringResource(StringsR.string.spaces_request_matched))
@@ -104,8 +114,8 @@ private fun RequestContext(request: SpaceRequest, space: String, matched: Boolea
 }
 
 /**
- * One main action: let them in, or, for somebody coming back, compare first. After "No coinciden" there is no way to
- * let them in without comparing again.
+ * One main action: let them in, or, for somebody coming back or whose key changed, compare first. After "No coinciden"
+ * there is no way to let them in without comparing again.
  */
 @Composable
 private fun RequestButtons(
@@ -116,7 +126,8 @@ private fun RequestButtons(
 ) {
     val enabled = !state.busy
     val canCompare = request.emojis.isNotEmpty()
-    val compareFirst = request.readmission && matched == null
+    val newKey = state.hasNewKey(request)
+    val compareFirst = matched == null && (request.readmission || newKey)
     if (matched != false && !compareFirst) {
         BentoButton(
             stringResource(
@@ -132,7 +143,7 @@ private fun RequestButtons(
         BentoButton(
             stringResource(
                 when {
-                    matched == false -> StringsR.string.spaces_compare_again
+                    matched == false || newKey -> StringsR.string.spaces_compare_again
                     request.readmission -> StringsR.string.spaces_readmit_compare
                     else -> StringsR.string.spaces_request_compare
                 }

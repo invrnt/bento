@@ -109,18 +109,14 @@ class SpaceInvitationViewModel @Inject constructor(
 
     /** The link the screen was opened with. Coming back to the screen (a rotation) does not read it again. */
     fun open(link: String?) {
-        if (opened && link == given) return
+        if (opened && (link == given || link == this.link)) return
         opened = true
         given = link
         read(link)
     }
 
-    /** `Ver invitación`: [text] may be the whole message the link came in. False without a complete link in it. */
-    fun paste(text: String): Boolean {
-        val found = findInvitation(text) ?: return false
-        read(found)
-        return true
-    }
+    /** `Ver invitación`: [text] may be the whole message the link came in. Its link, or null without a complete one. */
+    fun paste(text: String): String? = findInvitation(text)?.also(::read)
 
     fun retry() = read(link)
 
@@ -150,11 +146,10 @@ class SpaceInvitationViewModel @Inject constructor(
             }
         }
 
-    /** The request already sent with this invitation. A join does not carry its link, so its data has to match. */
+    /** The request already sent with this invitation. A join does not carry its link: the space may have had others. */
     private fun underWay(preview: SpaceJoinPreviewResponse): SpaceJoinResponse? =
         (repository.state.value as? SpacesState.Ready)?.pendingJoins?.firstOrNull {
-            it.space.name == preview.space.name && it.owner.name == preview.owner.name &&
-                it.expiresAt == preview.expiresAt
+            it.spaceId == preview.spaceId && it.expiresAt == preview.expiresAt
         }
 
     private fun following(join: SpaceJoinResponse) = InvitationState.Following(join, mounted = isMounted(join.spaceId))
@@ -235,12 +230,12 @@ class SpaceInvitationViewModel @Inject constructor(
         }
     }
 
-    /** Back on screen, maybe after connecting Telegram or unlocking. */
+    /** Back on screen, maybe after connecting Telegram, unlocking or leaving another space. */
     suspend fun look() {
         when (val shown = _state.value) {
             is InvitationState.Following -> lookAtJoin(shown)
 
-            is InvitationState.Ready -> if (shown.isWaitingForSetup) {
+            is InvitationState.Ready -> if (shown.canChange) {
                 val block = previewAgain() ?: return
                 _state.update { now -> if (now == shown) block else now }
             }
@@ -249,8 +244,10 @@ class SpaceInvitationViewModel @Inject constructor(
         }
     }
 
-    private val InvitationState.Ready.isWaitingForSetup: Boolean
-        get() = block == InvitationBlock.Preparing || block is InvitationBlock.NeedsSetup
+    /** What is in the way is on this phone, so it may be gone the next time the invitation is read. */
+    private val InvitationState.Ready.canChange: Boolean
+        get() = block == InvitationBlock.Preparing || block is InvitationBlock.NeedsSetup ||
+            block is InvitationBlock.Limit
 
     private suspend fun previewAgain(): InvitationState.Ready? {
         val link = link ?: return null
@@ -282,7 +279,10 @@ class SpaceInvitationViewModel @Inject constructor(
         if (!shown.busy) update(shown.join.id) { it.copy(confirmCancel = open, problem = null) }
     }
 
-    /** `Cancelar solicitud`. When they were let in first, there is nothing left to cancel: say so. */
+    /**
+     * `Cancelar solicitud`. When they were let in first, or the request does not exist any more, there is nothing left
+     * to cancel: the page says so.
+     */
     fun cancel() {
         val shown = _state.value as? InvitationState.Following ?: return
         if (shown.busy || !shown.confirmCancel) return
@@ -294,11 +294,12 @@ class SpaceInvitationViewModel @Inject constructor(
 
                 is SpaceResult.Failed -> {
                     val late = result.problem.code == SpaceCodes.ALREADY_MEMBER
+                    val lost = result.problem.code == SpaceCodes.NOT_FOUND
                     update(id) {
                         it.copy(
                             busy = false,
                             late = late,
-                            confirmCancel = !late,
+                            confirmCancel = !late && !lost,
                             problem = result.problem.takeUnless { late }
                         )
                     }

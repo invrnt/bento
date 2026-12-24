@@ -70,7 +70,7 @@ internal object PeopleFixtures {
 
     fun members(vararg members: String): String = """{"items":[${members.joinToString(",")}]}"""
 
-    fun request(id: Long = CARLOS, name: String = "Carlos Ruiz", contact: Boolean = true): String =
+    fun request(id: Long = CARLOS, name: String = "Carlos Ruiz", contact: Boolean? = true): String =
         """{"user_id":$id,"name":"$name","username":"carlosr","is_contact":$contact,""" +
             """"requested_at":"2026-12-02T00:00:00Z","state":"pending"}"""
 
@@ -82,22 +82,32 @@ internal object PeopleFixtures {
         introduced: String = "",
         readmissions: String = "",
         approved: Pair<Long, String>? = null,
-        id: String = INVITE
+        id: String = INVITE,
+        outcome: String? = null
     ): String {
         val letIn = approved?.let { (user, name) -> """{"user_id":$user,"name":"$name"}""" } ?: "null"
-        val open = approved == null
+        val open = approved == null && outcome == null
+        val state = when {
+            open -> "open"
+            outcome == null -> "approved"
+            else -> "revoked"
+        }
         val qr = """{"size":${QR.size},"rows":${strings(QR)},"logo_modules":0}"""
-        return """{"id":"$id","space_id":"$FAMILY","state":"${if (open) "open" else "approved"}",""" +
+        return """{"id":"$id","space_id":"$FAMILY","state":"$state",""" +
             """"created_at":"2026-12-01T12:00:00Z","expires_at":"2026-12-08T12:00:00Z",""" +
             """"link":null,"web_link":${if (open) "\"$LINK\"" else "null"},"qr":${if (open) qr else "null"},""" +
             """"requests":[$requests],"readmissions":[$readmissions],"introduced":[$introduced],""" +
-            """"approved":$letIn}"""
+            """"approved":$letIn,"outcome":$outcome}"""
     }
+
+    /** How an invitation ended, for [invite]. */
+    fun outcome(result: String, user: Long? = null, readmission: Boolean = false): String =
+        """{"result":"$result","user_id":$user,"readmission":$readmission,"finished_at":null}"""
 
     fun invites(vararg invites: String): String = """{"items":[${invites.joinToString(",")}]}"""
 
     fun preview(reason: String? = null, member: Boolean = false): String =
-        """{"space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
+        """{"space_id":"$FAMILY","space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
             """"expires_at":"2026-12-08T00:00:00Z","already_member":$member,""" +
             """"can_join":${reason == null && !member},"reason":${reason?.let { "\"$it\"" } ?: "null"}}"""
 
@@ -139,6 +149,9 @@ internal class PeopleServer {
         on("GET /api/spaces/joins") { SpaceFixtures.joins() }
         on("GET ${PeopleFixtures.SPACE}/members") { PeopleFixtures.members(*members.toTypedArray()) }
         on("GET ${PeopleFixtures.INVITES}") { PeopleFixtures.invites(*invites.toTypedArray()) }
+        on("GET ${PeopleFixtures.INVITES}/${PeopleFixtures.INVITE}") {
+            invites.firstOrNull() ?: PeopleFixtures.refuse(404, "space_request_not_found", "{}")
+        }
     }
 
     fun body(route: String): String = transport.calls.last { "${it.method} ${it.path}" == route }.body.orEmpty()

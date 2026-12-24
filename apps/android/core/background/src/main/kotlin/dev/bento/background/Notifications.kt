@@ -133,7 +133,7 @@ object BentoNotifications {
             .setContentText(content.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(!SpaceNews.isAbout(code))
+            .setOnlyAlertOnce(!SpaceAttention.isAbout(code))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context, content.target))
             .addAction(0, content.action, openApp(context, content.target))
@@ -159,6 +159,12 @@ object BentoNotifications {
             .setContentIntent(openApp(context, target))
             .addAction(0, content.action, openApp(context, target))
             .build()
+
+    /** Takes down the notices of [codes]: what they were about was answered or is gone. */
+    fun clearAttention(context: Context, codes: Collection<String>) {
+        val manager = NotificationManagerCompat.from(context)
+        codes.forEach { manager.cancel(attentionId(it)) }
+    }
 
     fun attentionId(code: String): Int = ID_ATTENTION_BASE + (code.hashCode() and 0x3FF)
 

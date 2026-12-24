@@ -3,6 +3,7 @@ package dev.bento.feature.spaces
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.bento.api.ApiException
 import dev.bento.api.generated.SpaceMemberResponse
 import dev.bento.api.generated.SpaceResponse
 import dev.bento.data.ApiProblem
@@ -29,9 +30,10 @@ import kotlinx.coroutines.sync.withLock
 @HiltViewModel
 class SpacePeopleViewModel @Inject constructor(
     private val repository: SpacesRepository,
-    private val invalidations: Invalidations
+    private val invalidations: Invalidations,
+    private val comparisons: ComparedEmojis
 ) : ViewModel() {
-    private val _state = MutableStateFlow(SpacePeopleState())
+    private val _state = MutableStateFlow(SpacePeopleState(compared = comparisons.answers.value))
     val state: StateFlow<SpacePeopleState> = _state.asStateFlow()
 
     private var spaceId: String? = null
@@ -48,6 +50,7 @@ class SpacePeopleViewModel @Inject constructor(
         if (spaceId != null) return
         spaceId = id
         viewModelScope.launch {
+            launch { comparisons.answers.collect { answers -> _state.update { it.copy(compared = answers) } } }
             launch { invalidations.topics.collect { if (Topic.SPACES in it) load(id) } }
             load(id)
         }
@@ -111,13 +114,17 @@ class SpacePeopleViewModel @Inject constructor(
         loadPhotos(space.id)
     }
 
-    /** What is asked on screen must still be about the same thing. */
+    /**
+     * What is asked on screen must still be about the same thing; when it is not, the question closes and says why.
+     * With an answer on its way it stays: closing would look like cancelling it, and what changed may be that answer.
+     */
     private fun SpacePeopleState.reconciled(): SpacePeopleState {
-        val keys = requests.map { it.key }.toSet()
+        val left = if (busy) dialog else dialog?.let { reconcile(it) }
+        val changed = left == null && dialog != null && dialog !is PeopleDialog.Code
         return copy(
-            compared = compared.filterKeys { it in keys },
             requestProblem = requestProblem?.takeIf { problem -> requests.any { it.person.userId == problem.userId } },
-            dialog = dialog?.let(::reconcile)
+            dialog = left,
+            message = if (changed) PeopleMessage.Changed else message
         )
     }
 
@@ -127,13 +134,11 @@ class SpacePeopleViewModel @Inject constructor(
         is PeopleDialog.Remove -> open.takeIf { members.any { it.userId == open.userId } }
 
         // Somebody was let in, or it ended, under the question: the old tap would mean something else.
-        is PeopleDialog.CancelInvite -> open.takeIf {
-            invites.any { it.id == open.inviteId && it.approved?.userId == open.userId }
-        }
+        is PeopleDialog.CancelInvite -> open.takeIf { invites.any { open.isAbout(it) } }
 
         is PeopleDialog.Code -> open.takeIf { invites.any { it.id == open.inviteId && it.qr != null } }
 
-        is PeopleDialog.Repair -> open.takeIf { it.damaged || !needsRepair }
+        is PeopleDialog.Repair -> open.takeIf { !needsRepair || it == repairQuestion }
 
         else -> open
     }
@@ -172,7 +177,7 @@ class SpacePeopleViewModel @Inject constructor(
         if (!_state.value.busy) _state.update { it.copy(dialog = dialog, problem = null) }
     }
 
-    fun askRepair() = ask(PeopleDialog.Repair(_state.value.needsRepair))
+    fun askRepair() = ask(_state.value.repairQuestion)
 
     /** Closing while the answer is on its way would look like cancelling it. */
     fun dismissDialog() {
@@ -219,7 +224,7 @@ class SpacePeopleViewModel @Inject constructor(
         ask(PeopleDialog.Compare(subject, emojis))
     }
 
-    /** `Comparar otra vez`: with the emojis there are now, and without the answer given to the old ones. */
+    /** `Comparar otra vez`: with the emojis there are now. The last answer counts until there is another one. */
     fun compareAgain() {
         val open = _state.value.dialog as? PeopleDialog.Compare ?: return
         val subject = when (val before = open.subject) {
@@ -228,7 +233,6 @@ class SpacePeopleViewModel @Inject constructor(
         }
         val emojis = subject?.let { _state.value.emojisOf(it) }
         if (subject == null || emojis == null) return dismissDialog()
-        if (subject is CompareSubject.Asker) _state.update { it.copy(compared = it.compared - subject.request.key) }
         ask(PeopleDialog.Compare(subject, emojis))
     }
 
@@ -238,11 +242,14 @@ class SpacePeopleViewModel @Inject constructor(
         val open = now.dialog as? PeopleDialog.Compare ?: return
         if (open.changed || now.busy) return
         when (val subject = open.subject) {
-            is CompareSubject.Asker -> _state.update {
-                it.copy(
-                    compared = it.compared + (subject.request.key to same),
-                    dialog = if (same) null else open.copy(mismatch = true)
-                )
+            is CompareSubject.Asker -> {
+                comparisons.answer(subject.request.key, same)
+                _state.update {
+                    it.copy(
+                        compared = comparisons.answers.value,
+                        dialog = if (same) null else open.copy(mismatch = true)
+                    )
+                }
             }
 
             is CompareSubject.Member ->
@@ -275,7 +282,8 @@ class SpacePeopleViewModel @Inject constructor(
     /** `Admitir` / `Devolver acceso`, for the key [request] was drawn with. A key that changed since is refused. */
     fun approve(request: SpaceRequest) {
         val matched = _state.value.compared[request.key]
-        if (matched == false || (request.readmission && matched != true)) return
+        val compareFirst = request.readmission || _state.value.hasNewKey(request)
+        if (matched == false || (compareFirst && matched != true)) return
         act(
             block = { id ->
                 repository.approve(id, request.inviteId, request.person, request.keys?.signPub, matched == true)
@@ -307,13 +315,12 @@ class SpacePeopleViewModel @Inject constructor(
         )
     }
 
-    /** Looks once more before cancelling: cancelling somebody already let in shuts them out for good. */
+    /** Looks once more before cancelling: it means something else once somebody was let in or showed their keys. */
     fun cancelInvite() {
         val open = _state.value.dialog as? PeopleDialog.CancelInvite ?: return
         act(
             block = { id ->
-                val now = repository.invites(id).firstOrNull { it.id == open.inviteId }
-                val same = now != null && now.approved?.userId == open.userId
+                val same = repository.invites(id).any { open.isAbout(it) }
                 if (same) repository.revokeInvite(id, open.inviteId)
                 same
             },
@@ -321,7 +328,7 @@ class SpacePeopleViewModel @Inject constructor(
                 val name = open.name
                 close(
                     when {
-                        !cancelled -> null
+                        !cancelled -> PeopleMessage.Changed
                         name != null && !open.readmission -> PeopleMessage.GrantCancelled(name)
                         else -> PeopleMessage.InviteCancelled
                     }
@@ -344,8 +351,10 @@ class SpacePeopleViewModel @Inject constructor(
         done = {}
     )
 
+    /** A refusal may have changed what repairing means: then it is asked again with the right words. */
     fun repair() {
-        if (_state.value.dialog !is PeopleDialog.Repair) return
+        val open = _state.value.dialog as? PeopleDialog.Repair ?: return
+        if (open != _state.value.repairQuestion) return askRepair()
         act(
             block = { repository.repair(it) },
             done = {
@@ -357,19 +366,18 @@ class SpacePeopleViewModel @Inject constructor(
 
     /** `Salir`; from "Hay cosas sin enviar", `Salir y descartarlo`. */
     fun leave() {
-        val discard = when (_state.value.dialog) {
-            PeopleDialog.Leave -> false
-            is PeopleDialog.LeavePending -> true
-            else -> return
-        }
+        val open = _state.value.dialog
+        val shown = open as? PeopleDialog.LeavePending
+        if (open != PeopleDialog.Leave && shown == null) return
         act(
-            block = { repository.leave(it, discardPending = discard) },
+            block = { leave(it, shown) },
             failed = { problem ->
                 when (problem.code) {
                     SpaceCodes.NOT_FOUND -> ended()
 
-                    SpaceCodes.UPLOADS_PENDING -> _state.update {
-                        it.copy(dialog = PeopleDialog.LeavePending(problem.uploads, problem.changes))
+                    SpaceCodes.UPLOADS_PENDING -> {
+                        val pending = PeopleDialog.LeavePending(problem.uploads, problem.changes, more = shown != null)
+                        _state.update { it.copy(dialog = pending) }
                     }
 
                     else -> _state.update { it.copy(problem = problem) }
@@ -377,6 +385,14 @@ class SpacePeopleViewModel @Inject constructor(
             },
             done = { ended() }
         )
+    }
+
+    /** Asks without discarding first, also the second time: only what was [shown] may be lost, not what came later. */
+    private suspend fun leave(id: String, shown: PeopleDialog.LeavePending?) = try {
+        repository.leave(id)
+    } catch (error: ApiException) {
+        if (shown?.covers(SpaceProblem.from(error)) != true) throw error
+        repository.leave(id, discardPending = true)
     }
 
     fun delete(typed: String) {

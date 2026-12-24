@@ -333,7 +333,8 @@ private fun MemberMenu(
     val canRemove = state.owner && member.role != SpaceValues.OWNER
     if (!canCompare && !canRemove && !member.verified) return
     OverflowMenu(stringResource(StringsR.string.spaces_people_menu, member.name), enabled = !state.busy) { close ->
-        if (canCompare && !member.verified) {
+        // Also once verified: the emojis can be looked at again whenever somebody doubts.
+        if (canCompare) {
             MenuItem(BentoIcons.ShieldCheck, stringResource(StringsR.string.spaces_people_menu_verify)) {
                 close()
                 actions.requests.onCompare(CompareSubject.Member(member.userId, member.name))
@@ -458,10 +459,13 @@ private fun GrantRow(
             style = BentoTheme.typography.body
         )
         BodyText(stringResource(StringsR.string.spaces_granting_body))
-        GrantDeadline(readmission, invite.expiresAt, state.space?.displayName().orEmpty())
+        GrantDeadline(invite, readmission, state.space?.displayName().orEmpty())
         BentoButton(
             stringResource(StringsR.string.spaces_granting_cancel, name),
-            { actions.onAsk(PeopleDialog.CancelInvite(invite.id, userId, name, readmission)) },
+            {
+                val introduced = invite.approvedIntroduced
+                actions.onAsk(PeopleDialog.CancelInvite(invite.id, userId, name, readmission, introduced))
+            },
             variant = BentoButtonVariant.DangerGhost,
             size = BentoButtonSize.Small,
             enabled = !state.busy
@@ -469,14 +473,22 @@ private fun GrantRow(
     }
 }
 
-/** Until when somebody let in can arrive. Missing it shuts a new person out for good; not a member coming back. */
+/**
+ * Until when somebody let in can arrive. Missing it only shuts them out for good when they are new and their device
+ * already showed its keys.
+ */
 @Composable
-internal fun GrantDeadline(readmission: Boolean, expiresAt: String, space: String) {
-    val until = TrustDates.long(expiresAt) ?: return
-    if (readmission) {
-        BodyText(stringResource(StringsR.string.spaces_readmit_until, until))
-    } else {
-        Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_ban_grant_until, until, space))
+internal fun GrantDeadline(invite: SpaceInviteResponse, readmission: Boolean, space: String) {
+    val until = TrustDates.long(invite.expiresAt) ?: return
+    when {
+        readmission -> BodyText(stringResource(StringsR.string.spaces_readmit_until, until))
+
+        invite.approvedIntroduced -> Callout(
+            tone = CalloutTone.Warning,
+            body = stringResource(StringsR.string.spaces_ban_grant_until, until, space)
+        )
+
+        else -> BodyText(stringResource(StringsR.string.spaces_grant_until, until))
     }
 }
 

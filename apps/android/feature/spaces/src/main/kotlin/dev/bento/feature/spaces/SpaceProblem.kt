@@ -23,6 +23,8 @@ internal object SpaceCodes {
     const val VAULT = "vault_not_ready"
     const val INVALID = "validation_failed"
     const val NOT_FOUND = "space_not_found"
+    const val REQUEST_GONE = "space_request_not_found"
+    const val FLOOD = "telegram_flood_wait"
     const val INVITE_INVALID = "space_invite_invalid"
     const val REASON_KEYS = "keys_missing"
     const val REASON_CLEANUP = "cleanup"
@@ -79,7 +81,7 @@ internal suspend fun <T> trySpace(block: suspend () -> T): SpaceResult<T> = try 
 /** What a refused action means and what to do next. [space] is the space's name. */
 @Composable
 internal fun SpaceProblem.text(space: String): String = when {
-    code == FLOOD -> {
+    code == SpaceCodes.FLOOD -> {
         val minutes = (((retryAfterSeconds ?: SECONDS) + SECONDS - 1) / SECONDS).toInt()
         pluralCountResource(StringsR.plurals.spaces_error_flood, minutes)
     }
@@ -93,7 +95,6 @@ internal fun SpaceProblem.text(space: String): String = when {
         ?: stringResource(plainTexts[code] ?: StringsR.string.spaces_error_generic)
 }
 
-private const val FLOOD = "telegram_flood_wait"
 private const val SECONDS = 60L
 
 /** Texts that name the space. */

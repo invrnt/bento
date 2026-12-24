@@ -29,13 +29,20 @@ data class SpaceRequest(
 
 /** Requests of an open invitation that nobody has answered. */
 internal fun SpaceInviteResponse.pending(): List<SpaceRequest> =
-    if (state != INVITE_OPEN) emptyList() else requests.filter { it.state == PENDING }.map(::request)
+    if (state != INVITE_OPEN) emptyList() else requests.filter { it.state == PENDING }.map { request(it) }
 
 private fun SpaceInviteResponse.request(person: SpaceInviteRequestResponse): SpaceRequest {
     val lost = readmissions.firstOrNull { it.userId == person.userId }
     val keys = lost ?: introduced.firstOrNull { it.userId == person.userId }
     return SpaceRequest(id, person, keys, readmission = lost != null)
 }
+
+/**
+ * The device of whoever was let in already showed its keys. From then on they may hold a key of the space, so if the
+ * invitation ends without them that account stays out for good; before that it can be invited again.
+ */
+internal val SpaceInviteResponse.approvedIntroduced: Boolean
+    get() = approved?.let { person -> introduced.any { it.userId == person.userId } } == true
 
 /** Whose emojis are on screen. */
 sealed interface CompareSubject {
@@ -64,21 +71,39 @@ sealed interface PeopleDialog {
 
     data object Leave : PeopleDialog
 
-    /** Leaving loses [uploads] files and [changes] changes that only this phone has. */
-    data class LeavePending(val uploads: Int, val changes: Int) : PeopleDialog
+    /**
+     * Leaving loses [uploads] files and [changes] changes that only this phone has. [more]: they grew since the person
+     * last saw them.
+     */
+    data class LeavePending(val uploads: Int, val changes: Int, val more: Boolean = false) : PeopleDialog {
+        /** Whether what [problem] would lose now is no more than what this shows. */
+        fun covers(problem: SpaceProblem): Boolean =
+            problem.code == SpaceCodes.UPLOADS_PENDING && problem.uploads <= uploads && problem.changes <= changes
+    }
 
     data object Delete : PeopleDialog
 
-    /** [damaged]: a key is missing, so repairing may take somebody out and lose something. */
-    data class Repair(val damaged: Boolean) : PeopleDialog
+    /**
+     * [damaged]: a key is missing, so repairing may take somebody out and lose something. [forecast] says whom, when
+     * the engine knows.
+     */
+    data class Repair(val damaged: Boolean, val forecast: RepairForecast? = null) : PeopleDialog
 
-    /** The person let in with the invitation, if any: cancelling is then for good unless it is a [readmission]. */
+    /**
+     * The person let in with the invitation, if any. Cancelling shuts them out for good once they [introduced]
+     * themselves, unless it is a [readmission].
+     */
     data class CancelInvite(
         val inviteId: String,
         val userId: Long? = null,
         val name: String? = null,
-        val readmission: Boolean = false
-    ) : PeopleDialog
+        val readmission: Boolean = false,
+        val introduced: Boolean = false
+    ) : PeopleDialog {
+        /** Whether [invite] is still what was asked about. */
+        fun isAbout(invite: SpaceInviteResponse): Boolean =
+            invite.id == inviteId && invite.approved?.userId == userId && invite.approvedIntroduced == introduced
+    }
 
     data class Code(val inviteId: String) : PeopleDialog
 }
@@ -96,6 +121,9 @@ sealed interface PeopleMessage {
     data class GrantCancelled(val name: String) : PeopleMessage
 
     data object InviteCancelled : PeopleMessage
+
+    /** What was asked about is not the same any more, so nothing was done. */
+    data object Changed : PeopleMessage
 
     data object NotifyFailed : PeopleMessage
 
@@ -131,7 +159,7 @@ data class SpacePeopleState(
     /** Of [dialog], or of the page in [PeoplePhase.Failed]. */
     val problem: SpaceProblem? = null,
     val requestProblem: RequestProblem? = null,
-    /** What the person said about the emojis of each request, bound to the key they belong to. */
+    /** What the person said about the emojis of each request, bound to the key they belong to ([ComparedEmojis]). */
     val compared: Map<RequestKey, Boolean> = emptyMap(),
     /** Some answer said that a key is missing, whatever the list says. */
     val damaged: Boolean = false,
@@ -142,6 +170,14 @@ data class SpacePeopleState(
 
     /** The space needs `Reparar acceso`. */
     val needsRepair: Boolean get() = damaged || space?.error?.code == SpaceCodes.KEYS_MISSING
+
+    /** What `Reparar acceso` means now. */
+    val repairQuestion: PeopleDialog.Repair
+        get() = PeopleDialog.Repair(needsRepair, space?.repairForecast.takeIf { needsRepair })
+
+    /** The emojis of [request] were compared, and it comes with another key since. */
+    fun hasNewKey(request: SpaceRequest): Boolean = request.key !in compared &&
+        compared.keys.any { it.inviteId == request.inviteId && it.userId == request.person.userId }
 
     /** Somebody already in the space who is being let in again: ending that never shuts them out. */
     fun isReadmission(invite: SpaceInviteResponse): Boolean {

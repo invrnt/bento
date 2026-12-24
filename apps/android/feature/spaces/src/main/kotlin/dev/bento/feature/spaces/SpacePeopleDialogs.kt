@@ -179,7 +179,10 @@ private fun RemoveDialog(
     DialogText(stringResource(StringsR.string.spaces_ban_remove), strong = true)
 }
 
-/** Three different things: a link nobody used, a member coming back, and somebody let in (shut out for good). */
+/**
+ * Four different things: a link nobody used, a member coming back, somebody let in who has not opened Bento and, the
+ * only one for good, somebody let in whose device already showed its keys.
+ */
 @Composable
 private fun CancelInviteDialog(
     open: PeopleDialog.CancelInvite,
@@ -188,7 +191,6 @@ private fun CancelInviteDialog(
     actions: PeopleDialogActions
 ) {
     val name = open.name
-    val shutsOut = name != null && !open.readmission
     SpaceDialog(
         title = when {
             name == null -> stringResource(StringsR.string.spaces_invitation_cancel_title)
@@ -214,9 +216,10 @@ private fun CancelInviteDialog(
             when {
                 name == null -> stringResource(StringsR.string.spaces_invitation_cancel_body)
                 open.readmission -> stringResource(StringsR.string.spaces_readmit_cancel_body, space)
-                else -> stringResource(StringsR.string.spaces_ban_grant_cancel_body, space)
+                open.introduced -> stringResource(StringsR.string.spaces_ban_grant_cancel_body, space)
+                else -> stringResource(StringsR.string.spaces_ban_maybe_cancel_body, space)
             },
-            strong = shutsOut
+            strong = open.introduced && !open.readmission
         )
     }
 }
@@ -268,13 +271,24 @@ private fun RepairDialog(
     busy = state.busy,
     problem = state.problem?.text(space)
 ) {
-    DialogText(
-        stringResource(
-            if (open.damaged) StringsR.string.spaces_ban_repair else StringsR.string.spaces_repair_body,
-            space
-        ),
-        strong = open.damaged
-    )
+    if (open.damaged) {
+        DialogText(stringResource(StringsR.string.spaces_repair_damaged, space))
+        DialogText(open.removalText(space), strong = true)
+        DialogText(stringResource(StringsR.string.spaces_repair_loss))
+    } else {
+        DialogText(stringResource(StringsR.string.spaces_repair_body, space))
+    }
+}
+
+/** Whom the repair takes out of the space, as far as the engine knows; only without its word is it a "may". */
+@Composable
+private fun PeopleDialog.Repair.removalText(space: String): String {
+    val person = forecast?.removes
+    return when {
+        forecast == null -> stringResource(StringsR.string.spaces_ban_repair_unknown)
+        person == null -> stringResource(StringsR.string.spaces_repair_nobody)
+        else -> stringResource(StringsR.string.spaces_ban_repair_person, person, space)
+    }
 }
 
 @Composable
@@ -311,6 +325,13 @@ private fun LeavePendingDialog(
     problem = state.problem?.text(space),
     dismissLabel = stringResource(StringsR.string.spaces_leave_pending_wait)
 ) {
+    if (open.more) {
+        Callout(
+            tone = CalloutTone.Warning,
+            body = stringResource(StringsR.string.spaces_leave_pending_more),
+            announce = BentoAnnounce.Assertive
+        )
+    }
     if (open.uploads > 0) {
         DialogText(pluralCountResource(StringsR.plurals.spaces_leave_pending_files, open.uploads), strong = true)
     }

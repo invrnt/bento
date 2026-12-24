@@ -383,15 +383,26 @@ Create, Personas, Invitar, Solicitudes, the invitation page and Ajustes › Espa
   question open over them (`PeopleDialog`); Personas, Solicitudes and the card in Invitar share it. The life of one
   invitation is `SpaceInviteViewModel`. The invitee's side is `SpaceInvitationViewModel`.
 - **An answer is bound to what was on screen.** Emojis or a key that change under an open dialog leave only `Comparar otra
-  vez`; an invitation is read again just before it is cancelled, because cancelling somebody already let in shuts that
-  Telegram account out. While an answer is on its way its dialog neither closes nor fires again.
-- **What cannot be undone has its own strings** (`spaces_ban_*`), so they can change alone if the engine softens the rule.
-- **Lost answers.** Creating looks for the new space in the list for 12 seconds, and again before any second `POST`.
-  `Pedir entrar` looks for the request it may have sent.
-- **The invitation link** stays in memory: never logged nor saved, copied as sensitive for five minutes, and the code is
-  shown in a window that cannot be captured. Pasting a whole message sends only its link.
+  vez`; any other question whose subject changed closes and says that nothing was done. An invitation is read again just
+  before it is cancelled. While an answer is on its way its dialog neither closes nor fires again.
+- **What was said about the emojis of a request** belongs to one key and is shared by Personas, Solicitudes and Invitar
+  (`ComparedEmojis`, in memory). When a compared request comes with another key, it says so and has to be compared again.
+- **What cannot be undone has its own strings** (`spaces_ban_*`). An account let in only stays out for good once its
+  device showed its keys (`introduced`); before that the text says that it can be invited again, with a "puede que" for
+  what may have arrived meanwhile. `Reparar acceso` names whom it takes out from `error.details.repair`.
+- **An invitation is followed with `GET /spaces/{id}/invites/{invite_id}`.** "Ya está en Familia" is only said for
+  `granted` to whoever was let in on this phone; each other `outcome` has its own text.
+- **Lost answers.** Every retry of a form carries the same `creation_id`, so creating is never done twice. `Pedir entrar`
+  looks for the request it may have sent, by `space_id` and expiry.
+- **Leaving** asks the engine again without `discard_pending` before discarding: if there is more than what was shown, it
+  shows it and asks again.
+- **The invitation link** stays in memory: never logged nor saved, copied as sensitive for five minutes, and the code and
+  the field to paste it are in a window that cannot be captured. Pasting a whole message sends only its link, which the
+  navigator keeps like one that was opened, so it is there when first run ends.
 - **System notifications** come from the engine's `attention` events (contract § 8), once per thing that happened. The
-  events carry no name and no space, so the text is generic and a tap opens Ajustes › Espacios.
+  events carry no name and no space, so the text is generic and a tap opens Ajustes › Espacios. They are taken down when
+  the list of spaces shows that nothing is left behind them (`SpaceNotices`): the requests were answered, the ended space
+  was dismissed, or there is no space any more.
 - Not built: notifications for what others add (`Avisarme de novedades` is saved, but nothing on Android reads `GET
   /spaces/{id}/events` in the background yet), and Actividad does not know the `space_*` kinds.
 

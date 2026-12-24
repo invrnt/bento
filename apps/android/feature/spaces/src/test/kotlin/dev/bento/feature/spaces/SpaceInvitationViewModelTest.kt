@@ -108,8 +108,11 @@ class SpaceInvitationViewModelTest {
     @Test
     fun `the whole message can be pasted and only its link is sent`() = runTest(main.dispatcher) {
         val invitation = viewModel(null)
-        assertFalse(invitation.paste("Hola, te paso el enlace luego"))
-        assertTrue(invitation.paste("Te invito a Familia en Bento:\n$LINK\n¡Entra!"))
+        assertNull(invitation.paste("Hola, te paso el enlace luego"))
+        assertEquals(LINK, invitation.paste("Te invito a Familia en Bento:\n$LINK\n¡Entra!"))
+        advanceUntilIdle()
+        // The shell keeps the link and gives it back: it is the same invitation.
+        invitation.open(LINK)
         advanceUntilIdle()
         val body = transport.calls.single { it.path.endsWith("/preview") }.body!!
         assertTrue(LINK in body)
@@ -170,5 +173,37 @@ class SpaceInvitationViewModelTest {
         assertTrue(state.late)
         assertFalse(state.confirmCancel)
         assertEquals("joining", state.join.state)
+    }
+
+    @Test
+    fun `a request that does not exist any more is said instead of asked again`() = runTest(main.dispatcher) {
+        joins = listOf(SpaceFixtures.join())
+        transport.fail(CANCEL, 404, "space_not_found")
+        val invitation = viewModel(LINK)
+        invitation.askCancel(true)
+        invitation.cancel()
+        advanceUntilIdle()
+        val state = invitation.state.value as InvitationState.Following
+        assertFalse(state.confirmCancel)
+        assertFalse(state.busy)
+        assertEquals("space_not_found", state.problem?.code)
+    }
+
+    @Test
+    fun `freeing a place is noticed when the page comes back`() = runTest(main.dispatcher) {
+        transport.on(PREVIEW) { PeopleFixtures.preview("limit") }
+        val invitation = viewModel(LINK)
+        assertEquals(InvitationBlock.Limit(4), (invitation.state.value as InvitationState.Ready).block)
+        invitation.look()
+        assertEquals(InvitationBlock.Limit(4), (invitation.state.value as InvitationState.Ready).block)
+        transport.on(PREVIEW) { PeopleFixtures.preview() }
+        invitation.look()
+        assertNull((invitation.state.value as InvitationState.Ready).block)
+    }
+
+    @Test
+    fun `a request to another space with the same name is not this one`() = runTest(main.dispatcher) {
+        joins = listOf(SpaceFixtures.join().replace(SpaceFixtures.FAMILY, "space_other"))
+        assertTrue(open(LINK) is InvitationState.Ready)
     }
 }

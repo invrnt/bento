@@ -47,7 +47,8 @@ internal fun SpaceInvitationDestination(navigator: Navigator, key: Route.SpaceIn
                 navigator.forgetInvitation()
                 if (spaces.select(spaceId)) navigator.showSpace(spaceId)
             },
-            onSpaces = { navigator.navigate(Route.SpacesSettings) }
+            onSpaces = { navigator.navigate(Route.SpacesSettings) },
+            onLink = { navigator.replaceInvitation(it) }
         )
     )
 }

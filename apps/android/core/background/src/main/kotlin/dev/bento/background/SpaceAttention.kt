@@ -7,7 +7,7 @@ import dev.bento.strings.R as StringsR
  * What happened to the people of a shared space (api/shared-spaces-contract.md §8), once per thing that happened. The
  * event carries no name and no space, so neither does the text.
  */
-internal object SpaceNews {
+internal object SpaceAttention {
     private data class Copy(val title: Int, val text: Int, val action: Int = StringsR.string.common_action_review)
 
     private val copies = mapOf(

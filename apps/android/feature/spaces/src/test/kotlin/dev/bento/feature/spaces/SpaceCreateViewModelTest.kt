@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,33 +67,54 @@ class SpaceCreateViewModelTest {
         assertEquals("space_trip", create.state.value.created)
     }
 
-    @Test
-    fun `after a lost answer the space is looked for instead of made again`() = runTest(main.dispatcher) {
-        var looks = 0
-        transport.on(CREATE) { PeopleFixtures.lost() }
-        val create = create()
-        transport.on("GET /api/spaces") {
-            looks += 1
-            if (looks > 4) SpaceFixtures.list(trip) else SpaceFixtures.list()
-        }
-        create.create("Viaje")
-        advanceUntilIdle()
-        assertEquals("space_trip", create.state.value.created)
-        assertEquals(1, transport.count(CREATE))
+    /** What each `POST` said this creation is. */
+    private fun creations(): List<String?> {
+        val id = Regex("\"creation_id\":\"([A-Za-z0-9_-]{1,64})\"")
+        return transport.calls.filter { "${it.method} ${it.path}" == CREATE }
+            .map { call -> id.find(call.body.orEmpty())?.groupValues?.get(1) }
     }
 
     @Test
-    fun `trying again after a lost answer looks first`() = runTest(main.dispatcher) {
+    fun `trying again after a lost answer is the same creation`() = runTest(main.dispatcher) {
         transport.on(CREATE) { PeopleFixtures.lost() }
         val create = create()
         create.create("Viaje")
         advanceUntilIdle()
         assertEquals(SpaceCreateStep.Uncertain, create.state.value.step)
-        spaces = listOf(trip)
+        assertEquals("nothing is sent again by itself", 1, transport.count(CREATE))
+        transport.on(CREATE) { trip }
         create.create("Viaje")
         advanceUntilIdle()
         assertEquals("space_trip", create.state.value.created)
-        assertEquals(1, transport.count(CREATE))
+        assertEquals(2, creations().size)
+        assertNotNull(creations().first())
+        assertEquals(1, creations().toSet().size)
+    }
+
+    @Test
+    fun `each form is another creation, and so is one whose space was dismissed`() = runTest(main.dispatcher) {
+        transport.fail(CREATE, 404, "space_not_found")
+        val create = create()
+        create.create("Viaje")
+        advanceUntilIdle()
+        assertEquals(SpaceCreateStep.Editing, create.state.value.step)
+        create.create("Viaje")
+        advanceUntilIdle()
+        create().create("Viaje")
+        advanceUntilIdle()
+        assertEquals(3, creations().toSet().size)
+    }
+
+    @Test
+    fun `when Telegram asks to wait it says how long and goes on with the same space`() = runTest(main.dispatcher) {
+        transport.on(CREATE) { PeopleFixtures.refuse(429, "telegram_flood_wait", """{"retry_after_seconds":90}""") }
+        val create = create()
+        create.create("Viaje")
+        advanceUntilIdle()
+        val state = create.state.value
+        assertEquals(SpaceCreateStep.Uncertain, state.step)
+        assertEquals("telegram_flood_wait", state.problem?.code)
+        assertEquals(90L, state.problem?.retryAfterSeconds)
     }
 
     @Test

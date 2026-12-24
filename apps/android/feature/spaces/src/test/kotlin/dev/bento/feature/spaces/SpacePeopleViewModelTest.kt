@@ -28,6 +28,7 @@ private const val REVOKE = "DELETE $INVITES/$INVITE"
 private const val VERIFY = "POST $SPACE/members/$LUIS/verify"
 private const val REMOVE = "DELETE $SPACE/members/$LUIS"
 private const val LEAVE = "POST $SPACE/leave"
+private const val DELETE = "DELETE $SPACE"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpacePeopleViewModelTest {
@@ -40,9 +41,12 @@ class SpacePeopleViewModelTest {
     private val server = PeopleServer()
     private val transport = server.transport
 
+    /** One for the whole app, like the screens share it. */
+    private val comparisons = ComparedEmojis()
+
     private fun TestScope.people(): SpacePeopleViewModel {
         val repository = PeopleFixtures.repository(transport, temp.root, backgroundScope)
-        return SpacePeopleViewModel(repository, Invalidations()).also {
+        return SpacePeopleViewModel(repository, Invalidations(), comparisons).also {
             it.open(FAMILY)
             advanceUntilIdle()
         }
@@ -54,7 +58,7 @@ class SpacePeopleViewModelTest {
     )
 
     private fun comesBack(sign: String = "key_1", emojis: List<String> = EMOJIS) = PeopleFixtures.invite(
-        requests = PeopleFixtures.request(LUIS, "Luis", contact = false),
+        requests = PeopleFixtures.request(LUIS, "Luis", contact = null),
         readmissions = PeopleFixtures.keys(LUIS, sign, emojis)
     )
 
@@ -145,6 +149,48 @@ class SpacePeopleViewModelTest {
     }
 
     @Test
+    fun `a mismatch counts in every screen and looking again does not take it back`() = runTest(main.dispatcher) {
+        server.invites = listOf(asks())
+        val people = people()
+        val other = people()
+        val request = people.state.value.requests.single()
+        people.compare(CompareSubject.Asker(request))
+        people.answerComparison(same = false)
+        people.compareAgain()
+        people.dismissDialog()
+        advanceUntilIdle()
+        listOf(people, other, people()).forEach {
+            assertEquals(false, it.state.value.compared[request.key])
+            it.approve(request)
+        }
+        advanceUntilIdle()
+        assertEquals(0, transport.count(APPROVE))
+    }
+
+    @Test
+    fun `a compared request that comes with another key has to be compared again`() = runTest(main.dispatcher) {
+        server.invites = listOf(asks())
+        transport.on(APPROVE) { PeopleFixtures.invite(approved = CARLOS to "Carlos Ruiz") }
+        val people = people()
+        assertFalse(people.state.value.hasNewKey(people.state.value.requests.single()))
+        people.compare(CompareSubject.Asker(people.state.value.requests.single()))
+        people.answerComparison(same = true)
+        server.invites = listOf(asks("key_2", OTHER_EMOJIS))
+        people.refresh()
+        advanceUntilIdle()
+        val request = people.state.value.requests.single()
+        assertTrue(people.state.value.hasNewKey(request))
+        people.approve(request)
+        advanceUntilIdle()
+        assertEquals(0, transport.count(APPROVE))
+        people.compare(CompareSubject.Asker(request))
+        people.answerComparison(same = true)
+        people.approve(request)
+        advanceUntilIdle()
+        assertEquals(1, transport.count(APPROVE))
+    }
+
+    @Test
     fun `a refused answer is shown in the card of that person`() = runTest(main.dispatcher) {
         server.invites = listOf(asks())
         transport.fail(APPROVE, 409, "space_members_limit")
@@ -225,13 +271,27 @@ class SpacePeopleViewModelTest {
         server.invites = listOf(PeopleFixtures.invite(approved = CARLOS to "Carlos Ruiz"))
         people.cancelInvite()
         advanceUntilIdle()
-        assertEquals("that would shut them out", 0, transport.count(REVOKE))
-        assertNull(people.state.value.message)
+        assertEquals("that would be about somebody else", 0, transport.count(REVOKE))
+        assertEquals(PeopleMessage.Changed, people.state.value.message)
         people.ask(PeopleDialog.CancelInvite(INVITE, CARLOS, "Carlos Ruiz"))
         people.cancelInvite()
         advanceUntilIdle()
         assertEquals(1, transport.count(REVOKE))
         assertEquals(PeopleMessage.GrantCancelled("Carlos Ruiz"), people.state.value.message)
+    }
+
+    @Test
+    fun `cancelling an access is asked again once their device showed its keys`() = runTest(main.dispatcher) {
+        server.invites = listOf(PeopleFixtures.invite(approved = CARLOS to "Carlos Ruiz"))
+        val people = people()
+        people.ask(PeopleDialog.CancelInvite(INVITE, CARLOS, "Carlos Ruiz"))
+        server.invites = listOf(
+            PeopleFixtures.invite(introduced = PeopleFixtures.keys(), approved = CARLOS to "Carlos Ruiz")
+        )
+        people.refresh()
+        advanceUntilIdle()
+        assertNull(people.state.value.dialog)
+        assertEquals(PeopleMessage.Changed, people.state.value.message)
     }
 
     @Test
@@ -266,8 +326,40 @@ class SpacePeopleViewModelTest {
         assertEquals(PeoplePhase.Ready, people.state.value.phase)
         people.leave()
         advanceUntilIdle()
-        assertEquals(2, transport.count(LEAVE))
+        assertEquals("it asks without discarding first", 3, transport.count(LEAVE))
         assertEquals(PeoplePhase.Finished, people.state.value.phase)
+    }
+
+    @Test
+    fun `what was added since is not discarded without showing it`() = runTest(main.dispatcher) {
+        member()
+        var uploads = 3
+        transport.on(LEAVE) {
+            PeopleFixtures.refuse(409, "space_uploads_pending", """{"uploads":$uploads,"changes":2}""")
+        }
+        val people = people()
+        people.ask(PeopleDialog.Leave)
+        people.leave()
+        advanceUntilIdle()
+        uploads = 4
+        people.leave()
+        advanceUntilIdle()
+        assertTrue(transport.calls.none { "\"discard_pending\":true" in it.body.orEmpty() })
+        assertEquals(PeopleDialog.LeavePending(uploads = 4, changes = 2, more = true), people.state.value.dialog)
+    }
+
+    @Test
+    fun `two taps delete once`() = runTest(main.dispatcher) {
+        transport.on(DELETE) {
+            server.space = null
+            """{"deleted":true}"""
+        }
+        val people = people()
+        people.ask(PeopleDialog.Delete)
+        people.delete("Familia")
+        people.delete("Familia")
+        advanceUntilIdle()
+        assertEquals(1, transport.count(DELETE))
     }
 
     @Test
@@ -289,6 +381,12 @@ class SpacePeopleViewModelTest {
         assertEquals(PeoplePhase.Finished, people.state.value.phase)
     }
 
+    private fun repairWould(removes: String) {
+        val details = """{"epoch":3,"repair":{"removes":$removes,"may_lose_content":true}}"""
+        server.space = SpaceFixtures.space()
+            .replace("\"error\":null", """"error":{"code":"space_keys_missing","message":"x","details":$details}""")
+    }
+
     @Test
     fun `a missing key changes what repairing means`() = runTest(main.dispatcher) {
         val people = people()
@@ -299,8 +397,21 @@ class SpacePeopleViewModelTest {
         people.refresh()
         advanceUntilIdle()
         assertNull("the mild question is no longer true", people.state.value.dialog)
+        assertEquals(PeopleMessage.Changed, people.state.value.message)
         people.askRepair()
         assertEquals(PeopleDialog.Repair(damaged = true), people.state.value.dialog)
+        people.dismissDialog()
+        repairWould("""{"user_id":$LUIS,"name":"Luis"}""")
+        people.refresh()
+        advanceUntilIdle()
+        people.askRepair()
+        assertEquals(PeopleDialog.Repair(true, RepairForecast("Luis")), people.state.value.dialog)
+        people.dismissDialog()
+        repairWould("null")
+        people.refresh()
+        advanceUntilIdle()
+        people.askRepair()
+        assertEquals(PeopleDialog.Repair(true, RepairForecast(removes = null)), people.state.value.dialog)
     }
 
     @Test

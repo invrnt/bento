@@ -63,5 +63,5 @@
     <string name="spaces_join_ended_unsafe">Bento could not check that the invitation comes from %1$s, so it did not join. Ask for a new one.</string>
     <!-- What an account loses for good. Kept apart: an engine change may soften the rule. -->
     <string name="spaces_ban_join_former">Your Telegram account was in this space before and can’t join it again. Ask %1$s to create a new space or to invite another account of yours.</string>
-    <string name="spaces_ban_join_ended">If you had already been let in, this Telegram account can’t ask again: it would take another account of yours or a new space.</string>
+    <string name="spaces_ban_join_ended">Ask for a new invitation. If you had already been let in, this Telegram account may not be able to join again: then it would take another account of yours or a new space.</string>
 </resources>

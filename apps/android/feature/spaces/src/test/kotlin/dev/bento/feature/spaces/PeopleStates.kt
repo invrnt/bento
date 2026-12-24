@@ -20,7 +20,7 @@ internal object PeopleStates {
     )
     val comesBack = PeopleFixtures.toInvite(
         PeopleFixtures.invite(
-            requests = PeopleFixtures.request(LUIS, "Luis", contact = false),
+            requests = PeopleFixtures.request(LUIS, "Luis", contact = null),
             readmissions = PeopleFixtures.keys(LUIS)
         )
     )

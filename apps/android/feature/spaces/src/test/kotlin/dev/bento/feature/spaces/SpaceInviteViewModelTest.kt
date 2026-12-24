@@ -69,6 +69,11 @@ class SpaceInviteViewModelTest {
         assertEquals(InviteStep.Failed(SpaceProblem("space_keys_missing")), invite.step.value)
     }
 
+    private fun ended(result: String, user: Long? = null, name: String = "", readmission: Boolean = false) {
+        val outcome = PeopleFixtures.outcome(result, user, readmission)
+        server.invites = listOf(PeopleFixtures.invite(approved = user?.let { it to name }, outcome = outcome))
+    }
+
     @Test
     fun `from the code to the person being in`() = runTest(main.dispatcher) {
         val invite = invite()
@@ -76,35 +81,74 @@ class SpaceInviteViewModelTest {
         invite.look()
         assertTrue(invite.step.value is InviteStep.Requests)
         letIn(CARLOS, "Carlos Ruiz")
-        invite.look()
-        assertEquals(InviteStep.Granting("Carlos Ruiz", false, "2026-12-08T12:00:00Z"), invite.step.value)
-        server.invites = emptyList()
         server.members += PeopleFixtures.member(CARLOS, "Carlos Ruiz")
         invite.look()
-        assertEquals(InviteStep.Joined("Carlos Ruiz"), invite.step.value)
+        assertEquals("being in the list is not enough", "Carlos Ruiz", (invite.step.value as InviteStep.Granting).name)
+        ended("granted", CARLOS, "Carlos Ruiz")
+        invite.look()
+        assertEquals(InviteStep.Joined("Carlos Ruiz", readmission = false), invite.step.value)
     }
 
     @Test
-    fun `bad news needs a second look`() = runTest(main.dispatcher) {
+    fun `somebody else let in with the same link is not a success`() = runTest(main.dispatcher) {
         val invite = invite()
         letIn(CARLOS, "Carlos Ruiz")
         invite.look()
-        server.invites = emptyList()
+        ended("granted", LUIS, "Luis")
         invite.look()
-        assertTrue("they may be about to appear", invite.step.value is InviteStep.Granting)
-        invite.look()
-        assertEquals(InviteStep.NotJoined("Carlos Ruiz"), invite.step.value)
+        assertEquals(InviteStep.Ended(InviteEnd.SomebodyElse, "Carlos Ruiz"), invite.step.value)
     }
 
     @Test
-    fun `a member coming back proves nothing by being in the list`() = runTest(main.dispatcher) {
+    fun `an account is only out for good once its device showed its keys`() = runTest(main.dispatcher) {
+        val invite = invite()
+        letIn(CARLOS, "Carlos Ruiz")
+        invite.look()
+        ended("expired", CARLOS, "Carlos Ruiz")
+        invite.look()
+        assertEquals(InviteStep.NotJoined("Carlos Ruiz", shutOut = false), invite.step.value)
+        invite.another()
+        advanceUntilIdle()
+        server.invites = listOf(
+            PeopleFixtures.invite(introduced = PeopleFixtures.keys(), approved = CARLOS to "Carlos Ruiz")
+        )
+        invite.look()
+        ended("expired", CARLOS, "Carlos Ruiz")
+        invite.look()
+        assertEquals(InviteStep.NotJoined("Carlos Ruiz", shutOut = true), invite.step.value)
+    }
+
+    @Test
+    fun `a member coming back is in once the engine says so`() = runTest(main.dispatcher) {
         val invite = invite()
         letIn(LUIS, "Luis", readmission = true)
         invite.look()
-        assertTrue((invite.step.value as InviteStep.Granting).readmission)
-        server.invites = emptyList()
+        assertTrue(invite.step.value is InviteStep.Granting)
+        ended("granted", LUIS, "Luis", readmission = true)
         invite.look()
-        assertEquals(InviteStep.Readmitted("Luis"), invite.step.value)
+        assertEquals(InviteStep.Joined("Luis", readmission = true), invite.step.value)
+    }
+
+    @Test
+    fun `each other end has its reason`() = runTest(main.dispatcher) {
+        val ends = mapOf(
+            "keys_in_use" to InviteEnd.KeysInUse,
+            "member_gone" to InviteEnd.MemberGone,
+            // Luis is in the space, so what ended is only their access.
+            "cancelled" to InviteEnd.WithoutAccess
+        )
+        ends.forEach { (result, end) ->
+            val invite = invite()
+            letIn(LUIS, "Luis", readmission = true)
+            invite.look()
+            ended(result, LUIS, "Luis", readmission = true)
+            invite.look()
+            assertEquals(InviteStep.Ended(end, "Luis"), invite.step.value)
+        }
+        val unused = invite()
+        ended("keys_changed")
+        unused.look()
+        assertEquals(InviteStep.Ended(InviteEnd.KeysChanged), unused.step.value)
     }
 
     @Test
@@ -115,8 +159,7 @@ class SpaceInviteViewModelTest {
         assertEquals(0, server.transport.count(CREATE))
         server.invites = emptyList()
         invite.look()
-        invite.look()
-        assertEquals(InviteStep.Closed, invite.step.value)
+        assertEquals(InviteStep.Ended(InviteEnd.Closed), invite.step.value)
         invite.another()
         advanceUntilIdle()
         assertEquals(1, server.transport.count(CREATE))
