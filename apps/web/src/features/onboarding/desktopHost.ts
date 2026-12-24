@@ -2,6 +2,7 @@ import type {
   BentoDesktopBridge,
   DeepLink,
   DesktopPreferences,
+  JoinDeepLink,
   SavePdfResult,
 } from "../../../../desktop/src/shared/contracts";
 import type { DesktopPlatform } from "../../api/settingsDesktop";
@@ -132,13 +133,17 @@ export async function pickFiles(options: {
   return !result.canceled && result.paths ? result.paths : [];
 }
 
-/** Subscribes to `bento://join` links (buffered by main until the first subscriber). */
-export function onDeepLink(listener: (link: DeepLink) => void): () => void {
+/**
+ * Subscribes to `bento://join` links (buffered by main until the first subscriber). Main also sends
+ * `{kind: "invite", link}` (`InviteDeepLink`), which this ignores.
+ */
+export function onDeepLink(listener: (link: JoinDeepLink) => void): () => void {
   const subscribe = bridge()?.onDeepLink;
   if (typeof subscribe !== "function") return noop;
   return subscribe((link) => {
-    const code = typeof link?.code === "string" ? link.code.toUpperCase() : "";
-    if (link?.kind === "join" && pairingCodePattern.test(code)) listener({ code, kind: "join" });
+    if (link?.kind !== "join") return;
+    const code = typeof link.code === "string" ? link.code.toUpperCase() : "";
+    if (pairingCodePattern.test(code)) listener({ code, kind: "join" });
   });
 }
 

@@ -111,13 +111,34 @@ export interface JoinDeepLink {
   code: string;
 }
 
-export type DeepLink = JoinDeepLink;
+/**
+ * An invitation to a shared space. `link` is always `bento://invite?v=1&d=<base64url>`, the form
+ * `POST /api/spaces/joins/preview` takes; the web app opens `/invite?d=<d>`. It is a secret: never log or store it.
+ * Opening it joins nothing; the person decides on that page. Web builds that only know `join` ignore it.
+ */
+export interface InviteDeepLink {
+  kind: "invite";
+  link: string;
+}
 
-export type NavigationTarget = "activity" | "drive" | "settings" | "recovery-kit";
+export type DeepLink = JoinDeepLink | InviteDeepLink;
+
+/** The `space-*` targets are pages of one shared space and always come with `spaceId`. */
+export type NavigationTarget =
+  | "activity"
+  | "drive"
+  | "settings"
+  | "recovery-kit"
+  | "space-photos"
+  | "space-people"
+  | "space-trash"
+  | "space-drive";
 
 export interface NavigateRequest {
   target: NavigationTarget;
   attentionId?: string;
+  /** `/spaces/<spaceId>/photos`, `/people`, `/trash` or `/drive`; only with a `space-*` target. */
+  spaceId?: string;
 }
 
 export interface SavePdfRequest {

@@ -17,6 +17,7 @@ English: [Bento guides](../en/README.md).
 - [Respaldo automático](respaldo-automatico.md): carpetas que se suben solas.
 - [Bandeja de Telegram](bandeja-de-telegram.md): manda cosas a Bento desde el móvil.
 - [Compartir e importar](compartir-e-importar.md): enviar copias por Telegram y traer lo que ya tienes allí.
+- [Espacios compartidos](espacios-compartidos.md): una biblioteca en común con tu familia (todavía no disponible).
 - [Papelera y espacio en el equipo](papelera-y-espacio.md): recuperar lo borrado y controlar cuánto ocupa Bento.
 - [Bento desde la terminal](cli.md): el comando `bento` para servidores, scripts y agentes de IA.
 

@@ -19,6 +19,7 @@ Español: [Guías de Bento](../es/README.md).
 - [Automatic backup](automatic-backup.md): folders that upload on their own.
 - [Telegram inbox](telegram-inbox.md): send things to Bento from your phone.
 - [Share and import](share-and-import.md): send copies through Telegram and bring in what you already keep there.
+- [Shared spaces](shared-spaces.md): a library in common with your family (not available yet).
 - [Trash and space on this computer](trash-and-storage.md): get deleted items back and control how much space Bento uses.
 - [Bento from the terminal](cli.md): the `bento` command for servers, scripts and AI agents.
 

@@ -4,13 +4,20 @@ import type { DeepLink } from "../shared/contracts";
 
 export const DEEP_LINK_SCHEME = "bento";
 export const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/u;
-const MAX_DEEP_LINK_LENGTH = 256;
+const MAX_JOIN_LINK_LENGTH = 256;
+/** The engine's own limit for an invitation (`InviteLink::parse`). */
+const MAX_INVITE_LINK_LENGTH = 8 * 1024;
+/** Unpadded base64url, as the engine writes it. */
+const INVITE_DATA = /^[A-Za-z0-9_-]+$/u;
 const MAX_ARGUMENTS = 10_000;
 const MAX_ARGUMENT_LENGTH = 32_768;
 
-/** Accepts only `bento://join?v=1&c=<code>`; everything else is rejected without echoing it. */
+/**
+ * Accepts only `bento://join?v=1&c=<code>` and `bento://invite?v=1&d=<base64url>`; everything else is rejected
+ * without echoing it. What an invitation carries is checked by the engine.
+ */
 export function parseDeepLink(value: unknown): DeepLink | null {
-  if (typeof value !== "string" || value.length === 0 || value.length > MAX_DEEP_LINK_LENGTH) return null;
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_INVITE_LINK_LENGTH) return null;
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
   if (/[\u0000- \u007f-\u009f]/u.test(value)) return null;
   let url: URL;
@@ -19,15 +26,26 @@ export function parseDeepLink(value: unknown): DeepLink | null {
   } catch {
     return null;
   }
-  if (url.protocol !== `${DEEP_LINK_SCHEME}:` || url.hostname !== "join") return null;
+  if (url.protocol !== `${DEEP_LINK_SCHEME}:`) return null;
   if (url.username || url.password || url.port || url.hash) return null;
   if (url.pathname !== "" && url.pathname !== "/") return null;
+  if (url.hostname === "join") {
+    if (value.length > MAX_JOIN_LINK_LENGTH) return null;
+    const code = versionedParameter(url, "c")?.toUpperCase() ?? "";
+    return PAIRING_CODE.test(code) ? { kind: "join", code } : null;
+  }
+  if (url.hostname === "invite") {
+    const data = versionedParameter(url, "d") ?? "";
+    return INVITE_DATA.test(data) ? { kind: "invite", link: `${DEEP_LINK_SCHEME}://invite?v=1&d=${data}` } : null;
+  }
+  return null;
+}
+
+/** The value of `name` when the query is exactly `v=1` and that parameter, each once. */
+function versionedParameter(url: URL, name: string): string | null {
   const keys = [...url.searchParams.keys()];
-  if (keys.length !== 2 || !keys.includes("v") || !keys.includes("c") || new Set(keys).size !== 2) return null;
-  if (url.searchParams.get("v") !== "1") return null;
-  const code = (url.searchParams.get("c") ?? "").toUpperCase();
-  if (!PAIRING_CODE.test(code)) return null;
-  return { kind: "join", code };
+  if (keys.length !== 2 || !keys.includes("v") || !keys.includes(name)) return null;
+  return url.searchParams.get("v") === "1" ? url.searchParams.get(name) : null;
 }
 
 export interface LaunchRequest {

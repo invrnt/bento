@@ -31,3 +31,5 @@ La primera copia puede tardar horas o días si tienes muchos archivos: depende d
 - Lo que se sube aparece en tu biblioteca y en todos tus equipos.
 - Bento necesita estar abierto (aunque sea en segundo plano) para respaldar. Por eso se abre al iniciar sesión en el equipo.
 - Si usas Bento solo en este equipo, sin Telegram, no hay respaldo en la nube.
+
+> **Espacios compartidos (todavía no disponibles).** Podrás elegir, carpeta por carpeta, que lo nuevo se guarde en un [espacio compartido](espacios-compartidos.md#respaldar-una-carpeta-en-un-espacio). Si no eliges nada, todo seguirá yendo a tu biblioteca personal.

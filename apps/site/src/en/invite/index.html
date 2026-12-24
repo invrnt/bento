@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f2ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0e15" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Invitation to a shared space · Bento</title>
+<meta name="description" content="Open an invitation to a shared space in Bento.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/motion.js"></script>
+<link rel="alternate" hreflang="es" href="/invite/">
+<link rel="alternate" hreflang="en" href="/en/invite/">
+<script type="module" src="/assets/invite.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="/en/">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="box" width="32" height="32" rx="9"/><rect class="cell" x="4.5" y="5" width="10.5" height="22" rx="3.5"/><rect class="cell" x="17" y="5" width="10.5" height="10" rx="3.5"/><rect class="cell" x="17" y="17" width="10.5" height="10" rx="3.5"/><circle class="ume" cx="22.25" cy="22" r="2.75"/></svg>
+      Bento
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/en/#how-it-works">How it works</a>
+      <a href="/en/#privacy">Privacy</a>
+      <a href="/en/#devices">Devices</a>
+      <a href="/en/#faq">FAQ</a>
+      <a href="/en/security/">Security</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang-switch" href="/invite/" hreflang="es" lang="es" data-keep-fragment>Español</a>
+      <a class="button button-primary button-sm" href="/en/#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="content">
+  <div class="wrap">
+    <div class="join-shell">
+      <div class="join-card">
+        <h1>You’re invited to a shared space</h1>
+
+        <div data-invite-state="ok" hidden>
+          <h2 class="invite-title"><span data-invite-from="known"><bdi data-invite-owner></bdi> invites you to <bdi data-invite-space></bdi></span><span data-invite-from="unknown" hidden>Invitation to <bdi data-invite-space></bdi></span></h2>
+          <p class="page-lead">A shared space in Bento. You’ll see what’s there and can add photos and files.</p>
+          <div class="button-row">
+            <a class="button button-primary button-xl" data-invite-open href="bento://invite">Open Bento</a>
+            <button class="button button-secondary button-xl" type="button" data-invite-copy hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              Copy link
+            </button>
+          </div>
+          <p class="copy-status" role="status" data-invite-copy-status data-copied="Link copied." data-copy-failed="Couldn’t copy. Go back to the message you received and copy the link from there."></p>
+          <p class="page-lead">Valid until <span data-invite-expires="en"></span>. It works for one person, and the organizer decides whether to let you in. Only ask to join if you know who sent it.</p>
+        </div>
+
+        <div data-invite-state="missing" hidden>
+          <h2 class="join-state-title">This link doesn’t include an invitation.</h2>
+          <p class="page-lead">Open the complete link you were sent, or ask the organizer for another one.</p>
+        </div>
+
+        <div data-invite-state="invalid" hidden>
+          <h2 class="join-state-title">This invitation is damaged.</h2>
+          <p class="page-lead">The link may have been copied incompletely. Open it again from the original message or ask the organizer for another one.</p>
+        </div>
+
+        <div data-invite-state="expired" hidden>
+          <h2 class="join-state-title">This invitation has expired.</h2>
+          <p class="page-lead">Invitations last 7 days. Ask the organizer for a new one.</p>
+        </div>
+
+        <div data-invite-state="unsupported" hidden>
+          <h2 class="join-state-title">This link is from a newer version of Bento.</h2>
+          <p class="page-lead">Update Bento on this device. If it still can’t open this invitation, ask for a new one.</p>
+        </div>
+
+        <noscript>
+          <p class="page-lead">This page needs JavaScript to read the invitation. Turn it on and open the link you were sent again.</p>
+          <p class="page-lead">On an Android phone? <a href="/en/android/">Download Bento for Android</a>.</p>
+        </noscript>
+      </div>
+
+      <section class="compartment join-help join-install" data-platform="android" hidden aria-labelledby="install-title">
+        <h2 id="install-title">Don’t have Bento on this phone?</h2>
+        <p>Install it, then come back to this page to open the invitation. If you already have it, tap “Open Bento”; if the invitation doesn’t show up, update it.</p>
+        <div class="button-row">
+          <a class="button button-primary button-xl" data-android-asset="android-arm64" href="https://github.com/invrnt/bento/releases/latest">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            Download Bento for Android
+          </a>
+        </div>
+        <p class="meta">Signed APK for Android 10 or later. <a href="/en/android/#download">Other downloads and SHA-256</a>.</p>
+        <ol>
+          <li>Tap “Download Bento for Android” and open the file when it finishes.</li>
+          <li>If Android asks, tap “Settings” and turn on “Allow from this source” for your browser. You can turn it off again after installing.</li>
+          <li>Tap “Install” and wait for it to finish.</li>
+          <li>Open Bento, connect your Telegram and save your recovery kit.</li>
+          <li>Come back to this page, tap “Open Bento” and then “Ask to join”.</li>
+        </ol>
+      </section>
+
+      <section class="compartment join-help" data-platform="desktop" aria-labelledby="help-title">
+        <h2 id="help-title">The invitation didn’t open?</h2>
+        <ol>
+          <li>Install Bento on this computer: <a href="/en/#download">download Bento</a>. If you already have it, update it.</li>
+          <li>Open it, connect your Telegram and save your recovery kit. Joining a shared space needs a Telegram account.</li>
+          <li>Come back to this page, press “Open Bento” and then “Ask to join”. The organizer will get your request.</li>
+        </ol>
+        <p class="callout">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+          <span>Rather use your Android phone? Open this link on the phone or <a href="/en/android/">download Bento for Android</a>. There is no iPhone app yet.</span>
+        </p>
+      </section>
+
+      <p class="callout">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>The invitation comes after the “#” sign in the address, a part browsers never send to any server. This page reads it on your device and sends it nowhere: no analytics, cookies or external requests. <a href="/en/security/#website">More about this site</a>.</span>
+      </p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="logo" href="/en/">Bento</a>
+        <p>Your private cloud, in order.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/en/#download">Download</a></li>
+          <li><a href="/en/android/">Bento for Android</a></li>
+          <li><a href="/en/#how-it-works">How it works</a></li>
+          <li><a href="/en/#faq">FAQ</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Trust">
+        <h2>Trust</h2>
+        <ul>
+          <li><a href="/en/security/">Security</a></li>
+          <li><a href="/en/privacy/">Privacy</a></li>
+          <li><a href="/en/terms/">Terms of use</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md">Code signing policy</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Help">
+        <h2>Help</h2>
+        <ul>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/shared-spaces.md">Shared spaces</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/troubleshooting.md">Troubleshooting</a></li>
+          <li><a href="https://github.com/invrnt/bento">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="disclosure">Bento uses the Telegram API and is not affiliated with Telegram. Telegram is a trademark of its respective owners.</p>
+  </div>
+</footer>
+</body>
+</html>

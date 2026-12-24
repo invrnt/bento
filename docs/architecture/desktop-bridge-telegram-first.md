@@ -37,10 +37,13 @@ export interface DesktopPreferences {
 export type DesktopPreferencesPatch = Partial<DesktopPreferences>;
 
 export interface JoinDeepLink { kind: "join"; code: string }   // code: "K7Q2-MXR9-T4WA" (upper-case)
-export type DeepLink = JoinDeepLink;
+export interface InviteDeepLink { kind: "invite"; link: string } // bento://invite?v=1&d=<base64url>, a secret
+export type DeepLink = JoinDeepLink | InviteDeepLink;
 
-export type NavigationTarget = "activity" | "drive" | "settings" | "recovery-kit";
-export interface NavigateRequest { target: NavigationTarget; attentionId?: string }
+export type NavigationTarget =
+  | "activity" | "drive" | "settings" | "recovery-kit"
+  | "space-photos" | "space-people" | "space-trash" | "space-drive"; // always with spaceId
+export interface NavigateRequest { target: NavigationTarget; attentionId?: string; spaceId?: string }
 
 export interface SavePdfRequest { suggestedName?: string }
 export interface SavePdfResult { saved: boolean; fileName?: string }
@@ -110,11 +113,15 @@ All channels also require the `bento://app` origin.
 
 ### `onDeepLink`
 
-- Main accepts only `bento://join?v=1&c=<code>` (exactly the `v` and `c` parameters, `v=1`, code upper-cased and matched against `^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`, max 256 chars). Everything else is dropped and logged without its content.
+- Pairing: main accepts only `bento://join?v=1&c=<code>` (exactly the `v` and `c` parameters, `v=1`, code upper-cased and matched against `^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`, max 256 chars).
+- Shared-space invitations: only `bento://invite?v=1&d=<data>` (exactly `v` and `d`, `v=1`, `d` unpadded base64url, max 8 KiB, the engine's limit), delivered as `{kind: "invite", link}` with `link` always in that form. The engine checks what it carries. It is a secret: neither side logs or stores it, and `redaction.ts` removes it from diagnostics.
+- Everything else is dropped and logged without its content.
 - Sources: cold-start argv (Windows/Linux), `second-instance` (Windows/Linux), `open-url` (macOS). Main also shows and focuses the window.
 - Delivery is buffered: links received before the renderer subscribes (cold start, reload, renderer crash) are held (max 16, duplicates collapsed) and flushed once when the first listener subscribes. The returned function unsubscribes; when the last listener leaves, main buffers again.
 
 **Renderer must:** subscribe once at app bootstrap (not inside a lazily mounted screen), then route `{kind: "join", code}` to the join flow ("Ya uso Bento") and call `POST /api/pairing/join` with `{code}`. If the device is already paired, show a calm explanation instead of starting a pairing.
+
+For `{kind: "invite", link}` open `/invite?d=<d>`, which previews the invitation (`POST /api/spaces/joins/preview` with `{link}`). Opening a link never joins by itself. A renderer that only knows `join` must ignore other kinds.
 
 ### `onNavigate`
 
@@ -126,6 +133,10 @@ Emitted when the user clicks a native notification (after main focuses the windo
 | `"recovery-kit"` | `recovery_kit` items / `save_recovery_kit` action | Guardar kit de recuperación |
 | `"settings"` | `open_settings` action | Ajustes (section for the item) |
 | `"drive"` | "N archivos añadidos a Bento" after Send-to | Drive (recent uploads) |
+| `"space-photos"` | `open_space`, "Carlos añadió 24 fotos a Familia" | `/spaces/<spaceId>/photos` |
+| `"space-people"` | `open_space_people` (join requests, new members, keys) | `/spaces/<spaceId>/people` |
+| `"space-trash"` | `open_space_trash` (many deletions) | `/spaces/<spaceId>/trash` |
+| `"space-drive"` | "N archivos añadidos a Familia" after Send-to | `/spaces/<spaceId>/drive` |
 
 Unknown targets from a newer desktop build should fall back to Actividad.
 
@@ -181,8 +192,10 @@ and the failure reason. In a browser the same actions open the attachment URL in
 ## Main-Process Behavior The Renderer Should Know
 
 - **Tray/menu bar**: status line from `GET /api/activity` (polled every 5 s through the authenticated loopback client, paused while the system sleeps), `Abrir Bento`, `Pausar respaldo`/`Reanudar respaldo` (`PATCH /api/backup/policy {paused}`), the update action when ready, `Salir`. Icons: idle, syncing, paused (also offline), attention. If the activity endpoint is missing or failing, the tray shows a neutral "Bento está abierto".
-- **Notifications**: only for attention items not seen before (ids remembered across launches, max 500; silent while the main window is focused and visible), Send-to results, and the one-time "Bento sigue funcionando en segundo plano" on the first hide.
-- **Send to Bento**: files from Explorer "Enviar a", macOS "Abrir con", Linux "Abrir con" (`%U`, `file://` URLs accepted) and files dropped on the macOS dock icon are validated (absolute regular files only; selected symlinks, directories, devices, duplicates rejected; max 2,000 per batch) and uploaded sequentially by main to `POST /api/assets/upload` (multipart field `file`, streamed). The renderer sees them through normal asset queries and `/api/activity`; no bridge call is involved.
+- **Notifications**: only for attention items not seen before (ids remembered across launches, max 500; silent while the main window is focused and visible), Send-to results, what others add to shared spaces (below), and the one-time "Bento sigue funcionando en segundo plano" on the first hide.
+- **Send to Bento**: files from Explorer "Enviar a", macOS "Abrir con", Linux "Abrir con" (`%U`, `file://` URLs accepted) and files dropped on the macOS dock icon are validated (absolute regular files only; selected symlinks, directories, devices, duplicates rejected; max 2,000 per batch) and uploaded sequentially by main to `POST /api/assets/upload` (multipart field `file`, streamed). The renderer sees them through normal asset queries and `/api/activity`; no bridge call is involved. When there are shared spaces, a native question first shows "Guardar en: Mi espacio" with "Cambiar destino…" (`space-destination.ts`); the last choice is remembered on this device and sent as `space_id`. If that space ended, main asks with nothing preselected; if it ends halfway, the remaining files are reported as not added and go nowhere else.
+- **Back up with Bento**: the same question chooses the destination of the new sources, always starting at the personal space. A shared one is sent as `space_id` without `since_ms`, so only new files go there. Main never changes the destination of an existing source.
+- **Shared-space news** (`space-news.ts`): main, not the renderer, posts them, one process per device. It follows `GET /api/events?topics=library,spaces`, reads `GET /api/spaces/{id}/events` of each active space after a change, posts each entry with `notify: true` and answers `ack` `notified`. It does so also while the window is focused: the engine alone decides what is due. Requests to join, admissions, removals and many deletions come from `/api/activity` like every other attention item. While shared spaces are off (`404 spaces_disabled`) it makes one request per engine start and nothing else.
 - **Power**: main posts `POST /api/backup/power {on_battery}` at start, on every battery/AC change (polled every 60 s on Linux), and after each API restart.
 - **Deep-link registration**: packaged builds declare `bento://` (macOS `CFBundleURLTypes`, deb `MimeType=x-scheme-handler/bento`) and call `setAsDefaultProtocolClient` at startup (Windows uses the Squirrel stub so updates keep working). Development runs do not register the scheme; test with `electron . "bento://join?v=1&c=…"` as a second instance.
 - **Window**: `--hidden`/login starts load the renderer without showing it. Closing hides the window (see preference). On macOS the dock icon is hidden only while the window is closed.

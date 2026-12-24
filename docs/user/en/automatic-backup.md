@@ -31,3 +31,5 @@ The first copy can take hours or days if you have many files: it depends on your
 - What gets uploaded appears in your library and on all your computers.
 - Bento needs to be open (even in the background) to back up. That is why it opens when you sign in to your computer.
 - If you use Bento only on this computer, without Telegram, there is no cloud backup.
+
+> **Shared spaces (not available yet).** You will be able to choose, folder by folder, to save new files to a [shared space](shared-spaces.md#back-up-a-folder-to-a-space). If you choose nothing, everything will keep going to your personal library.
