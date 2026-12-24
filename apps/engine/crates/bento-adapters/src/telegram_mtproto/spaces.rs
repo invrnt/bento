@@ -5,6 +5,7 @@
 //!
 //! Links and their hashes are never logged.
 
+use std::future::Future;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -59,7 +60,7 @@ impl MtprotoSpaceTransport {
             channels.push((id, peer));
         }
         let peers: Vec<tl::enums::InputPeer> = channels.iter().map(|(_, peer)| peer.clone()).collect();
-        tidy(client, &peers).await?;
+        tidy(&self.session, client, &peers).await?;
         Ok(space_layout(space_id, channels[0].0, channels[1].0))
     }
 }
@@ -83,17 +84,21 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                let invite = client
-                    .invoke(&tl::functions::messages::ExportChatInvite {
-                        legacy_revoke_permanent: false,
-                        request_needed: true,
-                        peer,
-                        expire_date: Some(unix_seconds(expires_at)),
-                        usage_limit: None,
-                        title: Some(title.chars().take(MAX_LINK_TITLE_CHARS).collect()),
-                        subscription_pricing: None,
-                    })
-                    .await?;
+                let client = &client;
+                let invite = with_channel(session, client, channel_id, peer, |peer| async move {
+                    client
+                        .invoke(&tl::functions::messages::ExportChatInvite {
+                            legacy_revoke_permanent: false,
+                            request_needed: true,
+                            peer,
+                            expire_date: Some(unix_seconds(expires_at)),
+                            usage_limit: None,
+                            title: Some(title.chars().take(MAX_LINK_TITLE_CHARS).collect()),
+                            subscription_pricing: None,
+                        })
+                        .await
+                })
+                .await?;
                 match invite {
                     tl::enums::ExportedChatInvite::ChatInviteExported(invite) => Ok(invite.link),
                     tl::enums::ExportedChatInvite::ChatInvitePublicJoinRequests => Err(storage_unavailable().into()),
@@ -107,18 +112,22 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = located(session.find_space_channel(&client, channel_id).await?)?;
-                let revoked = client
-                    .invoke(&tl::functions::messages::EditExportedChatInvite {
-                        revoked: true,
-                        peer,
-                        link: link.to_string(),
-                        expire_date: None,
-                        usage_limit: None,
-                        request_needed: None,
-                        title: None,
-                    })
-                    .await
-                    .map(|_| ());
+                let client = &client;
+                let revoked = with_channel(session, client, channel_id, peer, |peer| async move {
+                    client
+                        .invoke(&tl::functions::messages::EditExportedChatInvite {
+                            revoked: true,
+                            peer,
+                            link: link.to_string(),
+                            expire_date: None,
+                            usage_limit: None,
+                            request_needed: None,
+                            title: None,
+                        })
+                        .await
+                        .map(|_| ())
+                })
+                .await;
                 match revoked {
                     Err(error) if is_dead_link(&error) => Ok(()),
                     other => done_when_gone(other),
@@ -168,7 +177,12 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                match join_requests(&client, &peer, Some(link)).await {
+                let client = &client;
+                let waiting = with_channel(session, client, channel_id, peer, |peer| async move {
+                    join_requests(client, &peer, Some(link)).await
+                })
+                .await;
+                match waiting {
                     Err(error) if is_dead_link(&error) => Ok(Vec::new()),
                     other => other,
                 }
@@ -181,23 +195,27 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                // Someone in none of the channel's lists has no request waiting either.
-                let Some(user) = find_user(&client, &peer, user_id).await? else {
-                    return Ok(false);
-                };
-                let decided = client
-                    .invoke(&tl::functions::messages::HideChatJoinRequest {
-                        approved: approve,
-                        peer,
-                        user_id: input_user(&user)?,
-                    })
-                    .await;
+                let client = &client;
+                let decided = with_channel(session, client, channel_id, peer, |peer| async move {
+                    // Someone in none of the channel's lists has no request waiting either.
+                    let Some(user) = find_user(client, &peer, user_id).await? else {
+                        return Ok(false);
+                    };
+                    client
+                        .invoke(&tl::functions::messages::HideChatJoinRequest {
+                            approved: approve,
+                            peer,
+                            user_id: input_user(&user)?,
+                        })
+                        .await?;
+                    Ok(true)
+                })
+                .await;
                 match decided {
-                    Ok(_) => Ok(true),
                     Err(error) if error.is("HIDE_REQUESTER_MISSING") || error.is("USER_ALREADY_PARTICIPANT") => {
                         Ok(false)
                     }
-                    Err(error) => Err(error),
+                    other => other,
                 }
             })
             .await
@@ -208,15 +226,19 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                let Some(user) = find_user(&client, &peer, user_id).await? else {
-                    return Ok(false);
-                };
-                // `editAdmin` can add people to a channel.
-                if !is_present(participant(&client, &peer, user.clone()).await)? {
-                    return Ok(false);
-                }
-                edit_admin(&client, &peer, &user, admin_rights(true)).await?;
-                Ok(true)
+                let client = &client;
+                with_channel(session, client, channel_id, peer, |peer| async move {
+                    let Some(user) = find_user(client, &peer, user_id).await? else {
+                        return Ok(false);
+                    };
+                    // `editAdmin` can add people to a channel.
+                    if !is_present(participant(client, &peer, user.clone()).await)? {
+                        return Ok(false);
+                    }
+                    edit_admin(client, &peer, &user, admin_rights(true)).await?;
+                    Ok(true)
+                })
+                .await
             })
             .await
     }
@@ -253,7 +275,12 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = located(session.find_space_channel(&client, channel_id).await?)?;
-                role_of(participant(&client, &peer, tl::enums::InputPeer::PeerSelf).await)
+                let client = &client;
+                let found = with_channel(session, client, channel_id, peer, |peer| async move {
+                    participant(client, &peer, tl::enums::InputPeer::PeerSelf).await
+                })
+                .await;
+                role_of(found)
             })
             .await
     }
@@ -263,11 +290,11 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                let found = list_participants(
-                    &client,
-                    &peer,
-                    tl::enums::ChannelParticipantsFilter::ChannelParticipantsRecent,
-                )
+                let client = &client;
+                let found = with_channel(session, client, channel_id, peer, |peer| async move {
+                    let recent = tl::enums::ChannelParticipantsFilter::ChannelParticipantsRecent;
+                    list_participants(client, &peer, recent).await
+                })
                 .await?;
                 Ok(found.iter().filter_map(member_of).collect())
             })
@@ -280,7 +307,7 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
             .call(move |client| async move {
                 let peer = located(session.find_space_channel(&client, channel_id).await?)?;
                 // What Telegram refuses, also for a channel that is gone, is skipped there.
-                tidy(&client, std::slice::from_ref(&peer)).await
+                tidy(session, &client, std::slice::from_ref(&peer)).await
             })
             .await
     }
@@ -290,12 +317,16 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = located(session.find_space_channel(&client, channel_id).await?)?;
-                let left = client
-                    .invoke(&tl::functions::channels::LeaveChannel {
-                        channel: channel_of(&peer)?,
-                    })
-                    .await
-                    .map(|_| ());
+                let client = &client;
+                let left = with_channel(session, client, channel_id, peer, |peer| async move {
+                    client
+                        .invoke(&tl::functions::channels::LeaveChannel {
+                            channel: channel_of(&peer)?,
+                        })
+                        .await
+                        .map(|_| ())
+                })
+                .await;
                 done_when_gone(left)
             })
             .await
@@ -306,12 +337,16 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
         self.session
             .call(move |client| async move {
                 let peer = located(session.find_space_channel(&client, channel_id).await?)?;
-                let deleted = client
-                    .invoke(&tl::functions::channels::DeleteChannel {
-                        channel: channel_of(&peer)?,
-                    })
-                    .await
-                    .map(|_| ());
+                let client = &client;
+                let deleted = with_channel(session, client, channel_id, peer, |peer| async move {
+                    client
+                        .invoke(&tl::functions::channels::DeleteChannel {
+                            channel: channel_of(&peer)?,
+                        })
+                        .await
+                        .map(|_| ())
+                })
+                .await;
                 done_when_gone(deleted)
             })
             .await
@@ -354,12 +389,17 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
 }
 
 /// Muted, archived and in the `Bento` folder; only flood waits and connection failures surface.
-async fn tidy(client: &MtprotoClient, peers: &[tl::enums::InputPeer]) -> Result<(), MtprotoError> {
+async fn tidy(
+    session: &MtprotoSession,
+    client: &MtprotoClient,
+    peers: &[tl::enums::InputPeer],
+) -> Result<(), MtprotoError> {
     for peer in peers {
         mute(client, peer).await?;
     }
     let folders = peers.iter().map(|peer| (peer.clone(), ARCHIVE_FOLDER_ID)).collect();
     set_peer_folders(client, folders).await?;
+    let _guard = session.folder_lock.lock().await;
     cosmetic(add_to_folder(client, peers).await, "folder")
 }
 
@@ -603,6 +643,18 @@ async fn take_out(
     until_date: i32,
 ) -> Result<Option<(tl::enums::InputPeer, tl::enums::InputPeer)>, MtprotoError> {
     let peer = located(session.find_space_channel(client, channel_id).await?)?;
+    with_channel(session, client, channel_id, peer, |peer| async move {
+        ban_from(client, peer, user_id, until_date).await
+    })
+    .await
+}
+
+async fn ban_from(
+    client: &MtprotoClient,
+    peer: tl::enums::InputPeer,
+    user_id: i64,
+    until_date: i32,
+) -> Result<Option<(tl::enums::InputPeer, tl::enums::InputPeer)>, MtprotoError> {
     let Some(user) = find_user(client, &peer, user_id).await? else {
         // Not in the channel, and Telegram does not tell us how to name them in a ban. They have no access, and coming
         // back needs an approval.
@@ -767,6 +819,31 @@ fn located(peer: Option<tl::enums::InputPeer>) -> Result<tl::enums::InputPeer, M
     peer.ok_or_else(|| MtprotoError::Domain(channel_not_listed()))
 }
 
+/// Run `request` with `peer`, the input peer of `channel_id`. When Telegram refuses its access hash
+/// (`CHANNEL_INVALID`), the hash is learned again and the request runs once more; with nothing else to try, the refusal
+/// is returned as it came. It is never taken for a channel that is gone ([`is_gone`]).
+async fn with_channel<T, F, Fut>(
+    session: &MtprotoSession,
+    client: &MtprotoClient,
+    channel_id: i64,
+    peer: tl::enums::InputPeer,
+    request: F,
+) -> Result<T, MtprotoError>
+where
+    F: Fn(tl::enums::InputPeer) -> Fut + Send + Sync,
+    Fut: Future<Output = Result<T, MtprotoError>> + Send,
+    T: Send,
+{
+    let refusal = match request(peer.clone()).await {
+        Err(error) if error.is("CHANNEL_INVALID") => error,
+        other => return other,
+    };
+    match session.relearn_channel(client, channel_id, &peer).await? {
+        Some(learned) => request(learned).await,
+        None => Err(refusal),
+    }
+}
+
 /// Telegram refused a request that named the channel by its access hash: this account is not in it, or it was deleted.
 /// Not `CHANNEL_INVALID`: that is the answer to a hash that is not this account's.
 fn is_gone(error: &MtprotoError) -> bool {
@@ -809,7 +886,13 @@ fn unless_not_modified(result: Result<(), MtprotoError>) -> Result<(), MtprotoEr
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
+    use crate::security::InMemoryKeyStore;
+    use crate::telegram_mtproto::client::ClientOptions;
+    use crate::telegram_mtproto::session::ClientFactory;
+    use bento_ports::key_store::{KeyStorePort, TELEGRAM_SPACE_CHANNELS};
     use bento_ports::spaces::CHANNEL_NOT_LISTED;
 
     fn user(id: i64, first: &str, username: Option<&str>, contact: bool) -> tl::enums::User {
@@ -1117,5 +1200,105 @@ mod tests {
         ));
         assert!(input_user(&tl::enums::InputPeer::Empty).is_err());
         assert_eq!(shown_photo(&user(7, "Marta", None, false)), None);
+    }
+
+    struct NoClients;
+
+    #[async_trait]
+    impl ClientFactory for NoClients {
+        async fn create(&self, _session_string: &str) -> Result<MtprotoClient, DomainError> {
+            Err(storage_unavailable())
+        }
+    }
+
+    const CHANNEL: i64 = -1_000_000_000_005;
+
+    fn channel_with(access_hash: i64) -> tl::enums::InputPeer {
+        tl::types::InputPeerChannel {
+            channel_id: 5,
+            access_hash,
+        }
+        .into()
+    }
+
+    fn session_with(store: &Arc<InMemoryKeyStore>) -> MtprotoSession {
+        let store: Arc<dyn KeyStorePort> = store.clone();
+        MtprotoSession::new(Arc::new(NoClients), store, None, None)
+    }
+
+    fn offline_client() -> MtprotoClient {
+        let options = ClientOptions {
+            api_id: 42,
+            api_hash: "0123abcd".to_string(),
+            device_model: "Bento (a1b2c3)".to_string(),
+            system_version: "Linux 6.8".to_string(),
+            app_version: "0.1.0".to_string(),
+            use_ipv6: false,
+        };
+        MtprotoClient::new("", options).unwrap()
+    }
+
+    /// Telegram as far as access hashes go: only 9 names the channel.
+    async fn answer(peer: tl::enums::InputPeer) -> Result<i64, MtprotoError> {
+        match peer {
+            tl::enums::InputPeer::Channel(channel) if channel.access_hash == 9 => Ok(channel.access_hash),
+            _ => Err(rpc_error(400, "CHANNEL_INVALID", None)),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_access_hash_is_learned_again() {
+        let store = Arc::new(InMemoryKeyStore::default());
+        store
+            .put(TELEGRAM_SPACE_CHANNELS, br#"{"-1000000000005":3,"-1000000000006":4}"#)
+            .await
+            .unwrap();
+        let session = session_with(&store);
+        let client = offline_client();
+        let stale = session.find_space_channel(&client, CHANNEL).await.unwrap().unwrap();
+        assert_eq!(stale, channel_with(3));
+
+        // A later answer of Telegram carried the channel.
+        client.cache_entities(&[channel(false)], &[]);
+        let answered = with_channel(&session, &client, CHANNEL, stale, answer).await;
+        assert_eq!(answered.unwrap(), 9);
+
+        // Both survive a restart, and the other channel kept its own.
+        let restarted = session_with(&store);
+        for (channel_id, hash) in [(CHANNEL, 9), (CHANNEL - 1, 4)] {
+            let peer = restarted.find_space_channel(&client, channel_id).await.unwrap();
+            let Some(tl::enums::InputPeer::Channel(found)) = peer else {
+                panic!("a channel");
+            };
+            assert_eq!(found.access_hash, hash);
+        }
+        assert!(!client.is_connected());
+    }
+
+    #[tokio::test]
+    async fn only_a_refused_hash_runs_the_request_again() {
+        let session = session_with(&Arc::new(InMemoryKeyStore::default()));
+        let client = offline_client();
+        client.cache_entities(&[channel(false)], &[]);
+        for name in ["CHANNEL_PRIVATE", "USER_NOT_PARTICIPANT", "CHAT_ADMIN_REQUIRED"] {
+            let runs = AtomicUsize::new(0);
+            let refused = with_channel(&session, &client, CHANNEL, channel_with(3), |_| async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                Err::<(), _>(rpc_error(400, name, None))
+            })
+            .await;
+            assert!(refused.unwrap_err().is(name));
+            assert_eq!(runs.load(Ordering::SeqCst), 1);
+        }
+        // The new hash is refused too: once more and no further, and still not "gone".
+        let runs = AtomicUsize::new(0);
+        let refused = with_channel(&session, &client, CHANNEL, channel_with(3), |_| async {
+            runs.fetch_add(1, Ordering::SeqCst);
+            Err::<(), _>(rpc_error(400, "CHANNEL_INVALID", None))
+        })
+        .await;
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+        let error = done_when_gone(refused).unwrap_err();
+        assert!(matches!(error, MtprotoError::Domain(error) if error.code == CHANNEL_NOT_LISTED));
     }
 }

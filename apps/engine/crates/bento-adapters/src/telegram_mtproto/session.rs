@@ -228,6 +228,8 @@ pub struct MtprotoSession {
     state: parking_lot::Mutex<AuthState>,
     peers: parking_lot::Mutex<HashMap<i64, tl::enums::InputPeer>>,
     dialogs_lock: AsyncMutex<()>,
+    /// Held from reading the `Bento` chat folder to writing it back: two channels added at once would lose one.
+    pub(super) folder_lock: AsyncMutex<()>,
     /// Access hashes of the shared spaces' channels, as stored; `None` until first needed.
     space_channels: AsyncMutex<Option<BTreeMap<i64, i64>>>,
     short_request_timeout_ms: AtomicU64,
@@ -265,6 +267,7 @@ impl MtprotoSession {
             state: parking_lot::Mutex::new(AuthState::default()),
             peers: parking_lot::Mutex::new(HashMap::new()),
             dialogs_lock: AsyncMutex::new(()),
+            folder_lock: AsyncMutex::new(()),
             space_channels: AsyncMutex::new(None),
             short_request_timeout_ms: AtomicU64::new((SHORT_REQUEST_TIMEOUT_SECONDS * 1000.0) as u64),
             uploads: Arc::new(parking_lot::Mutex::new(UploadPool::default())),
@@ -561,7 +564,86 @@ impl MtprotoSession {
         client: &MtprotoClient,
         channel_id: i64,
     ) -> Result<Option<tl::enums::InputPeer>, MtprotoError> {
+        let stored = self.stored_channel_hash(channel_id).await?;
+        let met = self.peers.lock().contains_key(&channel_id);
+        if !met && let Some(peer) = stored.and_then(|hash| channel_peer(channel_id, hash)) {
+            self.remember_peer(channel_id, peer.clone());
+            return Ok(Some(peer));
+        }
+        let found = self.find_peer(client, channel_id).await?;
+        if let Some(tl::enums::InputPeer::Channel(channel)) = &found
+            && stored != Some(channel.access_hash)
+        {
+            self.store_channel_hash(channel_id, channel.access_hash).await?;
+        }
+        Ok(found)
+    }
+
+    /// Telegram refused `refused` as the name of `channel_id` (`CHANNEL_INVALID`): the access hash is not, or is no
+    /// longer, this account's. Learns the channel's hash again from what this client met since, else from the dialog
+    /// list. `None` when nothing else names it, which says nothing about whether the channel exists: the old hash stays.
+    pub(super) async fn relearn_channel(
+        &self,
+        client: &MtprotoClient,
+        channel_id: i64,
+        refused: &tl::enums::InputPeer,
+    ) -> Result<Option<tl::enums::InputPeer>, MtprotoError> {
+        let other = |peer: &tl::enums::InputPeer| peer != refused;
+        let known = |session: &Self| {
+            let cached = session.peers.lock().get(&channel_id).cloned();
+            cached
+                .filter(other)
+                .or_else(|| client.get_input_entity(channel_id).filter(other))
+        };
+        let mut found = known(self);
+        if found.is_none() {
+            let _guard = self.dialogs_lock.lock().await;
+            // Whoever held the lock may have learned it.
+            found = known(self);
+            if found.is_none() {
+                found = iter_dialogs(client, None)
+                    .await?
+                    .into_iter()
+                    .find(|dialog| dialog.id == channel_id)
+                    .and_then(|dialog| dialog.input_peer)
+                    .filter(other);
+            }
+        }
+        if let Some(peer) = &found {
+            self.remember_peer(channel_id, peer.clone());
+            if let tl::enums::InputPeer::Channel(channel) = peer
+                && self.stored_channel_hash(channel_id).await?.is_some()
+            {
+                self.store_channel_hash(channel_id, channel.access_hash).await?;
+            }
+            tracing::info!("Learned the access hash of a shared space channel again");
+        }
+        Ok(found)
+    }
+
+    // `space_channels` is never held across a request to Telegram: every space waits for it.
+
+    async fn stored_channel_hash(&self, channel_id: i64) -> Result<Option<i64>, MtprotoError> {
         let mut stored = self.space_channels.lock().await;
+        let hashes = self.load_channel_hashes(&mut stored).await?;
+        Ok(hashes.get(&channel_id).copied())
+    }
+
+    async fn store_channel_hash(&self, channel_id: i64, access_hash: i64) -> Result<(), MtprotoError> {
+        let mut stored = self.space_channels.lock().await;
+        let hashes = self.load_channel_hashes(&mut stored).await?;
+        let mut changed = hashes.clone();
+        changed.insert(channel_id, access_hash);
+        let bytes = serde_json::to_vec(&changed).map_err(|_| DomainError::integrity("space_channels"))?;
+        self.key_store.put(TELEGRAM_SPACE_CHANNELS, &bytes).await?;
+        *hashes = changed;
+        Ok(())
+    }
+
+    async fn load_channel_hashes<'a>(
+        &self,
+        stored: &'a mut Option<BTreeMap<i64, i64>>,
+    ) -> Result<&'a mut BTreeMap<i64, i64>, MtprotoError> {
         let hashes = match stored.take() {
             Some(hashes) => hashes,
             // Unreadable means learning them again.
@@ -572,23 +654,7 @@ impl MtprotoSession {
                 .and_then(|bytes| serde_json::from_slice(&bytes).ok())
                 .unwrap_or_default(),
         };
-        let hashes = stored.insert(hashes);
-        let met = self.peers.lock().contains_key(&channel_id);
-        if !met && let Some(peer) = hashes.get(&channel_id).and_then(|hash| channel_peer(channel_id, *hash)) {
-            self.remember_peer(channel_id, peer.clone());
-            return Ok(Some(peer));
-        }
-        let found = self.find_peer(client, channel_id).await?;
-        if let Some(tl::enums::InputPeer::Channel(channel)) = &found
-            && hashes.get(&channel_id) != Some(&channel.access_hash)
-        {
-            let mut changed = hashes.clone();
-            changed.insert(channel_id, channel.access_hash);
-            let bytes = serde_json::to_vec(&changed).map_err(|_| DomainError::integrity("space_channels"))?;
-            self.key_store.put(TELEGRAM_SPACE_CHANNELS, &bytes).await?;
-            *hashes = changed;
-        }
-        Ok(found)
+        Ok(stored.insert(hashes))
     }
 
     pub fn remember_peer(&self, peer_id: i64, peer: tl::enums::InputPeer) {
