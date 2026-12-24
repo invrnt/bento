@@ -22,7 +22,7 @@ use bento_domain::space_rules::{MemberEntry, MemberRecord, Readmission, Registry
 use bento_domain::spaces::{INVITE_LIFETIME_DAYS, MAX_OPEN_INVITES, MAX_SPACE_MEMBERS, SpaceRole};
 use bento_domain::sync::{SYNC_MESSAGE_MISSING, SyncMessageKind};
 use bento_domain::sync_codec::b64url_encode;
-use bento_domain::sync_state::{CURSOR, SPACE_HELLO_PREFIX, SPACE_INVITE_OUTCOMES};
+use bento_domain::sync_state::{CURSOR, SPACE_HELLO_PREFIX, SPACE_INVITE_OUTCOMES, SPACE_OWNER_RETIRED};
 use bento_domain::vault::{VaultLayout, canonical_json, isoformat};
 use bento_ports::security::SpaceCryptoPort;
 use bento_ports::spaces::{ChannelRole, SpaceContext};
@@ -378,6 +378,25 @@ fn retires_owner_key<'a>(
     (is_next && verify_document(crypto.verifier(), key, &message.document)).then_some(rekey)
 }
 
+/// A keys message that retires the key of a link, as read from the channel.
+struct SeenRetirement {
+    message_id: i64,
+    epoch: i64,
+    /// The keys it brings are the organizer's next ones.
+    trusted: bool,
+}
+
+/// When the owner key of `version` was retired: at the keys message this device's sync accepted (`recorded`). The one
+/// `seen` may be another that was refused, and posted again later with the same keys. A device that started from a later
+/// snapshot accepted none, and takes the one it sees once the channel (`epoch`) is past it.
+fn retired_at(recorded: Option<&str>, version: i64, epoch: i64, seen: &SeenRetirement) -> Option<i64> {
+    let recorded: Option<BTreeMap<i64, i64>> = recorded.and_then(|text| serde_json::from_str(text).ok());
+    match recorded.and_then(|retired| retired.get(&version).copied()) {
+        Some(message_id) => Some(message_id),
+        None => (seen.trusted && epoch >= seen.epoch).then_some(seen.message_id),
+    }
+}
+
 /// Whether the organizer may approve these keys: exactly the ones they were shown, and for a readmission only after
 /// comparing the emojis.
 fn check_approval(approval: &RequestApproval, hello: Option<&HelloKeys>, readmission: bool) -> Result<(), DomainError> {
@@ -682,8 +701,8 @@ impl SharedSpaces {
             return Ok(());
         };
         let parts = self.parts(space_id)?;
+        // Once, however it goes: asked for again after a refusal, Telegram would only refuse for longer.
         let hurried = self.locks.hurried.lock().remove(space_id);
-        let failures = report.failures.len();
         for invite in self.deps.invites.invites(Some(space_id)).await? {
             let id = invite.id.clone();
             match self.step_invite(&context, &parts, invite, hurried).await {
@@ -693,9 +712,6 @@ impl SharedSpaces {
                     report.failed(&id, &error);
                 }
             }
-        }
-        if hurried && report.failures.len() > failures {
-            self.locks.hurried.lock().insert(space_id.to_string());
         }
         Ok(())
     }
@@ -1349,10 +1365,15 @@ impl SharedSpaces {
                         self.request_sync(parts).await?;
                         return Ok(false);
                     }
+                    let recorded = parts.state.get_value(SPACE_OWNER_RETIRED).await?;
                     let next = self.owner_key(&context.space_id, link_version + 1).await?;
-                    if next.is_some_and(|next| next == rekey.sign_pub) {
-                        progress.link_key_retired_at = Some(*message_id);
-                    }
+                    let seen = SeenRetirement {
+                        message_id: *message_id,
+                        epoch: message.epoch,
+                        trusted: next.is_some_and(|next| next == rekey.sign_pub),
+                    };
+                    let epoch = self.position(parts).await?.0;
+                    progress.link_key_retired_at = retired_at(recorded.as_deref(), link_version, epoch, &seen);
                 }
             }
             progress.after = progress.after.max(page.through);
@@ -2129,6 +2150,29 @@ mod tests {
         assert_eq!((progress.after, progress.granted), (9, Some(CARLOS)));
         assert!(progress.admission_is_due(CARLOS, start()));
         assert_eq!(progress.link_key_retired_at, None);
+    }
+
+    #[test]
+    fn a_key_is_retired_by_the_message_that_was_accepted() {
+        let seen = |message_id| SeenRetirement {
+            message_id,
+            epoch: 4,
+            trusted: true,
+        };
+        // Refused at 20 and posted again, with the same keys, at 30.
+        assert_eq!(retired_at(Some(r#"{"1": 30}"#), 1, 4, &seen(20)), Some(30));
+        assert_eq!(
+            retired_at(Some(r#"{"2": 30}"#), 1, 3, &seen(20)),
+            None,
+            "refused, and not accepted yet"
+        );
+        // From a snapshot past it.
+        assert_eq!(retired_at(None, 1, 4, &seen(20)), Some(20));
+        let other = SeenRetirement {
+            trusted: false,
+            ..seen(20)
+        };
+        assert_eq!(retired_at(None, 1, 4, &other), None);
     }
 
     #[test]

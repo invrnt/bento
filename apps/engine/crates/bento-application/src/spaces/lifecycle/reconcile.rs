@@ -6,7 +6,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::space_invites::SpaceOverview;
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind, SpaceRole, SpaceRow};
 use bento_domain::sync::{SyncState, SyncStatus};
-use bento_domain::sync_state::{BOOTSTRAP, SPACE_FORGET_PENDING};
+use bento_domain::sync_state::{BOOTSTRAP, DEVICE_REMOVED, SPACE_FORGET_PENDING};
 use tokio::task::JoinSet;
 
 use super::steps::SpaceSteps;
@@ -53,6 +53,7 @@ impl SharedSpaces {
     /// Whether this device is still in the vault. Asked again after waiting for anything.
     async fn may_go_on(&self) -> Result<bool, DomainError> {
         Ok(self.deps.state.get_value(SPACE_FORGET_PENDING).await?.is_none()
+            && self.deps.state.get_value(DEVICE_REMOVED).await?.is_none()
             && self.deps.sessions.current(PERSONAL_SPACE_ID).await?.is_some())
     }
 
@@ -67,8 +68,8 @@ impl SharedSpaces {
     }
 
     /// All the spaces at once, each on a task of its own. Those that take longer than `patience` go on by themselves,
-    /// and later passes leave them alone until they end. Dropping this ends the others wherever they are: every step
-    /// can be repeated.
+    /// and later passes leave them alone until they end; they also outlive the worker's `stop`, until the process ends.
+    /// Dropping this ends the others wherever they are: every step can be repeated.
     async fn step_spaces(&self, spaces: BTreeSet<String>, report: &mut ReconcileReport) {
         let mut tasks = JoinSet::new();
         let mut names = HashMap::new();
@@ -119,6 +120,8 @@ impl SharedSpaces {
     async fn step_space(&self, space_id: &str) -> ReconcileReport {
         let mut report = ReconcileReport::default();
         if let Err(error) = self.advance_space(space_id, &mut report).await {
+            // Here too: nobody reads the report of one that goes on by itself.
+            tracing::warn!("Work on a shared space will be tried again ({})", error.code);
             report.failed(space_id, &error);
         }
         report

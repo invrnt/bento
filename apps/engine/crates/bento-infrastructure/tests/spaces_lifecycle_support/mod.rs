@@ -84,6 +84,10 @@ pub struct Faults {
     pub unlisted: AtomicBool,
     /// Lists of a channel's participants asked for so far.
     pub participant_lists: AtomicUsize,
+    /// Telegram refuses those lists (a flood wait).
+    pub refuse_lists: AtomicBool,
+    /// Channels this account's role was asked in.
+    pub roles_asked: Mutex<Vec<i64>>,
     /// A channel whose list of participants Telegram does not answer until there are permits.
     pub unanswered: Mutex<Option<(i64, Arc<Semaphore>)>>,
 }
@@ -209,6 +213,7 @@ impl SpaceTransportPort for FaultyTelegram {
     }
 
     async fn my_role(&self, channel_id: i64) -> Result<ChannelRole, DomainError> {
+        self.faults.roles_asked.lock().push(channel_id);
         if self.faults.unlisted.load(Ordering::SeqCst) {
             return Err(channel_not_listed());
         }
@@ -217,6 +222,9 @@ impl SpaceTransportPort for FaultyTelegram {
 
     async fn participants(&self, channel_id: i64) -> Result<Vec<ChannelParticipant>, DomainError> {
         self.faults.participant_lists.fetch_add(1, Ordering::SeqCst);
+        if self.faults.refuse_lists.load(Ordering::SeqCst) {
+            return Err(DomainError::simple(TELEGRAM_NETWORK, "Telegram asks to wait"));
+        }
         let unanswered = self.faults.unanswered.lock().clone();
         if let Some((_, answer)) = unanswered.filter(|(held, _)| *held == channel_id) {
             answer.acquire().await.unwrap().forget();

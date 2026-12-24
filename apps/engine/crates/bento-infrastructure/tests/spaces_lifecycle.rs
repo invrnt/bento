@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use bento_adapters::db::engine::DbError;
 use bento_application::spaces::keys::{SPACE_OWNER_CANNOT_LEAVE, SPACE_OWNER_REQUIRED};
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, VAULT_NOT_READY};
 use bento_domain::space_invites::{
     InviteLink, InviteOutcome, InviteResult, InviteState, JoinBlock, JoinSecret, JoinState, SPACE_ALREADY_MEMBER,
     SPACE_CONFIRM_MISMATCH, SPACE_FORMER_MEMBER, SPACE_INVITE_EXPIRED, SPACE_INVITE_REVOKED, SPACE_INVITES_LIMIT,
@@ -958,6 +958,22 @@ async fn a_channel_missing_from_the_chat_list_never_ends_a_space() {
 }
 
 #[tokio::test]
+async fn a_failing_sync_asks_about_both_channels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let space = create_space(&ana).await;
+    ana.reconcile().await;
+    let failing = json!({"state": "idle", "error": {"code": "storage_unavailable"}}).to_string();
+    ana.state(&space).set_value(LOOP, &failing).await.unwrap();
+    ana.faults.roles_asked.lock().clear();
+    ana.reconcile().await;
+    let layout = ana.context(&space).await.layout;
+    let asked = ana.faults.roles_asked.lock().clone();
+    assert_eq!(asked, [layout.files_channel_id, layout.sync_channel_id]);
+}
+
+#[tokio::test]
 async fn a_join_ends_only_after_telegram_refused_it_for_ten_minutes() {
     let tmp = tempfile::tempdir().unwrap();
     let world = World::new(tmp.path());
@@ -1106,6 +1122,16 @@ async fn a_removed_device_forgets_every_key_it_can_and_comes_back_for_the_rest()
     carlos.reconcile().await;
     assert!(secrets_under(&carlos, "space.").is_empty());
     assert_eq!(personal.get_value(SPACE_FORGET_PENDING).await.unwrap(), None);
+
+    // The keys of the vault go a moment later. Whatever waited until now makes no new key.
+    let link = ana.spaces().create_invite(&space).await.unwrap().web_link.unwrap();
+    assert_eq!(
+        code(carlos.spaces().create("Otra", "amber", None).await),
+        VAULT_NOT_READY
+    );
+    assert_eq!(code(carlos.spaces().join(&link).await), VAULT_NOT_READY);
+    assert!(!carlos.reconcile().await.pending);
+    assert!(secrets_under(&carlos, "space.").is_empty());
 }
 
 #[tokio::test]
@@ -1146,6 +1172,31 @@ async fn an_approved_guest_who_takes_their_time_is_looked_for_less_and_less() {
     settle(&[&carlos, &ana]).await;
     assert!(carlos.is_mounted(&space).await);
     assert_eq!(ana.members(&space).await, [ANA, CARLOS]);
+}
+
+#[tokio::test]
+async fn asking_now_while_telegram_refuses_asks_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    ana.faults.refuse_lists.store(true, Ordering::SeqCst);
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    let lists = || ana.faults.participant_lists.load(Ordering::SeqCst);
+    for _ in 0..10 {
+        ana.reconcile().await;
+    }
+    let spaced_out = lists();
+    ana.reconcile().await;
+    assert_eq!(lists(), spaced_out, "it waits after the first looks");
+
+    ana.spaces().sync_now(&space).await.unwrap();
+    for _ in 0..5 {
+        ana.reconcile().await;
+    }
+    assert_eq!(lists(), spaced_out + 1);
 }
 
 // Several spaces at once --------------------------------------------------------------------------------------------
@@ -1202,6 +1253,8 @@ async fn a_space_telegram_does_not_answer_for_delays_only_itself() {
     let cancel = || ana.spaces().revoke_invite(&slow, &view.invite.id);
     assert!(timeout(SHORT, cancel()).await.is_err());
     assert!(timeout(SHORT, ana.spaces().forget_all()).await.is_err());
+    let pending = ana.state(PERSONAL_SPACE_ID).get_value(SPACE_FORGET_PENDING).await;
+    assert!(pending.unwrap().is_some(), "written down before it waits");
     assert!(!secrets_under(&ana, "space.").is_empty());
 
     *ana.faults.unanswered.lock() = None;

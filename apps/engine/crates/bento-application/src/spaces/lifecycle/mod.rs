@@ -35,7 +35,7 @@ use bento_domain::errors::{DomainError, VAULT_NOT_READY};
 use bento_domain::space_membership::InviteFields;
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole, SpaceRow, is_shared_space_id};
 use bento_domain::sync::SyncState;
-use bento_domain::sync_state::{CAPTURE, LOOP, SPACE_SYNC_REQUESTED_AT};
+use bento_domain::sync_state::{CAPTURE, DEVICE_REMOVED, LOOP, SPACE_SYNC_REQUESTED_AT};
 use bento_domain::vault::isoformat;
 use bento_ports::device::TimeZonePort;
 use bento_ports::key_store::KeyStorePort;
@@ -186,6 +186,10 @@ impl SharedSpaces {
         let Some(context) = self.deps.sessions.current(PERSONAL_SPACE_ID).await? else {
             return Ok(None);
         };
+        // Put out of the vault, whose own keys go a moment after those of the spaces.
+        if self.deps.state.get_value(DEVICE_REMOVED).await?.is_some() {
+            return Ok(None);
+        }
         let marker = SyncStateValues::new(self.deps.state.clone()).get_json(CAPTURE).await?;
         let attached = marker.is_some_and(|marker| {
             marker["vault_id"] == context.layout.vault_id.as_str()

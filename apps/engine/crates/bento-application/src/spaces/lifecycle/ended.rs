@@ -176,8 +176,12 @@ impl SharedSpaces {
     /// with the vault closed. Everything is tried even when something fails, and what fails is tried again by
     /// [`SharedSpaces::reconcile`].
     pub async fn forget_all(&self) -> Result<(), DomainError> {
+        // Before waiting for the operations under way, which may take long: the reconciler comes back if this ends here.
+        if let Err(error) = self.deps.state.set_value(SPACE_FORGET_PENDING, "1").await {
+            tracing::warn!("Could not note yet that the space keys have to go ({})", error.code);
+        }
         let _alone = self.locks.alone().await;
-        // First: if a key stays behind, the reconciler comes back for it.
+        // Again: a pass may have done its part, and cleared it, while this one waited.
         let noted = self.deps.state.set_value(SPACE_FORGET_PENDING, "1").await;
         self.forget_every_key().await?;
         noted?;
@@ -417,18 +421,26 @@ impl SharedSpaces {
             return Ok(());
         }
         report.pending = true;
+        // Both, also when the first one answers: asking is what learns a stale access hash again, and the sync may be
+        // failing for the other.
+        let mut inside = false;
+        let mut failed: Option<DomainError> = None;
         for channel_id in channels(row) {
-            let role = match self.deps.telegram.my_role(channel_id).await {
+            match self.deps.telegram.my_role(channel_id).await {
+                Ok(role) => inside |= role != ChannelRole::None,
                 // The owner signed that the space is over: no list has to confirm it.
-                Err(error) if deleted && error.code == CHANNEL_NOT_LISTED => ChannelRole::None,
-                role => role?,
-            };
-            if role != ChannelRole::None {
-                if held.is_some() {
-                    parts.state.delete_value(SPACE_ACCESS_FAILURES).await?;
-                }
-                return Ok(());
+                Err(error) if deleted && error.code == CHANNEL_NOT_LISTED => {}
+                Err(error) => failed = failed.or(Some(error)),
             }
+        }
+        if inside {
+            if held.is_some() {
+                parts.state.delete_value(SPACE_ACCESS_FAILURES).await?;
+            }
+            return Ok(());
+        }
+        if let Some(error) = failed {
+            return Err(error);
         }
         if deleted {
             return self.end_space(&row.space_id, SpaceEndReason::Closed).await;

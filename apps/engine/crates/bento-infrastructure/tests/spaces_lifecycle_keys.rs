@@ -25,12 +25,12 @@ use bento_domain::space_rules::{KeysGrant, Rekey, SpaceHeader, SpaceKeysMessage}
 use bento_domain::spaces::{SpacePerson, SpaceState};
 use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncOpKind};
 use bento_domain::sync_codec::b64url_encode;
-use bento_domain::sync_state::{LAST_SKIPPED, SPACE_KEYS_MISSING};
+use bento_domain::sync_state::{LAST_SKIPPED, SPACE_KEYS_MISSING, SPACE_OWNER_RETIRED};
 use bento_domain::vault::canonical_json;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::SpaceCryptoPort;
 use bento_ports::spaces::{SpaceInviteRepositoryPort, SpaceRegistryPort};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use spaces_lifecycle_support::{
     Device, Fault, World, admit, approve, as_shown, ask_to_join, create_space, settle, without_keys,
@@ -1423,7 +1423,11 @@ async fn grants_around_a_re_key(granted_in_time: bool) {
     };
     assert_eq!((ended.result, ended.user_id), (expected, Some(CARLOS)));
     settle(&[&ana, &laptop]).await;
+    let retired = json!({"1": documents(&ana, &space, SyncMessageKind::Keys).await[0].0});
     for device in [&ana, &laptop] {
+        let recorded = device.state(&space).get_value(SPACE_OWNER_RETIRED).await.unwrap();
+        let recorded: Value = serde_json::from_str(&recorded.unwrap()).unwrap();
+        assert_eq!(recorded, retired, "{}", device.name);
         assert_eq!(device.members(&space).await, [ANA, CARLOS], "{}", device.name);
         assert!(
             device.overview(&space).await.pending_removals.is_empty(),
