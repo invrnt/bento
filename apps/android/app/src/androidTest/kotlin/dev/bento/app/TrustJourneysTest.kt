@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -72,8 +73,12 @@ class TrustJourneysTest {
         journey.waitText("Enviar código")
         journey.capture("j01-2-signin")
         journey.signInWithPhone()
-        journey.waitText("Creando tu nube", 30_000)
-        journey.capture("j01-3-creating")
+        // A fast phone creates the cloud before this can see it: the next screen is as good.
+        val creating = hasText("Creando tu nube")
+        journey.waitFor(creating or hasText("Respalda este teléfono"), 30_000)
+        if (compose.onAllNodes(creating, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
+            journey.capture("j01-3-creating")
+        }
         // Respalda este teléfono: left off here; BackupJourneysTest turns it on with full media access.
         journey.tap("Ahora no", 90_000)
         val spoken = journey.description("Código de recuperación: ")
