@@ -8,6 +8,7 @@ import { Dialog } from "../../../components/Dialog";
 import { LoadingState } from "../../../components/States";
 import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
+import { rescueFocus } from "../../../lib/focus";
 import { formatMessage } from "../../../lib/format";
 import { errorCode } from "../../onboarding/apiErrors";
 import { InviteDialog } from "../people/InviteDialog";
@@ -140,7 +141,7 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
   // biome-ignore lint/correctness/useExhaustiveDependencies: `busy` is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     // The field that had the focus is replaced while it is created: keep the focus inside the dialog.
-    if (document.activeElement === document.body) formRef.current?.focus();
+    rescueFocus(formRef.current);
   }, [busy]);
 
   const late = uncertain && (!busy || checking) ? arrived(data?.spaces) : undefined;

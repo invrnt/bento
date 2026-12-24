@@ -253,6 +253,7 @@ describe("Ajustes › Espacios", () => {
     fireEvent.click(button("Cancelar la solicitud para entrar a Club de lectura"));
     fireEvent.click(button("Cancelar solicitud"));
     expect(button("Seguir esperando")).toBeDisabled();
+    await waitFor(() => expect(screen.getByText("Un momento…")).toHaveFocus());
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await act(async () => answer(makeJoin({ state: "cancelled" })));

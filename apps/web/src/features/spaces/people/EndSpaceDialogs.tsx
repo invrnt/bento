@@ -7,6 +7,7 @@ import { Callout } from "../../../components/Callout";
 import { Dialog } from "../../../components/Dialog";
 import { Input } from "../../../components/Input";
 import { t } from "../../../i18n/dictionary";
+import { useBusyFocus } from "../../../lib/focus";
 import { formatMessage, formatPlural } from "../../../lib/format";
 import { apiErrorBody, errorCode } from "../../onboarding/apiErrors";
 import { spaceName } from "../spaceModel";
@@ -100,6 +101,7 @@ export function DeleteSpaceDialog({ onClose, onDone, space }: EndSpaceDialogProp
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const { buttonRef, statusRef } = useBusyFocus(busy);
   const name = spaceName(space);
   const names = { space: name };
 
@@ -125,7 +127,14 @@ export function DeleteSpaceDialog({ onClose, onDone, space }: EndSpaceDialogProp
           <Button disabled={busy} onClick={onClose}>
             {t("setup.cancel")}
           </Button>
-          <Button disabled={typed.trim() !== name} form={formId} loading={busy} type="submit" variant="danger">
+          <Button
+            disabled={typed.trim() !== name}
+            form={formId}
+            loading={busy}
+            ref={buttonRef}
+            type="submit"
+            variant="danger"
+          >
             {t("people.delete.confirm")}
           </Button>
         </>
@@ -155,6 +164,9 @@ export function DeleteSpaceDialog({ onClose, onDone, space }: EndSpaceDialogProp
           spellCheck={false}
           value={typed}
         />
+        <p className="text-sm text-ink-muted outline-none empty:hidden" ref={statusRef} role="status" tabIndex={-1}>
+          {busy ? t("people.working") : null}
+        </p>
         {problem ? (
           <Callout role="alert" tone="danger">
             {problem}

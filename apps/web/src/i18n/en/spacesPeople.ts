@@ -183,6 +183,7 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.verify.done": "{name} is verified",
   "people.verify.title": "Verify {name}",
   "people.verify.where": "{name} can find them in People, under “Verify…” next to your name.",
+  "people.working": "One moment…",
   "safety.emoji.alarm": "Alarm clock",
   "safety.emoji.anchor": "Anchor",
   "safety.emoji.apple": "Apple",

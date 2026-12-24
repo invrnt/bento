@@ -11,6 +11,7 @@ import { Spinner } from "../../../components/Spinner";
 import { LoadingState } from "../../../components/States";
 import { t } from "../../../i18n/dictionary";
 import { copyText } from "../../../lib/clipboard";
+import { rescueFocus } from "../../../lib/focus";
 import { formatDay, formatMessage } from "../../../lib/format";
 import { errorCode } from "../../onboarding/apiErrors";
 import { spaceName } from "../spaceModel";
@@ -131,7 +132,7 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
   // What had the focus went away with the last view: the next one starts from its top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `view` is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
-    if (document.activeElement === document.body) viewRef.current?.focus();
+    rescueFocus(viewRef.current);
   }, [view]);
 
   const names = { name: person?.name ?? "", space: name };

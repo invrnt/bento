@@ -183,6 +183,7 @@ export const esSpacesPeople = {
   "people.verify.done": "{name} está verificado",
   "people.verify.title": "Verificar a {name}",
   "people.verify.where": "{name} los encuentra en Personas, en la opción «Verificar…» de tu nombre.",
+  "people.working": "Un momento…",
   "safety.emoji.alarm": "Despertador",
   "safety.emoji.anchor": "Ancla",
   "safety.emoji.apple": "Manzana",
