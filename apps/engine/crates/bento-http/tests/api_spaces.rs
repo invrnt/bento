@@ -19,6 +19,7 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
 
     let listing = app.get("/api/spaces").await.expect(200);
     assert_eq!((&listing["limit"], &listing["can_create"]), (&json!(4), &json!(false)));
+    assert_eq!(listing["enabled"], false);
     let spaces = items(&listing);
     assert_eq!(spaces.len(), 1);
     let personal = &spaces[0];
@@ -147,7 +148,12 @@ async fn nothing_is_created_or_joined_until_the_personal_sync_is_attached() {
     let chats = || std::fs::read_dir(dir.path().join("cloud/chats")).unwrap().count();
     let before = chats();
     let new = json!({"name": "Amigos", "color": "green"});
-    assert_eq!(carlos.get("/spaces").await.expect(200)["can_create"], false);
+    let listing = carlos.get("/spaces").await.expect(200);
+    assert_eq!(
+        (&listing["can_create"], &listing["enabled"]),
+        (&json!(false), &json!(true)),
+        "on, and not ready yet"
+    );
     let preview = carlos.post("/spaces/joins/preview", link.clone()).await.expect(200);
     assert_eq!(
         (&preview["can_join"], &preview["reason"]),

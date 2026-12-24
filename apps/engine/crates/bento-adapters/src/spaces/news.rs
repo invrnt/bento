@@ -30,7 +30,8 @@ impl SQLiteSpaceNews {
 /// `?1` the space, `?2` this person, `?3` since when. An edited copy that another one replaced is not an item.
 fn added_sql() -> String {
     format!(
-        "SELECT added_by_user_id AS user_id, created_at AS at, id AS asset_id FROM assets INDEXED BY ix_assets_space_id \
+        "SELECT added_by_user_id AS user_id, created_at AS at, id AS asset_id, \
+         kind IN ('image', 'video') AS media FROM assets INDEXED BY ix_assets_space_id \
          WHERE space_id = ?1 AND created_at >= ?3 AND added_by_user_id IS NOT NULL AND added_by_user_id != ?2 \
          AND deleted_at IS NULL AND replaced_by IS NULL AND {}",
         in_live_folder("assets")
@@ -44,10 +45,12 @@ const TRASHED_SQL: &str = "WITH RECURSIVE gone(folder_id, user_id, at) AS (\
      AND deleted_by_user_id IS NOT NULL AND deleted_by_user_id != ?2 \
      UNION SELECT folders.id, gone.user_id, gone.at FROM folders JOIN gone ON folders.parent_id = gone.folder_id \
      WHERE folders.deleted_at IS NULL) \
-     SELECT deleted_by_user_id AS user_id, deleted_at AS at, id AS asset_id FROM assets \
+     SELECT deleted_by_user_id AS user_id, deleted_at AS at, id AS asset_id, \
+     kind IN ('image', 'video') AS media FROM assets \
      WHERE mode IN ('drive', 'photos') AND deleted_at >= ?3 AND +space_id = ?1 AND deleted_by_user_id IS NOT NULL \
      AND deleted_by_user_id != ?2 AND replaced_by IS NULL \
-     UNION ALL SELECT gone.user_id, gone.at, assets.id FROM assets JOIN gone ON assets.folder_id = gone.folder_id \
+     UNION ALL SELECT gone.user_id, gone.at, assets.id, assets.kind IN ('image', 'video') \
+     FROM assets JOIN gone ON assets.folder_id = gone.folder_id \
      WHERE assets.deleted_at IS NULL AND assets.replaced_by IS NULL";
 
 fn actions(
@@ -73,6 +76,7 @@ fn actions(
             kind,
             at: req_time(row, "at")?,
             asset_id: row.get("asset_id")?,
+            media: row.get("media")?,
         })
     })?;
     rows.collect()
@@ -107,6 +111,7 @@ mod tests {
 
     struct Item {
         id: &'static str,
+        kind: &'static str,
         folder: Option<&'static str>,
         by: Option<i64>,
         created: DateTime<Utc>,
@@ -116,6 +121,7 @@ mod tests {
     fn item(id: &'static str, by: Option<i64>, created: DateTime<Utc>) -> Item {
         Item {
             id,
+            kind: "image",
             folder: None,
             by,
             created,
@@ -128,7 +134,7 @@ mod tests {
             conn.execute(
                 "INSERT INTO assets (id, kind, mode, folder_id, filename, original_filename, mime_type, size_bytes, sha256, \
                  processing_state, created_at, updated_at, deleted_at, space_id, added_by_user_id, deleted_by_user_id) \
-                 VALUES (?1, 'photo', 'photos', ?2, 'x.jpg', 'x.jpg', 'image/jpeg', 1, ?1, 'stored', ?3, ?3, ?4, ?5, ?6, ?7)",
+                 VALUES (?1, ?8, 'photos', ?2, 'x.jpg', 'x.jpg', 'image/jpeg', 1, ?1, 'stored', ?3, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     item.id,
                     item.folder,
@@ -137,6 +143,7 @@ mod tests {
                     space_id,
                     item.by,
                     item.trashed.map(|(by, _)| by),
+                    item.kind,
                 ],
             )?;
             Ok(())
@@ -214,6 +221,50 @@ mod tests {
         let actions = news.others_did(SPACE, 1, SpaceEventKind::Added, since).await.unwrap();
         assert_eq!(actions[0].user.name.as_deref(), Some("Carlos"));
         assert_eq!(actions[0].at, later);
+    }
+
+    #[tokio::test]
+    async fn photos_and_videos_are_told_from_other_files() {
+        let (_dir, db) = migrated_database();
+        let since = now();
+        let later = since + Duration::hours(1);
+        folder(&db, "f_gone", None, Some((2, later)));
+        for (id, kind, folder, trashed) in [
+            ("photo", "image", None, None),
+            ("clip", "video", None, None),
+            ("note", "document", None, None),
+            ("song", "audio", None, None),
+            ("gone_photo", "image", None, Some((2, later))),
+            ("gone_pdf", "pdf", None, Some((2, later))),
+            ("inside_clip", "video", Some("f_gone"), None),
+            ("inside_zip", "other", Some("f_gone"), None),
+        ] {
+            add(
+                &db,
+                SPACE,
+                Item {
+                    kind,
+                    folder,
+                    trashed,
+                    ..item(id, Some(2), later)
+                },
+            );
+        }
+        let news = SQLiteSpaceNews::new(db);
+        for (kind, expected) in [
+            (SpaceEventKind::Added, vec!["clip", "photo"]),
+            (SpaceEventKind::Trashed, vec!["gone_photo", "inside_clip"]),
+        ] {
+            let actions = news.others_did(SPACE, 1, kind, since).await.unwrap();
+            assert_eq!(actions.len(), 4);
+            let mut media: Vec<&str> = actions
+                .iter()
+                .filter(|action| action.media)
+                .map(|action| action.asset_id.as_str())
+                .collect();
+            media.sort_unstable();
+            assert_eq!(media, expected);
+        }
     }
 
     #[tokio::test]

@@ -1046,6 +1046,7 @@ async fn what_another_member_added_is_news_until_it_was_shown() {
             "id",
             "kind",
             "last_at",
+            "media_count",
             "notify",
             "sample_asset_ids",
             "seen",
@@ -1054,6 +1055,7 @@ async fn what_another_member_added_is_news_until_it_was_shown() {
     );
     assert_eq!(entry["user"], json!({"user_id": CARLOS, "name": "Carlos Ruiz"}));
     assert_eq!((&entry["kind"], &entry["count"]), (&json!("added"), &json!(1)));
+    assert_eq!(entry["media_count"], 0, "a note is not a photo");
     assert_eq!(entry["sample_asset_ids"], json!([added]));
     assert_eq!((&entry["seen"], &entry["notify"]), (&json!(false), &json!(true)));
     assert!(items(&carlos.get(&events).await.expect(200)).is_empty(), "their own");

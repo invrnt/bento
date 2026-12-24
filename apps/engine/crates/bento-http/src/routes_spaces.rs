@@ -89,6 +89,8 @@ pub struct SpacesResponse {
     pub items: Vec<SpaceResponse>,
     pub limit: i64,
     pub can_create: bool,
+    /// Whether shared spaces are on; while they are off every other route here answers `spaces_disabled`.
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -315,6 +317,8 @@ pub struct SpaceEventResponse {
     pub user: SpaceEventUserResponse,
     pub kind: String,
     pub count: i64,
+    /// Of `count`, the photos and videos.
+    pub media_count: i64,
     /// `YYYY-MM-DD`, in this device's time zone.
     pub day: String,
     pub last_at: String,
@@ -446,6 +450,7 @@ pub async fn list_spaces(State(state): State<AppState>, headers: HeaderMap) -> R
             items: listing.items.iter().map(_space_response).collect(),
             limit: listing.limit,
             can_create: listing.can_create,
+            enabled: listing.enabled,
         })
     }
     .await;
@@ -1091,6 +1096,7 @@ fn _event_response(news: SpaceNews) -> SpaceEventResponse {
         },
         kind: news.kind.as_str().to_string(),
         count: news.count,
+        media_count: news.media_count,
         day: news.day.to_string(),
         last_at: isoformat(&news.last_at),
         sample_asset_ids: news.sample_asset_ids,
