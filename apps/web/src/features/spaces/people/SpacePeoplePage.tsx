@@ -23,7 +23,7 @@ import { MemberList } from "./MemberList";
 import { SpaceExit, SpaceSettings } from "./SpaceSettings";
 import { spaceErrorText } from "./spaceErrors";
 import type { People } from "./usePeople";
-import { organizerName, personName, usePeople } from "./usePeople";
+import { admissionOutcome, organizerName, personName, usePeople, wasInBefore } from "./usePeople";
 import { VerifyDialog } from "./VerifyDialog";
 
 /** `MAX_SPACE_MEMBERS` of the engine, the organizer included. */
@@ -56,6 +56,8 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
   );
   const listedInvites = invites.filter((invite) => invite.state === "open" || invite.state === "approved");
   const full = Math.max(members.length, space.members_count) >= maxPeople;
+  // Repairing now has a price: whoever sent the missing key is removed for good.
+  const keyLost = space.error?.code === "space_keys_missing";
   const close = () => setDialog(null);
 
   async function refresh() {
@@ -63,7 +65,7 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
   }
 
   const removal = useRemovals(space, failed);
-  useArrivals(people.data, name, dialog?.kind === "invite");
+  useArrivals(people.data, name, dialog?.kind === "invite" || dialog?.kind === "cancel");
 
   // What was acted on (a request, a row with its menu) goes away: the focus stays on the list of people.
   const acted = useRef(false);
@@ -122,7 +124,7 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
         </Callout>
       ) : null}
 
-      {space.error?.code === "space_keys_missing" && !ending && !space.repairing ? (
+      {keyLost && !ending && !space.repairing ? (
         <Callout
           action={
             organizer ? (
@@ -136,7 +138,7 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
           tone="warning"
         >
           {organizer
-            ? formatMessage("people.repair.explain", names)
+            ? formatMessage("people.repair.lost.body", names)
             : formatMessage("people.repair.needed.member", { owner: organizerName(space) })}
         </Callout>
       ) : null}
@@ -217,8 +219,10 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
         <SettingsCard description={t("people.invitations.body")} icon={<Link2 />} title={t("people.invitations.title")}>
           <InvitationList
             invites={listedInvites}
+            members={members}
             onCancel={(invite) => setDialog({ invite, kind: "cancel" })}
             onShow={(invite) => setDialog({ invite, kind: "invite" })}
+            space={name}
           />
         </SettingsCard>
       ) : null}
@@ -275,25 +279,18 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
         </ConfirmDialog>
       ) : null}
       {dialog?.kind === "cancel" ? (
-        <ConfirmDialog
-          cancelLabel={t("people.keep")}
-          confirmLabel={t("people.invitation.cancel.confirm")}
-          errorText={(error) => spaceErrorText(error, name)}
-          icon={<CircleX />}
+        <CancelInvitationDialog
+          // Someone may be let in from another device while it is being asked.
+          invite={invites.find((invite) => invite.id === dialog.invite.id) ?? dialog.invite}
+          members={members}
           onClose={close}
-          onConfirm={async () => {
-            await spacesApi.revokeInvite(space.id, dialog.invite.id);
-            showToast({ message: t("people.invitation.cancelled") });
-            await refresh();
-          }}
-          title={t("people.invitation.cancel.title")}
-        >
-          <p className="text-ink">{t("people.invitation.cancel.body")}</p>
-        </ConfirmDialog>
+          onDone={refresh}
+          space={space}
+        />
       ) : null}
       {dialog?.kind === "repair" ? (
         <ConfirmDialog
-          confirmLabel={t("people.repair.confirm")}
+          confirmLabel={t(keyLost ? "people.repair.lost.confirm" : "people.repair.confirm")}
           errorText={(error) => spaceErrorText(error, name)}
           icon={<Wrench />}
           onClose={close}
@@ -302,14 +299,75 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
             await refresh();
           }}
           title={formatMessage("people.repair.title", names)}
-          tone="default"
+          tone={keyLost ? "danger" : "default"}
         >
-          <p className="text-ink">{formatMessage("people.repair.explain", names)}</p>
+          {keyLost ? (
+            <>
+              <p className="text-ink">{formatMessage("people.repair.lost.body", names)}</p>
+              <p className="font-medium text-ink">{t("people.repair.lost.final")}</p>
+            </>
+          ) : (
+            <p className="text-ink">{formatMessage("people.repair.explain", names)}</p>
+          )}
         </ConfirmDialog>
       ) : null}
     </div>
   );
 }
+
+/**
+ * What cancelling means depends on who was let in: nobody yet, only the link stops working; someone new, that account
+ * is banned from the space for good; someone who was already in, they stay without their access.
+ */
+function CancelInvitationDialog({
+  invite,
+  members,
+  onClose,
+  onDone,
+  space,
+}: {
+  invite: SpaceInvite;
+  members: SpaceMember[];
+  onClose: () => void;
+  onDone: () => Promise<void>;
+  space: Space;
+}) {
+  const { approved } = invite;
+  const names = { name: personName(approved), space: spaceName(space) };
+  const newcomer = approved !== null && !members.some((member) => member.user_id === approved.user_id);
+  const copy = newcomer
+    ? {
+        body: formatMessage("people.access.cancel.body", names),
+        confirm: t("people.access.cancel.confirm"),
+        done: formatMessage("people.access.cancelled", names),
+        title: formatMessage("people.access.cancel.title", names),
+      }
+    : {
+        body: approved ? formatMessage("people.readmit.cancel.body", names) : t("people.invitation.cancel.body"),
+        confirm: t("people.invitation.cancel.confirm"),
+        done: t("people.invitation.cancelled"),
+        title: approved ? formatMessage("people.readmit.cancel.title", names) : t("people.invitation.cancel.title"),
+      };
+  return (
+    <ConfirmDialog
+      cancelLabel={t("people.keep")}
+      confirmLabel={copy.confirm}
+      errorText={(error) => spaceErrorText(error, names.space)}
+      icon={<CircleX />}
+      onClose={onClose}
+      onConfirm={async () => {
+        await spacesApi.revokeInvite(space.id, invite.id);
+        showToast({ message: copy.done });
+        await onDone();
+      }}
+      title={copy.title}
+    >
+      <p className="text-ink">{copy.body}</p>
+    </ConfirmDialog>
+  );
+}
+
+type Arrival = { before: boolean; expiresAt: string; name: string; userId: number };
 
 /** Removals asked for here: done, and said so, only once the space no longer lists the person as being removed. */
 function useRemovals(space: Space, failed: boolean) {
@@ -334,22 +392,32 @@ function useRemovals(space: Space, failed: boolean) {
   };
 }
 
-/** Says "Carlos ya está en Familia" when somebody who was let in arrives, unless the invitation on screen says it. */
+/**
+ * Says how it ended for whoever was let in, "Carlos ya está en Familia" only when they really arrived, unless a dialog
+ * about the invitation is on screen.
+ */
 function useArrivals(people: People | null, space: string, silent: boolean) {
-  const waiting = useRef<ReadonlyMap<string, { id: number; name: string }>>(new Map());
+  const waiting = useRef<ReadonlyMap<string, Arrival>>(new Map());
   const silentRef = useRef(silent);
   silentRef.current = silent;
   useEffect(() => {
     if (!people) return;
-    const granting = new Map<string, { id: number; name: string }>();
-    for (const { approved, id } of people.invites) {
-      if (approved) granting.set(id, { id: approved.user_id, name: personName(approved) });
+    const granting = new Map<string, Arrival>();
+    for (const invite of people.invites) {
+      if (!invite.approved) continue;
+      const userId = invite.approved.user_id;
+      const before = wasInBefore(invite, people.members, userId) || waiting.current.get(invite.id)?.before === true;
+      granting.set(invite.id, { before, expiresAt: invite.expires_at, name: personName(invite.approved), userId });
     }
     for (const [inviteId, person] of waiting.current) {
-      if (granting.has(inviteId) || !people.members.some((member) => member.user_id === person.id)) continue;
-      if (!silentRef.current) {
-        showToast({ message: formatMessage("people.joined", { name: person.name, space }), tone: "success" });
-      }
+      if (granting.has(inviteId) || silentRef.current) continue;
+      const outcome = admissionOutcome(person, people.members);
+      if (outcome === "notJoined") continue;
+      const joined = outcome === "joined";
+      showToast({
+        message: formatMessage(joined ? "people.joined" : "people.inviteOver", { name: person.name, space }),
+        tone: joined ? "success" : undefined,
+      });
     }
     waiting.current = granting;
   }, [people, space]);

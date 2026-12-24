@@ -5,6 +5,7 @@ import { clearToasts, ToastViewport } from "../../components/Toast";
 import { SpacePeoplePage } from "../../features/spaces/people/SpacePeoplePage";
 import { safetyEmojiKeys, safetyEmojiName } from "../../features/spaces/people/safetyEmojis";
 import { useSpaces } from "../../features/spaces/spacesStore";
+import { changeStream } from "../../lib/changeStream";
 import { FakeHttpError, installMemoryStorage } from "../core/testkit";
 import { makeSpace, personalSpace } from "./fixtures";
 import { ana, makeInvite, makeMember, makeRequest, otherEmojis, owned, routeSpaces, tenEmojis } from "./peopleKit";
@@ -147,10 +148,27 @@ describe("Personas", () => {
     await waitFor(() => expect(button("Cambiar nombre y color")).toHaveFocus());
   });
 
+  it("says what a repair costs when a key is missing", async () => {
+    const error = { code: "space_keys_missing", details: {}, message: "" };
+    const broken = { ...owned, error };
+    const api = routeSpaces({ "POST /spaces/spc_fam/repair": { ...broken, repairing: true } }, [personalSpace, broken]);
+    render(<Page initial={broken} />);
+    expect(screen.getByText("Hay que reparar el acceso a Familia")).toBeInTheDocument();
+    fireEvent.click(button("Reparar acceso"));
+    expect(dialog()).toHaveTextContent("esa cuenta de Telegram no podrá volver");
+    expect(dialog()).toHaveTextContent("Lo que se añadió con la clave que falta se perderá");
+    expect(document.body).not.toHaveTextContent("no se pierde nada");
+    expect(inDialog("Cancelar")).toHaveFocus();
+    fireEvent.click(inDialog("Reparar de todos modos"));
+    await waitFor(() => expect(api.callsTo("POST /spaces/spc_fam/repair")).toHaveLength(1));
+  });
+
   it("repairs the access", async () => {
     const api = routeSpaces({ "POST /spaces/spc_fam/repair": { ...owned, repairing: true } });
     render(<Page initial={owned} />);
     fireEvent.click(button("Reparar"));
+    expect(dialog()).toHaveTextContent("Nadie sale y no se pierde nada.");
+    expect(dialog()).not.toHaveTextContent("no podrá volver");
     api.on("GET /spaces", list([{ ...owned, repairing: true }]));
     fireEvent.click(inDialog("Reparar"));
     expect(await screen.findByText("Reparando el acceso…")).toBeInTheDocument();
@@ -187,6 +205,7 @@ describe("Verificar", () => {
     fireEvent.click(inDialog("Coinciden"));
     expect(await screen.findByText(/Los emojis cambiaron mientras los comparabas/)).toBeInTheDocument();
     await waitFor(() => expect(inDialog("Coinciden")).toBeDisabled());
+    expect(inDialog("No coinciden")).toBeDisabled();
 
     api.on("POST /spaces/spc_fam/members/9/verify", makeMember({ verified: true }));
     fireEvent.click(inDialog("Comparar otra vez"));
@@ -205,6 +224,19 @@ describe("Verificar", () => {
     expect(dialog()).toHaveTextContent("Esa cuenta de Telegram no podrá volver a este espacio");
     fireEvent.click(inDialog("Quitar a Carlos…"));
     expect(dialog()).toHaveAccessibleName("¿Quitar a Carlos de Familia?");
+  });
+
+  it("says when the mark of someone verified could not be taken away", async () => {
+    routeSpaces({
+      "GET /spaces/spc_fam/members": { items: [ana, makeMember({ verified: true })] },
+      "POST /spaces/spc_fam/members/9/verify": () => {
+        throw new FakeHttpError(500, "internal_error");
+      },
+    });
+    render(<Page initial={owned} />);
+    await chooseFor("Carlos", "Verificar…");
+    fireEvent.click(inDialog("No coinciden"));
+    expect(await screen.findByText(/No se pudo quitar la marca de verificado de Carlos/)).toBeInTheDocument();
   });
 
   it("knows the name of the 64 emojis of the engine", () => {
@@ -242,8 +274,10 @@ describe("requests", () => {
   });
 
   it("gives access back only for the key whose emojis were compared", async () => {
+    // The engine does not look for a member among the contacts: it always sends false.
+    const luisBack = makeRequest({ is_contact: false });
     const asking = (sign_pub: string, safety_emojis: string[]) => ({
-      items: [makeInvite({ readmissions: [{ ...keys, safety_emojis, sign_pub }], requests: [makeRequest()] })],
+      items: [makeInvite({ readmissions: [{ ...keys, safety_emojis, sign_pub }], requests: [luisBack] })],
     });
     const api = routeSpaces({
       "GET /spaces/spc_fam/invites": asking("key_a", tenEmojis),
@@ -254,6 +288,7 @@ describe("requests", () => {
     render(<Page initial={owned} />);
     const admit = await screen.findByRole("button", { name: "Devolver acceso" });
     expect(admit).toBeDisabled();
+    expect(screen.queryByText(/en tus contactos de Telegram/)).not.toBeInTheDocument();
     fireEvent.click(button("Coinciden"));
     expect(admit).toBeEnabled();
 
@@ -313,6 +348,89 @@ describe("requests", () => {
   });
 });
 
+describe("someone who was let in and has not arrived", () => {
+  const approved = makeInvite({
+    approved: { name: "Luis", user_id: 12 },
+    expires_at: "2099-01-10T10:00:00Z",
+    link: null,
+    qr: null,
+    state: "approved",
+    web_link: null,
+  });
+  const luis = makeMember({ added_at: "2026-12-21T10:00:00Z", name: "Luis", user_id: 12, username: "luis" });
+  let listeners: Array<() => void> = [];
+  /** The engine announces the topic `spaces`. */
+  const later = () =>
+    act(() => {
+      for (const listener of listeners) listener();
+    });
+
+  beforeEach(() => {
+    listeners = [];
+    vi.spyOn(changeStream, "subscribe").mockImplementation((_topics, onChange) => {
+      listeners.push(onChange);
+      return () => undefined;
+    });
+  });
+
+  it("warns that cancelling shuts the account out for good", async () => {
+    const api = routeSpaces({
+      "DELETE /spaces/spc_fam/invites/inv_1": { ...approved, state: "revoked" },
+      "GET /spaces/spc_fam/invites": { items: [approved] },
+    });
+    render(<Page initial={owned} />);
+    expect(await screen.findByText(/Tiene hasta el .*2099.* no podrá entrar a Familia/)).toBeInTheDocument();
+    fireEvent.click(button("Cancelar el acceso de Luis"));
+    expect(dialog()).toHaveAccessibleName("¿Cancelar el acceso de Luis?");
+    expect(dialog()).toHaveTextContent("esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación");
+    expect(dialog()).not.toHaveTextContent("Puedes crear otra invitación");
+    expect(inDialog("Volver")).toHaveFocus();
+    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    fireEvent.click(inDialog("Cancelar el acceso"));
+    expect(await screen.findByText("Se canceló el acceso de Luis")).toBeInTheDocument();
+    expect(api.callsTo("DELETE /spaces/spc_fam/invites/inv_1")).toHaveLength(1);
+  });
+
+  it("does not say so of a member who only gets the access back, nor that they arrived", async () => {
+    const before = { ...luis, added_at: "2026-12-02T10:00:00Z" };
+    const api = routeSpaces({
+      "GET /spaces/spc_fam/invites": { items: [approved] },
+      "GET /spaces/spc_fam/members": { items: [ana, before] },
+    });
+    render(<Page initial={owned} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar el acceso de Luis" }));
+    expect(dialog()).toHaveTextContent("Luis seguirá en Familia");
+    expect(dialog()).not.toHaveTextContent("no podrá");
+    fireEvent.click(inDialog("Volver"));
+    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    later();
+    expect(await screen.findByText("La invitación de Luis terminó")).toBeInTheDocument();
+    expect(screen.queryByText("Luis ya está en Familia")).not.toBeInTheDocument();
+  });
+
+  it("does not say that they arrived when the time ran out first", async () => {
+    const api = routeSpaces({
+      "GET /spaces/spc_fam/invites": { items: [{ ...approved, expires_at: "2026-12-21T12:00:00Z" }] },
+      "GET /spaces/spc_fam/members": { items: [ana, luis] },
+    });
+    render(<Page initial={owned} />);
+    await screen.findByText("Dando acceso a Luis…");
+    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    later();
+    expect(await screen.findByText("La invitación de Luis terminó")).toBeInTheDocument();
+  });
+
+  it("says that someone new arrived", async () => {
+    const api = routeSpaces({ "GET /spaces/spc_fam/invites": { items: [approved] } });
+    render(<Page initial={owned} />);
+    await screen.findByText("Dando acceso a Luis…");
+    api.on("GET /spaces/spc_fam/members", { items: [ana, luis] });
+    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    later();
+    expect(await screen.findByText("Luis ya está en Familia")).toBeInTheDocument();
+  });
+});
+
 describe("leaving and deleting", () => {
   const mine = makeSpace();
 
@@ -331,6 +449,7 @@ describe("leaving and deleting", () => {
     expect(dialog()).toHaveTextContent("No podrás volver a este espacio con esta cuenta de Telegram.");
     fireEvent.click(inDialog("Salir"));
     expect(await screen.findByText(/3 archivos que añadiste solo están en este dispositivo/)).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent("Hiciste cambios que los demás todavía no han recibido.");
     expect(inDialog("Esperar a que se envíen")).toHaveFocus();
     expect(api.callsTo("POST /spaces/spc_fam/leave").map((call) => call.body)).toEqual([{}]);
 

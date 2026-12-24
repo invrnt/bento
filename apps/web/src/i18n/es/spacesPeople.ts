@@ -3,6 +3,8 @@
 export const esSpacesPeople = {
   "createSpace.body":
     "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo.",
+  "createSpace.checking": "Comprobando si {name} ya se creó…",
+  "createSpace.checking.body": "Si no aparece en unos segundos, Bento volverá a crearlo.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Ámbar",
   "createSpace.color.green": "Verde",
@@ -37,6 +39,11 @@ export const esSpacesPeople = {
   "inviteSpace.step3": "Tú decides si lo admites.",
   "inviteSpace.steps.label": "Cómo funciona",
   "inviteSpace.title": "Invita a alguien a {name}",
+  "people.access.cancel.body":
+    "Ya admitiste a {name}. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a {space}, tampoco con otra invitación.",
+  "people.access.cancel.confirm": "Cancelar el acceso",
+  "people.access.cancel.title": "¿Cancelar el acceso de {name}?",
+  "people.access.cancelled": "Se canceló el acceso de {name}",
   "people.alone": "Por ahora solo estás tú. Invita a alguien para empezar a compartir.",
   "people.delete": "Eliminar {space}…",
   "people.delete.body.one": "Los archivos se borrarán de Telegram. No se puede deshacer.",
@@ -53,7 +60,10 @@ export const esSpacesPeople = {
   "people.edit.save": "Guardar",
   "people.full": "Ya son {count} personas, el máximo.",
   "people.granting": "Dando acceso a {name}…",
-  "people.granting.body": "Si no tiene Bento abierto, entrará en cuanto lo abra.",
+  "people.granting.body":
+    "Entrará en cuanto abra Bento. Tiene hasta el {date}: si no lo abre antes, esa cuenta de Telegram no podrá entrar a {space}.",
+  "people.granting.member":
+    "Lo tendrá en cuanto abra Bento. Si no lo abre antes del {date}, seguirá en {space} sin acceso y podrás enviarle otra invitación.",
   "people.invitation.cancel": "Cancelar",
   "people.invitation.cancel.approved": "Cancelar el acceso de {name}",
   "people.invitation.cancel.body":
@@ -67,6 +77,8 @@ export const esSpacesPeople = {
   "people.invitations.body": "Cada una sirve para una persona.",
   "people.invitations.title": "Invitaciones",
   "people.invite": "Invitar",
+  "people.inviteOver": "La invitación de {name} terminó",
+  "people.inviteOver.body": "Sigue en {space}. Si su Bento no ve lo nuevo, envíale otra invitación.",
   "people.joined": "{name} ya está en {space}",
   "people.keep": "Volver",
   "people.keyChanged": "La seguridad de {name} cambió. Vuelve a verificar.",
@@ -106,7 +118,8 @@ export const esSpacesPeople = {
   "people.mismatch.remove": "Quitar a {name}…",
   "people.mismatch.title": "Los emojis no coinciden",
   "people.notJoined": "{name} no llegó a entrar",
-  "people.notJoined.body": "La invitación terminó antes. Puedes invitar otra vez.",
+  "people.notJoined.body":
+    "La invitación terminó antes. Esa cuenta de Telegram ya no podrá entrar a {space}: invita a otra cuenta suya o crea un espacio nuevo.",
   "people.notify": "Avisarme de novedades",
   "people.notify.body": "Un aviso al día como máximo por persona cuando añada algo. Solo en este dispositivo.",
   "people.notify.failed": "No se pudo cambiar el aviso. Inténtalo de nuevo.",
@@ -114,6 +127,9 @@ export const esSpacesPeople = {
   "people.readmit.admit": "Devolver acceso",
   "people.readmit.body":
     "Ya está en {space}, pero su Bento perdió el acceso. Antes de devolvérselo, compara estos emojis en persona o por llamada: así sabes que de verdad es {name}.",
+  "people.readmit.cancel.body":
+    "{name} seguirá en {space}, pero su Bento no recuperará el acceso con esta invitación. Puedes enviarle otra cuando quieras.",
+  "people.readmit.cancel.title": "¿Dejar de devolver el acceso a {name}?",
   "people.readmit.different":
     "No le devuelvas el acceso: la solicitud puede venir de otra persona. Si crees que alguien usa la cuenta de {name}, quítala de {space}. Esa cuenta de Telegram no podrá volver a este espacio: para seguir compartiendo, crea un espacio nuevo o invita a otra cuenta suya.",
   "people.readmit.reject": "No devolver",
@@ -131,6 +147,11 @@ export const esSpacesPeople = {
   "people.repair.confirm": "Reparar",
   "people.repair.explain":
     "Bento renovará el acceso de las personas que están ahora en {space}. Nadie sale y no se pierde nada.",
+  "people.repair.lost.body":
+    "Falta una clave de {space}. Si tienes Bento en otro dispositivo, ábrelo antes: puede que la recupere solo.",
+  "people.repair.lost.confirm": "Reparar de todos modos",
+  "people.repair.lost.final":
+    "Si reparas ahora, Bento quitará del espacio a la persona cuyo Bento envió esa clave, y esa cuenta de Telegram no podrá volver. Lo que se añadió con la clave que falta se perderá si nadie la recupera.",
   "people.repair.needed": "Hay que reparar el acceso a {space}",
   "people.repair.needed.member": "Pídele a {owner} que abra Personas y elija «Reparar acceso».",
   "people.repair.title": "¿Reparar el acceso a {space}?",
@@ -156,6 +177,8 @@ export const esSpacesPeople = {
   "people.verify.body":
     "Comprueba con {name}, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio.",
   "people.verify.changed": "Los emojis cambiaron mientras los comparabas. Compáralos otra vez.",
+  "people.verify.clearFailed":
+    "No se pudo quitar la marca de verificado de {name}. Quítala desde sus opciones en Personas.",
   "people.verify.cleared": "{name} ya no está marcado como verificado",
   "people.verify.done": "{name} está verificado",
   "people.verify.title": "Verificar a {name}",

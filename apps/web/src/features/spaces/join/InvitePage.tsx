@@ -16,7 +16,7 @@ import { spaceErrorText } from "../people/spaceErrors";
 import { useLiveResource } from "../people/useLiveResource";
 import { SpaceTile } from "../SpaceTile";
 import type { SpacesData } from "../spaceModel";
-import { mountedSharedSpaces, spaceName } from "../spaceModel";
+import { mountedSharedSpaces, pendingJoins, spaceName } from "../spaceModel";
 import { useSpaces } from "../spacesStore";
 import { CancelJoinDialog } from "./CancelJoinDialog";
 import { inviteLink } from "./inviteLink";
@@ -36,6 +36,8 @@ const pollMs = 5_000;
 export type InvitePageProps = {
   /** The invitation as `POST /spaces/joins(/preview)` takes it; null when the address had none. A secret: not logged. */
   link: string | null;
+  /** The cloud exists but is closed on this device: it has to be unlocked, not connected. */
+  locked?: boolean;
   /** This device has a cloud of its own; without one it has to be set up before joining. */
   member: boolean;
   onBack: () => void;
@@ -46,7 +48,7 @@ export type InvitePageProps = {
 };
 
 /** `/invite`: who invites to what, asking to join, and how the request goes until the space opens. */
-export function InvitePage({ link, member, onBack, onOpenSpace, onSetUp }: InvitePageProps) {
+export function InvitePage({ link, locked = false, member, onBack, onOpenSpace, onSetUp }: InvitePageProps) {
   // Pasted here, for a page that was reloaded: also in memory only.
   const [pasted, setPasted] = useState<{ after: string | null; link: string } | null>(null);
   // A link that arrives later wins over the pasted one.
@@ -62,6 +64,7 @@ export function InvitePage({ link, member, onBack, onOpenSpace, onSetUp }: Invit
     <Invitation
       key={shown.current.turn}
       link={active}
+      locked={locked}
       member={member}
       onBack={onBack}
       onOpenSpace={onOpenSpace}
@@ -99,8 +102,8 @@ function NoInvitation({
           className="mb-6 grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            const pasted = text.trim();
-            if (inviteLink(pasted)) onLink(pasted);
+            const pasted = inviteLink(text);
+            if (pasted) onLink(pasted);
             else setInvalid(true);
           }}
         >
@@ -127,7 +130,7 @@ function NoInvitation({
   );
 }
 
-function Invitation({ link, member, onBack, onOpenSpace, onSetUp }: InvitePageProps & { link: string }) {
+function Invitation({ link, locked, member, onBack, onOpenSpace, onSetUp }: InvitePageProps & { link: string }) {
   const { data: spaces } = useSpaces();
   const preview = useLiveResource(() => spacesApi.previewJoin(link), "preview", pollMs);
   const [asked, setAsked] = useState<SpaceJoin | null>(null);
@@ -197,6 +200,7 @@ function Invitation({ link, member, onBack, onOpenSpace, onSetUp }: InvitePagePr
     <Offer
       cancelled={cancelled !== null}
       link={link}
+      locked={locked === true}
       member={member}
       onAsked={setAsked}
       onBack={onBack}
@@ -213,6 +217,7 @@ function Invitation({ link, member, onBack, onOpenSpace, onSetUp }: InvitePagePr
 function Offer({
   cancelled,
   link,
+  locked,
   member,
   onAsked,
   onBack,
@@ -224,6 +229,7 @@ function Offer({
 }: {
   cancelled: boolean;
   link: string;
+  locked: boolean;
   member: boolean;
   onAsked: (join: SpaceJoin) => void;
   onBack: () => void;
@@ -274,7 +280,7 @@ function Offer({
     >
       <div className="grid gap-5">
         {setUp ? (
-          <Callout tone="info">{t("joinSpace.setUp.body")}</Callout>
+          <Callout tone="info">{t(locked ? "joinSpace.unlock.body" : "joinSpace.setUp.body")}</Callout>
         ) : block ? (
           <Callout role="status" tone={toneOf(block)}>
             {blockText(block, names, spaces)}
@@ -293,7 +299,7 @@ function Offer({
         <div className="grid gap-2.5">
           {setUp ? (
             <Button className="w-full" onClick={onSetUp} size="lg" variant="primary">
-              {t("joinSpace.setUp")}
+              {t(locked ? "joinSpace.unlock" : "joinSpace.setUp")}
             </Button>
           ) : null}
           {canAsk || (block === "notReady" && !setUp) ? (
@@ -494,7 +500,10 @@ function blockText(block: InvitationBlock, names: { owner: string; space: string
     case "invalid":
       return t("joinSpace.invalid");
     case "limit":
-      return formatMessage("joinSpace.blocked.limit", { count: formatNumber(spaces?.limit || 4) });
+      return formatMessage(
+        pendingJoins(spaces).length > 0 ? "joinSpace.blocked.limit.requests" : "joinSpace.blocked.limit",
+        { count: formatNumber(spaces?.limit || 4) },
+      );
     case "notReady":
       return t("joinSpace.preparing");
     case "own":

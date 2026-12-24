@@ -301,6 +301,8 @@ Built: the People and Join pieces. How they work:
   for the comparison again. A verification sends the emojis that were on screen.
 - `POST /spaces/joins/preview` does not say the id of its space, nor a join which invitation it used. `/invite` matches
   by name (and organizer and expiry, for a join); when "you are already in it" is not clear, it opens Mi espacio.
+- Being a member does not say that an invitation went well: `wasInBefore` and `admissionOutcome` (`usePeople.ts`) follow
+  `was_member_before` of the engine, and also decide what cancelling an admitted person means.
 - `/invite` takes a pasted link only on a device with a cloud: setup comes back only to a link that `App` holds.
 
 "Añadido por" (`features/spaces/addedBy.ts`) already shows in both information panels; its texts and the switcher's

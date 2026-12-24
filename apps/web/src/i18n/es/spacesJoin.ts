@@ -10,6 +10,8 @@ export const esSpacesJoin = {
     "Tu cuenta de Telegram ya estuvo en este espacio y no puede volver a entrar. Pídele a {owner} que cree un espacio nuevo o que invite a otra cuenta tuya.",
   "joinSpace.blocked.limit":
     "Ya tienes {count} espacios compartidos, el máximo. Para entrar en este, antes sal de alguno.",
+  "joinSpace.blocked.limit.requests":
+    "Entre tus espacios y tus solicitudes ya llegas a {count}, el máximo. Para entrar en este, cancela antes una solicitud en Ajustes › Espacios.",
   "joinSpace.blocked.own": "Esta invitación es tuya. Envíasela a quien quieras invitar.",
   "joinSpace.blocked.used": "Esta invitación ya se usó o se canceló. Pídele a {owner} una nueva.",
   "joinSpace.body": "Un espacio compartido de Bento. Verás lo que hay y podrás añadir fotos y archivos.",
@@ -21,11 +23,15 @@ export const esSpacesJoin = {
   "joinSpace.cancel.title": "¿Cancelar tu solicitud?",
   "joinSpace.cancelled": "Cancelaste tu solicitud.",
   "joinSpace.downloading.body": "Ya puedes entrar: lo que hay irá apareciendo.",
+  "joinSpace.ended.expired":
+    "La invitación caducó. Habla con {owner}: si ya te había admitido, esta cuenta de Telegram no podrá entrar y tendrá que invitar a otra tuya; si no, pídele una nueva.",
   "joinSpace.ended.generic": "Algo falló al entrar. Pídele a {owner} una invitación nueva.",
   "joinSpace.ended.gone": "Esta solicitud ya no existe. Abre otra vez el enlace de la invitación.",
   "joinSpace.ended.lost": "Se perdió el acceso a {space} antes de terminar de descargarlo. Habla con {owner}.",
-  "joinSpace.ended.rejected": "{owner} cerró esta invitación. Si crees que es un error, pídele una nueva.",
-  "joinSpace.ended.rejected.noOwner": "Esta invitación se cerró. Si crees que es un error, pide una nueva.",
+  "joinSpace.ended.rejected":
+    "{owner} no te admitió o cerró esta invitación. Si ya te había admitido, esta cuenta de Telegram no podrá entrar: tendrá que invitar a otra tuya. Si crees que es un error, habla con {owner}.",
+  "joinSpace.ended.rejected.noOwner":
+    "No te admitieron o la invitación se cerró. Si ya te habían admitido, esta cuenta de Telegram no podrá entrar: tendrán que invitar a otra tuya.",
   "joinSpace.ended.stale": "El espacio cambió después de crearse esta invitación. Pídele a {owner} una nueva.",
   "joinSpace.ended.title": "No pudiste entrar a {space}",
   "joinSpace.ended.unsafe":
@@ -53,6 +59,9 @@ export const esSpacesJoin = {
   "joinSpace.state.waiting": "Esperando a que te admitan",
   "joinSpace.title": "{owner} te invita a {space}",
   "joinSpace.title.noOwner": "Te invitaron a {space}",
+  "joinSpace.unlock": "Desbloquear mi nube",
+  "joinSpace.unlock.body":
+    "Para unirte, primero desbloquea tu nube en este dispositivo. Al terminar volverás a esta invitación.",
   "joinSpace.waiting.body": "Avisamos a {owner}. Puedes cerrar esta pantalla: te avisaremos cuando te admita.",
   "joinSpace.waiting.cancel": "Cancelar solicitud",
   "joinSpace.waiting.emojis": "Si {owner} te pide comparar emojis, estos son los tuyos:",

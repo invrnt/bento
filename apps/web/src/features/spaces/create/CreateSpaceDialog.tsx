@@ -8,12 +8,12 @@ import { Dialog } from "../../../components/Dialog";
 import { LoadingState } from "../../../components/States";
 import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
-import { formatMessage, formatNumber } from "../../../lib/format";
+import { formatMessage } from "../../../lib/format";
 import { errorCode } from "../../onboarding/apiErrors";
 import { InviteDialog } from "../people/InviteDialog";
 import { spaceErrorText } from "../people/spaceErrors";
 import { useMounted } from "../people/useMounted";
-import { isMounted, mountedSharedSpaces, spaceName } from "../spaceModel";
+import { createLimitText, isMounted, mountedSharedSpaces, spaceName } from "../spaceModel";
 import { useSpaces } from "../spacesStore";
 import { SpaceFields } from "./SpaceFields";
 
@@ -24,6 +24,10 @@ export type CreateSpaceDialogProps = {
   onCreated: (space: Space) => void;
   open: boolean;
 };
+
+/** How long a retry looks for the space of the first attempt, which the engine may still be finishing. */
+const checkMs = 1_000;
+const maxChecks = 8;
 
 /** Refusals that say for sure that nothing was created; after any other the engine may still finish it. */
 const refusals: ReadonlySet<string> = new Set([
@@ -66,6 +70,7 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     () => spaceColors.find((option) => shared.every((space) => space.color !== option)) ?? spaceColors[0],
   );
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [nameError, setNameError] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | null>(null);
   // No answer said whether it was created: it can only be asked for again as it was, or there would be two.
@@ -100,10 +105,18 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     setNameError(undefined);
     setProblem(null);
     setBusy(true);
+    setChecking(uncertain);
     try {
       if (uncertain) {
-        const found = arrived((await spacesApi.list()).items);
-        if (found) return finish(found);
+        for (let check = 0; check < maxChecks; check += 1) {
+          if (check > 0) await new Promise((resolve) => setTimeout(resolve, checkMs));
+          // Closed meanwhile: whoever closed it did not ask for another one.
+          if (!mounted.current || finished.current) return;
+          const found = arrived((await spacesApi.list()).items);
+          if (found) return finish(found);
+        }
+        if (!mounted.current || finished.current) return;
+        setChecking(false);
       } else {
         known.current = data ? new Set(data.spaces.map((space) => space.id)) : null;
       }
@@ -111,7 +124,7 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     } catch (error) {
       const code = errorCode(error);
       if (code === "space_limit_reached") {
-        setProblem(formatMessage("spaces.create.limit", { count: formatNumber(data?.limit || 4) }));
+        setProblem(createLimitText(data));
       } else if (code === "validation_failed") {
         setNameError(t("spaceError.invalidName"));
       } else {
@@ -130,7 +143,7 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
     if (document.activeElement === document.body) formRef.current?.focus();
   }, [busy]);
 
-  const late = uncertain && !busy ? arrived(data?.spaces) : undefined;
+  const late = uncertain && (!busy || checking) ? arrived(data?.spaces) : undefined;
   const finishRef = useRef(finish);
   finishRef.current = finish;
   useEffect(() => {
@@ -166,8 +179,10 @@ function CreateSpaceForm({ onClose, onCreated }: Omit<CreateSpaceDialogProps, "o
       >
         {busy ? (
           <div className="grid gap-1 text-center">
-            <LoadingState label={formatMessage("createSpace.creating", { name: wanted })} />
-            <p className="text-sm">{t("createSpace.creating.body")}</p>
+            <LoadingState
+              label={formatMessage(checking ? "createSpace.checking" : "createSpace.creating", { name: wanted })}
+            />
+            <p className="text-sm">{t(checking ? "createSpace.checking.body" : "createSpace.creating.body")}</p>
           </div>
         ) : (
           <>

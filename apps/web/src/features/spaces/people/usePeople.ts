@@ -19,6 +19,29 @@ export function usePeople(space: Pick<Space, "id" | "role">, pollMs?: number): L
   return useLiveResource(() => loadPeople(space.id, organizer), `${space.id}:${space.role}`, pollMs);
 }
 
+/**
+ * They were in the space before this invitation, which only gives them their access back. As the engine judges it
+ * (`was_member_before`): being a member once it ends does not say that they got in.
+ */
+export function wasInBefore(invite: SpaceInvite, members: SpaceMember[], userId: number): boolean {
+  return (
+    invite.readmissions.some((keys) => keys.user_id === userId) ||
+    members.some((member) => member.user_id === userId && Date.parse(member.added_at) < Date.parse(invite.created_at))
+  );
+}
+
+/**
+ * How an invitation that is over went for whoever was let in. `ended`: they are in the space, but it does not mean
+ * that they got its keys (they were in before, or the time ran out first).
+ */
+export function admissionOutcome(
+  { before, expiresAt, userId }: { before: boolean; expiresAt: string; userId: number },
+  members: SpaceMember[],
+): "ended" | "joined" | "notJoined" {
+  if (!members.some((member) => member.user_id === userId)) return "notJoined";
+  return before || Date.parse(expiresAt) <= Date.now() ? "ended" : "joined";
+}
+
 /** Someone's name, or words for them while it is not known. */
 export function personName(person: { name: string | null; username?: string | null } | null | undefined): string {
   return person?.name?.trim() || (person?.username ? `@${person.username}` : t("people.someone"));

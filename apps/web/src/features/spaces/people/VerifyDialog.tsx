@@ -36,6 +36,7 @@ export function VerifyDialog({
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mismatch, setMismatch] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const name = personName(member);
   const names = { name, owner: organizerName(space), space: spaceName(space) };
@@ -63,9 +64,14 @@ export function VerifyDialog({
 
   async function noMatch() {
     setMismatch(true);
+    setClearFailed(false);
     if (!member.verified) return;
-    // A mark that no longer holds must not stay; without an answer the person still reads what to do.
-    await spacesApi.verifyMember(space.id, member.user_id, { verified: false }).catch(() => undefined);
+    // A mark that no longer holds must not stay.
+    try {
+      await spacesApi.verifyMember(space.id, member.user_id, { verified: false });
+    } catch {
+      setClearFailed(true);
+    }
     await onChanged();
   }
 
@@ -105,6 +111,11 @@ export function VerifyDialog({
             names,
           )}
         </p>
+        {clearFailed ? (
+          <Callout className="mt-3" role="alert" tone="warning">
+            {formatMessage("people.verify.clearFailed", names)}
+          </Callout>
+        ) : null}
       </Dialog>
     );
   }
@@ -113,7 +124,7 @@ export function VerifyDialog({
     <Dialog
       actions={
         <>
-          <Button disabled={busy} onClick={() => void noMatch()}>
+          <Button disabled={busy || changed} onClick={() => void noMatch()}>
             {t("people.request.different")}
           </Button>
           <Button disabled={changed} loading={busy} onClick={() => void match()} variant="primary">

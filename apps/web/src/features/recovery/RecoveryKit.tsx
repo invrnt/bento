@@ -14,6 +14,7 @@ import { copyText } from "../../lib/clipboard";
 import { errorCode } from "../onboarding/apiErrors";
 import { canSavePdf, savePageAsPdf } from "../onboarding/desktopHost";
 import { tf } from "../onboarding/format";
+import { useSpaces } from "../spaces/spacesStore";
 import { RecoveryKitSheet } from "./RecoveryKitSheet";
 import {
   formatRecoveryCode,
@@ -56,6 +57,7 @@ export function RecoveryKit({
   const [saving, setSaving] = useState(false);
   const [savedName, setSavedName] = useState<string | null>(null);
   const desktopPdf = canSavePdf();
+  const spacesOn = useSpaces().data?.enabled === true;
   const codeLabelId = useId();
   const groups = recoveryGroups(code);
   const expectedLength = lastRecoveryGroup(code).length || 4;
@@ -155,6 +157,7 @@ export function RecoveryKit({
       <Callout icon={<ShieldAlert />} tone="warning">
         {t("recovery.keepSafe")}
       </Callout>
+      {spacesOn ? <p className="text-sm text-ink-muted">{t("spaces.recovery.kit")}</p> : null}
 
       <form className="grid gap-3" onSubmit={(event) => void confirm(event)}>
         <Input

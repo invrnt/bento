@@ -10,6 +10,7 @@ import { Callout } from "../../components/Callout";
 import { Card } from "../../components/Card";
 import { Dialog } from "../../components/Dialog";
 import { t } from "../../i18n/dictionary";
+import { useSpaces } from "../spaces/spacesStore";
 import { RecoveryCodeForm } from "./RecoveryCodeForm";
 import { RecoveryKit } from "./RecoveryKit";
 import { useRotateRecoveryCode, useVerifyRecoveryCode } from "./useRecoveryActions";
@@ -33,6 +34,7 @@ export function RecoverySection({ accountName, client = apiClient, onChanged, va
     onChanged?.();
   });
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const spacesOn = useSpaces().data?.enabled === true;
   const saved = Boolean(vault?.recovery_kit_saved);
   // A kit saved before the cloud's keys changed no longer opens it.
   const stale = !saved && Boolean(vault?.recovery_kit_stale);
@@ -67,7 +69,9 @@ export function RecoverySection({ accountName, client = apiClient, onChanged, va
                     : t("recovery.status.notSaved")}
               </Badge>
             </div>
-            <p className="mt-1 text-base text-ink-muted">{t("recovery.section.body")}</p>
+            <p className="mt-1 text-base text-ink-muted">
+              {[t("recovery.section.body"), spacesOn && t("spaces.recovery.section")].filter(Boolean).join(" ")}
+            </p>
           </div>
         </div>
       </div>

@@ -48,7 +48,7 @@ export function ConfirmDialog({
     <Dialog
       actions={
         <>
-          <Button data-autofocus onClick={onClose} variant={tone === "danger" ? "secondary" : "ghost"}>
+          <Button data-autofocus disabled={busy} onClick={onClose} variant={tone === "danger" ? "secondary" : "ghost"}>
             {cancelLabel}
           </Button>
           <Button loading={busy} onClick={() => void confirm()} variant={tone === "danger" ? "danger" : "primary"}>
@@ -57,7 +57,8 @@ export function ConfirmDialog({
         </>
       }
       icon={icon}
-      onOpenChange={(open) => !open && onClose()}
+      // While it is being done, closing would look like it was cancelled.
+      onOpenChange={(open) => !open && !busy && onClose()}
       open
       title={title}
       tone={tone}

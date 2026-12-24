@@ -29,7 +29,8 @@ const failureKeys: Readonly<Record<string, MessageKey>> = {
   space_access_lost: "joinSpace.ended.lost",
   space_former_member: "joinSpace.blocked.former",
   space_grant_invalid: "joinSpace.ended.unsafe",
-  space_invite_expired: "joinSpace.blocked.expired",
+  // Someone who had been let in was put out by then, for good; the join does not say which it was.
+  space_invite_expired: "joinSpace.ended.expired",
   space_invite_invalid: "joinSpace.invalid",
   space_invite_stale: "joinSpace.ended.stale",
 };
@@ -39,7 +40,7 @@ export function joinFailureText(join: SpaceJoin): string {
   const names = { owner: inviterName(join), space: join.space.name };
   const known = failureKeys[join.error?.code ?? ""];
   if (known) return formatMessage(known, names);
-  if (join.state === "expired") return formatMessage("joinSpace.blocked.expired", names);
+  if (join.state === "expired") return formatMessage("joinSpace.ended.expired", names);
   if (join.state === "rejected" || join.error?.code === "space_invite_revoked") {
     return formatMessage(
       join.owner.name?.trim() ? "joinSpace.ended.rejected" : "joinSpace.ended.rejected.noOwner",

@@ -21,17 +21,19 @@ type EndSpaceDialogProps = {
   space: Space;
 };
 
+type Unsent = { changes: number; uploads: number };
+
 /** What `409 space_uploads_pending` says this device has not sent. */
-function unsent(error: unknown): { uploads: number } | null {
+function unsent(error: unknown): Unsent | null {
   const body = apiErrorBody(error);
   if (body?.code !== "space_uploads_pending") return null;
-  const uploads = body.details?.uploads;
-  return { uploads: typeof uploads === "number" ? uploads : 0 };
+  const count = (value: unknown) => (typeof value === "number" ? value : 0);
+  return { changes: count(body.details?.changes), uploads: count(body.details?.uploads) };
 }
 
 /** "¿Salir de Familia?"; when something was not sent, a second question before it is lost. */
 export function LeaveSpaceDialog({ onClose, onDone, space }: EndSpaceDialogProps) {
-  const [pending, setPending] = useState<{ uploads: number } | null>(null);
+  const [pending, setPending] = useState<Unsent | null>(null);
   const names = { space: spaceName(space) };
   const errorText = (error: unknown) => spaceErrorText(error, names.space);
 
@@ -50,14 +52,17 @@ export function LeaveSpaceDialog({ onClose, onDone, space }: EndSpaceDialogProps
         }}
         title={formatMessage("people.leave.pending.title", names)}
       >
-        <p className="text-ink" role="alert">
-          {pending.uploads > 0
-            ? formatPlural(pending.uploads, {
+        <div className="grid gap-2 text-ink" role="alert">
+          {pending.uploads > 0 ? (
+            <p>
+              {formatPlural(pending.uploads, {
                 one: "people.leave.pending.files.one",
                 other: "people.leave.pending.files.other",
-              })
-            : t("people.leave.pending.changes")}
-        </p>
+              })}
+            </p>
+          ) : null}
+          {pending.changes > 0 || pending.uploads === 0 ? <p>{t("people.leave.pending.changes")}</p> : null}
+        </div>
       </ConfirmDialog>
     );
   }
@@ -117,14 +122,16 @@ export function DeleteSpaceDialog({ onClose, onDone, space }: EndSpaceDialogProp
     <Dialog
       actions={
         <>
-          <Button onClick={onClose}>{t("setup.cancel")}</Button>
+          <Button disabled={busy} onClick={onClose}>
+            {t("setup.cancel")}
+          </Button>
           <Button disabled={typed.trim() !== name} form={formId} loading={busy} type="submit" variant="danger">
             {t("people.delete.confirm")}
           </Button>
         </>
       }
       icon={<Trash2 />}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       open
       title={formatMessage("people.delete.title", names)}
       tone="danger"

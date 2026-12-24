@@ -11,6 +11,8 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
     "Your Telegram account was in this space before and can’t join it again. Ask {owner} to create a new space or to invite another account of yours.",
   "joinSpace.blocked.limit":
     "You already have {count} shared spaces, the maximum. To join this one, leave another one first.",
+  "joinSpace.blocked.limit.requests":
+    "Your spaces and your requests already add up to {count}, the maximum. To join this one, first cancel a request in Settings › Spaces.",
   "joinSpace.blocked.own": "This invitation is yours. Send it to the person you want to invite.",
   "joinSpace.blocked.used": "This invitation was already used or cancelled. Ask {owner} for a new one.",
   "joinSpace.body": "A Bento shared space. You’ll see what’s there and can add photos and files.",
@@ -22,11 +24,15 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.cancel.title": "Cancel your request?",
   "joinSpace.cancelled": "You cancelled your request.",
   "joinSpace.downloading.body": "You can go in now: what’s there will keep appearing.",
+  "joinSpace.ended.expired":
+    "The invitation expired. Talk to {owner}: if you had already been let in, this Telegram account can’t join and another one of yours has to be invited; if not, ask for a new one.",
   "joinSpace.ended.generic": "Something went wrong while joining. Ask {owner} for a new invitation.",
   "joinSpace.ended.gone": "This request no longer exists. Open the invitation link again.",
   "joinSpace.ended.lost": "Access to {space} was lost before the download finished. Talk to {owner}.",
-  "joinSpace.ended.rejected": "{owner} closed this invitation. If you think it’s a mistake, ask for a new one.",
-  "joinSpace.ended.rejected.noOwner": "This invitation was closed. If you think it’s a mistake, ask for a new one.",
+  "joinSpace.ended.rejected":
+    "{owner} didn’t let you in or closed this invitation. If you had already been let in, this Telegram account can’t join: another one of yours has to be invited. If you think it’s a mistake, talk to {owner}.",
+  "joinSpace.ended.rejected.noOwner":
+    "You weren’t let in or the invitation was closed. If you had already been let in, this Telegram account can’t join: another one of yours has to be invited.",
   "joinSpace.ended.stale": "The space changed after this invitation was created. Ask {owner} for a new one.",
   "joinSpace.ended.title": "You couldn’t join {space}",
   "joinSpace.ended.unsafe":
@@ -54,6 +60,9 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.state.waiting": "Waiting to be let in",
   "joinSpace.title": "{owner} invites you to {space}",
   "joinSpace.title.noOwner": "You were invited to {space}",
+  "joinSpace.unlock": "Unlock my cloud",
+  "joinSpace.unlock.body":
+    "To join, first unlock your cloud on this device. When you finish you’ll come back to this invitation.",
   "joinSpace.waiting.body": "We let {owner} know. You can close this screen: we’ll tell you when they let you in.",
   "joinSpace.waiting.cancel": "Cancel request",
   "joinSpace.waiting.emojis": "If {owner} asks you to compare emojis, these are yours:",

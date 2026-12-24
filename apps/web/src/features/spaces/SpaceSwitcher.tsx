@@ -8,7 +8,7 @@ import { personalSpaceId } from "../../api/spaces";
 import { StatusDot } from "../../components/Badge";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { formatMessage, formatNumber } from "../../lib/format";
+import { formatMessage } from "../../lib/format";
 import { formatShortcut } from "../../lib/shortcuts";
 import { generalShortcuts } from "../shortcuts/catalog";
 import { PersonAvatar } from "./PersonAvatar";
@@ -16,6 +16,7 @@ import { SpaceTile } from "./SpaceTile";
 import type { SpacesData } from "./spaceModel";
 import {
   attentionText,
+  createBlockedText,
   endedSpaces,
   endedText,
   mountedSharedSpaces,
@@ -123,11 +124,7 @@ export function SpaceSwitcher({
     action();
   }
 
-  const createBlocked = data.canCreate
-    ? null
-    : shared.length >= data.limit
-      ? formatMessage("spaces.create.limit", { count: formatNumber(data.limit) })
-      : t("spaces.create.notReady");
+  const createBlocked = createBlockedText(data);
 
   return (
     <>

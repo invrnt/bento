@@ -16,7 +16,7 @@ import { errorCode } from "../../onboarding/apiErrors";
 import { spaceName } from "../spaceModel";
 import { AdmitCard } from "./AdmitCard";
 import { spaceErrorText } from "./spaceErrors";
-import { personName, usePeople } from "./usePeople";
+import { admissionOutcome, personName, usePeople, wasInBefore } from "./usePeople";
 
 /** A space that was just created or renamed is still being published: how often, and how many times, to ask again. */
 const retryMs = 1_000;
@@ -30,7 +30,7 @@ export type InviteDialogProps = {
   space: Space;
 };
 
-type Admitted = { name: string; userId: number };
+type Admitted = { before: boolean; name: string; userId: number };
 
 /** "Invita a alguien a Familia": the code and the link; when somebody asks, the same dialog asks whether to admit. */
 export function InviteDialog({ invite: existing = null, onClose, space }: InviteDialogProps) {
@@ -92,14 +92,23 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
   // Another device of the organizer may be the one that let them in.
   const approved = invite?.approved ?? null;
   const guest: Admitted | null =
-    admitted ?? (approved ? { name: personName(approved), userId: approved.user_id } : null);
+    admitted ?? (approved ? { before: false, name: personName(approved), userId: approved.user_id } : null);
   const guestId = guest?.userId;
+  const guestBefore =
+    guest !== null &&
+    (guest.before || (invite !== null && wasInBefore(invite, people.data?.members ?? [], guest.userId)));
   const guestName = guest?.name;
   useEffect(() => {
-    if (guestId !== undefined && guestName !== undefined) setLastGuest({ name: guestName, userId: guestId });
-  }, [guestId, guestName]);
+    if (guestId === undefined || guestName === undefined) return;
+    // The keys that said "already in" go away once they are replaced: what was seen once stays.
+    setLastGuest((last) => ({
+      before: guestBefore || (last !== null && last.userId === guestId && last.before),
+      name: guestName,
+      userId: guestId,
+    }));
+  }, [guestBefore, guestId, guestName]);
   const person = guest ?? (over ? lastGuest : null);
-  const joined = over && people.data?.members.some((member) => member.user_id === person?.userId);
+  const before = guestBefore || (lastGuest !== null && lastGuest.userId === person?.userId && lastGuest.before);
   const requests = person || over ? [] : (invite?.requests.filter((request) => request.state === "pending") ?? []);
 
   const view = problem
@@ -108,9 +117,10 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
       ? "preparing"
       : person
         ? over
-          ? joined
-            ? "joined"
-            : "notJoined"
+          ? admissionOutcome(
+              { before, expiresAt: invite.expires_at, userId: person.userId },
+              people.data?.members ?? [],
+            )
           : "granting"
         : over
           ? "closed"
@@ -125,7 +135,7 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
   }, [view]);
 
   const names = { name: person?.name ?? "", space: name };
-  const again = view === "joined" || view === "notJoined" || view === "closed";
+  const again = view === "joined" || view === "notJoined" || view === "ended" || view === "closed";
 
   return (
     <Dialog
@@ -178,7 +188,14 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
             <Spinner className="mt-1 text-accent-ink" />
             <div>
               <p className="font-medium text-ink">{formatMessage("people.granting", names)}</p>
-              <p className="text-sm text-ink-muted">{t("people.granting.body")}</p>
+              <p className="text-sm text-ink-muted">
+                {formatMessage(
+                  before || people.data?.members.some((member) => member.user_id === person?.userId)
+                    ? "people.granting.member"
+                    : "people.granting.body",
+                  { date: formatDay(invite?.expires_at), space: name },
+                )}
+              </p>
             </div>
           </div>
         ) : null}
@@ -187,7 +204,12 @@ export function InviteDialog({ invite: existing = null, onClose, space }: Invite
         ) : null}
         {view === "notJoined" ? (
           <Callout role="status" title={formatMessage("people.notJoined", names)} tone="warning">
-            {t("people.notJoined.body")}
+            {formatMessage("people.notJoined.body", names)}
+          </Callout>
+        ) : null}
+        {view === "ended" ? (
+          <Callout role="status" title={formatMessage("people.inviteOver", names)} tone="neutral">
+            {formatMessage("people.inviteOver.body", names)}
           </Callout>
         ) : null}
         {view === "closed" ? (

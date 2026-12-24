@@ -6,7 +6,7 @@ import { CreateSpaceDialog } from "../../features/spaces/create/CreateSpaceDialo
 import { InviteDialog } from "../../features/spaces/people/InviteDialog";
 import { FakeHttpError, installMemoryStorage, sequence } from "../core/testkit";
 import { makeJoin, makeSpace, personalSpace } from "./fixtures";
-import { ana, makeInvite, makeMember, makeRequest, owned, routeSpaces, secretLink } from "./peopleKit";
+import { ana, makeInvite, makeMember, makeRequest, owned, routeSpaces, secretLink, tenEmojis } from "./peopleKit";
 
 const button = (name: RegExp | string) => screen.getByRole("button", { name });
 const onlyPersonal = { can_create: true, enabled: true, items: [personalSpace], limit: 4 };
@@ -70,9 +70,12 @@ describe("CreateSpaceDialog", () => {
     expect(await screen.findByText(/No llegó la confirmación de que Familia está listo/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Nombre" })).toBeDisabled();
 
-    api.on("GET /spaces", { ...onlyPersonal, items: [personalSpace, owned] });
     fireEvent.click(button("Reintentar"));
-    await waitFor(() => expect(props.onCreated).toHaveBeenCalledOnce());
+    expect(await screen.findByText("Comprobando si Familia ya se creó…")).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo("GET /spaces").length).toBeGreaterThan(1));
+    // It was not there at the first look: the engine finishes it a moment later.
+    api.on("GET /spaces", { ...onlyPersonal, items: [personalSpace, owned] });
+    await waitFor(() => expect(props.onCreated).toHaveBeenCalledOnce(), { timeout: 4_000 });
     expect(api.callsTo("POST /spaces")).toHaveLength(1);
   });
 });
@@ -115,8 +118,9 @@ describe("InviteDialog", () => {
   });
 
   it("turns into the request, then into the person being in", async () => {
-    const asked = makeInvite({ requests: [makeRequest()] });
-    const approved = makeInvite({ approved: { name: "Luis", user_id: 12 }, state: "approved" });
+    const expires_at = "2099-01-10T10:00:00Z";
+    const asked = makeInvite({ expires_at, requests: [makeRequest()] });
+    const approved = makeInvite({ expires_at, approved: { name: "Luis", user_id: 12 }, state: "approved" });
     const api = routeSpaces({
       "GET /spaces/spc_fam/invites": { items: [asked] },
       "POST /spaces/spc_fam/invites/inv_1/approve": () => {
@@ -124,7 +128,7 @@ describe("InviteDialog", () => {
         return approved;
       },
     });
-    render(<InviteDialog invite={makeInvite()} onClose={vi.fn()} space={owned} />);
+    render(<InviteDialog invite={makeInvite({ expires_at })} onClose={vi.fn()} space={owned} />);
     const dialog = screen.getByRole("dialog");
     expect(await within(dialog).findByText("Está en tus contactos de Telegram")).toBeInTheDocument();
     expect(within(dialog).queryByRole("img")).not.toBeInTheDocument();
@@ -132,10 +136,33 @@ describe("InviteDialog", () => {
     expect(await screen.findByText("Dando acceso a Luis…")).toBeInTheDocument();
 
     api.on("GET /spaces/spc_fam/invites", { items: [] });
-    api.on("GET /spaces/spc_fam/members", { items: [ana, makeMember({ name: "Luis", user_id: 12 })] });
+    api.on("GET /spaces/spc_fam/members", {
+      items: [ana, makeMember({ added_at: "2026-12-21T10:00:00Z", name: "Luis", user_id: 12 })],
+    });
     expect(await screen.findByText("Luis ya está en Familia", {}, { timeout: 7_000 })).toBeInTheDocument();
     expect(button("Invitar a otra persona")).toBeInTheDocument();
   }, 10_000);
+});
+
+describe("InviteDialog, giving access back", () => {
+  it("does not say that a member arrived when the invitation is over", async () => {
+    const keys = { safety_emojis: tenEmojis, sign_pub: "key_a", user_id: 9 };
+    const request = makeRequest({ is_contact: false, name: "Carlos", user_id: 9 });
+    const expires_at = "2099-01-10T10:00:00Z";
+    const asked = makeInvite({ expires_at, readmissions: [keys], requests: [request] });
+    const api = routeSpaces({
+      "GET /spaces/spc_fam/invites": { items: [asked] },
+      "POST /spaces/spc_fam/invites/inv_1/approve": () => {
+        api.on("GET /spaces/spc_fam/invites", { items: [] });
+        return asked;
+      },
+    });
+    render(<InviteDialog invite={asked} onClose={vi.fn()} space={owned} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Coinciden" }));
+    fireEvent.click(button("Devolver acceso"));
+    expect(await screen.findByText("La invitación de Carlos terminó")).toBeInTheDocument();
+    expect(screen.queryByText("Carlos ya está en Familia")).not.toBeInTheDocument();
+  });
 });
 
 describe("Ajustes › Espacios", () => {
@@ -169,7 +196,7 @@ describe("Ajustes › Espacios", () => {
       "DELETE /spaces/joins/join_1": makeJoin({ state: "cancelled" }),
       "GET /spaces/joins": { items: [makeJoin(), declined] },
     });
-    expect(await screen.findByText(/Luis cerró esta invitación/)).toBeInTheDocument();
+    expect(await screen.findByText(/Luis no te admitió o cerró esta invitación/)).toBeInTheDocument();
     fireEvent.click(button("Cancelar la solicitud para entrar a Club de lectura"));
     api.on("GET /spaces/joins", { items: [] });
     fireEvent.click(button("Cancelar solicitud"));
@@ -210,6 +237,26 @@ describe("Ajustes › Espacios", () => {
     expect(onNavigate).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" })[0]);
     expect(onNavigate).toHaveBeenCalledWith("/spaces/spc_fam/photos");
+  });
+
+  it("counts the requests in the limit, and keeps a dialog open while it works", async () => {
+    let answer: (join: unknown) => void = () => undefined;
+    open({
+      "DELETE /spaces/joins/join_1": () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      "GET /spaces": { ...onlyPersonal, can_create: false, items: [personalSpace, owned], limit: 2 },
+      "GET /spaces/joins": { items: [makeJoin()] },
+    });
+    expect(await screen.findByText(/Entre tus espacios y tus solicitudes ya llegas a 2/)).toBeInTheDocument();
+    fireEvent.click(button("Cancelar la solicitud para entrar a Club de lectura"));
+    fireEvent.click(button("Cancelar solicitud"));
+    expect(button("Seguir esperando")).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await act(async () => answer(makeJoin({ state: "cancelled" })));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("explains why another one cannot be created", async () => {

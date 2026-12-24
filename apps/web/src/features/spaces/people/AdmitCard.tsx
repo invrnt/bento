@@ -16,8 +16,8 @@ import { personName } from "./usePeople";
 
 export type AdmitCardProps = {
   invite: SpaceInvite;
-  /** They were let in; their keys may still take a while. */
-  onAdmitted: (person: { name: string; userId: number }) => void;
+  /** They were let in; their keys may still take a while. `before`: they were already in and get their access back. */
+  onAdmitted: (person: { before: boolean; name: string; userId: number }) => void;
   /** Read the invitations again. */
   onChanged: () => Promise<void>;
   request: SpaceInviteRequest;
@@ -54,7 +54,7 @@ export function AdmitCard({ invite, onAdmitted, onChanged, request, space }: Adm
           sign_pub: keys?.sign_pub ?? null,
           user_id: request.user_id,
         });
-        onAdmitted({ name, userId: request.user_id });
+        onAdmitted({ before: readmission !== null, name, userId: request.user_id });
       } else {
         await spacesApi.rejectRequest(space.id, invite.id, request.user_id);
         showToast({ message: formatMessage("people.request.rejected", { name }) });
@@ -76,15 +76,18 @@ export function AdmitCard({ invite, onAdmitted, onChanged, request, space }: Adm
             {formatMessage(readmission ? "people.readmit.title" : "people.request.wants", names)}
           </h3>
           {request.username ? <p className="truncate text-sm text-ink-muted">@{request.username}</p> : null}
-          <p
-            className={cx(
-              "mt-1 flex items-start gap-1.5 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
-              request.is_contact ? "text-success-ink" : "text-warning-ink",
-            )}
-          >
-            {request.is_contact ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
-            {t(request.is_contact ? "people.request.contact" : "people.request.stranger")}
-          </p>
+          {/* The engine does not know it for someone who is already in. */}
+          {readmission ? null : (
+            <p
+              className={cx(
+                "mt-1 flex items-start gap-1.5 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
+                request.is_contact ? "text-success-ink" : "text-warning-ink",
+              )}
+            >
+              {request.is_contact ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+              {t(request.is_contact ? "people.request.contact" : "people.request.stranger")}
+            </p>
+          )}
         </div>
       </div>
 

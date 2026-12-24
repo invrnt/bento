@@ -7,7 +7,7 @@ import { Button } from "../../../components/Button";
 import { EmptyState } from "../../../components/States";
 import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
-import { formatMessage, formatNumber } from "../../../lib/format";
+import { formatMessage } from "../../../lib/format";
 import { spaceHref } from "../../../lib/spacePath";
 import { errorCode } from "../../onboarding/apiErrors";
 import { CreateSpaceDialog } from "../../spaces/create/CreateSpaceDialog";
@@ -17,6 +17,7 @@ import { spaceErrorText } from "../../spaces/people/spaceErrors";
 import { SpaceTile } from "../../spaces/SpaceTile";
 import {
   attentionText,
+  createBlockedText,
   endedSpaces,
   endedText,
   mountedSharedSpaces,
@@ -43,11 +44,7 @@ export function SpacesSection({ onNavigate }: SpacesSectionProps) {
   const failed = data.joins.filter((join) => ["expired", "failed", "rejected"].includes(join.state));
   const joins = [...waiting, ...failed];
   const ended = endedSpaces(data);
-  const blocked = data.canCreate
-    ? null
-    : spaces.length + waiting.length >= data.limit
-      ? formatMessage("spaces.create.limit", { count: formatNumber(data.limit) })
-      : t("spaces.create.notReady");
+  const blocked = createBlockedText(data);
 
   async function dismiss(space: Space) {
     try {

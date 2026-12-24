@@ -4,6 +4,8 @@ import type { esSpacesPeople } from "../es/spacesPeople";
 export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "createSpace.body":
     "Everyone you invite will see and be able to add photos and files here. Your personal space is still only yours.",
+  "createSpace.checking": "Checking whether {name} was already created…",
+  "createSpace.checking.body": "If it doesn’t show up in a few seconds, Bento will create it again.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Amber",
   "createSpace.color.green": "Green",
@@ -38,6 +40,11 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "inviteSpace.step3": "You decide whether to let them in.",
   "inviteSpace.steps.label": "How it works",
   "inviteSpace.title": "Invite someone to {name}",
+  "people.access.cancel.body":
+    "You already let {name} in. If you cancel now, that Telegram account won’t be able to join {space}, not even with another invitation.",
+  "people.access.cancel.confirm": "Cancel access",
+  "people.access.cancel.title": "Cancel access for {name}?",
+  "people.access.cancelled": "Access for {name} was cancelled",
   "people.alone": "It’s only you for now. Invite someone to start sharing.",
   "people.delete": "Delete {space}…",
   "people.delete.body.one": "The files will be deleted from Telegram. This can’t be undone.",
@@ -54,7 +61,10 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.edit.save": "Save",
   "people.full": "There are already {count} people, the maximum.",
   "people.granting": "Giving {name} access…",
-  "people.granting.body": "If Bento isn’t open on their side, they’ll get in as soon as they open it.",
+  "people.granting.body":
+    "They’ll get in as soon as they open Bento. They have until {date}: if they don’t open it before then, that Telegram account won’t be able to join {space}.",
+  "people.granting.member":
+    "They’ll have it as soon as they open Bento. If they don’t open it before {date}, they’ll stay in {space} without access and you can send them another invitation.",
   "people.invitation.cancel": "Cancel",
   "people.invitation.cancel.approved": "Cancel access for {name}",
   "people.invitation.cancel.body":
@@ -68,6 +78,9 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.invitations.body": "Each one works for one person.",
   "people.invitations.title": "Invitations",
   "people.invite": "Invite",
+  "people.inviteOver": "The invitation for {name} ended",
+  "people.inviteOver.body":
+    "They’re still in {space}. If their Bento can’t see what’s new, send them another invitation.",
   "people.joined": "{name} is now in {space}",
   "people.keep": "Go back",
   "people.keyChanged": "{name}’s security changed. Verify again.",
@@ -106,7 +119,8 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.mismatch.remove": "Remove {name}…",
   "people.mismatch.title": "The emojis don’t match",
   "people.notJoined": "{name} didn’t get in",
-  "people.notJoined.body": "The invitation ended first. You can invite them again.",
+  "people.notJoined.body":
+    "The invitation ended first. That Telegram account can’t join {space} any more: invite another account of theirs or create a new space.",
   "people.notify": "Tell me what’s new",
   "people.notify.body": "At most one notification a day per person when they add something. Only on this device.",
   "people.notify.failed": "The notification setting could not be changed. Try again.",
@@ -114,6 +128,9 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.readmit.admit": "Give access back",
   "people.readmit.body":
     "They are already in {space}, but their Bento lost access. Before giving it back, compare these emojis in person or on a call: that way you know it really is {name}.",
+  "people.readmit.cancel.body":
+    "{name} will stay in {space}, but their Bento won’t get access back with this invitation. You can send them another one whenever you want.",
+  "people.readmit.cancel.title": "Stop giving {name} access back?",
   "people.readmit.different":
     "Don’t give access back: the request may come from someone else. If you think someone is using {name}’s account, remove it from {space}. That Telegram account can’t come back to this space: to keep sharing, create a new space or invite another account of theirs.",
   "people.readmit.reject": "Don’t give it back",
@@ -131,6 +148,11 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.repair.confirm": "Repair",
   "people.repair.explain":
     "Bento will renew access for the people who are in {space} now. Nobody leaves and nothing is lost.",
+  "people.repair.lost.body":
+    "A key of {space} is missing. If you have Bento on another device, open it first: it may recover the key by itself.",
+  "people.repair.lost.confirm": "Repair anyway",
+  "people.repair.lost.final":
+    "If you repair now, Bento will remove the person whose Bento sent that key, and that Telegram account won’t be able to come back. What was added with the missing key will be lost if it isn’t recovered.",
   "people.repair.needed": "Access to {space} needs repairing",
   "people.repair.needed.member": "Ask {owner} to open People and choose “Repair access”.",
   "people.repair.title": "Repair access to {space}?",
@@ -156,6 +178,7 @@ export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "people.verify.body":
     "Check with {name}, in person or on a call, that they see the same emojis in their Bento. That way you know nobody got in between.",
   "people.verify.changed": "The emojis changed while you were comparing. Compare them again.",
+  "people.verify.clearFailed": "{name} could not be unmarked as verified. Do it from their options in People.",
   "people.verify.cleared": "{name} is no longer marked as verified",
   "people.verify.done": "{name} is verified",
   "people.verify.title": "Verify {name}",

@@ -1,6 +1,6 @@
 import { Check, Copy, QrCode as QrIcon } from "lucide-react";
 import { useState } from "react";
-import type { SpaceInvite } from "../../../api/spaces";
+import type { SpaceInvite, SpaceMember } from "../../../api/spaces";
 import { Button } from "../../../components/Button";
 import { Spinner } from "../../../components/Spinner";
 import { t } from "../../../i18n/dictionary";
@@ -10,19 +10,27 @@ import { personName } from "./usePeople";
 
 export type InvitationListProps = {
   invites: SpaceInvite[];
+  members: SpaceMember[];
   onCancel: (invite: SpaceInvite) => void;
   /** Its code and link again. */
   onShow: (invite: SpaceInvite) => void;
+  /** The name of the space. */
+  space: string;
 };
 
 /** Personas › Invitaciones: the open ones, and those of someone who was let in and is still on the way. */
-export function InvitationList({ invites, onCancel, onShow }: InvitationListProps) {
+export function InvitationList({ invites, members, onCancel, onShow, space }: InvitationListProps) {
   return (
     <ul className="divide-y divide-line">
       {invites.map((invite) => (
         <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3" key={invite.id}>
           {invite.approved ? (
-            <GrantingRow invite={invite} onCancel={onCancel} />
+            <GrantingRow
+              invite={invite}
+              member={members.some((member) => member.user_id === invite.approved?.user_id)}
+              onCancel={onCancel}
+              space={space}
+            />
           ) : (
             <OpenRow invite={invite} onCancel={onCancel} onShow={onShow} />
           )}
@@ -32,7 +40,11 @@ export function InvitationList({ invites, onCancel, onShow }: InvitationListProp
   );
 }
 
-function OpenRow({ invite, onCancel, onShow }: { invite: SpaceInvite } & Omit<InvitationListProps, "invites">) {
+function OpenRow({
+  invite,
+  onCancel,
+  onShow,
+}: { invite: SpaceInvite } & Pick<InvitationListProps, "onCancel" | "onShow">) {
   const [copied, setCopied] = useState(false);
   const link = invite.web_link ?? invite.link;
   const created = formatDay(invite.created_at);
@@ -73,7 +85,18 @@ function OpenRow({ invite, onCancel, onShow }: { invite: SpaceInvite } & Omit<In
   );
 }
 
-function GrantingRow({ invite, onCancel }: { invite: SpaceInvite; onCancel: (invite: SpaceInvite) => void }) {
+function GrantingRow({
+  invite,
+  member,
+  onCancel,
+  space,
+}: {
+  invite: SpaceInvite;
+  /** They are in the space already: running out of time leaves them there, instead of out for good. */
+  member: boolean;
+  onCancel: (invite: SpaceInvite) => void;
+  space: string;
+}) {
   const name = personName(invite.approved);
   return (
     <>
@@ -81,7 +104,12 @@ function GrantingRow({ invite, onCancel }: { invite: SpaceInvite; onCancel: (inv
         <Spinner className="mt-1 text-accent-ink" />
         <div className="min-w-0">
           <p className="text-base font-medium text-ink">{formatMessage("people.granting", { name })}</p>
-          <p className="text-sm text-ink-muted">{t("people.granting.body")}</p>
+          <p className="text-sm text-ink-muted">
+            {formatMessage(member ? "people.granting.member" : "people.granting.body", {
+              date: formatDay(invite.expires_at),
+              space,
+            })}
+          </p>
         </div>
       </div>
       <Button

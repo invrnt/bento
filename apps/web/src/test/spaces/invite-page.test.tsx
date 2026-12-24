@@ -20,7 +20,10 @@ const makeFamilyJoin = (overrides = {}) =>
   makeJoin({ owner: { name: "Ana" }, space: { color: "shu", name: "Familia" }, space_id: "spc_fam", ...overrides });
 const button = (name: RegExp | string) => screen.getByRole("button", { name });
 
-function open(routes: Record<string, unknown> = {}, props: { link?: string | null; member?: boolean } = {}) {
+function open(
+  routes: Record<string, unknown> = {},
+  props: { link?: string | null; locked?: boolean; member?: boolean } = {},
+) {
   const api = routeSpaces({ "POST /spaces/joins/preview": makePreview(), ...routes }, [personalSpace]);
   const handlers = { onBack: vi.fn(), onOpenSpace: vi.fn(), onSetUp: vi.fn() };
   render(<InvitePage link={secretLink} member {...props} {...handlers} />);
@@ -75,6 +78,33 @@ describe("InvitePage", () => {
     expect(screen.queryByRole("button", { name: "Pedir entrar" })).not.toBeInTheDocument();
     fireEvent.click(button("Conectar mi Telegram"));
     expect(onSetUp).toHaveBeenCalled();
+  });
+
+  it("asks to unlock the cloud when it is closed on this device", async () => {
+    const preview = makePreview({ can_join: false, reason: "vault_not_ready" });
+    const { onSetUp } = open({ "POST /spaces/joins/preview": preview }, { locked: true, member: false });
+    expect(await screen.findByText(/primero desbloquea tu nube/)).toBeInTheDocument();
+    expect(screen.queryByText(/conectar tu Telegram/)).not.toBeInTheDocument();
+    fireEvent.click(button("Desbloquear mi nube"));
+    expect(onSetUp).toHaveBeenCalled();
+  });
+
+  it("suggests cancelling a request when they fill the limit", async () => {
+    open({
+      "GET /spaces/joins": { items: [makeJoin()] },
+      "POST /spaces/joins/preview": makePreview({ can_join: false, reason: "limit" }),
+    });
+    expect(await screen.findByText(/cancela antes una solicitud en Ajustes › Espacios/)).toBeInTheDocument();
+  });
+
+  it("says what a closed invitation means for someone who had been let in", async () => {
+    const closed = makeFamilyJoin({
+      error: { code: "space_invite_revoked", details: {}, message: "" },
+      state: "rejected",
+    });
+    open({ "GET /spaces/joins/join_1": closed, "POST /spaces/joins": makeFamilyJoin() });
+    fireEvent.click(await screen.findByRole("button", { name: "Pedir entrar" }));
+    expect(await screen.findByText(/Si ya te había admitido, esta cuenta de Telegram no podrá/)).toBeInTheDocument();
   });
 
   it.each([
@@ -142,10 +172,10 @@ describe("InvitePage", () => {
     fireEvent.change(field, { target: { value: "https://bento.example/" } });
     fireEvent.click(button("Ver invitación"));
     expect(screen.getByText(/El enlace está incompleto/)).toBeInTheDocument();
-    fireEvent.change(field, { target: { value: secretLink } });
+    fireEvent.change(field, { target: { value: `Entra aquí: ${secretLink} ` } });
     fireEvent.click(button("Ver invitación"));
     expect(await screen.findByRole("heading", { name: "Ana te invita a Familia" })).toBeInTheDocument();
-    expect(api.callsTo("POST /spaces/joins/preview")[0].body).toEqual({ link: secretLink });
+    expect(api.callsTo("POST /spaces/joins/preview")[0].body).toEqual({ link: "bento://invite?v=1&d=secreto" });
   });
 
   it("tries again when the invitation could not be read", async () => {

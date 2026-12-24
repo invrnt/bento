@@ -47,7 +47,8 @@ Switcher › `Crear un espacio compartido…` → one dialog:
 - Title "Un espacio para compartir". Body: "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo."
 - Field `Nombre` (prefilled "Familia"), four color dots, primary `Crear espacio`.
 - Progress "Creando Familia…" (≤ 10 s), then the app switches to the new space and opens **Invitar** directly.
-- Limit reached: "Puedes tener hasta 4 espacios compartidos."
+- Limit reached: "Puedes tener hasta 4 espacios compartidos." Requests to join under way count too; with any: "Entre tus espacios y tus solicitudes ya llegas a 4, el máximo. Cancela una solicitud en Ajustes › Espacios."
+- No answer from Telegram: retrying first looks for the space for a few seconds ("Comprobando si Familia ya se creó…") and only then creates it again.
 
 ## Inviting someone
 
@@ -62,8 +63,10 @@ Personas › `Invitar` (organizer only) opens a dialog:
 
 - Telegram photo, name, `@usuario`, and one of: "Está en tus contactos de Telegram" (success tone) or "No está en tus contactos de Telegram. Admítelo solo si sabes quién es." (warning tone).
 - Buttons `Admitir` (primary) and `No lo conozco`.
-- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". If the other person's device is offline: "Carlos entrará en cuanto abra Bento."
+- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". While they have not arrived: "Entrará en cuanto abra Bento. Tiene hasta el 14 de diciembre: si no lo abre antes, esa cuenta de Telegram no podrá entrar a Familia."
 - Open invitations are listed under Personas › Invitaciones with `Copiar enlace` and `Cancelar`.
+- **Cancelling after admitting** shuts that Telegram account out of the space for good, so it has its own question: "¿Cancelar el acceso de Carlos? Ya admitiste a Carlos. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación." The same happens when the invitation expires first. Someone who was already in the space and only gets their access back stays in it, and the text says that instead.
+- "Carlos ya está en Familia" is said only of someone new who arrived in time. When the invitation of someone who was already in ends: "La invitación de Carlos terminó".
 
 ## Accepting an invitation
 
@@ -100,6 +103,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 - **Personas**: rows with photo, name, `Organizadora`/`Miembro`, "Tú" on the own row, and a check mark when verified. Row menu: `Verificar…`, and for the organizer `Quitar de Familia…`.
 - **Solicitudes** and **Invitaciones** (organizer): as above.
 - `Avisarme de novedades` switch.
+- `Reparar acceso` (organizer): "Bento renovará el acceso de las personas que están ahora en Familia. Nadie sale y no se pierde nada." When a key of the space is missing, that is not true: the question, in danger tone, says that the person whose Bento sent that key is removed and that account cannot come back, and that what was added with the missing key is lost if nobody recovers it. It first suggests opening Bento on the person's other devices.
 - Danger zone: `Salir de Familia…` (members) or `Eliminar Familia…` (organizer).
 
 **Verificar.** A dialog with ten emojis in two rows: "Comprueba con Carlos, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio." Buttons `Coinciden` / `No coinciden` (the latter explains, to the organizer: "Quita a Carlos de Familia. Esa cuenta de Telegram no podrá volver a este espacio: para seguir compartiendo, crea un espacio nuevo o invita a otra cuenta suya."; to anyone else: "Avisa a Ana, que organiza Familia."). In this version a removed account cannot rejoin the same space, so never suggest inviting it again. If a verified person's emojis change: attention item "La seguridad de Carlos cambió. Vuelve a verificar."
