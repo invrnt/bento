@@ -1,10 +1,15 @@
 package dev.bento.feature.search
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -13,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTouchInput
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.feature.files.Destination
@@ -60,6 +66,23 @@ class SearchUiTest {
             listOf("recent:factura luz", "remove:factura luz", "clear", "kind:Sheets", "year:2024", "folder:f"),
             log
         )
+    }
+
+    @Test
+    fun keepsTheQueryItWasOpenedWith() {
+        var state by mutableStateOf(SearchState())
+        val actions = SearchActions(onQuery = { state = state.copy(query = it) })
+        compose.setContent {
+            // As SearchScreen: the query of the route arrives once the empty field is already there.
+            LaunchedEffect(Unit) { state = state.copy(query = "factura") }
+            BentoTheme { SearchContent(state, actions, autoFocus = false) }
+        }
+        compose.onNode(hasSetTextAction()).assert(hasText("factura"))
+        assertEquals("factura", state.query)
+
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.waitForIdle()
+        assertEquals("", state.query)
     }
 
     @Test

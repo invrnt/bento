@@ -294,7 +294,7 @@ class PhotoBackupJourneysTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.addMonitor(picker)
         try {
-            firstRunWithoutBackup()
+            journey.firstRunWithoutBackup()
             journey.navigate(Route.Photos)
             journey.waitText("Subir fotos", 60_000)
             compose.onAllNodes(hasText("Subir fotos") and hasClickAction()).onFirst().performClick()
@@ -363,7 +363,7 @@ class PhotoBackupJourneysTest {
         assertEquals("detail points at the previous version", original.id, detail.previousVersionId)
 
         journey.navigate(Route.Viewer(edited.id))
-        openViewerInfo()
+        journey.openViewerInfo()
         journey.waitText("Versión editada · la anterior está en la Papelera", 30_000)
         journey.capture("p12-edited-version")
     }
@@ -377,16 +377,6 @@ class PhotoBackupJourneysTest {
         "Se respaldará 1 elemento"
     } else {
         "Se respaldarán ${count.es()} elementos"
-    }
-
-    private fun firstRunWithoutBackup() {
-        journey.launch()
-        journey.waitText("Empezar", 90_000)
-        journey.tap("Empezar")
-        journey.signInWithPhone()
-        journey.waitText("Respalda este teléfono", 180_000)
-        journey.tap("Ahora no", 90_000)
-        journey.finishOnboarding()
     }
 
     private fun rowDescription(name: String): String =
@@ -406,18 +396,6 @@ class PhotoBackupJourneysTest {
         tileNodes(
             id
         ).firstOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
-
-    /** Detalles from the viewer's overflow (the chrome shows on a tap when hidden). */
-    private fun openViewerInfo() {
-        journey.waitFor(hasTestTag("viewer:pager"), 30_000)
-        if (compose.onAllNodes(hasContentDescription("Más opciones")).fetchSemanticsNodes().isEmpty()) {
-            device.click(device.displayWidth / 2, device.displayHeight / 2)
-        }
-        journey.waitFor(hasContentDescription("Más opciones"), 10_000)
-        compose.onNode(hasContentDescription("Más opciones") and hasClickAction()).performClick()
-        journey.tap("Detalles", 10_000)
-        journey.waitFor(hasTestTag("viewer:info"), 10_000)
-    }
 
     private fun status(): BackupStatus = runBlocking { backup.status() }
 

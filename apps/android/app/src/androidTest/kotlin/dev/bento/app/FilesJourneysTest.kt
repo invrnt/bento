@@ -37,9 +37,6 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import dev.bento.api.generated.FolderCreateRequest
 import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.regex.Pattern
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -208,7 +205,7 @@ class FilesJourneysTest {
     @Test
     fun j09_searchDesktopOcr() {
         joinHostCloud()
-        uploadToDesktop("recibo-noviembre.png", png())
+        HostDevice.desktop.upload("recibo-noviembre.png", png(), "image/png")
         // Uploads through the HTTP API do not queue OCR by themselves (backend gap, see the handoff): the desktop's
         // own maintenance action queues it, as `Reindexar` would.
         HostDevice.desktop.call("POST", "/admin/reindex")
@@ -375,25 +372,6 @@ class FilesJourneysTest {
         val bitmap = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         Canvas(bitmap).drawText("FACTURA DE LUZ", 40f, 200f, Paint().apply { textSize = 64f })
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-    }
-
-    /** `POST /api/assets/upload` on the host desktop (multipart), as its own UI would. */
-    private fun uploadToDesktop(name: String, bytes: ByteArray) {
-        val boundary = "bento${System.nanoTime()}"
-        val connection = URL("http://127.0.0.1:8791/api/assets/upload").openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("X-Bento-Client", "web")
-        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-        DataOutputStream(connection.outputStream).use { out ->
-            out.writeBytes(
-                "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\n" +
-                    "Content-Type: image/png\r\n\r\n"
-            )
-            out.write(bytes)
-            out.writeBytes("\r\n--$boundary--\r\n")
-        }
-        check(connection.responseCode < 400) { "desktop upload → ${connection.responseCode}" }
     }
 
     /** Opens an item menu, retrying while a previous sheet is still animating away. */

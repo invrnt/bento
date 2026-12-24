@@ -73,7 +73,7 @@ The journeys of [testing/android-journeys.md](../testing/android-journeys.md) ru
 |---|---|---|
 | [feature/pairing/e2e](../../apps/android/feature/pairing/e2e/README.md) | 1-4, 13-15 (first run, join by code and by App Link, recovery, phone as host, removal, session revoked) | `trust_host.ts`: fake cloud, relay double, two headless desktops |
 | [feature/files/e2e](../../apps/android/feature/files/e2e/README.md) | 6, 8, 9 (share to Bento, Archivos, search of desktop OCR) | `files_host.ts`: fake cloud, one headless desktop |
-| [feature/spaces/e2e](../../apps/android/feature/spaces/e2e/README.md) | S12, S12b (a backup folder pointed at a shared space), with shared spaces on through the debug option `spaces` | `spaces_host.ts`: fake cloud, one headless desktop of another person |
+| [feature/spaces/e2e](../../apps/android/feature/spaces/e2e/README.md) | S1, S2, S4, S11, S12, S12b (join a shared space, a new phone, removal, safety emojis, a backup folder pointed at a space), with shared spaces on through the debug option `spaces` | `spaces_host.ts`: fake cloud, relay double, two headless desktops of two people |
 
 ```sh
 cd apps/android

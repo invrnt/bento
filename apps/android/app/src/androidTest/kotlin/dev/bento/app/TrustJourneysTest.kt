@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -72,8 +73,12 @@ class TrustJourneysTest {
         journey.waitText("Enviar código")
         journey.capture("j01-2-signin")
         journey.signInWithPhone()
-        journey.waitText("Creando tu nube", 30_000)
-        journey.capture("j01-3-creating")
+        // A fast phone creates the cloud before this can see it: the next screen is as good.
+        val creating = hasText("Creando tu nube")
+        journey.waitFor(creating or hasText("Respalda este teléfono"), 30_000)
+        if (compose.onAllNodes(creating, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
+            journey.capture("j01-3-creating")
+        }
         // Respalda este teléfono: left off here; BackupJourneysTest turns it on with full media access.
         journey.tap("Ahora no", 90_000)
         val spoken = journey.description("Código de recuperación: ")
@@ -109,19 +114,12 @@ class TrustJourneysTest {
         requireHost()
         val desktop = HostDevice.desktop
         desktop.ensureVault()
-        val pairing = desktop.call("POST", "/pairing/host")
-        journey.launch()
-        journey.tap("Ya uso Bento en otro dispositivo", 90_000)
-        journey.tap("Escribir el código")
-        journey.type("Código de emparejamiento", pairing.getString("code"))
-        journey.tap("Unirme")
-        journey.waitText("Confirma en tu computador", 60_000)
-        journey.capture("j02-sas")
-        val phoneSas = journey.description("Emojis de verificación")
-        val hostSas = desktop.waitPairing(pairing.getString("id"), "awaiting_approval").getJSONArray("sas")
-        for (i in 0 until hostSas.length()) assertTrue(phoneSas.contains(hostSas.getString(i)))
-        desktop.call("POST", "/pairing/${pairing.getString("id")}/approve")
-        journey.inLibrary(120_000)
+        journey.joinByCode(desktop) { pairing ->
+            journey.capture("j02-sas")
+            val phoneSas = journey.description("Emojis de verificación")
+            val hostSas = pairing.getJSONArray("sas")
+            for (i in 0 until hostSas.length()) assertTrue(phoneSas.contains(hostSas.getString(i)))
+        }
         val account = runBlocking { journey.phone.accountStatus() }
         assertEquals("signed in through the forwarded login token", "authorized", account.step)
         // A file added on the desktop reaches the phone while it is in the foreground.
