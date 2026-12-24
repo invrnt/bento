@@ -75,7 +75,7 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.waiting.body": "We let {owner} know. You can close this screen: we’ll tell you when they let you in.",
   "joinSpace.waiting.cancel": "Cancel request",
   "joinSpace.waiting.emojis":
-    "Once you’re in, you and {owner} can compare these emojis in People › Verify, to check that nobody got in between:",
+    "Once you’re in, you and {owner} can compare these emojis in People\u00a0› Verify, to check that nobody got in between:",
   "joinSpace.waiting.title": "Waiting to be let into {space}",
   "joinSpace.waiting.until": "If nobody answers before {date}, the request expires.",
 };

@@ -942,11 +942,15 @@ async fn someone_who_was_already_in_is_told_to_compare_the_emojis() {
     api.on("GET", "/spaces/joins", one(json!({"items": [again.clone()]})));
     api.on("POST", "/spaces/joins", one(again));
     let listed = api.cli(&["spaces", "joins"], "").await;
-    assert!(listed.stdout.contains("devuelvan el acceso"), "{}", listed.stdout);
+    assert!(
+        listed.stdout.contains("Waiting to get access again"),
+        "{}",
+        listed.stdout
+    );
     let asked = api.cli(&["spaces", "join", LINK], "").await;
     assert_eq!(asked.code, 0, "{}", asked.stderr);
     assert!(
-        asked.stderr.contains("Para devolverte el acceso, Ana"),
+        asked.stderr.contains("To give you access again, Ana"),
         "{}",
         asked.stderr
     );

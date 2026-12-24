@@ -149,7 +149,7 @@ describe("App in English", () => {
       />,
     );
     expect(await screen.findByRole("button", { name: "Empty trash" })).toBeInTheDocument();
-    expect(screen.getAllByText("Deletes on November 19")).not.toHaveLength(0);
+    expect(screen.getAllByText(/^Deletes on Nov 19/)).not.toHaveLength(0);
     expect(screen.getByText(/Deleted on October 20/)).toBeInTheDocument();
     expectNoSpanishCopy();
   });

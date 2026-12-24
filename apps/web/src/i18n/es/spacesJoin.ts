@@ -74,7 +74,7 @@ export const esSpacesJoin = {
   "joinSpace.waiting.body": "Avisamos a {owner}. Puedes cerrar esta pantalla: te avisaremos cuando te admita.",
   "joinSpace.waiting.cancel": "Cancelar solicitud",
   "joinSpace.waiting.emojis":
-    "Cuando entres, tú y {owner} podrán comparar estos emojis en Personas › Verificar, para comprobar que nadie se metió en medio:",
+    "Cuando entres, tú y {owner} podrán comparar estos emojis en Personas\u00a0› Verificar, para comprobar que nadie se metió en medio:",
   "joinSpace.waiting.title": "Esperando a que te admitan en {space}",
   "joinSpace.waiting.until": "Si nadie responde antes del {date}, la solicitud caduca.",
 } as const;
