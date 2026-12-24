@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status: planned (2026-12-07); Stages 32–36 built in the engine and its HTTP API behind `spaces_enabled` (2026-12-23); the clients (Stages 37–39) are under way; the Stage 31 spike has not run. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
+Status (2026-12-24): Stages 32–39 are merged, on the engine, the web, the desktop, Android and the CLI, behind `spaces_enabled`; the security review is done. Stage 40 lacks two things: the [pass on real Telegram](../../scripts/spaces-real-telegram/README.md), which also answers Stage 31 (its spike never ran), and turning the flag on. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -498,7 +498,8 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
 - The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
 - An independent security review of Stages 34–35, findings fixed.
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.
-- A real-Telegram pass with two people and three devices: S1, S2, S4, S10.
+- A real-Telegram pass with two people and three devices: S1, S2, S4, S10. **Pending.** A maintainer runs it by hand with
+  secondary accounts: [runbook](../../scripts/spaces-real-telegram/README.md). It also records what it can of T1–T8.
 - Then `spaces_enabled` defaults to `true`, the changelog and roadmap are updated, and the deferred lists drop the item.
 
 ### Stage 41. Instant copy (optional)

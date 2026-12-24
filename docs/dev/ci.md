@@ -192,6 +192,10 @@ texts cut with an ellipsis; and also what the keyboard found in each dialog (`fo
 Playwright is a dependency of that script only, with its own `bun.lock`. The selectors are the texts of the i18n
 dictionary, so new wording does not break them.
 
+`-f part=real-telegram-dry-run` runs something else on the same engine: the
+[manual pass on real Telegram](../../scripts/spaces-real-telegram/README.md) in its dry mode, with two and with three
+accounts of the fake cloud. It proves that script before a maintainer uses it; no job signs in to Telegram.
+
 ## The required check
 
 A repository ruleset on `main` requires the `CI result` check and linear history. Pull requests are squash-merged;

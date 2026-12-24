@@ -33,7 +33,7 @@ export function sanitize(text: string): string {
     .replace(/[A-Za-z0-9_=-]{24,}/g, (token) => (PLAIN_NAME.test(token) ? token : "<secret>"))
     .replace(/(?<![\w/])@[A-Za-z]\w{3,}/g, "<user>")
     .replace(/(?<![\w.])[+-]?\d(?:[ ()]?\d){6,}(?![\w.])/g, "<number>")
-    .replace(/[\p{Extended_Pictographic}\u200d\ufe0f]+/gu, "<emoji>");
+    .replace(/(?:\p{Extended_Pictographic}|\u200d|\ufe0f)+/gu, "<emoji>");
 }
 
 /** The name of a Telegram or Bento error, or `other`: its details may say more than that. */
