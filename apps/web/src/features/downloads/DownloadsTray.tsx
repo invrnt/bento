@@ -56,6 +56,7 @@ export function DownloadsTrayView({ entries }: { entries: DownloadEntry[] }) {
     <section
       aria-label={t("downloads.trayLabel")}
       className="fixed bottom-4 right-4 z-50 grid w-[min(24rem,calc(100vw-2rem))] gap-3 rounded-xl border border-line bg-raised p-4 shadow-lg"
+      data-corner-tray
     >
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="mt-0.5 text-ink-muted">
