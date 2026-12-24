@@ -190,10 +190,21 @@ export const esEveryday = {
   "share.cancel": "Cancelar",
   "share.caption.label": "Mensaje (opcional)",
   "share.caption.placeholder": "Añade un comentario",
+  "share.close": "Cerrar",
+  "share.failedAfterClose": "No se pudo enviar a {chat}. {reason}",
+  "share.instantNotice":
+    "Si ya enviaste este archivo antes, Telegram reenvía esa copia al instante, sin volver a subirla.",
   "share.plaintextNotice": "Se enviará una copia sin cifrar a ese chat.",
   "share.send": "Enviar",
+  "share.sendingHint":
+    "Subiendo el archivo. Con videos largos puede tardar unos minutos; puedes cerrar esta ventana y el envío seguirá.",
   "share.sent": "Enviado a {chat}",
+  "share.sentInstantly": "Enviado al instante a {chat}",
   "share.title": "Enviar por Telegram",
+  "share.version.label": "Qué enviar",
+  "share.version.original": "Original",
+  "share.version.playback": "Versión ligera",
+  "share.version.playbackHint": "El video en 720p: se sube mucho más rápido y gasta menos datos.",
 
   "import.action": "Importar de Telegram…",
   "import.allVisibleSelected": "Seleccionaste los {count} elementos visibles.",

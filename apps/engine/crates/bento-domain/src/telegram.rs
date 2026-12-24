@@ -54,6 +54,44 @@ pub struct InboxItem {
     pub reactions: Vec<String>,
 }
 
+/// A plaintext copy of a file that already sits in a Telegram chat: one Bento sent there, or the message a file was
+/// imported from. Sending it again to any chat reuses Telegram's own copy, with no upload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelegramFileCopy {
+    pub chat_id: i64,
+    pub message_id: i64,
+    /// The document's file name: the recipient sees it, so a copy only stands in for a file of the same name.
+    pub filename: String,
+    pub size_bytes: i64,
+}
+
+/// What a recipient's Telegram app needs to show a file: its type and, for a video, how to play it inline.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OutgoingFile {
+    pub filename: String,
+    pub mime_type: Option<String>,
+    pub video: Option<VideoDetails>,
+}
+
+/// Display size (rotation applied) and length of a video, so Telegram shows it as a playable video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VideoDetails {
+    pub duration_ms: i64,
+    pub width: i64,
+    pub height: i64,
+}
+
+/// `sync_state` key prefix (device-local) of the [`TelegramFileCopy`] of a file, by the sha256 of its content.
+pub const FILE_COPY_KEY_PREFIX: &str = "telegram_copy:";
+
+/// The `sync_state` key of the Telegram copy of the content with this sha256.
+pub fn file_copy_key(sha256: &str) -> String {
+    format!("{FILE_COPY_KEY_PREFIX}{sha256}")
+}
+
+/// Video types Telegram apps play inline; any other video still goes as a plain file.
+pub const INLINE_VIDEO_MIME_TYPES: [&str; 2] = ["video/mp4", "video/quicktime"];
+
 /// Offset the Bot API and Telethon add to the ids of channels: `-100xxxxxxxxxx`.
 const MARKED_CHANNEL_OFFSET: i64 = 1_000_000_000_000;
 

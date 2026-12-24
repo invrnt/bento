@@ -17,6 +17,9 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Backend**: sending a file through Telegram again, to any chat, is instant: Telegram reuses the copy from the first
+  send (or the message an imported file came from) with nothing uploaded. Videos arrive as videos that play in the
+  chat, and a video with a lighter 720p copy can send that instead.
 - **CLI**: shared spaces, where the engine has them turned on (they are still off by default): `bento spaces …` to
   create one, invite, let people in, join, leave, and copy or move files between spaces (with undo), and `--space` to
   list, search, upload, organize and back up in one. Without `--space` everything works as before.
@@ -40,6 +43,8 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Android**: sending a long video through Telegram no longer fails after 30 seconds (and no longer restarts the
+  engine): the app waits for the upload, says it is on its way, and tells you when it was sent instantly.
 - **Desktop**, **CLI**: in shared spaces, retrying a creation that got no answer never makes a second space, an
   invitation says how it really ended, and repairing the access says first who would be removed.
 - **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and

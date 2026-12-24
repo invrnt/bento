@@ -384,7 +384,22 @@ async fn chats_import_and_share() {
         )
         .await
         .expect(200);
-    assert_eq!(shared, json!({"sent": true}));
+    assert_eq!(shared, json!({"sent": true, "reused": false}));
+    let again = api
+        .post(
+            &format!("/assets/{}/share/telegram", upload["id"].as_str().unwrap()),
+            json!({"chat_id": CARLOS, "caption": "Hola", "version": "original"}),
+        )
+        .await
+        .expect(200);
+    assert_eq!(again, json!({"sent": true, "reused": true}));
+    let unknown = api
+        .post(
+            &format!("/assets/{}/share/telegram", upload["id"].as_str().unwrap()),
+            json!({"chat_id": CARLOS, "version": "light"}),
+        )
+        .await;
+    assert_eq!(unknown.code(), 422);
     let missing = api
         .post("/assets/asset_missing/share/telegram", json!({"chat_id": CARLOS}))
         .await;

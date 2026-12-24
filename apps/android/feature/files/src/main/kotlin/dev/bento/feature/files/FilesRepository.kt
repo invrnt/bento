@@ -186,10 +186,11 @@ class FilesRepository(
         }
     ).items
 
+    /** `true` when Telegram's copy of an earlier send went again, with no upload. */
     suspend fun sendToTelegram(assetId: String, chatId: Long): Boolean = api.shareAsset(
         assetId,
         ShareRequest(chatId = chatId)
-    ).sent
+    ).reused
 
     /** Drive path of a folder ("/Trabajo/2024"); the root is "/". */
     suspend fun pathOf(folderId: String?): String {

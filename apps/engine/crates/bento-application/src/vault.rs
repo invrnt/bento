@@ -2574,8 +2574,27 @@ pub(crate) mod tests_support {
         async fn list_chats(&self, _: Option<&str>, _: i64) -> Result<Vec<TelegramChat>, DomainError> {
             Ok(Vec::new())
         }
-        async fn send_file(&self, _: i64, _: &Path, _: &str, _: Option<&str>) -> Result<(), DomainError> {
-            Ok(())
+        async fn send_file(
+            &self,
+            chat_id: i64,
+            _: &Path,
+            file: &bento_domain::telegram::OutgoingFile,
+            _: Option<&str>,
+        ) -> Result<bento_domain::telegram::TelegramFileCopy, DomainError> {
+            Ok(bento_domain::telegram::TelegramFileCopy {
+                chat_id,
+                message_id: 1,
+                filename: file.filename.clone(),
+                size_bytes: 0,
+            })
+        }
+        async fn resend_file(
+            &self,
+            _: i64,
+            _: &bento_domain::telegram::TelegramFileCopy,
+            _: Option<&str>,
+        ) -> Result<Option<bento_domain::telegram::TelegramFileCopy>, DomainError> {
+            Ok(None)
         }
         async fn list_media(
             &self,

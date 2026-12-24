@@ -91,6 +91,10 @@
     <!-- Plaintext disclosures (product/android.md §1.4, §10): shown every time the action leaves Bento's encryption. -->
     <string name="common_plaintext_share">Se compartirá una copia sin cifrar.</string>
     <string name="common_plaintext_telegram">Telegram recibirá una copia sin cifrar en ese chat.</string>
+    <string name="common_telegram_sending">Enviando a «%1$s»… Un video largo tarda unos minutos.</string>
+    <string name="common_telegram_sent_instantly">Enviado al instante a «%1$s»</string>
+    <string name="common_telegram_light_version">Enviar la versión ligera</string>
+    <string name="common_telegram_light_version_summary">El video en 720p: se sube mucho más rápido y gasta menos datos.</string>
     <string name="common_plaintext_open_with">La otra app recibirá una copia sin cifrar.</string>
     <string name="common_plaintext_save_to_phone">Se guardará una copia sin cifrar en el teléfono, fuera de Bento.</string>
     <string name="common_plaintext_dont_show_again">No volver a mostrar</string>

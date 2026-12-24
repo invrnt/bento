@@ -5,6 +5,7 @@ import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.BentoInterfacesHttpRoutesTelegramImportRequest
 import dev.bento.api.generated.ImportResponse
 import dev.bento.api.generated.ShareRequest
+import dev.bento.api.generated.ShareResponse
 import dev.bento.api.generated.TelegramChatResponse
 import dev.bento.api.generated.TelegramMediaResponse
 import kotlinx.serialization.json.JsonArray
@@ -44,9 +45,20 @@ class TelegramMediaRepository(
         )
             .also { invalidations.invalidate(Topic.TIMELINE, Topic.DRIVE, Topic.ACTIVITY) }
 
-    /** Enviar por Telegram: sends a plaintext copy to [chatId] (the UI always states it first). */
-    suspend fun send(assetId: String, chatId: Long, caption: String? = null): Boolean =
-        api.shareAsset(assetId, ShareRequest(caption = caption, chatId = chatId)).sent
+    /**
+     * Enviar por Telegram: sends a plaintext copy to [chatId] (the UI always states it first). [light] sends a video's
+     * playback copy. Answers once it is in the chat; `reused` when Telegram's copy of an earlier send went again.
+     */
+    suspend fun send(assetId: String, chatId: Long, caption: String? = null, light: Boolean = false): ShareResponse =
+        api.shareAsset(
+            assetId,
+            ShareRequest(caption = caption, chatId = chatId, version = if (light) PLAYBACK else ORIGINAL)
+        )
+
+    private companion object {
+        const val ORIGINAL = "original"
+        const val PLAYBACK = "playback"
+    }
 }
 
 /** One backed-up phone folder (Del teléfono) from `GET /backup/sources` (untyped in the schema). */

@@ -396,12 +396,25 @@ class TelegramChatsViewModel @Inject constructor(private val telegram: TelegramM
 
 /** Chat picker for "Enviar por Telegram…"; the plaintext line is always shown (product/android.md §10). */
 @Composable
-fun TelegramChatSheet(onPick: (TelegramChatResponse) -> Unit, onDismiss: () -> Unit) {
+fun TelegramChatSheet(
+    onPick: (chat: TelegramChatResponse, light: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    offerLightVersion: Boolean = false
+) {
     val vm: TelegramChatsViewModel = hiltViewModel(key = "telegram-sheet")
     val chats by vm.chats.collectAsStateWithLifecycle()
     val search = rememberTextFieldState()
+    var light by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.collect { vm.query.value = it } }
-    TelegramChatSheetContent(chats, search, onPick, onDismiss)
+    TelegramChatSheetContent(
+        chats,
+        search,
+        { chat -> onPick(chat, offerLightVersion && light) },
+        onDismiss,
+        offerLightVersion = offerLightVersion,
+        lightVersion = light,
+        onLightVersionChange = { light = it }
+    )
 }
 
 @Composable
@@ -411,7 +424,10 @@ fun TelegramChatSheetContent(
     onPick: (TelegramChatResponse) -> Unit,
     onDismiss: () -> Unit,
     title: String = stringResource(StringsR.string.photos_telegram_sheet_title),
-    showDisclosure: Boolean = true
+    showDisclosure: Boolean = true,
+    offerLightVersion: Boolean = false,
+    lightVersion: Boolean = false,
+    onLightVersionChange: (Boolean) -> Unit = {}
 ) {
     BentoSheet(onDismissRequest = onDismiss, title = title) {
         if (showDisclosure) {
@@ -419,6 +435,14 @@ fun TelegramChatSheetContent(
                 tone = CalloutTone.Info,
                 body = stringResource(StringsR.string.common_plaintext_telegram),
                 icon = BentoIcons.EyeOff
+            )
+        }
+        if (offerLightVersion) {
+            SwitchRow(
+                title = stringResource(StringsR.string.common_telegram_light_version),
+                checked = lightVersion,
+                onCheckedChange = onLightVersionChange,
+                summary = stringResource(StringsR.string.common_telegram_light_version_summary)
             )
         }
         BentoTextField(

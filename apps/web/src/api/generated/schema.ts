@@ -754,9 +754,13 @@ export type SettingsResponse = {
 export type ShareRequest = {
   caption?: string | null;
   chat_id: number;
+  /** `original`, or `playback`: a video's lighter playback copy (needs `playback_url` on the asset). */
+  version?: "original" | "playback";
 };
 
 export type ShareResponse = {
+  /** Telegram's copy from an earlier send, or the message the file was imported from, went out: nothing was uploaded. */
+  reused: boolean;
   sent: boolean;
 };
 

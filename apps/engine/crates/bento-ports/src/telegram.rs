@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use bento_domain::account::{AcceptedLogin, AccountStatus, TelegramAuthorization};
 use bento_domain::errors::DomainError;
 use bento_domain::sync::{SyncMessageKind, SyncMessageRef};
-use bento_domain::telegram::{InboxItem, RemotePart, TelegramChat, TelegramMediaItem};
+use bento_domain::telegram::{InboxItem, OutgoingFile, RemotePart, TelegramChat, TelegramFileCopy, TelegramMediaItem};
 use bento_domain::vault::{VaultChannelRole, VaultLayout};
 
 /// This device's Telegram session. Implementations persist the session through `KeyStorePort`.
@@ -148,14 +148,23 @@ pub trait TelegramChatsPort: Send + Sync {
     /// Defaults: `query = None`, `limit = 30`.
     async fn list_chats(&self, query: Option<&str>, limit: i64) -> Result<Vec<TelegramChat>, DomainError>;
 
-    /// Default: `caption = None`.
+    /// Upload `source` and send it to `chat_id`. Default: `caption = None`. Returns where the sent copy now is.
     async fn send_file(
         &self,
         chat_id: i64,
         source: &Path,
-        filename: &str,
+        file: &OutgoingFile,
         caption: Option<&str>,
-    ) -> Result<(), DomainError>;
+    ) -> Result<TelegramFileCopy, DomainError>;
+
+    /// Send the document of `copy` to `chat_id` without uploading it again (Telegram reuses its own copy). `None`
+    /// when that message, or its document, is gone or no longer matches `copy`'s name and size.
+    async fn resend_file(
+        &self,
+        chat_id: i64,
+        copy: &TelegramFileCopy,
+        caption: Option<&str>,
+    ) -> Result<Option<TelegramFileCopy>, DomainError>;
 
     /// Defaults: `before_message_id = None`, `limit = 60`, `kind = "all"`.
     async fn list_media(

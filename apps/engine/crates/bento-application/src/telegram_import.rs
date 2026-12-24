@@ -11,15 +11,18 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use bento_domain::asset_sources::AssetSourceKind;
+use bento_domain::assets::Asset;
 use bento_domain::assets::AssetOrigin;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobPriority, JobType};
 use bento_domain::spaces::{job_space_id, with_space};
-use bento_domain::telegram::{TelegramChat, TelegramMediaItem};
+use bento_domain::telegram::{TelegramChat, TelegramFileCopy, TelegramMediaItem, TelegramMediaKind};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
+use bento_ports::sync::SyncStateStorePort;
 use bento_ports::telegram::TelegramChatsPort;
 
 use crate::inbox::{IngestionPort, new_temp_file, payload_i64, remove_temp_file, telegram_upload};
+use crate::sharing::remember_file_copy;
 use crate::spaces::access::SpaceAccess;
 use crate::upload::source_hint;
 
@@ -57,6 +60,7 @@ pub struct TelegramImportService {
     ingestion: Option<Arc<dyn IngestionPort>>,
     temp_dir: Option<PathBuf>,
     spaces: SpaceAccess,
+    copies: Option<Arc<dyn SyncStateStorePort>>,
 }
 
 impl TelegramImportService {
@@ -73,7 +77,14 @@ impl TelegramImportService {
             ingestion,
             temp_dir,
             spaces: SpaceAccess::default(),
+            copies: None,
         }
+    }
+
+    /// Remember the message each imported file came from, so sending it later reuses Telegram's copy.
+    pub fn with_copies(mut self, copies: Arc<dyn SyncStateStorePort>) -> Self {
+        self.copies = Some(copies);
+        self
     }
 
     /// Default: only the personal space.
@@ -156,6 +167,7 @@ impl TelegramImportService {
                         entry.insert("message_id".to_string(), Value::from(item.message_id));
                         entry.insert("filename".to_string(), Value::from(item.filename.clone()));
                         entry.insert("mime_type".to_string(), Value::from(item.mime_type.clone()));
+                        entry.insert("kind".to_string(), Value::from(item.kind.as_str()));
                         entry.insert("date".to_string(), Value::from(item.date.to_rfc3339()));
                         Value::Object(entry)
                     })
@@ -233,6 +245,7 @@ impl TelegramImportService {
                         result.duplicates += 1;
                     } else {
                         result.imported += 1;
+                        self.remember_source(chat_id, message_id, entry, &uploaded.asset).await;
                     }
                 }
                 Err(exc) if exc.code == "telegram_flood_wait" => return Err(exc),
@@ -249,6 +262,23 @@ impl TelegramImportService {
             }
         }
         Ok(result)
+    }
+
+    /// The imported document still sits in its chat as plaintext: a later send can reuse it. Photos are skipped
+    /// (Telegram keeps them as compressed photos, not as the document Bento would send).
+    async fn remember_source(&self, chat_id: i64, message_id: i64, entry: &Map<String, Value>, asset: &Asset) {
+        let kind = entry.get("kind").and_then(Value::as_str);
+        let filename = entry.get("filename").and_then(Value::as_str).unwrap_or("");
+        if kind.is_none_or(|kind| kind == TelegramMediaKind::Photo.as_str()) || filename.is_empty() {
+            return;
+        }
+        let copy = TelegramFileCopy {
+            chat_id,
+            message_id,
+            filename: filename.to_string(),
+            size_bytes: asset.metadata.size_bytes,
+        };
+        remember_file_copy(self.copies.as_deref(), &asset.metadata.sha256, &copy).await;
     }
 
     fn require_chats(&self) -> Result<Arc<dyn TelegramChatsPort>, DomainError> {

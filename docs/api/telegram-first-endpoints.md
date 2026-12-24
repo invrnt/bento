@@ -230,9 +230,18 @@ playback is not limited by one chunk's latency; local files are read sequentiall
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/telegram/chats` | `?query&limit` | `{items: [{id, title, kind: "saved|user|group|channel"}]}` |
-| POST | `/assets/{id}/share/telegram` | `{chat_id, caption?}` | `{sent: true}` |
+| POST | `/assets/{id}/share/telegram` | `{chat_id, caption?, version?: "original|playback"}` | `{sent: true, reused}` |
 | GET | `/telegram/import/media` | `?chat_id&cursor&kind=photo|video|document|all` | `{items: [{message_id, kind, filename, size_bytes, date}], next_cursor}` |
 | POST | `/telegram/import` | `{chat_id, message_ids? , all?: bool}` | `{job_id, queued}` |
+
+Sharing answers once the file is in the chat. The first send of a file decrypts and uploads it; Bento then remembers
+where that plaintext copy is (device-local `sync_state` key `telegram_copy:<sha256>`, `{chat_id, message_id, filename,
+size_bytes}`) and later sends of the same content, to any chat, send Telegram's document again without uploading
+(`reused: true`). A copy only stands in for a file of the same name and size; when its message is gone the file is
+uploaded again. Documents imported from a chat start with the message they came from (compressed photos do not).
+`version: "playback"` sends a video's 720p playback copy (404 `playback_unavailable` without one). MP4 and MOV videos go
+as streamable videos with their duration and size, so they play inline. The send runs in its own task, so a client
+that stops waiting does not cancel it.
 
 ## Development only
 

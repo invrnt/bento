@@ -11,6 +11,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -58,6 +59,38 @@ class ApiErrorsTest {
         assertEquals(240L, limited.retryAfterSeconds)
         assertTrue(limited.isRetryable)
         assertTrue(!ApiErrors.from(404, null).isRetryable)
+    }
+}
+
+class SlowCallTimeoutsTest {
+    @Test
+    fun `only sending to Telegram waits past the stall timeout`() {
+        assertTrue(SlowCallTimeouts.isSlow("POST", "/api/assets/a%201/share/telegram"))
+        assertTrue(!SlowCallTimeouts.isSlow("GET", "/api/assets/a1/share/telegram"))
+        assertTrue(!SlowCallTimeouts.isSlow("POST", "/api/telegram/import"))
+    }
+
+    @Test
+    fun `a slow call outlives the client's read timeout and a normal one does not`() {
+        val server = MockWebServer().apply { start() }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(SlowCallTimeouts(readTimeoutMs = 5_000))
+            .readTimeout(200, TimeUnit.MILLISECONDS)
+            .build()
+        fun call(path: String, method: String): okhttp3.Response {
+            val body = if (method == "POST") ByteArray(0).toRequestBody() else null
+            return client.newCall(Request.Builder().url(server.url(path)).method(method, body).build()).execute()
+        }
+        server.enqueue(MockResponse.Builder().headersDelay(600, TimeUnit.MILLISECONDS).body("{}").build())
+        call("/api/assets/a1/share/telegram", "POST").use { assertEquals(200, it.code) }
+        server.enqueue(MockResponse.Builder().headersDelay(600, TimeUnit.MILLISECONDS).body("{}").build())
+        try {
+            call("/api/health", "GET").close()
+            fail("expected a read timeout")
+        } catch (expected: java.io.InterruptedIOException) {
+            // The 30 s default (here 200 ms) still tells a stalled engine apart.
+        }
+        server.close()
     }
 }
 

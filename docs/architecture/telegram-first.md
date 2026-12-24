@@ -291,7 +291,7 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
 ## Inbox, Sharing, Import
 
 - **Inbox**: anything posted or forwarded to `Bento · Bandeja` is imported by the worker: download → ingest as a normal upload (encrypt + store in Archivos) → react with ✅ on the inbox message → delete the inbox message after 24 h (setting `inbox_keep_hours`, default 24). Failures react with ⚠️ and appear in Actividad.
-- **Share via Telegram**: user picks a recent chat/contact; the API decrypts the original locally and sends it as a document with the original filename. This is an explicit, user-initiated plaintext disclosure and is labelled as such.
+- **Share via Telegram**: user picks a recent chat/contact; the API decrypts the original locally and sends it as a document with the original filename. This is an explicit, user-initiated plaintext disclosure and is labelled as such. Once a file is in a chat, Telegram holds that plaintext copy: Bento remembers its message (device-local, by content sha256) and sends the same document to later chats without uploading again; documents imported from a chat reuse their source message. Bento never keeps a plaintext copy of its own in Telegram, and nothing in the vault changes ([endpoints](../api/telegram-first-endpoints.md#telegram-sharing-and-import)).
 - **Import**: Saved Messages and user-chosen chats list photos/videos/documents; selected items import as assets through the ingestion service (`telegram_import` job). Original messages are untouched.
 
 ## Fake Telegram Cloud

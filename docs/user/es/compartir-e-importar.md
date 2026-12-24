@@ -8,6 +8,10 @@
 
 Bento te lo dice antes de enviar: **«Se enviará una copia sin cifrar a ese chat.»** La persona recibe el archivo normal, con su nombre original, y Telegram y quienes estén en ese chat pueden verlo. Tu copia en Bento sigue cifrada.
 
+**La primera vez** que envías un archivo, Bento lo descifra y lo sube a ese chat; con un vídeo largo puede tardar unos minutos y puedes seguir usando la app mientras tanto. **Las siguientes veces**, a ese o a cualquier otro chat, Telegram reenvía la copia que ya tiene: llega al instante y casi no gasta datos. Lo mismo pasa con los archivos que importaste de un chat de Telegram. Si borras el mensaje que enviaste, la próxima vez se vuelve a subir.
+
+Los vídeos llegan como vídeos que se reproducen en el chat. Si un vídeo tiene versión ligera (720p), puedes enviarla en lugar del original: se sube mucho más rápido.
+
 Todavía no hay enlaces públicos para compartir con alguien que no usa Telegram.
 
 ## Importar lo que ya tienes en Telegram

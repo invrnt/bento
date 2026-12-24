@@ -564,6 +564,24 @@ pub async fn send_document(
     caption: &str,
     silent: bool,
 ) -> Result<RawMessage, MtprotoError> {
+    send_media(
+        client,
+        peer,
+        uploaded_document(file, filename, mime_type),
+        caption,
+        silent,
+    )
+    .await
+}
+
+/// `messages.sendMedia` of any `InputMedia` (an uploaded file, or a document Telegram already has).
+pub async fn send_media(
+    client: &MtprotoClient,
+    peer: &tl::enums::InputPeer,
+    media: tl::enums::InputMedia,
+    caption: &str,
+    silent: bool,
+) -> Result<RawMessage, MtprotoError> {
     let random_id = random_long();
     let updates = client
         .invoke(&tl::functions::messages::SendMedia {
@@ -576,7 +594,7 @@ pub async fn send_document(
             allow_paid_floodskip: false,
             peer: peer.clone(),
             reply_to: None,
-            media: uploaded_document(file, filename, mime_type),
+            media,
             message: caption.to_string(),
             random_id,
             reply_markup: None,
@@ -591,6 +609,68 @@ pub async fn send_document(
         })
         .await?;
     sent_message(client, peer, &updates, random_id).await
+}
+
+/// An uploaded file as a playable, streamable video (`sendVideo`): the recipient's app plays it inline instead of
+/// showing a file to download.
+pub fn uploaded_video(
+    file: tl::enums::InputFile,
+    filename: &str,
+    mime_type: &str,
+    duration_ms: i64,
+    width: i64,
+    height: i64,
+) -> tl::enums::InputMedia {
+    let side = |value: i64| i32::try_from(value).unwrap_or(0);
+    tl::types::InputMediaUploadedDocument {
+        nosound_video: false,
+        force_file: false,
+        spoiler: false,
+        file,
+        thumb: None,
+        mime_type: mime_type.to_string(),
+        attributes: vec![
+            tl::types::DocumentAttributeVideo {
+                round_message: false,
+                supports_streaming: true,
+                nosound: false,
+                duration: duration_ms as f64 / 1000.0,
+                w: side(width),
+                h: side(height),
+                preload_prefix_size: None,
+                video_start_ts: None,
+                video_codec: None,
+            }
+            .into(),
+            tl::types::DocumentAttributeFilename {
+                file_name: filename.to_string(),
+            }
+            .into(),
+        ],
+        stickers: None,
+        video_cover: None,
+        video_timestamp: None,
+        ttl_seconds: None,
+    }
+    .into()
+}
+
+/// A document Telegram already has, sent again as it is (no upload; its attributes come with it).
+pub fn existing_document(document: &tl::types::Document) -> tl::enums::InputMedia {
+    tl::types::InputMediaDocument {
+        spoiler: false,
+        id: tl::types::InputDocument {
+            id: document.id,
+            access_hash: document.access_hash,
+            file_reference: document.file_reference.clone(),
+        }
+        .into(),
+        video_cover: None,
+        video_timestamp: None,
+        ttl_seconds: None,
+        query: None,
+    }
+    .into()
 }
 
 pub fn uploaded_document(file: tl::enums::InputFile, filename: &str, mime_type: &str) -> tl::enums::InputMedia {

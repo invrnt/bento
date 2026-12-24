@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bento_adapters::fake_telegram::FAKE_USER;
 use bento_adapters::fake_telegram::media::{jpeg_bytes, mp4_bytes, pdf_bytes, png_bytes};
-use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaKind};
+use bento_domain::telegram::{OutgoingFile, TelegramChat, TelegramChatKind, TelegramMediaKind};
 
 use crate::support::{cloud, make_device, sign_in};
 
@@ -147,7 +147,15 @@ async fn send_file_posts_a_document_with_caption() {
 
     device
         .chats
-        .send_file(CARLOS, &source, "Factura marzo.pdf", Some("Aquí está"))
+        .send_file(
+            CARLOS,
+            &source,
+            &OutgoingFile {
+                filename: "Factura marzo.pdf".into(),
+                ..OutgoingFile::default()
+            },
+            Some("Aquí está"),
+        )
         .await
         .unwrap();
 
@@ -167,7 +175,15 @@ async fn send_file_posts_a_document_with_caption() {
     assert_eq!(
         device
             .chats
-            .send_file(CARLOS, &source, "x.bin", Some(&caption))
+            .send_file(
+                CARLOS,
+                &source,
+                &OutgoingFile {
+                    filename: "x.bin".into(),
+                    ..OutgoingFile::default()
+                },
+                Some(&caption)
+            )
             .await
             .unwrap_err()
             .code,

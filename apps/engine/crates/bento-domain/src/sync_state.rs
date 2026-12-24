@@ -28,6 +28,9 @@ pub const SNAPSHOT_REQUESTED_AT: &str = "snapshot_requested_at";
 pub const LAST_NOTICE: &str = "last_notice";
 /// Search index writes accepted by an applied batch and not yet written (crash recovery).
 pub const PENDING_INDEX_PREFIX: &str = "pending_index:";
+// `telegram_copy:<sha256>` keys (device-local) say where Telegram holds a sent file's plaintext copy: see
+// `crate::telegram::FILE_COPY_KEY_PREFIX`.
+
 /// Count of Sync messages passed over as permanently invalid (too large, malformed, unauthenticated, below floor).
 pub const SKIPPED_MESSAGES: &str = "skipped_messages";
 /// `{"message_id", "kind", "reason", "at"}` of the latest skipped Sync message.

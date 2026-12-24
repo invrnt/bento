@@ -8,6 +8,10 @@
 
 Bento tells you before sending: **“An unencrypted copy will be sent to that chat.”** The person receives a regular file with its original name, and Telegram and anyone in that chat can see it. Your copy in Bento stays encrypted.
 
+**The first time** you send a file, Bento decrypts it and uploads it to that chat; a long video can take a few minutes, and you can keep using the app meanwhile. **After that**, to that chat or any other, Telegram forwards the copy it already has: it arrives instantly and uses almost no data. The same goes for files you imported from a Telegram chat. If you delete the message you sent, the next send uploads it again.
+
+Videos arrive as videos that play in the chat. When a video has a lighter version (720p), you can send that instead of the original: it uploads much faster.
+
 There are no public links yet for sharing with someone who doesn’t use Telegram.
 
 ## Import what you already have in Telegram

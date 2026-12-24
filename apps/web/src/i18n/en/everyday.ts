@@ -190,10 +190,21 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "share.cancel": "Cancel",
   "share.caption.label": "Message (optional)",
   "share.caption.placeholder": "Add a comment",
+  "share.close": "Close",
+  "share.failedAfterClose": "Couldn't send to {chat}. {reason}",
+  "share.instantNotice":
+    "If you sent this file before, Telegram forwards that copy instantly, without uploading it again.",
   "share.plaintextNotice": "An unencrypted copy will be sent to that chat.",
   "share.send": "Send",
+  "share.sendingHint":
+    "Uploading the file. Long videos can take a few minutes; you can close this window and the send will continue.",
   "share.sent": "Sent to {chat}",
+  "share.sentInstantly": "Sent instantly to {chat}",
   "share.title": "Send via Telegram",
+  "share.version.label": "What to send",
+  "share.version.original": "Original",
+  "share.version.playback": "Lighter version",
+  "share.version.playbackHint": "The video in 720p: uploads much faster and uses less data.",
 
   "import.action": "Import from Telegram…",
   "import.allVisibleSelected": "You selected the {count} items shown.",

@@ -16,6 +16,7 @@ import dev.bento.data.PhotoBulkActions
 import dev.bento.data.TelegramMediaRepository
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Undoable
+import dev.bento.data.whileSlow
 import dev.bento.feature.photos.date.EditDateResult
 import dev.bento.strings.R as StringsR
 import java.io.IOException
@@ -335,9 +336,21 @@ class MediaActions @Inject constructor(
         send(MediaEvent.Message(UiText(StringsR.string.photos_saved_to_phone)))
     }
 
-    fun sendTelegram(assets: List<AssetResponse>, chat: TelegramChatResponse) = runBusy {
-        assets.forEach { telegram.send(it.id, chat.id) }
-        send(MediaEvent.Message(UiText(StringsR.string.photos_sent_telegram, listOf(chat.title))))
+    /**
+     * The sheet closes right away, so say the send is on its way: a first send uploads the file, minutes for a long
+     * video. [light] sends each video's lighter playback copy (photos and documents go as they are).
+     */
+    fun sendTelegram(assets: List<AssetResponse>, chat: TelegramChatResponse, light: Boolean = false) = runBusy {
+        val sending = UiText(StringsR.string.common_telegram_sending, listOf(chat.title))
+        val reused = whileSlow({ send(MediaEvent.Message(sending)) }) {
+            assets.map { telegram.send(it.id, chat.id, light = light && MediaFormat.isVideo(it)).reused }
+        }
+        val sent = if (reused.all { it }) {
+            StringsR.string.common_telegram_sent_instantly
+        } else {
+            StringsR.string.photos_sent_telegram
+        }
+        send(MediaEvent.Message(UiText(sent, listOf(chat.title))))
     }
 
     private fun send(event: MediaEvent) {
