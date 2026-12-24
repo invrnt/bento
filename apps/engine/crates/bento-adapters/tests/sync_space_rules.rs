@@ -9,13 +9,14 @@ use std::sync::Arc;
 
 use bento_adapters::sync::mapping::format_datetime;
 use bento_adapters::sync::{AssetIndexData, SQLiteSnapshotSource, SQLiteSyncApplier, SQLiteSyncStateStore};
+use bento_domain::photo_layout::photo_folder_ids;
 use bento_domain::space_rules::{MemberEntry, OpRefusal, Registry};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole};
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
 use bento_domain::sync_codec::b64url_encode;
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::{AttributionRow, EntityState, SignedApply, SnapshotSourcePort, SyncApplierPort, SyncApplyPort};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use futures::{StreamExt, stream};
 use serde_json::{Value, json};
 use sync_db_support::*;
@@ -1386,4 +1387,233 @@ async fn a_file_of_a_purged_folder_goes_to_the_root() {
         parent_of(&test, "assets", "folder_id", "asset_m").as_deref(),
         Some("folder_month")
     );
+}
+
+// Dated folders that come back -------------------------------------------------------------------------------
+
+fn dated_folder() -> String {
+    photo_folder_ids(SPACE, NaiveDate::from_ymd_opt(2026, 11, 3).unwrap()).2
+}
+
+fn dated(at: i64) -> SyncOperation {
+    SyncOperation {
+        entity_id: dated_folder(),
+        ..month(at)
+    }
+}
+
+fn photo_in(folder_id: &str, asset_id: &str, at: i64) -> SyncOperation {
+    let mut fields = asset_fields();
+    fields["folder_id"] = json!(folder_id);
+    op(SyncEntity::Asset, asset_id, at, fields)
+}
+
+/// The same row and clocks as `operation` gives, made on this device.
+fn made_here(test: &TestDb, operation: &SyncOperation) {
+    let (id, now) = (&operation.entity_id, now_text());
+    test.exec(&format!(
+        "INSERT INTO folders (id, name, created_at, updated_at, space_id) \
+         VALUES ('{id}', '2026-11 noviembre', '{now}', '{now}', '{SPACE}')"
+    ));
+    for field in operation.fields.keys() {
+        test.exec(&format!(
+            "INSERT INTO sync_field_clocks (space_id, entity, entity_id, field, hlc) \
+             VALUES ('{SPACE}', 'folder', '{id}', '{field}', '{}')",
+            operation.hlc
+        ));
+    }
+}
+
+fn has_folder(test: &TestDb, id: &str) -> bool {
+    test.count(&format!("SELECT count(*) FROM folders WHERE id = '{id}'")) == 1
+}
+
+/// Each `(signer, op)` in a batch of its own, in this order.
+async fn channel(test: &TestDb, batches: &[(i64, SyncOperation)]) {
+    for (signer, operation) in batches {
+        let result = signed(test, &operation.op_id, *signer, std::slice::from_ref(operation)).await;
+        assert!(result.refused.is_empty(), "{}", operation.op_id);
+    }
+}
+
+/// Ana's month was purged at 20 and Luis's came at 30: what every device must show.
+fn assert_came_back(test: &TestDb, how: &str) {
+    let folder = dated_folder();
+    assert!(has_folder(test, &folder), "{how}");
+    assert_eq!(attribution_of(test, "folders", &folder).0, Some(LUIS), "{how}");
+    let parent = |asset: &str| parent_of(test, "assets", "folder_id", asset);
+    assert_eq!(parent("asset_old"), None, "{how}: went to the root with the purge");
+    assert_eq!(parent("asset_new"), Some(folder), "{how}");
+}
+
+#[tokio::test]
+async fn a_dated_folder_created_after_its_purge_comes_back_on_every_device() {
+    let folder = dated_folder();
+    let old = [(ANA, dated(10)), (ANA, photo_in(&folder, "asset_old", 11))];
+    let gone = (ANA, purge(SyncEntity::Folder, &folder, 20));
+    let new = [(LUIS, dated(30)), (LUIS, photo_in(&folder, "asset_new", 31))];
+
+    let third = setup();
+    channel(&third, &old).await;
+    channel(&third, std::slice::from_ref(&gone)).await;
+    assert!(!has_folder(&third, &folder));
+    channel(&third, &new).await;
+    assert_came_back(&third, "in order");
+
+    // Luis made it before he read anything of Ana's.
+    let luis = setup();
+    made_here(&luis, &dated(30));
+    channel(&luis, &old).await;
+    channel(&luis, std::slice::from_ref(&gone)).await;
+    applier(&luis, SPACE)
+        .record_own_creations(&[dated(30)], LUIS)
+        .await
+        .unwrap();
+    channel(&luis, &new[1..]).await;
+    assert_came_back(&luis, "made here first");
+
+    let late = setup();
+    channel(&late, &[purge_by_owner(&folder, 20)]).await;
+    channel(&late, &new).await;
+    channel(&late, &old).await;
+    assert_came_back(&late, "what is older comes last");
+
+    // Everything again, as after going back in the channel, changes nothing.
+    for test in [&third, &luis, &late] {
+        for (index, (signer, operation)) in old.iter().chain(&new).enumerate() {
+            signed(
+                test,
+                &format!("again-{index}"),
+                *signer,
+                std::slice::from_ref(operation),
+            )
+            .await;
+        }
+        assert_came_back(test, "again");
+    }
+}
+
+#[tokio::test]
+async fn snapshots_bring_a_dated_folder_back_whatever_this_device_knew() {
+    let folder = dated_folder();
+    let source = setup();
+    channel(
+        &source,
+        &[
+            (ANA, dated(10)),
+            (ANA, photo_in(&folder, "asset_old", 11)),
+            (ANA, purge(SyncEntity::Folder, &folder, 20)),
+            (LUIS, dated(30)),
+            (LUIS, photo_in(&folder, "asset_new", 31)),
+        ],
+    )
+    .await;
+    let snapshots = SQLiteSnapshotSource::new(source.db.clone(), index(&source), SPACE);
+    let mut states: Vec<EntityState> = snapshots.iter_states().map(|state| state.unwrap()).collect().await;
+    assert!(
+        states.iter().any(|state| state.entity_id == folder),
+        "the folder is in it"
+    );
+    // Only assets with an uploaded original travel: these two are written as they are there.
+    let state_of = |operation: SyncOperation| EntityState {
+        entity: operation.entity,
+        entity_id: operation.entity_id,
+        clocks: operation
+            .fields
+            .keys()
+            .map(|field| (field.clone(), operation.hlc.clone()))
+            .collect(),
+        fields: operation.fields,
+    };
+    states.push(state_of(op(SyncEntity::Asset, "asset_old", 11, asset_fields())));
+    states.push(state_of(photo_in(&folder, "asset_new", 31)));
+    let purged = snapshots.purged().await.unwrap();
+    let attribution = snapshots.attribution().await.unwrap();
+
+    let fresh = setup();
+    let before_the_purge = setup();
+    channel(
+        &before_the_purge,
+        &[(ANA, dated(10)), (ANA, photo_in(&folder, "asset_old", 11))],
+    )
+    .await;
+    let after_it = setup();
+    channel(&after_it, &[purge_by_owner(&folder, 20)]).await;
+    for (test, how) in [
+        (&fresh, "nothing"),
+        (&before_the_purge, "the first folder"),
+        (&after_it, "the purge"),
+        (&source, "everything"),
+    ] {
+        let applier = applier(test, SPACE);
+        let stream = stream::iter(states.clone().into_iter().map(Ok)).boxed();
+        applier.apply_snapshot(stream, &purged, None).await.unwrap();
+        applier.apply_attribution(&attribution).await.unwrap();
+        assert_came_back(test, how);
+    }
+
+    // A snapshot from before the folder came back does not take it away.
+    let old = [("folder".to_string(), folder.clone(), hlc(20))];
+    let applier = applier(&source, SPACE);
+    applier
+        .apply_snapshot(stream::iter(Vec::new()).boxed(), &old, None)
+        .await
+        .unwrap();
+    assert_came_back(&source, "an older snapshot");
+}
+
+#[tokio::test]
+async fn only_a_creation_newer_than_every_purge_brings_a_dated_folder_back() {
+    let folder = dated_folder();
+    let test = setup();
+    let edit = |at: i64| op(SyncEntity::Folder, &folder, at, json!({"name": "Noviembre"}));
+    channel(&test, &[(ANA, dated(10)), purge_by_owner(&folder, 20)]).await;
+    channel(&test, &[(ANA, dated(15)), (ANA, edit(40))]).await;
+    let mut unreadable = dated(41);
+    unreadable.fields.insert("created_at".into(), json!(null));
+    channel(&test, &[(ANA, unreadable)]).await;
+    assert!(
+        !has_folder(&test, &folder),
+        "older, not a creation, or not a readable one"
+    );
+
+    // Purged again while it was gone: the last purge counts.
+    channel(&test, &[purge_by_owner(&folder, 50), (LUIS, dated(45))]).await;
+    assert!(!has_folder(&test, &folder));
+    channel(&test, &[(LUIS, dated(60))]).await;
+    assert!(has_folder(&test, &folder));
+
+    // And purged once more, now by who made it.
+    channel(
+        &test,
+        &[(LUIS, purge(SyncEntity::Folder, &folder, 70)), (ANA, dated(65))],
+    )
+    .await;
+    assert!(!has_folder(&test, &folder));
+    assert_eq!(
+        one(
+            &test,
+            &format!("SELECT hlc FROM sync_purged WHERE entity_id = '{folder}'")
+        ),
+        Some(hlc(70))
+    );
+}
+
+#[tokio::test]
+async fn a_dated_folder_of_the_personal_space_stays_purged() {
+    let test = setup();
+    let folder = photo_folder_ids(PERSONAL_SPACE_ID, NaiveDate::from_ymd_opt(2026, 11, 3).unwrap()).2;
+    let created = |at: i64| SyncOperation {
+        entity_id: folder.clone(),
+        ..month(at)
+    };
+    let ops = [created(10), purge(SyncEntity::Folder, &folder, 20), created(30)];
+    SyncApplyPort::apply_batch(&applier(&test, PERSONAL_SPACE_ID), "p1", 1, &ops)
+        .await
+        .unwrap();
+    assert!(!has_folder(&test, &folder));
+}
+
+fn purge_by_owner(folder_id: &str, at: i64) -> (i64, SyncOperation) {
+    (OWNER, purge(SyncEntity::Folder, folder_id, at))
 }

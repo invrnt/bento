@@ -51,22 +51,37 @@ pub fn photo_folder_names(local_date: NaiveDate) -> (String, String, String) {
     (PHOTOS_ROOT_NAME.to_string(), year, month)
 }
 
+fn scoped_folder_id(space_id: &str, key: &str) -> String {
+    if space_id == PERSONAL_SPACE_ID {
+        folder_id(key)
+    } else {
+        folder_id(&format!("{space_id}/{key}"))
+    }
+}
+
 /// `Fotos`, year and month folder ids of `local_date` in a space. They depend only on the space and the date, so
 /// every device of every member creates the same folder; the personal ids are the ones released versions made.
 pub fn photo_folder_ids(space_id: &str, local_date: NaiveDate) -> (String, String, String) {
-    let scoped = |key: &str| {
-        if space_id == PERSONAL_SPACE_ID {
-            folder_id(key)
-        } else {
-            folder_id(&format!("{space_id}/{key}"))
-        }
-    };
+    let scoped = |key: &str| scoped_folder_id(space_id, key);
     let year = format!("{:04}", local_date.year());
     (
         scoped("root"),
         scoped(&year),
         scoped(&format!("{year}-{:02}", local_date.month())),
     )
+}
+
+/// Years whose folders [`is_photo_folder_id`] knows. A folder of any other year is one like the rest.
+const KNOWN_YEARS: std::ops::Range<i32> = 1900..2100;
+
+/// Whether `id` is one of the ids of [`photo_folder_ids`] in this space. The ids are hashes, so this makes those of every
+/// month to compare: ask only when it matters.
+pub fn is_photo_folder_id(space_id: &str, id: &str) -> bool {
+    let is = |key: &str| scoped_folder_id(space_id, key) == id;
+    is("root")
+        || KNOWN_YEARS
+            .rev()
+            .any(|year| is(&format!("{year:04}")) || (1..=12).any(|month| is(&format!("{year:04}-{month:02}"))))
 }
 
 fn split_extension(name: &str) -> (&str, &str) {
@@ -142,6 +157,16 @@ mod tests {
         assert_eq!(month, sha_id("bento/photo-layout/v1/2026-11"));
         assert_eq!(root, sha_id("bento/photo-layout/v1/root"));
         assert_eq!(year, sha_id("bento/photo-layout/v1/2026"));
+    }
+
+    #[test]
+    fn the_ids_of_a_space_are_told_from_others() {
+        let (root, year, month) = photo_folder_ids("spc_a", date(2026, 11, 29));
+        for id in [&root, &year, &month] {
+            assert!(is_photo_folder_id("spc_a", id));
+            assert!(!is_photo_folder_id("spc_b", id));
+        }
+        assert!(!is_photo_folder_id("spc_a", "folder_0123456789abcdef0123456789abcdef"));
     }
 
     #[test]
