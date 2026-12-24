@@ -3,6 +3,7 @@ import { constants as fsConstants } from "node:fs";
 import { type FileHandle, lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { RedactingLog } from "./redaction";
+import { apiErrorCode, type SharedSpace, type SpaceDestination, type SpaceProblem, spaceProblem } from "./spaces";
 
 export const MAX_SEND_TO_FILES = 2_000;
 const MAX_PATH_LENGTH = 4_096;
@@ -113,10 +114,12 @@ export function multipartFileUpload(
   filename: string,
   content: AsyncIterable<Uint8Array>,
   boundary = randomBoundary(),
+  spaceId: string | null = null,
 ): MultipartUpload {
   if (!/^[A-Za-z0-9'()+_,\-./:=?]{1,70}$/u.test(boundary)) throw new TypeError("multipart boundary is invalid");
+  const space = spaceId ? `--${boundary}\r\nContent-Disposition: form-data; name="space_id"\r\n\r\n${spaceId}\r\n` : "";
   const head = Buffer.from(
-    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${multipartFilename(filename)}"\r\n` +
+    `${space}--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${multipartFilename(filename)}"\r\n` +
       "Content-Type: application/octet-stream\r\n\r\n",
     "utf8",
   );
@@ -159,6 +162,10 @@ export interface SendToSummary {
   added: number;
   failed: number;
   rejected: number;
+  /** The shared space the files went to; absent for the personal space. */
+  space?: SharedSpace;
+  /** Why that space stopped taking them. */
+  problem?: SpaceProblem;
 }
 
 export interface OpenedUpload {
@@ -171,6 +178,8 @@ export interface SendToUploaderOptions {
   client: UploadApiClient;
   waitUntilReady: () => Promise<void>;
   onComplete: (summary: SendToSummary) => void;
+  /** Asks where the files go; `null` cancels the batch. Without it they go to the personal space. */
+  destination?: (count: number) => Promise<SpaceDestination | null>;
   log?: RedactingLog;
   fs?: SendToFileSystem;
   openForUpload?: (filePath: string) => Promise<OpenedUpload>;
@@ -202,20 +211,47 @@ export class SendToUploader {
         this.options.onComplete(summary);
         return summary;
       }
+      let space: SharedSpace | null = null;
+      if (this.options.destination) {
+        try {
+          const destination = await this.options.destination(validation.accepted.length);
+          if (!destination) return { added: 0, failed: 0, rejected: 0 };
+          space = destination.space;
+        } catch {
+          summary.failed = validation.accepted.length;
+          this.options.onComplete(summary);
+          return summary;
+        }
+      }
+      if (space) summary.space = space;
       for (const filePath of validation.accepted) {
-        if (await this.uploadOne(filePath)) summary.added += 1;
-        else summary.failed += 1;
+        const result = await this.uploadOne(filePath, space);
+        if (result === "added") {
+          summary.added += 1;
+          continue;
+        }
+        summary.failed += 1;
+        if (result === "failed") continue;
+        // The space takes nothing more. The rest was meant for it, so it goes nowhere else.
+        summary.problem = result;
+        summary.failed = validation.accepted.length - summary.added;
+        break;
       }
     }
     if (summary.added || summary.failed || summary.rejected) this.options.onComplete(summary);
     return summary;
   }
 
-  private async uploadOne(filePath: string): Promise<boolean> {
+  private async uploadOne(filePath: string, space: SharedSpace | null): Promise<"added" | "failed" | SpaceProblem> {
     let opened: OpenedUpload | null = null;
     try {
       opened = await (this.options.openForUpload ?? openRegularFile)(filePath);
-      const upload = multipartFileUpload(path.basename(filePath), opened.chunks, this.options.boundary?.());
+      const upload = multipartFileUpload(
+        path.basename(filePath),
+        opened.chunks,
+        this.options.boundary?.(),
+        space?.id ?? null,
+      );
       const response = await this.options.client.apiFetch("/api/assets/upload", {
         method: "POST",
         headers: { "Content-Type": upload.contentType },
@@ -223,14 +259,18 @@ export class SendToUploader {
         // Node fetch requires half duplex for streaming request bodies.
         duplex: "half",
       } as RequestInit);
-      await response.body?.cancel().catch(() => undefined);
-      if (!response.ok) this.options.log?.write("warn", "send-to upload rejected", { status: response.status });
-      return response.ok;
+      if (response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return "added";
+      }
+      this.options.log?.write("warn", "send-to upload rejected", { status: response.status });
+      const code = apiErrorCode(await response.json().catch(() => null));
+      return (space && spaceProblem(code)) || "failed";
     } catch (error) {
       this.options.log?.write("warn", "send-to upload failed", {
         code: (error as NodeJS.ErrnoException).code ?? "upload_failed",
       });
-      return false;
+      return "failed";
     } finally {
       await opened?.close().catch(() => undefined);
     }

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Scheduler } from "./activity";
 import type { RedactingLog } from "./redaction";
 import type { UploadApiClient } from "./send-to";
+import { apiErrorCode, type SharedSpace, type SpaceDestination, spaceProblem } from "./spaces";
 
 /** Folders one "Back up with Bento" hand-off may carry; more are dropped. */
 export const MAX_BACKUP_FOLDERS = 32;
@@ -19,12 +20,18 @@ export type FolderBackupFailure =
   | "duplicate"
   | "overlap"
   | "data_dir"
+  | "space_ended"
+  | "space_not_ready"
   | "not_ready"
   | "failed";
 
 export interface FolderBackupSummary {
   added: string[];
   failed: { path: string; reason: FolderBackupFailure }[];
+  /** The shared space the folders go to; absent for the personal space. */
+  space?: SharedSpace;
+  /** The engine gave a start point: what the folders already have is not sent. */
+  onlyNew?: boolean;
 }
 
 export interface FolderBackupFileSystem {
@@ -35,8 +42,8 @@ export interface FolderBackupFileSystem {
 export interface FolderBackupOptions {
   client: UploadApiClient;
   waitUntilReady: () => Promise<void>;
-  /** Asks the person; nothing is backed up unless this resolves `true`. */
-  confirm: (folders: string[]) => Promise<boolean>;
+  /** Asks the person, also where the copies go; nothing is backed up when this resolves `null`. */
+  confirm: (folders: string[]) => Promise<SpaceDestination | null>;
   onComplete: (summary: FolderBackupSummary) => void;
   log?: RedactingLog;
   fs?: FolderBackupFileSystem;
@@ -86,6 +93,8 @@ export async function validateBackupFolders(
 
 /** Maps a rejected `POST /api/backup/sources` (`backup_source_invalid` + `details.reason`) to a failure. */
 export function backupFailureReason(body: unknown): FolderBackupFailure {
+  const problem = spaceProblem(apiErrorCode(body));
+  if (problem) return problem;
   const error = (body as { error?: unknown } | null)?.error ?? body;
   const details = (error as { details?: { reason?: unknown } } | null)?.details;
   const reason = String(details?.reason ?? (error as { code?: unknown } | null)?.code ?? "").toLowerCase();
@@ -145,19 +154,25 @@ export class FolderBackupController {
     if (validation.failed.length)
       this.options.log?.write("warn", "backup folders rejected", { count: validation.failed.length });
     if (validation.accepted.length) {
-      let confirmed = false;
+      let destination: SpaceDestination | null = null;
       try {
-        confirmed = await this.options.confirm(validation.accepted);
+        destination = await this.options.confirm(validation.accepted);
       } catch {
-        confirmed = false;
+        destination = null;
       }
-      if (!confirmed) return null;
+      if (!destination) return null;
+      const { space } = destination;
+      if (space) summary.space = space;
       try {
         await this.options.waitUntilReady();
         for (const folder of validation.accepted) {
-          const reason = await this.addOne(folder);
-          if (reason) summary.failed.push({ path: folder, reason });
-          else summary.added.push(folder);
+          const result = await this.addOne(folder, space);
+          if ("reason" in result) {
+            summary.failed.push({ path: folder, reason: result.reason });
+            continue;
+          }
+          summary.added.push(folder);
+          if (result.onlyNew) summary.onlyNew = true;
         }
       } catch {
         for (const folder of validation.accepted) summary.failed.push({ path: folder, reason: "not_ready" });
@@ -167,26 +182,34 @@ export class FolderBackupController {
     return summary;
   }
 
-  private async addOne(folder: string): Promise<FolderBackupFailure | null> {
+  /** `space_id` goes only with a shared space just chosen, and never with `since_ms`: only new files go there. */
+  private async addOne(
+    folder: string,
+    space: SharedSpace | null,
+  ): Promise<{ onlyNew: boolean } | { reason: FolderBackupFailure }> {
     try {
       const response = await this.options.client.apiFetch("/api/backup/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: folder, label: path.basename(folder) || folder }),
+        body: JSON.stringify({
+          path: folder,
+          label: path.basename(folder) || folder,
+          ...(space ? { space_id: space.id } : {}),
+        }),
       });
       if (response.ok) {
-        await response.body?.cancel().catch(() => undefined);
-        return null;
+        const source = (await response.json().catch(() => null)) as { since_ms?: unknown } | null;
+        return { onlyNew: typeof source?.since_ms === "number" };
       }
       const body = await response.json().catch(() => null);
       const reason = backupFailureReason(body);
       this.options.log?.write("warn", "backup folder rejected", { status: response.status, reason });
-      return reason;
+      return { reason };
     } catch (error) {
       this.options.log?.write("warn", "backup folder request failed", {
         code: (error as NodeJS.ErrnoException).code ?? "request_failed",
       });
-      return "failed";
+      return { reason: "failed" };
     }
   }
 }

@@ -61,6 +61,9 @@ import { LEGACY_SECRET_SETTING_KEYS, SecureSecretStore } from "./secrets";
 import { SendToUploader } from "./send-to";
 import { SettingsTransaction } from "./settings-transaction";
 import { type ApiEndpoint, resolveSidecarCommand, SidecarSupervisor } from "./sidecars";
+import { type NativeQuestion, SpaceDestinationPicker } from "./space-destination";
+import { SpaceNewsMonitor } from "./space-news";
+import { SpacesClient } from "./spaces";
 import { handleSquirrelEvent, squirrelEvent, squirrelStubExecutable, squirrelUpdateExecutable } from "./squirrel";
 import { TrayController, trayModel } from "./tray";
 import { UpdateScheduler } from "./update-scheduler";
@@ -306,6 +309,7 @@ async function startDesktop(): Promise<void> {
     ? path.join(process.resourcesPath, "tray")
     : path.join(app.getAppPath(), "resources", "tray");
   const activity = new ActivityMonitor({ client: sidecars, isReady: () => sidecars.status.state === "ready" });
+  const spaces = new SpacesClient(sidecars);
   const power = new PowerReporter({
     monitor: powerMonitor,
     client: sidecars,
@@ -321,8 +325,15 @@ async function startDesktop(): Promise<void> {
       showMainWindow();
       if (request) navigation.push(request);
     },
+    spaceName: (spaceId) => spaces.name(spaceId),
     quiet: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()),
     icon: process.platform === "linux" ? path.join(trayRoot, "notification.png") : undefined,
+  });
+  const spaceNews = new SpaceNewsMonitor({
+    client: sidecars,
+    spaces,
+    announce: (space, news) => notifier.spaceNews(space, news),
+    log,
   });
   windowLifecycle = new WindowLifecycle({
     platform: process.platform,
@@ -371,7 +382,9 @@ async function startDesktop(): Promise<void> {
   sidecars.on("status", (status) => {
     mainWindow?.webContents.send(IPC_CHANNELS.lifecycleChanged, status);
     refreshTray();
+    spaceNews.stop();
     if (status.state === "ready") {
+      spaceNews.start();
       void power.apiRestarted();
       void activity.refresh();
     }
@@ -384,9 +397,13 @@ async function startDesktop(): Promise<void> {
     refreshTray();
     void notifier.attention(activityState.activity?.attention ?? []).catch(() => undefined);
   });
-  powerMonitor.on("suspend", () => activity.suspend());
+  powerMonitor.on("suspend", () => {
+    activity.suspend();
+    spaceNews.stop();
+  });
   powerMonitor.on("resume", () => {
     activity.resume();
+    if (sidecars.status.state === "ready") spaceNews.start();
     void power.report();
   });
   // OS shutdown/reboot (Linux/macOS): stop sidecars through the normal quit path.
@@ -483,16 +500,18 @@ async function startDesktop(): Promise<void> {
 
   await sidecarsReady;
 
+  const destinations = new SpaceDestinationPicker({ spaces, strings, memory: state, ask: askQuestion });
   const uploader = new SendToUploader({
     client: sidecars,
     waitUntilReady: () => sidecars.waitUntilReady(),
+    destination: (count) => destinations.sendTo(count),
     onComplete: (summary) => notifier.sendToSummary(summary),
     log,
   });
   const folderBackups = new FolderBackupController({
     client: sidecars,
     waitUntilReady: () => sidecars.waitUntilReady(),
-    confirm: (folders) => confirmFolderBackup(folders),
+    confirm: (folders) => destinations.backup(folders),
     onComplete: (summary) => notifier.folderBackupSummary(summary),
     log,
   });
@@ -509,6 +528,7 @@ async function startDesktop(): Promise<void> {
   });
 
   activity.start();
+  if (sidecars.status.state === "ready") spaceNews.start();
   power.start();
   void updates.initialize();
   void scheduler?.start();
@@ -597,25 +617,19 @@ function showMainWindow(): void {
   windowLifecycle?.show(mainWindow);
 }
 
-/** Shows Bento and asks before backing up folders handed over by the file manager. */
-async function confirmFolderBackup(folders: string[]): Promise<boolean> {
+/** Shows Bento and asks about something the file manager handed over. */
+async function askQuestion(question: NativeQuestion): Promise<number> {
   showMainWindow();
-  const copy = strings.folderBackup;
-  const listed = folders.slice(0, 5).join("\n");
-  const more = folders.length > 5 ? "\n…" : "";
   const options: Electron.MessageBoxOptions = {
     type: "question",
     title: "Bento",
-    message: copy.confirmTitle(folders.length),
-    detail: `${listed}${more}\n\n${copy.confirmDetail}`,
-    buttons: [copy.confirm, copy.cancel],
-    defaultId: 0,
-    cancelId: 1,
+    ...question,
     noLink: true,
+    normalizeAccessKeys: true,
   };
   const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
   const result = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-  return result.response === 0;
+  return result.response;
 }
 
 function registerProtocolClient(): void {

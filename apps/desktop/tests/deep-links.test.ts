@@ -12,6 +12,7 @@ import { RendererEventQueue } from "../src/main/renderer-events";
 import type { DeepLink } from "../src/shared/contracts";
 
 const CODE = "K7Q2-MXR9-T4WA";
+const INVITE = "bento://invite?v=1&d=eyJpIjoiaW52XzEifQ-_";
 
 describe("bento:// deep link parsing", () => {
   it.each([
@@ -48,6 +49,38 @@ describe("bento:// deep link parsing", () => {
     ["oversized", `bento://join?v=1&c=${CODE}&pad=${"A".repeat(400)}`],
     ["empty", ""],
   ])("rejects %s", (_label, link) => {
+    expect(parseDeepLink(link)).toBeNull();
+  });
+
+  it.each([
+    ["as written", INVITE],
+    ["with a slash", "bento://invite/?v=1&d=eyJpIjoiaW52XzEifQ-_"],
+    ["in another order", "bento://invite?d=eyJpIjoiaW52XzEifQ-_&v=1"],
+  ])("accepts an invitation %s, always in the same form", (_label, link) => {
+    expect(parseDeepLink(link)).toEqual({ kind: "invite", link: INVITE });
+  });
+
+  it("accepts invitations longer than a pairing link, up to the engine's limit", () => {
+    const longest = `bento://invite?v=1&d=${"A".repeat(8 * 1024 - "bento://invite?v=1&d=".length)}`;
+    expect(parseDeepLink(longest)).toEqual({ kind: "invite", link: longest });
+    expect(parseDeepLink(`${longest}A`)).toBeNull();
+  });
+
+  it.each([
+    ["the site's form", "https://bento.example/invite#v=1&d=AAAA"],
+    ["wrong version", "bento://invite?v=2&d=AAAA"],
+    ["missing version", "bento://invite?d=AAAA"],
+    ["missing data", "bento://invite?v=1"],
+    ["empty data", "bento://invite?v=1&d="],
+    ["not base64url", "bento://invite?v=1&d=AA%2FAA"],
+    ["padding", "bento://invite?v=1&d=AAA="],
+    ["duplicate data", "bento://invite?v=1&d=AAAA&d=BBBB"],
+    ["extra parameter", "bento://invite?v=1&d=AAAA&next=x"],
+    ["the other link's parameter", `bento://invite?v=1&c=${CODE}`],
+    ["extra path", "bento://invite/x?v=1&d=AAAA"],
+    ["fragment", "bento://invite#v=1&d=AAAA"],
+    ["credentials", "bento://user:pass@invite?v=1&d=AAAA"],
+  ])("rejects an invitation with %s", (_label, link) => {
     expect(parseDeepLink(link)).toBeNull();
   });
 
@@ -131,15 +164,16 @@ describe("cold start buffering", () => {
   it("buffers hand-offs that arrive before the desktop runtime is ready", () => {
     const router = new LaunchRouter();
     router.arguments([`bento://join?v=1&c=${CODE}`, "/tmp/a.jpg"]);
+    router.deepLink(INVITE);
     router.deepLink("bento://join?v=9&c=nope");
     const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn(), backupFolders: vi.fn() };
     router.attach(handlers);
-    expect(handlers.deepLink).toHaveBeenCalledWith({ kind: "join", code: CODE });
+    expect(handlers.deepLink.mock.calls).toEqual([[{ kind: "join", code: CODE }], [{ kind: "invite", link: INVITE }]]);
     expect(handlers.rejectedDeepLink).toHaveBeenCalledTimes(1);
     expect(handlers.files).toHaveBeenCalledWith(["/tmp/a.jpg"]);
 
     router.deepLink(`bento://join?v=1&c=${CODE}`);
-    expect(handlers.deepLink).toHaveBeenCalledTimes(2);
+    expect(handlers.deepLink).toHaveBeenCalledTimes(3);
   });
 
   it("bounds what it buffers before attach", () => {

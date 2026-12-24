@@ -32,6 +32,19 @@ describe("desktop diagnostic redaction", () => {
     expect(JSON.stringify(result)).not.toContain("url-token");
   });
 
+  it("redacts invitations to a shared space in every form they take", () => {
+    for (const link of [
+      "bento://invite?v=1&d=c2VjcmV0",
+      "bento://invite/?v=1&d=c2VjcmV0",
+      "https://bento.example/invite#v=1&d=c2VjcmV0",
+      "bento://app/invite?d=c2VjcmV0",
+    ]) {
+      const text = redact(`failed for ${link} today`);
+      expect(text).not.toContain("c2VjcmV0");
+      expect(text).toContain("[REDACTED] today");
+    }
+  });
+
   it("writes valid structured JSON without leaking runtime secrets", () => {
     const writeLine = vi.fn();
     const log = new RedactingLog(writeLine, () => ["launch-token-value", "telegram-secret-value"]);
