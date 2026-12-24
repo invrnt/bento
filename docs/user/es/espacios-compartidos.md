@@ -39,13 +39,13 @@ En **Personas** › **Invitar** verás un código QR y un enlace. Muestra el có
 Cuando esa persona pida entrar, Bento te avisa y te muestra su nombre y su foto de Telegram, y si está en tus contactos:
 
 - **Admitir**: entra al espacio. Si alguno de los dos no tiene Bento abierto, terminará cuando lo abra.
-- **No conozco a esta persona**: rechaza la solicitud. Telegram no avisa a la otra persona de que la rechazaste.
+- **No lo conozco**: rechaza la solicitud. Telegram no avisa a la otra persona de que la rechazaste.
 
 El nombre y la foto de Telegram se pueden imitar. Si tienes dudas, llama a esa persona antes de admitirla.
 
 En **Personas** › **Invitaciones** puedes copiar otra vez el enlace de una invitación abierta o cancelarla.
 
-Si admites a alguien y no abre Bento antes de que acabe el plazo, normalmente podrás enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar en ese espacio.
+Si admites a alguien y no abre Bento antes de que acabe el plazo, normalmente podrás enviarle otra invitación. Si cancelas su acceso cuando su Bento ya había respondido, esa cuenta de Telegram no podrá entrar a ese espacio.
 
 ## Entrar con una invitación
 
