@@ -65,16 +65,16 @@ private fun CompareDialog(
 ) {
     val name = open.subject.name
     val again = open.changed || open.mismatch
-    SpaceDialog(
+    SpaceQuestion(
         title = when {
             open.mismatch -> stringResource(StringsR.string.spaces_mismatch_title)
             open.subject is CompareSubject.Member -> stringResource(StringsR.string.spaces_verify_title, name)
             else -> stringResource(StringsR.string.spaces_compare_title, name)
         },
         confirm = if (again) {
-            SpaceDialogAction(stringResource(StringsR.string.spaces_compare_again), onClick = actions.onCompareAgain)
+            SpaceQuestionAction(stringResource(StringsR.string.spaces_compare_again), onClick = actions.onCompareAgain)
         } else {
-            SpaceDialogAction(stringResource(StringsR.string.spaces_compare_same)) { actions.onCompared(true) }
+            SpaceQuestionAction(stringResource(StringsR.string.spaces_compare_same)) { actions.onCompared(true) }
         },
         onDismiss = actions.onDismiss,
         busy = state.busy,
@@ -164,9 +164,9 @@ private fun RemoveDialog(
     space: String,
     state: SpacePeopleState,
     actions: PeopleDialogActions
-) = SpaceDialog(
+) = SpaceQuestion(
     title = stringResource(StringsR.string.spaces_remove_title, open.name, space),
-    confirm = SpaceDialogAction(
+    confirm = SpaceQuestionAction(
         stringResource(StringsR.string.spaces_remove_confirm),
         danger = true,
         onClick = actions.onRemove
@@ -180,8 +180,8 @@ private fun RemoveDialog(
 }
 
 /**
- * Four different things: a link nobody used, a member coming back, somebody let in who has not opened Bento and, the
- * only one for good, somebody let in whose device already showed its keys.
+ * Four different things: a link nobody used, a member coming back, somebody let in whose Bento may not have answered
+ * yet (both cases are said) and, the only one that is surely for good, somebody whose Bento already answered.
  */
 @Composable
 private fun CancelInviteDialog(
@@ -191,13 +191,13 @@ private fun CancelInviteDialog(
     actions: PeopleDialogActions
 ) {
     val name = open.name
-    SpaceDialog(
+    SpaceQuestion(
         title = when {
             name == null -> stringResource(StringsR.string.spaces_invitation_cancel_title)
             open.readmission -> stringResource(StringsR.string.spaces_readmit_cancel_title, name)
             else -> stringResource(StringsR.string.spaces_ban_grant_cancel_title, name)
         },
-        confirm = SpaceDialogAction(
+        confirm = SpaceQuestionAction(
             stringResource(
                 when {
                     name == null -> StringsR.string.spaces_invitation_cancel
@@ -231,9 +231,9 @@ private fun EditDialog(state: SpacePeopleState, actions: PeopleDialogActions) {
     var color by rememberSaveable { mutableStateOf(space.color ?: SpaceValues.COLORS.first()) }
     val name = field.text.toString()
     val valid = isSpaceName(name)
-    SpaceDialog(
+    SpaceQuestion(
         title = stringResource(StringsR.string.spaces_edit),
-        confirm = SpaceDialogAction(
+        confirm = SpaceQuestionAction(
             stringResource(StringsR.string.common_action_save),
             enabled = valid
         ) { actions.onEdit(name, color) },
@@ -260,9 +260,9 @@ private fun RepairDialog(
     space: String,
     state: SpacePeopleState,
     actions: PeopleDialogActions
-) = SpaceDialog(
+) = SpaceQuestion(
     title = stringResource(StringsR.string.spaces_repair_title, space),
-    confirm = SpaceDialogAction(
+    confirm = SpaceQuestionAction(
         stringResource(StringsR.string.spaces_repair_confirm),
         danger = open.damaged,
         onClick = actions.onRepair
@@ -292,9 +292,9 @@ private fun PeopleDialog.Repair.removalText(space: String): String {
 }
 
 @Composable
-private fun LeaveDialog(space: String, state: SpacePeopleState, actions: PeopleDialogActions) = SpaceDialog(
+private fun LeaveDialog(space: String, state: SpacePeopleState, actions: PeopleDialogActions) = SpaceQuestion(
     title = stringResource(StringsR.string.spaces_leave_title, space),
-    confirm = SpaceDialogAction(
+    confirm = SpaceQuestionAction(
         stringResource(StringsR.string.spaces_leave_confirm),
         danger = true,
         onClick = actions.onLeave
@@ -313,9 +313,9 @@ private fun LeavePendingDialog(
     space: String,
     state: SpacePeopleState,
     actions: PeopleDialogActions
-) = SpaceDialog(
+) = SpaceQuestion(
     title = stringResource(StringsR.string.spaces_leave_pending_title, space),
-    confirm = SpaceDialogAction(
+    confirm = SpaceQuestionAction(
         stringResource(StringsR.string.spaces_leave_pending_discard),
         danger = true,
         onClick = actions.onLeave
@@ -347,9 +347,9 @@ private fun DeleteDialog(space: String, state: SpacePeopleState, actions: People
     val field = rememberTextFieldState()
     val typed = field.text.toString()
     val people = state.space?.membersCount?.toInt() ?: 0
-    SpaceDialog(
+    SpaceQuestion(
         title = stringResource(StringsR.string.spaces_delete_title, space),
-        confirm = SpaceDialogAction(
+        confirm = SpaceQuestionAction(
             stringResource(StringsR.string.spaces_delete_confirm),
             danger = true,
             enabled = typed.trim() == space.trim()

@@ -28,9 +28,14 @@ turns `[Unreleased]` into the dated release section.
 - **Android**: the people of shared spaces, where the engine has them turned on (still off by default): create a space,
   invite with a link or a QR code, let people in after comparing emojis, verify, remove, leave or delete, ask to join
   from an invitation, and Ajustes › Espacios, with a notification when someone asks to join or you are let in.
+- **Android**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
+  undo), see and be notified of what others added, choose which space each backup folder and each share saves to, and
+  see in the shared trash who deleted what and what you may delete forever.
 
 ### Fixed
 
+- **Desktop**, **CLI**: in shared spaces, retrying a creation that got no answer never makes a second space, an
+  invitation says how it really ended, and repairing the access says first who would be removed.
 - **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and
   undoing a copy made by mistake also stops the uploads that were still waiting.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.

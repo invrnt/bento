@@ -58,11 +58,11 @@
     <string name="spaces_join_ended_generic">Algo falló al entrar. Pídele a %1$s una invitación nueva.</string>
     <string name="spaces_join_ended_gone">Esta solicitud ya no existe. Abre otra vez el enlace de la invitación.</string>
     <string name="spaces_join_ended_lost">Se perdió el acceso a %1$s antes de terminar de descargarlo. Habla con %2$s.</string>
-    <string name="spaces_join_ended_rejected">La invitación se cerró. Si crees que es un error, habla con %1$s.</string>
-    <string name="spaces_join_ended_expired">La invitación caducó antes de que entraras. Habla con %1$s.</string>
+    <string name="spaces_join_ended_rejected">No te admitieron o la invitación se cerró. Si crees que es un error, pídele otra a %1$s.</string>
+    <string name="spaces_join_ended_expired">La invitación caducó antes de que entraras. Pídele a %1$s una nueva.</string>
     <string name="spaces_join_ended_stale">El espacio cambió después de crearse esta invitación. Pídele a %1$s una nueva.</string>
     <string name="spaces_join_ended_unsafe">Bento no pudo comprobar que la invitación sea de %1$s, así que no entró. Pídele una nueva.</string>
     <!-- What an account loses for good. Kept apart: an engine change may soften the rule. -->
     <string name="spaces_ban_join_former">Tu cuenta de Telegram ya estuvo en este espacio y no puede volver a entrar. Pídele a %1$s que cree un espacio nuevo o que invite a otra cuenta tuya.</string>
-    <string name="spaces_ban_join_ended">Pide una invitación nueva. Si ya te habían admitido, puede que esta cuenta de Telegram no pueda volver a entrar: entonces haría falta otra cuenta tuya o un espacio nuevo.</string>
+    <string name="spaces_ban_join_ended">Si tampoco funciona, pueden invitar a otra cuenta de Telegram tuya.</string>
 </resources>

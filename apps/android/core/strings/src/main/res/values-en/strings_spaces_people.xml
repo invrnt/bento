@@ -48,7 +48,6 @@
     <string name="spaces_request_title">%1$s wants to join %2$s</string>
     <string name="spaces_request_contact">In your Telegram contacts</string>
     <string name="spaces_request_stranger">Not in your Telegram contacts. Let them in only if you know who they are.</string>
-    <string name="spaces_request_unknown">It isn’t known whether they are in your Telegram contacts. Let them in only if you know who they are.</string>
     <string name="spaces_request_new_key">The emojis of %1$s changed since you compared them. Compare them again before you decide.</string>
     <string name="spaces_request_admit">Let in</string>
     <string name="spaces_request_reject">I don’t know them</string>
@@ -84,7 +83,7 @@
     <string name="spaces_granting">Giving %1$s access…</string>
     <string name="spaces_granting_body">If Bento isn’t open on their side, they’ll get in as soon as they open it.</string>
     <string name="spaces_granting_cancel">Cancel access for %1$s…</string>
-    <string name="spaces_grant_until">They have until %1$s to open Bento. If they don’t open it in time, you can invite them again.</string>
+    <string name="spaces_grant_until">They have until %1$s. If they don’t make it in time, you can usually send them another invitation.</string>
     <string name="spaces_grant_cancelled">Access for %1$s was cancelled</string>
     <string name="spaces_dialog_changed">Something changed while you were deciding, so nothing was done. Check how it is now.</string>
     <string name="spaces_readmit_until">They have until %1$s to open Bento.</string>
@@ -113,7 +112,7 @@
     <string name="spaces_invite_not_joined">%1$s didn’t get in</string>
     <string name="spaces_invite_keys_changed">Your access changed after the link was sent and, to keep things safe, that link no longer works. Create another invitation.</string>
     <string name="spaces_invite_keys_in_use">%1$s didn’t need it: their Bento can still open %2$s.</string>
-    <string name="spaces_invite_member_gone">%1$s is no longer in %2$s.</string>
+    <string name="spaces_invite_member_gone">%1$s is no longer in %2$s. That Telegram account can’t come back.</string>
     <string name="spaces_invite_other">Somebody else was let in</string>
     <string name="spaces_invite_other_body">%1$s didn’t get in: another of your devices let somebody else in first with this link. Check in People that you know who it is.</string>
     <string name="spaces_invite_no_access">%1$s doesn’t have access yet</string>
@@ -233,13 +232,13 @@
     <!-- What an account loses for good. Kept apart: an engine change may soften the rule. -->
     <string name="spaces_ban_leave">You can’t come back to this space with this Telegram account.</string>
     <string name="spaces_ban_remove">They can’t come back to this space with that Telegram account.</string>
-    <string name="spaces_ban_grant_until">They have until %1$s. If they have not got in by then, that Telegram account won’t be able to join %2$s any more.</string>
+    <string name="spaces_ban_grant_until">Their Bento has answered. They have until %1$s: if they haven’t got in by then, that Telegram account won’t be able to join %2$s, not even with another invitation.</string>
     <string name="spaces_ban_grant_cancel_title">Cancel access for %1$s?</string>
-    <string name="spaces_ban_grant_cancel_body">That Telegram account won’t be able to join %1$s, not even with another invitation.</string>
-    <string name="spaces_ban_maybe_cancel_body">They won’t get into %1$s with this invitation. If they haven’t opened Bento yet, you can invite them again. If they have just opened it, that Telegram account may no longer be able to join.</string>
+    <string name="spaces_ban_grant_cancel_body">Their Bento has answered. If you cancel now, that Telegram account won’t be able to join %1$s, not even with another invitation.</string>
+    <string name="spaces_ban_maybe_cancel_body">If you cancel now, this invitation will stop working for them. If their Bento hasn’t answered yet, you can send them another one; if it has, that Telegram account won’t be able to join %1$s.</string>
     <string name="spaces_ban_grant_cancel_confirm">Cancel access</string>
-    <string name="spaces_ban_not_joined">The invitation ended before they got in, and that Telegram account can’t join %1$s any more. To share with %2$s, invite another account of theirs or create a new space.</string>
-    <string name="spaces_ban_maybe_not_joined">The invitation ended before they got into %1$s. You can invite %2$s again. If they did open Bento, that Telegram account may no longer be able to join.</string>
+    <string name="spaces_ban_not_joined">The invitation ended before they got in. Their Bento had already answered, so that Telegram account won’t be able to join %1$s. To share with %2$s, invite another account of theirs or create a new space.</string>
+    <string name="spaces_ban_maybe_not_joined">The invitation ended before they got in. If their Bento hadn’t answered yet, you can send them another one. If it had, that Telegram account won’t be able to join %1$s.</string>
     <string name="spaces_ban_former_member">This Telegram account was in %1$s before and can’t come back. Invite another account of theirs or create a new space.</string>
     <string name="spaces_ban_mismatch_owner">Remove %1$s from %2$s. That Telegram account can’t come back to this space: to keep sharing, create a new space or invite another account of theirs.</string>
     <string name="spaces_ban_mismatch_member">Tell %1$s, who organizes %3$s. If they remove %2$s, that Telegram account can’t come back to this space.</string>

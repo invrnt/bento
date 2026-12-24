@@ -5,7 +5,6 @@ import { newsDay, newsWhat } from "../../features/spaces/news/newsModel";
 import { SpaceNewsStrip } from "../../features/spaces/news/SpaceNewsStrip";
 import type { NewsApi } from "../../features/spaces/news/useSpaceNews";
 import type { ChangeStream } from "../../lib/changeStream";
-import { fakeApi } from "../core/testkit";
 import { makeSpace } from "./fixtures";
 
 afterEach(() => {
@@ -45,16 +44,12 @@ function setUp(events: SpaceEvent[]) {
     },
   };
   const onOpenAsset = vi.fn();
-  const files = fakeApi({
-    "GET /photos/asset_1": { folder_id: null, kind: "image" },
-    "GET /photos/asset_2": { folder_id: "fld_1", kind: "pdf" },
-  });
   render(
     <main id="main-content" tabIndex={-1}>
-      <SpaceNewsStrip api={api} client={files.client} onOpenAsset={onOpenAsset} space={makeSpace()} stream={stream} />
+      <SpaceNewsStrip api={api} onOpenAsset={onOpenAsset} space={makeSpace()} stream={stream} />
     </main>,
   );
-  return { api, change: () => act(async () => change()), files, onOpenAsset };
+  return { api, change: () => act(async () => change()), onOpenAsset };
 }
 
 describe("news texts", () => {
@@ -87,9 +82,9 @@ describe("SpaceNewsStrip", () => {
       items: [{ count: 24, id: "added:777:2026-12-20", last_at: "2026-12-20T10:00:00Z" }],
       mark: "seen",
     });
-    const first = await screen.findByRole("button", { name: "Abrir 1 de 2" });
+    const first = await screen.findByRole("button", { name: "Abrir playa.jpg (1 de 2)" });
     expect(first).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir 2 de 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir mar.jpg (2 de 2)" }));
     expect(onOpenAsset).toHaveBeenCalledWith("asset_2");
     fireEvent.click(screen.getByRole("button", { name: "Ocultar novedad" }));
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
@@ -115,15 +110,30 @@ describe("SpaceNewsStrip", () => {
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
   });
 
-  it("opens a file that is not a photo in its folder of Drive", async () => {
-    const { files, onOpenAsset } = setUp([makeEvent({ count: 2, media_count: 1 })]);
+  it("shows the name of what is not a photo and opens it in its folder", async () => {
+    const samples: SpaceEvent["samples"] = [
+      { asset_id: "asset_1", folder_id: null, kind: "video", name: "ola.mp4" },
+      { asset_id: "asset_2", folder_id: "fld_1", kind: "pdf", name: "Billetes.pdf" },
+    ];
+    const { onOpenAsset } = setUp([makeEvent({ count: 2, media_count: 1, samples })]);
     fireEvent.click(await screen.findByRole("button", { name: "Ver: Carlos añadió 2 elementos" }));
-    fireEvent.click(screen.getByRole("button", { name: "Abrir 1 de 2" }));
-    await waitFor(() => expect(onOpenAsset).toHaveBeenCalledWith("asset_1"));
-    fireEvent.click(screen.getByRole("button", { name: "Abrir 2 de 2" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/spaces/spc_fam/drive/folders/fld_1"));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir ola.mp4 (1 de 2)" }));
+    expect(onOpenAsset).toHaveBeenCalledWith("asset_1");
+    expect(screen.queryByText("ola.mp4")).not.toBeInTheDocument();
+    expect(screen.getByText("Billetes.pdf")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Billetes.pdf (2 de 2)" }));
+    expect(window.location.pathname).toBe("/spaces/spc_fam/drive/folders/fld_1");
     expect(window.history.state).toEqual({ bentoDriveReveal: "asset:asset_2" });
     expect(onOpenAsset).toHaveBeenCalledTimes(1);
-    expect(files.callsTo("GET /photos/asset_2")).toHaveLength(1);
+  });
+
+  it("opens a single file without a list", async () => {
+    const samples: SpaceEvent["samples"] = [
+      { asset_id: "asset_2", folder_id: null, kind: "document", name: "Lista.docx" },
+    ];
+    const { onOpenAsset } = setUp([makeEvent({ count: 1, media_count: 0, samples })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver: Carlos añadió 1 archivo" }));
+    expect(window.location.pathname).toBe("/spaces/spc_fam/drive");
+    expect(onOpenAsset).not.toHaveBeenCalled();
   });
 });

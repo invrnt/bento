@@ -158,7 +158,7 @@ private fun InviteResult(step: InviteStep, people: SpacePeopleState, space: Stri
             body = if (step.shutOut) {
                 stringResource(StringsR.string.spaces_ban_not_joined, space, step.name)
             } else {
-                stringResource(StringsR.string.spaces_ban_maybe_not_joined, space, step.name)
+                stringResource(StringsR.string.spaces_ban_maybe_not_joined, space)
             },
             announce = BentoAnnounce.Assertive
         )

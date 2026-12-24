@@ -2,13 +2,23 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Space } from "../../api/spaces";
 import { clearToasts, ToastViewport } from "../../components/Toast";
+import { safetyEmojiKeys, safetyEmojiName } from "../../features/spaces/people/emojiNames";
 import { SpacePeoplePage } from "../../features/spaces/people/SpacePeoplePage";
-import { safetyEmojiKeys, safetyEmojiName } from "../../features/spaces/people/safetyEmojis";
 import { useSpaces } from "../../features/spaces/spacesStore";
 import { changeStream } from "../../lib/changeStream";
 import { FakeHttpError, installMemoryStorage } from "../core/testkit";
 import { makeSpace, personalSpace } from "./fixtures";
-import { ana, makeInvite, makeMember, makeRequest, otherEmojis, owned, routeSpaces, tenEmojis } from "./peopleKit";
+import {
+  ana,
+  ended,
+  makeInvite,
+  makeMember,
+  makeRequest,
+  otherEmojis,
+  owned,
+  routeSpaces,
+  tenEmojis,
+} from "./peopleKit";
 
 /** The page as `App` gives it its space: the one of the last list. */
 function Page({ initial }: { initial: Space }) {
@@ -148,19 +158,43 @@ describe("Personas", () => {
     await waitFor(() => expect(button("Cambiar nombre y color")).toHaveFocus());
   });
 
-  it("says what a repair costs when a key is missing", async () => {
-    const error = { code: "space_keys_missing", details: {}, message: "" };
-    const broken = { ...owned, error };
+  const missingKey = (repair?: unknown) => ({
+    ...owned,
+    error: { code: "space_keys_missing", details: repair === undefined ? {} : { epoch: 3, repair }, message: "" },
+  });
+
+  it("names whom a repair removes when a key is missing", async () => {
+    const broken = missingKey({ may_lose_content: true, removes: { name: "Beto", user_id: 7 } });
     const api = routeSpaces({ "POST /spaces/spc_fam/repair": { ...broken, repairing: true } }, [personalSpace, broken]);
     render(<Page initial={broken} />);
     expect(screen.getByText("Hay que reparar el acceso a Familia")).toBeInTheDocument();
     fireEvent.click(button("Reparar acceso"));
-    expect(dialog()).toHaveTextContent("esa cuenta de Telegram no podrá volver");
+    expect(dialog()).toHaveTextContent("Bento quitará a Beto de Familia");
+    expect(dialog()).toHaveTextContent("Su cuenta de Telegram no podrá volver");
     expect(dialog()).toHaveTextContent("Lo que se añadió con la clave que falta se perderá");
     expect(document.body).not.toHaveTextContent("no se pierde nada");
     expect(inDialog("Cancelar")).toHaveFocus();
     fireEvent.click(inDialog("Reparar de todos modos"));
     await waitFor(() => expect(api.callsTo("POST /spaces/spc_fam/repair")).toHaveLength(1));
+  });
+
+  it.each([
+    ["nobody", { may_lose_content: true, removes: null }, "nadie saldrá de Familia", /quitará|puede quitar/],
+    ["no details", undefined, "puede quitar del espacio a la persona cuyo Bento envió esa clave", /nadie saldrá/],
+    [
+      "no name",
+      { may_lose_content: true, removes: { name: null, user_id: 7 } },
+      "puede quitar del espacio",
+      /nadie saldrá/,
+    ],
+  ])("says what a repair does with %s", (_case, repair, said, unsaid) => {
+    const broken = missingKey(repair);
+    routeSpaces({}, [personalSpace, broken]);
+    render(<Page initial={broken} />);
+    fireEvent.click(button("Reparar acceso"));
+    expect(dialog()).toHaveTextContent(said);
+    expect(dialog()).not.toHaveTextContent(unsaid);
+    expect(dialog()).toHaveTextContent("se perderá si nadie la recupera");
   });
 
   it("repairs the access", async () => {
@@ -273,9 +307,34 @@ describe("requests", () => {
     });
   });
 
+  it("warns about nobody whose contact status is not known", async () => {
+    routeSpaces({
+      "GET /spaces/spc_fam/invites": { items: [makeInvite({ requests: [makeRequest({ is_contact: null })] })] },
+    });
+    render(<Page initial={owned} />);
+    expect(await screen.findByRole("heading", { name: "Luis quiere entrar a Familia" })).toBeInTheDocument();
+    expect(screen.queryByText(/en tus contactos de Telegram/)).not.toBeInTheDocument();
+  });
+
+  it("shows nothing of an invitation that is over", async () => {
+    const over = ended(makeInvite({ requests: [makeRequest()] }), { result: "expired" });
+    const asked: Array<string | null> = [];
+    routeSpaces({
+      "GET /spaces/spc_fam/invites": ({ query }: { query: URLSearchParams }) => {
+        asked.push(query.get("include_finished"));
+        return { items: [over] };
+      },
+    });
+    render(<Page initial={owned} />);
+    await screen.findByRole("button", { name: "Opciones de Carlos" });
+    expect(asked[0]).toBe("true");
+    expect(screen.queryByRole("heading", { name: "Invitaciones" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Admitir" })).not.toBeInTheDocument();
+  });
+
   it("gives access back only for the key whose emojis were compared", async () => {
-    // The engine does not look for a member among the contacts: it always sends false.
-    const luisBack = makeRequest({ is_contact: false });
+    // Telegram has no request of a member to say it.
+    const luisBack = makeRequest({ is_contact: null });
     const asking = (sign_pub: string, safety_emojis: string[]) => ({
       items: [makeInvite({ readmissions: [{ ...keys, safety_emojis, sign_pub }], requests: [luisBack] })],
     });
@@ -373,25 +432,35 @@ describe("someone who was let in and has not arrived", () => {
     });
   });
 
-  it("warns that cancelling shuts the account out for good", async () => {
+  const keys = { safety_emojis: tenEmojis, sign_pub: "key_a", user_id: 12 };
+
+  it("says what cancelling means for someone who may not have opened Bento", async () => {
     const api = routeSpaces({
-      "DELETE /spaces/spc_fam/invites/inv_1": { ...approved, state: "revoked" },
+      "DELETE /spaces/spc_fam/invites/inv_1": ended(approved, { result: "cancelled" }),
       "GET /spaces/spc_fam/invites": { items: [approved] },
     });
     render(<Page initial={owned} />);
-    expect(await screen.findByText(/Tiene hasta el .*2099.* no podrá entrar a Familia/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Tiene hasta el .*2099.*normalmente podrás enviarle otra invitación/),
+    ).toBeInTheDocument();
     fireEvent.click(button("Cancelar el acceso de Luis"));
     expect(dialog()).toHaveAccessibleName("¿Cancelar el acceso de Luis?");
-    expect(dialog()).toHaveTextContent("esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación");
-    expect(dialog()).not.toHaveTextContent("Puedes crear otra invitación");
+    expect(dialog()).toHaveTextContent("Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió");
     expect(inDialog("Volver")).toHaveFocus();
-    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    api.on("GET /spaces/spc_fam/invites", { items: [ended(approved, { result: "cancelled" })] });
     fireEvent.click(inDialog("Cancelar el acceso"));
     expect(await screen.findByText("Se canceló el acceso de Luis")).toBeInTheDocument();
     expect(api.callsTo("DELETE /spaces/spc_fam/invites/inv_1")).toHaveLength(1);
   });
 
-  it("does not say so of a member who only gets the access back, nor that they arrived", async () => {
+  it("warns that cancelling is final once their Bento answered", async () => {
+    routeSpaces({ "GET /spaces/spc_fam/invites": { items: [{ ...approved, introduced: [keys] }] } });
+    render(<Page initial={owned} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar el acceso de Luis" }));
+    expect(dialog()).toHaveTextContent("esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación");
+  });
+
+  it("does not say so of a member who only gets the access back", async () => {
     const before = { ...luis, added_at: "2026-12-02T10:00:00Z" };
     const api = routeSpaces({
       "GET /spaces/spc_fam/invites": { items: [approved] },
@@ -402,32 +471,34 @@ describe("someone who was let in and has not arrived", () => {
     expect(dialog()).toHaveTextContent("Luis seguirá en Familia");
     expect(dialog()).not.toHaveTextContent("no podrá");
     fireEvent.click(inDialog("Volver"));
-    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    api.on("GET /spaces/spc_fam/invites", { items: [ended(approved, { readmission: true, result: "expired" })] });
     later();
-    expect(await screen.findByText("La invitación de Luis terminó")).toBeInTheDocument();
+    expect(await screen.findByText(/^La invitación de Luis terminó\. .*Sigue en Familia/)).toBeInTheDocument();
     expect(screen.queryByText("Luis ya está en Familia")).not.toBeInTheDocument();
   });
 
-  it("does not say that they arrived when the time ran out first", async () => {
-    const api = routeSpaces({
-      "GET /spaces/spc_fam/invites": { items: [{ ...approved, expires_at: "2026-12-21T12:00:00Z" }] },
-      "GET /spaces/spc_fam/members": { items: [ana, luis] },
-    });
-    render(<Page initial={owned} />);
-    await screen.findByText("Dando acceso a Luis…");
-    api.on("GET /spaces/spc_fam/invites", { items: [] });
-    later();
-    expect(await screen.findByText("La invitación de Luis terminó")).toBeInTheDocument();
-  });
-
-  it("says that someone new arrived", async () => {
+  it.each([
+    [{ result: "granted" as const }, "Luis ya está en Familia"],
+    [{ result: "expired" as const }, /^Luis no llegó a entrar\. Se acabó el plazo/],
+    [{ result: "cancelled" as const }, /^Se canceló el acceso de Luis\. Si su Bento todavía no había respondido/],
+    [{ result: "granted" as const, user_id: 30 }, /^Luis no llegó a entrar\. Con esa invitación entró otra persona/],
+  ])("tells %o once, when it happens", async (outcome, text) => {
     const api = routeSpaces({ "GET /spaces/spc_fam/invites": { items: [approved] } });
     render(<Page initial={owned} />);
     await screen.findByText("Dando acceso a Luis…");
-    api.on("GET /spaces/spc_fam/members", { items: [ana, luis] });
-    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    api.on("GET /spaces/spc_fam/invites", { items: [ended(approved, outcome)] });
     later();
-    expect(await screen.findByText("Luis ya está en Familia")).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    later();
+    await waitFor(() => expect(api.callsTo("GET /spaces/spc_fam/invites")).toHaveLength(3));
+    expect(screen.getAllByText(text)).toHaveLength(1);
+  });
+
+  it("does not tell how old invitations ended", async () => {
+    routeSpaces({ "GET /spaces/spc_fam/invites": { items: [ended(approved, { result: "granted" })] } });
+    render(<Page initial={owned} />);
+    await screen.findByRole("button", { name: "Opciones de Carlos" });
+    expect(screen.queryByText("Luis ya está en Familia")).not.toBeInTheDocument();
   });
 });
 

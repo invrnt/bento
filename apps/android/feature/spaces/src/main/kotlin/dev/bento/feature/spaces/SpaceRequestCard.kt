@@ -106,7 +106,8 @@ private fun RequestContext(request: SpaceRequest, space: String, matched: Boolea
         request.person.isContact == false ->
             Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_request_stranger))
 
-        else -> Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_request_unknown))
+        // Not known is no reason to warn.
+        else -> Unit
     }
     if (matched == true) {
         Callout(tone = CalloutTone.Success, body = stringResource(StringsR.string.spaces_request_matched))

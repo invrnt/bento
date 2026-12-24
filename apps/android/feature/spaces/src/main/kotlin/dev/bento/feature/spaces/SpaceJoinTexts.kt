@@ -73,8 +73,8 @@ private fun SpaceJoinResponse.endedText(owner: String): String = stringResource(
 )
 
 /**
- * The invitation ended. An account that had been let in and did not arrive is shut out, and the engine does not say
- * whether that happened.
+ * The invitation ended. A new one normally works; it does not when this Bento had already answered after being let in,
+ * and the engine does not say whether that happened.
  */
 internal val SpaceJoinResponse.mayBeShutOut: Boolean
     get() = state == JoinStates.EXPIRED || state == JoinStates.REJECTED

@@ -14,20 +14,25 @@ import { SpaceTile } from "../SpaceTile";
 import { peopleCount, spaceName } from "../spaceModel";
 import { useSpaces } from "../spacesStore";
 import { AdmitCard } from "./AdmitCard";
+import type { Guest } from "./admission";
+import { admissionEnd, approvedGuest, introducedThemselves } from "./admission";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EditSpaceDialog } from "./EditSpaceDialog";
 import { DeleteSpaceDialog, LeaveSpaceDialog } from "./EndSpaceDialogs";
 import { InvitationList } from "./InvitationList";
 import { InviteDialog } from "./InviteDialog";
 import { MemberList } from "./MemberList";
+import { repairForecast } from "./repair";
 import { SpaceExit, SpaceSettings } from "./SpaceSettings";
 import { spaceErrorText } from "./spaceErrors";
 import type { People } from "./usePeople";
-import { admissionOutcome, organizerName, personName, usePeople, wasInBefore } from "./usePeople";
+import { organizerName, personName, usePeople } from "./usePeople";
 import { VerifyDialog } from "./VerifyDialog";
 
 /** `MAX_SPACE_MEMBERS` of the engine, the organizer included. */
 const maxPeople = 10;
+/** For a toast with more than one sentence to read. */
+const longToastMs = 12_000;
 
 export type SpacePeoplePageProps = { space: Space };
 
@@ -50,14 +55,15 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
   const members = people.data?.members ?? [];
   const invites = people.data?.invites ?? [];
   const requests = invites.flatMap((invite) =>
-    invite.approved
+    invite.approved || invite.outcome
       ? []
       : invite.requests.filter((request) => request.state === "pending").map((request) => ({ invite, request })),
   );
   const listedInvites = invites.filter((invite) => invite.state === "open" || invite.state === "approved");
   const full = Math.max(members.length, space.members_count) >= maxPeople;
-  // Repairing now has a price: whoever sent the missing key is removed for good.
+  // Repairing now has a price: something may be lost, and whoever sent the missing key may have to go.
   const keyLost = space.error?.code === "space_keys_missing";
+  const forecast = repairForecast(space, name);
   const close = () => setDialog(null);
 
   async function refresh() {
@@ -304,7 +310,8 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
           {keyLost ? (
             <>
               <p className="text-ink">{formatMessage("people.repair.lost.body", names)}</p>
-              <p className="font-medium text-ink">{t("people.repair.lost.final")}</p>
+              <p className="font-medium text-ink">{forecast.who}</p>
+              {forecast.content ? <p className="text-ink">{forecast.content}</p> : null}
             </>
           ) : (
             <p className="text-ink">{formatMessage("people.repair.explain", names)}</p>
@@ -316,8 +323,9 @@ export function SpacePeoplePage({ space }: SpacePeoplePageProps) {
 }
 
 /**
- * What cancelling means depends on who was let in: nobody yet, only the link stops working; someone new, that account
- * is banned from the space for good; someone who was already in, they stay without their access.
+ * What cancelling means depends on who was let in: nobody yet, only the link stops working; someone who was already in,
+ * they stay without their access; someone new, they do not get in, and can be invited again unless their Bento had
+ * introduced itself. That is only sure when the engine has their keys: they may be on their way.
  */
 function CancelInvitationDialog({
   invite,
@@ -337,7 +345,10 @@ function CancelInvitationDialog({
   const newcomer = approved !== null && !members.some((member) => member.user_id === approved.user_id);
   const copy = newcomer
     ? {
-        body: formatMessage("people.access.cancel.body", names),
+        body: formatMessage(
+          introducedThemselves(invite) ? "people.access.cancel.final" : "people.access.cancel.body",
+          names,
+        ),
         confirm: t("people.access.cancel.confirm"),
         done: formatMessage("people.access.cancelled", names),
         title: formatMessage("people.access.cancel.title", names),
@@ -367,8 +378,6 @@ function CancelInvitationDialog({
   );
 }
 
-type Arrival = { before: boolean; expiresAt: string; name: string; userId: number };
-
 /** Removals asked for here: done, and said so, only once the space no longer lists the person as being removed. */
 function useRemovals(space: Space, failed: boolean) {
   const [asked, setAsked] = useState<ReadonlyMap<number, string>>(new Map());
@@ -392,31 +401,30 @@ function useRemovals(space: Space, failed: boolean) {
   };
 }
 
-/**
- * Says how it ended for whoever was let in, "Carlos ya está en Familia" only when they really arrived, unless a dialog
- * about the invitation is on screen.
- */
+/** Says how it ended for whoever was let in, unless a dialog about the invitation is on screen. */
 function useArrivals(people: People | null, space: string, silent: boolean) {
-  const waiting = useRef<ReadonlyMap<string, Arrival>>(new Map());
+  const waiting = useRef<ReadonlyMap<string, Guest>>(new Map());
   const silentRef = useRef(silent);
   silentRef.current = silent;
   useEffect(() => {
     if (!people) return;
-    const granting = new Map<string, Arrival>();
+    const granting = new Map<string, Guest>();
     for (const invite of people.invites) {
-      if (!invite.approved) continue;
-      const userId = invite.approved.user_id;
-      const before = wasInBefore(invite, people.members, userId) || waiting.current.get(invite.id)?.before === true;
-      granting.set(invite.id, { before, expiresAt: invite.expires_at, name: personName(invite.approved), userId });
-    }
-    for (const [inviteId, person] of waiting.current) {
-      if (granting.has(inviteId) || silentRef.current) continue;
-      const outcome = admissionOutcome(person, people.members);
-      if (outcome === "notJoined") continue;
-      const joined = outcome === "joined";
+      // Whom it is for may change when another device let in someone else: the end is told to the first one.
+      const guest = waiting.current.get(invite.id) ?? approvedGuest(invite);
+      if (!guest) continue;
+      if (!invite.outcome) {
+        granting.set(invite.id, guest);
+        continue;
+      }
+      // Those that were over before this page was opened are not news.
+      if (!waiting.current.has(invite.id) || silentRef.current) continue;
+      const end = admissionEnd(invite, guest, people.members, space);
+      if (!end) continue;
       showToast({
-        message: formatMessage(joined ? "people.joined" : "people.inviteOver", { name: person.name, space }),
-        tone: joined ? "success" : undefined,
+        durationMs: end.body ? longToastMs : undefined,
+        message: end.body ? `${end.title}. ${end.body}` : end.title,
+        tone: end.kind === "out" ? undefined : "success",
       });
     }
     waiting.current = granting;

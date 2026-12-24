@@ -89,10 +89,9 @@ class SpacesScreenshotTest {
     }
 
     @Composable
-    private fun CompareDialogCard(open: PeopleDialog.Compare) = SpaceDialogCard(
+    private fun CompareDialogCard(open: PeopleDialog.Compare) = DialogOnScreen(
         title = "Comparar emojis con Luis",
-        confirm = SpaceDialogAction("Coinciden") {},
-        onDismiss = {}
+        actions = { SpaceQuestionButtons(SpaceQuestionAction("Coinciden") {}, {}, busy = false, "Cerrar") }
     ) {
         CompareBody(open, busy = false, PeopleDialogActions())
     }

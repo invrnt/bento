@@ -32,6 +32,17 @@ data class FolderBrowserState(
 ) {
     val currentName: String? get() = crumbs.lastOrNull()?.name
     val canChooseHere: Boolean get() = folderId == null || folderId !in blocked
+
+    /** The way to [next] as far as it is known before it answers: never the one of the folder that was open. */
+    internal fun wayTo(next: String?): List<DriveBreadcrumbResponse> {
+        if (next == null) return emptyList()
+        val passed = crumbs.indexOfFirst { it.folderId == next }
+        if (passed >= 0) return crumbs.take(passed + 1)
+        val inside = folders.firstOrNull { it.id == next }
+        if (inside != null) return crumbs + DriveBreadcrumbResponse(next, inside.name)
+        val name = results.firstOrNull { it.id == next }?.name ?: recent.firstOrNull { it.id == next }?.name
+        return listOfNotNull(name?.let { DriveBreadcrumbResponse(next, it) })
+    }
 }
 
 /**
@@ -68,6 +79,8 @@ class FolderBrowser(
         _state.update {
             it.copy(
                 folderId = folderId,
+                crumbs = it.wayTo(folderId),
+                folders = emptyList(),
                 loading = true,
                 failed = false,
                 query = "",
@@ -121,17 +134,22 @@ class FolderBrowser(
             _state.update { it.copy(createError = UiText.of(StringsR.string.files_new_folder_empty)) }
             return
         }
+        val asked = space
+        val parent = _state.value.folderId
         _state.update { it.copy(creating = true, createError = null) }
         scope.launch {
             try {
                 val folder = repository.drive.createFolder(
                     DisplayNames.folder(trimmed),
-                    _state.value.folderId,
-                    space
+                    parent,
+                    asked
                 )
+                // Another space is being browsed since: the folder is not in it.
+                if (asked.id != space.id) return@launch
                 _state.update { it.copy(creating = false) }
                 open(folder.id)
             } catch (error: ApiException) {
+                if (asked.id != space.id) return@launch
                 val conflict = error is ApiException.Http && error.kind == ApiErrorKind.CONFLICT
                 val message =
                     if (conflict) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed

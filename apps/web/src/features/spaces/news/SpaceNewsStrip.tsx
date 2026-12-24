@@ -1,18 +1,16 @@
 import { Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { ApiClient } from "../../../api/client";
-import { clientForSpace } from "../../../api/client";
-import type * as Api from "../../../api/generated/schema";
 import { assetThumbnailUrl } from "../../../api/photos";
-import type { Space, SpaceEvent } from "../../../api/spaces";
+import type { Space, SpaceEvent, SpaceEventItem } from "../../../api/spaces";
 import { IconButton } from "../../../components/IconButton";
 import { Thumbnail } from "../../../components/Thumbnail";
-import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
 import type { ChangeStream } from "../../../lib/changeStream";
+import { cx } from "../../../lib/cx";
 import { rescueFocus } from "../../../lib/focus";
 import { formatCount, formatMessage } from "../../../lib/format";
 import { openDriveFolder } from "../../drive/driveLocation";
+import { FileTypeIcon } from "../../drive/FileTypeIcon";
 import { spaceName } from "../spaceModel";
 import { newestUnseen, newsDay, newsKey, newsMessage } from "./newsModel";
 import type { NewsApi } from "./useSpaceNews";
@@ -20,19 +18,19 @@ import { useSpaceNews } from "./useSpaceNews";
 
 export type SpaceNewsStripProps = {
   api?: NewsApi;
-  /** Where the detail of a file is asked for. */
-  client?: ApiClient;
   /** Shows a photo of the news in the viewer. */
   onOpenAsset: (assetId: string) => void;
   space: Space;
   stream?: ChangeStream | null;
 };
 
+const isMedia = (item: SpaceEventItem) => item.kind === "image" || item.kind === "video";
+
 /**
  * What others added since the last visit, above the timeline of Fotos: "Carlos añadió 24 fotos · hoy". Opening or
  * dismissing it marks it as seen here; the notifications are the desktop host's.
  */
-export function SpaceNewsStrip({ api, client, onOpenAsset, space, stream }: SpaceNewsStripProps) {
+export function SpaceNewsStrip({ api, onOpenAsset, space, stream }: SpaceNewsStripProps) {
   const { events, markSeen } = useSpaceNews(space.id, api, stream);
   /** The one being looked at: it stays after it is marked as seen, until it is closed. */
   const [opened, setOpened] = useState<SpaceEvent | null>(null);
@@ -51,41 +49,16 @@ export function SpaceNewsStrip({ api, client, onOpenAsset, space, stream }: Spac
     if (closed.size > 0) rescueFocus();
   }, [closed]);
 
-  /** Grows with each item opened: an answer that comes late, or after leaving the page, opens nothing. */
-  const opening = useRef(0);
-  useEffect(
-    () => () => {
-      opening.current += 1;
-    },
-    [],
-  );
-
   const event = opened ?? newestUnseen(events.filter((candidate) => !closed.has(newsKey(candidate))));
   if (!event) return null;
 
-  const samples = event.sample_asset_ids;
+  const { samples } = event;
   const message = newsMessage(event);
 
   /** The viewer is for photos and videos; any other file is shown in its folder of Drive. */
-  async function openItem(news: SpaceEvent, assetId: string) {
-    opening.current += 1;
-    const mine = opening.current;
-    if (news.media_count === news.count) {
-      onOpenAsset(assetId);
-      return;
-    }
-    try {
-      // The news do not say which of a mix are photos.
-      const asset = await clientForSpace(space.id, client).request<Pick<Api.AssetResponse, "folder_id" | "kind">>(
-        `/photos/${encodeURIComponent(assetId)}`,
-      );
-      if (mine !== opening.current) return;
-      if (asset.kind === "image" || asset.kind === "video") onOpenAsset(assetId);
-      else openDriveFolder(asset.folder_id, `asset:${assetId}`, space.id);
-    } catch {
-      if (mine !== opening.current) return;
-      showToast({ message: formatMessage("spaceNews.openFailed", { space: spaceName(space) }), tone: "danger" });
-    }
+  function openItem(item: SpaceEventItem) {
+    if (isMedia(item)) onOpenAsset(item.asset_id);
+    else openDriveFolder(item.folder_id, `asset:${item.asset_id}`, space.id);
   }
 
   function open(news: SpaceEvent) {
@@ -93,7 +66,7 @@ export function SpaceNewsStrip({ api, client, onOpenAsset, space, stream }: Spac
     void markSeen(news);
     if (samples.length === 1) {
       setClosed((current) => new Set(current).add(newsKey(news)));
-      void openItem(news, samples[0]);
+      openItem(samples[0]);
       return;
     }
     setOpened(news);
@@ -132,20 +105,29 @@ export function SpaceNewsStrip({ api, client, onOpenAsset, space, stream }: Spac
       {opened ? (
         <>
           <ul aria-label={message} className="flex gap-2 overflow-x-auto p-1" ref={listRef}>
-            {samples.map((assetId, index) => (
-              <li className="shrink-0" key={assetId}>
+            {samples.map((item, index) => (
+              <li className="shrink-0" key={item.asset_id}>
                 <button
                   aria-label={formatMessage("spaceNews.openItem", {
+                    name: item.name,
                     position: formatCount(index + 1),
                     total: formatCount(samples.length),
                   })}
-                  className="focus-ring block size-20 rounded-md"
-                  onClick={() => void openItem(event, assetId)}
+                  className={cx("focus-ring block h-20 rounded-md", isMedia(item) ? "w-20" : "w-32")}
+                  onClick={() => openItem(item)}
+                  title={item.name}
                   type="button"
                 >
-                  <Thumbnail alt="" src={assetThumbnailUrl({ id: assetId })}>
-                    {formatCount(index + 1)}
-                  </Thumbnail>
+                  {isMedia(item) ? (
+                    <Thumbnail alt="" src={assetThumbnailUrl({ id: item.asset_id })}>
+                      {formatCount(index + 1)}
+                    </Thumbnail>
+                  ) : (
+                    <span className="flex size-full flex-col items-center justify-center gap-1.5 rounded-md bg-sunken px-2">
+                      <FileTypeIcon name={item.name} size="list" type="asset" />
+                      <span className="w-full truncate text-center text-xs text-ink">{item.name}</span>
+                    </span>
+                  )}
                 </button>
               </li>
             ))}

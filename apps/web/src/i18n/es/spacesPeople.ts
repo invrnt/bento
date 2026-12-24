@@ -3,8 +3,6 @@
 export const esSpacesPeople = {
   "createSpace.body":
     "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo.",
-  "createSpace.checking": "Comprobando si {name} ya se creó…",
-  "createSpace.checking.body": "Si no aparece en unos segundos, Bento volverá a crearlo.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Ámbar",
   "createSpace.color.green": "Verde",
@@ -19,10 +17,10 @@ export const esSpacesPeople = {
   "createSpace.submit": "Crear espacio",
   "createSpace.title": "Un espacio para compartir",
   "createSpace.uncertain":
-    "No llegó la confirmación de que {name} está listo. Si ya empezó a crearse, Bento lo terminará y aparecerá en tu lista. También puedes reintentar.",
+    "No llegó la confirmación de que {name} está listo. Si ya empezó a crearse, Bento lo terminará y aparecerá en tu lista. También puedes reintentar: no se creará dos veces.",
   "inviteSpace.another": "Invitar a otra persona",
   "inviteSpace.closed": "Esta invitación ya no está abierta",
-  "inviteSpace.closed.body": "Se canceló o caducó. Puedes crear otra.",
+  "inviteSpace.closed.body": "Puedes crear otra cuando quieras.",
   "inviteSpace.copied": "Enlace copiado",
   "inviteSpace.copy": "Copiar enlace",
   "inviteSpace.done": "Listo",
@@ -40,8 +38,10 @@ export const esSpacesPeople = {
   "inviteSpace.steps.label": "Cómo funciona",
   "inviteSpace.title": "Invita a alguien a {name}",
   "people.access.cancel.body":
-    "Ya admitiste a {name}. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a {space}, tampoco con otra invitación.",
+    "Ya admitiste a {name}. Si cancelas ahora, esta invitación dejará de servirle. Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar a {space}.",
   "people.access.cancel.confirm": "Cancelar el acceso",
+  "people.access.cancel.final":
+    "Ya admitiste a {name} y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a {space}, tampoco con otra invitación.",
   "people.access.cancel.title": "¿Cancelar el acceso de {name}?",
   "people.access.cancelled": "Se canceló el acceso de {name}",
   "people.alone": "Por ahora solo estás tú. Invita a alguien para empezar a compartir.",
@@ -58,10 +58,23 @@ export const esSpacesPeople = {
   "people.edit": "Cambiar nombre y color",
   "people.edit.body": "Lo verán así todas las personas del espacio.",
   "people.edit.save": "Guardar",
+  "people.end.again": "Normalmente podrás enviarle otra.",
+  "people.end.cancelled": "La invitación se canceló.",
+  "people.end.elsewhere": "La invitación terminó en otro de tus dispositivos.",
+  "people.end.expired": "Se acabó el plazo de la invitación.",
+  "people.end.gone": "{name} ya no está en {space}",
+  "people.end.gone.body":
+    "Dejó el espacio antes de que la invitación terminara. Esa cuenta de Telegram no puede volver a {space}.",
+  "people.end.keysChanged": "La invitación dejó de servir porque cambiaste tus dispositivos después de crearla.",
+  "people.end.keysInUse": "{name} no necesitaba recuperar el acceso",
+  "people.end.keysInUse.body": "Su Bento todavía puede abrir {space}, así que no cambió nada.",
+  "people.end.lost": "Con esa invitación entró {other}, y cada una sirve para una sola persona.",
+  "people.end.maybeAgain":
+    "Si su Bento todavía no había respondido, puedes enviarle otra invitación. Si ya había respondido, esa cuenta de Telegram no podrá entrar a {space}.",
   "people.full": "Ya son {count} personas, el máximo.",
   "people.granting": "Dando acceso a {name}…",
   "people.granting.body":
-    "Entrará en cuanto abra Bento. Tiene hasta el {date}: si no lo abre antes, esa cuenta de Telegram no podrá entrar a {space}.",
+    "Entrará en cuanto abra Bento. Tiene hasta el {date}; si no llega a tiempo, normalmente podrás enviarle otra invitación.",
   "people.granting.member":
     "Lo tendrá en cuanto abra Bento. Si no lo abre antes del {date}, seguirá en {space} sin acceso y podrás enviarle otra invitación.",
   "people.invitation.cancel": "Cancelar",
@@ -118,8 +131,6 @@ export const esSpacesPeople = {
   "people.mismatch.remove": "Quitar a {name}…",
   "people.mismatch.title": "Los emojis no coinciden",
   "people.notJoined": "{name} no llegó a entrar",
-  "people.notJoined.body":
-    "La invitación terminó antes. Esa cuenta de Telegram ya no podrá entrar a {space}: invita a otra cuenta suya o crea un espacio nuevo.",
   "people.notify": "Avisarme de novedades",
   "people.notify.body": "Un aviso al día como máximo por persona cuando añada algo. Solo en este dispositivo.",
   "people.notify.failed": "No se pudo cambiar el aviso. Inténtalo de nuevo.",
@@ -135,6 +146,7 @@ export const esSpacesPeople = {
   "people.readmit.reject": "No devolver",
   "people.readmit.required": "Para continuar, confirma que los emojis coinciden.",
   "people.readmit.title": "{name} pide recuperar el acceso",
+  "people.regained": "{name} recuperó el acceso a {space}",
   "people.remove.body":
     "Dejará de ver el espacio en todos sus dispositivos. Lo que ya descargó se queda en sus equipos. Lo que añadió se queda en {space}.",
   "people.remove.confirm": "Quitar",
@@ -150,8 +162,12 @@ export const esSpacesPeople = {
   "people.repair.lost.body":
     "Falta una clave de {space}. Si tienes Bento en otro dispositivo, ábrelo antes: puede que la recupere solo.",
   "people.repair.lost.confirm": "Reparar de todos modos",
-  "people.repair.lost.final":
-    "Si reparas ahora, Bento quitará del espacio a la persona cuyo Bento envió esa clave, y esa cuenta de Telegram no podrá volver. Lo que se añadió con la clave que falta se perderá si nadie la recupera.",
+  "people.repair.lost.content": "Lo que se añadió con la clave que falta se perderá si nadie la recupera.",
+  "people.repair.lost.nobody": "Por lo que Bento sabe ahora, nadie saldrá de {space}.",
+  "people.repair.lost.removes":
+    "Si reparas ahora, Bento quitará a {name} de {space}, porque esa clave se envió desde su Bento. Su cuenta de Telegram no podrá volver.",
+  "people.repair.lost.someone":
+    "Si reparas ahora, Bento puede quitar del espacio a la persona cuyo Bento envió esa clave, y su cuenta de Telegram no podrá volver.",
   "people.repair.needed": "Hay que reparar el acceso a {space}",
   "people.repair.needed.member": "Pídele a {owner} que abra Personas y elija «Reparar acceso».",
   "people.repair.title": "¿Reparar el acceso a {space}?",
@@ -172,6 +188,7 @@ export const esSpacesPeople = {
   "people.requests.title": "Solicitudes",
   "people.settings.title": "Ajustes del espacio",
   "people.someone": "Esta persona",
+  "people.someoneElse": "otra persona",
   "people.title": "Personas",
   "people.verified": "Verificado",
   "people.verify.body":

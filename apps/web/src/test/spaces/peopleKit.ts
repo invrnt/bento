@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { apiClient } from "../../api/client";
-import type { SpaceInvite, SpaceInviteRequest, SpaceMember } from "../../api/spaces";
+import type { SpaceInvite, SpaceInviteOutcome, SpaceInviteRequest, SpaceMember } from "../../api/spaces";
 import { fakeApi, qrMatrix } from "../core/testkit";
 import { makeSpace, personalSpace } from "./fixtures";
 
@@ -63,6 +63,27 @@ export function makeInvite(overrides: Partial<SpaceInvite> = {}): SpaceInvite {
     state: "open",
     web_link: secretLink,
     ...overrides,
+  };
+}
+
+/** `invite` once it is over. */
+export function ended(
+  invite: SpaceInvite,
+  outcome: Pick<SpaceInviteOutcome, "result"> & Partial<SpaceInviteOutcome>,
+): SpaceInvite {
+  const { result } = outcome;
+  return {
+    ...invite,
+    link: null,
+    outcome: {
+      finished_at: "2026-12-22T10:00:00Z",
+      readmission: false,
+      user_id: invite.approved?.user_id ?? null,
+      ...outcome,
+    },
+    qr: null,
+    state: result === "granted" ? "completed" : result === "expired" ? "expired" : "revoked",
+    web_link: null,
   };
 }
 

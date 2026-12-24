@@ -48,7 +48,7 @@ Switcher › `Crear un espacio compartido…` → one dialog:
 - Field `Nombre` (prefilled "Familia"), four color dots, primary `Crear espacio`.
 - Progress "Creando Familia…" (≤ 10 s), then the app switches to the new space and opens **Invitar** directly.
 - Limit reached: "Puedes tener hasta 4 espacios compartidos." Requests to join under way count too; with any: "Entre tus espacios y tus solicitudes ya llegas a 4, el máximo. Cancela una solicitud en Ajustes › Espacios."
-- No answer from Telegram: retrying first looks for the space for a few seconds ("Comprobando si Familia ya se creó…") and only then creates it again.
+- No answer: the dialog says that it is not known whether Familia is ready, keeps the name and the color as they were sent, and offers `Reintentar`, "no se creará dos veces". Every retry of the same form is the same creation (`creation_id`), so it never makes a second space.
 
 ## Inviting someone
 
@@ -61,12 +61,20 @@ Personas › `Invitar` (organizer only) opens a dialog:
 
 **Admitting.** A request shows as a card in Personas, as an Activity item and as a notification ("Carlos Ruiz quiere entrar a Familia"):
 
-- Telegram photo, name, `@usuario`, and one of: "Está en tus contactos de Telegram" (success tone) or "No está en tus contactos de Telegram. Admítelo solo si sabes quién es." (warning tone).
+- Telegram photo, name, `@usuario`, and one of: "Está en tus contactos de Telegram" (success tone) or "No está en tus contactos de Telegram. Admítelo solo si sabes quién es." (warning tone). When it is not known, the card says nothing about contacts: unknown is not a stranger.
 - Buttons `Admitir` (primary) and `No lo conozco`.
-- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". While they have not arrived: "Entrará en cuanto abra Bento. Tiene hasta el 14 de diciembre: si no lo abre antes, esa cuenta de Telegram no podrá entrar a Familia."
+- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". While they have not arrived: "Entrará en cuanto abra Bento. Tiene hasta el 14 de diciembre; si no llega a tiempo, normalmente podrás enviarle otra invitación."
 - Open invitations are listed under Personas › Invitaciones with `Copiar enlace` and `Cancelar`.
-- **Cancelling after admitting** shuts that Telegram account out of the space for good, so it has its own question: "¿Cancelar el acceso de Carlos? Ya admitiste a Carlos. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación." The same happens when the invitation expires first. Someone who was already in the space and only gets their access back stays in it, and the text says that instead.
-- "Carlos ya está en Familia" is said only of someone new who arrived in time. When the invitation of someone who was already in ends: "La invitación de Carlos terminó".
+- **Cancelling after admitting** has its own question, because it may be final. What decides is whether their Bento answered after they were let in, not whether they opened it to ask. If it never did they can be invited again; if it did they cannot enter with that Telegram account any more.
+  - Their Bento answered already: "Ya admitiste a Carlos y su Bento ya respondió. Si cancelas ahora, esa cuenta de Telegram no podrá entrar a Familia, tampoco con otra invitación."
+  - Otherwise it can still answer meanwhile, so both cases are said: "Si su Bento todavía no ha respondido, podrás enviarle otra; si ya respondió, esa cuenta de Telegram no podrá entrar a Familia."
+  - Someone who was already in the space and only gets their access back stays in it, and the text says that instead.
+- **How it ended** comes from the invitation (`outcome`), never from the list of people. "Carlos ya está en Familia" (or "Carlos recuperó el acceso a Familia") is the only success; the rest say what happened and what can be done:
+  - Out of time: "Carlos no llegó a entrar. Se acabó el plazo de la invitación. Normalmente podrás enviarle otra." When the invitation was for somebody else by then, both cases as above.
+  - Cancelled: "Se canceló el acceso de Carlos", with both cases as above.
+  - Someone else got in with the same link: "Carlos no llegó a entrar. Con esa invitación entró Marta, y cada una sirve para una sola persona."
+  - The organizer's devices changed, or another of them ended it: the reason, and both cases as above.
+  - Someone who was already in: "La invitación de Carlos terminó. … Sigue en Familia."
 
 ## Accepting an invitation
 
@@ -78,6 +86,8 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
 - When admitted: notification "Ya estás en Familia", the space opens and fills in progressively.
 - **New to Bento**: the link opens the site page (`/invite`), which offers the downloads; after install the link opens first run with a header "Ana te invita a Familia". First run is the normal one (Telegram, personal space, recovery kit), then lands on the invitation screen. The kit step says: "Este kit también recupera tu acceso a los espacios compartidos."
 - Problems, in human words: "Esta invitación caducó. Pídele a Ana una nueva." · "Esta invitación ya se usó." · "Ya estás en este espacio." · "Para unirte necesitas conectar tu Telegram." (local-only mode) · "Ana cambió sus dispositivos después de crear esta invitación. Pídele una nueva."
+- Turned down or closed, which look the same from here: "Ana no te admitió o cerró esta invitación. Si crees que es un error, pídele otra. Si tampoco funciona, puede invitar a otra cuenta de Telegram tuya."
+- The invitation knows its space by its id, not by its name: `Abrir Familia` opens exactly that one, and a newer link of the same space is offered instead of a request that still waits with an old one, or that was accepted but whose invitation ran out of time.
 
 ## Living in a shared space
 
@@ -89,7 +99,7 @@ Opening the link (or scanning the QR with the phone camera or Bento's scanner) s
   - Before a transfer into a shared space: "Los verán todas las personas de Familia." (on the web always, in the dialog; elsewhere at least the first time).
 - **Who added it**: the info panel of a file or photo shows "Añadido por Carlos · 3 dic". Folder and album headers show a small face. Lists stay clean: no per-row names.
 - **Favoritos** in a shared space are the group's: the page is titled "Favoritos de Familia" and the heart tooltip says "Lo verán todos".
-- **Novedades**: a slim, dismissible strip at the top of Fotos in a shared space, "Carlos añadió 24 fotos · hoy", opening those items. It says "fotos" / "photos" only when all of them are photos or videos; "archivos" / "files" when none is; "elementos" / "items" when there is some of each ("Carlos añadió 24 elementos · hoy", "Carlos added 24 items · today"). The notification uses the same word. One notification per person per day at most ("Carlos añadió 24 fotos a Familia"), switchable per space in Personas › `Avisarme de novedades`.
+- **Novedades**: a slim, dismissible strip at the top of Fotos in a shared space, "Carlos añadió 24 fotos · hoy", opening those items. It says "fotos" / "photos" only when all of them are photos or videos; "archivos" / "files" when none is; "elementos" / "items" when there is some of each ("Carlos añadió 24 elementos · hoy", "Carlos added 24 items · today"). Its samples show the thumbnail of a photo or a video, and the icon and the name of anything else; opening one that is not a photo or a video goes to its folder in Drive with it selected. The notification uses the same word. One notification per person per day at most ("Carlos añadió 24 fotos a Familia"), switchable per space in Personas › `Avisarme de novedades`.
 - **Papelera** of a shared space: shared. Rows show "Eliminado por Carlos · hace 2 días". Anyone can restore. `Eliminar para siempre` is offered on what the person added (the organizer on everything); otherwise the row says "Solo quien lo añadió o Ana puede eliminarlo para siempre". `Vaciar papelera` says how many items it will leave for others.
 - **Many deletions**: when someone sends more than 200 items to the trash in a day, the others get an attention item "Carlos movió 240 elementos a la papelera de Familia" → `Ver papelera`.
 - **Photo backup to a space**: Ajustes › Respaldo, each folder row gets `Guardar en: Mi espacio ▾`. Choosing a shared space asks once: "Las fotos nuevas de «Cámara» las verán todas las personas de Familia." Existing photos are not moved. The confirmation also says that each file stays in the space the folder had when Bento first saw it, and how many files left behind by an ended space would go along. If the folder's own space ended, it names the date since which the files not saved yet go too.
@@ -103,7 +113,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 - **Personas**: rows with photo, name, `Organizadora`/`Miembro`, "Tú" on the own row, and a check mark when verified. Row menu: `Verificar…`, and for the organizer `Quitar de Familia…`.
 - **Solicitudes** and **Invitaciones** (organizer): as above.
 - `Avisarme de novedades` switch.
-- `Reparar acceso` (organizer): "Bento renovará el acceso de las personas que están ahora en Familia. Nadie sale y no se pierde nada." When a key of the space is missing, that is not true: the question, in danger tone, says that the person whose Bento sent that key is removed and that account cannot come back, and that what was added with the missing key is lost if nobody recovers it. It first suggests opening Bento on the person's other devices.
+- `Reparar acceso` (organizer): "Bento renovará el acceso de las personas que están ahora en Familia. Nadie sale y no se pierde nada." When a key of the space is missing, that is not true: the question, in danger tone, first suggests opening Bento on the organizer's other devices, and then says what the engine foresees: "Si reparas ahora, Bento quitará a Beto de Familia, porque esa clave se envió desde su Bento. Su cuenta de Telegram no podrá volver." or "Por lo que Bento sabe ahora, nadie saldrá de Familia.", and "Lo que se añadió con la clave que falta se perderá si nadie la recupera." Without a forecast it says that somebody may be removed.
 - Danger zone: `Salir de Familia…` (members) or `Eliminar Familia…` (organizer).
 
 **Verificar.** A dialog with ten emojis in two rows: "Comprueba con Carlos, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio." Buttons `Coinciden` / `No coinciden` (the latter explains, to the organizer: "Quita a Carlos de Familia. Esa cuenta de Telegram no podrá volver a este espacio: para seguir compartiendo, crea un espacio nuevo o invita a otra cuenta suya."; to anyone else: "Avisa a Ana, que organiza Familia."). In this version a removed account cannot rejoin the same space, so never suggest inviting it again. If a verified person's emojis change: attention item "La seguridad de Carlos cambió. Vuelve a verificar."
@@ -130,7 +140,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 
 ## CLI
 
-`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation. Someone who lost access and comes back is let in only after comparing emojis: a question on a terminal, `--emojis` elsewhere, never `--yes` alone.
+`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation. Someone who lost access and comes back is let in only after comparing emojis: a question on a terminal, `--emojis` elsewhere, never `--yes` alone. `create` repeats a creation without an answer as the same one, `invites --finished` says how each invitation ended, `revoke` asks first when it takes the access away from somebody who was let in and is not in yet, and `repair` when it would remove somebody or lose content.
 
 ## Accessibility
 

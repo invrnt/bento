@@ -29,6 +29,8 @@ dependencies {
     api(project(":core:designsystem"))
     api(project(":core:data"))
     api(project(":core:trust"))
+    // Folder picker, kind of a file and the thumbnail loader.
+    implementation(project(":feature:files"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -38,7 +38,7 @@ sealed interface InviteStep {
     /** The engine says that whoever was let in here has the keys. [readmission]: they were a member before. */
     data class Joined(val name: String, val readmission: Boolean) : InviteStep
 
-    /** Let in, but the invitation ended first. [shutOut]: that account cannot come in any more. */
+    /** Let in, but the invitation ended first. [shutOut]: their Bento had answered, so it is for good. */
     data class NotJoined(val name: String, val shutOut: Boolean) : InviteStep
 
     /** It ended. [name] is whoever was let in, for the ends about them. */

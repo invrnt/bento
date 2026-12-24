@@ -34,7 +34,12 @@ data class SpacesNavigation(
     val create: () -> Unit = {},
     val people: (spaceId: String) -> Unit = {},
     val invite: (spaceId: String) -> Unit = {},
-    val admit: (spaceId: String) -> Unit = {}
+    val admit: (spaceId: String) -> Unit = {},
+    /** What was copied or moved: a folder, Archivos or Fotos of a space that was just switched to. */
+    val library: (spaceId: String, folderId: String?, files: Boolean) -> Unit = { _, _, _ -> },
+    /** A file of the space on screen that is not a photo, in its folder. */
+    val file: (assetId: String, folderId: String?) -> Unit = { _, _ -> },
+    val activity: () -> Unit = {}
 )
 
 /**
@@ -46,6 +51,7 @@ data class SpacesNavigation(
 fun SpacesHost(
     navigation: SpacesNavigation,
     viewModel: SpacesViewModel = hiltViewModel(),
+    library: SpaceLibraryViewModel? = hiltViewModel<SpaceLibraryViewModel>(),
     content: @Composable (spaceId: String) -> Unit
 ) {
     val visible by viewModel.visible.collectAsStateWithLifecycle()
@@ -69,9 +75,13 @@ fun SpacesHost(
         CompositionLocalProvider(
             LocalTopBarContent provides topBar.takeIf { visible },
             LocalSharedSpace provides if (visible) current.label() else null,
-            LocalSpaceSlots provides if (visible) rememberSpaceSlots(current, snackbar) else NO_SLOTS
+            LocalSpaceSlots provides
+                if (visible) rememberSpaceSlots(current, snackbar, library, navigation) else NO_SLOTS
         ) {
             content(current.id)
+        }
+        if (visible && library != null) {
+            SpaceLibraryOverlay(library, current, snackbar, navigation, viewModel::select)
         }
         SpokenNotice(notice, snackbar, viewModel::noticeShown)
         BentoSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding())

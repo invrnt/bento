@@ -74,10 +74,10 @@ class SpacePeopleUiTest {
         var state by mutableStateOf(PeopleStates.owner.copy(dialog = cancel))
         compose.setContent { BentoTheme { PeopleDialogs(state, PeopleDialogActions()) } }
         compose.onNodeWithText("¿Cancelar el acceso de Carlos Ruiz?").assertIsDisplayed()
-        compose.onNodeWithText("podrás volver a invitarle", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("podrás enviarle otra", substring = true).assertIsDisplayed()
         compose.runOnUiThread { state = state.copy(dialog = cancel.copy(introduced = true)) }
-        compose.onNodeWithText("Esa cuenta de Telegram no podrá entrar a Familia", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("podrás volver a invitarle", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Su Bento ya respondió", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("podrás enviarle otra", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -103,11 +103,11 @@ class SpacePeopleUiTest {
     }
 
     @Test
-    fun aRequestThatMayBeAContactIsNotCalledAStranger() {
+    fun aRequestThatMayBeAContactSaysNothingAboutIt() {
         val unknown = PeopleFixtures.toInvite(PeopleFixtures.invite(requests = PeopleFixtures.request(contact = null)))
         people(PeopleStates.requesting(unknown))
-        compose.onNodeWithText("No se sabe si está en tus contactos", substring = true).assertExists()
-        compose.onNodeWithText("No está en tus contactos", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Admitir").assertExists()
+        compose.onNodeWithText("contactos", substring = true).assertDoesNotExist()
     }
 
     @Test

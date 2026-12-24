@@ -98,14 +98,15 @@ describe("InvitePage", () => {
     expect(await screen.findByText(/cancela antes una solicitud en Ajustes › Espacios/)).toBeInTheDocument();
   });
 
-  it("says what a closed invitation means for someone who had been let in", async () => {
+  it("says what to do about a closed invitation without threatening", async () => {
     const closed = makeFamilyJoin({
       error: { code: "space_invite_revoked", details: {}, message: "" },
       state: "rejected",
     });
     open({ "GET /spaces/joins/join_1": closed, "POST /spaces/joins": makeFamilyJoin() });
     fireEvent.click(await screen.findByRole("button", { name: "Pedir entrar" }));
-    expect(await screen.findByText(/Si ya te había admitido, esta cuenta de Telegram no podrá/)).toBeInTheDocument();
+    expect(await screen.findByText(/Si crees que es un error, pídele otra/)).toBeInTheDocument();
+    expect(screen.queryByText(/no podrá/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -127,6 +128,61 @@ describe("InvitePage", () => {
     expect(await screen.findByText("Ya estás en este espacio.")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Abrir Familia" }));
     expect(onOpenSpace).toHaveBeenCalledWith("spc_fam");
+  });
+
+  it("opens the space of the invitation, not another with its name", async () => {
+    const twin = makeSpace({ id: "spc_other" });
+    const renamed = makeSpace({ name: "Casa" });
+    const { onOpenSpace } = open({
+      "GET /spaces": { can_create: true, enabled: true, items: [personalSpace, twin, renamed], limit: 4 },
+      "POST /spaces/joins/preview": makePreview({ already_member: true, can_join: false }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Casa" }));
+    expect(onOpenSpace).toHaveBeenCalledWith("spc_fam");
+  });
+
+  it("offers a newer invitation instead of the request that waits with an old one", async () => {
+    const old = makeFamilyJoin({ expires_at: "2026-12-22T10:00:00Z" });
+    const twin = makeFamilyJoin({ id: "join_2", space_id: "spc_other" });
+    const { api } = open({
+      "GET /spaces/joins": { items: [twin, old] },
+      "GET /spaces/joins/join_3": makeFamilyJoin({ id: "join_3" }),
+      "POST /spaces/joins": makeFamilyJoin({ id: "join_3" }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Pedir entrar" }));
+    expect(await screen.findByRole("heading", { name: "Esperando a que te admitan en Familia" })).toBeInTheDocument();
+    expect(api.callsTo("POST /spaces/joins")).toHaveLength(1);
+  });
+
+  it("goes on with a request that was accepted while its invitation lasts", async () => {
+    const joining = makeFamilyJoin({ expires_at: "2998-01-01T00:00:00Z", state: "joining" });
+    open({
+      "GET /spaces/joins": { items: [joining] },
+      "GET /spaces/joins/join_1": joining,
+      "POST /spaces/joins/preview": makePreview({ expires_at: "2999-01-01T00:00:00Z" }),
+    });
+    expect(await screen.findByRole("heading", { name: "Ya te admitieron en Familia" })).toBeInTheDocument();
+  });
+
+  it("offers a newer invitation when the one that was accepted ran out of time", async () => {
+    const joining = makeFamilyJoin({ expires_at: "2020-01-01T00:00:00Z", state: "joining" });
+    open({ "GET /spaces/joins": { items: [joining] }, "GET /spaces/joins/join_1": joining });
+    expect(await screen.findByRole("button", { name: "Pedir entrar" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ya te admitieron en Familia" })).not.toBeInTheDocument();
+  });
+
+  it("still shows an accepted request whose time ran out when its own link is opened", async () => {
+    const joining = makeFamilyJoin({ expires_at: "2020-01-01T00:00:00Z", state: "joining" });
+    open({
+      "GET /spaces/joins": { items: [joining] },
+      "GET /spaces/joins/join_1": joining,
+      "POST /spaces/joins/preview": makePreview({
+        can_join: false,
+        expires_at: "2020-01-01T00:00:00Z",
+        reason: "expired",
+      }),
+    });
+    expect(await screen.findByRole("heading", { name: "Ya te admitieron en Familia" })).toBeInTheDocument();
   });
 
   it("says that a link was already used", async () => {

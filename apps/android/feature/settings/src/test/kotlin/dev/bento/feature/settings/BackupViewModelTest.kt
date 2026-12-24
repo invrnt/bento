@@ -1,5 +1,6 @@
 package dev.bento.feature.settings
 
+import dev.bento.designsystem.component.SpaceBackupAnswer
 import dev.bento.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -279,11 +280,26 @@ class BackupViewModelTest {
         advanceUntilIdle()
         val row = vm.state.value.buckets.first { it.sourceId == "s_cam" }
         assertEquals("personal", row.destination?.spaceId)
-        vm.setDestination(row, "personal")
+        val answer = vm.setDestination(row, "personal")
         advanceUntilIdle()
+        assertEquals("personal", (answer as SpaceBackupAnswer.Saved).folder.spaceId)
         // Alone in its request: the choice is what answers for the photos of an ended space.
         val sent = api.calls.filter { it.method == "PATCH" && it.path == "/api/backup/sources/s_cam" }
         assertEquals(listOf("""{"space_id":"personal"}"""), sent.map { it.body })
+    }
+
+    @Test
+    fun aRefusedDestinationSaysWhyAndIsNotASettingsError() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        api.fail("PATCH /api/backup/sources/s_cam", 409, "space_not_ready")
+        val vm = vm()
+        advanceUntilIdle()
+        val row = vm.state.value.buckets.first { it.sourceId == "s_cam" }
+        val answer = vm.setDestination(row, "space_family")
+        advanceUntilIdle()
+        assertEquals(SpaceBackupAnswer.Refused("space_not_ready"), answer)
+        assertFalse(vm.state.value.saving)
+        assertFalse(vm.state.value.failed)
     }
 
     @Test

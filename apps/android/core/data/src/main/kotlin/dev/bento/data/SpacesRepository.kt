@@ -277,6 +277,23 @@ class SpacesRepository(
         return true
     }
 
+    /**
+     * [select] from outside the app, which may have just started: the list is asked for a few times before saying that
+     * [spaceId] could not be opened. False too, without a notice, when shared spaces are off.
+     */
+    suspend fun open(spaceId: String): Boolean {
+        if (!offered()) return false
+        for (wait in OPEN_DELAYS_MS) {
+            if (_state.value != SpacesState.Unknown) break
+            delay(wait)
+            refresh()
+        }
+        // A list from before the space arrived.
+        val ready = _state.value as? SpacesState.Ready
+        if (ready != null && ready.find(spaceId) == null) refresh()
+        return _state.value != SpacesState.Disabled && select(spaceId)
+    }
+
     // Spaces ------------------------------------------------------------------------------------------------------
 
     /** The same [creationId] always answers with the same space, so asking again never makes a second one. */
@@ -430,6 +447,9 @@ class SpacesRepository(
         /** Entries of the news strip read at once. */
         const val EVENTS = 50
         private val RETRY_DELAYS_MS = listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L)
+
+        /** Between tries of [open]: the engine may still be starting. */
+        private val OPEN_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L)
         private val LIBRARY = arrayOf(
             Topic.TIMELINE,
             Topic.TIMELINE_CONTENT,

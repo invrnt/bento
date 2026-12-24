@@ -57,11 +57,11 @@
     <string name="spaces_join_ended_generic">Something went wrong while joining. Ask %1$s for a new invitation.</string>
     <string name="spaces_join_ended_gone">This request no longer exists. Open the invitation link again.</string>
     <string name="spaces_join_ended_lost">Access to %1$s was lost before the download finished. Talk to %2$s.</string>
-    <string name="spaces_join_ended_rejected">The invitation was closed. If you think it’s a mistake, talk to %1$s.</string>
-    <string name="spaces_join_ended_expired">The invitation expired before you got in. Talk to %1$s.</string>
+    <string name="spaces_join_ended_rejected">You weren’t let in or the invitation was closed. If you think it’s a mistake, ask %1$s for another one.</string>
+    <string name="spaces_join_ended_expired">The invitation expired before you got in. Ask %1$s for a new one.</string>
     <string name="spaces_join_ended_stale">The space changed after this invitation was created. Ask %1$s for a new one.</string>
     <string name="spaces_join_ended_unsafe">Bento could not check that the invitation comes from %1$s, so it did not join. Ask for a new one.</string>
     <!-- What an account loses for good. Kept apart: an engine change may soften the rule. -->
     <string name="spaces_ban_join_former">Your Telegram account was in this space before and can’t join it again. Ask %1$s to create a new space or to invite another account of yours.</string>
-    <string name="spaces_ban_join_ended">Ask for a new invitation. If you had already been let in, this Telegram account may not be able to join again: then it would take another account of yours or a new space.</string>
+    <string name="spaces_ban_join_ended">If that doesn’t work either, another Telegram account of yours can be invited.</string>
 </resources>

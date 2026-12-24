@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /** Archivos (Drive): folder listings and file operations. */
 class DriveRepository(
@@ -81,7 +83,7 @@ class DriveRepository(
     suspend fun pathOf(id: String): String? {
         val root =
             api.drivePaths(dev.bento.api.generated.DrivePathsRequest(ids = listOf(id))) as? JsonObject ?: return null
-        return ((root["paths"] as? JsonObject)?.get(id) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+        return ((root["paths"] as? JsonObject)?.get(id) as? JsonPrimitive)?.contentOrNull
     }
 
     /** Subfolders of [folderId] (root when null), for folder pickers; reads up to [maxPages] pages. */
@@ -331,19 +333,29 @@ class TrashRepository(
         return Pager(PagingConfig(pageSize = pageSize, enablePlaceholders = false), pagingSourceFactory = factory).flow
     }
 
-    /** Count and bytes of everything in the trash (Vaciar papelera confirmation), reading at most [maxPages] pages. */
-    suspend fun summary(maxPages: Int = 40): Pair<Int, Long> {
-        val space = spaces.wire()
+    /** What `Vaciar papelera` deletes, and how many items of a shared space it leaves because they are of others. */
+    data class Summary(val count: Int = 0, val bytes: Long = 0, val stays: Int = 0)
+
+    /** For the `Vaciar papelera` confirmation, reading at most [maxPages] pages. [stays]: items it may not delete. */
+    suspend fun summary(
+        space: SpaceRef = spaces.value,
+        maxPages: Int = 40,
+        stays: (TrashItemResponse) -> Boolean = { false }
+    ): Summary {
+        val wire = spaces.wire(space)
         var cursor: String? = null
-        var count = 0
-        var bytes = 0L
+        var total = Summary()
         repeat(maxPages) {
-            val page = api.listTrash(cursor = cursor, limit = 200, space = space)
-            count += page.items.size
-            bytes += page.items.sumOf { it.sizeBytes }
-            cursor = page.nextCursor ?: return count to bytes
+            val page = api.listTrash(cursor = cursor, limit = 200, space = wire)
+            val (kept, gone) = page.items.partition(stays)
+            total = Summary(
+                total.count + gone.size,
+                total.bytes + gone.sumOf { it.sizeBytes },
+                total.stays + kept.size
+            )
+            cursor = page.nextCursor ?: return total
         }
-        return count to bytes
+        return total
     }
 
     suspend fun restore(ids: List<String>) {
@@ -351,16 +363,22 @@ class TrashRepository(
         invalidations.invalidate(Topic.TRASH, Topic.TIMELINE, Topic.DRIVE, Topic.SEARCH)
     }
 
-    suspend fun purge(ids: List<String>) {
-        api.purgeTrash(TrashIdsRequest(ids = ids))
+    /** Returns how many stayed: in a shared space only whoever added them or its organizer can delete them. */
+    suspend fun purge(ids: List<String>): Int {
+        val answer = api.purgeTrash(TrashIdsRequest(ids = ids))
         invalidations.invalidate(Topic.TRASH)
+        return answer.kept()
     }
 
-    /** Empties [space]'s trash only (the space on screen when the person confirmed). */
-    suspend fun empty(space: SpaceRef = spaces.value) {
-        api.emptyTrash(space = spaces.wire(space))
+    /** Empties [space]'s trash only (the space on screen when the person confirmed). Returns how many stayed. */
+    suspend fun empty(space: SpaceRef = spaces.value): Int {
+        val answer = api.emptyTrash(space = spaces.wire(space))
         invalidations.invalidate(Topic.TRASH)
+        return answer.kept()
     }
+
+    /** `{purged, deferred, kept}` (untyped in the schema). */
+    private fun JsonElement.kept(): Int = ((this as? JsonObject)?.get("kept") as? JsonPrimitive)?.intOrNull ?: 0
 }
 
 /** Cuenta y actividad: the activity feed and sync status. */

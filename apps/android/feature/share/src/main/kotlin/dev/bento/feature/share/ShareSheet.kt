@@ -47,6 +47,7 @@ import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.SettingsRow
+import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.format.BentoFormat
 import dev.bento.designsystem.format.pluralCountResource
@@ -67,7 +68,7 @@ data class ShareActions(
     val onClose: () -> Unit = {},
     val onPicker: (SharePicker?) -> Unit = {},
     val onAlbum: (AlbumResponse?) -> Unit = {},
-    val onSpace: (spaceId: String) -> Unit = {}
+    val onSpace: (space: SpaceLabel?) -> Unit = {}
 )
 
 /**
@@ -92,7 +93,9 @@ fun ShareSheetHost(intent: Intent?, onFinish: () -> Unit, viewModel: ShareViewMo
         onClose = onFinish,
         onPicker = viewModel::showPicker,
         onAlbum = viewModel::setAlbum,
-        onSpace = { viewModel.setSpace(SpaceRef(it)) }
+        onSpace = { space ->
+            viewModel.setSpace(space?.let { SpaceRef(it.id, it.name, it.color) } ?: SpaceRef.PERSONAL)
+        }
     )
     CompositionLocalProvider(LocalBentoImageLoader provides loader) {
         BentoSheet(onDismissRequest = { if (state.picker != null) viewModel.showPicker(null) else onFinish() }) {
@@ -231,7 +234,7 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
             )
         }
         BentoButton(
-            stringResource(StringsR.string.share_save),
+            state.saveLabel(),
             actions.onSave,
             Modifier.fillMaxWidth().padding(top = 16.dp),
             variant = BentoButtonVariant.Primary,
@@ -239,6 +242,15 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
             enabled = state.canSave
         )
     }
+}
+
+/** What goes to a shared space says so also on the button. */
+@Composable
+private fun ShareState.saveLabel(): String = if (spaceId == SpaceRef.PERSONAL_ID) {
+    stringResource(StringsR.string.share_save)
+} else {
+    val name = spaceName?.ifBlank { null } ?: stringResource(StringsR.string.spaces_unnamed)
+    stringResource(StringsR.string.spaces_share_save, name)
 }
 
 @Composable

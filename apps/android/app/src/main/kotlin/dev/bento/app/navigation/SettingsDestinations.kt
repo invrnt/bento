@@ -80,4 +80,5 @@ internal fun routeFor(target: dev.bento.background.OpenTarget): Route = when (ta
     dev.bento.background.OpenTarget.Spaces -> Route.SpacesSettings
     is dev.bento.background.OpenTarget.PairingRequest -> Route.PairingRequest(target.requestId)
     is dev.bento.background.OpenTarget.DeviceReview -> Route.DeviceReview(target.deviceId)
+    is dev.bento.background.OpenTarget.SpaceNews -> Route.Photos
 }

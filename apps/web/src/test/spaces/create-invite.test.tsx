@@ -6,7 +6,17 @@ import { CreateSpaceDialog } from "../../features/spaces/create/CreateSpaceDialo
 import { InviteDialog } from "../../features/spaces/people/InviteDialog";
 import { FakeHttpError, installMemoryStorage, sequence } from "../core/testkit";
 import { makeJoin, makeSpace, personalSpace } from "./fixtures";
-import { ana, makeInvite, makeMember, makeRequest, owned, routeSpaces, secretLink, tenEmojis } from "./peopleKit";
+import {
+  ana,
+  ended,
+  makeInvite,
+  makeMember,
+  makeRequest,
+  owned,
+  routeSpaces,
+  secretLink,
+  tenEmojis,
+} from "./peopleKit";
 
 const button = (name: RegExp | string) => screen.getByRole("button", { name });
 const onlyPersonal = { can_create: true, enabled: true, items: [personalSpace], limit: 4 };
@@ -40,7 +50,11 @@ describe("CreateSpaceDialog", () => {
     expect(screen.getByText("Creando Familia…")).toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: "Invita a alguien a Familia" })).toBeInTheDocument();
     expect(props.onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "spc_fam" }));
-    expect(api.callsTo("POST /spaces")[0].body).toEqual({ color: "green", name: "Familia" });
+    expect(api.callsTo("POST /spaces")[0].body).toEqual({
+      color: "green",
+      creation_id: expect.stringMatching(/^[0-9a-f]{32}$/),
+      name: "Familia",
+    });
     expect(await screen.findByRole("img", { name: "Código para entrar a Familia" })).toBeInTheDocument();
     expect(api.callsTo("POST /spaces/spc_fam/invites")).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" })[0]);
@@ -58,25 +72,45 @@ describe("CreateSpaceDialog", () => {
     expect(screen.getByRole("textbox", { name: "Nombre" })).toBeEnabled();
   });
 
-  it("does not create a second space when the first answer was lost", async () => {
+  it("asks again for the same creation when the first answer was lost", async () => {
+    let attempts = 0;
     const { api, props } = open({
       "POST /spaces": () => {
-        throw new FakeHttpError(503, "storage_unavailable");
+        attempts += 1;
+        if (attempts === 1) throw new FakeHttpError(503, "storage_unavailable");
+        if (attempts === 2) throw new TypeError("Failed to fetch");
+        return owned;
       },
       "POST /spaces/spc_fam/invites": makeInvite(),
     });
-    await waitFor(() => expect(api.callsTo("GET /spaces/joins")).not.toHaveLength(0));
     fireEvent.click(button("Crear espacio"));
     expect(await screen.findByText(/No llegó la confirmación de que Familia está listo/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Nombre" })).toBeDisabled();
-
     fireEvent.click(button("Reintentar"));
-    expect(await screen.findByText("Comprobando si Familia ya se creó…")).toBeInTheDocument();
-    await waitFor(() => expect(api.callsTo("GET /spaces").length).toBeGreaterThan(1));
-    // It was not there at the first look: the engine finishes it a moment later.
-    api.on("GET /spaces", { ...onlyPersonal, items: [personalSpace, owned] });
-    await waitFor(() => expect(props.onCreated).toHaveBeenCalledOnce(), { timeout: 4_000 });
-    expect(api.callsTo("POST /spaces")).toHaveLength(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(props.onCreated).toHaveBeenCalledOnce());
+    const bodies = api.callsTo("POST /spaces").map((call) => call.body);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(bodies[2]).toEqual(bodies[0]);
+  });
+
+  it("names another creation each time the form is opened", async () => {
+    const { api, props, view } = open({
+      "POST /spaces": () => {
+        throw new FakeHttpError(409, "vault_not_ready");
+      },
+    });
+    fireEvent.click(button("Crear espacio"));
+    await waitFor(() => expect(button("Crear espacio")).toBeEnabled());
+    view.rerender(<CreateSpaceDialog open={false} {...props} />);
+    view.rerender(<CreateSpaceDialog open {...props} />);
+    fireEvent.click(button("Crear espacio"));
+    await waitFor(() => expect(api.callsTo("POST /spaces")).toHaveLength(2));
+    const [first, second] = api
+      .callsTo("POST /spaces")
+      .map((call) => (call.body as { creation_id: string }).creation_id);
+    expect(second).not.toBe(first);
   });
 });
 
@@ -135,33 +169,90 @@ describe("InviteDialog", () => {
     fireEvent.click(button("Admitir"));
     expect(await screen.findByText("Dando acceso a Luis…")).toBeInTheDocument();
 
-    api.on("GET /spaces/spc_fam/invites", { items: [] });
+    // Being listed as a member is not the end yet: only the engine's `outcome` is.
     api.on("GET /spaces/spc_fam/members", {
       items: [ana, makeMember({ added_at: "2026-12-21T10:00:00Z", name: "Luis", user_id: 12 })],
     });
+    api.on("GET /spaces/spc_fam/invites", { items: [ended(approved, { result: "granted" })] });
     expect(await screen.findByText("Luis ya está en Familia", {}, { timeout: 7_000 })).toBeInTheDocument();
     expect(button("Invitar a otra persona")).toBeInTheDocument();
   }, 10_000);
 });
 
-describe("InviteDialog, giving access back", () => {
-  it("does not say that a member arrived when the invitation is over", async () => {
+describe("InviteDialog, once it is over", () => {
+  const luis = { name: "Luis", user_id: 12 };
+  const approved = makeInvite({ approved: luis, state: "approved" });
+
+  it("says that a member has their access back, not that they arrived", async () => {
     const keys = { safety_emojis: tenEmojis, sign_pub: "key_a", user_id: 9 };
-    const request = makeRequest({ is_contact: false, name: "Carlos", user_id: 9 });
-    const expires_at = "2099-01-10T10:00:00Z";
-    const asked = makeInvite({ expires_at, readmissions: [keys], requests: [request] });
+    const request = makeRequest({ is_contact: null, name: "Carlos", user_id: 9 });
+    const asked = makeInvite({ readmissions: [keys], requests: [request] });
     const api = routeSpaces({
       "GET /spaces/spc_fam/invites": { items: [asked] },
       "POST /spaces/spc_fam/invites/inv_1/approve": () => {
-        api.on("GET /spaces/spc_fam/invites", { items: [] });
+        const over = ended(
+          { ...asked, approved: { name: "Carlos", user_id: 9 } },
+          { readmission: true, result: "granted" },
+        );
+        api.on("GET /spaces/spc_fam/invites", { items: [over] });
         return asked;
       },
     });
     render(<InviteDialog invite={asked} onClose={vi.fn()} space={owned} />);
     fireEvent.click(await screen.findByRole("button", { name: "Coinciden" }));
     fireEvent.click(button("Devolver acceso"));
-    expect(await screen.findByText("La invitación de Carlos terminó")).toBeInTheDocument();
+    expect(await screen.findByText("Carlos recuperó el acceso a Familia")).toBeInTheDocument();
     expect(screen.queryByText("Carlos ya está en Familia")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { result: "expired" as const },
+      "Luis no llegó a entrar",
+      "Se acabó el plazo de la invitación. Normalmente podrás enviarle otra.",
+    ],
+    [{ result: "cancelled" as const }, "Se canceló el acceso de Luis", /^Si su Bento todavía no había respondido/],
+    [{ result: "keys_changed" as const }, "Luis no llegó a entrar", /cambiaste tus dispositivos/],
+    [{ result: "ended" as const }, "Luis no llegó a entrar", /terminó en otro de tus dispositivos/],
+    [{ result: "granted" as const, user_id: 30 }, "Luis no llegó a entrar", /^Con esa invitación entró Marta/],
+    [{ result: "member_gone" as const }, "Luis ya no está en Familia", /no puede volver a Familia/],
+  ])(
+    "explains %o",
+    async (outcome, title, body) => {
+      const api = routeSpaces({ "GET /spaces/spc_fam/invites": { items: [approved] } });
+      render(<InviteDialog invite={approved} onClose={vi.fn()} space={owned} />);
+      expect(await screen.findByText("Dando acceso a Luis…")).toBeInTheDocument();
+      const winner = outcome.result === "granted" ? { name: "Marta", user_id: 30 } : luis;
+      api.on("GET /spaces/spc_fam/invites", { items: [ended({ ...approved, approved: winner }, outcome)] });
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(await screen.findByText(title, {}, { timeout: 7_000 })).toBeInTheDocument();
+      expect(screen.getByText(body)).toBeInTheDocument();
+      expect(screen.queryByText(/ya está en Familia/)).not.toBeInTheDocument();
+    },
+    10_000,
+  );
+
+  it("does not promise another invitation when the time ran out for somebody else", async () => {
+    const api = routeSpaces({ "GET /spaces/spc_fam/invites": { items: [approved] } });
+    render(<InviteDialog invite={approved} onClose={vi.fn()} space={owned} />);
+    expect(await screen.findByText("Dando acceso a Luis…")).toBeInTheDocument();
+    const marta = { ...approved, approved: { name: "Marta", user_id: 30 } };
+    api.on("GET /spaces/spc_fam/invites", { items: [ended(marta, { result: "expired" })] });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByText("Luis no llegó a entrar", {}, { timeout: 7_000 })).toBeInTheDocument();
+    expect(screen.getByText(/Si ya había respondido, esa cuenta de Telegram no podrá entrar/)).toBeInTheDocument();
+    expect(screen.queryByText(/Normalmente/)).not.toBeInTheDocument();
+  }, 10_000);
+
+  it("says why an invitation nobody used is closed", async () => {
+    const over = ended(makeInvite({ requests: [makeRequest()] }), { result: "expired" });
+    routeSpaces({ "GET /spaces/spc_fam/invites": { items: [over] } });
+    render(<InviteDialog invite={makeInvite()} onClose={vi.fn()} space={owned} />);
+    expect(await screen.findByText("Esta invitación ya no está abierta")).toBeInTheDocument();
+    expect(
+      screen.getByText("Se acabó el plazo de la invitación. Puedes crear otra cuando quieras."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Admitir" })).not.toBeInTheDocument();
   });
 });
 

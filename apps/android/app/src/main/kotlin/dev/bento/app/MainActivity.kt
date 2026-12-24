@@ -28,6 +28,7 @@ import dev.bento.app.navigation.launchLinkOf
 import dev.bento.app.navigation.linkOf
 import dev.bento.app.navigation.routeFor
 import dev.bento.app.navigation.spacesNavigation
+import dev.bento.background.OpenTarget
 import dev.bento.background.OpenTargets
 import dev.bento.data.SpacesRepository
 import dev.bento.designsystem.theme.BentoTheme
@@ -164,7 +165,17 @@ class MainActivity : ComponentActivity() {
      * activity is exported: screen targets only count when OpenTargetActivity vouched for them (OpenTargets.from).
      */
     private fun handleOpenTarget(intent: Intent?) {
-        OpenTargets.from(intent)?.let { navigator.navigate(routeFor(it)) }
+        val target = OpenTargets.from(intent) ?: return
+        if (target is OpenTarget.SpaceNews) openSpace(target.spaceId, target) else navigator.navigate(routeFor(target))
+    }
+
+    /** News of a space open in that space, whichever is on screen; if it ended the app says so and stays put. */
+    private fun openSpace(spaceId: String, target: OpenTarget) {
+        lifecycleScope.launch {
+            if (navigator.inSetup || !spaces.open(spaceId)) return@launch
+            navigator.showSpace(spaceId)
+            navigator.navigate(routeFor(target))
+        }
     }
 
     /** SEC-11: wipe the unreadable local state, then start over in a fresh process (onboarding: link or recover). */

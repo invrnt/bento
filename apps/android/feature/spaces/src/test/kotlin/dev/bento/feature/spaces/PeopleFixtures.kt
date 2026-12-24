@@ -68,7 +68,7 @@ internal object PeopleFixtures {
         """"me":$me,"added_at":"2026-12-01T00:00:00Z","removed_at":null,"left_at":null,"verified":$verified,""" +
         """"safety_emojis":${emojis?.let(::strings) ?: "null"},"key_changed":$keyChanged}"""
 
-    fun members(vararg members: String): String = """{"items":[${members.joinToString(",")}]}"""
+    fun members(vararg members: String): String = SpaceLibraryFixtures.items(*members)
 
     fun request(id: Long = CARLOS, name: String = "Carlos Ruiz", contact: Boolean? = true): String =
         """{"user_id":$id,"name":"$name","username":"carlosr","is_contact":$contact,""" +
@@ -104,7 +104,7 @@ internal object PeopleFixtures {
     fun outcome(result: String, user: Long? = null, readmission: Boolean = false): String =
         """{"result":"$result","user_id":$user,"readmission":$readmission,"finished_at":null}"""
 
-    fun invites(vararg invites: String): String = """{"items":[${invites.joinToString(",")}]}"""
+    fun invites(vararg invites: String): String = SpaceLibraryFixtures.items(*invites)
 
     fun preview(reason: String? = null, member: Boolean = false): String =
         """{"space_id":"$FAMILY","space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +

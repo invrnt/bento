@@ -154,9 +154,9 @@ internal fun CancelJoinDialog(
     problem: SpaceProblem?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
-) = SpaceDialog(
+) = SpaceQuestion(
     title = stringResource(StringsR.string.spaces_join_cancel_title),
-    confirm = SpaceDialogAction(
+    confirm = SpaceQuestionAction(
         stringResource(StringsR.string.spaces_join_cancel),
         danger = true,
         onClick = onConfirm

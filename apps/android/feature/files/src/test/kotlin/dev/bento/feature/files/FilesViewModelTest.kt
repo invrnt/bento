@@ -177,6 +177,24 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun theFolderPickerNeverNamesTheFolderItLeft() = runTest(main.dispatcher) {
+        val browser = vm().moveBrowser
+        browser.open(null)
+        settle()
+        browser.open("f_work")
+        assertTrue(browser.state.value.loading)
+        assertEquals("known from the list it was in", "Trabajo", browser.state.value.currentName)
+        assertTrue(browser.state.value.folders.isEmpty())
+        settle()
+        api.fail("GET /api/drive/items", 503, "storage_unavailable")
+        browser.open("f_elsewhere")
+        assertNull(browser.state.value.currentName)
+        settle()
+        assertTrue(browser.state.value.failed)
+        assertNull(browser.state.value.currentName)
+    }
+
+    @Test
     fun listsFoldersFirstAndRemembersSortPerFolder() = runTest(main.dispatcher) {
         val vm = vm()
         vm.start(null)
