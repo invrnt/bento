@@ -154,7 +154,7 @@ class SpacesJourneysTest {
         journey.capture("s4-before")
 
         device.pressHome()
-        putAwayKitNotice()
+        clearNotices()
         awaitValue("Ana removes Carlos", SETTLE_MS, stepMs = 1_000) {
             ana.call("DELETE", "/spaces/$family/members/$CARLOS")
         }
@@ -421,15 +421,23 @@ class SpacesJourneysTest {
     private fun syncInBackground() = BackgroundEntryPoint.get(journey.context).scheduler().enqueueFlush()
 
     /**
-     * The first sync in the background reminds of the recovery kit, once a day. Two notices at a time and Android folds
-     * them into a bundle of its own, which opens Bento and not what the notice is about.
+     * Carlos clears what was there from before: the recovery kit's reminder, which the first sync in the background
+     * brings, and what is new in the space. With two notices at a time Android folds them into a bundle of its own,
+     * which opens Bento and not what the notice is about.
      */
-    private fun putAwayKitNotice() {
-        val kit = awaitValue("the notice of the recovery kit", SETTLE_MS, stepMs = SYNC_EVERY_MS) {
-            spaceNotices().firstOrNull { it.title() == kitTitle }.also { if (it == null) syncInBackground() }
+    private fun clearNotices() {
+        awaitValue("the notice of the recovery kit", SETTLE_MS, stepMs = SYNC_EVERY_MS) {
+            spaceNotices().any { it.title() == kitTitle }.also { if (!it) syncInBackground() }
         }
-        notifications.cancel(kit.tag, kit.id)
-        awaitValue("no notices") { spaceNotices().isEmpty() }
+        awaitValue("a sync that brings no notices", SETTLE_MS, stepMs = 2 * QUIET_MS) {
+            val left = spaceNotices().map { it.title() }
+            if (left.isNotEmpty()) {
+                notifications.cancelAll()
+                syncInBackground()
+            }
+            check(left.isEmpty()) { "still there: $left" }
+            true
+        }
     }
 
     /** The notices of the channels where the ones about spaces come out. */
