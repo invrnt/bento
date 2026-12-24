@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Space } from "../../api/spaces";
 import { clearToasts, ToastViewport } from "../../components/Toast";
+import { safetyEmojiKeys, safetyEmojiName } from "../../features/spaces/people/emojiNames";
 import { SpacePeoplePage } from "../../features/spaces/people/SpacePeoplePage";
-import { safetyEmojiKeys, safetyEmojiName } from "../../features/spaces/people/safetyEmojis";
 import { useSpaces } from "../../features/spaces/spacesStore";
 import { changeStream } from "../../lib/changeStream";
 import { FakeHttpError, installMemoryStorage } from "../core/testkit";
