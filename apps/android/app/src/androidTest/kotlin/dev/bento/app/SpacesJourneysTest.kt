@@ -154,6 +154,7 @@ class SpacesJourneysTest {
         journey.capture("s4-before")
 
         device.pressHome()
+        putAwayKitNotice()
         awaitValue("Ana removes Carlos", SETTLE_MS, stepMs = 1_000) {
             ana.call("DELETE", "/spaces/$family/members/$CARLOS")
         }
@@ -167,9 +168,6 @@ class SpacesJourneysTest {
         assertEquals("the only notice about spaces", listOf(removedTitle), spaceNotices().map { it.title() })
         assertEquals("told once", notice.postTime, removalNotice()?.postTime)
 
-        // Without the one about the kit, Android does not fold the notice into a group.
-        notifications.activeNotifications.filter { it.title() == kitTitle }
-            .forEach { notifications.cancel(it.tag, it.id) }
         device.openNotification()
         val card = device.wait(Until.findObject(By.text(removedTitle)), 30_000)
         checkNotNull(card) { "the notice is not in the shade" }.click()
@@ -422,11 +420,21 @@ class SpacesJourneysTest {
     /** The app's own background sync, which a phone runs about once an hour, now. */
     private fun syncInBackground() = BackgroundEntryPoint.get(journey.context).scheduler().enqueueFlush()
 
-    /** Every notice that could be about spaces: not the recovery kit's, nor the summary Android adds to a group. */
+    /**
+     * The first sync in the background reminds of the recovery kit, once a day. Two notices at a time and Android folds
+     * them into a bundle of its own, which opens Bento and not what the notice is about.
+     */
+    private fun putAwayKitNotice() {
+        val kit = awaitValue("the notice of the recovery kit", SETTLE_MS, stepMs = SYNC_EVERY_MS) {
+            spaceNotices().firstOrNull { it.title() == kitTitle }.also { if (it == null) syncInBackground() }
+        }
+        notifications.cancel(kit.tag, kit.id)
+        awaitValue("no notices") { spaceNotices().isEmpty() }
+    }
+
+    /** The notices of the channels where the ones about spaces come out. */
     private fun spaceNotices(): List<StatusBarNotification> = notifications.activeNotifications.filter {
-        it.notification.channelId in setOf(BentoNotifications.CHANNEL_ATTENTION, AndroidSpaceNewsPoster.CHANNEL) &&
-            it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
-            it.title() != kitTitle
+        it.notification.channelId in setOf(BentoNotifications.CHANNEL_ATTENTION, AndroidSpaceNewsPoster.CHANNEL)
     }
 
     private fun removalNotice() = spaceNotices().firstOrNull { it.title() == removedTitle }
