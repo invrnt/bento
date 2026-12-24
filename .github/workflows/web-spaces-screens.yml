@@ -4,8 +4,6 @@ name: Web spaces screens
 
 on:
   workflow_dispatch:
-  push: # temporary: a new workflow cannot be dispatched before it is on main
-    branches: [test/spaces-web-screens]
 
 permissions:
   contents: read
