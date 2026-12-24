@@ -107,6 +107,7 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "activity.attention.title": "Needs your attention",
   "activity.attention.upload_failed": "Some files couldn’t be uploaded",
   "activity.attention.upload_failed.body": "Bento will try again; you can also retry now.",
+  "activity.news.title": "News",
   "activity.error": "Activity couldn’t be loaded.",
   "activity.loading": "Loading activity",
   "activity.subtitle": "What Bento is doing for you in the background. You can keep using it meanwhile.",

@@ -5,7 +5,7 @@ import { Button } from "../../../components/Button";
 import { IconButton } from "../../../components/IconButton";
 import { t } from "../../../i18n/dictionary";
 import { formatBytes, formatMessage, formatNumber, formatPlural } from "../../../lib/format";
-import { addedByText } from "../../spaces/addedBy";
+import { authorText } from "../../spaces/addedBy";
 import { entryKindLabel } from "../driveBrowserModel";
 import type { DriveEntry } from "../driveModel";
 import { FileTypeIcon } from "../FileTypeIcon";
@@ -87,7 +87,7 @@ function FileDetails({ actions, entry, location }: EntryDetailsProps) {
   const favorite = Boolean(asset?.favorite);
   const kind = entryKindLabel(entry);
   const size = formatBytes(entry.sizeBytes);
-  const addedBy = addedByText(asset?.added_by, asset?.created_at);
+  const addedBy = authorText(asset?.added_by, asset?.created_at);
   const offline = Boolean(asset?.locally_available || asset?.offline_pinned);
   const dimensions =
     asset?.width && asset.height
@@ -192,7 +192,7 @@ function FileDetails({ actions, entry, location }: EntryDetailsProps) {
 
 function FolderDetails({ actions, entry, location }: EntryDetailsProps) {
   const pinned = actions.isPinned(entry);
-  const addedBy = addedByText(entry.folder?.added_by, entry.folder?.created_at);
+  const addedBy = authorText(entry.folder?.added_by, entry.folder?.created_at);
 
   return (
     <>

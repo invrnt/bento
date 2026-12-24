@@ -48,7 +48,8 @@ export type MenuProps = {
 const triggerVariants = {
   ghost:
     "border-transparent bg-transparent text-ink-muted hover:bg-hover hover:text-ink aria-expanded:bg-pressed aria-expanded:text-ink",
-  secondary: "border-line bg-raised px-2.5 text-ink shadow-xs hover:bg-subtle aria-expanded:bg-subtle",
+  secondary:
+    "border-line bg-raised px-2.5 text-ink shadow-xs hover:bg-subtle aria-expanded:bg-subtle dark:border-ink-subtle/50 dark:hover:border-ink-subtle",
 };
 
 const itemSelector = 'button[role="menuitem"]:not(:disabled)';

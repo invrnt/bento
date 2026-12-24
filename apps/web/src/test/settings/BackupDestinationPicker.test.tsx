@@ -64,7 +64,7 @@ describe("BackupDestinationPicker", () => {
     pick("spc_fam");
     const dialog = screen.getByRole("dialog", { name: "¿Guardar «Cámara» en Familia?" });
     expect(within(dialog).getByText("Los verán todas las personas de Familia.")).toBeInTheDocument();
-    expect(within(dialog).getByText(/la primera vez que Bento lo vio/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/sigue en el espacio de antes/)).toBeInTheDocument();
     const cancel = within(dialog).getByRole("button", { name: "Cancelar" });
     expect(cancel).toHaveFocus();
     fireEvent.click(cancel);

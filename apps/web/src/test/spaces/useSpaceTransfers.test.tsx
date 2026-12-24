@@ -76,6 +76,14 @@ describe("useSpaceTransfers", () => {
     expect(api.listTransfers).not.toHaveBeenCalled();
   });
 
+  it("speaks of one file as one", () => {
+    setUp({ selection: { assetIds: ["a"], folderIds: [] } });
+    choose("Mover a Familia");
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Lo verán todas las personas de Familia.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^El original irá a la papelera de/)).toBeInTheDocument();
+  });
+
   it("says who will see it, copies the picked items and shows how it goes", async () => {
     const { api } = setUp();
     choose("Copiar a Familia");

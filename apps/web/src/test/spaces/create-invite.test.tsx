@@ -55,7 +55,7 @@ describe("CreateSpaceDialog", () => {
       creation_id: expect.stringMatching(/^[0-9a-f]{32}$/),
       name: "Familia",
     });
-    expect(await screen.findByRole("img", { name: "Código para entrar a Familia" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Código para entrar en Familia" })).toBeInTheDocument();
     expect(api.callsTo("POST /spaces/spc_fam/invites")).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" })[0]);
     expect(props.onClose).toHaveBeenCalledOnce();
@@ -288,11 +288,30 @@ describe("Ajustes › Espacios", () => {
       "GET /spaces/joins": { items: [makeJoin(), declined] },
     });
     expect(await screen.findByText(/Luis no te admitió o cerró esta invitación/)).toBeInTheDocument();
-    fireEvent.click(button("Cancelar la solicitud para entrar a Club de lectura"));
+    fireEvent.click(button("Cancelar la solicitud para entrar en Club de lectura"));
     api.on("GET /spaces/joins", { items: [] });
     fireEvent.click(button("Cancelar solicitud"));
     await waitFor(() => expect(screen.queryByText("Club de lectura")).not.toBeInTheDocument());
     expect(api.callsTo("DELETE /spaces/joins/join_1")).toHaveLength(1);
+  });
+
+  it("puts a request under way before creating a space", async () => {
+    open({ "GET /spaces": onlyPersonal, "GET /spaces/joins": { items: [makeJoin()] } });
+    const cancel = await screen.findByRole("button", { name: "Cancelar la solicitud para entrar en Club de lectura" });
+    expect(screen.queryByRole("heading", { name: "Todavía no compartes ningún espacio" })).not.toBeInTheDocument();
+    const create = button("Crear un espacio compartido");
+    expect(cancel.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(create).not.toHaveClass("bg-accent");
+  });
+
+  it("says that the organizer has to compare the emojis with someone who was already in", async () => {
+    open({
+      "GET /spaces": onlyPersonal,
+      "GET /spaces/joins": { items: [makeJoin({ readmission: true, state: "joining" })] },
+    });
+    expect(
+      await screen.findByText(/Esperando a que Luis compare los emojis y te devuelva el acceso/),
+    ).toBeInTheDocument();
   });
 
   it("takes an ended space off the list, or says why not yet", async () => {
@@ -341,7 +360,7 @@ describe("Ajustes › Espacios", () => {
       "GET /spaces/joins": { items: [makeJoin()] },
     });
     expect(await screen.findByText(/Entre tus espacios y tus solicitudes ya llegas a 2/)).toBeInTheDocument();
-    fireEvent.click(button("Cancelar la solicitud para entrar a Club de lectura"));
+    fireEvent.click(button("Cancelar la solicitud para entrar en Club de lectura"));
     fireEvent.click(button("Cancelar solicitud"));
     expect(button("Seguir esperando")).toBeDisabled();
     await waitFor(() => expect(screen.getByText("Un momento…")).toHaveFocus());

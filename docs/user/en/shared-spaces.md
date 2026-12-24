@@ -51,7 +51,7 @@ If you let someone in and they don’t open Bento before the time runs out, you 
 
 1. Open the link or scan the QR code. If a web page opens, press **Open Bento**. If you don’t have Bento, the page offers the download: install it, connect your Telegram, save your [recovery kit](recovery-kit.md) and open the link again.
 2. Bento tells you who is inviting you and to which space. Press **Ask to join**.
-3. Wait to be let in. You can close the screen: Bento will let you know.
+3. Wait to be let in. You can close the screen: Bento will let you know. The emojis you see there are for later: once you are in, you and the organizer can [compare them](#verify-a-person).
 
 Once you are in, the space appears in the switcher and fills in little by little.
 
@@ -129,7 +129,12 @@ If a verified person gets new access, for example after removing one of their de
 - Your [recovery kit](recovery-kit.md) recovers them too. They have no kit of their own.
 - When you [remove one of your devices](add-a-device.md#remove-a-device), Bento also renews your access to the spaces. There is nothing else to do.
 
-**If you lose all your devices and your kit**, start again with the same Telegram account and ask for another invitation. As you were already a member, you will both have to compare the emojis before you are let in.
+**If you lose all your devices and your kit**, you can go back to your shared spaces, but not recover what you had in My space: without the kit nobody can read it. First make sure that you have no device with Bento and no copy of the kit left. Then:
+
+1. In Telegram, delete the three channels of your old cloud: “Bento · Archivos”, “Bento · Sync” and “Bento · Bandeja”. While they exist, Bento can’t create a new cloud with that account. This deletes what was in My space for good. **Don’t touch the ones called “Bento · Compartido · …”**: they belong to your shared spaces.
+2. Set Bento up again with the same Telegram account and save the new kit.
+3. Ask the organizer for another invitation, open it and press **Ask to join**.
+4. Compare the ten emojis with that person, in person or on a call. Until they confirm that the emojis match, you won’t get access again.
 
 **If it happens to the organizer**, nobody will be able to invite or remove people in that space. And if their Telegram account is deleted, the space is lost for everyone. Each of you should keep a copy of what matters in My space.
 

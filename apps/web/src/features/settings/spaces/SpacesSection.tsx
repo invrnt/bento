@@ -59,15 +59,22 @@ export function SpacesSection({ onNavigate }: SpacesSectionProps) {
     }
   }
 
+  // With a request under way there is something here already, and joining comes before creating.
+  const onlyAsking = spaces.length === 0 && waiting.length > 0;
   const create = (
-    <Button disabled={blocked !== null} leadingIcon={<Plus />} onClick={() => setCreating(true)} variant="primary">
+    <Button
+      disabled={blocked !== null}
+      leadingIcon={<Plus />}
+      onClick={() => setCreating(true)}
+      variant={onlyAsking ? "secondary" : "primary"}
+    >
       {t("spacesSettings.create")}
     </Button>
   );
 
   return (
     <div className="grid gap-4">
-      {spaces.length === 0 ? (
+      {onlyAsking ? null : spaces.length === 0 ? (
         <EmptyState
           action={create}
           body={blocked ?? t("spacesSettings.empty.body")}
@@ -110,6 +117,13 @@ export function SpacesSection({ onNavigate }: SpacesSectionProps) {
             ))}
           </ul>
         </SettingsCard>
+      ) : null}
+
+      {onlyAsking ? (
+        <div className="flex flex-wrap items-center gap-3 px-1">
+          {create}
+          {blocked ? <p className="text-sm text-ink-muted">{blocked}</p> : null}
+        </div>
       ) : null}
 
       {ended.length > 0 ? (

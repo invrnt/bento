@@ -8,7 +8,7 @@ import { Dialog } from "../../../components/Dialog";
 import { showToast } from "../../../components/Toast";
 import { t } from "../../../i18n/dictionary";
 import { useBusyFocus } from "../../../lib/focus";
-import { formatMessage } from "../../../lib/format";
+import { formatMessage, formatPlural } from "../../../lib/format";
 import { splitSpacePath } from "../../../lib/spacePath";
 import { drivePath } from "../../drive/driveLocation";
 import { FolderPicker } from "../../drive/FolderPicker";
@@ -63,6 +63,8 @@ export function TransferDialog({
   const folders = selectionFolders(selection);
   // Files are what an undo puts back, and nobody knows here whether a folder has any.
   const onlyFolders = !("selectionId" in selection) && selection.assetIds.length === 0;
+  // "El original" is for one file: a folder may have many inside.
+  const count = !("selectionId" in selection) && folders === 0 && selection.assetIds.length === 1 ? 1 : 2;
   const needsFolder = choosing && folderId === undefined;
   const names = { source: nameOf(sourceId), space: nameOf(targetId) };
 
@@ -134,19 +136,36 @@ export function TransferDialog({
         <div className="grid gap-3" id={noteId}>
           {targetId === personalSpaceId ? null : (
             <Callout icon={<Eye />} tone="info">
-              {formatMessage("spaceTransfers.dialog.visible", { space: names.space })}
+              {formatPlural(
+                count,
+                { one: "spaceTransfers.dialog.visible.one", other: "spaceTransfers.dialog.visible.other" },
+                { space: names.space },
+              )}
             </Callout>
           )}
           {folders > 0 ? (
             <p>{t(folders === 1 ? "spaceTransfers.dialog.contents.one" : "spaceTransfers.dialog.contents.other")}</p>
           ) : null}
           <p>
-            {formatMessage(move ? "spaceTransfers.dialog.moveBody" : "spaceTransfers.dialog.copyBody", names)}
+            {move
+              ? formatPlural(
+                  count,
+                  { one: "spaceTransfers.dialog.moveBody.one", other: "spaceTransfers.dialog.moveBody.other" },
+                  names,
+                )
+              : formatMessage("spaceTransfers.dialog.copyBody", names)}
             {move
               ? ` ${t(onlyFolders ? "spaceTransfers.dialog.undoFolders" : "spaceTransfers.dialog.undoDays")}`
               : null}
             {move && sourceId !== personalSpaceId
-              ? ` ${formatMessage("spaceTransfers.dialog.moveFromShared", { source: names.source })}`
+              ? ` ${formatPlural(
+                  count,
+                  {
+                    one: "spaceTransfers.dialog.moveFromShared.one",
+                    other: "spaceTransfers.dialog.moveFromShared.other",
+                  },
+                  { source: names.source },
+                )}`
               : null}
           </p>
         </div>

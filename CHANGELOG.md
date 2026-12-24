@@ -46,6 +46,13 @@ turns `[Unreleased]` into the dated release section.
   undoing a copy made by mistake also stops the uploads that were still waiting.
 - **Backend**: in shared spaces, a slow answer from Telegram about one space no longer delays the others or what you ask
   for in them, and a month folder deleted for good comes back on every device when someone adds a photo of that month.
+- **Desktop**, **CLI**: in shared spaces, someone who lost all their devices and asks to come back sees the emojis to
+  compare with the organizer, instead of a message that they are about to enter.
+- **Desktop**: in shared spaces, an invitation that is yours, expired or no longer works says so, the invitation code is
+  bigger and easier to scan, news such as “Carlos joined” no longer counts as something that needs your attention, and
+  spaces you left or deleted yourself leave no notice.
+- **Desktop**: submenus of the right-click menu are no longer cut, closing a dialog opened from that menu goes back to
+  the item it was opened on, the trash shows the whole date, and settings cards no longer squeeze their title.
 - **Sync**: turning shared spaces on in a device that was already in use finds the spaces of your other devices.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
 - **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken

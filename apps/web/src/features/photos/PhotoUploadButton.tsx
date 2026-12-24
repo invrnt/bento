@@ -9,6 +9,8 @@ import { DestinationNote } from "../spaces/DestinationNote";
 export type PhotoUploadButtonProps = {
   /** "Se guardará en Familia", beside the button and as its description. */
   destination?: string | null;
+  /** The note is already in sight beside another button: here it is only read out. */
+  destinationShown?: boolean;
   label?: string;
   /** Receives every chosen file; the upload queue does the transfer and progress. */
   onFiles: (files: File[]) => void;
@@ -17,6 +19,7 @@ export type PhotoUploadButtonProps = {
 
 export function PhotoUploadButton({
   destination = null,
+  destinationShown = false,
   label = t("photos.upload"),
   onFiles,
   variant = "primary",
@@ -45,7 +48,7 @@ export function PhotoUploadButton({
         tabIndex={-1}
         type="file"
       />
-      <DestinationNote id={destinationId} text={destination} />
+      <DestinationNote className={destinationShown ? "sr-only" : undefined} id={destinationId} text={destination} />
       <Button
         aria-describedby={destination ? destinationId : undefined}
         leadingIcon={<Upload />}

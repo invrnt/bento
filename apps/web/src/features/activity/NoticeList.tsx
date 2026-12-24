@@ -22,20 +22,28 @@ import { Button } from "../../components/Button";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { attentionBody, attentionTitle, isStaleKitItem } from "./activityModel";
+import { attentionBody, attentionTitle, isNews, isStaleKitItem } from "./activityModel";
 
 export type NoticeListProps = {
   /** Notice to highlight and focus, from `/activity?attention=<id>` (desktop notifications). */
   focusId: string | null;
   items: AttentionItem[];
+  /** The list's name; "Avisos" when there is none. */
+  label?: string;
   onRun: (item: AttentionItem) => void;
   pendingId: string | null;
 };
 
 /** Cloud and account notices from `/activity` (recovery kit, devices, sync), each with one action. */
-export function NoticeList({ focusId, items, onRun, pendingId }: NoticeListProps) {
+export function NoticeList({
+  focusId,
+  items,
+  label = t("activity.attention.label"),
+  onRun,
+  pendingId,
+}: NoticeListProps) {
   return (
-    <ul aria-label={t("activity.attention.label")} className="divide-y divide-line">
+    <ul aria-label={label} className="divide-y divide-line">
       {items.map((item) => (
         <NoticeRow
           focused={item.id === focusId}
@@ -92,8 +100,8 @@ function NoticeRow({
 }) {
   const action = item.action === "none" ? null : actionContent[item.action];
   const actionKey: MessageKey | null = isStaleKitItem(item) ? "activity.action.renewKit" : (action?.key ?? null);
-  // A kit to save is routine; a stale kit, a new device or a removal deserve a closer look.
-  const isKit = item.kind === "recovery_kit" && !isStaleKitItem(item);
+  // News and a kit to save are routine; a stale kit, a new device or a removal deserve a closer look.
+  const calm = isNews(item) || (item.kind === "recovery_kit" && !isStaleKitItem(item));
   const rowRef = useRef<HTMLLIElement | null>(null);
 
   // Arriving from a desktop notification: bring that item into view and move focus to it once.
@@ -120,7 +128,7 @@ function NoticeRow({
           aria-hidden="true"
           className={cx(
             "grid size-9 shrink-0 place-items-center rounded-md [&_svg]:size-[1.125rem]",
-            isKit ? "bg-accent-soft text-accent-ink" : "bg-warning-soft text-warning-ink",
+            calm ? "bg-accent-soft text-accent-ink" : "bg-warning-soft text-warning-ink",
           )}
         >
           {noticeIcons[item.kind] ?? <TriangleAlert />}

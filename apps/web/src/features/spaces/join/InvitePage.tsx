@@ -22,11 +22,12 @@ import { CancelJoinDialog } from "./CancelJoinDialog";
 import { inviteLink } from "./inviteLink";
 import type { InvitationBlock } from "./joinModel";
 import {
-  invitationTitle,
   inviterName,
+  isReadmission,
   isUnfinishedJoin,
   isWaitingJoin,
   joinFailureText,
+  offerTitle,
   previewBlock,
   refusalBlock,
 } from "./joinModel";
@@ -249,6 +250,8 @@ function Offer({
   const setUp = !member && (block === null || block === "notReady");
   const here = block === "already" || block === "own" ? spaceHere(preview, spaces) : null;
   const canAsk = !setUp && block === null;
+  // What is in the space is only promised with an invitation that can be used, now or in a while.
+  const promising = block === null || block === "notReady" || block === "limit";
 
   async function ask() {
     setBusy(true);
@@ -268,14 +271,16 @@ function Offer({
   return (
     <SetupFrame
       description={
-        <>
-          <p>{t("joinSpace.body")}</p>
-          <p className="mt-1">{t("joinSpace.private")}</p>
-        </>
+        promising ? (
+          <>
+            <p>{t("joinSpace.body")}</p>
+            <p className="mt-1">{t("joinSpace.private")}</p>
+          </>
+        ) : undefined
       }
       hero={<SpaceTile color={preview.space.color ?? ""} name={preview.space.name} size="lg" />}
       stepKey="offer"
-      title={invitationTitle(preview)}
+      title={offerTitle(preview, block)}
       width="md"
     >
       <div className="grid gap-5">
@@ -434,6 +439,22 @@ function JoinProgress({
     );
   }
 
+  if (!gone && isReadmission(join)) {
+    return (
+      <Progress
+        body={formatMessage("joinSpace.readmission.body", names)}
+        hero={tile}
+        step="readmission"
+        title="joinSpace.readmission.title"
+        {...names}
+      >
+        {join.safety_emojis.length > 0 ? <SafetyEmojis emojis={join.safety_emojis} /> : null}
+        <p className="text-sm text-ink-muted">{t("joinSpace.readmission.later")}</p>
+        <div>{back("primary")}</div>
+      </Progress>
+    );
+  }
+
   if (!gone && isUnfinishedJoin(join)) {
     return (
       <Progress
@@ -466,6 +487,7 @@ function Progress({
   body,
   children,
   hero,
+  owner,
   space,
   step,
   title,
@@ -476,10 +498,15 @@ function Progress({
   owner: string;
   space: string;
   step: string;
-  title: "joinSpace.ended.title" | "joinSpace.joining.title" | "joinSpace.ready.title" | "joinSpace.waiting.title";
+  title:
+    | "joinSpace.ended.title"
+    | "joinSpace.joining.title"
+    | "joinSpace.readmission.title"
+    | "joinSpace.ready.title"
+    | "joinSpace.waiting.title";
 }) {
   return (
-    <SetupFrame description={body} hero={hero} stepKey={step} title={formatMessage(title, { space })} width="md">
+    <SetupFrame description={body} hero={hero} stepKey={step} title={formatMessage(title, { owner, space })} width="md">
       <div className="grid gap-5">{children}</div>
     </SetupFrame>
   );

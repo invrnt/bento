@@ -541,6 +541,7 @@ async fn an_approval_is_bound_to_the_keys_that_were_shown() {
         (&json!("waiting_approval"), &json!(space))
     );
     assert!(!join["safety_emojis"].as_array().unwrap().is_empty());
+    assert_eq!(join["readmission"], false);
     assert!(join["error"].is_null());
     let join_path = format!("/spaces/joins/{}", join["id"].as_str().unwrap());
     assert_eq!(carlos.get(&join_path).await.expect(200), join);
@@ -737,9 +738,11 @@ async fn a_readmission_needs_the_emojis_compared_and_verifies_nobody() {
     assert_eq!(shown["user_id"], CARLOS, "{:?}", asked["readmissions"]);
     assert_eq!(asked["requests"][0]["is_contact"], Value::Null, "not known");
     let join_path = format!("/spaces/joins/{}", join["id"].as_str().unwrap());
+    let waiting = carlos.get(&join_path).await.expect(200);
+    assert_eq!(shown["safety_emojis"], waiting["safety_emojis"]);
     assert_eq!(
-        shown["safety_emojis"],
-        carlos.get(&join_path).await.expect(200)["safety_emojis"]
+        (&waiting["state"], &waiting["readmission"]),
+        (&json!("joining"), &json!(true))
     );
 
     let approve = format!("/spaces/{space}/invites/{}/approve", invite["id"].as_str().unwrap());

@@ -396,7 +396,15 @@ fn join_owner_name(join: &Value) -> String {
     safe_text(&name.unwrap_or_else(|| "?".to_owned()))
 }
 
+/// Already in the space: the organizer compares the emojis before giving the access back.
+fn is_readmission(join: &Value) -> bool {
+    join.get("readmission").and_then(Value::as_bool) == Some(true)
+}
+
 fn join_state_text(t: &Translator, join: &Value) -> String {
+    if join.get("state").and_then(Value::as_str) == Some("joining") && is_readmission(join) {
+        return t.t("spaces.join.state.readmission");
+    }
     t.t(&format!("spaces.join.state.{}", cell(join.get("state"))))
 }
 
@@ -1129,7 +1137,14 @@ pub async fn join(ctx: &mut Context) -> Result<i32, CliError> {
     if !emojis.is_empty() {
         ctx.out.note(&format!(
             "{}\n\n{}\n",
-            t.t_with("spaces.join.emojis", &params),
+            t.t_with(
+                if is_readmission(&join) {
+                    "spaces.join.readmission"
+                } else {
+                    "spaces.join.emojis"
+                },
+                &params
+            ),
             emoji_rows(&emojis).join("\n")
         ));
     }
@@ -1159,6 +1174,7 @@ fn join_event(join: &Value) -> Value {
         "owner",
         "expires_at",
         "safety_emojis",
+        "readmission",
         "error",
     ] {
         event.insert(key.to_owned(), join.get(key).cloned().unwrap_or(Value::Null));

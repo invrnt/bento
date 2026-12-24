@@ -153,7 +153,11 @@ describe("uploads", () => {
     const { unmount } = render(page, { wrapper: inSpace("spc_fam") });
     const [upload] = await screen.findAllByRole("button", { name: /Subir/ });
     expect(upload).toHaveAccessibleDescription("Se guardará en Familia");
-    expect(screen.getAllByText("Se guardará en Familia")[0]).toBeVisible();
+    const notes = screen.getAllByText("Se guardará en Familia");
+    expect(notes.filter((note) => !note.classList.contains("sr-only"))).toHaveLength(1);
+    expect(
+      screen.getByText("Las fotos y los videos que añadas aquí los verán las personas de Familia."),
+    ).toBeInTheDocument();
     unmount();
 
     render(page, { wrapper: inSpace("personal", disabledSpaces) });

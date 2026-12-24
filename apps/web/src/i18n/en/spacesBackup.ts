@@ -13,7 +13,7 @@ export const enSpacesBackup: Record<keyof typeof esSpacesBackup, string> = {
   "spaceBackup.dialog.endedAll": "Everything in the folder that is not saved yet goes too.",
   "spaceBackup.dialog.endedSince": "What arrived in the folder since {date} and is not saved yet goes too.",
   "spaceBackup.dialog.fixed":
-    "Each file stays in the space the folder had the first time Bento saw it, even if you edit it later.",
+    "What Bento already found in the folder stays in the space it had before, also if you edit it later.",
   "spaceBackup.dialog.newOneShot": "What is left to import from “{folder}” will be saved to {space}.",
   "spaceBackup.dialog.newOnly": "New photos and files in “{folder}” will be saved to {space}.",
   "spaceBackup.dialog.onlyYou": "Only you will see them.",

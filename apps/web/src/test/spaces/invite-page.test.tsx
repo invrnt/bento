@@ -110,13 +110,25 @@ describe("InvitePage", () => {
   });
 
   it.each([
-    [{ reason: "expired" as const }, "Esta invitación caducó. Pídele a Ana una nueva."],
-    [{ reason: "limit" as const }, /Ya tienes 4 espacios compartidos/],
-    [{ reason: "former_member" as const }, /ya estuvo en este espacio y no puede volver a entrar/],
-    [{ reason: "own_space" as const }, /Esta invitación es tuya/],
-  ])("explains %o", async (overrides, text) => {
+    [
+      { reason: "expired" as const },
+      "Esta invitación caducó. Pídele a Ana una nueva.",
+      "La invitación a Familia caducó",
+    ],
+    [{ reason: "limit" as const }, /Ya tienes 4 espacios compartidos/, "Ana te invita a Familia"],
+    [
+      { reason: "former_member" as const },
+      /ya estuvo en este espacio y no puede volver a entrar/,
+      "No puedes volver a entrar en Familia",
+    ],
+    [{ reason: "own_space" as const }, /Esta invitación es tuya/, "Tu invitación a Familia"],
+    [{ already_member: true, reason: "own_space" as const }, /Esta invitación es tuya/, "Tu invitación a Familia"],
+  ])("explains %o", async (overrides, text, title) => {
     open({ "POST /spaces/joins/preview": makePreview({ can_join: false, ...overrides }) });
     expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    // What is inside is only promised with an invitation that still can be used.
+    expect(screen.queryAllByText(/Verás lo que hay/)).toHaveLength(overrides.reason === "limit" ? 1 : 0);
     expect(screen.queryByRole("button", { name: "Pedir entrar" })).not.toBeInTheDocument();
   });
 
@@ -193,6 +205,22 @@ describe("InvitePage", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Pedir entrar" }));
     expect(await screen.findByText(/ya se usó o se canceló. Pídele a Ana una nueva/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "La invitación a Familia ya no sirve" })).toBeInTheDocument();
+    expect(screen.queryByText(/Verás lo que hay/)).not.toBeInTheDocument();
+  });
+
+  it("shows the emojis to compare to someone who was already in the space", async () => {
+    const again = makeFamilyJoin({ readmission: true, safety_emojis: tenEmojis, state: "joining" });
+    const { onBack } = open({ "GET /spaces/joins/join_1": again, "POST /spaces/joins": again });
+    fireEvent.click(await screen.findByRole("button", { name: "Pedir entrar" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Esperando a que Ana te devuelva el acceso" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Compara estos emojis con Ana, en persona o por llamada/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Emojis de seguridad" })).getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.queryByText(/Ya te admitieron/)).not.toBeInTheDocument();
+    fireEvent.click(button("Volver a Bento"));
+    expect(onBack).toHaveBeenCalled();
   });
 
   it("finds the request under way, cancels it and can ask again with the same one", async () => {
@@ -219,7 +247,7 @@ describe("InvitePage", () => {
     });
     open({ "GET /spaces/joins/join_1": stale, "POST /spaces/joins": makeFamilyJoin() });
     fireEvent.click(await screen.findByRole("button", { name: "Pedir entrar" }));
-    expect(await screen.findByRole("heading", { name: "No pudiste entrar a Familia" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No pudiste entrar en Familia" })).toBeInTheDocument();
     expect(screen.getByText(/El espacio cambió después de crearse esta invitación/)).toBeInTheDocument();
   });
 

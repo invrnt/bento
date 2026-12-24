@@ -21,8 +21,9 @@ export function SettingsCard({ action, children, description, footer, icon, id, 
 
   return (
     <Card aria-labelledby={titleId} as="section" className="overflow-hidden" id={id} padding="none">
-      <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 gap-3.5">
+      {/* The actions go below the title when they do not fit beside it. */}
+      <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
+        <div className={cx("flex min-w-0 flex-1 basis-64 gap-3.5", !description && "min-h-9 items-center")}>
           <span
             aria-hidden="true"
             className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink [&_svg]:size-[1.125rem]"
@@ -36,7 +37,7 @@ export function SettingsCard({ action, children, description, footer, icon, id, 
             {description ? <div className="mt-0.5 text-sm text-ink-muted">{description}</div> : null}
           </div>
         </div>
-        {action ? <div className="flex shrink-0 flex-wrap gap-2 self-start">{action}</div> : null}
+        {action ? <div className="flex max-w-full flex-wrap gap-2">{action}</div> : null}
       </div>
       {children ? <div className="divide-y divide-line border-t border-line">{children}</div> : null}
       {footer ? <div className="border-t border-line bg-subtle px-5 py-3">{footer}</div> : null}

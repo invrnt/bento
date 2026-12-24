@@ -297,13 +297,18 @@ export function PhotosPage({
             main && filter === "all" ? (
               <PhotoUploadButton
                 destination={destination}
+                destinationShown
                 label={t("photos.uploadFirst")}
                 onFiles={uploads.add}
                 variant="secondary"
               />
             ) : null
           }
-          body={t(emptyCopy.body)}
+          body={
+            space.shared && emptyCopy.body === "photos.emptyBody"
+              ? formatMessage("photos.emptyBody.shared", { space: space.name })
+              : t(emptyCopy.body)
+          }
           icon={isFavorites || filter === "favorites" ? <Heart /> : albumId ? <SquareLibrary /> : <Images />}
           title={t(emptyCopy.title)}
         />

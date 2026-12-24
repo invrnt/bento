@@ -87,7 +87,7 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
   await stage.scene("open-link", async () => {
     await stage.everyVariant(carlos, "join-offer", invitation(), (screen) => screen.button("joinSpace.ask").waitFor());
     const mine = await stage.open(ana, invitation());
-    await mine.see("joinSpace.blocked.already");
+    await mine.see("joinSpace.blocked.own");
     await stage.shot(mine, "join-own-invitation");
     const broken = await stage.open(carlos, "/invite#v=1&d=abc");
     await broken.see("joinSpace.invalid");
@@ -276,10 +276,13 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     const guest = await stage.open(again, invitation());
     await guest.button("joinSpace.ask").click();
     // This account is already in the channels, so nobody has to admit it: the screen of who waits is skipped.
-    await guest.see("joinSpace.joining.title", { space: familia });
+    await guest.see("joinSpace.readmission.title", { owner: ana.name });
     const [asked] = (await again.device.get("/spaces/joins")).items;
     const emojis: string[] = asked.safety_emojis;
     await stage.shot(guest, "regain-asking");
+    await stage.everyVariant(again, "regain-settings", "/settings/spaces", (screen) =>
+      screen.see("joinSpace.state.readmission", { owner: ana.name }),
+    );
     await stage.everyVariant(ana, "regain-card", inSpace(space, "/people"), (screen) =>
       screen.see("people.readmit.title", { name: beto.name }, settleMs),
     );

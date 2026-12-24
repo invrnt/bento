@@ -11,6 +11,7 @@ import { cx } from "../../lib/cx";
 import { formatMessage } from "../../lib/format";
 import { formatShortcut } from "../../lib/shortcuts";
 import { generalShortcuts } from "../shortcuts/catalog";
+import { isReadmission } from "./join/joinModel";
 import { PersonAvatar } from "./PersonAvatar";
 import { SpaceTile } from "./SpaceTile";
 import type { SpacesData } from "./spaceModel";
@@ -149,7 +150,7 @@ export function SpaceSwitcher({
         ? createPortal(
             <div
               aria-label={t("spaces.menu.label")}
-              className="fixed z-50 max-h-[min(32rem,calc(100vh-7rem))] w-72 max-w-[calc(100vw-1rem)] origin-top animate-pop-in overflow-y-auto rounded-lg border border-line bg-raised p-1.5 text-ink shadow-lg"
+              className="fixed z-50 max-h-[min(32rem,calc(100vh-7rem))] w-[21.5rem] max-w-[calc(100vw-1rem)] origin-top animate-pop-in overflow-y-auto rounded-lg border border-line bg-raised p-1.5 text-ink shadow-lg"
               id={menuId}
               onKeyDown={onMenuKeyDown}
               ref={menuRef}
@@ -202,7 +203,9 @@ export function SpaceSwitcher({
                 >
                   <SpaceTile className="opacity-60" color={join.space.color ?? ""} name={join.space.name} />
                   <span className="min-w-0 flex-1 truncate text-base">
-                    {formatMessage("spaces.join.pending", { name: join.space.name })}
+                    {formatMessage(isReadmission(join) ? "spaces.join.readmission" : "spaces.join.pending", {
+                      name: join.space.name,
+                    })}
                   </span>
                   <Clock aria-hidden="true" className="size-4 shrink-0 text-ink-subtle" />
                 </button>

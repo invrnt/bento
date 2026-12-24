@@ -132,6 +132,20 @@ function setup(work: WorkSummary | (() => Promise<WorkSummary>), options: SetupO
 describe("ActivityPage", () => {
   afterEach(() => act(() => clearToasts()));
 
+  it("shows the good news of shared spaces apart from what needs attention", async () => {
+    const joined = notice({
+      action: "open_space_people",
+      id: "space_member_joined:1",
+      kind: "space_member_joined",
+      params: { name: "Carlos", space: "Familia", space_id: "spc_fam", user_id: 9 },
+    });
+    setup(summary(), { activity: activity({ attention: [joined] }) });
+    const news = await screen.findByRole("list", { name: "Novedades" });
+    expect(within(news).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/Necesita tu atención/)).not.toBeInTheDocument();
+    expect(news.querySelector(".bg-warning-soft")).toBeNull();
+  });
+
   it("leads with the main task and the time left", async () => {
     setup(busy);
 

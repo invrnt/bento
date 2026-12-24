@@ -121,7 +121,8 @@ export const esWork = {
   "smartSearch.repair.running": "Reparación en curso",
   "smartSearch.repair.runningAll": "Rehaciendo todo el índice (desde la línea de comandos)",
   "smartSearch.repair.queued": "en cola",
-  "smartSearch.repair.progress": "{done} de {total} archivos",
+  "smartSearch.repair.progress.one": "{done} de {total} archivo",
+  "smartSearch.repair.progress.other": "{done} de {total} archivos",
   "smartSearch.repair.progressLabel": "Progreso de la reparación",
   "smartSearch.repair.cliNote": "Rehacer todo desde cero solo está disponible desde la línea de comandos:",
 } as const;

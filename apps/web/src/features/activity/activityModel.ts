@@ -115,9 +115,16 @@ export function floodWaitSeconds(item: AttentionItem): number | null {
   return null;
 }
 
+/** Good news of shared spaces: nothing waits for the person, and the engine's `summary` leaves them out too. */
+const newsKinds: readonly AttentionKind[] = ["space_joined", "space_member_joined"];
+
+export function isNews(item: AttentionItem): boolean {
+  return newsKinds.includes(item.kind);
+}
+
 /** Items the user can act on; a flood wait resolves itself and is shown as status instead. */
 export function actionableAttention(activity: Activity): AttentionItem[] {
-  return activity.attention.filter((item) => item.kind !== "flood_wait");
+  return activity.attention.filter((item) => item.kind !== "flood_wait" && !isNews(item));
 }
 
 /** One calm sentence for the sidebar footer and the top-bar pill. */

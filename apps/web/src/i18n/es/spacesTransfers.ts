@@ -32,16 +32,20 @@ export const esSpacesTransfers = {
   "spaceTransfers.dialog.folderLabel": "Carpeta de {space}",
   "spaceTransfers.dialog.folderNeeded":
     "Elige una carpeta dentro de Drive para seguir. Si quieres enviarlo sin carpeta, quita la marca.",
-  "spaceTransfers.dialog.moveBody":
+  "spaceTransfers.dialog.moveBody.one":
+    "El original irá a la papelera de {source} cuando la copia esté a salvo en {space}.",
+  "spaceTransfers.dialog.moveBody.other":
     "Los originales irán a la papelera de {source} cuando la copia esté a salvo en {space}.",
-  "spaceTransfers.dialog.moveFromShared": "Dejarán de verlos las demás personas de {source}.",
+  "spaceTransfers.dialog.moveFromShared.one": "Dejarán de verlo las demás personas de {source}.",
+  "spaceTransfers.dialog.moveFromShared.other": "Dejarán de verlos las demás personas de {source}.",
   "spaceTransfers.dialog.moveTitle": "Mover {what} a {space}",
   "spaceTransfers.dialog.preparing": "Preparando… En cuanto empiece podrás cancelarlo.",
   "spaceTransfers.dialog.startCopy": "Copiar",
   "spaceTransfers.dialog.startMove": "Mover",
   "spaceTransfers.dialog.undoDays": "Podrás deshacerlo durante 7 días.",
   "spaceTransfers.dialog.undoFolders": "Podrás deshacerlo durante 7 días si hay algún archivo dentro.",
-  "spaceTransfers.dialog.visible": "Los verán todas las personas de {space}.",
+  "spaceTransfers.dialog.visible.one": "Lo verán todas las personas de {space}.",
+  "spaceTransfers.dialog.visible.other": "Los verán todas las personas de {space}.",
   "spaceTransfers.dismiss": "Ocultar",
   "spaceTransfers.error.assetGone": "Algo de lo que elegiste ya no está aquí. Vuelve a elegir y repite.",
   "spaceTransfers.error.diskFull": "No hay espacio suficiente en este dispositivo.",

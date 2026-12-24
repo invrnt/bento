@@ -68,7 +68,7 @@ Stage 35a implementation notes (binding until amended). State keys added; all ar
 | `space.steps` | personal | `{"<space_id>": {create?: {name, color, created_at, creation_id?}, removals?: [{user_id, from_epoch, started_at}], rekeys?: [{device_id, from_version, held_since?}], repair?: epoch, leave?: ISO, leave_discards?: true, delete?: ISO}}`; a space without steps has no entry |
 | `space.creations` | personal | `{"<creation_id>": {space_id, at}}`: finished creations a client named, for 30 days, 100 at most |
 | `space.invite_outcomes` | space, owner | `{"<invite_id>": {result, user_id, readmission, finished_at}}`: how each invitation ended on this device, for 30 days |
-| `space.join.<join_id>` | personal | `{sync_channel_id, files_channel_id, posting, after, foreign_grant, published, refused, refusals, links_checked_at, watching, withdrawn, granted}`; `watching`: the join is over but its keys are kept because its hello may still be granted |
+| `space.join.<join_id>` | personal | `{readmission, sync_channel_id, files_channel_id, posting, after, foreign_grant, published, refused, refusals, links_checked_at, watching, withdrawn, granted}`; `readmission`: see `Join`, written before the request is sent; `watching`: the join is over but its keys are kept because its hello may still be granted |
 | `space.entity.devices` | personal | `["dev_…"]`: devices the last full publish of the personal entities covered |
 | `space.entity.snapshot_at` | personal | text: `last_snapshot_at` of the last snapshot known to carry them |
 | `space.sync_requested_at` | space | text: "sync now" marker of that space's loop |
@@ -295,7 +295,7 @@ Owner side:
  "outcome": {"result": "granted", "user_id": 7 | null, "readmission": false, "finished_at": "ISO" | null} | null}
 ```
 
-`link`, `web_link` and `qr` are present while the invite is `open`. `web_link` is null without `public_site_url`. `qr` encodes `web_link` when there is one, else `link`. The requester's photo is `GET /spaces/{id}/members/{user_id}/avatar`, which also serves pending requesters.
+`link`, `web_link` and `qr` are present while the invite is `open`. `web_link` is null without `public_site_url`. `qr` encodes `web_link` when there is one, else `link`; it is dense, so it has no hole for the logo (`logo_modules` is 0) and clients draw nothing over it. The requester's photo is `GET /spaces/{id}/members/{user_id}/avatar`, which also serves pending requesters.
 
 - `is_contact` is null when it is not known: a readmission has no Telegram request that says it. Do not show it as "not
   in your contacts".
@@ -346,7 +346,7 @@ Invitee side:
 | GET | `/spaces/joins/{id}` | – | `Join` |
 | DELETE | `/spaces/joins/{id}` | – | `Join` (`cancelled`; if Telegram admits the account later, the device leaves the channels). `409 space_already_member` once this device introduced itself (`joining`) or the space is mounted |
 
-`Join`: `{id, state: "waiting_approval|joining|bootstrapping|completed|rejected|expired|cancelled|failed", space_id, space: {name, color}, owner: {name}, created_at, expires_at, safety_emojis: [str], error: Error | null}`. `joining` means the owner admitted the account and the key exchange is under way. Error codes: `space_invite_stale` (the owner's keys changed after the link was made, or they closed it before giving the keys: ask for a new one), `space_invite_revoked` (with `rejected`: the owner ended the invitation, or let this account in and took it out again), `space_invite_expired` (with `expired`), `space_invite_invalid`, `space_former_member`, `space_access_lost`, `space_grant_invalid`.
+`Join`: `{id, state: "waiting_approval|joining|bootstrapping|completed|rejected|expired|cancelled|failed", space_id, space: {name, color}, owner: {name}, created_at, expires_at, safety_emojis: [str], readmission: bool, error: Error | null}`. `joining` means the owner admitted the account and the key exchange is under way. Error codes: `space_invite_stale` (the owner's keys changed after the link was made, or they closed it before giving the keys: ask for a new one), `space_invite_revoked` (with `rejected`: the owner ended the invitation, or let this account in and took it out again), `space_invite_expired` (with `expired`), `space_invite_invalid`, `space_former_member`, `space_access_lost`, `space_grant_invalid`.
 
 - A `joining` join may outlive `expires_at` by up to 30 days: the keys can still be on their way. Clients must not call
   it expired.
@@ -355,7 +355,13 @@ Invitee side:
   `expired`; any other is returned.
 - `space_id`, here and in the preview, is the one the space has in `GET /spaces` once this person is in it: with
   `already_member`, open that one.
-- `safety_emojis` are the emojis to compare before the organizer approves; empty once the join no longer needs its keys.
+- `readmission` is true when the account was already in the space's channel when it asked, because its person lost every
+  device. The state stays `joining`, but nobody lets the account in again: the keys wait until the organizer compares
+  the emojis with that person and confirms them, so clients show the emojis and ask to compare them. It is false for
+  every other join, for one that no longer needs its keys, and for those asked before this field existed.
+- `safety_emojis` are this person's emojis; empty once the join no longer needs its keys. In a readmission the organizer
+  compares them before giving access back. Otherwise the organizer has nothing to compare before letting someone in:
+  the two can compare them once this person is in (`POST /spaces/{id}/members/{user_id}/verify`).
 - Telegram does not tell anyone that their request was turned down: that join stays `waiting_approval` until the
   invitation ends.
 - A body without a usable `link` is a `422` that does not repeat what was sent; no error of these routes does.
@@ -503,7 +509,10 @@ The `space_rekey` and `space_unmount` jobs count in the Activity group `sync`; `
   `space_keys_unreadable:<space>`, `space_bulk_trash:<space>:<user>:<unix time of the first of those items>`.
 - `space_joined` shows for 24 h, and only on the device that joined. `space_member_joined` shows for 72 h, to members
   who were there before that person; the owner, who let them in, does not get it.
-- Whoever leaves or deletes a space gets no notice of it. `by` is the owner's name; `name` and `by` are absent when they
+- `space_joined` and `space_member_joined` are news: clients show them as information, and neither they nor `summary`
+  count them among what needs attention.
+- Whoever leaves or deletes a space gets no notice of it, nor do clients list that space among the ended ones: they
+  leave out `left`, and `closed` with the role `owner`. `by` is the owner's name; `name` and `by` are absent when they
   are not known. Dismissing the space ends its notice.
 - `space_key_changed` ends when the member is verified again or the mark is cleared.
 - `space_bulk_trash` shows for 72 h since this device found out, also when the items were restored. Its `count` may grow
