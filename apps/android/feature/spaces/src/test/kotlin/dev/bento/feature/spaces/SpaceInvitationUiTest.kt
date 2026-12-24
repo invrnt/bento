@@ -51,7 +51,7 @@ class SpaceInvitationUiTest {
         val following = InvitationState.Following(join("joining", readmission = true), mounted = true)
         invitation(following, InvitationActions(onDecline = { closed++ }))
         compose.onNodeWithText("Esperando a que Ana te devuelva el acceso").assertExists()
-        compose.onNodeWithText("Ana tiene que comparar estos emojis contigo", substring = true).assertExists()
+        compose.onNodeWithText("Compara estos emojis con Ana", substring = true).assertExists()
         emojis().assertExists()
         compose.onNodeWithText("Ya te admitieron", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Cancelar solicitud").assertDoesNotExist()
@@ -63,7 +63,7 @@ class SpaceInvitationUiTest {
     fun somebodyNewComparesOnceInside() {
         var state by mutableStateOf(InvitationState.Following(join("waiting_approval")))
         compose.setContent { BentoTheme { SpaceInvitationContent(state, inSetup = false, InvitationActions()) } }
-        compose.onNodeWithText("Cuando ya estés dentro, Ana y tú podrán comparar", substring = true).assertExists()
+        compose.onNodeWithText("Cuando entres, tú y Ana podrán comparar", substring = true).assertExists()
         emojis().assertExists()
         compose.runOnUiThread { state = InvitationState.Following(join("joining")) }
         compose.onNodeWithText("Ya te admitieron en Familia").assertExists()
@@ -110,6 +110,8 @@ class SpaceInvitationUiTest {
             compose.runOnUiThread { state = InvitationState.Ready(preview, block) }
             promise.assertDoesNotExist()
         }
+        compose.runOnUiThread { state = InvitationState.Ready(preview, InvitationBlock.Used) }
+        compose.onNodeWithText("La invitación a Familia ya no sirve").assertExists()
     }
 
     @Test

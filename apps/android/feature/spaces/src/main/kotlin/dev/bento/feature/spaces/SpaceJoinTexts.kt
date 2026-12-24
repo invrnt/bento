@@ -47,12 +47,14 @@ internal val SpaceJoinResponse.awaitsReadmission: Boolean
 @Composable
 internal fun JoinEmojis(join: SpaceJoinResponse) {
     if (join.safetyEmojis.isEmpty()) return
-    val text = if (join.readmission) {
-        StringsR.string.spaces_join_readmission_emojis
-    } else {
-        StringsR.string.spaces_join_waiting_emojis
-    }
-    BodyText(stringResource(text, inviter(join.owner.name)))
+    val owner = inviter(join.owner.name)
+    BodyText(
+        if (join.readmission) {
+            stringResource(StringsR.string.spaces_join_readmission_emojis, owner, join.space.name)
+        } else {
+            stringResource(StringsR.string.spaces_join_waiting_emojis, owner)
+        }
+    )
     SafetyEmojis(join.safetyEmojis)
 }
 

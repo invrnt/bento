@@ -37,9 +37,9 @@
     <string name="spaces_people_key_changed">La seguridad de %1$s cambió. Vuelve a verificar.</string>
     <string name="spaces_people_menu">Opciones de %1$s</string>
     <string name="spaces_people_menu_verify">Verificar…</string>
-    <string name="spaces_people_menu_unverify">Quitar la marca de verificación</string>
+    <string name="spaces_people_menu_unverify">Quitar la marca de verificado</string>
     <string name="spaces_people_menu_remove">Quitar de %1$s…</string>
-    <string name="spaces_people_unverified">Quitaste la marca de verificación de %1$s</string>
+    <string name="spaces_people_unverified">Quitaste la marca de verificado de %1$s</string>
     <string name="spaces_people_organizer">quien organiza el espacio</string>
     <string name="spaces_edit">Cambiar nombre y color</string>
     <string name="spaces_edit_body">Lo verán así todas las personas del espacio.</string>

@@ -24,6 +24,9 @@
     <string name="spaces_join_already">Ya estás en este espacio.</string>
     <string name="spaces_join_expired">Esta invitación caducó. Pídele a %1$s una nueva.</string>
     <string name="spaces_join_used">Esta invitación ya se usó o se canceló. Pídele a %1$s una nueva.</string>
+    <string name="spaces_join_expired_title">La invitación a %1$s caducó</string>
+    <string name="spaces_join_former_title">No puedes volver a entrar en %1$s</string>
+    <string name="spaces_join_used_title">La invitación a %1$s ya no sirve</string>
     <string name="spaces_join_own_title">Tu invitación a %1$s</string>
     <string name="spaces_join_own">Esta invitación es tuya. Envíasela a quien quieras invitar.</string>
     <plurals name="spaces_join_limit">
@@ -40,7 +43,7 @@
     <string name="spaces_join_waiting_title">Esperando a que te admitan en %1$s</string>
     <string name="spaces_join_waiting_body">Avisamos a %1$s. Puedes cerrar esta pantalla: te avisaremos cuando te admita.</string>
     <string name="spaces_join_waiting_until">Si nadie responde antes del %1$s, la solicitud caduca.</string>
-    <string name="spaces_join_waiting_emojis">Cuando ya estés dentro, %1$s y tú podrán comparar estos emojis en Personas › Verificar:</string>
+    <string name="spaces_join_waiting_emojis">Cuando entres, tú y %1$s podrán comparar estos emojis en Personas › Verificar, para comprobar que nadie se metió en medio:</string>
     <string name="spaces_join_cancel">Cancelar solicitud</string>
     <string name="spaces_join_cancel_title">¿Cancelar tu solicitud?</string>
     <string name="spaces_join_cancel_body">Dejarás de pedir entrar en %1$s. Mientras la invitación siga abierta, puedes volver a pedirlo con el mismo enlace.</string>
@@ -50,7 +53,7 @@
     <string name="spaces_join_joining_title">Ya te admitieron en %1$s</string>
     <string name="spaces_join_joining_body">Estamos preparando tu acceso. Puede tardar un poco si %1$s no tiene Bento abierto. Puedes cerrar esta pantalla.</string>
     <string name="spaces_join_readmission_title">Esperando a que %1$s te devuelva el acceso</string>
-    <string name="spaces_join_readmission_emojis">Para devolverte el acceso, %1$s tiene que comparar estos emojis contigo, en persona o por llamada:</string>
+    <string name="spaces_join_readmission_emojis">Tu cuenta ya estaba en %2$s. Compara estos emojis con %1$s, en persona o por llamada: si ven los mismos y en el mismo orden, te devolverá el acceso.</string>
     <string name="spaces_join_ready_title">Ya estás en %1$s</string>
     <string name="spaces_join_downloading_body">Ya puedes entrar: lo que hay irá apareciendo.</string>
     <string name="spaces_join_close">Volver a Bento</string>

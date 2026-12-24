@@ -192,11 +192,7 @@ private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actio
     val locked = state.block == InvitationBlock.NeedsSetup(InvitationSetup.Unlock)
     val open = state.block.isOpen
     InvitationPage(
-        if (state.block == InvitationBlock.Own) {
-            stringResource(StringsR.string.spaces_join_own_title, preview.space.name)
-        } else {
-            invitationTitle(preview.owner.name, preview.space.name)
-        },
+        state.title(),
         SpaceLabel("", preview.space.name, preview.space.color)
     ) {
         if (open) {
@@ -212,6 +208,19 @@ private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actio
             else -> Offer(state)
         }
         InvitationButtons(state, inSetup, locked, actions)
+    }
+}
+
+/** Who invites, or what became of the invitation. */
+@Composable
+private fun InvitationState.Ready.title(): String {
+    val space = preview.space.name
+    return when (block) {
+        InvitationBlock.Own -> stringResource(StringsR.string.spaces_join_own_title, space)
+        InvitationBlock.Expired -> stringResource(StringsR.string.spaces_join_expired_title, space)
+        InvitationBlock.Used -> stringResource(StringsR.string.spaces_join_used_title, space)
+        InvitationBlock.Former -> stringResource(StringsR.string.spaces_join_former_title, space)
+        else -> invitationTitle(preview.owner.name, space)
     }
 }
 

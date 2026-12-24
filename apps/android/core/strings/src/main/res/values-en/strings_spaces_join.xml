@@ -24,6 +24,9 @@
     <string name="spaces_join_already">You’re already in this space.</string>
     <string name="spaces_join_expired">This invitation expired. Ask %1$s for a new one.</string>
     <string name="spaces_join_used">This invitation was already used or cancelled. Ask %1$s for a new one.</string>
+    <string name="spaces_join_expired_title">The invitation to %1$s expired</string>
+    <string name="spaces_join_former_title">You can’t join %1$s again</string>
+    <string name="spaces_join_used_title">The invitation to %1$s no longer works</string>
     <string name="spaces_join_own_title">Your invitation to %1$s</string>
     <string name="spaces_join_own">This invitation is yours. Send it to the person you want to invite.</string>
     <plurals name="spaces_join_limit">
@@ -39,7 +42,7 @@
     <string name="spaces_join_waiting_title">Waiting to be let into %1$s</string>
     <string name="spaces_join_waiting_body">We let %1$s know. You can close this screen: we’ll tell you when they let you in.</string>
     <string name="spaces_join_waiting_until">If nobody answers before %1$s, the request expires.</string>
-    <string name="spaces_join_waiting_emojis">Once you’re in, you and %1$s can compare these emojis in People › Verify:</string>
+    <string name="spaces_join_waiting_emojis">Once you’re in, you and %1$s can compare these emojis in People › Verify, to check that nobody got in between:</string>
     <string name="spaces_join_cancel">Cancel request</string>
     <string name="spaces_join_cancel_title">Cancel your request?</string>
     <string name="spaces_join_cancel_body">You’ll stop asking to join %1$s. While the invitation is open you can ask again with the same link.</string>
@@ -48,8 +51,8 @@
     <string name="spaces_join_cancelled">You cancelled your request.</string>
     <string name="spaces_join_joining_title">You’ve been let into %1$s</string>
     <string name="spaces_join_joining_body">We’re setting up your access. It can take a while if %1$s doesn’t have Bento open. You can close this screen.</string>
-    <string name="spaces_join_readmission_title">Waiting for %1$s to give you back access</string>
-    <string name="spaces_join_readmission_emojis">To give you back access, %1$s has to compare these emojis with you, in person or on a call:</string>
+    <string name="spaces_join_readmission_title">Waiting for %1$s to give you access again</string>
+    <string name="spaces_join_readmission_emojis">Your account was already in %2$s. Compare these emojis with %1$s, in person or on a call: if you both see the same ones in the same order, they will give you access again.</string>
     <string name="spaces_join_ready_title">You’re in %1$s</string>
     <string name="spaces_join_downloading_body">You can go in now: what’s there will keep appearing.</string>
     <string name="spaces_join_close">Back to Bento</string>
