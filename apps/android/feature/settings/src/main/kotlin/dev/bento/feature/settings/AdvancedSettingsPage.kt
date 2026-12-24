@@ -17,7 +17,12 @@ import dev.bento.strings.R as StringsR
 // Avanzado -----------------------------------------------------------------------------------------------------
 
 @Composable
-fun AdvancedPage(state: SettingsUiState, actions: SettingsActions, onBack: (() -> Unit)?) {
+fun AdvancedPage(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onBack: (() -> Unit)?,
+    spacesSync: @Composable () -> Unit = {}
+) {
     SettingsPage(stringResource(StringsR.string.settings_section_advanced), onBack) {
         state.diagnostic?.let { result ->
             Callout(
@@ -52,6 +57,7 @@ fun AdvancedPage(state: SettingsUiState, actions: SettingsActions, onBack: (() -
                 }
             )
         }
+        spacesSync()
         SettingsGroup {
             SettingsRow(
                 stringResource(StringsR.string.settings_reset),

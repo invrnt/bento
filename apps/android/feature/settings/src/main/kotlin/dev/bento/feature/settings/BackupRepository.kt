@@ -107,9 +107,15 @@ class BackupRepository @Inject constructor(private val api: BentoEndpoints, priv
             changed()
         }
 
-    /** `Guardar en`: where new photos of the folder go from now on (`personal` or a shared space). */
-    suspend fun setDestination(sourceId: String, spaceId: String): BackupSourceResponse =
-        api.updateBackupSource(sourceId, BackupSourcePatchRequest(spaceId = spaceId)).also { changed() }
+    /**
+     * `Guardar en`: where new photos of the folder go from now on (`personal` or a shared space). With [everything],
+     * also what the folder had before its start point (sent as `0`, see [updateSource]).
+     */
+    suspend fun setDestination(sourceId: String, spaceId: String, everything: Boolean = false): BackupSourceResponse =
+        api.updateBackupSource(
+            sourceId,
+            BackupSourcePatchRequest(spaceId = spaceId, sinceMs = if (everything) 0L else null)
+        ).also { changed() }
 
     suspend fun setEnabled(sourceId: String, enabled: Boolean): BackupSourceResponse = updateSource(
         sourceId,

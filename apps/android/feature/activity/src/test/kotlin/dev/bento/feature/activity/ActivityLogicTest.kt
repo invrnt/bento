@@ -1,11 +1,15 @@
 package dev.bento.feature.activity
 
+import dev.bento.api.BentoJson
+import dev.bento.api.generated.SpaceResponse
+import dev.bento.data.SpacesState
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.engine.DegradedReason
 import dev.bento.engine.EngineState
 import dev.bento.feature.settings.BackupPolicy
 import dev.bento.feature.settings.BackupStatus
 import dev.bento.feature.settings.WaitReason
+import dev.bento.testing.SpaceFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,6 +67,44 @@ class ActivityLogicTest {
     }
 
     @Test
+    fun noticesAboutSpacesLeadWhereTheEngineSays() {
+        val o = f.overview(ActivityFixtures.SPACES)
+        fun actions(entries: List<AttentionEntry>) =
+            entries.map { it as AttentionEntry.Backend }.associate { it.item.kind to it.action }
+        assertEquals(
+            mapOf(
+                "space_join_request" to AttentionAction.OpenSpacePeople,
+                "space_removed" to AttentionAction.DismissSpace,
+                "space_closed" to AttentionAction.DismissSpace,
+                "space_key_changed" to AttentionAction.OpenSpacePeople,
+                "space_keys_unreadable" to AttentionAction.OpenSpacePeople,
+                "space_something_new" to AttentionAction.None
+            ),
+            actions(o.attention)
+        )
+        assertEquals(
+            mapOf(
+                "space_joined" to AttentionAction.OpenSpace,
+                "space_member_joined" to AttentionAction.OpenSpacePeople,
+                "space_bulk_trash" to AttentionAction.OpenSpaceTrash
+            ),
+            actions(o.news)
+        )
+        assertEquals(StatusLine.Attention(6), o.status)
+        val lost = ActivityFixtures.SPACES.replace("space_id", "space")
+        val nowhere = f.overview(lost)
+        assertEquals(setOf(AttentionAction.None), actions(nowhere.attention + nowhere.news).values.toSet())
+    }
+
+    @Test
+    fun newsOfASpaceDoNotAskForAttention() {
+        val o = f.overview(ActivityFixtures.SPACE_NEWS)
+        assertEquals(AvatarStatus.Idle, o.avatar)
+        assertEquals(StatusLine.UpToDate, o.status)
+        assertEquals(1, o.news.size)
+    }
+
+    @Test
     fun offlineDimsTheAvatar() {
         assertEquals(AvatarStatus.Offline, f.overview("""{"summary":"offline"}""").avatar)
         assertEquals(StatusLine.Offline, f.overview("""{"summary":"offline"}""").status)
@@ -94,6 +136,22 @@ class ActivityLogicTest {
         val waiting = BackupStatus(pending = 340, waiting = mapOf("wifi" to 340))
         assertEquals(StatusLine.Waiting(340, WaitReason.Wifi), f.overview(backup = waiting).status)
         assertEquals(StatusLine.UpToDate, f.overview(backup = waiting, backupOn = false).status)
+    }
+
+    @Test
+    fun aFailedEntendidoIsOnlySaidWhileThatSpaceIsListed() {
+        fun listing(vararg ids: String) = SpacesState.Ready(
+            spaces = ids.map {
+                BentoJson.decodeFromString(SpaceResponse.serializer(), SpaceFixtures.space(it, state = "removed"))
+            },
+            limit = 4,
+            canCreate = true,
+            joins = emptyList()
+        )
+        assertTrue(listing("space_family", "space_trip").lists("space_family"))
+        assertFalse("another device took it off", listing("space_trip").lists("space_family"))
+        assertFalse("nothing failed", listing("space_family").lists(null))
+        assertFalse(SpacesState.Disabled.lists("space_family"))
     }
 
     @Test

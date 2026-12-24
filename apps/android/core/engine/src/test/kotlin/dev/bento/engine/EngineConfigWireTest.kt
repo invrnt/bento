@@ -41,12 +41,17 @@ class EngineConfigWireTest {
                 "fake_cloud_dir" to "/data/files/fake-cloud",
                 "part_size_mb" to "64",
                 "manual_login" to "true",
+                "spaces" to "true",
                 "other" to "x"
             )
         )
         assertEquals("/data/files/fake-cloud", EngineConfigWire.values(wire)["fake_telegram_dir"])
         assertEquals(
-            mapOf("BENTO_TELEGRAM_PART_SIZE_MB" to "64", "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN" to "1"),
+            mapOf(
+                "BENTO_TELEGRAM_PART_SIZE_MB" to "64",
+                "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN" to "1",
+                "BENTO_SPACES_ENABLED" to "true"
+            ),
             EngineConfigWire.settings(wire)
         )
         assertEquals(emptyMap<String, String>(), EngineConfigWire.settings(config()))

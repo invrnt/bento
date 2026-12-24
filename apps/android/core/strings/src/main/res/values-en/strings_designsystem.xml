@@ -10,6 +10,7 @@
     <string name="ds_sas_label">Verification emojis: %1$s</string>
     <string name="ds_qr_label">QR code</string>
     <string name="ds_favorite_add">Add to favorites</string>
+    <string name="ds_favorite_add_shared">Add to favorites · Everyone will see it</string>
     <string name="ds_favorite_remove">Remove from favorites</string>
     <plurals name="ds_code_progress">
         <item quantity="one">%1$d of %2$d character</item>

@@ -1,6 +1,8 @@
 package dev.bento.app.navigation
 
 import android.content.Intent
+import dev.bento.background.OpenTarget
+import dev.bento.background.OpenTargets
 
 /** The pairing or invitation link an intent carries. Links come from any app or page: a bad one is null (SEC-05). */
 internal fun linkOf(intent: Intent?, siteHost: String?): Route? {
@@ -14,6 +16,11 @@ internal fun linkOf(intent: Intent?, siteHost: String?): Route? {
  */
 internal fun launchLinkOf(intent: Intent?, siteHost: String?): Route? {
     val route = linkOf(intent, siteHost)
-    val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-    return route.takeUnless { fromRecents && it is Route.SpaceInvitation }
+    return route.takeUnless { intent.isFromRecents && it is Route.SpaceInvitation }
 }
+
+/** Like [launchLinkOf], for a notification or a shortcut: coming back from Recents does not tap it again. */
+internal fun launchTargetOf(intent: Intent?): OpenTarget? = OpenTargets.from(intent).takeUnless { intent.isFromRecents }
+
+private val Intent?.isFromRecents: Boolean
+    get() = (this?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0

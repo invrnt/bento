@@ -1,7 +1,10 @@
 package dev.bento.feature.spaces
 
 import android.content.res.Resources
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.bento.data.SpaceRef
@@ -15,8 +18,11 @@ import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.SpaceBackupAnswer
 import dev.bento.designsystem.component.SpaceBackupFolder
+import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
+import dev.bento.designsystem.theme.BentoShapes
+import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
 import java.time.Instant
 import java.time.ZoneId
@@ -36,13 +42,20 @@ data class BackupQuestion(
     val target: SpaceRef,
     val checking: Boolean = true,
     val saving: Boolean = false,
-    val error: BackupChoiceError? = null
+    val error: BackupChoiceError? = null,
+    val includeBefore: Boolean = false
 ) {
     val canConfirm: Boolean get() = !checking && !saving && error != BackupChoiceError.Check
+
+    /** What the folder had before its start point is only offered to Mi espacio: nobody else will see it. */
+    val offersBefore: Boolean get() = target.isPersonal && (folder.sinceMs ?: 0L) > 0L
+
+    /** Everything in the folder goes, whatever its start point. */
+    val everything: Boolean get() = includeBefore && offersBefore
 }
 
-/** The destination that was just saved, to say so once. */
-data class BackupSaved(val folder: String, val target: SpaceRef)
+/** The destination that was just saved, to say so once; [everything] when it is not only for what is new. */
+data class BackupSaved(val folder: String, val target: SpaceRef, val everything: Boolean = false)
 
 private val SpaceBackupFolder.lostItsSpace: Boolean get() = error == SPACE_ENDED
 
@@ -63,14 +76,14 @@ class SpaceBackupChoices(private val scope: CoroutineScope) {
     private val _saved = MutableStateFlow<BackupSaved?>(null)
     val saved: StateFlow<BackupSaved?> = _saved.asStateFlow()
 
-    private var onSelect: suspend (String) -> SpaceBackupAnswer = { SpaceBackupAnswer.Refused("") }
+    private var onSelect: suspend (String, Boolean) -> SpaceBackupAnswer = { _, _ -> SpaceBackupAnswer.Refused("") }
     private var reload: suspend () -> SpaceBackupFolder? = { null }
     private var checking: Job? = null
 
     fun ask(
         folder: SpaceBackupFolder,
         target: SpaceRef,
-        onSelect: suspend (String) -> SpaceBackupAnswer,
+        onSelect: suspend (String, Boolean) -> SpaceBackupAnswer,
         reload: suspend () -> SpaceBackupFolder?
     ) {
         if (_question.value?.saving == true || (folder.spaceId == target.id && !folder.waits)) return
@@ -96,17 +109,22 @@ class SpaceBackupChoices(private val scope: CoroutineScope) {
         }
     }
 
+    /** "Incluir lo que la carpeta ya tenía". */
+    fun includeBefore(include: Boolean) = _question.update { question ->
+        if (question?.saving == true) question else question?.copy(includeBefore = include)
+    }
+
     fun confirm() {
         val asked = _question.value?.takeIf { it.canConfirm } ?: return
         _question.value = asked.copy(saving = true, error = null)
         scope.launch {
-            when (val answer = onSelect(asked.target.id)) {
+            when (val answer = onSelect(asked.target.id, asked.everything)) {
                 is SpaceBackupAnswer.Refused ->
                     _question.value = asked.copy(error = errorOf(answer.code))
 
                 is SpaceBackupAnswer.Saved -> if (answer.folder.spaceId == asked.target.id && !answer.folder.waits) {
                     _question.value = null
-                    _saved.value = BackupSaved(asked.folder.label, asked.target)
+                    _saved.value = BackupSaved(asked.folder.label, asked.target, asked.everything)
                 } else {
                     _question.value = asked.copy(folder = answer.folder, error = BackupChoiceError.NotApplied)
                 }
@@ -139,7 +157,7 @@ internal fun BackupQuestionDialog(question: BackupQuestion, choices: SpaceBackup
     onDismiss = choices::close,
     actions = { BackupQuestionButtons(question, choices::confirm, choices::check, choices::close) },
     status = question.status(),
-    content = { BackupQuestionBody(question) }
+    content = { BackupQuestionBody(question, choices::includeBefore) }
 )
 
 @Composable
@@ -173,7 +191,7 @@ internal fun BackupQuestionButtons(
 }
 
 @Composable
-internal fun BackupQuestionBody(question: BackupQuestion) {
+internal fun BackupQuestionBody(question: BackupQuestion, onIncludeBefore: (Boolean) -> Unit = {}) {
     val target = question.target.inSentence()
     Callout(
         tone = CalloutTone.Info,
@@ -184,7 +202,18 @@ internal fun BackupQuestionBody(question: BackupQuestion) {
         },
         icon = if (question.target.isPersonal) BentoIcons.Lock else BentoIcons.Eye
     )
-    if (!question.checking && question.error != BackupChoiceError.Check) WhatGoes(question.folder, target)
+    if (question.checking || question.error == BackupChoiceError.Check) return
+    WhatGoes(question.folder, target, question.everything)
+    if (question.offersBefore) {
+        SwitchRow(
+            stringResource(StringsR.string.spaces_backup_before),
+            checked = question.includeBefore,
+            onCheckedChange = onIncludeBefore,
+            modifier = Modifier.clip(BentoShapes.md).background(BentoTheme.colors.sunken),
+            summary = stringResource(StringsR.string.spaces_backup_before_hint),
+            enabled = !question.saving
+        )
+    }
 }
 
 /** What is going on or went wrong, always in sight; null while the answer is the person's. */
@@ -210,9 +239,12 @@ private fun BackupQuestionStatus(question: BackupQuestion) {
     }
 }
 
-/** Everything the change takes along, named: what waits, what was never looked at, and what stays. */
+/**
+ * Everything the change takes along, named: what waits, what was never looked at, and what stays. With [everything] the
+ * start point no longer counts, and the switch below says what goes.
+ */
 @Composable
-private fun WhatGoes(folder: SpaceBackupFolder, target: String) {
+private fun WhatGoes(folder: SpaceBackupFolder, target: String, everything: Boolean) {
     val resources = LocalResources.current
     DialogText(stringResource(StringsR.string.spaces_backup_new_only, folder.label, target))
     if (folder.endedFiles > 0) {
@@ -221,12 +253,12 @@ private fun WhatGoes(folder: SpaceBackupFolder, target: String) {
         )
     }
     // The engine keeps the start point of a space that ended: what came since then goes too, seen or not.
-    val from = if (folder.lostItsSpace) sinceText(folder.sinceMs, resources) else null
+    val from = if (folder.lostItsSpace && !everything) sinceText(folder.sinceMs, resources) else null
     DialogText(
         listOfNotNull(
             from,
             stringResource(StringsR.string.spaces_backup_fixed),
-            if (from == null) stringResource(StringsR.string.spaces_backup_onward) else null
+            if (from == null && !everything) stringResource(StringsR.string.spaces_backup_onward) else null
         ).joinToString(" ")
     )
 }

@@ -29,4 +29,26 @@
     <string name="spaces_not_ready">%1$s isn’t ready on this phone yet.</string>
     <string name="spaces_unavailable">You no longer have access to %1$s. You’re back in My space.</string>
     <string name="spaces_cannot_open">%1$s couldn’t be opened on this phone.</string>
+    <!-- Settings › Advanced: how each space is syncing -->
+    <string name="spaces_sync_title">Sync by space</string>
+    <string name="spaces_sync_idle">Up to date</string>
+    <string name="spaces_sync_syncing">Syncing…</string>
+    <string name="spaces_sync_bootstrapping">Downloading the library…</string>
+    <string name="spaces_sync_bootstrapping_progress">Downloading the library… %1$s of %2$s</string>
+    <string name="spaces_sync_offline">Offline. It will resume when you’re back.</string>
+    <string name="spaces_sync_paused">Paused</string>
+    <string name="spaces_sync_waiting">Waiting: Telegram asked to slow down</string>
+    <string name="spaces_sync_error">Couldn’t sync. Bento will try again.</string>
+    <string name="spaces_sync_off">Not syncing</string>
+    <plurals name="spaces_sync_pending">
+        <item quantity="one">%1$s change to send</item>
+        <item quantity="other">%1$s changes to send</item>
+    </plurals>
+    <string name="spaces_sync_last">Last sync: %1$s</string>
+    <string name="spaces_sync_last_now">a moment ago</string>
+    <string name="spaces_sync_never">Not synced yet</string>
+    <string name="spaces_sync_unreadable">Couldn’t check the sync status.</string>
+    <string name="spaces_recovery_device">We also renew your access to your shared spaces.</string>
+    <string name="spaces_recovery_kit">This kit also recovers your access to shared spaces.</string>
+    <string name="spaces_recovery_section">It also recovers your shared spaces.</string>
 </resources>

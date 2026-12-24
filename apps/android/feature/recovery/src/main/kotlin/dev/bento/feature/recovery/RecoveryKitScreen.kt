@@ -2,6 +2,7 @@ package dev.bento.feature.recovery
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,9 @@ import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.CodeField
+import dev.bento.designsystem.component.LocalInSharedSpaces
 import dev.bento.designsystem.component.QrMatrix
+import dev.bento.designsystem.component.sharedSpacesOn
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
@@ -203,6 +206,10 @@ fun RecoveryKitContent(
             body = stringResource(StringsR.string.recovery_keep_safe),
             icon = BentoIcons.ShieldAlert
         )
+        if (ui.occasion == KitOccasion.NewAfterRemoval && LocalInSharedSpaces.current) {
+            SpacesText(StringsR.string.spaces_recovery_device)
+        }
+        if (sharedSpacesOn()) SpacesText(StringsR.string.spaces_recovery_kit)
         Spacer(Modifier.height(20.dp))
         CodeField(
             state = typed,
@@ -217,6 +224,16 @@ fun RecoveryKitContent(
             onComplete = onConfirm
         )
     }
+}
+
+@Composable
+private fun SpacesText(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        Modifier.padding(top = 12.dp),
+        color = BentoTheme.colors.inkMuted,
+        style = BentoTheme.typography.body
+    )
 }
 
 /** The 9 groups, 3 per row; TalkBack reads one sentence with the characters spaced so they are spelled out. */

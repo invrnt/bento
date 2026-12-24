@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.bento.designsystem.component.LocalInSharedSpaces
+import dev.bento.designsystem.component.LocalTopBarContent
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.TrustFixtures
@@ -138,6 +141,26 @@ class RecoveryUiTest {
     }
 
     @Test
+    fun aRemovalSaysItAlsoRenewedTheAccessToSharedSpacesOnlyToWhoIsInOne() {
+        var occasion by mutableStateOf(KitOccasion.NewAfterRemoval)
+        var member by mutableStateOf(true)
+        compose.setContent {
+            BentoTheme {
+                CompositionLocalProvider(LocalInSharedSpaces provides member) {
+                    RecoveryKitContent(RecoveryKitUi(code, occasion), {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val line = "También renovamos tu acceso a tus espacios compartidos."
+        compose.onNodeWithText(line).assertExists()
+        occasion = KitOccasion.Rotated
+        compose.onNodeWithText(line).assertDoesNotExist()
+        occasion = KitOccasion.NewAfterRemoval
+        member = false
+        compose.onNodeWithText(line).assertDoesNotExist()
+    }
+
+    @Test
     fun copyMarksTheClipSensitive() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         assertTrue(SensitiveClipboard.copy(context, RecoveryCodes.format(code)))
@@ -258,5 +281,36 @@ class RecoveryUiTest {
         compose.onNodeWithText("Ya no sirve").assertExists()
         compose.onNodeWithText("Verificar código").assertIsNotEnabled()
         compose.onNodeWithText("Generar nuevo código").assertIsEnabled()
+    }
+
+    @Test
+    fun sharedSpacesAreOnlyMentionedWhereTheyAreOn() {
+        var on by mutableStateOf(false)
+        var kit by mutableStateOf(true)
+        compose.setContent {
+            BentoTheme {
+                CompositionLocalProvider(LocalTopBarContent provides if (on) ({}) else null) {
+                    if (kit) {
+                        RecoveryKitContent(RecoveryKitUi(code, KitOccasion.FirstRun), {}, {}, {}, {}, {})
+                    } else {
+                        RecoveryManageContent(
+                            RecoveryManageState(loading = false, status = KitStatus.Saved),
+                            {},
+                            {},
+                            {},
+                            {},
+                            {}
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("espacios compartidos", substring = true).assertDoesNotExist()
+        on = true
+        compose.onNodeWithText("Este kit también recupera tu acceso a los espacios compartidos.").assertExists()
+        kit = false
+        compose.onNodeWithText("También recupera tus espacios compartidos.", substring = true).assertExists()
+        on = false
+        compose.onNodeWithText("espacios compartidos", substring = true).assertDoesNotExist()
     }
 }

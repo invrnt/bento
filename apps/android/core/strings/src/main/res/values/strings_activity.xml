@@ -113,6 +113,33 @@
         <item quantity="other">La hora del teléfono va %d min atrasada</item>
     </plurals>
     <string name="activity_attention_clock_body">Activa la fecha y hora automáticas en los ajustes del teléfono.</string>
+    <!-- Shared spaces: %1$s is the space, %2$s the person in the titles that name one -->
+    <string name="activity_news_title">Novedades</string>
+    <string name="activity_action_open_people">Ver personas</string>
+    <string name="activity_action_open_space">Abrir el espacio</string>
+    <string name="activity_action_open_space_trash">Ver papelera</string>
+    <string name="activity_attention_space_unnamed">un espacio compartido</string>
+    <string name="activity_attention_space_join_request">%2$s quiere entrar a %1$s</string>
+    <string name="activity_attention_space_join_request_body">Comprueba quién es antes de aceptar.</string>
+    <string name="activity_attention_space_joined">Ya estás en %1$s</string>
+    <string name="activity_attention_space_joined_body">Todo lo que añadas ahí lo verán las demás personas.</string>
+    <string name="activity_attention_space_member_joined">%2$s entró en %1$s</string>
+    <string name="activity_attention_space_member_joined_body">Ya puede ver y añadir cosas en el espacio.</string>
+    <string name="activity_attention_space_removed">Ya no formas parte de %1$s</string>
+    <string name="activity_attention_space_removed_body">Quien lo organiza te quitó del espacio. Tu espacio no cambia.</string>
+    <string name="activity_attention_space_closed">%1$s ya no existe</string>
+    <string name="activity_attention_space_closed_body">Quien lo organizaba lo eliminó. Tu espacio no cambia.</string>
+    <string name="activity_attention_space_key_changed">Cambió la clave de %2$s en %1$s</string>
+    <string name="activity_attention_space_key_changed_body">Comparen otra vez los emojis para confirmar que es la misma persona.</string>
+    <string name="activity_attention_space_keys_unreadable">Falta recuperar el acceso a %1$s</string>
+    <string name="activity_attention_space_keys_unreadable_body">Puedes ver lo que ya está aquí. Quien organiza el espacio puede reparar tu acceso.</string>
+    <!-- %1$s is the number, %2$s the person, %3$s the space -->
+    <plurals name="activity_attention_space_bulk_trash">
+        <item quantity="one">%2$s movió %1$s elemento a la papelera de %3$s</item>
+        <item quantity="many">%2$s movió %1$s de elementos a la papelera de %3$s</item>
+        <item quantity="other">%2$s movió %1$s elementos a la papelera de %3$s</item>
+    </plurals>
+    <string name="activity_attention_space_bulk_trash_body">Si no debía ser así, puedes restaurarlos desde la papelera del espacio.</string>
     <string name="activity_import_failed_title">«%1$s» no llegó a Bento</string>
     <string name="activity_import_unreadable">La otra app ya no deja leerlo. Compártelo otra vez.</string>
     <string name="activity_import_interrupted">Se interrumpió al cerrarse Bento. Compártelo otra vez.</string>

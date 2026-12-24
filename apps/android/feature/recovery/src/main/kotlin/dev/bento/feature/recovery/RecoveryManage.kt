@@ -41,6 +41,7 @@ import dev.bento.designsystem.component.CodeField
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.QrMatrix
+import dev.bento.designsystem.component.sharedSpacesOn
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
@@ -204,7 +205,7 @@ fun RecoveryManageContent(
     var verifyOpen by remember { mutableStateOf(initialVerifySheet) }
     SetupScaffold(
         title = stringResource(StringsR.string.recovery_manage_title),
-        body = stringResource(StringsR.string.recovery_manage_body),
+        body = manageBody(),
         hero = Hero.Icon(BentoIcons.LifeBuoy),
         onBack = onBack,
         modifier = modifier,
@@ -288,6 +289,12 @@ fun RecoveryManageContent(
         )
     }
 }
+
+@Composable
+private fun manageBody(): String = listOfNotNull(
+    stringResource(StringsR.string.recovery_manage_body),
+    if (sharedSpacesOn()) stringResource(StringsR.string.spaces_recovery_section) else null
+).joinToString(" ")
 
 @Composable
 private fun KitStatusBlock(status: KitStatus) {

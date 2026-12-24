@@ -7,8 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -89,6 +92,64 @@ class ActivityUiTest {
             ),
             taps
         )
+    }
+
+    private fun screen(
+        overview: ActivityOverview,
+        actions: ActivityActions = ActivityActions(),
+        navigation: ActivityNavigation = ActivityNavigation()
+    ) = compose.setContent { BentoTheme { ActivityContent(overview, actions, navigation, onBack = {}) } }
+
+    @Test
+    fun everyNoticeAboutASpaceSaysWhatHappenedAndWhere() {
+        screen(ActivityFixtures.overview(ActivityFixtures.SPACES))
+        listOf(
+            "Carlos quiere entrar a Familia",
+            "Ya estás en Familia",
+            "Luis entró en Familia",
+            "Ya no formas parte de Viaje",
+            "Familia ya no existe",
+            "Cambió la clave de Luis en Familia",
+            "Falta recuperar el acceso a Familia",
+            "Luis movió 1.240 elementos a la papelera de Familia",
+            "Novedades"
+        ).forEach { compose.onNodeWithText(it).performScrollTo().assertExists() }
+        // The one this version does not know.
+        compose.onNodeWithText("Bento necesita tu atención").performScrollTo().assertExists()
+        compose.onAllNodesWithText("space_", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aSpaceOrAPersonWithoutNameIsSaidInWords() {
+        val json = ActivityFixtures.SPACES.replace(""","name":"Luis"""", "")
+        screen(ActivityFixtures.overview(json, spaceNames = emptyMap()))
+        compose.onNodeWithText("Alguien entró en un espacio compartido").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun theButtonsLeadToTheSpace() {
+        val taps = mutableListOf<String>()
+        val navigation = ActivityNavigation(
+            onSpace = { taps += "space:$it" },
+            onSpacePeople = { taps += "people:$it" },
+            onSpaceTrash = { taps += "trash:$it" }
+        )
+        screen(
+            ActivityFixtures.overview(ActivityFixtures.SPACES),
+            ActivityActions(onDismissSpace = { taps += "dismiss:$it" }),
+            navigation
+        )
+        compose.onNodeWithText("Abrir el espacio").performScrollTo().performClick()
+        compose.onAllNodesWithText("Ver personas").onFirst().performScrollTo().performClick()
+        compose.onNodeWithText("Ver papelera").performScrollTo().performClick()
+        compose.onAllNodesWithText("Entendido").onFirst().performScrollTo().performClick()
+        assertEquals(listOf("space", "people", "trash", "dismiss").map { "$it:space_family" }, taps)
+    }
+
+    @Test
+    fun aSpaceThatCouldNotBeTakenOffTheListSaysSo() {
+        screen(ActivityFixtures.overview(ActivityFixtures.SPACES).copy(dismissSpaceFailed = true))
+        compose.onNodeWithText("No se pudo quitar de la lista. Inténtalo de nuevo en un momento.").assertExists()
     }
 
     @Test

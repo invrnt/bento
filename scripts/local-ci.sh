@@ -779,7 +779,7 @@ c_journeys() {
   gw="$(build_gradlew "$ACTIVE_GRADLE_WORKERS")"
   # In-process instrumented tests (engine smoke, keystore) and :smoke; the journey classes run per feature below.
   local skip="dev.bento.smoke.StartupBenchmark,dev.bento.app.BackupJourneysTest,dev.bento.app.PhotoBackupJourneysTest"
-  skip+=",dev.bento.app.TrustJourneysTest,dev.bento.app.FilesJourneysTest"
+  skip+=",dev.bento.app.TrustJourneysTest,dev.bento.app.FilesJourneysTest,dev.bento.app.SpacesJourneysTest"
   # Separate Gradle runs: in one run the two tasks share the emulator in parallel, and :app reinstalling
   # dev.bento.app kills the app :smoke is driving.
   step journeys connected "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=$skip" || return 1
@@ -792,7 +792,8 @@ c_journeys() {
   step journeys backup "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-backup\" \"$SELF\" __journey-script feature/settings/e2e/run_journeys.sh" || return 1
   step journeys photo-backup "$MEM_EMULATOR" apps/android "CLASS=PhotoBackupJourneysTest OUT=\"$LOG_DIR/journeys-photo-backup\" \"$SELF\" __journey-script feature/settings/e2e/run_journeys.sh $photo" || return 1
   step journeys trust "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-trust\" \"$SELF\" __journey-script feature/pairing/e2e/run_journeys.sh" || return 1
-  step journeys files "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-files\" \"$SELF\" __journey-script feature/files/e2e/run_journeys.sh"
+  step journeys files "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-files\" \"$SELF\" __journey-script feature/files/e2e/run_journeys.sh" || return 1
+  step journeys spaces "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-spaces\" \"$SELF\" __journey-script feature/spaces/e2e/run_journeys.sh"
 }
 c_benchmarks() {
   [[ -n "${WANT[android-affected]:-}${WANT[android-fast]:-}${WANT[android-full]:-}${WANT[journeys]:-}" ]] || android_prepare benchmarks || return 1

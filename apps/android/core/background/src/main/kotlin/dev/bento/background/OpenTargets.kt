@@ -27,7 +27,7 @@ sealed interface OpenTarget {
 
     data object AddDevice : OpenTarget
 
-    /** Ajustes › Espacios: the engine does not say which space a notice is about. */
+    /** Ajustes › Espacios, which marks the space: the engine does not say which one a notice is about. */
     data object Spaces : OpenTarget
 
     data class PairingRequest(val requestId: String) : OpenTarget

@@ -102,6 +102,32 @@
         <item quantity="other">The phone’s clock is %d min behind</item>
     </plurals>
     <string name="activity_attention_clock_body">Turn on automatic date and time in the phone’s settings.</string>
+    <!-- Shared spaces: %1$s is the space, %2$s the person in the titles that name one -->
+    <string name="activity_news_title">What’s new</string>
+    <string name="activity_action_open_people">View people</string>
+    <string name="activity_action_open_space">Open the space</string>
+    <string name="activity_action_open_space_trash">View trash</string>
+    <string name="activity_attention_space_unnamed">a shared space</string>
+    <string name="activity_attention_space_join_request">%2$s wants to join %1$s</string>
+    <string name="activity_attention_space_join_request_body">Check who it is before accepting.</string>
+    <string name="activity_attention_space_joined">You’re now in %1$s</string>
+    <string name="activity_attention_space_joined_body">Everyone else will see what you add there.</string>
+    <string name="activity_attention_space_member_joined">%2$s joined %1$s</string>
+    <string name="activity_attention_space_member_joined_body">They can now see and add things in the space.</string>
+    <string name="activity_attention_space_removed">You’re no longer in %1$s</string>
+    <string name="activity_attention_space_removed_body">The organizer removed you from the space. Your own space doesn’t change.</string>
+    <string name="activity_attention_space_closed">%1$s no longer exists</string>
+    <string name="activity_attention_space_closed_body">Its organizer deleted it. Your own space doesn’t change.</string>
+    <string name="activity_attention_space_key_changed">The key of %2$s in %1$s changed</string>
+    <string name="activity_attention_space_key_changed_body">Compare the emojis again to confirm it’s the same person.</string>
+    <string name="activity_attention_space_keys_unreadable">Access to %1$s needs to be recovered</string>
+    <string name="activity_attention_space_keys_unreadable_body">You can see what is already here. The space’s organizer can repair your access.</string>
+    <!-- %1$s is the number, %2$s the person, %3$s the space -->
+    <plurals name="activity_attention_space_bulk_trash">
+        <item quantity="one">%2$s moved %1$s item to the trash of %3$s</item>
+        <item quantity="other">%2$s moved %1$s items to the trash of %3$s</item>
+    </plurals>
+    <string name="activity_attention_space_bulk_trash_body">If that wasn’t meant to happen, you can restore them from the space’s trash.</string>
     <string name="activity_import_failed_title">“%1$s” didn’t make it into Bento</string>
     <string name="activity_import_unreadable">The other app no longer lets Bento read it. Share it again.</string>
     <string name="activity_import_interrupted">It was interrupted when Bento closed. Share it again.</string>

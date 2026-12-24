@@ -11,6 +11,8 @@ import dev.bento.data.ActivityRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.Outcome
 import dev.bento.data.SessionRepository
+import dev.bento.data.SpacesRepository
+import dev.bento.data.SpacesState
 import dev.bento.data.attempt
 import dev.bento.data.upload.ImportFailure
 import dev.bento.data.upload.ImportFailureLog
@@ -54,6 +56,7 @@ class ActivityStore @Inject constructor(
     private val failures: ImportFailureLog,
     private val local: LocalSettings,
     private val clock: Clock,
+    private val spaces: SpacesRepository,
     @ApplicationContext private val context: Context,
     @ApplicationScope scope: CoroutineScope
 ) {
@@ -61,6 +64,9 @@ class ActivityStore @Inject constructor(
 
     private val snapshot = MutableStateFlow(ActivityOverview())
     private val refreshRequests = MutableStateFlow(0)
+
+    /** The ended space whose `Entendido` failed. */
+    private val notDismissed = MutableStateFlow<String?>(null)
 
     @OptIn(FlowPreview::class)
     private val polling = channelFlow {
@@ -76,12 +82,19 @@ class ActivityStore @Inject constructor(
         snapshot.collect { send(it) }
     }
 
-    val overview: StateFlow<ActivityOverview> = combine(polling, engine.state, failures.entries) {
-            loaded,
-            state,
-            imports
-        ->
-        loaded.copy(engine = state, importFailures = imports)
+    val overview: StateFlow<ActivityOverview> = combine(
+        polling,
+        engine.state,
+        failures.entries,
+        spaces.state,
+        notDismissed
+    ) { loaded, state, imports, shared, failedId ->
+        loaded.copy(
+            engine = state,
+            importFailures = imports,
+            spaceNames = spaceNames(shared),
+            dismissSpaceFailed = shared.lists(failedId)
+        )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_MS), ActivityOverview())
 
     fun refresh() = refreshRequests.update { it + 1 }
@@ -168,6 +181,18 @@ class ActivityStore @Inject constructor(
 
     fun dismiss(failure: ImportFailure) = failures.dismiss(failure)
 
+    /** `Entendido` on a space that ended: takes it off the list, and its notice with it. */
+    suspend fun dismissSpace(spaceId: String): Boolean {
+        notDismissed.value = null
+        val ok = attempt { spaces.dismiss(spaceId) } is Outcome.Ok
+        // It may be gone already, dismissed from Ajustes › Espacios or the switcher.
+        if (!ok) spaces.refresh()
+        val listed = spaces.state.value.lists(spaceId)
+        notDismissed.value = spaceId.takeIf { !ok && listed }
+        refresh()
+        return ok || !listed
+    }
+
     suspend fun dismissStall() {
         local.update { it.copy(stallDismissedAt = clock.now()) }
         refresh()
@@ -181,6 +206,14 @@ class ActivityStore @Inject constructor(
         const val AUTO_START_COOLDOWN_MS = 2 * 60_000L
     }
 }
+
+/** Whether [spaceId] is still in the list: once it is gone, by whatever way, a failed `Entendido` is no news. */
+internal fun SpacesState.lists(spaceId: String?): Boolean =
+    spaceId != null && (this as? SpacesState.Ready)?.find(spaceId) != null
+
+private fun spaceNames(state: SpacesState): Map<String, String> = (state as? SpacesState.Ready)?.shared.orEmpty()
+    .mapNotNull { space -> space.name?.ifBlank { null }?.let { space.id to it } }
+    .toMap()
 
 /** Avatar, sheet and Activity screen state; actions delegate to [ActivityStore]. */
 @HiltViewModel
@@ -202,6 +235,8 @@ class ActivityViewModel @Inject constructor(
     fun retrySync() = run { store.retrySync() }
 
     fun dismiss(failure: ImportFailure) = store.dismiss(failure)
+
+    fun dismissSpace(spaceId: String) = run { store.dismissSpace(spaceId) }
 
     suspend fun followTransfers() = store.followTransfers()
 

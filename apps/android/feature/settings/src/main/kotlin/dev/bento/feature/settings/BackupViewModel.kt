@@ -513,13 +513,14 @@ class BackupViewModel internal constructor(
     }
 
     /**
-     * `Guardar en`: sent also when it is the space the folder already had (that answers for an ended one), alone. Runs
-     * in the caller's scope, so leaving Ajustes never loses the answer; the caller says what came of it.
+     * `Guardar en`: sent also when it is the space the folder already had (that answers for an ended one), with
+     * nothing else but, if the person asks for it, what the folder already had ([everything]). Runs in the caller's
+     * scope, so leaving Ajustes never loses the answer; the caller says what came of it.
      */
-    suspend fun setDestination(row: BucketRow, spaceId: String): SpaceBackupAnswer {
+    suspend fun setDestination(row: BucketRow, spaceId: String, everything: Boolean): SpaceBackupAnswer {
         val sourceId = row.sourceId ?: return SpaceBackupAnswer.Refused(ApiProblem.UNKNOWN)
         _state.update { it.copy(saving = true, failed = false) }
-        val result = attempt { backup.setDestination(sourceId, spaceId) }
+        val result = attempt { backup.setDestination(sourceId, spaceId, everything) }
         _state.update { it.copy(saving = false) }
         load()
         return when (result) {

@@ -40,7 +40,9 @@ data class SettingsNavigation(
     val onImportTelegram: () -> Unit = {},
     val onSignedOut: () -> Unit = {},
     /** The Espacios group (feature/spaces); empty while shared spaces are off. */
-    val spacesRow: @Composable () -> Unit = {}
+    val spacesRow: @Composable () -> Unit = {},
+    /** How each space syncs, in Avanzado (feature/spaces); empty without shared spaces. */
+    val spacesSync: @Composable () -> Unit = {}
 )
 
 /** Every interaction of the Ajustes pages; defaults are no-ops for previews and screenshots. */
@@ -210,7 +212,7 @@ private fun SettingsPageContent(
 
         SettingsPageKey.Telegram -> TelegramPage(navigation, onBack)
 
-        SettingsPageKey.Advanced -> AdvancedPage(state, actions, onBack)
+        SettingsPageKey.Advanced -> AdvancedPage(state, actions, onBack, navigation.spacesSync)
 
         SettingsPageKey.About -> AboutPage(state, actions, slots.siteUrl, onBack, slots.updateRow) {
             onOpen(SettingsPageKey.Licenses)

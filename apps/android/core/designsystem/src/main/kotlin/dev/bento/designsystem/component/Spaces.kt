@@ -54,6 +54,14 @@ public val LocalSharedSpace: ProvidableCompositionLocal<SpaceLabel?> = compositi
 public val LocalTopBarContent: ProvidableCompositionLocal<(@Composable () -> Unit)?> =
     staticCompositionLocalOf { null }
 
+/** Whether shared spaces are on for this person: the shell then fills [LocalTopBarContent]. */
+@Composable
+@ReadOnlyComposable
+public fun sharedSpacesOn(): Boolean = LocalTopBarContent.current != null
+
+/** Whether this person is in some shared space now, not only able to have one; the shell says so. */
+public val LocalInSharedSpaces: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
+
 /** An item of the "copy or move to another space" group of a menu. */
 @Immutable
 public class SpaceTransferAction(
@@ -102,11 +110,11 @@ public sealed interface SpaceBackupAnswer {
 /**
  * Picks where a folder is backed up. `onSelect` always tells the engine, also with the space it already had: choosing
  * again is how the person answers for an ended one. `reload` reads the folder again, for the count in a question that
- * is about to be asked (null when it could not).
+ * is about to be asked (null when it could not). `everything` moves the start point of the folder to the beginning too.
  */
 public typealias SpaceBackupDestination = @Composable (
     folder: SpaceBackupFolder,
-    onSelect: suspend (spaceId: String) -> SpaceBackupAnswer,
+    onSelect: suspend (spaceId: String, everything: Boolean) -> SpaceBackupAnswer,
     reload: suspend () -> SpaceBackupFolder?
 ) -> Unit
 

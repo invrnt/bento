@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.bento.app.BuildConfig
 import dev.bento.feature.activity.AccountAvatar
 import dev.bento.feature.activity.ActivityNavigation
@@ -13,11 +14,20 @@ import dev.bento.feature.settings.SettingsScreen
 import dev.bento.feature.settings.SettingsSection
 import dev.bento.feature.settings.StallDetector
 import dev.bento.feature.spaces.SpacesSettingsRow
+import dev.bento.feature.spaces.SpacesSyncGroup
+import dev.bento.feature.spaces.SpacesViewModel
 
 /** Navigation glue for Ajustes and Cuenta y actividad: features expose callbacks, the shell decides where they lead. */
 @Composable
 internal fun activityNavigation(navigator: Navigator): ActivityNavigation {
     val context = LocalContext.current
+    val spaces = hiltViewModel<SpacesViewModel>()
+    val inSpace = { spaceId: String, route: Route ->
+        spaces.open(spaceId) {
+            navigator.showSpace(spaceId)
+            navigator.navigate(route)
+        }
+    }
     return ActivityNavigation(
         onDevices = { navigator.navigate(Route.Devices) },
         onTrash = { navigator.navigate(Route.Trash) },
@@ -34,7 +44,10 @@ internal fun activityNavigation(navigator: Navigator): ActivityNavigation {
                     StallDetector.helpUrl(android.os.Build.MANUFACTURER).toUri()
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        }
+        },
+        onSpace = { inSpace(it, Route.Photos) },
+        onSpacePeople = { navigator.navigate(Route.SpacePeople(it)) },
+        onSpaceTrash = { inSpace(it, Route.Trash) }
     )
 }
 
@@ -58,7 +71,8 @@ internal fun SettingsDestination(navigator: Navigator, key: Route.Settings) {
             // Importar de Telegram lives in Colecciones.
             onImportTelegram = { navigator.navigate(Route.Collections) },
             onSignedOut = { navigator.reset(Route.Photos, Route.Reconnect) },
-            spacesRow = { SpacesSettingsRow(onOpen = { navigator.navigate(Route.SpacesSettings) }) }
+            spacesRow = { SpacesSettingsRow(onOpen = { navigator.navigate(Route.SpacesSettings) }) },
+            spacesSync = { SpacesSyncGroup() }
         ),
         initialSection = key.section?.let { runCatching { SettingsSection.valueOf(it) }.getOrNull() },
         siteUrl = BuildConfig.SITE_URL,

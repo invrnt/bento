@@ -31,6 +31,33 @@ object ActivityFixtures {
         {"id":"clock_skew","kind":"clock_skew","title_key":"activity.attention.clock_skew",
             "params":{"direction":"ahead","skew_seconds":600,"skew_minutes":10},"action":"none"}]}"""
 
+    private fun spaceNotice(kind: String, action: String, params: String = "") =
+        """{"id":"$kind:1","kind":"$kind","title_key":"activity.attention.$kind",""" +
+            """"params":{"space_id":"space_family"$params},"action":"$action"}"""
+
+    private const val LUIS = ""","user_id":8,"name":"Luis""""
+    private const val PEOPLE = "open_space_people"
+
+    private fun notices(summary: String, vararg notices: String) =
+        """{"summary":"$summary","attention":[${notices.joinToString(",")}]}"""
+
+    /** Every notice about a shared space, and one that this version does not know. */
+    val SPACES = notices(
+        "attention",
+        spaceNotice("space_join_request", PEOPLE, ""","invite_id":"inv_1","user_id":9,"name":"Carlos""""),
+        spaceNotice("space_joined", "open_space", ""","name":"Familia""""),
+        spaceNotice("space_member_joined", PEOPLE, LUIS),
+        spaceNotice("space_removed", "dismiss_space", ""","name":"Viaje","by":"Ana""""),
+        spaceNotice("space_closed", "dismiss_space"),
+        spaceNotice("space_key_changed", PEOPLE, LUIS),
+        spaceNotice("space_keys_unreadable", PEOPLE),
+        spaceNotice("space_bulk_trash", "open_space_trash", """$LUIS,"count":1240"""),
+        spaceNotice("space_something_new", "open_something")
+    )
+
+    /** Only news: nothing needs the person. */
+    val SPACE_NEWS = notices("up_to_date", spaceNotice("space_joined", "open_space", ""","name":"Familia""""))
+
     const val FLOOD = """{"summary":"syncing","attention":[{"id":"flood_wait","kind":"flood_wait",
         "params":{"retry_after_seconds":240,"retry_after_minutes":4},"action":"none"}]}"""
 
@@ -45,7 +72,8 @@ object ActivityFixtures {
         engine: EngineState = ready,
         imports: List<ImportFailure> = emptyList(),
         backupOn: Boolean = true,
-        stalled: Boolean = false
+        stalled: Boolean = false,
+        spaceNames: Map<String, String> = mapOf("space_family" to "Familia")
     ) = ActivityOverview(
         loaded = true,
         accountName = "Ana García",
@@ -57,6 +85,7 @@ object ActivityFixtures {
         backupOn = backupOn,
         engine = engine,
         importFailures = imports,
-        stalled = stalled
+        stalled = stalled,
+        spaceNames = spaceNames
     )
 }

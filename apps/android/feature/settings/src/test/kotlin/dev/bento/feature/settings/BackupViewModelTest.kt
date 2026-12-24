@@ -1,5 +1,6 @@
 package dev.bento.feature.settings
 
+import dev.bento.api.BentoJson
 import dev.bento.designsystem.component.SpaceBackupAnswer
 import dev.bento.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first
@@ -280,12 +281,27 @@ class BackupViewModelTest {
         advanceUntilIdle()
         val row = vm.state.value.buckets.first { it.sourceId == "s_cam" }
         assertEquals("personal", row.destination?.spaceId)
-        val answer = vm.setDestination(row, "personal")
+        val answer = vm.setDestination(row, "personal", everything = false)
         advanceUntilIdle()
         assertEquals("personal", (answer as SpaceBackupAnswer.Saved).folder.spaceId)
         // Alone in its request: the choice is what answers for the photos of an ended space.
         val sent = api.calls.filter { it.method == "PATCH" && it.path == "/api/backup/sources/s_cam" }
         assertEquals(listOf("""{"space_id":"personal"}"""), sent.map { it.body })
+    }
+
+    @Test
+    fun whatTheFolderAlreadyHadGoesWithTheDestinationWhenAskedFor() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        api.on("PATCH /api/backup/sources/s_cam") { SettingsFixtures.source("s_cam", "b_cam", sinceMs = 0) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.setDestination(vm.state.value.buckets.first { it.sourceId == "s_cam" }, "personal", everything = true)
+        advanceUntilIdle()
+        val sent = api.calls.single { it.method == "PATCH" && it.path == "/api/backup/sources/s_cam" }.body
+        assertEquals(
+            BentoJson.parseToJsonElement("""{"space_id":"personal","since_ms":0}"""),
+            BentoJson.parseToJsonElement(sent.orEmpty())
+        )
     }
 
     @Test
@@ -295,7 +311,7 @@ class BackupViewModelTest {
         val vm = vm()
         advanceUntilIdle()
         val row = vm.state.value.buckets.first { it.sourceId == "s_cam" }
-        val answer = vm.setDestination(row, "space_family")
+        val answer = vm.setDestination(row, "space_family", everything = false)
         advanceUntilIdle()
         assertEquals(SpaceBackupAnswer.Refused("space_not_ready"), answer)
         assertFalse(vm.state.value.saving)

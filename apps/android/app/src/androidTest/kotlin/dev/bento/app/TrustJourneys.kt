@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -134,14 +135,31 @@ internal class Journey(val compose: ComposeTestRule) {
         if (compose.onAllNodes(field, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) tap(useLabel)
     }
 
-    /** First-run sign-in on this phone with the fake cloud's code. */
-    fun signInWithPhone() {
+    /**
+     * First-run sign-in on this phone with the fake cloud's code. A number nobody has is Ana; the [seeded] number of
+     * someone else needs its country, whatever the emulator's SIM says.
+     */
+    fun signInWithPhone(seeded: String? = null) {
         phoneStep("Usar mi número de teléfono", "Número de teléfono")
-        type("Número de teléfono", "3001234567")
+        if (seeded != null) pickColombia()
+        type("Número de teléfono", seeded ?: "3001234567")
         tap("Enviar código")
         // An account that is still (or again) authorized skips the code: the flow simply moves on.
         val codeShown = runCatching { waitText("Escribe el código", 20_000) }.isSuccess
         if (codeShown) type("Código de Telegram", FAKE_CODE)
+    }
+
+    private fun pickColombia() {
+        val chosen = hasText("Código 57")
+        if (compose.onAllNodes(chosen).fetchSemanticsNodes().isNotEmpty()) return
+        val country = hasText("Código ", substring = true) and hasClickAction()
+        waitFor(country, merged = true)
+        compose.onNode(country).performClick()
+        type("Buscar país o código", "57")
+        val colombia = hasText("Colombia") and hasClickAction()
+        waitFor(colombia, merged = true)
+        compose.onNode(colombia).performClick()
+        waitFor(chosen)
     }
 
     fun inLibrary(timeoutMs: Long = 60_000) = waitText("Archivos", timeoutMs)

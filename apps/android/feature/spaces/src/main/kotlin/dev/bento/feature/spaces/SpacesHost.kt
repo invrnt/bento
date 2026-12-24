@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,9 +21,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bento.data.SpaceNotice
 import dev.bento.data.SpaceRef
+import dev.bento.data.SpacesState
+import dev.bento.data.hasEnded
 import dev.bento.designsystem.component.BentoSheet
 import dev.bento.designsystem.component.BentoSnackbarHost
 import dev.bento.designsystem.component.BentoSnackbarHostState
+import dev.bento.designsystem.component.LocalInSharedSpaces
 import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.component.LocalSpaceSlots
 import dev.bento.designsystem.component.LocalTopBarContent
@@ -57,6 +61,8 @@ fun SpacesHost(
     val visible by viewModel.visible.collectAsStateWithLifecycle()
     val current by viewModel.current.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val spaces = viewModel.state.collectAsStateWithLifecycle()
+    val member by remember { derivedStateOf { spaces.value.hasMounted } }
     var open by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { BentoSnackbarHostState() }
     LifecycleResumeEffect(viewModel) {
@@ -74,6 +80,7 @@ fun SpacesHost(
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalTopBarContent provides topBar.takeIf { visible },
+            LocalInSharedSpaces provides (visible && member),
             LocalSharedSpace provides if (visible) current.label() else null,
             LocalSpaceSlots provides
                 if (visible) rememberSpaceSlots(current, snackbar, library, navigation) else NO_SLOTS
@@ -90,6 +97,9 @@ fun SpacesHost(
 }
 
 private val NO_SLOTS = SpaceSlots()
+
+private val SpacesState.hasMounted: Boolean
+    get() = (this as? SpacesState.Ready)?.shared.orEmpty().any { !it.hasEnded }
 
 /** Said once: the space on screen ended and the app went back to Mi espacio, or another one could not be opened. */
 @Composable

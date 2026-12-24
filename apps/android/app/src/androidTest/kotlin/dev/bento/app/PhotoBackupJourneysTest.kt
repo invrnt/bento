@@ -19,7 +19,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -109,13 +108,13 @@ class PhotoBackupJourneysTest {
         val whatsapp = (1..2).map { "IMG-P1-$run-WA000$it.jpg" }.onEach { media.photo(MediaSeeder.WHATSAPP, it) }
         val (cameraCount, cameraBytes) = media.bucketTotals(MediaSeeder.CAMERA)
 
-        toChooser()
+        journey.toChooser()
         journey.capture("p01-chooser")
-        chooserRow("Camera").assertIsOn()
-        reveal("Screenshots")
-        chooserRow("Screenshots").assertIsOff()
-        reveal("WhatsApp Images")
-        chooserRow("WhatsApp Images").assertIsOff()
+        journey.chooserRow("Camera").assertIsOn()
+        journey.reveal("Screenshots")
+        journey.chooserRow("Screenshots").assertIsOff()
+        journey.reveal("WhatsApp Images")
+        journey.chooserRow("WhatsApp Images").assertIsOff()
         assertTrue(
             "WhatsApp shows the messaging hint",
             rowDescription("WhatsApp Images").contains("Suele tener memes y fotos reenviadas")
@@ -123,8 +122,8 @@ class PhotoBackupJourneysTest {
         // Summary and primary button state the camera's own count and size.
         val size = formatSize(cameraBytes)
         journey.waitText("${summaryPrefix(cameraCount)} · $size", 30_000, substring = true)
-        applyChooser(primaryLabel(cameraCount))
-        finishOnboarding()
+        journey.applyChooser(primaryLabel(cameraCount))
+        journey.finishOnboarding()
 
         awaitValue("camera photos backed up", 240_000) {
             val byName = journey.timelineAssets().associateBy { it.filename }
@@ -147,12 +146,12 @@ class PhotoBackupJourneysTest {
     @Test
     fun p02_firstPhotoOnEmptyRoll() {
         assumeTrue("P2 needs an emulator whose DCIM/Camera is empty", media.bucketTotals(MediaSeeder.CAMERA).first == 0)
-        toChooser()
+        journey.toChooser()
         journey.waitText("Aún no hay fotos · se respaldarán cuando hagas la primera", 30_000, substring = true)
-        chooserRow("Cámara").assertIsOn()
+        journey.chooserRow("Cámara").assertIsOn()
         journey.capture("p02-chooser-empty-roll")
-        applyChooser("Respaldar fotos")
-        finishOnboarding()
+        journey.applyChooser("Respaldar fotos")
+        journey.finishOnboarding()
         assertTrue("camera intent stored (camera_auto)", runBlocking { backup.policy() }.cameraAuto)
 
         journey.navigate(Route.Photos)
@@ -201,14 +200,14 @@ class PhotoBackupJourneysTest {
         val old = (1..3).map { "IMG-P3-$run-WA000$it.jpg" }.onEach {
             media.photo(MediaSeeder.WHATSAPP, it, MediaSeeder.taken(threeDaysAgo, offsetOf(threeDaysAgo)))
         }
-        toChooser()
-        reveal("WhatsApp Images")
+        journey.toChooser()
+        journey.reveal("WhatsApp Images")
         compose.onNode(
             hasContentDescription("Más opciones de WhatsApp Images") and hasClickAction()
         ).performScrollTo().performClick()
         journey.tap("Solo lo nuevo desde hoy", 10_000)
-        chooserRowNode("WhatsApp Images").performScrollTo().performClick()
-        chooserRow("WhatsApp Images").assertIsOn()
+        journey.chooserRowNode("WhatsApp Images").performScrollTo().performClick()
+        journey.chooserRow("WhatsApp Images").assertIsOn()
         assertTrue(
             "row says it starts from today",
             rowDescription("WhatsApp Images").contains("Solo lo nuevo desde hoy")
@@ -217,8 +216,8 @@ class PhotoBackupJourneysTest {
         // A folder that starts from today adds nothing to the summary: only the camera folder counts.
         val cameraCount = media.bucketTotals(MediaSeeder.CAMERA).first
         journey.waitText(summaryPrefix(cameraCount), 30_000, substring = true)
-        applyChooser(primaryLabel(cameraCount))
-        finishOnboarding()
+        journey.applyChooser(primaryLabel(cameraCount))
+        journey.finishOnboarding()
 
         val source = awaitValue("WhatsApp source with its start point", 60_000) {
             runBlocking { backup.sources() }.firstOrNull { it.label == "WhatsApp Images" && it.enabled }
@@ -248,9 +247,9 @@ class PhotoBackupJourneysTest {
         val name = "IMG_P8_$run.jpg"
         val bytes = media.jpeg(name)
         media.insert(MediaSeeder.CAMERA, name, bytes)
-        toChooser()
-        applyChooser(primaryLabel(media.bucketTotals(MediaSeeder.CAMERA).first))
-        finishOnboarding()
+        journey.toChooser()
+        journey.applyChooser(primaryLabel(media.bucketTotals(MediaSeeder.CAMERA).first))
+        journey.finishOnboarding()
         val asset = awaitValue("backed up", 240_000) {
             journey.timelineAssets().firstOrNull {
                 it.filename == name &&
@@ -331,9 +330,9 @@ class PhotoBackupJourneysTest {
         val takenAt = LocalDateTime.now().minusDays(2).withHour(16).withMinute(5).withSecond(0).withNano(0)
         val exif = MediaSeeder.taken(takenAt, offsetOf(takenAt))
         val uri = media.insert(MediaSeeder.CAMERA, name, media.jpeg(name, exif))
-        toChooser()
-        applyChooser(primaryLabel(media.bucketTotals(MediaSeeder.CAMERA).first))
-        finishOnboarding()
+        journey.toChooser()
+        journey.applyChooser(primaryLabel(media.bucketTotals(MediaSeeder.CAMERA).first))
+        journey.finishOnboarding()
         val original = awaitValue("backed up", 240_000) {
             journey.timelineAssets().firstOrNull {
                 it.filename == name &&
@@ -371,23 +370,7 @@ class PhotoBackupJourneysTest {
 
     // Steps ---------------------------------------------------------------------------------------------------
 
-    /** Onboarding up to "Elige qué respaldar" (media access is granted, so `Respaldar fotos` opens it directly). */
-    private fun toChooser() {
-        journey.launch()
-        journey.waitText("Empezar", 90_000)
-        journey.tap("Empezar")
-        journey.signInWithPhone()
-        journey.waitText("Respalda este teléfono", 180_000)
-        journey.tap("Respaldar fotos")
-        journey.waitText("Elige qué respaldar", 60_000)
-    }
-
-    private fun applyChooser(label: String) {
-        journey.waitFor(hasText(label) and hasClickAction(), 30_000, merged = true)
-        compose.onNode(hasText(label) and hasClickAction()).performClick()
-    }
-
-    /** `backup.choose.summary` / `.primary` in Spanish ("many" is only for millions). */
+    /** `backup.choose.summary` in Spanish ("many" is only for millions). */
     private fun summaryPrefix(count: Int) = if (count ==
         1
     ) {
@@ -396,18 +379,6 @@ class PhotoBackupJourneysTest {
         "Se respaldarán ${count.es()} elementos"
     }
 
-    private fun primaryLabel(count: Int) = if (count ==
-        1
-    ) {
-        "Respaldar 1 elemento"
-    } else {
-        "Respaldar ${count.es()} elementos"
-    }
-
-    private fun Int.es(): String = java.text.NumberFormat.getIntegerInstance(
-        java.util.Locale.forLanguageTag("es-ES")
-    ).format(this)
-
     private fun firstRunWithoutBackup() {
         journey.launch()
         journey.waitText("Empezar", 90_000)
@@ -415,34 +386,13 @@ class PhotoBackupJourneysTest {
         journey.signInWithPhone()
         journey.waitText("Respalda este teléfono", 180_000)
         journey.tap("Ahora no", 90_000)
-        finishOnboarding()
+        journey.finishOnboarding()
     }
-
-    private fun finishOnboarding() {
-        journey.tap("Más tarde", 60_000)
-        journey.tap("Ir a mis fotos", 30_000)
-        journey.inLibrary()
-    }
-
-    /** The folder row (toggleable, labelled "name, N elementos, size…"). */
-    private fun chooserRowNode(name: String) = compose.onNode(
-        hasContentDescription("$name,", substring = true) and isToggleable()
-    )
-
-    private fun chooserRow(name: String) = chooserRowNode(name).performScrollTo()
 
     private fun rowDescription(name: String): String =
-        chooserRowNode(
+        journey.chooserRowNode(
             name
         ).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
-
-    /** Other folders beyond the first five sit behind "Ver todas (N)". */
-    private fun reveal(name: String) {
-        val matcher = hasContentDescription("$name,", substring = true) and isToggleable()
-        if (compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()) return
-        compose.onNode(hasText("Ver todas", substring = true) and hasClickAction()).performScrollTo().performClick()
-        journey.waitFor(matcher, 10_000)
-    }
 
     private fun formatSize(bytes: Long): String {
         var text = ""

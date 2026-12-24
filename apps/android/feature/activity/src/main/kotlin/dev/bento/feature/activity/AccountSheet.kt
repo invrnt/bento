@@ -31,10 +31,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bento.data.upload.ImportFailureLog
+import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoSheet
+import dev.bento.designsystem.component.Callout
+import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.component.SettingsRow
@@ -58,7 +61,11 @@ data class ActivityNavigation(
     val onReconnect: () -> Unit = {},
     val onDeviceReview: (String) -> Unit = {},
     val onDeviceRemoved: () -> Unit = {},
-    val onStallHelp: () -> Unit = {}
+    val onStallHelp: () -> Unit = {},
+    /** Fotos, Personas and Papelera of a shared space. */
+    val onSpace: (spaceId: String) -> Unit = {},
+    val onSpacePeople: (spaceId: String) -> Unit = {},
+    val onSpaceTrash: (spaceId: String) -> Unit = {}
 )
 
 /** What the sheet does locally (pause, retry, dismiss). */
@@ -67,7 +74,8 @@ data class ActivityActions(
     val onRetry: (String) -> Unit = {},
     val onRetrySync: () -> Unit = {},
     val onDismissImport: (dev.bento.data.upload.ImportFailure) -> Unit = {},
-    val onDismissStall: () -> Unit = {}
+    val onDismissStall: () -> Unit = {},
+    val onDismissSpace: (spaceId: String) -> Unit = {}
 )
 
 /**
@@ -105,7 +113,8 @@ internal fun actions(viewModel: ActivityViewModel) = ActivityActions(
     onRetry = viewModel::retry,
     onRetrySync = viewModel::retrySync,
     onDismissImport = viewModel::dismiss,
-    onDismissStall = viewModel::dismissStall
+    onDismissStall = viewModel::dismissStall,
+    onDismissSpace = viewModel::dismissSpace
 )
 
 /** Every navigation from the sheet closes it first. */
@@ -142,7 +151,19 @@ private fun ActivityNavigation.closingWith(close: () -> Unit) = ActivityNavigati
         close()
         onDeviceRemoved()
     },
-    onStallHelp = onStallHelp
+    onStallHelp = onStallHelp,
+    onSpace = {
+        close()
+        onSpace(it)
+    },
+    onSpacePeople = {
+        close()
+        onSpacePeople(it)
+    },
+    onSpaceTrash = {
+        close()
+        onSpaceTrash(it)
+    }
 )
 
 /** Sheet content: avatar + name + usage, status line, transfers, attention items, then pause/devices/trash/settings. */
@@ -229,10 +250,9 @@ fun ColumnScope.ActivityDetails(
     navigation: ActivityNavigation,
     busy: Boolean
 ) {
-    val c = BentoTheme.colors
     Text(
         statusLineText(overview.status),
-        color = c.ink,
+        color = BentoTheme.colors.ink,
         style = BentoTheme.typography.bodyStrong,
         modifier = Modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }
     )
@@ -240,17 +260,35 @@ fun ColumnScope.ActivityDetails(
     if (overview.stalled) {
         StallCard(navigation.onStallHelp, actions.onDismissStall, Modifier.padding(horizontal = 16.dp))
     }
-    val attention = overview.attention
-    if (attention.isNotEmpty()) {
-        Text(
-            stringResource(StringsR.string.activity_attention_title),
-            color = c.inkMuted,
-            style = BentoTheme.typography.labelStrong,
-            modifier = Modifier.padding(start = 24.dp, top = 8.dp)
+    if (overview.dismissSpaceFailed) {
+        Callout(
+            Modifier.padding(horizontal = 16.dp),
+            CalloutTone.Danger,
+            body = stringResource(StringsR.string.spaces_settings_dismiss_failed),
+            announce = BentoAnnounce.Assertive
         )
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            attention.forEach { entry -> AttentionRow(entry, actions, navigation, busy) }
-        }
+    }
+    Entries(stringResource(StringsR.string.activity_attention_title), overview.attention, actions, navigation, busy)
+    Entries(stringResource(StringsR.string.activity_news_title), overview.news, actions, navigation, busy)
+}
+
+@Composable
+private fun Entries(
+    title: String,
+    entries: List<AttentionEntry>,
+    actions: ActivityActions,
+    navigation: ActivityNavigation,
+    busy: Boolean
+) {
+    if (entries.isEmpty()) return
+    Text(
+        title,
+        color = BentoTheme.colors.inkMuted,
+        style = BentoTheme.typography.labelStrong,
+        modifier = Modifier.padding(start = 24.dp, top = 8.dp)
+    )
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        entries.forEach { entry -> AttentionRow(entry, actions, navigation, busy) }
     }
 }
 
@@ -368,7 +406,7 @@ private fun AttentionRow(
             AttentionAction.ReviewRemoved -> stringResource(StringsR.string.common_action_review) to
                 navigation.onDeviceRemoved
 
-            AttentionAction.Dismiss, AttentionAction.None -> null
+            else -> spaceButton(entry, actions, navigation)
         }
     }
     val c = BentoTheme.colors
@@ -377,7 +415,7 @@ private fun AttentionRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(Modifier.size(32.dp).clip(BentoShapes.md).background(c.warningSoft), contentAlignment = Alignment.Center) {
-            BentoIcon(BentoIcons.TriangleAlert, contentDescription = null, tint = c.warningInk)
+            BentoIcon(attentionIcon(entry), contentDescription = null, tint = c.warningInk)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Column(Modifier.semantics(mergeDescendants = true) {}) {
@@ -474,7 +512,8 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
                 ) to stringResource(StringsR.string.activity_attention_clock_body)
             }
 
-            else -> stringResource(StringsR.string.bento_attention_title) to null
+            else -> spaceAttentionText(item, entry.spaceName)
+                ?: (stringResource(StringsR.string.bento_attention_title) to null)
         }
     }
 }

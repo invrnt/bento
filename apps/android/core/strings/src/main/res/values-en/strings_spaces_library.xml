@@ -203,10 +203,13 @@
     <string name="spaces_backup_all">Everything in the folder that is not saved yet goes too.</string>
     <string name="spaces_backup_fixed">Each file stays in the space the folder had the first time Bento saw it, even if you edit it later.</string>
     <string name="spaces_backup_onward">The change only counts for the ones that arrive from now on.</string>
+    <string name="spaces_backup_before">Include what the folder already had</string>
+    <string name="spaces_backup_before_hint">Also adds the earlier files Bento has not saved yet. What it already saved stays where it is.</string>
     <string name="spaces_backup_confirm">Save to %1$s</string>
     <string name="spaces_backup_checking">Checking what is left to save…</string>
     <string name="spaces_backup_preparing">Preparing… The change is being saved.</string>
     <string name="spaces_backup_done">Done: what is new in “%1$s” is now saved to %2$s</string>
+    <string name="spaces_backup_done_all">Done: “%1$s” is now saved to %2$s</string>
     <string name="spaces_backup_error_check">Could not check what is left to save. Try again before choosing.</string>
     <string name="spaces_backup_error_generic">The destination could not be changed. Try again in a moment.</string>
     <string name="spaces_backup_error_not_applied">The change was not applied: the folder changed meanwhile. Check what it says now and try again.</string>

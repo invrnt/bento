@@ -382,7 +382,7 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
   colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place that maps a color to its `space-*` tokens.
 - `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
   existing screens do not change.
-- Left for the next wave: the emulator journeys. People came with Stage 38b and the library with Stage 38c.
+- People came with Stage 38b, the library with Stage 38c and what was left with Stage 38d.
 
 #### Stage 38b. People on Android
 
@@ -410,13 +410,13 @@ Create, Personas, Invitar, Solicitudes, the invitation page and Ajustes › Espa
   the field to paste it are in a window that cannot be captured. Pasting a whole message sends only its link, which the
   navigator keeps like one that was opened, so it is there when first run ends.
 - **System notifications** come from the engine's `attention` events (contract § 8), once per thing that happened. The
-  events carry no name and no space, so the text is generic and a tap opens Ajustes › Espacios. They are taken down when
+  events carry no name and no space, so the text is generic and a tap opens the place that says which space it is: Ajustes
+  › Espacios or Actividad (Stage 38d). They are taken down when
   the list of spaces shows that nothing is left behind them (`SpaceNotices`): the requests were answered, the ended space
   was dismissed, or there is no space any more. What others add has its own notifications (`SpaceNewsNotifier`, Stage
   38c); `Avisarme de novedades` is only the preference that the engine and that notifier follow.
 - **One dialog shell** (`SpaceDialogCard`) for people and library. `SpaceQuestion` puts on it the two buttons, the
   progress and the error that every question about people has.
-- Not built: Actividad does not know the `space_*` kinds.
 
 #### Stage 38c. Library on Android
 
@@ -453,6 +453,28 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
   espacio. If that space is gone it goes back to Mi espacio and says so.
 - **Papelera** of a shared space: who deleted each item, `Eliminar para siempre` only by the purge rule (the engine has
   the last word), and how many items emptying leaves.
+
+#### Stage 38d. The rest of Android
+
+- **Actividad** (`SpaceAttentionItems.kt` in `feature/activity`) has a text, an icon and one action for each `space_*`
+  kind of contract § 8. The action is the one the engine sends (`open_space`, `open_space_people`, `open_space_trash`,
+  `dismiss_space`); a kind or an action this version does not know shows the generic text and no button, never its
+  identifier. `space_joined`, `space_member_joined` and `space_bulk_trash` are under "Novedades" and do not mark the
+  avatar.
+- **Taps** (`OpenTargetRouter` in `app`) only move the navigator, so they work the same from a cold start, with the app
+  open or behind the lock. A request, a removal, an ended space and unreadable keys open Ajustes › Espacios, which marks
+  the space; an admission, someone new, a changed key and a full trash open Actividad; news open Fotos of their space.
+  The last tap wins, the same screen is never opened twice in a row, and no tap on a notice about spaces interrupts
+  first run, whatever it opens; resetting the phone also clears the notices. News of a space that is not here any more
+  say so and leave the app where it was. Coming back from Recents repeats no tap.
+- **Avanzado** (`SpacesSyncGroup`) shows the state and the last sync of each space, from `spaces` of `GET /sync/status`,
+  read every 5 s while on screen. The web does not show this yet.
+- **Emulator journeys** S12 and S12b (`SpacesJourneysTest`, [harness](../../apps/android/feature/spaces/e2e/README.md)).
+  They turn shared spaces on with the debug option `spaces`; the flag stays off by default.
+- The recovery kit and its page say that they also recover the shared spaces, and the favorite button of a shared space
+  says that everyone sees the mark.
+- Removing a device says that it also renewed the access to the shared spaces, to who is in one. When a backup folder
+  goes back to Mi espacio, "Incluir lo que la carpeta ya tenía" moves its start point to the beginning too.
 
 ### Stage 40. Integration gate
 

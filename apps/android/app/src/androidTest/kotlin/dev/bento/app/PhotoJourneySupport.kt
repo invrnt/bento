@@ -10,11 +10,21 @@ import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.bento.api.generated.AssetResponse
 import java.io.File
+import java.text.NumberFormat
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -134,12 +144,12 @@ internal class MediaSeeder(private val context: Context) {
     }
 }
 
-/** Every photo-mode asset of the live timeline, newest first (paged, at most [max]). */
-internal fun Journey.timelineAssets(max: Int = 3_000): List<AssetResponse> = runBlocking {
+/** Every photo-mode asset of [space]'s live timeline ("Mi espacio" by default), newest first (paged, at most [max]). */
+internal fun Journey.timelineAssets(max: Int = 3_000, space: String? = null): List<AssetResponse> = runBlocking {
     val out = mutableListOf<AssetResponse>()
     var cursor: String? = null
     do {
-        val page = phone.photosTimeline(cursor = cursor, limit = 200)
+        val page = phone.photosTimeline(cursor = cursor, limit = 200, space = space)
         page.groups.forEach { out += it.assets }
         cursor = page.nextCursor
     } while (cursor != null && out.size < max)
@@ -150,6 +160,51 @@ internal fun Journey.timelineAssets(max: Int = 3_000): List<AssetResponse> = run
 internal fun Journey.trashIds(): Set<String> = runBlocking {
     phone.listTrash(limit = 200).items.map { it.id }.toSet()
 }
+
+// Onboarding and "Elige qué respaldar" -------------------------------------------------------------------------
+
+/** Onboarding up to "Elige qué respaldar" (media access is granted, so `Respaldar fotos` opens it directly). */
+internal fun Journey.toChooser(signIn: Journey.() -> Unit = { signInWithPhone() }) {
+    launch()
+    waitText("Empezar", 90_000)
+    tap("Empezar")
+    signIn()
+    waitText("Respalda este teléfono", 180_000)
+    tap("Respaldar fotos")
+    waitText("Elige qué respaldar", 60_000)
+}
+
+internal fun Journey.applyChooser(label: String) {
+    waitFor(hasText(label) and hasClickAction(), 30_000, merged = true)
+    compose.onNode(hasText(label) and hasClickAction()).performClick()
+}
+
+/** `backup.choose.primary` in Spanish ("many" is only for millions). */
+internal fun primaryLabel(count: Int): String =
+    if (count == 1) "Respaldar 1 elemento" else "Respaldar ${count.es()} elementos"
+
+internal fun Int.es(): String = NumberFormat.getIntegerInstance(Locale.forLanguageTag("es-ES")).format(this)
+
+internal fun Journey.finishOnboarding() {
+    tap("Más tarde", 60_000)
+    tap("Ir a mis fotos", 30_000)
+    inLibrary()
+}
+
+/** The folder row (toggleable, labelled "name, N elementos, size…"). */
+internal fun Journey.chooserRowNode(name: String): SemanticsNodeInteraction = compose.onNode(folderRow(name))
+
+internal fun Journey.chooserRow(name: String): SemanticsNodeInteraction = chooserRowNode(name).performScrollTo()
+
+/** Other folders beyond the first five sit behind "Ver todas (N)". */
+internal fun Journey.reveal(name: String) {
+    if (compose.onAllNodes(folderRow(name)).fetchSemanticsNodes().isNotEmpty()) return
+    compose.onNode(hasText("Ver todas", substring = true) and hasClickAction()).performScrollTo().performClick()
+    waitFor(folderRow(name), 10_000)
+}
+
+private fun folderRow(name: String): SemanticsMatcher =
+    hasContentDescription("$name,", substring = true) and isToggleable()
 
 internal fun shellCommand(command: String): String = InstrumentationRegistry
     .getInstrumentation()

@@ -68,7 +68,9 @@ data class ActivityDto(
 sealed interface AttentionEntry {
     val key: String
 
-    data class Backend(val item: AttentionDto, val action: AttentionAction) : AttentionEntry {
+    /** [spaceName] is how the space of a `space_*` notice is called here; null when it is about none or not known. */
+    data class Backend(val item: AttentionDto, val action: AttentionAction, val spaceName: String? = null) :
+        AttentionEntry {
         override val key = "backend:${item.id}"
     }
 
@@ -78,8 +80,23 @@ sealed interface AttentionEntry {
     }
 }
 
+private val AttentionEntry.isNews: Boolean get() = this is AttentionEntry.Backend && item.isNews
+
 /** The single action of an attention item. */
-enum class AttentionAction { Retry, RetrySync, Reconnect, SaveKit, ReviewDevice, ReviewRemoved, Dismiss, None }
+enum class AttentionAction {
+    Retry,
+    RetrySync,
+    Reconnect,
+    SaveKit,
+    ReviewDevice,
+    ReviewRemoved,
+    OpenSpace,
+    OpenSpacePeople,
+    OpenSpaceTrash,
+    DismissSpace,
+    Dismiss,
+    None
+}
 
 object AttentionActions {
     private val SIGNED_OUT =
@@ -97,7 +114,7 @@ object AttentionActions {
         "recovery_kit" -> AttentionAction.SaveKit
         "new_device" -> if (item.string("device_id") != null) AttentionAction.ReviewDevice else AttentionAction.None
         "device_removed" -> AttentionAction.ReviewRemoved
-        else -> AttentionAction.None
+        else -> spaceActionOf(item)
     }
 }
 
@@ -141,13 +158,23 @@ data class ActivityOverview(
     val engine: EngineState = EngineState.Stopped,
     val importFailures: List<ImportFailure> = emptyList(),
     /** OEM background killer suspected (feature/settings `StallDetector`). */
-    val stalled: Boolean = false
+    val stalled: Boolean = false,
+    /** Names of the shared spaces by id, for the notices about them. */
+    val spaceNames: Map<String, String> = emptyMap(),
+    /** The last `Entendido` on a space that ended did not go through. */
+    val dismissSpaceFailed: Boolean = false
 ) {
-    val attention: List<AttentionEntry>
+    private val entries: List<AttentionEntry>
         // A Telegram wait is the status line itself ("Telegram pidió esperar 4 min"), not something to act on.
         get() = activity.attention.filter { it.kind != "flood_wait" }
-            .map { AttentionEntry.Backend(it, AttentionActions.of(it)) } +
+            .map { AttentionEntry.Backend(it, AttentionActions.of(it), spaceNames[it.spaceId]) } +
             importFailures.sortedByDescending { it.atMs }.map { AttentionEntry.ImportFailed(it) }
+
+    /** What needs the person: it marks the avatar and is counted in the status line. */
+    val attention: List<AttentionEntry> get() = entries.filterNot { it.isNews }
+
+    /** What happened in the shared spaces and only has to be known. */
+    val news: List<AttentionEntry> get() = entries.filter { it.isNews }
 
     val paused: Boolean get() = policy?.paused == true
 

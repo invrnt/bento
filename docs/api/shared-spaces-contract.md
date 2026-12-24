@@ -831,7 +831,7 @@ takes its files by itself; the others wait.
    person has just chosen it, never along with another change: it is an explicit choice even when it is the destination
    the source already had (step 5).
 3. Pick "Mi espacio" again → `PATCH {space_id: "personal"}`. `since_ms` stays; send `since_ms: null` too when the person
-   also wants what the folder had before.
+   also wants what the folder had before (Android sends `0`, which leaves nothing out either).
 4. `GET /backup/sources`: `state: "paused"` with `error: "space_ended"` → "Familia ya no está. Elige dónde guardar las
    fotos de esta carpeta", with the picker of step 2. `error: "space_not_ready"` → it goes on by itself.
 5. `space_ended_files` greater than 0, in any state: files that were only in a space that ended, or were waiting to go

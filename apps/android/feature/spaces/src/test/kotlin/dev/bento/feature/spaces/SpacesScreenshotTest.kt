@@ -3,6 +3,7 @@ package dev.bento.feature.spaces
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import dev.bento.data.SpacesState
+import dev.bento.designsystem.component.SettingsPage
 import dev.bento.feature.spaces.PeopleFixtures.EMOJIS
 import dev.bento.feature.spaces.PeopleFixtures.LUIS
 import dev.bento.testing.BentoScreenshots
@@ -153,5 +154,24 @@ class SpacesScreenshotTest {
 
     @Test fun settingsEmpty() = shot("settings-spaces-empty") {
         Settings(SpacesState.Ready(emptyList(), limit = 4, canCreate = true, emptyList()))
+    }
+
+    @Test fun settingsSync() = shot("settings-sync") {
+        SettingsPage("Avanzado", {}) {
+            SpacesSyncContent(
+                SyncFixtures.ready(
+                    SpaceFixtures.space(),
+                    SpaceFixtures.space("space_trip", "Viaje", role = "member")
+                ),
+                SpacesSyncState(
+                    listOf(
+                        SyncFixtures.status("personal", "idle", lastPullAt = "2026-12-20T09:55:00Z"),
+                        SyncFixtures.status("space_family", "offline", 3, "2026-12-20T07:00:00Z"),
+                        SyncFixtures.status("space_trip", "bootstrapping", progress = """{"done":1240,"total":3000}""")
+                    )
+                ),
+                SyncFixtures.NOW
+            )
+        }
     }
 }

@@ -221,10 +221,13 @@
     <string name="spaces_backup_all">También irá todo lo que hay en la carpeta y todavía no se ha guardado.</string>
     <string name="spaces_backup_fixed">Cada archivo se queda en el espacio que tenía la carpeta la primera vez que Bento lo vio, también si lo editas después.</string>
     <string name="spaces_backup_onward">El cambio solo cuenta para los que lleguen a partir de ahora.</string>
+    <string name="spaces_backup_before">Incluir lo que la carpeta ya tenía</string>
+    <string name="spaces_backup_before_hint">Añade también lo anterior que Bento todavía no ha guardado. Lo que ya guardó no cambia de sitio.</string>
     <string name="spaces_backup_confirm">Guardar en %1$s</string>
     <string name="spaces_backup_checking">Comprobando qué falta por guardar…</string>
     <string name="spaces_backup_preparing">Preparando… El cambio se está guardando.</string>
     <string name="spaces_backup_done">Listo: lo nuevo de «%1$s» se guarda ahora en %2$s</string>
+    <string name="spaces_backup_done_all">Listo: «%1$s» se guarda ahora en %2$s</string>
     <string name="spaces_backup_error_check">No se pudo comprobar qué falta por guardar. Reintenta antes de elegir.</string>
     <string name="spaces_backup_error_generic">No se pudo cambiar dónde se guarda. Inténtalo de nuevo en un momento.</string>
     <string name="spaces_backup_error_not_applied">El cambio no se aplicó: la carpeta cambió mientras tanto. Revisa lo que dice ahora y vuelve a intentarlo.</string>
