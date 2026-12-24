@@ -10,6 +10,8 @@ import type { PhotoAsset } from "./photos";
 export type Album = Flat<
   Pick<Api.AlbumResponse, "asset_ids" | "created_at" | "id" | "title" | "updated_at"> & {
     cover_asset?: PhotoAsset | null;
+    /** The space it is in; absent with an engine without spaces. */
+    space_id?: string;
   }
 >;
 
@@ -118,6 +120,7 @@ function normalizeAlbum(raw: unknown): Album {
     cover_asset: isRecord(raw.cover_asset) ? (raw.cover_asset as PhotoAsset) : null,
     created_at: stringValue(raw.created_at, new Date(0).toISOString()),
     id,
+    ...(typeof raw.space_id === "string" ? { space_id: raw.space_id } : {}),
     title: stringValue(raw.title, id),
     updated_at: stringValue(raw.updated_at, stringValue(raw.created_at, new Date(0).toISOString())),
   };

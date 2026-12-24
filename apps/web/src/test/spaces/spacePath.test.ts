@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { desktopNavigationHref } from "../../app/status";
 import { drivePath } from "../../features/drive/driveLocation";
 import { onDeepLink } from "../../features/onboarding/desktopHost";
-import { inviteHref, inviteLinkFromLocation } from "../../features/spaces/join/inviteLink";
+import { inviteLink, inviteLinkFromLocation } from "../../features/spaces/join/inviteLink";
 import {
   currentSpaceHref,
   currentSpaceId,
@@ -65,6 +65,17 @@ describe("space paths", () => {
     expect(currentSpaceId()).toBe("personal");
   });
 
+  it("keeps the space of this window when another one changes it, and starts a new one there", async () => {
+    rememberSpaceId("spc_fam");
+    window.localStorage.setItem("bento:space", "spc_club");
+    window.history.pushState({}, "", "/settings");
+    expect(currentSpaceId()).toBe("spc_fam");
+
+    vi.resetModules();
+    const newWindow = await import("../../lib/spacePath");
+    expect(newWindow.currentSpaceId()).toBe("spc_club");
+  });
+
   it("maps the same routes inside a space, and Personas only there", () => {
     expect(resolveRoute("/spaces/spc_fam/photos").titleKey).toBe("route.photos.title");
     expect(resolveRoute("/spaces/spc_fam/people").titleKey).toBe("route.spacePeople.title");
@@ -80,9 +91,9 @@ describe("invitation links and desktop requests", () => {
     expect(inviteLinkFromLocation("?d=abc_-1")).toBe("bento://invite?v=1&d=abc_-1");
     expect(inviteLinkFromLocation("", "#v=1&d=abc_-1")).toBe("bento://invite?v=1&d=abc_-1");
     expect(inviteLinkFromLocation("", "#v=1")).toBeNull();
-    expect(inviteHref("bento://invite?v=1&d=abc_-1")).toBe("/invite?d=abc_-1");
-    expect(inviteHref("https://bento.example/invite/#v=1&d=abc_-1")).toBe("/invite?d=abc_-1");
-    expect(inviteHref("bento://invite?v=1")).toBeNull();
+    expect(inviteLink("bento://invite?v=1&d=abc_-1")).toBe("bento://invite?v=1&d=abc_-1");
+    expect(inviteLink("https://bento.example/invite/#v=1&d=abc_-1")).toBe("bento://invite?v=1&d=abc_-1");
+    expect(inviteLink("bento://invite?v=1")).toBeNull();
   });
 
   it("passes on the invitations of the desktop host", () => {

@@ -70,6 +70,14 @@ public data class BentoColorTokens(
     val kindArchiveSoft: Color,
     val kindText: Color,
     val kindTextSoft: Color,
+    val spaceIndigo: Color,
+    val onSpaceIndigo: Color,
+    val spaceShu: Color,
+    val onSpaceShu: Color,
+    val spaceGreen: Color,
+    val onSpaceGreen: Color,
+    val spaceAmber: Color,
+    val onSpaceAmber: Color,
 )
 
 /** One shadow layer: CSS `x y blur spread color`, in dp. */
@@ -147,6 +155,14 @@ public object BentoTokens {
         kindArchiveSoft = Color(0xFFF8ECE0), // #f8ece0
         kindText = Color(0xFF655F59), // #655f59
         kindTextSoft = Color(0xFFEFECE8), // #efece8
+        spaceIndigo = Color(0xFF3857D8), // #3857d8
+        onSpaceIndigo = Color(0xFFFFFFFF), // #ffffff
+        spaceShu = Color(0xFFC03809), // #c03809
+        onSpaceShu = Color(0xFFFFFFFF), // #ffffff
+        spaceGreen = Color(0xFF186F3B), // #186f3b
+        onSpaceGreen = Color(0xFFFFFFFF), // #ffffff
+        spaceAmber = Color(0xFFDA950B), // #da950b
+        onSpaceAmber = Color(0xFF1C140C), // #1c140c
     )
 
     public val DarkColors: BentoColorTokens = BentoColorTokens(
@@ -208,6 +224,14 @@ public object BentoTokens {
         kindArchiveSoft = Color(0xFF34291E), // #34291e
         kindText = Color(0xFFA5A9B2), // #a5a9b2
         kindTextSoft = Color(0xFF21242B), // #21242b
+        spaceIndigo = Color(0xFF4466E0), // #4466e0
+        onSpaceIndigo = Color(0xFFFFFFFF), // #ffffff
+        spaceShu = Color(0xFFFD9A73), // #fd9a73
+        onSpaceShu = Color(0xFF0F1118), // #0f1118
+        spaceGreen = Color(0xFF78D694), // #78d694
+        onSpaceGreen = Color(0xFF0F1118), // #0f1118
+        spaceAmber = Color(0xFFEDB345), // #edb345
+        onSpaceAmber = Color(0xFF1C140C), // #1c140c
     )
 
     public val LightShadows: BentoShadowTokens = BentoShadowTokens(

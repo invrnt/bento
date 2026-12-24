@@ -61,7 +61,8 @@ export function useCurrentSpace(): CurrentSpace {
 
 /** The API clients of the space on screen. */
 export function useSpaceApis(): SpaceApis {
-  return spaceApis(useCurrentSpace().id);
+  const { enabled, id } = useCurrentSpace();
+  return spaceApis(id, enabled);
 }
 
 /** "Se guardará en Familia" for every upload surface; null for someone who has no shared spaces. */

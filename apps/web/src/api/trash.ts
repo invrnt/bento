@@ -8,6 +8,12 @@ export type TrashItem = Omit<Api.TrashItemResponse, "space_id" | "type"> & {
   type: "asset" | "folder";
 };
 
+/**
+ * `kept`: items left alone because only whoever added them, or the organizer, may delete them forever (absent outside
+ * shared spaces). `deferred`: gone here, their copies in Telegram are deleted later.
+ */
+export type TrashPurgeResult = { deferred?: string[]; kept?: number; purged: number };
+
 type TrashList = Omit<Api.TrashListResponse, "items"> & { items: TrashItem[] };
 
 export function listTrash(
@@ -22,12 +28,12 @@ export function restoreTrash(ids: string[], client: ApiClient = apiClient): Prom
   return client.request<{ restored: number }>("/trash/restore", { body, method: "POST" });
 }
 
-export function purgeTrash(ids: string[], client: ApiClient = apiClient): Promise<{ purged: number }> {
+export function purgeTrash(ids: string[], client: ApiClient = apiClient): Promise<TrashPurgeResult> {
   const body: Api.TrashIdsRequest = { ids };
-  return client.request<{ purged: number }>("/trash/purge", { body, method: "POST" });
+  return client.request<TrashPurgeResult>("/trash/purge", { body, method: "POST" });
 }
 
 /** Without `space`, the personal space's trash. */
-export function emptyTrash(client: ApiClient = apiClient, space?: string): Promise<{ purged: number }> {
-  return client.request<{ purged: number }>("/trash/empty", { method: "POST", ...(space ? { query: { space } } : {}) });
+export function emptyTrash(client: ApiClient = apiClient, space?: string): Promise<TrashPurgeResult> {
+  return client.request<TrashPurgeResult>("/trash/empty", { method: "POST", ...(space ? { query: { space } } : {}) });
 }

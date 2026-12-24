@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onApiError } from "../../api/client";
+import { desktopBridge } from "../../api/settingsDesktop";
 import type { Space } from "../../api/spaces";
 import { personalSpaceId } from "../../api/spaces";
 import { showToast } from "../../components/Toast";
@@ -31,7 +32,7 @@ export type SpaceRouting = {
 
 /**
  * Keeps the URL, the remembered space and `GET /spaces` in agreement: which space is on screen, leaving one that is
- * not on this device any more, and Ctrl/⌘ 1…5.
+ * not on this device any more, and Ctrl/⌘ 1…5 in the desktop app (in a browser those keys change tabs).
  */
 export function useSpaceRouting({
   onReplaced,
@@ -80,10 +81,10 @@ export function useSpaceRouting({
 
   useEffect(
     () =>
-      onApiError((error) => {
+      onApiError((error, askedSpaceId) => {
         const code = errorCode(error);
         if (code === "space_not_found") void refresh();
-        else if (code === "space_not_ready") setNotReadyId(currentSpaceId());
+        else if (code === "space_not_ready" && askedSpaceId) setNotReadyId(askedSpaceId);
       }),
     [refresh],
   );
@@ -97,7 +98,7 @@ export function useSpaceRouting({
   );
 
   useEffect(() => {
-    if (!data?.enabled) return;
+    if (!data?.enabled || desktopBridge() === null) return;
     const spaces = mountedSpaces(data);
     function onKeyDown(event: KeyboardEvent) {
       if (shouldIgnoreShortcut(event) || isOverlayOpen()) return;

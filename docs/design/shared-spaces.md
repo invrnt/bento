@@ -256,11 +256,21 @@ Built: the switcher, `/spaces/<id>/…` over today's paths, `api/spaces.ts`, and
 creation of `apps/web` bound to the space on screen. How it works:
 
 - `features/spaces/spacesStore.ts` reads `GET /spaces` and `GET /spaces/joins`, again on the topic `spaces`. With
-  `enabled: false`, or a 404, no entry point shows and the app sends the same requests as before spaces.
+  `enabled: false`, or a 404, no entry point shows and the app sends the same requests as before spaces. An engine that
+  does not send `enabled` is asked for the joins once; after `spaces_disabled` it is not asked again.
 - `lib/spacePath.ts` maps addresses. Mi espacio has no prefix; `/settings`, `/activity`, `/join` and `/invite` are of
-  the device and never have one. `navigateTo` stays in the space on screen, `navigateToSpace` goes to another.
+  the device and never have one. `navigateTo` stays in the space on screen, `navigateToSpace` goes to another. The space
+  on screen is of each window; `localStorage` only says where a new window starts. The pages of the device show nothing
+  of a space and open even when `GET /spaces` fails.
 - `useSpaceApis()` (`features/spaces/SpaceContext.tsx`) gives the API clients bound to a space, so an upload keeps the
-  one it started in. The page is remounted when the space changes: cursors, selection, clipboard and late answers go.
+  one it started in. While spaces are on, Mi espacio is named too (`space=personal`), so a folder of another space opened
+  under its address is refused with `space_mismatch`. Photos and albums are asked for by id: `useEntitySpace` moves the
+  page to the address of their space. A refusal reaches `onApiError` with the space it was asked for. The page is remounted when the space changes: cursors, selection, clipboard and late answers go.
+- The link of an invitation lives in the memory of `App` only: `/invite#…` becomes `/invite` at once, a link from the
+  desktop host waits until spaces are known to be on, and setup comes back to it when it ends.
+- `Ctrl/⌘ 1…5` works, and is announced, in the desktop app only: a browser keeps those keys for its tabs.
+- The trash of a shared space and the `space_*` notices of Actividad are built here (`features/trash/usePurgeRule.ts`,
+  `features/activity/activityModel.ts`), so no other piece has them.
 - `useCurrentSpace()` gives the space on screen and the others; `spaceModel.ts` has the names, states and texts.
 
 The rest of Stage 37 fills these pieces in place. They are mounted, with their final props, and show nothing or almost
@@ -273,6 +283,7 @@ nothing until then. Each owner edits only its own directory and i18n module (`i1
 | `SpacePeoplePage` (`/spaces/<id>/people`) | `features/spaces/people/SpacePeoplePage.tsx` | `space` | `spacesPeople` | People |
 | `SpacesSection` (Ajustes › Espacios) | `features/settings/spaces/SpacesSection.tsx` | `onNavigate(href)` | `spacesPeople` | People |
 | `InvitePage` (`/invite`, also before the first run) | `features/spaces/join/InvitePage.tsx` | `link, member, onBack, onOpenSpace(id), onSetUp` | `spacesJoin` | Join |
+| `InvitationNote` (first run, when an invitation waits) | `features/spaces/join/InvitationNote.tsx` | `link` | `spacesJoin` | Join |
 | `SpaceNewsStrip` (Fotos) | `features/spaces/news/SpaceNewsStrip.tsx` | `space, onOpenAsset(id)` | `spacesNews` | Library |
 | `useSpaceTransfers` (menus and selection bars of Fotos and Drive) | `features/spaces/transfers/useSpaceTransfers.ts` | `{onDone}` → `{dialogs, itemsFor(selection \| null)}` | `spacesTransfers` | Library |
 | `BackupDestinationPicker` | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |

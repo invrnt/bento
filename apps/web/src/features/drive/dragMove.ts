@@ -5,6 +5,8 @@ import type { DriveEntry, DriveEntryKind } from "./driveModel";
 
 /** An entry being dragged to another folder. `parentId` is `undefined` when its location is unknown (search). */
 export type DriveDragItem = {
+  /** It is a result of another space than the one on screen. */
+  elsewhere?: true;
   id: string;
   kind: DriveEntryKind;
   name: string;

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SpaceSwitcherProps } from "../../features/spaces/SpaceSwitcher";
 import { SpaceSwitcher } from "../../features/spaces/SpaceSwitcher";
+import { installBridge, removeBridge } from "../core/testkit";
 import { makeJoin, makeSpace, makeSpacesData, personalSpace } from "./fixtures";
 
 function renderSwitcher(overrides: Partial<SpaceSwitcherProps> = {}) {
@@ -25,7 +26,21 @@ const open = () => {
   return screen.getByRole("menu", { name: "Tus espacios" });
 };
 
+afterEach(() => removeBridge());
+
 describe("SpaceSwitcher", () => {
+  it("shows the shortcuts in the desktop app only: a browser keeps those keys", () => {
+    renderSwitcher();
+    const family = () => screen.getByRole("menuitemradio", { name: /^Familia/ });
+    open();
+    expect(family()).not.toHaveAttribute("aria-keyshortcuts");
+    fireEvent.keyDown(family(), { key: "Escape" });
+
+    installBridge();
+    open();
+    expect(family()).toHaveAttribute("aria-keyshortcuts", "Control+2");
+  });
+
   it("names the space on screen and lists the others with role and people", () => {
     const props = renderSwitcher();
     expect(trigger()).toHaveAccessibleName("Espacio actual: Mi espacio. Cambiar de espacio");

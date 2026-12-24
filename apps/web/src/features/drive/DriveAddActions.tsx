@@ -1,11 +1,13 @@
 import { ChevronDown, FolderPlus, FolderUp, Import, Upload } from "lucide-react";
+import { useId } from "react";
 
 import { Button } from "../../components/Button";
 import { Menu } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
+import { DestinationNote } from "../spaces/DestinationNote";
 
 type DriveAddActionsProps = {
-  /** "Se guardará en Familia", as the button's description. */
+  /** "Se guardará en Familia", beside the buttons and as their description. */
   destination?: string | null;
   onImport: () => void;
   onNewFolder: () => void;
@@ -16,23 +18,25 @@ type DriveAddActionsProps = {
 
 /** The page header's "Nueva carpeta", "Subir" and its menu (upload a folder, import from Telegram). */
 export function DriveAddActions({
-  destination,
+  destination = null,
   onImport,
   onNewFolder,
   pickFiles,
   pickFolder,
   uploading,
 }: DriveAddActionsProps) {
+  const destinationId = useId();
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center justify-end gap-1">
+      <DestinationNote className="mr-2" id={destinationId} text={destination} />
       <Button className="mr-1" leadingIcon={<FolderPlus />} onClick={onNewFolder} variant="ghost">
         {t("drive.folder.new")}
       </Button>
       <Button
+        aria-describedby={destination ? destinationId : undefined}
         disabled={uploading}
         leadingIcon={<Upload />}
         onClick={pickFiles}
-        title={destination ?? undefined}
         variant="primary"
       >
         {t("drive.upload.pick")}

@@ -75,6 +75,24 @@ describe("useActivityActions", () => {
     expect(client.retryJob).toHaveBeenCalledWith("job_7");
     expect(refresh.refreshActivity).toHaveBeenCalledTimes(2);
   });
+
+  it("opens the page of a space, and takes an ended one off the list", async () => {
+    const dismissSpace = vi.fn().mockResolvedValue(undefined);
+    const refresh = refreshers();
+    const onNavigate = vi.fn();
+    const { result } = renderHook(() => useActivityActions(api({ dismissSpace }), refresh, onNavigate));
+    const params = { space_id: "spc_fam" };
+
+    await act(() =>
+      result.current.runAttention(item({ action: "open_space_trash", kind: "space_bulk_trash", params })),
+    );
+    expect(onNavigate).toHaveBeenCalledWith("/spaces/spc_fam/trash");
+
+    await act(() => result.current.runAttention(item({ action: "dismiss_space", kind: "space_removed", params })));
+    expect(dismissSpace).toHaveBeenCalledWith("spc_fam");
+    expect(refresh.refreshActivity).toHaveBeenCalledOnce();
+    expect(onNavigate).toHaveBeenCalledOnce();
+  });
 });
 
 function item(overrides: Partial<AttentionItem>): AttentionItem {

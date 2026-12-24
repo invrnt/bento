@@ -23,12 +23,20 @@ function isUnavailable(error: unknown): boolean {
   );
 }
 
-export async function loadSpaces(api: Pick<SpacesApi, "list" | "listJoins">): Promise<SpacesData> {
+/** `probe` remembers that the joins said "off", so an engine without `enabled` is not asked for a 404 at every poll. */
+export async function loadSpaces(
+  api: Pick<SpacesApi, "list" | "listJoins">,
+  probe: { off: boolean } = { off: false },
+): Promise<SpacesData> {
   try {
     const list = await api.list();
     if (!hasItems(list) || list.enabled === false) return disabledSpaces;
     // An engine that does not send `enabled` yet says that they are off with the 404 of the joins.
-    const joins = await api.listJoins();
+    if (list.enabled === undefined && probe.off) return disabledSpaces;
+    const joins = await api.listJoins().catch((error: unknown) => {
+      probe.off = errorCode(error) === "spaces_disabled";
+      throw error;
+    });
     if (!hasItems(joins)) return disabledSpaces;
     return {
       canCreate: list.can_create === true,
@@ -52,8 +60,9 @@ export function createSpacesStore(
   api: Pick<SpacesApi, "list" | "listJoins"> = spacesApi,
   stream: ChangeStream | null = changeStream,
 ): SpacesStore {
+  const probe = { off: false };
   return createPollingStore(
-    () => loadSpaces(api),
+    () => loadSpaces(api, probe),
     (data) =>
       data?.spaces.some((space) => space.kind === "shared" && isDownloading(space))
         ? spacesBootstrapPollMs

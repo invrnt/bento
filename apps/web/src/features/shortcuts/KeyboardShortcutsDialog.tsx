@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { desktopBridge } from "../../api/settingsDesktop";
 import { Dialog } from "../../components/Dialog";
 import { Kbd } from "../../components/Kbd";
 import { t } from "../../i18n/dictionary";
@@ -21,9 +22,9 @@ function keyLabels(): Record<string, string> {
   };
 }
 
-/** Without shared spaces there is nothing to switch between, so that shortcut is not offered. */
-function shownShortcuts(shortcuts: Record<string, ShortcutDefinition>, spacesOn: boolean) {
-  return Object.entries(shortcuts).filter(([, shortcut]) => spacesOn || shortcut !== generalShortcuts.spaces);
+/** Switching needs shared spaces and the desktop app: a browser keeps those keys for its tabs. */
+function shownShortcuts(shortcuts: Record<string, ShortcutDefinition>, canSwitchSpace: boolean) {
+  return Object.entries(shortcuts).filter(([, shortcut]) => canSwitchSpace || shortcut !== generalShortcuts.spaces);
 }
 
 export type KeyboardShortcutsDialogProps = {
@@ -34,7 +35,7 @@ export type KeyboardShortcutsDialogProps = {
 /** Every shortcut in the catalog, grouped; two columns on wide screens. */
 export function KeyboardShortcutsDialog({ onOpenChange, open }: KeyboardShortcutsDialogProps) {
   const labels = keyLabels();
-  const spacesOn = useCurrentSpace().enabled;
+  const canSwitchSpace = useCurrentSpace().enabled && desktopBridge() !== null;
 
   return (
     <Dialog
@@ -54,7 +55,7 @@ export function KeyboardShortcutsDialog({ onOpenChange, open }: KeyboardShortcut
               {t(group.title)}
             </h3>
             <dl className="divide-y divide-line">
-              {shownShortcuts(group.shortcuts, spacesOn).map(([id, shortcut]) => (
+              {shownShortcuts(group.shortcuts, canSwitchSpace).map(([id, shortcut]) => (
                 <div className="flex items-center justify-between gap-4 py-1.5" key={id}>
                   <dt className="min-w-0 text-sm text-ink">{t(shortcut.label)}</dt>
                   <dd className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-xs text-ink-subtle">

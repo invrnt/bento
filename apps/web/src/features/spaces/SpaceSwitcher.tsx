@@ -2,6 +2,7 @@ import { Check, ChevronsUpDown, Clock, Plus, UsersRound } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { desktopBridge } from "../../api/settingsDesktop";
 import type { Space } from "../../api/spaces";
 import { personalSpaceId } from "../../api/spaces";
 import { StatusDot } from "../../components/Badge";
@@ -164,7 +165,8 @@ export function SpaceSwitcher({
                 const detail = spaceDetail(space);
                 const pending = attentionText(space);
                 const checked = space.id === (current?.id ?? personalSpaceId);
-                const shortcut = generalShortcuts.spaces.keys[index];
+                // A browser keeps Ctrl+1…5 for its tabs.
+                const shortcut = desktopBridge() ? generalShortcuts.spaces.keys[index] : undefined;
                 return (
                   <button
                     aria-checked={checked}

@@ -10,6 +10,7 @@ import { currentSpaceHref } from "../../lib/spacePath";
 import type { PhotosPageProps } from "../photos/PhotosPage";
 import { PhotosPage } from "../photos/PhotosPage";
 import { useSpaceApis } from "../spaces/SpaceContext";
+import { useEntitySpace } from "../spaces/useEntitySpace";
 import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
 import { useAlbum } from "./useAlbums";
 
@@ -31,9 +32,10 @@ export function AlbumDetailPage({
   const spaceApis = useSpaceApis();
   const api = givenApi ?? spaceApis.albums;
   const { album, error, loadState, removeAssets, renameAlbum, retry } = useAlbum(api, albumId);
+  const standing = useEntitySpace(album?.space_id);
   const albumActions = useAlbumActions({ api, onDeleted: () => onBack(), onRenamed: renameAlbum });
 
-  if (loadState === "idle" || loadState === "loading") {
+  if (loadState === "idle" || loadState === "loading" || standing === "moving") {
     return <LoadingState label={t("albums.loading")} />;
   }
 
@@ -41,7 +43,7 @@ export function AlbumDetailPage({
     return <ErrorState body={error ?? t("albums.loadError")} onRetry={retry} />;
   }
 
-  if (!album) {
+  if (!album || standing === "gone") {
     return (
       <EmptyState body={t("albums.detailEmptyBody")} icon={<SquareLibrary />} title={t("albums.detailEmptyTitle")} />
     );

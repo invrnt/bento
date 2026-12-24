@@ -60,6 +60,14 @@
     <color name="bento_kind_archive_soft">#34291E</color>
     <color name="bento_kind_text">#A5A9B2</color>
     <color name="bento_kind_text_soft">#21242B</color>
+    <color name="bento_space_indigo">#4466E0</color>
+    <color name="bento_on_space_indigo">#FFFFFF</color>
+    <color name="bento_space_shu">#FD9A73</color>
+    <color name="bento_on_space_shu">#0F1118</color>
+    <color name="bento_space_green">#78D694</color>
+    <color name="bento_on_space_green">#0F1118</color>
+    <color name="bento_space_amber">#EDB345</color>
+    <color name="bento_on_space_amber">#1C140C</color>
     <color name="bento_media">#06070B</color>
     <color name="bento_media_raised">#14161C</color>
 </resources>

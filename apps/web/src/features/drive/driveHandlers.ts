@@ -45,6 +45,7 @@ export type DriveHandlersInput = {
   api: DriveApi;
   breadcrumbs: DriveBreadcrumb[];
   browserTabs: boolean;
+  currentSpaceId?: string;
   /** The space on screen, for messages. */
   currentSpaceName?: string;
   /** Mod+X: marks entries to move with Mod+V into another folder. */
@@ -64,7 +65,7 @@ export type DriveHandlersInput = {
   share: (target: ShareTarget) => void;
   /** Search results come from many folders, so drops on them skip the ancestor check. */
   showingSearch: boolean;
-  /** The space of a listed folder, when it is another one. */
+  /** The space of a folder among the results of every space. */
   spaceOfFolder?: (folderId: string) => string | undefined;
   /** "Copiar a…" and "Mover a…" another space, for one entry or the selection. */
   transferItems?: (entries: DriveEntry[]) => MenuItem[];
@@ -83,6 +84,7 @@ export function buildDriveHandlers({
   api,
   breadcrumbs,
   browserTabs,
+  currentSpaceId,
   currentSpaceName,
   cut,
   dialog,
@@ -104,11 +106,16 @@ export function buildDriveHandlers({
 
   /** Moving needs one space: a selection with results of others says so instead of failing halfway. */
   function inThisSpace(entries: DriveEntry[], run: () => void) {
-    if (entries.some((entry) => isElsewhere?.(entry))) {
-      showToast({ message: formatMessage("spaces.mixed", { name: currentSpaceName ?? t("spaces.personal") }) });
-      return;
-    }
-    run();
+    if (entries.some((entry) => isElsewhere?.(entry))) sayMixed();
+    else run();
+  }
+
+  function sayMixed() {
+    showToast({ message: formatMessage("spaces.mixed", { name: currentSpaceName ?? t("spaces.personal") }) });
+  }
+
+  function dragItem(entry: DriveEntry): DriveDragItem {
+    return isElsewhere?.(entry) ? { ...dragItemFromEntry(entry), elsewhere: true } : dragItemFromEntry(entry);
   }
 
   const menuActions: DriveMenuActions = {
@@ -177,10 +184,15 @@ export function buildDriveHandlers({
       inMultiSelection(entry)
         ? driveSelectionMenu(selectedEntries, selectionActions)
         : driveEntryMenu(entry, menuActions),
-    dragItems: (entry) => (selectedKeys.has(entryKey(entry)) ? selectedEntries : [entry]).map(dragItemFromEntry),
+    dragItems: (entry) => (selectedKeys.has(entryKey(entry)) ? selectedEntries : [entry]).map(dragItem),
     folderPath: showingSearch ? [] : breadcrumbFolderIds(breadcrumbs),
     loadAlbums: albums.loadAlbums,
-    moveInto: (items, target) => void mutations.moveItems(items, target),
+    moveInto: (items, target) => {
+      const targetSpace = target.id === null ? undefined : spaceOfFolder?.(target.id);
+      const otherSpace = targetSpace !== undefined && targetSpace !== currentSpaceId;
+      if (otherSpace || items.some((item) => item.elsewhere)) sayMixed();
+      else void mutations.moveItems(items, target);
+    },
     onContextOpen: (entry) => {
       if (selectedKeys.size > 0 && !selectedKeys.has(entryKey(entry))) {
         selection.clear();

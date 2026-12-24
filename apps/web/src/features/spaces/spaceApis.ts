@@ -1,7 +1,6 @@
 import type { AlbumsApi } from "../../api/albums";
 import { albumsApi, createAlbumsApi } from "../../api/albums";
-import type { RequestOptions } from "../../api/client";
-import { apiClient } from "../../api/client";
+import { clientForSpace } from "../../api/client";
 import type { DriveApi } from "../../api/drive";
 import { createDriveApi, driveApi } from "../../api/drive";
 import type { PhotosApi } from "../../api/photos";
@@ -27,8 +26,8 @@ export type SpaceApis = {
   trash: TrashApi;
 };
 
-/** The personal space sends no space at all: the same requests as before spaces existed. */
-const personalApis: SpaceApis = {
+/** With shared spaces off nothing names a space: the same requests as before they existed. */
+const unscopedApis: SpaceApis = {
   albums: albumsApi,
   drive: driveApi,
   importFromTelegram: (request) => importFromTelegram(request),
@@ -37,20 +36,22 @@ const personalApis: SpaceApis = {
   trash: defaultTrashApi,
 };
 
-const request = <TResponse>(path: string, options?: RequestOptions) => apiClient.request<TResponse>(path, options);
-
 const bySpace = new Map<string, SpaceApis>();
 
-/** The same object for the same space, so hooks that depend on it do not load again. */
-export function spaceApis(spaceId: string): SpaceApis {
-  if (spaceId === personalSpaceId) return personalApis;
+/**
+ * The same object for the same space, so hooks that depend on it do not load again. While shared spaces are `enabled`
+ * Mi espacio is named too: a folder of another space opened under its address is refused, not shown as the person's own.
+ */
+export function spaceApis(spaceId: string, enabled = true): SpaceApis {
+  if (!enabled && spaceId === personalSpaceId) return unscopedApis;
   const known = bySpace.get(spaceId);
   if (known) return known;
+  const client = clientForSpace(spaceId);
   const apis: SpaceApis = {
-    albums: createAlbumsApi(request, spaceId),
+    albums: createAlbumsApi(client.request, spaceId),
     drive: createDriveApi(spaceId),
-    importFromTelegram: (request) => importFromTelegram({ ...request, space_id: spaceId }),
-    photos: createPhotosApi(request, spaceId),
+    importFromTelegram: (request) => importFromTelegram({ ...request, space_id: spaceId }, client),
+    photos: createPhotosApi(client.request, spaceId),
     search: createSearchApi({}, spaceId),
     trash: createTrashApi(spaceId),
   };

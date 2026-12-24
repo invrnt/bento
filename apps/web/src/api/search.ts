@@ -1,5 +1,5 @@
 import type { ApiClientOptions } from "./client";
-import { apiClient, createApiClient } from "./client";
+import { apiClient, clientForSpace, createApiClient } from "./client";
 import type { Narrow, Override } from "./derive";
 import type * as Api from "./generated/schema";
 
@@ -71,7 +71,8 @@ export type SearchApi = {
 
 /** `spaceId`: the space searched when a request names none. */
 export function createSearchApi(options: ApiClientOptions = {}, spaceId?: string): SearchApi {
-  const client = options.baseUrl || options.fetcher ? createApiClient(options) : apiClient;
+  const base = options.baseUrl || options.fetcher ? createApiClient(options) : apiClient;
+  const client = spaceId ? clientForSpace(spaceId, base) : base;
 
   return {
     search(request) {

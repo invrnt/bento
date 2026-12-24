@@ -53,6 +53,19 @@ describe("loadSpaces", () => {
     );
   });
 
+  it("asks an engine without `enabled` for the joins once, and again only if it says they are on", async () => {
+    const answer = vi.fn(async () => list());
+    const listJoins = vi.fn(async (): Promise<{ items: [] }> => Promise.reject(disabled()));
+    const probe = { off: false };
+    await loadSpaces({ list: answer, listJoins }, probe);
+    await expect(loadSpaces({ list: answer, listJoins }, probe)).resolves.toEqual(disabledSpaces);
+    expect(listJoins).toHaveBeenCalledTimes(1);
+
+    answer.mockResolvedValue(list({ enabled: true }));
+    listJoins.mockResolvedValue({ items: [] });
+    await expect(loadSpaces({ list: answer, listJoins }, probe)).resolves.toMatchObject({ enabled: true });
+  });
+
   it("does not take an unreachable engine for spaces being off", async () => {
     const offline = async () => Promise.reject(new TypeError("Failed to fetch"));
     await expect(loadSpaces({ list: offline, listJoins: offline })).rejects.toThrow("Failed to fetch");
@@ -117,6 +130,7 @@ describe("space model", () => {
     expect(attentionText(makeSpace())).toBeNull();
     expect(endedText(makeSpace({ state: "removed" }))).toBe("Ana te quitó de Familia");
     expect(endedText(makeSpace({ state: "closed" }))).toBe("Ana eliminó Familia");
+    expect(endedText(makeSpace({ state: "left" }))).toBe("Saliste de Familia");
   });
 
   it("names who added something only when it is known", () => {

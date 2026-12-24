@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../../api/client";
 import { App } from "../../app/App";
 import { clearToasts } from "../../components/Toast";
+import { rememberSpaceId } from "../../lib/spacePath";
 import type { FakeRequest } from "../core/testkit";
-import { FakeHttpError, fakeApi, installMemoryStorage } from "../core/testkit";
+import { FakeHttpError, fakeApi, installBridge, installMemoryStorage, removeBridge } from "../core/testkit";
 import { makePhotoAsset } from "../photos/fixtures";
 import { makeSpace, personalSpace } from "./fixtures";
 
@@ -52,6 +53,7 @@ afterEach(() => {
   cleanup();
   act(() => clearToasts());
   vi.restoreAllMocks();
+  removeBridge();
   window.history.pushState({}, "", "/");
 });
 
@@ -76,7 +78,7 @@ describe("App with shared spaces", () => {
     expect(window.localStorage.getItem("bento:space")).toBe("spc_fam");
   });
 
-  it("switches with Ctrl+3 and ignores the answers of the space that was left", async () => {
+  it("switches with Ctrl+3 in the desktop app and ignores the answers of the space that was left", async () => {
     let answerFamily: (value: unknown) => void = () => undefined;
     routeApi({
       "GET /photos/timeline": (request: FakeRequest) =>
@@ -86,6 +88,7 @@ describe("App with shared spaces", () => {
             })
           : timelineOf("club.jpg"),
     });
+    installBridge();
     window.history.pushState({}, "", "/spaces/spc_fam/photos");
     render(<App />);
     await switcher();
@@ -108,6 +111,72 @@ describe("App with shared spaces", () => {
     expect(await screen.findByText("Ana te quitó de Familia")).toBeInTheDocument();
   });
 
+  it("leaves Ctrl+3 to the browser outside the desktop app", async () => {
+    routeApi({ "GET /photos/timeline": timelineOf("cena.jpg") });
+    window.history.pushState({}, "", "/spaces/spc_fam/photos");
+    render(<App />);
+    await switcher();
+    // `fireEvent` answers false when the page took the key.
+    expect(fireEvent.keyDown(document, { ctrlKey: true, key: "3" })).toBe(true);
+    expect(window.location.pathname).toBe("/spaces/spc_fam/photos");
+  });
+
+  it("names Mi espacio in its own requests", async () => {
+    const asked: Array<string | null> = [];
+    routeApi({
+      "GET /photos/timeline": (request: FakeRequest) => {
+        asked.push(request.query.get("space"));
+        return timelineOf("cena.jpg");
+      },
+    });
+    window.history.pushState({}, "", "/photos");
+    render(<App />);
+    expect(await screen.findByRole("gridcell", { name: "cena.jpg" })).toBeInTheDocument();
+    expect(new Set(asked)).toEqual(new Set(["personal"]));
+  });
+
+  it("opens the personal pages of a notification in Mi espacio", async () => {
+    let emit: (request: unknown) => void = () => undefined;
+    installBridge({
+      onNavigate: vi.fn((listener) => {
+        emit = listener;
+        return vi.fn();
+      }),
+    });
+    routeApi({ "GET /photos/timeline": timelineOf("cena.jpg") });
+    window.history.pushState({}, "", "/spaces/spc_fam/photos");
+    render(<App />);
+    await switcher();
+    act(() => emit({ target: "drive" }));
+    expect(window.location.pathname).toBe("/drive");
+    act(() => emit({ spaceId: "spc_club", target: "space-people" }));
+    expect(window.location.pathname).toBe("/spaces/spc_club/people");
+  });
+
+  it("keeps the pages of the device free of what happens to a space", async () => {
+    const downloading = makeSpace({ bootstrap: { done: 1240, total: 3000 } });
+    routeApi({ "GET /spaces": { can_create: true, enabled: true, items: [personalSpace, downloading], limit: 4 } });
+    rememberSpaceId("spc_fam");
+    window.history.pushState({}, "", "/activity");
+    render(<App />);
+    expect(await switcher()).toHaveAccessibleName(/^Espacio actual: Familia/);
+    expect(screen.queryByText("Descargando Familia…")).not.toBeInTheDocument();
+    expect(document.title).not.toContain("Familia");
+  });
+
+  it("opens Actividad when the spaces cannot be read", async () => {
+    routeApi({
+      "GET /spaces": () => {
+        throw new FakeHttpError(500, "internal_error");
+      },
+    });
+    rememberSpaceId("spc_fam");
+    window.history.pushState({}, "", "/activity");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Actividad" })).toBeInTheDocument();
+    expect(screen.queryByText(/No se pudo abrir el espacio/)).not.toBeInTheDocument();
+  });
+
   it("shows the download of a space inside it", async () => {
     const downloading = makeSpace({ bootstrap: { done: 1240, total: 3000 } });
     routeApi({ "GET /spaces": { can_create: true, enabled: true, items: [personalSpace, downloading], limit: 4 } });
@@ -115,6 +184,70 @@ describe("App with shared spaces", () => {
     render(<App />);
     expect(await screen.findByText("Descargando Familia…")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Descargando Familia…" })).toBeInTheDocument();
+  });
+});
+
+describe("an invitation", () => {
+  const stored = () =>
+    [
+      JSON.stringify(window.history.state),
+      window.location.href,
+      ...Array.from({ length: window.localStorage.length }, (_, index) => window.localStorage.key(index) ?? "").map(
+        (key) => window.localStorage.getItem(key),
+      ),
+    ].join(" ");
+
+  it("leaves the address at once", async () => {
+    routeApi({});
+    window.history.pushState({}, "", "/invite#v=1&d=secreto");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Invitación" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/invite");
+    expect(stored()).not.toContain("secreto");
+  });
+
+  it("waits in the desktop app until the spaces are known, on the page that was open", async () => {
+    let emit: (link: unknown) => void = () => undefined;
+    let answer: (list: unknown) => void = () => undefined;
+    installBridge({
+      onDeepLink: vi.fn((listener) => {
+        emit = listener;
+        return vi.fn();
+      }),
+    });
+    routeApi({
+      "GET /spaces": () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    window.history.pushState({}, "", "/activity");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Actividad" })).toBeInTheDocument();
+    act(() => emit({ kind: "invite", link: "bento://invite?v=1&d=secreto" }));
+    expect(window.location.pathname).toBe("/activity");
+
+    await act(async () => answer({ can_create: true, enabled: true, items: [personalSpace], limit: 4 }));
+    expect(await screen.findByRole("heading", { name: "Invitación" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/invite");
+    expect(stored()).not.toContain("secreto");
+  });
+
+  it("is dropped without a word when spaces are off", async () => {
+    let emit: (link: unknown) => void = () => undefined;
+    installBridge({
+      onDeepLink: vi.fn((listener) => {
+        emit = listener;
+        return vi.fn();
+      }),
+    });
+    routeApi({ "GET /spaces": { can_create: false, enabled: false, items: [personalSpace], limit: 4 } });
+    window.history.pushState({}, "", "/activity");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Actividad" })).toBeInTheDocument();
+    await act(async () => emit({ kind: "invite", link: "bento://invite?v=1&d=secreto" }));
+    expect(window.location.pathname).toBe("/activity");
+    expect(screen.getByRole("heading", { level: 1, name: "Actividad" })).toBeInTheDocument();
   });
 });
 

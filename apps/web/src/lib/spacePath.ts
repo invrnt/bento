@@ -51,16 +51,17 @@ export function switchSpaceHref(pathname: string, search: string, spaceId: strin
   return spaceHref(`/${section}${section === "search" ? search : ""}`, spaceId);
 }
 
+/** Of this window: another one that changes space does not move this one. Storage only says where a new one starts. */
+let windowSpaceId: string | null = null;
+
 /** The space the last library page was in, for the pages that have none (Ajustes, Actividad) and the next launch. */
 export function rememberedSpaceId(): string {
-  try {
-    return window.localStorage.getItem(storageKey) || personalSpaceId;
-  } catch {
-    return personalSpaceId;
-  }
+  windowSpaceId ??= storedSpaceId();
+  return windowSpaceId;
 }
 
 export function rememberSpaceId(spaceId: string): void {
+  windowSpaceId = spaceId;
   try {
     if (spaceId === personalSpaceId) window.localStorage.removeItem(storageKey);
     else window.localStorage.setItem(storageKey, spaceId);
@@ -76,6 +77,14 @@ export function currentSpaceId(pathname: string = window.location.pathname): str
 /** `href` in the space on screen: what every link and navigation of the library uses. */
 export function currentSpaceHref(href: string): string {
   return spaceHref(href, currentSpaceId());
+}
+
+function storedSpaceId(): string {
+  try {
+    return window.localStorage.getItem(storageKey) || personalSpaceId;
+  } catch {
+    return personalSpaceId;
+  }
 }
 
 function pathOf(href: string): string {

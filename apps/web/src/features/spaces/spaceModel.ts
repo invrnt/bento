@@ -80,6 +80,7 @@ export function spaceDetail(space: Space): string {
 /** "Ana te quitó de Familia": why a space is no longer here. */
 export function endedText(space: Space): string {
   const name = spaceName(space);
+  if (space.state === "left") return formatMessage("spaces.ended.left", { name });
   const owner = space.owner?.name?.trim();
   if (owner && space.state === "removed") return formatMessage("spaces.ended.removed", { name, owner });
   if (owner && space.state === "closed") return formatMessage("spaces.ended.closed", { name, owner });

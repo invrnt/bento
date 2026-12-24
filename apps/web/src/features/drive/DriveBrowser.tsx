@@ -241,6 +241,7 @@ export function DriveBrowser({
     api,
     breadcrumbs,
     browserTabs,
+    currentSpaceId: space.id,
     currentSpaceName: space.name,
     cut: clipboard.cut,
     dialog,

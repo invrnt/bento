@@ -1,4 +1,4 @@
-import { absoluteApiPath, apiClient } from "./client";
+import { absoluteApiPath, apiClient, clientForSpace } from "./client";
 import type { Flat, Loose, Override } from "./derive";
 import type * as Api from "./generated/schema";
 
@@ -155,21 +155,22 @@ export type DriveApi = {
   uploadLocalFile?: (input: { folderId: string | null; path: string }) => Promise<DriveAsset>;
 };
 
-/** The drive routes of one space; without `spaceId` they send none, which means the personal one. */
+/** The drive routes of one space; without `spaceId` they send none: the engine takes the folder's own, or the personal one. */
 export function createDriveApi(spaceId?: string): DriveApi {
+  const client = spaceId ? clientForSpace(spaceId) : apiClient;
   const spaceBody = spaceId ? { space_id: spaceId } : {};
   return {
     createFolder({ name, parentId }) {
-      return apiClient.request<DriveFolder>("/drive/folders", {
+      return client.request<DriveFolder>("/drive/folders", {
         body: { name, parent_id: parentId, ...spaceBody },
         method: "POST",
       });
     },
     deleteAsset(assetId) {
-      return apiClient.request<DriveAsset>(`/assets/${encodeURIComponent(assetId)}`, { method: "DELETE" });
+      return client.request<DriveAsset>(`/assets/${encodeURIComponent(assetId)}`, { method: "DELETE" });
     },
     deleteFolder(folderId) {
-      return apiClient.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}`, { method: "DELETE" });
+      return client.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}`, { method: "DELETE" });
     },
     downloadUrl(assetId) {
       return absoluteApiPath(`/assets/${encodeURIComponent(assetId)}/download`);
@@ -192,28 +193,28 @@ export function createDriveApi(spaceId?: string): DriveApi {
         params.set("space", spaceId);
       }
 
-      return apiClient.request<DriveItemsResponse>(`/drive/items?${params.toString()}`);
+      return client.request<DriveItemsResponse>(`/drive/items?${params.toString()}`);
     },
     moveAsset({ assetId, folderId }) {
-      return apiClient.request<DriveAsset>(`/drive/items/${encodeURIComponent(assetId)}/move`, {
+      return client.request<DriveAsset>(`/drive/items/${encodeURIComponent(assetId)}/move`, {
         body: { folder_id: folderId },
         method: "POST",
       });
     },
     moveFolder({ folderId, parentId }) {
-      return apiClient.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}`, {
+      return client.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}`, {
         body: { parent_id: parentId },
         method: "PATCH",
       });
     },
     pinFolder({ folderId, position }) {
-      return apiClient.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}/pin`, {
+      return client.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}/pin`, {
         body: position === undefined ? {} : { position },
         method: "PUT",
       });
     },
     planUpload({ gitignores, paths }) {
-      return apiClient.request<DriveUploadPlan>("/drive/upload-plan", { body: { gitignores, paths }, method: "POST" });
+      return client.request<DriveUploadPlan>("/drive/upload-plan", { body: { gitignores, paths }, method: "POST" });
     },
     previewUrl(assetId) {
       return absoluteApiPath(`/assets/${encodeURIComponent(assetId)}/preview`);
@@ -223,22 +224,22 @@ export function createDriveApi(spaceId?: string): DriveApi {
       if (spaceId) {
         params.set("space", spaceId);
       }
-      return apiClient.request<DriveQuickAccess>(`/drive/quick-access?${params.toString()}`);
+      return client.request<DriveQuickAccess>(`/drive/quick-access?${params.toString()}`);
     },
     renameAsset({ assetId, name }) {
-      return apiClient.request<DriveAsset>(`/drive/items/${encodeURIComponent(assetId)}`, {
+      return client.request<DriveAsset>(`/drive/items/${encodeURIComponent(assetId)}`, {
         body: { name },
         method: "PATCH",
       });
     },
     renameFolder({ folderId, name }) {
-      return apiClient.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}`, {
+      return client.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}`, {
         body: { name },
         method: "PATCH",
       });
     },
     resolvePath(path) {
-      return apiClient.request<DriveResolved>(
+      return client.request<DriveResolved>(
         `/drive/resolve?${new URLSearchParams(spaceId ? { path, space: spaceId } : { path }).toString()}`,
       );
     },
@@ -254,13 +255,13 @@ export function createDriveApi(spaceId?: string): DriveApi {
         params.set("space", space);
       }
 
-      return apiClient.request<DriveSearchResponse>(`/search?${params.toString()}`);
+      return client.request<DriveSearchResponse>(`/search?${params.toString()}`);
     },
     thumbnailUrl(assetId) {
       return absoluteApiPath(`/assets/${encodeURIComponent(assetId)}/thumbnail`);
     },
     unpinFolder(folderId) {
-      return apiClient.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}/pin`, { method: "DELETE" });
+      return client.request<DriveFolder>(`/drive/folders/${encodeURIComponent(folderId)}/pin`, { method: "DELETE" });
     },
     async uploadFiles({ files, folderId }) {
       const uploads = files.map((file) => {
@@ -274,7 +275,7 @@ export function createDriveApi(spaceId?: string): DriveApi {
           body.set("space_id", spaceId);
         }
 
-        return apiClient.request<DriveAsset>("/assets/upload", {
+        return client.request<DriveAsset>("/assets/upload", {
           body,
           method: "POST",
         });
@@ -283,7 +284,7 @@ export function createDriveApi(spaceId?: string): DriveApi {
       return Promise.all(uploads);
     },
     uploadLocalFile({ folderId, path }) {
-      return apiClient.request<DriveAsset>("/assets/upload-local", {
+      return client.request<DriveAsset>("/assets/upload-local", {
         body: { folder_id: folderId, mode: "drive", path, ...spaceBody },
         method: "POST",
       });

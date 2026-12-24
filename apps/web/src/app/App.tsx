@@ -18,7 +18,7 @@ import { PairingRequestsBanner } from "../features/pairing/PairingRequestsBanner
 import { KeyboardShortcutsHelp } from "../features/shortcuts/KeyboardShortcutsDialog";
 import { CreateSpaceDialog } from "../features/spaces/create/CreateSpaceDialog";
 import { InvitePage } from "../features/spaces/join/InvitePage";
-import { inviteHref, inviteLinkFromLocation } from "../features/spaces/join/inviteLink";
+import { inviteLink, inviteLinkFromLocation, invitePath } from "../features/spaces/join/inviteLink";
 import { SpacePeoplePage } from "../features/spaces/people/SpacePeoplePage";
 import { SpaceProvider } from "../features/spaces/SpaceContext";
 import { SpaceNotice } from "../features/spaces/SpaceNotice";
@@ -28,7 +28,7 @@ import { useSpaceRouting } from "../features/spaces/useSpaceRouting";
 import { UpdatePrompt } from "../features/updates/UpdatePrompt";
 import { t } from "../i18n/dictionary";
 import { navigateToSpace } from "../lib/navigation";
-import { currentSpaceHref, splitSpacePath } from "../lib/spacePath";
+import { currentSpaceHref, isDevicePath, splitSpacePath } from "../lib/spacePath";
 import { ActivityRoute } from "../routes/activity";
 import { AlbumsRoute } from "../routes/albums";
 import { AlbumDetailRoute } from "../routes/albumsDetail";
@@ -54,12 +54,21 @@ import { TrashRoute } from "../routes/trash";
 import { ConnectedActivityStatusPill, ConnectedSidebarStatus, useDesktopNavigation } from "./status";
 
 const defaultRoute = "/photos";
+/** How long the library waits for the first list of spaces: an engine that is busy may not hang the window. */
+const spacesPatienceMs = 3_000;
+
+/** A page asked for without a space is of Mi espacio, whichever is on screen. */
+const openFromDesktop = (href: string) => navigateToSpace(personalSpaceId, href);
 
 export function App() {
   const [location, setLocation] = useState(() => currentLocation());
   const { gate, refresh, setGate } = useAppGate();
   const [firstRunStart, setFirstRunStart] = useState<FirstRunProps["initialStep"]>("welcome");
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
+  // The link of an invitation, a secret: in memory until it is used or left, never in history, storage or a log.
+  const [invitation, setInvitation] = useState<string | null>(null);
+  // It came from the desktop host while something else was on screen: opens once shared spaces are known to be on.
+  const [invitationWaits, setInvitationWaits] = useState(false);
   const readLocation = useCallback(() => setLocation(currentLocation()), []);
   const space = useSpaceRouting({
     onReplaced: readLocation,
@@ -74,8 +83,16 @@ export function App() {
   // Without shared spaces `/invite` is an unknown page, as it always was.
   const route = isInvite && !spacesOn ? notFoundRoute : found;
   const onInviteRoute = isInvite && spacesOn;
-  const inviteUnknown = isInvite && !space.data && !space.failed;
   const onJoinRoute = route.titleKey === "route.join.title";
+  // Ajustes and Actividad are of the device: they work whatever happens with the spaces.
+  const devicePage = isDevicePath(location.pathname);
+  // Until the list says whether spaces are on, a page would not know how to ask for what is of Mi espacio.
+  const [patient, setPatient] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPatient(false), spacesPatienceMs);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const undecided = !space.data && !space.failed && (isInvite || (patient && !devicePage && gate.kind === "app"));
 
   const navigate = useCallback(
     (href: string) => {
@@ -95,12 +112,35 @@ export function App() {
   useEffect(
     () =>
       onDeepLink((link) => {
-        const href = link.kind === "join" ? `/join?c=${encodeURIComponent(link.code)}` : inviteHref(link.link);
-        if (href) navigate(href);
+        if (link.kind === "join") {
+          navigate(`/join?c=${encodeURIComponent(link.code)}`);
+          return;
+        }
+        const invited = inviteLink(link.link);
+        if (!invited) return;
+        setInvitation(invited);
+        setInvitationWaits(true);
       }),
     [navigate],
   );
-  useDesktopNavigation(navigate);
+  useDesktopNavigation(openFromDesktop);
+
+  const arrivedLink = isInvite ? inviteLinkFromLocation(location.search, location.hash) : null;
+  useEffect(() => {
+    if (!arrivedLink) return;
+    setInvitation(arrivedLink);
+    window.history.replaceState({}, "", invitePath);
+    readLocation();
+  }, [arrivedLink, readLocation]);
+
+  const spacesKnown = space.data !== null;
+  useEffect(() => {
+    if (!spacesKnown || !invitation) return;
+    // With shared spaces off an invitation is nothing to this app: whatever was on screen stays.
+    if (!spacesOn) setInvitation(null);
+    else if (invitationWaits && window.location.pathname !== invitePath) navigate(invitePath);
+    setInvitationWaits(false);
+  }, [invitation, invitationWaits, navigate, spacesKnown, spacesOn]);
 
   const showingFirstRun = gate.kind === "first-run" && !onJoinRoute && !onInviteRoute;
   useStarPrompt(gate.kind === "app" && !onJoinRoute && !onInviteRoute);
@@ -110,7 +150,7 @@ export function App() {
     document.documentElement.dataset.gate = onJoinRoute ? "join" : onInviteRoute ? "invite" : gate.kind;
   }, [gate.kind, onInviteRoute, onJoinRoute]);
 
-  const sharedName = space.shared ? spaceName(space.shared) : null;
+  const sharedName = space.shared && !devicePage ? spaceName(space.shared) : null;
   useEffect(() => {
     const page = showingFirstRun ? t("firstRun.documentTitle") : t(route.titleKey);
     document.title = [page, showingFirstRun ? null : sharedName, t("app.brand")].filter(Boolean).join(" · ");
@@ -122,16 +162,23 @@ export function App() {
 
   async function enterLibrary() {
     await refresh();
+    navigate(invitation && spacesOn ? invitePath : defaultRoute);
+  }
+
+  /** Back to the library without the invitation, if there was one. */
+  function leaveInvitation() {
+    setInvitation(null);
     navigate(defaultRoute);
   }
 
   async function keepLocal() {
     await chooseLocalMode();
     setGate({ kind: "app", vault: null });
-    navigate(defaultRoute);
+    leaveInvitation();
   }
 
   async function openSpace(spaceId: string) {
+    setInvitation(null);
     await space.refresh();
     navigateToSpace(spaceId);
   }
@@ -155,7 +202,7 @@ export function App() {
     });
   }
 
-  if (gate.kind === "loading" || (inviteUnknown && gate.kind !== "unavailable")) {
+  if (gate.kind === "loading" || (undecided && gate.kind !== "unavailable")) {
     return (
       <div className="grid min-h-dvh place-items-center bg-tray">
         <LoadingState label={t("setup.loading")} />
@@ -203,9 +250,9 @@ export function App() {
   if (onInviteRoute) {
     return (
       <InvitePage
-        link={inviteLinkFromLocation(location.search, location.hash)}
+        link={arrivedLink ?? invitation}
         member={member}
-        onBack={() => navigate(defaultRoute)}
+        onBack={leaveInvitation}
         onOpenSpace={(spaceId) => void openSpace(spaceId)}
         onSetUp={() => {
           startSetup();
@@ -219,13 +266,14 @@ export function App() {
     return (
       <FirstRun
         initialStep={firstRunStart}
+        invitation={invitation}
         key={firstRunStart}
         onExistingVault={() => setGate({ kind: "locked" })}
         onFinish={() => void enterLibrary()}
         onJoin={() => navigate("/join")}
         onLocalOnly={() => {
           setGate({ kind: "app", vault: null });
-          navigate(defaultRoute);
+          leaveInvitation();
         }}
         reconnect={gate.reconnect}
       />
@@ -269,12 +317,14 @@ export function App() {
         }
         status={<ConnectedActivityStatusPill onNavigate={navigate} />}
       >
-        {vaultState === "bootstrapping" && space.spaceId === personalSpaceId ? <BootstrapBanner /> : null}
+        {vaultState === "bootstrapping" && (devicePage || space.spaceId === personalSpaceId) ? (
+          <BootstrapBanner />
+        ) : null}
         {vaultState === "ready" ? <PairingRequestsBanner /> : null}
-        {space.standing.kind === "ready" ? (
+        {devicePage || space.standing.kind === "ready" ? (
           // A new space is a new page: cursors, selection, clipboard and answers on their way go with the old one.
-          <Fragment key={space.spaceId}>
-            {space.shared ? (
+          <Fragment key={devicePage ? "device" : space.spaceId}>
+            {space.shared && !devicePage ? (
               <SpaceNotice notReady={space.notReady} onRetry={space.retryNotReady} space={space.shared} />
             ) : null}
             <RouteContent
