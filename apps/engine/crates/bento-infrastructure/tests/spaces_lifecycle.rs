@@ -1213,10 +1213,13 @@ async fn a_space_telegram_does_not_answer_for_delays_only_itself() {
     let carlos = world.person("carlos", CARLOS).await;
     let slow = create_space(&ana).await;
     let other = ana.spaces().create("Trabajo", "amber", None).await.unwrap().space_id;
+    settle(&[&ana]).await;
     let view = ask_to_join(&ana, &carlos, &slow).await;
     approve(&ana, &carlos, &slow, &view.invite.id).await;
 
-    // Carlos has not introduced himself, so the next pass asks for the participants, and gets no answer.
+    // Carlos has not introduced himself. Once it is time to look for him again, the next pass asks for the participants
+    // of both channels, and gets no answer about the second.
+    world.clock.advance(31.0 * 60.0);
     let answer = Arc::new(Semaphore::new(0));
     let channel = ana.context(&slow).await.layout.files_channel_id;
     *ana.faults.unanswered.lock() = Some((channel, answer.clone()));
@@ -1227,7 +1230,7 @@ async fn a_space_telegram_does_not_answer_for_delays_only_itself() {
     assert!(report.pending);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     let waits = async {
-        while lists() == before {
+        while lists() < before + 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };

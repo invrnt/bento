@@ -997,7 +997,7 @@ async fn two_people_share_folders_albums_and_the_trash_and_see_who_did_what() {
         assert!(items(&trash).is_empty(), "{trash}");
     }
 
-    // The month does not come back on Ana's device: a later photo of it shows at the root there.
+    // A later photo of that month brings it back for both, made by whoever added it.
     let later = upload(
         &carlos.app,
         "IMG_20250610_120000.png",
@@ -1011,11 +1011,12 @@ async fn two_people_share_folders_albums_and_the_trash_and_see_who_did_what() {
     let later = text_id(&later);
     upload_originals(&carlos.app.settings, &[later.as_str()]).await;
     settle(&[&carlos, &ana]).await;
-    let listing = ana.get(&root).await.expect(200);
-    assert!(
-        items(&listing).iter().any(|item| item["id"] == later.as_str()),
-        "{listing}"
-    );
+    for person in [&ana, &carlos] {
+        let inside = person.get(&format!("/drive/items?folder_id={month}")).await.expect(200);
+        let ids: Vec<String> = items(&inside).iter().map(text_id).collect();
+        assert_eq!(ids, [later.as_str()], "{inside}");
+        assert_eq!(creator_of(person, &month), Some(CARLOS));
+    }
 }
 
 #[tokio::test]
