@@ -263,9 +263,10 @@ creation of `apps/web` bound to the space on screen. How it works:
   on screen is of each window; `localStorage` only says where a new window starts. The pages of the device show nothing
   of a space and open even when `GET /spaces` fails.
 - `useSpaceApis()` (`features/spaces/SpaceContext.tsx`) gives the API clients bound to a space, so an upload keeps the
-  one it started in. While spaces are on, Mi espacio is named too (`space=personal`), so a folder of another space opened
-  under its address is refused with `space_mismatch`. Photos and albums are asked for by id: `useEntitySpace` moves the
-  page to the address of their space. A refusal reaches `onApiError` with the space it was asked for. The page is remounted when the space changes: cursors, selection, clipboard and late answers go.
+  one it started in. While spaces are on, Mi espacio is named too (`space=personal`), so a folder of another space
+  opened under its address is refused with `space_mismatch`. Photos and albums are asked for by id: `useEntitySpace`
+  moves the page to the address of their space. A refusal reaches `onApiError` with the space it was asked for. The
+  page is remounted when the space changes: cursors, selection, clipboard and late answers go.
 - The link of an invitation lives in the memory of `App` only: `/invite#…` becomes `/invite` at once, a link from the
   desktop host waits until spaces are known to be on, and setup comes back to it when it ends.
 - `Ctrl/⌘ 1…5` works, and is announced, in the desktop app only: a browser keeps those keys for its tabs.

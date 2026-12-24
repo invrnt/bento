@@ -463,11 +463,7 @@ function TrashRow({
             {meta}
             <span className="sm:hidden"> · {purgeText}</span>
           </span>
-          {note ? (
-            <span className="line-clamp-2 text-xs text-ink-muted">
-              {note}
-            </span>
-          ) : null}
+          {note ? <span className="line-clamp-2 text-xs text-ink-muted">{note}</span> : null}
         </div>
         <span
           className={cx(
