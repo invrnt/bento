@@ -319,9 +319,13 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   and deleted last. A finished invitation that still has it is closed again on the next pass: waiting requests are
   turned down, both links revoked, and an approved account without a `member` row taken out of the channels (next
   point). `space.hello.<id>` goes last and marks a closing that is not done.
-- **Put out, or banned.** Keys are only ever sealed to the ones an account introduced itself with. So an approved account
-  that is in no `member` row and wrote no hello for that invitation never had one, and what it could see in the channels
-  is ciphertext. It is *put out*: a ban with an end (10 minutes) that is lifted at once. If the device stops between the
+- **Put out, or banned.** What proves that an approved account never had a key is the registry: a grant is only posted to
+  someone whose `member` row is settled in the channel, and nobody is put out until this device read the channel to its
+  end, misses no key, and its registry has everyone the channel names (`knows_everyone`). An account without a `member`
+  row then was given nothing, and what it could see is ciphertext. That check must never be relaxed. The absence of a
+  hello proves nothing by itself, because a guest can delete their own; a hello that is there only adds doubt, since
+  another owner device may be about to register them. So an account in no `member` row, and with no sign of being on its
+  way to one, is *put out*: a ban with an end (10 minutes) that is lifted at once. If the device stops between the
   two, or Telegram refuses the second, the ban ends by itself; so nobody is left out by a crash, and a new link and a new
   approval let them in. The permanent ban stays for everyone who was registered or removed, and whenever this device
   cannot rule out that they got, or are getting, a key: a hello of theirs, a grant that names them, hellos passed over for
@@ -339,7 +343,13 @@ lives in three places: the *steps* (`space.steps`: creation, removals, re-keys, 
   before it was made, or given new keys by it), and so does a registered member still in the channels when nobody won
   (readmission). Nobody is put out, banned or removed this way until this device's space cursor is at the end of the channel and
   no key is missing: another owner device may have registered them. Until then the invitation is not done closing. A device that put an account out watches until 7 days after the expiry for a `member` row
-  another device wrote without knowing, and removes that member.
+  another device wrote without knowing, and removes that member if they are not in the channels. One who is there stays:
+  a newer invitation normally let them in, and nothing left of the old one can prove otherwise.
+- **An owner device that has not heard of a cancellation** does not undo it. It approves a waiting request only while
+  Telegram still takes the link of that invitation (cancelling revokes it), and `promote_member` answers `false` for
+  someone who is not in the channel instead of promoting them, because `channels.editAdmin` can add people. The check and
+  the promotion are two requests: someone put out exactly between them would be back in the channels, until that device
+  hears of the cancellation and puts them out, or if they were registered meanwhile, until the owner removes them.
 - **Hellos kept.** The first authentic one of each account, 50 in all, since anyone with the link can claim any account.
   Active members and the approved account take the place of the last stranger. A device that reads an approval after it
   passed over hellos for lack of room reads the channel again, once.

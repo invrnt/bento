@@ -150,15 +150,21 @@ impl SpaceTransportPort for FakeSpaceTransport {
         }
     }
 
-    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError> {
+    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<bool, DomainError> {
         let rights = FakeAdminRights {
             post: true,
             ..FakeAdminRights::default()
         };
         self.session
-            .call_as(move |cloud, actor| cloud.edit_admin(channel_id, user_id, Some(&rights), Some(actor)))
-            .await?;
-        Ok(())
+            .call_as(move |cloud, actor| {
+                let people = cloud.participants(channel_id, Some(actor))?;
+                if !people.iter().any(|person| person.user_id == user_id) {
+                    return Ok(false);
+                }
+                cloud.edit_admin(channel_id, user_id, Some(&rights), Some(actor))?;
+                Ok(true)
+            })
+            .await
     }
 
     async fn remove_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError> {
@@ -375,7 +381,7 @@ mod tests {
         let link = owner.export_join_link(channel_id, "Bento", in_a_day()).await.unwrap();
         member.request_join(&hash_of(&link)).await.unwrap();
         assert!(owner.decide_join_request(channel_id, user_id, true).await.unwrap());
-        owner.promote_member(channel_id, user_id).await.unwrap();
+        assert!(owner.promote_member(channel_id, user_id).await.unwrap());
     }
 
     #[tokio::test]
@@ -454,9 +460,10 @@ mod tests {
         assert!(owner.list_join_requests(sync, &link).await.unwrap().is_empty());
         assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::Subscriber);
         for _ in 0..2 {
-            owner.promote_member(sync, CARLOS).await.unwrap();
+            assert!(owner.promote_member(sync, CARLOS).await.unwrap());
         }
-        assert!(owner.promote_member(sync, BETO).await.is_err());
+        assert!(!owner.promote_member(sync, BETO).await.unwrap());
+        assert_eq!(other.my_role(sync).await.unwrap(), ChannelRole::None);
         assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::Admin);
         assert_eq!(
             member.request_join(&hash).await.unwrap(),
@@ -514,6 +521,7 @@ mod tests {
         for _ in 0..2 {
             owner.put_out_member(sync, CARLOS, in_a_day()).await.unwrap();
         }
+        assert!(!owner.promote_member(sync, CARLOS).await.unwrap());
         assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::None);
         admit(&owner, &member, sync, CARLOS).await;
         assert_eq!(member.my_role(sync).await.unwrap(), ChannelRole::Admin);

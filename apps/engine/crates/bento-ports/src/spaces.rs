@@ -286,8 +286,10 @@ pub trait SpaceTransportPort: Send + Sync {
     /// `false` when that person has no request waiting (approved or dismissed already, or withdrawn).
     async fn decide_join_request(&self, channel_id: i64, user_id: i64, approve: bool) -> Result<bool, DomainError>;
 
-    /// Make a subscriber an administrator who can only post.
-    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError>;
+    /// Make a subscriber an administrator who can only post. `false`, and nothing is done, for someone who is not in the
+    /// channel now (never was, left, or was banned): Telegram itself may add the person it is asked to promote, so every
+    /// adapter looks first.
+    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<bool, DomainError>;
 
     /// Take away every right and ban the person from the channel for good. Also succeeds for someone who is no longer
     /// in it; a channel that is gone is an error. Fails with `CHANNEL_NOT_LISTED` when it could not be located.

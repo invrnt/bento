@@ -79,7 +79,8 @@ impl FakeTelegramCloud {
         Ok(chatstate::chat_view(&payload, viewer))
     }
 
-    /// `channels.editAdmin`: promote a participant, change its rights, or demote it (None / no rights).
+    /// `channels.editAdmin`: promote a participant, change its rights, or demote it (None / no rights). As Telegram may,
+    /// it adds whoever it promotes that is not in the chat, unless they are banned.
     ///
     /// Needs the creator or `add_admins`; an admin grants only rights it has and edits only admins it promoted.
     pub fn edit_admin(
@@ -96,11 +97,26 @@ impl FakeTelegramCloud {
             Some(own) if own.add_admins => own,
             _ => return Err(telegram_error(CHAT_ADMIN_REQUIRED)),
         };
-        let Some(target) = chatstate::member(&payload, user_id) else {
-            return Err(telegram_error(USER_NOT_PARTICIPANT));
-        };
-        let target_role = target.get("role").and_then(Value::as_str).unwrap_or("").to_owned();
-        let promoted_by = json_opt_int(target.get("promoted_by"));
+        let target = chatstate::member(&payload, user_id);
+        let joins = target.is_none();
+        let target_role = target
+            .and_then(|target| target.get("role"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let promoted_by = target.and_then(|target| json_opt_int(target.get("promoted_by")));
+        if joins {
+            if !rights.is_some_and(|rights| rights.any()) {
+                return Err(telegram_error(USER_NOT_PARTICIPANT));
+            }
+            self.require_account(user_id)?;
+            if chatstate::is_banned(&payload, user_id, self.now()) {
+                return Err(telegram_error(USER_KICKED));
+            }
+            if !chatstate::can_invite(&payload, viewer) {
+                return Err(telegram_error(CHAT_ADMIN_REQUIRED));
+            }
+        }
         if target_role == ChatRole::Creator.as_str() {
             return Err(telegram_error(USER_CREATOR));
         }
@@ -112,6 +128,14 @@ impl FakeTelegramCloud {
             if rights.is_some_and(|rights| !own.covers(rights)) {
                 return Err(telegram_error(RIGHT_FORBIDDEN));
             }
+        }
+        if joins {
+            let now = isoformat(&self.now());
+            object_mut(&mut payload, "requests").remove(&user_id.to_string());
+            object_mut(&mut payload, "members").insert(
+                user_id.to_string(),
+                Value::Object(member_record(ChatRole::Subscriber, &now, None, Some(viewer), None)),
+            );
         }
         if let Some(Value::Object(target)) = object_mut(&mut payload, "members").get_mut(&user_id.to_string()) {
             match rights.filter(|rights| rights.any()) {
@@ -939,7 +963,7 @@ mod tests {
         );
         expect_reason(
             cloud.edit_admin(chat_id, 777000999, Some(&post()), None),
-            USER_NOT_PARTICIPANT,
+            USER_ID_INVALID,
         );
         expect_reason(cloud.edit_admin(chat_id, ANA, Some(&post()), Some(ANA)), USER_CREATOR);
         let manager = FakeAdminRights {

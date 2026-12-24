@@ -189,7 +189,7 @@ impl SpaceTransportPort for FaultyTelegram {
             .await
     }
 
-    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError> {
+    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<bool, DomainError> {
         self.faults.run(self.inner.promote_member(channel_id, user_id)).await
     }
 

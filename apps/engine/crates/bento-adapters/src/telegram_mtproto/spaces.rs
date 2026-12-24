@@ -203,15 +203,20 @@ impl SpaceTransportPort for MtprotoSpaceTransport {
             .await
     }
 
-    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<(), DomainError> {
+    async fn promote_member(&self, channel_id: i64, user_id: i64) -> Result<bool, DomainError> {
         let session = &self.session;
         self.session
             .call(move |client| async move {
                 let peer = session.input_peer(&client, channel_id).await?;
-                let user = find_user(&client, &peer, user_id)
-                    .await?
-                    .ok_or_else(|| rpc_error(400, "USER_NOT_PARTICIPANT", None))?;
-                edit_admin(&client, &peer, &user, admin_rights(true)).await
+                let Some(user) = find_user(&client, &peer, user_id).await? else {
+                    return Ok(false);
+                };
+                // `editAdmin` can add people to a channel.
+                if !is_present(participant(&client, &peer, user.clone()).await)? {
+                    return Ok(false);
+                }
+                edit_admin(&client, &peer, &user, admin_rights(true)).await?;
+                Ok(true)
             })
             .await
     }
@@ -533,6 +538,15 @@ fn member_of(participant: &tl::enums::ChannelParticipant) -> Option<ChannelParti
         tl::enums::ChannelParticipant::Left(_) => return None,
     };
     Some(ChannelParticipant { user_id, role })
+}
+
+/// Whether Telegram's answer about someone says they are in the channel.
+fn is_present(found: Result<tl::enums::ChannelParticipant, MtprotoError>) -> Result<bool, MtprotoError> {
+    match found {
+        Ok(found) => Ok(member_of(&found).is_some()),
+        Err(error) if error.is("USER_NOT_PARTICIPANT") => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 async fn edit_admin(
@@ -997,7 +1011,14 @@ mod tests {
             rank: None,
         };
         assert_eq!(role(&banned.into()), None);
-        assert_eq!(role(&tl::types::ChannelParticipantLeft { peer }.into()), None);
+        let left: tl::enums::ChannelParticipant = tl::types::ChannelParticipantLeft { peer }.into();
+        assert_eq!(role(&left), None);
+
+        // Nobody else may be promoted: Telegram would add them.
+        assert!(is_present(Ok(admin(false))).unwrap());
+        assert!(!is_present(Ok(left)).unwrap());
+        assert!(!is_present(Err(rpc_error(400, "USER_NOT_PARTICIPANT", None))).unwrap());
+        assert!(is_present(Err(rpc_error(400, "CHANNEL_PRIVATE", None))).is_err());
     }
 
     #[test]

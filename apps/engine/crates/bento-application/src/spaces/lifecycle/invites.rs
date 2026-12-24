@@ -417,15 +417,20 @@ impl SharedSpaces {
         let _guard = self.locked().await;
         let context = self.owned(space_id).await?;
         let since = self.deps.clock.now() - Duration::days(INVITE_OUTCOME_DAYS);
-        let mut views = Vec::new();
-        for invite in self.deps.invites.invites(Some(space_id)).await? {
-            let finished = invite.state.is_finished();
-            let view = self.invite_view(&context, invite).await?;
+        let outcomes = self.outcomes(&self.parts(space_id)?).await?;
+        let mut recent = self.deps.invites.invites(Some(space_id)).await?;
+        // Before building any view: a space keeps the row of every invitation it ever had.
+        recent.retain(|invite| {
+            let written = outcomes
+                .get(&invite.id)
+                .filter(|outcome| outcome.explains(invite.state));
+            let ended = written.map_or(invite.completed_at, |outcome| outcome.finished_at);
             // When another device ended it, nobody here knows when: not before it was made.
-            let ended = view.outcome.as_ref().and_then(|outcome| outcome.finished_at);
-            if !finished || ended.unwrap_or(view.invite.created_at) >= since {
-                views.push(view);
-            }
+            !invite.state.is_finished() || ended.unwrap_or(invite.created_at) >= since
+        });
+        let mut views = Vec::with_capacity(recent.len());
+        for invite in recent {
+            views.push(self.invite_view(&context, invite).await?);
         }
         Ok(views)
     }
@@ -555,7 +560,7 @@ impl SharedSpaces {
             .publish_invite(&invite.id, &invite_fields(&invite))
             .await?;
         // The decision is taken; the reconciler repeats what Telegram did not take now.
-        if let Err(error) = self.admit_account(&context, user_id).await {
+        if let Err(error) = self.admit_account(&context, &invite, user_id).await {
             tracing::warn!("Could not admit an approved account yet ({})", error.code);
         }
         self.invite_view(&context, invite).await
@@ -758,7 +763,7 @@ impl SharedSpaces {
                     .finish_invite(context, parts, &mut invite, &progress, InviteResult::Expired)
                     .await;
             }
-            self.admit_account(context, user_id).await?;
+            self.admit_account(context, &invite, user_id).await?;
             return Ok(true);
         };
         match member {
@@ -1020,6 +1025,10 @@ impl SharedSpaces {
 
     /// Another device of the organizer may register someone this one put out of the channels, if it had not heard:
     /// that member can never open the space, so they are removed. Asks Telegram only once there is such a member.
+    ///
+    /// One who is in the channels stays, and the watch ends: somebody let them in, normally with a newer invitation,
+    /// and what this device still has of the old one cannot prove otherwise (its secret is gone, so a hello that names
+    /// it could be anyone's). What keeps a cancelled person out is [`SharedSpaces::admit_account`], not this.
     async fn watch_shut_out(
         &self,
         context: &SpaceContext,
@@ -1094,9 +1103,17 @@ impl SharedSpaces {
         Ok(())
     }
 
-    /// Let an approved account into both channels, with the right to post.
-    async fn admit_account(&self, context: &SpaceContext, user_id: i64) -> Result<(), DomainError> {
-        for channel_id in channels(context) {
+    /// Let an account approved for `invite` into both channels, with the right to post. Whatever has not reached a
+    /// channel yet is left for the next pass.
+    ///
+    /// Another device of the organizer may have cancelled the invitation and put this account out without this one
+    /// knowing. So it only lets in through a link Telegram still takes, and never promotes someone who is not there.
+    async fn admit_account(&self, context: &SpaceContext, invite: &InviteRow, user_id: i64) -> Result<(), DomainError> {
+        let Some(secret) = self.invite_secret(&invite.id).await? else {
+            // On its way from the device that made the invitation, or gone because another one ended it.
+            return Ok(());
+        };
+        for (channel_id, link) in channels_and_links(context, &secret) {
             let participants = self.deps.telegram.participants(channel_id).await?;
             let role = participants
                 .iter()
@@ -1106,17 +1123,39 @@ impl SharedSpaces {
                 ChannelRole::Admin | ChannelRole::Creator => continue,
                 ChannelRole::Subscriber => {}
                 ChannelRole::None => {
-                    // `false` (nothing to decide) is either an approval whose reply was lost or a request that did not
-                    // reach this channel yet: the promotion tells them apart.
-                    self.deps
+                    if self.is_revoked(link).await? {
+                        tracing::info!("The link of an approved invitation is revoked; nobody is let in with it");
+                        return Ok(());
+                    }
+                    // `false`: no request reached this channel yet, or the reply to its approval was lost; then they
+                    // are in the list next time.
+                    if !self
+                        .deps
                         .telegram
                         .decide_join_request(channel_id, user_id, true)
-                        .await?;
+                        .await?
+                    {
+                        continue;
+                    }
                 }
             }
-            self.deps.telegram.promote_member(channel_id, user_id).await?;
+            if !self.deps.telegram.promote_member(channel_id, user_id).await? {
+                tracing::info!("An approved account does not show in a channel yet; it is promoted later");
+            }
         }
         Ok(())
+    }
+
+    /// Whether Telegram says that nobody can join with `link` any more.
+    async fn is_revoked(&self, link: &str) -> Result<bool, DomainError> {
+        let Some(hash) = telegram_invite_hash(link) else {
+            return Ok(false);
+        };
+        match self.deps.telegram.check_join_link(&hash).await {
+            Ok(_) => Ok(false),
+            Err(error) if error.code == SPACE_INVITE_REVOKED => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 
     async fn dismiss_account(&self, context: &SpaceContext, user_id: i64) -> Result<(), DomainError> {

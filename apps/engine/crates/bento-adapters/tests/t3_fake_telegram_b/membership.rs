@@ -11,7 +11,7 @@ use bento_adapters::fake_telegram::cloud::datetime_from_seconds;
 use bento_adapters::fake_telegram::model::{
     CHANNEL_PRIVATE, CHAT_ADMIN_REQUIRED, CHAT_WRITE_FORBIDDEN, HIDE_REQUESTER_MISSING, INVITE_HASH_EXPIRED,
     INVITE_HASH_INVALID, INVITE_REQUEST_SENT, MESSAGE_AUTHOR_REQUIRED, MESSAGE_DELETE_FORBIDDEN, RIGHT_FORBIDDEN,
-    USER_ADMIN_INVALID, USER_ALREADY_PARTICIPANT, USER_CREATOR, USER_NOT_PARTICIPANT,
+    USER_ADMIN_INVALID, USER_ALREADY_PARTICIPANT, USER_CREATOR, USER_KICKED, USER_NOT_PARTICIPANT,
 };
 use bento_adapters::fake_telegram::{ChatRole, ExportInviteOptions, FakeAdminRights, FakeTelegramCloud};
 
@@ -190,7 +190,7 @@ fn only_creator_or_add_admins_may_edit_admins() {
 }
 
 #[test]
-fn edit_admin_rejects_non_members_and_the_creator() {
+fn edit_admin_adds_whom_it_promotes_and_rejects_the_banned_and_the_creator() {
     let directory = tempfile::tempdir().unwrap();
     let (cloud, _) = cloud_at(directory.path());
     let chat_id = make_channel(&cloud, &[CARLOS]);
@@ -200,10 +200,17 @@ fn edit_admin_rejects_non_members_and_the_creator() {
     });
     cloud.edit_admin(chat_id, CARLOS, Some(&manager), None).unwrap();
 
+    // Nobody is added to be left without rights.
+    expect_reason(cloud.edit_admin(chat_id, DANI, None, None), USER_NOT_PARTICIPANT);
     expect_reason(
-        cloud.edit_admin(chat_id, DANI, Some(&post()), None),
+        cloud.edit_admin(chat_id, DANI, Some(&FakeAdminRights::default()), None),
         USER_NOT_PARTICIPANT,
     );
+    let added = cloud.edit_admin(chat_id, DANI, Some(&post()), None).unwrap();
+    assert_eq!(added.role, ChatRole::Admin);
+    assert!(dialog_ids(&cloud, DANI).contains(&chat_id));
+    cloud.edit_banned(chat_id, DANI, true, None, None).unwrap();
+    expect_reason(cloud.edit_admin(chat_id, DANI, Some(&post()), None), USER_KICKED);
     expect_reason(
         cloud.edit_admin(chat_id, ANA, Some(&post()), Some(CARLOS)),
         USER_CREATOR,

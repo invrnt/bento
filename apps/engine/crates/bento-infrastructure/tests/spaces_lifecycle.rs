@@ -842,6 +842,57 @@ async fn someone_who_was_late_to_open_bento_can_be_invited_again_from_any_device
     assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
 }
 
+/// The laptop still has the approval when the phone cancels it: it does not let them back in, not even when they ask
+/// again with another link that nobody approved.
+#[tokio::test]
+async fn a_device_that_did_not_hear_of_a_cancellation_lets_nobody_back_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana]).await;
+    let cancelled = ask_to_join(&ana, &carlos, &space).await.invite.id;
+    approve(&ana, &carlos, &space, &cancelled).await;
+    settle(&[&ana, &laptop]).await;
+    let known = laptop.spaces().invite(&space, &cancelled).await.unwrap().invite;
+    assert_eq!(
+        (known.state, known.approved_user_id),
+        (InviteState::Approved, Some(CARLOS))
+    );
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+
+    ana.spaces().revoke_invite(&space, &cancelled).await.unwrap();
+    settle(&[&ana]).await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    for _ in 0..3 {
+        laptop.reconcile().await;
+        assert!(world.channels_of(CARLOS, &space).is_empty());
+        carlos.cycle().await;
+    }
+
+    let waiting = ask_to_join(&ana, &carlos, &space).await.invite.id;
+    laptop.reconcile().await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    let known = laptop.spaces().invite(&space, &cancelled).await.unwrap().invite;
+    assert_eq!(known.state, InviteState::Approved, "the laptop has not heard yet");
+
+    settle(&[&laptop, &ana, &carlos]).await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    assert!(!carlos.is_mounted(&space).await);
+    for device in [&ana, &laptop] {
+        assert_eq!(device.members(&space).await, [ANA], "{}", device.name);
+        assert_ne!(outcome(device, &space, &cancelled).await.result, InviteResult::Granted);
+    }
+
+    // The request is still there, and approving it is what lets them in.
+    approve(&ana, &carlos, &space, &waiting).await;
+    settle(&[&ana, &laptop, &carlos]).await;
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+    assert_eq!(laptop.members(&space).await, [ANA, CARLOS]);
+}
+
 /// Once they introduced themselves, another device may be giving them the keys: they stay out for good.
 #[tokio::test]
 async fn someone_who_introduced_themselves_is_shut_out_for_good() {
