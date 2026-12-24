@@ -58,9 +58,10 @@ Automated: P1-P3, P8, P9, P12 (`app` `PhotoBackupJourneysTest`).
 
 ## Shared-space journeys
 
-The phone's part of [S1–S13](critical-journeys.md#shared-space-journeys). **Not automated yet**: the engine side runs in the
-tests listed there, and these need the emulator with a host device of another person on the shared fake cloud (the
-multi-device e2e layer above), with shared spaces on.
+The phone's part of [S1–S13](critical-journeys.md#shared-space-journeys); the engine side runs in the tests listed there.
+Automated: S12 and S12b (`app` `SpacesJourneysTest`, `spaces` lane), with the phone as Carlos and a host desktop as Ana on
+the shared fake cloud, and shared spaces on through the debug option `spaces`. The others are **not automated yet**; the
+same harness ([feature/spaces/e2e](../../apps/android/feature/spaces/e2e/README.md)) has the two people they need.
 
 | # | Journey | Asserts |
 |---|---|---|

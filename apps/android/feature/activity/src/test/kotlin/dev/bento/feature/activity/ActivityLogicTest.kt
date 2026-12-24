@@ -63,6 +63,44 @@ class ActivityLogicTest {
     }
 
     @Test
+    fun noticesAboutSpacesLeadWhereTheEngineSays() {
+        val o = f.overview(ActivityFixtures.SPACES)
+        fun actions(entries: List<AttentionEntry>) =
+            entries.map { it as AttentionEntry.Backend }.associate { it.item.kind to it.action }
+        assertEquals(
+            mapOf(
+                "space_join_request" to AttentionAction.OpenSpacePeople,
+                "space_removed" to AttentionAction.DismissSpace,
+                "space_closed" to AttentionAction.DismissSpace,
+                "space_key_changed" to AttentionAction.OpenSpacePeople,
+                "space_keys_unreadable" to AttentionAction.OpenSpacePeople,
+                "space_something_new" to AttentionAction.None
+            ),
+            actions(o.attention)
+        )
+        assertEquals(
+            mapOf(
+                "space_joined" to AttentionAction.OpenSpace,
+                "space_member_joined" to AttentionAction.OpenSpacePeople,
+                "space_bulk_trash" to AttentionAction.OpenSpaceTrash
+            ),
+            actions(o.news)
+        )
+        assertEquals(StatusLine.Attention(6), o.status)
+        val lost = ActivityFixtures.SPACES.replace("space_id", "space")
+        val nowhere = f.overview(lost)
+        assertEquals(setOf(AttentionAction.None), actions(nowhere.attention + nowhere.news).values.toSet())
+    }
+
+    @Test
+    fun newsOfASpaceDoNotAskForAttention() {
+        val o = f.overview(ActivityFixtures.SPACE_NEWS)
+        assertEquals(AvatarStatus.Idle, o.avatar)
+        assertEquals(StatusLine.UpToDate, o.status)
+        assertEquals(1, o.news.size)
+    }
+
+    @Test
     fun offlineDimsTheAvatar() {
         assertEquals(AvatarStatus.Offline, f.overview("""{"summary":"offline"}""").avatar)
         assertEquals(StatusLine.Offline, f.overview("""{"summary":"offline"}""").status)

@@ -69,12 +69,15 @@ const WORKER_FAILURE_WINDOW_SECONDS: f64 = 300.0;
 const RUNTIME_WORKER_THREADS: usize = 2;
 pub const EVENT_KINDS: [&str; 4] = ["media_changed", "conditions", "access_changed", "low_memory"];
 /// Debug-only `config.settings` overrides (environment aliases of non-secret settings).
-pub const ALLOWED_OVERRIDES: [&str; 4] = [
+pub const ALLOWED_OVERRIDES: [&str; 5] = [
     "BENTO_TELEGRAM_PART_SIZE_MB",
     "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN",
     "OCR_PROVIDER",
     "EMBEDDINGS_PROVIDER",
+    SPACES_OVERRIDE,
 ];
+/// Turns shared spaces on for the emulator journeys; a production engine refuses it.
+const SPACES_OVERRIDE: &str = "BENTO_SPACES_ENABLED";
 /// Overrides that are not settings but process environment the backend reads directly (the fake Telegram options).
 const PROCESS_ENV_OVERRIDES: [&str; 1] = ["BENTO_FAKE_TELEGRAM_MANUAL_LOGIN"];
 /// How often held-back progress notifications are delivered while the worker runs (the
@@ -608,6 +611,9 @@ pub fn settings_environ(config: &EngineConfig) -> Result<BTreeMap<String, String
         return Err(EngineError::config(
             "The fake Telegram backend cannot be used in production",
         ));
+    }
+    if production && environ.contains_key(SPACES_OVERRIDE) {
+        return Err(EngineError::config("Shared spaces cannot be overridden in production"));
     }
     Ok(environ)
 }
@@ -1355,6 +1361,29 @@ mod tests {
         assert_eq!(
             environ.get("BENTO_TELEGRAM_PART_SIZE_MB").map(String::as_str),
             Some("1")
+        );
+    }
+
+    #[test]
+    fn guard_shared_spaces_cannot_be_turned_on_in_production() {
+        let with_spaces = |environment: Option<&str>| EngineConfig {
+            environment: environment.map(str::to_owned),
+            settings: HashMap::from([("BENTO_SPACES_ENABLED".to_owned(), "true".to_owned())]),
+            ..config()
+        };
+        // Without an environment the engine is a production one.
+        for environment in [Some("production"), Some(""), None] {
+            assert!(matches!(
+                settings_environ(&with_spaces(environment)),
+                Err(EngineError::Config { .. })
+            ));
+        }
+        let debug = settings_environ(&with_spaces(Some("debug"))).unwrap();
+        assert_eq!(debug["BENTO_SPACES_ENABLED"], "true");
+        assert!(
+            !settings_environ(&config())
+                .unwrap()
+                .contains_key("BENTO_SPACES_ENABLED")
         );
     }
 

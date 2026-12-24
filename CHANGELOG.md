@@ -31,6 +31,8 @@ turns `[Unreleased]` into the dated release section.
 - **Android**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
   undo), see and be notified of what others added, choose which space each backup folder and each share saves to, and
   see in the shared trash who deleted what and what you may delete forever.
+- **Android**: with shared spaces turned on, Actividad says what happened in them and takes you there, Ajustes ›
+  Avanzado shows how each space is syncing, and a notification opens the place it is about also when the app was closed.
 
 ### Fixed
 

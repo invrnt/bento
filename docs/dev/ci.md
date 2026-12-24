@@ -98,9 +98,9 @@ Runs the Android emulator journeys on GitHub-hosted `ubuntu-24.04` KVM runners, 
 (without pulling Git LFS screenshot goldens) and uploads them as a short-lived artifact; in parallel,
 `build-host-engine` builds the host engine (`cargo build -p bento-cli --bins`: `bento` and `bento-sidecar`, which
 serves the fake Telegram cloud) once and uploads the binaries as `android-journey-host-engine`. `journeys` then fans
-out 6 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`) on a fresh API 35
+out 7 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`, `spaces`) on a fresh API 35
 `google_apis` `x86_64` AVD (`bento_spike_api35`, software GPU `swiftshader_indirect`). `connected` and `smoke` run
-directly through `adb install` and `am instrument` without Gradle; the four feature lanes install Bun and runtime
+directly through `adb install` and `am instrument` without Gradle; the five feature lanes install Bun and runtime
 `libheif1`, download the prebuilt host engine binaries and run their `e2e/run_journeys.sh` host harnesses. Any failing
 lane uploads its logs and screenshots as a workflow artifact.
 The harnesses turn off the emulator's captive-portal check (`captive_portal_mode 0`) so Wi-Fi counts as validated

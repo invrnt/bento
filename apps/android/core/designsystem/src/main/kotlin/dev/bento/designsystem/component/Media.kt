@@ -263,7 +263,15 @@ public fun BentoFavoriteButton(
     modifier: Modifier = Modifier,
     onMedia: Boolean = false
 ) {
-    val label = stringResource(if (favorite) StringsR.string.ds_favorite_remove else StringsR.string.ds_favorite_add)
+    // In a shared space the mark is everybody's.
+    val shared = LocalSharedSpace.current != null
+    val label = stringResource(
+        when {
+            favorite -> StringsR.string.ds_favorite_remove
+            shared -> StringsR.string.ds_favorite_add_shared
+            else -> StringsR.string.ds_favorite_add
+        }
+    )
     BentoTooltip(label, modifier) {
         Box(
             Modifier

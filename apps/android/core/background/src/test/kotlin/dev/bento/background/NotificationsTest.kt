@@ -142,7 +142,7 @@ class NotificationsTest {
             "storage_full" to Triple("El teléfono no tiene espacio", "Liberar espacio", OpenTarget.Storage),
             "new_device" to Triple("Se añadió un dispositivo a tu nube", "Revisar", OpenTarget.Devices),
             "space_join_request" to Triple("Alguien quiere entrar a tu espacio", "Revisar", OpenTarget.Spaces),
-            "space_joined" to Triple("Ya te admitieron", "Abrir", OpenTarget.Spaces),
+            "space_joined" to Triple("Ya te admitieron", "Abrir", OpenTarget.Activity),
             "space_something_new" to Triple("Bento necesita tu atención", "Revisar", OpenTarget.Activity),
             "something_new" to Triple("Bento necesita tu atención", "Revisar", OpenTarget.Activity)
         )
@@ -173,8 +173,10 @@ class NotificationsTest {
         )
         val all = codes.map { BentoNotifications.attention(context, it, 1) }
         assertEquals(codes.size, all.map { it.title() }.toSet().size)
-        all.forEach {
-            assertEquals(OpenTarget.Spaces, it.target())
+        // What Ajustes › Espacios does not mention opens in Actividad.
+        val inActivity = setOf("space_joined", "space_member_joined", "space_key_changed", "space_bulk_trash")
+        codes.zip(all).forEach { (code, it) ->
+            assertEquals(code, if (code in inActivity) OpenTarget.Activity else OpenTarget.Spaces, it.target())
             assertEquals(0, it.flags and Notification.FLAG_ONLY_ALERT_ONCE)
         }
         val kit = BentoNotifications.attention(context, "recovery_kit", 1)

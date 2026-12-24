@@ -50,7 +50,8 @@ fun ActivityContent(
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             ActivityDetails(overview, actions, navigation, busy)
         }
-        if (overview.loaded && overview.attention.isEmpty() && overview.status == StatusLine.UpToDate) {
+        val nothingToSay = overview.attention.isEmpty() && overview.news.isEmpty()
+        if (overview.loaded && nothingToSay && overview.status == StatusLine.UpToDate) {
             EmptyState(
                 title = stringResource(StringsR.string.activity_empty_title),
                 body = stringResource(StringsR.string.activity_empty_body),

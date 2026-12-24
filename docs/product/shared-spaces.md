@@ -136,7 +136,7 @@ Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espac
 ## Settings
 
 - New section **Espacios** in Ajustes: the list of spaces (tile, name, role, people count), each opening Personas; `Crear un espacio compartido`; pending invitations the person sent a request for, with `Cancelar`.
-- Avanzado shows, per space, sync state and the last sync time.
+- Avanzado shows, per space, sync state and the last sync time (Android; the web does not yet).
 
 ## CLI
 

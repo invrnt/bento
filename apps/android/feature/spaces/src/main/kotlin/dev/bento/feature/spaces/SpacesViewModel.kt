@@ -28,6 +28,11 @@ class SpacesViewModel @Inject constructor(private val repository: SpacesReposito
 
     fun select(spaceId: String): Boolean = repository.select(spaceId)
 
+    /** [select] for a space that may have arrived after the list was read; [onOpened] runs once it is on screen. */
+    fun open(spaceId: String, onOpened: () -> Unit) {
+        viewModelScope.launch { if (repository.open(spaceId)) onOpened() }
+    }
+
     fun retry() = repository.retryCurrent()
 
     fun noticeShown() = repository.noticeShown()

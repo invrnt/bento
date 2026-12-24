@@ -54,6 +54,11 @@ public val LocalSharedSpace: ProvidableCompositionLocal<SpaceLabel?> = compositi
 public val LocalTopBarContent: ProvidableCompositionLocal<(@Composable () -> Unit)?> =
     staticCompositionLocalOf { null }
 
+/** Whether shared spaces are on for this person: the shell then fills [LocalTopBarContent]. */
+@Composable
+@ReadOnlyComposable
+public fun sharedSpacesOn(): Boolean = LocalTopBarContent.current != null
+
 /** An item of the "copy or move to another space" group of a menu. */
 @Immutable
 public class SpaceTransferAction(

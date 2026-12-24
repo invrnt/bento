@@ -35,6 +35,7 @@ object EngineConfigWire {
         return buildMap {
             debug["part_size_mb"]?.takeIf { it.isNotBlank() }?.let { put("BENTO_TELEGRAM_PART_SIZE_MB", it) }
             if (debug["manual_login"] == "true") put("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN", "1")
+            if (debug["spaces"] == "true") put("BENTO_SPACES_ENABLED", "true")
         }
     }
 }

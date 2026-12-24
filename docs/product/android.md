@@ -199,7 +199,7 @@ Top: account card (avatar, name, usage). Then sections:
 - **Dispositivos:** list with "Este teléfono", platform icon, last seen; rename; `Añadir dispositivo` (phone as host: large QR + code + countdown + `Compartir enlace`); `Quitar` with removal preview and the mandatory new kit; pending new-device reviews at top.
 - **Búsqueda:** `Texto en fotos y documentos` (on-device OCR; default: on, runs only while charging and idle) with plain explanation.
 - **Telegram:** Bandeja, `Importar de Telegram`, `Enviar por Telegram` explanation.
-- **Avanzado:** Exportar diagnóstico (redacted, SAF), servidor de emparejamiento (relay URL, default), modo de almacenamiento (read-only label), `Restablecer Bento en este teléfono` (wipes local data and keys after typing "RESTABLECER"; vault untouched).
+- **Avanzado:** Exportar diagnóstico (redacted, SAF), servidor de emparejamiento (relay URL, default), modo de almacenamiento (read-only label), `Sincronización por espacio` (state and last sync of each space, only with shared spaces), `Restablecer Bento en este teléfono` (wipes local data and keys after typing "RESTABLECER"; vault untouched).
 - **Acerca de:** version, privacy summary (what is encrypted, what Telegram sees, the relay), "Bento usa la API de Telegram y no está afiliado a Telegram", open-source licenses, terms.
 
 ## 10. Security UX

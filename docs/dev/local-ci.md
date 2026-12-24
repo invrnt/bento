@@ -23,7 +23,7 @@ Linting is part of CI too: run `make lint` (`cargo fmt --check` for the engine, 
 | `--android-fast`                         | `Android` (only when Android, the engine or design tokens change)                 |
 | `--android-full`                         | `android.yml` (Android lint, build-logic tests, both ABIs, instrumented-test APK) |
 | `--desktop-native`                       | `desktop-native.yml` (also Windows and macOS)                                     |
-| `--journeys`                             | `android-journeys.yml` (6 parallel KVM emulator jobs on `ubuntu-24.04`)           |
+| `--journeys`                             | `android-journeys.yml` (7 parallel KVM emulator jobs on `ubuntu-24.04`)           |
 | `--benchmarks`                           | none: benchmarks run only locally                                                 |
 | none                                     | `DCO`, CodeQL, Scorecard, dependency review                                       |
 
@@ -45,7 +45,7 @@ Git LFS is required: the Android Roborazzi screenshot goldens are LFS files, and
 | `--android-affected` | fast branch check: drift checks, ktlint/detekt/unit/Roborazzi only for changed modules + `:app:assembleDebug` (falls back to `--android-fast` when core/build files change)                                                                                  | 5.5G              | ~30–90 s warm                               |
 | `--android-fast`   | generators; `:core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug`                                                                                                 | 5.5G              | ~1.5–3 min warm                             |
 | `--android-full`   | generators; `-p build-logic :convention:test`; combined `check :core:designsystem-lint:test :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest -PbentoAbis=arm64-v8a,x86_64`                                                               | 5.5G              | ~6–10 min                                   |
-| `--journeys`       | under the emulator flock: boot the AVD if none is attached, `:app:connectedDebugAndroidTest` (without the journey classes) and then, in a separate Gradle run so the two never share the device, `:smoke:connectedCheck` (without `StartupBenchmark`); then each feature's `e2e/run_journeys.sh` (backup, photo backup, trust, files), which clears the app and starts its host harness per journey and boots its own AVD; outputs in `<run>/journeys-*` | 7G (AVD included) | ~40–60 min + lock wait |
+| `--journeys`       | under the emulator flock: boot the AVD if none is attached, `:app:connectedDebugAndroidTest` (without the journey classes) and then, in a separate Gradle run so the two never share the device, `:smoke:connectedCheck` (without `StartupBenchmark`); then each feature's `e2e/run_journeys.sh` (backup, photo backup, trust, files, spaces), which clears the app and starts its host harness per journey and boots its own AVD; outputs in `<run>/journeys-*` | 7G (AVD included) | ~60–85 min + lock wait |
 | `--benchmarks`     | `:smoke:connectedCheck` with `StartupBenchmark`; `:feature:photos-benchmark:connectedCheck`                                                                                                                                                                    | 7G                | ~15–25 min                                  |
 
 Every step also has a timeout (`--step-timeout`, default 45 min; 2 h for Android, emulator, desktop-native and engine steps). Under memory pressure vitest/workerd can report errors and then hang instead of exiting, and a hung step must not hold the emulator lock forever.
@@ -66,7 +66,7 @@ Toolchain the script pins:
 What the script does not cover, and where it is covered instead:
 
 - Windows and macOS desktop packages cannot be built on a Linux machine. `desktop-native.yml` builds and smoke-tests them on GitHub-hosted runners; release packages for those systems come from `release-build.yml` or from those machines (see [releasing](releasing.md)).
-- The emulator runs one API level (35 in the defaults), not a matrix. `android-journeys.yml` runs the 6 journey lanes on GitHub-hosted `ubuntu-24.04` KVM runners; benchmarks (`--benchmarks`) stay local.
+- The emulator runs one API level (35 in the defaults), not a matrix. `android-journeys.yml` runs the 7 journey lanes on GitHub-hosted `ubuntu-24.04` KVM runners; benchmarks (`--benchmarks`) stay local.
 - Nothing local runs on a schedule; the weekly Android, desktop-native and Scorecard runs happen in Actions ([continuous integration](ci.md)).
 
 ## 2. Running within a RAM budget and caching

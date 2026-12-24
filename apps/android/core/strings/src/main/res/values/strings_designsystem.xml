@@ -12,6 +12,7 @@
     <string name="ds_sas_label">Emojis de verificación: %1$s</string>
     <string name="ds_qr_label">Código QR</string>
     <string name="ds_favorite_add">Añadir a favoritos</string>
+    <string name="ds_favorite_add_shared">Añadir a favoritos · Lo verán todos</string>
     <string name="ds_favorite_remove">Quitar de favoritos</string>
     <plurals name="ds_code_progress">
         <item quantity="one">%1$d de %2$d carácter</item>

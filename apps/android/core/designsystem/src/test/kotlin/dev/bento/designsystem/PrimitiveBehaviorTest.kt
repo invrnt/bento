@@ -48,6 +48,7 @@ import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoDialog
+import dev.bento.designsystem.component.BentoFavoriteButton
 import dev.bento.designsystem.component.BentoFilterChip
 import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoNavItem
@@ -61,9 +62,11 @@ import dev.bento.designsystem.component.CodeField
 import dev.bento.designsystem.component.CrockfordCode
 import dev.bento.designsystem.component.FloatingAction
 import dev.bento.designsystem.component.FloatingActionBar
+import dev.bento.designsystem.component.LocalSharedSpace
 import dev.bento.designsystem.component.SasEmojiRow
 import dev.bento.designsystem.component.SegmentOption
 import dev.bento.designsystem.component.SegmentedButtons
+import dev.bento.designsystem.component.SpaceLabel
 import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.component.bentoLoaderAnimatedVector
@@ -490,5 +493,20 @@ class PrimitiveBehaviorTest {
             assertEquals(108f, viewport)
             assertEquals(Int.MAX_VALUE, duration)
         }
+    }
+
+    @Test
+    fun favoriteSaysThatTheOthersSeeItInASharedSpace() {
+        var space by mutableStateOf<SpaceLabel?>(null)
+        var favorite by mutableStateOf(false)
+        setBento {
+            CompositionLocalProvider(LocalSharedSpace provides space) {
+                BentoFavoriteButton(favorite, { favorite = it })
+            }
+        }
+        compose.onNodeWithContentDescription("Añadir a favoritos").assertExists()
+        space = SpaceLabel("space_family", "Familia", "green")
+        compose.onNodeWithContentDescription("Añadir a favoritos · Lo verán todos").performClick()
+        compose.onNodeWithContentDescription("Quitar de favoritos").assertExists()
     }
 }

@@ -22,13 +22,13 @@ import androidx.tracing.trace
 import dagger.hilt.android.AndroidEntryPoint
 import dev.bento.app.navigation.BentoApp
 import dev.bento.app.navigation.Navigator
+import dev.bento.app.navigation.OpenTargetRouter
 import dev.bento.app.navigation.Route
 import dev.bento.app.navigation.StartRouter
 import dev.bento.app.navigation.launchLinkOf
+import dev.bento.app.navigation.launchTargetOf
 import dev.bento.app.navigation.linkOf
-import dev.bento.app.navigation.routeFor
 import dev.bento.app.navigation.spacesNavigation
-import dev.bento.background.OpenTarget
 import dev.bento.background.OpenTargets
 import dev.bento.data.SpacesRepository
 import dev.bento.designsystem.theme.BentoTheme
@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var navigator: Navigator
     private lateinit var startRouter: StartRouter
+    private lateinit var targets: OpenTargetRouter
 
     /** An invitation waiting to know whether shared spaces are on; it is not in [navigator] yet. */
     private var opening: Route.SpaceInvitation? = null
@@ -86,9 +87,10 @@ class MainActivity : ComponentActivity() {
         navigator = Navigator(StartRouter.initialStack(gate.cached()))
         navigator.onInvitationAnswered = ::forgetLink
         startRouter = StartRouter(navigator)
+        targets = OpenTargetRouter(navigator, lifecycleScope, spaces::open)
         if (savedInstanceState == null) {
             openLink(launchLinkOf(intent, siteHost))
-            handleOpenTarget(intent)
+            launchTargetOf(intent)?.let(targets::open)
             // A new version found now gets the one-tap prompt (core/update UpdatePrompt).
             updates.checkOnLaunch()
         } else if (savedInstanceState.containsKey(STATE_INVITATION)) {
@@ -164,18 +166,8 @@ class MainActivity : ComponentActivity() {
      * Notification taps, launcher shortcuts (Buscar, Añadir dispositivo) and the Quick Settings tile's long-press. This
      * activity is exported: screen targets only count when OpenTargetActivity vouched for them (OpenTargets.from).
      */
-    private fun handleOpenTarget(intent: Intent?) {
-        val target = OpenTargets.from(intent) ?: return
-        if (target is OpenTarget.SpaceNews) openSpace(target.spaceId, target) else navigator.navigate(routeFor(target))
-    }
-
-    /** News of a space open in that space, whichever is on screen; if it ended the app says so and stays put. */
-    private fun openSpace(spaceId: String, target: OpenTarget) {
-        lifecycleScope.launch {
-            if (navigator.inSetup || !spaces.open(spaceId)) return@launch
-            navigator.showSpace(spaceId)
-            navigator.navigate(routeFor(target))
-        }
+    private fun handleOpenTarget(intent: Intent) {
+        OpenTargets.from(intent)?.let(targets::open)
     }
 
     /** SEC-11: wipe the unreadable local state, then start over in a fresh process (onboarding: link or recover). */

@@ -84,6 +84,15 @@ class ActivityScreenshotTest {
         sheet(ActivityFixtures.overview(ActivityFixtures.FLOOD))
     }
 
+    @Test fun activityScreenSpaces() = shot("screen-spaces") {
+        ActivityContent(
+            ActivityFixtures.overview(ActivityFixtures.SPACES),
+            ActivityActions(),
+            ActivityNavigation(),
+            onBack = {}
+        )
+    }
+
     @Test fun activityScreenEmpty() = shot("screen-empty") {
         ActivityContent(ActivityFixtures.overview(), ActivityActions(), ActivityNavigation(), onBack = {})
     }

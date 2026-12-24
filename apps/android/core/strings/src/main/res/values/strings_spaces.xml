@@ -30,4 +30,26 @@
     <string name="spaces_not_ready">%1$s todavía no está listo en este teléfono.</string>
     <string name="spaces_unavailable">Ya no tienes acceso a %1$s. Volviste a Mi espacio.</string>
     <string name="spaces_cannot_open">No se pudo abrir %1$s en este teléfono.</string>
+    <!-- Ajustes › Avanzado: how each space is syncing -->
+    <string name="spaces_sync_title">Sincronización por espacio</string>
+    <string name="spaces_sync_idle">Al día</string>
+    <string name="spaces_sync_syncing">Sincronizando…</string>
+    <string name="spaces_sync_bootstrapping">Descargando la biblioteca…</string>
+    <string name="spaces_sync_bootstrapping_progress">Descargando la biblioteca… %1$s de %2$s</string>
+    <string name="spaces_sync_offline">Sin conexión. Se reanudará al volver.</string>
+    <string name="spaces_sync_paused">En pausa</string>
+    <string name="spaces_sync_waiting">En espera: Telegram pidió ir más despacio</string>
+    <string name="spaces_sync_error">No se pudo sincronizar. Bento lo volverá a intentar.</string>
+    <string name="spaces_sync_off">Sin sincronizar</string>
+    <plurals name="spaces_sync_pending">
+        <item quantity="one">%1$s cambio por enviar</item>
+        <item quantity="many">%1$s de cambios por enviar</item>
+        <item quantity="other">%1$s cambios por enviar</item>
+    </plurals>
+    <string name="spaces_sync_last">Última sincronización: %1$s</string>
+    <string name="spaces_sync_last_now">hace un momento</string>
+    <string name="spaces_sync_never">Todavía no se ha sincronizado</string>
+    <string name="spaces_sync_unreadable">No se pudo consultar la sincronización.</string>
+    <string name="spaces_recovery_kit">Este kit también recupera tu acceso a los espacios compartidos.</string>
+    <string name="spaces_recovery_section">También recupera tus espacios compartidos.</string>
 </resources>

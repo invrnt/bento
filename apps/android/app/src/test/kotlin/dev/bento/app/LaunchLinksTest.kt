@@ -4,7 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import dev.bento.app.navigation.Route
 import dev.bento.app.navigation.launchLinkOf
+import dev.bento.app.navigation.launchTargetOf
 import dev.bento.app.navigation.linkOf
+import dev.bento.background.OpenTarget
+import dev.bento.background.OpenTargets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,5 +33,13 @@ class LaunchLinksTest {
         val again = view(invitation, Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
         assertNull(launchLinkOf(again, "bento.example"))
         assertEquals("one still open is read again", Route.SpaceInvitation(invitation), linkOf(again, "bento.example"))
+    }
+
+    @Test
+    fun `a notification is not tapped again from Recents`() {
+        val tap = OpenTargets.forward(Intent(Intent.ACTION_MAIN), OpenTarget.SpaceNews("space_family"))
+        assertEquals(OpenTarget.SpaceNews("space_family"), launchTargetOf(tap))
+        assertNull(launchTargetOf(tap.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+        assertNull(launchTargetOf(null))
     }
 }
