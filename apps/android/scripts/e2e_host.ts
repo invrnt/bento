@@ -4,6 +4,7 @@
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { engineBinary, httpUp, type Spawned, spawnGroup, waitUntil } from "../../../scripts/lib/engine";
 
@@ -119,10 +120,28 @@ export class Host {
   }
 }
 
+const canBind = (port: number): Promise<boolean> =>
+  new Promise((done) => {
+    const server = createServer();
+    server.once("error", () => done(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => done(true)));
+  });
+
+/**
+ * A random free 127.0.0.1 port in 20000-31999. The runners boot the emulator before they use it, and below the
+ * ephemeral range (32768 and up on Linux) no outgoing connection or `listen(0)` takes it meanwhile.
+ */
+export async function hostPort(isFree: (port: number) => Promise<boolean> = canBind): Promise<number> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    if (await isFree(port)) return port;
+  }
+  throw new Error("no free port in 20000-31999");
+}
+
 /** For the shell runners: `free-port` prints a free 127.0.0.1 port, `sidecar` the bento-sidecar to run. */
 if (import.meta.main) {
-  const { freePort } = await import("../../../scripts/lib/engine");
-  if (process.argv[2] === "free-port") console.log(await freePort());
+  if (process.argv[2] === "free-port") console.log(await hostPort());
   else if (process.argv[2] === "sidecar") console.log(engineBinary("bento-sidecar"));
   else {
     console.error("usage: e2e_host.ts free-port | sidecar");
