@@ -56,7 +56,7 @@ export const esEveryday = {
   "activity.attention.space_bulk_trash.body": "Si no debía ser así, puedes restaurarlos desde la papelera del espacio.",
   "activity.attention.space_closed": "{space} ya no existe",
   "activity.attention.space_closed.body": "Quien lo organizaba lo eliminó. Tu espacio no cambia.",
-  "activity.attention.space_join_request": "{name} quiere entrar en {space}",
+  "activity.attention.space_join_request": "{name} quiere entrar a {space}",
   "activity.attention.space_join_request.body": "Comprueba quién es antes de aceptar.",
   "activity.attention.space_joined": "Ya estás en {space}",
   "activity.attention.space_joined.body": "Todo lo que añadas ahí lo verán las demás personas.",
