@@ -1,0 +1,9 @@
+{
+  "name": "bento-web-spaces-screens",
+  "private": true,
+  "description": "Screenshots of the shared-spaces screens of the web UI against the real engine (bun scripts/web-spaces-screens/run.ts).",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}
