@@ -22,6 +22,10 @@ const makeEvent = (overrides: Partial<SpaceEvent> = {}): SpaceEvent => ({
   media_count: 24,
   notify: true,
   sample_asset_ids: ["asset_1", "asset_2"],
+  samples: [
+    { asset_id: "asset_1", folder_id: null, kind: "image", name: "playa.jpg" },
+    { asset_id: "asset_2", folder_id: null, kind: "image", name: "mar.jpg" },
+  ],
   seen: false,
   user: { name: "Carlos", user_id: 777 },
   ...overrides,

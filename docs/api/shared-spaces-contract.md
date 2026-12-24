@@ -26,7 +26,7 @@ New tables:
 | `spaces` | `id` PK (`personal` or `spc_…`), `kind` (`personal`, `shared`), `name`, `color`, `role` (`owner`, `member`), `owner_user_id`, `files_channel_id`, `sync_channel_id`, `state` (`active`, `bootstrapping`, `left`, `removed`, `closed`), `created_at`, `joined_at`, `ended_at`, `notify` (bool, default true), `updated_at` |
 | `space_members` | PK `(space_id, user_id)`, `name`, `username`, `role`, `sign_pub`, `box_pub`, `key_version`, `added_at`, `removed_at`, `left_at`, `verified_fingerprint` (local), `avatar_checked_at` (local) |
 | `space_invites` | `id` PK, `space_id`, `created_at`, `expires_at`, `sync_link`, `files_link`, `state` (`open`, `approved`, `completed`, `revoked`, `expired`), `approved_user_id`, `completed_at` (the local view of the personal `space_invite` entity; `sync_link` and `files_link` are never written and stay null: the link secret and both links are in the key store as `space.invite.<id>`) |
-| `space_invite_requests` | PK `(invite_id, user_id)`, `name`, `username`, `is_contact`, `requested_at`, `state` (`pending`, `approved`, `dismissed`) (local, refreshed from Telegram) |
+| `space_invite_requests` | PK `(invite_id, user_id)`, `name`, `username`, `is_contact` (0, 1, or 2 when it is not known), `requested_at`, `state` (`pending`, `approved`, `dismissed`) (local, refreshed from Telegram) |
 | `space_joins` | `id` PK (`join_…`), `space_id`, `invite_id`, `name`, `color`, `owner_name`, `owner_user_id`, `state`, `error_code`, `created_at`, `expires_at`, `updated_at` (local; the whole link and the new member keys in the key store as `space.join.<id>`) |
 | `space_events` | PK `(space_id, user_id, day, kind)`, `count`, `last_at`, `sample_asset_ids` (JSON, ≤ 4) (local) |
 | `space_sync_state` | PK `(space_id, key)`, `value`, `updated_at` |
@@ -64,7 +64,9 @@ Stage 35a implementation notes (binding until amended). State keys added; all ar
 
 | Key | Scope | Value |
 |---|---|---|
-| `space.steps` | personal | `{"<space_id>": {create?: {name, color, created_at}, removals?: [{user_id, from_epoch, started_at}], rekeys?: [{device_id, from_version, held_since?}], repair?: epoch, leave?: ISO, leave_discards?: true, delete?: ISO}}`; a space without steps has no entry |
+| `space.steps` | personal | `{"<space_id>": {create?: {name, color, created_at, creation_id?}, removals?: [{user_id, from_epoch, started_at}], rekeys?: [{device_id, from_version, held_since?}], repair?: epoch, leave?: ISO, leave_discards?: true, delete?: ISO}}`; a space without steps has no entry |
+| `space.creations` | personal | `{"<creation_id>": {space_id, at}}`: finished creations a client named, for 30 days, 100 at most |
+| `space.invite_outcomes` | space, owner | `{"<invite_id>": {result, user_id, readmission, finished_at}}`: how each invitation ended on this device, for 30 days |
 | `space.join.<join_id>` | personal | `{sync_channel_id, files_channel_id, posting, after, foreign_grant, published, refused, refusals, links_checked_at, watching, withdrawn, granted}`; `watching`: the join is over but its keys are kept because its hello may still be granted |
 | `space.entity.devices` | personal | `["dev_…"]`: devices the last full publish of the personal entities covered |
 | `space.entity.snapshot_at` | personal | text: `last_snapshot_at` of the last snapshot known to carry them |
@@ -162,7 +164,7 @@ Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/spaces` | – | `{items: [Space], limit: 4, can_create: bool, enabled: bool}` (personal first, then by `joined_at`) |
-| POST | `/spaces` | `{name, color}` | `Space` (creates the channels, keys and genesis; ≤ 10 s). `409 space_limit_reached`, `409 vault_not_ready` |
+| POST | `/spaces` | `{name, color, creation_id?}` | `Space` (creates the channels, keys and genesis; ≤ 10 s). `409 space_limit_reached`, `409 vault_not_ready` |
 | GET | `/spaces/{id}` | – | `Space` |
 | PATCH | `/spaces/{id}` | `{name?, color?, notify?}` | `Space`. `name`/`color` need the owner (`403 space_owner_required`); `notify` is this device's preference |
 | DELETE | `/spaces/{id}` | `{confirm_name}` | `{deleted: true}` owner only; `400 space_confirm_mismatch` |
@@ -192,6 +194,13 @@ Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP 
 - `color` is one of `indigo`, `shu`, `green`, `amber`: four `space-*` tokens that alias hues the design system already has (accent, shu, success, folder). The default is the first one no other space of this person uses.
 - `pending_requests` (owner only) counts join requests awaiting a decision.
 - `error.code` values for an active space: `space_keys_unreadable` (waiting for this person's other device or the owner), `space_keys_missing` (this person's grant for a new key was forged or unusable: the owner must repair access), plus the sync loop's own codes.
+- For the owner, `space_keys_missing` comes with what `repair` would do, to say it before asking for a yes:
+  `details: {"epoch": 3, "repair": {"removes": {"user_id": 7, "name": "Beto"} | null, "may_lose_content": true}}`.
+  `removes` is the account that posted the epoch whose key is missing: a repair takes it out of the space, for good. It is
+  null when nobody is removed (this same person posted it, that person is not in the space any more, or it is not known who
+  did). `may_lose_content` is always true here: what was encrypted with the missing key stays unreadable for whoever lacks
+  it. It is a forecast: another bad epoch that arrives during the repair takes out its author too. For members `details` is
+  empty.
 
 As implemented (Stage 35b, `bento_http::routes_spaces`). Every answer of a `/spaces` route that succeeds, except the
 avatar, is `Cache-Control: no-store`. A change goes on when the client stops waiting for it:
@@ -202,6 +211,12 @@ avatar, is `Cache-Control: no-store`. A change goes on when the client stops wai
   answer `409 vault_not_ready` before anything is written or created in Telegram. The same request works later.
 - `POST /spaces` with the name and color of a creation that stopped halfway resumes it. `503`-class failures leave the
   creation under way: the reconciler finishes it.
+- `creation_id` makes creating safe to repeat: 1 to 64 of `A-Z a-z 0-9 _ -` (a UUID, say), made by the client once per
+  form and sent again with every retry (`400 validation_failed`, `details.field: "creation_id"`, otherwise). The same id
+  answers with the same space, in progress or done, also after a restart and whatever `name` and `color` say then; two ids
+  are two spaces, even with the same name. This device remembers it for 30 days after the creation ended;
+  `404 space_not_found` when that space was dismissed since. Without it, only a creation still under way is found again:
+  once the reconciler finished it, the same request makes a second space.
 - Leave, delete and repair return once the request is written down and tried; they may finish later.
   `Space` says so with `leaving`, `deleting`, `repairing` and `pending_removals` (user ids).
 - `PATCH` with `name` or `color` and `notify` changes nothing when the first two are refused.
@@ -249,7 +264,8 @@ Owner side:
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | `/spaces/{id}/invites` | – | `Invite` with `link`, `web_link`, `qr`. `409 space_members_limit`, `409 space_invites_limit`, `409 space_keys_missing`, `409 space_sync_pending`, `503 telegram_unavailable` |
-| GET | `/spaces/{id}/invites` | – | `{items: [Invite]}` open and approved invites, with their requests |
+| GET | `/spaces/{id}/invites` | `?include_finished` | `{items: [Invite]}` open and approved invites, with their requests; with `include_finished=true`, also those that ended in the last 30 days |
+| GET | `/spaces/{id}/invites/{invite_id}` | – | `Invite` in any state. `404 space_request_not_found` |
 | DELETE | `/spaces/{id}/invites/{invite_id}` | – | `Invite` (`revoked`). `409 space_invite_used` once the person was registered with it |
 | POST | `/spaces/{id}/invites/{invite_id}/approve` | `{user_id, sign_pub: base64url \| null, emojis_match: bool}` | `Invite` (`approved`). `404 space_request_not_found`, `409 space_request_changed`, `409 space_readmission_unconfirmed`, `409 space_invite_used`, `410 space_invite_expired`, `410 space_invite_revoked`, `409 space_already_member`, `409 space_former_member`, `409 space_members_limit`, `409 space_keys_missing`, `409 space_sync_pending` |
 | POST | `/spaces/{id}/invites/{invite_id}/reject` | `{user_id}` | `Invite`. `404 space_request_not_found`, `409 space_invite_used` for the approved person |
@@ -262,11 +278,30 @@ Owner side:
  "link": "bento://invite?v=1&d=…" | null, "web_link": "https://…/invite#v=1&d=…" | null, "qr": QR | null,
  "requests": [{"user_id": 7, "name": "Carlos Ruiz", "username": "carlos", "is_contact": true, "requested_at": "ISO", "state": "pending|approved|dismissed"}],
  "readmissions": [{"user_id": 7, "sign_pub": "base64url", "safety_emojis": ["🐙", "…"]}], "introduced": [],
- "approved": {"user_id": 7, "name": "Carlos Ruiz"} | null}
+ "approved": {"user_id": 7, "name": "Carlos Ruiz"} | null,
+ "outcome": {"result": "granted", "user_id": 7 | null, "readmission": false, "finished_at": "ISO" | null} | null}
 ```
 
 `link`, `web_link` and `qr` are present while the invite is `open`. `web_link` is null without `public_site_url`. `qr` encodes `web_link` when there is one, else `link`. The requester's photo is `GET /spaces/{id}/members/{user_id}/avatar`, which also serves pending requesters.
 
+- `is_contact` is null when it is not known: a readmission has no Telegram request that says it. Do not show it as "not
+  in your contacts".
+- `outcome` is null while the invitation is `open` or `approved`, and then says how it ended:
+
+  | `result` | `state` | Meaning |
+  |---|---|---|
+  | `granted` | `completed` | `user_id` got the keys. Compare it with who was approved here: another device of the organizer may have let in someone else with the same link |
+  | `cancelled` | `revoked` | The organizer cancelled it on this device |
+  | `expired` | `expired` | Its days ended and nobody had been given the keys |
+  | `keys_changed` | `revoked` | The organizer's keys changed after the link was sent: make a new one |
+  | `keys_in_use` | `revoked` | A readmission that was not needed: that member still signs with the keys they have |
+  | `member_gone` | `revoked` | The approved person left or was removed meanwhile |
+  | `ended` | `revoked` | Another device of the organizer ended it, and this one does not know why |
+
+  `readmission` says that it was for someone who was in the space already. `finished_at` is null when another device ended
+  it. Only `granted` is a success: follow an approved invitation with `GET /spaces/{id}/invites/{invite_id}` until
+  `outcome` is there. The reason is kept for 30 days on the device that ended it; after that, and on the others, `outcome`
+  is what the state alone says.
 - `readmissions` and `introduced` are lists of
   `{user_id, sign_pub, safety_emojis}`: the exact key each request comes with and the ten emojis of that key and the
   organizer's. `readmissions` has the requests of people who are active members already and lost their keys;
@@ -283,8 +318,8 @@ Owner side:
 - `space_request_not_found` also answers for an invitation this space does not have, and for approving a request that
   was rejected: a rejection is final for that invitation.
 - Approving, rejecting and cancelling take effect at once in the answer; what Telegram did not take then is repeated by
-  the reconciler. An approved account that never proves it holds the link is banned from the channels when the
-  invitation ends.
+  the reconciler. An approved account that never introduced itself (Bento was not opened in time) is put out of the
+  channels when the invitation ends, and a new invitation lets it in. One that did, or may have, is banned for good.
 - `space_sync_pending` while inviting has `reason` `outbox` (the space's first batch is not applied yet) or
   `keys_missing` (this device missed a keys message).
 
@@ -292,7 +327,7 @@ Invitee side:
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/spaces/joins/preview` | `{link}` | `{space: {name, color}, owner: {name}, expires_at, already_member: bool, can_join: bool, reason: null \| "limit" \| "expired" \| "vault_not_ready" \| "own_space" \| "former_member"}` (parses the link only; no network) |
+| POST | `/spaces/joins/preview` | `{link}` | `{space_id, space: {name, color}, owner: {name}, expires_at, already_member: bool, can_join: bool, reason: null \| "limit" \| "expired" \| "vault_not_ready" \| "own_space" \| "former_member"}` (parses the link only; no network) |
 | POST | `/spaces/joins` | `{link}` | `Join` (`waiting_approval`). `400 space_invite_invalid`, `410 space_invite_expired`, `410 space_invite_revoked`, `409 space_already_member`, `409 space_former_member`, `409 space_limit_reached`, `409 vault_not_ready` |
 | GET | `/spaces/joins` | – | `{items: [Join]}` (unfinished ones and those finished in the last 24 h) |
 | GET | `/spaces/joins/{id}` | – | `Join` |
@@ -305,6 +340,8 @@ Invitee side:
 - Posting the same link again returns the join under way, and takes up again one that was cancelled. A newer link of the
   same space replaces a join that is still `waiting_approval`, or one whose invitation expired, which then shows as
   `expired`; any other is returned.
+- `space_id`, here and in the preview, is the one the space has in `GET /spaces` once this person is in it: with
+  `already_member`, open that one.
 - `safety_emojis` are the emojis to compare before the organizer approves; empty once the join no longer needs its keys.
 - Telegram does not tell anyone that their request was turned down: that join stays `waiting_approval` until the
   invitation ends.
@@ -404,7 +441,8 @@ something failed, or was added meanwhile, stays.
 the target's trash comes back from it. A move still waits until that copy is durable.
 
 **Cancel** stops the files that have not started. The one being copied finishes, and so do the moves whose copy is on its
-way up: the state stays `running` until they end.
+way up: the state stays `running` until they end. The copies already made stay in the target and are uploaded: to take
+them back, undo.
 
 **Undo**: `POST …/undo`, at any moment of those 7 days, also while the transfer runs; `undoable` says whether there is
 anything to put back. The originals and folders leave the trash first; then the copies this transfer made go to the
@@ -414,6 +452,16 @@ both in the trash. Failed items that left a copy count for `undoable`. When it m
 `409 space_not_ready`). In a target that ended there is nothing left to trash. It may be repeated, and one that a restart
 cut in half goes on by itself. The request puts back up to 2,000 items; with more it answers `state: "running"`, and the
 worker goes on, 2,000 at a time, until it is `cancelled`. Any member can restore or trash the same items by hand.
+
+**What an undo keeps from leaving this device.** From the moment `POST …/undo` is accepted, and also after a restart, no
+upload of a copy this transfer made starts: not its original, thumbnail or preview, nor in a pack of thumbnails. The
+uploads that were queued end without sending anything, and the copy, in the trash, is not queued again unless somebody
+restores it. Two things are outside that:
+
+- What was already on its way up, or had arrived. It cannot be called back: it ends as an ordinary trashed item of the
+  space, which its members can see in the trash until it is purged (30 days, or by hand), and then leaves Telegram.
+- What the target already had (`Duplicates`) and a copy the undo keeps because its original is gone. They are ordinary
+  files of the space, and are uploaded.
 
 ## 8. Activity, events, notifications
 
@@ -454,10 +502,14 @@ What other members did ("Novedades"):
 
 ```json
 {"id": "added:777:2026-12-23", "user": {"user_id": 777, "name": "Carlos Ruiz"}, "kind": "added|trashed",
- "count": 24, "media_count": 20, "day": "2026-12-23", "last_at": "ISO", "sample_asset_ids": ["asset_…"], "seen": false, "notify": true}
+ "count": 24, "media_count": 20, "day": "2026-12-23", "last_at": "ISO", "sample_asset_ids": ["asset_…"],
+ "samples": [{"asset_id": "asset_…", "kind": "image|video|document|pdf|audio|other", "name": "playa.jpg", "folder_id": "fld_…" | null}],
+ "seen": false, "notify": true}
 ```
 
-- One entry per person, kind and day of this device's time zone. `sample_asset_ids` has the newest 50. `user.name` is
+- One entry per person, kind and day of this device's time zone. `sample_asset_ids` has the newest 50, and
+  `samples` the same ones, in the same order, with what it takes to show and open each: photos and videos in the viewer,
+  the rest in its folder (`folder_id` null: the root). `user.name` is
   `null` until the member's name arrives. Own actions, on any of this person's devices, are never in it.
 - `count` counts every file; `media_count`, those of them that are photos or videos. What to call them, in the strip and
   in the notification alike:
@@ -564,6 +616,7 @@ trait SpaceTransportPort {                                             // every 
     async fn decide_join_request(&self, channel_id: i64, user_id: i64, approve: bool) -> bool; // false: none waiting
     async fn promote_member(&self, channel_id: i64, user_id: i64);               // post_messages only
     async fn remove_member(&self, channel_id: i64, user_id: i64);                // demote + permanent ban
+    async fn put_out_member(&self, channel_id: i64, user_id: i64, until: DateTime<Utc>); // demote + ban until then, lifted at once
     async fn my_role(&self, channel_id: i64) -> ChannelRole;                     // Creator | Admin | Subscriber | None (Telegram refused)
     async fn participants(&self, channel_id: i64) -> Vec<ChannelParticipant>;
     async fn tidy_channel(&self, channel_id: i64);                               // mute, archive, Bento folder
@@ -697,10 +750,16 @@ client handles `404 space_not_found` (the space ended here: go back to Mi espaci
 changes, and pass `space_id` on everything that creates. `enabled: false` (or `404 spaces_disabled` on any other
 `/spaces` route): hide every entry point. Released clients that send neither keep seeing the personal space.
 
-**Create and invite.** `POST /spaces` (`vault_not_ready`, `space_limit_reached`) → `POST /spaces/{id}/invites`
+**Create and invite.** `POST /spaces` with a `creation_id` made when the form opened, the same in every retry
+(`vault_not_ready`, `space_limit_reached`) → `POST /spaces/{id}/invites`
 (`space_sync_pending`: the space is still being published, repeat every second or so; `space_members_limit`,
 `space_invites_limit`) → show `web_link` or `link` and `qr` → `GET /spaces/{id}/invites` on `spaces` → `approve` or
-`reject` with what was shown (`space_request_changed`, `space_readmission_unconfirmed`: show the request again).
+`reject` with what was shown (`space_request_changed`, `space_readmission_unconfirmed`: show the request again) →
+`GET /spaces/{id}/invites/{invite_id}` on `spaces` until `outcome` is there: "Ya está en Familia" only when `result` is
+`granted` and `user_id` is who was approved.
+
+**Repair access.** Before the yes for `POST /spaces/{id}/repair`, read `error.details.repair` of the space: name whom
+it removes, if anybody, and say that some content may be lost.
 
 **Join.** `POST /spaces/joins/preview` → `POST /spaces/joins` (`space_invite_invalid`, `space_invite_expired`,
 `space_invite_revoked`, `space_already_member`, `space_former_member`, `space_limit_reached`) → `GET /spaces/joins/{id}` on
@@ -755,7 +814,7 @@ takes its files by itself; the others wait.
 
 1. On `library` and `spaces`, and when the app opens: `GET /spaces/{id}/events` of each active space.
 2. Strip: the newest entry with `kind: "added"` and `seen: false`. Say "fotos", "archivos" or "elementos" by
-   `media_count` (§ 8). Tapping it opens `sample_asset_ids`; opening or
+   `media_count` (§ 8). Tapping it opens `samples`, each by its `kind`; opening or
    dismissing it → `ack` `seen`.
 3. Notifications: for each entry with `notify: true`, post it, then `ack` `notified`. Nothing else decides; do not count
    days in the client. One process per device posts them: the desktop host, not each window; on Android, the engine's

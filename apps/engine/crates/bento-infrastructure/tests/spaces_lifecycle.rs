@@ -12,9 +12,9 @@ use bento_adapters::db::engine::DbError;
 use bento_application::spaces::keys::{SPACE_OWNER_CANNOT_LEAVE, SPACE_OWNER_REQUIRED};
 use bento_domain::errors::DomainError;
 use bento_domain::space_invites::{
-    InviteLink, InviteState, JoinBlock, JoinSecret, JoinState, SPACE_ALREADY_MEMBER, SPACE_CONFIRM_MISMATCH,
-    SPACE_FORMER_MEMBER, SPACE_INVITE_EXPIRED, SPACE_INVITE_REVOKED, SPACE_INVITES_LIMIT, SPACE_LIMIT_REACHED,
-    SPACE_UPLOADS_PENDING,
+    InviteLink, InviteOutcome, InviteResult, InviteState, JoinBlock, JoinSecret, JoinState, SPACE_ALREADY_MEMBER,
+    SPACE_CONFIRM_MISMATCH, SPACE_FORMER_MEMBER, SPACE_INVITE_EXPIRED, SPACE_INVITE_REVOKED, SPACE_INVITES_LIMIT,
+    SPACE_LIMIT_REACHED, SPACE_UPLOADS_PENDING,
 };
 use bento_domain::space_membership::{
     MemberKeys, invite_store_name, join_store_name, keyring_from_json, keyring_store_name, member_store_name,
@@ -579,13 +579,16 @@ async fn spaces_and_invitations_have_limits() {
     for index in 0..MAX_SHARED_SPACES {
         let info = ana
             .spaces()
-            .create(&format!("Espacio {index}"), "indigo")
+            .create(&format!("Espacio {index}"), "indigo", None)
             .await
             .unwrap();
         created.push(info.space_id);
     }
     settle(&[&ana]).await;
-    assert_eq!(code(ana.spaces().create("Uno más", "amber").await), SPACE_LIMIT_REACHED);
+    assert_eq!(
+        code(ana.spaces().create("Uno más", "amber", None).await),
+        SPACE_LIMIT_REACHED
+    );
 
     let space = create_space(&carlos).await;
     let link = carlos.spaces().create_invite(&space).await.unwrap().web_link.unwrap();
@@ -602,7 +605,10 @@ async fn spaces_and_invitations_have_limits() {
     assert!(ana.spaces().preview_join(&link).await.unwrap().can_join);
     let join = ana.spaces().join(&link).await.unwrap();
     assert_eq!(join.state, JoinState::WaitingApproval);
-    assert_eq!(code(ana.spaces().create("Uno más", "amber").await), SPACE_LIMIT_REACHED);
+    assert_eq!(
+        code(ana.spaces().create("Uno más", "amber", None).await),
+        SPACE_LIMIT_REACHED
+    );
 
     for _ in 1..MAX_OPEN_INVITES {
         carlos.spaces().create_invite(&space).await.unwrap();
@@ -692,6 +698,12 @@ async fn two_devices_that_admit_different_people_end_with_one_of_them() {
     for device in [&ana, &laptop] {
         assert!(device.spaces().invites(&space).await.unwrap().is_empty());
         assert!(device.overview(&space).await.pending_removals.is_empty());
+        // The one who approved the other person is told who got in.
+        let outcome = outcome(device, &space, &invite_id).await;
+        assert_eq!(
+            (outcome.result, outcome.user_id),
+            (InviteResult::Granted, Some(members[1]))
+        );
     }
 }
 
@@ -733,6 +745,177 @@ async fn cancelling_on_one_device_while_another_registers_the_guest_leaves_no_de
             "{}",
             device.name
         );
+    }
+}
+
+async fn outcome(device: &Device, space: &str, invite_id: &str) -> InviteOutcome {
+    let view = device.spaces().invite(space, invite_id).await.unwrap();
+    view.outcome.expect("the invitation ended")
+}
+
+#[tokio::test]
+async fn the_end_of_an_invitation_is_told_for_a_month() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana]).await;
+
+    let used = ask_to_join(&ana, &carlos, &space).await.invite.id;
+    approve(&ana, &carlos, &space, &used).await;
+    let approved = ana.spaces().invite(&space, &used).await.unwrap();
+    assert_eq!((approved.invite.state, approved.outcome), (InviteState::Approved, None));
+    settle(&[&ana, &carlos]).await;
+    let granted = outcome(&ana, &space, &used).await;
+    assert_eq!((granted.result, granted.user_id), (InviteResult::Granted, Some(CARLOS)));
+    assert!(!granted.readmission && granted.finished_at.is_some());
+
+    let cancelled = ana.spaces().create_invite(&space).await.unwrap().invite.id;
+    settle(&[&ana, &laptop]).await;
+    let view = ana.spaces().revoke_invite(&space, &cancelled).await.unwrap();
+    let end = view.outcome.unwrap();
+    assert_eq!((end.result, end.user_id), (InviteResult::Cancelled, None));
+
+    // Her other device knows as much as the state of each says.
+    settle(&[&ana, &laptop]).await;
+    let theirs = outcome(&laptop, &space, &used).await;
+    assert_eq!((theirs.result, theirs.user_id), (InviteResult::Granted, Some(CARLOS)));
+    assert_eq!(outcome(&laptop, &space, &cancelled).await.result, InviteResult::Ended);
+
+    assert!(ana.spaces().invites(&space).await.unwrap().is_empty());
+    let recent = ana.spaces().recent_invites(&space).await.unwrap();
+    let ids: Vec<&str> = recent.iter().map(|view| view.invite.id.as_str()).collect();
+    assert_eq!(ids, [cancelled.as_str(), used.as_str()]);
+    assert!(
+        recent
+            .iter()
+            .all(|view| view.web_link.is_none() && view.deep_link.is_none())
+    );
+    world.clock.advance(31.0 * 86_400.0);
+    assert!(ana.spaces().recent_invites(&space).await.unwrap().is_empty());
+    assert_eq!(
+        code(ana.spaces().invite(&space, "inv_none").await),
+        "space_request_not_found"
+    );
+    assert_eq!(code(carlos.spaces().invite(&space, &used).await), SPACE_OWNER_REQUIRED);
+}
+
+/// They were let into the channels, and their Bento never opened in time to say hello.
+#[tokio::test]
+async fn someone_who_was_late_to_open_bento_can_be_invited_again_from_any_device() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana]).await;
+    let late = ask_to_join(&ana, &carlos, &space).await.invite.id;
+    approve(&ana, &carlos, &space, &late).await;
+    settle(&[&ana, &laptop]).await;
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+
+    // Both devices of Ana find that the time is up, one after the other.
+    world.clock.advance(8.0 * 86_400.0);
+    settle(&[&ana, &laptop]).await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    let expired = outcome(&ana, &space, &late).await;
+    assert_eq!((expired.result, expired.user_id), (InviteResult::Expired, Some(CARLOS)));
+
+    settle(&[&carlos]).await;
+    admit(&laptop, &carlos, &space).await;
+    // Neither device takes them out for what the first invitation left.
+    for _ in 0..2 {
+        settle(&[&ana, &laptop, &carlos]).await;
+        world.clock.advance(8.0 * 86_400.0);
+    }
+    for device in [&ana, &laptop, &carlos] {
+        assert_eq!(device.members(&space).await, [ANA, CARLOS], "{}", device.name);
+        assert!(
+            device.overview(&space).await.pending_removals.is_empty(),
+            "{}",
+            device.name
+        );
+    }
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+}
+
+/// The laptop still has the approval when the phone cancels it: it does not let them back in, not even when they ask
+/// again with another link that nobody approved.
+#[tokio::test]
+async fn a_device_that_did_not_hear_of_a_cancellation_lets_nobody_back_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana]).await;
+    let cancelled = ask_to_join(&ana, &carlos, &space).await.invite.id;
+    approve(&ana, &carlos, &space, &cancelled).await;
+    settle(&[&ana, &laptop]).await;
+    let known = laptop.spaces().invite(&space, &cancelled).await.unwrap().invite;
+    assert_eq!(
+        (known.state, known.approved_user_id),
+        (InviteState::Approved, Some(CARLOS))
+    );
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+
+    ana.spaces().revoke_invite(&space, &cancelled).await.unwrap();
+    settle(&[&ana]).await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    for _ in 0..3 {
+        laptop.reconcile().await;
+        assert!(world.channels_of(CARLOS, &space).is_empty());
+        carlos.cycle().await;
+    }
+
+    let waiting = ask_to_join(&ana, &carlos, &space).await.invite.id;
+    laptop.reconcile().await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    let known = laptop.spaces().invite(&space, &cancelled).await.unwrap().invite;
+    assert_eq!(known.state, InviteState::Approved, "the laptop has not heard yet");
+
+    settle(&[&laptop, &ana, &carlos]).await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    assert!(!carlos.is_mounted(&space).await);
+    for device in [&ana, &laptop] {
+        assert_eq!(device.members(&space).await, [ANA], "{}", device.name);
+        assert_ne!(outcome(device, &space, &cancelled).await.result, InviteResult::Granted);
+    }
+
+    // The request is still there, and approving it is what lets them in.
+    approve(&ana, &carlos, &space, &waiting).await;
+    settle(&[&ana, &laptop, &carlos]).await;
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+    assert_eq!(laptop.members(&space).await, [ANA, CARLOS]);
+}
+
+/// Once they introduced themselves, another device may be giving them the keys: they stay out for good.
+#[tokio::test]
+async fn someone_who_introduced_themselves_is_shut_out_for_good() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    carlos.cycle().await;
+    ana.spaces().revoke_invite(&space, &view.invite.id).await.unwrap();
+    settle(&[&ana]).await;
+    assert!(world.channels_of(CARLOS, &space).is_empty());
+    assert_eq!(ana.members(&space).await, [ANA]);
+
+    world.clock.advance(86_400.0);
+    for channel_id in world.channels_of(ANA, &space) {
+        let refused = world
+            .cloud
+            .invite_to_channel(channel_id, &[CARLOS], Some(ANA))
+            .unwrap_err();
+        assert_eq!(refused.details["reason"], "USER_KICKED");
     }
 }
 

@@ -46,7 +46,7 @@ class SpaceInvitationViewModelTest {
     @Test
     fun `opening a link reads it as it came and never asks to join`() = runTest(main.dispatcher) {
         transport.on(PREVIEW) {
-            """{"space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
+            """{"space_id":"spc_a","space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
                 """"expires_at":"2026-12-08T00:00:00Z","already_member":false,"can_join":true,"reason":null}"""
         }
         val state = open(LINK) as InvitationState.Ready

@@ -195,7 +195,7 @@ class SpacesUiTest {
         var continued = 0
         val preview = BentoJson.decodeFromString(
             SpaceJoinPreviewResponse.serializer(),
-            """{"space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
+            """{"space_id":"spc_a","space":{"name":"Familia","color":"green"},"owner":{"name":"Ana"},""" +
                 """"expires_at":"2026-12-08T00:00:00Z","already_member":false,"can_join":false,""" +
                 """"reason":"vault_not_ready"}"""
         )

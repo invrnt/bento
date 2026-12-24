@@ -836,6 +836,8 @@ export type SpaceApproveRequest = {
 export type SpaceCreateRequest = {
   /** One of `indigo`, `shu`, `green`, `amber`. */
   color: string;
+  /** 1 to 64 of `A-Z a-z 0-9 _ -`, made by the client for this creation. Asking again with it answers with the same space. */
+  creation_id?: string | null;
   name: string;
 };
 
@@ -858,6 +860,14 @@ export type SpaceEventAckItem = {
   last_at: string;
 };
 
+export type SpaceEventItemResponse = {
+  asset_id: string;
+  folder_id: string | null;
+  /** One of `image`, `video`, `document`, `pdf`, `audio`, `other`. */
+  kind: string;
+  name: string;
+};
+
 export type SpaceEventResponse = {
   count: number;
   /** `YYYY-MM-DD` in the time zone of this device. */
@@ -873,6 +883,8 @@ export type SpaceEventResponse = {
   notify: boolean;
   /** Newest first, at most 50. */
   sample_asset_ids: string[];
+  /** The items of `sample_asset_ids`, in the same order. */
+  samples: SpaceEventItemResponse[];
   /** Acknowledged as `seen` on this device and nothing came in since. */
   seen: boolean;
   user: SpaceEventUserResponse;
@@ -898,8 +910,20 @@ export type SpaceInviteApprovedResponse = {
   user_id: number;
 };
 
+export type SpaceInviteOutcomeResponse = {
+  /** Null when another device ended it. */
+  finished_at: string | null;
+  /** It was for a member who asked for access again. */
+  readmission: boolean;
+  /** One of `granted`, `cancelled`, `expired`, `keys_changed`, `keys_in_use`, `member_gone`, `ended`. */
+  result: string;
+  /** Who it was approved for. With `granted`, who got in: not necessarily who was approved here. */
+  user_id: number | null;
+};
+
 export type SpaceInviteRequestResponse = {
-  is_contact: boolean;
+  /** Null when it is not known: someone who asks for access again. */
+  is_contact: boolean | null;
   name: string;
   requested_at: string;
   /** One of `pending`, `approved`, `dismissed`. */
@@ -917,6 +941,8 @@ export type SpaceInviteResponse = {
   introduced: SpaceRequestKeysResponse[];
   /** Secret. Null once the invitation is not open. */
   link: string | null;
+  /** How it ended. Null while it is `open` or `approved`. */
+  outcome: SpaceInviteOutcomeResponse | null;
   qr: QrMatrix | null;
   /** Active members who ask again with new keys: approving needs `sign_pub` and `emojis_match`. */
   readmissions: SpaceRequestKeysResponse[];
@@ -938,6 +964,7 @@ export type SpaceJoinPreviewResponse = {
   owner: JoinOwnerResponse;
   reason: string | null;
   space: JoinSpaceResponse;
+  space_id: string;
 };
 
 export type SpaceJoinResponse = {
@@ -1029,6 +1056,7 @@ export type SpaceResponse = {
   /** Deletion was asked for and is under way. */
   deleting: boolean;
   ended_at: string | null;
+  /** For the owner, the `details` of `space_keys_missing` tell what a repair would do: `epoch` and `repair`, with `removes` (`user_id` and `name`, or null when nobody goes) and `may_lose_content`. */
   error: SyncErrorResponse | null;
   id: string;
   joined_at: string | null;

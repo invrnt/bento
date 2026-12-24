@@ -632,6 +632,131 @@ async fn new_photos_are_backed_up_before_a_transfer_goes_on() {
     );
 }
 
+/// Private photos sent to the space by mistake and undone while their copies wait: they never leave this device.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_queued_uploads_of_an_undone_transfer_never_reach_the_space() {
+    for mode in [TransferMode::Copy, TransferMode::Move] {
+        let (store, library) = library_with_space();
+        let mine = library.ingest("playa.jpg", PHOTO).await.asset.id;
+        library.run_uploads().await;
+        let transfer = library.transfer(command(mode, &[&mine], SPACE)).await;
+        library.run_transfers().await;
+        let copy = library.copy_id(&transfer);
+        library.components.transfers.undo(&transfer).await.unwrap();
+
+        library.run_uploads().await;
+        assert_eq!(library.components.pipeline.backfill(500).await.unwrap(), 0, "{mode:?}");
+        library.run_uploads().await;
+        assert!(store.stored().iter().all(|blob| blob.space_id != SPACE), "{mode:?}");
+        assert!(
+            library.is_live(&mine).await && !library.is_live(&copy).await,
+            "{mode:?}"
+        );
+
+        // Taken out of the trash on purpose, it is a file like any other.
+        library
+            .components
+            .trash
+            .restore(std::slice::from_ref(&copy))
+            .await
+            .unwrap();
+        assert_eq!(library.components.pipeline.backfill(500).await.unwrap(), 1, "{mode:?}");
+        library.run_uploads().await;
+        let sent = library.latest(&copy, BlobKind::Original).await;
+        assert_eq!(
+            (sent.backend, sent.space_id.as_str()),
+            (StorageBackend::Telegram, SPACE)
+        );
+    }
+}
+
+/// An undo that stopped after it was asked for, before it reached the copies.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nothing_is_uploaded_while_an_undo_is_under_way() {
+    let (store, library) = library_with_space();
+    let mine = library.ingest("a.txt", b"alpha").await.asset.id;
+    let kept = library.ingest("playa.jpg", PHOTO).await.asset.id;
+    library.run_uploads().await;
+    // The space had the photo, and it waits to go up for its own reasons.
+    let shared = library.add_to_space().await;
+    let transfer = library
+        .transfer(command(TransferMode::Copy, &[&mine, &kept], SPACE))
+        .await;
+    library.run_transfers().await;
+    library.sql("UPDATE space_transfers SET undone_at = '2026-01-01 00:00:00.000000', finished_at = NULL");
+
+    library.run_uploads().await;
+    library.components.pipeline.backfill(500).await.unwrap();
+    library.run_uploads().await;
+    let sent: Vec<Option<String>> = store
+        .stored()
+        .into_iter()
+        .filter(|blob| blob.space_id == SPACE)
+        .map(|blob| blob.asset_id)
+        .collect();
+    assert_eq!(sent, [Some(shared.clone())], "only what was there before");
+
+    library.components.transfers.settle().await.unwrap();
+    assert_eq!(library.view(&transfer).await.state, TransferState::Cancelled);
+    assert!(library.is_live(&shared).await);
+    assert_eq!((library.live(SPACE), library.all(SPACE)), (1, 2));
+    assert_eq!(library.components.pipeline.backfill(500).await.unwrap(), 0);
+}
+
+/// The copy is the only one left out of the trash: the undo keeps it, and it goes up after all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_copy_that_an_undo_keeps_is_uploaded() {
+    let (_, library) = library_with_space();
+    let mine = library.ingest("a.txt", b"alpha").await.asset.id;
+    let transfer = library.transfer(command(TransferMode::Copy, &[&mine], SPACE)).await;
+    library.run_transfers().await;
+    let copy = library.copy_id(&transfer);
+    library.sql("UPDATE space_transfers SET undone_at = '2026-01-01 00:00:00.000000', finished_at = NULL");
+    library.run_uploads().await;
+    assert_eq!(
+        library.latest(&copy, BlobKind::Original).await.backend,
+        StorageBackend::Local
+    );
+
+    library.components.files.delete_asset(&mine).await.unwrap();
+    library.components.transfers.settle().await.unwrap();
+    assert!(library.is_live(&copy).await);
+    assert_eq!(library.components.pipeline.backfill(500).await.unwrap(), 1);
+    library.run_uploads().await;
+    assert_eq!(
+        library.latest(&copy, BlobKind::Original).await.backend,
+        StorageBackend::Telegram
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_upload_in_flight_when_it_is_undone_ends_in_the_trash_of_the_space() {
+    let (store, library) = library_with_space();
+    let mine = library.ingest("playa.jpg", PHOTO).await.asset.id;
+    library.run_uploads().await;
+    let transfer = library.transfer(command(TransferMode::Move, &[&mine], SPACE)).await;
+    library.run_transfers().await;
+    let copy = library.copy_id(&transfer);
+
+    let held = store.hold_next();
+    let (_, view) = tokio::join!(library.run_uploads(), async {
+        held.started.notified().await;
+        let view = library.components.transfers.undo(&transfer).await.unwrap();
+        held.release.notify_one();
+        view
+    });
+    assert_eq!(view.state, TransferState::Cancelled);
+    library.components.transfers.settle().await.unwrap();
+    assert!(library.is_live(&mine).await && !library.is_live(&copy).await);
+    // What went up is known here, so emptying the trash deletes it from Telegram too.
+    let sent = library.latest(&copy, BlobKind::Original).await;
+    assert_eq!(
+        (sent.backend, sent.space_id.as_str()),
+        (StorageBackend::Telegram, SPACE)
+    );
+    assert_eq!(library.all(SPACE), 1);
+}
+
 /// The process stopped after the original went to the trash and before that was written down.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_undo_after_a_crash_brings_the_original_back() {

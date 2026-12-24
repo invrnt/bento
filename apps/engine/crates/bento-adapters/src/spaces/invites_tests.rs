@@ -46,7 +46,7 @@ fn request(user_id: i64, requested: i64) -> InviteRequestRow {
         user_id,
         name: format!("User {user_id}"),
         username: Some(format!("user{user_id}")),
-        is_contact: true,
+        is_contact: Some(true),
         requested_at: at(requested),
         state: RequestState::Pending,
     }
@@ -102,8 +102,11 @@ async fn invites_round_trip_newest_first_and_keep_their_requests_when_saved_agai
 
     early.state = RequestState::Approved;
     early.username = None;
-    repo.save_request(&early).await.unwrap();
-    assert_eq!(repo.requests("inv_1").await.unwrap(), vec![early, late]);
+    for is_contact in [Some(false), None, Some(true), None] {
+        early.is_contact = is_contact;
+        repo.save_request(&early).await.unwrap();
+        assert_eq!(repo.requests("inv_1").await.unwrap(), vec![early.clone(), late.clone()]);
+    }
     assert!(repo.requests("inv_2").await.unwrap().is_empty());
     assert_eq!(
         db.count("SELECT COUNT(*) FROM space_invites WHERE sync_link IS NOT NULL OR files_link IS NOT NULL"),

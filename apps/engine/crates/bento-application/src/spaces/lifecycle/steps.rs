@@ -6,11 +6,11 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use bento_domain::errors::DomainError;
-use bento_domain::sync_state::SPACE_STEPS;
+use bento_domain::sync_state::{SPACE_CREATIONS, SPACE_STEPS};
 use bento_ports::sync::SyncStateStorePort;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,7 +18,21 @@ pub struct CreateStep {
     pub name: String,
     pub color: String,
     pub created_at: DateTime<Utc>,
+    /// The id the client gave this creation, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creation_id: Option<String>,
 }
+
+/// A finished creation, found again by the id its client gave it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct CreatedSpace {
+    space_id: String,
+    at: DateTime<Utc>,
+}
+
+/// How long, and how many, finished creations are found again by their id.
+const CREATIONS_KEPT_DAYS: i64 = 30;
+const MAX_CREATIONS_KEPT: usize = 100;
 
 /// A member on the way out, until a keys message that removes them is applied here (S35-R7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +124,50 @@ impl StepStore {
         self.state.set_value(SPACE_STEPS, &text).await
     }
 
+    /// The space a client created with `creation_id`, once that creation finished.
+    pub async fn created(&self, creation_id: &str) -> Result<Option<String>, DomainError> {
+        Ok(self
+            .creations()
+            .await?
+            .remove(creation_id)
+            .map(|created| created.space_id))
+    }
+
+    /// Remember a creation that finished. Its step goes after this.
+    pub async fn remember_creation(
+        &self,
+        creation_id: &str,
+        space_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        let mut all = self.creations().await?;
+        all.retain(|_, created| now - created.at < Duration::days(CREATIONS_KEPT_DAYS));
+        while all.len() >= MAX_CREATIONS_KEPT {
+            let oldest = all
+                .iter()
+                .min_by_key(|(_, created)| created.at)
+                .map(|(id, _)| id.clone());
+            let Some(oldest) = oldest else {
+                break;
+            };
+            all.remove(&oldest);
+        }
+        let created = CreatedSpace {
+            space_id: space_id.to_string(),
+            at: now,
+        };
+        all.insert(creation_id.to_string(), created);
+        let text = serde_json::to_string(&all).map_err(|_| DomainError::integrity("space_creations"))?;
+        self.state.set_value(SPACE_CREATIONS, &text).await
+    }
+
+    async fn creations(&self) -> Result<BTreeMap<String, CreatedSpace>, DomainError> {
+        let Some(text) = self.state.get_value(SPACE_CREATIONS).await? else {
+            return Ok(BTreeMap::new());
+        };
+        serde_json::from_str(&text).map_err(|_| DomainError::integrity("space_creations"))
+    }
+
     /// The space ended: nothing of it is under way any more.
     pub async fn clear(&self, space_id: &str) -> Result<(), DomainError> {
         self.update(space_id, |steps| *steps = SpaceSteps::default()).await
@@ -146,5 +204,36 @@ mod tests {
         again.clear("spc_a").await.unwrap();
         again.update("spc_b", |steps| steps.leave = None).await.unwrap();
         assert_eq!(state.get_value(SPACE_STEPS).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_finished_creation_is_found_by_its_id_for_a_while() {
+        let state = MemorySyncState::new();
+        let store = StepStore::new(state.clone());
+        assert_eq!(store.created("first").await.unwrap(), None);
+        store.remember_creation("first", "spc_a", start()).await.unwrap();
+        let later = start() + Duration::days(CREATIONS_KEPT_DAYS - 1);
+        store.remember_creation("second", "spc_b", later).await.unwrap();
+        let again = StepStore::new(state.clone());
+        assert_eq!(again.created("first").await.unwrap().as_deref(), Some("spc_a"));
+        assert_eq!(again.created("second").await.unwrap().as_deref(), Some("spc_b"));
+
+        let later = start() + Duration::days(CREATIONS_KEPT_DAYS);
+        for index in 0..MAX_CREATIONS_KEPT {
+            let id = format!("more_{index}");
+            let at = later + Duration::seconds(index as i64);
+            again.remember_creation(&id, "spc_c", at).await.unwrap();
+        }
+        assert_eq!(again.created("first").await.unwrap(), None, "too old");
+        assert_eq!(again.created("second").await.unwrap(), None, "too many since");
+        assert_eq!(again.created("more_0").await.unwrap().as_deref(), Some("spc_c"));
+    }
+
+    #[test]
+    fn a_creation_step_of_an_earlier_release_has_no_id() {
+        let text = r#"{"name": "Familia", "color": "green", "created_at": "2026-01-01T00:00:00Z"}"#;
+        let step: CreateStep = serde_json::from_str(text).unwrap();
+        assert_eq!(step.creation_id, None);
+        assert!(!serde_json::to_string(&step).unwrap().contains("creation_id"));
     }
 }

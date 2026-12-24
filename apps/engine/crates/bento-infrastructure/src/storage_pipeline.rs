@@ -803,6 +803,10 @@ impl PipelineCatalogPort for PipelineCatalog {
         self.0.has_active_upload(blob_id).await
     }
 
+    async fn is_being_undone(&self, asset_id: &str) -> Result<bool, DomainError> {
+        self.0.is_being_undone(asset_id).await
+    }
+
     async fn unscheduled_local_blobs(&self, limit: i64) -> Result<Vec<BlobRef>, DomainError> {
         self.0.unscheduled_local_blobs(limit).await
     }

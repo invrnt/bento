@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::details;
@@ -14,7 +15,7 @@ use crate::errors::DomainError;
 use crate::security::VaultKeyring;
 use crate::space_crypto::{SIG_FIELD, unsigned_document};
 use crate::space_membership::{MemberKeys, OwnerKeys, keyring_from_json, keyring_to_json};
-use crate::spaces::{SPACE_NAME_MAX_CHARS, SpaceInfo, is_shared_space_id};
+use crate::spaces::{SPACE_NAME_MAX_CHARS, SpaceInfo, SpacePerson, is_shared_space_id};
 use crate::str_enum;
 use crate::sync::BootstrapProgress;
 use crate::sync_codec::{b64url_decode, b64url_encode};
@@ -28,6 +29,7 @@ pub const GRANT_DOCUMENT_KIND: &str = "space-grant";
 /// HKDF `info` of the key that authenticates a hello with the link secret (salt: the invite id).
 pub const INVITE_AUTH_INFO: &[u8] = b"bento/v1/space-invite-auth";
 pub const INVITE_SECRET_BYTES: usize = 32;
+pub const CREATION_ID_MAX_CHARS: usize = 64;
 /// Colors a space may have.
 pub const SPACE_COLORS: [&str; 4] = ["indigo", "shu", "green", "amber"];
 
@@ -67,6 +69,52 @@ str_enum! {
 impl InviteState {
     pub fn is_finished(&self) -> bool {
         matches!(self, Self::Completed | Self::Revoked | Self::Expired)
+    }
+}
+
+str_enum! {
+    /// How an invitation ended.
+    pub enum InviteResult {
+        /// The space's keys were posted for `InviteOutcome::user_id`.
+        Granted = "granted",
+        /// The organizer cancelled it.
+        Cancelled = "cancelled",
+        /// Its time was up and nobody had been given the keys.
+        Expired = "expired",
+        /// The organizer's keys changed after the link was sent.
+        KeysChanged = "keys_changed",
+        /// The member who asked for new keys still signs with the ones they have.
+        KeysInUse = "keys_in_use",
+        /// The approved person had left the space or was removed from it.
+        MemberGone = "member_gone",
+        /// Another device of the organizer ended it without the keys being given, and does not say why.
+        Ended = "ended",
+    }
+}
+
+/// How long the reason an invitation ended is kept.
+pub const INVITE_OUTCOME_DAYS: i64 = 30;
+
+/// The end of an invitation, as the organizer is told.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteOutcome {
+    pub result: InviteResult,
+    /// Whom it was for in the end: with `Granted`, who got the keys, perhaps not the one approved on this device.
+    pub user_id: Option<i64>,
+    /// That person was in the space already.
+    pub readmission: bool,
+    /// `None` when another device of the organizer ended it without the keys being given.
+    pub finished_at: Option<DateTime<Utc>>,
+}
+
+impl InviteOutcome {
+    /// Whether it can be how an invitation that ended as `state` did.
+    pub fn explains(&self, state: InviteState) -> bool {
+        match state {
+            InviteState::Completed => self.result == InviteResult::Granted,
+            InviteState::Revoked | InviteState::Expired => self.result != InviteResult::Granted,
+            InviteState::Open | InviteState::Approved => false,
+        }
     }
 }
 
@@ -131,7 +179,8 @@ pub struct InviteRequestRow {
     pub user_id: i64,
     pub name: String,
     pub username: Option<String>,
-    pub is_contact: bool,
+    /// Whether Telegram says they are one of the organizer's contacts; `None` when it was not asked.
+    pub is_contact: Option<bool>,
     pub requested_at: DateTime<Utc>,
     pub state: RequestState,
 }
@@ -192,6 +241,17 @@ pub struct SpaceOverview {
     pub repairing: bool,
     /// The error that stops this space's sync, if any (`space_keys_missing`, `space_keys_unreadable`, ...).
     pub sync_error: Option<String>,
+    /// What "Reparar acceso" would do now, for its organizer while a key is missing.
+    pub repair: Option<RepairForecast>,
+}
+
+/// What a repair ("Reparar acceso") does to a space whose organizer lacks a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairForecast {
+    /// The epoch whose key is missing.
+    pub epoch: i64,
+    /// Who posted that epoch: the repair removes them from the space. `None`: it removes nobody.
+    pub removes: Option<SpacePerson>,
 }
 
 fn invite_invalid() -> DomainError {
@@ -258,6 +318,21 @@ pub fn valid_space_color(color: &str) -> Result<String, DomainError> {
             details! {"field" => "color"},
         ))
     }
+}
+
+/// The id a client gives a creation so that asking again never creates a second space.
+pub fn valid_creation_id(id: &str) -> Result<String, DomainError> {
+    let valid = (1..=CREATION_ID_MAX_CHARS).contains(&id.len())
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    if !valid {
+        return Err(DomainError::validation_failed(
+            "Invalid creation id",
+            details! {"field" => "creation_id", "max_chars" => CREATION_ID_MAX_CHARS},
+        ));
+    }
+    Ok(id.to_string())
 }
 
 // Link -------------------------------------------------------------------------------------------------------
@@ -911,5 +986,41 @@ mod tests {
         assert_eq!(valid_space_name("  Familia ").unwrap(), "Familia");
         assert!(valid_space_name(" ").is_err() && valid_space_name("a\nb").is_err());
         assert!(valid_space_color("green").is_ok() && valid_space_color("red").is_err());
+    }
+
+    #[test]
+    fn creation_ids_are_short_and_plain() {
+        let longest = "a".repeat(CREATION_ID_MAX_CHARS);
+        for id in ["a", "0b9d2c1e-7f5a-4c1d-9b62-3f4e5d6c7b8a", "Web_1", longest.as_str()] {
+            assert_eq!(valid_creation_id(id).unwrap(), id);
+        }
+        for id in ["", " a", "a b", "ñ", "a/b", format!("{longest}a").as_str()] {
+            let error = valid_creation_id(id).unwrap_err();
+            assert_eq!(error.code, "validation_failed", "{id}");
+            assert_eq!(error.details["field"], "creation_id", "{id}");
+        }
+    }
+
+    #[test]
+    fn an_outcome_only_explains_an_end_like_its_own() {
+        let outcome = |result| InviteOutcome {
+            result,
+            user_id: Some(5),
+            readmission: false,
+            finished_at: None,
+        };
+        for &result in InviteResult::ALL {
+            let granted = result == InviteResult::Granted;
+            assert_eq!(outcome(result).explains(InviteState::Completed), granted, "{result}");
+            assert_eq!(outcome(result).explains(InviteState::Revoked), !granted, "{result}");
+            assert_eq!(outcome(result).explains(InviteState::Expired), !granted, "{result}");
+            assert!(!outcome(result).explains(InviteState::Open), "{result}");
+        }
+        let text = serde_json::to_string(&outcome(InviteResult::KeysChanged)).unwrap();
+        assert!(text.contains(r#""result":"keys_changed""#), "{text}");
+        assert_eq!(
+            serde_json::from_str::<InviteOutcome>(&text).unwrap(),
+            outcome(InviteResult::KeysChanged)
+        );
     }
 }
