@@ -164,7 +164,7 @@ private fun SelectedMark(selected: Boolean) {
 
 /** "Familia · pendiente": nothing to open until somebody lets the person in. */
 @Composable
-internal fun PendingJoinRow(join: SpaceJoinResponse) = ListRow(
+private fun PendingJoinRow(join: SpaceJoinResponse) = ListRow(
     headline = stringResource(StringsR.string.spaces_join_pending, join.space.name),
     supporting = stringResource(StringsR.string.spaces_join_pending_body),
     leading = { SpaceTile(SpaceLabel(join.spaceId, join.space.name, join.space.color)) }
@@ -184,12 +184,12 @@ private fun EndedRow(space: SpaceResponse, onDismiss: (String) -> Unit) = ListRo
 )
 
 @Composable
-internal fun CreateRow(state: SpacesState.Ready, onCreate: () -> Unit) {
-    val full = !state.canCreate && state.shared.count { !it.hasEnded } >= state.limit
+private fun CreateRow(state: SpacesState.Ready, onCreate: () -> Unit) {
+    val full = !state.canCreate && state.shared.count { !it.hasEnded } + state.pendingJoins.size >= state.limit
     ActionRow(
         BentoIcons.Plus,
         stringResource(StringsR.string.spaces_sheet_create),
-        supporting = if (full) pluralCountResource(StringsR.plurals.spaces_sheet_limit, state.limit) else null,
+        supporting = if (full) pluralCountResource(StringsR.plurals.spaces_create_limit, state.limit) else null,
         enabled = state.canCreate,
         onClick = onCreate
     )

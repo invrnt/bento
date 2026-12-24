@@ -1,176 +1,292 @@
 package dev.bento.feature.spaces
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.bento.api.SpaceError
+import androidx.lifecycle.repeatOnLifecycle
 import dev.bento.api.generated.SpaceJoinPreviewResponse
-import dev.bento.data.Outcome
-import dev.bento.data.SpacesRepository
-import dev.bento.data.attempt
+import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
+import dev.bento.designsystem.component.BentoTextField
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
-import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.SettingsPage
-import dev.bento.designsystem.generated.BentoIcons
+import dev.bento.designsystem.component.SpaceLabel
+import dev.bento.designsystem.component.SpaceTile
+import dev.bento.designsystem.format.pluralCountResource
+import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
-import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import dev.bento.trust.TrustDates
 
-sealed interface InvitationState {
-    data object Loading : InvitationState
+/** What the invitation page can do; the shell decides where the ones that leave it lead. */
+data class InvitationActions(
+    /** First run is under way: back to it. The shell brings the invitation back at the end. */
+    val onContinueSetup: () -> Unit = {},
+    /** `Ahora no`, or nothing left to do here: forgets the invitation. */
+    val onDecline: () -> Unit = {},
+    val onSetUp: (InvitationSetup) -> Unit = {},
+    val onOpenSpace: (spaceId: String) -> Unit = {},
+    /** The spaces and requests that take up the person's places. */
+    val onSpaces: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onPaste: (String) -> Boolean = { false },
+    val onAsk: () -> Unit = {},
+    val onAskCancel: (open: Boolean) -> Unit = {},
+    val onCancel: () -> Unit = {}
+)
 
-    /** The link is not an invitation this version understands. */
-    data object Invalid : InvitationState
-
-    data object Failed : InvitationState
-
-    /** Shared spaces are off: the screen closes as if the link had not been opened. */
-    data object Disabled : InvitationState
-
-    data class Ready(val preview: SpaceJoinPreviewResponse) : InvitationState
-}
-
-/** Reads an invitation. It never asks to join: that is the person's `Pedir entrar`. The link is never logged. */
-@HiltViewModel
-class SpaceInvitationViewModel @Inject constructor(private val repository: SpacesRepository) : ViewModel() {
-    private val _state = MutableStateFlow<InvitationState>(InvitationState.Loading)
-    val state: StateFlow<InvitationState> = _state.asStateFlow()
-
-    fun open(link: String?) {
-        if (link == null) {
-            _state.value = InvitationState.Invalid
-            return
-        }
-        _state.value = InvitationState.Loading
-        viewModelScope.launch {
-            _state.value = when (val result = attempt { repository.previewJoin(link) }) {
-                is Outcome.Ok -> InvitationState.Ready(result.value)
-
-                is Outcome.Err -> when (result.problem.code) {
-                    SpaceError.DISABLED -> InvitationState.Disabled
-                    INVALID -> InvitationState.Invalid
-                    else -> InvitationState.Failed
-                }
-            }
-        }
-    }
-
-    private companion object {
-        const val INVALID = "space_invite_invalid"
-    }
-}
-
-/**
- * What an invitation link opens: "Ana te invita a Familia". A null [link] is malformed. During first run ([inSetup])
- * `Continuar` goes back to it and the shell brings the invitation back at the end; [onDecline] forgets it.
- */
+/** What an invitation link opens: "Ana te invita a Familia". A null [link] is malformed. */
 @Composable
 fun SpaceInvitationScreen(
     link: String?,
     inSetup: Boolean,
-    onContinueSetup: () -> Unit,
-    onDecline: () -> Unit,
+    actions: InvitationActions,
     modifier: Modifier = Modifier,
     viewModel: SpaceInvitationViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, link) { viewModel.open(link) }
-    LaunchedEffect(state) { if (state == InvitationState.Disabled) onDecline() }
-    SpaceInvitationContent(state, inSetup, onContinueSetup, onDecline, { viewModel.open(link) }, modifier)
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.look()
+            viewModel.follow()
+        }
+    }
+    LaunchedEffect(state) { if (state == InvitationState.Disabled) actions.onDecline() }
+    SpaceInvitationContent(
+        state,
+        inSetup,
+        actions.copy(
+            onRetry = viewModel::retry,
+            onPaste = viewModel::paste,
+            onAsk = viewModel::ask,
+            onAskCancel = viewModel::askCancel,
+            onCancel = viewModel::cancel
+        ),
+        modifier
+    )
 }
 
 @Composable
 internal fun SpaceInvitationContent(
     state: InvitationState,
     inSetup: Boolean,
-    onContinueSetup: () -> Unit,
-    onDecline: () -> Unit,
-    onRetry: () -> Unit,
+    actions: InvitationActions,
     modifier: Modifier = Modifier
-) = SettingsPage(
-    stringResource(StringsR.string.spaces_join_title_generic),
-    onBack = if (inSetup) onContinueSetup else onDecline,
-    modifier = modifier
 ) {
-    when (state) {
-        InvitationState.Loading -> LoadingState(label = stringResource(StringsR.string.spaces_join_loading))
+    SettingsPage(
+        stringResource(StringsR.string.spaces_join_title_generic),
+        onBack = if (inSetup) actions.onContinueSetup else actions.onDecline,
+        modifier = modifier
+    ) {
+        when (state) {
+            InvitationState.Loading -> LoadingState(label = stringResource(StringsR.string.spaces_join_loading))
 
-        InvitationState.Disabled -> Unit
+            InvitationState.Disabled -> Unit
 
-        InvitationState.Failed ->
-            ErrorState(
-                body = stringResource(StringsR.string.common_error_generic),
-                modifier = Modifier.padding(16.dp),
-                onRetry = onRetry
-            )
+            is InvitationState.Failed ->
+                ErrorState(state.problem.text(""), Modifier.padding(16.dp), onRetry = actions.onRetry)
 
-        InvitationState.Invalid ->
-            Callout(
-                Modifier.padding(16.dp),
-                tone = CalloutTone.Warning,
-                body = stringResource(StringsR.string.spaces_join_invalid)
-            )
+            InvitationState.Invalid -> PasteInvitation(actions)
 
-        is InvitationState.Ready -> InvitationCard(state.preview, inSetup, onContinueSetup, onDecline)
+            is InvitationState.Ready -> InvitationCard(state, inSetup, actions)
+
+            is InvitationState.Following -> FollowedJoin(state, actions)
+        }
+    }
+    if (state is InvitationState.Following && state.confirmCancel) CancelJoinDialog(state, actions)
+}
+
+/** Space tile, headline and what is below it. */
+@Composable
+internal fun InvitationPage(
+    title: String,
+    space: SpaceLabel?,
+    content: @Composable ColumnScope.() -> Unit
+) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp)
+) {
+    if (space != null) SpaceTile(space, Modifier.align(Alignment.CenterHorizontally), size = 72.dp)
+    Text(
+        title,
+        Modifier.fillMaxWidth().semantics { heading() },
+        color = BentoTheme.colors.ink,
+        style = BentoTheme.typography.sectionTitle,
+        textAlign = TextAlign.Center
+    )
+    content()
+}
+
+@Composable
+internal fun CenteredText(text: String) =
+    BodyText(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+
+@Composable
+internal fun MainButton(
+    text: String,
+    onClick: () -> Unit,
+    loading: Boolean = false,
+    variant: BentoButtonVariant = BentoButtonVariant.Primary
+) = BentoButton(text, onClick, Modifier.fillMaxWidth(), variant = variant, loading = loading)
+
+/** The field takes the whole message: nobody should have to cut the link out of it. */
+@Composable
+private fun PasteInvitation(actions: InvitationActions) {
+    // Not saved: the text carries the invitation's secret.
+    val field = remember { TextFieldState() }
+    var failed by remember { mutableStateOf(false) }
+    val submit = { failed = !actions.onPaste(field.text.toString()) }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.spaces_join_invalid))
+        BentoTextField(
+            field,
+            stringResource(StringsR.string.spaces_join_paste),
+            hint = stringResource(StringsR.string.spaces_join_paste_hint),
+            error = if (failed) stringResource(StringsR.string.spaces_join_paste_error) else null,
+            onKeyboardAction = { submit() }
+        )
+        MainButton(stringResource(StringsR.string.spaces_join_paste_submit), submit)
+        MainButton(
+            stringResource(StringsR.string.spaces_join_not_now),
+            actions.onDecline,
+            variant = BentoButtonVariant.Ghost
+        )
     }
 }
 
-/** `Pedir entrar` and the reasons it may not be possible come with the join flow (Stage 38, People). */
 @Composable
-private fun InvitationCard(
-    preview: SpaceJoinPreviewResponse,
-    inSetup: Boolean,
-    onContinueSetup: () -> Unit,
-    onDecline: () -> Unit
-) {
-    val organizer = preview.owner.name?.ifBlank { null }
-    EmptyState(
-        title = if (organizer == null) {
-            stringResource(StringsR.string.spaces_join_title_unknown, preview.space.name)
-        } else {
-            stringResource(StringsR.string.spaces_join_title, organizer, preview.space.name)
-        },
-        body = stringResource(StringsR.string.spaces_join_body),
-        icon = BentoIcons.Users,
-        modifier = Modifier.fillMaxWidth().padding(16.dp)
-    )
-    Callout(
-        Modifier.padding(horizontal = 16.dp),
-        tone = CalloutTone.Info,
-        body = stringResource(
-            if (inSetup) StringsR.string.spaces_join_setup else StringsR.string.spaces_screen_pending
+private fun InvitationCard(state: InvitationState.Ready, inSetup: Boolean, actions: InvitationActions) {
+    val preview = state.preview
+    InvitationPage(
+        invitationTitle(preview.owner.name, preview.space.name),
+        SpaceLabel("", preview.space.name, preview.space.color)
+    ) {
+        CenteredText(stringResource(StringsR.string.spaces_join_body))
+        CenteredText(stringResource(StringsR.string.spaces_join_private))
+        when {
+            inSetup -> Callout(tone = CalloutTone.Info, body = stringResource(StringsR.string.spaces_join_setup))
+
+            state.block != null -> BlockCallout(state.block, preview)
+
+            else -> {
+                TrustDates.long(preview.expiresAt)?.let {
+                    CenteredText(stringResource(StringsR.string.spaces_join_expires, it))
+                }
+                state.problem?.let {
+                    Callout(
+                        tone = CalloutTone.Danger,
+                        body = it.text(preview.space.name),
+                        announce = BentoAnnounce.Assertive
+                    )
+                }
+            }
+        }
+        InvitationButtons(state, inSetup, actions)
+    }
+}
+
+/** One thing to do, whatever the invitation is missing; `Ahora no` is always there. */
+@Composable
+private fun InvitationButtons(state: InvitationState.Ready, inSetup: Boolean, actions: InvitationActions) {
+    val block = state.block
+    when {
+        inSetup -> MainButton(stringResource(StringsR.string.common_action_continue), actions.onContinueSetup)
+
+        block == null ->
+            MainButton(stringResource(StringsR.string.spaces_join_ask), actions.onAsk, loading = state.asking)
+
+        block is InvitationBlock.NeedsSetup -> MainButton(
+            stringResource(
+                when (block.setup) {
+                    InvitationSetup.Connect -> StringsR.string.spaces_join_connect
+                    InvitationSetup.Reconnect -> StringsR.string.common_action_reconnect
+                    InvitationSetup.Unlock -> StringsR.string.spaces_join_unlock
+                }
+            ),
+            { actions.onSetUp(block.setup) }
         )
-    )
-    if (inSetup) {
-        BentoButton(
-            stringResource(StringsR.string.common_action_continue),
-            onContinueSetup,
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            variant = BentoButtonVariant.Primary
-        )
+
+        block is InvitationBlock.Limit || block == InvitationBlock.Already ->
+            MainButton(stringResource(StringsR.string.spaces_join_see_spaces), actions.onSpaces)
+
+        else -> Unit
     }
     BentoButton(
-        stringResource(StringsR.string.spaces_join_not_now),
-        onDecline,
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        variant = BentoButtonVariant.Ghost
+        stringResource(
+            if (block == null || block is InvitationBlock.NeedsSetup || block == InvitationBlock.Preparing) {
+                StringsR.string.spaces_join_not_now
+            } else {
+                StringsR.string.spaces_join_close
+            }
+        ),
+        actions.onDecline,
+        Modifier.fillMaxWidth(),
+        variant = BentoButtonVariant.Ghost,
+        enabled = !state.asking
+    )
+}
+
+@Composable
+private fun BlockCallout(block: InvitationBlock, preview: SpaceJoinPreviewResponse) = Callout(
+    tone = when (block) {
+        InvitationBlock.Already,
+        InvitationBlock.Own,
+        InvitationBlock.Preparing,
+        is InvitationBlock.NeedsSetup -> CalloutTone.Info
+
+        else -> CalloutTone.Warning
+    },
+    body = block.text(inviter(preview.owner.name)),
+    announce = BentoAnnounce.Polite
+)
+
+@Composable
+private fun InvitationBlock.text(owner: String): String = when (this) {
+    InvitationBlock.Already -> stringResource(StringsR.string.spaces_join_already)
+
+    InvitationBlock.Expired -> stringResource(StringsR.string.spaces_join_expired, owner)
+
+    InvitationBlock.Used -> stringResource(StringsR.string.spaces_join_used, owner)
+
+    InvitationBlock.Own -> stringResource(StringsR.string.spaces_join_own)
+
+    InvitationBlock.Former -> stringResource(StringsR.string.spaces_ban_join_former, owner)
+
+    is InvitationBlock.Limit -> pluralCountResource(StringsR.plurals.spaces_join_limit, limit)
+
+    InvitationBlock.Preparing -> stringResource(StringsR.string.spaces_join_preparing)
+
+    is InvitationBlock.NeedsSetup -> stringResource(
+        when (setup) {
+            InvitationSetup.Connect -> StringsR.string.spaces_join_connect_body
+            InvitationSetup.Reconnect -> StringsR.string.spaces_error_not_connected
+            InvitationSetup.Unlock -> StringsR.string.spaces_join_locked_body
+        }
     )
 }

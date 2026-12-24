@@ -201,7 +201,11 @@ class SpacesUiTest {
         )
         compose.setContent {
             BentoTheme {
-                SpaceInvitationContent(InvitationState.Ready(preview), true, { continued++ }, {}, {})
+                SpaceInvitationContent(
+                    InvitationState.Ready(preview),
+                    inSetup = true,
+                    actions = InvitationActions(onContinueSetup = { continued++ })
+                )
             }
         }
         compose.onNodeWithText("Ana te invita a Familia").assertIsDisplayed()

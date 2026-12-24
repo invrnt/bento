@@ -18,11 +18,6 @@
     <string name="spaces_switch_label">Espacio actual: %1$s. Cambiar de espacio</string>
     <string name="spaces_sheet_title">Tus espacios</string>
     <string name="spaces_sheet_create">Crear un espacio compartido…</string>
-    <plurals name="spaces_sheet_limit">
-        <item quantity="one">Puedes tener hasta %1$s espacio compartido.</item>
-        <item quantity="many">Puedes tener hasta %1$s de espacios compartidos.</item>
-        <item quantity="other">Puedes tener hasta %1$s espacios compartidos.</item>
-    </plurals>
     <string name="spaces_sheet_people">Personas y ajustes</string>
     <string name="spaces_join_pending">%1$s · pendiente</string>
     <string name="spaces_join_pending_body">Esperando a que te admitan</string>

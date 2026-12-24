@@ -348,12 +348,12 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
 
 | Piece | File | Parameters | Owner |
 |---|---|---|---|
-| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People |
-| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People |
-| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People |
-| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People |
-| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `onContinueSetup`, `onDecline` | People |
-| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | the list works; notifications are missing | People |
+| `SpaceCreateScreen` | `SpacePeopleScreens.kt` | `onBack`, `onCreated(spaceId)` (the shell switches and opens Invitar) | People (done) |
+| `SpacePeopleScreen` | `SpacePeopleScreens.kt` | `spaceId`, `navigation: SpacesNavigation`, `onBack` | People (done) |
+| `SpaceInviteScreen` | `SpacePeopleScreens.kt` | `spaceId`, `onBack` | People (done) |
+| `SpaceAdmitScreen` | `SpacePeopleScreens.kt` | `spaceId`, `inviteId?` (null: every request), `onBack` | People (done) |
+| `SpaceInvitationScreen` | `SpaceInvitationScreen.kt` | `link?` (null: malformed), `inSetup`, `actions: InvitationActions` (the shell fills where it leads) | People (done) |
+| `SpacesSettingsScreen` | `SpacesSettingsScreen.kt` | `navigation: SpacesNavigation`, `onBack` | People (done) |
 | `SpaceSlots.newsStrip` | `SpaceLibrarySlots.kt` | `onOpenItem(assetId)`; Fotos, under the top bar | Library |
 | `SpaceSlots.transferActions` | `SpaceLibrarySlots.kt` | `label`, `icon`, `onSelect(selection, onStarted)` with `SpaceTransferSelection(assetIds, folderIds, selectionIds, count)`; viewer, photo selection, Archivos item and selection | Library |
 | `SpaceSlots.addedBy` | `SpaceLibrarySlots.kt` | `SpaceAttribution(userId, name, addedAt)`; information panel | Library |
@@ -372,8 +372,27 @@ Paths are under `apps/android`; screens are in `feature/spaces/src/main/kotlin/d
   colors: `SpaceTile`, `spaceColors` (`core/designsystem`), the only place that maps a color to its `space-*` tokens.
 - `rememberSpaceSlots` runs only while shared spaces are on. A slot left empty composes nothing, so the goldens of
   existing screens do not change.
-- Left for the next wave: `Pedir entrar` and the reasons it may not be possible, trash rows, "Se guardará en Familia" on
-  the upload surfaces, notifications, the goldens of `feature/spaces` and the emulator journeys.
+- Left for the next wave: trash rows, "Se guardará en Familia" on the upload surfaces and the emulator journeys.
+
+#### Stage 38b. People on Android
+
+Create, Personas, Invitar, Solicitudes, the invitation page and Ajustes › Espacios, in `feature/spaces`.
+
+- **One view model per thing that lives on its own.** `SpacePeopleViewModel` holds the people, their requests and the one
+  question open over them (`PeopleDialog`); Personas, Solicitudes and the card in Invitar share it. The life of one
+  invitation is `SpaceInviteViewModel`. The invitee's side is `SpaceInvitationViewModel`.
+- **An answer is bound to what was on screen.** Emojis or a key that change under an open dialog leave only `Comparar otra
+  vez`; an invitation is read again just before it is cancelled, because cancelling somebody already let in shuts that
+  Telegram account out. While an answer is on its way its dialog neither closes nor fires again.
+- **What cannot be undone has its own strings** (`spaces_ban_*`), so they can change alone if the engine softens the rule.
+- **Lost answers.** Creating looks for the new space in the list for 12 seconds, and again before any second `POST`.
+  `Pedir entrar` looks for the request it may have sent.
+- **The invitation link** stays in memory: never logged nor saved, copied as sensitive for five minutes, and the code is
+  shown in a window that cannot be captured. Pasting a whole message sends only its link.
+- **System notifications** come from the engine's `attention` events (contract § 8), once per thing that happened. The
+  events carry no name and no space, so the text is generic and a tap opens Ajustes › Espacios.
+- Not built: notifications for what others add (`Avisarme de novedades` is saved, but nothing on Android reads `GET
+  /spaces/{id}/events` in the background yet), and Actividad does not know the `space_*` kinds.
 
 ### Stage 40. Integration gate
 

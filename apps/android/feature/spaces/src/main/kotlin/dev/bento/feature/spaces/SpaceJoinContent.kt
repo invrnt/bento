@@ -1,0 +1,145 @@
+package dev.bento.feature.spaces
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import dev.bento.api.generated.SpaceJoinResponse
+import dev.bento.designsystem.component.BentoAnnounce
+import dev.bento.designsystem.component.BentoButtonVariant
+import dev.bento.designsystem.component.Callout
+import dev.bento.designsystem.component.CalloutTone
+import dev.bento.designsystem.component.SpaceLabel
+import dev.bento.strings.R as StringsR
+import dev.bento.trust.TrustDates
+
+/** The page after `Pedir entrar`: waiting, being let in, inside, or why not. */
+@Composable
+internal fun FollowedJoin(state: InvitationState.Following, actions: InvitationActions) {
+    val join = state.join
+    val space = join.space.name
+    // Being in the list proves nothing by itself: somebody coming back was already there.
+    val inside = join.state == JoinStates.COMPLETED || (join.state == JoinStates.BOOTSTRAPPING && state.mounted)
+    val lost = state.problem?.code == SpaceCodes.NOT_FOUND
+    val title = when {
+        inside -> stringResource(StringsR.string.spaces_join_ready_title, space)
+
+        lost || join.hasFailed -> stringResource(StringsR.string.spaces_join_ended_title, space)
+
+        join.state == JoinStates.WAITING -> stringResource(StringsR.string.spaces_join_waiting_title, space)
+
+        join.state == JoinStates.CANCELLED -> invitationTitle(join.owner.name, space)
+
+        else -> stringResource(StringsR.string.spaces_join_joining_title, space)
+    }
+    InvitationPage(title, SpaceLabel(join.spaceId, space, join.space.color)) {
+        when {
+            inside -> Inside(state, actions)
+            lost -> Ended(actions, stringResource(StringsR.string.spaces_join_ended_gone))
+            join.hasFailed -> Ended(actions, join.failureText(), shutOut = join.mayBeShutOut)
+            join.state == JoinStates.WAITING -> Waiting(join, actions)
+            join.state == JoinStates.CANCELLED -> Cancelled(actions)
+            else -> Arriving(state, actions)
+        }
+    }
+}
+
+@Composable
+private fun Waiting(join: SpaceJoinResponse, actions: InvitationActions) {
+    val owner = inviter(join.owner.name)
+    CenteredText(stringResource(StringsR.string.spaces_join_waiting_body, owner))
+    if (join.safetyEmojis.isNotEmpty()) {
+        BodyText(stringResource(StringsR.string.spaces_join_waiting_emojis, owner))
+        SafetyEmojis(join.safetyEmojis)
+    }
+    TrustDates.long(join.expiresAt)?.let {
+        CenteredText(stringResource(StringsR.string.spaces_join_waiting_until, it))
+    }
+    CloseButton(actions, BentoButtonVariant.Primary)
+    MainButton(
+        stringResource(StringsR.string.spaces_join_cancel),
+        { actions.onAskCancel(true) },
+        variant = BentoButtonVariant.Ghost
+    )
+}
+
+/** Let in, and the keys are on their way. There is no date to show: this has no deadline a person can act on. */
+@Composable
+private fun Arriving(state: InvitationState.Following, actions: InvitationActions) {
+    if (state.late) {
+        Callout(
+            tone = CalloutTone.Info,
+            body = stringResource(StringsR.string.spaces_join_cancel_late, state.join.space.name),
+            announce = BentoAnnounce.Assertive
+        )
+    }
+    CenteredText(stringResource(StringsR.string.spaces_join_joining_body, inviter(state.join.owner.name)))
+    CloseButton(actions, BentoButtonVariant.Primary)
+}
+
+@Composable
+private fun Inside(state: InvitationState.Following, actions: InvitationActions) {
+    CenteredText(stringResource(StringsR.string.spaces_join_downloading_body))
+    if (state.mounted) {
+        MainButton(
+            stringResource(StringsR.string.spaces_join_open, state.join.space.name),
+            { actions.onOpenSpace(state.join.spaceId) }
+        )
+    }
+    CloseButton(actions, BentoButtonVariant.Ghost)
+}
+
+@Composable
+private fun Ended(actions: InvitationActions, text: String, shutOut: Boolean = false) {
+    Callout(tone = CalloutTone.Warning, body = text, announce = BentoAnnounce.Assertive)
+    if (shutOut) BodyText(stringResource(StringsR.string.spaces_ban_join_ended))
+    CloseButton(actions, BentoButtonVariant.Primary)
+}
+
+@Composable
+private fun Cancelled(actions: InvitationActions) {
+    Callout(
+        tone = CalloutTone.Info,
+        body = stringResource(StringsR.string.spaces_join_cancelled),
+        announce = BentoAnnounce.Polite
+    )
+    CloseButton(actions, BentoButtonVariant.Primary)
+    MainButton(
+        stringResource(StringsR.string.spaces_join_ask_again),
+        actions.onRetry,
+        variant = BentoButtonVariant.Ghost
+    )
+}
+
+@Composable
+private fun CloseButton(actions: InvitationActions, variant: BentoButtonVariant) =
+    MainButton(stringResource(StringsR.string.spaces_join_close), actions.onDecline, variant = variant)
+
+@Composable
+internal fun CancelJoinDialog(state: InvitationState.Following, actions: InvitationActions) = CancelJoinDialog(
+    space = state.join.space.name,
+    busy = state.busy,
+    problem = state.problem,
+    onConfirm = actions.onCancel,
+    onDismiss = { actions.onAskCancel(false) }
+)
+
+@Composable
+internal fun CancelJoinDialog(
+    space: String,
+    busy: Boolean,
+    problem: SpaceProblem?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) = SpaceDialog(
+    title = stringResource(StringsR.string.spaces_join_cancel_title),
+    confirm = SpaceDialogAction(
+        stringResource(StringsR.string.spaces_join_cancel),
+        danger = true,
+        onClick = onConfirm
+    ),
+    onDismiss = onDismiss,
+    busy = busy,
+    problem = problem?.text(space),
+    dismissLabel = stringResource(StringsR.string.spaces_join_cancel_keep)
+) {
+    DialogText(stringResource(StringsR.string.spaces_join_cancel_body, space))
+}

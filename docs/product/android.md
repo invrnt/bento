@@ -182,7 +182,7 @@ Channels (user-controllable, named and described in Spanish):
 | Channel | Importance | Content |
 |---|---|---|
 | `Respaldo y transferencias` | Low, silent | One ongoing progress notification for long transfers (required by the system), with `Pausar`. Never one per file. Removed on completion; a completion summary only after an initial backup ("Listo: 18.000 fotos respaldadas"). |
-| `Necesita tu atención` | Default | Sign in to Telegram again, kit pending after 3 days, device removed, storage full on the phone, a file that failed for good. Coalesced; at most one per day per kind. |
+| `Necesita tu atención` | Default | Sign in to Telegram again, kit pending after 3 days, device removed, storage full on the phone, a file that failed for good. Coalesced; at most one per day per kind. Also what happens in shared spaces (someone asks to join, you were let in, someone new arrived, you were removed or the space was deleted, emojis to compare again, many items in the trash): once each, without names. |
 | `Dispositivos` | High | "Un dispositivo nuevo quiere unirse" (fallback pairing), "Se añadió «Portátil de Ana»" (new device review). Tap opens the review screen. |
 
 No marketing notifications, ever.

@@ -113,6 +113,9 @@ class NotificationsTest {
             "device_removed" to Triple("Este teléfono se quitó de tu nube", "Revisar", OpenTarget.DeviceRemoved),
             "storage_full" to Triple("El teléfono no tiene espacio", "Liberar espacio", OpenTarget.Storage),
             "new_device" to Triple("Se añadió un dispositivo a tu nube", "Revisar", OpenTarget.Devices),
+            "space_join_request" to Triple("Alguien quiere entrar a tu espacio", "Revisar", OpenTarget.Spaces),
+            "space_joined" to Triple("Ya te admitieron", "Abrir", OpenTarget.Spaces),
+            "space_something_new" to Triple("Bento necesita tu atención", "Revisar", OpenTarget.Activity),
             "something_new" to Triple("Bento necesita tu atención", "Revisar", OpenTarget.Activity)
         )
         cases.forEach { (code, expected) ->
@@ -126,6 +129,28 @@ class NotificationsTest {
             "3 archivos no se pudieron subir",
             BentoNotifications.attention(context, "upload_failed", 3).title()
         )
+    }
+
+    @Test
+    fun everythingAboutASpaceAlertsAgainAndHasItsOwnWords() {
+        val codes = listOf(
+            "space_join_request",
+            "space_joined",
+            "space_member_joined",
+            "space_removed",
+            "space_closed",
+            "space_key_changed",
+            "space_keys_unreadable",
+            "space_bulk_trash"
+        )
+        val all = codes.map { BentoNotifications.attention(context, it, 1) }
+        assertEquals(codes.size, all.map { it.title() }.toSet().size)
+        all.forEach {
+            assertEquals(OpenTarget.Spaces, it.target())
+            assertEquals(0, it.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        }
+        val kit = BentoNotifications.attention(context, "recovery_kit", 1)
+        assertTrue(kit.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
 
     @Test
@@ -165,7 +190,7 @@ class OpenTargetsTest {
         val all = listOf(
             OpenTarget.Activity, OpenTarget.Backup, OpenTarget.Storage, OpenTarget.Recovery, OpenTarget.Reconnect,
             OpenTarget.Devices,
-            OpenTarget.DeviceRemoved, OpenTarget.Search, OpenTarget.AddDevice,
+            OpenTarget.DeviceRemoved, OpenTarget.Search, OpenTarget.AddDevice, OpenTarget.Spaces,
             OpenTarget.PairingRequest(
                 "req_1"
             ),
@@ -212,6 +237,7 @@ class OpenTargetsTest {
         assertEquals(AttentionTopic.SignIn, AttentionTopic.of("session_revoked"))
         assertEquals(AttentionTopic.UploadFailed, AttentionTopic.of("upload_failed"))
         assertEquals(AttentionTopic.Generic, AttentionTopic.of("clock_skew"))
+        assertEquals(AttentionTopic.Space, AttentionTopic.of("space_removed"))
     }
 
     @Test

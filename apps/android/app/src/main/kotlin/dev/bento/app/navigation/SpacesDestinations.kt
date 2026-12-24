@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation3.runtime.NavEntry
 import dev.bento.data.SpaceRef
+import dev.bento.feature.spaces.InvitationActions
+import dev.bento.feature.spaces.InvitationSetup
 import dev.bento.feature.spaces.SpaceCreateScreen
 import dev.bento.feature.spaces.SpaceInvitationScreen
 import dev.bento.feature.spaces.SpacesNavigation
@@ -33,13 +35,30 @@ internal fun SpaceCreateDestination(navigator: Navigator) {
 
 @Composable
 internal fun SpaceInvitationDestination(navigator: Navigator, key: Route.SpaceInvitation) {
+    val spaces = hiltViewModel<SpacesViewModel>()
     SpaceInvitationScreen(
         link = key.link,
         inSetup = navigator.inSetup,
-        onContinueSetup = { navigator.back() },
-        onDecline = { navigator.forgetInvitation() }
+        actions = InvitationActions(
+            onContinueSetup = { navigator.back() },
+            onDecline = { navigator.forgetInvitation() },
+            onSetUp = { navigator.navigate(it.route) },
+            onOpenSpace = { spaceId ->
+                navigator.forgetInvitation()
+                if (spaces.select(spaceId)) navigator.showSpace(spaceId)
+            },
+            onSpaces = { navigator.navigate(Route.SpacesSettings) }
+        )
     )
 }
+
+/** The invitation stays below: it is there again once this is done. */
+private val InvitationSetup.route: Route
+    get() = when (this) {
+        InvitationSetup.Connect -> Route.Onboarding
+        InvitationSetup.Reconnect -> Route.Reconnect
+        InvitationSetup.Unlock -> Route.Join(choose = true)
+    }
 
 /**
  * Switches to [spaceId] before opening one of its items from [from] (Buscar in every space), which stays below. False

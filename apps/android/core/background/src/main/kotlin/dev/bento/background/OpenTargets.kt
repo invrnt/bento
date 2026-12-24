@@ -27,6 +27,9 @@ sealed interface OpenTarget {
 
     data object AddDevice : OpenTarget
 
+    /** Ajustes › Espacios: the engine does not say which space a notice is about. */
+    data object Spaces : OpenTarget
+
     data class PairingRequest(val requestId: String) : OpenTarget
 
     data class DeviceReview(val deviceId: String) : OpenTarget
@@ -59,6 +62,7 @@ object OpenTargets {
         OpenTarget.DeviceRemoved -> "device_removed"
         OpenTarget.Search -> "search"
         OpenTarget.AddDevice -> "add_device"
+        OpenTarget.Spaces -> "spaces"
         is OpenTarget.PairingRequest -> "pairing_request:${target.requestId}"
         is OpenTarget.DeviceReview -> "device_review:${target.deviceId}"
     }
@@ -78,6 +82,7 @@ object OpenTargets {
             "device_removed" -> OpenTarget.DeviceRemoved
             "search" -> OpenTarget.Search
             "add_device" -> OpenTarget.AddDevice
+            "spaces" -> OpenTarget.Spaces
             "pairing_request" -> id?.let(OpenTarget::PairingRequest)
             "device_review" -> id?.let(OpenTarget::DeviceReview)
             else -> null

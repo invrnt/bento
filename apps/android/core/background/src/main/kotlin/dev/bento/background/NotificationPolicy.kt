@@ -21,7 +21,8 @@ sealed interface NotificationDecision {
 /**
  * Coalescing rules: one ongoing progress notification, updated at most once per second (and always on the
  * first event and on pause changes); a completion summary only after a backup that transferred files;
- * attention at most once per day per code.
+ * attention at most once per day per code, except about shared spaces: the engine says each of those things once, and
+ * a second person asking to come in is news too.
  */
 class NotificationPolicy(private val clock: () -> Long = System::currentTimeMillis) {
     private var lastProgressAt = Long.MIN_VALUE
@@ -52,7 +53,8 @@ class NotificationPolicy(private val clock: () -> Long = System::currentTimeMill
 
             is EngineEvent.Attention -> {
                 val last = attentionShownAt[event.code]
-                if (last != null && now - last < ATTENTION_INTERVAL_MS) {
+                val repeated = last != null && now - last < ATTENTION_INTERVAL_MS
+                if (repeated && !SpaceNews.isAbout(event.code)) {
                     NotificationDecision.Ignore
                 } else {
                     attentionShownAt[event.code] = now

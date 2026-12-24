@@ -133,7 +133,7 @@ object BentoNotifications {
             .setContentText(content.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(!SpaceNews.isAbout(code))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context, content.target))
             .addAction(0, content.action, openApp(context, content.target))
