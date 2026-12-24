@@ -1,10 +1,9 @@
 /** The people of the story: each with their own Telegram account in the fake cloud, engine, web UI and files. */
 
-import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright";
-import type { Device, World } from "../lib/devices";
+import { ageRefusals, type Device, type World } from "../lib/devices";
 import { sleep, waitUntil } from "../lib/engine";
 import { serveWeb, type WebServer } from "./web-server";
 
@@ -118,33 +117,16 @@ export class Person {
     );
   }
 
-  /**
-   * Waits until the space ended on this device. A device that both channels refuse believes it only after ten
-   * minutes, so the refusals it wrote down are made older here and the next one decides (as `wait_for_end` of
-   * `bento-cli/tests/e2e_support/spaces.rs`).
-   */
+  /** Waits until the space ended on this device, without the ten minutes it takes to believe a refusal. */
   async waitForEnd(spaceId: string): Promise<string> {
     return waitUntil(
       async () => {
-        this.ageRefusals(spaceId);
+        ageRefusals(this.device, spaceId);
         const { state } = (await this.space(spaceId)) ?? {};
         return ["left", "removed", "closed"].includes(state) ? (state as string) : null;
       },
       { intervalMs: 1_000, timeoutMs: settleMs, what: `the end of the space on the device of ${this.id}` },
     );
-  }
-
-  private ageRefusals(spaceId: string): void {
-    const database = new Database(join(this.device.dataDir, "db", "bento.sqlite3"));
-    try {
-      database.exec("PRAGMA busy_timeout = 5000");
-      const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().replace("Z", "000Z");
-      database
-        .query("UPDATE space_sync_state SET value = ? WHERE space_id = ? AND key = 'space.access_failures'")
-        .run(JSON.stringify({ count: 3, first_at: ago(20), last_at: ago(2) }), spaceId);
-    } finally {
-      database.close();
-    }
   }
 
   /** Closes Bento on this device, and opens it again. */
