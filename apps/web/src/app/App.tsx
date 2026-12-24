@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
+import type { Space } from "../api/spaces";
+import { personalSpaceId, spacesApi } from "../api/spaces";
 import { AppShell } from "../components/AppShell";
 import { ErrorState, LoadingState } from "../components/States";
+import { showToast } from "../components/Toast";
 import { DownloadsTray } from "../features/downloads/DownloadsTray";
 import { useStarPrompt } from "../features/feedback/starPrompt";
 import { BootstrapBanner } from "../features/onboarding/BootstrapProgress";
@@ -13,8 +16,19 @@ import { useAppGate } from "../features/onboarding/useAppGate";
 import { JoinScreen } from "../features/pairing/JoinScreen";
 import { PairingRequestsBanner } from "../features/pairing/PairingRequestsBanner";
 import { KeyboardShortcutsHelp } from "../features/shortcuts/KeyboardShortcutsDialog";
+import { CreateSpaceDialog } from "../features/spaces/create/CreateSpaceDialog";
+import { InvitePage } from "../features/spaces/join/InvitePage";
+import { inviteLink, inviteLinkFromLocation, invitePath } from "../features/spaces/join/inviteLink";
+import { SpacePeoplePage } from "../features/spaces/people/SpacePeoplePage";
+import { SpaceProvider } from "../features/spaces/SpaceContext";
+import { SpaceNotice } from "../features/spaces/SpaceNotice";
+import { SpaceSwitcher } from "../features/spaces/SpaceSwitcher";
+import { spaceName } from "../features/spaces/spaceModel";
+import { useSpaceRouting } from "../features/spaces/useSpaceRouting";
 import { UpdatePrompt } from "../features/updates/UpdatePrompt";
 import { t } from "../i18n/dictionary";
+import { navigateToSpace } from "../lib/navigation";
+import { currentSpaceHref, isDevicePath, splitSpacePath } from "../lib/spacePath";
 import { ActivityRoute } from "../routes/activity";
 import { AlbumsRoute } from "../routes/albums";
 import { AlbumDetailRoute } from "../routes/albumsDetail";
@@ -26,7 +40,8 @@ import { PhotosRoute } from "../routes/photos";
 import { PhotoDetailRoute } from "../routes/photosDetail";
 import { RoutePlaceholder } from "../routes/RoutePlaceholder";
 import {
-  navItems,
+  navItemsFor,
+  notFoundRoute,
   redirectFor,
   resolveRoute,
   searchContextFor,
@@ -39,50 +54,107 @@ import { TrashRoute } from "../routes/trash";
 import { ConnectedActivityStatusPill, ConnectedSidebarStatus, useDesktopNavigation } from "./status";
 
 const defaultRoute = "/photos";
+/** How long the library waits for the first list of spaces: an engine that is busy may not hang the window. */
+const spacesPatienceMs = 3_000;
+
+/** A page asked for without a space is of Mi espacio, whichever is on screen. */
+const openFromDesktop = (href: string) => navigateToSpace(personalSpaceId, href);
 
 export function App() {
   const [location, setLocation] = useState(() => currentLocation());
   const { gate, refresh, setGate } = useAppGate();
   const [firstRunStart, setFirstRunStart] = useState<FirstRunProps["initialStep"]>("welcome");
-  const pathname = location.pathname;
-  const route = useMemo(() => resolveRoute(pathname), [pathname]);
+  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
+  // The link of an invitation, a secret: in memory until it is used or left, never in history, storage or a log.
+  const [invitation, setInvitation] = useState<string | null>(null);
+  // It came from the desktop host while something else was on screen: opens once shared spaces are known to be on.
+  const [invitationWaits, setInvitationWaits] = useState(false);
+  const readLocation = useCallback(() => setLocation(currentLocation()), []);
+  const space = useSpaceRouting({
+    onReplaced: readLocation,
+    pathname: location.pathname,
+    search: location.search,
+  });
+  const spacesOn = space.data?.enabled === true;
+  // Inside a shared space the pages see the same paths as in Mi espacio.
+  const { pathname } = splitSpacePath(location.pathname);
+  const found = useMemo(() => resolveRoute(location.pathname), [location.pathname]);
+  const isInvite = found.titleKey === "route.invite.title";
+  // Without shared spaces `/invite` is an unknown page, as it always was.
+  const route = isInvite && !spacesOn ? notFoundRoute : found;
+  const onInviteRoute = isInvite && spacesOn;
   const onJoinRoute = route.titleKey === "route.join.title";
-
-  const navigate = useCallback((href: string) => {
-    window.history.pushState({}, "", href);
-    setLocation(currentLocation());
+  // Ajustes and Actividad are of the device: they work whatever happens with the spaces.
+  const devicePage = isDevicePath(location.pathname);
+  // Until the list says whether spaces are on, a page would not know how to ask for what is of Mi espacio.
+  const [patient, setPatient] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPatient(false), spacesPatienceMs);
+    return () => window.clearTimeout(timer);
   }, []);
+  const undecided = !space.data && !space.failed && (isInvite || (patient && !devicePage && gate.kind === "app"));
+
+  const navigate = useCallback(
+    (href: string) => {
+      window.history.pushState({}, "", currentSpaceHref(href));
+      readLocation();
+    },
+    [readLocation],
+  );
 
   useEffect(() => {
-    if (window.location.pathname === "/") {
-      window.history.replaceState({}, "", defaultRoute);
-      setLocation(currentLocation());
-    }
+    window.addEventListener("popstate", readLocation);
 
-    function onPopState() {
-      setLocation(currentLocation());
-    }
-
-    window.addEventListener("popstate", onPopState);
-
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+    return () => window.removeEventListener("popstate", readLocation);
+  }, [readLocation]);
 
   // Desktop: subscribe once at bootstrap (main buffers until then) to join links and notification clicks.
-  useEffect(() => onDeepLink((link) => navigate(`/join?c=${encodeURIComponent(link.code)}`)), [navigate]);
-  useDesktopNavigation(navigate);
+  useEffect(
+    () =>
+      onDeepLink((link) => {
+        if (link.kind === "join") {
+          navigate(`/join?c=${encodeURIComponent(link.code)}`);
+          return;
+        }
+        const invited = inviteLink(link.link);
+        if (!invited) return;
+        setInvitation(invited);
+        setInvitationWaits(true);
+      }),
+    [navigate],
+  );
+  useDesktopNavigation(openFromDesktop);
 
-  const showingFirstRun = gate.kind === "first-run" && !onJoinRoute;
-  useStarPrompt(gate.kind === "app" && !onJoinRoute);
+  const arrivedLink = isInvite ? inviteLinkFromLocation(location.search, location.hash) : null;
+  useEffect(() => {
+    if (!arrivedLink) return;
+    setInvitation(arrivedLink);
+    window.history.replaceState({}, "", invitePath);
+    readLocation();
+  }, [arrivedLink, readLocation]);
+
+  const spacesKnown = space.data !== null;
+  useEffect(() => {
+    if (!spacesKnown || !invitation) return;
+    // With shared spaces off an invitation is nothing to this app: whatever was on screen stays.
+    if (!spacesOn) setInvitation(null);
+    else if (invitationWaits && window.location.pathname !== invitePath) navigate(invitePath);
+    setInvitationWaits(false);
+  }, [invitation, invitationWaits, navigate, spacesKnown, spacesOn]);
+
+  const showingFirstRun = gate.kind === "first-run" && !onJoinRoute && !onInviteRoute;
+  useStarPrompt(gate.kind === "app" && !onJoinRoute && !onInviteRoute);
 
   // What the window decided to show; the packaged desktop smoke reads it to prove a new profile reaches setup.
   useEffect(() => {
-    document.documentElement.dataset.gate = onJoinRoute ? "join" : gate.kind;
-  }, [gate.kind, onJoinRoute]);
+    document.documentElement.dataset.gate = onJoinRoute ? "join" : onInviteRoute ? "invite" : gate.kind;
+  }, [gate.kind, onInviteRoute, onJoinRoute]);
 
+  const sharedName = space.shared && !devicePage ? spaceName(space.shared) : null;
   useEffect(() => {
-    document.title = `${showingFirstRun ? t("firstRun.documentTitle") : t(route.titleKey)} · ${t("app.brand")}`;
-  }, [route.titleKey, showingFirstRun]);
+    const page = showingFirstRun ? t("firstRun.documentTitle") : t(route.titleKey);
+    document.title = [page, showingFirstRun ? null : sharedName, t("app.brand")].filter(Boolean).join(" · ");
+  }, [route.titleKey, sharedName, showingFirstRun]);
 
   function submitSearch(query: string) {
     navigate(searchHref(pathname, query));
@@ -90,13 +162,34 @@ export function App() {
 
   async function enterLibrary() {
     await refresh();
+    navigate(invitation && spacesOn ? invitePath : defaultRoute);
+  }
+
+  /** Back to the library without the invitation, if there was one. */
+  function leaveInvitation() {
+    setInvitation(null);
     navigate(defaultRoute);
   }
 
   async function keepLocal() {
     await chooseLocalMode();
     setGate({ kind: "app", vault: null });
-    navigate(defaultRoute);
+    leaveInvitation();
+  }
+
+  async function openSpace(spaceId: string) {
+    setInvitation(null);
+    await space.refresh();
+    navigateToSpace(spaceId);
+  }
+
+  async function dismissSpace(ended: Space) {
+    try {
+      await spacesApi.dismiss(ended.id);
+      await space.refresh();
+    } catch {
+      showToast({ message: t("spaces.ended.dismissFailed"), tone: "danger" });
+    }
   }
 
   /** "Conectar mi Telegram" from Ajustes: reopen setup at the Telegram step (or unlock). */
@@ -109,7 +202,7 @@ export function App() {
     });
   }
 
-  if (gate.kind === "loading") {
+  if (gate.kind === "loading" || (undecided && gate.kind !== "unavailable")) {
     return (
       <div className="grid min-h-dvh place-items-center bg-tray">
         <LoadingState label={t("setup.loading")} />
@@ -154,17 +247,33 @@ export function App() {
     );
   }
 
+  if (onInviteRoute) {
+    return (
+      <InvitePage
+        link={arrivedLink ?? invitation}
+        member={member}
+        onBack={leaveInvitation}
+        onOpenSpace={(spaceId) => void openSpace(spaceId)}
+        onSetUp={() => {
+          startSetup();
+          navigate(defaultRoute);
+        }}
+      />
+    );
+  }
+
   if (gate.kind === "first-run") {
     return (
       <FirstRun
         initialStep={firstRunStart}
+        invitation={invitation}
         key={firstRunStart}
         onExistingVault={() => setGate({ kind: "locked" })}
         onFinish={() => void enterLibrary()}
         onJoin={() => navigate("/join")}
         onLocalOnly={() => {
           setGate({ kind: "app", vault: null });
-          navigate(defaultRoute);
+          leaveInvitation();
         }}
         reconnect={gate.reconnect}
       />
@@ -184,35 +293,75 @@ export function App() {
   const vaultState = gate.vault?.state;
 
   return (
-    <AppShell
-      activePath={pathname}
-      navItems={navItems}
-      onNavigate={navigate}
-      onSearch={submitSearch}
-      searchContext={searchContextFor(pathname)}
-      searchQuery={shownSearchQuery(pathname, location.search)}
-      sidebarStatus={<ConnectedSidebarStatus onNavigate={navigate} />}
-      status={<ConnectedActivityStatusPill onNavigate={navigate} />}
-    >
-      {vaultState === "bootstrapping" ? <BootstrapBanner /> : null}
-      {vaultState === "ready" ? <PairingRequestsBanner /> : null}
-      <RouteContent
+    <SpaceProvider data={space.data} spaceId={space.spaceId}>
+      <AppShell
+        activePath={location.pathname}
+        homeHref={currentSpaceHref(defaultRoute)}
+        navItems={navItemsFor(space.spaceId)}
         onNavigate={navigate}
-        onStartSetup={startSetup}
-        pathname={pathname}
-        routeKey={route.titleKey}
-        search={location.search}
-        urlKey={`${pathname}${location.search}`}
-      />
-      <KeyboardShortcutsHelp />
-      <UpdatePrompt />
-      <DownloadsTray />
-    </AppShell>
+        onSearch={submitSearch}
+        searchContext={searchContextFor(pathname)}
+        searchQuery={shownSearchQuery(pathname, location.search)}
+        sidebarStatus={<ConnectedSidebarStatus onNavigate={navigate} />}
+        spaceSwitcher={
+          space.data?.enabled ? (
+            <SpaceSwitcher
+              currentId={space.spaceId}
+              data={space.data}
+              onCreate={() => setCreateSpaceOpen(true)}
+              onDismiss={(ended) => void dismissSpace(ended)}
+              onOpenPeople={(spaceId) => navigateToSpace(spaceId, "/people")}
+              onSelect={space.switchTo}
+            />
+          ) : null
+        }
+        status={<ConnectedActivityStatusPill onNavigate={navigate} />}
+      >
+        {vaultState === "bootstrapping" && (devicePage || space.spaceId === personalSpaceId) ? (
+          <BootstrapBanner />
+        ) : null}
+        {vaultState === "ready" ? <PairingRequestsBanner /> : null}
+        {devicePage || space.standing.kind === "ready" ? (
+          // A new space is a new page: cursors, selection, clipboard and answers on their way go with the old one.
+          <Fragment key={devicePage ? "device" : space.spaceId}>
+            {space.shared && !devicePage ? (
+              <SpaceNotice notReady={space.notReady} onRetry={space.retryNotReady} space={space.shared} />
+            ) : null}
+            <RouteContent
+              onNavigate={navigate}
+              onStartSetup={startSetup}
+              pathname={pathname}
+              routeKey={route.titleKey}
+              search={location.search}
+              space={space.shared}
+              urlKey={`${pathname}${location.search}`}
+            />
+          </Fragment>
+        ) : space.standing.kind === "unreachable" ? (
+          <ErrorState body={t("spaces.unreachable")} onRetry={() => void space.refresh()} />
+        ) : (
+          <LoadingState label={t("spaces.loading")} />
+        )}
+        {spacesOn ? (
+          <CreateSpaceDialog
+            onClose={() => setCreateSpaceOpen(false)}
+            onCreated={(created) => void openSpace(created.id)}
+            open={createSpaceOpen}
+          />
+        ) : null}
+        <KeyboardShortcutsHelp />
+        <UpdatePrompt />
+        <DownloadsTray />
+      </AppShell>
+    </SpaceProvider>
   );
 }
 
-/** The current URL, after replacing a retired path (`/jobs` → `/activity`) in history. */
+/** The current URL, after replacing in history a retired path (`/jobs` → `/activity`) or the bare root. */
 function currentLocation() {
+  if (window.location.pathname === "/") {
+    window.history.replaceState({}, "", currentSpaceHref(defaultRoute));
+  }
   const redirect = redirectFor(window.location.pathname);
   if (redirect) {
     window.history.replaceState({}, "", `${redirect}${window.location.search}${window.location.hash}`);
@@ -231,6 +380,7 @@ function RouteContent({
   pathname,
   routeKey,
   search,
+  space,
   urlKey,
 }: {
   onNavigate: (href: string) => void;
@@ -238,6 +388,8 @@ function RouteContent({
   pathname: string;
   routeKey: string;
   search: string;
+  /** The shared space on screen, if any. */
+  space: Space | null;
   urlKey: string;
 }) {
   switch (routeKey) {
@@ -264,7 +416,13 @@ function RouteContent({
       return <ActivityRoute />;
     case "route.trash.title":
       return <TrashRoute />;
+    case "route.spacePeople.title":
+      return space ? <SpacePeoplePage space={space} /> : <NotFound />;
     default:
-      return <RoutePlaceholder bodyKey="route.notFound.body" titleKey="route.notFound.title" />;
+      return <NotFound />;
   }
+}
+
+function NotFound() {
+  return <RoutePlaceholder bodyKey="route.notFound.body" titleKey="route.notFound.title" />;
 }

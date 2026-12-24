@@ -10,6 +10,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
+import { personalSpaceId } from "../../api/spaces";
 import type { TakeoutApi, TakeoutImport, TakeoutImportStatus, TakeoutPreview } from "../../api/takeout";
 import { canRetryFailedTakeout, isUnfinishedTakeout } from "../../api/takeout";
 import { Button } from "../../components/Button";
@@ -19,7 +20,7 @@ import { ProgressBar } from "../../components/ProgressBar";
 import { LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { formatBytes, formatCount, formatMessage, formatPlural } from "../../lib/format";
-import { navigateTo } from "../../lib/navigation";
+import { navigateToSpace } from "../../lib/navigation";
 import {
   entryName,
   takeoutDone,
@@ -33,6 +34,9 @@ import { useTakeoutImport } from "./useTakeoutImport";
 
 export const takeoutUrl = "https://takeout.google.com";
 const photosHref = "/photos";
+
+/** A Takeout goes to Mi espacio, whatever the space on screen. */
+const openPersonal = (href: string) => navigateToSpace(personalSpaceId, href);
 
 export type TakeoutImportDialogProps = {
   api?: TakeoutApi;
@@ -54,7 +58,7 @@ export function TakeoutImportDialog({ open, ...props }: TakeoutImportDialogProps
 function TakeoutDialogBody({
   api,
   onClose,
-  onNavigate = navigateTo,
+  onNavigate = openPersonal,
   pickers,
   pollIntervalMs,
 }: Omit<TakeoutImportDialogProps, "open">) {

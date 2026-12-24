@@ -65,6 +65,8 @@ export type DriveMenuActions = {
   download: (entry: DriveEntry) => void;
   /** Pinned in "Fijadas" (quick access). */
   isPinned: (folderId: string) => boolean;
+  /** A result of another space ("Todos mis espacios"): it cannot be moved to a folder or album of this one. */
+  isElsewhere?: (entry: DriveEntry) => boolean;
   isSelected: (entry: DriveEntry) => boolean;
   move: (entry: DriveEntry) => void;
   navigate: (folderId: string | null) => void;
@@ -77,6 +79,8 @@ export type DriveMenuActions = {
   toggleFavorite: (entry: DriveEntry) => void;
   togglePin: (folder: { id: string; name: string }) => void;
   toggleSelection: (entry: DriveEntry) => void;
+  /** "Copiar a…" and "Mover a…" another space. */
+  transferItems?: (entries: DriveEntry[]) => MenuItem[];
 };
 
 export type DriveSelectionActions = {
@@ -85,6 +89,7 @@ export type DriveSelectionActions = {
   delete: () => void;
   download: () => void;
   move: () => void;
+  transferItems?: (entries: DriveEntry[]) => MenuItem[];
 };
 
 export type DriveBackgroundActions = {
@@ -112,9 +117,8 @@ export function supportsBrowserTabs(): boolean {
   return desktopBridge() === null;
 }
 
-export function folderHref(folderId: string): string {
-  return `/drive/folders/${encodeURIComponent(folderId)}`;
-}
+/** Menu entries that need a folder or an album of the entry's own space, and so do not apply to another space's. */
+const ownSpaceItems: ReadonlySet<string> = new Set(["album", "cut", "move"]);
 
 /** A folder of the tree or the breadcrumb as an entry, so the entry dialogs and handlers apply to it. */
 export function folderEntry(folder: { id: string; name: string }): DriveEntry {
@@ -132,6 +136,11 @@ export function isMediaEntry(entry: DriveEntry): boolean {
 
 /** Single-entry menu: the `…` button and the right click on an entry outside a multi-selection. */
 export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): MenuItem[] {
+  const items = entryMenuItems(entry, actions);
+  return actions.isElsewhere?.(entry) ? items.filter((item) => !ownSpaceItems.has(item.id)) : items;
+}
+
+function entryMenuItems(entry: DriveEntry, actions: DriveMenuActions): MenuItem[] {
   const isFolder = entry.kind === "folder";
   const opening: MenuItem[] = isFolder
     ? [
@@ -229,6 +238,7 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
       shortcut: shortcutHint(driveShortcuts.cut),
     },
     { icon: <FolderInput />, id: "move", label: t("drive.action.move"), onSelect: () => actions.move(entry) },
+    ...(actions.transferItems?.([entry]) ?? []),
     {
       icon: <Trash2 />,
       id: "delete",
@@ -302,6 +312,7 @@ export function driveSelectionMenu(entries: DriveEntry[], actions: DriveSelectio
       shortcut: shortcutHint(driveShortcuts.cut),
     },
     { icon: <FolderInput />, id: "move", label: t("drive.action.move"), onSelect: actions.move },
+    ...(actions.transferItems?.(entries) ?? []),
     {
       icon: <Trash2 />,
       id: "delete",

@@ -97,6 +97,34 @@ describe("describeActivity", () => {
     ).toBe("removed");
   });
 
+  it("tells what happened in a shared space and where it leads", () => {
+    const params = { count: 240, name: "Carlos", space_id: "spc_fam", user_id: 9 };
+    const bulk = attention({
+      action: "open_space_trash",
+      id: "space_bulk_trash:spc_fam:9:1",
+      kind: "space_bulk_trash",
+      params,
+      title_key: "activity.attention.space_bulk_trash",
+    });
+    expect(attentionTitle(bulk)).toBe("Carlos movió 240 elementos a la papelera de un espacio compartido");
+    expect(attentionTitle({ ...bulk, params: { count: 240, space_id: "spc_fam" } })).toMatch(/^Alguien movió 240/);
+    expect(attentionHref(bulk)).toBe("/spaces/spc_fam/trash");
+    expect(attentionHref({ ...bulk, action: "open_space_people" })).toBe("/spaces/spc_fam/people");
+    expect(attentionHref({ ...bulk, action: "open_space" })).toBe("/spaces/spc_fam/photos");
+
+    // In this one `name` is the space's.
+    const joined = attention({
+      action: "open_space",
+      id: "space_joined:join_1",
+      kind: "space_joined",
+      params: { name: "Familia", space_id: "spc_fam" },
+      title_key: "activity.attention.space_joined",
+    });
+    expect(attentionTitle(joined)).toBe("Ya estás en Familia");
+    const raw = { attention: [{ ...bulk }, { ...joined, action: "dismiss_space" }] };
+    expect(normalizeActivity(raw).attention.map((item) => item.action)).toEqual(["open_space_trash", "dismiss_space"]);
+  });
+
   it("names a new device and a stale kit in the status detail", () => {
     const newDevice = attention({
       action: "open_devices",

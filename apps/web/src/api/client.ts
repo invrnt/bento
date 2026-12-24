@@ -9,6 +9,8 @@ export type ApiClientOptions = {
 export type RequestOptions = Omit<RequestInit, "body"> & {
   body?: BodyInit | Record<string, unknown>;
   query?: QueryParams;
+  /** The space it is asked for, told to `onApiError`; never sent. */
+  spaceId?: string;
 };
 
 export type QueryParams = Record<string, boolean | number | string | null | undefined>;
@@ -25,6 +27,16 @@ export class ApiError extends Error {
   }
 }
 
+type ApiErrorListener = (error: ApiError, spaceId?: string) => void;
+
+const apiErrorListeners = new Set<ApiErrorListener>();
+
+/** Hears every failed answer of the API, before its caller does, with the space it was asked for if it had one. */
+export function onApiError(listener: ApiErrorListener): () => void {
+  apiErrorListeners.add(listener);
+  return () => apiErrorListeners.delete(listener);
+}
+
 export function resolveApiBaseUrl(explicitBaseUrl?: string): string {
   const configuredBaseUrl = explicitBaseUrl ?? import.meta.env.VITE_API_BASE_URL ?? "/api";
   const normalizedBaseUrl = configuredBaseUrl.trim() || "/api";
@@ -37,7 +49,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
   const fetcher = options.fetcher ?? fetch;
 
   async function request<TResponse>(path: string, requestOptions: RequestOptions = {}): Promise<TResponse> {
-    const { body, headers, query, ...init } = requestOptions;
+    const { body, headers, query, spaceId, ...init } = requestOptions;
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const resolvedPath = appendQuery(normalizedPath, query);
     const requestHeaders = new Headers(headers);
@@ -61,7 +73,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     if (!response.ok) {
       const details = await readResponseBody(response);
-      throw new ApiError(response.statusText || "API request failed", response.status, details);
+      const error = new ApiError(response.statusText || "API request failed", response.status, details);
+      for (const listener of apiErrorListeners) listener(error, spaceId);
+      throw error;
     }
 
     if (response.status === 204) {
@@ -80,6 +94,15 @@ export function createApiClient(options: ApiClientOptions = {}) {
 export const apiClient = createApiClient();
 
 export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** The same client, for one space: a refusal of its requests is about that space, whichever is on screen by then. */
+export function clientForSpace(spaceId: string, client: ApiClient = apiClient): ApiClient {
+  return {
+    baseUrl: client.baseUrl,
+    request: <TResponse>(path: string, options: RequestOptions = {}) =>
+      client.request<TResponse>(path, { ...options, spaceId }),
+  };
+}
 
 function isBodyInit(body: BodyInit | Record<string, unknown>): body is BodyInit {
   return (

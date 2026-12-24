@@ -78,6 +78,17 @@
   --color-kind-text: light-dark(oklch(0.49 0.013 70), oklch(0.735 0.014 268));
   --color-kind-text-soft: light-dark(oklch(0.945 0.007 80), oklch(0.26 0.015 268));
 
+  /* Espacios compartidos: los mismos tonos que acento, shu, éxito y carpeta.
+     Con valores literales: el generador de Android no lee `var()`. */
+  --color-space-indigo: light-dark(oklch(0.515 0.2 268), oklch(0.555 0.19 268));
+  --color-on-space-indigo: oklch(1 0 0);
+  --color-space-shu: light-dark(oklch(0.54 0.18 36), oklch(0.78 0.13 42));
+  --color-on-space-shu: light-dark(oklch(1 0 0), oklch(0.18 0.015 268));
+  --color-space-green: light-dark(oklch(0.48 0.115 152), oklch(0.8 0.13 152));
+  --color-on-space-green: light-dark(oklch(1 0 0), oklch(0.18 0.015 268));
+  --color-space-amber: light-dark(oklch(0.72 0.15 75), oklch(0.8 0.14 80));
+  --color-on-space-amber: oklch(0.2 0.02 70);
+
   /* Medios: el visor siempre es oscuro */
   --color-media: oklch(0.13 0.01 268);
   --color-media-raised: oklch(0.2 0.012 268);

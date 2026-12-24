@@ -43,9 +43,26 @@ export type AttentionKind =
   | "new_device"
   | "device_removed"
   | "clock_skew"
-  | "worker_failed";
+  | "worker_failed"
+  | "space_join_request"
+  | "space_joined"
+  | "space_member_joined"
+  | "space_removed"
+  | "space_closed"
+  | "space_bulk_trash"
+  | "space_key_changed"
+  | "space_keys_unreadable";
 
-export type AttentionAction = "retry" | "open_settings" | "save_recovery_kit" | "open_devices" | "none";
+export type AttentionAction =
+  | "retry"
+  | "open_settings"
+  | "save_recovery_kit"
+  | "open_devices"
+  | "open_space"
+  | "open_space_people"
+  | "open_space_trash"
+  | "dismiss_space"
+  | "none";
 
 export type AttentionItem = {
   action: AttentionAction;

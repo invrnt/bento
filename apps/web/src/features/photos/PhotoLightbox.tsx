@@ -11,6 +11,7 @@ import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage } from "../../lib/format";
 import { isEditableTarget } from "../../lib/shortcuts";
 import { interceptDownloadClick } from "../downloads/assetDownloads";
+import { useCurrentSpace } from "../spaces/SpaceContext";
 import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
 import { InfoPanel } from "./viewer/InfoPanel";
@@ -160,7 +161,10 @@ function PhotoViewer({
     .filter(Boolean)
     .join(" · ");
   const navigable = Boolean(onNext || onPrevious);
-  const favoriteLabel = asset.favorite ? t("photos.unfavorite") : t("photos.favorite");
+  const favoriteAction = asset.favorite ? t("photos.unfavorite") : t("photos.favorite");
+  const inSharedSpace = useCurrentSpace().shared !== null;
+  const favoriteLabel =
+    inSharedSpace && !asset.favorite ? `${favoriteAction} · ${t("spaces.favorites.shared")}` : favoriteAction;
 
   return createPortal(
     <div className="fixed inset-0 z-50 animate-fade-in bg-media text-white [color-scheme:dark]" role="presentation">

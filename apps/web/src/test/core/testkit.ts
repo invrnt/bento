@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import { createApiClient } from "../../api/client";
 import type { QrMatrix } from "../../api/qr";
 import type { BentoDesktopBridge } from "../../api/settingsDesktop";
+import { rememberSpaceId } from "../../lib/spacePath";
 
 export type FakeRequest = { body: unknown; method: string; path: string; query: URLSearchParams };
 export type Route = unknown | ((request: FakeRequest) => unknown);
@@ -95,6 +96,8 @@ export function installMemoryStorage(): Storage {
     setItem: (key, value) => void data.set(key, String(value)),
   };
   Object.defineProperty(window, "localStorage", { configurable: true, value: storage });
+  // The space on screen is also kept by the window, which here is one for the whole file.
+  rememberSpaceId("personal");
   return storage;
 }
 

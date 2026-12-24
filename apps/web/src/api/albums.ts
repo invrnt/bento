@@ -10,6 +10,8 @@ import type { PhotoAsset } from "./photos";
 export type Album = Flat<
   Pick<Api.AlbumResponse, "asset_ids" | "created_at" | "id" | "title" | "updated_at"> & {
     cover_asset?: PhotoAsset | null;
+    /** The space it is in; absent with an engine without spaces. */
+    space_id?: string;
   }
 >;
 
@@ -32,7 +34,8 @@ type ApiRequest = <TResponse>(
   options?: { body?: BodyInit | Record<string, unknown>; method?: string },
 ) => Promise<TResponse>;
 
-export function createAlbumsApi(request: ApiRequest = apiClient.request): AlbumsApi {
+/** The album routes of one space; without `spaceId` they send none, which means the personal one. */
+export function createAlbumsApi(request: ApiRequest = apiClient.request, spaceId?: string): AlbumsApi {
   return {
     async addAlbumItem(albumId, assetId) {
       const raw = await request<unknown>(`/photos/albums/${encodeURIComponent(albumId)}/items`, {
@@ -44,7 +47,7 @@ export function createAlbumsApi(request: ApiRequest = apiClient.request): Albums
 
     async createAlbum(title) {
       const raw = await request<unknown>("/photos/albums", {
-        body: { title },
+        body: { title, ...(spaceId ? { space_id: spaceId } : {}) },
         method: "POST",
       });
       return normalizeAlbum(raw);
@@ -65,6 +68,7 @@ export function createAlbumsApi(request: ApiRequest = apiClient.request): Albums
       if (options.cursor) {
         params.set("cursor", options.cursor);
       }
+      if (spaceId) params.set("space", spaceId);
 
       const raw = await request<unknown>(`/photos/albums?${params.toString()}`);
       return normalizeAlbumsResponse(raw);
@@ -116,6 +120,7 @@ function normalizeAlbum(raw: unknown): Album {
     cover_asset: isRecord(raw.cover_asset) ? (raw.cover_asset as PhotoAsset) : null,
     created_at: stringValue(raw.created_at, new Date(0).toISOString()),
     id,
+    ...(typeof raw.space_id === "string" ? { space_id: raw.space_id } : {}),
     title: stringValue(raw.title, id),
     updated_at: stringValue(raw.updated_at, stringValue(raw.created_at, new Date(0).toISOString())),
   };

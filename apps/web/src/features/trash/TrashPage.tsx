@@ -19,9 +19,13 @@ import { checkRange } from "../../lib/checkRange";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
+import { errorCode } from "../onboarding/apiErrors";
+import { formatRelativeTime } from "../onboarding/format";
+import { useCurrentSpace, useSpaceApis } from "../spaces/SpaceContext";
 import { trashItemActions, trashListActions } from "./trashActions";
+import { usePurgeRule } from "./usePurgeRule";
 import type { TrashApi } from "./useTrash";
-import { defaultTrashApi, useTrash } from "./useTrash";
+import { keptCount, useTrash } from "./useTrash";
 
 export type TrashPageProps = {
   api?: TrashApi;
@@ -31,12 +35,20 @@ export type TrashPageProps = {
 
 type RowContextMenu = { heading?: string; items: MenuItem[]; onOpenChange: (open: boolean) => void };
 
-type Confirmation = { ids: string[]; type: "purge" } | { type: "empty" };
+/** `kept`: chosen items that stay, because only whoever added them or the organizer may delete them. */
+type Confirmation = { ids: string[]; kept: number; type: "purge" } | { type: "empty" };
+
+const keptKeys = { one: "trash.kept.one", other: "trash.kept.other" } as const;
+const purgedKeys = { one: "trash.toast.purged.one", other: "trash.toast.purged.other" } as const;
 
 const soonMs = 3 * 24 * 60 * 60 * 1000;
 
-export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
+export function TrashPage({ api: givenApi, now }: TrashPageProps) {
+  const spaceApis = useSpaceApis();
+  const api = givenApi ?? spaceApis.trash;
   const trash = useTrash(api);
+  const { canPurge, limited, owner } = usePurgeRule();
+  const inSharedSpace = useCurrentSpace().shared !== null;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const anchorRef = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -49,6 +61,22 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
   const allSelected = items.length > 0 && selectedIds.length === items.length;
   const someSelected = selectedIds.length > 0 && !allSelected;
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + (item.size_bytes || 0), 0), [items]);
+
+  const notOurs = items.filter((item) => !canPurge(item)).length;
+  // With more pages there may be something of this person further down.
+  const canEmpty = items.length > notOurs || trash.nextCursor !== null;
+  const purgeableIds = selectedIds.filter((id) => items.some((item) => item.id === id && canPurge(item)));
+
+  function askPurge(ids: string[], chosen = ids.length) {
+    setConfirmation({ ids, kept: chosen - ids.length, type: "purge" });
+  }
+
+  function failed(caught: unknown) {
+    showToast({
+      message: errorCode(caught) === "space_purge_not_allowed" ? onlyTheirs(owner) : t("trash.toast.failed"),
+      tone: "danger",
+    });
+  }
 
   /** Checkbox click: toggles `id` and anchors Shift ranges there; Shift+click applies the box's state from the anchor. */
   function check(id: string, shift: boolean) {
@@ -101,25 +129,29 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
     setBusy(true);
     try {
       if (confirmation.type === "empty") {
-        await trash.empty();
+        const result = await trash.empty();
+        const kept = keptCount(result);
         setSelected(new Set());
-        showToast({ icon: <Trash2 />, message: t("trash.toast.emptied") });
+        showToast({
+          icon: <Trash2 />,
+          message: kept > 0 ? purgedWithKept(result.purged, kept) : t("trash.toast.emptied"),
+        });
       } else {
         const name = nameOf(confirmation.ids);
-        await trash.purge(confirmation.ids);
+        const result = await trash.purge(confirmation.ids);
+        const kept = keptCount(result);
         setSelected((current) => without(current, confirmation.ids));
         showToast({
           icon: <Trash2 />,
-          message: formatPlural(
-            confirmation.ids.length,
-            { one: "trash.toast.purged.one", other: "trash.toast.purged.other" },
-            { name },
-          ),
+          message:
+            kept > 0
+              ? purgedWithKept(result.purged, kept)
+              : formatPlural(confirmation.ids.length, purgedKeys, { name }),
         });
       }
       setConfirmation(null);
-    } catch {
-      showToast({ message: t("trash.toast.failed"), tone: "danger" });
+    } catch (caught) {
+      failed(caught);
     } finally {
       setBusy(false);
     }
@@ -140,7 +172,7 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
       return {
         heading: formatPlural(ids.length, { one: "trash.selection.one", other: "trash.selection.other" }),
         items: trashItemActions({
-          onPurge: () => setConfirmation({ ids, type: "purge" }),
+          onPurge: purgeableIds.length > 0 ? () => askPurge(purgeableIds, ids.length) : undefined,
           onRestore: () => void restore(ids),
         }),
         onOpenChange,
@@ -148,7 +180,7 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
     }
     return {
       items: trashItemActions({
-        onPurge: () => setConfirmation({ ids: [item.id], type: "purge" }),
+        onPurge: canPurge(item) ? () => askPurge([item.id]) : undefined,
         onRestore: () => void restore([item.id]),
       }),
       onOpenChange,
@@ -161,11 +193,13 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
     }
   }
 
+  const staysText = confirmation ? whatStays(confirmation, notOurs, limited && trash.nextCursor !== null) : null;
+
   return (
     <section aria-labelledby="trash-title" className="flex flex-1 flex-col gap-5">
       <PageHeader
         actions={
-          items.length > 0 ? (
+          items.length > 0 && canEmpty ? (
             <Button leadingIcon={<Trash2 />} onClick={() => setConfirmation({ type: "empty" })} variant="danger-ghost">
               {t("trash.emptyAction")}
             </Button>
@@ -198,22 +232,25 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
             totalBytes={totalBytes}
           />
           <ActionContextMenu
+            disabled={!canEmpty}
             items={trashListActions({ onEmpty: () => setConfirmation({ type: "empty" }) })}
             label={t("trash.listLabel")}
           >
             <div className="relative min-h-[24rem] flex-1 overflow-hidden rounded-lg border border-line bg-raised shadow-xs">
               <VirtualList
                 ariaLabel={t("trash.listLabel")}
-                estimateSize={64}
+                estimateSize={limited ? 80 : 64}
                 fill
                 getKey={(item) => item.id}
                 items={items}
                 renderItem={(item) => (
                   <TrashRow
                     contextMenu={rowContextMenu(item)}
+                    inSharedSpace={inSharedSpace}
                     item={item}
+                    note={canPurge(item) ? null : onlyTheirs(owner)}
                     now={now}
-                    onPurge={() => setConfirmation({ ids: [item.id], type: "purge" })}
+                    onPurge={canPurge(item) ? () => askPurge([item.id]) : undefined}
                     onRestore={() => void restore([item.id])}
                     onToggle={(shift) => check(item.id, shift)}
                     selected={selected.has(item.id)}
@@ -244,14 +281,16 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
           <Button leadingIcon={<ArchiveRestore />} onClick={() => void restore(selectedIds)} size="sm" variant="ghost">
             {t("trash.restore")}
           </Button>
-          <Button
-            leadingIcon={<Trash2 />}
-            onClick={() => setConfirmation({ ids: selectedIds, type: "purge" })}
-            size="sm"
-            variant="danger-ghost"
-          >
-            {t("trash.purge")}
-          </Button>
+          {purgeableIds.length > 0 ? (
+            <Button
+              leadingIcon={<Trash2 />}
+              onClick={() => askPurge(purgeableIds, selectedIds.length)}
+              size="sm"
+              variant="danger-ghost"
+            >
+              {t("trash.purge")}
+            </Button>
+          ) : null}
           <IconButton icon={<X />} label={t("trash.clearSelection")} onClick={() => setSelected(new Set())} />
         </section>
       ) : null}
@@ -278,7 +317,7 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
             ? confirmation.ids.length === 1
               ? nameOf(confirmation.ids)
               : formatPlural(confirmation.ids.length, { one: "trash.count.one", other: "trash.count.other" })
-            : formatPlural(items.length, { one: "trash.count.one", other: "trash.count.other" })
+            : formatPlural(items.length - notOurs, { one: "trash.count.one", other: "trash.count.other" })
         }
         icon={<Trash2 />}
         onOpenChange={(open) => {
@@ -290,10 +329,38 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
         title={confirmation?.type === "empty" ? t("trash.emptyDialog.title") : t("trash.purgeDialog.title")}
         tone="danger"
       >
-        <p>{confirmation?.type === "empty" ? t("trash.emptyDialog.body") : t("trash.purgeDialog.body")}</p>
+        <p>{confirmBody(confirmation, inSharedSpace)}</p>
+        {staysText ? <p className="mt-3 font-medium text-ink">{staysText}</p> : null}
       </Dialog>
     </section>
   );
+}
+
+/** "Solo quien lo añadió o Ana puede borrarlo para siempre." */
+function onlyTheirs(owner: string | null): string {
+  return owner ? formatMessage("trash.onlyTheirs", { owner }) : t("trash.onlyTheirs.noOwner");
+}
+
+/** What was deleted, if anything, and what stayed. */
+function purgedWithKept(purged: number, kept: number): string {
+  const stayed = formatPlural(kept, keptKeys);
+  // Which ones is not told, so a single one has no name here.
+  const deleted = purged === 1 ? t("trash.toast.purged.unnamed") : formatPlural(purged, purgedKeys);
+  return purged > 0 ? `${deleted}. ${stayed}` : stayed;
+}
+
+function confirmBody(confirmation: Confirmation | null, inSharedSpace: boolean): string {
+  if (confirmation?.type === "empty") {
+    return t(inSharedSpace ? "trash.emptyDialog.sharedBody" : "trash.emptyDialog.body");
+  }
+  return t(inSharedSpace ? "trash.purgeDialog.sharedBody" : "trash.purgeDialog.body");
+}
+
+/** The dialog's line about what is left for others; `more`: there are pages that were not counted. */
+function whatStays(confirmation: Confirmation, notOurs: number, more: boolean): string | null {
+  if (confirmation.type === "empty" && more) return t("trash.kept.some");
+  const count = confirmation.type === "empty" ? notOurs : confirmation.kept;
+  return count > 0 ? formatPlural(count, keptKeys) : null;
 }
 
 function SelectAll({
@@ -335,7 +402,9 @@ function SelectAll({
 
 function TrashRow({
   contextMenu,
+  inSharedSpace,
   item,
+  note,
   now,
   onPurge,
   onRestore,
@@ -343,9 +412,12 @@ function TrashRow({
   selected,
 }: {
   contextMenu: RowContextMenu;
+  inSharedSpace: boolean;
   item: TrashItem;
+  /** Why it cannot be deleted forever from here. */
+  note: string | null;
   now?: Date;
-  onPurge: () => void;
+  onPurge?: () => void;
   onRestore: () => void;
   /** `shift`: the click held Shift, to check a range. */
   onToggle: (shift: boolean) => void;
@@ -356,7 +428,7 @@ function TrashRow({
   const purgeText = formatMessage("trash.purgeOn", { date: formatDay(item.purge_at, now) });
   const meta = [
     item.type === "folder" ? t("drive.item.folder") : formatBytes(item.size_bytes),
-    formatMessage("trash.deletedOn", { date: formatDay(item.deleted_at, now) }),
+    deletedText(item, inSharedSpace, now),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -391,6 +463,7 @@ function TrashRow({
             {meta}
             <span className="sm:hidden"> · {purgeText}</span>
           </span>
+          {note ? <span className="line-clamp-2 text-xs text-ink-muted">{note}</span> : null}
         </div>
         <span
           className={cx(
@@ -421,6 +494,13 @@ function TrashRow({
       </article>
     </ActionContextMenu>
   );
+}
+
+/** "Eliminado por Carlos · hace 2 días" in a shared space, when it is known who did it. */
+function deletedText(item: TrashItem, inSharedSpace: boolean, now?: Date): string {
+  const name = inSharedSpace ? item.deleted_by?.name?.trim() : null;
+  if (!name) return formatMessage("trash.deletedOn", { date: formatDay(item.deleted_at, now) });
+  return formatMessage("trash.deletedBy", { date: formatRelativeTime(item.deleted_at, now?.getTime()), name });
 }
 
 function without(set: Set<string>, ids: string[]): Set<string> {

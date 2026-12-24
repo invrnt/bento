@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status: planned (2026-12-07); Stages 32–36 built in the engine and its HTTP API behind `spaces_enabled` (2026-12-23), no clients yet; the Stage 31 spike has not run. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
+Status: planned (2026-12-07); Stages 32–36 built in the engine and its HTTP API behind `spaces_enabled` (2026-12-23); the clients (Stages 37–39) are under way; the Stage 31 spike has not run. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -249,6 +249,56 @@ personal hits, never which ones appear. Two people who create a folder with the 
 - **39 CLI, site, user docs**: `bento spaces …` and `--space` with `docs/user/{es,en}/cli.md` (39a, built), `/invite` page, the other guides in `docs/user/{es,en}/`.
 
 Suggested split for the wave (each writer owns its files, nobody else edits them): web shell and routing · web spaces feature (create, Personas, invites) · web join and deep link · web library surfaces (menus, trash, info panel, uploads) · web i18n and tests · desktop main and Send-to · Android navigation and data · Android spaces feature · Android library surfaces and backup · Android strings and screenshots · CLI · site. Shared files (`routeConfig.ts`, `dictionary.ts`, `Routes.kt`, `bento-cli/src/commands/mod.rs`) get stubs from the orchestrator beforehand.
+
+#### Stage 37a. Web foundation and the frame for the rest of the web
+
+Built: the switcher, `/spaces/<id>/…` over today's paths, `api/spaces.ts`, and every listing, search, upload and
+creation of `apps/web` bound to the space on screen. How it works:
+
+- `features/spaces/spacesStore.ts` reads `GET /spaces` and `GET /spaces/joins`, again on the topic `spaces`. With
+  `enabled: false`, or a 404, no entry point shows and the app sends the same requests as before spaces. An engine that
+  does not send `enabled` is asked for the joins once; after `spaces_disabled` it is not asked again.
+- `lib/spacePath.ts` maps addresses. Mi espacio has no prefix; `/settings`, `/activity`, `/join` and `/invite` are of
+  the device and never have one. `navigateTo` stays in the space on screen, `navigateToSpace` goes to another. The space
+  on screen is of each window; `localStorage` only says where a new window starts. The pages of the device show nothing
+  of a space and open even when `GET /spaces` fails.
+- `useSpaceApis()` (`features/spaces/SpaceContext.tsx`) gives the API clients bound to a space, so an upload keeps the
+  one it started in. While spaces are on, Mi espacio is named too (`space=personal`), so a folder of another space
+  opened under its address is refused with `space_mismatch`. Photos and albums are asked for by id: `useEntitySpace`
+  moves the page to the address of their space. A refusal reaches `onApiError` with the space it was asked for. The
+  page is remounted when the space changes: cursors, selection, clipboard and late answers go.
+- The link of an invitation lives in the memory of `App` only: `/invite#…` becomes `/invite` at once, a link from the
+  desktop host waits until spaces are known to be on, and setup comes back to it when it ends.
+- `Ctrl/⌘ 1…5` works, and is announced, in the desktop app only: a browser keeps those keys for its tabs.
+- The trash of a shared space and the `space_*` notices of Actividad are built here (`features/trash/usePurgeRule.ts`,
+  `features/activity/activityModel.ts`), so no other piece has them.
+- `useCurrentSpace()` gives the space on screen and the others; `spaceModel.ts` has the names, states and texts.
+
+The rest of Stage 37 fills these pieces in place. They are mounted, with their final props, and show nothing or almost
+nothing until then. Each owner edits only its own directory and i18n module (`i18n/{es,en}/<module>.ts`); nobody edits
+`App.tsx`, `routeConfig.ts`, `dictionary.ts` or the pages of Fotos and Drive.
+
+| Piece | File (`apps/web/src/`) | Props | i18n module | Owner |
+|---|---|---|---|---|
+| `CreateSpaceDialog` | `features/spaces/create/CreateSpaceDialog.tsx` | `open, onClose, onCreated(space)` | `spacesPeople` | People |
+| `SpacePeoplePage` (`/spaces/<id>/people`) | `features/spaces/people/SpacePeoplePage.tsx` | `space` | `spacesPeople` | People |
+| `SpacesSection` (Ajustes › Espacios) | `features/settings/spaces/SpacesSection.tsx` | `onNavigate(href)` | `spacesPeople` | People |
+| `InvitePage` (`/invite`, also before the first run) | `features/spaces/join/InvitePage.tsx` | `link, member, onBack, onOpenSpace(id), onSetUp` | `spacesJoin` | Join |
+| `InvitationNote` (first run, when an invitation waits) | `features/spaces/join/InvitationNote.tsx` | `link` | `spacesJoin` | Join |
+| `SpaceNewsStrip` (Fotos) | `features/spaces/news/SpaceNewsStrip.tsx` | `space, onOpenAsset(id)` | `spacesNews` | Library |
+| `useSpaceTransfers` (menus and selection bars of Fotos and Drive) | `features/spaces/transfers/useSpaceTransfers.ts` | `{onDone}` → `{dialogs, itemsFor(selection \| null)}` | `spacesTransfers` | Library |
+| `BackupDestinationPicker` | `features/settings/backup/BackupDestinationPicker.tsx` | `source, onChanged, client?` | `spacesBackup` | Library |
+
+"Añadido por" (`features/spaces/addedBy.ts`) already shows in both information panels; its texts and the switcher's
+are in `spacesCore`, which only the foundation edits.
+
+For the owners:
+
+- The link of an invitation is a secret: never log it or store it.
+- When the emojis of a verification do not match, the copy must say that removing the person is final for that Telegram
+  account in this version: it cannot join the same space again.
+- The web answers the news with `seen` only; the desktop host posts the notifications and answers `notified`.
+- `itemsFor(null)` is "select all" of a timeline, a selection the engine holds: `POST /spaces/transfer` takes ids only.
 
 ### Stage 40. Integration gate
 

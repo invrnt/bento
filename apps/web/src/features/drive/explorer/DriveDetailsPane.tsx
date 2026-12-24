@@ -5,6 +5,7 @@ import { Button } from "../../../components/Button";
 import { IconButton } from "../../../components/IconButton";
 import { t } from "../../../i18n/dictionary";
 import { formatBytes, formatMessage, formatNumber, formatPlural } from "../../../lib/format";
+import { addedByText } from "../../spaces/addedBy";
 import { entryKindLabel } from "../driveBrowserModel";
 import type { DriveEntry } from "../driveModel";
 import { FileTypeIcon } from "../FileTypeIcon";
@@ -86,6 +87,7 @@ function FileDetails({ actions, entry, location }: EntryDetailsProps) {
   const favorite = Boolean(asset?.favorite);
   const kind = entryKindLabel(entry);
   const size = formatBytes(entry.sizeBytes);
+  const addedBy = addedByText(asset?.added_by, asset?.created_at);
   const offline = Boolean(asset?.locally_available || asset?.offline_pinned);
   const dimensions =
     asset?.width && asset.height
@@ -160,6 +162,7 @@ function FileDetails({ actions, entry, location }: EntryDetailsProps) {
           </Property>
         ) : null}
         {location ? <Property label={t("drive.pane.field.location")}>{location}</Property> : null}
+        {addedBy ? <Property label={t("spaces.addedBy.label")}>{addedBy}</Property> : null}
         {asset?.created_at ? (
           <Property label={t("drive.pane.field.created")}>{formatDateTime(asset.created_at)}</Property>
         ) : null}
@@ -189,6 +192,7 @@ function FileDetails({ actions, entry, location }: EntryDetailsProps) {
 
 function FolderDetails({ actions, entry, location }: EntryDetailsProps) {
   const pinned = actions.isPinned(entry);
+  const addedBy = addedByText(entry.folder?.added_by, entry.folder?.created_at);
 
   return (
     <>
@@ -224,6 +228,7 @@ function FolderDetails({ actions, entry, location }: EntryDetailsProps) {
       </div>
       <Properties>
         {location ? <Property label={t("drive.pane.field.location")}>{location}</Property> : null}
+        {addedBy ? <Property label={t("spaces.addedBy.label")}>{addedBy}</Property> : null}
         {entry.updatedAt ? (
           <Property label={t("drive.pane.field.modified")}>{formatDateTime(entry.updatedAt)}</Property>
         ) : null}

@@ -1,7 +1,8 @@
 import type { PhotosApi } from "../../api/photos";
-import { photosApi } from "../../api/photos";
 import { ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
+import { useSpaceApis } from "../spaces/SpaceContext";
+import { useEntitySpace } from "../spaces/useEntitySpace";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { usePhoto } from "./usePhoto";
 
@@ -10,14 +11,17 @@ export type PhotoDetailPageProps = {
   assetId: string;
 };
 
-export function PhotoDetailPage({ api = photosApi, assetId }: PhotoDetailPageProps) {
+export function PhotoDetailPage({ api: givenApi, assetId }: PhotoDetailPageProps) {
+  const spaceApis = useSpaceApis();
+  const api = givenApi ?? spaceApis.photos;
   const { asset, loadState, setAsset, toggleFavorite } = usePhoto(api, assetId);
+  const standing = useEntitySpace(asset?.space_id);
 
-  if (loadState === "loading") {
+  if (loadState === "loading" || standing === "moving") {
     return <LoadingState label={t("photos.loading")} />;
   }
 
-  if (loadState === "error" || !asset) {
+  if (loadState === "error" || !asset || standing === "gone") {
     return <ErrorState body={t("photos.loadError")} />;
   }
 

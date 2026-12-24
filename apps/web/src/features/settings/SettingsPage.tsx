@@ -8,6 +8,7 @@ import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { AccountSection } from "../account/AccountSection";
 import { DevicesSection } from "../devices/DevicesSection";
+import { useCurrentSpace } from "../spaces/SpaceContext";
 import { AboutSection } from "./AboutSection";
 import { AdvancedSection } from "./AdvancedSection";
 import { BackupSection } from "./BackupSection";
@@ -16,8 +17,9 @@ import { SettingsApplyStatus } from "./SettingsApplyStatus";
 import { SettingsDirtyBar } from "./SettingsDirtyBar";
 import { SmartSearchSection } from "./SmartSearchSection";
 import type { SettingsSection } from "./sections";
-import { settingsPath, settingsSections } from "./sections";
+import { settingsPath, visibleSettingsSections } from "./sections";
 import { RepairIndexCard } from "./smart-search/RepairIndexCard";
+import { SpacesSection } from "./spaces/SpacesSection";
 import { useSettingsCloud } from "./useSettingsCloud";
 import type { SettingsController } from "./useSettingsController";
 
@@ -33,7 +35,7 @@ export type SettingsPageProps = {
   section: SettingsSection;
 };
 
-/** Ajustes: General, Cuenta y nube, Dispositivos, Respaldo, Búsqueda inteligente, Avanzado, Acerca de. */
+/** Ajustes: General, Cuenta y nube, Dispositivos, Espacios, Respaldo, Búsqueda inteligente, Avanzado, Acerca de. */
 export function SettingsPage({
   client = apiClient,
   controller,
@@ -42,10 +44,12 @@ export function SettingsPage({
   onNavigate,
   onStartSetup,
   pollIntervalMs,
-  section,
+  section: requested,
 }: SettingsPageProps) {
+  const sections = visibleSettingsSections(useCurrentSpace().enabled);
+  const active = sections.find((item) => item.id === requested) ?? sections[0];
+  const section = active.id;
   const { account, refresh: refreshCloud, vault } = useSettingsCloud(client, section);
-  const active = settingsSections.find((item) => item.id === section) ?? settingsSections[0];
 
   useEffect(() => {
     if (focus !== "recovery" || section !== "account" || vault.isLoading) return;
@@ -69,7 +73,7 @@ export function SettingsPage({
         <nav aria-label={t("settings.categories.label")} className="min-w-0 lg:sticky lg:top-0 lg:self-start">
           {/* Narrow windows: the tabs wrap onto more rows instead of scrolling sideways. */}
           <ul className="flex flex-wrap gap-1 lg:grid lg:gap-0.5">
-            {settingsSections.map((item) => {
+            {sections.map((item) => {
               const Icon = item.icon;
               const current = item.id === section;
               const href = settingsPath(item.id);
@@ -128,6 +132,7 @@ export function SettingsPage({
               vault={vault.data}
             />
           ) : null}
+          {section === "spaces" ? <SpacesSection onNavigate={onNavigate} /> : null}
           {section === "backup" ? (
             <BackupSection client={client} pollIntervalMs={pollIntervalMs} vault={vault.data} />
           ) : null}

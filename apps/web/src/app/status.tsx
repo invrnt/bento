@@ -17,6 +17,7 @@ import { useWorkSummary, workSummaryStore } from "../features/activity/workStore
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
 import { formatBytes, formatMessage } from "../lib/format";
+import { spaceHref } from "../lib/spacePath";
 import { usePolledResource } from "../lib/usePolledResource";
 
 type NavigateProps = {
@@ -199,18 +200,30 @@ const desktopTargets: Record<string, string> = {
   settings: appRoutes.settings,
 };
 
+/** Pages of one shared space; the request names it in `spaceId`. */
+const spaceTargets: Record<string, string> = {
+  "space-drive": "/drive",
+  "space-people": "/people",
+  "space-photos": "/photos",
+  "space-trash": "/trash",
+};
+
 /** Settings notifications that have a better home than the General section. */
 const settingsAttentionTargets: Record<string, string> = {
   device_removed: appRoutes.account,
 };
 
 /**
- * Maps a desktop `NavigateRequest` (`{target, attentionId?}`) to a route. Unknown targets from a
+ * Maps a desktop `NavigateRequest` (`{target, spaceId?, attentionId?}`) to a route. Unknown targets from a
  * newer desktop build fall back to Activity; anything that is not a request is ignored.
  */
 export function desktopNavigationHref(request: unknown): string | null {
   if (!isRecord(request) || typeof request.target !== "string") {
     return null;
+  }
+
+  if (Object.hasOwn(spaceTargets, request.target) && typeof request.spaceId === "string" && request.spaceId) {
+    return spaceHref(spaceTargets[request.target], request.spaceId);
   }
 
   const href = Object.hasOwn(desktopTargets, request.target) ? desktopTargets[request.target] : appRoutes.activity;

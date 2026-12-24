@@ -60,6 +60,14 @@
     <color name="bento_kind_archive_soft">#F8ECE0</color>
     <color name="bento_kind_text">#655F59</color>
     <color name="bento_kind_text_soft">#EFECE8</color>
+    <color name="bento_space_indigo">#3857D8</color>
+    <color name="bento_on_space_indigo">#FFFFFF</color>
+    <color name="bento_space_shu">#C03809</color>
+    <color name="bento_on_space_shu">#FFFFFF</color>
+    <color name="bento_space_green">#186F3B</color>
+    <color name="bento_on_space_green">#FFFFFF</color>
+    <color name="bento_space_amber">#DA950B</color>
+    <color name="bento_on_space_amber">#1C140C</color>
     <color name="bento_media">#06070B</color>
     <color name="bento_media_raised">#14161C</color>
     <!-- Launcher layers never follow night mode: the icon is one object. -->
