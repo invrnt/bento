@@ -24,6 +24,8 @@ pub struct Context {
     check: Option<HealthCheck>,
     client: Option<BentoClient>,
     target: Option<Target>,
+    /// The space `--space` named, once looked up (`commands::space_scope`).
+    pub space: Option<Value>,
 }
 
 /// The profile from `--profile`, then `BENTO_PROFILE`, then `default`; and whether it was chosen explicitly.
@@ -89,6 +91,7 @@ impl Context {
             check,
             client: None,
             target: None,
+            space: None,
         }
     }
 

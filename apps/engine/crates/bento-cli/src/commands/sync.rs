@@ -6,7 +6,8 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::catalog::{ArgOptions, Command, arg};
-use crate::commands::common::date_text;
+use crate::commands::common::{date_text, map_of};
+use crate::commands::space_scope::space_param;
 use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::{Output, human_size};
@@ -140,15 +141,16 @@ pub fn render_activity(out: &mut Output, data: &Value) {
 }
 
 pub async fn activity(ctx: &mut Context) -> Result<i32, CliError> {
+    let params = Value::Object(map_of(vec![("space", space_param(ctx).await?)]));
     if !ctx.flag_bool("watch") {
-        let data = ctx.api().await?.get("/activity", None).await?;
+        let data = ctx.api().await?.get("/activity", Some(params)).await?;
         ctx.out.result(&data, render_activity);
         return Ok(0);
     }
     // NDJSON snapshots in JSON mode; a refreshed summary for humans. Ctrl+C stops (exit 130).
     let mut previous: Option<Value> = None;
     loop {
-        let snapshot = ctx.api().await?.get("/activity", None).await?;
+        let snapshot = ctx.api().await?.get("/activity", Some(params.clone())).await?;
         if previous.as_ref() != Some(&snapshot) {
             if ctx.out.json_mode {
                 ctx.out.json_with(&snapshot, Some(true));

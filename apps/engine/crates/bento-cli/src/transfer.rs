@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use bento_domain::file_io::sha256_file;
 
 use crate::client::{BentoClient, UploadFile, guess_mime};
+use crate::commands::space_scope::{PERSONAL, space_mismatch};
 use crate::errors::CliError;
 use crate::local_files::{LocalFile, WalkOptions, collect, safe_local_name};
 use crate::paths::{BentoRef, join_path, join_segments, parse_ref};
@@ -39,6 +40,8 @@ pub struct UploadOptions {
     pub jobs: i64,
     pub dry_run: bool,
     pub dedupe: bool,
+    /// The space of `--space`; `None`: requests do not name one (the personal space).
+    pub space_id: Option<String>,
 }
 
 impl Default for UploadOptions {
@@ -49,6 +52,7 @@ impl Default for UploadOptions {
             jobs: 2,
             dry_run: false,
             dedupe: true,
+            space_id: None,
         }
     }
 }
@@ -152,6 +156,13 @@ impl Uploader {
         self.on_bytes = on_bytes;
     }
 
+    fn in_space(&self, mut body: Value) -> Value {
+        if let (Some(space), Value::Object(map)) = (&self.options.space_id, &mut body) {
+            map.insert("space_id".into(), json!(space));
+        }
+        body
+    }
+
     // Planning --------------------------------------------------------------------------------
 
     pub fn plan(&self, inputs: &[String]) -> Vec<UploadEntry> {
@@ -228,7 +239,10 @@ impl Uploader {
             }
             let mut existing: Map<String, Value> = Map::new();
             for chunk in hashes.chunks(LOOKUP_BATCH) {
-                let data = self.api.post("/assets/lookup", Some(json!({"sha256": chunk}))).await?;
+                let data = self
+                    .api
+                    .post("/assets/lookup", Some(self.in_space(json!({"sha256": chunk}))))
+                    .await?;
                 if let Some(Value::Object(items)) = data.get("items") {
                     for (key, value) in items {
                         existing.insert(key.clone(), value.clone());
@@ -274,7 +288,10 @@ impl Uploader {
         }
         let resolved = self
             .api
-            .get("/drive/resolve", Some(json!({"path": reference.text})))
+            .get(
+                "/drive/resolve",
+                Some(json!({"path": reference.text, "space": self.options.space_id})),
+            )
             .await?;
         let kind = resolved.get("kind").and_then(Value::as_str).unwrap_or("");
         if kind != "root" && kind != "folder" {
@@ -286,6 +303,15 @@ impl Uploader {
                 details,
                 None,
             ));
+        }
+        // From here on the folder is a path, which means another folder in another space: an id of a shared space needs
+        // `--space`, so that nothing goes there, or to a namesake at home, without being asked for.
+        let folder_space = resolved
+            .get("folder")
+            .and_then(|folder| value_str(folder.get("space_id")))
+            .unwrap_or_else(|| PERSONAL.into());
+        if self.options.space_id.is_none() && folder_space != PERSONAL {
+            return Err(space_mismatch(PERSONAL, &folder_space));
         }
         let path = value_str(resolved.get("path"))
             .filter(|p| !p.is_empty())
@@ -313,7 +339,10 @@ impl Uploader {
                 }
                 let data = self
                     .api
-                    .post("/drive/folders/ensure", Some(json!({"path": target.canonical()})))
+                    .post(
+                        "/drive/folders/ensure",
+                        Some(self.in_space(json!({"path": target.canonical()}))),
+                    )
                     .await?;
                 let folder_id = data.get("folder").and_then(|folder| value_str(folder.get("id")));
                 self.folders.insert(relative.clone(), folder_id);
@@ -354,11 +383,14 @@ impl Uploader {
             path: source.path.clone(),
             mime: guess_mime(&name),
         };
-        let fields: Vec<(String, String)> = folder_id
+        let mut fields: Vec<(String, String)> = folder_id
             .iter()
             .filter(|id| !id.is_empty())
             .map(|id| ("folder_id".to_string(), id.clone()))
             .collect();
+        if let Some(space) = &self.options.space_id {
+            fields.push(("space_id".to_string(), space.clone()));
+        }
         let mut last_error: Option<Value> = None;
         for attempt in 0..UPLOAD_ATTEMPTS {
             match self
@@ -550,6 +582,8 @@ impl DownloadEntry {
 pub struct Downloader {
     pub api: BentoClient,
     pub overwrite: bool,
+    /// The space of `--space`, for the listings; `None`: the engine's default.
+    pub space_id: Option<String>,
     on_bytes: ProgressHook,
     pub entries: Vec<DownloadEntry>,
     claimed: HashSet<PathBuf>,
@@ -570,6 +604,7 @@ impl Downloader {
         Self {
             api,
             overwrite,
+            space_id: None,
             on_bytes: on_bytes.unwrap_or_else(noop_hook),
             entries: Vec::new(),
             claimed: HashSet::new(),
@@ -687,7 +722,9 @@ impl Downloader {
                 .api
                 .get(
                     "/drive/items",
-                    Some(json!({"folder_id": folder_id, "cursor": cursor, "limit": DOWNLOAD_PAGE})),
+                    Some(json!({
+                        "folder_id": folder_id, "cursor": cursor, "limit": DOWNLOAD_PAGE, "space": self.space_id
+                    })),
                 )
                 .await?;
             let items = page.get("items").and_then(Value::as_array).cloned().unwrap_or_default();

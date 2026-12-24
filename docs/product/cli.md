@@ -7,9 +7,9 @@ The CLI is a thin client of the local Bento API (`bento` executable, the `bento-
 ## Principles
 
 - **Agent-first output.** Every command supports `--json` (or `BENTO_JSON=1`): exactly one JSON document on stdout, nothing else; errors as one JSON document on stderr. Human output is concise tables in the user's locale (Spanish default, English via `BENTO_LANG=en` or `LANG`).
-- **Progress events.** In JSON mode, long-running commands (`login`, `pair --wait`, `join`, `setup`) write NDJSON events on stderr (`{"event": "pairing_code" | "pairing_sas" | "login_qr", ...}`) so an agent can relay the code, emojis or QR link to the person while the command waits; stdout still carries exactly one final document.
+- **Progress events.** In JSON mode, long-running commands (`login`, `pair --wait`, `join`, `setup`, `spaces invite`, `spaces join --wait`, `spaces transfer`) write NDJSON events on stderr (`{"event": "pairing_code" | "pairing_sas" | "login_qr" | "space_invite" | "space_join" | …, ...}`) so an agent can relay the code, emojis or QR link to the person while the command waits; stdout still carries exactly one final document.
 - **Stable contracts.** JSON field names mirror the HTTP contracts; additions only. `bento commands --json` prints the full command catalog (name, args, flags, description, JSON output shape name) so agents can discover the CLI without reading docs; `bento guide` prints the agent guide (Markdown, packaged with the CLI).
-- **Non-interactive by default when not a TTY.** Prompts only on a TTY; otherwise a missing value is a usage error. Destructive commands that cannot be undone (`trash purge`, `trash empty`, `devices remove`, `vault recovery rotate`) require `--yes` when not on a TTY. Moving to trash is undoable and needs no confirmation.
+- **Non-interactive by default when not a TTY.** Prompts only on a TTY; otherwise a missing value is a usage error. Destructive commands that cannot be undone (`trash purge`, `trash empty`, `devices remove`, `vault recovery rotate`, `spaces remove`, `spaces leave`) require `--yes` when not on a TTY. Moving to trash is undoable and needs no confirmation.
 - **Idempotent and resumable.** `mkdir -p`, `upload` (content-hash dedupe), `backup add` of an existing source, `trash restore` of a restored item all succeed without duplicating anything. Re-running an interrupted `upload` transfers only what is missing.
 - **Zero-config start.** The first command starts what it needs (see runtime doc). `bento setup` is the only thing a person ever has to run.
 - **Never print secrets** except the recovery code in the response that created it (same rule as the HTTP contract). Telegram passwords are read from a TTY prompt or `--password-stdin`, never from argv in examples.
@@ -44,7 +44,7 @@ Error JSON (stderr): `{"error": {"code": "...", "message": "...", "details": {..
 
 ## Commands
 
-Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (default `auto`), `--api-url URL`, `--no-start`, `--yes/-y`, `--quiet/-q`, `--timeout SECONDS`, `--lang es|en`, `--version`.
+Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (default `auto`), `--api-url URL`, `--no-start`, `--yes/-y`, `--quiet/-q`, `--timeout SECONDS`, `--lang es|en`, `--space NAME|ID|personal` (default `personal`; [Shared spaces](#shared-spaces)), `--version`.
 
 ### Setup and account
 
@@ -95,7 +95,7 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 ### Backup (watched folders)
 
-`bento backup [ls]` · `backup add DIR [--label L]` · `backup remove ID` · `backup enable|disable ID` · `backup scan ID` · `backup suggestions` · `backup policy [--pause|--resume] [--pause-on-battery on|off] [--bandwidth-kbps N]`.
+`bento backup [ls]` · `backup add DIR [--label L] [--include-existing]` (with `--space`, chooses or changes where the folder goes) · `backup remove ID` · `backup enable|disable ID` · `backup scan ID` · `backup suggestions` · `backup policy [--pause|--resume] [--pause-on-battery on|off] [--bandwidth-kbps N]`.
 
 ### Sync, activity, jobs
 
@@ -104,6 +104,21 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 ### Telegram
 
 `bento telegram chats [--query Q]` · `bento share PATH --chat CHAT_ID [--caption TEXT] [--yes]` (sends an **unencrypted** copy; on a TTY asks for confirmation) · `bento import list --chat CHAT_ID [--kind photo|video|document|all]` · `bento import --chat CHAT_ID [--all | --message-ids ID…]`. · `bento import takeout PATH… [--preview]` imports a Google Takeout (Google Photos): the `takeout-*.zip` files or the extracted folder; prints the preview, starts the import and follows it until it ends (`--preview` only previews; [`api/takeout-import-contract.md`](../api/takeout-import-contract.md)).
+
+### Shared spaces
+
+`--space` makes any library command work inside one space: listings, `find`, photos, albums, `favorite`, trash, `upload`, `download`, `cat`, `mkdir`, `mv`, `rename`, `rm`, `share`, `import`, `backup add` and `activity`. `find` and `activity` also take `all`. Commands that have nothing to do with a space refuse it. Rules, events and exit codes: [contract § 11](../api/shared-spaces-contract.md#11-cli).
+
+| Command | Behavior |
+|---|---|
+| `bento spaces [ls]` · `create NAME [--color C]` · `show SPACE` · `rename SPACE NAME` | Your spaces. `SPACE` is a name or an id. |
+| `bento spaces members SPACE [--former]` · `remove SPACE USER [--yes]` · `verify SPACE USER [--emojis E \| --clear]` | People. `USER` is a Telegram id or `@username`. `remove` says `pending` until it is really done. |
+| `bento spaces invite SPACE` · `invites SPACE` · `revoke SPACE INVITE` | An invitation for one person: link and terminal QR. |
+| `bento spaces approve SPACE INVITE USER [--emojis E] [--yes]` · `reject SPACE INVITE USER` | Shows name, username and contact status first. Someone who comes back with a new device needs the emoji comparison. |
+| `bento spaces join LINK [--wait]` · `joins` · `cancel-join JOIN` | `LINK` may be `-` to read it from stdin. |
+| `bento spaces leave SPACE [--discard-pending] [--yes]` · `delete SPACE --confirm NAME` · `dismiss SPACE` · `repair SPACE` | Leave, end, forget an ended space, repair access. |
+| `bento spaces transfer --to SPACE [--move] [--folder PATH] [--wait \| --no-wait] PATH…` | Copies (or moves) up to 2,000 files and folders of the current `--space`. Exit `7` when some failed. |
+| `bento spaces transfers [ls]` · `show ID` · `undo ID` · `cancel ID` | The ones running or that can still be undone (7 days). |
 
 ### Settings and maintenance
 

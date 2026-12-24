@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+use crate::commands::space_scope::chosen_space_id;
 use crate::context::Context;
 use crate::errors::{CliError, EXIT_PARTIAL, EXIT_USAGE};
 use crate::i18n::display_str;
@@ -109,7 +110,17 @@ pub async fn resolve(ctx: &mut Context, text: &str) -> Result<Map<String, Value>
 
 /// `resolve` for an already parsed reference.
 pub async fn resolve_ref(ctx: &mut Context, reference: &BentoRef) -> Result<Map<String, Value>, CliError> {
-    let params = map_of(vec![("path", s(reference.text.clone()))]);
+    let space = chosen_space_id(ctx).await?;
+    resolve_ref_in(ctx, reference, space).await
+}
+
+/// `resolve_ref` in a space other than the one of `--space`; `None` leaves it to the engine.
+pub async fn resolve_ref_in(
+    ctx: &mut Context,
+    reference: &BentoRef,
+    space: Option<String>,
+) -> Result<Map<String, Value>, CliError> {
+    let params = map_of(vec![("path", s(reference.text.clone())), ("space", opt(space))]);
     let data = ctx
         .api()
         .await?
@@ -148,7 +159,11 @@ pub async fn resolve_folder(ctx: &mut Context, text: &str) -> Result<Map<String,
 
 /// `resolve_folder` for an already parsed reference.
 pub async fn resolve_folder_ref(ctx: &mut Context, reference: &BentoRef) -> Result<Map<String, Value>, CliError> {
-    let resolved = resolve_ref(ctx, reference).await?;
+    require_folder(resolve_ref(ctx, reference).await?)
+}
+
+/// `not_a_folder` (exit 4) unless the resolved item is the root or a folder.
+pub fn require_folder(resolved: Map<String, Value>) -> Result<Map<String, Value>, CliError> {
     let kind = resolved.get("kind").and_then(Value::as_str);
     if !matches!(kind, Some("root" | "folder")) {
         let details = map_of(vec![("path", resolved.get("path").cloned().unwrap_or(Value::Null))]);

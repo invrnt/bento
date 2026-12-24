@@ -8,7 +8,7 @@ use crate::commands::test_support::{FakeApi, Responder};
 use crate::output::{SharedBuffer, Streams};
 
 /// Runs the CLI with every stream a terminal and `answers` typed on stdin; `(code, stdout, stderr)`.
-async fn run_tty(args: &[&str], api: &FakeApi, answers: &str) -> (i32, String, String) {
+pub(super) async fn run_tty(args: &[&str], api: &FakeApi, answers: &str) -> (i32, String, String) {
     let stdout = SharedBuffer::new();
     let stderr = SharedBuffer::new();
     let streams = Streams {

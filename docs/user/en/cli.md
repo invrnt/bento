@@ -121,6 +121,41 @@ Good to know:
 
 Open a new terminal afterwards.
 
+## Shared spaces
+
+> Shared spaces are not turned on by default yet. If your Bento does not have them, `bento` tells you.
+
+A [shared space](shared-spaces.md) is another library that several people see, for example “Family”. Everything you do without saying more happens in **My space**, which only you see. To work in another one, add `--space`:
+
+```sh
+bento ls /Photos --space Family
+bento upload ~/Photos/birthday --to /Photos --space Family
+bento find "recipe" --space all        # searches all your spaces
+```
+
+| I want to… | I type |
+|---|---|
+| See my spaces | `bento spaces` |
+| Create one | `bento spaces create Family` |
+| Invite a person (link and QR) | `bento spaces invite Family` |
+| See who asks to join | `bento spaces invites Family` |
+| Let that person in | `bento spaces approve Family INVITATION @username` |
+| Join a space with a link | `bento spaces join "LINK" --wait` |
+| See who is in it | `bento spaces members Family` |
+| Copy something from My space to Family | `bento spaces transfer --to Family /Photos/Trip` |
+| Move it instead of copying it | add `--move` |
+| Undo it | `bento spaces transfers`, then `bento spaces transfers undo …` |
+| Back up a folder to the space | `bento backup add ~/Photos --space Family` |
+| Leave | `bento spaces leave Family` |
+
+Good to know:
+
+- **Everybody in a shared space sees what you put in it.** `bento` says so before it copies or uploads.
+- **An invitation link is for one person.** Send it only to them. Before you let them in, `bento` shows their Telegram name and username, and whether they are in your contacts.
+- If somebody lost access and comes back, `bento` asks you to compare **ten emojis** with the ones on their screen, in person or on a call. If they do not match, do not let them in.
+- A folder you back up to a shared space only sends **what is new** from then on.
+- If you leave and this computer had not sent something yet, `bento` asks before losing it.
+
 ## Asking an AI assistant to organize your files
 
 Open your assistant (Claude Code, Codex or another one that can use the terminal) on the computer where you installed `bento` and ask in your own words. For example:
