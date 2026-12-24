@@ -29,6 +29,7 @@ import dev.bento.api.loopbackOkHttp
 import dev.bento.app.navigation.Navigator
 import dev.bento.app.navigation.Route
 import dev.bento.engine.di.PlatformEntryPoint
+import java.io.DataOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -162,6 +163,24 @@ internal class Journey(val compose: ComposeTestRule) {
         waitFor(chosen)
     }
 
+    /**
+     * This phone joins the cloud of [host] with the code it shows and its approval, up to the library. [compare] gets
+     * the pairing as the host sees it while both screens show their emojis.
+     */
+    fun joinByCode(host: HostDevice, compare: (JSONObject) -> Unit = {}) {
+        val pairing = host.call("POST", "/pairing/host")
+        launch()
+        tap("Ya uso Bento en otro dispositivo", 90_000)
+        tap("Escribir el código")
+        type("Código de emparejamiento", pairing.getString("code"))
+        tap("Unirme")
+        waitText("Confirma en tu computador", 60_000)
+        val id = pairing.getString("id")
+        compare(host.waitPairing(id, "awaiting_approval"))
+        host.call("POST", "/pairing/$id/approve")
+        inLibrary(120_000)
+    }
+
     fun inLibrary(timeoutMs: Long = 60_000) = waitText("Archivos", timeoutMs)
 
     companion object {
@@ -169,23 +188,54 @@ internal class Journey(val compose: ComposeTestRule) {
     }
 }
 
-/** A headless desktop device run by `feature/pairing/e2e/trust_host.ts`, reached through `adb reverse`. */
+/** A headless desktop device run by a harness (`feature/pairing/e2e/trust_host.ts` and alike), over `adb reverse`. */
 internal class HostDevice(port: Int) {
     private val base = "http://127.0.0.1:$port/api"
 
     fun reachable(): Boolean = runCatching { call("GET", "/health") }.isSuccess
 
     fun call(method: String, path: String, body: String? = null): JSONObject {
-        val connection = URL(base + path).openConnection() as HttpURLConnection
-        connection.requestMethod = method
-        connection.connectTimeout = 3_000
-        connection.readTimeout = 60_000
-        connection.setRequestProperty("X-Bento-Client", "web")
+        val connection = open(method, path)
         if (body != null) {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.outputStream.use { it.write(body.toByteArray()) }
         }
+        return answer(connection, "$method $path")
+    }
+
+    /** `POST /api/assets/upload` (multipart), as this desktop's own UI would; [fields] go with the file. */
+    fun upload(name: String, bytes: ByteArray, mime: String, fields: Map<String, String> = emptyMap()): JSONObject {
+        val boundary = "bento${System.nanoTime()}"
+        val connection = open("POST", "/assets/upload")
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        DataOutputStream(connection.outputStream).use { out ->
+            fields.forEach { (field, value) ->
+                out.writeBytes(
+                    "--$boundary\r\nContent-Disposition: form-data; name=\"$field\"\r\n\r\n$value\r\n"
+                )
+            }
+            out.writeBytes(
+                "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\n" +
+                    "Content-Type: $mime\r\n\r\n"
+            )
+            out.write(bytes)
+            out.writeBytes("\r\n--$boundary--\r\n")
+        }
+        return answer(connection, "upload of $name")
+    }
+
+    private fun open(method: String, path: String): HttpURLConnection {
+        val connection = URL(base + path).openConnection() as HttpURLConnection
+        connection.requestMethod = method
+        connection.connectTimeout = 3_000
+        connection.readTimeout = 60_000
+        connection.setRequestProperty("X-Bento-Client", "web")
+        return connection
+    }
+
+    private fun answer(connection: HttpURLConnection, what: String): JSONObject {
         val code = connection.responseCode
         val text = (
             if (code <
@@ -196,17 +246,17 @@ internal class HostDevice(port: Int) {
                 connection.errorStream
             }
             )?.bufferedReader()?.readText().orEmpty()
-        check(code < 400) { "$method $path → $code $text" }
+        check(code < 400) { "$what → $code $text" }
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
 
     /**
      * Signs this desktop in (fake cloud code) and makes sure the account has a cloud; returns its recovery code if
-     * created.
+     * created. A [phone] nobody has is Ana's.
      */
-    fun ensureVault(): String? {
+    fun ensureVault(phone: String = "+573001234567"): String? {
         if (call("GET", "/account").getString("step") != "authorized") {
-            call("POST", "/account/login/phone", """{"phone":"+573001234567"}""")
+            call("POST", "/account/login/phone", """{"phone":"$phone"}""")
             check(
                 call("POST", "/account/login/code", """{"code":"${Journey.FAKE_CODE}"}""").getString("step") ==
                     "authorized"

@@ -469,7 +469,7 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
   say so and leave the app where it was. Coming back from Recents repeats no tap.
 - **Avanzado** (`SpacesSyncGroup`) shows the state and the last sync of each space, from `spaces` of `GET /sync/status`,
   read every 5 s while on screen. The web does not show this yet.
-- **Emulator journeys** S12 and S12b (`SpacesJourneysTest`, [harness](../../apps/android/feature/spaces/e2e/README.md)).
+- **Emulator journeys** S1, S2, S4, S11, S12 and S12b (`SpacesJourneysTest`, [harness](../../apps/android/feature/spaces/e2e/README.md)).
   They turn shared spaces on with the debug option `spaces`; the flag stays off by default.
 - The recovery kit and its page say that they also recover the shared spaces, and the favorite button of a shared space
   says that everyone sees the mark.

@@ -23,7 +23,7 @@ Linting is part of CI too: run `make lint` (`cargo fmt --check` for the engine, 
 | `--android-fast`                         | `Android` (only when Android, the engine or design tokens change)                 |
 | `--android-full`                         | `android.yml` (Android lint, build-logic tests, both ABIs, instrumented-test APK) |
 | `--desktop-native`                       | `desktop-native.yml` (also Windows and macOS)                                     |
-| `--journeys`                             | `android-journeys.yml` (7 parallel KVM emulator jobs on `ubuntu-24.04`)           |
+| `--journeys`                             | `android-journeys.yml` (9 parallel KVM emulator jobs on `ubuntu-24.04`)           |
 | `--benchmarks`                           | none: benchmarks run only locally                                                 |
 | none                                     | `DCO`, CodeQL, Scorecard, dependency review                                       |
 
@@ -66,7 +66,7 @@ Toolchain the script pins:
 What the script does not cover, and where it is covered instead:
 
 - Windows and macOS desktop packages cannot be built on a Linux machine. `desktop-native.yml` builds and smoke-tests them on GitHub-hosted runners; release packages for those systems come from `release-build.yml` or from those machines (see [releasing](releasing.md)).
-- The emulator runs one API level (35 in the defaults), not a matrix. `android-journeys.yml` runs the 7 journey lanes on GitHub-hosted `ubuntu-24.04` KVM runners; benchmarks (`--benchmarks`) stay local.
+- The emulator runs one API level (35 in the defaults), not a matrix. `android-journeys.yml` runs the 9 journey lanes on GitHub-hosted `ubuntu-24.04` KVM runners; benchmarks (`--benchmarks`) stay local.
 - Nothing local runs on a schedule; the weekly Android, desktop-native and Scorecard runs happen in Actions ([continuous integration](ci.md)).
 
 ## 2. Running within a RAM budget and caching

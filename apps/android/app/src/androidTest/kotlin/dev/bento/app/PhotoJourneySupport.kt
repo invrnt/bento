@@ -14,11 +14,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import dev.bento.api.generated.AssetResponse
 import java.io.File
 import java.text.NumberFormat
@@ -189,6 +191,30 @@ internal fun Journey.finishOnboarding() {
     tap("Más tarde", 60_000)
     tap("Ir a mis fotos", 30_000)
     inLibrary()
+}
+
+/** First run with the backup left for later, up to the library; [seeded] as in [Journey.signInWithPhone]. */
+internal fun Journey.firstRunWithoutBackup(seeded: String? = null) {
+    launch()
+    waitText("Empezar", 90_000)
+    tap("Empezar")
+    signInWithPhone(seeded)
+    waitText("Respalda este teléfono", 180_000)
+    tap("Ahora no", 90_000)
+    finishOnboarding()
+}
+
+/** Detalles from the viewer's overflow (the chrome shows on a tap when hidden). */
+internal fun Journey.openViewerInfo() {
+    waitFor(hasTestTag("viewer:pager"), 30_000)
+    if (compose.onAllNodes(hasContentDescription("Más opciones")).fetchSemanticsNodes().isEmpty()) {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.click(device.displayWidth / 2, device.displayHeight / 2)
+    }
+    waitFor(hasContentDescription("Más opciones"), 10_000)
+    compose.onNode(hasContentDescription("Más opciones") and hasClickAction()).performClick()
+    tap("Detalles", 10_000)
+    waitFor(hasTestTag("viewer:info"), 10_000)
 }
 
 /** The folder row (toggleable, labelled "name, N elementos, size…"). */

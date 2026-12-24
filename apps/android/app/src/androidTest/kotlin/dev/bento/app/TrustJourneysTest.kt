@@ -109,19 +109,12 @@ class TrustJourneysTest {
         requireHost()
         val desktop = HostDevice.desktop
         desktop.ensureVault()
-        val pairing = desktop.call("POST", "/pairing/host")
-        journey.launch()
-        journey.tap("Ya uso Bento en otro dispositivo", 90_000)
-        journey.tap("Escribir el código")
-        journey.type("Código de emparejamiento", pairing.getString("code"))
-        journey.tap("Unirme")
-        journey.waitText("Confirma en tu computador", 60_000)
-        journey.capture("j02-sas")
-        val phoneSas = journey.description("Emojis de verificación")
-        val hostSas = desktop.waitPairing(pairing.getString("id"), "awaiting_approval").getJSONArray("sas")
-        for (i in 0 until hostSas.length()) assertTrue(phoneSas.contains(hostSas.getString(i)))
-        desktop.call("POST", "/pairing/${pairing.getString("id")}/approve")
-        journey.inLibrary(120_000)
+        journey.joinByCode(desktop) { pairing ->
+            journey.capture("j02-sas")
+            val phoneSas = journey.description("Emojis de verificación")
+            val hostSas = pairing.getJSONArray("sas")
+            for (i in 0 until hostSas.length()) assertTrue(phoneSas.contains(hostSas.getString(i)))
+        }
         val account = runBlocking { journey.phone.accountStatus() }
         assertEquals("signed in through the forwarded login token", "authorized", account.step)
         // A file added on the desktop reaches the phone while it is in the foreground.

@@ -1,4 +1,4 @@
-# Android emulator journeys: builds the x86_64 debug, androidTest and :smoke APKs once, then runs all 7 journey lanes
+# Android emulator journeys: builds the x86_64 debug, androidTest and :smoke APKs once, then runs all 9 journey lanes
 # in parallel on ubuntu-24.04 KVM runners (mirroring `scripts/local-ci.sh --journeys`). See docs/dev/ci.md.
 name: Android Journeys
 
@@ -55,7 +55,7 @@ jobs:
             apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             apps/android/smoke/build/outputs/apk/debug/smoke-debug.apk
 
-  # Built once in parallel with build-apks so the 5 host-backed emulator lanes do not each compile bento-cli.
+  # Built once in parallel with build-apks so the 7 host-backed emulator lanes do not each compile bento-cli.
   build-host-engine:
     name: Build host engine (bento, bento-sidecar)
     runs-on: ubuntu-24.04
@@ -113,6 +113,10 @@ jobs:
           - id: files
             needs_host: true
           - id: spaces
+            needs_host: true
+          - id: spaces-removed
+            needs_host: true
+          - id: spaces-paused
             needs_host: true
     env:
       AVD: bento_spike_api35
@@ -288,9 +292,16 @@ jobs:
               SHARE_BUDGET_MS=1000 apps/android/feature/files/e2e/run_journeys.sh
               ;;
             spaces)
-              # Shared spaces are off in every build; the runner turns them on for its two devices. S12b alone waits
-              # the ten minutes a removed phone takes to believe it, so these have a lane of their own.
-              apps/android/feature/spaces/e2e/run_journeys.sh
+              # Shared spaces are off in every build; the runner turns them on for its devices.
+              apps/android/feature/spaces/e2e/run_journeys.sh \
+                s1_joinByInvitation s2_newPhoneBringsSpace s11_sameEmojisOnBothSides s12_folderGoesToFamily
+              ;;
+            # A removed phone takes over ten minutes to believe it, so each journey that waits for it has its own lane.
+            spaces-removed)
+              apps/android/feature/spaces/e2e/run_journeys.sh s4_removedInBackground
+              ;;
+            spaces-paused)
+              apps/android/feature/spaces/e2e/run_journeys.sh s12b_removedMemberPausesFolder
               ;;
             *)
               echo "unknown journey lane: $LANE" >&2
