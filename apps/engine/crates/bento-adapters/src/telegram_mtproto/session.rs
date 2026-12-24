@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use grammers_tl_types as tl;
@@ -37,6 +37,9 @@ pub const UPLOAD_CONNECTIONS: usize = 8;
 pub const ANDROID_UPLOAD_CONNECTIONS: usize = 4;
 /// Extra upload connections close after this long without an upload.
 pub const UPLOAD_POOL_IDLE: Duration = Duration::from_secs(60);
+
+/// How long an access hash Telegram refused, and that the dialog list could not replace, waits for another walk of it.
+const RELEARN_PAUSE: Duration = Duration::from_secs(30 * 60);
 
 /// Retries/flood-wait handling around one Telegram request (see `bento_infrastructure::mtproto::flood`).
 ///
@@ -232,6 +235,8 @@ pub struct MtprotoSession {
     pub(super) folder_lock: AsyncMutex<()>,
     /// Access hashes of the shared spaces' channels, as stored; `None` until first needed.
     space_channels: AsyncMutex<Option<BTreeMap<i64, i64>>>,
+    /// By channel: the access hash Telegram refused, and when the dialog list had no other.
+    refused_channels: parking_lot::Mutex<HashMap<i64, (tl::enums::InputPeer, Instant)>>,
     short_request_timeout_ms: AtomicU64,
     uploads: Arc<parking_lot::Mutex<UploadPool>>,
     uploads_init: AsyncMutex<()>,
@@ -269,6 +274,7 @@ impl MtprotoSession {
             dialogs_lock: AsyncMutex::new(()),
             folder_lock: AsyncMutex::new(()),
             space_channels: AsyncMutex::new(None),
+            refused_channels: parking_lot::Mutex::new(HashMap::new()),
             short_request_timeout_ms: AtomicU64::new((SHORT_REQUEST_TIMEOUT_SECONDS * 1000.0) as u64),
             uploads: Arc::new(parking_lot::Mutex::new(UploadPool::default())),
             uploads_init: AsyncMutex::new(()),
@@ -376,6 +382,7 @@ impl MtprotoSession {
                 slot.session_string = Some(stored);
                 *self.state.lock() = AuthState::default();
                 self.peers.lock().clear();
+                self.refused_channels.lock().clear();
                 *self.space_channels.lock().await = None;
             }
             slot.client.clone().ok_or_else(not_authorized)?
@@ -581,7 +588,8 @@ impl MtprotoSession {
 
     /// Telegram refused `refused` as the name of `channel_id` (`CHANNEL_INVALID`): the access hash is not, or is no
     /// longer, this account's. Learns the channel's hash again from what this client met since, else from the dialog
-    /// list. `None` when nothing else names it, which says nothing about whether the channel exists: the old hash stays.
+    /// list. `None` when nothing else names it, which says nothing about whether the channel exists: the old hash stays,
+    /// and the list is not walked again for it until [`RELEARN_PAUSE`] passes.
     pub(super) async fn relearn_channel(
         &self,
         client: &MtprotoClient,
@@ -600,13 +608,16 @@ impl MtprotoSession {
             let _guard = self.dialogs_lock.lock().await;
             // Whoever held the lock may have learned it.
             found = known(self);
-            if found.is_none() {
+            if found.is_none() && !self.refused_lately(channel_id, refused) {
                 found = iter_dialogs(client, None)
                     .await?
                     .into_iter()
                     .find(|dialog| dialog.id == channel_id)
                     .and_then(|dialog| dialog.input_peer)
                     .filter(other);
+                if found.is_none() {
+                    self.note_refused(channel_id, refused);
+                }
             }
         }
         if let Some(peer) = &found {
@@ -619,6 +630,18 @@ impl MtprotoSession {
             tracing::info!("Learned the access hash of a shared space channel again");
         }
         Ok(found)
+    }
+
+    pub(super) fn note_refused(&self, channel_id: i64, refused: &tl::enums::InputPeer) {
+        let refusal = (refused.clone(), Instant::now());
+        self.refused_channels.lock().insert(channel_id, refusal);
+    }
+
+    fn refused_lately(&self, channel_id: i64, refused: &tl::enums::InputPeer) -> bool {
+        let known = self.refused_channels.lock();
+        known
+            .get(&channel_id)
+            .is_some_and(|(peer, at)| peer == refused && at.elapsed() < RELEARN_PAUSE)
     }
 
     // `space_channels` is never held across a request to Telegram: every space waits for it.

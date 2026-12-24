@@ -1276,6 +1276,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_hash_nothing_replaced_does_not_walk_the_dialogs_each_time() {
+        let session = session_with(&Arc::new(InMemoryKeyStore::default()));
+        let client = offline_client();
+        let refused = |hash| {
+            let (session, client) = (&session, &client);
+            async move {
+                let result = with_channel(session, client, CHANNEL, channel_with(hash), answer).await;
+                result.unwrap_err()
+            }
+        };
+        // The walk that found nothing. Another one would fail here: this client is offline.
+        session.note_refused(CHANNEL, &channel_with(3));
+        assert!(refused(3).await.is("CHANNEL_INVALID"));
+        // What Telegram says later is taken without waiting.
+        client.cache_entities(&[channel(false)], &[]);
+        let answered = with_channel(&session, &client, CHANNEL, channel_with(3), answer).await;
+        assert_eq!(answered.unwrap(), 9);
+        assert!(!client.is_connected());
+    }
+
+    #[tokio::test]
     async fn only_a_refused_hash_runs_the_request_again() {
         let session = session_with(&Arc::new(InMemoryKeyStore::default()));
         let client = offline_client();
