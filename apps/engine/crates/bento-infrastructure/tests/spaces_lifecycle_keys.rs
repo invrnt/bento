@@ -727,6 +727,12 @@ async fn a_member_whose_only_device_was_lost_gets_new_keys_with_a_new_approval()
         .unwrap();
     assert!(!on_carlos.is_empty());
     assert_eq!(shown[0].safety_emojis, on_carlos);
+    let id = join_id(&carlos).await;
+    assert_eq!(
+        carlos.spaces().join_status(&id).await.unwrap().state,
+        JoinState::Joining
+    );
+    assert!(carlos.spaces().join_readmission(&id).await.unwrap());
     assert_eq!(invites[0].requests[0].state, RequestState::Pending);
     assert_eq!(invites[0].requests[0].is_contact, None, "nobody asked Telegram");
     assert!(!carlos.is_mounted(&space).await, "nothing happens before she decides");

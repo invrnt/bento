@@ -42,6 +42,9 @@ const GRANT_WAIT_DAYS: i64 = 30;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 struct JoinProgress {
+    /// This account was in the space's channel before it asked. Written before the request is sent: afterwards, being
+    /// in may also mean that the organizer has just let it in.
+    readmission: bool,
     sync_channel_id: Option<i64>,
     files_channel_id: Option<i64>,
     /// A hello was about to be posted. If its reply was lost, the grant may come before the hello posted next.
@@ -227,8 +230,11 @@ impl SharedSpaces {
             self.require_slot().await?;
         }
 
+        let mut progress = JoinProgress::default();
         for hash in [&link.sync_hash, &link.files_hash] {
             let info = self.deps.telegram.check_join_link(hash).await?;
+            // The keys are exchanged in the sync channel.
+            progress.readmission |= info.already_member && *hash == link.sync_hash;
             if !info.broadcast || !info.request_needed {
                 return Err(DomainError::simple(
                     SPACE_INVITE_INVALID,
@@ -268,6 +274,7 @@ impl SharedSpaces {
         }
         self.deps.invites.save_join(&given_up).await?;
         self.save_join_secret(&join.id, &secret).await?;
+        self.save_join_progress(&join.id, &progress).await?;
         self.deps.invites.save_join(&join).await?;
         drop(ledger);
         for join_id in replaced {
@@ -310,6 +317,12 @@ impl SharedSpaces {
         let crypto = self.deps.crypto.as_ref();
         let mine = crypto.sign_public_key(&secret.member)?;
         safety_emojis(crypto, &secret.link.space_id, &mine, &secret.link.owner_sign_pub)
+    }
+
+    /// Whether this account was already in the space's channel when it asked: nobody lets it in again, and the grant
+    /// waits for the organizer to compare the emojis. `false` once the join needs its keys no more.
+    pub async fn join_readmission(&self, join_id: &str) -> Result<bool, DomainError> {
+        Ok(self.join_progress(join_id).await?.readmission)
     }
 
     /// Give up a join. If the organizer still lets this account in, it leaves again by itself. Too late once this

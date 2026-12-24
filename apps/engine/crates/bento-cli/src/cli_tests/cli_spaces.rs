@@ -880,7 +880,7 @@ fn join(state: &str, error: Value) -> Value {
     json!({
         "id": "join_1", "state": state, "space_id": "spc_1", "space": {"name": "Familia", "color": "green"},
         "owner": {"name": "Ana"}, "created_at": "2026-12-01T00:00:00Z", "expires_at": "2999-01-01T00:00:00Z",
-        "safety_emojis": EMOJIS, "error": error
+        "safety_emojis": EMOJIS, "readmission": false, "error": error
     })
 }
 
@@ -924,8 +924,32 @@ async fn join_wait_reports_every_state_until_the_download_ends() {
         .map(|event| event["state"].as_str().unwrap())
         .collect();
     assert_eq!(states, ["waiting_approval", "joining", "completed"]);
+    assert!(
+        events
+            .iter()
+            .filter(|event| event["event"] == "space_join")
+            .all(|event| event["readmission"] == false)
+    );
     assert_eq!(events.last().unwrap()["progress"], json!({"done": 1, "total": 4}));
     assert_eq!(result.json()["state"], "completed");
+}
+
+#[tokio::test]
+async fn someone_who_was_already_in_is_told_to_compare_the_emojis() {
+    let api = with_spaces().await;
+    let mut again = join("joining", Value::Null);
+    again["readmission"] = json!(true);
+    api.on("GET", "/spaces/joins", one(json!({"items": [again.clone()]})));
+    api.on("POST", "/spaces/joins", one(again));
+    let listed = api.cli(&["spaces", "joins"], "").await;
+    assert!(listed.stdout.contains("devuelvan el acceso"), "{}", listed.stdout);
+    let asked = api.cli(&["spaces", "join", LINK], "").await;
+    assert_eq!(asked.code, 0, "{}", asked.stderr);
+    assert!(
+        asked.stderr.contains("Para devolverte el acceso, Ana"),
+        "{}",
+        asked.stderr
+    );
 }
 
 #[tokio::test]
