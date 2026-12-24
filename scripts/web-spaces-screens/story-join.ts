@@ -1,6 +1,7 @@
 /** From having no shared space to three people in one: creating, inviting, asking, admitting, and the people page. */
 
 import { waitUntil } from "../lib/engine";
+import { vaultChannels, withFakeCloud } from "../lib/fake-cloud";
 import { type Json, type Person, type PersonId, settleMs } from "./cast";
 import type { Screen } from "./screen";
 import { familia, inSpace, photo, type Stage } from "./stage";
@@ -86,7 +87,7 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
   await stage.scene("open-link", async () => {
     await stage.everyVariant(carlos, "join-offer", invitation(), (screen) => screen.button("joinSpace.ask").waitFor());
     const mine = await stage.open(ana, invitation());
-    await mine.see("joinSpace.blocked.own");
+    await mine.see("joinSpace.blocked.already");
     await stage.shot(mine, "join-own-invitation");
     const broken = await stage.open(carlos, "/invite#v=1&d=abc");
     await broken.see("joinSpace.invalid");
@@ -103,7 +104,6 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     await stage.shot(newcomer, "first-run-with-invitation");
   });
 
-  let emojis: string[] = [];
   const shownEmojis = (screen: Screen) =>
     screen.page
       .getByRole("list", { name: screen.t("safety.label") })
@@ -123,7 +123,6 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     await screen.page.keyboard.press("Enter");
     await screen.see("joinSpace.waiting.body", { owner: ana.name });
     await screen.page.getByRole("list", { name: screen.t("safety.label") }).waitFor();
-    emojis = await shownEmojis(screen);
     await stage.shot(screen, "waiting-after-asking");
     const cancel = screen.button("joinSpace.waiting.cancel");
     await cancel.click();
@@ -154,22 +153,12 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
       screen.see("activity.attention.space_join_request", { name: carlos.name, space: familia }),
     );
     await stage.everyVariant(ana, "request-card", inSpace(space, "/people"), (screen) =>
-      screen.page.getByRole("list", { name: screen.t("safety.label") }).waitFor(),
+      screen.button("people.request.admit").waitFor(),
     );
   });
 
   await stage.scene("admit", async () => {
     const screen = await stage.open(ana, inSpace(space, "/people"));
-    await screen.button("people.request.admit").waitFor();
-    const seen = await shownEmojis(screen);
-    if (seen.length !== 10 || seen.join() !== emojis.join()) {
-      throw new Error(`the emojis differ: Carlos saw ${emojis.join("")} and Ana sees ${seen.join("")}`);
-    }
-    await screen.button("people.request.different").click();
-    await screen.see("people.mismatch.title");
-    await stage.shot(screen, "request-emojis-differ");
-    await screen.button("people.request.same").click();
-    await stage.shot(screen, "request-emojis-match");
     const guest = await stage.open(carlos, invitation());
     await guest.see("joinSpace.waiting.title", { space: familia });
     await screen.button("people.request.admit").click();
@@ -261,6 +250,45 @@ export async function joinStory(stage: Stage, { ana, carlos, beto, dani }: Recor
     await repair.scrollIntoViewIfNeeded();
     await screen.button("people.delete", { space: familia }).scrollIntoViewIfNeeded();
     await stage.shot(screen, "people-organizer-bottom");
+  });
+
+  await stage.scene("regain-access", async () => {
+    // Beto lost every device and the kit, and starts again with the same account: only here are the emojis compared
+    // before letting someone in. Telegram's own app is where he deleted his old cloud.
+    await beto.quit();
+    await withFakeCloud(stage.world.cloudDir, async (cloud) => {
+      const actor = beto.userId;
+      for (const chat of Object.values(vaultChannels(await cloud.call("dialogs", [], { actor })))) {
+        await cloud.call("delete_channel", [chat], { actor });
+      }
+    });
+    const again = await stage.join("beto", "new-laptop");
+    await again.signIn();
+    const inviting = await ana.invite(space);
+    link = inviting.web_link;
+    const guest = await stage.open(again, invitation());
+    await guest.button("joinSpace.ask").click();
+    await guest.page.getByRole("list", { name: guest.t("safety.label") }).waitFor();
+    const emojis = await shownEmojis(guest);
+    await stage.shot(guest, "regain-asking");
+    await stage.everyVariant(ana, "regain-card", inSpace(space, "/people"), (screen) =>
+      screen.see("people.readmit.title", { name: beto.name }, settleMs),
+    );
+    const screen = await stage.open(ana, inSpace(space, "/people"));
+    await screen.button("people.readmit.admit").waitFor();
+    const seen = await shownEmojis(screen);
+    if (seen.length !== 10 || seen.join() !== emojis.join()) {
+      throw new Error(`the emojis differ: Beto sees ${emojis.join("")} and Ana sees ${seen.join("")}`);
+    }
+    await screen.button("people.request.different").click();
+    await screen.see("people.mismatch.title");
+    await stage.shot(screen, "regain-emojis-differ");
+    await screen.button("people.request.same").click();
+    await stage.shot(screen, "regain-emojis-match");
+    await screen.button("people.readmit.admit").click();
+    await guest.page.waitForURL(`**${inSpace(space, "/photos")}`, { timeout: settleMs });
+    await again.waitForSpace(space);
+    await stage.shot(screen, "regained");
   });
 
   await stage.scene("activity", async () => {

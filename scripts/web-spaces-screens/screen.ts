@@ -137,6 +137,7 @@ export class Screen {
     });
     await context.addInitScript(
       ([locale, theme]) => {
+        if (window.location.protocol === "about:") return;
         window.localStorage.setItem("bento.locale", locale as string);
         window.localStorage.setItem("bento:theme", theme as string);
       },

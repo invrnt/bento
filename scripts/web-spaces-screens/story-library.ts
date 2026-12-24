@@ -45,7 +45,11 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
     await news.page.getByRole("button", { name: news.t("spaceNews.dismiss") }).waitFor();
     await stage.shot(news, "news-open");
     const details = await stage.open(ana, inSpace(space, "/drive"));
-    await details.page.getByText("lista-del-viaje.txt").filter({ visible: true }).first().click();
+    await details.page
+      .getByText("lista-del-viaje.txt")
+      .filter({ visible: true })
+      .first()
+      .click({ modifiers: ["Control"] });
     const pane = details.page.getByRole("complementary", { name: details.t("drive.pane.label") });
     if (!(await pane.isVisible())) await details.button("drive.toolbar.details").click();
     await pane.getByText(carlos.name).waitFor();
@@ -71,7 +75,7 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
       .setInputFiles(
         names.map((name, index) => ({ buffer: Buffer.from(stage.picture(18 + index)), mimeType: "image/jpeg", name })),
       );
-    await screen.page.getByRole("complementary", { name: screen.t("photos.upload.trayLabel") }).waitFor();
+    await screen.page.getByRole("region", { name: screen.t("photos.upload.trayLabel") }).waitFor();
     await photo(screen, names[0] as string).waitFor({ timeout: settleMs });
     await stage.shot(screen, "upload-tray");
   });
@@ -177,7 +181,7 @@ export async function libraryStory(stage: Stage, { ana, carlos, beto }: Record<P
       screen.page.getByText("Viaje a la costa").filter({ visible: true }).first().waitFor(),
     );
     const screen = await stage.open(ana, inSpace(space, "/photos"));
-    await photo(screen, photoName(0, 21)).click({ button: "right" });
+    await photo(screen, photoName(0, 22)).click({ button: "right" });
     await screen.menuItem("spaceTransfers.copy.elsewhere").hover();
     await screen.page.getByRole("menuitem", { name: "Casa" }).waitFor();
     await stage.shot(screen, "photo-menu-several-spaces");

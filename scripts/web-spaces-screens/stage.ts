@@ -12,6 +12,7 @@ export const personal = "personal";
 
 export class Stage {
   private readonly screens = new Set<Screen>();
+  private readonly people: Person[] = [];
 
   constructor(
     readonly browser: Browser,
@@ -94,17 +95,24 @@ export class Stage {
 
   /** Starts Bento for `ids`, tells the story and closes it. */
   async tell(ids: PersonId[], story: (people: Record<PersonId, Person>) => Promise<void>): Promise<void> {
-    const people = await Promise.all(ids.map((id) => Person.start(this.world, id, this.dist)));
-    const stopNudging = keepAwake(people);
+    const people = await Promise.all(ids.map((id) => this.join(id)));
+    const stopNudging = keepAwake(this.people);
     try {
       await story(Object.fromEntries(people.map((person) => [person.id, person])) as Record<PersonId, Person>);
     } finally {
       stopNudging();
-      for (const person of people) {
-        writeFileSync(join(this.world.root, `${person.id}.log`), `${person.device.logTail("api", 400)}\n`);
+      for (const person of this.people) {
+        writeFileSync(join(this.world.root, `${person.device.name}.log`), `${person.device.logTail("api", 400)}\n`);
         await person.web.stop();
       }
     }
+  }
+
+  /** Another device of `id`, kept awake like the rest. */
+  async join(id: PersonId, device?: string): Promise<Person> {
+    const person = await Person.start(this.world, id, this.dist, device);
+    this.people.push(person);
+    return person;
   }
 
   picture(index: number): Uint8Array {
