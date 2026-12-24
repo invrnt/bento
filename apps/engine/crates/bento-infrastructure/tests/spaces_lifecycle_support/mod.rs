@@ -9,7 +9,7 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use bento_adapters::db::engine::{Database, DbError};
@@ -43,8 +43,8 @@ use bento_ports::key_store::KeyStorePort;
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 use bento_ports::spaces::{
-    ChannelParticipant, ChannelRole, JoinLinkInfo, JoinRequestResult, JoinRequester, SpaceContext, SpaceRegistryPort,
-    SpaceSessionPort, SpaceTransportPort, channel_not_listed,
+    ChannelParticipant, ChannelRole, JoinLinkInfo, JoinRequestResult, JoinRequester, SecretEntitiesPort, SpaceContext,
+    SpaceRegistryPort, SpaceSessionPort, SpaceTransportPort, channel_not_listed,
 };
 use bento_ports::sync::SyncStateStorePort;
 use bento_ports::telegram::{OnChannel, VaultTransportPort};
@@ -52,6 +52,7 @@ use bento_ports::vault::VaultSessionPort;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use serde_json::json;
+use tokio::sync::Semaphore;
 
 use crate::spaces_support::{PersonVault, display_name, phone};
 use crate::sync_support::{FakeVaultSession, SyncClock, crypto, query_rows, sha256_hex, sign_header, test_policy};
@@ -81,6 +82,10 @@ pub struct Faults {
     plan: Mutex<FaultPlan>,
     /// The account's chat list does not show the space's channels.
     pub unlisted: AtomicBool,
+    /// Lists of a channel's participants asked for so far.
+    pub participant_lists: AtomicUsize,
+    /// A channel whose list of participants Telegram does not answer until there are permits.
+    pub unanswered: Mutex<Option<(i64, Arc<Semaphore>)>>,
 }
 
 impl Faults {
@@ -211,6 +216,11 @@ impl SpaceTransportPort for FaultyTelegram {
     }
 
     async fn participants(&self, channel_id: i64) -> Result<Vec<ChannelParticipant>, DomainError> {
+        self.faults.participant_lists.fetch_add(1, Ordering::SeqCst);
+        let unanswered = self.faults.unanswered.lock().clone();
+        if let Some((_, answer)) = unanswered.filter(|(held, _)| *held == channel_id) {
+            answer.acquire().await.unwrap().forget();
+        }
         self.faults.run(self.inner.participants(channel_id)).await
     }
 
@@ -592,6 +602,11 @@ impl Device {
 
     /// The engine of `space_id`, new each time: nothing may depend on what only its memory knows.
     pub fn engine(&self, space_id: &str) -> SyncEngine {
+        self.engine_with(space_id, true)
+    }
+
+    /// `spaces_on`: whether this device has shared spaces turned on.
+    fn engine_with(&self, space_id: &str, spaces_on: bool) -> SyncEngine {
         let adapters = (self.adapters)(space_id);
         let personal = space_id == PERSONAL_SPACE_ID;
         let vault: Arc<dyn VaultSessionPort> = if personal {
@@ -607,7 +622,7 @@ impl Device {
             SyncEngineOptions {
                 policy: test_policy(),
                 device_removal: Some(self.vault.inner.clone()),
-                secrets: Some(self.shared.membership.clone()),
+                secrets: spaces_on.then(|| self.shared.membership.clone() as Arc<dyn SecretEntitiesPort>),
                 ..SyncEngineOptions::default()
             }
         } else {
@@ -639,6 +654,13 @@ impl Device {
     pub async fn sync_personal(&self) {
         let context = self.vault.require().await.unwrap();
         self.engine(PERSONAL_SPACE_ID).sync_once(context, true).await.unwrap();
+    }
+
+    /// [`Self::sync_personal`] with shared spaces turned off on this device.
+    pub async fn sync_personal_without_spaces(&self) {
+        let context = self.vault.require().await.unwrap();
+        let engine = self.engine_with(PERSONAL_SPACE_ID, false);
+        engine.sync_once(context, true).await.unwrap();
     }
 
     /// One cycle of the space's sync loop, which leaves its outcome where the real one does.

@@ -69,7 +69,7 @@ impl SharedSpaces {
     /// yet: that would be lost, so without `discard_pending` this fails with `space_uploads_pending` and says how much
     /// it is. Asking again with `discard_pending` also frees a departure that waits for it.
     pub async fn leave(&self, space_id: &str, discard_pending: bool) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let row = self.row(space_id).await?;
         if !is_mounted(row.state) {
             return Err(DomainError::space_not_found(space_id));
@@ -97,7 +97,7 @@ impl SharedSpaces {
 
     /// Delete a space this person organizes, for everyone. `confirm_name` must be its name.
     pub async fn delete(&self, space_id: &str, confirm_name: &str) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         self.owned(space_id).await?;
         let row = self.row(space_id).await?;
         if row.name.as_deref().map(str::trim) != Some(confirm_name.trim()) {
@@ -115,7 +115,7 @@ impl SharedSpaces {
 
     /// Take an ended space off the list. Fails with `space_sync_pending` until its content is gone from this device.
     pub async fn dismiss(&self, space_id: &str) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _guard = self.locks.space(space_id).await;
         let row = self.row(space_id).await?;
         if is_mounted(row.state) {
             return Err(DomainError::validation_failed(
@@ -134,15 +134,24 @@ impl SharedSpaces {
     }
 
     /// Delete what ended spaces left on this device; `true` once nothing is left. The caller stops the sync loops of
-    /// spaces that are no longer mounted first: a cycle under way could write rows again.
+    /// spaces that are no longer mounted first: a cycle under way could write rows again. A space something else is
+    /// still busy with waits for the next time.
     pub async fn purge_ended(&self) -> Result<bool, DomainError> {
-        let _guard = self.locked().await;
         let mut clean = true;
         for row in self.deps.spaces.list().await? {
             if row.kind != SpaceKind::Shared || is_mounted(row.state) {
                 continue;
             }
             if !self.deps.cleanup.needs_cleanup(&row.space_id).await? {
+                continue;
+            }
+            let Some(_guard) = self.locks.try_space(&row.space_id).await else {
+                clean = false;
+                continue;
+            };
+            // Joined again since the list was read.
+            let mounted = self.deps.spaces.get(&row.space_id).await?;
+            if mounted.is_some_and(|row| is_mounted(row.state)) {
                 continue;
             }
             if let Err(error) = self.purge_space(&row.space_id).await {
@@ -167,7 +176,7 @@ impl SharedSpaces {
     /// with the vault closed. Everything is tried even when something fails, and what fails is tried again by
     /// [`SharedSpaces::reconcile`].
     pub async fn forget_all(&self) -> Result<(), DomainError> {
-        let _guard = self.locked().await;
+        let _alone = self.locks.alone().await;
         // First: if a key stays behind, the reconciler comes back for it.
         let noted = self.deps.state.set_value(SPACE_FORGET_PENDING, "1").await;
         self.forget_every_key().await?;
@@ -219,6 +228,11 @@ impl SharedSpaces {
     pub(super) async fn finish_forgetting(&self, report: &mut ReconcileReport) -> Result<bool, DomainError> {
         if self.deps.state.get_value(SPACE_FORGET_PENDING).await?.is_none() {
             return Ok(false);
+        }
+        let _alone = self.locks.alone().await;
+        if self.deps.state.get_value(SPACE_FORGET_PENDING).await?.is_none() {
+            // `forget_all` just finished. Whether this device is back in a vault, the next pass sees.
+            return Ok(true);
         }
         let back = self.deps.sessions.current(PERSONAL_SPACE_ID).await?.is_some()
             && self.deps.state.get_value(DEVICE_REMOVED).await?.is_none();

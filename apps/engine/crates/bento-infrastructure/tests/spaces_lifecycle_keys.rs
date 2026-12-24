@@ -1363,3 +1363,83 @@ async fn r1_a_member_who_missed_a_deleted_keys_message_recovers_from_the_snapsho
         assert_eq!(device.added_by("asset_beto"), Some(BETO), "{}", device.name);
     }
 }
+
+/// Someone keeps the key Ana's link was made with after she changed it, and says the invitation was for another account.
+/// The channel's order tells their grant from the one Ana gave in time, also to a device that reads it all afterwards.
+async fn grants_around_a_re_key(granted_in_time: bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let laptop = world.second_device("ana-laptop", &ana).await;
+    settle(&[&laptop, &ana]).await;
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    let link = InviteLink::parse(view.web_link.as_ref().unwrap()).unwrap();
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    ana.sync_personal().await;
+    laptop.sync_personal().await;
+    carlos.cycle().await;
+    ana.reconcile().await;
+    assert_eq!(ana.members(&space).await, [ANA, CARLOS]);
+    ana.sync_space(&space).await.unwrap();
+    let hello = hello_of(&ana, &space, CARLOS).await;
+    let old_keys = member_keys(&ana, &space).await;
+    if granted_in_time {
+        post_grant(&ana, &space, &hello, &grant_content(&ana, &space, &link).await).await;
+    }
+
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    world.clock.advance(16.0 * 60.0);
+    for _ in 0..2 {
+        ana.sync_space(&space).await.unwrap();
+    }
+    ana.spaces().request_rekey(&space, "dev_ana_old_phone").await.unwrap();
+    assert_eq!(keys_messages(&ana, &space).await.len(), 1);
+    let mut forged = SpaceGrantDocument::unsigned_document(&space, &view.invite.id, BETO, 1, b"sealed");
+    let forged = sign_into(&mut forged, &old_keys);
+    post_invite_document(&ana, &space, &forged).await;
+
+    // The laptop reads the channel from the start, past what its own sync knows: it decides nothing yet.
+    laptop.reconcile().await;
+    let invite = laptop.shared.invites.invite(&view.invite.id).await.unwrap().unwrap();
+    assert_eq!(
+        (invite.state, invite.approved_user_id),
+        (InviteState::Approved, Some(CARLOS))
+    );
+
+    settle(&[&ana]).await;
+    let ended = ana
+        .spaces()
+        .invite(&space, &view.invite.id)
+        .await
+        .unwrap()
+        .outcome
+        .unwrap();
+    let expected = if granted_in_time {
+        InviteResult::Granted
+    } else {
+        InviteResult::KeysChanged
+    };
+    assert_eq!((ended.result, ended.user_id), (expected, Some(CARLOS)));
+    settle(&[&ana, &laptop]).await;
+    for device in [&ana, &laptop] {
+        assert_eq!(device.members(&space).await, [ANA, CARLOS], "{}", device.name);
+        assert!(
+            device.overview(&space).await.pending_removals.is_empty(),
+            "{}",
+            device.name
+        );
+    }
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+}
+
+#[tokio::test]
+async fn a_retired_key_of_the_organizer_gives_an_invitation_to_nobody() {
+    grants_around_a_re_key(false).await;
+}
+
+#[tokio::test]
+async fn a_grant_from_before_a_re_key_still_counts_after_it() {
+    grants_around_a_re_key(true).await;
+}

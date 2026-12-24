@@ -6,7 +6,9 @@ mod spaces_support;
 mod sync_support;
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use bento_adapters::db::engine::DbError;
 use bento_application::spaces::keys::{SPACE_OWNER_CANNOT_LEAVE, SPACE_OWNER_REQUIRED};
@@ -17,7 +19,8 @@ use bento_domain::space_invites::{
     SPACE_LIMIT_REACHED, SPACE_UPLOADS_PENDING,
 };
 use bento_domain::space_membership::{
-    MemberKeys, invite_store_name, join_store_name, keyring_from_json, keyring_store_name, member_store_name,
+    MemberKeys, invite_store_name, join_store_name, key_store_id, keyring_from_json, keyring_store_name,
+    member_store_name,
 };
 use bento_domain::spaces::{
     INVITE_LIFETIME_DAYS, MAX_OPEN_INVITES, MAX_SHARED_SPACES, PERSONAL_SPACE_ID, SpaceRole, SpaceState,
@@ -28,6 +31,8 @@ use bento_ports::spaces::{CHANNEL_NOT_LISTED, SpaceRegistryPort};
 use serde_json::{Value, json};
 use spaces_lifecycle_support::*;
 use spaces_support::{ANA, BETO, CARLOS};
+use tokio::sync::Semaphore;
+use tokio::time::timeout;
 
 /// The code of the error `result` must be.
 fn code<T>(result: Result<T, DomainError>) -> String {
@@ -1101,4 +1106,180 @@ async fn a_removed_device_forgets_every_key_it_can_and_comes_back_for_the_rest()
     carlos.reconcile().await;
     assert!(secrets_under(&carlos, "space.").is_empty());
     assert_eq!(personal.get_value(SPACE_FORGET_PENDING).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn an_approved_guest_who_takes_their_time_is_looked_for_less_and_less() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let mut ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let space = create_space(&ana).await;
+    let view = ask_to_join(&ana, &carlos, &space).await;
+    let lists = |ana: &Device| ana.faults.participant_lists.load(Ordering::SeqCst);
+    let before = lists(&ana);
+    approve(&ana, &carlos, &space, &view.invite.id).await;
+    assert_eq!(lists(&ana), before + 2, "both channels, at once");
+    assert_eq!(world.channels_of(CARLOS, &space).len(), 2);
+
+    // Carlos closed Bento. The worker looks at the space every minute, and starts again in between.
+    let approved = lists(&ana);
+    for minute in 0..60 {
+        world.clock.advance(60.0);
+        assert!(ana.reconcile().await.pending, "minute {minute}");
+        if minute % 10 == 0 {
+            ana.restart();
+        }
+    }
+    let hour = lists(&ana) - approved;
+    assert!((2..=4).contains(&hour), "two channels every half hour: {hour}");
+
+    // Ana asks for it: once.
+    let asked = lists(&ana);
+    ana.spaces().sync_now(&space).await.unwrap();
+    for _ in 0..3 {
+        ana.reconcile().await;
+    }
+    assert_eq!(lists(&ana), asked + 2);
+
+    // His device is back: nothing waits for the next look.
+    settle(&[&carlos, &ana]).await;
+    assert!(carlos.is_mounted(&space).await);
+    assert_eq!(ana.members(&space).await, [ANA, CARLOS]);
+}
+
+// Several spaces at once --------------------------------------------------------------------------------------------
+
+/// More than anything here takes when nothing holds it.
+const LONG: Duration = Duration::from_secs(30);
+const SHORT: Duration = Duration::from_millis(200);
+
+#[tokio::test]
+async fn a_space_telegram_does_not_answer_for_delays_only_itself() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    let slow = create_space(&ana).await;
+    let other = ana.spaces().create("Trabajo", "amber", None).await.unwrap().space_id;
+    let view = ask_to_join(&ana, &carlos, &slow).await;
+    approve(&ana, &carlos, &slow, &view.invite.id).await;
+
+    // Carlos has not introduced himself, so the next pass asks for the participants, and gets no answer.
+    let answer = Arc::new(Semaphore::new(0));
+    let channel = ana.context(&slow).await.layout.files_channel_id;
+    *ana.faults.unanswered.lock() = Some((channel, answer.clone()));
+    let lists = || ana.faults.participant_lists.load(Ordering::SeqCst);
+    let before = lists();
+    let hasty = ana.spaces().clone().with_patience(SHORT);
+    let report = timeout(LONG, hasty.reconcile()).await.expect("the pass ends").unwrap();
+    assert!(report.pending);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let waits = async {
+        while lists() == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    timeout(LONG, waits).await.expect("it asks");
+
+    // Later passes leave that space alone, and go on with the others.
+    let asked = lists();
+    assert!(timeout(LONG, hasty.reconcile()).await.expect("ends").unwrap().pending);
+    assert_eq!(lists(), asked);
+
+    // What Ana asks for in another space, or about any of them, waits for nobody.
+    let elsewhere = async {
+        ana.spaces().update(&other, Some("Oficina"), None).await.unwrap();
+        ana.spaces().create_invite(&other).await.unwrap();
+        ana.spaces().create("Viajes", "indigo", None).await.unwrap();
+        ana.spaces().set_notify(&slow, false).await.unwrap();
+        ana.spaces().device_removed("dev_other").await.unwrap();
+        ana.spaces().overview().await.unwrap().len()
+    };
+    assert_eq!(timeout(LONG, elsewhere).await.expect("nothing waits"), 3);
+
+    // In the space itself it waits for the answer, and so does forgetting every key.
+    let cancel = || ana.spaces().revoke_invite(&slow, &view.invite.id);
+    assert!(timeout(SHORT, cancel()).await.is_err());
+    assert!(timeout(SHORT, ana.spaces().forget_all()).await.is_err());
+    assert!(!secrets_under(&ana, "space.").is_empty());
+
+    *ana.faults.unanswered.lock() = None;
+    answer.add_permits(1);
+    let revoked = timeout(LONG, cancel()).await.expect("the space is free").unwrap();
+    assert_eq!(revoked.invite.state, InviteState::Revoked);
+    timeout(LONG, ana.spaces().forget_all()).await.expect("alone").unwrap();
+    assert!(secrets_under(&ana, "space.").is_empty());
+}
+
+#[tokio::test]
+async fn the_last_place_for_a_space_is_given_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let carlos = world.person("carlos", CARLOS).await;
+    for index in 1..MAX_SHARED_SPACES {
+        let name = format!("Espacio {index}");
+        ana.spaces().create(&name, "indigo", None).await.unwrap();
+    }
+    let space = create_space(&carlos).await;
+    let link = carlos.spaces().create_invite(&space).await.unwrap().web_link.unwrap();
+
+    let (first, second, join) = tokio::join!(
+        ana.spaces().create("Una", "amber", None),
+        ana.spaces().create("Otra", "green", None),
+        ana.spaces().join(&link),
+    );
+    let refusals: Vec<String> = [first.err(), second.err(), join.err()]
+        .into_iter()
+        .flatten()
+        .map(|error| error.code)
+        .collect();
+    assert_eq!(refusals, [SPACE_LIMIT_REACHED, SPACE_LIMIT_REACHED]);
+}
+
+#[tokio::test]
+async fn asking_twice_at_once_for_one_creation_makes_one_space() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let id = Some("2f0c1c9e-7a0e-4c53-9d0b-6a5d1c1f0a11");
+    let (first, second, _) = tokio::join!(
+        ana.spaces().create("Familia", "green", id),
+        ana.spaces().create("Familia", "green", id),
+        ana.reconcile(),
+    );
+    assert_eq!(first.unwrap().space_id, second.unwrap().space_id);
+    assert_eq!(ana.spaces().overview().await.unwrap().len(), 1);
+}
+
+// Shared spaces turned off and on ----------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_device_that_had_spaces_off_finds_them_once_they_are_on() {
+    let tmp = tempfile::tempdir().unwrap();
+    let world = World::new(tmp.path());
+    let ana = world.person("ana", ANA).await;
+    let mut laptop = world.second_device("ana-laptop", &ana).await;
+    let space = create_space(&ana).await;
+    let ended = ana.spaces().create("Viaje", "amber", None).await.unwrap().space_id;
+    settle(&[&ana]).await;
+    ana.spaces().create_invite(&space).await.unwrap();
+    ana.spaces().delete(&ended, "Viaje").await.unwrap();
+    settle(&[&ana]).await;
+
+    laptop.sync_personal_without_spaces().await;
+    assert!(laptop.mounted().await.is_empty());
+    assert!(laptop.spaces().overview().await.unwrap().is_empty());
+
+    // Turned on after an update: nothing new has to be posted for it.
+    laptop.restart();
+    laptop.sync_personal().await;
+    assert_eq!(laptop.mounted().await, [space.clone()]);
+    settle(&[&ana, &laptop]).await;
+    let info = laptop.overview(&space).await.info;
+    assert_eq!((info.name.as_deref(), info.role), (Some("Familia"), SpaceRole::Owner));
+    assert_eq!(laptop.spaces().invites(&space).await.unwrap().len(), 1);
+    assert!(!laptop.is_mounted(&ended).await);
+    assert!(secrets_under(&laptop, &format!("space.{}", key_store_id(&ended))).is_empty());
 }
