@@ -14,6 +14,7 @@ use bento_domain::errors::DomainError;
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
 use bento_domain::space_invites::{InviteRequestRow, InviteRow, JoinRow};
 use bento_domain::space_membership::{MemberKeys, OwnerKeys, PendingMemberKeys};
+use bento_domain::space_news::{SpaceAction, SpaceEventKind};
 use bento_domain::space_rules::{KeysEffect, MemberRecord, Registry};
 use bento_domain::spaces::{
     PERSONAL_SPACE_ID, SpaceEndReason, SpaceGrant, SpaceInfo, SpaceKind, SpacePerson, SpaceRow, SpaceState,
@@ -145,6 +146,20 @@ pub enum SpaceItemKind {
 pub trait SpaceAttributionPort: Send + Sync {
     /// By item id. An item this device added and has not sent yet has no author, and neither has a personal one.
     async fn added_by(&self, kind: SpaceItemKind, ids: &[String]) -> Result<HashMap<String, SpacePerson>, DomainError>;
+}
+
+/// What the other members of a shared space did with its content, derived from the items.
+#[async_trait]
+pub trait SpaceNewsPort: Send + Sync {
+    /// Every item somebody else than `me` added (and that is still there) or sent to the trash (and is still in it)
+    /// since then, in no order. Items in a trashed folder count as sent there by whoever trashed the folder.
+    async fn others_did(
+        &self,
+        space_id: &str,
+        me: i64,
+        kind: SpaceEventKind,
+        since: DateTime<Utc>,
+    ) -> Result<Vec<SpaceAction>, DomainError>;
 }
 
 /// The `spaces` table.

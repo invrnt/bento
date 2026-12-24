@@ -233,15 +233,37 @@ impl AssetIngestionService {
                 source: file.source.clone(),
                 placement: file.placement,
                 space_id: file.space_id.clone(),
+                copy: None,
             })
             .await?;
+        self.catalog(&result).await?;
+        Ok(result)
+    }
+
+    /// Stores a file that is already described: a copy of an item of another space (`UploadAssetCommand::copy`).
+    pub async fn store_copy(&self, command: UploadAssetCommand) -> Result<UploadAssetResult, DomainError> {
+        let indexing = self.indexing.current();
+        let result = self
+            .upload
+            .execute(UploadAssetCommand {
+                ocr_enabled: indexing.ocr,
+                embeddings_enabled: indexing.embeddings,
+                ..command
+            })
+            .await?;
+        self.catalog(&result).await?;
+        Ok(result)
+    }
+
+    /// The new original gets its row and its upload.
+    async fn catalog(&self, result: &UploadAssetResult) -> Result<(), DomainError> {
         if let Some(blob_ref) = &result.blob_ref {
             self.blob_refs.add(blob_ref).await?;
             if let Some(remote_uploads) = &self.remote_uploads {
                 remote_uploads.schedule(blob_ref).await?;
             }
         }
-        Ok(result)
+        Ok(())
     }
 
     fn capture(&self, metadata: &ExtractedUploadMetadata, file: &UploadedAssetFile) -> Option<CaptureTime> {

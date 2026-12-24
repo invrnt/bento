@@ -11,6 +11,7 @@ pub mod keys;
 pub mod lifecycle;
 pub mod membership;
 pub mod space_vault;
+pub mod transfer;
 
 #[cfg(test)]
 pub(crate) mod test_support;

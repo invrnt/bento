@@ -18,6 +18,7 @@ use bento_domain::trash::{DEFAULT_TRASH_RETENTION_DAYS, SharedTrashRow, TrashIte
 use bento_ports::repositories::ClockPort;
 use bento_ports::trash::{PurgeBlob, PurgeScope, TrashRepositoryPort};
 
+use crate::backup::repositories::IN_CHUNK;
 use crate::backup::sql::{
     DbExt, db_err, parse_enum, placeholders, query_blob_refs, req_time, sql_err, text_values, to_db_time,
 };
@@ -144,11 +145,13 @@ impl SQLiteTrashRepository {
         self.db.read(|conn| {
             let mut spaces = BTreeSet::new();
             for table in ["assets", "folders"] {
-                let sql = format!(
-                    "SELECT DISTINCT space_id FROM {table} WHERE id IN ({}) AND deleted_at IS NOT NULL",
-                    placeholders(ids.len())
-                );
-                spaces.extend(query_strings(conn, &sql, &text_values(ids))?);
+                for chunk in ids.chunks(IN_CHUNK) {
+                    let sql = format!(
+                        "SELECT DISTINCT space_id FROM {table} WHERE id IN ({}) AND deleted_at IS NOT NULL",
+                        placeholders(chunk.len())
+                    );
+                    spaces.extend(query_strings(conn, &sql, &text_values(chunk))?);
+                }
             }
             Ok(spaces)
         })
@@ -283,7 +286,7 @@ impl SQLiteTrashRepository {
                 ("assets", "asset", &scope.asset_ids),
                 ("folders", "folder", &scope.folder_ids),
             ] {
-                for chunk in ids.chunks(500) {
+                for chunk in ids.chunks(IN_CHUNK) {
                     let sql = format!(
                         "SELECT coalesce(s.state IN ('active', 'bootstrapping'), 0), coalesce(s.role = 'owner', 0), \
                          t.added_by_user_id, \
@@ -468,16 +471,23 @@ fn trashed_with_parent(
     parent_column: &str,
     ids: &[String],
 ) -> Result<Vec<(String, Option<String>)>, DomainError> {
-    let sql = format!(
-        "SELECT id, {parent_column} FROM {table} WHERE id IN ({}) AND deleted_at IS NOT NULL",
-        placeholders(ids.len())
-    );
-    let mut statement = conn.prepare(&sql).map_err(sql_err)?;
-    statement
-        .query_map(params_from_iter(text_values(ids)), |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(sql_err)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(sql_err)
+    let mut found = Vec::new();
+    for chunk in ids.chunks(IN_CHUNK) {
+        let sql = format!(
+            "SELECT id, {parent_column} FROM {table} WHERE id IN ({}) AND deleted_at IS NOT NULL",
+            placeholders(chunk.len())
+        );
+        let mut statement = conn.prepare(&sql).map_err(sql_err)?;
+        let rows = statement
+            .query_map(params_from_iter(text_values(chunk)), |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(sql_err)?;
+        for row in rows {
+            found.push(row.map_err(sql_err)?);
+        }
+    }
+    Ok(found)
 }
 
 fn expand(conn: &Connection, ids: &[String]) -> Result<PurgeScope, DomainError> {
@@ -862,6 +872,33 @@ mod tests {
             0
         );
         assert_eq!(repo.restore(&[]).await.unwrap(), 0);
+    }
+
+    /// Undoing a transfer of a whole library restores more ids than a statement takes parameters (32,766).
+    #[tokio::test]
+    async fn any_number_of_items_is_restored() {
+        let (_dir, db) = migrated_database();
+        let gone = now();
+        folder(&db, "trip", None, Some(gone));
+        asset(&db, "first", Some("trip"), 1, Some(gone));
+        asset(&db, "last", None, 1, Some(gone));
+        let mut ids = vec!["trip".to_owned(), "first".to_owned()];
+        ids.extend((0..33_000).map(|n| format!("missing_{n}")));
+        ids.push("last".to_owned());
+        let repo = repo(&db);
+        assert_eq!(
+            repo.spaces_of(&ids).await.unwrap(),
+            BTreeSet::from(["personal".to_owned()])
+        );
+        assert_eq!(repo.restore(&ids).await.unwrap(), 3);
+        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE deleted_at IS NULL"), 2);
+        assert_eq!(
+            count(
+                &db,
+                "SELECT count(*) FROM assets WHERE id = 'first' AND folder_id = 'trip'"
+            ),
+            1
+        );
     }
 
     #[tokio::test]

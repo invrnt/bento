@@ -144,7 +144,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/admin/reindex/estimate", "maintenance of this device's index"),
     (
         "/backup/free-up-space/preview",
-        "files of this device; backups go to the personal space until Stage 36b",
+        "files of this device; each one names the space its copy is in",
     ),
     ("/backup/policy", "this device"),
     ("/backup/sources", "each source names its space"),
@@ -165,6 +165,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/smart-search/license", "text"),
     ("/spaces", "the spaces themselves"),
     ("/spaces/joins", "the spaces themselves"),
+    ("/spaces/transfers", "each one names its two spaces"),
     ("/storage/local", "disk of this device"),
     ("/sync/status", "one entry per space"),
     ("/telegram/chats", "Telegram"),
@@ -1015,4 +1016,200 @@ async fn two_people_share_folders_albums_and_the_trash_and_see_who_did_what() {
         items(&listing).iter().any(|item| item["id"] == later.as_str()),
         "{listing}"
     );
+}
+
+#[tokio::test]
+async fn what_another_member_added_is_news_until_it_was_shown() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, _) = Person::with_vault(dir.path(), "ana", ANA).await;
+    let (carlos, _) = Person::with_vault(dir.path(), "carlos", CARLOS).await;
+    let space = ana.create_space("Familia").await;
+    admit(&ana, &carlos, &space, CARLOS).await;
+    let events = format!("/spaces/{space}/events");
+    assert_eq!(ana.get(&events).await.expect(200), json!({"items": []}));
+
+    let fields = [("space_id", space.as_str())];
+    let added = upload(&carlos.app, "recibo.txt", "text/plain", b"recibo de Carlos", &fields).await;
+    let added = text_id(&added.expect(200));
+    upload_originals(&carlos.app.settings, &[added.as_str()]).await;
+    settle(&[&carlos, &ana]).await;
+
+    let news = items(&ana.get(&events).await.expect(200));
+    assert_eq!(news.len(), 1, "{news:?}");
+    let entry = &news[0];
+    assert_eq!(
+        common::keys(entry),
+        [
+            "count",
+            "day",
+            "id",
+            "kind",
+            "last_at",
+            "notify",
+            "sample_asset_ids",
+            "seen",
+            "user"
+        ]
+    );
+    assert_eq!(entry["user"], json!({"user_id": CARLOS, "name": "Carlos Ruiz"}));
+    assert_eq!((&entry["kind"], &entry["count"]), (&json!("added"), &json!(1)));
+    assert_eq!(entry["sample_asset_ids"], json!([added]));
+    assert_eq!((&entry["seen"], &entry["notify"]), (&json!(false), &json!(true)));
+    assert!(items(&carlos.get(&events).await.expect(200)).is_empty(), "their own");
+
+    let shown = json!([{"id": entry["id"], "count": entry["count"], "last_at": entry["last_at"]}]);
+    let ack = format!("{events}/ack");
+    for (mark, seen) in [("notified", false), ("seen", true)] {
+        let after = ana.post(&ack, json!({"mark": mark, "items": shown})).await.expect(200);
+        let entry = &items(&after)[0];
+        assert_eq!(
+            (&entry["seen"], &entry["notify"]),
+            (&json!(seen), &json!(false)),
+            "{mark}"
+        );
+    }
+    assert_eq!(items(&ana.get(&events).await.expect(200))[0]["seen"], true);
+
+    for query in ["limit=0", "limit=201"] {
+        ana.get(&format!("{events}?{query}")).await.expect(422);
+    }
+    ana.post(&ack, json!({"mark": "read", "items": []})).await.expect(422);
+    ana.get("/spaces/spc_nope/events")
+        .await
+        .expect_error(404, "space_not_found");
+}
+
+#[tokio::test]
+async fn a_transfer_is_accepted_followed_and_cancelled() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, _) = Person::with_vault(dir.path(), "ana", ANA).await;
+    let space = ana.create_space("Familia").await;
+    let note = text_id(&upload(&ana.app, "nota.txt", "text/plain", NOTE, &[]).await.expect(200));
+    let body =
+        |ids: Value, target: &str, mode: &str| json!({"asset_ids": ids, "target_space_id": target, "mode": mode});
+
+    for (ids, target, reason) in [
+        (json!([]), space.as_str(), "nothing_selected"),
+        (json!([note]), PERSONAL, "same_space"),
+        (
+            json!((0..2001).map(|n| format!("asset_{n}")).collect::<Vec<_>>()),
+            space.as_str(),
+            "too_many_ids",
+        ),
+    ] {
+        let refused = ana.post("/spaces/transfer", body(ids, target, "copy")).await;
+        let error = refused.expect_error(400, "validation_failed");
+        assert_eq!(error["error"]["details"]["reason"], reason);
+    }
+    for (ids, target, code) in [
+        (json!(["asset_nope"]), space.as_str(), "asset_not_found"),
+        (json!([note]), "spc_nope", "space_not_found"),
+    ] {
+        let refused = ana.post("/spaces/transfer", body(ids, target, "move")).await;
+        refused.expect_error(404, code);
+    }
+    ana.post("/spaces/transfer", body(json!([note]), &space, "swap"))
+        .await
+        .expect(422);
+    for (method, path) in [("GET", ""), ("DELETE", ""), ("POST", "/undo")] {
+        let answer = ana
+            .request(method, &format!("/spaces/transfers/xfer_nope{path}"), None)
+            .await;
+        answer.expect_error(404, "space_transfer_not_found");
+    }
+
+    assert!(items(&ana.get("/spaces/transfers").await.expect(200)).is_empty());
+
+    // No worker runs here: the item waits.
+    let started = ana
+        .post("/spaces/transfer", body(json!([note, note]), &space, "move"))
+        .await
+        .expect(202);
+    assert_eq!(started["accepted"], 1);
+    let path = format!("/spaces/transfers/{}", text_id_of(&started, "transfer_id"));
+    let running = ana.get(&path).await.expect(200);
+    assert_eq!(
+        common::keys(&running),
+        [
+            "cancelled",
+            "copied",
+            "created_at",
+            "done",
+            "failed",
+            "failures",
+            "finished_at",
+            "id",
+            "mode",
+            "source_space_id",
+            "state",
+            "target_album_id",
+            "target_space_id",
+            "total",
+            "undoable",
+            "undone_at",
+        ]
+    );
+    assert_eq!((&running["state"], &running["total"]), (&json!("running"), &json!(1)));
+    assert_eq!(
+        (&running["source_space_id"], &running["target_space_id"]),
+        (&json!(PERSONAL), &json!(space))
+    );
+    // A client that starts again finds it, as it is.
+    let found = ana.get("/spaces/transfers").await.expect(200);
+    assert_eq!(items(&found), [running.clone()]);
+    let cancelled = ana.request("DELETE", &path, None).await.expect(200);
+    assert_eq!(
+        (&cancelled["state"], &cancelled["cancelled"]),
+        (&json!("cancelled"), &json!(1))
+    );
+    assert_eq!(cancelled["undoable"], false);
+    assert!(!cancelled["finished_at"].is_null());
+    assert_eq!(
+        ana.request("DELETE", &path, None).await.expect(200),
+        cancelled,
+        "again changes nothing"
+    );
+    let left = ana.get("/spaces/transfers").await.expect(200);
+    assert!(items(&left).is_empty(), "nothing to follow nor to undo: {left}");
+    let kept = ana.get("/drive/items").await.expect(200);
+    assert!(items(&kept).iter().any(|item| item["id"] == note.as_str()), "{kept}");
+}
+
+#[tokio::test]
+async fn a_folder_is_backed_up_to_the_space_chosen_for_it() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (ana, _) = Person::with_vault(dir.path(), "ana", ANA).await;
+    let space = ana.create_space("Familia").await;
+    let folder = dir.path().join("Fotos de Ana");
+    std::fs::create_dir(&folder).unwrap();
+
+    let new_source = |space_id: &str| json!({"path": folder, "space_id": space_id});
+    let refused = ana.post("/backup/sources", new_source("spc_nope")).await;
+    refused.expect_error(404, "space_not_found");
+    let source = ana.post("/backup/sources", new_source(&space)).await.expect(200);
+    assert_eq!(source["space_id"], space.as_str());
+    assert!(source["since_ms"].is_i64(), "only new photos: {source}");
+    assert_eq!(source["error"], Value::Null);
+
+    let path = format!("/backup/sources/{}", text_id(&source));
+    let personal = ana.patch(&path, json!({"space_id": PERSONAL})).await.expect(200);
+    assert_eq!(
+        (&personal["space_id"], &personal["since_ms"]),
+        (&json!(PERSONAL), &source["since_ms"])
+    );
+    let renamed = ana.patch(&path, json!({"label": "Cámara"})).await.expect(200);
+    assert_eq!(
+        renamed["space_id"], PERSONAL,
+        "a client that does not send it changes nothing"
+    );
+    ana.patch(&path, json!({"space_id": "spc_nope"}))
+        .await
+        .expect_error(404, "space_not_found");
+}
+
+fn text_id_of(value: &Value, key: &str) -> String {
+    value[key].as_str().expect("an id").to_string()
 }

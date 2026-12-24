@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use bento_application::backup::{BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID, ScanDebouncer};
 use bento_application::thumbnail_packs::{PREFETCH_MAX_BYTES, PREFETCH_MAX_PACKS};
+use bento_domain::backup::{BackupSource, BackupSourceState};
 use bento_domain::errors::{DomainError, STORAGE_UNAVAILABLE};
 use bento_domain::jobs::{Job, JobType, default_base_delay};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, job_space_id, with_space};
@@ -32,6 +33,7 @@ pub const PIPELINE_JOB_TYPES: &[JobType] = &[
     JobType::CacheEvict,
     JobType::PackThumbnails,
     JobType::TakeoutImport,
+    JobType::SpaceTransfer,
 ];
 
 /// `trash.purge_expired` and `pipeline.backfill` batch sizes (defaults).
@@ -55,7 +57,14 @@ impl StoragePipelineJobHandler {
         let payload = &job.payload;
         let components = &self.components;
         match job.type_ {
-            JobType::RemoteUpload => self._remote_upload(job).await?,
+            JobType::RemoteUpload => {
+                self._remote_upload(job).await?;
+                // A moved original goes to its trash once its copy is up. The upload is done whatever this says.
+                if let Err(error) = components.transfers.settle_stored().await {
+                    tracing::warn!(target: LOGGER, "Could not settle the moves between spaces: {}", error.code);
+                }
+            }
+            JobType::SpaceTransfer => components.transfers.run_item(job).await?,
             JobType::BackupScan => {
                 let paths = match payload.get("paths") {
                     Some(Value::Array(items)) => Some(items.iter().map(value_text).collect::<Vec<_>>()),
@@ -237,6 +246,7 @@ pub struct StoragePipelineLoop {
     pub prefetch_interval: f64,
     pub ready_interval: f64,
     pub errored_rescan_interval: f64,
+    pub transfers_interval: f64,
     /// Called after debounced scans are queued, so the job loop starts them now instead of at its next idle poll.
     pub on_scans_queued: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Set to `true` after each tick (the first one queues the startup housekeeping).
@@ -244,6 +254,8 @@ pub struct StoragePipelineLoop {
     _last: HashMap<String, f64>,
     _watched: HashMap<String, String>,
     _watch_failures: HashSet<String>,
+    /// Sources that go to a space that ended or has no keys yet.
+    _waiting_sources: HashSet<String>,
     _remote_ready: bool,
     _paused: Option<bool>,
     _poke: Arc<Notify>,
@@ -266,11 +278,13 @@ impl StoragePipelineLoop {
             prefetch_interval: 300.0,
             ready_interval: 5.0,
             errored_rescan_interval: 300.0,
+            transfers_interval: 30.0,
             on_scans_queued: None,
             ticked: None,
             _last: HashMap::new(),
             _watched: HashMap::new(),
             _watch_failures: HashSet::new(),
+            _waiting_sources: HashSet::new(),
             _remote_ready: false,
             _paused: None,
             _poke: Arc::new(Notify::new()),
@@ -403,10 +417,8 @@ impl StoragePipelineLoop {
         if self._due("full_scan", self.full_scan_interval) {
             backup.enqueue_scans_for_all(None, false).await?;
         } else if self._due("errored", self.errored_rescan_interval) {
-            for source in backup.list_sources().await? {
-                if source.enabled && source.error_code.is_some() {
-                    backup.enqueue_scan(&source.id, None, false, false).await?;
-                }
+            for source_id in due_rescans(&backup.list_sources().await?, &mut self._waiting_sources) {
+                backup.enqueue_scan(&source_id, None, false, false).await?;
             }
         }
         if self._due("retention", self.retention_interval)
@@ -423,6 +435,9 @@ impl StoragePipelineLoop {
                     EnqueueOptions::default(),
                 )
                 .await?;
+        }
+        if self._due("transfers", self.transfers_interval) {
+            components.transfers.settle().await?;
         }
         if self._due("cache", self.cache_interval) {
             components.request_cache_eviction().await?;
@@ -511,6 +526,24 @@ impl StoragePipelineLoop {
     }
 }
 
+/// The sources with an error to look at again. One that waits (paused, or for the space it goes to) would only find the
+/// same: it is remembered in `waiting` and scanned once when that is over.
+fn due_rescans(sources: &[BackupSource], waiting: &mut HashSet<String>) -> Vec<String> {
+    let mut due = Vec::new();
+    let mut still_waiting = HashSet::new();
+    for source in sources.iter().filter(|source| source.enabled) {
+        if source.state == BackupSourceState::Paused {
+            if source.error_code.is_some() {
+                still_waiting.insert(source.id.clone());
+            }
+        } else if source.error_code.is_some() || waiting.contains(&source.id) {
+            due.push(source.id.clone());
+        }
+    }
+    *waiting = still_waiting;
+    due
+}
+
 /// The error's kind for logs (never the message).
 fn error_kind(error: &anyhow::Error) -> String {
     match error.downcast_ref::<DomainError>() {
@@ -535,9 +568,33 @@ mod tests {
             JobType::CacheEvict,
             JobType::PackThumbnails,
             JobType::TakeoutImport,
+            JobType::SpaceTransfer,
         ];
         assert_eq!(PIPELINE_JOB_TYPES, &expected);
         assert!(!PIPELINE_JOB_TYPES.contains(&JobType::Thumbnail));
+    }
+
+    #[test]
+    fn a_source_whose_space_ended_is_scanned_again_only_when_it_can_go_on() {
+        let at = chrono::DateTime::UNIX_EPOCH;
+        let source = |id: &str, state: BackupSourceState, error: Option<&str>| {
+            let mut source = BackupSource::new(id, "/photos", id, true, at, at);
+            source.state = state;
+            source.error_code = error.map(str::to_owned);
+            source
+        };
+        let unplugged = source("disk", BackupSourceState::Error, Some("source_unavailable"));
+        let ended = source("family", BackupSourceState::Paused, Some("space_ended"));
+        let mut off = source("off", BackupSourceState::Error, Some("source_unavailable"));
+        off.enabled = false;
+        let mut waiting = HashSet::new();
+        for _ in 0..3 {
+            let sources = [unplugged.clone(), ended.clone(), off.clone()];
+            assert_eq!(due_rescans(&sources, &mut waiting), ["disk"]);
+        }
+        let back = source("family", BackupSourceState::Idle, None);
+        assert_eq!(due_rescans(std::slice::from_ref(&back), &mut waiting), ["family"]);
+        assert!(due_rescans(&[back], &mut waiting).is_empty());
     }
 
     #[test]

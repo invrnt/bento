@@ -38,6 +38,7 @@ use bento_domain::telegram::InboxItem;
 use bento_domain::vault::{VaultHeader, VaultLayout};
 use bento_infrastructure::runtime::{FakeTelegramRuntimeOptions, TelegramRuntime, create_fake_telegram_runtime};
 use bento_infrastructure::spaces::{SpaceAdapters, SpacesComposition, SpacesRuntime, compose_spaces};
+use bento_ports::device::TimeZonePort;
 use bento_ports::key_store::KeyStorePort;
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
@@ -803,6 +804,15 @@ impl Device {
     }
 }
 
+/// Everybody's days are those of Bogotá (UTC-5).
+struct Bogota;
+
+impl TimeZonePort for Bogota {
+    fn current_zone(&self) -> Option<String> {
+        Some("America/Bogota".to_string())
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compose(
     dir: &Path,
@@ -831,6 +841,7 @@ fn compose(
             faults: faults.clone(),
         }),
         clock: clock.clone(),
+        time_zone: Arc::new(Bogota),
         site_url: SITE.to_string(),
         adapters: adapters.clone(),
     })

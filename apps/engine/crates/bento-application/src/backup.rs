@@ -17,17 +17,18 @@ use bento_domain::asset_sources::{AssetSource, AssetSourceKind};
 use bento_domain::assets::{Asset, AssetMode, AssetOrigin};
 use bento_domain::backup::{
     BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind, BackupSourceState, BackupSuggestion,
-    MediaBucket, MediaItem,
+    MediaBucket, MediaItem, SPACE_ENDED,
 };
 use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobStatus, JobType};
 use bento_domain::media_buckets::{BucketKind, classify_bucket};
 use bento_domain::photo_layout::Placement;
-use bento_domain::spaces::{PERSONAL_SPACE_ID, with_space};
+use bento_domain::spaces::{ALL_SPACES, PERSONAL_SPACE_ID, SPACE_NOT_FOUND, SPACE_NOT_READY, SpaceScope, with_space};
 use bento_ports::backup::{
-    BackupPolicyRepositoryPort, BackupSeenBucketsPort, BackupSourceRepositoryPort, BackupSuggestionsPort, MediaChanges,
-    MediaLibraryPort, MediaRead, MediaReconcileState, MediaStoreCursorPort, PathInfo, ScannedFile, StagedUploadsPort,
+    BackupPolicyRepositoryPort, BackupSeenBucketsPort, BackupSourceRepositoryPort, BackupSuggestionsPort,
+    ChosenDestination, GonePaths, MediaChanges, MediaLibraryPort, MediaRead, MediaReconcileState, MediaStoreCursorPort,
+    PathInfo, ScannedFile, SourceChanges, StagedUploadsPort,
 };
 use bento_ports::device::NotifierPort;
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
@@ -36,6 +37,7 @@ use bento_ports::repositories::{AssetRepositoryPort, AssetSourceRepositoryPort, 
 use crate::drive::{CreateFolderCommand, DriveUseCases};
 use crate::ingestion::assets::{AssetIngestionService, FolderResolver, UploadedAssetFile};
 use crate::photo_versions::PhotoVersionService;
+use crate::spaces::access::SpaceAccess;
 use crate::upload::{DeviceIdResolver, LOCAL_DEVICE_ID, UploadAssetResult};
 use crate::work_budget::check_safe_boundary;
 
@@ -167,8 +169,9 @@ pub trait FolderScannerPort: Send + Sync {
 
 #[async_trait]
 pub trait BackupFileStorePort: Send + Sync {
-    /// Pending or interrupted (`uploading`) files of enabled sources. Default: `limit = 50`.
-    async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError>;
+    /// Pending or interrupted (`uploading`) files of enabled sources that go to the personal space or to one of the
+    /// shared spaces in `open`.
+    async fn pending(&self, limit: i64, open: &[String]) -> Result<Vec<BackupFile>, DomainError>;
 
     /// Counts by `BackupFileState` value plus `bytes_pending`.
     async fn counts(&self, source_id: &str) -> Result<HashMap<String, i64>, DomainError>;
@@ -176,6 +179,7 @@ pub trait BackupFileStorePort: Send + Sync {
     /// Rows of the source by `relative_path`.
     async fn snapshot(&self, source_id: &str) -> Result<HashMap<String, BackupFile>, DomainError>;
 
+    /// A row that exists keeps its `space_id` and its `pinned`.
     async fn save_many(&self, files: &[BackupFile]) -> Result<(), DomainError>;
 
     /// Default: `prefixes = ()`.
@@ -192,6 +196,14 @@ pub trait BackupFileStorePort: Send + Sync {
     async fn delete_source_keys(&self, source_ids: &[String], keys: &[String]) -> Result<i64, DomainError>;
 
     async fn requeue_failed(&self, source_id: &str, at: DateTime<Utc>) -> Result<i64, DomainError>;
+
+    /// Files of the source whose shared space is not one of `mounted` any more: what an explicit choice of destination
+    /// sends there (`BackupSourceRepositoryPort::update`). The ones somebody deleted in that space do not count.
+    async fn lost(&self, source_id: &str, mounted: &[String]) -> Result<i64, DomainError>;
+
+    /// Queue again the files whose space ended ([`SPACE_ENDED`]) that need no choice: their own space is back in
+    /// `mounted`, or the source goes to the personal space.
+    async fn resume_ended(&self, source_id: &str, mounted: &[String], at: DateTime<Utc>) -> Result<i64, DomainError>;
 }
 
 #[async_trait]
@@ -212,7 +224,12 @@ pub trait BackupJobsPort: Send + Sync {
 
 #[async_trait]
 pub trait BackupFolderLookupPort: Send + Sync {
-    async fn find_child(&self, parent_id: Option<&str>, name: &str) -> Result<Option<String>, DomainError>;
+    async fn find_child(
+        &self,
+        space_id: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Option<String>, DomainError>;
 }
 
 #[async_trait]
@@ -230,8 +247,8 @@ pub trait BackupIngestionPort: Send + Sync {
 pub trait BackupAssetsPort: Send + Sync {
     async fn get(&self, asset_id: &str) -> Result<Option<Asset>, DomainError>;
 
-    /// Includes trashed assets; prefers a live one.
-    async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError>;
+    /// The item of `space_id` with these bytes: trashed ones included, a live one first.
+    async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError>;
 }
 
 /// D4 (`application/photo_versions.rs`): the edited asset inherits the old one's state; the old one goes
@@ -251,8 +268,12 @@ pub trait MediaStagingPort: Send + Sync {
 pub trait MediaBackupCatalogPort: Send + Sync {
     async fn done_media_files(&self, source_ids: &[String]) -> Result<Vec<BackupFile>, DomainError>;
 
-    /// Asset id -> plaintext sha256 for assets whose original has a confirmed remote copy.
-    async fn verified_originals(&self, asset_ids: &[String]) -> Result<HashMap<String, String>, DomainError>;
+    /// Asset id -> plaintext sha256 for live assets of `scope` whose original has a confirmed remote copy.
+    async fn verified_originals(
+        &self,
+        asset_ids: &[String],
+        scope: &SpaceScope,
+    ) -> Result<HashMap<String, String>, DomainError>;
 
     async fn mark_freed(&self, source_ids: &[String], media_ids: &[String]) -> Result<i64, DomainError>;
 
@@ -292,9 +313,8 @@ impl BackupAssetsPort for AssetRepositoryBackupAssets {
         self.0.get(asset_id).await
     }
 
-    async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
-        // Only a personal copy is a backup: a shared one goes away with the space.
-        self.0.get_by_sha256_any(sha256, PERSONAL_SPACE_ID).await
+    async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
+        self.0.get_by_sha256_any(sha256, space_id).await
     }
 }
 
@@ -305,6 +325,8 @@ pub struct FreeUpSpaceItem {
     pub asset_id: String,
     pub media_id: String,
     pub size_bytes: i64,
+    /// The space that has the copy.
+    pub space_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -458,6 +480,9 @@ pub fn folder_skip_reason(source: &BackupSource, scanned: &ScannedFile) -> Optio
 /// FREED rows are final; a DONE row is never downgraded to SKIPPED; SKIPPED rows whose reason no longer
 /// applies (videos turned on, earlier start date) become PENDING. A PENDING row for a changed file keeps the
 /// previous `asset_id`/`sha256` so the upload can tell an in-place edit (D4) from a new file.
+///
+/// The first row of a file fixes where it goes, even when it is skipped: a later destination of the source is for files
+/// never seen before, and an edit goes where the file already goes. A file whose space ended waits for a choice.
 #[allow(clippy::too_many_arguments)]
 pub fn decide_file(
     source: &BackupSource,
@@ -471,7 +496,31 @@ pub fn decide_file(
     if existing.is_some_and(|row| row.state == BackupFileState::Freed) {
         return None;
     }
-    if let Some(reason) = skip_reason {
+    let decided = |state: BackupFileState| BackupFile {
+        source_id: source.id.clone(),
+        relative_path: scanned.relative_path.clone(),
+        size_bytes: scanned.size_bytes,
+        mtime_ns: scanned.mtime_ns,
+        state,
+        updated_at: now,
+        sha256: None,
+        asset_id: None,
+        error_code: None,
+        source_key: source_key.map(str::to_string),
+        space_id: match existing {
+            Some(row) => row.space_id.clone(),
+            None => source.file_space(),
+        },
+        pinned: existing.is_some_and(|row| row.pinned),
+    };
+    if let Some(lost) = existing.filter(|row| row.lost_its_space()) {
+        return needs_upload(existing, scanned, false).then(|| BackupFile {
+            sha256: lost.sha256.clone(),
+            error_code: lost.error_code.clone(),
+            ..decided(BackupFileState::Skipped)
+        });
+    }
+    if let Some(reason) = skip_reason.filter(|reason| still_skipped(existing, reason)) {
         if existing.is_some_and(|row| row.state == BackupFileState::Done) {
             return None;
         }
@@ -484,16 +533,8 @@ pub fn decide_file(
             return None;
         }
         return Some(BackupFile {
-            source_id: source.id.clone(),
-            relative_path: scanned.relative_path.clone(),
-            size_bytes: scanned.size_bytes,
-            mtime_ns: scanned.mtime_ns,
-            state: BackupFileState::Skipped,
-            updated_at: now,
-            sha256: None,
-            asset_id: None,
             error_code: Some(reason.to_string()),
-            source_key: source_key.map(str::to_string),
+            ..decided(BackupFileState::Skipped)
         });
     }
     let revived = existing.is_some_and(|row| {
@@ -507,17 +548,24 @@ pub fn decide_file(
         return None;
     }
     Some(BackupFile {
-        source_id: source.id.clone(),
-        relative_path: scanned.relative_path.clone(),
-        size_bytes: scanned.size_bytes,
-        mtime_ns: scanned.mtime_ns,
-        state: BackupFileState::Pending,
-        updated_at: now,
         sha256: existing.and_then(|row| row.sha256.clone()),
         asset_id: existing.and_then(|row| row.asset_id.clone()),
-        error_code: None,
-        source_key: source_key.map(str::to_string),
+        ..decided(BackupFileState::Pending)
     })
+}
+
+/// The start point is for files the source has not taken yet: an edit of one that is backed up is always saved, and a
+/// file accepted for another destination is not judged by the start point of this one.
+fn still_skipped(file: Option<&BackupFile>, skip_reason: &str) -> bool {
+    skip_reason != SKIP_BEFORE_SINCE || !file.is_some_and(BackupFile::past_start_point)
+}
+
+/// A phone item renamed inside its folder is the same file: its row moves to the new name with everything it knows.
+fn renamed(row: &BackupFile, relative_path: &str) -> BackupFile {
+    BackupFile {
+        relative_path: relative_path.to_string(),
+        ..row.clone()
+    }
 }
 
 pub fn access_fingerprint(full: bool, partial: bool, location: bool) -> String {
@@ -714,6 +762,8 @@ pub struct BackupServiceOptions {
     pub reconcile_interval: Duration,
     pub staged: Option<Arc<dyn StagedUploadsPort>>,
     pub staging_budget: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    /// Shared spaces a source may back up to.
+    pub spaces: SpaceAccess,
 }
 
 impl Default for BackupServiceOptions {
@@ -737,6 +787,7 @@ impl Default for BackupServiceOptions {
             reconcile_interval: RECONCILE_INTERVAL,
             staged: None,
             staging_budget: None,
+            spaces: SpaceAccess::default(),
         }
     }
 }
@@ -796,6 +847,7 @@ fn new_backup_source(id: String, path: String, label: String, now: DateTime<Utc>
         bucket_kind: None,
         one_shot: false,
         space_id: PERSONAL_SPACE_ID.to_string(),
+        space_ended_files: 0,
     }
 }
 
@@ -807,6 +859,7 @@ fn count(counts: &HashMap<String, i64>, state: BackupFileState) -> i64 {
 async fn backup_folder_for(
     folders: Option<Arc<dyn BackupFolderLookupPort>>,
     folder_creator: Option<Arc<dyn FolderCreatorPort>>,
+    space_id: String,
     label: String,
     relative_dir: Vec<String>,
     mode: AssetMode,
@@ -825,15 +878,14 @@ async fn backup_folder_for(
         if name.is_empty() {
             name = "_".to_string();
         }
-        let existing = match folders.find_child(parent_id.as_deref(), &name).await? {
+        let existing = match folders.find_child(&space_id, parent_id.as_deref(), &name).await? {
             Some(existing) => existing,
             None => {
                 folder_creator
                     .create_folder(CreateFolderCommand {
                         name: name.clone(),
                         parent_id: parent_id.clone(),
-                        // Backups are personal until sources have a space of their own.
-                        space_id: Some(PERSONAL_SPACE_ID.to_string()),
+                        space_id: Some(space_id.clone()),
                     })
                     .await?
                     .id
@@ -873,6 +925,7 @@ pub struct BackupService {
     reconcile_interval: Duration,
     staged: Option<Arc<dyn StagedUploadsPort>>,
     staging_budget: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    spaces: SpaceAccess,
     media_items: Mutex<HashMap<String, MediaItem>>,
     media_lock: tokio::sync::Mutex<()>,
 }
@@ -921,6 +974,7 @@ impl BackupService {
             reconcile_interval: options.reconcile_interval,
             staged: options.staged,
             staging_budget: options.staging_budget,
+            spaces: options.spaces,
             media_items: Mutex::new(HashMap::new()),
             media_lock: tokio::sync::Mutex::new(()),
         }
@@ -932,9 +986,13 @@ impl BackupService {
         let sources = self.sources.list().await?;
         let policy = self.policy.get().await?;
         let scanning = self.job_state.scanning_source_ids().await?;
+        let mounted = self.spaces.mounted_shared().await.ok();
         let mut result = Vec::with_capacity(sources.len());
         for source in sources {
-            result.push(self.with_progress(source, &policy, &scanning).await?);
+            result.push(
+                self.with_progress(source, &policy, &scanning, mounted.as_deref())
+                    .await?,
+            );
         }
         Ok(result)
     }
@@ -943,16 +1001,19 @@ impl BackupService {
         let source = self.require(source_id).await?;
         let policy = self.policy.get().await?;
         let scanning = self.job_state.scanning_source_ids().await?;
-        self.with_progress(source, &policy, &scanning).await
+        let mounted = self.spaces.mounted_shared().await.ok();
+        self.with_progress(source, &policy, &scanning, mounted.as_deref()).await
     }
 
-    /// Defaults: `label = None`, `since_ms = None`, `one_shot = False`.
+    /// Defaults: `label = None`, `since_ms = None`, `one_shot = False`. `space` is the destination (default: the
+    /// personal space); a shared one takes new files only (see [`BackupService::first_since`]).
     pub async fn add_source(
         &self,
         raw_path: &str,
         label: Option<&str>,
         since_ms: Option<i64>,
         one_shot: bool,
+        space: Option<&str>,
     ) -> Result<BackupSource, DomainError> {
         if raw_path.is_empty() || raw_path.contains('\0') || raw_path.chars().count() > MAX_PATH_LENGTH {
             return Err(backup_source_invalid("invalid_path"));
@@ -965,13 +1026,20 @@ impl BackupService {
                 "invalid_path"
             })
         })?;
+        let space_id = self.spaces.target(space, None).await?;
         let existing = self.sources.list().await?;
         let path = validate_source_path(&info, &self.data_dir, &existing, None)?;
         let now = self.clock.now();
         let label = clean_label(label).unwrap_or_else(|| default_label(&path));
         let mut source = new_backup_source((self.new_id)(), path.to_string_lossy().into_owned(), label, now);
-        source.since_ms = since_ms;
+        // A one-time import is for what the folder has now.
+        source.since_ms = if one_shot {
+            since_ms
+        } else {
+            self.first_since(since_ms, &space_id)
+        };
         source.one_shot = one_shot;
+        source.space_id = space_id;
         self.sources.save(&source).await?;
         self.enqueue_scan(&source.id, None, false, false).await?;
         self.get_source(&source.id).await
@@ -979,15 +1047,25 @@ impl BackupService {
 
     /// "Importar una carpeta una vez": scanned once, never watched, removed when its files are in (kept).
     pub async fn import_once(&self, raw_path: &str, label: Option<&str>) -> Result<BackupSource, DomainError> {
-        self.add_source(raw_path, label, None, true).await
+        self.add_source(raw_path, label, None, true, None).await
     }
 
-    /// Back up a MediaStore bucket (Android); its media lands in the photo layout.
+    /// A shared space gets what is new from now on, unless the person named a start point: old photos of a folder are
+    /// never shared because its destination was.
+    fn first_since(&self, since_ms: Option<i64>, space_id: &str) -> Option<i64> {
+        match since_ms {
+            None if space_id != PERSONAL_SPACE_ID => Some(self.clock.now().timestamp_millis()),
+            since_ms => since_ms,
+        }
+    }
+
+    /// Back up a MediaStore bucket (Android); its media lands in the photo layout. `space` as in `add_source`.
     pub async fn add_media_source(
         &self,
         bucket_id: &str,
         label: Option<&str>,
         since_ms: Option<i64>,
+        space: Option<&str>,
     ) -> Result<BackupSource, DomainError> {
         let Some(media) = self.media.clone() else {
             return Err(backup_source_invalid("media_store_unavailable"));
@@ -997,6 +1075,7 @@ impl BackupService {
             return Err(backup_source_invalid("invalid_bucket"));
         }
         validate_since(since_ms)?;
+        let space_id = self.spaces.target(space, None).await?;
         let buckets = blocking(move || media.buckets()).await??;
         let Some(bucket) = buckets.into_iter().find(|bucket| bucket.bucket_id == bucket_id) else {
             return Err(backup_source_invalid("not_found"));
@@ -1005,7 +1084,8 @@ impl BackupService {
         if self.sources.list().await?.iter().any(|source| source.path == path) {
             return Err(backup_source_invalid("duplicate"));
         }
-        let source = self.create_media_source(&bucket, label, since_ms).await?;
+        let since_ms = self.first_since(since_ms, &space_id);
+        let source = self.create_media_source(&bucket, label, since_ms, space_id).await?;
         self.enqueue_scan(&source.id, None, false, false).await?;
         self.get_source(&source.id).await
     }
@@ -1015,6 +1095,7 @@ impl BackupService {
         bucket: &MediaBucket,
         label: Option<&str>,
         since_ms: Option<i64>,
+        space_id: String,
     ) -> Result<BackupSource, DomainError> {
         let now = self.clock.now();
         let kind = classify_bucket(&bucket.relative_path, &bucket.name);
@@ -1036,52 +1117,78 @@ impl BackupService {
         source.bucket_id = Some(bucket.bucket_id.clone());
         source.since_ms = since_ms;
         source.bucket_kind = Some(kind);
+        source.space_id = space_id;
         self.sources.save(&source).await?;
         Ok(source)
     }
 
     /// `since_ms`: None leaves it; `Some(None)` backs up everything; `Some(Some(ms))` sets it.
+    ///
+    /// `space` is the person's choice of destination. It is for files never seen before: what the source already knows
+    /// goes, edits included, where it was going. The exception is the files whose space ended
+    /// (`BackupSource::space_ended_files`): all of them go to the chosen space, also when it is the one the source had.
     pub async fn update_source(
         &self,
         source_id: &str,
         enabled: Option<bool>,
         label: Option<&str>,
         since_ms: Option<Option<i64>>,
+        space: Option<&str>,
     ) -> Result<BackupSource, DomainError> {
-        let mut source = self.require(source_id).await?;
-        let mut changed = false;
-        let mut enabled_changed = false;
-        let mut since_changed = false;
+        let source = self.require(source_id).await?;
+        let mut changes = SourceChanges::default();
         if let Some(label) = label {
             let Some(cleaned) = clean_label(Some(label)) else {
                 return Err(validation_failed("Backup folder label is required", json!({})));
             };
-            source.label = cleaned;
-            changed = true;
+            changes.label = Some(cleaned);
         }
         if let Some(enabled) = enabled.filter(|enabled| *enabled != source.enabled) {
-            source.enabled = enabled;
-            enabled_changed = true;
-            changed = true;
-            if enabled {
-                source.last_scan_at = None; // changes made while it was off are not in the cursor diff
-            }
+            changes.enabled = Some(enabled);
+            changes.rescan = enabled; // changes made while it was off are not in the cursor diff
         }
         if let Some(since_ms) = since_ms.filter(|since_ms| *since_ms != source.since_ms) {
             validate_since(since_ms)?;
-            source.since_ms = since_ms;
-            source.last_scan_at = None; // re-evaluate every item against the new start point
-            since_changed = true;
-            changed = true;
+            changes.since_ms = Some(since_ms);
+            changes.rescan = true; // re-evaluate every item against the new start point
         }
-        if changed {
-            source.updated_at = self.clock.now();
-            self.sources.save(&source).await?;
-            if source.enabled && (enabled_changed || since_changed) {
+        if let Some(space_id) = space.map(str::trim).filter(|space_id| !space_id.is_empty()) {
+            changes.destination = self.chosen_destination(&source, space_id).await?;
+        }
+        if let Some(chosen) = changes.destination.as_ref().filter(|_| since_ms.is_none()) {
+            // The start point of a space that ended still holds: what came since then was meant to be backed up.
+            let ended = self.destination_error(&source.space_id).await.as_deref() == Some(SPACE_ENDED);
+            if chosen.space_id != source.space_id && !ended && !source.one_shot {
+                let first = self.first_since(None, &chosen.space_id).or(source.since_ms);
+                changes.since_ms = Some(first).filter(|first| *first != source.since_ms);
+            }
+        }
+        if changes != SourceChanges::default() {
+            if !self.sources.update(&source.id, &changes, self.clock.now()).await? {
+                return Err(backup_source_not_found_error(source_id));
+            }
+            let looks_again = changes.enabled.is_some() || changes.since_ms.is_some() || changes.destination.is_some();
+            if looks_again && changes.enabled.unwrap_or(source.enabled) {
                 self.enqueue_scan(&source.id, None, false, false).await?;
             }
         }
         self.get_source(&source.id).await
+    }
+
+    /// None when `space_id` changes nothing: it is the destination already, and no file waits for one.
+    async fn chosen_destination(
+        &self,
+        source: &BackupSource,
+        space_id: &str,
+    ) -> Result<Option<ChosenDestination>, DomainError> {
+        let mounted = self.spaces.mounted_shared().await?;
+        if space_id == source.space_id
+            && (self.destination_error(space_id).await.is_some() || self.files.lost(&source.id, &mounted).await? == 0)
+        {
+            return Ok(None);
+        }
+        let space_id = self.spaces.target(Some(space_id), None).await?;
+        Ok(Some(ChosenDestination { space_id, mounted }))
     }
 
     /// Stops backing up the folder. Files already in Bento stay (one-way backup).
@@ -1352,9 +1459,14 @@ impl BackupService {
             }
             return self.scan_media(None, false, full).await;
         }
-        let Some(source) = self.sources.get(source_id).await?.filter(|source| source.enabled) else {
+        let Some(mut source) = self.sources.get(source_id).await?.filter(|source| source.enabled) else {
             return Ok(ScanSummary::skipped());
         };
+        if paths.is_none() {
+            if let Ok(mounted) = self.spaces.mounted_shared().await {
+                self.files.resume_ended(&source.id, &mounted, self.clock.now()).await?;
+            }
+        }
         if source.kind == BackupSourceKind::MediaStore {
             return self.scan_media(Some(source), retry_failed, full).await;
         }
@@ -1372,50 +1484,25 @@ impl BackupService {
             },
         };
         if !(info.exists && info.is_dir && info.readable) {
-            let mut unavailable = source.clone();
-            unavailable.error_code = Some("source_unavailable".to_string());
-            unavailable.updated_at = self.clock.now();
-            self.sources.save(&unavailable).await?;
+            self.mark_unavailable(&source).await?;
             return Ok(ScanSummary::skipped());
         }
 
-        let known = self.files.snapshot(source_id).await?;
-        let exclude = vec![resolve_lenient(&self.data_dir)];
-        let mut changed: Vec<BackupFile> = Vec::new();
-        let mut vanished: Vec<String> = Vec::new();
-        let mut vanished_prefixes: Vec<String> = Vec::new();
         let now = self.clock.now();
-
-        let consider = |item: &ScannedFile, changed: &mut Vec<BackupFile>| {
-            if let Some(row) = decide_file(
-                &source,
-                known.get(&item.relative_path),
-                item,
-                folder_skip_reason(&source, item),
-                retry_failed,
-                now,
-                None,
-            ) {
-                changed.push(row);
-            }
-        };
-
+        let exclude = vec![resolve_lenient(&self.data_dir)];
+        let mut items: Vec<ScannedFile> = Vec::new();
+        let mut gone = GonePaths::default();
         match paths {
             None => {
+                let mut known: Vec<String> = self.files.snapshot(source_id).await?.into_keys().collect();
                 let scanner = self.scanner.clone();
                 let (scan_root, scan_exclude) = (root.clone(), exclude.clone());
-                let mut scanned = blocking(move || scanner.scan(&scan_root, None, &scan_exclude)).await?;
-                scanned.sort_by(|a, b| (b.mtime_ns, &b.relative_path).cmp(&(a.mtime_ns, &a.relative_path)));
-                for item in &scanned {
-                    consider(item, &mut changed);
-                }
-                let seen: HashSet<&str> = scanned.iter().map(|item| item.relative_path.as_str()).collect();
-                vanished = known
-                    .keys()
-                    .filter(|relative| !seen.contains(relative.as_str()))
-                    .cloned()
-                    .collect();
-                vanished.sort();
+                items = blocking(move || scanner.scan(&scan_root, None, &scan_exclude)).await?;
+                items.sort_by(|a, b| (b.mtime_ns, &b.relative_path).cmp(&(a.mtime_ns, &a.relative_path)));
+                let seen: HashSet<&str> = items.iter().map(|item| item.relative_path.as_str()).collect();
+                known.retain(|relative| !seen.contains(relative.as_str()));
+                known.sort();
+                gone.paths = known;
             }
             Some(paths) => {
                 for absolute in paths {
@@ -1429,7 +1516,7 @@ impl BackupService {
                     let (stat_root, stat_relative) = (root.clone(), relative.clone());
                     let item = blocking(move || scanner.stat(&stat_root, &stat_relative)).await?;
                     if let Some(item) = item {
-                        consider(&item, &mut changed);
+                        items.push(item);
                         continue;
                     }
                     let scanner = self.scanner.clone();
@@ -1437,45 +1524,56 @@ impl BackupService {
                     if blocking(move || scanner.is_directory(&dir_root, &dir_relative)).await? {
                         let scanner = self.scanner.clone();
                         let (scan_root, scan_exclude, start) = (root.clone(), exclude.clone(), relative.clone());
-                        let nested =
-                            blocking(move || scanner.scan(&scan_root, Some(start.as_str()), &scan_exclude)).await?;
-                        for item in &nested {
-                            consider(item, &mut changed);
-                        }
+                        items.extend(
+                            blocking(move || scanner.scan(&scan_root, Some(start.as_str()), &scan_exclude)).await?,
+                        );
                     } else {
-                        vanished.push(relative.clone());
-                        vanished_prefixes.push(relative);
+                        gone.paths.push(relative.clone());
+                        gone.prefixes.push(relative);
                     }
                 }
             }
         }
 
-        if !changed.is_empty() {
-            self.files.save_many(&changed).await?;
-        }
-        let mut removed = 0;
-        if !vanished.is_empty() {
-            removed = self
-                .files
-                .delete_paths(source_id, &vanished, &vanished_prefixes)
-                .await?;
-        }
-        let mut source = source.clone();
+        // The person may have changed the source while its folder was being read: what was found is judged by the
+        // choices that are current when it is saved.
+        let (queued, removed) = loop {
+            let known = self.files.snapshot(source_id).await?;
+            let changed: Vec<BackupFile> = items
+                .iter()
+                .filter_map(|item| {
+                    decide_file(
+                        &source,
+                        known.get(&item.relative_path),
+                        item,
+                        folder_skip_reason(&source, item),
+                        retry_failed,
+                        now,
+                        None,
+                    )
+                })
+                .collect();
+            if let Some(removed) = self.sources.save_scanned(&source, &changed, &gone).await? {
+                break (pending_rows(&changed), removed);
+            }
+            match self.sources.get(source_id).await?.filter(|source| source.enabled) {
+                Some(current) => source = current,
+                None => return Ok(ScanSummary::skipped()),
+            }
+        };
+        let finished = self.sources.finish_scan(&source, None, now).await?;
         source.last_scan_at = Some(now);
-        source.error_code = None;
-        source.updated_at = now;
-        self.sources.save(&source).await?;
         let counts = self.files.counts(source_id).await?;
         if count(&counts, BackupFileState::Pending) > 0 || count(&counts, BackupFileState::Uploading) > 0 {
-            self.ensure_upload_job(0.0).await?;
-        } else {
+            // Files for a space that ended wait without a job.
+            if self.has_uploadable_files().await? {
+                self.ensure_upload_job(0.0).await?;
+            }
+        } else if finished {
             self.finish_one_shot(&source, &counts).await?;
         }
         Ok(ScanSummary {
-            queued: changed
-                .iter()
-                .filter(|row| row.state == BackupFileState::Pending)
-                .count() as i64,
+            queued,
             removed,
             ..ScanSummary::default()
         })
@@ -1490,7 +1588,7 @@ impl BackupService {
         if self.policy.get().await?.effective_paused() {
             return Ok(0);
         }
-        let batch = self.files.pending(limit).await?;
+        let batch = self.files.pending(limit, &self.spaces.writable_shared().await?).await?;
         let sources: HashMap<String, BackupSource> = self
             .sources
             .list()
@@ -1534,7 +1632,7 @@ impl BackupService {
                 self.finish_one_shot(source, &counts).await?;
             }
         }
-        if !batch.is_empty() && !self.files.pending(1).await?.is_empty() {
+        if !batch.is_empty() && self.has_uploadable_files().await? {
             let delay = if staging_full {
                 STAGING_RETRY_SECONDS
             } else if unsettled > 0 && processed == 0 {
@@ -1545,6 +1643,27 @@ impl BackupService {
             self.ensure_upload_job(delay).await?;
         }
         Ok(processed)
+    }
+
+    async fn has_uploadable_files(&self) -> Result<bool, DomainError> {
+        let open = self.spaces.writable_shared().await?;
+        Ok(!self.files.pending(1, &open).await?.is_empty())
+    }
+
+    /// Why nothing can be saved to `space_id` now: [`SPACE_ENDED`], `space_not_ready` while its keys are missing, or
+    /// the code of whatever went wrong with it. That is a problem of the sources that go there, never of the others.
+    async fn destination_error(&self, space_id: &str) -> Option<String> {
+        let error = self.spaces.require_writable(space_id).await.err()?;
+        if error.code == SPACE_NOT_FOUND {
+            return Some(SPACE_ENDED.to_string());
+        }
+        Some(truncate_chars(&error.code, 64))
+    }
+
+    /// The space closed while the file was on its way: it waits, like the others that go there.
+    fn waits_for_space(file: &BackupFile, failure: &UploadFailure) -> bool {
+        let closed = |error: &DomainError| error.code == SPACE_NOT_FOUND || error.code == SPACE_NOT_READY;
+        file.space_id.is_some() && matches!(failure, UploadFailure::Domain(error) if closed(error))
     }
 
     /// Prepared originals wait in the local blob store until they reach Telegram: stop preparing more once they
@@ -1588,7 +1707,8 @@ impl BackupService {
             return Err(internal_error("Backup ingestion is not configured"));
         };
         if source.kind == BackupSourceKind::MediaStore {
-            return self.upload_media(source, file, policy).await.map(Some);
+            let state = self.upload_media(source, file, policy).await?;
+            return Ok(Some(state).filter(|state| *state != BackupFileState::Pending));
         }
         let root = PathBuf::from(&source.path);
         let scanner = self.scanner.clone();
@@ -1628,7 +1748,7 @@ impl BackupService {
                     .await
                     .map_err(|_| UploadFailure::Unreadable)?
                     .map_err(|_| UploadFailure::Unreadable)?;
-                known = assets.get_by_sha256_any(&sha256).await?;
+                known = assets.get_by_sha256_any(&sha256, file.destination()).await?;
             }
             if let Some(known) = known {
                 return Ok(self.link_known(&known, AssetSourceKind::FolderBackup, source).await?);
@@ -1642,11 +1762,19 @@ impl BackupService {
                 let folder_creator = self.folder_creator.clone();
                 let label = source.label.clone();
                 let relative_dir = parent_parts.clone();
+                let space_id = file.destination().to_string();
                 Arc::new(
                     move |mode: AssetMode| -> BoxFuture<'static, Result<Option<String>, DomainError>> {
                         let (folders, folder_creator) = (folders.clone(), folder_creator.clone());
-                        let (label, relative_dir) = (label.clone(), relative_dir.clone());
-                        Box::pin(backup_folder_for(folders, folder_creator, label, relative_dir, mode))
+                        let (label, relative_dir, space_id) = (label.clone(), relative_dir.clone(), space_id.clone());
+                        Box::pin(backup_folder_for(
+                            folders,
+                            folder_creator,
+                            space_id,
+                            label,
+                            relative_dir,
+                            mode,
+                        ))
                     },
                 )
             };
@@ -1670,7 +1798,7 @@ impl BackupService {
                     placement: None,
                     sidecar_taken_ms: None,
                     sidecar_gps: None,
-                    space_id: Some(PERSONAL_SPACE_ID.to_string()),
+                    space_id: Some(file.destination().to_string()),
                 })
                 .await?;
             Ok(self.ingested(&result, AssetSourceKind::FolderBackup, source).await?)
@@ -1679,6 +1807,12 @@ impl BackupService {
 
         let (asset_id, sha256) = match outcome {
             Ok(done) => done,
+            Err(failure) if Self::waits_for_space(file, &failure) => {
+                let mut waiting = uploading.clone();
+                waiting.state = BackupFileState::Pending;
+                self.files.save_many(std::slice::from_ref(&waiting)).await?;
+                return Ok(None);
+            }
             Err(failure) => {
                 let mut failed = uploading.clone();
                 failed.state = BackupFileState::Failed;
@@ -1707,6 +1841,7 @@ impl BackupService {
         backup_folder_for(
             self.folders.clone(),
             self.folder_creator.clone(),
+            source.space_id.clone(),
             source.label.clone(),
             relative_dir.to_vec(),
             mode,
@@ -1810,17 +1945,17 @@ impl BackupService {
             let requeued = self.files.requeue_failed(&source.id, self.clock.now()).await?;
             summary.queued += requeued;
         }
-        if !self.files.pending(1).await?.is_empty() {
+        if self.has_uploadable_files().await? {
             self.ensure_upload_job(0.0).await?;
         }
         Ok(summary)
     }
 
     async fn mark_unavailable(&self, source: &BackupSource) -> Result<(), DomainError> {
-        let mut unavailable = source.clone();
-        unavailable.error_code = Some("source_unavailable".to_string());
-        unavailable.updated_at = self.clock.now();
-        self.sources.save(&unavailable).await
+        self.sources
+            .finish_scan(source, Some("source_unavailable"), self.clock.now())
+            .await?;
+        Ok(())
     }
 
     fn require_media(&self) -> Result<Arc<dyn MediaLibraryPort>, DomainError> {
@@ -1993,7 +2128,10 @@ impl BackupService {
             {
                 continue;
             }
-            created.push(self.create_media_source(bucket, None, None).await?);
+            created.push(
+                self.create_media_source(bucket, None, None, PERSONAL_SPACE_ID.to_string())
+                    .await?,
+            );
             covered.insert(bucket.bucket_id.clone());
         }
         Ok(created)
@@ -2047,7 +2185,34 @@ impl BackupService {
                 cache.insert(item.media_id.clone(), item.clone());
             }
         }
-        let known = self.files.snapshot(&source.id).await?;
+        let top = items.iter().map(|item| item.generation).max().unwrap_or(0);
+        let now = self.clock.now();
+        let mut source = source.clone();
+        let (queued, removed) = loop {
+            let known = self.files.snapshot(&source.id).await?;
+            let (changed, gone) = self.compare_bucket(&source, &items, &known, policy, now);
+            if let Some(removed) = self.sources.save_scanned(&source, &changed, &gone).await? {
+                break (pending_rows(&changed), removed);
+            }
+            // The person changed the source meanwhile: the same items, judged by the new choices.
+            match self.sources.get(&source.id).await?.filter(|source| source.enabled) {
+                Some(current) => source = current,
+                None => return Ok((0, 0, top)),
+            }
+        };
+        self.sources.finish_scan(&source, None, now).await?;
+        Ok((queued, removed, top))
+    }
+
+    /// Rows to write and paths to drop after a full listing of the bucket of `source`.
+    fn compare_bucket(
+        &self,
+        source: &BackupSource,
+        items: &[MediaItem],
+        known: &HashMap<String, BackupFile>,
+        policy: &BackupPolicy,
+        now: DateTime<Utc>,
+    ) -> (Vec<BackupFile>, GonePaths) {
         let by_key: HashMap<&str, &BackupFile> = known
             .values()
             .filter_map(|file| {
@@ -2057,24 +2222,22 @@ impl BackupService {
                     .map(|key| (key, file))
             })
             .collect();
-        let now = self.clock.now();
         let mut changed: Vec<BackupFile> = Vec::new();
-        let mut stale_paths: Vec<String> = Vec::new();
-        for item in &items {
-            let mut existing = by_key.get(item.media_id.as_str()).copied();
+        let mut stale: Vec<String> = Vec::new();
+        for item in items {
             let relative = media_relative_path(item);
-            if let Some(row) = existing {
-                if row.relative_path != relative && row.state != BackupFileState::Freed {
-                    stale_paths.push(row.relative_path.clone());
-                    existing = None;
-                }
+            let row = by_key.get(item.media_id.as_str()).copied();
+            let moved = row
+                .filter(|row| row.relative_path != relative && row.state != BackupFileState::Freed)
+                .map(|row| renamed(row, &relative));
+            if let Some(row) = row.filter(|_| moved.is_some()) {
+                stale.push(row.relative_path.clone());
             }
-            if let Some(row) = self.media_row(source, item, existing, policy, now) {
-                changed.push(row);
-            }
+            let decided = self.media_row(source, item, moved.as_ref().or(row), policy, now);
+            changed.extend(decided.or(moved));
         }
         let seen: HashSet<&str> = items.iter().map(|item| item.media_id.as_str()).collect();
-        let mut vanished: Vec<String> = known
+        let mut gone: Vec<String> = known
             .values()
             .filter(|file| {
                 !file.source_key.as_deref().is_some_and(|key| seen.contains(key))
@@ -2082,43 +2245,54 @@ impl BackupService {
             })
             .map(|file| file.relative_path.clone())
             .collect();
-        vanished.sort();
-        if !changed.is_empty() {
-            self.files.save_many(&changed).await?;
-        }
-        let mut removed = 0;
-        if !vanished.is_empty() || !stale_paths.is_empty() {
-            vanished.extend(stale_paths);
-            removed = self.files.delete_paths(&source.id, &vanished, &[]).await?;
-        }
-        let mut scanned = source.clone();
-        scanned.last_scan_at = Some(now);
-        scanned.error_code = None;
-        scanned.updated_at = now;
-        self.sources.save(&scanned).await?;
-        let top = items.iter().map(|item| item.generation).max().unwrap_or(0);
-        let queued = changed
-            .iter()
-            .filter(|row| row.state == BackupFileState::Pending)
-            .count() as i64;
-        Ok((queued, removed, top))
+        gone.sort();
+        gone.extend(stale);
+        (changed, GonePaths::paths(gone))
     }
 
     async fn apply_changes(&self, page: &MediaChanges, policy: &BackupPolicy) -> Result<(i64, i64), DomainError> {
-        let sources = self.media_sources(false).await?;
-        let by_bucket: HashMap<&str, &BackupSource> = sources
-            .iter()
-            .filter_map(|source| source.bucket_id.as_deref().map(|bucket_id| (bucket_id, source)))
-            .collect();
-        let source_ids: Vec<String> = sources.iter().map(|source| source.id.clone()).collect();
-        let mut removed = 0;
+        let (mut queued, mut removed) = (0, 0);
         if !page.deleted_ids.is_empty() {
+            let source_ids: Vec<String> = self
+                .media_sources(false)
+                .await?
+                .into_iter()
+                .map(|source| source.id)
+                .collect();
             removed += self.files.delete_source_keys(&source_ids, &page.deleted_ids).await?;
         }
         if page.items.is_empty() {
             return Ok((0, removed));
         }
-        let keys: Vec<String> = page.items.iter().map(|item| item.media_id.clone()).collect();
+        {
+            let mut cache = self.media_items.lock();
+            for item in &page.items {
+                cache.insert(item.media_id.clone(), item.clone());
+            }
+        }
+        // Again from the start when the person changes a source meanwhile: what was saved needs nothing more.
+        'judge: loop {
+            let sources = self.media_sources(false).await?;
+            for (source, changed, gone) in self.compare_changes(&sources, &page.items, policy).await? {
+                let Some(dropped) = self.sources.save_scanned(source, &changed, &gone).await? else {
+                    continue 'judge;
+                };
+                removed += dropped;
+                queued += pending_rows(&changed);
+            }
+            return Ok((queued, removed));
+        }
+    }
+
+    /// Rows to write and paths to drop, per source, after `items` changed on the phone.
+    async fn compare_changes<'a>(
+        &self,
+        sources: &'a [BackupSource],
+        items: &[MediaItem],
+        policy: &BackupPolicy,
+    ) -> Result<Vec<(&'a BackupSource, Vec<BackupFile>, GonePaths)>, DomainError> {
+        let source_ids: Vec<String> = sources.iter().map(|source| source.id.clone()).collect();
+        let keys: Vec<String> = items.iter().map(|item| item.media_id.clone()).collect();
         let mut rows: HashMap<String, Vec<BackupFile>> = HashMap::new();
         for row in self.files.by_source_keys(&source_ids, &keys).await? {
             rows.entry(row.source_key.clone().unwrap_or_default())
@@ -2126,42 +2300,48 @@ impl BackupService {
                 .push(row);
         }
         let now = self.clock.now();
-        let mut changed: Vec<BackupFile> = Vec::new();
-        // Source id -> paths of moved or renamed items, in first-seen order.
-        let mut stale: Vec<(String, Vec<String>)> = Vec::new();
-        for item in &page.items {
-            self.media_items.lock().insert(item.media_id.clone(), item.clone());
-            let target = by_bucket.get(item.bucket_id.as_str()).copied();
+        let mut found: Vec<(&BackupSource, Vec<BackupFile>, GonePaths)> = sources
+            .iter()
+            .map(|source| (source, Vec::new(), GonePaths::default()))
+            .collect();
+        for item in items {
+            let target = sources
+                .iter()
+                .find(|source| source.bucket_id.as_deref() == Some(item.bucket_id.as_str()));
             let relative = media_relative_path(item);
-            let mut existing: Option<&BackupFile> = None;
+            let mut existing: Option<BackupFile> = None;
+            let mut moved = false;
             for row in rows.get(&item.media_id).map(Vec::as_slice).unwrap_or_default() {
-                if target.is_some_and(|target| row.source_id == target.id) && row.relative_path == relative {
-                    existing = Some(row);
-                } else if row.state != BackupFileState::Freed {
-                    match stale.iter_mut().find(|(source_id, _)| *source_id == row.source_id) {
-                        Some((_, paths)) => paths.push(row.relative_path.clone()),
-                        None => stale.push((row.source_id.clone(), vec![row.relative_path.clone()])),
-                    }
+                let here = target.filter(|target| row.source_id == target.id);
+                if here.is_some() && row.relative_path == relative {
+                    (existing, moved) = (Some(row.clone()), false);
+                    continue;
+                }
+                // A source that is off finds the new name when it is on again.
+                if row.state == BackupFileState::Freed || here.is_some_and(|here| !here.enabled) {
+                    continue;
+                }
+                if here.is_some() && existing.is_none() {
+                    (existing, moved) = (Some(renamed(row, &relative)), true);
+                }
+                if let Some((_, _, gone)) = found.iter_mut().find(|(source, _, _)| source.id == row.source_id) {
+                    gone.paths.push(row.relative_path.clone());
                 }
             }
             let Some(target) = target.filter(|target| target.enabled) else {
                 continue;
             };
-            if let Some(decided) = self.media_row(target, item, existing, policy, now) {
-                changed.push(decided);
+            let decided = self
+                .media_row(target, item, existing.as_ref(), policy, now)
+                .or_else(|| existing.filter(|_| moved));
+            if let (Some(row), Some((_, changed, _))) =
+                (decided, found.iter_mut().find(|(source, _, _)| source.id == target.id))
+            {
+                changed.push(row);
             }
         }
-        for (source_id, paths) in &stale {
-            removed += self.files.delete_paths(source_id, paths, &[]).await?;
-        }
-        if !changed.is_empty() {
-            self.files.save_many(&changed).await?;
-        }
-        let queued = changed
-            .iter()
-            .filter(|row| row.state == BackupFileState::Pending)
-            .count() as i64;
-        Ok((queued, removed))
+        found.retain(|(_, changed, gone)| !changed.is_empty() || !gone.is_empty());
+        Ok(found)
     }
 
     fn media_row(
@@ -2214,7 +2394,8 @@ impl BackupService {
                 .await?;
             return Ok(BackupFileState::Skipped);
         };
-        if let Some(reason) = media_skip_reason(source, &item, policy) {
+        let skip_reason = media_skip_reason(source, &item, policy).filter(|reason| still_skipped(Some(file), reason));
+        if let Some(reason) = skip_reason {
             let mut skipped = file.clone();
             skipped.state = BackupFileState::Skipped;
             skipped.error_code = Some(reason.to_string());
@@ -2244,7 +2425,7 @@ impl BackupService {
             .map_err(|_| UploadFailure::Unreadable)?;
             let ingested: Result<((String, String), Option<Asset>), DomainError> = async {
                 let known = match self.assets.as_ref() {
-                    Some(assets) => assets.get_by_sha256_any(&sha256).await?,
+                    Some(assets) => assets.get_by_sha256_any(&sha256, file.destination()).await?,
                     None => None,
                 };
                 if let Some(known) = known {
@@ -2271,7 +2452,7 @@ impl BackupService {
                         placement: Some(Placement::Auto),
                         sidecar_taken_ms: None,
                         sidecar_gps: None,
-                        space_id: Some(PERSONAL_SPACE_ID.to_string()),
+                        space_id: Some(file.destination().to_string()),
                     })
                     .await?;
                 let linked = self.ingested(&result, AssetSourceKind::PhoneFolder, source).await?;
@@ -2295,6 +2476,12 @@ impl BackupService {
 
         let (asset_id, sha256) = match outcome {
             Ok(done) => done,
+            Err(failure) if Self::waits_for_space(file, &failure) => {
+                let mut waiting = uploading.clone();
+                waiting.state = BackupFileState::Pending;
+                self.files.save_many(std::slice::from_ref(&waiting)).await?;
+                return Ok(BackupFileState::Pending);
+            }
             Err(failure) => {
                 let mut failed = uploading.clone();
                 failed.state = BackupFileState::Failed;
@@ -2331,7 +2518,9 @@ impl BackupService {
         {
             return Ok(());
         }
-        let Some(old) = assets.get(old_id).await?.filter(|old| !old.is_deleted()) else {
+        // A version of another space stays there: the file was sent somewhere else after its space ended.
+        let replaceable = |old: &Asset| !old.is_deleted() && old.space_id == new_asset.space_id;
+        let Some(old) = assets.get(old_id).await?.filter(replaceable) else {
             return Ok(());
         };
         versions.replace_with_edit(&old, new_asset).await?;
@@ -2364,25 +2553,27 @@ impl BackupService {
             .unwrap_or(false)
     }
 
-    /// Phone originals whose upload is verified: remote copy confirmed and sha256 equal to the local hash.
+    /// Phone originals whose upload is verified: remote copy confirmed, sha256 equal to the local hash, and not changed
+    /// on the phone since. The copy may be in a shared space while this device has it mounted; once it ends, what was only
+    /// there no longer counts.
     pub async fn free_up_space_preview(&self, source_id: Option<&str>) -> Result<FreeUpSpacePreview, DomainError> {
-        let (Some(media), Some(_)) = (self.media.clone(), self.media_catalog.as_ref()) else {
+        if self.media.is_none() || self.media_catalog.is_none() {
             return Ok(FreeUpSpacePreview { items: Vec::new() });
-        };
+        }
         let source_ids = self.media_source_ids(source_id).await?;
         let candidates = self.verified_media_files(&source_ids).await?;
-        let media_ids: Vec<String> = candidates
-            .iter()
-            .map(|file| file.source_key.clone().unwrap_or_default())
-            .collect();
-        let present = blocking(move || media.existing(&media_ids)).await??;
+        let on_phone = self.items_on_phone(&candidates).await?;
         Ok(FreeUpSpacePreview {
             items: candidates
                 .into_iter()
-                .filter(|file| file.source_key.as_deref().is_some_and(|key| present.contains(key)))
+                .filter(|file| {
+                    let item = file.source_key.as_deref().and_then(|key| on_phone.get(key));
+                    item.is_some_and(|item| is_backed_up_version(file, item))
+                })
                 .map(|file| FreeUpSpaceItem {
-                    asset_id: file.asset_id.clone().unwrap_or_default(),
-                    media_id: file.source_key.clone().unwrap_or_default(),
+                    space_id: file.destination().to_string(),
+                    asset_id: file.asset_id.unwrap_or_default(),
+                    media_id: file.source_key.unwrap_or_default(),
                     size_bytes: file.size_bytes,
                 })
                 .collect(),
@@ -2391,27 +2582,51 @@ impl BackupService {
 
     /// Kotlin deleted these originals through `MediaStore.createDeleteRequest`; assets and thumbnails stay.
     pub async fn free_up_space_confirm(&self, media_ids: &[String]) -> Result<i64, DomainError> {
-        let Some(catalog) = self.media_catalog.clone() else {
+        let (Some(media), Some(catalog)) = (self.media.clone(), self.media_catalog.clone()) else {
             return Ok(0);
         };
         if media_ids.is_empty() {
             return Ok(0);
         }
-        // Only verified items count: an id that was not uploaded and verified is ignored. (They are gone from
-        // MediaStore by now, so presence is not checked here.)
+        // Only verified items count: an id that was not uploaded and verified is ignored. One that is still on the
+        // phone (the deletion failed, or the client confirms first) must be the version that was backed up.
+        let named: HashSet<&String> = media_ids.iter().collect();
         let source_ids = self.media_source_ids(None).await?;
-        let verified: HashSet<String> = self
-            .verified_media_files(&source_ids)
-            .await?
-            .into_iter()
-            .filter_map(|file| file.source_key)
-            .collect();
-        let accepted: Vec<String> = media_ids
+        let mut files = self.verified_media_files(&source_ids).await?;
+        files.retain(|file| file.source_key.as_ref().is_some_and(|key| named.contains(key)));
+        let asked = media_ids.to_vec();
+        let present = blocking(move || media.existing(&asked)).await??;
+        let is_present = |file: &BackupFile| file.source_key.as_ref().is_some_and(|key| present.contains(key));
+        let still_here: Vec<BackupFile> = files.iter().filter(|file| is_present(file)).cloned().collect();
+        let on_phone = self.items_on_phone(&still_here).await?;
+        let accepted: Vec<String> = files
             .iter()
-            .filter(|media_id| verified.contains(*media_id))
-            .cloned()
+            .filter(|file| {
+                let item = file.source_key.as_deref().and_then(|key| on_phone.get(key));
+                !is_present(file) || item.is_some_and(|item| is_backed_up_version(file, item))
+            })
+            .filter_map(|file| file.source_key.clone())
             .collect();
         catalog.mark_freed(&source_ids, &accepted).await
+    }
+
+    /// The phone items of `files` as they are now, by media id: read again, never from the cache.
+    async fn items_on_phone(&self, files: &[BackupFile]) -> Result<HashMap<String, MediaItem>, DomainError> {
+        let source_ids: HashSet<&str> = files.iter().map(|file| file.source_id.as_str()).collect();
+        let mut items = HashMap::new();
+        for source in self.media_sources(false).await? {
+            let Some(bucket_id) = source
+                .bucket_id
+                .as_deref()
+                .filter(|_| source_ids.contains(source.id.as_str()))
+            else {
+                continue;
+            };
+            for item in self.bridge_scan(bucket_id).await? {
+                items.insert(item.media_id.clone(), item);
+            }
+        }
+        Ok(items)
     }
 
     async fn verified_media_files(&self, source_ids: &[String]) -> Result<Vec<BackupFile>, DomainError> {
@@ -2425,7 +2640,9 @@ impl BackupService {
             .collect::<BTreeSet<String>>()
             .into_iter()
             .collect();
-        let verified = catalog.verified_originals(&asset_ids).await?;
+        let verified = catalog
+            .verified_originals(&asset_ids, &self.spaces.scope(Some(ALL_SPACES), true).await?)
+            .await?;
         Ok(files
             .into_iter()
             .filter(|file| {
@@ -2466,7 +2683,7 @@ impl BackupService {
     pub async fn pending_files(&self) -> Result<i64, DomainError> {
         let mut total = 0;
         for source in self.sources.list().await? {
-            if source.enabled {
+            if source.enabled && self.destination_error(&source.space_id).await.is_none() {
                 let counts = self.files.counts(&source.id).await?;
                 total += count(&counts, BackupFileState::Pending) + count(&counts, BackupFileState::Uploading);
             }
@@ -2505,6 +2722,7 @@ impl BackupService {
         source: BackupSource,
         policy: &BackupPolicy,
         scanning: &HashSet<String>,
+        mounted: Option<&[String]>,
     ) -> Result<BackupSource, DomainError> {
         let counts = self.files.counts(&source.id).await?;
         // SKIPPED rows (videos off, before the start point) are neither done nor part of the total.
@@ -2515,7 +2733,8 @@ impl BackupService {
             .filter(|state| *state != BackupFileState::Skipped)
             .map(|state| count(&counts, state))
             .sum();
-        let state = if !source.enabled || policy.effective_paused() {
+        let closed = self.destination_error(&source.space_id).await;
+        let state = if !source.enabled || policy.effective_paused() || closed.is_some() {
             BackupSourceState::Paused
         } else if source.error_code.as_deref().is_some_and(|code| !code.is_empty()) {
             BackupSourceState::Error
@@ -2527,6 +2746,13 @@ impl BackupService {
             BackupSourceState::Idle
         };
         let mut source = source;
+        if closed.is_some() {
+            source.error_code = closed;
+        }
+        source.space_ended_files = match mounted {
+            Some(mounted) => self.files.lost(&source.id, mounted).await?,
+            None => 0,
+        };
         source.state = state;
         source.files_total = total;
         source.files_done = done;
@@ -2534,6 +2760,15 @@ impl BackupService {
         source.bytes_pending = counts.get("bytes_pending").copied().unwrap_or(0);
         Ok(source)
     }
+}
+
+fn pending_rows(rows: &[BackupFile]) -> i64 {
+    rows.iter().filter(|row| row.state == BackupFileState::Pending).count() as i64
+}
+
+/// The bytes on the phone are the ones the row vouches for.
+fn is_backed_up_version(file: &BackupFile, item: &MediaItem) -> bool {
+    item.change_token() == file.mtime_ns && item.size_bytes == file.size_bytes
 }
 
 fn validate_since(since_ms: Option<i64>) -> Result<(), DomainError> {
@@ -2614,6 +2849,8 @@ mod tests {
             asset_id: None,
             error_code: None,
             source_key: None,
+            space_id: None,
+            pinned: false,
         }
     }
 
@@ -2905,6 +3142,8 @@ mod tests {
             asset_id: Some("asset_1".to_string()),
             error_code: None,
             source_key: Some("1".to_string()),
+            space_id: None,
+            pinned: false,
         };
         assert_eq!(
             decide_file(&folder, Some(&done), &item, Some(SKIP_BEFORE_SINCE), false, now(), None),
@@ -2924,6 +3163,20 @@ mod tests {
         assert_eq!(edited.state, BackupFileState::Pending);
         assert_eq!(edited.asset_id.as_deref(), Some("asset_1"));
         assert_eq!(edited.sha256, Some("a".repeat(64)));
+        // An old photo edited after the start point moved forward: its new version is saved all the same.
+        for known in [&done, &edited] {
+            let again = scanned("a.jpg", 13, 102);
+            let row = decide_file(
+                &folder,
+                Some(known),
+                &again,
+                Some(SKIP_BEFORE_SINCE),
+                false,
+                now(),
+                Some("1"),
+            );
+            assert_eq!(row.unwrap().state, BackupFileState::Pending);
+        }
         let mut freed = done.clone();
         freed.state = BackupFileState::Freed;
         assert_eq!(
@@ -2938,6 +3191,64 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn decide_file_keeps_the_destination_of_a_known_file() {
+        let mut family = source("/x", "bsrc_1");
+        family.space_id = "spc_a".to_string();
+        let item = scanned("a.jpg", 10, 100);
+        // The first row fixes it, also when the file is skipped.
+        let skipped = decide_file(&family, None, &item, Some(SKIP_BEFORE_SINCE), false, now(), None).unwrap();
+        assert_eq!(skipped.space_id.as_deref(), Some("spc_a"));
+        for state in [
+            BackupFileState::Done,
+            BackupFileState::Pending,
+            BackupFileState::Skipped,
+        ] {
+            let mut mine = file(state);
+            mine.relative_path = "a.jpg".to_string();
+            let edited = decide_file(
+                &family,
+                Some(&mine),
+                &scanned("a.jpg", 11, 101),
+                None,
+                false,
+                now(),
+                None,
+            );
+            assert_eq!(edited.unwrap().space_id, None, "{state:?}");
+        }
+        // A file whose space ended waits, whatever happens to it on the disk.
+        let mut lost = file(BackupFileState::Skipped);
+        lost.error_code = Some(SPACE_ENDED.to_string());
+        lost.space_id = Some("spc_gone".to_string());
+        for reason in [None, Some(SKIP_BEFORE_SINCE)] {
+            assert_eq!(
+                decide_file(
+                    &family,
+                    Some(&lost),
+                    &scanned("a.txt", 10, 100),
+                    reason,
+                    false,
+                    now(),
+                    None
+                ),
+                None
+            );
+            let row = decide_file(
+                &family,
+                Some(&lost),
+                &scanned("a.txt", 11, 101),
+                reason,
+                false,
+                now(),
+                None,
+            )
+            .unwrap();
+            assert!(row.lost_its_space());
+            assert_eq!((row.space_id.as_deref(), row.size_bytes), (Some("spc_gone"), 11));
+        }
     }
 
     #[test]
@@ -2980,11 +3291,62 @@ mod tests {
     #[derive(Default)]
     struct Sources {
         items: Mutex<std::collections::BTreeMap<String, BackupSource>>,
+        files: Arc<Files>,
+        /// What the person changes right before the scan saves its rows (`"rows"`) or its end (`"end"`).
+        meanwhile: Mutex<Option<(&'static str, SourceChanges)>>,
     }
 
     impl Sources {
         fn list_now(&self) -> Vec<BackupSource> {
             self.items.lock().values().cloned().collect()
+        }
+
+        fn change(&self, source_id: &str, changes: &SourceChanges, at: DateTime<Utc>) -> bool {
+            let mut items = self.items.lock();
+            let Some(source) = items.get_mut(source_id) else {
+                return false;
+            };
+            if let Some(label) = &changes.label {
+                source.label = label.clone();
+            }
+            source.enabled = changes.enabled.unwrap_or(source.enabled);
+            source.since_ms = changes.since_ms.unwrap_or(source.since_ms);
+            if changes.rescan {
+                source.last_scan_at = None;
+            }
+            source.updated_at = at;
+            let Some(chosen) = &changes.destination else {
+                return true;
+            };
+            source.space_id = chosen.space_id.clone();
+            let file_space = source.file_space();
+            for row in self
+                .files
+                .rows
+                .lock()
+                .iter_mut()
+                .filter(|row| row.source_id == source_id)
+            {
+                if Files::is_lost(row, &chosen.mounted) {
+                    Files::queue_again(row, file_space.clone(), at);
+                }
+                row.pinned |= row.is_open();
+                if file_space.is_none() && row.state == BackupFileState::Skipped {
+                    row.space_id = None;
+                }
+            }
+            true
+        }
+
+        /// The stored source, when it still is what the caller read.
+        fn same_choices(&self, source: &BackupSource, step: &str) -> Option<BackupSource> {
+            let due = self.meanwhile.lock().take_if(|(when, _)| *when == step);
+            if let Some((_, changes)) = due {
+                self.change(&source.id, &changes, media_now());
+            }
+            let choices = |source: &BackupSource| (source.space_id.clone(), source.since_ms, source.enabled);
+            let stored = self.items.lock().get(&source.id).cloned();
+            stored.filter(|stored| choices(stored) == choices(source))
         }
     }
 
@@ -3001,6 +3363,52 @@ mod tests {
         async fn save(&self, source: &BackupSource) -> Result<(), DomainError> {
             self.items.lock().insert(source.id.clone(), source.clone());
             Ok(())
+        }
+
+        async fn update(
+            &self,
+            source_id: &str,
+            changes: &SourceChanges,
+            at: DateTime<Utc>,
+        ) -> Result<bool, DomainError> {
+            Ok(self.change(source_id, changes, at))
+        }
+
+        async fn save_scanned(
+            &self,
+            source: &BackupSource,
+            files: &[BackupFile],
+            gone: &GonePaths,
+        ) -> Result<Option<i64>, DomainError> {
+            if self.same_choices(source, "rows").is_none() {
+                return Ok(None);
+            }
+            let removed = self.files.delete_paths(&source.id, &gone.paths, &gone.prefixes).await?;
+            self.files.save_many(files).await?;
+            Ok(Some(removed))
+        }
+
+        async fn finish_scan(
+            &self,
+            source: &BackupSource,
+            error_code: Option<&str>,
+            at: DateTime<Utc>,
+        ) -> Result<bool, DomainError> {
+            let Some(mut stored) = self
+                .same_choices(source, "end")
+                .filter(|stored| stored.last_scan_at == source.last_scan_at)
+            else {
+                return Ok(false);
+            };
+            stored.error_code = error_code.map(str::to_string);
+            stored.last_scan_at = if error_code.is_none() {
+                Some(at)
+            } else {
+                stored.last_scan_at
+            };
+            stored.updated_at = at;
+            self.save(&stored).await?;
+            Ok(true)
         }
 
         async fn delete(&self, source_id: &str) -> Result<(), DomainError> {
@@ -3023,16 +3431,34 @@ mod tests {
                 .map(|row| (row.source_key.clone().unwrap_or_default(), row.clone()))
                 .collect()
         }
+
+        fn is_lost(row: &BackupFile, mounted: &[String]) -> bool {
+            let ended = row
+                .space_id
+                .as_ref()
+                .is_some_and(|space_id| !mounted.contains(space_id));
+            ended && (row.is_open() || row.state == BackupFileState::Done || row.lost_its_space())
+        }
+
+        fn queue_again(row: &mut BackupFile, space_id: Option<String>, at: DateTime<Utc>) {
+            row.state = BackupFileState::Pending;
+            row.error_code = None;
+            row.asset_id = None;
+            row.space_id = space_id;
+            row.pinned = true;
+            row.updated_at = at;
+        }
     }
 
     #[async_trait]
     impl BackupFileStorePort for Files {
-        async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError> {
+        async fn pending(&self, limit: i64, open: &[String]) -> Result<Vec<BackupFile>, DomainError> {
             Ok(self
                 .rows
                 .lock()
                 .iter()
                 .filter(|row| matches!(row.state, BackupFileState::Pending | BackupFileState::Uploading))
+                .filter(|row| row.space_id.as_ref().is_none_or(|space_id| open.contains(space_id)))
                 .take(limit as usize)
                 .cloned()
                 .collect())
@@ -3067,6 +3493,14 @@ mod tests {
                     .iter_mut()
                     .find(|row| row.source_id == file.source_id && row.relative_path == file.relative_path)
                 {
+                    Some(row) if row.source_key == file.source_key => {
+                        let (space_id, pinned) = (row.space_id.take(), row.pinned);
+                        *row = BackupFile {
+                            space_id,
+                            pinned,
+                            ..file.clone()
+                        };
+                    }
                     Some(row) => *row = file.clone(),
                     None => rows.push(file.clone()),
                 }
@@ -3116,6 +3550,32 @@ mod tests {
                     row.state = BackupFileState::Pending;
                     row.error_code = None;
                     row.updated_at = at;
+                    count += 1;
+                }
+            }
+            Ok(count)
+        }
+
+        async fn lost(&self, source_id: &str, mounted: &[String]) -> Result<i64, DomainError> {
+            let rows = self.rows.lock();
+            let lost = rows
+                .iter()
+                .filter(|row| row.source_id == source_id && Self::is_lost(row, mounted));
+            Ok(lost.count() as i64)
+        }
+
+        /// No source here goes home with files that wait: the adapter test covers it.
+        async fn resume_ended(
+            &self,
+            source_id: &str,
+            mounted: &[String],
+            at: DateTime<Utc>,
+        ) -> Result<i64, DomainError> {
+            let mut count = 0;
+            for row in self.rows.lock().iter_mut().filter(|row| row.source_id == source_id) {
+                if row.lost_its_space() && !Self::is_lost(row, mounted) {
+                    let own_space = row.space_id.clone();
+                    Self::queue_again(row, own_space, at);
                     count += 1;
                 }
             }
@@ -3351,6 +3811,16 @@ mod tests {
             }
         }
 
+        fn rename(&self, media_id: &str, name: &str) {
+            let mut state = self.state.lock();
+            state.generation += 1;
+            let generation = state.generation;
+            if let Some((item, _)) = state.items.iter_mut().find(|(item, _)| item.media_id == media_id) {
+                item.generation = generation;
+                item.display_name = name.to_string();
+            }
+        }
+
         fn calls(&self) -> Vec<String> {
             self.state.lock().calls.clone()
         }
@@ -3477,9 +3947,12 @@ mod tests {
             Ok(self.by_id.lock().get(asset_id).cloned())
         }
 
-        async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
+        async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
             let by_id = self.by_id.lock();
-            let matches: Vec<&Asset> = by_id.values().filter(|asset| asset.metadata.sha256 == sha256).collect();
+            let matches: Vec<&Asset> = by_id
+                .values()
+                .filter(|asset| asset.metadata.sha256 == sha256 && asset.space_id == space_id)
+                .collect();
             Ok(matches
                 .iter()
                 .find(|asset| !asset.is_deleted())
@@ -3495,6 +3968,7 @@ mod tests {
         has_folder_resolver: bool,
         mediastore_taken_ms: Option<i64>,
         source: Option<AssetSource>,
+        space_id: Option<String>,
     }
 
     struct Ingestion {
@@ -3512,17 +3986,65 @@ mod tests {
                     has_folder_resolver: file.folder_resolver.is_some(),
                     mediastore_taken_ms: file.mediastore_taken_ms,
                     source: file.source.clone(),
+                    space_id: file.space_id.clone(),
                 });
                 files.len()
             };
             let data = std::fs::read(&file.source_path).map_err(|err| internal_error(err.to_string()))?;
-            let asset = stored_asset(&format!("asset_{index}"), &sha256_hex(&data), false);
+            let mut asset = stored_asset(&format!("asset_{index}"), &sha256_hex(&data), false);
+            asset.space_id = file.space_id.unwrap_or_else(|| PERSONAL_SPACE_ID.to_string());
             self.assets.by_id.lock().insert(asset.id.clone(), asset.clone());
             Ok(UploadAssetResult {
                 asset,
                 blob_ref: None,
                 duplicate: false,
             })
+        }
+    }
+
+    /// Every upload is verified.
+    struct Catalog {
+        files: Arc<Files>,
+        assets: Arc<Assets>,
+    }
+
+    #[async_trait]
+    impl MediaBackupCatalogPort for Catalog {
+        async fn done_media_files(&self, source_ids: &[String]) -> Result<Vec<BackupFile>, DomainError> {
+            let rows = self.files.rows.lock();
+            let done = |row: &&BackupFile| row.state == BackupFileState::Done && source_ids.contains(&row.source_id);
+            Ok(rows.iter().filter(done).cloned().collect())
+        }
+
+        async fn verified_originals(
+            &self,
+            asset_ids: &[String],
+            scope: &SpaceScope,
+        ) -> Result<HashMap<String, String>, DomainError> {
+            let assets = self.assets.by_id.lock();
+            let live = |asset: &&Asset| !asset.is_deleted() && scope.includes(&asset.space_id);
+            Ok(asset_ids
+                .iter()
+                .filter_map(|id| assets.get(id))
+                .filter(live)
+                .map(|asset| (asset.id.clone(), asset.metadata.sha256.clone()))
+                .collect())
+        }
+
+        async fn mark_freed(&self, source_ids: &[String], media_ids: &[String]) -> Result<i64, DomainError> {
+            let mut count = 0;
+            for row in self.files.rows.lock().iter_mut() {
+                let named = row.source_key.as_ref().is_some_and(|key| media_ids.contains(key));
+                if named && source_ids.contains(&row.source_id) {
+                    row.state = BackupFileState::Freed;
+                    count += 1;
+                }
+            }
+            Ok(count)
+        }
+
+        async fn summary(&self, _since: DateTime<Utc>) -> Result<(i64, Option<DateTime<Utc>>), DomainError> {
+            Ok((0, None))
         }
     }
 
@@ -3597,11 +4119,18 @@ mod tests {
     }
 
     fn world() -> World {
+        world_with(SpaceAccess::default())
+    }
+
+    fn world_with(spaces: SpaceAccess) -> World {
         let tmp = tempfile::tempdir().unwrap();
         let staging_root = tmp.path().to_path_buf();
         let library = Library::new();
-        let sources = Arc::new(Sources::default());
         let files = Arc::new(Files::default());
+        let sources = Arc::new(Sources {
+            files: files.clone(),
+            ..Sources::default()
+        });
         let policy = Arc::new(Policy {
             value: Mutex::new(policy(true, true)),
         });
@@ -3648,6 +4177,11 @@ mod tests {
                 asset_sources: Some(asset_sources.clone()),
                 versions: Some(versions.clone()),
                 device_id: Some(device_id),
+                media_catalog: Some(Arc::new(Catalog {
+                    files: files.clone(),
+                    assets: assets.clone(),
+                })),
+                spaces,
                 ..BackupServiceOptions::default()
             },
         );
@@ -3805,7 +4339,7 @@ mod tests {
         let new = w.library.add("wa", "new.jpg", b"new", "image/jpeg", 5_000);
         let clip = w.library.add("wa", "clip.mp4", b"clip", "video/mp4", 6_000);
 
-        let source = w.service.add_media_source("wa", None, Some(3_000)).await.unwrap();
+        let source = w.service.add_media_source("wa", None, Some(3_000), None).await.unwrap();
         assert_eq!(source.bucket_kind, Some(BucketKind::Messaging));
         w.service.scan_source(&source.id, None, false, false).await.unwrap();
         let rows = w.files.by_key();
@@ -3908,17 +4442,21 @@ mod tests {
         let w = world();
         let source = w
             .service
-            .add_media_source("cam", Some(" Mi cámara "), None)
+            .add_media_source("cam", Some(" Mi cámara "), None, None)
             .await
             .unwrap();
         assert_eq!(source.label, "Mi cámara");
         assert_eq!(
-            w.service.add_media_source("cam", None, None).await.unwrap_err().details["reason"],
+            w.service
+                .add_media_source("cam", None, None, None)
+                .await
+                .unwrap_err()
+                .details["reason"],
             json!("duplicate")
         );
         assert_eq!(
             w.service
-                .add_media_source("nope", None, None)
+                .add_media_source("nope", None, None, None)
                 .await
                 .unwrap_err()
                 .details["reason"],
@@ -3931,13 +4469,13 @@ mod tests {
 
         let renamed = w
             .service
-            .update_source(&source.id, None, Some("Fotos del móvil"), None)
+            .update_source(&source.id, None, Some("Fotos del móvil"), None, None)
             .await
             .unwrap();
         assert_eq!(renamed.label, "Fotos del móvil");
         assert_eq!(
             w.service
-                .update_source(&source.id, None, Some(" / "), None)
+                .update_source(&source.id, None, Some(" / "), None, None)
                 .await
                 .unwrap_err()
                 .code,
@@ -3945,7 +4483,7 @@ mod tests {
         );
         let paused = w
             .service
-            .update_source(&source.id, Some(false), None, None)
+            .update_source(&source.id, Some(false), None, None, None)
             .await
             .unwrap();
         assert_eq!(paused.state, BackupSourceState::Paused);
@@ -4004,5 +4542,460 @@ mod tests {
         assert_eq!(w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap(), 0);
         let on_battery = w.service.set_power(true).await.unwrap();
         assert!(on_battery.on_battery);
+    }
+
+    /// A shared space that can end, lose its keys and come back.
+    struct Family(Mutex<Result<(), &'static str>>);
+
+    #[async_trait]
+    impl crate::spaces::access::SharedSpacesPort for Family {
+        async fn mounted(&self) -> Result<Vec<String>, DomainError> {
+            let mut mounted = vec!["spc_b".to_string()];
+            if *self.0.lock() != Err(SPACE_NOT_FOUND) {
+                mounted.push("spc_a".to_string());
+            }
+            Ok(mounted)
+        }
+
+        async fn require_open(&self, space_id: &str) -> Result<(), DomainError> {
+            match (space_id, *self.0.lock()) {
+                ("spc_b", _) | ("spc_a", Ok(())) => Ok(()),
+                ("spc_a", Err(SPACE_NOT_READY)) => Err(DomainError::space_not_ready(space_id)),
+                ("spc_a", Err("vault_locked")) => Err(internal_error("The keys cannot be read")),
+                _ => Err(DomainError::space_not_found(space_id)),
+            }
+        }
+    }
+
+    fn family_world() -> (World, Arc<Family>) {
+        let family = Arc::new(Family(Mutex::new(Ok(()))));
+        (world_with(SpaceAccess::new(family.clone())), family)
+    }
+
+    impl World {
+        async fn backup(&self, source_id: &str) {
+            self.service.scan_source(source_id, None, false, false).await.unwrap();
+            self.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap();
+        }
+
+        fn uploads(&self) -> Vec<String> {
+            let files = self.ingestion.files.lock();
+            files
+                .iter()
+                .map(|file| file.space_id.clone().unwrap_or_default())
+                .collect()
+        }
+
+        async fn freeable(&self) -> usize {
+            self.service.free_up_space_preview(None).await.unwrap().items.len()
+        }
+
+        /// What the purge of an ended space leaves in the rows of its files.
+        fn purge(&self, space_id: &str) {
+            self.assets.by_id.lock().retain(|_, asset| asset.space_id != space_id);
+            for row in self.files.rows.lock().iter_mut() {
+                if row.state == BackupFileState::Done && row.destination() == space_id {
+                    row.state = BackupFileState::Skipped;
+                    row.asset_id = None;
+                    row.error_code = Some(SPACE_ENDED.to_string());
+                }
+            }
+        }
+    }
+
+    fn ms(moment: DateTime<Utc>) -> i64 {
+        moment.timestamp_millis()
+    }
+
+    #[tokio::test]
+    async fn a_folder_shared_with_a_space_sends_only_its_new_photos_there() {
+        let (w, _family) = family_world();
+        // The camera is a source of its own, chosen for the space before anything was scanned.
+        let old = w
+            .library
+            .add("cam", "old.jpg", b"old", "image/jpeg", ms(media_now()) - 1_000);
+        // The same bytes are in the personal space already: that is not a copy for the family.
+        w.assets.by_id.lock().insert(
+            "asset_mine".to_string(),
+            stored_asset("asset_mine", &sha256_hex(b"new"), false),
+        );
+        let source = w
+            .service
+            .add_media_source("cam", None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        assert_eq!(
+            (source.space_id.as_str(), source.since_ms),
+            ("spc_a", Some(ms(media_now())))
+        );
+        let new = w
+            .library
+            .add("cam", "new.jpg", b"new", "image/jpeg", ms(media_now()) + 1_000);
+
+        w.backup(&source.id).await;
+
+        assert_eq!(w.uploads(), ["spc_a"]);
+        let rows = w.files.by_key();
+        assert_eq!(rows[&old].state, BackupFileState::Skipped);
+        assert_eq!(rows[&new].state, BackupFileState::Done);
+        assert_eq!(rows[&new].destination(), "spc_a");
+        assert_ne!(rows[&new].asset_id.as_deref(), Some("asset_mine"));
+
+        for (space, code) in [("spc_gone", "space_not_found"), ("all", "space_not_found")] {
+            let error = w
+                .service
+                .add_media_source("wa", None, None, Some(space))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, code, "{space}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_new_destination_only_takes_the_files_that_come_after_it() {
+        let (w, _family) = family_world();
+        let done = w.library.add("cam", "done.jpg", b"done", "image/jpeg", 1_000);
+        let source = w.service.add_media_source("cam", None, None, None).await.unwrap();
+        assert_eq!(source.since_ms, None);
+        w.backup(&source.id).await;
+        // Found, not sent yet.
+        let waiting = w.library.add("cam", "waiting.jpg", b"waiting", "image/jpeg", 2_000);
+        w.service.scan_source(&source.id, None, false, false).await.unwrap();
+
+        let changed = w
+            .service
+            .update_source(&source.id, None, None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        assert_eq!(
+            (changed.space_id.as_str(), changed.since_ms),
+            ("spc_a", Some(ms(media_now())))
+        );
+        let after = w
+            .library
+            .add("cam", "after.jpg", b"after", "image/jpeg", ms(media_now()) + 1);
+        // A full listing looks at every photo again.
+        w.service.scan_source(&source.id, None, false, true).await.unwrap();
+        w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap();
+
+        let rows = w.files.by_key();
+        for (key, space) in [(&done, "personal"), (&waiting, "personal"), (&after, "spc_a")] {
+            assert_eq!(
+                (rows[key].state, rows[key].destination()),
+                (BackupFileState::Done, space)
+            );
+        }
+        assert_eq!(w.freeable().await, 3);
+
+        // Edits and new names go where the file already goes: an old personal photo is not shared because somebody
+        // cropped it, and one of the family does not leave when the source comes back.
+        w.library.edit(&done, b"done, cropped");
+        w.library.rename(&waiting, "waiting-2.jpg");
+        w.backup(&source.id).await;
+        assert_eq!(w.uploads(), ["personal", "personal", "spc_a", "personal"]);
+        let back = w
+            .service
+            .update_source(&source.id, None, None, None, Some("personal"))
+            .await
+            .unwrap();
+        assert_eq!(back.space_id, "personal");
+        w.library.edit(&after, b"edited");
+        w.backup(&source.id).await;
+        assert_eq!(w.uploads(), ["personal", "personal", "spc_a", "personal", "spc_a"]);
+        let rows = w.files.by_key();
+        for (key, space) in [(&done, "personal"), (&waiting, "personal"), (&after, "spc_a")] {
+            assert_eq!(
+                (rows[key].state, rows[key].destination()),
+                (BackupFileState::Done, space)
+            );
+        }
+        assert_eq!(rows[&waiting].relative_path, "waiting-2.jpg");
+        assert_eq!(
+            w.versions.calls.lock().len(),
+            2,
+            "both edits replace the version of their own space"
+        );
+        assert_eq!(w.freeable().await, 3);
+    }
+
+    /// The scan lists the photos, the person chooses another destination, the scan saves.
+    #[tokio::test]
+    async fn a_destination_chosen_during_a_scan_is_the_one_that_counts() {
+        for step in ["rows", "end"] {
+            let (w, _family) = family_world();
+            let known = w.library.add("cam", "known.jpg", b"known", "image/jpeg", 1_000);
+            let source = w.service.add_media_source("cam", None, None, None).await.unwrap();
+            w.backup(&source.id).await;
+            let now = ms(media_now());
+            let new = w.library.add("cam", "new.jpg", b"new", "image/jpeg", now + 1);
+            let changes = SourceChanges {
+                label: Some("Familia".to_string()),
+                since_ms: Some(Some(now)),
+                destination: Some(ChosenDestination {
+                    space_id: "spc_a".to_string(),
+                    mounted: vec!["spc_a".to_string(), "spc_b".to_string()],
+                }),
+                rescan: true,
+                ..SourceChanges::default()
+            };
+            *w.sources.meanwhile.lock() = Some((step, changes));
+
+            w.service.scan_source(&source.id, None, false, true).await.unwrap();
+
+            let stored = w.sources.list_now().remove(0);
+            assert_eq!(
+                (stored.space_id.as_str(), stored.since_ms, stored.label.as_str()),
+                ("spc_a", Some(now), "Familia"),
+                "{step}"
+            );
+            // The photo was seen before the choice only when its row was saved before it.
+            let expected = if step == "rows" { "spc_a" } else { "personal" };
+            let rows = w.files.by_key();
+            assert_eq!(rows[&new].destination(), expected, "{step}");
+            assert_eq!(rows[&known].destination(), "personal", "{step}");
+            if step == "end" {
+                assert_eq!(
+                    stored.last_scan_at, None,
+                    "the scan the choice asked for still has to run"
+                );
+            }
+        }
+    }
+
+    /// Off, removed or renamed while its scan runs: the end of the scan brings none of it back.
+    #[tokio::test]
+    async fn a_scan_never_undoes_what_the_person_changed() {
+        let w = world();
+        w.library.photo("cam", "a.jpg", b"a");
+        let source = w.service.add_media_source("cam", None, None, None).await.unwrap();
+        let off = SourceChanges {
+            enabled: Some(false),
+            ..SourceChanges::default()
+        };
+        *w.sources.meanwhile.lock() = Some(("rows", off));
+        w.service.scan_source(&source.id, None, false, true).await.unwrap();
+        assert!(!w.sources.list_now()[0].enabled);
+        assert!(w.files.rows.lock().is_empty());
+
+        let stale = w.sources.list_now().remove(0);
+        w.sources.delete(&source.id).await.unwrap();
+        w.service.mark_unavailable(&stale).await.unwrap();
+        assert!(w.sources.list_now().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_source_whose_space_ended_waits_and_never_falls_back() {
+        let (w, family) = family_world();
+        let first = w.library.add("cam", "a.jpg", b"a", "image/jpeg", ms(media_now()) + 1);
+        let source = w
+            .service
+            .add_media_source("cam", None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        w.backup(&source.id).await;
+        assert_eq!(w.freeable().await, 1);
+
+        *family.0.lock() = Err(SPACE_NOT_READY);
+        let paused = w.service.get_source(&source.id).await.unwrap();
+        assert_eq!(paused.state, BackupSourceState::Paused);
+        assert_eq!(paused.error_code.as_deref(), Some(SPACE_NOT_READY));
+
+        // Before the cleanup ran, the only copy does not count any more.
+        *family.0.lock() = Err(SPACE_NOT_FOUND);
+        assert_eq!(w.freeable().await, 0);
+        assert_eq!(
+            w.service
+                .free_up_space_confirm(std::slice::from_ref(&first))
+                .await
+                .unwrap(),
+            0
+        );
+        w.purge("spc_a");
+        let second = w.library.add("cam", "b.jpg", b"b", "image/jpeg", ms(media_now()) + 2);
+        w.backup(&source.id).await;
+        assert_eq!(w.uploads(), ["spc_a"]);
+        let paused = w.service.get_source(&source.id).await.unwrap();
+        assert_eq!(paused.space_id, "spc_a");
+        assert_eq!(paused.state, BackupSourceState::Paused);
+        assert_eq!(paused.error_code.as_deref(), Some(SPACE_ENDED));
+        assert_eq!(paused.space_ended_files, 2);
+        assert_eq!(w.service.pending_files().await.unwrap(), 0);
+        assert_eq!(w.files.by_key()[&first].state, BackupFileState::Skipped);
+        assert_eq!(w.files.by_key()[&second].state, BackupFileState::Pending);
+
+        // The new destination takes what was only in the space, and what was waiting for it.
+        let changed = w
+            .service
+            .update_source(&source.id, None, None, None, Some("spc_b"))
+            .await
+            .unwrap();
+        assert_eq!((changed.error_code, changed.space_ended_files), (None, 0));
+        assert_eq!(changed.since_ms, source.since_ms);
+        w.backup(&source.id).await;
+        assert_eq!(w.uploads(), ["spc_a", "spc_b", "spc_b"]);
+        assert_eq!(w.freeable().await, 2);
+    }
+
+    /// The source was sent to another space before the first one ended: that choice was not for these files.
+    #[tokio::test]
+    async fn files_of_an_ended_space_never_follow_the_source_to_another_one() {
+        let (w, family) = family_world();
+        let photo = w.library.add("cam", "a.jpg", b"a", "image/jpeg", ms(media_now()) + 1);
+        let source = w
+            .service
+            .add_media_source("cam", None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        w.backup(&source.id).await;
+        let moved = w
+            .service
+            .update_source(&source.id, None, None, None, Some("spc_b"))
+            .await
+            .unwrap();
+        assert_eq!(moved.space_ended_files, 0);
+        *family.0.lock() = Err(SPACE_NOT_FOUND);
+        w.purge("spc_a");
+
+        w.library.edit(&photo, b"edited");
+        w.backup(&source.id).await;
+        assert_eq!(w.uploads(), ["spc_a"]);
+        let waiting = w.service.get_source(&source.id).await.unwrap();
+        assert_eq!((waiting.state, waiting.space_ended_files), (BackupSourceState::Idle, 1));
+
+        // Choosing the destination it has already is a choice too.
+        let chosen = w
+            .service
+            .update_source(&source.id, None, None, None, Some("spc_b"))
+            .await
+            .unwrap();
+        assert_eq!(chosen.space_ended_files, 0);
+        w.backup(&source.id).await;
+        assert_eq!(w.uploads(), ["spc_a", "spc_b"]);
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Done);
+    }
+
+    #[tokio::test]
+    async fn a_space_that_cannot_be_opened_only_stops_its_own_source() {
+        let (w, family) = family_world();
+        let shared = w
+            .service
+            .add_media_source("wa", None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        w.library.photo("cam", "a.jpg", b"a");
+        let mine = w.service.add_media_source("cam", None, None, None).await.unwrap();
+        *family.0.lock() = Err("vault_locked");
+
+        w.backup(&mine.id).await;
+        assert_eq!(w.uploads(), ["personal"]);
+        assert_eq!(w.service.pending_files().await.unwrap(), 0);
+        let states: HashMap<String, (BackupSourceState, Option<String>)> = w
+            .service
+            .list_sources()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|source| (source.id, (source.state, source.error_code)))
+            .collect();
+        assert_eq!(states[&mine.id], (BackupSourceState::Idle, None));
+        assert_eq!(
+            states[&shared.id],
+            (BackupSourceState::Paused, Some("internal_error".to_string()))
+        );
+    }
+
+    #[tokio::test]
+    async fn joining_the_space_again_resumes_its_source() {
+        let (w, family) = family_world();
+        let photo = w.library.add("cam", "a.jpg", b"a", "image/jpeg", ms(media_now()) + 1);
+        let source = w
+            .service
+            .add_media_source("cam", None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        w.backup(&source.id).await;
+        *family.0.lock() = Err(SPACE_NOT_FOUND);
+        w.purge("spc_a");
+        w.backup(&source.id).await;
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Skipped);
+
+        *family.0.lock() = Ok(());
+        w.backup(&source.id).await;
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Done);
+        assert_eq!(w.uploads(), ["spc_a", "spc_a"]);
+    }
+
+    #[tokio::test]
+    async fn space_is_freed_only_for_photos_with_a_live_verified_copy() {
+        let (w, _family) = family_world();
+        let photo = w.library.add("cam", "a.jpg", b"a", "image/jpeg", ms(media_now()) + 1);
+        let source = w
+            .service
+            .add_media_source("cam", None, None, Some("spc_a"))
+            .await
+            .unwrap();
+        w.backup(&source.id).await;
+        let asset_id = w.files.by_key()[&photo].asset_id.clone().unwrap();
+
+        // Somebody sent it to the trash of the space.
+        w.assets.by_id.lock().get_mut(&asset_id).unwrap().deleted_at = Some(media_now());
+        assert_eq!(w.freeable().await, 0);
+        assert_eq!(
+            w.service
+                .free_up_space_confirm(std::slice::from_ref(&photo))
+                .await
+                .unwrap(),
+            0
+        );
+        w.assets.by_id.lock().get_mut(&asset_id).unwrap().deleted_at = None;
+        assert_eq!(w.freeable().await, 1);
+        assert_eq!(
+            w.service
+                .free_up_space_confirm(std::slice::from_ref(&photo))
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Freed);
+    }
+
+    /// The start point moved past the photo, which was edited in place later: the cloud has only the old bytes.
+    #[tokio::test]
+    async fn an_edited_original_is_never_freed_before_its_new_version_is_safe() {
+        let w = world();
+        let photo = w.library.add("cam", "a.jpg", b"original", "image/jpeg", 1_000);
+        let source = w.service.add_media_source("cam", None, None, None).await.unwrap();
+        w.backup(&source.id).await;
+        let preview = w.service.free_up_space_preview(None).await.unwrap();
+        assert_eq!(preview.items.len(), 1);
+        assert_eq!(preview.items[0].space_id, "personal");
+        w.service
+            .update_source(&source.id, None, None, Some(Some(ms(media_now()))), None)
+            .await
+            .unwrap();
+        w.service.scan_source(&source.id, None, false, true).await.unwrap();
+
+        // Same size: only the change token tells them apart. The row is stale, as in a database where the edit was
+        // skipped by an earlier version.
+        w.library.edit(&photo, b"0riginal");
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Done);
+        assert_eq!(w.freeable().await, 0);
+        let confirm = async || {
+            let ids = std::slice::from_ref(&photo);
+            w.service.free_up_space_confirm(ids).await.unwrap()
+        };
+        assert_eq!(confirm().await, 0);
+
+        w.service.scan_source(&source.id, None, false, true).await.unwrap();
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Pending);
+        assert_eq!((w.freeable().await, confirm().await), (0, 0));
+        w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap();
+        assert_eq!(w.versions.calls.lock().len(), 1);
+        assert_eq!(w.freeable().await, 1);
+
+        // The client deletes first and confirms later.
+        w.library.state.lock().items.clear();
+        assert_eq!(confirm().await, 1);
+        assert_eq!(w.files.by_key()[&photo].state, BackupFileState::Freed);
     }
 }

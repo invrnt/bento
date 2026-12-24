@@ -2,6 +2,7 @@
 //! and Telegram original (`docs/architecture/shared-spaces.md`). Both ways: a folder backup finds a photo that waits
 //! to reach the space, and a photo the backup has not sent yet is added to the space.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use bento_adapters::spaces::SQLiteSpaceCleanup;
@@ -12,28 +13,35 @@ use bento_ports::spaces::SpaceCleanupPort;
 
 use super::*;
 
-const SPACE: &str = "spc_FAMILYAAAAAAAAAAAAAAAA";
-const PHOTO: &[u8] = b"\xff\xd8\xff\xe0photophotophotophotophotophotophotophotophotophoto";
+pub const SPACE: &str = "spc_FAMILYAAAAAAAAAAAAAAAA";
+pub const PHOTO: &[u8] = b"\xff\xd8\xff\xe0photophotophotophotophotophotophotophotophotophoto";
 
-/// The shared space open on this device.
-pub struct OnlyFamily;
+/// The shared space open on this device, until a test ends it or takes its keys away.
+#[derive(Default)]
+pub struct OnlyFamily {
+    pub ended: AtomicBool,
+    pub locked: AtomicBool,
+}
 
 #[async_trait]
 impl SharedSpacesPort for OnlyFamily {
     async fn mounted(&self) -> Result<Vec<String>, DomainError> {
-        Ok(vec![SPACE.to_owned()])
+        let open = !self.ended.load(Ordering::SeqCst);
+        Ok(open.then(|| SPACE.to_owned()).into_iter().collect())
     }
 
     async fn require_open(&self, space_id: &str) -> Result<(), DomainError> {
-        if space_id == SPACE {
-            Ok(())
-        } else {
+        if space_id != SPACE || self.ended.load(Ordering::SeqCst) {
             Err(DomainError::space_not_found(space_id))
+        } else if self.locked.load(Ordering::SeqCst) {
+            Err(DomainError::space_not_ready(space_id))
+        } else {
+            Ok(())
         }
     }
 }
 
-fn library_with_space() -> (Arc<RecordingRemote>, Library) {
+pub fn library_with_space() -> (Arc<RecordingRemote>, Library) {
     let (store, library) = remote_library();
     library
         .components
@@ -51,7 +59,7 @@ fn library_with_space() -> (Arc<RecordingRemote>, Library) {
 
 impl Library {
     /// Adds the photo to the shared space. Returns the asset id.
-    async fn add_to_space(&self) -> String {
+    pub async fn add_to_space(&self) -> String {
         let source = self.dir.path().join("incoming/familia.jpg");
         std::fs::create_dir_all(source.parent().unwrap()).unwrap();
         std::fs::write(&source, PHOTO).unwrap();
@@ -77,7 +85,7 @@ impl Library {
             .unwrap();
         self.components
             .backup
-            .add_source(folder.to_str().unwrap(), None, None, false)
+            .add_source(folder.to_str().unwrap(), None, None, false, None)
             .await
             .unwrap();
         self.run_all(Some(HashSet::from([JobType::BackupScan, JobType::BackupUpload])))

@@ -23,6 +23,7 @@ use crate::content_chunks::ChunkedRemoteReader;
 pub use crate::content_chunks::{STREAM_CHUNK_BYTES, StreamChunkCachePort};
 use crate::spaces::access::SpaceAccess;
 use crate::storage_pipeline::{LocalBlobFilesPort, RemoteStoreProvider, SourceFilesPort};
+use crate::work::DISK_FULL_CODE;
 
 /// Remote originals up to this size are downloaded whole on first open; larger ones stream by range.
 pub const FULL_FETCH_THRESHOLD_BYTES: i64 = 32 * 1024 * 1024;
@@ -79,6 +80,18 @@ pub struct ContentSource {
     /// Local plaintext file when available; otherwise ranges are fetched from the remote store.
     pub path: Option<PathBuf>,
 }
+
+/// An original as a file of this device whose bytes were checked. Keep it while the file is read: dropping it lets the
+/// cache evict the file, or deletes it when it was only downloaded for this.
+pub struct CheckedOriginal {
+    pub asset: Asset,
+    pub path: PathBuf,
+    _downloaded: Option<PartialFile>,
+    _lease: ContentLease,
+}
+
+/// Disk space left alone when an original is copied.
+pub const COPY_DISK_RESERVE_BYTES: i64 = 200 * 1024 * 1024;
 
 #[derive(Default)]
 struct TrackerState {
@@ -433,6 +446,75 @@ impl AssetContentService {
         Ok(destination)
     }
 
+    /// The original of a live asset to copy it once: from this device when its bytes are still the recorded ones,
+    /// else downloaded into `temp_dir`, outside the cache. `free_bytes` is the free disk space, if known: with too
+    /// little for what the copy writes it fails with `disk_full` before anything is written.
+    pub async fn checked_original(
+        &self,
+        asset_id: &str,
+        temp_dir: &Path,
+        free_bytes: Option<i64>,
+    ) -> Result<CheckedOriginal, DomainError> {
+        let (asset, blob_ref) = self.original(asset_id).await?;
+        let lease = self.cache.lease(&blob_ref.id);
+        let require_space = |needed: i64| match free_bytes {
+            Some(free) if free < needed.saturating_add(COPY_DISK_RESERVE_BYTES) => Err(DomainError::new(
+                DISK_FULL_CODE,
+                "Not enough space on this device",
+                bento_domain::details! {"free_bytes" => free, "needed_bytes" => needed},
+            )),
+            _ => Ok(()),
+        };
+        if let Some(path) = self.local_path(&blob_ref).await?
+            && matches_original(&path, &asset).await
+        {
+            require_space(blob_ref.size_bytes)?;
+            return Ok(CheckedOriginal {
+                asset,
+                path,
+                _downloaded: None,
+                _lease: lease,
+            });
+        }
+        if blob_ref.backend == StorageBackend::Local {
+            return Err(DomainError::integrity("blob"));
+        }
+        let store = self.require_remote()?;
+        // The download and the copy are on disk together for a while.
+        require_space(blob_ref.size_bytes.saturating_mul(2))?;
+        tokio::fs::create_dir_all(temp_dir)
+            .await
+            .map_err(|error| io_error("download", error))?;
+        let path = temp_dir.join(format!("{}.original", uuid::Uuid::new_v4().simple()));
+        let mut downloaded = PartialFile {
+            path: path.clone(),
+            armed: true,
+        };
+        let token = self.tracker.start(blob_ref.size_bytes);
+        let transfer = TrackedTransfer {
+            tracker: &self.tracker,
+            token: Some(token),
+        };
+        let stored = store.download(&blob_ref, &path).await?;
+        if stored != path {
+            downloaded = PartialFile {
+                path: stored.clone(),
+                armed: true,
+            };
+        }
+        self.tracker.advance(token, blob_ref.size_bytes);
+        drop(transfer);
+        if !matches_original(&stored, &asset).await {
+            return Err(DomainError::integrity("blob"));
+        }
+        Ok(CheckedOriginal {
+            asset,
+            path: stored,
+            _downloaded: Some(downloaded),
+            _lease: lease,
+        })
+    }
+
     async fn asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
         let asset = self
             .assets
@@ -465,6 +547,14 @@ impl AssetContentPort for AssetContentService {
     async fn read_range(&self, asset_id: &str, start: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         AssetContentService::read_range(self, asset_id, start, length).await
     }
+}
+
+/// Whether the file holds the bytes recorded for the asset.
+async fn matches_original(path: &Path, asset: &Asset) -> bool {
+    let path = path.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || size_and_sha256(&path)).await;
+    matches!(read, Ok(Ok((size, sha256)))
+        if size == asset.metadata.size_bytes && sha256 == asset.metadata.sha256)
 }
 
 /// An OS error while reading or caching content (reported as a domain error).
@@ -757,6 +847,56 @@ mod tests {
                 blob_ref,
                 size_bytes: SIZE,
                 path: None,
+            }
+        }
+
+        /// The library of [`source`].
+        struct OnlySource;
+
+        #[async_trait]
+        impl ContentAssetsPort for OnlySource {
+            async fn get(&self, _: &str) -> Result<Option<Asset>, DomainError> {
+                Ok(Some(source().asset))
+            }
+        }
+
+        #[async_trait]
+        impl ContentBlobCatalogPort for OnlySource {
+            async fn latest_for_asset(&self, _: &str, _: BlobKind) -> Result<Option<BlobRef>, DomainError> {
+                Ok(Some(source().blob_ref))
+            }
+        }
+
+        #[tokio::test]
+        async fn a_copy_without_room_for_it_downloads_nothing() {
+            let remote: Arc<dyn RemoteBlobStorePort> = RangeStore::new(Duration::ZERO);
+            let provider: RemoteStoreProvider = Arc::new(move || Some(remote.clone()));
+            let service = AssetContentService::new(
+                Arc::new(OnlySource),
+                Arc::new(OnlySource),
+                Arc::new(NullCache),
+                Arc::new(NoLocalFiles),
+                provider,
+                AssetContentOptions::default(),
+            );
+            let directory = tempfile::tempdir().unwrap();
+            let temp_dir = directory.path().join("transfers");
+            // The download and the copy are there together.
+            let needed = 2 * SIZE + COPY_DISK_RESERVE_BYTES;
+            for (free, code) in [
+                (Some(needed - 1), DISK_FULL_CODE),
+                (Some(needed), "invalid"),
+                (None, "invalid"),
+            ] {
+                let refused = service.checked_original("asset_video", &temp_dir, free).await;
+                let error = refused.err().expect("nothing can be downloaded here");
+                assert_eq!(
+                    error.code == DISK_FULL_CODE,
+                    code == DISK_FULL_CODE,
+                    "{free:?}: {}",
+                    error.code
+                );
+                assert_eq!(temp_dir.exists(), code != DISK_FULL_CODE, "{free:?}");
             }
         }
 

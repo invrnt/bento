@@ -581,7 +581,25 @@ Steps 3–5 need no interaction. When both people are in the app they take secon
 
 ## Moving between spaces
 
-Copy and move are local operations of the device that asks for them: materialize the original (cache or download), ingest it into the target space as a new asset that keeps `filename`, capture time fields, `exif`, dimensions and `favorite = false`, and for a move send the source to its space's trash. Folders are recreated by name under the chosen target folder. Bytes are encrypted again under the target space's keys and uploaded again. An "instant copy" that reuses the uploaded ciphertext is a later, optional stage ([design](../design/shared-spaces.md#stage-41-instant-copy-optional)).
+Copy and move are local operations of the device that asks for them (`bento_application::spaces::transfer`, contract
+[§ 7](../api/shared-spaces-contract.md#7-copy-and-move-between-spaces)). Each file goes through `pending → copying →
+stored → done`, and every step is written down before and after it happens:
+
+- The id of the copy is chosen when the transfer is accepted, and the target is asked for the bytes before anything is
+  stored. A repeated attempt completes the same copy.
+- `stored` is only for moves: the copy exists here and waits until its original is confirmed in the target's channel.
+  Then the source is trashed, never before. The worker looks again after every upload and every 30 s.
+- `settle` queues again the items whose job was lost, finishes undos that were cut in half, closes transfers and forgets
+  the ones that ended more than 7 days ago.
+- A process may stop between trashing the source and writing `done`. The item says `trashing_original` from before, so
+  the next pass finishes it, and an undo or a copy that is gone by then brings the source back.
+- An undo restores first and trashes the copy after, and only if the original is live again (out of the trash, and out of
+  any folder that is in it), so at every moment at least one of the two is live.
+- Each transfer gets its turn when the worker looks at what waits, so one that cannot go on does not hold back later ones.
+- A copy is postponed, not failed, while the staged originals fill the backup budget or the cloud is out of reach.
+
+The transfer rows are of this device: another device of the same person sees the items, not the transfer. Bytes are
+encrypted again under the target space's keys and uploaded again. An "instant copy" that reuses the uploaded ciphertext is a later, optional stage ([design](../design/shared-spaces.md#stage-41-instant-copy-optional)).
 
 ## Fake Telegram cloud
 
@@ -600,9 +618,10 @@ Rust modules of the engine crates (`apps/engine/crates/bento-*/src`):
 - `bento_ports::spaces` (sessions, registry, the `spaces` table, invitations, cleanup, `SpaceTransportPort`).
 - `bento_application::spaces`: `mod` (`SpaceSessions`), `keys` (`SpaceWriter`: member and space ops, keys messages),
   `membership` (the personal entities), `space_vault` (a space as a vault session, for its engine), `lifecycle`
-  (`create`, `members`, `invites`, `joins`, `ended`, `reconcile`, `steps`). `transfer` and `events` are Stage 36.
+  (`create`, `members`, `invites`, `joins`, `ended`, `reconcile`, `steps`). Stage 36b: `transfer`
+  (copy and move) and `lifecycle::news` (what others did).
 - `bento_application::sync`: `shared` (signatures, keys messages, snapshots, missing epochs), `key_shares` (S35-R2).
-- `bento_adapters::spaces` (`repository`, `invites`, `cleanup`), `bento_adapters::telegram_mtproto::{spaces,
+- `bento_adapters::spaces` (`repository`, `invites`, `cleanup`, `news`), `bento_adapters::telegram_mtproto::{spaces,
   space_channels}`, `bento_adapters::fake_telegram::spaces` over its accounts and membership.
 - `bento_infrastructure::spaces` (the one composition and the device removal hook), `bento_worker::spaces` (supervisor
   and jobs).
@@ -618,8 +637,8 @@ Stage 35b notes:
 
 - The verification mark is the exact signing key that was compared, kept only on this device. Another key makes
   `key_changed` true; nothing but `verify` writes the mark.
-- A backup counts a file as already saved only when it is in the personal space: a copy in a shared space goes away with
-  that space.
+- A backup counts a file as already saved only when it is in the space it goes to. Each file keeps the destination it was
+  found with (`backup_files.space_id`).
 - Every request that changes a space runs on a task of its own and then wakes the worker's supervisor, also when it
   failed, so what was written down before the failure is taken up at once.
 - The organizer's device learns about a join request in a supervisor pass: at most a minute later while nothing else is

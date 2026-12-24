@@ -63,7 +63,7 @@ impl SpaceAccess {
     pub async fn scope(&self, value: Option<&str>, allow_all: bool) -> Result<SpaceScope, DomainError> {
         let asked = value.map(str::trim).unwrap_or_default();
         if allow_all && asked == ALL_SPACES {
-            return Ok(SpaceScope::all(self.shared_ids().await?));
+            return Ok(SpaceScope::all(self.mounted_shared().await?));
         }
         if asked.is_empty() || asked == PERSONAL_SPACE_ID {
             return Ok(SpaceScope::default());
@@ -75,7 +75,7 @@ impl SpaceAccess {
     /// `Err(space_not_found)` unless an item of `space_id`, found by its id, can be read: what is left of an ended
     /// space, or of any shared one while they are off, is as gone here as in the listings.
     pub async fn require_mounted(&self, space_id: &str) -> Result<(), DomainError> {
-        if space_id == PERSONAL_SPACE_ID || self.shared_ids().await?.iter().any(|mounted| mounted == space_id) {
+        if space_id == PERSONAL_SPACE_ID || self.mounted_shared().await?.iter().any(|mounted| mounted == space_id) {
             return Ok(());
         }
         Err(DomainError::space_not_found(space_id))
@@ -90,6 +90,17 @@ impl SpaceAccess {
             Some(shared) => shared().require_open(space_id).await,
             None => Err(DomainError::space_not_found(space_id)),
         }
+    }
+
+    /// The mounted shared spaces that take changes now. Costs nothing while there are none.
+    pub async fn writable_shared(&self) -> Result<Vec<String>, DomainError> {
+        let mut open = Vec::new();
+        for space_id in self.mounted_shared().await? {
+            if self.require_writable(&space_id).await.is_ok() {
+                open.push(space_id);
+            }
+        }
+        Ok(open)
     }
 
     /// The space of a new item: the one of its parent, and `requested` must agree; without a parent, `requested`
@@ -110,7 +121,8 @@ impl SpaceAccess {
         Ok(space_id)
     }
 
-    async fn shared_ids(&self) -> Result<Vec<String>, DomainError> {
+    /// The shared spaces of this device, also the ones that take no changes yet.
+    pub async fn mounted_shared(&self) -> Result<Vec<String>, DomainError> {
         match &self.shared {
             Some(shared) => shared().mounted().await,
             None => Ok(Vec::new()),

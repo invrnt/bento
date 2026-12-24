@@ -53,9 +53,10 @@ const SPACES_CONTENT: [&str; 7] = [
      FROM space_invite_requests ORDER BY invite_id, user_id)",
     "SELECT group_concat(line, ';') FROM (SELECT id || ',' || state || ',' || coalesce(error_code, '') AS line \
      FROM space_joins ORDER BY id)",
-    // What is under way, what a notice says, and a key this device lacks.
+    // What is under way, what a notice says, a key this device lacks and which news were seen. New ones come with the
+    // library topic: they are the items themselves.
     "SELECT group_concat(line, ';') FROM (SELECT space_id || ',' || key || ',' || value AS line \
-     FROM space_sync_state WHERE key IN ('space.steps', 'space.notices', 'space.keys_missing') ORDER BY space_id, key)",
+     FROM space_sync_state WHERE key IN ('space.steps', 'space.notices', 'space.keys_missing', 'space.news') ORDER BY space_id, key)",
     // Who introduced their device for an invitation: those keys are shown to the organizer.
     "SELECT group_concat(line, ';') FROM (SELECT s.key || ',' || h.key || ',' || \
      coalesce(json_extract(h.value, '$.message_id'), '') AS line FROM space_sync_state s, \
@@ -73,7 +74,16 @@ fn signature(conn: &Connection, topic: ChangeTopic) -> Result<String, DbError> {
             parts.push(scalar(conn, "SELECT count(*) FROM album_assets")?);
             parts.extend(row(conn, "thumbnails", "created_at")?);
         }
-        ChangeTopic::Jobs => parts.extend(row(conn, "jobs", "updated_at")?),
+        ChangeTopic::Jobs => {
+            parts.extend(row(conn, "jobs", "updated_at")?);
+            parts.extend(row(conn, "space_transfers", "updated_at")?);
+            // Not `updated_at` nor `last_scan_at`: every scan moves them.
+            parts.push(scalar(
+                conn,
+                "SELECT group_concat(line, ';') FROM (SELECT id || ',' || enabled || ',' || space_id || ',' || \
+                 coalesce(error_code, '') AS line FROM backup_sources ORDER BY id)",
+            )?);
+        }
         ChangeTopic::Imports => {
             parts.extend(row(conn, "content_imports", "created_at")?);
             parts.push(scalar(conn, "SELECT max(finished_at) FROM content_imports")?);
@@ -142,7 +152,7 @@ mod tests {
         let topics: HashSet<ChangeTopic> = ChangeTopic::ALL.iter().copied().collect();
         let before = signatures.signatures(&topics).await.unwrap();
         assert_eq!(before.len(), 5);
-        assert_eq!(before[&ChangeTopic::Jobs], "0|");
+        assert_eq!(before[&ChangeTopic::Jobs], "0||0||");
 
         let assets = SQLiteAssetRepository::new(db);
         let asset = make_asset("asset_1", SHA, None, AssetKind::Pdf, AssetMode::Drive);

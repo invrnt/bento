@@ -10,7 +10,8 @@ export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "retryin
 /**
  * The job types the jobs page labels. The backend `JobType` has more (`account_reload`, `inbox_import`,
  * `remote_upload`, `backup_scan`, `backup_upload`, `trash_purge`, `cache_evict`, `sync_snapshot`, `pack_thumbnails`,
- * `video_playback`, `space_rekey`, `space_unmount`), which reach the UI with a value outside this union.
+ * `video_playback`, `space_rekey`, `space_unmount`, `space_transfer`), which reach the UI with a value outside this
+ * union.
  */
 export type JobType =
   | "thumbnail"

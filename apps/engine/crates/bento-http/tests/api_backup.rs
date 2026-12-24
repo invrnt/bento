@@ -51,11 +51,13 @@ async fn backup_sources_crud_and_validation() {
             "one_shot",
             "path",
             "since_ms",
+            "space_ended_files",
             "space_id",
             "state",
         ]
     );
     assert_eq!(body["space_id"], "personal");
+    assert_eq!(body["space_ended_files"], 0);
     assert_eq!(body["kind"], "folder");
     assert!(body["bucket_id"].is_null());
     assert_eq!(body["one_shot"], false);

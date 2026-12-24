@@ -7,6 +7,7 @@ mod cleanup_tests;
 mod invites;
 #[cfg(test)]
 mod invites_tests;
+mod news;
 mod repository;
 #[cfg(test)]
 mod repository_tests;
@@ -14,4 +15,5 @@ mod repository_tests;
 pub use attribution::SQLiteSpaceAttribution;
 pub use cleanup::SQLiteSpaceCleanup;
 pub use invites::SQLiteSpaceInvites;
+pub use news::SQLiteSpaceNews;
 pub use repository::SQLiteSpaceRepository;

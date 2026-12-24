@@ -79,16 +79,22 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
     let videos = "SELECT assets.id FROM assets WHERE assets.kind = 'video'";
     let remote = format!("jobs.type = '{}'", JobType::RemoteUpload.as_str());
     let playback = BlobKind::Playback.as_str();
+    // A copy between spaces ends in the upload of one original, and often starts by downloading it.
+    let transfer = format!("jobs.type = '{}'", JobType::SpaceTransfer.as_str());
     let mut condition: Condition = match job_class {
         JobClass::OriginalUpload => (
             format!(
-                "{remote} AND {kind} = 'original' AND (jobs.asset_id IS NULL OR (jobs.asset_id NOT IN ({videos})))"
+                "(({remote} AND {kind} = 'original') OR {transfer}) \
+                 AND (jobs.asset_id IS NULL OR (jobs.asset_id NOT IN ({videos})))"
             ),
             vec![],
         ),
         // Playback copies are video-sized: they follow the video rules, whatever the asset row says.
         JobClass::VideoUpload => (
-            format!("{remote} AND (({kind} = 'original' AND jobs.asset_id IN ({videos})) OR {kind} = '{playback}')"),
+            format!(
+                "((({remote} AND {kind} = 'original') OR {transfer}) AND coalesce(jobs.asset_id, '') IN ({videos})) \
+                 OR ({remote} AND {kind} = '{playback}')"
+            ),
             vec![],
         ),
         JobClass::DerivedUpload => (
@@ -110,7 +116,7 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
     if let Some(cutoff) = deferral.wifi_override_before {
         if deferral.reasons.get(&job_class) == Some(&WaitReason::Wifi) {
             // `POST /backup/run-now`: uploads queued before the override run anyway; newer ones keep waiting.
-            condition.0 = format!("{} AND jobs.created_at > ?", condition.0);
+            condition.0 = format!("({}) AND jobs.created_at > ?", condition.0);
             condition.1.push(Value::Text(format_datetime(&cutoff)));
         }
     }
@@ -148,6 +154,8 @@ pub fn job_class(job: &Job, is_video: bool) -> JobClass {
             Some(kind) if kind == BlobKind::Playback.as_str() => JobClass::VideoUpload,
             _ => JobClass::DerivedUpload,
         },
+        JobType::SpaceTransfer if is_video => JobClass::VideoUpload,
+        JobType::SpaceTransfer => JobClass::OriginalUpload,
         JobType::Ocr | JobType::Embedding => JobClass::Indexing,
         JobType::BackupUpload => JobClass::BulkLocal,
         JobType::VideoPlayback => JobClass::Transcode,
@@ -864,6 +872,9 @@ mod tests {
         assert_eq!(job_class(&job, false), JobClass::VideoUpload);
         job.payload.insert("kind".into(), JsonValue::String("preview".into()));
         assert_eq!(job_class(&job, true), JobClass::DerivedUpload);
+        job.type_ = JobType::SpaceTransfer;
+        assert_eq!(job_class(&job, true), JobClass::VideoUpload);
+        assert_eq!(job_class(&job, false), JobClass::OriginalUpload);
         job.type_ = JobType::VideoPlayback;
         job.payload = Map::new();
         assert_eq!(job_class(&job, true), JobClass::Transcode);
@@ -932,5 +943,67 @@ mod tests {
         }
         claimed.sort();
         assert_eq!(claimed, vec![None, Some("playback".to_owned())]);
+    }
+
+    /// On mobile data or with no network a copy between spaces waits like the upload it ends in, attempts untouched.
+    #[tokio::test]
+    async fn copies_between_spaces_wait_for_the_network_like_uploads() {
+        let (_dir, queue, clock) = queue();
+        queue
+            .db
+            .with_conn(|conn| {
+                for (id, kind) in [("v", "video"), ("p", "image")] {
+                    conn.execute(
+                        "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, \
+                         sha256, processing_state, favorite, created_at, updated_at, placement, rotation, space_id) \
+                         VALUES (?1, ?2, 'photos', 'x', 'x', 'x', 1, ?1, 'ready', 0, ?3, ?3, 'auto', 0, 'personal')",
+                        [id, kind, &format_datetime(&now())],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        for asset_id in [Some("v"), Some("p"), None] {
+            let options = EnqueueOptions {
+                asset_id: asset_id.map(str::to_owned),
+                ..EnqueueOptions::default()
+            };
+            queue
+                .enqueue(JobType::SpaceTransfer, 8, Map::new(), options)
+                .await
+                .unwrap();
+        }
+        let claimable = async |classes: &[JobClass], run_now: bool| {
+            let options = ClaimOptions {
+                types: None,
+                deferral: Some(JobDeferral {
+                    reasons: classes.iter().map(|class| (*class, WaitReason::Wifi)).collect(),
+                    wifi_override_before: run_now.then(|| clock.now()),
+                }),
+            };
+            let mut found = Vec::new();
+            while let Some(job) = queue.claim_next("worker-1", options.clone()).await.unwrap() {
+                found.push(job);
+            }
+            for job in &found {
+                let mut free = job.clone();
+                free.status = JobStatus::Queued;
+                free.locked_by = None;
+                free.locked_at = None;
+                queue.save(&free).await.unwrap();
+            }
+            let mut assets: Vec<String> = found.into_iter().map(|job| job.asset_id.unwrap_or_default()).collect();
+            assets.sort();
+            assets
+        };
+        assert_eq!(claimable(&[JobClass::VideoUpload], false).await, ["", "p"]);
+        assert_eq!(claimable(&[JobClass::OriginalUpload], false).await, ["v"]);
+        let both = [JobClass::OriginalUpload, JobClass::VideoUpload];
+        assert!(claimable(&both, false).await.is_empty());
+        assert_eq!(
+            claimable(&both, true).await,
+            ["", "p", "v"],
+            "`run now` lets them through"
+        );
     }
 }

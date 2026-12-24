@@ -190,7 +190,7 @@ async fn backup_scans_incrementally_and_files_photos_and_drive_folders() {
     let root = tree(&library.path("Fotos de Ana"));
 
     let source = backup
-        .add_source(root.to_str().unwrap(), None, None, false)
+        .add_source(root.to_str().unwrap(), None, None, false, None)
         .await
         .unwrap();
     assert_eq!(
@@ -258,7 +258,7 @@ async fn watcher_paths_trigger_partial_scans() {
     let root = library.path("Docs");
     std::fs::create_dir_all(&root).unwrap();
     let source = backup
-        .add_source(root.to_str().unwrap(), None, None, false)
+        .add_source(root.to_str().unwrap(), None, None, false, None)
         .await
         .unwrap();
     library.run_jobs().await;
@@ -302,7 +302,7 @@ async fn failed_files_are_retryable_through_a_parked_scan_job() {
     write(&file, b"a");
     let source = components
         .backup
-        .add_source(root.to_str().unwrap(), None, None, false)
+        .add_source(root.to_str().unwrap(), None, None, false, None)
         .await
         .unwrap();
 
@@ -355,13 +355,13 @@ async fn sources_crud_never_deletes_backed_up_assets() {
     let backup = &library.components.backup;
     let root = tree(&library.path("Fotos"));
     let source = backup
-        .add_source(root.to_str().unwrap(), Some("Mis fotos"), None, false)
+        .add_source(root.to_str().unwrap(), Some("Mis fotos"), None, false, None)
         .await
         .unwrap();
     library.run_jobs().await;
 
     let renamed = backup
-        .update_source(&source.id, Some(false), Some(" Viajes / 2024 "), None)
+        .update_source(&source.id, Some(false), Some(" Viajes / 2024 "), None, None)
         .await
         .unwrap();
     assert_eq!(renamed.label, "Viajes 2024");
@@ -437,7 +437,7 @@ async fn housekeeping_loop_watches_sources_and_debounces_events_into_scans() {
     std::fs::create_dir_all(&root).unwrap();
     let source = components
         .backup
-        .add_source(root.to_str().unwrap(), None, None, false)
+        .add_source(root.to_str().unwrap(), None, None, false, None)
         .await
         .unwrap();
     library.run_jobs().await;
@@ -483,7 +483,7 @@ async fn housekeeping_loop_watches_sources_and_debounces_events_into_scans() {
 
     components
         .backup
-        .update_source(&source.id, Some(false), None, None)
+        .update_source(&source.id, Some(false), None, None, None)
         .await
         .unwrap();
     advance(&now, 31.0);
@@ -499,7 +499,7 @@ async fn unwatchable_folders_are_retried_and_errored_sources_rescanned() {
     std::fs::create_dir_all(&root).unwrap();
     let source = components
         .backup
-        .add_source(root.to_str().unwrap(), None, None, false)
+        .add_source(root.to_str().unwrap(), None, None, false, None)
         .await
         .unwrap();
     library.run_jobs().await;

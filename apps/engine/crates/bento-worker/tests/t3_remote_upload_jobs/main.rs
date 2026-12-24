@@ -6,6 +6,7 @@
 //! end-to-end upload over the fake Telegram cloud lives in `bento-infrastructure/tests/t3_storage_pipeline`.
 
 mod remote;
+mod transfers;
 mod two_spaces;
 
 use std::collections::HashSet;
@@ -60,6 +61,7 @@ impl MediaJobHandler for NoMedia {
 struct Library {
     dir: tempfile::TempDir,
     switch: RemoteSwitch,
+    family: Arc<two_spaces::OnlyFamily>,
     components: Arc<StoragePipelineComponents>,
 }
 
@@ -73,12 +75,13 @@ fn library(remote: Option<Arc<RecordingRemote>>, cache_grace_seconds: i64) -> Li
     };
     run_migrations(&settings).unwrap();
     let switch = RemoteSwitch::new(remote);
+    let family = Arc::new(two_spaces::OnlyFamily::default());
     let components = build_storage_pipeline(
         &settings,
         BuildStoragePipelineOptions {
             remote: Some(switch.provider()),
             cache_grace_seconds,
-            spaces: Some(SpaceAccess::new(Arc::new(two_spaces::OnlyFamily))),
+            spaces: Some(SpaceAccess::new(family.clone())),
             ..BuildStoragePipelineOptions::default()
         },
     )
@@ -86,6 +89,7 @@ fn library(remote: Option<Arc<RecordingRemote>>, cache_grace_seconds: i64) -> Li
     Library {
         dir,
         switch,
+        family,
         components,
     }
 }

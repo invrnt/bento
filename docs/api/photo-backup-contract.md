@@ -262,7 +262,7 @@ Used by: HTTP upload (no `folder_id` + photo mode), share target, phone backup, 
 - D4 edits: same `source_key`, new bytes → ingest new asset, `AssetSourceRepository.copy`, copy favorite/albums/folder/placement/capture time, set old `replaced_by`, move old to trash.
 - Folder backup passes `file_mtime`; desktop suggestions add `recommended` via `classify_folder_sample` over ≤ 200 sampled images.
 - `POST /backup/import-once {path}` → creates a `one_shot` source.
-- Every `routes_backup.rs` route has a named response schema in `apps/engine/contracts/openapi.json` (so Android DTOs are generated): `BackupSourceResponse`, `BackupSourcesResponse`, `BackupSuggestionResponse`, `BackupSuggestionsResponse`, `BackupPolicyResponse`, `BackupStatusResponse`, `FreeUpSpacePreviewResponse`; request bodies `BackupSourceCreateRequest` (`kind`, `path`, `bucket_id`, `label`, `since_ms`, `one_shot`), `BackupSourcePatchRequest` (`enabled`, `label`, `since_ms`), `BackupPolicyPatchRequest` (`paused`, `pause_on_battery`, `bandwidth_limit_kbps`, `camera_auto`, `include_videos`). Field names snake_case matching the domain.
+- Every `routes_backup.rs` route has a named response schema in `apps/engine/contracts/openapi.json` (so Android DTOs are generated): `BackupSourceResponse`, `BackupSourcesResponse`, `BackupSuggestionResponse`, `BackupSuggestionsResponse`, `BackupPolicyResponse`, `BackupStatusResponse`, `FreeUpSpacePreviewResponse`; request bodies `BackupSourceCreateRequest` (`kind`, `path`, `bucket_id`, `label`, `since_ms`, `one_shot`, `space_id`), `BackupSourcePatchRequest` (`enabled`, `label`, `since_ms`, `space_id`), `BackupPolicyPatchRequest` (`paused`, `pause_on_battery`, `bandwidth_limit_kbps`, `camera_auto`, `include_videos`). Field names snake_case matching the domain.
 
 ### 3.4 Timeline, selection, edits (`bento-application/src/photos.rs`, `bento-adapters/src/repositories/assets.rs`, `bento-http/src/routes_photos.rs`, `bento-domain/src/photos.rs`)
 
@@ -312,6 +312,45 @@ Uploads: `POST /assets/upload` multipart takes optional `file_mtime_ms`, `source
 ### 3.5 Device zone
 
 `bento-adapters/src/device_zone.rs`: `SystemTimeZone` (desktop/Docker: `TZ` env, then the `/etc/localtime` symlink target under `zoneinfo`, else `None`; Windows has no registry lookup and reads as unknown). Android: `BridgeTimeZone` calling `conditions` bridge method `time_zone_id()` (Kotlin returns `TimeZone.getDefault().id`). Wired in `bento-infrastructure/src/services.rs` and `bento-ffi/src`.
+
+### 3.6 Backup into a shared space
+
+A source has a destination, `space_id` (default `personal`), chosen folder by folder
+([`shared-spaces-contract.md`](shared-spaces-contract.md)). `POST /backup/sources` and `PATCH /backup/sources/{id}` accept it;
+`404 space_not_found` and `409 space_not_ready` when that space cannot take files. A `PATCH` without it changes nothing.
+
+- **Only new files.** A shared destination without `since_ms` starts at the moment it was chosen, and the answer carries
+  that `since_ms`. A one-time import (`one_shot`) is the exception: it sends what the folder has.
+- **A file's destination is fixed the first time it is seen**, also when it is skipped (`backup_files.space_id`). A new
+  destination is for files never seen before: what was saved stays in its space, what was waiting goes where it was going,
+  and an edit goes where the file already goes. A phone item renamed in its folder is the same file. One moved to another
+  phone folder, or renamed in a desktop folder, is new for the source that finds it. Going back to the personal space
+  keeps `since_ms` unless the request sends another, and what had been skipped goes there if it is wanted later.
+- **The start point is for files not taken yet.** A known file (`DONE`, or with an asset) whose bytes changed is backed up
+  again whatever `since_ms` says. So is one accepted under an earlier choice (`backup_files.pinned`).
+- **A scan never undoes a choice.** `update_source` is the only writer of the destination, the start point, the label and
+  the switch; a scan writes the files it found, `last_scan_at` and the error, and only if those choices are still the
+  ones it read. Otherwise it judges the same files again with the new ones.
+- **Placement** is the normal one, inside the destination: dated folders for photos, the folder's tree for the rest.
+- **Duplicates** are looked for only in the destination. The same photo in the personal space is not a copy for the
+  others, nor the other way round. An edited photo replaces the old one only within the same space.
+- **When a file is backed up.** `DONE` means that it is stored in its destination. In a shared space it is
+  not a personal backup, and no screen should call it one.
+- **Free up space** offers a phone original only while a live item with the same sha256, its original confirmed in the
+  cloud, is in the personal space or in a shared space this device has mounted. An item in the trash or in a trashed
+  folder does not count, nor one of a space that ended or whose message was deleted from the cloud. The item must also be
+  the version that was backed up: its change token and size are read from the phone again, in the preview and in the
+  confirmation (there, for the ones still on the phone). This holds for the personal space too.
+- **The space ends.** Nothing is sent to a shared space that the person did not choose for those files. The files that were
+  only there, and those waiting to go there, are handed over by themselves only when their source goes to the personal
+  space by now, whatever `since_ms` says. Otherwise they stay `SKIPPED` with `space_ended`, and `space_ended_files` of the
+  source counts them, until the person chooses a destination (a `PATCH` with `space_id`, also the one the source had) or
+  joins the same space again. What somebody deleted in the space stays deleted.
+- **A source whose own destination ended** is `paused` with `error: "space_ended"`; it never falls back to the personal
+  space. While only the keys are missing the error is `space_not_ready` and it goes on by itself. It is not scanned
+  again every few minutes while it waits. Any other problem of a space is an error of the sources that go there; the
+  others are not affected.
+- `camera_auto` and Takeout imports always use the personal space.
 
 ## 4. Android (`AND`)
 

@@ -44,7 +44,7 @@ Backup sources gain `kind: "folder" | "media_store"` (migration adds `backup_sou
 | POST | `/backup/sources` | (existing) `{kind: "media_store", bucket_id}` | Source; backed-up media is placed in `Fotos/<año>/<mes>` by `PhotoPlacementService` |
 | GET | `/backup/status` | — | adds `{pending, waiting: {wifi, charging, battery}, uploaded_today, last_backup_at, partial_access: bool, location_access: bool}` |
 | POST | `/backup/run-now` | — | `202 {accepted, pending}` |
-| GET | `/backup/free-up-space/preview` | `?source_id=` optional | `{items: [{asset_id, media_id, size_bytes}], total_bytes, count}` — only phone originals whose remote blob is confirmed and whose sha256 matches the local hash |
+| GET | `/backup/free-up-space/preview` | `?source_id=` optional | `{items: [{asset_id, media_id, size_bytes, space_id}], total_bytes, count}` — only phone originals whose remote blob is confirmed, in the personal space or in a mounted shared one (`space_id`), whose sha256 matches the local hash, and that did not change on the phone since. Read it again right before asking the system to delete |
 | POST | `/backup/free-up-space/confirm` | `{media_ids}` | Records that the system deleted them (Kotlin performs `MediaStore.createDeleteRequest` and reports the granted ids); assets stay, thumbnails stay |
 
 Ingestion of a MediaStore item: hash while streaming from the fd → `assets/lookup` semantics (existing sha256 in vault → link the backup file to that asset, no upload) → otherwise local-first ingest with `origin=device`, `taken_at` from `DATE_TAKEN`/EXIF, and enqueue thumbnail → remote upload → OCR by policy.

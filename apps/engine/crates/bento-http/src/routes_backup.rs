@@ -18,7 +18,6 @@ use bento_domain::backup::{BackupPolicy, BackupSource, BackupSuggestion};
 use bento_domain::device::{JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
-use bento_domain::spaces::resolve_space;
 use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::services;
 use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
@@ -194,6 +193,8 @@ pub struct BackupSourceResponse {
     pub error: Option<String>,
     pub since_ms: Option<i64>,
     pub one_shot: bool,
+    /// Files whose shared space ended: choosing a destination now would send them there.
+    pub space_ended_files: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -263,6 +264,8 @@ pub struct FreeUpSpaceItemResponse {
     pub asset_id: String,
     pub media_id: String,
     pub size_bytes: i64,
+    /// Where its copy is.
+    pub space_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -327,21 +330,31 @@ pub async fn add_backup_source(
     ValidJson(body): ValidJson<BackupSourceCreateRequest>,
 ) -> Response {
     let result = async {
-        resolve_space(body.space_id.as_deref(), false)?;
         let backup = pipeline(&state)?.backup.clone();
         if body.kind == "media_store" {
             let Some(bucket_id) = body.bucket_id.as_deref().filter(|bucket| !bucket.is_empty()) else {
                 return Err(invalid_source("invalid_bucket"));
             };
             return backup
-                .add_media_source(bucket_id, body.label.as_deref(), body.since_ms)
+                .add_media_source(
+                    bucket_id,
+                    body.label.as_deref(),
+                    body.since_ms,
+                    body.space_id.as_deref(),
+                )
                 .await;
         }
         let Some(path) = body.path.as_deref().filter(|path| !path.is_empty()) else {
             return Err(invalid_source("invalid_path"));
         };
         backup
-            .add_source(path, body.label.as_deref(), body.since_ms, body.one_shot)
+            .add_source(
+                path,
+                body.label.as_deref(),
+                body.since_ms,
+                body.one_shot,
+                body.space_id.as_deref(),
+            )
             .await
     }
     .await;
@@ -371,11 +384,16 @@ pub async fn update_backup_source(
     ValidJson(body): ValidJson<BackupSourcePatchRequest>,
 ) -> Response {
     let result = async {
-        resolve_space(body.space_id.as_deref(), false)?;
         // `since_ms`: None = UNSET (unchanged), Some(None) = back up everything again.
         pipeline(&state)?
             .backup
-            .update_source(&source_id, body.enabled, body.label.as_deref(), body.since_ms)
+            .update_source(
+                &source_id,
+                body.enabled,
+                body.label.as_deref(),
+                body.since_ms,
+                body.space_id.as_deref(),
+            )
             .await
     }
     .await;
@@ -533,6 +551,7 @@ pub async fn free_up_space_preview(State(state): State<AppState>, query: QueryPa
                     asset_id: item.asset_id.clone(),
                     media_id: item.media_id.clone(),
                     size_bytes: item.size_bytes,
+                    space_id: item.space_id.clone(),
                 })
                 .collect(),
             total_bytes: preview.total_bytes(),
@@ -592,6 +611,7 @@ pub fn _source(source: &BackupSource) -> BackupSourceResponse {
         error: source.error_code.clone(),
         since_ms: source.since_ms,
         one_shot: source.one_shot,
+        space_ended_files: source.space_ended_files,
     }
 }
 
@@ -683,10 +703,11 @@ mod tests {
             error: None,
             since_ms: None,
             one_shot: false,
+            space_ended_files: 0,
         };
         let value = serde_json::to_value(&response).unwrap();
         let keys: BTreeMap<_, _> = value.as_object().unwrap().iter().collect();
-        assert_eq!(keys.len(), 17);
+        assert_eq!(keys.len(), 18);
         assert_eq!(value["last_scan_at"], Value::Null);
     }
 }

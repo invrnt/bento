@@ -1,6 +1,6 @@
 # Shared Spaces — HTTP and Implementation Contract
 
-Binding for the implementation of [`architecture/shared-spaces.md`](../architecture/shared-spaces.md). Names, fields, routes and codes here are fixed; a needed change is recorded in the pull request for maintainer review instead of improvised. Existing libraries are migrated in place: 0.1.x has users, so every schema change keeps their data.
+Binding for the implementation of [`architecture/shared-spaces.md`](../architecture/shared-spaces.md). The engine side is complete since Stage 36b and the HTTP shapes are frozen: the clients (Stages 37–39) start at [For the clients](#13-for-the-clients). Names, fields, routes and codes here are fixed; a needed change is recorded in the pull request for maintainer review instead of improvised. Existing libraries are migrated in place: 0.1.x has users, so every schema change keeps their data.
 
 Paths: `ENGINE` = `apps/engine/crates` (backend modules are named by crate, e.g. `bento-domain/src/spaces.rs`), `AND` = `apps/android`, `WEB` = `apps/web/src`.
 
@@ -80,7 +80,8 @@ Stage 35a implementation notes (binding until amended). State keys added; all ar
 | `space.member_activity` | space, owner | `{"<user_id>": {message_id, key_version}}`: the last batch each member signed |
 | `space.access_failures` | space | `{count, first_at, last_at}` |
 | `space.channels_met` | space | text `1`: both channels were asked about once, so they can be located later |
-| `space.notices` | personal | `{"<space_id>": {owner_name?, unreadable_since?}}`: what an Activity notice needs once the space no longer says it (Stage 35b) |
+| `space.notices` | personal | `{"<space_id>": {owner_name?, unreadable_since?, news_since?, bulk_trash?: {"<user_id>": {start, count, noticed_at}}}}`: what an Activity notice needs once the space no longer says it (Stage 35b). `news_since`: when this device first caught up with the space (Stage 36b) |
+| `space.news` | space | `{seen: {"<entry id>": {count, last_at}}, notified: {"<user_id>": {day, at}}}`: what this device showed and announced of what others did (§ 8, Stage 36b) |
 | `space.forget_pending` | personal | text `1`: this device left the vault and keys of shared spaces may still be on it |
 
 What each is for: [architecture](../architecture/shared-spaces.md#stage-35a-implementation-notes). They go with the space's
@@ -91,7 +92,9 @@ Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.<
 
 The `<space_id>`, `<invite_id>` and `<join_id>` in key store names are encoded by `bento-domain` `space_membership::key_store_id`, because key store names allow only `[a-z0-9._-]`: `-` becomes `--` and a capital `X` becomes `-x` (reversible). For example `spc_Ab-c` is stored as `space.spc_-ab--c.keyring` (Stage 34).
 
-Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`). New `JobType` values (append-only): `space_rekey` (also `device_id`, and `unrecorded: true` when the re-key could not be noted in `space.steps`) and `space_unmount` exist since Stage 35a ([jobs contract](jobs-events-contract.md)); `space_transfer` arrives with Stage 36.
+Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`). New `JobType` values (append-only): `space_rekey` (also `device_id`, and `unrecorded: true` when the re-key could not be noted in `space.steps`) and `space_unmount` exist since Stage 35a ([jobs contract](jobs-events-contract.md)); `space_transfer` (`transfer_id`, `idx`, and `space_id`, the target space) since Stage 36b.
+
+Migration `0019_space_transfers` (Stage 36b): `space_transfers`, `space_transfer_items` and `space_transfer_folders` (what each copy or move went through) and `backup_files.space_id` (where that file goes; `NULL` is the personal space). All of it is of this device and never synced. The `space_events` table of 0015 stays unused: what others did is read from the items themselves.
 
 Stage 32 implementation notes (personal space only; binding until amended):
 
@@ -108,10 +111,10 @@ Stage 32 implementation notes (personal space only; binding until amended):
 - Routes addressed by an entity id act in that entity's space. Mixing spaces in one request (moving an asset to a folder of another space, adding it to an album of another space) is `400 space_mismatch`; clients offer copy or move between spaces instead (§ 7).
 - Every asset, folder and album DTO gains `space_id` (non-required in OpenAPI with default `personal`, so generated clients that build DTOs keep compiling), and in shared spaces `added_by: {user_id, name} | null` and, in trash listings, `deleted_by: {user_id, name} | null`.
 - `POST /trash/purge` and `POST /trash/empty` skip what this person may not purge and report it: `{purged: n, deferred: [id], kept: n}`. A single forbidden purge is `403 space_purge_not_allowed`.
-- `POST /backup/sources` and `PATCH /backup/sources/{id}` accept `space_id`; `BackupSource` returns it.
+- `POST /backup/sources` and `PATCH /backup/sources/{id}` accept `space_id`; `BackupSource` returns it. What it means: [backup contract § 3.6](photo-backup-contract.md#36-backup-into-a-shared-space).
 - `GET /vault` is unchanged and describes the personal space. `GET /sync/status` gains `spaces: [{space_id, state, pending_ops, last_pull_at, bootstrap, error}]`; its top-level fields keep describing the personal space.
 
-Built with Stage 35b; the rest of this section is Stage 36:
+Built with Stage 35b:
 
 - `GET /sync/status` lists every mounted shared space after the personal one.
 - The purge rule. Someone may purge an item of a shared space when they organize it or added the item. An item nobody is
@@ -152,7 +155,7 @@ Built with Stage 36a (`bento_application::spaces::access` decides, for the HTTP 
   never falls back to the personal space. In the personal space a duplicate is still answered before a missing folder.
 - `GET /trash` answers `TrashListResponse`. Response fields the engine leaves out instead of sending `null` (`added_by`,
   `deleted_by`) carry `x-omitted-when-null` in the OpenAPI contract; the generated web types make them optional.
-- Folder backups, phone backups and Takeout imports still go to the personal space (Stage 36b).
+- Takeout imports, one-time imports without `space_id` and the cameras that `camera_auto` adds go to the personal space.
 
 ## 4. Spaces
 
@@ -301,16 +304,93 @@ Joins and invites are persisted; restarting the API or the device does not cance
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/spaces/transfer` | `{asset_ids?: [...], folder_ids?: [...], target_space_id, target_folder_id?: str, target_album_id?: str, mode: "copy" \| "move"}` (≤ 2,000 ids) | `202 {transfer_id, accepted: n}` |
-| GET | `/spaces/transfers/{id}` | – | `{id, mode, state: "running\|completed\|failed\|cancelled", total, done, failed, target_space_id}` |
-| DELETE | `/spaces/transfers/{id}` | – | cancels what has not started |
+| POST | `/spaces/transfer` | `{asset_ids?: [...], folder_ids?: [...], target_space_id, target_folder_id?: str, target_album_id?: str, mode: "copy" \| "move"}` (≤ 2,000 ids, files and folders together) | `202 {transfer_id, accepted: n}`; `accepted` counts files, those inside the folders included |
+| GET | `/spaces/transfers` | – | `{items: [Transfer]}`: the ones that are running or can still be undone, newest first, at most 100 |
+| GET | `/spaces/transfers/{id}` | – | `Transfer` |
+| DELETE | `/spaces/transfers/{id}` | – | `Transfer`; cancels what has not started |
+| POST | `/spaces/transfers/{id}/undo` | – | `Transfer`; puts everything back |
 
-Each item is one `space_transfer` job. Photo-mode assets without a target folder are placed by date in the target space. A moved item's source goes to its trash only after the copy is stored locally in the target space. Transfers appear in Activity like uploads.
+`Transfer`:
+
+```json
+{"id": "xfer_…", "mode": "copy|move", "state": "running|completed|failed|cancelled",
+ "total": 24, "done": 20, "failed": 1, "copied": 23, "cancelled": 0,
+ "source_space_id": "personal", "target_space_id": "spc_…", "target_album_id": "album_…" | null,
+ "failures": [{"asset_id": "asset_…", "code": "disk_full"}],
+ "undoable": true, "created_at": "ISO", "finished_at": "ISO" | null, "undone_at": "ISO" | null}
+```
+
+- `done`: for a copy, the copy is in the target space; for a move, the original is in its trash too. `copied` also counts
+  the moves whose copy is there and still going up. `failures` lists at most 100; `failed` counts them all.
+- `state` is `running` while anything is left to do; then `cancelled` when it was undone or something was cancelled,
+  `failed` when nothing was done and something failed, else `completed`, also with some failures.
+- A finished transfer is remembered for 7 days; after that, and for an unknown id, `404 space_transfer_not_found`.
+
+**What starts.** Everything comes from one space (`400 space_mismatch`), which must be mounted; a move also needs its
+keys, because it changes it. Anyone may copy what they can read, and move what they may send to the trash: in a shared
+space, everything (D4). The target must take changes (`404 space_not_found`, `409 space_not_ready`), and
+`target_folder_id` and `target_album_id` must be in it (`folder_not_found`, `album_not_found`, `space_mismatch`). A
+request that makes no sense is `400 validation_failed` with `details.reason` `nothing_selected`, `too_many_ids` or
+`same_space`. Any of these refuses the whole request, and nothing is created.
+
+**How it runs.** Each file is one `space_transfer` job, and one file is copied at a time. It is read as a stream, checked
+against its sha256 and stored in the target space, whose keys encrypt it. An original that is only in the cloud is
+downloaded to `cache/transfers`, removed after the copy, or at the next transfer when the process was killed. Before
+writing, free space must cover the file (twice the file when it is downloaded) plus 200 MB. The id of the copy is chosen before anything is stored, so an attempt after a crash finds what the last one
+left: there are never two copies.
+
+**When it waits.** A transfer goes after backups and uploads in the queue, and follows the same network rules as they do
+(Wi-Fi, battery, no connection; `POST /backup/run-now` lifts the Wi-Fi rule for it too). It also waits, without failing
+and without spending attempts, while the originals prepared on this device for their upload already take what they may of
+the disk (the backup budget: 10 % of the free space, between 200 MiB and 2 GiB), and while Telegram cannot be reached.
+`disk_full` is final only when the file would not fit even with no upload waiting. Meanwhile the state is `running`.
+
+**When the original goes to the trash** (this replaces "stored locally" of the first draft). A move trashes its original
+only when the copy is **durable**: it is live in a target space that is still open here, and its original, with the same
+sha256, is confirmed in the Telegram channel of that space. A crash, a full disk, a space that ends or an upload that
+fails leave the original where it was. So a move of files that were only on this device lasts as long as their upload.
+
+**Failures** (`failures[].code`), all with the original untouched:
+
+| Code | Meaning |
+|---|---|
+| `asset_not_found` | The original was trashed or purged before its turn |
+| `disk_full` | No room on this device |
+| `space_not_found`, `space_not_ready` | One of the spaces ended, or its keys are missing |
+| `storage_unavailable`, `integrity_failed` | The original could not be downloaded, or its bytes are not the recorded ones |
+| `space_transfer_upload_failed` | The copy is in the target here, but its upload was given up. Retrying that upload in Activity finishes the move |
+| `space_transfer_copy_gone` | Somebody trashed the copy before the move ended |
+
+Other codes are possible; clients show a generic text for them. Failed files also appear in Activity, where
+`POST /jobs/{id}/retry` tries again and reopens the transfer.
+
+**What a copy keeps**: name, original name, capture date with its source, GPS and EXIF, dimensions, rotation, the video
+of a motion photo (it is inside the file), and whether it is in Photos or in Drive. **What it does not**: albums,
+favorite (in a shared space it belongs to the group), tags, earlier versions of an edited photo, pins, and who added the
+original; the copy was added by whoever copied it. Thumbnails and the text index are made again.
+
+**Where it goes**: `target_folder_id`; without it photos go to the dated folders of the target space and other files to
+its root. `target_album_id` also adds the copies to that album. Folders keep their tree: each is found by name under its
+parent or created, when the transfer is accepted. A move trashes the source folders it left empty; a folder where
+something failed, or was added meanwhile, stays.
+
+**Duplicates**: a file the target already has is the copy, nothing is stored, and the item counts as done. One that is in
+the target's trash comes back from it. A move still waits until that copy is durable.
+
+**Cancel** stops the files that have not started. The one being copied finishes, and so do the moves whose copy is on its
+way up: the state stays `running` until they end.
+
+**Undo**: `POST …/undo`, at any moment of those 7 days, also while the transfer runs; `undoable` says whether there is
+anything to put back. The originals and folders leave the trash first; then the copies this transfer made go to the
+trash of the target, and only those: what the target already had stays. A copy whose original is not back stays too, as a
+failed item (`asset_not_found`): it was purged, or somebody sent it or its folder to the trash. So an undo never leaves
+both in the trash. Failed items that left a copy count for `undoable`. When it moved something, the source space must take changes (`404 space_not_found`,
+`409 space_not_ready`). In a target that ended there is nothing left to trash. It may be repeated, and one that a restart
+cut in half goes on by itself. Any member can restore or trash the same items by hand.
 
 ## 8. Activity, events, notifications
 
-Implemented with Stage 35b, except `space_events`, its route and `space_bulk_trash` (Stage 36). The `space_rekey` and
-`space_unmount` jobs count in the Activity group `sync`.
+The `space_rekey` and `space_unmount` jobs count in the Activity group `sync`; `space_transfer`, in `uploads`.
 
 `AttentionKind` additions (`params` in parentheses):
 
@@ -327,17 +407,46 @@ Implemented with Stage 35b, except `space_events`, its route and `space_bulk_tra
 - Items are derived from what is stored, with ids that never change, so what was announced once is not announced again
   after a restart: `space_join_request:<invite>:<user>`, `space_joined:<join>`, `space_member_joined:<space>:<user>`,
   `space_removed:<space>`, `space_closed:<space>`, `space_key_changed:<space>:<user>:<key_version>`,
-  `space_keys_unreadable:<space>`.
+  `space_keys_unreadable:<space>`, `space_bulk_trash:<space>:<user>:<unix time of the first of those items>`.
 - `space_joined` shows for 24 h, and only on the device that joined. `space_member_joined` shows for 72 h, to members
   who were there before that person; the owner, who let them in, does not get it.
 - Whoever leaves or deletes a space gets no notice of it. `by` is the owner's name; `name` and `by` are absent when they
   are not known. Dismissing the space ends its notice.
 - `space_key_changed` ends when the member is verified again or the mark is cleared.
-- None of these depends on `Space.notify`, which is for what others do with the content (below, Stage 36).
+- `space_bulk_trash` shows for 72 h since this device found out, also when the items were restored. Its `count` may grow
+  under the same id. What was trashed before this device caught up with the space does not count. Items dated after now
+  count as trashed now.
+- None of these depends on `Space.notify`, which is for what others add (below).
 
-`GET /spaces/{id}/events?limit=` → `{items: [{user: {user_id, name}, kind: "added|trashed", count, day, last_at, sample_asset_ids}]}`: what other members did, newest first, for the "Novedades" strip and for notifications ("Carlos añadió 24 fotos a Familia"; only when `Space.notify`).
+What other members did ("Novedades"):
 
-`GET /api/events` has the topic `spaces` (membership, invites, joins, space list, keys to compare, and what is under way), whoever caused the change: a request, the reconciler or sync. A pass that changes nothing shown does not fire it; usage and bootstrap progress do not either (`library` and `sync` do). Library topics are announced as today for any space.
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/spaces/{id}/events` | `?limit=` 1–200, default 50 | `{items: [SpaceEvent]}`, newest first |
+| POST | `/spaces/{id}/events/ack` | `{mark: "seen" \| "notified", items: [{id, count, last_at}]}` (≤ 200) | the same as `GET`, brought up to date |
+
+```json
+{"id": "added:777:2026-12-23", "user": {"user_id": 777, "name": "Carlos Ruiz"}, "kind": "added|trashed",
+ "count": 24, "day": "2026-12-23", "last_at": "ISO", "sample_asset_ids": ["asset_…"], "seen": false, "notify": true}
+```
+
+- One entry per person, kind and day of this device's time zone. `sample_asset_ids` has the newest 50. `user.name` is
+  `null` until the member's name arrives. Own actions, on any of this person's devices, are never in it.
+- It is derived from the items: `added` counts what is still there, `trashed` what is still in the trash, with the content
+  of trashed folders. It goes back 30 days at most, and starts when this device first caught up with the space: what a
+  new device or a new member downloads is not news.
+- Dates are those of the device of whoever did it. One that is ahead of this device keeps its own day, is announced once,
+  and does not silence what the same person adds later.
+- `seen`: the entry was shown or dismissed here. It is `false` again when it grows. The strip shows the entries with
+  `kind: "added"` and `seen: false`.
+- `notify: true`: post one system notification for this entry now. The engine decides: only `added`, only while
+  `Space.notify` is on, only what was not seen, and at most one per person and day of this device. It stays `true` until
+  the client answers `mark: "notified"`.
+- `ack` sends back `id`, `count` and `last_at` exactly as they were shown, so what arrived in between stays new. Marks
+  are kept on this device and survive restarts. Unknown ids are ignored.
+- New content fires the topic `library`, and `ack` fires `spaces`: read the news again on both.
+
+`GET /api/events` has the topic `spaces` (membership, invites, joins, space list, keys to compare, and what is under way), whoever caused the change: a request, the reconciler or sync. A pass that changes nothing shown does not fire it; usage and bootstrap progress do not either (`library` and `sync` do). Library topics are announced as today for any space. `jobs` also fires when a transfer advances and when the destination or the error of a backup source changes.
 
 ## 9. Deep links and site
 
@@ -401,6 +510,10 @@ trait SpaceCleanupPort {                                               // what a
     async fn purge(&self, space_id: &str);                             // refuses the personal and mounted spaces
 }
 
+trait SpaceNewsPort {                                                  // what others did, read from the items
+    async fn others_did(&self, space_id: &str, me: i64, kind: SpaceEventKind, since: DateTime<Utc>) -> Vec<SpaceAction>;
+}
+
 trait SpaceTransportPort {                                             // every call may be repeated
     async fn create_space_channels(&self, space_id: &str) -> VaultLayout;        // inbox_channel_id = 0
     async fn export_join_link(&self, channel_id: i64, title: &str, expires_at: DateTime<Utc>) -> String;
@@ -443,6 +556,9 @@ sync engine) and `bento-ports/src/security.rs` `SpaceCryptoPort` (member keys, s
 emojis). The applier gains `SyncApplierPort::apply_signed_batch` and `apply_attribution`, the snapshot source
 `attribution`.
 
+Stage 36b also adds `bento-ports/src/space_transfers.rs` `SpaceTransferRepositoryPort` (transfers with their items and
+folders) and `SpaceAccess::writable_shared`.
+
 `VaultSessionPort` remains as the personal-space view (`current()` = `SpaceSessionPort.current("personal")`) so existing callers migrate one at a time.
 
 ## 11. CLI
@@ -465,13 +581,96 @@ Output shapes are the DTOs above. In JSON mode `spaces invite` emits `{"event": 
 
 ## 12. Error codes
 
-`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_request_changed` (409), `space_readmission_unconfirmed` (409), `space_already_member` (409), `space_former_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `space_uploads_pending` (409), `channel_not_listed` (503), `vault_not_ready` (409).
+`spaces_disabled` (404), `space_not_found` (404), `space_not_ready` (409), `space_mismatch` (400), `space_limit_reached` (409), `space_members_limit` (409), `space_invites_limit` (409), `space_owner_required` (403), `space_owner_cannot_leave` (409), `space_owner_cannot_be_removed` (409), `space_confirm_mismatch` (400), `space_purge_not_allowed` (403), `space_invite_invalid` (400), `space_invite_expired` (410), `space_invite_revoked` (410), `space_invite_used` (409), `space_invite_stale` (409), `space_request_not_found` (404), `space_request_changed` (409), `space_readmission_unconfirmed` (409), `space_already_member` (409), `space_former_member` (409), `space_grant_invalid` (409), `space_keys_unreadable` (409), `space_keys_missing` (409), `space_sync_pending` (409), `space_access_lost` (409), `space_member_not_found` (404), `space_uploads_pending` (409), `space_transfer_not_found` (404), `channel_not_listed` (503), `vault_not_ready` (409).
 
 Mapped in `bento_http::routes_common::_status_code`. The avatar route also answers `avatar_not_found` (404), and any
 route the Telegram and vault codes of the account routes. `space_former_member`: someone whose membership of that space ended (left, removed
 or the space closed) asks to join it again, or the owner approves such a person. `space_grant_invalid` has
 `details.reason` (`owner`, `keyring`, `layout`, `content`) inside the engine; a join keeps only the code.
 
+`space_transfer_upload_failed` and `space_transfer_copy_gone` are only in the `failures` of a transfer, and `space_ended`
+only in the `error` of a backup source; no route answers them.
+
 `sync_message_missing` is internal: a Sync document whose message Telegram says was deleted. Sync skips it and no route returns it.
 
 `space_sync_pending` (`details.reason`) means a keys message (removal, re-key, "Reparar acceso") cannot be written yet: `outbox` (`member` or `space` changes are still queued; other queued ops do not count), `channel` (the Sync channel is not pulled up to the keyring's epoch or, for a removal, up to the last batch this device posted, or this device missed a keys message), `keys_missing` (only the owner may write while a key is missing). It also blocks inviting and admitting (`outbox`, `keys_missing`, § 6) and dismissing (`cleanup`, § 4).
+
+## 13. For the clients
+
+What each product flow calls, in order. Texts are in [`product/shared-spaces.md`](../product/shared-spaces.md). Every
+client handles `404 space_not_found` (the space ended here: go back to Mi espacio and read `GET /spaces`) and
+`409 space_not_ready` (its keys are on their way: say so and offer to retry) on every call about a space.
+
+**Switcher (all).** `GET /spaces`, again on the topic `spaces`. Pass `space` on every listing, drop the cursors when it
+changes, and pass `space_id` on everything that creates. `404 spaces_disabled` on any other `/spaces` route: hide every
+entry point. Released clients that send neither keep seeing the personal space.
+
+**Create and invite.** `POST /spaces` (`vault_not_ready`, `space_limit_reached`) → `POST /spaces/{id}/invites`
+(`space_sync_pending`: the space is still being published, repeat every second or so; `space_members_limit`,
+`space_invites_limit`) → show `web_link` or `link` and `qr` → `GET /spaces/{id}/invites` on `spaces` → `approve` or
+`reject` with what was shown (`space_request_changed`, `space_readmission_unconfirmed`: show the request again).
+
+**Join.** `POST /spaces/joins/preview` → `POST /spaces/joins` (`space_invite_invalid`, `space_invite_expired`,
+`space_invite_revoked`, `space_already_member`, `space_former_member`, `space_limit_reached`) → `GET /spaces/joins/{id}` on
+`spaces` until `completed`; then `GET /spaces` until `bootstrap` is `null`.
+
+**Copy or move** (web, desktop, Android; the CLI with `spaces transfer`):
+
+1. `POST /spaces/transfer` with the selection, up to 2,000 ids. Errors: `validation_failed` (`details.reason`),
+   `space_mismatch`, `asset_not_found`, `folder_not_found`, `album_not_found`. Toast "Copiando…".
+2. `GET /spaces/transfers/{id}` on the topic `jobs` until `state` is not `running`. Progress is `copied / total`. A move may
+   be `running` for long after everything is copied: say "Copiado; terminando de subir", and do not keep the person
+   waiting.
+3. At the end: `done` items, `failures` by code (§ 7). For a move, "Deshacer" → `POST /spaces/transfers/{id}/undo`. Do not
+   call `/trash/restore`: it would leave the copy in the other space. Offer it while `undoable`.
+4. "Cancelar" → `DELETE /spaces/transfers/{id}`. `404 space_transfer_not_found`: forgotten after 7 days; close the toast.
+5. When the client starts: `GET /spaces/transfers`. Follow the `running` ones from step 2, and offer "Deshacer" for the
+   rest.
+
+Warn "Los verán todas las personas de …" before the first transfer into a shared space; the engine does not.
+
+**Backup folder of a space** (desktop, Android):
+
+Two rules hold everywhere. **A file's destination is fixed the first time it is seen**: another destination is only for
+files never seen before, and an edit of a known file goes where that file already goes. **Nothing is sent to a shared
+space unless the person chose it for those files**: when a space ends, only a source that goes to the personal space
+takes its files by itself; the others wait.
+
+1. The person picks the destination in Ajustes › Respaldo and confirms who will see the photos.
+2. `POST /backup/sources` with `space_id`, or `PATCH /backup/sources/{id}` `{space_id}`. Leave `since_ms` out: only new
+   photos go to a shared space. Say "Solo las fotos nuevas" when the answer has `since_ms`. Send `space_id` only when the
+   person has just chosen it, never along with another change: it is an explicit choice even when it is the destination
+   the source already had (step 5).
+3. Pick "Mi espacio" again → `PATCH {space_id: "personal"}`. `since_ms` stays; send `since_ms: null` too when the person
+   also wants what the folder had before.
+4. `GET /backup/sources`: `state: "paused"` with `error: "space_ended"` → "Familia ya no está. Elige dónde guardar las
+   fotos de esta carpeta", with the picker of step 2. `error: "space_not_ready"` → it goes on by itself.
+5. `space_ended_files` greater than 0, in any state: files that were only in a space that ended, or were waiting to go
+   there. Until somebody chooses they are not backed up. The `PATCH` of step 2 sends to the chosen space **all of those
+   that are still on the device**, and, from then on, the new files of the folder. When the destination itself was the one
+   that ended, its start point (`since_ms`) stays, unless the request sends another. Nothing else goes: not what is
+   already in another space, nor what is older than the start point. So confirm with the number: "Se enviarán 37 fotos a
+   Casa, y las nuevas desde ahora. Las verán todas las personas de Casa." Read it again just before asking.
+6. "Liberar espacio" (Android): `free-up-space/preview` leaves out what changed on the phone since it was backed up. Call
+   it again right before the system's delete request and ask to delete nothing that is not in that answer; then
+   `confirm`. Each item has the `space_id` its copy is in: when it is not `personal`, tell the person that it will be
+   there only while they are in that space.
+
+**Novedades** (all but the CLI):
+
+1. On `library` and `spaces`, and when the app opens: `GET /spaces/{id}/events` of each active space.
+2. Strip: the newest entry with `kind: "added"` and `seen: false`. Tapping it opens `sample_asset_ids`; opening or
+   dismissing it → `ack` `seen`.
+3. Notifications: for each entry with `notify: true`, post it, then `ack` `notified`. Nothing else decides; do not count
+   days in the client. One process per device posts them: the desktop host, not each window; on Android, the engine's
+   background work.
+4. The switch "Avisarme de novedades" → `PATCH /spaces/{id}` `{notify}`.
+
+**Many deletions.** `GET /activity`: the item `space_bulk_trash` with the action `open_space_trash` opens
+`GET /trash?space=<params.space_id>`. `name` may be missing. Clients that do not know the kind must skip it or show a
+generic text, as with any other.
+
+**Trash.** `POST /trash/purge` and `/trash/empty` report `kept`; one single item is `403 space_purge_not_allowed`.
+
+**Leave, end.** `POST /spaces/{id}/leave` → `409 space_uploads_pending`: ask, and repeat with `discard_pending`. An ended
+space stays in `GET /spaces` until `POST /spaces/{id}/dismiss`.

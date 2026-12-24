@@ -38,6 +38,18 @@ use crate::spaces::access::SpaceAccess;
 pub type FolderResolver =
     Arc<dyn Fn(AssetMode) -> BoxFuture<'static, Result<Option<String>, DomainError>> + Send + Sync>;
 
+/// A copy of an item of another space (`spaces::transfer`): it keeps what is known of the original.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CopiedAsset {
+    /// The id of the copy, chosen before: a second attempt completes what the first one left.
+    pub asset_id: String,
+    /// Names, capture time and its source, position, EXIF and dimensions, as they are in the original.
+    pub metadata: AssetMetadata,
+    pub rotation: i64,
+    /// `None`: the original came from another device.
+    pub origin: Option<AssetOrigin>,
+}
+
 /// The vault device id of this device, or `None` while it has none (local-only).
 pub type DeviceIdResolver = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<String>, DomainError>> + Send + Sync>;
 
@@ -71,6 +83,8 @@ pub struct UploadAssetCommand {
     pub placement: Option<Placement>,
     /// The space the file is added to. Default: the space of `folder_id`, else the personal one.
     pub space_id: Option<String>,
+    /// The file comes from another space. `capture`, `facts`, `exif` and `origin` are then not read.
+    pub copy: Option<CopiedAsset>,
 }
 
 impl UploadAssetCommand {
@@ -102,6 +116,7 @@ impl UploadAssetCommand {
             source: None,
             placement: None,
             space_id: None,
+            copy: None,
         }
     }
 }
@@ -238,6 +253,12 @@ impl UploadAssetUseCase {
 
         // Spaces are separate libraries: a copy in another space is not a duplicate.
         if let Some(existing) = self.assets.get_by_sha256_any(&command.sha256, &space_id).await? {
+            if let Some(copy) = &command.copy
+                && copy.asset_id == existing.id
+                && !existing.is_deleted()
+            {
+                return self.complete_copy(existing, &command.source_ref).await;
+            }
             return self.duplicate(existing, &command).await;
         }
 
@@ -246,7 +267,10 @@ impl UploadAssetUseCase {
         let (folder_id, placement) = self.target(&command, mode.clone(), &space_id).await?;
 
         let now = self.clock.now();
-        let asset_id = self.assets.next_id().await?;
+        let asset_id = match &command.copy {
+            Some(copy) => copy.asset_id.clone(),
+            None => self.assets.next_id().await?,
+        };
         let metadata = metadata(&command);
         let blob_ref = self
             .blob_store
@@ -278,9 +302,12 @@ impl UploadAssetUseCase {
             created_at: now,
             updated_at: now,
             deleted_at: None,
-            origin: Some(command.origin.clone()),
+            origin: match &command.copy {
+                Some(copy) => copy.origin,
+                None => Some(command.origin),
+            },
             placement,
-            rotation: 0,
+            rotation: command.copy.as_ref().map_or(0, |copy| copy.rotation),
             replaced_by: None,
             space_id: space_id.clone(),
         };
@@ -439,6 +466,29 @@ impl UploadAssetUseCase {
         })
     }
 
+    /// The process stopped after the copy got its row: its file may not be known yet.
+    async fn complete_copy(&self, asset: Asset, source_ref: &str) -> Result<UploadAssetResult, DomainError> {
+        let options = StoreOptions {
+            space_id: asset.space_id.clone(),
+            ..StoreOptions::default()
+        };
+        let blob_ref = self
+            .blob_store
+            .store(
+                source_ref,
+                Some(&asset.id),
+                BlobKind::Original,
+                &asset.metadata,
+                options,
+            )
+            .await?;
+        Ok(UploadAssetResult {
+            asset,
+            blob_ref: Some(blob_ref),
+            duplicate: false,
+        })
+    }
+
     /// Bring a trashed asset back (as the trash restore does): its folder if still there, else re-placed.
     async fn restore(&self, asset: Asset) -> Result<Asset, DomainError> {
         let now = self.clock.now();
@@ -501,6 +551,13 @@ impl UploadAssetUseCase {
 }
 
 fn metadata(command: &UploadAssetCommand) -> AssetMetadata {
+    if let Some(copy) = &command.copy {
+        // Its thumbnails are made again.
+        return AssetMetadata {
+            thumbhash: None,
+            ..copy.metadata.clone()
+        };
+    }
     let facts = command.facts.clone().unwrap_or_default();
     let metadata = AssetMetadata {
         original_filename: command.original_filename.clone(),

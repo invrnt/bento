@@ -1014,6 +1014,7 @@
                 "type": "null"
               }
             ],
+            "description": "Where its files go; the personal space without it.",
             "title": "Space Id"
           }
         },
@@ -1068,6 +1069,7 @@
                 "type": "null"
               }
             ],
+            "description": "New destination, for files found from now on.",
             "title": "Space Id"
           }
         },
@@ -1172,8 +1174,15 @@
             ],
             "title": "Since Ms"
           },
+          "space_ended_files": {
+            "default": 0,
+            "description": "Files whose shared space ended. Choosing a destination now would send them there; without a choice they wait.",
+            "title": "Space Ended Files",
+            "type": "integer"
+          },
           "space_id": {
             "default": "personal",
+            "description": "Where its new files go.",
             "title": "Space Id",
             "type": "string"
           },
@@ -2192,6 +2201,12 @@
           "size_bytes": {
             "title": "Size Bytes",
             "type": "integer"
+          },
+          "space_id": {
+            "default": "personal",
+            "description": "Where its copy is.",
+            "title": "Space Id",
+            "type": "string"
           }
         },
         "required": [
@@ -4408,6 +4423,159 @@
         "title": "SpaceDismissedResponse",
         "type": "object"
       },
+      "SpaceEventAckItem": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_at": {
+            "format": "date-time",
+            "title": "Last At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "count",
+          "last_at"
+        ],
+        "title": "SpaceEventAckItem",
+        "type": "object"
+      },
+      "SpaceEventResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "description": "`YYYY-MM-DD` in the time zone of this device.",
+            "title": "Day",
+            "type": "string"
+          },
+          "id": {
+            "description": "Stable: `<kind>:<user_id>:<day>`.",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "One of `added`, `trashed`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_at": {
+            "title": "Last At",
+            "type": "string"
+          },
+          "notify": {
+            "description": "Post a system notification for it now, then acknowledge it as `notified`.",
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "sample_asset_ids": {
+            "description": "Newest first, at most 50.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sample Asset Ids",
+            "type": "array"
+          },
+          "seen": {
+            "description": "Acknowledged as `seen` on this device and nothing came in since.",
+            "title": "Seen",
+            "type": "boolean"
+          },
+          "user": {
+            "$ref": "#/components/schemas/SpaceEventUserResponse"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "kind",
+          "count",
+          "day",
+          "last_at",
+          "sample_asset_ids",
+          "seen",
+          "notify"
+        ],
+        "title": "SpaceEventResponse",
+        "type": "object"
+      },
+      "SpaceEventUserResponse": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the member's name arrives.",
+            "title": "Name"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "title": "SpaceEventUserResponse",
+        "type": "object"
+      },
+      "SpaceEventsAckRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceEventAckItem"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          },
+          "mark": {
+            "enum": [
+              "seen",
+              "notified"
+            ],
+            "title": "Mark",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mark",
+          "items"
+        ],
+        "title": "SpaceEventsAckRequest",
+        "type": "object"
+      },
+      "SpaceEventsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceEventResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SpaceEventsResponse",
+        "type": "object"
+      },
       "SpaceInviteApprovedResponse": {
         "properties": {
           "name": {
@@ -5133,6 +5301,237 @@
           "error"
         ],
         "title": "SpaceResponse",
+        "type": "object"
+      },
+      "SpaceTransferFailureResponse": {
+        "properties": {
+          "asset_id": {
+            "description": "The original.",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "code"
+        ],
+        "title": "SpaceTransferFailureResponse",
+        "type": "object"
+      },
+      "SpaceTransferRequest": {
+        "properties": {
+          "asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Asset Ids",
+            "type": "array"
+          },
+          "folder_ids": {
+            "description": "Their whole content goes with them, and the tree is kept.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Folder Ids",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "copy",
+              "move"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "target_album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Album Id"
+          },
+          "target_folder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Without it photos are placed by date and files at the root.",
+            "title": "Target Folder Id"
+          },
+          "target_space_id": {
+            "title": "Target Space Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_space_id",
+          "mode"
+        ],
+        "title": "SpaceTransferRequest",
+        "type": "object"
+      },
+      "SpaceTransferResponse": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "copied": {
+            "description": "Items whose copy is in the target space, the done ones included.",
+            "title": "Copied",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "done": {
+            "description": "For a move, items whose original is in the trash of its space.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "failures": {
+            "description": "At most 100.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceTransferFailureResponse"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "description": "One of `copy`, `move`.",
+            "title": "Mode",
+            "type": "string"
+          },
+          "source_space_id": {
+            "title": "Source Space Id",
+            "type": "string"
+          },
+          "state": {
+            "description": "One of `running`, `completed`, `failed`, `cancelled`.",
+            "title": "State",
+            "type": "string"
+          },
+          "target_album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Album Id"
+          },
+          "target_space_id": {
+            "title": "Target Space Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "undoable": {
+            "title": "Undoable",
+            "type": "boolean"
+          },
+          "undone_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undone At"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "state",
+          "total",
+          "done",
+          "failed",
+          "copied",
+          "cancelled",
+          "source_space_id",
+          "target_space_id",
+          "target_album_id",
+          "failures",
+          "undoable",
+          "created_at",
+          "finished_at",
+          "undone_at"
+        ],
+        "title": "SpaceTransferResponse",
+        "type": "object"
+      },
+      "SpaceTransferStartResponse": {
+        "properties": {
+          "accepted": {
+            "description": "Files to copy, those inside the folders included.",
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "transfer_id": {
+            "title": "Transfer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transfer_id",
+          "accepted"
+        ],
+        "title": "SpaceTransferStartResponse",
+        "type": "object"
+      },
+      "SpaceTransfersResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceTransferResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SpaceTransfersResponse",
         "type": "object"
       },
       "SpaceUpdateRequest": {
@@ -12091,6 +12490,196 @@
         ]
       }
     },
+    "/api/spaces/transfer": {
+      "post": {
+        "description": "Copies or moves items of one space to another. At most 2,000 ids.",
+        "operationId": "start_space_transfer_api_spaces_transfer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceTransferStartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Space Transfer",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/transfers": {
+      "get": {
+        "description": "The transfers that are running or can still be undone, newest first.",
+        "operationId": "list_space_transfers_api_spaces_transfers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceTransfersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Space Transfers",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/transfers/{transfer_id}": {
+      "delete": {
+        "description": "Cancels what has not started; what has goes on.",
+        "operationId": "cancel_space_transfer_api_spaces_transfers__transfer_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Space Transfer",
+        "tags": [
+          "spaces"
+        ]
+      },
+      "get": {
+        "operationId": "space_transfer_detail_api_spaces_transfers__transfer_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Space Transfer Detail",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/transfers/{transfer_id}/undo": {
+      "post": {
+        "description": "Restores the originals and trashes the copies this transfer made. May be repeated.",
+        "operationId": "undo_space_transfer_api_spaces_transfers__transfer_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Space Transfer",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
     "/api/spaces/{space_id}": {
       "delete": {
         "description": "Owner only. Deletes the space for everyone.",
@@ -12273,6 +12862,114 @@
           }
         },
         "summary": "Dismiss Space",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/events": {
+      "get": {
+        "description": "What the other members did in the last 30 days, newest first.",
+        "operationId": "list_space_events_api_spaces__space_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceEventsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Space Events",
+        "tags": [
+          "spaces"
+        ]
+      }
+    },
+    "/api/spaces/{space_id}/events/ack": {
+      "post": {
+        "description": "Notes on this device what was shown or announced.",
+        "operationId": "ack_space_events_api_spaces__space_id__events_ack_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceEventsAckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceEventsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ack Space Events",
         "tags": [
           "spaces"
         ]

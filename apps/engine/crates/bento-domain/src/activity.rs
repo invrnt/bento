@@ -35,6 +35,8 @@ crate::str_enum! {
         /// A member this person had verified has other keys now.
         SpaceKeyChanged = "space_key_changed",
         SpaceKeysUnreadable = "space_keys_unreadable",
+        /// Another member sent many items to the trash within a day.
+        SpaceBulkTrash = "space_bulk_trash",
     }
 }
 
@@ -50,6 +52,8 @@ crate::str_enum! {
         OpenSpacePeople = "open_space_people",
         /// `POST /spaces/{space_id}/dismiss`.
         DismissSpace = "dismiss_space",
+        /// The trash of `space_id`.
+        OpenSpaceTrash = "open_space_trash",
         None = "none",
     }
 }

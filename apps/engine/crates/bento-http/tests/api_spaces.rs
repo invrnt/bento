@@ -73,6 +73,21 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
         ("GET", "/spaces/joins", None),
         ("GET", "/spaces/joins/join_a", None),
         ("DELETE", "/spaces/joins/join_a", None),
+        ("GET", "/spaces/spc_a/events", None),
+        (
+            "POST",
+            "/spaces/spc_a/events/ack",
+            Some(json!({"mark": "seen", "items": []})),
+        ),
+        (
+            "POST",
+            "/spaces/transfer",
+            Some(json!({"asset_ids": ["asset_a"], "target_space_id": "spc_a", "mode": "copy"})),
+        ),
+        ("GET", "/spaces/transfers", None),
+        ("GET", "/spaces/transfers/xfer_a", None),
+        ("DELETE", "/spaces/transfers/xfer_a", None),
+        ("POST", "/spaces/transfers/xfer_a/undo", None),
     ] {
         let answer = app.request(method, &format!("/api{path}"), body).await;
         assert_eq!(
@@ -96,6 +111,9 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
         ("POST", "/spaces/spc_a/invites/inv_a/reject"),
         ("POST", "/spaces/joins/preview"),
         ("POST", "/spaces/joins"),
+        ("GET", "/spaces/spc_a/events?limit=x"),
+        ("POST", "/spaces/spc_a/events/ack"),
+        ("POST", "/spaces/transfer"),
     ] {
         for body in [Some(wrong.clone()), Some(json!([])), None] {
             app.request(method, &format!("/api{path}"), body)

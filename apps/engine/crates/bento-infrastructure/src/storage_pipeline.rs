@@ -43,7 +43,8 @@ use bento_adapters::repositories::ids::new_id;
 use bento_adapters::repositories::takeout_imports::SQLiteTakeoutImportRepository;
 use bento_adapters::repositories::thumbnail_packs::SQLiteThumbnailPackCatalog;
 use bento_adapters::repositories::{
-    SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository, SqlAssetSourceRepository,
+    SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository, SQLiteSpaceTransferRepository,
+    SqlAssetSourceRepository,
 };
 use bento_adapters::search::sqlite_fts::SQLiteFTSSearchIndex;
 use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
@@ -81,6 +82,7 @@ use bento_application::photo_versions::PhotoVersionService;
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
 use bento_application::spaces::access::SpaceAccess;
 use bento_application::spaces::lifecycle::notices::SpaceNotice;
+use bento_application::spaces::transfer::{SpaceTransferDeps, SpaceTransferService};
 use bento_application::storage_maintenance::{
     BlobCacheMaintenancePort, MaintenanceStoreProvider, StorageMaintenanceService,
 };
@@ -100,6 +102,7 @@ use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
 use bento_domain::jobs::{Job, JobType};
 use bento_domain::search::{SearchQuery, SearchResults};
 use bento_domain::settings::SettingSource;
+use bento_domain::space_transfer::TRANSFER_ID_PREFIX;
 use bento_domain::spaces::SpaceScope;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_domain::sync::SyncStatus;
@@ -160,6 +163,8 @@ pub struct StoragePipelineComponents {
     pub orphan_sweeper: Arc<dyn OrphanBlobSweeperPort>,
     /// Google Takeout imports (`docs/api/takeout-import-contract.md`).
     pub takeout: Arc<TakeoutImportService>,
+    /// Copies and moves between spaces (`docs/api/shared-spaces-contract.md` § 7).
+    pub transfers: Arc<SpaceTransferService>,
 }
 
 impl StoragePipelineComponents {
@@ -445,6 +450,7 @@ pub fn build_storage_pipeline(
             // TODO(application owner): BackupService takes a static id; the vault device id is only known async.
             device_id: Some(device_id),
             notifier: Some(services::get_notifier(settings)),
+            spaces: spaces.clone(),
             ..BackupServiceOptions::default()
         },
     ));
@@ -544,7 +550,7 @@ pub fn build_storage_pipeline(
     ));
     let files = Arc::new(
         AssetFileQueryService::new(assets.clone(), blob_refs_port, manifest.clone(), clock_port.clone())
-            .with_spaces(spaces),
+            .with_spaces(spaces.clone()),
     );
 
     let playback = Arc::new(VideoPlaybackService::new(
@@ -599,6 +605,46 @@ pub fn build_storage_pipeline(
         Arc::new(|| new_id(TAKEOUT_IMPORT_ID_PREFIX)),
     ));
 
+    let transfer_settings = settings.clone();
+    let transfer_dir = data_dir.clone();
+    let budget_settings = settings.clone();
+    let uploads = pipeline.clone();
+    let stays_here = is_local(settings);
+    let transfers = Arc::new(SpaceTransferService::new(SpaceTransferDeps {
+        transfers: Arc::new(SQLiteSpaceTransferRepository::new(factory.clone())),
+        assets: assets.clone(),
+        folders: folders.clone(),
+        albums: Arc::new(SQLiteAlbumRepository::new(factory.clone())),
+        content: content.clone(),
+        ingestion: ingestion.clone(),
+        drive: drive.clone(),
+        trash: trash.clone(),
+        jobs: jobs.clone(),
+        clock: clock_port.clone(),
+        spaces,
+        temp_dir: data_dir.join("cache").join("transfers"),
+        free_bytes: Arc::new(move || {
+            services::get_device_conditions(&transfer_settings)
+                .snapshot()
+                .storage_free_bytes
+                .or_else(|| bento_adapters::storage::free_bytes(&transfer_dir))
+        }),
+        staged: if is_local(settings) {
+            None
+        } else {
+            Some(Arc::new(SQLiteStagedUploads::new(factory.clone())))
+        },
+        staging_budget: Arc::new(move || {
+            staging_budget_bytes(
+                services::get_device_conditions(&budget_settings)
+                    .snapshot()
+                    .storage_free_bytes,
+            )
+        }),
+        remote_ready: Arc::new(move || stays_here || uploads.remote_available()),
+        next_id: Arc::new(|| new_id(TRANSFER_ID_PREFIX)),
+    }));
+
     let components = Arc::new(StoragePipelineComponents {
         settings: settings.clone(),
         data_dir,
@@ -631,6 +677,7 @@ pub fn build_storage_pipeline(
         playback,
         orphan_sweeper,
         takeout,
+        transfers,
     });
     let _ = holder.set(Arc::downgrade(&components));
     Ok(components)
@@ -908,8 +955,8 @@ struct BackupFiles(Arc<SQLiteBackupFileRepository>);
 
 #[async_trait]
 impl BackupFileStorePort for BackupFiles {
-    async fn pending(&self, limit: i64) -> Result<Vec<BackupFile>, DomainError> {
-        self.0.pending(limit).await
+    async fn pending(&self, limit: i64, open: &[String]) -> Result<Vec<BackupFile>, DomainError> {
+        self.0.pending(limit, open).await
     }
 
     async fn counts(&self, source_id: &str) -> Result<HashMap<String, i64>, DomainError> {
@@ -943,6 +990,14 @@ impl BackupFileStorePort for BackupFiles {
 
     async fn requeue_failed(&self, source_id: &str, at: DateTime<Utc>) -> Result<i64, DomainError> {
         self.0.requeue_failed(source_id, at).await
+    }
+
+    async fn lost(&self, source_id: &str, mounted: &[String]) -> Result<i64, DomainError> {
+        self.0.lost(source_id, mounted).await
+    }
+
+    async fn resume_ended(&self, source_id: &str, mounted: &[String], at: DateTime<Utc>) -> Result<i64, DomainError> {
+        self.0.resume_ended(source_id, mounted, at).await
     }
 }
 
@@ -1001,8 +1056,13 @@ struct FolderLookup(SQLiteFolderLookup);
 
 #[async_trait]
 impl BackupFolderLookupPort for FolderLookup {
-    async fn find_child(&self, parent_id: Option<&str>, name: &str) -> Result<Option<String>, DomainError> {
-        self.0.find_child(parent_id, name).await
+    async fn find_child(
+        &self,
+        space_id: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Option<String>, DomainError> {
+        self.0.find_child(space_id, parent_id, name).await
     }
 }
 
@@ -1023,8 +1083,12 @@ impl MediaBackupCatalogPort for MediaBackupCatalog {
         self.0.done_media_files(source_ids).await
     }
 
-    async fn verified_originals(&self, asset_ids: &[String]) -> Result<HashMap<String, String>, DomainError> {
-        self.0.verified_originals(asset_ids).await
+    async fn verified_originals(
+        &self,
+        asset_ids: &[String],
+        scope: &SpaceScope,
+    ) -> Result<HashMap<String, String>, DomainError> {
+        self.0.verified_originals(asset_ids, scope).await
     }
 
     async fn mark_freed(&self, source_ids: &[String], media_ids: &[String]) -> Result<i64, DomainError> {

@@ -12,12 +12,14 @@
 //! - `ended.rs`: `leave`, `delete`, `dismiss`, lost access, `purge_ended`, `forget_all`.
 //! - `reconcile.rs`: `reconcile`, `overview`, `sync_statuses`.
 //! - `notices.rs`: `notices` (Activity).
+//! - `news.rs`: `events`, `mark_events` (what others did).
 
 pub mod create;
 pub mod ended;
 pub mod invites;
 pub mod joins;
 pub mod members;
+pub mod news;
 pub mod notices;
 pub mod reconcile;
 pub mod steps;
@@ -32,11 +34,12 @@ use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceRole, SpaceRow, is_shared_spa
 use bento_domain::sync::SyncState;
 use bento_domain::sync_state::{CAPTURE, LOOP, SPACE_SYNC_REQUESTED_AT};
 use bento_domain::vault::isoformat;
+use bento_ports::device::TimeZonePort;
 use bento_ports::key_store::KeyStorePort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{SpaceCryptoPort, VaultCryptoPort};
 use bento_ports::spaces::{
-    SpaceCleanupPort, SpaceContext, SpaceInviteRepositoryPort, SpaceRegistryPort, SpaceRepositoryPort,
+    SpaceCleanupPort, SpaceContext, SpaceInviteRepositoryPort, SpaceNewsPort, SpaceRegistryPort, SpaceRepositoryPort,
     SpaceSessionPort, SpaceTransportPort,
 };
 use bento_ports::sync::{SyncOutboxStorePort, SyncStateStorePort};
@@ -86,6 +89,7 @@ pub struct SharedSpacesDeps {
     pub registry: Arc<dyn SpaceRegistryPort>,
     pub invites: Arc<dyn SpaceInviteRepositoryPort>,
     pub cleanup: Arc<dyn SpaceCleanupPort>,
+    pub news: Arc<dyn SpaceNewsPort>,
     /// Channels, members and links.
     pub telegram: Arc<dyn SpaceTransportPort>,
     /// The spaces' Sync channels (invitation documents).
@@ -98,6 +102,8 @@ pub struct SharedSpacesDeps {
     /// The personal space's sync state (`SPACE_STEPS`).
     pub state: Arc<dyn SyncStateStorePort>,
     pub clock: Arc<dyn ClockPort>,
+    /// The days of the news are those of this device.
+    pub time_zone: Arc<dyn TimeZonePort>,
     /// `public_site_url`; empty when there is none (links then have no web form).
     pub site_url: String,
 }
@@ -126,6 +132,8 @@ pub struct SharedSpaces {
     steps: StepStore,
     notes: NoteStore,
     lock: tokio::sync::Mutex<()>,
+    /// Held while the marks of the news are read and written: never waits for the network, as `lock` may.
+    marking: tokio::sync::Mutex<()>,
 }
 
 pub fn vault_not_ready() -> DomainError {
@@ -139,6 +147,7 @@ impl SharedSpaces {
             notes: NoteStore::new(deps.state.clone()),
             deps,
             lock: tokio::sync::Mutex::new(()),
+            marking: tokio::sync::Mutex::new(()),
         }
     }
 

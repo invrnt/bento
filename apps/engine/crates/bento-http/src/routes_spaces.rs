@@ -1,4 +1,5 @@
-//! `/spaces`: shared spaces, their members, invitations and joins (`docs/api/shared-spaces-contract.md` §§ 4-6).
+//! `/spaces`: shared spaces, their members, invitations and joins, what others did in them, and copies and moves between
+//! spaces (`docs/api/shared-spaces-contract.md` §§ 4-8).
 //!
 //! An invitation link is a secret: only the invitation routes return it (never cached), and no error, log or
 //! validation message repeats the one a request carries.
@@ -13,6 +14,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
@@ -21,10 +23,13 @@ use bento_application::spaces::directory::{SpaceChanges, SpaceDirectory};
 use bento_application::spaces::lifecycle::SharedSpaces;
 use bento_application::spaces::lifecycle::invites::{InviteView, RequestApproval, RequestKeys};
 use bento_application::spaces::lifecycle::members::MemberView;
+use bento_application::spaces::transfer::{SpaceTransferService, StartTransferCommand, TransferView};
 use bento_domain::errors::DomainError;
 use bento_domain::space_invites::{
     JoinPreview, JoinRow, SPACE_GRANT_INVALID, SPACES_DISABLED, SpaceOverview, grant_invalid, invite_error,
 };
+use bento_domain::space_news::{DEFAULT_SPACE_NEWS, MAX_SPACE_NEWS, SeenNews, SpaceNews, SpaceNewsMark};
+use bento_domain::space_transfer::TransferMode;
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_infrastructure::spaces::SpacesRuntime;
 
@@ -33,8 +38,9 @@ use crate::qr::{QrMatrix, qr_matrix};
 use crate::routes_account;
 use crate::routes_common::{
     self, OptionalValidJson, QueryParams, ValidJson, Validate, ValidationIssue, body_loc, check_list_len, isoformat,
-    isoformat_opt, ok_json, request_validation_response,
+    isoformat_opt, ok_json, request_validation_response, respond_with_status,
 };
+use crate::routes_content::pipeline;
 use crate::routes_sync::{_bootstrap, _error, SyncBootstrapResponse, SyncErrorResponse};
 
 /// Ten emojis are shown; a longer list is not one.
@@ -296,6 +302,108 @@ pub struct SpaceLinkRequest {
 
 impl Validate for SpaceLinkRequest {}
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceEventUserResponse {
+    pub user_id: i64,
+    /// `None` until the member's name arrives.
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceEventResponse {
+    pub id: String,
+    pub user: SpaceEventUserResponse,
+    pub kind: String,
+    pub count: i64,
+    /// `YYYY-MM-DD`, in this device's time zone.
+    pub day: String,
+    pub last_at: String,
+    pub sample_asset_ids: Vec<String>,
+    pub seen: bool,
+    pub notify: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceEventsResponse {
+    pub items: Vec<SpaceEventResponse>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceEventAckItem {
+    pub id: String,
+    pub count: i64,
+    pub last_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceEventsAckRequest {
+    pub mark: SpaceNewsMark,
+    pub items: Vec<SpaceEventAckItem>,
+}
+
+impl Validate for SpaceEventsAckRequest {
+    fn validate(&self, issues: &mut Vec<ValidationIssue>) {
+        check_list_len(issues, "items", self.items.len(), None, Some(MAX_SPACE_NEWS), || {
+            serde_json::Value::Null
+        });
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpaceTransferRequest {
+    #[serde(default)]
+    pub asset_ids: Vec<String>,
+    #[serde(default)]
+    pub folder_ids: Vec<String>,
+    pub target_space_id: String,
+    #[serde(default)]
+    pub target_folder_id: Option<String>,
+    #[serde(default)]
+    pub target_album_id: Option<String>,
+    pub mode: TransferMode,
+}
+
+impl Validate for SpaceTransferRequest {}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceTransferStartResponse {
+    pub transfer_id: String,
+    pub accepted: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceTransferFailureResponse {
+    pub asset_id: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceTransferResponse {
+    pub id: String,
+    pub mode: String,
+    pub state: String,
+    pub total: i64,
+    /// Finished items; for a move, those whose original is in the trash.
+    pub done: i64,
+    pub failed: i64,
+    /// Items whose copy is in the target space, `done` ones included.
+    pub copied: i64,
+    pub cancelled: i64,
+    pub source_space_id: String,
+    pub target_space_id: String,
+    pub target_album_id: Option<String>,
+    pub failures: Vec<SpaceTransferFailureResponse>,
+    pub undoable: bool,
+    pub created_at: String,
+    pub finished_at: Option<String>,
+    pub undone_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SpaceTransfersResponse {
+    pub items: Vec<SpaceTransferResponse>,
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/spaces", get(list_spaces).post(create_space))
@@ -306,6 +414,15 @@ pub fn router() -> Router<AppState> {
             "/spaces/{space_id}",
             get(space_detail).patch(update_space).delete(delete_space),
         )
+        .route("/spaces/transfer", post(start_transfer))
+        .route("/spaces/transfers", get(list_transfers))
+        .route(
+            "/spaces/transfers/{transfer_id}",
+            get(transfer_detail).delete(cancel_transfer),
+        )
+        .route("/spaces/transfers/{transfer_id}/undo", post(undo_transfer))
+        .route("/spaces/{space_id}/events", get(list_events))
+        .route("/spaces/{space_id}/events/ack", post(ack_events))
         .route("/spaces/{space_id}/leave", post(leave_space))
         .route("/spaces/{space_id}/dismiss", post(dismiss_space))
         .route("/spaces/{space_id}/repair", post(repair_space))
@@ -699,6 +816,142 @@ pub async fn cancel_join(Spaces(runtime): Spaces, Path(join_id): Path<String>, h
     _respond(&headers, result)
 }
 
+// What others did ---------------------------------------------------------------------------------------------
+
+pub async fn list_events(
+    Spaces(runtime): Spaces,
+    Path(space_id): Path<String>,
+    query: QueryParams,
+    headers: HeaderMap,
+) -> Response {
+    let limit = match query.bounded_integer("limit", DEFAULT_SPACE_NEWS as i64, Some(1), Some(MAX_SPACE_NEWS as i64)) {
+        Ok(limit) => limit as usize,
+        Err(issue) => return request_validation_response(&[issue]),
+    };
+    let result = async { _events(&runtime, &space_id, limit).await }.await;
+    _respond(&headers, result)
+}
+
+pub async fn ack_events(
+    Spaces(runtime): Spaces,
+    Path(space_id): Path<String>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceEventsAckRequest>,
+) -> Response {
+    let result = async {
+        let entries: Vec<SeenNews> = body
+            .items
+            .into_iter()
+            .map(|item| SeenNews {
+                id: item.id,
+                count: item.count,
+                last_at: item.last_at,
+            })
+            .collect();
+        runtime.spaces.mark_events(&space_id, body.mark, &entries).await?;
+        _events(&runtime, &space_id, DEFAULT_SPACE_NEWS).await
+    }
+    .await;
+    _respond(&headers, result)
+}
+
+async fn _events(runtime: &SpacesRuntime, space_id: &str, limit: usize) -> Result<SpaceEventsResponse, DomainError> {
+    let news = runtime.spaces.events(space_id, limit).await?;
+    Ok(SpaceEventsResponse {
+        items: news.into_iter().map(_event_response).collect(),
+    })
+}
+
+// Copies and moves --------------------------------------------------------------------------------------------
+
+pub async fn start_transfer(
+    Spaces(_): Spaces,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<SpaceTransferRequest>,
+) -> Response {
+    let command = StartTransferCommand {
+        asset_ids: body.asset_ids,
+        folder_ids: body.folder_ids,
+        target_space_id: body.target_space_id,
+        target_folder_id: body.target_folder_id,
+        target_album_id: body.target_album_id,
+        mode: body.mode,
+    };
+    let result = _transfer(&state, move |transfers| async move { transfers.start(command).await })
+        .await
+        .map(|started| SpaceTransferStartResponse {
+            transfer_id: started.transfer_id,
+            accepted: started.accepted,
+        });
+    respond_with_status(StatusCode::ACCEPTED, &headers, result, _error_response)
+}
+
+pub async fn list_transfers(Spaces(_): Spaces, State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = _transfer(&state, |transfers| async move { transfers.list().await }).await;
+    _respond(
+        &headers,
+        result.map(|views| SpaceTransfersResponse {
+            items: views.into_iter().map(_transfer_response).collect(),
+        }),
+    )
+}
+
+pub async fn transfer_detail(
+    Spaces(_): Spaces,
+    Path(transfer_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = _transfer(
+        &state,
+        move |transfers| async move { transfers.get(&transfer_id).await },
+    )
+    .await;
+    _respond(&headers, result.map(_transfer_response))
+}
+
+pub async fn cancel_transfer(
+    Spaces(_): Spaces,
+    Path(transfer_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = _transfer(
+        &state,
+        move |transfers| async move { transfers.cancel(&transfer_id).await },
+    )
+    .await;
+    _respond(&headers, result.map(_transfer_response))
+}
+
+pub async fn undo_transfer(
+    Spaces(_): Spaces,
+    Path(transfer_id): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let result = _transfer(
+        &state,
+        move |transfers| async move { transfers.undo(&transfer_id).await },
+    )
+    .await;
+    _respond(&headers, result.map(_transfer_response))
+}
+
+/// On its own task, as `_carry_out`: a client that stops waiting does not cut it in half.
+async fn _transfer<T, F, Fut>(state: &AppState, work: F) -> Result<T, DomainError>
+where
+    T: Send + 'static,
+    F: FnOnce(Arc<SpaceTransferService>) -> Fut,
+    Fut: Future<Output = Result<T, DomainError>> + Send + 'static,
+{
+    let work = work(pipeline(state)?.transfers.clone());
+    tokio::spawn(work)
+        .await
+        .map_err(|_| DomainError::storage_unavailable("space_transfer"))?
+}
+
 // Helpers -----------------------------------------------------------------------------------------------------
 
 /// The shared spaces of this process; answers `spaces_disabled` without them. First argument of every handler but the
@@ -826,6 +1079,52 @@ pub fn _member_response(member: &MemberView) -> SpaceMemberResponse {
         verified: member.verified,
         safety_emojis: member.safety_emojis.clone(),
         key_changed: member.key_changed,
+    }
+}
+
+fn _event_response(news: SpaceNews) -> SpaceEventResponse {
+    SpaceEventResponse {
+        id: news.id,
+        user: SpaceEventUserResponse {
+            user_id: news.user.user_id,
+            name: news.user.name,
+        },
+        kind: news.kind.as_str().to_string(),
+        count: news.count,
+        day: news.day.to_string(),
+        last_at: isoformat(&news.last_at),
+        sample_asset_ids: news.sample_asset_ids,
+        seen: news.seen,
+        notify: news.notify,
+    }
+}
+
+fn _transfer_response(view: TransferView) -> SpaceTransferResponse {
+    let transfer = view.transfer;
+    SpaceTransferResponse {
+        id: transfer.id,
+        mode: transfer.mode.as_str().to_string(),
+        state: view.state.as_str().to_string(),
+        total: view.counts.total(),
+        done: view.counts.done,
+        failed: view.counts.failed,
+        copied: view.counts.copied(),
+        cancelled: view.counts.cancelled,
+        source_space_id: transfer.source_space_id,
+        target_space_id: transfer.target_space_id,
+        target_album_id: transfer.target_album_id,
+        failures: view
+            .failures
+            .into_iter()
+            .map(|item| SpaceTransferFailureResponse {
+                asset_id: item.source_asset_id,
+                code: item.error.unwrap_or_else(|| "internal_error".to_string()),
+            })
+            .collect(),
+        undoable: view.undoable,
+        created_at: isoformat(&transfer.created_at),
+        finished_at: isoformat_opt(transfer.finished_at.as_ref()),
+        undone_at: isoformat_opt(transfer.undone_at.as_ref()),
     }
 }
 

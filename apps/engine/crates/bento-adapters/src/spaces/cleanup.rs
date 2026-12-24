@@ -17,7 +17,7 @@ use async_trait::async_trait;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 
-use bento_domain::backup::BackupFileState;
+use bento_domain::backup::{BackupFileState, SPACE_ENDED};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobStatus;
 use bento_domain::spaces::{SpaceState, is_shared_space_id};
@@ -69,13 +69,9 @@ const ASSET_POINTERS: &[(&str, &str)] = &[
 ];
 
 /// What is left once assets, blobs and upload sessions are gone, children first (`?1` is the space).
-/// `space_sync_state` is not here: it goes last.
+/// `space_sync_state` is not here: it goes last. Neither are the backup sources of the space: they stay, paused, until
+/// the person chooses where their files go now.
 const SPACE_TABLES: &[(&str, &str)] = &[
-    (
-        "backup_files",
-        "source_id IN (SELECT id FROM backup_sources WHERE space_id = ?1)",
-    ),
-    ("backup_sources", "space_id = ?1"),
     (
         "content_import_items",
         "import_id IN (SELECT id FROM content_imports WHERE space_id = ?1)",
@@ -109,7 +105,8 @@ const SPACE_TABLES: &[(&str, &str)] = &[
     ("space_members", "space_id = ?1"),
 ];
 
-/// Tables whose rows of a space make `needs_cleanup` true (every table with a library `space_id` but `space_joins`).
+/// Tables whose rows of a space make `needs_cleanup` true (every table with a library `space_id` but
+/// `space_joins`, `backup_sources` and `backup_files`).
 const MARKER_TABLES: &[&str] = &[
     "space_sync_state",
     "assets",
@@ -118,7 +115,6 @@ const MARKER_TABLES: &[&str] = &[
     "albums",
     "thumbnail_packs",
     "upload_sessions",
-    "backup_sources",
     "content_imports",
     "sync_outbox",
     "sync_field_clocks",
@@ -559,11 +555,7 @@ fn delete_asset_rows(conn: &Connection, space_id: &str, assets: &[String]) -> Re
         params![ids, JobStatus::Running.as_str()],
     )
     .map_err(sql_error)?;
-    conn.execute(
-        &format!("UPDATE backup_files SET state = ?2, asset_id = NULL WHERE asset_id {IN_IDS}"),
-        params![ids, BackupFileState::Skipped.as_str()],
-    )
-    .map_err(sql_error)?;
+    release_backup_files(conn, &ids)?;
     for (table, column) in ASSET_POINTERS {
         conn.execute(
             &format!("UPDATE {table} SET {column} = NULL WHERE {column} {IN_IDS}"),
@@ -586,6 +578,62 @@ fn delete_asset_rows(conn: &Connection, space_id: &str, assets: &[String]) -> Re
         .map_err(sql_error)?;
     Ok(())
 }
+
+/// The copies of these backed-up files are gone. Only a source that goes to the personal space sends them there by
+/// itself: another shared space was not chosen for them, so they wait for an explicit choice (`space_ended`). What
+/// somebody had deleted stays deleted, and a freed original stays freed.
+fn release_backup_files(conn: &Connection, ids: &str) -> Result<(), DomainError> {
+    let trashed = "EXISTS (SELECT 1 FROM assets a WHERE a.id = backup_files.asset_id AND a.deleted_at IS NOT NULL)";
+    conn.execute(
+        &format!(
+            "UPDATE backup_files SET \
+             state = CASE WHEN state <> ?2 THEN state WHEN {GOES_HOME} AND NOT {trashed} THEN ?3 ELSE ?4 END, \
+             error_code = CASE WHEN state <> ?2 THEN error_code WHEN {GOES_HOME} OR {trashed} THEN NULL ELSE ?5 END, \
+             pinned = CASE WHEN state = ?2 AND {GOES_HOME} THEN 1 ELSE pinned END, \
+             space_id = CASE WHEN state = ?2 AND {GOES_HOME} THEN NULL ELSE space_id END, \
+             asset_id = NULL WHERE asset_id {IN_IDS}"
+        ),
+        params![
+            ids,
+            BackupFileState::Done.as_str(),
+            BackupFileState::Pending.as_str(),
+            BackupFileState::Skipped.as_str(),
+            SPACE_ENDED
+        ],
+    )
+    .map_err(sql_error)?;
+    Ok(())
+}
+
+/// Files that had no copy in the space yet: the ones waiting to go there follow the same rule, and what the source
+/// skips on purpose stays skipped.
+fn hand_over_waiting_files(conn: &Connection, space_id: &str) -> Result<(), DomainError> {
+    let waiting = "(state <> ?4 OR coalesce(error_code, '') = ?5)";
+    conn.execute(
+        &format!(
+            "UPDATE backup_files SET \
+             state = CASE WHEN NOT {waiting} THEN state WHEN {GOES_HOME} THEN ?3 ELSE ?4 END, \
+             error_code = CASE WHEN NOT {waiting} THEN error_code WHEN {GOES_HOME} THEN NULL ELSE ?5 END, \
+             pinned = CASE WHEN {waiting} AND {GOES_HOME} THEN 1 ELSE pinned END, \
+             space_id = CASE WHEN {GOES_HOME} THEN NULL ELSE space_id END \
+             WHERE space_id = ?1 AND state NOT IN (?2, ?6)"
+        ),
+        params![
+            space_id,
+            BackupFileState::Done.as_str(),
+            BackupFileState::Pending.as_str(),
+            BackupFileState::Skipped.as_str(),
+            SPACE_ENDED,
+            BackupFileState::Freed.as_str()
+        ],
+    )
+    .map_err(sql_error)?;
+    Ok(())
+}
+
+/// The source of a backup file goes to the personal space.
+const GOES_HOME: &str =
+    "coalesce((SELECT s.space_id = 'personal' FROM backup_sources s WHERE s.id = backup_files.source_id), 0)";
 
 /// Rows of the vector search tables, which exist only once smart search has run.
 fn delete_vectors(conn: &Connection, assets: &[String]) -> Result<(), DomainError> {
@@ -681,9 +729,7 @@ const SPACE_JOBS: &str = concat!(
     payload!("space_id"),
     " = ?1 OR (asset_id IS NULL AND (",
     payload!("blob_id"),
-    " IN (SELECT id FROM blob_refs WHERE space_id = ?1) OR ",
-    payload!("source_id"),
-    " IN (SELECT id FROM backup_sources WHERE space_id = ?1))))"
+    " IN (SELECT id FROM blob_refs WHERE space_id = ?1))))"
 );
 
 /// Journal events that name one of the space's assets in their payload.
@@ -734,6 +780,11 @@ impl SpaceCleanupPort for SQLiteSpaceCleanup {
         self.delete_rows(space_id, "manifest_events", SPACE_EVENTS).await?;
         while self.purge_assets(space_id).await? {}
         while self.purge_blobs(space_id).await? {}
+        let ended = space_id.to_owned();
+        run_blocking(&self.db, move |db| {
+            purge_session(db, &ended, |conn| hand_over_waiting_files(conn, &ended))
+        })
+        .await?;
         self.purge_blob_directories(space_id).await?;
         self.purge_upload_sessions(space_id).await?;
         self.purge_journals(space_id).await?;

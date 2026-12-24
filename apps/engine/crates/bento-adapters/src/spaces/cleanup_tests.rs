@@ -86,8 +86,8 @@ INSERT INTO manifest_events (id, type, entity_type, entity_id, payload, created_
   VALUES ('evt_{tag}_f', 'folder_created', 'folder', 'fld_{tag}', '{}', '{at}');
 INSERT INTO backup_sources (id, path, label, created_at, updated_at, space_id)
   VALUES ('src_{tag}', '/home/user/{tag}', '{tag}', '{at}', '{at}', '{space}');
-INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, asset_id, state, updated_at)
-  VALUES ('src_{tag}', '{tag}.pdf', 3, 1, 'asset_{tag}', 'uploaded', '{at}');
+INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, asset_id, state, updated_at, space_id)
+  VALUES ('src_{tag}', '{tag}.pdf', 3, 1, 'asset_{tag}', 'done', '{at}', nullif('{space}', 'personal'));
 INSERT INTO upload_sessions (id, asset_id, blob_ref_id, source_path, blob_kind, epoch, file_salt, nonce_prefix,
     segment_size, plaintext_size, ciphertext_size, completed_parts, state, created_at, updated_at, space_id)
   VALUES ('upl_{tag}', NULL, 'pack_blob_{tag}', '{data}/outside_{tag}', 'original', 1, x'00', x'00', 1, 1, 1, '[]',
@@ -193,6 +193,16 @@ impl Fixture {
         self.root().join(format!("outside_{tag}"))
     }
 
+    /// `<name> <state> <error> <asset> <destination>`, and `pinned`, of the files of a backup folder.
+    fn backup_files(&self, tag: &str) -> Vec<String> {
+        self.db.strings(&format!(
+            "SELECT relative_path || ' ' || state || ' ' || coalesce(error_code, '-') || ' ' || \
+             coalesce(asset_id, '-') || ' ' || coalesce(space_id, 'personal') || CASE pinned WHEN 1 THEN ' pinned' ELSE '' \
+             END FROM backup_files \
+             WHERE source_id = 'src_{tag}' ORDER BY relative_path"
+        ))
+    }
+
     fn set_state(&self, space: &str, state: &str) {
         self.db
             .exec(&format!("UPDATE spaces SET state = '{state}' WHERE id = '{space}'"));
@@ -234,15 +244,15 @@ impl Fixture {
             .any(|column| REFERENCES.contains(&column.as_str()))
     }
 
-    /// Nothing of `GONE` but its row and its joins.
+    /// Nothing of `GONE` but its row, its joins and the person's own backup folders.
     fn assert_gone(&self) {
         for (table, rows) in self.rows() {
-            if ["spaces", "space_joins"].contains(&table.as_str()) {
+            if ["spaces", "space_joins", "backup_sources", "backup_files"].contains(&table.as_str()) {
                 continue;
             }
             for row in rows {
                 assert!(
-                    !row.contains("GONE") || row.contains("space_unmount"),
+                    !row.contains("GONE") || row.contains("space_unmount") || row.contains("backup_scan"),
                     "{table} still has {row}"
                 );
             }
@@ -291,6 +301,12 @@ async fn purge_leaves_nothing_of_the_space_and_everything_of_the_others() {
     }
     assert_eq!(after["spaces"], before["spaces"]);
     assert_eq!(after["space_joins"], before["space_joins"]);
+    // The backup folder waits for a new destination, and so do the files that were only in the space.
+    assert_eq!(after["backup_sources"], before["backup_sources"]);
+    assert_eq!(
+        fixture.backup_files("GONE"),
+        [format!("GONE.pdf skipped space_ended - {GONE}")]
+    );
     assert!(after["jobs"].iter().any(|row| row.contains("job_unmount")));
     // Rows of the person's own imports stay, without the asset.
     assert_eq!(after["inbox_items"].len(), 3);
@@ -316,6 +332,50 @@ async fn purge_leaves_nothing_of_the_space_and_everything_of_the_others() {
         0
     );
     assert_eq!(fixture.db.count("SELECT COUNT(*) FROM pragma_foreign_key_check"), 0);
+}
+
+/// Only the personal space takes them without asking. A source that goes to another shared space by now never sends it
+/// what was meant for this one.
+#[tokio::test]
+async fn files_of_an_ended_space_go_home_or_wait_for_a_choice() {
+    for destination in ["personal", KEEP] {
+        let fixture = Fixture::new();
+        fixture.db.exec(&format!(
+            "UPDATE backup_sources SET space_id = '{destination}' WHERE id = 'src_GONE'; \
+             UPDATE assets SET deleted_at = '2026-01-02' WHERE id = 'asset_GONE_old'; \
+             INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, asset_id, state, error_code, \
+             updated_at, space_id) VALUES \
+             ('src_GONE', 'deleted.pdf', 3, 1, 'asset_GONE_old', 'done', NULL, '2026-01-01', '{GONE}'), \
+             ('src_GONE', 'freed.pdf', 3, 1, NULL, 'freed', NULL, '2026-01-01', '{GONE}'), \
+             ('src_GONE', 'mine.pdf', 3, 1, 'asset_MINE', 'done', NULL, '2026-01-01', NULL), \
+             ('src_GONE', 'old.pdf', 3, 1, NULL, 'skipped', 'before_since', '2026-01-01', '{GONE}'), \
+             ('src_GONE', 'waiting.pdf', 3, 1, NULL, 'failed', 'x', '2026-01-01', '{GONE}')"
+        ));
+
+        fixture.cleanup.purge(GONE).await.unwrap();
+
+        let expected = if destination == "personal" {
+            [
+                "GONE.pdf pending - - personal pinned".to_owned(),
+                // Somebody deleted it: the backup does not bring it back.
+                "deleted.pdf skipped - - personal pinned".to_owned(),
+                format!("freed.pdf freed - - {GONE}"),
+                "mine.pdf done - asset_MINE personal".to_owned(),
+                "old.pdf skipped before_since - personal".to_owned(),
+                "waiting.pdf pending - - personal pinned".to_owned(),
+            ]
+        } else {
+            [
+                format!("GONE.pdf skipped space_ended - {GONE}"),
+                format!("deleted.pdf skipped - - {GONE}"),
+                format!("freed.pdf freed - - {GONE}"),
+                "mine.pdf done - asset_MINE personal".to_owned(),
+                format!("old.pdf skipped before_since - {GONE}"),
+                format!("waiting.pdf skipped space_ended - {GONE}"),
+            ]
+        };
+        assert_eq!(fixture.backup_files("GONE"), expected, "{destination}");
+    }
 }
 
 #[tokio::test]
