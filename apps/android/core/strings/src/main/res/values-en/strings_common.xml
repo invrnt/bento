@@ -79,6 +79,10 @@
 
     <string name="common_plaintext_share">An unencrypted copy will be shared.</string>
     <string name="common_plaintext_telegram">Telegram will receive an unencrypted copy in that chat.</string>
+    <string name="common_telegram_sending">Sending to “%1$s”… A long video takes a few minutes.</string>
+    <string name="common_telegram_sent_instantly">Sent instantly to “%1$s”</string>
+    <string name="common_telegram_light_version">Send the lighter version</string>
+    <string name="common_telegram_light_version_summary">The video in 720p: uploads much faster and uses less data.</string>
     <string name="common_plaintext_open_with">The other app will receive an unencrypted copy.</string>
     <string name="common_plaintext_save_to_phone">An unencrypted copy will be saved on your phone, outside Bento.</string>
     <string name="common_plaintext_dont_show_again">Don’t show again</string>

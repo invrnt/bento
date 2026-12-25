@@ -9,10 +9,12 @@ use async_trait::async_trait;
 use bento_adapters::fake_telegram::{DocumentUpload, FAKE_USER, PostMessageOptions};
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::repositories::SQLiteAssetRepository;
+use bento_adapters::sync::SQLiteSyncStateStore;
 use bento_application::inbox::IngestionPort;
 use bento_application::ingestion::UploadedAssetFile;
-use bento_application::sharing::SharingService;
+use bento_application::sharing::{ShareVersion, SharingService, TelegramSendTracker};
 use bento_application::telegram_import::{ChatsResolver, PAGE_SIZE, TelegramImportService};
+use bento_domain::activity::TelegramSendState;
 use bento_domain::assets::AssetOrigin;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
@@ -40,6 +42,20 @@ impl AssetContentPort for LocalContent {
         let start = (start as usize).min(bytes.len());
         let end = (start + length as usize).min(bytes.len());
         Ok(bytes[start..end].to_vec())
+    }
+}
+
+/// Content that is never there: a share that still goes out did not read the file.
+struct NoContent;
+
+#[async_trait]
+impl AssetContentPort for NoContent {
+    async fn materialize_original(&self, _: &str) -> Result<PathBuf, DomainError> {
+        Err(DomainError::storage_unavailable("telegram"))
+    }
+
+    async fn read_range(&self, _: &str, _: i64, _: i64) -> Result<Vec<u8>, DomainError> {
+        Err(DomainError::storage_unavailable("telegram"))
     }
 }
 
@@ -71,7 +87,7 @@ async fn sharing_sends_a_decrypted_copy_with_the_visible_name() {
     );
 
     sharing
-        .share(&result.asset.id, CARLOS, Some("  Para ti "))
+        .share(&result.asset.id, CARLOS, Some("  Para ti "), ShareVersion::Original)
         .await
         .unwrap();
 
@@ -84,13 +100,17 @@ async fn sharing_sends_a_decrypted_copy_with_the_visible_name() {
         b"factura de luz"
     );
     assert_eq!(
-        sharing.share("asset_missing", CARLOS, None).await.unwrap_err().code,
+        sharing
+            .share("asset_missing", CARLOS, None, ShareVersion::Original)
+            .await
+            .unwrap_err()
+            .code,
         "asset_not_found"
     );
     let long = "x".repeat(1025);
     assert_eq!(
         sharing
-            .share(&result.asset.id, CARLOS, Some(&long))
+            .share(&result.asset.id, CARLOS, Some(&long), ShareVersion::Original)
             .await
             .unwrap_err()
             .code,
@@ -102,7 +122,11 @@ async fn sharing_sends_a_decrypted_copy_with_the_visible_name() {
         Arc::new(|| Ok(None)),
     );
     assert_eq!(
-        offline.share(&result.asset.id, CARLOS, None).await.unwrap_err().code,
+        offline
+            .share(&result.asset.id, CARLOS, None, ShareVersion::Original)
+            .await
+            .unwrap_err()
+            .code,
         "storage_unavailable"
     );
 }
@@ -224,5 +248,151 @@ async fn import_pages_through_long_chats() {
     assert_eq!(
         service.enqueue(CARLOS, &[], true, None).await.unwrap().queued,
         PAGE_SIZE + 5 + 2
+    );
+}
+
+#[tokio::test]
+async fn a_second_share_reuses_telegrams_copy_until_it_is_gone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let device = make_vault_device(tmp.path(), &tmp.path().join("cloud"), "desk");
+    device.sign_in().await;
+    let source = tmp.path().join("upload.tmp");
+    std::fs::write(&source, b"video largo").unwrap();
+    let result = local_ingestion(&device)
+        .upload_file(UploadedAssetFile::new(&source, "paseo.bin"))
+        .await
+        .unwrap();
+    let cached = tmp.path().join("cache-copy");
+    std::fs::write(&cached, b"video largo").unwrap();
+    let assets = Arc::new(SQLiteAssetRepository::new(device.db.clone()));
+    let copies = Arc::new(SQLiteSyncStateStore::new(device.db.clone()));
+    let tracker = Arc::new(TelegramSendTracker::default());
+    let with_content = |content: Arc<dyn AssetContentPort>| {
+        SharingService::new(assets.clone(), Arc::new(move || content.clone()), chats(&device))
+            .with_copies(copies.clone())
+            .with_tracker(tracker.clone())
+    };
+    let readable = with_content(Arc::new(LocalContent {
+        paths: HashMap::from([(result.asset.id.clone(), cached)]),
+    }));
+    let unreadable = with_content(Arc::new(NoContent));
+    let me = FAKE_USER.user_id;
+    let id = result.asset.id.as_str();
+
+    let first = readable.share(id, CARLOS, None, ShareVersion::Original).await.unwrap();
+    let second = unreadable
+        .share(id, me, Some("otra vez"), ShareVersion::Original)
+        .await
+        .unwrap();
+
+    assert!(!first.reused);
+    assert!(second.reused);
+    let cloud = device.cloud();
+    let resent = cloud.read_chat(me, None).unwrap().1.pop().unwrap();
+    assert_eq!(resent.media.as_ref().unwrap().filename, "paseo.bin");
+    assert_eq!(resent.text.as_deref(), Some("otra vez"));
+    assert_eq!(
+        std::fs::read(cloud.document_path(me, resent.id, None).unwrap()).unwrap(),
+        b"video largo"
+    );
+
+    // Deleting the first message only means the next share uploads again.
+    let sent = cloud.read_chat(CARLOS, None).unwrap().1.pop().unwrap();
+    cloud.delete_messages(CARLOS, &[sent.id], None).unwrap();
+    assert_eq!(
+        unreadable
+            .share(id, CARLOS, None, ShareVersion::Original)
+            .await
+            .unwrap_err()
+            .code,
+        "storage_unavailable"
+    );
+    // Activity shows the failed send for a while; a send that goes through leaves nothing behind.
+    let failed = tracker.snapshot();
+    assert_eq!(failed.len(), 1);
+    assert_eq!(
+        (
+            failed[0].state,
+            failed[0].filename.as_str(),
+            failed[0].error_code.as_deref()
+        ),
+        (TelegramSendState::Failed, "paseo.bin", Some("storage_unavailable"))
+    );
+    assert!(
+        !readable
+            .share(id, CARLOS, None, ShareVersion::Original)
+            .await
+            .unwrap()
+            .reused
+    );
+    assert!(tracker.snapshot().is_empty());
+    assert!(
+        unreadable
+            .share(id, me, None, ShareVersion::Original)
+            .await
+            .unwrap()
+            .reused
+    );
+    // Without a playback copy there is no lighter version to send.
+    assert_eq!(
+        readable
+            .share(id, CARLOS, None, ShareVersion::Playback)
+            .await
+            .unwrap_err()
+            .code,
+        "playback_unavailable"
+    );
+}
+
+#[tokio::test]
+async fn an_imported_document_goes_out_again_from_the_message_it_came_from() {
+    let tmp = tempfile::tempdir().unwrap();
+    let device = make_vault_device(tmp.path(), &tmp.path().join("cloud"), "desk");
+    device.sign_in().await;
+    device.vault.create().await.unwrap();
+    let jobs = Arc::new(SQLiteJobQueue::new(device.db.clone(), device.clock.clone()));
+    let copies = Arc::new(SQLiteSyncStateStore::new(device.db.clone()));
+    let ingestion: Arc<dyn IngestionPort> = local_ingestion(&device);
+    let service = TelegramImportService::new(
+        chats(&device),
+        jobs.clone(),
+        Some(ingestion),
+        Some(device.data_dir.join("cache").join("telegram").join("import")),
+    )
+    .with_copies(copies.clone());
+    let me = FAKE_USER.user_id;
+    let queued = service.enqueue(me, &[], true, None).await.unwrap();
+    let job = jobs.get(&queued.job_id).await.unwrap().unwrap();
+    service.run(&job).await.unwrap();
+    let assets = Arc::new(SQLiteAssetRepository::new(device.db.clone()));
+    let by_name: HashMap<String, String> = assets
+        .list_live(None, 100)
+        .unwrap()
+        .into_iter()
+        .map(|asset| (asset.filename, asset.id))
+        .collect();
+    let sharing = SharingService::new(
+        assets,
+        Arc::new(|| Arc::new(NoContent) as Arc<dyn AssetContentPort>),
+        chats(&device),
+    )
+    .with_copies(copies);
+
+    let shared = sharing
+        .share(&by_name["recibo-cafe.pdf"], CARLOS, None, ShareVersion::Original)
+        .await
+        .unwrap();
+
+    assert!(shared.reused);
+    let sent = device.cloud().read_chat(CARLOS, None).unwrap().1.pop().unwrap();
+    assert_eq!(sent.media.unwrap().filename, "recibo-cafe.pdf");
+    // Photos stay compressed in Telegram, so they are not remembered: the original goes out.
+    assert_eq!(
+        sharing
+            .share(&by_name["atardecer.jpg"], CARLOS, None, ShareVersion::Original)
+            .await
+            .unwrap_err()
+            .code,
+        "storage_unavailable"
     );
 }

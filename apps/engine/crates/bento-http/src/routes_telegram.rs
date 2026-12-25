@@ -10,7 +10,8 @@ use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use bento_application::sharing::{ContentResolver, SharingService};
+use bento_adapters::sync::SQLiteSyncStateStore;
+use bento_application::sharing::{ContentResolver, ShareVersion, SharingService, TelegramSendTracker};
 use bento_application::telegram_import::{ChatsResolver, TelegramImportService};
 use bento_domain::errors::DomainError;
 use bento_infrastructure::mtproto::wiring;
@@ -22,7 +23,7 @@ use bento_ports::telegram::TelegramChatsPort;
 use crate::main_module::AppState;
 use crate::routes_account::domain_error_response;
 use crate::routes_common::{
-    QueryParams, ValidJson, Validate, ValidationIssue, check_list_len, check_opt_str_len, isoformat, ok_json,
+    QueryParams, ValidJson, Validate, ValidationIssue, body_loc, check_list_len, check_opt_str_len, isoformat, ok_json,
     request_validation_response,
 };
 
@@ -52,13 +53,43 @@ pub struct ShareRequest {
     pub chat_id: i64,
     #[serde(default)]
     pub caption: Option<String>,
+    /// `original` (default) or `playback`: a video's lighter playback copy.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
-impl Validate for ShareRequest {}
+impl ShareRequest {
+    fn share_version(&self) -> ShareVersion {
+        self.version
+            .as_deref()
+            .and_then(ShareVersion::parse)
+            .unwrap_or_default()
+    }
+}
+
+impl Validate for ShareRequest {
+    fn validate(&self, issues: &mut Vec<ValidationIssue>) {
+        if let Some(version) = &self.version
+            && ShareVersion::parse(version).is_none()
+        {
+            issues.push(
+                ValidationIssue::new(
+                    "enum",
+                    body_loc("version"),
+                    "Input should be 'original' or 'playback'",
+                    Value::from(version.clone()),
+                )
+                .with_ctx(serde_json::json!({ "expected": "'original' or 'playback'" })),
+            );
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ShareResponse {
     pub sent: bool,
+    /// Telegram's copy from an earlier send or import went out, with no upload.
+    pub reused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -139,13 +170,22 @@ pub async fn share_asset(
     headers: HeaderMap,
     ValidJson(body): ValidJson<ShareRequest>,
 ) -> Response {
-    match _dependencies(&state)
-        .sharing
-        .share(&asset_id, body.chat_id, body.caption.as_deref())
-        .await
-    {
-        Ok(()) => ok_json(&ShareResponse { sent: true }),
-        Err(error) => domain_error_response(&headers, &error),
+    let sharing = _dependencies(&state).sharing.clone();
+    // A long video takes minutes to go out. Its own task keeps sending when the client stops waiting (a phone that
+    // closes the sheet or times out), instead of dropping the upload halfway.
+    let task = tokio::spawn(async move {
+        let version = body.share_version();
+        sharing
+            .share(&asset_id, body.chat_id, body.caption.as_deref(), version)
+            .await
+    });
+    match task.await {
+        Ok(Ok(shared)) => ok_json(&ShareResponse {
+            sent: true,
+            reused: shared.reused,
+        }),
+        Ok(Err(error)) => domain_error_response(&headers, &error),
+        Err(_) => domain_error_response(&headers, &DomainError::storage_unavailable("telegram")),
     }
 }
 
@@ -245,8 +285,12 @@ fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
     });
     let assets: Arc<dyn AssetRepositoryPort> = state.services.assets.clone();
     let jobs: Arc<dyn JobQueuePort> = state.services.jobs_queue.clone();
+    let sharing = SharingService::new(assets, content, chats.clone()).with_tracker(TelegramSendTracker::shared());
     TelegramRouteDependencies {
-        sharing: Arc::new(SharingService::new(assets, content, chats.clone())),
+        sharing: Arc::new(match wiring::try_session_factory(&state.settings) {
+            Ok(database) => sharing.with_copies(Arc::new(SQLiteSyncStateStore::new(database))),
+            Err(_) => sharing,
+        }),
         imports: Arc::new(
             TelegramImportService::new(chats, jobs, None, None).with_spaces(state.services.space_access.clone()),
         ),

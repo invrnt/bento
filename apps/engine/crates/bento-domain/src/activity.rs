@@ -119,6 +119,30 @@ impl AttentionItem {
     }
 }
 
+crate::str_enum! {
+    /// Where a file sent through Telegram is: `preparing` (its original is read from the vault and decrypted),
+    /// `sending` (its bytes go up to the chat), `failed` (kept a few minutes so the person learns of it).
+    pub enum TelegramSendState {
+        Preparing = "preparing",
+        Sending = "sending",
+        Failed = "failed",
+    }
+}
+
+/// A file on its way to a Telegram chat (`POST /assets/{id}/share/telegram`). Sends Telegram answers from its own
+/// copy take a moment and never show up here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelegramSend {
+    pub id: String,
+    pub asset_id: String,
+    pub filename: String,
+    pub state: TelegramSendState,
+    pub bytes_done: i64,
+    pub bytes_total: i64,
+    /// The error code of a failed send.
+    pub error_code: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Activity {
     pub summary: ActivitySummary,
@@ -131,6 +155,9 @@ pub struct Activity {
     /// The backup is paused only because the computer runs on battery ("pause on battery"), not by the person.
     #[serde(default)]
     pub paused_on_battery: bool,
+    /// Files going to (or that just failed to reach) a Telegram chat, oldest first.
+    #[serde(default)]
+    pub telegram_sends: Vec<TelegramSend>,
 }
 
 impl Activity {
@@ -141,6 +168,7 @@ impl Activity {
             downloads: TransferStats::default(),
             attention: Vec::new(),
             paused_on_battery: false,
+            telegram_sends: Vec::new(),
         }
     }
 }

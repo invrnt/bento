@@ -72,12 +72,27 @@ export type AttentionItem = {
   title_key: string;
 };
 
+export type TelegramSendState = "preparing" | "sending" | "failed";
+
+/** A file going out to a Telegram chat for the first time (later sends reuse Telegram's copy and are instant). */
+export type TelegramSend = {
+  asset_id: string;
+  bytes_done: number;
+  bytes_total: number;
+  error_code: string | null;
+  filename: string;
+  id: string;
+  state: TelegramSendState;
+};
+
 export type Activity = {
   attention: AttentionItem[];
   downloads: TransferStats;
   /** The backup is paused only because the computer runs on battery ("Pause on battery"); absent on older engines. */
   paused_on_battery?: boolean;
   summary: ActivitySummary;
+  /** Sends to Telegram in flight, and failed ones for a few minutes; absent on older engines. */
+  telegram_sends?: TelegramSend[];
   uploads: TransferStats;
 };
 

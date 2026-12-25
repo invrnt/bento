@@ -47,6 +47,25 @@ class ActivityLogicTest {
     }
 
     @Test
+    fun aFirstSendToTelegramIsFollowedUntilItFails() {
+        val sending = f.overview(
+            """{"summary":"uploading","telegram_sends":[{"id":"s1","asset_id":"a1","filename":"paseo.mp4",
+            "state":"sending","bytes_done":25,"bytes_total":100,"error_code":null}]}"""
+        )
+        assertEquals(StatusLine.SendingToTelegram(1), sending.status)
+        assertTrue(sending.transferring)
+        assertEquals(0.25f, sending.activity.telegramSends.single().fraction!!, 0.001f)
+
+        val failed = f.overview(
+            """{"summary":"up_to_date","telegram_sends":[{"id":"s1","filename":"paseo.mp4","state":"failed",
+            "error_code":"flood_wait"}]}"""
+        )
+        assertEquals(StatusLine.UpToDate, failed.status)
+        assertFalse(failed.transferring)
+        assertTrue(failed.activity.telegramSends.single().failed)
+    }
+
+    @Test
     fun attentionIsAWarningDotWithOneActionEach() {
         val o = f.overview(ActivityFixtures.ATTENTION, imports = listOf(ActivityFixtures.failure))
         assertEquals(AvatarStatus.Attention, o.avatar)

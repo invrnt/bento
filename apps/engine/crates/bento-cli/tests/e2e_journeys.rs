@@ -398,7 +398,7 @@ async fn journey_28_share_to_a_chat_and_import_from_saved_messages(
             json!({"chat_id": carlos["id"]})
         )
         .await,
-        json!({"sent": true})
+        json!({"sent": true, "reused": false})
     );
     let shared = cloud.last_message_id(carlos_id, None).unwrap();
     assert!(shared > before);

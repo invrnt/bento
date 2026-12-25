@@ -239,7 +239,8 @@ export function PhotosPage({
           onOpen: () => setSelectedAsset(asset),
           onRemoveFromAlbum: () => void actions.removeFromAlbum(asset),
           onSelect: inSelection ? undefined : () => selection.toggle(asset.id),
-          onShare: () => setShareTarget({ id: asset.id, name: asset.filename }),
+          onShare: () =>
+            setShareTarget({ hasPlayback: Boolean(asset.playback_url), id: asset.id, name: asset.filename }),
           onToggleFavorite: () => void actions.toggleFavoriteFromMenu(asset),
           onTrash: () => void actions.trashIds([asset.id]),
           transferItems: transfers.itemsFor({ assetIds: [asset.id], folderIds: [] }),
@@ -445,7 +446,9 @@ export function PhotosPage({
         onDelete={(asset) => void actions.trashIds([asset.id])}
         onNext={nextAsset ? () => setSelectedAsset(nextAsset) : undefined}
         onPrevious={previousAsset ? () => setSelectedAsset(previousAsset) : undefined}
-        onShare={(asset) => setShareTarget({ id: asset.id, name: asset.filename })}
+        onShare={(asset) =>
+          setShareTarget({ hasPlayback: Boolean(asset.playback_url), id: asset.id, name: asset.filename })
+        }
         onToggleFavorite={(asset) => void actions.toggleFavorite(asset)}
         position={selectedIndex >= 0 ? { index: selectedIndex, total: assets.length } : undefined}
         preload={neighborsToPreload(assets, selectedIndex)}

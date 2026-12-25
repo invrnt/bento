@@ -168,9 +168,19 @@ MediaStore sources, one-shot imports, backup status, run-now and free-up-space: 
       "action": "retry|open_settings|save_recovery_kit|open_devices|none"
     }
   ],
-  "paused_on_battery": false
+  "paused_on_battery": false,
+  "telegram_sends": [
+    { "id": "…", "asset_id": "…", "filename": "paseo.mp4", "state": "preparing|sending|failed",
+      "bytes_done": 5242880, "bytes_total": 20971520, "error_code": null }
+  ]
 }
 ```
+
+`telegram_sends` lists the first sends to a Telegram chat (`POST /assets/{id}/share/telegram`) this engine is working
+on: `preparing` while the file is read from the cloud and decrypted, `sending` with bytes uploaded, and `failed` (with
+`error_code`) for 10 minutes after a failure, so a send that went wrong after the dialog closed is still visible. A
+send that goes through disappears, and a reused copy never shows. Active sends report `summary: "uploading"`. The list
+is in memory only and is never synced.
 
 `paused_on_battery` is `true` when `summary` is `paused` only because the computer runs on battery with "Pause on
 battery" on (not paused by the person), so clients can say why ("En pausa por batería").
@@ -230,9 +240,18 @@ playback is not limited by one chunk's latency; local files are read sequentiall
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/telegram/chats` | `?query&limit` | `{items: [{id, title, kind: "saved|user|group|channel"}]}` |
-| POST | `/assets/{id}/share/telegram` | `{chat_id, caption?}` | `{sent: true}` |
+| POST | `/assets/{id}/share/telegram` | `{chat_id, caption?, version?: "original|playback"}` | `{sent: true, reused}` |
 | GET | `/telegram/import/media` | `?chat_id&cursor&kind=photo|video|document|all` | `{items: [{message_id, kind, filename, size_bytes, date}], next_cursor}` |
 | POST | `/telegram/import` | `{chat_id, message_ids? , all?: bool}` | `{job_id, queued}` |
+
+Sharing answers once the file is in the chat. The first send of a file decrypts and uploads it; Bento then remembers
+where that plaintext copy is (device-local `sync_state` key `telegram_copy:<sha256>`, `{chat_id, message_id, filename,
+size_bytes}`) and later sends of the same content, to any chat, send Telegram's document again without uploading
+(`reused: true`). A copy only stands in for a file of the same name and size; when its message is gone the file is
+uploaded again. Documents imported from a chat start with the message they came from (compressed photos do not).
+`version: "playback"` sends a video's 720p playback copy (404 `playback_unavailable` without one). MP4 and MOV videos go
+as streamable videos with their duration and size, so they play inline. The send runs in its own task, so a client
+that stops waiting does not cancel it.
 
 ## Development only
 

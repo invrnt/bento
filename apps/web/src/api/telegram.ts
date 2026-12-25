@@ -21,13 +21,23 @@ export function listTelegramChats(
   return client.request<{ items: TelegramChat[] }>("/telegram/chats", { query: params });
 }
 
+/** `playback` sends a video's lighter playback copy instead of the original. */
+export type ShareVersion = "original" | "playback";
+
 export function shareAssetToTelegram(
   assetId: string,
   chatId: number,
   caption?: string,
+  version: ShareVersion = "original",
   client: ApiClient = apiClient,
 ): Promise<Api.ShareResponse> {
-  const body: Api.ShareRequest = caption ? { caption, chat_id: chatId } : { chat_id: chatId };
+  const body: Api.ShareRequest = { chat_id: chatId };
+  if (caption) {
+    body.caption = caption;
+  }
+  if (version !== "original") {
+    body.version = version;
+  }
   return client.request<Api.ShareResponse>(`/assets/${encodeURIComponent(assetId)}/share/telegram`, {
     body,
     method: "POST",

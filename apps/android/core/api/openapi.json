@@ -3983,6 +3983,16 @@
           "chat_id": {
             "title": "Chat Id",
             "type": "integer"
+          },
+          "version": {
+            "default": "original",
+            "description": "`original`, or `playback`: a video's lighter playback copy (needs `playback_url` on the asset).",
+            "enum": [
+              "original",
+              "playback"
+            ],
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
@@ -3993,6 +4003,12 @@
       },
       "ShareResponse": {
         "properties": {
+          "reused": {
+            "default": false,
+            "description": "Telegram's copy from an earlier send, or the message the file was imported from, went out: nothing was uploaded.",
+            "title": "Reused",
+            "type": "boolean"
+          },
           "sent": {
             "title": "Sent",
             "type": "boolean"
@@ -8428,6 +8444,7 @@
     },
     "/api/assets/{asset_id}/share/telegram": {
       "post": {
+        "description": "Sends a plaintext copy of the file to a chat the person picked. The first send of a file decrypts and uploads it once; Telegram then holds that copy, and later sends of the same file (to any chat) reuse it without uploading (`reused: true`). Files imported from a Telegram chat reuse the message they came from. Videos Telegram plays inline (MP4, MOV) go as streamable videos. The send keeps running if the client stops waiting.",
         "operationId": "share_asset_api_assets__asset_id__share_telegram_post",
         "parameters": [
           {

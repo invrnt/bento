@@ -17,6 +17,11 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **Backend**: sending a file through Telegram again, to any chat, is instant: Telegram reuses the copy from the first
+  send (or the message an imported file came from) with nothing uploaded. Videos arrive as videos that play in the
+  chat, and a video with a lighter 720p copy can send that instead.
+- **Web, Android**: Activity follows the first send of a file to Telegram, with its progress, and keeps a failed send in
+  view for a few minutes after the dialog closes.
 - **Desktop**, **Android**, **CLI**: shared spaces, a second library next to yours for your family or a small group.
   Everyone in it, each with their own Bento and their own Telegram account, sees the same photos, folders and albums
   and can add to them. Your own library stays only yours. Up to 4 shared spaces per person and 10 people in each.
@@ -35,6 +40,8 @@ turns `[Unreleased]` into the dated release section.
 
 ### Fixed
 
+- **Android**: sending a long video through Telegram no longer fails after 30 seconds (and no longer restarts the
+  engine): the app waits for the upload, says it is on its way, and tells you when it was sent instantly.
 - **Desktop**: submenus of the right-click menu are no longer cut, closing a dialog opened from that menu goes back to
   the item it was opened on, the trash shows the whole date, and settings cards no longer squeeze their title.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.

@@ -107,6 +107,29 @@ class LoopbackAuthInterceptor(
     }
 }
 
+/**
+ * Calls that answer only once long work is done get a longer read timeout than the 30 s that tells a stalled engine
+ * apart. Sending a long video to Telegram uploads it first, which takes minutes; timing out there reported a stall
+ * (and restarted the API) while the engine was busy uploading.
+ */
+class SlowCallTimeouts(private val readTimeoutMs: Long = SEND_TO_TELEGRAM_TIMEOUT_MS) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        return if (isSlow(request.method, request.url.encodedPath)) {
+            chain.withReadTimeout(readTimeoutMs.toInt(), TimeUnit.MILLISECONDS).proceed(request)
+        } else {
+            chain.proceed(request)
+        }
+    }
+
+    companion object {
+        /** An hour: a multi-gigabyte video on a slow connection. The engine keeps sending even past it. */
+        const val SEND_TO_TELEGRAM_TIMEOUT_MS: Long = 60 * 60 * 1000L
+
+        fun isSlow(method: String, path: String): Boolean = method == "POST" && path.endsWith("/share/telegram")
+    }
+}
+
 /** OkHttp client for the loopback API (short connect timeout: a frozen or dead engine fails fast). */
 fun loopbackOkHttp(engine: BentoEngine, base: OkHttpClient = OkHttpClient()): OkHttpClient = base.newBuilder()
     .addInterceptor(
@@ -114,6 +137,7 @@ fun loopbackOkHttp(engine: BentoEngine, base: OkHttpClient = OkHttpClient()): Ok
             engine.state.value as? EngineState.Ready
         }
     )
+    .addInterceptor(SlowCallTimeouts())
     .connectTimeout(3, TimeUnit.SECONDS)
     .readTimeout(30, TimeUnit.SECONDS)
     .writeTimeout(5, TimeUnit.MINUTES)

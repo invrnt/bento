@@ -6,12 +6,14 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use bento_domain::errors::DomainError;
-use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind};
+use bento_domain::telegram::{
+    OutgoingFile, TelegramChat, TelegramChatKind, TelegramFileCopy, TelegramMediaItem, TelegramMediaKind,
+};
 use bento_domain::vault::has_bento_marker;
-use bento_ports::telegram::TelegramChatsPort;
+use bento_ports::telegram::{SendProgress, TelegramChatsPort};
 
 use super::cloud::PostMessageOptions;
-use super::model::{DocumentUpload, FakeChat, details, io_error, validation_failed};
+use super::model::{DocumentUpload, FakeChat, details, io_error, missing_remote, validation_failed};
 use super::session::FakeTelegramSession;
 use super::store;
 
@@ -52,18 +54,85 @@ impl FakeTelegramChats {
         &self,
         chat_id: i64,
         source: &Path,
-        filename: &str,
+        file: &OutgoingFile,
         caption: Option<&str>,
-    ) -> Result<(), DomainError> {
+        progress: Option<SendProgress>,
+    ) -> Result<TelegramFileCopy, DomainError> {
+        let kind = if file.video.is_some() {
+            TelegramMediaKind::Video
+        } else {
+            TelegramMediaKind::Document
+        };
+        let mut document = DocumentUpload::from_path(source, file.filename.clone()).with_kind(kind);
+        if let Some(mime_type) = &file.mime_type {
+            document = document.with_mime_type(mime_type.clone());
+        }
         let options = PostMessageOptions {
             text: caption.map(str::to_owned),
-            document: Some(DocumentUpload::from_path(source, filename).with_kind(TelegramMediaKind::Document)),
+            document: Some(document),
             ..PostMessageOptions::default()
         };
-        self.session
+        let sent = self
+            .session
             .call_as(move |cloud, actor| cloud.post_message(chat_id, &options, Some(actor)))
             .await?;
-        Ok(())
+        let media = sent.media.ok_or_else(missing_remote)?;
+        if let Some(progress) = progress {
+            progress(media.size_bytes, media.size_bytes);
+        }
+        Ok(TelegramFileCopy {
+            chat_id,
+            message_id: sent.id,
+            filename: media.filename,
+            size_bytes: media.size_bytes,
+        })
+    }
+
+    /// Posts the stored document of `copy` again; the fake has no upload to skip, only nothing read from Bento.
+    pub async fn resend_file(
+        &self,
+        chat_id: i64,
+        copy: &TelegramFileCopy,
+        caption: Option<&str>,
+    ) -> Result<Option<TelegramFileCopy>, DomainError> {
+        let (source_chat, source_id) = (copy.chat_id, copy.message_id);
+        let found = self
+            .session
+            .call_as(
+                move |cloud, actor| match cloud.message(source_chat, source_id, Some(actor)) {
+                    Ok(Some(message)) => {
+                        let path = cloud.document_path(source_chat, source_id, Some(actor)).ok();
+                        Ok(message.media.zip(path))
+                    }
+                    _ => Ok(None),
+                },
+            )
+            .await?;
+        let Some((media, path)) = found else {
+            return Ok(None);
+        };
+        if media.filename != copy.filename || media.size_bytes != copy.size_bytes {
+            return Ok(None);
+        }
+        let options = PostMessageOptions {
+            text: caption.map(str::to_owned),
+            document: Some(
+                DocumentUpload::from_path(path, media.filename.clone())
+                    .with_kind(media.kind)
+                    .with_mime_type(media.mime_type),
+            ),
+            ..PostMessageOptions::default()
+        };
+        let sent = self
+            .session
+            .call_as(move |cloud, actor| cloud.post_message(chat_id, &options, Some(actor)))
+            .await?;
+        Ok(Some(TelegramFileCopy {
+            chat_id,
+            message_id: sent.id,
+            filename: copy.filename.clone(),
+            size_bytes: copy.size_bytes,
+        }))
     }
 
     pub async fn list_media(
@@ -144,10 +213,19 @@ impl TelegramChatsPort for FakeTelegramChats {
         &self,
         chat_id: i64,
         source: &Path,
-        filename: &str,
+        file: &OutgoingFile,
         caption: Option<&str>,
-    ) -> Result<(), DomainError> {
-        FakeTelegramChats::send_file(self, chat_id, source, filename, caption).await
+        progress: Option<SendProgress>,
+    ) -> Result<TelegramFileCopy, DomainError> {
+        FakeTelegramChats::send_file(self, chat_id, source, file, caption, progress).await
+    }
+    async fn resend_file(
+        &self,
+        chat_id: i64,
+        copy: &TelegramFileCopy,
+        caption: Option<&str>,
+    ) -> Result<Option<TelegramFileCopy>, DomainError> {
+        FakeTelegramChats::resend_file(self, chat_id, copy, caption).await
     }
     async fn list_media(
         &self,
@@ -223,12 +301,36 @@ mod tests {
 
         let source = directory.path().join("factura.pdf");
         std::fs::write(&source, b"%PDF-1.4 test").unwrap();
-        chats
-            .send_file(DEFAULT_USER_ID, &source, "factura.pdf", Some("La factura"))
+        let file = OutgoingFile {
+            filename: "factura.pdf".into(),
+            ..OutgoingFile::default()
+        };
+        let copy = chats
+            .send_file(DEFAULT_USER_ID, &source, &file, Some("La factura"), None)
             .await
             .unwrap();
         let sent = chats.list_media(DEFAULT_USER_ID, None, 1, "document").await.unwrap();
         assert_eq!(sent[0].filename, "factura.pdf");
         assert_eq!(sent[0].kind, TelegramMediaKind::Document);
+        assert_eq!((copy.message_id, copy.size_bytes), (sent[0].message_id, 13));
+
+        let again = chats.resend_file(DEFAULT_USER_ID, &copy, None).await.unwrap().unwrap();
+        assert!(again.message_id > copy.message_id);
+        let renamed = TelegramFileCopy {
+            filename: "otra.pdf".into(),
+            ..copy.clone()
+        };
+        assert!(
+            chats
+                .resend_file(DEFAULT_USER_ID, &renamed, None)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let gone = TelegramFileCopy {
+            message_id: 9_999,
+            ..copy
+        };
+        assert!(chats.resend_file(DEFAULT_USER_ID, &gone, None).await.unwrap().is_none());
     }
 }

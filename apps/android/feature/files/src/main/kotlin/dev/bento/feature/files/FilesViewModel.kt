@@ -14,6 +14,7 @@ import dev.bento.data.Undoable
 import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.UploadCoordinator
 import dev.bento.data.upload.UploadTarget
+import dev.bento.data.whileSlow
 import dev.bento.designsystem.trace.InteractionTrace
 import dev.bento.strings.R as StringsR
 import java.io.File
@@ -656,8 +657,16 @@ class FilesViewModel @Inject constructor(
         dismissSheet()
         viewModelScope.launch {
             try {
-                repository.sendToTelegram(asset.id, chat.id)
-                message(UiText.of(StringsR.string.files_telegram_sent, chat.title))
+                // The sheet is gone: say it is on its way when it takes a while (a first send uploads the file).
+                val reused = whileSlow({ message(UiText.of(StringsR.string.common_telegram_sending, chat.title)) }) {
+                    repository.sendToTelegram(asset.id, chat.id)
+                }
+                val sent = if (reused) {
+                    StringsR.string.common_telegram_sent_instantly
+                } else {
+                    StringsR.string.files_telegram_sent
+                }
+                message(UiText.of(sent, chat.title))
             } catch (error: ApiException) {
                 message(UiText.of(StringsR.string.files_telegram_failed), danger = true)
             }

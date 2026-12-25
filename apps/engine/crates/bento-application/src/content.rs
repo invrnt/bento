@@ -252,6 +252,15 @@ impl AssetContentService {
         self.blob_path(&blob_ref).await
     }
 
+    /// The playback copy, whole on this device (downloaded once when it is only in the vault).
+    pub async fn materialize_playback(&self, asset_id: &str) -> Result<PathBuf, DomainError> {
+        let asset = self.asset(asset_id).await?;
+        let Some(blob_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Playback).await? else {
+            return Err(playback_unavailable(asset_id));
+        };
+        self.blob_path(&blob_ref).await
+    }
+
     pub async fn read_range(&self, asset_id: &str, start: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         let source = self.open_original(asset_id).await?;
         self.read_source_range(&source, start, length).await
@@ -584,6 +593,10 @@ impl AssetContentPort for AssetContentService {
 
     async fn read_range(&self, asset_id: &str, start: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         AssetContentService::read_range(self, asset_id, start, length).await
+    }
+
+    async fn materialize_playback(&self, asset_id: &str) -> Result<PathBuf, DomainError> {
+        AssetContentService::materialize_playback(self, asset_id).await
     }
 }
 

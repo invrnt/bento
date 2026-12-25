@@ -251,9 +251,10 @@ pub fn create_import_service(settings: &Settings) -> Result<TelegramImportServic
         Ok(wiring::telegram_runtime(&chats_settings)?.map(|runtime| runtime.chats.clone()))
     });
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
+    let database = wiring::try_session_factory(settings)?;
     Ok(TelegramImportService::new(
         chats,
-        Arc::new(SQLiteJobQueue::new(wiring::try_session_factory(settings)?, clock)),
+        Arc::new(SQLiteJobQueue::new(database.clone(), clock)),
         Some(create_ingestion_service(settings)?),
         Some(
             PathBuf::from(&settings.data_dir)
@@ -262,7 +263,8 @@ pub fn create_import_service(settings: &Settings) -> Result<TelegramImportServic
                 .join("import"),
         ),
     )
-    .with_spaces(wiring::space_access(settings)))
+    .with_spaces(wiring::space_access(settings))
+    .with_copies(Arc::new(SQLiteSyncStateStore::new(database))))
 }
 
 /// The upload endpoint's ingestion: local first, with the vault upload queued right away.

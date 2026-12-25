@@ -258,12 +258,15 @@ fun MediaSheetHost(sheet: MediaSheet?, actions: MediaActions, onClose: () -> Uni
         )
 
         is MediaSheet.Telegram -> TelegramChatSheet(
-            onPick = { chat ->
-                actions.sendTelegram(sheet.assets, chat)
+            onPick = { chat, light ->
+                actions.sendTelegram(sheet.assets, chat, light)
                 onClose()
                 onDone()
             },
-            onDismiss = onClose
+            onDismiss = onClose,
+            // Only when every video has a lighter copy: one switch then means the same for all of them.
+            offerLightVersion = sheet.assets.any(MediaFormat::isVideo) &&
+                sheet.assets.all { !MediaFormat.isVideo(it) || it.playbackUrl != null }
         )
 
         is MediaSheet.AddSelectionToAlbum -> AddToAlbumSheet(

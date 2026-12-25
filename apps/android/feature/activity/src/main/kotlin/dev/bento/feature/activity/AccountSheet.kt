@@ -257,6 +257,7 @@ fun ColumnScope.ActivityDetails(
         modifier = Modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }
     )
     Transfers(overview)
+    TelegramSends(overview.activity.telegramSends)
     if (overview.stalled) {
         StallCard(navigation.onStallHelp, actions.onDismissStall, Modifier.padding(horizontal = 16.dp))
     }
@@ -347,6 +348,50 @@ private fun Transfers(overview: ActivityOverview) {
                     progress = null,
                     modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 8.dp),
                     label = summary
+                )
+            }
+        }
+    }
+}
+
+/** First sends to Telegram, file by file; later sends of the same file are instant and never show here. */
+@Composable
+private fun TelegramSends(sends: List<TelegramSendDto>) {
+    if (sends.isEmpty()) return
+    val context = LocalContext.current
+    Column(
+        Modifier.padding(
+            horizontal = 16.dp
+        ).fillMaxWidth().clip(BentoShapes.lg).background(BentoTheme.colors.subtle).padding(vertical = 4.dp)
+    ) {
+        sends.forEach { send ->
+            val supporting = when {
+                send.failed -> stringResource(StringsR.string.activity_telegram_send_failed)
+
+                send.bytesTotal > 0 && send.state == "sending" -> stringResource(
+                    StringsR.string.common_unit_progress_of,
+                    Formatter.formatShortFileSize(context, send.bytesDone),
+                    Formatter.formatShortFileSize(context, send.bytesTotal)
+                )
+
+                else -> stringResource(StringsR.string.activity_telegram_send_preparing)
+            }
+            ListRow(
+                headline = send.filename,
+                supporting = supporting,
+                leading = {
+                    BentoIcon(
+                        BentoIcons.Send,
+                        contentDescription = null,
+                        tint = if (send.failed) BentoTheme.colors.danger else BentoTheme.colors.accent
+                    )
+                }
+            )
+            if (!send.failed) {
+                ProgressBar(
+                    progress = send.fraction,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 8.dp),
+                    label = stringResource(StringsR.string.activity_telegram_send_label, send.filename, supporting)
                 )
             }
         }
@@ -528,8 +573,9 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
 
 /**
  * "Todo al día ✓", "Subiendo 12 archivos · 3 min", "Sin conexión — se reanudará solo",
- * "Telegram pidió esperar 4 min".
+ * "Telegram pidió esperar 4 min". One branch per status line, so it reads against the spec.
  */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 fun statusLineText(line: StatusLine): String = when (line) {
     StatusLine.UpToDate -> stringResource(StringsR.string.activity_status_up_to_date)
@@ -560,6 +606,12 @@ fun statusLineText(line: StatusLine): String = when (line) {
 
     is StatusLine.Downloading -> pluralStringResource(
         StringsR.plurals.activity_status_downloading,
+        line.count,
+        line.count
+    )
+
+    is StatusLine.SendingToTelegram -> pluralStringResource(
+        StringsR.plurals.activity_status_sending_telegram,
         line.count,
         line.count
     )

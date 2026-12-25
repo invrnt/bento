@@ -10,7 +10,8 @@ use parking_lot::Mutex;
 use serde_json::{Map, Value};
 
 use bento_domain::activity::{
-    Activity, ActivitySummary, AttentionAction, AttentionItem, AttentionKind, MAX_ATTENTION_PER_KIND, TransferStats,
+    Activity, ActivitySummary, AttentionAction, AttentionItem, AttentionKind, MAX_ATTENTION_PER_KIND, TelegramSend,
+    TelegramSendState, TransferStats,
 };
 use bento_domain::backup::BackupPolicy;
 use bento_domain::errors::DomainError;
@@ -23,6 +24,7 @@ use bento_ports::device::{NotifierPort, TransferProgressOptions, attention, tran
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
+use crate::sharing::TelegramSendTracker;
 use crate::spaces::access::SpaceAccess;
 use crate::spaces::lifecycle::notices::SpaceNotice;
 use crate::sync::state::format_timestamp;
@@ -93,6 +95,7 @@ pub struct ActivityInputs {
     pub sync: Option<SyncStatus>,
     pub vault: Option<VaultStatus>,
     pub spaces: Vec<SpaceNotice>,
+    pub telegram_sends: Vec<TelegramSend>,
     pub now: Option<DateTime<Utc>>,
 }
 
@@ -105,6 +108,7 @@ impl ActivityInputs {
             sync: None,
             vault: None,
             spaces: Vec::new(),
+            telegram_sends: Vec::new(),
             now: None,
         }
     }
@@ -122,6 +126,7 @@ pub struct ActivityServiceOptions {
     pub space_notices: Option<SpaceNoticesFn>,
     pub notifier: Option<Arc<dyn NotifierPort>>,
     pub announced: Option<Arc<dyn AnnouncedStorePort>>,
+    pub telegram_sends: Option<Arc<TelegramSendTracker>>,
 }
 
 pub struct ActivityService {
@@ -134,6 +139,7 @@ pub struct ActivityService {
     space_notices: Option<SpaceNoticesFn>,
     notifier: Option<Arc<dyn NotifierPort>>,
     announced: Option<Arc<dyn AnnouncedStorePort>>,
+    telegram_sends: Option<Arc<TelegramSendTracker>>,
     /// While a batch is in flight: the largest file total it reached (the drained snapshot may no longer count it).
     reporting: Mutex<Option<i64>>,
     spaces: SpaceAccess,
@@ -156,6 +162,7 @@ impl ActivityService {
             space_notices: options.space_notices,
             notifier: options.notifier,
             announced: options.announced,
+            telegram_sends: options.telegram_sends,
             reporting: Mutex::new(None),
             spaces: SpaceAccess::default(),
         }
@@ -201,6 +208,12 @@ impl ActivityService {
             Some(PERSONAL_SPACE_ID) => Some(Vec::new()),
             _ => optional(self.space_notices.as_ref()).await,
         };
+        let telegram_sends = self
+            .telegram_sends
+            .as_ref()
+            .filter(|_| personal)
+            .map(|tracker| tracker.snapshot())
+            .unwrap_or_default();
         let complete = self.space_notices.is_none() || spaces.is_some();
         let mut spaces = spaces.unwrap_or_default();
         if let Some(space_id) = space {
@@ -213,6 +226,7 @@ impl ActivityService {
             sync,
             vault,
             spaces,
+            telegram_sends,
             now: Some(now),
         });
         Ok((activity, complete))
@@ -325,12 +339,16 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
         .unwrap_or(SyncState::Disabled);
     let remote_work = snapshot.uploads_running + snapshot.uploads_queued + snapshot.derived_pending;
     let backup_work = if paused { 0 } else { snapshot.backup_pending_files };
+    let sending = inputs
+        .telegram_sends
+        .iter()
+        .any(|send| send.state != TelegramSendState::Failed);
 
     let summary = if sync_state == SyncState::Offline {
         ActivitySummary::Offline
     } else if stalled {
         ActivitySummary::Attention
-    } else if remote_work != 0 || backup_work != 0 {
+    } else if remote_work != 0 || backup_work != 0 || sending {
         ActivitySummary::Uploading
     } else if inputs.downloads.active != 0 {
         ActivitySummary::Downloading
@@ -353,6 +371,7 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
         downloads: inputs.downloads.clone(),
         attention,
         paused_on_battery,
+        telegram_sends: inputs.telegram_sends.clone(),
     }
 }
 
@@ -671,6 +690,7 @@ mod tests {
         sync: Option<SyncStatus>,
         vault: Option<VaultStatus>,
         spaces: Vec<SpaceNotice>,
+        telegram_sends: Vec<TelegramSend>,
     }
 
     impl Default for Build {
@@ -682,6 +702,7 @@ mod tests {
                 sync: None,
                 vault: None,
                 spaces: Vec::new(),
+                telegram_sends: Vec::new(),
             }
         }
     }
@@ -694,8 +715,34 @@ mod tests {
             sync: build.sync,
             vault: build.vault,
             spaces: build.spaces,
+            telegram_sends: build.telegram_sends,
             now: Some(now()),
         })
+    }
+
+    #[test]
+    fn a_file_going_to_telegram_counts_as_uploading_until_it_fails() {
+        let send = |state| TelegramSend {
+            id: "send_1".into(),
+            asset_id: "asset_1".into(),
+            filename: "paseo.mov".into(),
+            state,
+            bytes_done: 10,
+            bytes_total: 100,
+            error_code: None,
+        };
+        let sending = activity(Build {
+            telegram_sends: vec![send(TelegramSendState::Sending)],
+            ..Build::default()
+        });
+        assert_eq!(sending.summary, ActivitySummary::Uploading);
+        assert_eq!(sending.telegram_sends.len(), 1);
+        let failed = activity(Build {
+            telegram_sends: vec![send(TelegramSendState::Failed)],
+            ..Build::default()
+        });
+        assert_eq!(failed.summary, ActivitySummary::UpToDate);
+        assert_eq!(failed.telegram_sends[0].state, TelegramSendState::Failed);
     }
 
     fn of(snapshot: ActivitySnapshot) -> Activity {

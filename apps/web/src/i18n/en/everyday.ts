@@ -111,6 +111,11 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "activity.error": "Activity couldn’t be loaded.",
   "activity.loading": "Loading activity",
   "activity.subtitle": "What Bento is doing for you in the background. You can keep using it meanwhile.",
+  "activity.telegramSends.failed": "Could not send it. Try again from the file.",
+  "activity.telegramSends.preparing": "Getting the file ready…",
+  "activity.telegramSends.progress": "{done} of {total}",
+  "activity.telegramSends.progressLabel": "Sending {name} to Telegram",
+  "activity.telegramSends.title": "Sending to Telegram ({count})",
   "activity.title": "Activity",
 
   "trash.deletedBy": "Deleted by {name} · {date}",
@@ -190,10 +195,21 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "share.cancel": "Cancel",
   "share.caption.label": "Message (optional)",
   "share.caption.placeholder": "Add a comment",
+  "share.close": "Close",
+  "share.failedAfterClose": "Couldn't send to {chat}. {reason}",
+  "share.instantNotice":
+    "If you sent this file before, Telegram forwards that copy instantly, without uploading it again.",
   "share.plaintextNotice": "An unencrypted copy will be sent to that chat.",
   "share.send": "Send",
+  "share.sendingHint":
+    "Uploading the file. Long videos can take a few minutes; you can close this window and the send will continue.",
   "share.sent": "Sent to {chat}",
+  "share.sentInstantly": "Sent instantly to {chat}",
   "share.title": "Send via Telegram",
+  "share.version.label": "What to send",
+  "share.version.original": "Original",
+  "share.version.playback": "Lighter version",
+  "share.version.playbackHint": "The video in 720p: uploads much faster and uses less data.",
 
   "import.action": "Import from Telegram…",
   "import.allVisibleSelected": "You selected the {count} items shown.",

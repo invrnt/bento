@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import type { TelegramChat } from "../../api/telegram";
 import { clearToasts, ToastViewport } from "../../components/Toast";
-import type { ShareApi } from "../../features/share/ShareToTelegramDialog";
+import type { ShareApi, ShareTarget } from "../../features/share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../../features/share/ShareToTelegramDialog";
 
 const chats: TelegramChat[] = [
@@ -14,10 +14,10 @@ const chats: TelegramChat[] = [
   { id: -4, kind: "channel", title: "Recetas" },
 ];
 
-function renderShare(api: ShareApi, onClose = vi.fn()) {
+function renderShare(api: ShareApi, onClose = vi.fn(), target: ShareTarget = { id: "asset_1", name: "factura.pdf" }) {
   render(
     <>
-      <ShareToTelegramDialog api={api} onClose={onClose} target={{ id: "asset_1", name: "factura.pdf" }} />
+      <ShareToTelegramDialog api={api} onClose={onClose} target={target} />
       <ToastViewport />
     </>,
   );
@@ -37,7 +37,7 @@ describe("ShareToTelegramDialog", () => {
       "FamiliaGrupo",
       "RecetasCanal",
     ]);
-    expect(screen.getByText("Se enviará una copia sin cifrar a ese chat.")).toBeInTheDocument();
+    expect(screen.getByText(/^Se enviará una copia sin cifrar a ese chat\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
   });
 
@@ -66,7 +66,7 @@ describe("ShareToTelegramDialog", () => {
     fireEvent.change(screen.getByLabelText("Mensaje (opcional)"), { target: { value: "  La factura de octubre  " } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
 
-    await waitFor(() => expect(share).toHaveBeenCalledWith("asset_1", -3, "La factura de octubre"));
+    await waitFor(() => expect(share).toHaveBeenCalledWith("asset_1", -3, "La factura de octubre", "original"));
     expect(onClose).toHaveBeenCalled();
     expect(await screen.findByText("Enviado a Familia")).toBeInTheDocument();
   });
@@ -78,7 +78,7 @@ describe("ShareToTelegramDialog", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /Mensajes guardados/ }));
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
 
-    await waitFor(() => expect(share).toHaveBeenCalledWith("asset_1", 1, undefined));
+    await waitFor(() => expect(share).toHaveBeenCalledWith("asset_1", 1, undefined, "original"));
     expect(await screen.findByText("Enviado a Mensajes guardados")).toBeInTheDocument();
   });
 
@@ -113,5 +113,55 @@ describe("ShareToTelegramDialog", () => {
     expect(await screen.findByText(/Conecta tu Telegram en Ajustes para usar esta función./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(await screen.findAllByRole("radio")).toHaveLength(4);
+  });
+
+  it("says when Telegram forwarded its own copy instantly", async () => {
+    const share = vi.fn(async () => ({ reused: true, sent: true }));
+    renderShare({ listChats: vi.fn(async () => ({ items: chats })), share });
+
+    fireEvent.click(await screen.findByRole("radio", { name: /Carlos/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByText("Enviado al instante a Carlos Ruiz")).toBeInTheDocument();
+  });
+
+  it("offers the lighter version of a video that has one", async () => {
+    const share = vi.fn(async () => ({ sent: true }));
+    renderShare({ listChats: vi.fn(async () => ({ items: chats })), share }, vi.fn(), {
+      hasPlayback: true,
+      id: "asset_1",
+      name: "paseo.mov",
+    });
+
+    fireEvent.click(await screen.findByRole("radio", { name: /Carlos/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "Versión ligera" }));
+    expect(screen.getByText(/se sube mucho más rápido/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+    await waitFor(() => expect(share).toHaveBeenCalledWith("asset_1", 2, undefined, "playback"));
+  });
+
+  it("hides the version choice for files without a lighter copy", async () => {
+    renderShare({ listChats: vi.fn(async () => ({ items: chats })) });
+    await screen.findAllByRole("radio");
+
+    expect(screen.queryByRole("radio", { name: "Versión ligera" })).not.toBeInTheDocument();
+  });
+
+  it("can be closed while a long send goes on, and reports the result afterwards", async () => {
+    let finish: (value: { sent: boolean }) => void = () => {};
+    const share = vi.fn(() => new Promise<{ sent: boolean }>((resolve) => (finish = resolve)));
+    const onClose = renderShare({ listChats: vi.fn(async () => ({ items: chats })), share });
+
+    fireEvent.click(await screen.findByRole("radio", { name: /Familia/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByText(/puedes cerrar esta ventana y el envío seguirá/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" })[0]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish({ sent: true }));
+
+    expect(await screen.findByText("Enviado a Familia")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

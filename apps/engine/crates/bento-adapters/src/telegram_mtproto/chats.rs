@@ -11,21 +11,26 @@ use grammers_tl_types as tl;
 use tracing::info;
 
 use bento_domain::errors::DomainError;
-use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind};
+use bento_domain::telegram::{
+    OutgoingFile, TelegramChat, TelegramChatKind, TelegramFileCopy, TelegramMediaItem, TelegramMediaKind,
+};
 use bento_domain::vault::{VAULT_TITLE_PREFIX, has_bento_marker};
-use bento_ports::telegram::TelegramChatsPort;
+use bento_ports::telegram::{SendProgress, TelegramChatsPort};
 
 use super::client::MtprotoClient;
 use super::errors::MtprotoError;
 use super::media::message_media;
 use super::messages::{
-    DialogEntity, DialogInfo, HISTORY_BATCH, RawMessage, full_channel, guess_mime_type, history_page, iter_dialogs,
-    search_page, send_document, timestamp,
+    DialogEntity, DialogInfo, FoundMessage, HISTORY_BATCH, RawMessage, document_filename, existing_document,
+    full_channel, get_message, guess_mime_type, history_page, iter_dialogs, message_document, search_page, send_media,
+    timestamp, uploaded_document, uploaded_video,
 };
+use super::parts::progress as parts_progress;
 use super::session::MtprotoSession;
 use super::space_channels::SpaceChannel;
 use super::transport::{DownloadTarget, download_message};
-use super::upload::{PARALLEL_PARTS, upload_input_file};
+use super::upload::{Progress, upload_input_file_pooled};
+use crate::upload_meter;
 
 pub const SAVED_MESSAGES_TITLE: &str = "Saved Messages";
 pub const MAX_CAPTION_CHARS: usize = 1024;
@@ -166,36 +171,138 @@ impl TelegramChatsPort for MtprotoTelegramChats {
         &self,
         chat_id: i64,
         source: &Path,
-        filename: &str,
+        file: &OutgoingFile,
         caption: Option<&str>,
-    ) -> Result<(), DomainError> {
-        if let Some(caption) = caption
-            && caption.chars().count() > MAX_CAPTION_CHARS
-        {
-            return Err(DomainError::validation_failed(
-                "Caption is too long",
-                bento_domain::details! {"max_length" => MAX_CAPTION_CHARS},
-            ));
-        }
-        let mime_type = guess_mime_type(filename).unwrap_or_else(|| "application/octet-stream".to_string());
+        progress: Option<SendProgress>,
+    ) -> Result<TelegramFileCopy, DomainError> {
+        check_caption(caption)?;
+        let filename = file.filename.as_str();
+        let mime_type = file
+            .mime_type
+            .clone()
+            .or_else(|| guess_mime_type(filename))
+            .unwrap_or_else(|| "application/octet-stream".to_string());
+        let size_bytes = tokio::fs::metadata(source)
+            .await
+            .map_err(|_| DomainError::storage_unavailable("filesystem"))?
+            .len() as i64;
+        let _slot = self.session.transfers.upload_slot().await;
         let session = &self.session;
+        let transfers = Arc::clone(&self.session.transfers);
+        // Upload, then send in a call of its own: a flood wait on the send retries only the send, never the upload
+        // (the uploaded parts stay valid on Telegram). Parts spread over the dedicated upload connections, like a
+        // backup, and count against the same bandwidth budget.
+        let handle = self
+            .session
+            .call(|client| {
+                let transfers = Arc::clone(&transfers);
+                let progress = progress.clone();
+                async move {
+                    session.input_peer(&client, chat_id).await?;
+                    let connections = session.upload_senders(&client).await;
+                    let token = upload_meter::start();
+                    let budget = parts_progress(Some(token), &transfers);
+                    let reported: Progress = Arc::new(move |sent: i64, total: i64| {
+                        if let Some(progress) = &progress {
+                            progress(sent, total);
+                        }
+                        budget(sent, total)
+                    });
+                    let handle =
+                        upload_input_file_pooled(connections.senders(), source, Some(filename), Some(reported)).await;
+                    upload_meter::finish(token);
+                    drop(connections);
+                    handle
+                }
+            })
+            .await?;
+        let handle = &handle;
         let mime_type = mime_type.as_str();
         self.session
             .call(|client| async move {
                 let peer = session.input_peer(&client, chat_id).await?;
-                let _slot = session.transfers.upload_slot().await;
-                let handle = upload_input_file(&client, source, Some(filename), PARALLEL_PARTS, None).await?;
-                send_document(
-                    &client,
-                    &peer,
-                    handle,
-                    filename,
-                    mime_type,
-                    caption.unwrap_or(""),
-                    false,
-                )
-                .await?;
-                Ok(())
+                let media = match file.video {
+                    Some(video) => uploaded_video(
+                        handle.clone(),
+                        filename,
+                        mime_type,
+                        video.duration_ms,
+                        video.width,
+                        video.height,
+                    ),
+                    None => uploaded_document(handle.clone(), filename, mime_type),
+                };
+                let sent = send_media(&client, &peer, media, caption.unwrap_or(""), false).await?;
+                Ok(TelegramFileCopy {
+                    chat_id,
+                    message_id: i64::from(sent.id()),
+                    filename: filename.to_string(),
+                    size_bytes,
+                })
+            })
+            .await
+    }
+
+    async fn resend_file(
+        &self,
+        chat_id: i64,
+        copy: &TelegramFileCopy,
+        caption: Option<&str>,
+    ) -> Result<Option<TelegramFileCopy>, DomainError> {
+        check_caption(caption)?;
+        let session = &self.session;
+        self.session
+            .call(|client| async move {
+                for _ in 0..=RESEND_FILE_REFERENCE_RETRIES {
+                    let Some(source) = session.find_peer(&client, copy.chat_id).await? else {
+                        info!("The chat that holds a shared file's copy is not reachable any more");
+                        return Ok(None);
+                    };
+                    let found = match get_message(&client, &source, copy.message_id as i32).await {
+                        Ok(found) => found,
+                        Err(error) if error.is_rpc() && !error.is_flood() => {
+                            info!("The message with a shared file's copy could not be read: {error}");
+                            return Ok(None);
+                        }
+                        Err(error) => return Err(error),
+                    };
+                    let FoundMessage::Here(message) = found else {
+                        return Ok(None);
+                    };
+                    let Some(document) = message.regular().and_then(message_document) else {
+                        return Ok(None);
+                    };
+                    if document_filename(document) != Some(copy.filename.as_str()) || document.size != copy.size_bytes {
+                        return Ok(None);
+                    }
+                    let peer = session.input_peer(&client, chat_id).await?;
+                    match send_media(
+                        &client,
+                        &peer,
+                        existing_document(document),
+                        caption.unwrap_or(""),
+                        false,
+                    )
+                    .await
+                    {
+                        Ok(sent) => {
+                            return Ok(Some(TelegramFileCopy {
+                                chat_id,
+                                message_id: i64::from(sent.id()),
+                                filename: copy.filename.clone(),
+                                size_bytes: copy.size_bytes,
+                            }));
+                        }
+                        // The reference read a moment ago expired: read the message again.
+                        Err(error) if error.is_file_reference() => continue,
+                        Err(error) if is_unusable_document(&error) => {
+                            info!("Telegram refused to send a shared file's copy again: {error}");
+                            return Ok(None);
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+                Ok(None)
             })
             .await
     }
@@ -288,6 +395,26 @@ impl TelegramChatsPort for MtprotoTelegramChats {
             })
             .await
     }
+}
+
+/// Fresh file references tried before a resend gives up and uploads instead.
+const RESEND_FILE_REFERENCE_RETRIES: usize = 1;
+
+fn check_caption(caption: Option<&str>) -> Result<(), DomainError> {
+    if let Some(caption) = caption
+        && caption.chars().count() > MAX_CAPTION_CHARS
+    {
+        return Err(DomainError::validation_failed(
+            "Caption is too long",
+            bento_domain::details! {"max_length" => MAX_CAPTION_CHARS},
+        ));
+    }
+    Ok(())
+}
+
+/// Errors that say the document itself cannot be sent again (an upload still can), not that the chat refuses it.
+fn is_unusable_document(error: &MtprotoError) -> bool {
+    error.is("MEDIA_*") || error.is("DOCUMENT_*") || error.is("FILE_REFERENCE_*")
 }
 
 /// Whether `title` is exactly one Bento gives the channels of a shared space.

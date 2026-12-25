@@ -146,6 +146,40 @@ describe("ActivityPage", () => {
     expect(news.querySelector(".bg-warning-soft")).toBeNull();
   });
 
+  it("follows a first send to Telegram and keeps a failed one in view", async () => {
+    const send = { asset_id: "a1", error_code: null, id: "s1" };
+    setup(summary(), {
+      activity: activity({
+        telegram_sends: [
+          {
+            ...send,
+            bytes_done: 5 * 1024 * 1024,
+            bytes_total: 20 * 1024 * 1024,
+            filename: "paseo.mp4",
+            state: "sending",
+          },
+          {
+            ...send,
+            bytes_done: 0,
+            bytes_total: 0,
+            error_code: "flood_wait",
+            filename: "nota.pdf",
+            id: "s2",
+            state: "failed",
+          },
+        ],
+      }),
+    });
+
+    const section = await screen.findByRole("region", { name: "Enviando a Telegram (2)" });
+    expect(within(section).getByRole("progressbar", { name: "Envío de paseo.mp4 a Telegram" })).toHaveAttribute(
+      "aria-valuenow",
+      "25",
+    );
+    expect(within(section).getByText("No se pudo enviar. Vuelve a intentarlo desde el archivo.")).toBeInTheDocument();
+    expect(within(section).queryByRole("progressbar", { name: /nota\.pdf/ })).toBeNull();
+  });
+
   it("leads with the main task and the time left", async () => {
     setup(busy);
 

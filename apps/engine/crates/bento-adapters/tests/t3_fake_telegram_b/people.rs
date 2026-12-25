@@ -21,7 +21,7 @@ use bento_adapters::fake_telegram::{
     make_http_server,
 };
 use bento_domain::account::LoginStep;
-use bento_domain::telegram::{TelegramChat, TelegramChatKind};
+use bento_domain::telegram::{OutgoingFile, TelegramChat, TelegramChatKind};
 use bento_domain::vault::{VaultChannelRole, VaultLayout, channel_about};
 use bento_ports::key_store::TELEGRAM_SESSION;
 
@@ -520,7 +520,20 @@ async fn each_account_sees_only_its_own_private_chats() {
     assert_eq!(cloud.chat(CARLOS, Some(CARLOS)).unwrap().title, "Saved Messages");
 
     let source = write(&directory.path().join("nota.txt"), b"de Carlos");
-    carlos.chats.send_file(ANA, &source, "nota.txt", None).await.unwrap();
+    carlos
+        .chats
+        .send_file(
+            ANA,
+            &source,
+            &OutgoingFile {
+                filename: "nota.txt".into(),
+                ..OutgoingFile::default()
+            },
+            None,
+            None,
+        )
+        .await
+        .unwrap();
     assert_eq!(
         filenames(carlos.chats.list_media(ANA, None, 100, "all").await.unwrap()),
         vec!["nota.txt".to_owned()]
