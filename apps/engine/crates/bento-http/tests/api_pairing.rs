@@ -494,7 +494,7 @@ async fn relay_pairing_over_http() {
     );
     assert_eq!(
         host_waiting["peer"],
-        json!({"device_name": "guest · Linux", "platform": "linux"})
+        json!({"device_name": "guest · Linux", "platform": std::env::consts::OS})
     );
     assert_eq!(
         host_waiting["code"],
@@ -613,7 +613,7 @@ async fn fallback_pairing_over_http() {
     let item = &listed[0];
     assert_eq!(common::keys(item), ["created_at", "device_name", "id", "platform"]);
     assert_eq!(item["device_name"], "guest · Linux");
-    assert_eq!(item["platform"], "linux");
+    assert_eq!(item["platform"], std::env::consts::OS);
     let item_id = item["id"].as_str().unwrap().to_string();
 
     let reviewed = hosting
