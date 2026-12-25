@@ -64,4 +64,4 @@ Do this when you sell, give away or lose a computer. From **another** computer w
 
 Whatever the removed computer had already downloaded stays on it: it cannot be erased remotely. If you can, delete Bento and its data folder on that computer before giving it away.
 
-> **Shared spaces (not available yet).** Your [shared spaces](shared-spaces.md#your-devices-and-your-kit) will arrive with any device you add, and when you remove one Bento will also renew your access to them, with nothing else to do. Removing a device of yours doesn’t take you out of any space.
+> **Shared spaces.** Your [shared spaces](shared-spaces.md#your-devices-and-your-kit) arrive with any device you add, and when you remove one Bento also renews your access to them, with nothing else to do. Removing a device of yours doesn’t take you out of any space.

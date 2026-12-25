@@ -498,7 +498,7 @@ pub fn build_storage_pipeline(
             downloads: Some(Arc::new(DownloadStats(content.tracker()))),
             sync_status: Some(_sync_status(settings)),
             vault_status: Some(_vault_status(settings)),
-            space_notices: settings.spaces_enabled.then(|| _space_notices(settings)),
+            space_notices: crate::spaces::shared_spaces_on(settings).then(|| _space_notices(settings)),
             notifier: Some(services::get_notifier(settings)),
             announced: Some(Arc::new(SyncStateAnnouncedStore(Arc::new(SQLiteSyncStateStore::new(
                 factory.clone(),

@@ -180,9 +180,10 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
   `SpacesRepository` owns the `/spaces` routes; `SpaceErrorTransport` hands it every `space_not_found` (back to Mi
   espacio, with a notice) and `space_not_ready` that names the space on screen (a banner that asks again by itself,
   further apart each time, and goes away with the first good answer). With
-  `enabled: false` no entry point is composed. Frame for writers: `design/shared-spaces.md`, Stage 38a. The emulator
-  journeys turn the flag on with `"spaces": "true"` in the app-private `files/dev-options.json`, which only debug builds
-  read, as the `BENTO_SPACES_ENABLED` override; an engine configured for production refuses it.
+  `enabled: false` no entry point is composed. Frame for writers: `design/shared-spaces.md`, Stage 38a. They are
+  on by default. A debug build can turn them off with `"spaces": "false"` in the app-private `files/dev-options.json`,
+  which only debug builds read, as the `BENTO_SPACES_ENABLED` override; an engine configured for production refuses
+  any value of it.
 - **Events:** one SSE/streaming connection to the existing jobs/events stream drives invalidation (`api/jobs-events-contract.md`); no polling while connected.
 - **Images:** Coil 3 with a custom fetcher hitting `/assets/{id}/thumbnail?size=` and `/preview`, memory cache sized to 20 % of the app heap, disk cache in `cacheDir`. Viewer uses subsampling (Telephoto) for originals.
 - **Video:** Media3 ExoPlayer with an `OkHttpDataSource` over the loopback API (Range). The viewer plays `bento://asset/<id>` (`/content`, the original) when `locally_available` is true, else `bento://asset/<id>/playback` (`/playback`, the 720p copy) when `playback_url` is set, else the original. If the copy fails to load, the player falls back once to the original at the same position ([video-playback-copies.md](video-playback-copies.md) §5). No quality switch; downloads, sharing and "save" always use the original.

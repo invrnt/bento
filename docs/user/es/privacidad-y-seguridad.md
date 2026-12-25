@@ -91,7 +91,7 @@ Lo que el equipo quitado ya había descargado sigue en ese equipo: no se puede b
 
 ## Espacios compartidos
 
-> **Todavía no están disponibles.** Esto es lo que valdrá cuando se publiquen. Cómo se usan: [Espacios compartidos](espacios-compartidos.md).
+Cómo se usan: [Espacios compartidos](espacios-compartidos.md).
 
 Un espacio compartido se cifra igual que tu nube, con sus propias llaves. Las tienen solo las personas del espacio.
 

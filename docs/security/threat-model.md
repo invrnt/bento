@@ -182,8 +182,8 @@ a UI, and the plain headless mode only on a single-user machine you trust. Keep 
 
 ## Shared spaces
 
-Shared spaces are off by default (`spaces_enabled`) while they are finished. This section describes them as
-implemented.
+Shared spaces are on by default; `BENTO_SPACES_ENABLED=false` turns them off. This section describes them as
+implemented. Until someone creates or joins one, nothing about them is posted to Telegram.
 
 A shared space is a library that several people use, each with their own Telegram account and their own Bento. It
 has two private channels, separate from everyone's personal vault, and its own keys. Every person has a signing key

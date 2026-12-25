@@ -92,8 +92,8 @@ pub struct Settings {
     pub index_peer_assets: bool,
     pub fake_telegram_dir: String,
     pub fake_telegram_url: String,
-    /// Shared spaces (`docs/design/shared-spaces.md`). Environment only: not in the settings registry, so neither
-    /// `/settings` nor saved rows know it.
+    /// Shared spaces (`docs/design/shared-spaces.md`), on by default. Only the environment turns them off: not in
+    /// the settings registry, so neither `/settings` nor saved rows know it.
     pub spaces_enabled: bool,
     /// Set by the settings resolver; public so `Settings { .., ..Settings::default() }` works outside this module.
     #[serde(skip)]
@@ -387,13 +387,11 @@ fn field_default(name: &str) -> Value {
         "inbox_keep_hours" => Value::from(24),
         "trash_retention_days" => Value::from(30),
         "cache_max_gb" => Value::from(10.0),
-        "backup_pause_on_battery" | "index_peer_assets" | "video_playback_copies" => Value::Bool(true),
+        "backup_pause_on_battery" | "index_peer_assets" | "video_playback_copies" | SPACES_ENABLED => Value::Bool(true),
         "backup_bandwidth_limit_kbps" => Value::from(0),
-        "backup_wifi_only"
-        | "backup_videos_on_metered"
-        | "backup_only_charging"
-        | "ocr_requires_charging"
-        | SPACES_ENABLED => Value::Bool(false),
+        "backup_wifi_only" | "backup_videos_on_metered" | "backup_only_charging" | "ocr_requires_charging" => {
+            Value::Bool(false)
+        }
         _ => Value::from(""),
     }
 }
@@ -1270,14 +1268,14 @@ mod tests {
     }
 
     #[test]
-    fn shared_spaces_are_off_unless_the_environment_turns_them_on() {
-        assert!(!Settings::default().spaces_enabled);
+    fn shared_spaces_are_on_unless_the_environment_turns_them_off() {
+        assert!(Settings::default().spaces_enabled);
         assert!(
             !SETTINGS_BY_KEY.contains_key(SPACES_ENABLED),
             "not part of the settings API"
         );
-        let on = environ(&[(SPACES_ENABLED_ENV, "true")]);
-        assert!(Settings::from_sources(&Map::new(), &on).unwrap().spaces_enabled);
+        let off = environ(&[(SPACES_ENABLED_ENV, "false")]);
+        assert!(!Settings::from_sources(&Map::new(), &off).unwrap().spaces_enabled);
 
         let dir = tempfile::tempdir().unwrap();
         let base = Settings {
@@ -1289,13 +1287,16 @@ mod tests {
                 .unwrap()
                 .spaces_enabled
         };
-        assert!(!load(&base, &HashMap::new()));
-        assert!(load(&base, &on), "from the merged environment (.env, the Android host)");
-        let enabled = Settings {
-            spaces_enabled: true,
+        assert!(load(&base, &HashMap::new()));
+        assert!(
+            !load(&base, &off),
+            "from the merged environment (.env, the Android host)"
+        );
+        let disabled = Settings {
+            spaces_enabled: false,
             ..base
         };
-        assert!(load(&enabled, &HashMap::new()), "the base keeps its value");
+        assert!(!load(&disabled, &HashMap::new()), "the base keeps its value");
     }
 
     #[test]

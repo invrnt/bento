@@ -34,7 +34,7 @@ export class Person {
 
   static async start(world: World, id: PersonId, dist: string, name = "laptop"): Promise<Person> {
     const device = await world.personDevice(id, name, {
-      extraEnv: { BENTO_PUBLIC_SITE_URL: "https://bento.example", BENTO_SPACES_ENABLED: "true" },
+      extraEnv: { BENTO_PUBLIC_SITE_URL: "https://bento.example" },
     });
     return new Person(id, device, serveWeb(dist, device.port));
   }
