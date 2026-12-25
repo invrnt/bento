@@ -475,20 +475,37 @@ pub fn entry_test_name() -> String {
 }
 
 /// `(binary, command_prefix)` for `LlamaServerProcess`: a placeholder `llama-server` file in `dir` and this test
-/// binary, filtered down to [`fake_llama_server_entry`].
+/// binary, filtered down to [`fake_llama_server_entry`]. The child gets an allowlisted environment, so where the shared
+/// libraries of this test binary are found through a variable (a bundled libheif), `env` sets it again.
 pub fn launcher(dir: &Path) -> (PathBuf, Vec<String>) {
     let binary = dir.join("llama-server");
     std::fs::write(&binary, b"fake").expect("write the placeholder binary");
     let exe = std::env::current_exe().expect("test binary path");
-    let prefix = vec![
+    let mut prefix = library_path_prefix();
+    prefix.extend([
         exe.to_string_lossy().into_owned(),
         "--exact".to_string(),
         entry_test_name(),
         "--nocapture".to_string(),
         "--test-threads=1".to_string(),
         "--".to_string(),
-    ];
+    ]);
     (binary, prefix)
+}
+
+/// `env NAME=value …` with the loader paths of this process; empty when it has none.
+fn library_path_prefix() -> Vec<String> {
+    if !cfg!(unix) {
+        return Vec::new();
+    }
+    let paths: Vec<String> = ["LD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_LIBRARY_PATH"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok().map(|value| format!("{name}={value}")))
+        .collect();
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once("/usr/bin/env".to_string()).chain(paths).collect()
 }
 
 /// A no-op in normal test runs; serves forever when [`launcher`] started this binary as llama-server.

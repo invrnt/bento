@@ -47,13 +47,23 @@ e2e_stop_host() {
 # treats a validated network as online: JobScheduler's network constraints and the engine's DeviceConditions both
 # wait for VALIDATED. An emulator whose DNS fails (seen on GitHub runners) keeps Wi-Fi unvalidated and nothing ever
 # uploads, so turn off the captive-portal probe (validation then always passes) and reconnect Wi-Fi to apply it.
+# Sometimes it does not come back: reconnect again, and stop if it never does, because every journey would time out.
 e2e_validated_network() {
-  local t=0
+  local try t
   "$adb" shell settings put global captive_portal_mode 0
-  "$adb" shell svc wifi disable >/dev/null 2>&1 || true
-  "$adb" shell svc wifi enable >/dev/null 2>&1 || true
-  until "$adb" shell dumpsys connectivity 2>/dev/null | grep -qE 'Transports: WIFI Capabilities: [^ ]*VALIDATED'; do
-    sleep 2; t=$((t + 2))
-    if (( t >= 90 )); then echo "warning: emulator Wi-Fi not validated after 90 s" >&2; return 0; fi
+  for try in 1 2 3; do
+    "$adb" shell svc wifi disable >/dev/null 2>&1 || true
+    sleep 1
+    "$adb" shell svc wifi enable >/dev/null 2>&1 || true
+    for ((t = 0; t < 45; t += 2)); do
+      if "$adb" shell dumpsys connectivity 2>/dev/null \
+        | grep -E 'Transports: WIFI Capabilities: [^ ]*VALIDATED' >/dev/null; then
+        return 0
+      fi
+      sleep 2
+    done
+    echo "warning: emulator Wi-Fi not validated (try $try of 3)" >&2
   done
+  echo "error: the emulator has no validated Wi-Fi, so no journey can pass" >&2
+  return 1
 }

@@ -836,12 +836,16 @@ mod tests {
         fx.uploaded(BlobKind::Journal, &good);
         let shard = fx.root.join("original").join(&good[..2]).join(&good[2..4]);
         let other_shard = if &good[..2] == "00" { "11" } else { "00" };
+        let upper = sha("upper");
+        fx.uploaded(BlobKind::Original, &upper);
+        let upper_shard = fx.root.join("original").join(&upper[..2]).join(&upper[2..4]);
         std::fs::create_dir_all(&shard).unwrap();
         let mut kept = vec![
             // Wrong shard for its name.
             fx.root.join("original").join(other_shard).join(other_shard).join(&good),
-            // Uppercase, temporary and suffixed names.
-            shard.join(good.to_ascii_uppercase()),
+            // Uppercase, temporary and suffixed names. The uppercase one has its own digest: where names ignore case it
+            // would be the same file as the symlink below.
+            upper_shard.join(upper.to_ascii_uppercase()),
             shard.join(format!("{good}.part")),
             shard.join("tmp0123456789abcdef"),
             // Wrong depth.
