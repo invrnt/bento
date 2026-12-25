@@ -38,7 +38,7 @@ Bento also creates a new kit, mandatorily, every time you [remove a device](add-
 
 On a new computer: **I already use Bento on another device** › **I don’t have the other device** › connect your Telegram › type the code. Bento opens your cloud and downloads your library.
 
-> **Shared spaces (not available yet).** When they arrive, this same kit will also recover your [shared spaces](shared-spaces.md#your-devices-and-your-kit), both the ones you created and the ones you joined. They won’t have a kit of their own. That also means that anyone with your Telegram account and your kit will be able to open them.
+> **Shared spaces.** This same kit also recovers your [shared spaces](shared-spaces.md#your-devices-and-your-kit), both the ones you created and the ones you joined. They don’t have a kit of their own. That also means that anyone with your Telegram account and your kit can open them.
 
 ## What happens if…
 

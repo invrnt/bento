@@ -123,8 +123,6 @@ Open a new terminal afterwards.
 
 ## Shared spaces
 
-> Shared spaces are not turned on by default yet. If your Bento does not have them, `bento` tells you.
-
 A [shared space](shared-spaces.md) is another library that several people see, for example “Family”. Everything you do without saying more happens in **My space**, which only you see. To work in another one, add `--space`:
 
 ```sh

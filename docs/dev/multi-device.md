@@ -8,7 +8,7 @@ The fake is rejected when `ENVIRONMENT=production` and is never selectable in pa
 
 - Four seeded people: `ana` “Ana Demo” (+57 300 000 0001, the default), `carlos` “Carlos Ruiz” (…0002), `beto` “Beto Gómez” (…0003) and `dani` “Dani Torres” (…0004, no photo, no contacts). `BENTO_FAKE_TELEGRAM_ACCOUNT=carlos` (a short name, username or user id) makes an instance's QR sign in to that account; without it, the QR signs in to Ana. Each instance is a separate authorization of its account (visible to that account's other instances like Telegram sessions).
 - Each account has its own chats, Saved Messages, folders, and mute/archive state. Channels have members (creator, admins with rights, subscribers), invite links and join requests, checked the way Telegram checks them.
-- `BENTO_SPACES_ENABLED=true` turns shared spaces on in the engine (off by default, environment only, no effect with `STORAGE_BACKEND=local`). There are no routes, CLI commands or screens for them yet ([contract](../api/shared-spaces-contract.md)).
+- Shared spaces are on by default. `BENTO_SPACES_ENABLED=false` turns them off (environment only; with `STORAGE_BACKEND=local` there are none either way) ([contract](../api/shared-spaces-contract.md)).
 - QR sign-in approves itself after about 2 seconds. Set `BENTO_FAKE_TELEGRAM_MANUAL_LOGIN=1` to approve by hand instead:
 
   ```sh

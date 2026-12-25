@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 
 use bento_domain::space_invites::InviteLink;
 use bento_domain::sync_codec::b64url_encode;
+use bento_infrastructure::settings::Settings;
 use common::people::{ANA, CARLOS, Person, SITE, admit, ask, link_of, settle, upload};
-use common::{exec_sql, items, keys, serial};
+use common::{App, exec_sql, fresh_runtime, items, keys, serial};
 
 // Flag off -------------------------------------------------------------------------------------------------------
 
@@ -16,6 +17,11 @@ async fn with_the_flag_off_only_the_personal_space_exists() {
     let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let app = common::vault_app(dir.path()).await;
+    fresh_runtime();
+    let app = App::new(Settings {
+        spaces_enabled: false,
+        ..app.settings.clone()
+    });
 
     let listing = app.get("/api/spaces").await.expect(200);
     assert_eq!((&listing["limit"], &listing["can_create"]), (&json!(4), &json!(false)));

@@ -19,12 +19,12 @@ class EngineConfigFactoryTest {
 
     @Before
     fun writeOptions() {
-        File(context.filesDir, "dev-options.json").writeText("""{"spaces":"true","storage_backend":"fake"}""")
+        File(context.filesDir, "dev-options.json").writeText("""{"spaces":"false","storage_backend":"fake"}""")
     }
 
     @Test
-    fun `a debug build can turn shared spaces on`() {
-        assertEquals(mapOf("BENTO_SPACES_ENABLED" to "true"), EngineConfigWire.settings(config(debugTools = true)))
+    fun `a debug build can turn shared spaces off`() {
+        assertEquals(mapOf("BENTO_SPACES_ENABLED" to "false"), EngineConfigWire.settings(config(debugTools = true)))
     }
 
     @Test

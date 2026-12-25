@@ -23,7 +23,7 @@ use bento_application::spaces::lifecycle::{SharedSpaces, SharedSpacesDeps, Space
 use bento_application::spaces::membership::{SpaceMembership, SpaceMembershipDeps};
 use bento_application::spaces::{SharedSessionDeps, SpaceSessions};
 use bento_application::sync::shared::SharedSpaceSync;
-use bento_domain::errors::DomainError;
+use bento_domain::errors::{DomainError, TELEGRAM_NOT_AVAILABLE};
 use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceKind, with_space};
 use bento_ports::device::TimeZonePort;
@@ -259,7 +259,8 @@ pub fn shared_spaces_on(settings: &Settings) -> bool {
 }
 
 /// The shared spaces of this process; `None` while `spaces_enabled` is off or storage is local (nothing is opened
-/// then). Fails when the app database, the key store or Telegram is unavailable.
+/// then), and in a build without Telegram credentials. Fails when the app database, the key store or Telegram is
+/// unavailable.
 pub fn get_shared_spaces(settings: &Settings) -> Result<Option<Arc<SpacesRuntime>>, DomainError> {
     if !shared_spaces_on(settings) {
         return Ok(None);
@@ -270,8 +271,11 @@ pub fn get_shared_spaces(settings: &Settings) -> Result<Option<Arc<SpacesRuntime
     if let Some(runtime) = SHARED_SPACES.lock().get(&cache_key) {
         return Ok(Some(Arc::clone(runtime)));
     }
-    let Some(telegram) = wiring::telegram_runtime(settings)? else {
-        return Ok(None);
+    let telegram = match wiring::telegram_runtime(settings) {
+        Ok(Some(telegram)) => telegram,
+        Ok(None) => return Ok(None),
+        Err(error) if error.code == TELEGRAM_NOT_AVAILABLE => return Ok(None),
+        Err(error) => return Err(error),
     };
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
     let adapters: SpaceAdapters = {
@@ -377,6 +381,8 @@ mod tests {
             get_shared_spaces(&local).unwrap().is_none(),
             "nothing to share without Telegram"
         );
+        let without_credentials = settings(dir.path(), "telegram", true);
+        assert!(get_shared_spaces(&without_credentials).unwrap().is_none());
     }
 
     #[tokio::test]

@@ -9,7 +9,7 @@
 
 **Delete forever** removes the file from your cloud in Telegram and from all your computers, and cannot be undone. If another computer had already saved that file outside Bento (for example, you exported it to another folder), that copy is not deleted.
 
-> **Shared spaces (not available yet).** Each [shared space](shared-spaces.md#shared-trash) will have its own trash, common to everyone in it: anyone will be able to restore, and only the person who added something, or the organizer, will be able to delete it forever.
+> **Shared spaces.** Each [shared space](shared-spaces.md#shared-trash) has its own trash, common to everyone in it: anyone can restore, and only the person who added something, or the organizer, can delete it forever.
 
 ## Space on this computer
 

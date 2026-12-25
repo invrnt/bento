@@ -7,9 +7,9 @@
 #
 # Needs the debug app + androidTest APKs, the AVD, and bun plus the Rust engine (apps/engine target or PATH) for the
 # host side. Starts the emulator headless, the host harness (spaces_host.ts) on free host ports (or
-# BENTO_E2E_{RELAY,FAKE,DESKTOP,DESKTOP2}_PORT) mapped to the phone's fixed ones with `adb reverse`, turns shared
-# spaces on through dev-options.json (debug builds only), runs the journeys, saves screenshots under $OUT, and stops
-# what it started (also on failure or Ctrl-C). S4 and S12b take over ten minutes each: that is how long a phone needs
+# BENTO_E2E_{RELAY,FAKE,DESKTOP,DESKTOP2}_PORT) mapped to the phone's fixed ones with `adb reverse`, writes
+# dev-options.json (debug builds only), runs the journeys, saves screenshots under $OUT, and stops what it started
+# (also on failure or Ctrl-C). S4 and S12b take over ten minutes each: that is how long a phone needs
 # to believe it was removed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -77,7 +77,7 @@ for j in "${journeys[@]}"; do
   "$adb" shell settings put system font_scale 1.0 || true
   "$adb" logcat -c || true
   "$adb" shell cmd locale set-app-locales dev.bento.app --locales "${APP_LOCALE:-es-ES}" >/dev/null 2>&1 || true
-  options="{\"relay_url\":\"ws://127.0.0.1:$phone_relay\",\"fake_telegram_url\":\"http://127.0.0.1:$phone_fake\",\"manual_login\":\"true\",\"spaces\":\"true\"}"
+  options="{\"relay_url\":\"ws://127.0.0.1:$phone_relay\",\"fake_telegram_url\":\"http://127.0.0.1:$phone_fake\",\"manual_login\":\"true\"}"
   "$adb" shell "run-as dev.bento.app sh -c 'mkdir -p files && echo '\''$options'\'' > files/dev-options.json'"
   echo "== $j"
   if ! "$adb" shell am instrument -w -r -e class "dev.bento.app.SpacesJourneysTest#$j" dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$j.txt" | grep -E "OK \(|FAILURES|Tests run|AssertionError|Exception" ; then status=1; fi

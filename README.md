@@ -332,7 +332,7 @@ More: [Privacy and security](docs/user/en/privacy-and-security.md) · [Privacy p
   guarantee. Telegram can change its terms, limit speed or restrict accounts, and it deletes accounts that stay
   inactive for too long.
 - If you lose all your devices and also the recovery kit, nobody can open your cloud again.
-- There is no iPhone app, no public links and no shared family clouds yet.
+- There is no iPhone app and no public links yet.
 - For anything irreplaceable, keep another copy too.
 
 ## License

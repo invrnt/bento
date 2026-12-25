@@ -58,7 +58,7 @@ Todavía no. Por ahora puedes [enviar una copia por Telegram](compartir-e-import
 
 ## ¿Puedo compartir una biblioteca con mi familia?
 
-Todavía no. Estamos preparando los [espacios compartidos](espacios-compartidos.md): una segunda biblioteca que varias personas ven y completan, cada una con su propio Bento y su propia cuenta de Telegram. Esa guía explica cómo funcionarán y sus límites. Mientras tanto, no compartas tu kit de recuperación ni tu cuenta de Telegram para lograrlo: darías acceso a toda tu nube.
+Sí, con un [espacio compartido](espacios-compartidos.md): una segunda biblioteca que varias personas ven y completan, cada una con su propio Bento y su propia cuenta de Telegram. Esa guía explica cómo funciona y sus límites. No compartas para ello tu kit de recuperación ni tu cuenta de Telegram: darías acceso a toda tu nube.
 
 ## ¿Puedo ver mis archivos desde Telegram?
 

@@ -428,7 +428,7 @@ More: [Privacy and security](docs/user/en/privacy-and-security.md) · [Privacy p
   guarantee. Telegram can change its terms, limit speed or restrict accounts, and it deletes accounts that stay
   inactive for too long.
 - If you lose all your devices and also the recovery kit, nobody can open your cloud again.
-- There is no iPhone app, no public links and no shared family clouds yet.
+- There is no iPhone app and no public links yet.
 - For anything irreplaceable, keep another copy too.
 
 ## License
@@ -532,7 +532,7 @@ Más: [Privacidad y seguridad](docs/user/es/privacidad-y-seguridad.md) ·
   contractual. Telegram puede cambiar sus condiciones, limitar la velocidad o restringir cuentas, y elimina las
   cuentas que pasan demasiado tiempo inactivas.
 - Si pierdes todos tus equipos y también el kit de recuperación, nadie puede volver a abrir tu nube.
-- Aún no hay app para iPhone, enlaces públicos ni nubes compartidas en familia.
+- Aún no hay app para iPhone ni enlaces públicos.
 - Para lo irreemplazable, conserva también otra copia.
 
 ## Licencia

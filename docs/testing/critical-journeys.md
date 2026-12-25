@@ -63,7 +63,7 @@ Where each one is tested, under `apps/engine/crates`:
 | S10 | Ana's engine stops between admitting and giving the keys; it finishes when it starts again | HTTP `s10_*` (restart); Devices `s10_*` (days away, expired invitation) and `spaces_lifecycle_crashes.rs` |
 | S11 | Substituted keys show other emojis; a hello without the link's secret gets no grant | HTTP `s11_*` (forged hellos, on every device); Devices `s11_*` |
 | S12 | A phone folder pointed at "Familia" uploads there and nowhere else | Engine side: E2E `files_move_between_a_library_and_the_family_space`. On Android: [`SpacesJourneysTest`](android-journeys.md#shared-space-journeys) |
-| S13 | A 0.1.0 library upgrades and shows nothing shared while the flag is off | HTTP `s13_*`; `migration_0015_*` in `bento-adapters/src/db/migrations_tests.rs`; `with_the_flag_off_*` in `bento-http/tests/api_spaces.rs` |
+| S13 | A 0.1.0 library upgrades intact with the default, and shows nothing shared while the flag is off | HTTP `s13_*`; `migration_0015_*` in `bento-adapters/src/db/migrations_tests.rs`; `with_the_flag_off_*` in `bento-http/tests/api_spaces.rs` |
 
 These tests say what the engine does. What a client shows ("Añadido por Carlos", the notices, the emojis side by side) is
 covered by the component tests of each client. Real Telegram is a manual pass of Stage 40.

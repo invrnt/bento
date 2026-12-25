@@ -41,7 +41,6 @@ impl Person {
     /// `<root>/<name>` on the cloud `<root>/cloud`, signed out.
     pub fn new(root: &Path, name: &str) -> Self {
         let settings = Settings {
-            spaces_enabled: true,
             public_site_url: SITE.to_string(),
             ..fake_settings(&root.join(name), &root.join("cloud"))
         };
