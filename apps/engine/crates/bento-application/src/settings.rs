@@ -1704,10 +1704,8 @@ mod tests {
     fn relative_model_paths_hang_off_the_data_dir_parent() {
         let resolved = resolve_model_path("models/m.gguf", "/srv/bento/data");
         assert!(resolved.ends_with("srv/bento/models/m.gguf"));
-        assert_eq!(
-            resolve_model_path("/abs/m.gguf", "/srv/data"),
-            PathBuf::from("/abs/m.gguf")
-        );
+        let absolute = std::env::temp_dir().canonicalize().unwrap().join("m.gguf");
+        assert_eq!(resolve_model_path(absolute.to_str().unwrap(), "/srv/data"), absolute);
     }
 }
 

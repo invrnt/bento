@@ -2068,6 +2068,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     fn resolve_capture_time_cases() {
         for (id, ev, taken_at, offset_min, taken_local, source) in resolve_cases() {
             let result = resolve_capture_time(&evidence(ev));
@@ -2092,6 +2093,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     fn bogota_evening_photo_keeps_its_local_day() {
         let mut evidence = CaptureEvidence::new("IMG_20240615_213000.jpg", uploaded());
         evidence.zone = Some("America/Bogota".into());

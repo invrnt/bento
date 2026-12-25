@@ -809,8 +809,11 @@ async fn creating_routes_reject_an_unknown_space() {
         ),
         (
             "backup_source",
-            app.post_json("/api/backup/sources", json!({"path": "/tmp", "space_id": "spc_x"}))
-                .await,
+            app.post_json(
+                "/api/backup/sources",
+                json!({"path": std::env::temp_dir(), "space_id": "spc_x"}),
+            )
+            .await,
         ),
     ];
     for (name, response) in responses {

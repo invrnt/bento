@@ -261,6 +261,8 @@ async fn watcher_paths_trigger_partial_scans() {
         .add_source(root.to_str().unwrap(), None, None, false, None)
         .await
         .unwrap();
+    // The watcher watches the resolved folder and reports paths under it (macOS keeps temporary folders behind a link).
+    let root = std::path::PathBuf::from(&source.path);
     library.run_jobs().await;
 
     write(&root.join("nuevo/a.txt"), b"a");

@@ -114,7 +114,7 @@ jobs:
               ;;
           esac
           if [ "$SWEEP" = workspace ]; then
-            cargo test --workspace --locked
+            cargo test --workspace --locked --no-fail-fast
           else
             cargo test --locked -p bento-cli
           fi

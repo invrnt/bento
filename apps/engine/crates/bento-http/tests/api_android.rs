@@ -5,6 +5,9 @@
 //! The Android host is process-wide (`install_android_host`), so the tests of this binary run one at a time and
 //! uninstall it when they end. The pairing link form test lives in `api_pairing.rs`.
 
+// Android hands files over as descriptors, which Windows does not have.
+#![cfg(unix)]
+
 mod common;
 
 use std::collections::HashMap;
