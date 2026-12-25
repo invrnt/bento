@@ -4,10 +4,10 @@
 //! (priority 1) is `user_capture_time` / `shift_capture_time`.
 //!
 //! IANA zones resolve through the system tz database. The private [`tz`] module reads it
-//! the same here (TZif files under `TZDIR` / `/usr/share/zoneinfo` and friends, or Android's bundled `tzdata`),
-//! with `zoneinfo` semantics (`fold=0` for wall times in gaps and overlaps, POSIX TZ footer rules
-//! after the last transition). An unknown zone, or a host without a tz database, gives `None`, like an invalid
-//! zone name.
+//! the same here (TZif files under `TZDIR` / `/usr/share/zoneinfo` and friends, or Android's bundled `tzdata`; on
+//! Windows, which has none, the copy built into the engine), with `zoneinfo` semantics (`fold=0` for wall times in
+//! gaps and overlaps, POSIX TZ footer rules after the last transition). An unknown zone, or a host without a tz
+//! database, gives `None`, like an invalid zone name.
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Utc};
 use once_cell::sync::Lazy;
@@ -514,6 +514,11 @@ fn derived_offset(local: NaiveDateTime, instant: DateTime<Utc>) -> Option<i64> {
     if offset_ok(offset) { Some(offset) } else { None }
 }
 
+/// Whether an IANA zone name resolves on this device.
+pub fn is_known_zone(name: &str) -> bool {
+    tz::load(name).is_some()
+}
+
 /// The calendar day of an instant in an IANA zone; in UTC when the zone is not known.
 pub fn local_date(instant: DateTime<Utc>, zone: Option<&str>) -> NaiveDate {
     let zone = zone.and_then(tz::load);
@@ -700,7 +705,21 @@ mod tz {
                 }
             }
         }
-        ANDROID_TZDATA.iter().find_map(|path| read_android_tzdata(path, key))
+        ANDROID_TZDATA
+            .iter()
+            .find_map(|path| read_android_tzdata(path, key))
+            .or_else(|| bundled_zone(key))
+    }
+
+    #[cfg(windows)]
+    fn bundled_zone(key: &str) -> Option<Vec<u8>> {
+        jiff_tzdb::get(key).map(|(_, bytes)| bytes.to_vec())
+    }
+
+    /// Every other system has its own database, which gets the system's updates.
+    #[cfg(not(windows))]
+    fn bundled_zone(_key: &str) -> Option<Vec<u8>> {
+        None
     }
 
     fn be_u32(data: &[u8], at: usize) -> Option<u32> {
@@ -2068,7 +2087,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     fn resolve_capture_time_cases() {
         for (id, ev, taken_at, offset_min, taken_local, source) in resolve_cases() {
             let result = resolve_capture_time(&evidence(ev));
@@ -2093,7 +2111,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     fn bogota_evening_photo_keeps_its_local_day() {
         let mut evidence = CaptureEvidence::new("IMG_20240615_213000.jpg", uploaded());
         evidence.zone = Some("America/Bogota".into());
@@ -2339,5 +2356,26 @@ mod tests {
         assert!(tz::load("../../etc/passwd").is_none());
         assert!(tz::load("/etc/localtime").is_none());
         assert!(tz::load("Mars/Olympus").is_none());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn every_bundled_zone_resolves_on_windows() {
+        for name in jiff_tzdb::available() {
+            assert!(is_known_zone(name), "{name}");
+        }
+        // Windows still reports some zones by their older names.
+        for (name, january, july) in [
+            ("Asia/Calcutta", 330, 330),
+            ("Europe/Kiev", 120, 180),
+            ("America/Buenos_Aires", -180, -180),
+            ("Etc/UTC", 0, 0),
+        ] {
+            let zone = tz::load(name);
+            let offset = |instant| zone_offset_at(zone.as_deref(), instant);
+            assert_eq!(offset(utc(2024, 1, 15, 12, 0, 0)), Some(january), "{name}");
+            assert_eq!(offset(utc(2024, 7, 15, 12, 0, 0)), Some(july), "{name}");
+        }
+        assert!(!is_known_zone("Mars/Olympus"));
     }
 }

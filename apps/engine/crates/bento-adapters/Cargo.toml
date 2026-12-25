@@ -68,6 +68,9 @@ unicode-normalization = { workspace = true }
 qrcode = { workspace = true }
 resvg = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+iana-time-zone = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

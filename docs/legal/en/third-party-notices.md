@@ -50,6 +50,8 @@ Bento is built with open-source components. This list summarizes the main ones; 
 | tokio-tungstenite (WebSockets) | MIT |
 | image | MIT OR Apache-2.0 |
 | kamadak-exif | BSD-2-Clause |
+| iana-time-zone (Windows) | MIT OR Apache-2.0 |
+| jiff-tzdb (Windows; includes the IANA Time Zone Database, public domain) | Unlicense OR MIT |
 | libheif-rs | MIT |
 | libheif and libde265 (HEIF/HEIC decoding on desktop and CLI, linked dynamically) | LGPL-3.0 |
 | pdfium-render | MIT OR Apache-2.0 |
