@@ -624,7 +624,7 @@ mod tests {
         async fn release_local_copy(&self, path: &Path, _exclude: &[String]) -> Result<bool, DomainError> {
             self.log
                 .lock()
-                .push(format!("cache.release_local_copy {}", path.display()));
+                .push(format!("cache.release_local_copy {}", path.display()).replace('\\', "/"));
             self.released.lock().push(path.to_path_buf());
             Ok(true)
         }

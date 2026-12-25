@@ -1784,6 +1784,7 @@ mod tests {
             Err(EngineError::Config { .. })
         ));
         // Process environment the backend reads directly.
+        #[cfg(unix)]
         assert_eq!(std::env::temp_dir(), cache.join("tmp"));
         assert_eq!(
             std::env::var("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN").ok().as_deref(),

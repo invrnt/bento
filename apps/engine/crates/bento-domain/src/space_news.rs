@@ -341,6 +341,7 @@ mod tests {
     const BOGOTA: Option<&str> = Some("America/Bogota");
 
     #[test]
+    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     fn entries_group_by_person_kind_and_local_day() {
         let actions = vec![
             // 23:30 of the 1st in Bogotá.

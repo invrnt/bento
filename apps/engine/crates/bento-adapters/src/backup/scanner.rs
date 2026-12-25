@@ -440,7 +440,8 @@ mod tests {
         assert!(info.exists && !info.is_dir && !info.readable);
         let dir = scanner.inspect(tmp.path().join("./").to_str().unwrap()).unwrap();
         assert!(dir.exists && dir.is_dir && dir.readable && !dir.is_root);
-        assert!(scanner.inspect("/").unwrap().is_root);
+        let root = tmp.path().ancestors().last().unwrap();
+        assert!(scanner.inspect(root.to_str().unwrap()).unwrap().is_root);
     }
 
     #[cfg(unix)]

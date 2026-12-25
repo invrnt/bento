@@ -10,13 +10,15 @@ use serde_json::json;
 
 use common::{App, migrated_local_settings, serial};
 
-/// Points `HOME` at `home` and drops `XDG_CONFIG_HOME`. Sound here: this binary has a single test, which calls it
-/// before any other thread of the test reads the environment.
+/// Points `HOME` (`USERPROFILE` on Windows) at `home` and drops `XDG_CONFIG_HOME` and `OneDrive`. Sound here: this binary
+/// has a single test, which calls it before any other thread of the test reads the environment.
 #[allow(unsafe_code)]
 fn use_home(home: &std::path::Path) {
     unsafe {
         std::env::set_var("HOME", home);
+        std::env::set_var("USERPROFILE", home);
         std::env::remove_var("XDG_CONFIG_HOME");
+        std::env::remove_var("OneDrive");
     }
 }
 

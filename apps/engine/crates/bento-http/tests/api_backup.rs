@@ -66,13 +66,14 @@ async fn backup_sources_crud_and_validation() {
     assert_eq!(body["state"], "scanning");
 
     let data_dir = client.data_dir();
+    let filesystem_root = data_dir.ancestors().last().unwrap().to_string_lossy().into_owned();
     for (path, reason) in [
         (folder.to_string_lossy().into_owned(), "duplicate"),
         (root.to_string_lossy().into_owned(), "overlap"),
         (root.join("nope").to_string_lossy().into_owned(), "not_found"),
         (data_dir.to_string_lossy().into_owned(), "inside_data_dir"),
         ("relative/dir".to_string(), "not_absolute"),
-        ("/".to_string(), "filesystem_root"),
+        (filesystem_root, "filesystem_root"),
     ] {
         let rejected = client.post_json("/api/backup/sources", json!({"path": path})).await;
         let error = rejected.expect_error(400, "backup_source_invalid");

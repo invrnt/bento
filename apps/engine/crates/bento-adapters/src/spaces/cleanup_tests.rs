@@ -463,10 +463,10 @@ async fn local_files_another_space_uses_become_its_own() {
     ));
     // And a cached download two rows point at.
     let cached = root.join("cache/blobs/remote_KEEP");
-    fixture.db.exec(&format!(
-        "UPDATE cache_entries SET path = '{}' WHERE blob_ref_id = 'remote_GONE'",
-        cached.display()
-    ));
+    fixture.db.exec(
+        "UPDATE cache_entries SET path = (SELECT path FROM cache_entries WHERE blob_ref_id = 'remote_KEEP') \
+         WHERE blob_ref_id = 'remote_GONE'",
+    );
 
     fixture.cleanup.purge(GONE).await.unwrap();
 

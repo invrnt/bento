@@ -328,6 +328,7 @@ async fn upload(components: &StoragePipelineComponents, dir: &Path, name: &str, 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(windows, ignore = "Android hands photos over as file descriptors")]
 async fn media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_space() {
     let _lock = HOST_LOCK.lock();
     let phone = phone();
@@ -533,6 +534,7 @@ async fn media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(windows, ignore = "Android hands photos over as file descriptors")]
 async fn trashed_photo_seen_again_is_not_duplicated_nor_restored() {
     let _lock = HOST_LOCK.lock();
     let phone = phone();

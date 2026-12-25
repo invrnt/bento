@@ -579,7 +579,15 @@ mod tests {
     }
 
     fn set_age(path: &Path, age: Duration) {
-        let file = std::fs::File::options().write(true).open(path).unwrap();
+        let mut options = std::fs::File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // FILE_WRITE_ATTRIBUTES, and FILE_FLAG_BACKUP_SEMANTICS to open directories too.
+            options.access_mode(0x0100).custom_flags(0x0200_0000);
+        }
+        let file = options.open(path).unwrap();
         file.set_modified(SystemTime::now() - age).unwrap();
     }
 
@@ -668,10 +676,7 @@ mod tests {
         std::fs::write(&other, [0u8; 1]).unwrap();
         set_age(&other, Duration::from_secs(7 * 60 * 60));
         // Directory mtimes are "now"; age the stale batch directory itself too.
-        std::fs::File::open(&stale_batch)
-            .unwrap()
-            .set_modified(SystemTime::now() - Duration::from_secs(7 * 60 * 60))
-            .unwrap();
+        set_age(&stale_batch, Duration::from_secs(7 * 60 * 60));
 
         let sweeper = LocalOrphanBlobSweeper::new(fx.db.clone(), fx.root.clone()).with_temp_dir(scratch.clone());
         let result = sweeper.sweep().await.unwrap();
