@@ -21,9 +21,7 @@ flock "$HOME/.cache/bento-android-emulator.lock" feature/spaces/e2e/run_journeys
 flock "$HOME/.cache/bento-android-emulator.lock" feature/spaces/e2e/run_journeys.sh s1_joinByInvitation
 ```
 
-- **Shared spaces are off by default.** The host sets `BENTO_SPACES_ENABLED=true`; the phone gets the debug option
-  `"spaces":"true"` in `files/dev-options.json`, which release builds never read and a production engine refuses
-  (`docs/architecture/android-runtime.md`).
+- Shared spaces are on by default, on the host and on the phone (`docs/architecture/android-runtime.md`).
 - **S4 and S12b take over ten minutes each.** A phone believes it was removed only after both channels refused it three
   times over ten minutes, and nothing shortens that from outside. Each has a CI lane of its own (`spaces-removed` and
   `spaces-paused`); the others share `spaces`.

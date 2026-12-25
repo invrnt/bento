@@ -33,7 +33,7 @@ pub const SETTLE_SECONDS: f64 = 120.0;
 
 // People ------------------------------------------------------------------------------------------
 
-/// A started, signed-out device of `person` with shared spaces on.
+/// A started, signed-out device of `person`.
 pub async fn spaces_device(world: &World, person: &str, name: &str) -> Device {
     let mut device = new_spaces_device(world, person, name);
     device.start(true).await;
@@ -41,9 +41,7 @@ pub async fn spaces_device(world: &World, person: &str, name: &str) -> Device {
 }
 
 pub fn new_spaces_device(world: &World, person: &str, name: &str) -> Device {
-    let mut device = world.person_device(person, name);
-    device.extra_env.insert("BENTO_SPACES_ENABLED".into(), "true".into());
-    device
+    world.person_device(person, name)
 }
 
 /// The first device of `person`, with a new vault its sync is attached to. Returns its recovery code.

@@ -1,6 +1,6 @@
 # Shared Spaces Architecture
 
-Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Stages 32–35a are implemented in the engine (no HTTP routes or clients yet); the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
+Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Implemented in the engine and every client, and on by default; the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
 
 ## Decisions
 
@@ -30,7 +30,7 @@ Created by the owner with `channels.CreateChannelRequest(broadcast=True)`, signa
 - Shared spaces are **not discovered** by scanning dialogs. A device mounts a space only from its personal `space_membership` entity. Personal vault discovery ignores `space-*` markers, and the chat pickers (share, import) hide every channel with a Bento marker, owned or not.
 - A shared space has no Inbox channel. `layout.inbox` is null.
 
-Assumptions about real Telegram that the simulator cannot prove are listed in [`design/shared-spaces.md`](../design/shared-spaces.md#stage-31-real-telegram-spike-gate) and gate the program.
+Assumptions about real Telegram that the simulator cannot prove are listed in [`design/shared-spaces.md`](../design/shared-spaces.md#stage-31-real-telegram-spike-gate) and are still to be confirmed.
 
 ## Keys
 
@@ -317,13 +317,16 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
   `{key_version, sign_priv, box_priv, keyring}`) and `{"$secret": "space.invite.<id>"}` (resolves to the base64url
   secret). A key or owner-key conflict while merging a received `space_membership` is logged and the op skipped, so
   personal sync never stalls on it. Older releases do not know these entity names and skip a whole personal batch
-  that carries one; they are only emitted once this person has a shared space (behind `spaces_enabled`).
+  that carries one; they are only emitted once this person has a shared space.
 - **Entities passed over.** A device with the flag off moves its cursor past these entities. An engine that reads them
   writes down how far it did (`space.entity.read`, with the epoch floor there), and before its next pull reads what lies
   between that and the cursor once more, for these entities only. It lists the channel's messages, downloads only the
-  batches Telegram dates 2026-12-01 or later (`SyncPolicy::secret_entities_since`: no release published these entities
-  before), and applies or counts nothing else. Progress is saved per page. Turning the flag off and on again reads what
-  came in between.
+  batches Telegram dates 2026-12-23 or later (`SyncPolicy::secret_entities_since`: no engine published these entities
+  before, and no release up to 0.5.0 did), and applies or counts nothing else. Everybody who updates from such a release
+  goes through this, so it never holds the library back: each pull gives it 10 seconds, and after a failure the pull goes
+  on and it is tried again 15 minutes later. Meanwhile the pull applies what is new, which this meets again to no
+  effect: each field keeps its newest value. Progress is saved per page and when the time ends. Turning the flag off and
+  on again reads what came in between.
 - **Re-key ordering.** `SpaceWriter::rekey` adds the new member keys to the *pending* ones (`space.<id>.pending`, a list
   of `{epoch, key_version, sign_priv, box_priv}`) before it posts. They also travel in `space_membership.keys.pending`,
   so this person's other devices hold them. Telegram may accept a message whose post failed here, and two devices may
@@ -357,7 +360,7 @@ Binding until amended. Where Stage 34 had to choose or deviate, the rule is reco
 
 ### Stage 35a implementation notes
 
-Binding until amended. Everything here runs only with `BENTO_SPACES_ENABLED` on
+Binding until amended. Everything here runs unless `BENTO_SPACES_ENABLED` is `false`
 ([contract § 1](../api/shared-spaces-contract.md#1-feature-flag)). State keys and their formats are in
 [contract § 2](../api/shared-spaces-contract.md#2-storage-migration-0015_spaces).
 

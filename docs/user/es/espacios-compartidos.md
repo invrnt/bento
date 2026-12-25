@@ -1,7 +1,5 @@
 # Espacios compartidos
 
-> **Todavía no están disponibles.** Esta guía explica cómo funcionarán los espacios compartidos cuando se publiquen. Hoy no los verás en Bento, y algún botón puede cambiar de nombre hasta entonces.
-
 Un espacio compartido es una segunda biblioteca, al lado de la tuya, para tu familia o un grupo pequeño. Todos ven las mismas fotos, carpetas y álbumes, y todos pueden añadir. **Mi espacio**, tu biblioteca de siempre, sigue siendo solo tuyo.
 
 - [Antes de empezar](#antes-de-empezar)

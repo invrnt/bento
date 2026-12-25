@@ -104,7 +104,7 @@ const EN = {
   privacy: `Privacy. What leaves your device is already encrypted with AES-256-GCM: content, names, folders, dates, location and recognized text. Telegram only sees sizes, times and your device sessions. No accounts, no Bento servers, no analytics, no ads, and nothing is used to train AI.`,
   features: `Every day: photos by date, search by the text inside photos and PDFs, send things from Telegram, add a device with one code and four emojis, a 30-day trash, and Bento for Android.`,
   agents: `For AI agents: a CLI your assistant can drive. Ask in your own words; it reads bento guide, looks at your folders and uploads each file to its place.`,
-  limits: `Limits, no fine print. “No storage limit” is not a contract: Telegram can change its terms. If you lose every device and your recovery kit, nobody can open your cloud. No iPhone app, public links or family clouds yet. Keep another copy of anything irreplaceable.`,
+  limits: `Limits, no fine print. “No storage limit” is not a contract: Telegram can change its terms. If you lose every device and your recovery kit, nobody can open your cloud. No iPhone app or public links yet. Keep another copy of anything irreplaceable.`,
   contribute: `Open source: free software under AGPL-3.0. One Rust engine for API and worker, a React interface, an Electron host, an Android app and a stateless pairing relay. Everything in its place.`,
   keys: [`Contributing guide`, `Good first issues`, `Security policy`, `Developer docs`],
   site: `bentocloud.app`,
@@ -134,7 +134,7 @@ const ES = {
   privacy: `Privacidad. Lo que sale de tu equipo ya va cifrado con AES-256-GCM: contenido, nombres, carpetas, fechas, ubicación y texto reconocido. Telegram solo ve tamaños, horas y las sesiones de tus equipos. Sin cuentas, sin servidores de Bento, sin analíticas ni publicidad, y nada se usa para entrenar IA.`,
   features: `Cada día: fotos por fecha, búsqueda por el texto de tus fotos y PDF, mandar cosas desde Telegram, añadir un equipo con un código y cuatro emojis, papelera de 30 días y Bento para Android.`,
   agents: `Para agentes de IA: un CLI que tu asistente sabe usar. Pídelo con tus palabras; lee bento guide, mira tus carpetas y sube cada archivo a su sitio.`,
-  limits: `Límites, sin letra pequeña. «Sin límite de espacio» no es un contrato: Telegram puede cambiar sus condiciones. Si pierdes todos tus equipos y el kit de recuperación, nadie puede abrir tu nube. Aún no hay app para iPhone, enlaces públicos ni nubes familiares. Conserva otra copia de lo irreemplazable.`,
+  limits: `Límites, sin letra pequeña. «Sin límite de espacio» no es un contrato: Telegram puede cambiar sus condiciones. Si pierdes todos tus equipos y el kit de recuperación, nadie puede abrir tu nube. Aún no hay app para iPhone ni enlaces públicos. Conserva otra copia de lo irreemplazable.`,
   contribute: `Código abierto: software libre bajo AGPL-3.0. Un motor en Rust para API y worker, una interfaz React, un anfitrión Electron, una app Android y un relay de emparejamiento sin estado. Todo en su lugar.`,
   keys: [`Guía para contribuir`, `Primeros issues`, `Política de seguridad`, `Docs de desarrollo`],
   site: `bentocloud.app`,
@@ -428,7 +428,7 @@ More: [Privacy and security](docs/user/en/privacy-and-security.md) · [Privacy p
   guarantee. Telegram can change its terms, limit speed or restrict accounts, and it deletes accounts that stay
   inactive for too long.
 - If you lose all your devices and also the recovery kit, nobody can open your cloud again.
-- There is no iPhone app, no public links and no shared family clouds yet.
+- There is no iPhone app and no public links yet.
 - For anything irreplaceable, keep another copy too.
 
 ## License
@@ -532,7 +532,7 @@ Más: [Privacidad y seguridad](docs/user/es/privacidad-y-seguridad.md) ·
   contractual. Telegram puede cambiar sus condiciones, limitar la velocidad o restringir cuentas, y elimina las
   cuentas que pasan demasiado tiempo inactivas.
 - Si pierdes todos tus equipos y también el kit de recuperación, nadie puede volver a abrir tu nube.
-- Aún no hay app para iPhone, enlaces públicos ni nubes compartidas en familia.
+- Aún no hay app para iPhone ni enlaces públicos.
 - Para lo irreemplazable, conserva también otra copia.
 
 ## Licencia

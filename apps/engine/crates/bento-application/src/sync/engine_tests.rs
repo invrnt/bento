@@ -1403,6 +1403,10 @@ async fn s35_r5_personal_snapshots_carry_the_space_entities_apart() {
 
 /// This device of `world` starts again with shared spaces turned on.
 fn with_spaces_on(world: &EngineWorld, secrets: &Arc<MemorySecrets>) -> SyncEngine {
+    with_spaces_and_budget(world, secrets, SyncPolicy::default().passed_entities_budget_seconds)
+}
+
+fn with_spaces_and_budget(world: &EngineWorld, secrets: &Arc<MemorySecrets>, budget_seconds: f64) -> SyncEngine {
     let secrets: Arc<dyn SecretEntitiesPort> = secrets.clone();
     SyncEngine::new(
         SyncEngineDeps {
@@ -1423,6 +1427,7 @@ fn with_spaces_on(world: &EngineWorld, secrets: &Arc<MemorySecrets>) -> SyncEngi
             policy: SyncPolicy {
                 list_page_size: 2,
                 secret_entities_since: start(),
+                passed_entities_budget_seconds: budget_seconds,
                 ..SyncPolicy::default()
             },
             sleep: world.monotonic.sleep_fn(),
@@ -1510,12 +1515,53 @@ async fn reading_passed_entities_goes_on_after_a_failure_and_refuses_what_the_pu
     world.engine.pull(context.clone()).await.unwrap();
     let skipped_ops = world.value(SKIPPED_OPS);
 
+    // The library does not wait for them.
+    world.post_peer_batch(vec![upsert("fld_new", &hlc(5))], PeerBatch::default());
+    let applied = world.applier.batches().len();
     *secrets.fails_at.lock() = Some("spc_2".to_string());
-    assert!(with_spaces_on(&world, &secrets).pull(context.clone()).await.is_err());
+    let on = with_spaces_on(&world, &secrets);
+    on.pull(context.clone()).await.unwrap();
     assert_eq!(secrets.take(), ["spc_1"]);
-    with_spaces_on(&world, &secrets).pull(context).await.unwrap();
+    assert_eq!(world.applier.batches().len(), applied + 1);
+    on.pull(context.clone()).await.unwrap();
+    assert!(secrets.take().is_empty(), "left alone for a while");
+    world.monotonic.add(on.policy().passed_entities_retry_seconds);
+    on.pull(context).await.unwrap();
     assert_eq!(secrets.take(), ["spc_2"], "from where it stopped");
     assert_eq!(world.value(SKIPPED_OPS), skipped_ops, "counted the first time");
+}
+
+#[tokio::test]
+async fn reading_passed_entities_takes_little_of_each_pull() {
+    let world = world();
+    let secrets = Arc::new(MemorySecrets::default());
+    let context = world.engine.prepare(world.context().await).await.unwrap();
+    for counter in 1..=5 {
+        world.post_peer_batch(
+            vec![membership_op(&format!("spc_{counter}"), counter)],
+            PeerBatch::default(),
+        );
+    }
+    world.engine.pull(context.clone()).await.unwrap();
+    world.post_peer_batch(vec![upsert("fld_new", &hlc(6))], PeerBatch::default());
+    let applied = world.applier.batches().len();
+
+    // Without any time, one message per pull.
+    let on = with_spaces_and_budget(&world, &secrets, 0.0);
+    on.pull(context.clone()).await.unwrap();
+    assert_eq!(world.applier.batches().len(), applied + 1, "the library is up to date");
+    let mut found = secrets.take();
+    assert!(found.len() <= 1, "{found:?}");
+    for _ in 0..10 {
+        on.pull(context.clone()).await.unwrap();
+        found.extend(secrets.take());
+    }
+    assert_eq!(found, ["spc_1", "spc_2", "spc_3", "spc_4", "spc_5"]);
+
+    let downloads = world.transport.downloads().len();
+    on.pull(context).await.unwrap();
+    assert_eq!(world.transport.downloads().len(), downloads, "nothing is left");
+    assert_eq!(world.applier.batches().len(), applied + 1);
 }
 
 #[tokio::test]

@@ -17,43 +17,26 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
-- **CLI**: shared spaces, where the engine has them turned on (they are still off by default): `bento spaces …` to
-  create one, invite, let people in, join, leave, and copy or move files between spaces (with undo), and `--space` to
-  list, search, upload, organize and back up in one. Without `--space` everything works as before.
-- **Desktop**: shared spaces, where the engine has them turned on (they are still off by default): create one, invite
-  with a link or a code, admit people, compare security emojis, leave or delete it, and accept an invitation, also
-  before setting Bento up. Everything is in the page Personas of each space and in Ajustes › Espacios.
-- **Desktop**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
-  undo), see what others added at the top of Fotos, and choose which space each backup folder saves to.
-- **Android**: the people of shared spaces, where the engine has them turned on (still off by default): create a space,
-  invite with a link or a QR code, let people in after comparing emojis, verify, remove, leave or delete, ask to join
-  from an invitation, and Ajustes › Espacios, with a notification when someone asks to join or you are let in.
-- **Android**: with shared spaces turned on, copy or move photos, files and folders between spaces (with progress and
-  undo), see and be notified of what others added, choose which space each backup folder and each share saves to, and
-  see in the shared trash who deleted what and what you may delete forever. A folder that goes back to your own space
-  can also take what it already had.
-- **Android**: with shared spaces turned on, Actividad says what happened in them and takes you there, Ajustes ›
-  Avanzado shows how each space is syncing, and a notification opens the place it is about also when the app was closed.
-- **Android**: with shared spaces turned on, asking for your access back shows the emojis to compare with the organizer,
-  what you leave or delete yourself is said as yours and leaves no notice, and an empty space says who will see what you
-  add.
+- **Desktop**, **Android**, **CLI**: shared spaces, a second library next to yours for your family or a small group.
+  Everyone in it, each with their own Bento and their own Telegram account, sees the same photos, folders and albums
+  and can add to them. Your own library stays only yours. Up to 4 shared spaces per person and 10 people in each.
+  - Create one from the space switcher and invite people with a link or a QR code. You let each person in, and both can
+    compare ten emojis to check that nobody got in between.
+  - Copy or move photos, files and folders between spaces, with progress and undo, and choose which space each backup
+    folder saves to. On Android, also where each share goes.
+  - See who added each thing and what is new, with a notification at most once a day per person.
+  - The trash is shared: anyone can restore, and only who added something, or the organizer, can delete it forever.
+  - They come back with your recovery kit and appear by themselves on every device you add. The organizer can remove
+    people or delete the space, and the others can leave.
+  - In the CLI, `bento spaces …` does all of this, and `--space` lists, searches, uploads, organizes and backs up in one.
+    Without `--space` everything works as before.
+  - What you add is encrypted with keys that only the people of the space have, and every change is signed by whoever
+    made it.
 
 ### Fixed
 
-- **Desktop**, **CLI**: in shared spaces, retrying a creation that got no answer never makes a second space, an
-  invitation says how it really ended, and repairing the access says first who would be removed.
-- **Backend**: in shared spaces, someone who was let in but took more than a week to open Bento can be invited again, and
-  undoing a copy made by mistake also stops the uploads that were still waiting.
-- **Backend**: in shared spaces, a slow answer from Telegram about one space no longer delays the others or what you ask
-  for in them, and a month folder deleted for good comes back on every device when someone adds a photo of that month.
-- **Desktop**, **CLI**: in shared spaces, someone who lost all their devices and asks to come back sees the emojis to
-  compare with the organizer, instead of a message that they are about to enter.
-- **Desktop**: in shared spaces, an invitation that is yours, expired or no longer works says so, the invitation code is
-  bigger and easier to scan, news such as “Carlos joined” no longer counts as something that needs your attention, and
-  spaces you left or deleted yourself leave no notice.
 - **Desktop**: submenus of the right-click menu are no longer cut, closing a dialog opened from that menu goes back to
   the item it was opened on, the trash shows the whole date, and settings cards no longer squeeze their title.
-- **Sync**: turning shared spaces on in a device that was already in use finds the spaces of your other devices.
 - **Sync**: a Sync message deleted from the Telegram channel no longer stops synchronization; it is skipped.
 - **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken
   date no longer hides the photo timeline.
@@ -63,9 +46,6 @@ turns `[Unreleased]` into the dated release section.
 
 - **Sync**: ids, sizes, dates and lists that arrive from other devices are checked before they are stored, and Bento
   reads and deletes Telegram messages of your files only in the Files channel they belong to.
-- **Sync**: in shared spaces only the person who added an item, or the organizer, can change the file behind it, and
-  moving a file to a space that already has a copy from someone else checks that copy before the original goes to the
-  trash.
 - **CLI**: control characters in file, folder and people names can no longer change what the terminal shows.
 
 ## [0.5.0] - 2026-12-17

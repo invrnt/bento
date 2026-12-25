@@ -110,6 +110,10 @@ pub struct SyncPolicy {
     /// Batches from before this date hold no `space_membership` nor `space_invite`: no release published them yet. A
     /// device that starts to read these entities does not download older ones (`passed_entities.rs`).
     pub secret_entities_since: DateTime<Utc>,
+    /// How long a pull reads older messages for those entities before it goes on with the library.
+    pub passed_entities_budget_seconds: f64,
+    /// How long they are left alone after a failure.
+    pub passed_entities_retry_seconds: f64,
 }
 
 impl Default for SyncPolicy {
@@ -129,8 +133,10 @@ impl Default for SyncPolicy {
             max_keys_document_bytes: MIB,
             max_snapshot_document_bytes: 512 * MIB,
             max_batch_json_bytes: 16 * MIB,
-            // 2026-12-01T00:00:00Z.
-            secret_entities_since: DateTime::from_timestamp(1_796_083_200, 0).unwrap_or(DateTime::UNIX_EPOCH),
+            // 2026-12-23T00:00:00Z, the day the engine learned to publish them (0.5.0 is older).
+            secret_entities_since: DateTime::from_timestamp(1_797_984_000, 0).unwrap_or(DateTime::UNIX_EPOCH),
+            passed_entities_budget_seconds: 10.0,
+            passed_entities_retry_seconds: 900.0,
         }
     }
 }
@@ -248,6 +254,8 @@ pub(super) struct Runtime {
     last_full_check: f64,
     pub(super) last_post_at: f64,
     pub(super) caught_up: bool,
+    /// Monotonic time before which passed over entities are not read, after a failure.
+    pub(super) passed_entities_retry_at: f64,
 }
 
 impl Runtime {
@@ -335,6 +343,7 @@ impl SyncEngine {
                 last_full_check: f64::NEG_INFINITY,
                 last_post_at: f64::NEG_INFINITY,
                 caught_up: false,
+                passed_entities_retry_at: f64::NEG_INFINITY,
             }),
         }
     }
@@ -343,7 +352,7 @@ impl SyncEngine {
         &self.policy
     }
 
-    fn now_monotonic(&self) -> f64 {
+    pub(super) fn now_monotonic(&self) -> f64 {
         (self.monotonic)()
     }
 
@@ -954,7 +963,7 @@ impl SyncEngine {
         if let Some(message_id) = self.take_shared_keys(&mut context).await? {
             cursor = cursor.min(message_id);
         }
-        self.read_passed_entities(&context, cursor).await?;
+        let nothing_passed = self.read_passed_entities(&context, cursor).await?;
         let mut own = self.own_batches().await?;
         let mut rebuilt = false;
         let (mut messages, mut batches, mut fields) = (0_i64, 0_i64, 0_i64);
@@ -1009,7 +1018,9 @@ impl SyncEngine {
                     self.values.set_json(OWN_BATCHES, &json!(sorted)).await?;
                 }
             }
-            self.note_entities_read(&context, cursor, floor).await?;
+            if nothing_passed {
+                self.note_entities_read(&context, cursor, floor).await?;
+            }
             if page_len < self.policy.list_page_size {
                 if removed || !self.settle_epoch_gaps(&mut context, !rebuilt).await? {
                     break;

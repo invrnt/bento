@@ -1,6 +1,6 @@
 # Shared Spaces
 
-Status (2026-12-24): Stages 32–39 are merged, on the engine, the web, the desktop, Android and the CLI, behind `spaces_enabled`; the security review is done. Stage 40 lacks two things: the [pass on real Telegram](../../scripts/spaces-real-telegram/README.md), which also answers Stage 31 (its spike never ran), and turning the flag on. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
+Status (2026-12-25): Stages 32–39 are merged, on the engine, the web, the desktop, Android and the CLI; the security review is done, and `spaces_enabled` is `true` by default. **Still unverified on real Telegram:** the [pass on real Telegram](../../scripts/spaces-real-telegram/README.md) of Stage 40 has not been run, and neither was the Stage 31 spike, so its assumptions (T1–T9) rest on the documentation and the fake cloud. The flag was turned on before that pass; `BENTO_SPACES_ENABLED=false` turns it off again. Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md).
 
 Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
 
@@ -19,7 +19,7 @@ Several people, each with their own Telegram account and their own private Bento
 7. **Removing** a member removes the account from the channels (they can no longer download anything) and rotates the keys.
 8. Only the organizer's devices write snapshots, so a new device never has to trust another member's summary of the library.
 9. Copy and move between spaces re-encrypt and upload again in v1.
-10. Everything ships behind `spaces_enabled` until the final gate, so `main` stays releasable for 0.1.x fixes.
+10. Everything was built behind `spaces_enabled`, so `main` stayed releasable. It is on by default now, and stays as an off switch.
 
 ## Decisions for the maintainer
 
@@ -470,7 +470,6 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
 - **Avanzado** (`SpacesSyncGroup`) shows the state and the last sync of each space, from `spaces` of `GET /sync/status`,
   read every 5 s while on screen. The web does not show this yet.
 - **Emulator journeys** S1, S2, S4, S11, S12 and S12b (`SpacesJourneysTest`, [harness](../../apps/android/feature/spaces/e2e/README.md)).
-  They turn shared spaces on with the debug option `spaces`; the flag stays off by default.
 - The recovery kit and its page say that they also recover the shared spaces, and the favorite button of a shared space
   says that everyone sees the mark.
 - Removing a device says that it also renewed the access to the shared spaces, to who is in one. When a backup folder
@@ -500,7 +499,8 @@ The Library rows of the table above, over every screen of the app (`SpaceLibrary
 - `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.
 - A real-Telegram pass with two people and three devices: S1, S2, S4, S10. **Pending.** A maintainer runs it by hand with
   secondary accounts: [runbook](../../scripts/spaces-real-telegram/README.md). It also records what it can of T1–T8.
-- Then `spaces_enabled` defaults to `true`, the changelog and roadmap are updated, and the deferred lists drop the item.
+- `spaces_enabled` defaults to `true`, the changelog and roadmap are updated, and the deferred lists drop the item. Done,
+  ahead of the real-Telegram pass, which stays pending.
 
 ### Stage 41. Instant copy (optional)
 
@@ -522,7 +522,7 @@ Copy between spaces without uploading: re-send the uploaded documents by referen
 | S10 | Asynchronous invitation: Ana's device is offline between admitting and granting; it completes when she returns |
 | S11 | A hello with substituted keys: the safety emojis differ on both sides; a hello without the link secret gets no grant |
 | S12 | An Android backup folder pointed at "Familia" uploads new photos there and nowhere else |
-| S13 | Upgrade: a 0.1.0 library migrates, and with the flag off nothing about shared spaces is visible |
+| S13 | Upgrade: a 0.1.0 library migrates intact with the default, and with the flag off nothing about shared spaces is visible |
 
 ## What the maintainer needs to do
 

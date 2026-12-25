@@ -58,7 +58,7 @@ Not yet. For now you can [send a copy through Telegram](share-and-import.md) to 
 
 ## Can I share a library with my family?
 
-Not yet. We are preparing [shared spaces](shared-spaces.md): a second library that several people see and add to, each with their own Bento and their own Telegram account. That guide explains how they will work and their limits. Until then, don’t share your recovery kit or your Telegram account to get the same result: you would give access to your whole cloud.
+Yes, with a [shared space](shared-spaces.md): a second library that several people see and add to, each with their own Bento and their own Telegram account. That guide explains how it works and its limits. Don’t share your recovery kit or your Telegram account for this: you would give access to your whole cloud.
 
 ## Can I see my files from Telegram?
 

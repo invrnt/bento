@@ -8,11 +8,11 @@ All routes live under `/api`, use the error model in [`error-model.md`](error-mo
 
 ## 1. Feature flag
 
-Setting `spaces_enabled` (boolean, env `BENTO_SPACES_ENABLED`, default `false` until the program's final gate, then `true`). While it is `false`: `GET /spaces` lists only the personal space with `enabled: false`, every other `/spaces` route answers `404 spaces_disabled`, the `space` parameter accepts only `personal`, and no client shows a shared-space entry point. The schema migration and the space-scoped sync engine are active regardless. Turning it on makes the device read once the personal `space_membership` and `space_invite` entities it passed over, without downloading the library again.
+Setting `spaces_enabled` (boolean, env `BENTO_SPACES_ENABLED`, default `true`; `false` turns them off). While it is `false`: `GET /spaces` lists only the personal space with `enabled: false`, every other `/spaces` route answers `404 spaces_disabled`, the `space` parameter accepts only `personal`, and no client shows a shared-space entry point. The schema migration and the space-scoped sync engine are active regardless. Turning it on makes the device read once the personal `space_membership` and `space_invite` entities it passed over, without downloading the library again. That reading never holds personal sync back: see *Entities passed over* in the [architecture](../architecture/shared-spaces.md).
 
 As implemented (Stage 35a): `Settings.spaces_enabled`, read only from the environment variable. It is not in the
 settings registry, so `/settings` neither shows nor changes it and a stored value is ignored. While it is off, or
-storage is `local`, `Services::shared_spaces()` is `None`: no lifecycle service, no shared sync loop, no personal
+storage is `local`, or the build has no Telegram credentials, `Services::shared_spaces()` is `None`: no lifecycle service, no shared sync loop, no personal
 `space_membership` or `space_invite` op, and `space_rekey` / `space_unmount` jobs succeed without doing anything. Rows
 of a database that had it on stay untouched. Any other `/spaces` route, `/spaces/personal` included, answers
 `spaces_disabled` then, before it looks at the path, query or body, so also when those are not valid.
