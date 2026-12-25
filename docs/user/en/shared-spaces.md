@@ -1,7 +1,5 @@
 # Shared spaces
 
-> **Not available yet.** This guide explains how shared spaces will work when they are released. You won’t see them in Bento today, and some button names may change before then.
-
 A shared space is a second library, next to yours, for your family or a small group. Everyone sees the same photos, folders and albums, and everyone can add to it. **My space**, the library you already have, is still only yours.
 
 - [Before you start](#before-you-start)

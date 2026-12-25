@@ -122,8 +122,6 @@ Abre una terminal nueva después.
 
 ## Espacios compartidos
 
-> Los espacios compartidos aún no están activados por defecto. Si tu Bento no los tiene, `bento` te lo dice.
-
 Un [espacio compartido](espacios-compartidos.md) es otra biblioteca que ven varias personas, por ejemplo «Familia». Todo lo que haces sin decir nada más ocurre en **Mi espacio**, que solo ves tú. Para trabajar en otro, añade `--space`:
 
 ```sh

@@ -5,6 +5,9 @@
 //! device publishes them again only because this one starts to understand them. So an engine that does writes down how
 //! far such an engine read (`SPACE_ENTITIES_READ`); whatever lies between that and the cursor is read once more, for
 //! these entities only: nothing of the library is applied, counted or downloaded again.
+//!
+//! Everybody who updates from a release without shared spaces goes through this once, mostly to find nothing. So it
+//! never holds the library back: each pull gives it a few seconds, and a failure leaves it for later.
 
 use bento_domain::errors::{DomainError, INTEGRITY_FAILED, VALIDATION_FAILED};
 use bento_domain::security::SealPurpose;
@@ -12,7 +15,7 @@ use bento_domain::spaces::SpaceKind;
 use bento_domain::sync::{SyncBatch, SyncMessageKind, SyncMessageRef, SyncOperation};
 use bento_domain::sync_state::SPACE_ENTITIES_READ;
 use bento_domain::vault::VaultHeader;
-use bento_ports::spaces::is_secret_entity;
+use bento_ports::spaces::{SecretEntitiesPort, is_secret_entity};
 use bento_ports::vault::VaultContext;
 use serde_json::{Value, json};
 
@@ -64,17 +67,45 @@ impl SyncEngine {
         self.values.set_json(SPACE_ENTITIES_READ, &read.to_json()).await
     }
 
-    /// Read what was passed over up to `cursor`, before anything after it: these entities are then applied in the order
-    /// of the channel. Goes on where it stopped after a failure or a restart.
-    pub(super) async fn read_passed_entities(&self, context: &VaultContext, cursor: i64) -> Result<(), DomainError> {
+    /// Read what was passed over up to `cursor`; `true` once nothing is left. Otherwise (no time left, or a failure)
+    /// the next pulls go on where it stopped, and must not note anything as read meanwhile: what they apply is met again
+    /// here, which changes nothing, as each field keeps its newest value.
+    pub(super) async fn read_passed_entities(&self, context: &VaultContext, cursor: i64) -> Result<bool, DomainError> {
         let Some(secrets) = self.secrets.as_ref().filter(|_| self.reads_entities(context)) else {
-            return Ok(());
+            return Ok(true);
         };
-        let EntitiesRead { mut through, mut floor } = self.entities_read().await?;
-        if through >= cursor {
-            return Ok(());
+        let read = self.entities_read().await?;
+        if read.through >= cursor {
+            return Ok(true);
         }
-        tracing::info!("Reading what other devices said about shared spaces while they were turned off here");
+        if self.now_monotonic() < self.runtime.lock().passed_entities_retry_at {
+            return Ok(false);
+        }
+        match self.read_passed_until(context, secrets.as_ref(), read, cursor).await {
+            Ok(done) => Ok(done),
+            Err(error) => {
+                tracing::warn!(
+                    "Reading what other devices said about shared spaces will be tried again ({})",
+                    error.code
+                );
+                let retry_at = self.now_monotonic() + self.policy.passed_entities_retry_seconds;
+                self.runtime.lock().passed_entities_retry_at = retry_at;
+                Ok(false)
+            }
+        }
+    }
+
+    /// `false` when the time of this pull ended first.
+    async fn read_passed_until(
+        &self,
+        context: &VaultContext,
+        secrets: &dyn SecretEntitiesPort,
+        read: EntitiesRead,
+        cursor: i64,
+    ) -> Result<bool, DomainError> {
+        let EntitiesRead { mut through, mut floor } = read;
+        let deadline = self.now_monotonic() + self.policy.passed_entities_budget_seconds;
+        tracing::debug!("Reading what other devices said about shared spaces before this one knew of them");
         while through < cursor {
             let refs = self
                 .transport
@@ -95,14 +126,21 @@ impl SyncEngine {
                 if !operations.is_empty() {
                     secrets.apply(&operations).await?;
                 }
+                if self.now_monotonic() >= deadline && message.message_id < cursor {
+                    self.note_entities_read(context, message.message_id, floor).await?;
+                    return Ok(false);
+                }
             }
             through = match passed.last() {
                 Some(last) if full => last.message_id,
                 _ => cursor,
             };
             self.note_entities_read(context, through, floor).await?;
+            if self.now_monotonic() >= deadline && through < cursor {
+                return Ok(false);
+            }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The ops of these entities in a message the pull went past. The epoch floor is raised along the way as it was

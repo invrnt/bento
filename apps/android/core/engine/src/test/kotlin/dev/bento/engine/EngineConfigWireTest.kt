@@ -41,7 +41,7 @@ class EngineConfigWireTest {
                 "fake_cloud_dir" to "/data/files/fake-cloud",
                 "part_size_mb" to "64",
                 "manual_login" to "true",
-                "spaces" to "true",
+                "spaces" to "false",
                 "other" to "x"
             )
         )
@@ -50,7 +50,7 @@ class EngineConfigWireTest {
             mapOf(
                 "BENTO_TELEGRAM_PART_SIZE_MB" to "64",
                 "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN" to "1",
-                "BENTO_SPACES_ENABLED" to "true"
+                "BENTO_SPACES_ENABLED" to "false"
             ),
             EngineConfigWire.settings(wire)
         )

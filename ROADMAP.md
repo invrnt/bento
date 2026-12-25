@@ -8,6 +8,8 @@ small team has. There are no dates on purpose.
 
 ## Now
 
+- Shared spaces, on by default since they were finished: what people report, and what only real use over Telegram can
+  show ([guide](docs/user/en/shared-spaces.md), [design](docs/design/shared-spaces.md)).
 - Fix what people report in 0.4.x across desktop, Android, the CLI and sync ([how to report](SUPPORT.md)).
 - Signed Windows and macOS packages. Windows signing waits on the SignPath Foundation program and macOS has no
   certificate yet, so both are unsigned and the system warns before the first launch
@@ -25,9 +27,6 @@ small team has. There are no dates on purpose.
 - More ways to install: Flatpak and AppImage for Linux ([#69](https://github.com/invrnt/bento/issues/69)), F-Droid
   ([#68](https://github.com/invrnt/bento/issues/68)) and Google Play for Android, and Android phones without Google
   Play Services ([#156](https://github.com/invrnt/bento/issues/156)).
-- Shared spaces: a family cloud that several people, each with their own Telegram account, see and add to, next to
-  each person's private space ([design and plan](docs/design/shared-spaces.md),
-  [what it will look like](docs/product/shared-spaces.md)).
 - Search by meaning on Android, embedding only the query on the phone
   ([smart search, Android decision](docs/design/smart-search.md#android-decision)).
 - An external security audit of the encryption and pairing protocols before 1.0 ([threat model](docs/security/threat-model.md)).

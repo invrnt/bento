@@ -76,7 +76,7 @@ pub const ALLOWED_OVERRIDES: [&str; 5] = [
     "EMBEDDINGS_PROVIDER",
     SPACES_OVERRIDE,
 ];
-/// Turns shared spaces on for the emulator journeys; a production engine refuses it.
+/// Turns shared spaces, on by default, off in a debug build; a production engine refuses it.
 const SPACES_OVERRIDE: &str = "BENTO_SPACES_ENABLED";
 /// Overrides that are not settings but process environment the backend reads directly (the fake Telegram options).
 const PROCESS_ENV_OVERRIDES: [&str; 1] = ["BENTO_FAKE_TELEGRAM_MANUAL_LOGIN"];
@@ -1365,10 +1365,10 @@ mod tests {
     }
 
     #[test]
-    fn guard_shared_spaces_cannot_be_turned_on_in_production() {
+    fn guard_shared_spaces_cannot_be_overridden_in_production() {
         let with_spaces = |environment: Option<&str>| EngineConfig {
             environment: environment.map(str::to_owned),
-            settings: HashMap::from([("BENTO_SPACES_ENABLED".to_owned(), "true".to_owned())]),
+            settings: HashMap::from([("BENTO_SPACES_ENABLED".to_owned(), "false".to_owned())]),
             ..config()
         };
         // Without an environment the engine is a production one.
@@ -1379,7 +1379,7 @@ mod tests {
             ));
         }
         let debug = settings_environ(&with_spaces(Some("debug"))).unwrap();
-        assert_eq!(debug["BENTO_SPACES_ENABLED"], "true");
+        assert_eq!(debug["BENTO_SPACES_ENABLED"], "false");
         assert!(
             !settings_environ(&config())
                 .unwrap()

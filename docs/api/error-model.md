@@ -62,7 +62,7 @@ Use consistent JSON errors:
 - `space_readmission_unconfirmed` (`409`): giving a member new keys needs the organizer to compare the safety emojis.
 - `vault_not_ready` (`409`): the personal vault is not open on this device, or its sync is not attached to it yet
   (moments after it is created or unlocked). Try again.
-- `spaces_disabled` (`404`): shared spaces are off (`BENTO_SPACES_ENABLED`) or the library is local.
+- `spaces_disabled` (`404`): shared spaces are off (`BENTO_SPACES_ENABLED=false`), the library is local or the build has no Telegram credentials.
 - `space_owner_required` (`403`): only the space's owner may do this.
 - `space_purge_not_allowed` (`403`): only the space's owner or whoever added an item may delete it forever.
 - `space_invite_expired`, `space_invite_revoked` (`410`): ask the organizer for another invitation.

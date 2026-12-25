@@ -1,5 +1,6 @@
 //! Journeys S10 and S13 of shared spaces (`docs/design/shared-spaces.md`) through the HTTP API: the engine that stops
-//! between admitting someone and giving them the keys, and a 0.1.0 library that upgrades with shared spaces off.
+//! between admitting someone and giving them the keys, and a 0.1.0 library that upgrades, with shared spaces on (the
+//! default) and off.
 //!
 //! No worker runs: each pass is asked for, so nothing here waits. The rest of the journeys are listed in
 //! `docs/testing/critical-journeys.md`.
@@ -250,6 +251,13 @@ async fn assert_nothing_is_shared(app: &App) {
         .await
         .expect_error(404, "spaces_disabled");
     app.get("/api/spaces/joins").await.expect_error(404, "spaces_disabled");
+    assert_no_space_notices(app).await;
+    for answer in shown(app).await {
+        assert!(!answer.to_string().contains("added_by"), "{answer}");
+    }
+}
+
+async fn assert_no_space_notices(app: &App) {
     let activity = app.get("/api/activity").await.expect(200);
     let attention = activity["attention"].as_array().cloned().unwrap_or_default();
     assert!(
@@ -258,9 +266,30 @@ async fn assert_nothing_is_shared(app: &App) {
             .any(|item| item["kind"].as_str().is_some_and(|kind| kind.starts_with("space_"))),
         "{attention:?}"
     );
+}
+
+/// With the flag on, who never made or joined a space has an offer to create one and nothing else.
+async fn assert_only_the_offer_is_new(app: &App, can_create: bool) {
+    let spaces = app.get("/api/spaces").await.expect(200);
+    assert_eq!(
+        (&spaces["enabled"], &spaces["can_create"]),
+        (&json!(true), &json!(can_create))
+    );
+    assert_eq!(items(&spaces).len(), 1);
+    assert_eq!(items(&spaces)[0]["id"], "personal");
+    assert!(items(&app.get("/api/spaces/joins").await.expect(200)).is_empty());
+    assert_no_space_notices(app).await;
     for answer in shown(app).await {
         assert!(!answer.to_string().contains("added_by"), "{answer}");
     }
+}
+
+/// Clocks and rows of anything but the personal space.
+fn assert_only_personal_rows(ana: &Person) {
+    assert_eq!(ana.query("SELECT id FROM spaces"), ["personal"]);
+    let synced = "SELECT entity || ' ' || entity_id FROM sync_field_clocks \
+                  WHERE space_id <> 'personal' OR entity IN ('member', 'space', 'space_membership', 'space_invite')";
+    assert_eq!(ana.query(synced), Vec::<String>::new());
 }
 
 /// The titles of the channels Bento made for Ana.
@@ -276,13 +305,49 @@ fn channels(cloud: &Path) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn s13_a_library_of_0_1_0_upgrades_and_shows_nothing_shared_until_the_flag_is_on() {
+async fn s13_a_library_of_0_1_0_upgrades_intact_with_the_default() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let cloud = dir.path().join("cloud");
+    let settings = fake_settings(&dir.path().join("data"), &cloud);
+    assert!(settings.spaces_enabled, "on unless somebody turns it off");
+    old_library(Path::new(&settings.data_dir));
+    migrate(&settings);
+
+    let app = App::new(settings.clone());
+    assert_the_library_is_whole(&app).await;
+    assert_only_the_offer_is_new(&app, false).await;
+
+    common::sign_in(&app).await;
+    common::create_vault(&app).await;
+    let ana = Person {
+        app,
+        answers: Default::default(),
+    };
+    ana.sync_personal().await;
+    upload_originals(&settings, &["asset_doc", "asset_photo"]).await;
+    // What the worker does for shared spaces, too.
+    ana.pass().await;
+    ana.pass().await;
+    assert_the_library_is_whole(&ana.app).await;
+    assert_only_the_offer_is_new(&ana.app, true).await;
+    assert_eq!(
+        channels(&cloud),
+        ["Bento · Archivos", "Bento · Bandeja", "Bento · Sync"]
+    );
+    assert_only_personal_rows(&ana);
+}
+
+#[tokio::test]
+async fn s13_a_library_of_0_1_0_upgrades_and_shows_nothing_shared_with_the_flag_off() {
     let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let cloud = dir.path().join("cloud");
     let vault_channels = ["Bento · Archivos", "Bento · Bandeja", "Bento · Sync"];
-    let settings = fake_settings(&dir.path().join("data"), &cloud);
-    assert!(!settings.spaces_enabled, "off unless somebody turns it on");
+    let settings = Settings {
+        spaces_enabled: false,
+        ..fake_settings(&dir.path().join("data"), &cloud)
+    };
     old_library(Path::new(&settings.data_dir));
     migrate(&settings);
 
@@ -303,10 +368,7 @@ async fn s13_a_library_of_0_1_0_upgrades_and_shows_nothing_shared_until_the_flag
     assert_the_library_is_whole(&ana.app).await;
     assert_nothing_is_shared(&ana.app).await;
     assert_eq!(channels(&cloud), vault_channels);
-    assert_eq!(ana.query("SELECT id FROM spaces"), ["personal"]);
-    let synced = "SELECT entity || ' ' || entity_id FROM sync_field_clocks \
-                  WHERE space_id <> 'personal' OR entity IN ('member', 'space', 'space_membership', 'space_invite')";
-    assert_eq!(ana.query(synced), Vec::<String>::new());
+    assert_only_personal_rows(&ana);
 
     // Turning it on changes nothing of the library, and a space starts empty.
     let before = shown(&ana.app).await;

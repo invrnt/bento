@@ -31,7 +31,6 @@ if (import.meta.main) {
       const env = host.deviceEnv(name, ports.fake as number, {
         BENTO_RELAY_URL: relay.url,
         BENTO_DEVICE_NAME: DEVICE_NAMES[name] as string,
-        BENTO_SPACES_ENABLED: "true",
         OCR_PROVIDER: "disabled",
       });
       await host.migrate(env, `${name}.log`);

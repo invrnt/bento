@@ -91,7 +91,7 @@ Whatever the removed device had already downloaded stays on that device: it cann
 
 ## Shared spaces
 
-> **Not available yet.** This is what will apply when they are released. How to use them: [Shared spaces](shared-spaces.md).
+How to use them: [Shared spaces](shared-spaces.md).
 
 A shared space is encrypted the same way as your cloud, with its own keys. Only the people in the space have them.
 

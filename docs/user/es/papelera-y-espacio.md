@@ -9,7 +9,7 @@
 
 **Borrar para siempre** elimina el archivo de tu nube en Telegram y de todos tus equipos, y no se puede deshacer. Si otro equipo ya había descargado ese archivo fuera de Bento (por ejemplo, lo guardaste en otra carpeta), esa copia no se borra.
 
-> **Espacios compartidos (todavía no disponibles).** Cada [espacio compartido](espacios-compartidos.md#papelera-compartida) tendrá su propia papelera, común a todas sus personas: cualquiera podrá restaurar, y solo quien añadió algo o quien organiza el espacio podrá borrarlo para siempre.
+> **Espacios compartidos.** Cada [espacio compartido](espacios-compartidos.md#papelera-compartida) tiene su propia papelera, común a todas sus personas: cualquiera puede restaurar, y solo quien añadió algo o quien organiza el espacio puede borrarlo para siempre.
 
 ## Espacio en este equipo
 
