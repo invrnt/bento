@@ -16,8 +16,8 @@ const T: Record<"en" | "es", Record<string, string>> = {
     title: "Limits of Bento, with no fine print.",
     desc:
       "Four honest statements. “No storage limit” is not a contract: Telegram can change its terms. " +
-      "Keep your recovery kit: without it and your devices nobody can open your cloud. There is no iPhone app, " +
-      "no public links and no shared family clouds yet. Bento is one copy: keep another of what is " +
+      "Keep your recovery kit: without it and your devices nobody can open your cloud. There is no iPhone app " +
+      "and no public links yet. Bento is one copy: keep another of what is " +
       "irreplaceable. Bento uses the Telegram API and is not affiliated with Telegram.",
     t1: "“No storage limit” is not a contract",
     b1:
@@ -26,7 +26,7 @@ const T: Record<"en" | "es", Record<string, string>> = {
     t2: "Keep your recovery kit",
     b2: "If you lose all your devices and also the recovery kit, nobody can open your cloud again. Not even us.",
     t3: "Not here yet",
-    b3: "There is no iPhone app, no public links and no shared family clouds yet.",
+    b3: "There is no iPhone app and no public links yet.",
     t4: "Keep another copy of what is irreplaceable",
     b4: "Bento is one copy. For anything you could not bear to lose, keep a second one somewhere else.",
     note: "Bento uses the Telegram API and is not affiliated with Telegram.",
@@ -38,7 +38,7 @@ const T: Record<"en" | "es", Record<string, string>> = {
     desc:
       "Cuatro afirmaciones honestas. «Sin límite de espacio» no es un contrato: Telegram puede cambiar " +
       "sus condiciones. Guarda tu kit de recuperación: sin él y sin tus equipos nadie puede abrir tu nube. Aún " +
-      "no hay app para iPhone, enlaces públicos ni nubes compartidas en familia. Bento es una copia: conserva " +
+      "no hay app para iPhone ni enlaces públicos. Bento es una copia: conserva " +
       "otra de lo irreemplazable. Bento usa la API de Telegram y no está afiliado a Telegram.",
     t1: "«Sin límite de espacio» no es un contrato",
     b1:
@@ -50,7 +50,7 @@ const T: Record<"en" | "es", Record<string, string>> = {
       "Si pierdes todos tus equipos y también el kit de recuperación, nadie puede volver a abrir tu nube. " +
       "Tampoco nosotros.",
     t3: "Todavía no",
-    b3: "Aún no hay app para iPhone, enlaces públicos ni nubes compartidas en familia.",
+    b3: "Aún no hay app para iPhone ni enlaces públicos.",
     t4: "Conserva otra copia de lo irreemplazable",
     b4: "Bento es una copia. Para lo que no soportarías perder, guarda una segunda en otro lugar.",
     note: "Bento usa la API de Telegram y no está afiliado a Telegram.",
