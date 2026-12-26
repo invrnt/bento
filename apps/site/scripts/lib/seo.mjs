@@ -4,6 +4,8 @@
 export const SITEMAP_PAIRS = [
   { es: "/", en: "/en/", priority: "1.0" },
   { es: "/android/", en: "/en/android/", priority: "0.9" },
+  { es: "/google-photos/", en: "/en/google-photos/", priority: "0.8" },
+  { es: "/google-takeout/", en: "/en/google-takeout/", priority: "0.8" },
   { es: "/security/", en: "/en/security/", priority: "0.8" },
   { es: "/privacy/", en: "/en/privacy/", priority: "0.5" },
   { es: "/terms/", en: "/en/terms/", priority: "0.5" },

@@ -18,6 +18,8 @@ turns `[Unreleased]` into the dated release section.
 ### Added
 
 - **Site**: a 22-second demo video on the home page, with Spanish subtitles, at `bentocloud.app/#demo`.
+- **Site**: two new pages, in Spanish and English: when Bento is a good alternative to Google Photos (and when it is
+  not), and how to import a Google Takeout.
 
 ## [0.6.0] - 2026-12-26
 

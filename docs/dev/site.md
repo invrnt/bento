@@ -6,7 +6,7 @@
 
 | Path | What it is |
 |---|---|
-| `src/index.html`, `src/{android,join,security,privacy,terms}/index.html` | Spanish pages (default). |
+| `src/index.html`, `src/{android,google-photos,google-takeout,join,security,privacy,terms}/index.html` | Spanish pages (default). |
 | `src/en/**` | English pages; every Spanish page has one. |
 | `src/404.html` | Not-found page. Its presence also stops Pages from treating the site as a single-page app. |
 | `src/assets/site.css` | Styles. Tokens mirror `apps/web/src/styles/tokens.css`; light/dark follows `prefers-color-scheme`. |
