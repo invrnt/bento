@@ -2,6 +2,8 @@
 
 Un espacio compartido es una segunda biblioteca, al lado de la tuya, para tu familia o un grupo pequeño. Todos ven las mismas fotos, carpetas y álbumes, y todos pueden añadir. **Mi espacio**, tu biblioteca de siempre, sigue siendo solo tuyo.
 
+> **En beta.** Los espacios compartidos son nuevos y todavía se han probado poco con cuentas reales de Telegram. Úsalos, pero guarda también en otro lugar lo que no quieras perder. Si algo falla, [cuéntanoslo](https://github.com/invrnt/bento/issues).
+
 - [Antes de empezar](#antes-de-empezar)
 - [Crear un espacio](#crear-un-espacio)
 - [Invitar y admitir](#invitar-y-admitir)

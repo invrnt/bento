@@ -2,7 +2,7 @@
 <!-- feature/spaces: create, Personas, invite, admit and Ajustes › Espacios (owner: the People writer of Stage 38). -->
 <resources>
     <string name="spaces_create_title">A space to share</string>
-    <string name="spaces_create_body">Everyone you invite will see and be able to add photos and files here. Your personal space is still only yours.</string>
+    <string name="spaces_create_body">Everyone you invite will see and be able to add photos and files here. Your personal space is still only yours. Shared spaces are in beta: also keep what you don’t want to lose somewhere else.</string>
     <string name="spaces_create_name">Name</string>
     <string name="spaces_create_name_suggestion">Family</string>
     <string name="spaces_create_name_invalid">Type a name of 1 to 40 characters.</string>

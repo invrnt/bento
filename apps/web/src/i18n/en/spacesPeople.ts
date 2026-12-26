@@ -3,7 +3,7 @@
 import type { esSpacesPeople } from "../es/spacesPeople";
 export const enSpacesPeople: Record<keyof typeof esSpacesPeople, string> = {
   "createSpace.body":
-    "Everyone you invite will see and be able to add photos and files here. Your personal space is still only yours.",
+    "Everyone you invite will see and be able to add photos and files here. Your personal space is still only yours. Shared spaces are in beta: also keep what you don’t want to lose somewhere else.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Amber",
   "createSpace.color.green": "Green",

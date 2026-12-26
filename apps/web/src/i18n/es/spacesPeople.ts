@@ -2,7 +2,7 @@
 // merged into `es` in ../dictionary.ts. Keep parity with ../en/spacesPeople.ts.
 export const esSpacesPeople = {
   "createSpace.body":
-    "Las personas que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo.",
+    "Las personas que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo. Los espacios compartidos están en beta: guarda también en otro lugar lo que no quieras perder.",
   "createSpace.color": "Color",
   "createSpace.color.amber": "Ámbar",
   "createSpace.color.green": "Verde",

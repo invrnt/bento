@@ -2,6 +2,8 @@
 
 A shared space is a second library, next to yours, for your family or a small group. Everyone sees the same photos, folders and albums, and everyone can add to it. **My space**, the library you already have, is still only yours.
 
+> **In beta.** Shared spaces are new and have had little testing with real Telegram accounts yet. Use them, but also keep what you don’t want to lose somewhere else. If something fails, [tell us](https://github.com/invrnt/bento/issues).
+
 - [Before you start](#before-you-start)
 - [Create a space](#create-a-space)
 - [Invite and let in](#invite-and-let-in)

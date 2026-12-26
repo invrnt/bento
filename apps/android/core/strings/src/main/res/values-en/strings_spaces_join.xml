@@ -5,7 +5,7 @@
     <string name="spaces_join_title_unknown">You were invited to %1$s</string>
     <string name="spaces_join_title_generic">Invitation</string>
     <string name="spaces_join_body">A Bento shared space. You’ll see what’s there and can add photos and files.</string>
-    <string name="spaces_join_private">Your personal space is still only yours.</string>
+    <string name="spaces_join_private">Your personal space is still only yours. Shared spaces are in beta: also keep what you don’t want to lose somewhere else.</string>
     <string name="spaces_join_expires">Valid until %1$s</string>
     <string name="spaces_join_loading">Opening the invitation…</string>
     <string name="spaces_join_setup">First finish setting up Bento. Then you’ll come back to this invitation.</string>
