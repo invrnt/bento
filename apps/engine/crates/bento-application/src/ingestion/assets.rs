@@ -581,7 +581,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     async fn exif_local_time_is_resolved_in_the_device_zone() {
         let mut metadata = extracted("image/jpeg", evidence("a.jpg", Some("2024:03:05 10:11:12")));
         metadata.media_subtype = Some(MediaSubtype::Photo);
@@ -671,7 +670,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(windows, ignore = "the engine finds no time zone database on Windows")]
     async fn sidecar_time_and_position_fill_a_file_without_metadata() {
         let taken = Utc.with_ymd_and_hms(2019, 7, 5, 3, 22, 22).unwrap();
         let mut takeout = file();

@@ -48,6 +48,8 @@ turns `[Unreleased]` into the dated release section.
 - **Backend**: one item that cannot be deleted no longer stops the trash from being emptied, and one file with a broken
   date no longer hides the photo timeline.
 - **Android**: turning on photo backup right after opening its screen no longer asks for access you already gave.
+- **Desktop**, **CLI**: on Windows, Bento now uses the computer's time zone. New photos and videos without their own time
+  zone get the right time and day, and what is new in shared spaces is grouped by your day; before, both used UTC.
 
 ### Security
 

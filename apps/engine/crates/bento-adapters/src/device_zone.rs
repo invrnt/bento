@@ -1,6 +1,7 @@
 //! Host time zone for desktop and Docker (`TimeZonePort`). Android uses the bridge adapter instead.
 
 use std::collections::HashMap;
+#[cfg(not(windows))]
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -10,6 +11,7 @@ pub const LOCALTIME: &str = "/etc/localtime";
 const ZONEINFO_MARKER: &str = "zoneinfo";
 
 /// Default time zone database paths on POSIX: where the system time zone database is looked up.
+#[cfg(not(windows))]
 const TZPATH: &[&str] = &[
     "/usr/share/zoneinfo",
     "/usr/lib/zoneinfo",
@@ -17,10 +19,11 @@ const TZPATH: &[&str] = &[
     "/etc/zoneinfo",
 ];
 
-/// `TZ` env var, then the `/etc/localtime` symlink target under a `zoneinfo` directory, else None.
+/// `TZ` env var, then the `/etc/localtime` symlink target under a `zoneinfo` directory (on Windows, the zone set in
+/// the system), else None.
 ///
-/// Windows (registry) is out of scope: it reads as unknown. Every candidate is validated against the system time
-/// zone database.
+/// Every candidate is validated against the system time zone database; on Windows, against the one built into the
+/// engine.
 #[derive(Debug, Clone)]
 pub struct SystemTimeZone {
     /// `None` reads the live process environment.
@@ -44,7 +47,9 @@ impl SystemTimeZone {
             Some(environ) => environ.get("TZ").cloned(),
             None => std::env::var_os("TZ").and_then(|value| value.into_string().ok()),
         };
-        valid(from_env(tz.as_deref())).or_else(|| valid(from_symlink(&self.localtime)))
+        valid(from_env(tz.as_deref()))
+            .or_else(|| valid(from_symlink(&self.localtime)))
+            .or_else(|| valid(from_windows()))
     }
 }
 
@@ -77,6 +82,19 @@ fn from_symlink(path: &Path) -> Option<String> {
         target = normpath(&path.parent().unwrap_or_else(|| Path::new("")).join(target));
     }
     zone_from_path(&target)
+}
+
+/// The zone set in Windows as an IANA name. Read every time: it can change while the engine runs.
+#[cfg(windows)]
+fn from_windows() -> Option<String> {
+    iana_time_zone::get_timezone()
+        .inspect_err(|error| tracing::debug!(%error, "could not read the time zone of Windows"))
+        .ok()
+}
+
+#[cfg(not(windows))]
+fn from_windows() -> Option<String> {
+    None
 }
 
 /// `os.path.normpath`: lexical removal of `.`, `..` and repeated separators.
@@ -120,13 +138,15 @@ fn valid(name: Option<String>) -> Option<String> {
     if name.contains('\\') || name.contains('\0') {
         return None;
     }
-    TZPATH
-        .iter()
-        .any(|root| is_tzif(&Path::new(root).join(&name)))
-        .then_some(name)
+    #[cfg(windows)]
+    let known = bento_domain::photo_time::is_known_zone(&name);
+    #[cfg(not(windows))]
+    let known = TZPATH.iter().any(|root| is_tzif(&Path::new(root).join(&name)));
+    known.then_some(name)
 }
 
 /// A regular file in the TZif format (what `zoneinfo.ZoneInfo` accepts).
+#[cfg(not(windows))]
 fn is_tzif(path: &Path) -> bool {
     let Ok(mut file) = std::fs::File::open(path) else {
         return false;
@@ -242,5 +262,35 @@ mod tests {
         assert_eq!(zone_from_path(Path::new("/usr/share/zoneinfo")), None);
         assert_eq!(zone_from_path(Path::new("/etc/elsewhere")), None);
         assert_eq!(valid(Some("../etc/passwd".to_string())), None);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    fn zone(tz: Option<&str>) -> Option<String> {
+        let environ = tz
+            .map(|value| ("TZ".to_string(), value.to_string()))
+            .into_iter()
+            .collect();
+        SystemTimeZone::new(Some(environ), PathBuf::from(LOCALTIME)).current_zone()
+    }
+
+    #[test]
+    fn the_zone_of_windows_is_a_known_iana_zone() {
+        let reported = iana_time_zone::get_timezone().unwrap();
+        assert!(bento_domain::photo_time::is_known_zone(&reported), "{reported}");
+        assert_eq!(zone(None), Some(reported));
+    }
+
+    #[test]
+    fn tz_env_wins_and_an_invalid_one_falls_back_to_windows() {
+        assert_eq!(zone(Some("America/Bogota")).as_deref(), Some("America/Bogota"));
+        assert_eq!(zone(Some(":Europe/Madrid")).as_deref(), Some("Europe/Madrid"));
+        for invalid in ["", "Mars/Olympus", "../UTC"] {
+            assert_eq!(zone(Some(invalid)), zone(None), "{invalid}");
+        }
+        assert!(zone(None).is_some());
     }
 }

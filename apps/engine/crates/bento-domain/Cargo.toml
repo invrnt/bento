@@ -23,6 +23,10 @@ sha2 = { workspace = true }
 tracing = { workspace = true }
 sha1 = { workspace = true }
 
+# Windows has no time zone database of its own.
+[target.'cfg(windows)'.dependencies]
+jiff-tzdb = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

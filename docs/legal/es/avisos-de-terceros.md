@@ -50,6 +50,8 @@ Bento se construye con componentes de código abierto. Esta lista resume los pri
 | tokio-tungstenite (WebSockets) | MIT |
 | image | MIT OR Apache-2.0 |
 | kamadak-exif | BSD-2-Clause |
+| iana-time-zone (Windows) | MIT OR Apache-2.0 |
+| jiff-tzdb (Windows; incluye la base de datos de zonas horarias de IANA, de dominio público) | Unlicense OR MIT |
 | libheif-rs | MIT |
 | libheif y libde265 (decodificación HEIF/HEIC en escritorio y CLI, enlazadas dinámicamente) | LGPL-3.0 |
 | pdfium-render | MIT OR Apache-2.0 |

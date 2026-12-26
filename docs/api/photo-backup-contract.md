@@ -311,7 +311,7 @@ Uploads: `POST /assets/upload` multipart takes optional `file_mtime_ms`, `source
 
 ### 3.5 Device zone
 
-`bento-adapters/src/device_zone.rs`: `SystemTimeZone` (desktop/Docker: `TZ` env, then the `/etc/localtime` symlink target under `zoneinfo`, else `None`; Windows has no registry lookup and reads as unknown). Android: `BridgeTimeZone` calling `conditions` bridge method `time_zone_id()` (Kotlin returns `TimeZone.getDefault().id`). Wired in `bento-infrastructure/src/services.rs` and `bento-ffi/src`.
+`bento-adapters/src/device_zone.rs`: `SystemTimeZone` (desktop/Docker: `TZ` env, then the `/etc/localtime` symlink target under `zoneinfo`, else `None`; on Windows, `TZ`, then the zone set in the system through `iana-time-zone`). Named zones resolve through the system's time zone database; Windows has none, so its engine carries one (`jiff-tzdb`, a Windows-only dependency of `bento-domain`). Android: `BridgeTimeZone` calling `conditions` bridge method `time_zone_id()` (Kotlin returns `TimeZone.getDefault().id`). Wired in `bento-infrastructure/src/services.rs` and `bento-ffi/src`.
 
 ### 3.6 Backup into a shared space
 
