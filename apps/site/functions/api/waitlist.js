@@ -3,7 +3,7 @@
 // form and this handler answers with a 303 back to the page, where CSS shows the #ok or #error message.
 // It stores only what the privacy policy lists: email, plan of interest, page language and the date. No IP address.
 
-/** Plan ids the form may send. Change them together with the radio buttons on both /cloud/ pages. */
+/** Plan ids the form may send (personal = Cloud 200 GB, plus = Cloud 1 TB). Change them together with the radio buttons on both /cloud/ pages. */
 export const PLANS = ["personal", "plus", "family", "team", "undecided"];
 
 const LANGS = { es: "/cloud/", en: "/en/cloud/" };
