@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Size as AndroidSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.compose.CameraXViewfinder
@@ -13,6 +14,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -52,10 +55,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoIcon
@@ -75,7 +74,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 typealias CameraSlot = @Composable BoxScope.(onDecoded: (String) -> Unit) -> Unit
 
-/** Real camera: CameraX preview + ML Kit barcode scanning (Play Services dynamic model, on-device, QR only). */
+/** Real camera: CameraX preview + [QrDecoder] (bundled, on-device, QR only; no Play services). */
 val CameraXSlot: CameraSlot = { onDecoded -> CameraPreview(onDecoded, Modifier.fillMaxSize()) }
 
 /**
@@ -202,7 +201,6 @@ private fun BoxScope.ScannerFrame() {
     }
 }
 
-@androidx.annotation.OptIn(markerClass = [androidx.camera.core.ExperimentalGetImage::class])
 @Composable
 private fun CameraPreview(onDecoded: (String) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
@@ -211,38 +209,42 @@ private fun CameraPreview(onDecoded: (String) -> Unit, modifier: Modifier) {
     var request by remember { mutableStateOf<SurfaceRequest?>(null) }
     DisposableEffect(lifecycle) {
         val executor = Executors.newSingleThreadExecutor()
-        val scanner = BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        )
+        val main = ContextCompat.getMainExecutor(context)
+        val decoder = QrDecoder()
         val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it } }
-        val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setResolutionSelector(ANALYSIS_RESOLUTION)
+            .build()
         analysis.setAnalyzer(executor) { proxy ->
-            val media = proxy.image
-            if (media == null) {
-                proxy.close()
-                return@setAnalyzer
+            // YUV_420_888: plane 0 is the luminance, one byte per pixel. QR codes decode at any rotation.
+            val text = proxy.use {
+                val luminance = it.planes[0]
+                decoder.decode(luminance.buffer, luminance.rowStride, it.width, it.height)
             }
-            scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
-                .addOnSuccessListener { codes ->
-                    codes.firstNotNullOfOrNull { it.rawValue }?.let { value -> current(value) }
-                }
-                .addOnCompleteListener { proxy.close() }
+            if (text != null) main.execute { current(text) }
         }
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         future.addListener({
             provider = runCatching { future.get() }.getOrNull()
             runCatching { provider?.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) }
-        }, ContextCompat.getMainExecutor(context))
+        }, main)
         onDispose {
             runCatching { provider?.unbind(preview, analysis) }
             analysis.clearAnalyzer()
-            scanner.close()
             executor.shutdown()
         }
     }
     request?.let { CameraXViewfinder(surfaceRequest = it, modifier = modifier) }
 }
+
+/** Enough pixels per module for a dense link QR; the default (640x480) needs the code very close. */
+private val ANALYSIS_RESOLUTION = ResolutionSelector.Builder()
+    .setResolutionStrategy(
+        ResolutionStrategy(AndroidSize(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+    )
+    .build()
 
 /** Reads the current camera permission; never asks by itself. */
 @Composable

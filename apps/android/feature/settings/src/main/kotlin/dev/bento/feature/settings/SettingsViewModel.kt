@@ -16,6 +16,7 @@ import dev.bento.data.SettingsRepository
 import dev.bento.data.attempt
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineBuildInfo
+import dev.bento.engine.bridge.Ocr
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,8 @@ data class SettingsUiState(
     val phone: PhoneSettings? = null,
     val storageBackend: String? = null,
     val lockAvailable: Boolean = false,
+    /** False when this phone cannot read text in photos (no Google Play services). */
+    val ocrAvailable: Boolean = true,
     val appVersion: String = "",
     val defaultRelayUrl: String = "",
     val confirmSignOut: Boolean = false,
@@ -67,6 +70,7 @@ class SettingsViewModel @Inject constructor(
     private val lock: AppLockState,
     private val engine: BentoEngine,
     private val memories: MemoriesPreferences,
+    private val ocr: Ocr,
     buildInfo: EngineBuildInfo
 ) : ViewModel() {
     private val _state =
@@ -87,6 +91,10 @@ class SettingsViewModel @Inject constructor(
 
     fun refresh() {
         _state.update { it.copy(lockAvailable = DeviceAuth.available(context)) }
+        viewModelScope.launch {
+            val available = withContext(Dispatchers.IO) { ocr.available() }
+            _state.update { it.copy(ocrAvailable = available) }
+        }
         viewModelScope.launch {
             val account = (attempt { session.account() } as? Outcome.Ok)?.value
             val vault = (attempt { session.vault() } as? Outcome.Ok)?.value

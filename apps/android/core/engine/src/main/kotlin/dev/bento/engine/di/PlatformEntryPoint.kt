@@ -9,6 +9,8 @@ import dev.bento.engine.BentoEngine
 import dev.bento.engine.bridge.AndroidMediaTools
 import dev.bento.engine.bridge.ContentImportRegistry
 import dev.bento.engine.bridge.NotifierHub
+import dev.bento.engine.bridge.Ocr
+import dev.bento.engine.bridge.PlayServices
 
 /** Engine access for components Hilt cannot inject (QS tile, widgets, instrumented tests). */
 @EntryPoint
@@ -21,6 +23,10 @@ interface PlatformEntryPoint {
     fun notifier(): NotifierHub
 
     fun contentImports(): ContentImportRegistry
+
+    fun playServices(): PlayServices
+
+    fun ocr(): Ocr
 
     companion object {
         fun get(

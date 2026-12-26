@@ -26,10 +26,13 @@ import dev.bento.engine.bridge.AndroidMediaTools
 import dev.bento.engine.bridge.BridgeSet
 import dev.bento.engine.bridge.ContentImportRegistry
 import dev.bento.engine.bridge.ContentResolverDescriptorOpener
+import dev.bento.engine.bridge.GooglePlayServices
 import dev.bento.engine.bridge.KeyWrapping
 import dev.bento.engine.bridge.KeystoreKeyWrapping
 import dev.bento.engine.bridge.MlKitOcr
 import dev.bento.engine.bridge.NotifierHub
+import dev.bento.engine.bridge.Ocr
+import dev.bento.engine.bridge.PlayServices
 import java.io.File
 import java.util.concurrent.Executors
 import javax.inject.Qualifier
@@ -81,13 +84,22 @@ object EngineModule {
 
     @Provides
     @Singleton
+    fun playServices(@ApplicationContext context: Context): PlayServices = GooglePlayServices(context)
+
+    @Provides
+    @Singleton
+    fun ocr(playServices: PlayServices): Ocr = MlKitOcr(playServices)
+
+    @Provides
+    @Singleton
     fun bridges(
         mediaTools: AndroidMediaTools,
+        ocr: Ocr,
         mediaStore: AndroidMediaStoreSource,
         conditions: AndroidDeviceConditions,
         notifier: NotifierHub,
         contentImports: ContentImportRegistry
-    ): BridgeSet = BridgeSet(mediaTools, MlKitOcr(), mediaStore, conditions, notifier, contentImports)
+    ): BridgeSet = BridgeSet(mediaTools, ocr, mediaStore, conditions, notifier, contentImports)
 
     @Provides
     @Singleton

@@ -18,7 +18,7 @@
 <li>Necesitas una cuenta de Telegram. Bento usa la API de Telegram y no está afiliado a Telegram.</li>
 <li>«Sin límite de espacio» no es un contrato: Telegram puede cambiar sus condiciones. Guarda otra copia de lo que no puedas perder.</li>
 <li>Si pierdes todos tus dispositivos y tu kit de recuperación, nadie podrá abrir tu nube.</li>
-<li>En el teléfono, el reconocimiento de texto en fotos, el lector de QR y el escáner de documentos usan los servicios de Google Play si están instalados. Sin ellos Bento igual respalda, navega y busca por nombre, y puedes escribir el código de emparejamiento en vez de escanearlo.</li>
+<li>En el teléfono, el reconocimiento de texto en fotos y el escáner de documentos usan los servicios de Google Play si están instalados. Sin ellos Bento igual respalda, navega, lee códigos QR y busca por nombre.</li>
 </ul>
 
 <p>Bento también funciona en Linux, macOS y Windows. Web: https://bentocloud.app</p>

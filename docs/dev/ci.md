@@ -99,8 +99,10 @@ Runs the Android emulator journeys on GitHub-hosted `ubuntu-24.04` KVM runners, 
 (without pulling Git LFS screenshot goldens) and uploads them as a short-lived artifact; in parallel,
 `build-host-engine` builds the host engine (`cargo build -p bento-cli --bins`: `bento` and `bento-sidecar`, which
 serves the fake Telegram cloud) once and uploads the binaries as `android-journey-host-engine`. `journeys` then fans
-out 9 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`, `spaces`,
-`spaces-removed`, `spaces-paused`) on a fresh API 35 `google_apis` `x86_64` AVD (`bento_spike_api35`, software GPU `swiftshader_indirect`). `connected` and `smoke` run
+out 10 parallel emulator jobs (`connected`, `smoke`, `no-play-services`, `backup`, `photo-backup`, `trust`, `files`, `spaces`,
+`spaces-removed`, `spaces-paused`) on a fresh API 35 `google_apis` `x86_64` AVD (`bento_spike_api35`, software GPU
+`swiftshader_indirect`). `no-play-services` uses the AOSP image (`default`, no Google Play services) and checks that the
+engine works and that OCR and the scan shortcut say at once that they are unavailable. It, `connected` and `smoke` run
 directly through `adb install` and `am instrument` without Gradle; the seven feature lanes install Bun and runtime
 `libheif1`, download the prebuilt host engine binaries and run their `e2e/run_journeys.sh` host harnesses. Any failing
 lane uploads its logs and screenshots as a workflow artifact.
@@ -210,8 +212,8 @@ push. The other workflows report status but do not block merging.
 - npm: `actions/setup-node` caches the npm cache, keyed by the `package-lock.json` of each app.
 - Git LFS: the Roborazzi goldens are cached, keyed by the list of LFS objects, so screenshot tests do not download
   them on every run.
-- Android emulator system image: `android-journeys.yml` caches `system-images;android-35;google_apis;x86_64` across
-  runs.
+- Android emulator system image: `android-journeys.yml` caches the `google_apis` and AOSP (`default`) API 35 `x86_64`
+  images across runs.
 - Rust: `Swatinem/rust-cache` caches `~/.cargo` and `apps/engine/target`, keyed by the toolchain and `Cargo.lock`.
   Only pushes to `main` and manual runs save it; pull requests restore it without writing their own. Desktop builds
   use their own per-target keys, plus caches for the libheif prefix (Linux, macOS) and vcpkg's binary cache

@@ -19,6 +19,16 @@ turns `[Unreleased]` into the dated release section.
 
 - **Site**: a 22-second demo video on the home page, with Spanish subtitles, at `bentocloud.app/#demo`.
 
+### Changed
+
+- **Android**: the QR scanner no longer needs Google Play services: Bento reads the codes itself, on any phone.
+
+### Fixed
+
+- **Android**: on phones without Google Play services, or with an outdated one, photos no longer fail while Bento tries
+  to read their text. Settings › Search says it is not available and why, and the Scan document shortcut explains it
+  before opening Bento.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

@@ -19,4 +19,4 @@ Binding docs: [`product/android.md`](../product/android.md), [`architecture/andr
 - The debug launcher shortcut (`app/src/debug/res/xml/bento_shortcuts.xml`, kitchen sink) must stay merged with the real launcher shortcuts.
 - The kitchen-sink BrandLogo specimen wraps "Bento" at 411 dp (issue #64).
 - Performance budgets not yet verified on physical devices, and emulator benchmark gaps: see [`dev/android-performance.md`](../dev/android-performance.md#open-items).
-- Open Android issues: `gh issue list --label "area: android"` (for example phones without Google Play Services, #156).
+- Open Android issues: `gh issue list --label "area: android"`.

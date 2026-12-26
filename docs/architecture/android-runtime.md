@@ -107,7 +107,7 @@ Every Android capability enters the engine through an existing or new **port**, 
 | Device wrapping key (configure arg) | — | `KeyWrapping` | AndroidKeystore AES-256-GCM key `bento.wrapping.v1` (StrongBox when present, else TEE; not user-auth-bound) wraps a random 32-byte `BENTO_DEVICE_WRAPPING_KEY` stored in `noBackupFilesDir/bento/secure/wrapping.bin`. Unwrapped bytes are passed to `engine.configure` in memory, never in env vars or files. Backend `WrappedFileKeyStore` is unchanged. |
 | `ThumbnailerPort` / media metadata ports | `media_tools` | `MediaTools` | Image thumbnails and previews via `ImageDecoder` (HEIC/AVIF/DNG/animated), video poster frames and duration via `MediaMetadataRetriever`, PDF page thumbnails and page count via `PdfRenderer`, EXIF via `ExifInterface`. Returns JPEG/WebP bytes at requested sizes. The engine's own decoder remains the fallback for formats the system cannot decode. |
 | `VideoTranscoderPort` | `media_tools` | `MediaTools.transcodeVideo` | Video playback copies ([video-playback-copies.md](video-playback-copies.md)) with **Media3 Transformer** (`Media3VideoTranscoder`): hardware H.264 (`DefaultEncoderFactory`, `VideoEncoderSettings` bitrate = spec), `Presentation.createForShortSide(720)` rounded to even sides only when the source is larger, `FrameDropEffect` only when the source is faster than `max_fps`, HDR tone-mapped to SDR (`HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL`), display rotation kept (Transformer encodes landscape and writes the rotation into the track header), AAC ≤ `max_audio_passthrough` passed through, other audio encoded to AAC at `audio_bitrate` (3–6 channels mixed down to stereo), `InAppMp4Muxer` with streamable output and a `moov`-first rewrite (`Mp4Boxes`) when the `moov` outgrows the space the muxer reserved. The Transformer runs on its own `HandlerThread`; the engine thread blocks until done, failure, or the timeout (then `cancel()`). |
-| `OcrPort` | `ocr_mlkit` | `Ocr` | ML Kit Text Recognition v2, **bundled** Latin model (on-device, no network, no Play services dependency). Same result shape as the desktop OCR addon (text, lines, language). Only `origin=device` assets (enforced by the existing service). |
+| `OcrPort` | `ocr_mlkit` | `Ocr` | ML Kit Text Recognition v2, Latin model downloaded by Google Play services (on-device; keeps the APK about 17 MB smaller). Unavailable without Play services (§5.2). Same result shape as the desktop OCR addon (text, lines, language). Only `origin=device` assets (enforced by the existing service). |
 | Embeddings | disabled provider | — | Off on Android; peers' `asset_index.embedding` is stored, not indexed. |
 | `FolderWatcherPort`, scanner, `BackupSuggestionsPort` | `media_store` | `MediaStoreSource` | Backup sources of kind `media_store` (bucket id). Scans with `MediaStore` queries (id, generation, size, date taken, mime, relative path, `IS_PENDING`/`IS_TRASHED` excluded), observes with `ContentObserver` while the engine runs, and opens content via `ContentResolver.openFileDescriptor(uri, "r")` → detached fd the engine adopts for streaming hash/copy (no temp copy). `setRequireOriginal` when location permission is granted. Suggestions = buckets with counts and `size_bytes`. Incremental scans use `media_changes` (§5.1); deletions are found on full reconcile only. |
 | `DeviceConditionsPort` | `conditions` | `DeviceConditions` | `{online, metered, unmetered_wifi, charging, battery_pct, power_save, data_saver, storage_free_bytes, thermal}` as a snapshot + change callbacks. The storage pipeline and indexing scheduler read it to apply Wi-Fi/charging/battery/thermal rules (§6). |
@@ -135,6 +135,18 @@ Every Android capability enters the engine through an existing or new **port**, 
 
 Bridge rules: calls are coarse (one call per file, never per byte); bridges never hold engine objects; exceptions map to typed bridge error codes; every bridge has a Kotlin interface + fake for JVM tests.
 
+### 5.2 Google Play services
+
+Phones without Google Play services (de-Googled ROMs) are supported. `PlayServices` (`core/engine/bridge/PlayServices.kt`, Hilt singleton, `FakePlayServices` in tests) is the only place that asks what it can do: `status()` is `Available`, `Outdated` or `Missing` (also when disabled), and `textRecognition(waitMs)` tells whether ML Kit's text module is `Ready`, `Pending` (not downloaded yet) or `Unsupported` (a replacement such as microG that cannot provide it).
+
+| Feature | Without usable Play services |
+|---|---|
+| QR scanner (pairing, recovery kit) | Works: CameraX frames decoded by the bundled ZXing `core` (`QrDecoder`) |
+| OCR | `Ocr.available()` is false: `ocr` jobs succeed without text and are not marked as OCR-checked, so a "missing only" reindex picks them up later. The engine keeps that answer until it restarts. Settings › Search shows the switch off, disabled and explained |
+| Document scanner | Hidden in Files › New; the launcher shortcut (a manifest shortcut, which cannot be hidden) shows a message and opens the app |
+
+With the module `Pending`, one job requests it and waits up to 60 s; the next ones fail at once for 10 minutes, within the normal three attempts per job. Do not add another Play services dependency for something that must work on every phone.
+
 ## 6. Background execution
 
 | Trigger | Mechanism | Budget | Work |
@@ -159,7 +171,7 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 |---|---|
 | Storage backends | `telegram`, `local`; `fake` only in debug builds |
 | Pairing | relay (host and guest) and Sync-channel fallback |
-| OCR | ML Kit bundled Latin; default on, charging + idle only |
+| OCR | ML Kit Latin through Play services (§5.2); default on, charging + idle only |
 | Document text without OCR (`text_extract`) | plain text files only (≤ 4 MiB read, stops at `check_safe_boundary()` like other bounded work; not in the deferred `indexing` class because it is cheap and renders nothing). PDF text layers are not read on Android (no PDFium): PDFs there are indexed by OCR as before, or by the text a desktop publishes |
 | Search by meaning | off (no model on phone); FTS/name/metadata/OCR text work, including OCR text synced from desktops |
 | Inbox import, Telegram import, share via Telegram | yes |
