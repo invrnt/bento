@@ -21,6 +21,10 @@
 - Terms of Use (EN): https://bentocloud.app/en/terms/
 - Android download (ES): https://bentocloud.app/android/
 - Android download (EN): https://bentocloud.app/en/android/
+- Alternative to Google Photos, with its limits (ES): https://bentocloud.app/google-photos/
+- Alternative to Google Photos, with its limits (EN): https://bentocloud.app/en/google-photos/
+- Import a Google Photos Takeout (ES): https://bentocloud.app/google-takeout/
+- Import a Google Photos Takeout (EN): https://bentocloud.app/en/google-takeout/
 
 ## Source & Documentation
 - GitHub Repository: https://github.com/invrnt/bento

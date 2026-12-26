@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f2ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0e15" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<title>Import a Google Photos Takeout into an encrypted backup · Bento</title>
+<meta name="description" content="How to move your Google Photos library to Bento with Google Takeout: what is kept (dates, locations, favorites, albums), what is not, and how to check it.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="/en/google-takeout/">
+<link rel="alternate" hreflang="es" href="/google-takeout/">
+<link rel="alternate" hreflang="en" href="/en/google-takeout/">
+<link rel="alternate" hreflang="x-default" href="/en/google-takeout/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bento">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="/en/google-takeout/">
+<meta property="og:title" content="Import a Google Photos Takeout into an encrypted backup · Bento">
+<meta property="og:description" content="How to move your Google Photos library to Bento with Google Takeout: what is kept (dates, locations, favorites, albums), what is not, and how to check it.">
+<meta property="og:image" content="/assets/social/og-en.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="/assets/social/og-en.jpg">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/motion.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="/en/">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="box" width="32" height="32" rx="9"/><rect class="cell" x="4.5" y="5" width="10.5" height="22" rx="3.5"/><rect class="cell" x="17" y="5" width="10.5" height="10" rx="3.5"/><rect class="cell" x="17" y="17" width="10.5" height="10" rx="3.5"/><circle class="ume" cx="22.25" cy="22" r="2.75"/></svg>
+      Bento
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/en/#how-it-works">How it works</a>
+      <a href="/en/#privacy">Privacy</a>
+      <a href="/en/#devices">Devices</a>
+      <a href="/en/#faq">FAQ</a>
+      <a href="/en/security/">Security</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang-switch" href="/google-takeout/" hreflang="es" lang="es">Español</a>
+      <a class="button button-primary button-sm" href="/en/#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="content">
+  <div class="wrap">
+    <header class="page-header narrow">
+      <span class="eyebrow">Leaving Google Photos</span>
+      <h1 class="page-title">Import your Google Photos Takeout</h1>
+      <p class="page-lead">Google Takeout gives you your library as .zip files, with the dates and albums in separate files. Bento reads those files as they are and puts everything back together. Here is how to do it, and what does not come across.</p>
+    </header>
+
+    <div class="prose">
+      <nav class="toc" aria-labelledby="on-this-page">
+        <h2 id="on-this-page">On this page</h2>
+        <ol>
+          <li><a href="#steps">Step by step</a></li>
+          <li><a href="#kept">What is kept</a></li>
+          <li><a href="#not-kept">What does not come across</a></li>
+          <li><a href="#interrupted">If it stops halfway</a></li>
+          <li><a href="#command-line">From the command line</a></li>
+          <li><a href="#before-deleting">Before you delete anything</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="steps">Step by step</h2>
+      <ol>
+        <li>Go to <strong>takeout.google.com</strong>, choose only <strong>Google Photos</strong> and the <strong>.zip</strong> format. Google prepares the export and tells you when it is ready.</li>
+        <li>Download <strong>every</strong> .zip file. A photo and the file with its date can end up in different ones, so don’t leave any out. You don’t need to unzip them.</li>
+        <li><a href="/en/#download">Install Bento</a> and open Settings › Backup › <strong>Import from Google Photos</strong>. On Android it is in the backup settings too.</li>
+        <li>Choose all the .zip files together. Bento first shows how many photos, videos, albums and favorites it found.</li>
+        <li>Press <strong>Import</strong>. You can close the window: it carries on in the background.</li>
+      </ol>
+      <p>If you connected your Telegram, Bento encrypts what it imports and uploads it to your own account. That part can take days for a large library, because Telegram limits the speed. If you use Bento only on one computer, everything stays there.</p>
+
+      <h2 id="kept">What is kept</h2>
+      <ul>
+        <li><strong>The date of each photo.</strong> Bento uses the one inside the photo and, if there is none, the one in Google’s file.</li>
+        <li><strong>The location,</strong> with the same order: first the photo’s own, then Google’s.</li>
+        <li><strong>Favorites and albums.</strong> Two albums with the same name stay separate.</li>
+        <li><strong>Archived photos</strong> and edited copies.</li>
+      </ul>
+      <p>Google repeats a photo in its year folder and in each album. Bento keeps it once and adds it to its albums. Anything you already had in Bento is not duplicated.</p>
+
+      <h2 id="not-kept">What does not come across</h2>
+      <ul>
+        <li>Descriptions you wrote in Google Photos. Bento has no field for them yet.</li>
+        <li>Names of people and face groups. Bento does not do face recognition, and it is not planned.</li>
+        <li>Comments and likes in shared albums.</li>
+        <li>The link between a Live Photo and its video: both are imported, as two items.</li>
+        <li>What was in Google’s trash.</li>
+      </ul>
+
+      <h2 id="interrupted">If it stops halfway</h2>
+      <p>The import continues where it was after a restart, and you can pause it. If the disk fills up, it pauses. If you unplug the drive with the .zip files, it waits for you to connect it again. Files that failed are listed, and you can retry only those.</p>
+
+      <h2 id="command-line">From the command line</h2>
+      <p><code>bento import takeout takeout-*.zip --preview</code> shows what would be imported. The same command without <code>--preview</code> imports it. The <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/cli.md">command-line guide</a> explains how to install and connect it.</p>
+
+      <h2 id="before-deleting">Before you delete anything</h2>
+      <p>Don’t delete your Google Photos library right after importing. Check the summary for failed files, open some old photos and a few albums, and wait until Bento says everything is backed up. Save your <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/recovery-kit.md">recovery kit</a>: without it and without your devices, nobody can open your cloud.</p>
+      <p>Keep the .zip files, or another copy, somewhere that does not depend on Telegram or Bento. Telegram can change its terms or limit an account, and Bento has not had an external security audit yet.</p>
+      <p class="more-links"><a href="/en/google-photos/">Is Bento a good alternative to Google Photos for you?</a> <a href="/en/security/">What each party can see</a></p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="logo" href="/en/">Bento</a>
+        <p>Your private cloud, in order.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/en/#download">Download</a></li>
+          <li><a href="/en/android/">Bento for Android</a></li>
+          <li><a href="/en/#how-it-works">How it works</a></li>
+          <li><a href="/en/#faq">FAQ</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Trust">
+        <h2>Trust</h2>
+        <ul>
+          <li><a href="/en/security/">Security</a></li>
+          <li><a href="/en/privacy/">Privacy</a></li>
+          <li><a href="/en/terms/">Terms of use</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md">Code signing policy</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Help">
+        <h2>Help</h2>
+        <ul>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/README.md">User guides</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/troubleshooting.md">Troubleshooting</a></li>
+          <li><a href="https://github.com/invrnt/bento">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="disclosure">Bento uses the Telegram API and is not affiliated with Telegram. Telegram is a trademark of its respective owners.</p>
+  </div>
+</footer>
+</body>
+</html>
