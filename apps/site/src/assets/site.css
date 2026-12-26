@@ -6086,3 +6086,451 @@ a.checksums {
     color: inherit;
   }
 }
+
+/* Bento Cloud waitlist (/cloud/). Reuses the home page's hero, tiles, lacquer tray, FAQ and closing; what follows is
+   only what that page adds. The form posts to /api/waitlist with no JavaScript; the function answers with a redirect
+   to #ok or #error, and :target shows the matching message. */
+
+/* Hero art: a lacquered box whose four compartments show what Bento Cloud keeps for you. */
+.cloud-art {
+  container-type: inline-size;
+  width: min(100%, 520px);
+  justify-self: center;
+}
+
+.cloud-box {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 3cqw;
+  padding: 3.6cqw;
+  border-radius: 7cqw;
+  background: radial-gradient(120% 70% at 15% 0%, oklch(1 0 0 / 0.08), transparent 60%), var(--lacquer);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.14),
+    0 2.2cqw 0 oklch(0.18 0.012 70),
+    var(--shadow-xl);
+  font-size: clamp(11px, 3.1cqw, 15px);
+  line-height: 1.3;
+  rotate: -2deg;
+}
+
+.cb {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  min-width: 0;
+  padding: 1.1em;
+  border-radius: 4.4cqw;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0.9cqw 1.2cqw -0.7cqw oklch(0.2 0.02 70 / 0.35),
+    inset 0 0 0 1px oklch(0.2 0.02 70 / 0.1),
+    0 1px 0 oklch(1 0 0 / 0.08);
+  color: var(--ink);
+}
+
+.cb-library {
+  grid-row: span 2;
+}
+
+.cb-label,
+.cb-sub {
+  color: var(--ink-muted);
+  font-size: 0.82em;
+}
+
+.cb-label {
+  font-weight: 600;
+}
+
+.cb-stat {
+  margin-top: 0.4em;
+  font-size: 2.6em;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.cb-meter {
+  height: 0.5em;
+  margin-top: 0.4em;
+  border-radius: 1em;
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.cb-meter span {
+  display: block;
+  width: 62%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.cb-title {
+  font-weight: 600;
+}
+
+.cb-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45em;
+  margin-top: 0.6em;
+  margin-bottom: 0.6em;
+}
+
+.cb-photos .th {
+  aspect-ratio: 1;
+  background-size: cover;
+  background-position: center;
+}
+
+.cb-icon {
+  display: grid;
+  place-items: center;
+  width: 2.2em;
+  height: 2.2em;
+  margin-bottom: auto;
+  border-radius: 0.7em;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.cb-icon .icon {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.cb-family {
+  grid-column: 2;
+}
+
+.cb-people {
+  display: flex;
+  margin-bottom: auto;
+  padding-left: 0.4em;
+}
+
+.cb-people i {
+  width: 1.8em;
+  height: 1.8em;
+  margin-left: -0.4em;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--kind-image);
+}
+
+.cb-people i:nth-child(2) {
+  background: var(--kind-video);
+}
+
+.cb-people i:nth-child(3) {
+  background: var(--kind-sheet);
+}
+
+.cb-people i:nth-child(4) {
+  background: var(--kind-folder);
+}
+
+.cb-people i:nth-child(5) {
+  background: var(--kind-doc);
+}
+
+.cb-people i:nth-child(6) {
+  background: var(--kind-archive);
+}
+
+.cb-keys {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .cloud-box {
+    grid-template-rows: repeat(3, auto);
+  }
+
+  .cb-library {
+    grid-row: span 3;
+  }
+
+  .cb-keys {
+    display: flex;
+  }
+}
+
+/* Plans: the home page's download tray, four cards wide, and a strip for the free plan. */
+@media (min-width: 900px) {
+  .plan-tray {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .plan-tray {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.plan-card {
+  gap: 6px;
+}
+
+.plan-card.is-featured {
+  border-color: color-mix(in oklch, var(--accent) 70%, transparent);
+  background: oklch(0.55 0.19 268 / 0.14);
+  box-shadow:
+    0 0 0 4px oklch(0.55 0.19 268 / 0.16),
+    inset 0 1px 0 oklch(1 0 0 / 0.08);
+}
+
+.plan-price {
+  margin-top: 10px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+}
+
+.plan-price strong {
+  color: var(--ink);
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.plan-yearly {
+  color: var(--ink-subtle);
+  font-size: 0.875rem;
+}
+
+.plan-storage {
+  margin-top: 8px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.plan-features {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+}
+
+.plan-features li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.plan-features .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--accent-ink);
+  stroke-width: 2.4;
+}
+
+.plan-free {
+  display: grid;
+  gap: 16px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 24px;
+  border: 1px dashed var(--line-strong);
+  border-radius: calc(var(--radius-3xl) - 4px);
+}
+
+.plan-free h3 {
+  font-size: 1.125rem;
+  letter-spacing: -0.012em;
+}
+
+.plan-free p {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+}
+
+.plan-free-tag {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--success);
+  color: oklch(1 0 0);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .plan-free {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 24px;
+  }
+}
+
+/* The waitlist form, in a compartment like the inner pages. */
+.waitlist {
+  min-width: 0;
+}
+
+.waitlist-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.waitlist-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+}
+
+.waitlist-form legend {
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.waitlist-form input[type="email"] {
+  min-height: 3.25rem;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 400;
+}
+
+.waitlist-form input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 2.75rem;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--raised);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+.choice:hover {
+  background: var(--subtle);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.waitlist-form input[type="radio"],
+.waitlist-form input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--ink-muted);
+  font-size: 0.9375rem;
+}
+
+.consent input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+}
+
+.waitlist-form .button {
+  align-self: stretch;
+}
+
+@media (min-width: 640px) {
+  .waitlist-form .button {
+    align-self: flex-start;
+  }
+}
+
+.waitlist-note {
+  color: var(--ink-subtle);
+  font-size: 0.8125rem;
+}
+
+/* Off-screen rather than display: none, so simple bots still see and fill it. */
+.waitlist-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.waitlist-status {
+  display: none;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-xl);
+  font-weight: 500;
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+.waitlist-status:target {
+  display: flex;
+}
+
+.waitlist-status .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  stroke-width: 2.4;
+}
+
+.waitlist-ok {
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+.waitlist-error {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+}
+
+.waitlist-ok:target ~ .waitlist-form {
+  display: none;
+}

@@ -15,6 +15,9 @@ import { elementText, tags, textContent } from "./lib/html.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const ALLOWED_EXTERNAL_HOSTS = new Set(["github.com", "telegram.org"]);
+/** The only pages with a form: the Bento Cloud waitlist, which posts to the same-origin Pages Function. */
+const WAITLIST_PAGES = new Set(["/cloud/", "/en/cloud/"]);
+const WAITLIST_ACTION = "/api/waitlist";
 
 async function walk(directory) {
   const result = [];
@@ -73,8 +76,10 @@ describe("site structure", () => {
       "/",
       "/404.html",
       "/android/",
+      "/cloud/",
       "/en/",
       "/en/android/",
+      "/en/cloud/",
       "/en/google-photos/",
       "/en/google-takeout/",
       "/en/invite/",
@@ -208,14 +213,20 @@ describe("no external requests", () => {
     for (const page of pages.values()) {
       for (const tag of page.tags) {
         const where = `${page.urlPath} <${tag.name}>`;
+        const isWaitlistForm =
+          tag.name === "form" &&
+          WAITLIST_PAGES.has(page.urlPath) &&
+          tag.attrs.action === WAITLIST_ACTION &&
+          tag.attrs.method === "post";
         for (const name of Object.keys(tag.attrs)) {
           if (name.startsWith("on")) problems.push(`${where}: inline handler ${name}`);
           if (name === "style") problems.push(`${where}: inline style`);
-          if (name === "srcset" || name === "action" || name === "formaction" || name === "ping")
+          if (name === "srcset" || (name === "action" && !isWaitlistForm) || name === "formaction" || name === "ping")
             problems.push(`${where}: ${name}`);
         }
-        if (["iframe", "object", "embed", "form", "style", "base", "frame", "audio"].includes(tag.name))
+        if (["iframe", "object", "embed", "style", "base", "frame", "audio"].includes(tag.name))
           problems.push(`${where}: element not allowed`);
+        if (tag.name === "form" && !isWaitlistForm) problems.push(`${where}: only the waitlist form may post`);
         if (tag.name === "meta" && tag.attrs["http-equiv"]) problems.push(`${where}: http-equiv not allowed`);
         if (tag.name === "link" && !(tag.attrs.href ?? "").startsWith("/") && !isSameOriginMetadataLink(tag))
           problems.push(`${where}: external link element`);
@@ -300,7 +311,7 @@ describe("no external requests", () => {
       assert.deepEqual(csp.get("script-src"), ["'self'"], page.urlPath);
       assert.deepEqual(csp.get("style-src"), ["'self'"], page.urlPath);
       assert.deepEqual(csp.get("connect-src"), ["'none'"], page.urlPath);
-      assert.deepEqual(csp.get("form-action"), ["'none'"], page.urlPath);
+      assert.deepEqual(csp.get("form-action"), [WAITLIST_PAGES.has(page.urlPath) ? "'self'" : "'none'"], page.urlPath);
       assert.deepEqual(csp.get("frame-ancestors"), ["'none'"], page.urlPath);
       assert.deepEqual(csp.get("base-uri"), ["'none'"], page.urlPath);
       for (const [directive, sources] of csp) {

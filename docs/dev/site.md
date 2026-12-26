@@ -6,7 +6,7 @@
 
 | Path | What it is |
 |---|---|
-| `src/index.html`, `src/{android,google-photos,google-takeout,join,security,privacy,terms}/index.html` | Spanish pages (default). |
+| `src/index.html`, `src/{android,cloud,google-photos,google-takeout,join,security,privacy,terms}/index.html` | Spanish pages (default). |
 | `src/en/**` | English pages; every Spanish page has one. |
 | `src/404.html` | Not-found page. Its presence also stops Pages from treating the site as a single-page app. |
 | `src/assets/site.css` | Styles. Tokens mirror `apps/web/src/styles/tokens.css`; light/dark follows `prefers-color-scheme`. |
@@ -19,7 +19,8 @@
 | `site.config.json` | Repository, the public `origin` for link previews, the public `indexNowKey`, (optionally) the exact desktop release, and the `android` block: package, signing-certificate fingerprints and (optionally) the exact APK release. |
 | `scripts/` | `build.mjs` (copy, conservative minify, release links, sitemap, IndexNow key file, `assetlinks.json`), `indexnow.mjs` (post-deploy IndexNow ping), `serve.mjs` (local preview with the real headers), `check-placeholders.mjs` (publishing guard), `import-android-screenshots.mjs` (goldens → WebP). |
 | `test/` | `node:test` suites. |
-| `wrangler.jsonc` | Pages project name, output directory and compatibility date. |
+| `wrangler.jsonc` | Pages project name, output directory, compatibility date and the `WAITLIST_DB` D1 binding. |
+| `functions/api/waitlist.js`, `migrations/` | The Bento Cloud waitlist: the only server code of the site (see [Bento Cloud waitlist](#bento-cloud-waitlist)). |
 
 ### Home page design
 
@@ -33,6 +34,32 @@ Header and footer markup is repeated in every page on purpose (no templating). W
 - `/join` reads the code from `location.hash` only. The fragment never reaches a server; the page validates it, shows it, builds `bento://join?v=1&c=<code>` and sends it nowhere. No script logs anything (the tests forbid `console`).
 - The Android/desktop variant of `/join` is chosen from `navigator.userAgentData.platform` or the user-agent string, only to reorder help. Without JavaScript or with a wrong guess, both paths stay reachable through plain links.
 - External links (GitHub, telegram.org) are plain navigation links and are allow-listed in the tests.
+- The only form is the Bento Cloud waitlist on `/cloud/` and `/en/cloud/`. Those two pages get `form-action 'self'` in `_headers`; every other page keeps `form-action 'none'`, and the tests fail on any other form.
+
+## Bento Cloud waitlist
+
+`/cloud/` and `/en/cloud/` measure interest in a paid, hosted Bento Cloud that does not exist yet. The plans and prices on both pages are examples: change them in the HTML of both pages, and keep the radio `value`s in step with `PLANS` in `functions/api/waitlist.js` (a test checks it).
+
+The form is plain HTML with no JavaScript. It posts to `/api/waitlist`, a [Pages Function](https://developers.cloudflare.com/pages/functions/) that `wrangler pages deploy` compiles from `functions/`. The function accepts only same-origin `application/x-www-form-urlencoded` posts, checks the email, the plan and the consent box, drops submissions that fill the hidden `website` field, and stores `email`, `plan`, `lang` and `created_at` (no IP address) in the D1 database bound as `WAITLIST_DB`. It answers with a 303 to `#ok` or `#error` on the page of the same language, and CSS `:target` shows the message. Signing up again updates the plan and never reveals whether the address was already listed. The privacy policy describes this in both languages (`#lista-de-espera`, `#waitlist`).
+
+One-time setup, before the first deploy that includes the function:
+
+```sh
+cd apps/site
+npx --yes wrangler@4.151.3 d1 create bento-waitlist          # paste the id into wrangler.jsonc
+npx --yes wrangler@4.151.3 d1 migrations apply bento-waitlist --remote
+```
+
+`check-placeholders.mjs` also reads `wrangler.jsonc`, so `npm run deploy` (and the Site deploy workflow) refuses to publish while the database id is still a placeholder. The CI token may need **D1: Edit** in addition to **Cloudflare Pages: Edit** for the binding.
+
+To read the list:
+
+```sh
+npx --yes wrangler@4.151.3 d1 execute bento-waitlist --remote \
+  --command "SELECT plan, lang, COUNT(*) AS people FROM waitlist GROUP BY plan, lang"
+```
+
+To remove someone who asks: `... --command "DELETE FROM waitlist WHERE email = 'ana@example.com'"` (lower case).
 
 ## Develop and test
 
