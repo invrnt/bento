@@ -15,6 +15,10 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Site**: a 22-second demo video on the home page, with Spanish subtitles, at `bentocloud.app/#demo`.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

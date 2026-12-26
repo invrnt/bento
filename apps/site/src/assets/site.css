@@ -5749,6 +5749,47 @@ a.checksums {
   }
 }
 
+/* Demo video: copy beside the player on wide screens, so /#demo shows both without scrolling. */
+
+.demo-grid {
+  display: grid;
+  gap: 28px;
+}
+
+.demo .section-head {
+  margin-bottom: 0;
+}
+
+.demo-player video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-xl);
+  outline: 1px solid var(--line);
+  background: var(--sunken);
+  box-shadow: var(--shadow-lg);
+}
+
+.demo-player video:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.demo-player figcaption {
+  margin-top: 14px;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+@media (min-width: 1024px) {
+  .demo-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
+    gap: 48px;
+    align-items: center;
+  }
+}
+
 /* Android page: Roborazzi goldens in a CSS device frame */
 
 .phone-frame {

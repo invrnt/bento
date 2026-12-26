@@ -115,8 +115,14 @@ describe("links", () => {
     const problems = [];
     for (const page of pages.values()) {
       for (const tag of page.tags) {
-        const href = tag.name === "a" || tag.name === "link" ? tag.attrs.href : tag.attrs.src;
-        if (href === undefined || !["a", "link", "script", "img", "source"].includes(tag.name)) continue;
+        const href =
+          tag.name === "a" || tag.name === "link"
+            ? tag.attrs.href
+            : tag.name === "video"
+              ? tag.attrs.poster
+              : tag.attrs.src;
+        if (href === undefined || !["a", "link", "script", "img", "source", "video", "track"].includes(tag.name))
+          continue;
         if (/^[a-z][a-z0-9+.-]*:/iu.test(href)) continue; // checked by the external-link test
         if (href.startsWith("#")) {
           if (href !== "#" && !page.ids.has(href.slice(1))) problems.push(`${page.urlPath}: missing anchor ${href}`);
@@ -201,16 +207,20 @@ describe("no external requests", () => {
         for (const name of Object.keys(tag.attrs)) {
           if (name.startsWith("on")) problems.push(`${where}: inline handler ${name}`);
           if (name === "style") problems.push(`${where}: inline style`);
-          if (name === "srcset" || name === "poster" || name === "action" || name === "formaction" || name === "ping")
+          if (name === "srcset" || name === "action" || name === "formaction" || name === "ping")
             problems.push(`${where}: ${name}`);
         }
-        if (["iframe", "object", "embed", "form", "style", "base", "frame", "video", "audio"].includes(tag.name))
+        if (["iframe", "object", "embed", "form", "style", "base", "frame", "audio"].includes(tag.name))
           problems.push(`${where}: element not allowed`);
         if (tag.name === "meta" && tag.attrs["http-equiv"]) problems.push(`${where}: http-equiv not allowed`);
         if (tag.name === "link" && !(tag.attrs.href ?? "").startsWith("/") && !isSameOriginMetadataLink(tag))
           problems.push(`${where}: external link element`);
         if (tag.name === "img" && (!("alt" in tag.attrs) || !(tag.attrs.src ?? "").startsWith("/")))
           problems.push(`${where}: image must be same-origin with alt`);
+        if (tag.name === "video" && !(tag.attrs.poster ?? "").startsWith("/assets/video/"))
+          problems.push(`${where}: poster must be same-origin`);
+        if (["video", "source", "track"].includes(tag.name) && !(tag.attrs.src ?? "/assets/").startsWith("/assets/"))
+          problems.push(`${where}: media must be same-origin`);
         if (tag.name === "script") {
           if (tag.attrs.type === "application/ld+json") {
             if (tag.attrs.src) problems.push(`${where}: ld+json must not load external src`);
@@ -354,6 +364,59 @@ describe("accessibility basics", () => {
     for (const page of pages.values()) {
       assert.ok((page.html.match(/class="ume"/gu) ?? []).length <= 1, page.urlPath);
     }
+  });
+});
+
+describe("demo video", () => {
+  const homes = () => ["/", "/en/"].map((urlPath) => [...pages.values()].find((page) => page.urlPath === urlPath));
+
+  it("is a click-to-play player at #demo, right after the hero, with captions and Spanish subtitles", () => {
+    for (const page of homes()) {
+      const sections = page.tags.filter((tag) => tag.name === "section");
+      assert.equal(sections[1].attrs.id, "demo", page.urlPath);
+      const videos = page.tags.filter((tag) => tag.name === "video");
+      assert.equal(videos.length, 1, page.urlPath);
+      const { attrs } = videos[0];
+      for (const name of ["controls", "playsinline", "width", "height", "aria-label"])
+        assert.ok(name in attrs, `${page.urlPath}: ${name}`);
+      for (const name of ["autoplay", "loop"]) assert.ok(!(name in attrs), `${page.urlPath}: ${name}`);
+      assert.equal(attrs.preload, "none", page.urlPath);
+      const tracks = page.tags.filter((tag) => tag.name === "track").map((tag) => tag.attrs);
+      assert.deepEqual(
+        tracks.map((track) => [track.kind, track.srclang, "default" in track]),
+        [
+          ["captions", "en", false], // the English captions are burnt in
+          ["subtitles", "es", page.urlPath === "/"],
+        ],
+      );
+      const note = textContent(elementText(page.html, "figcaption")[0]);
+      assert.match(note, page.urlPath === "/" ? /cuenta de Telegram simulada/u : /simulated Telegram account/u);
+      const [, json] = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/u.exec(page.html);
+      const data = JSON.parse(json)["@graph"].find((node) => node["@type"] === "VideoObject");
+      for (const key of ["name", "description", "thumbnailUrl", "uploadDate", "contentUrl"])
+        assert.ok(data?.[key], key);
+    }
+  });
+
+  it("fits Cloudflare Pages: headers allow it, the file is under 25 MB and starts before it is all downloaded", async () => {
+    const rules = parseHeaders(await readFile(path.join(dist, "_headers"), "utf8"));
+    assert.deepEqual(parseCsp(headersFor(rules, "/")["Content-Security-Policy"]).get("media-src"), ["'self'"]);
+    const directory = path.join(dist, "assets/video");
+    const video = await readFile(path.join(directory, "bento-demo.mp4"));
+    assert.ok(video.length < 25 * 1024 * 1024);
+    const moov = video.indexOf("moov");
+    assert.ok(moov > 0 && moov < video.indexOf("mdat"), "the index (moov) comes first");
+    assert.ok((await stat(path.join(directory, "bento-demo-poster.jpg"))).size <= 120 * 1024);
+  });
+
+  it("keeps the Spanish cues at the top, clear of the burnt-in captions", async () => {
+    const spanish = await readFile(path.join(dist, "assets/video/bento-demo.es.vtt"), "utf8");
+    const english = await readFile(path.join(dist, "assets/video/bento-demo.en.vtt"), "utf8");
+    const cues = (text) => text.split("\n").filter((line) => line.includes(" --> "));
+    for (const text of [spanish, english]) assert.ok(text.startsWith("WEBVTT\n\n"));
+    assert.equal(cues(spanish).length, cues(english).length);
+    for (const cue of cues(spanish)) assert.match(cue, / line:0$/u);
+    assert.match(english, /four emojis/u);
   });
 });
 

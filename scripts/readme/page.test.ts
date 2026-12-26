@@ -12,6 +12,9 @@ for (const lang of ["en", "es"] as const) {
       (match) => match[1] as string,
     );
     expect(scenes.length).toBeGreaterThan(40);
+    for (const [, image] of page.matchAll(/(?:src|srcset)="(docs\/assets\/readme\/[^"]+\.webp)"/g))
+      expect(existsSync(join(ROOT, image as string))).toBe(true);
+    expect(page).toContain(`<a href="https://bentocloud.app/${lang === "en" ? "en/" : ""}#demo">`);
     for (const scene of new Set(scenes)) expect(existsSync(join(ROOT, scene))).toBe(true);
   });
 }
