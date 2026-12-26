@@ -24,7 +24,7 @@ En Ajustes › Respaldo, o desde el icono de Bento en la bandeja del sistema:
 
 ## Cuánto tarda
 
-La primera copia puede tardar horas o días si tienes muchos archivos: depende de tu conexión y de Telegram. Bento sube de uno en uno para no saturar tu equipo ni tu cuenta, y si Telegram pide esperar, espera y sigue solo. Los archivos grandes se dividen en partes, así que no hay un tamaño máximo por archivo.
+La primera copia puede tardar horas o días si tienes muchos archivos: depende de tu conexión y de Telegram. Bento sube hasta tres archivos a la vez para no saturar tu equipo ni tu cuenta, y si Telegram pide esperar, espera y sigue solo. Los archivos grandes se dividen en partes, así que no hay un tamaño máximo por archivo.
 
 ## Bueno saber
 

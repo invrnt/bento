@@ -24,8 +24,8 @@ Android releases are separate (they start with `android-v`) and have their own `
 
 Into one folder (for example, Downloads), save:
 
-1. the installer you want, for example `Bento-0.1.0-Setup.exe`, `Bento-0.1.0-arm64.dmg` or
-   `bento_0.1.0_amd64.deb`;
+1. the installer you want, for example `Bento-0.6.0-Setup.exe`, `Bento-0.6.0-arm64.dmg` or
+   `bento-desktop_0.6.0_amd64.deb`;
 2. `SHA256SUMS` and `SHA256SUMS.sig` from the same release;
 3. the key file: open
    [this link](https://raw.githubusercontent.com/invrnt/bento/main/scripts/release/allowed_signers) and save it
@@ -69,8 +69,8 @@ Every file you downloaded must show `OK`.
 **Windows (PowerShell)**
 
 ```powershell
-(Get-FileHash .\Bento-0.1.0-Setup.exe -Algorithm SHA256).Hash.ToLower()
-Select-String -Path SHA256SUMS -Pattern "Bento-0.1.0-Setup.exe"
+(Get-FileHash .\Bento-0.6.0-Setup.exe -Algorithm SHA256).Hash.ToLower()
+Select-String -Path SHA256SUMS -Pattern "Bento-0.6.0-Setup.exe"
 ```
 
 Both lines must show the same 64-character fingerprint.

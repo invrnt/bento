@@ -36,7 +36,7 @@ La forma recomendada es `curl -fsSL https://bentocloud.app/install.sh | sh` en T
 Instala el `.deb` con el gestor gráfico o con:
 
 ```sh
-sudo apt install ./bento_*.deb
+sudo apt install ./bento-desktop_*.deb
 ```
 
 El `.zip` es una distribución portátil sin integración de instalación (sin enlaces `bento://` ni «Abrir con»). En otros Linux puede funcionar, pero solo Ubuntu 22.04 x64 se declara soportado cuando el smoke nativo está verde.

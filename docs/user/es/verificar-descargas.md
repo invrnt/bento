@@ -24,8 +24,8 @@ Las versiones para Android están aparte (empiezan por `android-v`) y tienen su 
 
 En una misma carpeta (por ejemplo, Descargas), guarda:
 
-1. el instalador que quieras, por ejemplo `Bento-0.1.0-Setup.exe`, `Bento-0.1.0-arm64.dmg` o
-   `bento_0.1.0_amd64.deb`;
+1. el instalador que quieras, por ejemplo `Bento-0.6.0-Setup.exe`, `Bento-0.6.0-arm64.dmg` o
+   `bento-desktop_0.6.0_amd64.deb`;
 2. `SHA256SUMS` y `SHA256SUMS.sig` de la misma versión;
 3. el archivo de la clave: abre
    [este enlace](https://raw.githubusercontent.com/invrnt/bento/main/scripts/release/allowed_signers) y guárdalo
@@ -68,8 +68,8 @@ Cada archivo que descargaste debe aparecer con `OK`.
 **Windows (PowerShell)**
 
 ```powershell
-(Get-FileHash .\Bento-0.1.0-Setup.exe -Algorithm SHA256).Hash.ToLower()
-Select-String -Path SHA256SUMS -Pattern "Bento-0.1.0-Setup.exe"
+(Get-FileHash .\Bento-0.6.0-Setup.exe -Algorithm SHA256).Hash.ToLower()
+Select-String -Path SHA256SUMS -Pattern "Bento-0.6.0-Setup.exe"
 ```
 
 Las dos líneas deben mostrar la misma huella de 64 caracteres.
