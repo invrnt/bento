@@ -50,7 +50,8 @@ export const esSpacesJoin = {
   "joinSpace.paste.label": "O pega aquí el enlace",
   "joinSpace.paste.submit": "Ver invitación",
   "joinSpace.preparing": "Tu Bento todavía se está preparando. En un momento podrás pedir entrar.",
-  "joinSpace.private": "Tu espacio personal sigue siendo solo tuyo.",
+  "joinSpace.private":
+    "Tu espacio personal sigue siendo solo tuyo. Los espacios compartidos están en beta: guarda también en otro lugar lo que no quieras perder.",
   "joinSpace.readmission.body":
     "Tu cuenta ya estaba en {space}. Compara estos emojis con {owner}, en persona o por llamada: si ven los mismos y en el mismo orden, te devolverá el acceso.",
   "joinSpace.readmission.later": "Puedes cerrar esta pantalla. Para ver los emojis otra vez, abre el mismo enlace.",

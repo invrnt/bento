@@ -44,7 +44,7 @@ The first shared space is suggested as "Familia". The word "bóveda", "canal" or
 
 Switcher › `Crear un espacio compartido…` → one dialog:
 
-- Title "Un espacio para compartir". Body: "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo."
+- Title "Un espacio para compartir". Body: "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo. Los espacios compartidos están en beta: guarda también en otro lugar lo que no quieras perder." The invitation says the beta sentence too, while shared spaces are in beta.
 - Field `Nombre` (prefilled "Familia"), four color dots, primary `Crear espacio`.
 - Progress "Creando Familia…" (≤ 10 s), then the app switches to the new space and opens **Invitar** directly.
 - Limit reached: "Puedes tener hasta 4 espacios compartidos." Requests to join under way count too; with any: "Entre tus espacios y tus solicitudes ya llegas a 4, el máximo. Cancela una solicitud en Ajustes › Espacios."

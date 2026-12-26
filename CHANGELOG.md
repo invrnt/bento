@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
 ### Added
 
 - **Backend**: sending a file through Telegram again, to any chat, is instant: Telegram reuses the copy from the first
@@ -22,7 +24,7 @@ turns `[Unreleased]` into the dated release section.
   chat, and a video with a lighter 720p copy can send that instead.
 - **Web, Android**: Activity follows the first send of a file to Telegram, with its progress, and keeps a failed send in
   view for a few minutes after the dialog closes.
-- **Desktop**, **Android**, **CLI**: shared spaces, a second library next to yours for your family or a small group.
+- **Desktop**, **Android**, **CLI**: shared spaces (beta), a second library next to yours for your family or a small group.
   Everyone in it, each with their own Bento and their own Telegram account, sees the same photos, folders and albums
   and can add to them. Your own library stays only yours. Up to 4 shared spaces per person and 10 people in each.
   - Create one from the space switcher and invite people with a link or a QR code. You let each person in, and both can
@@ -37,6 +39,8 @@ turns `[Unreleased]` into the dated release section.
     Without `--space` everything works as before.
   - What you add is encrypted with keys that only the people of the space have, and every change is signed by whoever
     made it.
+  - They are in beta: they have been tested against a simulated Telegram, not yet between real accounts. Also keep what
+    you don't want to lose somewhere else.
 
 ### Fixed
 
@@ -432,7 +436,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.5.0...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/invrnt/bento/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/invrnt/bento/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/invrnt/bento/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/invrnt/bento/compare/v0.4.7...v0.4.8

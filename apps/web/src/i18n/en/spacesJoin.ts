@@ -50,7 +50,8 @@ export const enSpacesJoin: Record<keyof typeof esSpacesJoin, string> = {
   "joinSpace.paste.label": "Or paste the link here",
   "joinSpace.paste.submit": "See invitation",
   "joinSpace.preparing": "Your Bento is still getting ready. You’ll be able to ask in a moment.",
-  "joinSpace.private": "Your personal space is still only yours.",
+  "joinSpace.private":
+    "Your personal space is still only yours. Shared spaces are in beta: also keep what you don’t want to lose somewhere else.",
   "joinSpace.readmission.body":
     "Your account was already in {space}. Compare these emojis with {owner}, in person or on a call: if you both see the same ones in the same order, they will give you access again.",
   "joinSpace.readmission.later": "You can close this screen. To see the emojis again, open the same link.",
