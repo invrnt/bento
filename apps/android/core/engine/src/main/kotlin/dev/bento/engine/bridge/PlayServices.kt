@@ -6,6 +6,7 @@ import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.OptionalModuleApi
 import com.google.android.gms.common.api.UnsupportedApiCallException
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
@@ -56,18 +57,12 @@ class GooglePlayServices(private val context: Context) : PlayServices {
     override fun textRecognition(waitMs: Long): ModuleState {
         if (!available) return ModuleState.Unsupported
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val client = ModuleInstall.getClient(context)
-        fun installed() = await(client.areModulesAvailable(recognizer)).areModulesAvailable()
         return try {
-            if (installed()) return ModuleState.Ready
-            if (waitMs <= 0) return ModuleState.Pending
-            await(client.installModules(ModuleInstallRequest.Builder().addApi(recognizer).build()))
-            val deadline = SystemClock.elapsedRealtime() + waitMs
-            while (SystemClock.elapsedRealtime() < deadline) {
-                if (installed()) return ModuleState.Ready
-                Thread.sleep(POLL_MS)
+            if (installed(recognizer) || (waitMs > 0 && install(recognizer, waitMs))) {
+                ModuleState.Ready
+            } else {
+                ModuleState.Pending
             }
-            ModuleState.Pending
         } catch (failure: ExecutionException) {
             stateAfter(failure.cause)
         } catch (_: TimeoutException) {
@@ -75,6 +70,21 @@ class GooglePlayServices(private val context: Context) : PlayServices {
         } finally {
             recognizer.close()
         }
+    }
+
+    private fun installed(module: OptionalModuleApi): Boolean =
+        await(ModuleInstall.getClient(context).areModulesAvailable(module)).areModulesAvailable()
+
+    /** Requests [module] and waits up to [waitMs] for it; the download goes on by itself after that. */
+    private fun install(module: OptionalModuleApi, waitMs: Long): Boolean {
+        val request = ModuleInstallRequest.Builder().addApi(module).build()
+        await(ModuleInstall.getClient(context).installModules(request))
+        val deadline = SystemClock.elapsedRealtime() + waitMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (installed(module)) return true
+            Thread.sleep(POLL_MS)
+        }
+        return false
     }
 
     private fun <T> await(task: Task<T>): T = Tasks.await(task, CALL_TIMEOUT_S, TimeUnit.SECONDS)
