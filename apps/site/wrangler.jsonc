@@ -4,5 +4,15 @@
 {
   "name": "bento-site",
   "pages_build_output_dir": "./dist",
-  "compatibility_date": "2026-10-15"
+  "compatibility_date": "2026-10-15",
+  // Bento Cloud waitlist (functions/api/waitlist.js, migrations/). Create the database once, then paste its id:
+  //   npx --yes wrangler@4.151.3 d1 create bento-waitlist
+  // `npm run deploy` refuses to publish while the placeholder remains.
+  "d1_databases": [
+    {
+      "binding": "WAITLIST_DB",
+      "database_name": "bento-waitlist",
+      "database_id": "[[COMPLETAR: id de la base D1 bento-waitlist]]"
+    }
+  ]
 }

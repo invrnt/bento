@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f2ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0e15" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<title>Bento Cloud: waitlist · Bento</title>
+<meta name="description" content="Bento Cloud would be Bento with end-to-end encryption and no Telegram account needed. See the tentative plans and join the waitlist.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="/en/cloud/">
+<link rel="alternate" hreflang="es" href="/cloud/">
+<link rel="alternate" hreflang="en" href="/en/cloud/">
+<link rel="alternate" hreflang="x-default" href="/en/cloud/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bento">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="/en/cloud/">
+<meta property="og:title" content="Bento Cloud: waitlist · Bento">
+<meta property="og:description" content="End-to-end encrypted Bento, no Telegram needed. Tentative plans and waitlist.">
+<meta property="og:image" content="/assets/social/og-en.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="/assets/social/og-en.jpg">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/motion.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="/en/">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="box" width="32" height="32" rx="9"/><rect class="cell" x="4.5" y="5" width="10.5" height="22" rx="3.5"/><rect class="cell" x="17" y="5" width="10.5" height="10" rx="3.5"/><rect class="cell" x="17" y="17" width="10.5" height="10" rx="3.5"/><circle class="ume" cx="22.25" cy="22" r="2.75"/></svg>
+      Bento
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/en/#everyday">Features</a>
+      <a href="/en/#agents">AI agents</a>
+      <a href="/en/#privacy">Privacy</a>
+      <a href="/en/#how-it-works">How it works</a>
+      <a href="/en/#faq">FAQ</a>
+      <a href="/en/security/">Security</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang-switch" href="/cloud/" hreflang="es" lang="es">Español</a>
+      <a class="button button-primary button-sm" href="/en/#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="content">
+  <div class="wrap">
+    <header class="page-header narrow">
+      <span class="eyebrow">Coming soon · Waitlist</span>
+      <h1 class="page-title">Bento Cloud</h1>
+      <p class="page-lead">Bento with the same end-to-end encryption, without needing a Telegram account: we provide the storage and you keep the only keys. It doesn’t exist yet. If you’re interested, join the list and we’ll let you know when it opens.</p>
+      <div class="button-row">
+        <a class="button button-primary" href="#waitlist">Join the waitlist</a>
+        <a class="button button-secondary" href="#plans">See plans</a>
+      </div>
+    </header>
+
+    <div class="prose narrow">
+      <p class="callout">Bento with your own Telegram stays free and open source. Bento Cloud would be one more option, not a replacement.</p>
+
+      <h2 id="what-it-is">What Bento Cloud would be</h2>
+      <ul>
+        <li>The same Bento apps for desktop, Android and the terminal, without connecting Telegram or giving your phone number.</li>
+        <li>Everything is encrypted on your device before it’s uploaded. We can’t see your files, their names or your albums.</li>
+        <li>Uploads and downloads that don’t depend on Telegram’s speed limits.</li>
+        <li>Shared spaces with your family or team, encrypted just like your library.</li>
+      </ul>
+    </div>
+
+    <!-- Example plans. Change them here and on /cloud/; the form ids live in functions/api/waitlist.js. -->
+    <section class="cloud-plans" aria-labelledby="plans">
+      <h2 id="plans">Tentative plans</h2>
+      <p class="cloud-note">Reference prices in US dollars. They may change before launch, and joining the list costs nothing.</p>
+      <ul class="plan-grid">
+        <li class="plan-card">
+          <h3>Personal</h3>
+          <p class="plan-price"><strong>US$3.99</strong> a month</p>
+          <p class="plan-storage">200 GB</p>
+          <p>For your photos and documents.</p>
+        </li>
+        <li class="plan-card">
+          <h3>Plus</h3>
+          <p class="plan-price"><strong>US$8.99</strong> a month</p>
+          <p class="plan-storage">1 TB</p>
+          <p>For large libraries and videos.</p>
+        </li>
+        <li class="plan-card">
+          <h3>Family</h3>
+          <p class="plan-price"><strong>US$14.99</strong> a month</p>
+          <p class="plan-storage">2 TB for up to 6 people</p>
+          <p>Each person gets a private library, plus shared spaces.</p>
+        </li>
+        <li class="plan-card">
+          <h3>Teams</h3>
+          <p class="plan-price"><strong>US$5</strong> per person a month</p>
+          <p class="plan-storage">1 TB per person</p>
+          <p>For small teams that share files.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="waitlist narrow" aria-labelledby="waitlist">
+      <h2 id="waitlist">Join the waitlist</h2>
+      <p id="ok" class="waitlist-status waitlist-ok" role="status">Done, you’re on the list. We’ll write when Bento Cloud is about to open.</p>
+      <p id="error" class="waitlist-status waitlist-error" role="alert">We couldn’t save your email. Check the address, tick the consent box and try again.</p>
+      <form class="waitlist-form" method="post" action="/api/waitlist">
+        <input type="hidden" name="lang" value="en">
+        <label class="field" for="email">
+          <span>Your email</span>
+          <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com">
+        </label>
+        <fieldset class="field">
+          <legend>Which plan interests you?</legend>
+          <div class="choice-grid">
+            <label class="choice"><input type="radio" name="plan" value="personal"> Personal, 200 GB</label>
+            <label class="choice"><input type="radio" name="plan" value="plus"> Plus, 1 TB</label>
+            <label class="choice"><input type="radio" name="plan" value="family"> Family</label>
+            <label class="choice"><input type="radio" name="plan" value="team"> Teams</label>
+            <label class="choice"><input type="radio" name="plan" value="undecided" checked> Not sure yet</label>
+          </div>
+        </fieldset>
+        <div class="waitlist-trap" aria-hidden="true">
+          <label for="website">Leave this field empty</label>
+          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <label class="consent" for="consent">
+          <input id="consent" name="consent" type="checkbox" value="yes" required>
+          <span>I agree that Bento may keep my email to tell me when Bento Cloud opens and ask me about it, as the <a href="/en/privacy/#waitlist">privacy policy</a> explains.</span>
+        </label>
+        <button class="button button-primary" type="submit">Join the waitlist</button>
+        <p class="cloud-note">We’ll only write about Bento Cloud. To leave the list, email <span class="mono">privacy@bentocloud.app</span>.</p>
+      </form>
+    </section>
+
+    <div class="prose narrow">
+      <h2 id="faq">Questions</h2>
+      <h3>Why would I pay if Bento with Telegram is free?</h3>
+      <p>Not everyone uses Telegram or wants their library in their account. Bento Cloud would be for people who’d rather someone else handled the storage, without giving up encryption.</p>
+      <h3>When does it open?</h3>
+      <p>There’s no date. This list tells us how many people want it and which plan fits them, and that decides whether we build it.</p>
+      <h3>What happens to my email?</h3>
+      <p>We keep it in a database on Cloudflare with the plan you chose, the language and the date. We don’t store your IP address, we don’t share it, and we delete it if you ask. The details are in the <a href="/en/privacy/#waitlist">privacy policy</a>.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="logo" href="/en/">Bento</a>
+        <p>Your unlimited Google Drive and Google Photos, encrypted in your Telegram and built for your AI agents.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/en/#download">Download</a></li>
+          <li><a href="/en/android/">Bento for Android</a></li>
+          <li><a href="/en/#agents">CLI for AI agents</a></li>
+          <li><a href="/en/#how-it-works">How it works</a></li>
+          <li><a href="/en/#faq">FAQ</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Trust">
+        <h2>Trust</h2>
+        <ul>
+          <li><a href="/en/security/">Security</a></li>
+          <li><a href="/en/privacy/">Privacy</a></li>
+          <li><a href="/en/terms/">Terms of use</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/CODE_SIGNING.md">Code signing policy</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Help">
+        <h2>Help</h2>
+        <ul>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/README.md">User guides</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/cli.md">Bento in the terminal</a></li>
+          <li><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/troubleshooting.md">Troubleshooting</a></li>
+          <li><a href="https://github.com/invrnt/bento">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="disclosure">Bento uses the Telegram API and is not affiliated with Telegram. Telegram is a trademark of its respective owners.</p>
+  </div>
+</footer>
+</body>
+</html>

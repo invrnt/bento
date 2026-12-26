@@ -26,13 +26,19 @@ export async function findPlaceholders(directory) {
   return findings;
 }
 
+/** wrangler.jsonc is deployed with the site (the D1 binding of the waitlist), so it is checked too. */
+export async function findConfigPlaceholders(file = path.join(root, "wrangler.jsonc")) {
+  const text = await readFile(file, "utf8");
+  return [...text.matchAll(MARKER)].map((match) => ({ file: path.basename(file), marker: match[0] }));
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const findings = await findPlaceholders(path.join(root, "dist"));
+  const findings = [...(await findPlaceholders(path.join(root, "dist"))), ...(await findConfigPlaceholders())];
   if (findings.length > 0) {
     console.error(`Publishing blocked: ${findings.length} owner placeholder(s) remain (legal review required).`);
     for (const { file, marker } of findings) console.error(`  ${file}: ${marker}`);
     console.error(
-      "Fill them in apps/site/src (and docs/legal), or use `npm run deploy:preview` for a review deployment.",
+      "Fill them in apps/site/src, apps/site/wrangler.jsonc (and docs/legal), or use `npm run deploy:preview` for a review deployment.",
     );
     process.exit(1);
   }
