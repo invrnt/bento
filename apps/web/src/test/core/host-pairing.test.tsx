@@ -56,7 +56,7 @@ describe("add device (host)", () => {
     expect(within(dialog).getByText("https://bento.app/join#v=1&c=K7Q2-MXR9-T4WA")).toBeInTheDocument();
     expect(within(dialog).getByText(/Caduca en (10:00|9:\d\d)/)).toBeInTheDocument();
     expect(
-      within(dialog).getByText("En el otro equipo, abre Bento y elige «Ya uso Bento en otro dispositivo»."),
+      within(dialog).getByText("En el otro dispositivo, abre Bento y elige «Ya uso Bento en otro dispositivo»."),
     ).toBeInTheDocument();
 
     const approve = await screen.findByRole("dialog", { name: "¿Añadir «Portátil de Ana · Linux»?" });
