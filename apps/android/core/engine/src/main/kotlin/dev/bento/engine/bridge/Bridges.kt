@@ -77,6 +77,12 @@ interface MediaTools {
 interface Ocr {
     fun available(): Boolean
 
+    /**
+     * Gets what [recognize] needs (a module download), waiting up to a minute for it. Called before a batch of jobs,
+     * never from one; not part of the Rust bridge.
+     */
+    fun prepare() = Unit
+
     /** → `{text, language, lines:[{text, box:[x,y,w,h], confidence}]}`. */
     fun recognize(source: String, maxSide: Int): String
 }

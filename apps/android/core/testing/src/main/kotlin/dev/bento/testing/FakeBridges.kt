@@ -82,12 +82,14 @@ class FakePlayServices(
     var status: PlayServicesStatus = PlayServicesStatus.Available,
     var module: ModuleState = ModuleState.Ready
 ) : PlayServices {
-    /** The `waitMs` of every [textRecognition] call. */
+    /** The `waitMs` of every [requestTextRecognition] call. */
     val waits = mutableListOf<Long>()
 
     override fun status(): PlayServicesStatus = status
 
-    override fun textRecognition(waitMs: Long): ModuleState {
+    override fun textRecognition(): ModuleState = module
+
+    override fun requestTextRecognition(waitMs: Long): ModuleState {
         waits += waitMs
         return module
     }

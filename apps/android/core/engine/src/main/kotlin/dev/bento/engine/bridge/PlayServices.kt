@@ -41,11 +41,11 @@ interface PlayServices {
     /** Cheap: reads the installed package. */
     fun status(): PlayServicesStatus
 
-    /**
-     * ML Kit's text recognition module. With [waitMs] > 0 a missing module is requested and waited for up to that
-     * long. Blocks: never call it on the main thread.
-     */
-    fun textRecognition(waitMs: Long = 0): ModuleState
+    /** ML Kit's text recognition module as it is now. Blocks for a moment: never call it on the main thread. */
+    fun textRecognition(): ModuleState
+
+    /** Like [textRecognition], but a missing module is requested and waited for up to [waitMs] (0: not at all). */
+    fun requestTextRecognition(waitMs: Long): ModuleState
 }
 
 val PlayServices.available: Boolean get() = status() == PlayServicesStatus.Available
@@ -54,15 +54,16 @@ class GooglePlayServices(private val context: Context) : PlayServices {
     override fun status(): PlayServicesStatus =
         statusOf(GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context))
 
-    override fun textRecognition(waitMs: Long): ModuleState {
+    override fun textRecognition(): ModuleState = moduleState(::installed)
+
+    override fun requestTextRecognition(waitMs: Long): ModuleState =
+        moduleState { installed(it) || install(it, waitMs) }
+
+    private fun moduleState(ready: (OptionalModuleApi) -> Boolean): ModuleState {
         if (!available) return ModuleState.Unsupported
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
-            if (installed(recognizer) || (waitMs > 0 && install(recognizer, waitMs))) {
-                ModuleState.Ready
-            } else {
-                ModuleState.Pending
-            }
+            if (ready(recognizer)) ModuleState.Ready else ModuleState.Pending
         } catch (failure: ExecutionException) {
             stateAfter(failure.cause)
         } catch (_: TimeoutException) {

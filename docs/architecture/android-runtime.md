@@ -137,7 +137,7 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 
 ### 5.2 Google Play services
 
-Phones without Google Play services (de-Googled ROMs) are supported. `PlayServices` (`core/engine/bridge/PlayServices.kt`, Hilt singleton, `FakePlayServices` in tests) is the only place that asks what it can do: `status()` is `Available`, `Outdated` or `Missing` (also when disabled), and `textRecognition(waitMs)` tells whether ML Kit's text module is `Ready`, `Pending` (not downloaded yet) or `Unsupported` (a replacement such as microG that cannot provide it).
+Phones without Google Play services (de-Googled ROMs) are supported. `PlayServices` (`core/engine/bridge/PlayServices.kt`, Hilt singleton, `FakePlayServices` in tests) is the only place that asks what it can do: `status()` is `Available`, `Outdated` or `Missing` (also when disabled), and `textRecognition()` tells whether ML Kit's text module is `Ready`, `Pending` (not downloaded yet) or `Unsupported` (a replacement such as microG that cannot provide it).
 
 | Feature | Without usable Play services |
 |---|---|
@@ -145,7 +145,7 @@ Phones without Google Play services (de-Googled ROMs) are supported. `PlayServic
 | OCR | `Ocr.available()` is false: `ocr` jobs succeed without text and are not marked as OCR-checked, so a "missing only" reindex picks them up later. The engine keeps that answer until it restarts. Settings › Search shows the switch off, disabled and explained |
 | Document scanner | Hidden in Files › New; the launcher shortcut (a manifest shortcut, which cannot be hidden) shows a message and opens the app |
 
-With the module `Pending`, one job requests it and waits up to 60 s; the next ones fail at once for 10 minutes, within the normal three attempts per job. Do not add another Play services dependency for something that must work on every phone.
+With the module `Pending`, `OcrWorker` requests it and waits up to 60 s before running any job (`Ocr.prepare()`). Jobs never wait for it: they fail at once, within the normal three attempts, because a job saves the asset it read at the start and a long wait inside it would undo what the user did to the photo meanwhile (trash, favourite). Do not add another Play services dependency for something that must work on every phone.
 
 ## 6. Background execution
 

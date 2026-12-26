@@ -52,15 +52,17 @@ object OcrMapping {
 
 /**
  * Whether text recognition can run now. Without Play services (or its module) OCR reports itself unavailable and the
- * engine finishes the jobs without text. While the module is still downloading, one job waits for it and the rest fail
- * at once until [RETRY_MS] has passed, so the worker is never held up job after job.
+ * engine finishes the jobs without text. While the module is still downloading, jobs fail at once: a job holds the
+ * asset it read and saves it afterwards, so waiting inside one would undo what the user does to the photo meanwhile.
+ * Only [prepare], which runs before any job, waits.
  */
 internal class OcrGate(
     private val playServices: PlayServices,
     private val now: () -> Long = SystemClock::elapsedRealtime
 ) {
     @Volatile private var module: ModuleState? = null
-    private var waitedAt: Long? = null
+
+    @Volatile private var requestedAt: Long? = null
 
     fun available(): Boolean {
         if (!playServices.available) return false
@@ -68,23 +70,27 @@ internal class OcrGate(
         return state != ModuleState.Unsupported
     }
 
-    @Synchronized
+    fun prepare() {
+        if (available() && module != ModuleState.Ready) request(WAIT_MS)
+    }
+
     fun requireReady() {
         if (!available()) throw BridgeException(BridgeException.UNSUPPORTED, "text recognition is not available")
-        if (module == ModuleState.Ready) return
-        val last = waitedAt
-        if (last == null || now() - last >= RETRY_MS) {
-            module = playServices.textRecognition(WAIT_MS)
-            waitedAt = now()
-        }
+        val last = requestedAt
+        if (module != ModuleState.Ready && (last == null || now() - last >= RECHECK_MS)) request(waitMs = 0)
         if (module != ModuleState.Ready) {
             throw BridgeException(BridgeException.UNSUPPORTED, "the text recognition module is not installed")
         }
     }
 
+    private fun request(waitMs: Long) {
+        module = playServices.requestTextRecognition(waitMs)
+        requestedAt = now()
+    }
+
     companion object {
         const val WAIT_MS = 60_000L
-        const val RETRY_MS = 10 * 60_000L
+        const val RECHECK_MS = 10_000L
     }
 }
 
@@ -94,6 +100,8 @@ class MlKitOcr(playServices: PlayServices) : Ocr {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     override fun available(): Boolean = gate.available()
+
+    override fun prepare() = gate.prepare()
 
     override fun recognize(source: String, maxSide: Int): String = bridgeCall {
         gate.requireReady()

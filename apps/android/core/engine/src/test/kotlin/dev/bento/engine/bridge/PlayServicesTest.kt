@@ -57,28 +57,42 @@ class PlayServicesTest {
     fun `a Play services without the module makes OCR unavailable`() {
         playServices.module = ModuleState.Unsupported
         assertFalse(gate.available())
-        assertFalse(gate.available())
-        assertEquals(listOf(0L), playServices.waits)
+        gate.prepare()
+        assertEquals(BridgeException.UNSUPPORTED, failure().code)
+        assertEquals(emptyList<Long>(), playServices.waits)
     }
 
     @Test
-    fun `with the module OCR runs and asks once`() {
+    fun `with the module OCR runs and never requests it`() {
         assertTrue(gate.available())
+        gate.prepare()
         repeat(3) { gate.requireReady() }
-        assertEquals(listOf(0L), playServices.waits)
+        assertEquals(emptyList<Long>(), playServices.waits)
     }
 
     @Test
-    fun `a module still downloading is waited for once, then jobs fail at once until the next try`() {
+    fun `a job never waits for a module still downloading`() {
         playServices.module = ModuleState.Pending
         assertTrue(gate.available())
         repeat(3) { failure() }
-        assertEquals(listOf(0L, OcrGate.WAIT_MS), playServices.waits)
+        assertEquals("requested once, without waiting", listOf(0L), playServices.waits)
 
-        now += OcrGate.RETRY_MS
         playServices.module = ModuleState.Ready
+        failure()
+        now += OcrGate.RECHECK_MS
         gate.requireReady()
-        assertEquals(listOf(0L, OcrGate.WAIT_MS, OcrGate.WAIT_MS), playServices.waits)
+        assertEquals(listOf(0L, 0L), playServices.waits)
+    }
+
+    @Test
+    fun `only prepare waits for the module, and the jobs after it run`() {
+        playServices.module = ModuleState.Pending
+        gate.prepare()
+        failure()
+        playServices.module = ModuleState.Ready
+        gate.prepare()
+        gate.requireReady()
+        assertEquals(listOf(OcrGate.WAIT_MS, OcrGate.WAIT_MS), playServices.waits)
     }
 
     private fun failure() = assertThrows(BridgeException::class.java) { gate.requireReady() }
