@@ -21,6 +21,7 @@ repos:
       - id: check-json
       - id: check-added-large-files
         args: [--maxkb=1024]
+        exclude: ^apps/site/src/assets/video/
       - id: check-case-conflict
       - id: check-merge-conflict
       - id: detect-private-key

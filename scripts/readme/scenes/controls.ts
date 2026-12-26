@@ -35,6 +35,7 @@ const T: Record<Lang, Copy> = {
     "download-macos": ["Download for macOS", "Download"],
     "download-windows": ["Download for Windows", "Download"],
     "download-android": ["Download for Android", "Download"],
+    demo: ["Watch the 22-second demo · Real app, simulated Telegram account", "Watch the 22-second demo"],
     site: ["bentocloud.app", "bentocloud.app"],
     guides: ["User guides", "User guides"],
     contributing: ["Contributing guide", "Contribute"],
@@ -60,6 +61,7 @@ const T: Record<Lang, Copy> = {
     "download-macos": ["Descargar para macOS", "Descargar"],
     "download-windows": ["Descargar para Windows", "Descargar"],
     "download-android": ["Descargar para Android", "Descargar"],
+    demo: ["Ver la demo de 22 segundos · App real, cuenta de Telegram simulada", "Ver la demo de 22 segundos"],
     site: ["bentocloud.app", "bentocloud.app"],
     guides: ["Guías de uso", "Guías de uso"],
     contributing: ["Guía para contribuir", "Contribuir"],
@@ -80,17 +82,19 @@ const DRAWERS: Record<string, [string, string]> = {
   source: ["code", "make up"],
   text: ["file-text", "README"],
 };
-/** key -> [icon, primary, quarter width] */
-const KEYS: Record<string, [string, boolean, boolean]> = {
-  "download-macos": ["download", true, false],
-  "download-windows": ["download", true, false],
-  "download-android": ["download", true, false],
-  site: ["globe", true, false],
-  guides: ["book-open", false, false],
-  contributing: ["git-pull-request", false, true],
-  issues: ["sparkles", false, true],
-  security: ["shield", false, true],
-  docs: ["book-open", false, true],
+type KeyWidth = "full" | "half" | "quarter";
+/** key -> [icon, primary, width] */
+const KEYS: Record<string, [string, boolean, KeyWidth]> = {
+  demo: ["play", true, "full"],
+  "download-macos": ["download", true, "half"],
+  "download-windows": ["download", true, "half"],
+  "download-android": ["download", true, "half"],
+  site: ["globe", true, "half"],
+  guides: ["book-open", false, "half"],
+  contributing: ["git-pull-request", false, "quarter"],
+  issues: ["sparkles", false, "quarter"],
+  security: ["shield", false, "quarter"],
+  docs: ["book-open", false, "quarter"],
 };
 
 const PICKS = ["linux", "macos", "windows", "android", "terminal"]; // platform buttons above the drawers, same icons
@@ -104,14 +108,20 @@ const DRAWER_SIZE: [Size, Size] = [
   [787.72, 56],
   [304.56, 60],
 ]; // 94% of the column, next to the native disclosure triangle
-const HALF_KEY: [Size, Size] = [
-  [419, 52],
-  [162, 48],
-];
-const QUARTER_KEY: [Size, Size] = [
-  [209.5, 52],
-  [81, 48],
-];
+const KEY_SIZE: Record<KeyWidth, [Size, Size]> = {
+  full: [
+    [838, 52],
+    [324, 48],
+  ],
+  half: [
+    [419, 52],
+    [162, 48],
+  ],
+  quarter: [
+    [209.5, 52],
+    [81, 48],
+  ],
+};
 const PICK_SIZE: [Size, Size] = [
   [167.6, 56],
   [64.8, 60],
@@ -233,16 +243,16 @@ function drawer(key: string): SceneBuilder {
 function key(name: string): SceneBuilder {
   return (ctx: Ctx) => {
     const [desktop, mobile] = T[ctx.lang][name] as [string, string];
-    const [icon, primary, quarter] = KEYS[name] as [string, boolean, boolean];
+    const [icon, primary, width] = KEYS[name] as [string, boolean, KeyWidth];
     const m = ctx.mobile;
-    const [w, h] = size(quarter ? QUARTER_KEY : HALF_KEY, m);
+    const [w, h] = size(KEY_SIZE[width], m);
     const s = new Scene(ctx, h, { w, title: desktop });
     const c = s.c;
     const fg = (primary ? c.key_fg : c.lacquer_fg) as string;
     const weight = primary ? 600 : 500;
     s.add(plate(s, 3, 4, w - 6, h - 8, 12, (primary ? c.key : c.lacquer) as string, primary ? null : c.lacquer_line));
     let options: [string, number, boolean][];
-    if (m && quarter) options = [[mobile, 11, false]];
+    if (m && width === "quarter") options = [[mobile, 11, false]];
     else if (m) {
       options = [
         [mobile, 12.5, true],

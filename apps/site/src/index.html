@@ -73,6 +73,20 @@
       }
     },
     {
+      "@type": "VideoObject",
+      "@id": "https://bentocloud.app/#demo",
+      "name": "Bento en 22 segundos",
+      "description": "Bento guarda tus fotos y archivos en tu propia cuenta de Telegram, cifrados antes de salir de tu equipo. La app real con una cuenta de Telegram simulada y fotos de ejemplo.",
+      "url": "https://bentocloud.app/#demo",
+      "contentUrl": "https://bentocloud.app/assets/video/bento-demo.mp4",
+      "thumbnailUrl": "https://bentocloud.app/assets/video/bento-demo-poster.jpg",
+      "uploadDate": "2026-12-26T00:00:00Z",
+      "duration": "PT22S",
+      "inLanguage": "en",
+      "isFamilyFriendly": true,
+      "publisher": { "@id": "https://bentocloud.app/#organization" }
+    },
+    {
       "@type": "FAQPage",
       "@id": "https://bentocloud.app/#faqpage",
       "mainEntity": [
@@ -237,6 +251,25 @@
         <span class="kind-chip k-folder">Escritorio</span><span class="kind-chip k-doc">Tesis</span><span class="kind-chip k-image">Viaje 2024</span><span class="kind-chip k-archive">Copias .zip</span><span class="kind-chip k-pdf">Recetas</span><span class="kind-chip k-video">Cumpleaños</span><span class="kind-chip k-text">Ideas</span><span class="kind-chip k-sheet">Gastos</span><span class="kind-chip k-audio">Podcasts</span>
         <span class="kind-chip k-folder">Imágenes</span><span class="kind-chip k-doc">Documentos</span><span class="kind-chip k-image">Familia</span><span class="kind-chip k-archive">Respaldos</span><span class="kind-chip k-pdf">Escrituras</span><span class="kind-chip k-video">Boda</span><span class="kind-chip k-text">Apuntes</span>
       </div>
+    </div>
+  </section>
+
+  <section class="section demo" id="demo" aria-labelledby="demo-titulo">
+    <div class="wrap demo-grid">
+      <div class="section-head" data-reveal>
+        <span class="eyebrow">Demo</span>
+        <h2 id="demo-titulo">Míralo en 22 segundos</h2>
+        <p>De tu galería a tu propio Telegram: Bento cifra, busca en tu equipo y añade tu teléfono con cuatro emojis.</p>
+      </div>
+      <figure class="demo-player" data-reveal>
+        <video controls playsinline preload="none" width="1280" height="720" poster="/assets/video/bento-demo-poster.jpg" aria-label="Demo de Bento: 22 segundos, voz en inglés con subtítulos en español">
+          <source src="/assets/video/bento-demo.mp4" type="video/mp4">
+          <track kind="captions" src="/assets/video/bento-demo.en.vtt" srclang="en" label="Inglés">
+          <track kind="subtitles" src="/assets/video/bento-demo.es.vtt" srclang="es" label="Español" default>
+          <p>Tu navegador no puede reproducir el video. <a href="/assets/video/bento-demo.mp4">Descárgalo (MP4, 2,7 MB)</a>.</p>
+        </video>
+        <figcaption>Es la app real, con una cuenta de Telegram simulada y fotos de ejemplo; el cifrado se explica con una animación. Voz en inglés, subtítulos en español.</figcaption>
+      </figure>
     </div>
   </section>
 

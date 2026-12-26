@@ -13,6 +13,7 @@
 | `src/assets/join-code.js`, `src/assets/join.js`, `src/assets/platform.js` | Pairing-code parser, the `/join` page behaviour and the Android/desktop switch (progressive enhancement). |
 | `src/assets/motion.js` | Progressive enhancement for every page: header behaviour, scroll-linked effects, reveals and the home-page demos. Sets `html.motion` only without `prefers-reduced-motion`; without it (or without JavaScript) everything renders in its final, still state. |
 | `src/assets/android/` | Phone screenshots for `/android/` (WebP from the Roborazzi goldens, see below). |
+| `src/assets/video/` | The 22-second home-page demo at `#demo` (720p MP4 with the index first, poster, WebVTT). English captions are burnt in, so the English track is off by default and the Spanish cues sit at the top. Pages limits a file to 25 MB. The README loop is cut from it ([design/readme.md](../design/readme.md)). |
 | `src/assets/fonts/` | Geist and Geist Mono (Latin subset) with their OFL licenses. |
 | `src/_headers` | Content-Security-Policy and other response headers for Pages. |
 | `site.config.json` | Repository, the public `origin` for link previews, the public `indexNowKey`, (optionally) the exact desktop release, and the `android` block: package, signing-certificate fingerprints and (optionally) the exact APK release. |

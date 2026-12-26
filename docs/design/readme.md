@@ -29,12 +29,27 @@ complete, legible state.
 | --- | --- | --- |
 | 1 | `hero` | A plain README tidies itself into the tray. |
 | 2 | `nav-brand`, `nav-install`, `nav-how`, `nav-privacy`, `nav-agents`, `nav-lang` | A navigation bar made of real links sharing one line. |
-| 3 | `install`, `pick-linux`, `pick-macos`, `pick-windows`, `pick-android`, `pick-terminal` | Section header with a hint, then five platform buttons on one line. Each one opens its platform's drawer. |
-| 4 | `drawer-linux`, `drawer-macos`, `drawer-windows`, `drawer-android`, `drawer-terminal` | Fronts of five native `<details name="platform">` drawers: opening one closes the others. |
-| 5 | `panel-linux`, `panel-macos`, `panel-windows`, `panel-android`, `panel-terminal` | Inside each drawer, above the copyable command. |
-| 6 | `how`, `privacy`, `features`, `agents`, `limits`, `contribute` | Sections. |
-| 7 | `key-*` | Buttons that are real links. |
-| 8 | `drawer-source`, `drawer-text` | Fronts of the "build from source" and "text edition" drawers (native Markdown inside). |
+| 3 | `demo.webp`, `demo-still.webp`, `key-demo` | A silent loop from the demo video and a button; both open the player at `bentocloud.app/#demo`. |
+| 4 | `install`, `pick-linux`, `pick-macos`, `pick-windows`, `pick-android`, `pick-terminal` | Section header with a hint, then five platform buttons on one line. Each one opens its platform's drawer. |
+| 5 | `drawer-linux`, `drawer-macos`, `drawer-windows`, `drawer-android`, `drawer-terminal` | Fronts of five native `<details name="platform">` drawers: opening one closes the others. |
+| 6 | `panel-linux`, `panel-macos`, `panel-windows`, `panel-android`, `panel-terminal` | Inside each drawer, above the copyable command. |
+| 7 | `how`, `privacy`, `features`, `agents`, `limits`, `contribute` | Sections. |
+| 8 | `key-*` | Buttons that are real links. |
+| 9 | `drawer-source`, `drawer-text` | Fronts of the "build from source" and "text edition" drawers (native Markdown inside). |
+
+`demo.webp` and `demo-still.webp` are the only raster images and the builder does not draw them. GitHub does not play
+an MP4 kept in the repository, so the loop is seconds 3.95 to 10.7 of `apps/site/src/assets/video/bento-demo.mp4`
+(960 px, 15 fps, rounded transparent corners), and people who ask for reduced motion get the still. To cut them again:
+
+```sh
+magick -size 960x540 xc:black -fill white -draw "roundrectangle 0,0 959,539 18,18" /tmp/mask.png
+ffmpeg -ss 3.95 -t 6.75 -i apps/site/src/assets/video/bento-demo.mp4 -loop 1 -i /tmp/mask.png -filter_complex \
+  "[0:v]fps=15,scale=960:540:flags=lanczos,format=rgba[v];[1:v]format=gray[m];[v][m]alphamerge=shortest=1" \
+  -an -c:v libwebp_anim -q:v 75 -compression_level 6 -loop 0 docs/assets/readme/demo.webp
+ffmpeg -ss 10.2 -i apps/site/src/assets/video/bento-demo.mp4 -i /tmp/mask.png -filter_complex \
+  "[0:v]scale=960:540:flags=lanczos,format=rgba[v];[1:v]format=gray[m];[v][m]alphamerge" \
+  -frames:v 1 -c:v libwebp -q:v 80 docs/assets/readme/demo-still.webp
+```
 
 ## Scene contract
 
