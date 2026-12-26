@@ -13,6 +13,8 @@ use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::media::GeneratedMediaFile;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
+use crate::media::completion::store_processing_state;
+
 pub use bento_ports::media::{BlobRefCatalogPort, MediaGeneratorPort, ThumbnailCatalogPort};
 
 pub use bento_ports::media::BlobPathResolverPort;
@@ -175,7 +177,8 @@ impl MediaProcessingService {
                     .await?;
                 if !*thumbnail_ready {
                     *asset = asset.transition_to(ProcessingState::ThumbnailReady, self.clock.now())?;
-                    self.assets.save(asset).await?;
+                    // Only the state (and below, the thumbhash): the asset may have changed since it was read.
+                    store_processing_state(self.assets.as_ref(), asset).await?;
                     *thumbnail_ready = true;
                 }
                 if let Some(thumbhash) = &generated.thumbhash
@@ -204,7 +207,13 @@ impl MediaProcessingService {
         let mut updated = asset.clone();
         updated.metadata.thumbhash = Some(thumbhash.to_string());
         updated.updated_at = self.clock.now();
-        self.assets.save(&updated).await?;
+        let exists = self
+            .assets
+            .set_thumbhash(&updated.id, thumbhash, updated.updated_at)
+            .await?;
+        if !exists {
+            return Err(DomainError::asset_not_found(updated.id));
+        }
         self.manifest
             .append(
                 ManifestEventType::AssetUpdated,
@@ -220,7 +229,9 @@ impl MediaProcessingService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::test_support::{FakeAssets, FakeBlobStore, FakeClock, FakeManifest, make_asset, make_ref};
+    use crate::media::test_support::{
+        FakeAssets, FakeBlobStore, FakeClock, FakeManifest, Meanwhile, make_asset, make_ref,
+    };
     use bento_domain::storage::StorageBackend;
     use parking_lot::Mutex;
 
@@ -261,11 +272,13 @@ mod tests {
     struct Generator {
         files: Vec<GeneratedMediaFile>,
         cleaned: Mutex<usize>,
+        meanwhile: Meanwhile,
     }
 
     #[async_trait]
     impl MediaGeneratorPort for Generator {
         async fn generate(&self, _: &Asset, _: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError> {
+            self.meanwhile.run();
             Ok(self.files.clone())
         }
 
@@ -318,6 +331,7 @@ mod tests {
                 generated(BlobKind::Preview, None),
             ],
             cleaned: Mutex::new(0),
+            meanwhile: Meanwhile::default(),
         });
         let scheduler = Arc::new(Scheduler {
             scheduled: Mutex::new(Vec::new()),
@@ -355,6 +369,67 @@ mod tests {
         assert_eq!(scheduler.scheduled.lock().len(), 2);
     }
 
+    fn image_kit() -> (
+        MediaProcessingService,
+        Arc<FakeAssets>,
+        Arc<Generator>,
+        Arc<FakeManifest>,
+    ) {
+        let assets = Arc::new(FakeAssets::with(vec![make_asset(
+            "asset_1",
+            AssetKind::Image,
+            ProcessingState::ThumbnailPending,
+        )]));
+        let generator = Arc::new(Generator {
+            files: vec![generated(BlobKind::Thumbnail, Some("aGFzaA=="))],
+            cleaned: Mutex::new(0),
+            meanwhile: Meanwhile::default(),
+        });
+        let manifest = Arc::new(FakeManifest::default());
+        let service = MediaProcessingService::new(
+            assets.clone(),
+            Arc::new(Refs {
+                added: Mutex::new(Vec::new()),
+            }),
+            Arc::new(Thumbnails),
+            Arc::new(FakeBlobStore::default()),
+            Arc::new(Materializer),
+            generator.clone(),
+            manifest.clone(),
+            Arc::new(FakeClock::default()),
+            None,
+        );
+        (service, assets, generator, manifest)
+    }
+
+    #[tokio::test]
+    async fn changes_made_while_thumbnails_are_generated_survive() {
+        let (service, assets, generator, _) = image_kit();
+        let edited = assets.clone();
+        generator.meanwhile.set(move || edited.edit_by_user("asset_1"));
+
+        service.process_asset_media("asset_1").await.unwrap();
+
+        assets.assert_edit_survived("asset_1");
+        let asset = assets.current("asset_1").unwrap();
+        assert_eq!(asset.processing_state, ProcessingState::ThumbnailReady);
+        assert_eq!(asset.metadata.thumbhash.as_deref(), Some("aGFzaA=="));
+    }
+
+    #[tokio::test]
+    async fn an_asset_purged_while_thumbnails_are_generated_is_not_created_again() {
+        let (service, assets, generator, manifest) = image_kit();
+        let purged = assets.clone();
+        generator.meanwhile.set(move || purged.purge("asset_1"));
+
+        let result = service.process_asset_media("asset_1").await;
+
+        assert_eq!(assets.current("asset_1"), None);
+        assert_eq!(result.unwrap_err().code, "asset_not_found");
+        assert_eq!(*generator.cleaned.lock(), 1);
+        assert!(!manifest.types().contains(&ManifestEventType::AssetUpdated));
+    }
+
     #[tokio::test]
     async fn an_unchanged_thumbhash_is_not_saved_again_and_documents_are_skipped() {
         let mut image = make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady);
@@ -375,6 +450,7 @@ mod tests {
             Arc::new(Generator {
                 files: vec![generated(BlobKind::Thumbnail, Some("same"))],
                 cleaned: Mutex::new(0),
+                meanwhile: Meanwhile::default(),
             }),
             manifest.clone(),
             Arc::new(FakeClock::default()),

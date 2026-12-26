@@ -28,6 +28,19 @@ pub fn processing_job_types() -> HashSet<JobType> {
     PROCESSING_JOB_TYPES.iter().cloned().collect()
 }
 
+/// Stores the processing state of `asset` and nothing else: the stored asset may have changed since a job read it.
+/// `asset_not_found` when it was purged meanwhile.
+pub(crate) async fn store_processing_state(assets: &dyn AssetRepositoryPort, asset: &Asset) -> Result<(), DomainError> {
+    let exists = assets
+        .advance_processing_state(&asset.id, asset.processing_state, asset.updated_at)
+        .await?;
+    if exists {
+        Ok(())
+    } else {
+        Err(DomainError::asset_not_found(asset.id.clone()))
+    }
+}
+
 pub struct ProcessingCompletionService {
     assets: Arc<dyn AssetRepositoryPort>,
     jobs: Arc<dyn ActiveJobsPort>,
@@ -58,7 +71,14 @@ impl ProcessingCompletionService {
         }
         let settled = asset.finish_processing(self.clock.now(), failed);
         if settled != asset {
-            self.assets.save(&settled).await?;
+            // Only the state: the asset may have changed, or been purged, since it was read.
+            let exists = self
+                .assets
+                .advance_processing_state(&settled.id, settled.processing_state, settled.updated_at)
+                .await?;
+            if !exists {
+                return Ok(None);
+            }
         }
         Ok(Some(settled))
     }
@@ -68,7 +88,57 @@ impl ProcessingCompletionService {
 mod tests {
     use super::*;
     use crate::media::test_support::{FakeAssets, FakeClock, FakeJobs, make_asset};
+    use async_trait::async_trait;
     use bento_domain::assets::{AssetKind, ProcessingState};
+
+    /// No job is left, and someone edits the asset (or it is purged) while that is being checked.
+    struct EditingJobs {
+        assets: Arc<FakeAssets>,
+        purge: bool,
+    }
+
+    #[async_trait]
+    impl ActiveJobsPort for EditingJobs {
+        async fn has_active(
+            &self,
+            asset_id: &str,
+            _types: &HashSet<JobType>,
+            _exclude_job_id: Option<&str>,
+        ) -> Result<bool, DomainError> {
+            if self.purge {
+                self.assets.purge(asset_id);
+            } else {
+                self.assets.edit_by_user(asset_id);
+            }
+            Ok(false)
+        }
+    }
+
+    #[tokio::test]
+    async fn settling_keeps_changes_made_meanwhile_and_never_recreates_a_purged_asset() {
+        for purge in [false, true] {
+            let asset = make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady);
+            let assets = Arc::new(FakeAssets::with(vec![asset]));
+            let jobs = Arc::new(EditingJobs {
+                assets: assets.clone(),
+                purge,
+            });
+            let service = ProcessingCompletionService::new(assets.clone(), jobs, Arc::new(FakeClock::default()));
+
+            let settled = service.settle("asset_1", None, false).await.unwrap();
+
+            if purge {
+                assert_eq!(assets.current("asset_1"), None);
+                assert_eq!(settled, None);
+            } else {
+                assets.assert_edit_survived("asset_1");
+                assert_eq!(
+                    assets.current("asset_1").unwrap().processing_state,
+                    ProcessingState::Indexed
+                );
+            }
+        }
+    }
 
     #[tokio::test]
     async fn settles_to_indexed_once_no_processing_job_is_left() {

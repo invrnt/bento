@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use bento_domain::asset_sources::AssetSource;
-use bento_domain::assets::{Asset, AssetMode};
+use bento_domain::assets::{Asset, AssetMode, ProcessingState};
 use bento_domain::drive::{DriveItem, DriveSort, Folder, PinnedFolder, SortOrder};
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
@@ -20,7 +20,22 @@ pub trait AssetRepositoryPort: Send + Sync {
 
     async fn add(&self, asset: &Asset) -> Result<(), DomainError>;
 
+    /// Writes every field, and creates the asset when it does not exist. After slow work use the methods below: the
+    /// copy read before it may be stale.
     async fn save(&self, asset: &Asset) -> Result<(), DomainError>;
+
+    /// Atomically moves the stored asset (trashed or not) to `state` and touches `updated_at`, leaving every other
+    /// field as it is. A stored state that cannot move to `state` stays: another job got further. Returns whether the
+    /// asset exists; a purged one is never created again.
+    async fn advance_processing_state(
+        &self,
+        asset_id: &str,
+        state: ProcessingState,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    /// Like `advance_processing_state`, for the thumbhash.
+    async fn set_thumbhash(&self, asset_id: &str, thumbhash: &str, at: DateTime<Utc>) -> Result<bool, DomainError>;
 
     /// The asset of `space_id` with these bytes. Includes trashed assets; prefers a live one.
     async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError>;

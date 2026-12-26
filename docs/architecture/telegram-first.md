@@ -154,7 +154,7 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
 | `asset_index` | asset id | `ocr_text`, `pdf_pages` (list), `language`, `embedding` (`{provider, dimensions, vector_b64_f32}` or null) |
 | `device` | device id | `name`, `platform`, `public_key`, `telegram_auth_hash`, `added_at`, `removed_at` |
 
-`processing_state`, `origin`, the device rows' `introduced_by`/`first_seen_at`/`reviewed_at`, jobs, local cache paths, settings, and search index tables are device-local and never synced. Peers create received assets as `indexed`; the uploading device settles each asset to `indexed` (or `failed_partial` after a step failed for good) once no thumbnail/OCR/embedding job is left for it.
+`processing_state`, `origin`, the device rows' `introduced_by`/`first_seen_at`/`reviewed_at`, jobs, local cache paths, settings, and search index tables are device-local and never synced. Peers create received assets as `indexed`; the uploading device settles each asset to `indexed` (or `failed_partial` after a step failed for good) once no thumbnail/OCR/embedding job is left for it. Those jobs never save the whole asset they read at the start: they update only `processing_state` (and `thumbhash`) of the stored row, and never create a purged one again.
 
 ### Operations
 
