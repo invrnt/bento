@@ -30,6 +30,9 @@ turns `[Unreleased]` into the dated release section.
 - **Android**: on phones without Google Play services, or with an outdated one, photos no longer fail while Bento tries
   to read their text. Settings › Search says it is not available and why, and the Scan document shortcut explains it
   before opening Bento.
+- **Backend**: a favorite, a new name, a move to the trash or any other change made to a photo while Bento was reading
+  its text, creating its thumbnail or preparing it for smart search is no longer undone when that work ends, and a photo
+  deleted for good meanwhile no longer comes back.
 
 ## [0.6.0] - 2026-12-26
 

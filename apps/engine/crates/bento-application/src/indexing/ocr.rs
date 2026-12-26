@@ -20,6 +20,7 @@ use bento_ports::search::SearchIndexPort;
 
 use crate::indexing::text::embedding_types;
 use crate::indexing::{Flag, flag};
+use crate::media::completion::store_processing_state;
 use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort, BlobSourceMaterializerPort};
 use crate::sync::ports::AssetIndexRecorderPort;
 use crate::work_budget::is_work_budget_exceeded;
@@ -392,7 +393,7 @@ impl OCRIndexingService {
             return Ok(asset.clone());
         }
         let pending = asset.transition_to(ProcessingState::OcrPending, self.clock.now())?;
-        self.assets.save(&pending).await?;
+        store_processing_state(self.assets.as_ref(), &pending).await?;
         Ok(pending)
     }
 
@@ -401,15 +402,19 @@ impl OCRIndexingService {
             return Ok(());
         }
         let ready = asset.transition_to(ProcessingState::OcrReady, self.clock.now())?;
-        self.assets.save(&ready).await
+        store_processing_state(self.assets.as_ref(), &ready).await
     }
 
+    /// Never fails because the asset is gone: the caller reports why the job failed.
     async fn mark_partial_failure(&self, asset: &Asset) -> Result<(), DomainError> {
         if asset.processing_state == ProcessingState::FailedPartial {
             return Ok(());
         }
         let failed = asset.transition_to(ProcessingState::FailedPartial, self.clock.now())?;
-        self.assets.save(&failed).await
+        self.assets
+            .advance_processing_state(&failed.id, failed.processing_state, failed.updated_at)
+            .await?;
+        Ok(())
     }
 }
 
@@ -428,7 +433,7 @@ pub(crate) mod tests {
     use crate::media::service::MaterializedPath;
     use crate::media::test_support::{
         FakeAssets, FakeBlobRefs, FakeClock, FakeJobs, FakeManifest, FakeOcrStatus, FakeRecorder, FakeResolver,
-        FakeSourceKinds, make_asset, make_peer_asset, make_ref,
+        FakeSourceKinds, Meanwhile, make_asset, make_peer_asset, make_ref,
     };
     use bento_domain::asset_sources::AssetSourceKind;
     use bento_domain::assets::AssetOrigin;
@@ -442,6 +447,7 @@ pub(crate) mod tests {
         pub blocks: Vec<OCRBlock>,
         pub error: Option<DomainError>,
         pub calls: Mutex<Vec<String>>,
+        pub meanwhile: Meanwhile,
     }
 
     impl FakeOcrProvider {
@@ -451,6 +457,7 @@ pub(crate) mod tests {
                 blocks,
                 error: None,
                 calls: Mutex::new(Vec::new()),
+                meanwhile: Meanwhile::default(),
             }
         }
     }
@@ -463,6 +470,7 @@ pub(crate) mod tests {
 
         async fn extract_text(&self, asset_id: &str, source_ref: &str) -> Result<Vec<OCRBlock>, DomainError> {
             self.calls.lock().push(source_ref.to_string());
+            self.meanwhile.run();
             if let Some(error) = &self.error {
                 return Err(error.clone());
             }
@@ -700,6 +708,56 @@ pub(crate) mod tests {
             kit.assets.current("asset_1").unwrap().processing_state,
             ProcessingState::FailedPartial
         );
+    }
+
+    /// An image waiting for OCR whose text recognition works, or fails with `ocr unavailable`.
+    fn image_kit(works: bool) -> Kit {
+        let mut provider = FakeOcrProvider::returning(vec![block("ocr_1", "Factura 123")]);
+        provider.error = (!works).then(|| DomainError::validation_failed("ocr unavailable", None));
+        kit(
+            make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady),
+            provider,
+            vec![original()],
+            OCRIndexingOptions::default(),
+        )
+    }
+
+    #[tokio::test]
+    async fn changes_made_while_ocr_runs_survive_it() {
+        for (works, state) in [
+            (true, ProcessingState::OcrReady),
+            (false, ProcessingState::FailedPartial),
+        ] {
+            let kit = image_kit(works);
+            let assets = kit.assets.clone();
+            kit.provider.meanwhile.set(move || assets.edit_by_user("asset_1"));
+
+            assert_eq!(kit.service.process_asset_ocr("asset_1").await.is_ok(), works);
+
+            kit.assets.assert_edit_survived("asset_1");
+            assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, state);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_asset_purged_while_ocr_runs_is_not_created_again() {
+        for (works, code, message) in [
+            (true, "asset_not_found", None),
+            (false, "validation_failed", Some("ocr unavailable")),
+        ] {
+            let kit = image_kit(works);
+            let assets = kit.assets.clone();
+            kit.provider.meanwhile.set(move || assets.purge("asset_1"));
+
+            let result = kit.service.process_asset_ocr("asset_1").await;
+
+            assert_eq!(kit.assets.current("asset_1"), None);
+            let error = result.unwrap_err();
+            assert_eq!(error.code, code);
+            assert!(message.is_none_or(|message| error.message == message));
+            assert!(kit.manifest.types().is_empty(), "nothing is announced for it");
+            assert!(kit.recorder.ocr.lock().is_empty(), "nothing is synced for it");
+        }
     }
 
     #[tokio::test]

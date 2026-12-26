@@ -2,12 +2,12 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use async_trait::async_trait;
 use base64::Engine as _;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value as JsonValue;
 
-use bento_domain::assets::{Asset, AssetKind, AssetMode, MediaSubtype};
+use bento_domain::assets::{Asset, AssetKind, AssetMode, MediaSubtype, ProcessingState};
 use bento_domain::errors::DomainError;
 use bento_domain::photo_layout::Placement;
 use bento_domain::photo_time::CaptureSource;
@@ -16,7 +16,9 @@ use bento_domain::spaces::SpaceScope;
 use bento_ports::repositories::AssetRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{AssetModel, JsonDumpStyle, Model, dump_json, parse_datetime, query_model, query_models};
+use crate::db::models::{
+    AssetModel, JsonDumpStyle, Model, dump_json, format_datetime, parse_datetime, query_model, query_models,
+};
 use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{ASSET_UNMAPPED, asset_from_model, asset_to_model};
@@ -178,6 +180,54 @@ impl SQLiteAssetRepository {
             let mut model = asset_to_model(asset);
             keep_unread_values(session, &mut model)?;
             session.merge_model_without(&model, ASSET_UNMAPPED)
+        })
+    }
+
+    pub fn advance_processing_state_sync(
+        &self,
+        asset_id: &str,
+        state: ProcessingState,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        self.db.transaction(|session| {
+            let stored: Option<String> = session
+                .query_row("SELECT processing_state FROM assets WHERE id = ?", [asset_id], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            let Some(stored) = stored else {
+                return Ok(false);
+            };
+            let movable = stored
+                .parse::<ProcessingState>()
+                .is_ok_and(|stored| stored == state || stored.can_transition_to(state));
+            if movable {
+                session.update_where(
+                    "assets",
+                    &[
+                        ("processing_state", text(state.as_str())),
+                        ("updated_at", text(&format_datetime(&at))),
+                    ],
+                    "id = ?",
+                    &[text(asset_id)],
+                )?;
+            }
+            Ok(true)
+        })
+    }
+
+    pub fn set_thumbhash_sync(&self, asset_id: &str, thumbhash: &str, at: DateTime<Utc>) -> Result<bool, DbError> {
+        self.db.transaction(|session| {
+            let updated = session.update_where(
+                "assets",
+                &[
+                    ("thumbhash", text(thumbhash)),
+                    ("updated_at", text(&format_datetime(&at))),
+                ],
+                "id = ?",
+                &[text(asset_id)],
+            )?;
+            Ok(updated > 0)
         })
     }
 
@@ -617,6 +667,19 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
         Ok(self.save_sync(asset)?)
     }
 
+    async fn advance_processing_state(
+        &self,
+        asset_id: &str,
+        state: ProcessingState,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DomainError> {
+        Ok(self.advance_processing_state_sync(asset_id, state, at)?)
+    }
+
+    async fn set_thumbhash(&self, asset_id: &str, thumbhash: &str, at: DateTime<Utc>) -> Result<bool, DomainError> {
+        Ok(self.set_thumbhash_sync(asset_id, thumbhash, at)?)
+    }
+
     async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
         Ok(self.get_by_sha256_any_sync(sha256, space_id)?)
     }
@@ -717,6 +780,59 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn job_results_change_only_their_own_field() {
+        let (_dir, db) = migrated_database();
+        let assets = SQLiteAssetRepository::new(db.clone());
+        let stored = |id: &str| {
+            db.with_conn(|conn| {
+                let sql = select_assets("WHERE assets.id = ?");
+                query_model::<AssetModel>(conn, &sql, &[text(id)])?
+                    .as_ref()
+                    .map(asset_from_model)
+                    .transpose()
+            })
+            .unwrap()
+        };
+        let later = now() + chrono::Duration::minutes(5);
+        let mut asset = photo("asset_1", Some("2026-03-02T10:00:00.000000"));
+        asset.processing_state = ProcessingState::OcrPending;
+        asset.favorite = true;
+        asset.deleted_at = Some(now()); // a trashed asset still ends its processing
+        assets.add(&asset).await.unwrap();
+
+        assert!(
+            assets
+                .advance_processing_state("asset_1", ProcessingState::OcrReady, later)
+                .await
+                .unwrap()
+        );
+        assert!(assets.set_thumbhash("asset_1", "aGFzaA==", later).await.unwrap());
+        asset.processing_state = ProcessingState::OcrReady;
+        asset.metadata.thumbhash = Some("aGFzaA==".into());
+        asset.updated_at = later;
+        assert_eq!(stored("asset_1"), Some(asset.clone()));
+
+        // Another job got further: its state and its time stay.
+        assert!(
+            assets
+                .advance_processing_state("asset_1", ProcessingState::ThumbnailReady, now())
+                .await
+                .unwrap()
+        );
+        assert_eq!(stored("asset_1"), Some(asset));
+
+        // A purged asset is not created again.
+        assert!(
+            !assets
+                .advance_processing_state("purged", ProcessingState::OcrReady, later)
+                .await
+                .unwrap()
+        );
+        assert!(!assets.set_thumbhash("purged", "aGFzaA==", later).await.unwrap());
+        assert_eq!(stored("purged"), None);
     }
 
     #[test]

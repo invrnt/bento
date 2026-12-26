@@ -167,6 +167,43 @@ impl FakeAssets {
     pub fn current(&self, asset_id: &str) -> Option<Asset> {
         self.assets.lock().get(asset_id).cloned()
     }
+
+    /// What someone does to the asset while a job works on it: a favorite, a new name and a trip to the trash.
+    pub fn edit_by_user(&self, asset_id: &str) {
+        let mut assets = self.assets.lock();
+        let asset = assets.get_mut(asset_id).expect("the edited asset exists");
+        asset.favorite = true;
+        asset.filename = "renamed.jpg".into();
+        asset.deleted_at = Some(now());
+    }
+
+    pub fn assert_edit_survived(&self, asset_id: &str) {
+        let asset = self.current(asset_id).expect("the edited asset exists");
+        assert!(asset.favorite, "the favorite was undone");
+        assert_eq!(asset.filename, "renamed.jpg", "the new name was undone");
+        assert_eq!(asset.deleted_at, Some(now()), "the asset left the trash");
+    }
+
+    pub fn purge(&self, asset_id: &str) {
+        self.assets.lock().remove(asset_id);
+    }
+}
+
+/// Runs once in the middle of a fake's slow work, to change what the job read when it started.
+#[derive(Default)]
+pub struct Meanwhile(Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+impl Meanwhile {
+    pub fn set(&self, action: impl FnOnce() + Send + 'static) {
+        *self.0.lock() = Some(Box::new(action));
+    }
+
+    pub fn run(&self) {
+        let action = self.0.lock().take();
+        if let Some(action) = action {
+            action();
+        }
+    }
 }
 
 #[async_trait]
@@ -197,6 +234,34 @@ impl AssetRepositoryPort for FakeAssets {
         self.assets.lock().insert(asset.id.clone(), asset.clone());
         self.saves.lock().push(asset.clone());
         Ok(())
+    }
+
+    async fn advance_processing_state(
+        &self,
+        asset_id: &str,
+        state: ProcessingState,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DomainError> {
+        let mut assets = self.assets.lock();
+        let Some(asset) = assets.get_mut(asset_id) else {
+            return Ok(false);
+        };
+        if let Ok(advanced) = asset.transition_to(state, at) {
+            *asset = advanced;
+            self.saves.lock().push(asset.clone());
+        }
+        Ok(true)
+    }
+
+    async fn set_thumbhash(&self, asset_id: &str, thumbhash: &str, at: DateTime<Utc>) -> Result<bool, DomainError> {
+        let mut assets = self.assets.lock();
+        let Some(asset) = assets.get_mut(asset_id) else {
+            return Ok(false);
+        };
+        asset.metadata.thumbhash = Some(thumbhash.to_string());
+        asset.updated_at = at;
+        self.saves.lock().push(asset.clone());
+        Ok(true)
     }
 
     async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {

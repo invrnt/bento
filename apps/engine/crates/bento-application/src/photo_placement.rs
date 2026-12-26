@@ -326,6 +326,19 @@ pub(crate) mod test_fakes {
             Ok(())
         }
 
+        async fn advance_processing_state(
+            &self,
+            _asset_id: &str,
+            _state: ProcessingState,
+            _at: DateTime<Utc>,
+        ) -> Result<bool, DomainError> {
+            unimplemented!("placing photos does not process them")
+        }
+
+        async fn set_thumbhash(&self, _: &str, _: &str, _: DateTime<Utc>) -> Result<bool, DomainError> {
+            unimplemented!("placing photos does not process them")
+        }
+
         async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
             let by_id = self.by_id.lock();
             let mut matches: Vec<&Asset> = by_id

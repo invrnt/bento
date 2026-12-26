@@ -22,6 +22,7 @@ use bento_ports::providers::EmbeddingProviderPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
 use crate::indexing::{Flag, flag};
+use crate::media::completion::store_processing_state;
 use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort, BlobSourceMaterializerPort};
 use crate::sync::ports::{AssetIndexRecorderPort, EmbeddingIndexRecord};
 use crate::work_budget::{check_safe_boundary, is_work_budget_exceeded};
@@ -504,7 +505,7 @@ impl EmbeddingIndexingService {
             return Ok(asset.clone());
         }
         let pending = asset.transition_to(ProcessingState::EmbeddingPending, self.clock.now())?;
-        self.assets.save(&pending).await?;
+        store_processing_state(self.assets.as_ref(), &pending).await?;
         Ok(pending)
     }
 
@@ -512,18 +513,20 @@ impl EmbeddingIndexingService {
         if asset.processing_state == ProcessingState::Indexed {
             return Ok(());
         }
-        self.assets
-            .save(&asset.transition_to(ProcessingState::Indexed, self.clock.now())?)
-            .await
+        let indexed = asset.transition_to(ProcessingState::Indexed, self.clock.now())?;
+        store_processing_state(self.assets.as_ref(), &indexed).await
     }
 
+    /// Never fails because the asset is gone: the caller reports why the job failed.
     async fn mark_partial_failure(&self, asset: &Asset) -> Result<(), DomainError> {
         if asset.processing_state == ProcessingState::FailedPartial {
             return Ok(());
         }
+        let failed = asset.transition_to(ProcessingState::FailedPartial, self.clock.now())?;
         self.assets
-            .save(&asset.transition_to(ProcessingState::FailedPartial, self.clock.now())?)
-            .await
+            .advance_processing_state(&failed.id, failed.processing_state, failed.updated_at)
+            .await?;
+        Ok(())
     }
 }
 
@@ -573,8 +576,8 @@ fn fsum(values: impl Iterator<Item = f64>) -> f64 {
 mod tests {
     use super::*;
     use crate::media::test_support::{
-        FakeAssets, FakeBlobRefs, FakeClock, FakeManifest, FakeRecorder, FakeResolver, FakeSourceKinds, make_asset,
-        make_peer_asset, make_ref,
+        FakeAssets, FakeBlobRefs, FakeClock, FakeManifest, FakeRecorder, FakeResolver, FakeSourceKinds, Meanwhile,
+        make_asset, make_peer_asset, make_ref,
     };
     use bento_domain::asset_sources::AssetSourceKind;
     use bento_domain::smart_search::{estimate_tokens, space_id_for};
@@ -692,6 +695,7 @@ mod tests {
         images: Mutex<Vec<PathBuf>>,
         disabled: bool,
         fail: bool,
+        meanwhile: Meanwhile,
     }
 
     fn mock_record(asset_id: &str) -> EmbeddingRecord {
@@ -719,6 +723,7 @@ mod tests {
         }
 
         async fn embed_image(&self, asset_id: &str, path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError> {
+            self.meanwhile.run();
             if self.fail {
                 return Err(DomainError::validation_failed("model unavailable", None));
             }
@@ -960,6 +965,56 @@ mod tests {
             kit.assets.current("asset_1").unwrap().processing_state,
             ProcessingState::EmbeddingPending
         );
+    }
+
+    fn image_kit(works: bool) -> (Kit, Arc<LegacyProvider>) {
+        let provider = Arc::new(LegacyProvider {
+            fail: !works,
+            ..Default::default()
+        });
+        let kit = kit(
+            make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady),
+            EmbeddingProvider::Legacy(provider.clone()),
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(Arc::new(VectorIndex::default())),
+            },
+            None,
+            EmbeddingIndexingOptions::default(),
+        );
+        (kit, provider)
+    }
+
+    #[tokio::test]
+    async fn changes_made_while_an_embedding_runs_survive_it() {
+        for (works, state) in [
+            (true, ProcessingState::Indexed),
+            (false, ProcessingState::FailedPartial),
+        ] {
+            let (kit, provider) = image_kit(works);
+            let assets = kit.assets.clone();
+            provider.meanwhile.set(move || assets.edit_by_user("asset_1"));
+
+            assert_eq!(kit.service.process_asset_embedding("asset_1").await.is_ok(), works);
+
+            kit.assets.assert_edit_survived("asset_1");
+            assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, state);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_asset_purged_while_an_embedding_runs_is_not_created_again() {
+        for (works, code) in [(true, "asset_not_found"), (false, "validation_failed")] {
+            let (kit, provider) = image_kit(works);
+            let assets = kit.assets.clone();
+            provider.meanwhile.set(move || assets.purge("asset_1"));
+
+            let result = kit.service.process_asset_embedding("asset_1").await;
+
+            assert_eq!(kit.assets.current("asset_1"), None);
+            assert_eq!(result.unwrap_err().code, code);
+            assert!(kit.manifest.types().is_empty(), "nothing is announced for it");
+        }
     }
 
     #[tokio::test]
