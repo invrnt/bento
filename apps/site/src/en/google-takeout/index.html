@@ -99,14 +99,14 @@
       </ul>
 
       <h2 id="interrupted">If it stops halfway</h2>
-      <p>You can pause the import anytime, and after a restart it picks up where it left off. It pauses on its own if your disk fills up, and if you unplug the drive holding the .zip files, it waits until you plug it back in. Any files that fail show up in a list so you can retry just those.</p>
+      <p>You can pause the import anytime, and after a restart it picks up where it left off. If your disk fills up, it pauses on its own: free up space and press Resume. If you unplug the drive holding the .zip files, plug it back in and press Retry. If any files fail, the error list shows up to 50 files, while the button retries every file that failed.</p>
 
       <h2 id="command-line">From the command line</h2>
       <p>If you’d rather use the command line, <code>bento import takeout takeout-*.zip --preview</code> shows what would be imported, and running the same command without <code>--preview</code> imports it. The <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/cli.md">command-line guide</a> walks through installing and connecting it.</p>
 
       <h2 id="before-deleting">Before you delete anything</h2>
-      <p>Don’t delete anything from Google Photos right after the import finishes. Check the summary for failed files, open a few older photos and albums, and wait until Bento says everything is backed up. Save your <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/recovery-kit.md">recovery kit</a> too: without it and your devices, nobody can open your cloud.</p>
-      <p>Keep the .zip files, or another copy, somewhere that doesn’t rely on Telegram or Bento. Telegram can change its terms or restrict an account, and Bento hasn’t had an external security audit yet.</p>
+      <p>Don’t delete anything from Google Photos right after the import finishes. Check the summary for failed files, open a few older photos and albums, and wait until Bento says everything is backed up. If you connected Telegram, save your <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/recovery-kit.md">recovery kit</a> (there is no kit in local mode): opening your cloud without your devices requires both your Telegram account and the kit.</p>
+      <p>Keep the .zip files, or another copy, somewhere that doesn’t rely on Telegram or Bento. Telegram can change its terms or restrict an account. Bento was also built with heavy help from AI agents and hasn’t had an external security audit yet.</p>
       <p class="more-links"><a href="/en/google-photos/">Can Bento replace Google Photos for you?</a> <a href="/en/security/">What each party can see</a></p>
     </div>
   </div>
