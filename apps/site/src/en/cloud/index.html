@@ -51,108 +51,217 @@
 </header>
 
 <main id="content">
-  <div class="wrap">
-    <header class="page-header narrow">
-      <span class="eyebrow">Coming soon · Waitlist</span>
-      <h1 class="page-title">Bento Cloud</h1>
-      <p class="page-lead">Bento with the same end-to-end encryption, without needing a Telegram account: we provide the storage and you keep the only keys. It doesn’t exist yet. If you’re interested, join the list and we’ll let you know when it opens.</p>
-      <div class="button-row">
-        <a class="button button-primary" href="#waitlist">Join the waitlist</a>
-        <a class="button button-secondary" href="#plans">See plans</a>
+  <section class="hero cloud-hero" aria-labelledby="titulo">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow eyebrow-chip"><span class="eyebrow-dot" aria-hidden="true"></span>Coming soon · Waitlist open</span>
+        <h1 id="titulo"><span class="h1-line">Bento, without Telegram.</span> <span class="h1-line h1-soft">Your encrypted cloud, with the storage on us.</span></h1>
+        <p class="lead">Bento Cloud would be Bento with the same end-to-end encryption, without connecting your Telegram account: we provide the storage and you keep the only keys. It doesn’t exist yet. Join the list and help us decide whether to build it.</p>
+        <div class="button-row">
+          <a class="button button-primary button-xl" href="#waitlist">Join the waitlist</a>
+          <a class="button button-secondary button-xl" href="#plans">See plans</a>
+        </div>
+        <p class="hero-note">Tentative prices · Joining costs nothing · Bento with your Telegram stays free and unlimited</p>
       </div>
-    </header>
 
-    <div class="prose narrow">
-      <p class="callout">Bento with your own Telegram stays free and open source. Bento Cloud would be one more option, not a replacement.</p>
-
-      <h2 id="what-it-is">What Bento Cloud would be</h2>
-      <ul>
-        <li>The same Bento apps for desktop, Android and the terminal, without connecting Telegram or giving your phone number.</li>
-        <li>Everything is encrypted on your device before it’s uploaded. We can’t see your files, their names or your albums.</li>
-        <li>Uploads and downloads that don’t depend on Telegram’s speed limits.</li>
-        <li>Shared spaces with your family or team, encrypted just like your library.</li>
-      </ul>
+      <div class="cloud-art" aria-hidden="true">
+        <div class="cloud-box">
+          <div class="cb cb-library">
+            <span class="cb-label">Your library</span>
+            <span class="cb-stat">1 TB</span>
+            <span class="cb-meter"><span></span></span>
+            <span class="cb-sub">encrypted on your device</span>
+            <span class="cb-photos"><span class="th th-sunset"></span><span class="th th-dog"></span><span class="th th-mountain"></span><span class="th th-food"></span><span class="th th-beach"></span><span class="th th-flowers"></span></span>
+            <span class="enc-chip"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Encrypted</span>
+          </div>
+          <div class="cb cb-copy">
+            <span class="cb-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
+            <span class="cb-title">Second copy</span>
+            <span class="cb-sub">in two data centers</span>
+          </div>
+          <div class="cb cb-family">
+            <span class="cb-people"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="cb-title">Family</span>
+            <span class="cb-sub">6 people · 2 TB</span>
+          </div>
+          <div class="cb cb-keys">
+            <span class="cb-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span>
+            <span class="cb-title">Your keys</span>
+            <span class="cb-sub">only on your devices</span>
+          </div>
+        </div>
+      </div>
     </div>
+  </section>
 
-    <!-- Example plans. Change them here and on /cloud/; the form ids live in functions/api/waitlist.js. -->
-    <section class="cloud-plans" aria-labelledby="plans">
-      <h2 id="plans">Tentative plans</h2>
-      <p class="cloud-note">Reference prices in US dollars, lower in some countries. They may change before launch, and joining the list costs nothing. Bento with your Telegram stays free and unlimited.</p>
-      <ul class="plan-grid">
-        <li class="plan-card">
+  <section class="section" aria-labelledby="que-cambia">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <span class="eyebrow">What changes</span>
+        <h2 id="que-cambia">Everything Bento does, without relying on Telegram</h2>
+        <p>The same desktop, Android and terminal apps, and the same encryption. What changes is where your encrypted files live.</p>
+      </div>
+      <div class="grid grid-4" data-stagger>
+        <article class="tile">
+          <span class="tile-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+          <h3>Nobody else sees your files</h3>
+          <p>Everything is encrypted on your device before upload. We can’t see your photos, their names or your albums.</p>
+        </article>
+        <article class="tile">
+          <span class="tile-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
+          <h3>No Telegram account</h3>
+          <p>No phone number and no Telegram speed limits when you upload or download.</p>
+        </article>
+        <article class="tile">
+          <span class="tile-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
+          <h3>A second copy</h3>
+          <p>Your encrypted cloud stored twice, outside Telegram. If you already use Bento with Telegram, you can keep both.</p>
+        </article>
+        <article class="tile">
+          <span class="tile-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <h3>Share with anyone</h3>
+          <p>Unlimited shared spaces, including people without Telegram, and unlimited public links.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section lacquer" aria-labelledby="plans">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <span class="eyebrow">Tentative plans</span>
+        <h2 id="plans">Pay only if you want us to keep your cloud</h2>
+        <p>Reference prices in US dollars, lower in some countries. They may change before launch.</p>
+      </div>
+      <div class="download-tray plan-tray" data-stagger>
+        <article class="download-card plan-card">
           <h3>Cloud 200 GB</h3>
-          <p class="plan-price"><strong>US$2.99</strong> a month</p>
-          <p>or US$29 a year</p>
+          <p class="plan-price"><strong>US$2.99</strong> <span>a month</span></p>
+          <p class="plan-yearly">or US$29 a year</p>
           <p class="plan-storage">200 GB</p>
-          <p>Your photos and documents, no Telegram needed. Unlimited public links.</p>
-        </li>
-        <li class="plan-card">
+          <ul class="plan-features"><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Your photos and documents, no Telegram</li><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Unlimited public links</li></ul>
+        </article>
+        <article class="download-card plan-card">
           <h3>Cloud 1 TB</h3>
-          <p class="plan-price"><strong>US$9.99</strong> a month</p>
-          <p>or US$96 a year</p>
+          <p class="plan-price"><strong>US$9.99</strong> <span>a month</span></p>
+          <p class="plan-yearly">or US$96 a year</p>
           <p class="plan-storage">1 TB</p>
-          <p>For large libraries and videos, with a second copy.</p>
-        </li>
-        <li class="plan-card">
+          <ul class="plan-features"><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>For large libraries and videos</li><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>A second copy outside Telegram</li></ul>
+        </article>
+        <article class="download-card plan-card is-featured">
+          <span class="os-badge">For home</span>
           <h3>Family</h3>
-          <p class="plan-price"><strong>US$15.99</strong> a month</p>
-          <p>or US$159 a year</p>
+          <p class="plan-price"><strong>US$15.99</strong> <span>a month</span></p>
+          <p class="plan-yearly">or US$159 a year</p>
           <p class="plan-storage">2 TB for up to 6 people</p>
-          <p>Private libraries and unlimited shared spaces, including people without Telegram.</p>
-        </li>
-        <li class="plan-card">
+          <ul class="plan-features"><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>A private library for each person</li><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Unlimited shared spaces, even without Telegram</li></ul>
+        </article>
+        <article class="download-card plan-card">
           <h3>Teams</h3>
-          <p class="plan-price"><strong>US$8</strong> per person a month</p>
-          <p>or US$72 a year</p>
-          <p class="plan-storage">1 TB per person, 3 to 50 people</p>
-          <p>Roles, comments and an admin console.</p>
-        </li>
-      </ul>
-    </section>
+          <p class="plan-price"><strong>US$8</strong> <span>a month</span></p>
+          <p class="plan-yearly">per person · or US$72 a year</p>
+          <p class="plan-storage">1 TB per person · 3 to 50</p>
+          <ul class="plan-features"><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Roles and an admin console</li><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Comments on files</li></ul>
+        </article>
+      </div>
+      <div class="plan-free" data-reveal>
+        <span class="plan-free-tag">Free</span>
+        <div>
+          <h3>Bento with your own Telegram</h3>
+          <p>No announced storage limit, open source and no Bento account. It stays that way, with or without Bento Cloud.</p>
+        </div>
+        <a class="button button-secondary" href="/en/#download">Download Bento for free</a>
+      </div>
+    </div>
+  </section>
 
-    <section class="waitlist narrow" aria-labelledby="waitlist">
-      <h2 id="waitlist">Join the waitlist</h2>
-      <p id="ok" class="waitlist-status waitlist-ok" role="status">Done, you’re on the list. We’ll write when Bento Cloud is about to open.</p>
-      <p id="error" class="waitlist-status waitlist-error" role="alert">We couldn’t save your email. Check the address, tick the consent box and try again.</p>
-      <form class="waitlist-form" method="post" action="/api/waitlist">
-        <input type="hidden" name="lang" value="en">
-        <label class="field" for="email">
-          <span>Your email</span>
-          <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com">
-        </label>
-        <fieldset class="field">
-          <legend>Which plan interests you?</legend>
-          <div class="choice-grid">
+  <section class="section" aria-labelledby="waitlist">
+    <div class="wrap faq-layout">
+      <div class="section-head" data-reveal>
+        <span class="eyebrow">Waitlist</span>
+        <h2 id="waitlist">Save your spot</h2>
+        <p>No charge and no card. This list tells us how many people want Bento Cloud and which plan fits them, and that decides whether we build it and where we start.</p>
+      </div>
+      <div class="waitlist">
+        <p id="ok" class="waitlist-status waitlist-ok" role="status"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Done, you’re on the list. We’ll write when Bento Cloud is about to open.</span></p>
+        <p id="error" class="waitlist-status waitlist-error" role="alert">We couldn’t save your email. Check the address, tick the consent box and try again.</p>
+        <form class="waitlist-form" method="post" action="/api/waitlist">
+          <input type="hidden" name="lang" value="en">
+          <label class="field" for="email">
+            <span>Your email</span>
+            <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com">
+          </label>
+          <fieldset class="field">
+            <legend>Which plan interests you?</legend>
+            <div class="choice-grid">
             <label class="choice"><input type="radio" name="plan" value="personal"> Cloud 200 GB</label>
             <label class="choice"><input type="radio" name="plan" value="plus"> Cloud 1 TB</label>
             <label class="choice"><input type="radio" name="plan" value="family"> Family</label>
             <label class="choice"><input type="radio" name="plan" value="team"> Teams</label>
             <label class="choice"><input type="radio" name="plan" value="undecided" checked> Not sure yet</label>
+            </div>
+          </fieldset>
+          <div class="waitlist-trap" aria-hidden="true">
+            <label for="website">Leave this field empty</label>
+            <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
           </div>
-        </fieldset>
-        <div class="waitlist-trap" aria-hidden="true">
-          <label for="website">Leave this field empty</label>
-          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
-        </div>
-        <label class="consent" for="consent">
-          <input id="consent" name="consent" type="checkbox" value="yes" required>
-          <span>I agree that Bento may keep my email to tell me when Bento Cloud opens and ask me about it, as the <a href="/en/privacy/#waitlist">privacy policy</a> explains.</span>
-        </label>
-        <button class="button button-primary" type="submit">Join the waitlist</button>
-        <p class="cloud-note">We’ll only write about Bento Cloud. To leave the list, email <span class="mono">privacy@bentocloud.app</span>.</p>
-      </form>
-    </section>
-
-    <div class="prose narrow">
-      <h2 id="faq">Questions</h2>
-      <h3>Why would I pay if Bento with Telegram is free?</h3>
-      <p>Not everyone uses Telegram or wants their library in their account. Bento Cloud would be for people who’d rather someone else handled the storage, without giving up encryption.</p>
-      <h3>When does it open?</h3>
-      <p>There’s no date. This list tells us how many people want it and which plan fits them, and that decides whether we build it.</p>
-      <h3>What happens to my email?</h3>
-      <p>We keep it in a database on Cloudflare with the plan you chose, the language and the date. We don’t store your IP address, we don’t share it, and we delete it if you ask. The details are in the <a href="/en/privacy/#waitlist">privacy policy</a>.</p>
+          <label class="consent" for="consent">
+            <input id="consent" name="consent" type="checkbox" value="yes" required>
+            <span>I agree that Bento may keep my email to tell me when Bento Cloud opens and ask me about it, as the <a href="/en/privacy/#waitlist">privacy policy</a> explains.</span>
+          </label>
+          <button class="button button-primary button-xl" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>Join the waitlist</button>
+          <p class="waitlist-note">We’ll only write about Bento Cloud. To leave the list, email <span class="mono">privacy@bentocloud.app</span>.</p>
+        </form>
+      </div>
     </div>
-  </div>
+  </section>
+
+  <section class="section" aria-labelledby="faq">
+    <div class="wrap faq-layout">
+      <div class="section-head faq-head" data-reveal>
+        <span class="eyebrow">No fine print</span>
+        <h2 id="faq">Questions before you join</h2>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>Is Bento no longer free?</summary>
+          <div class="answer">
+            <p>It is still free. Bento with your own Telegram stays free, open source and with no announced storage limit. Bento Cloud would be one more option for people who don’t want to use Telegram or want a second copy.</p>
+          </div>
+        </details>
+        <details>
+          <summary>When does it open?</summary>
+          <div class="answer">
+            <p>There’s no date. It depends on how many people join. We’ll write before it opens, with the final price.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Could you see my files?</summary>
+          <div class="answer">
+            <p>No. Bento encrypts everything on your device before upload, with keys only your devices and your recovery kit hold, just like today with Telegram.</p>
+          </div>
+        </details>
+        <details>
+          <summary>What happens to my email?</summary>
+          <div class="answer">
+            <p>We keep it in a database on Cloudflare with the plan you chose, the language and the date. We don’t store your IP address, we don’t share it, and we delete it if you ask. The details are in the <a href="/en/privacy/#waitlist">privacy policy</a>.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" aria-labelledby="cierre-titulo" data-reveal>
+    <div class="wrap">
+      <svg class="closing-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="box" width="32" height="32" rx="9"/><rect class="cell cell-1" x="4.5" y="5" width="10.5" height="22" rx="3.5"/><rect class="cell cell-2" x="17" y="5" width="10.5" height="10" rx="3.5"/><rect class="cell cell-3" x="17" y="17" width="10.5" height="10" rx="3.5"/><circle class="plum" cx="22.25" cy="22" r="2.75"/></svg>
+      <h2 id="cierre-titulo">Everything in its place. With or without Telegram.</h2>
+      <p>Join the waitlist and tell us which plan would work for you.</p>
+      <div class="button-row">
+        <a class="button button-primary button-xl" href="#waitlist">Join the waitlist</a>
+        <a class="button button-secondary button-xl" href="/en/#download">Download Bento for free</a>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="site-footer">
