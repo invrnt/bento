@@ -10,7 +10,7 @@ small team has. There are no dates on purpose.
 
 - Shared spaces, on by default since they were finished: what people report, and what only real use over Telegram can
   show ([guide](docs/user/en/shared-spaces.md), [design](docs/design/shared-spaces.md)).
-- Fix what people report in 0.4.x across desktop, Android, the CLI and sync ([how to report](SUPPORT.md)).
+- Fix what people report in 0.6.x across desktop, Android, the CLI and sync ([how to report](SUPPORT.md)).
 - Signed Windows and macOS packages. Windows signing waits on the SignPath Foundation program and macOS has no
   certificate yet, so both are unsigned and the system warns before the first launch
   ([#67](https://github.com/invrnt/bento/issues/67), [code signing policy](CODE_SIGNING.md)).

@@ -24,7 +24,7 @@ In Settings › Backup, or from the Bento icon in the system tray:
 
 ## How long it takes
 
-The first copy can take hours or days if you have many files: it depends on your connection and on Telegram. Bento uploads one file at a time so it doesn’t overload your computer or your account, and if Telegram asks it to wait, it waits and carries on by itself. Large files are split into parts, so there is no maximum size per file.
+The first copy can take hours or days if you have many files: it depends on your connection and on Telegram. Bento uploads up to three files at a time so it doesn’t overload your computer or your account, and if Telegram asks it to wait, it waits and carries on by itself. Large files are split into parts, so there is no maximum size per file.
 
 ## Good to know
 

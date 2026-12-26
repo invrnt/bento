@@ -1,6 +1,6 @@
 # Threat model
 
-Describes Bento 0.5.x. The part about [shared spaces](#shared-spaces) was written on 2026-12-24, before their release.
+Describes Bento 0.6.x, where [shared spaces](#shared-spaces) are in beta.
 Formats and protocols are specified in [`docs/architecture/telegram-first.md`](../architecture/telegram-first.md).
 The user-facing summary is [privacy and security](../user/en/privacy-and-security.md). Bento has **not** had an
 external security audit; one is planned before 1.0 ([ROADMAP](../../ROADMAP.md)).
@@ -220,6 +220,12 @@ date so that it is not told as new. **Mitigations:** the trash, the notice about
 or trashed each item, and removal by the organizer. The notice counts by each device's clock, so a device that was off
 for days may tell at once what was trashed over them.
 
+With a modified app they can also make the space stop syncing for other people. Devices notice, keep what they already
+have, and wait: usually until the organizer uses **Repair access** in People, which renews everyone's keys and may
+remove the member whose app caused it. What was added with a missing key is lost if nobody recovers it. This stops
+the space, not anybody's own library or their other spaces
+([what devices do](../architecture/shared-spaces.md#stage-34-implementation-notes)).
+
 ### 11. A removed member
 
 They keep what their devices downloaded and the old keys. Old content is not encrypted again; what protects it is
@@ -246,6 +252,32 @@ the space ends for everyone.
 Until it is removed it can do whatever that person can. Removing it changes that person's keys in every shared
 space. If it is hostile and still has its Telegram session, it can race that change and take over the membership;
 the organizer then has to remove that person, whose account cannot come back to the same space.
+
+### 15. A malicious organizer
+
+There is no protection inside a space against its organizer: **join only the spaces of someone you trust**. They manage
+its members and keys, so they decide who can read everything in it, including what was added before that person came
+in. They can remove anyone, rename or replace what others added, delete it for good, and end the space for everyone.
+New devices start from a snapshot that only the organizer signs, and take from it what the space holds and who added
+it. The role cannot be passed to anybody else.
+
+They cannot reach anyone's personal vault or their other spaces, or erase what somebody already copied to their own
+space or saved outside Bento. **Mitigation:** keep in your own space a copy of what you do not want to lose.
+
+### What the safety emojis show
+
+The ten emojis come from two people's signing keys in that space: the one your device holds for you and the one it has
+for the other person. If both see the same ones, in the same order, nobody put other keys in between, not even the
+organizer.
+
+They do **not** show:
+
+- that the person, or the app they use, behaves well, or that their devices are not stolen;
+- who they are, unless you compare in person or on a call where you recognise them;
+- anything about the other people in the space: each pair compares its own.
+
+The verified mark stays on the device where you compared. If that person's keys change, the mark goes and Bento asks
+you to compare again.
 
 ### Limits to know
 

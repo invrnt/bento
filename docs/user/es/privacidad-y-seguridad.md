@@ -2,7 +2,7 @@
 
 English: [Privacy and security](../en/privacy-and-security.md). Política de privacidad: [docs/legal](../../legal/es/privacidad.md).
 
-Bento está hecho para que tu nube sea ilegible para todos menos para tus equipos. Esta guía explica, sin letra pequeña, qué se cifra, qué puede ver Telegram, qué ve el relay de emparejamiento y qué no podemos proteger. Es el mismo texto que la página de seguridad del sitio web, salvo el apartado de [espacios compartidos](#espacios-compartidos), que todavía no están disponibles.
+Bento está hecho para que tu nube sea ilegible para todos menos para tus equipos. Esta guía explica, sin letra pequeña, qué se cifra, qué puede ver Telegram, qué ve el relay de emparejamiento y qué no podemos proteger. Es el mismo texto que la página de seguridad del sitio web, salvo el apartado de [espacios compartidos](#espacios-compartidos), que están en beta.
 
 ## En pocas palabras
 
@@ -105,11 +105,13 @@ Un espacio compartido se cifra igual que tu nube, con sus propias llaves. Las ti
 
 **La invitación** lleva el nombre del espacio, el de quien invita y un código secreto, pero ninguna llave que abra los archivos. En el enlace web todo eso va después del «#», así que no llega al servidor del sitio. Si la envías por un chat de Telegram, Telegram puede leerla. Quien la intercepte no entra sin que la persona que organiza admita su cuenta.
 
-**Los emojis de verificación** protegen de un ataque poco probable pero posible: que alguien que lea la invitación y además controle los mensajes de Telegram ponga sus llaves en lugar de las del invitado. Si los diez emojis coinciden en las dos pantallas, eso no ha pasado.
+**Los emojis de verificación** protegen de un ataque poco probable pero posible: que alguien que lea la invitación y además controle los mensajes de Telegram ponga sus llaves en lugar de las del invitado. Si los diez emojis coinciden en las dos pantallas, eso no ha pasado. No te dicen si esa persona es de fiar.
 
 **Lo que no podemos proteger:**
 
 - Una persona del espacio puede descargar, copiar y enseñar todo lo que hay en él.
+- Tienes que confiar en quien organiza el espacio: decide quién entra, puede borrar cualquier cosa del espacio y puede acabar con él para todos.
+- Alguien del espacio con una app modificada puede hacer que deje de sincronizarse. Quien lo organiza lo arregla con **Reparar acceso** en **Personas**.
 - Al quitar a alguien, Bento retira su cuenta de los canales y cambia las llaves, pero lo que ya descargó se queda en sus equipos.
 - Las fotos conservan los datos de la cámara y la ubicación, y las personas del espacio pueden verlos.
 - El espacio depende de la cuenta de Telegram de quien lo organiza. Si esa cuenta se elimina, o si alguien borra sus canales desde ella, se pierde para todos.

@@ -2,7 +2,7 @@
 
 Español: [Privacidad y seguridad](../es/privacidad-y-seguridad.md). Privacy policy: [docs/legal](../../legal/en/privacy.md).
 
-Bento is built so your cloud is unreadable to everyone but your devices. This guide explains, without fine print, what is encrypted, what Telegram can see, what the pairing relay sees and what we cannot protect. It is the same text as the security page on the website, except for the section on [shared spaces](#shared-spaces), which are not available yet.
+Bento is built so your cloud is unreadable to everyone but your devices. This guide explains, without fine print, what is encrypted, what Telegram can see, what the pairing relay sees and what we cannot protect. It is the same text as the security page on the website, except for the section on [shared spaces](#shared-spaces), which are in beta.
 
 ## In short
 
@@ -105,11 +105,13 @@ A shared space is encrypted the same way as your cloud, with its own keys. Only 
 
 **The invitation** carries the name of the space, the name of the person inviting and a secret code, but no key that opens the files. In the web link all of that comes after the “#”, so it never reaches the website’s server. If you send it through a Telegram chat, Telegram can read it. Someone who intercepts it can’t get in unless the organizer lets their account in.
 
-**The verification emojis** protect against an unlikely but possible attack: someone who reads the invitation and also controls Telegram’s messages could put their own keys in place of the guest’s. If the ten emojis match on both screens, that has not happened.
+**The verification emojis** protect against an unlikely but possible attack: someone who reads the invitation and also controls Telegram’s messages could put their own keys in place of the guest’s. If the ten emojis match on both screens, that has not happened. They don’t tell you whether that person can be trusted.
 
 **What we cannot protect:**
 
 - Anyone in the space can download, copy and show everything in it.
+- You need to trust the organizer: they decide who gets in, can delete anything in the space and can end it for everyone.
+- Someone in the space with a modified app can stop it from syncing. The organizer fixes it with **Repair access** in **People**.
 - When someone is removed, Bento takes their account out of the channels and changes the keys, but what they already downloaded stays on their devices.
 - Photos keep their camera details and location, and the people in the space can see them.
 - The space depends on the organizer’s Telegram account. If that account is deleted, or someone deletes its channels from it, the space is lost for everyone.

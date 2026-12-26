@@ -25,7 +25,7 @@
 curl -fsSL https://bentocloud.app/install.sh | sh
 ```
 
-Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
+Installs the desktop app for your user on x64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
 Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
 installed. Prefer a package?
 The [latest release](https://github.com/invrnt/bento/releases/latest) has a `.deb` for Ubuntu 22.04 and Debian-based systems and a portable
@@ -265,7 +265,7 @@ Get the [latest release](https://github.com/invrnt/bento/releases/latest):
 | --- | --- |
 | Windows 10 or 11 (x64) | `irm https://bentocloud.app/install.ps1 \| iex` in PowerShell, or the installer `Bento-<version>-Setup.exe` (not code-signed yet) |
 | macOS 13 or later (Apple silicon or Intel) | `curl -fsSL https://bentocloud.app/install.sh \| sh` in Terminal, or the `.dmg` for your processor (not signed or notarized yet) |
-| Linux x64 and arm64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, the `.deb` for Ubuntu 22.04 and Debian-based systems, or the x64 `.AppImage` |
+| Linux x64 | `curl -fsSL https://bentocloud.app/install.sh \| sh`, the `.deb` for Ubuntu 22.04 and Debian-based systems, or the `.AppImage` |
 | Android 10 or later | Signed APK, `arm64-v8a` (recommended) or universal |
 
 The one-line installers check the signed `SHA256SUMS` of the release for you and stop if anything doesn't match;
