@@ -116,6 +116,14 @@
         },
         {
           "@type": "Question",
+          "name": "Can I share a library with my family?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. You create a shared space, invite people with a link or a QR code, and everyone can see and add photos, folders and albums. Each person needs their own Bento with their own Telegram account. You can be in up to 4 spaces, with up to 10 people in each. It’s new and still in beta, so keep anything you don’t want to lose somewhere else too. If you remove someone, they stop getting anything new but keep what they had already downloaded."
+          }
+        },
+        {
+          "@type": "Question",
           "name": "Is there a mobile app?",
           "acceptedAnswer": {
             "@type": "Answer",
@@ -335,6 +343,31 @@
             <span class="undo-toast" data-live><span class="ut-text">Passport.pdf moved to trash</span><span class="ut-undo">Undo</span><span class="ut-timer"></span></span>
           </div>
         </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="family" aria-labelledby="family-title">
+    <div class="wrap devices">
+      <div>
+        <div class="section-head" data-reveal>
+          <span class="eyebrow">Shared spaces · beta</span>
+          <h2 id="family-title">One place for the whole family’s photos.</h2>
+          <p>Create a space and invite whoever you want, up to 10 people including you. Everyone sees the same photos, folders and albums, and can add more from their own Bento. Your personal library is still only yours.</p>
+        </div>
+        <ul class="check-list" data-stagger>
+          <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Invite with a link or a QR code:</strong> each invitation works for one person, and nobody gets in until you let them in.</span></li>
+          <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Automatic backup:</strong> pick a folder on your phone or computer and anything new is backed up straight to the space.</span></li>
+          <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Shared trash:</strong> if someone deletes something by mistake, anyone can restore it. You also see who added each thing.</span></li>
+          <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Encrypted for the group:</strong> only the people in the space have the keys. Neither Telegram nor Bento can see the photos.</span></li>
+        </ul>
+        <p class="more-links"><a href="https://github.com/invrnt/bento/blob/main/docs/user/en/shared-spaces.md">How shared spaces work</a></p>
+      </div>
+
+      <div class="space-demo" aria-hidden="true" data-reveal>
+        <span class="sp-head"><span class="sp-tile">F</span><span class="sp-name">Family<small>4 people</small></span><span class="sp-people"><span class="sh-avatar sh-1">J</span><span class="sh-avatar sh-2">A</span><span class="sh-avatar sh-3">M</span><span class="sh-avatar sh-1">L</span></span></span>
+        <span class="sp-news"><span class="sh-avatar sh-3">M</span><span>Mom added 12 photos</span><small>today</small></span>
+        <span class="sp-photos"><span class="th th-cake"><span class="sp-by"><span class="sh-avatar sh-2">A</span>Added by Ana</span></span><span class="th th-dog"></span><span class="th th-beach"></span><span class="th th-flowers"></span><span class="th th-food"></span></span>
       </div>
     </div>
   </section>
@@ -703,8 +736,15 @@
           <details>
             <summary>What can Telegram see?</summary>
             <div class="answer">
-              <p>That your account has three channels created by Bento, the size and time of each encrypted part you upload or download, and your devices’ sessions (as with any Telegram app). It cannot see contents, names, the dates or locations of your photos, or your searches.</p>
+              <p>That your account has the channels created by Bento (three, plus two for each shared space, with the accounts that take part), the size and time of each encrypted part you upload or download, and your devices’ sessions (as with any Telegram app). It cannot see contents, names, the dates or locations of your photos, or your searches.</p>
               <p>What you choose to send unencrypted is visible: copies you share to a chat and what you forward to the inbox until Bento imports it. <a href="/en/security/#telegram">More detail</a>.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Can I share a library with my family?</summary>
+            <div class="answer">
+              <p>Yes. You create a shared space, invite people with a link or a QR code, and everyone can see and add photos, folders and albums. Each person needs their own Bento with their own Telegram account. You can be in up to 4 spaces, with up to 10 people in each.</p>
+              <p>It’s new and still in beta, so keep anything you don’t want to lose somewhere else too. If you remove someone, they stop getting anything new but keep what they had already downloaded.</p>
             </div>
           </details>
           <details>
