@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0c0e15" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
 <title>Importar un Takeout de Google Fotos a un respaldo cifrado · Bento</title>
-<meta name="description" content="Cómo pasar tu biblioteca de Google Fotos a Bento con Google Takeout: qué se conserva (fechas, ubicación, favoritas, álbumes), qué no y cómo comprobarlo.">
+<meta name="description" content="Cómo pasar tus fotos de Google Fotos a Bento con Google Takeout: qué se conserva (fechas, ubicación, favoritas, álbumes), qué no y cómo revisarlo.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="/google-takeout/">
 <link rel="alternate" hreflang="es" href="/google-takeout/">
@@ -19,7 +19,7 @@
 <meta property="og:locale" content="es_ES">
 <meta property="og:url" content="/google-takeout/">
 <meta property="og:title" content="Importar un Takeout de Google Fotos a un respaldo cifrado · Bento">
-<meta property="og:description" content="Cómo pasar tu biblioteca de Google Fotos a Bento con Google Takeout: qué se conserva (fechas, ubicación, favoritas, álbumes), qué no y cómo comprobarlo.">
+<meta property="og:description" content="Cómo pasar tus fotos de Google Fotos a Bento con Google Takeout: qué se conserva (fechas, ubicación, favoritas, álbumes), qué no y cómo revisarlo.">
 <meta property="og:image" content="/assets/social/og-es.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="/assets/social/og-es.jpg">
@@ -54,7 +54,7 @@
     <header class="page-header narrow">
       <span class="eyebrow">Salir de Google Fotos</span>
       <h1 class="page-title">Importa tu Takeout de Google Fotos</h1>
-      <p class="page-lead">Google Takeout te entrega tu biblioteca en archivos .zip, con las fechas y los álbumes en archivos aparte. Bento los lee tal como vienen y vuelve a juntar todo. Aquí te contamos cómo hacerlo y qué no se puede traer.</p>
+      <p class="page-lead">Google Takeout entrega tus fotos en archivos .zip, con las fechas y los álbumes en archivos aparte. Bento los lee tal como vienen y vuelve a juntar todo.</p>
     </header>
 
     <div class="prose">
@@ -63,7 +63,7 @@
         <ol>
           <li><a href="#pasos">Paso a paso</a></li>
           <li><a href="#se-conserva">Qué se conserva</a></li>
-          <li><a href="#no-se-conserva">Qué no se trae</a></li>
+          <li><a href="#no-se-conserva">Qué no se importa</a></li>
           <li><a href="#interrumpida">Si se detiene a la mitad</a></li>
           <li><a href="#terminal">Desde la terminal</a></li>
           <li><a href="#antes-de-borrar">Antes de borrar nada</a></li>
@@ -72,42 +72,42 @@
 
       <h2 id="pasos">Paso a paso</h2>
       <ol>
-        <li>Entra en <strong>takeout.google.com</strong>, elige solo <strong>Google Fotos</strong> y el formato <strong>.zip</strong>. Google prepara la exportación y te avisa cuando está lista.</li>
-        <li>Descarga <strong>todos</strong> los archivos .zip. Una foto y el archivo con su fecha pueden quedar en archivos distintos, así que no dejes ninguno fuera. No hace falta descomprimirlos.</li>
-        <li><a href="/#descargar">Instala Bento</a> y abre Ajustes › Respaldo › <strong>Importar desde Google Fotos</strong>. En Android también está en los ajustes de respaldo.</li>
-        <li>Elige todos los .zip juntos. Bento te muestra primero cuántas fotos, videos, álbumes y favoritas encontró.</li>
-        <li>Pulsa <strong>Importar</strong>. Puedes cerrar la ventana: sigue en segundo plano.</li>
+        <li>Entra a <strong>takeout.google.com</strong>, selecciona solo <strong>Google Fotos</strong> y elige el formato <strong>.zip</strong>. Google prepara la exportación y te avisa cuando esté lista.</li>
+        <li>Descarga <strong>todos</strong> los archivos .zip. Una foto y el archivo que guarda su fecha pueden quedar en .zip distintos, así que no dejes ninguno por fuera. No hace falta descomprimirlos.</li>
+        <li><a href="/#descargar">Instala Bento</a> y ve a Ajustes › Respaldo › <strong>Importar desde Google Fotos</strong>. En Android está en los mismos ajustes de respaldo.</li>
+        <li>Selecciona todos los .zip a la vez. Antes de empezar, Bento te muestra cuántas fotos, videos, álbumes y favoritas encontró.</li>
+        <li>Presiona <strong>Importar</strong>. Puedes cerrar la ventana: el proceso sigue en segundo plano.</li>
       </ol>
-      <p>Si conectaste tu Telegram, Bento cifra lo que importa y lo sube a tu propia cuenta. Con una biblioteca grande, esa parte puede tardar días, porque Telegram limita la velocidad. Si usas Bento en una sola computadora, todo se queda ahí.</p>
+      <p>Si conectaste tu Telegram, Bento cifra lo que importa y lo sube a tu propia cuenta. Con una biblioteca grande eso puede tardar días, porque Telegram limita la velocidad. Si usas Bento en una sola computadora sin conectar Telegram, todo se queda ahí.</p>
 
       <h2 id="se-conserva">Qué se conserva</h2>
       <ul>
-        <li><strong>La fecha de cada foto.</strong> Bento usa la que está dentro de la foto y, si no tiene, la del archivo de Google.</li>
-        <li><strong>La ubicación,</strong> en el mismo orden: primero la de la foto y luego la de Google.</li>
-        <li><strong>Las favoritas y los álbumes.</strong> Dos álbumes con el mismo nombre quedan separados.</li>
-        <li><strong>Las fotos archivadas</strong> y las copias editadas.</li>
+        <li><strong>La fecha de cada foto.</strong> Bento toma la que viene guardada dentro de la foto y, si falta, usa la del archivo de Google.</li>
+        <li><strong>La ubicación,</strong> con la misma regla: primero busca en la foto y, si no está, toma la de Google.</li>
+        <li><strong>Favoritas y álbumes.</strong> Si tienes dos álbumes con el mismo nombre, se mantienen por separado.</li>
+        <li><strong>Fotos archivadas</strong> y copias editadas.</li>
       </ul>
-      <p>Google repite una foto en la carpeta de su año y en cada álbum. Bento la guarda una sola vez y la añade a sus álbumes. Lo que ya tenías en Bento no se duplica.</p>
+      <p>Google incluye la misma foto en la carpeta de su año y otra vez en cada álbum donde aparece. Bento la guarda una sola vez y la agrega a sus álbumes. Tampoco duplica lo que ya tenías en Bento.</p>
 
-      <h2 id="no-se-conserva">Qué no se trae</h2>
+      <h2 id="no-se-conserva">Qué no se importa</h2>
       <ul>
-        <li>Las descripciones que escribiste en Google Fotos. Bento todavía no tiene un campo para ellas.</li>
-        <li>Los nombres de personas y los grupos de caras. Bento no hace reconocimiento facial, y no está en los planes.</li>
+        <li>Las descripciones que escribiste en Google Fotos. Bento todavía no tiene un campo para guardarlas.</li>
+        <li>Los nombres de personas y los grupos de caras. Bento no hace reconocimiento facial y no hay planes de agregarlo.</li>
         <li>Los comentarios y los «me gusta» de los álbumes compartidos.</li>
-        <li>La unión entre una Live Photo y su video: se importan los dos, como elementos separados.</li>
+        <li>La conexión entre una Live Photo y su video: ambos se importan, pero como elementos separados.</li>
         <li>Lo que estaba en la papelera de Google.</li>
       </ul>
 
       <h2 id="interrumpida">Si se detiene a la mitad</h2>
-      <p>La importación continúa donde iba después de reiniciar, y puedes pausarla. Si el disco se llena, se pausa. Si desconectas el disco con los .zip, espera a que lo conectes de nuevo. Los archivos que fallaron aparecen en una lista y puedes reintentar solo esos.</p>
+      <p>Puedes pausar la importación cuando quieras, y si reinicias la app retoma justo donde iba. También se pausa sola si te quedas sin espacio en disco, y si desconectas el disco donde están los .zip, espera a que vuelvas a conectarlo. Si algún archivo falla, queda en una lista para que reintentes solo esos.</p>
 
       <h2 id="terminal">Desde la terminal</h2>
-      <p><code>bento import takeout takeout-*.zip --preview</code> muestra lo que se importaría. El mismo comando sin <code>--preview</code> lo importa. La <a href="https://github.com/invrnt/bento/blob/main/docs/user/es/cli.md">guía de la terminal</a> explica cómo instalarla y conectarla.</p>
+      <p>Si prefieres usar la terminal, <code>bento import takeout takeout-*.zip --preview</code> te muestra qué se va a importar; ejecuta el mismo comando sin <code>--preview</code> para importarlo. En la <a href="https://github.com/invrnt/bento/blob/main/docs/user/es/cli.md">guía de la terminal</a> tienes cómo instalarla y conectarla.</p>
 
       <h2 id="antes-de-borrar">Antes de borrar nada</h2>
-      <p>No borres tu biblioteca de Google Fotos justo después de importar. Mira en el resumen si hubo errores, abre algunas fotos viejas y varios álbumes, y espera a que Bento diga que todo está respaldado. Guarda tu <a href="https://github.com/invrnt/bento/blob/main/docs/user/es/kit-de-recuperacion.md">kit de recuperación</a>: sin él y sin tus dispositivos, nadie puede abrir tu nube.</p>
-      <p>Conserva los .zip, u otra copia, en un lugar que no dependa de Telegram ni de Bento. Telegram puede cambiar sus condiciones o limitar una cuenta, y Bento todavía no tiene una auditoría de seguridad externa.</p>
-      <p class="more-links"><a href="/google-photos/">¿Bento es una buena alternativa a Google Fotos para ti?</a> <a href="/security/">Qué ve cada parte</a></p>
+      <p>No borres tus fotos de Google justo al terminar. Revisa en el resumen si hubo errores, abre algunas fotos viejas y varios álbumes, y espera a que Bento diga que todo quedó respaldado. Guarda tu <a href="https://github.com/invrnt/bento/blob/main/docs/user/es/kit-de-recuperacion.md">kit de recuperación</a>: si pierdes el kit y tus dispositivos, nadie puede abrir tu nube.</p>
+      <p>Conserva los .zip, o una copia aparte, en un lugar que no dependa de Telegram ni de Bento. Telegram puede cambiar sus condiciones o limitar una cuenta, y Bento todavía no ha pasado por una auditoría de seguridad externa.</p>
+      <p class="more-links"><a href="/google-photos/">¿Te sirve Bento en lugar de Google Fotos?</a> <a href="/security/">Qué ve cada parte</a></p>
     </div>
   </div>
 </main>

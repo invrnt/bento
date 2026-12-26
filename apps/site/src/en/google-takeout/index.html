@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0c0e15" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
 <title>Import a Google Photos Takeout into an encrypted backup · Bento</title>
-<meta name="description" content="How to move your Google Photos library to Bento with Google Takeout: what is kept (dates, locations, favorites, albums), what is not, and how to check it.">
+<meta name="description" content="How to move your Google Photos library to Bento with Google Takeout: what comes over (dates, locations, favorites, albums), what doesn’t, and how to check.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="/en/google-takeout/">
 <link rel="alternate" hreflang="es" href="/google-takeout/">
@@ -19,7 +19,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="/en/google-takeout/">
 <meta property="og:title" content="Import a Google Photos Takeout into an encrypted backup · Bento">
-<meta property="og:description" content="How to move your Google Photos library to Bento with Google Takeout: what is kept (dates, locations, favorites, albums), what is not, and how to check it.">
+<meta property="og:description" content="How to move your Google Photos library to Bento with Google Takeout: what comes over (dates, locations, favorites, albums), what doesn’t, and how to check.">
 <meta property="og:image" content="/assets/social/og-en.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="/assets/social/og-en.jpg">
@@ -54,7 +54,7 @@
     <header class="page-header narrow">
       <span class="eyebrow">Leaving Google Photos</span>
       <h1 class="page-title">Import your Google Photos Takeout</h1>
-      <p class="page-lead">Google Takeout gives you your library as .zip files, with the dates and albums in separate files. Bento reads those files as they are and puts everything back together. Here is how to do it, and what does not come across.</p>
+      <p class="page-lead">Google Takeout exports your library as .zip files, with dates and albums split into separate files. Bento reads them as they are and puts everything back together.</p>
     </header>
 
     <div class="prose">
@@ -62,8 +62,8 @@
         <h2 id="on-this-page">On this page</h2>
         <ol>
           <li><a href="#steps">Step by step</a></li>
-          <li><a href="#kept">What is kept</a></li>
-          <li><a href="#not-kept">What does not come across</a></li>
+          <li><a href="#kept">What’s kept</a></li>
+          <li><a href="#not-kept">What doesn’t come over</a></li>
           <li><a href="#interrupted">If it stops halfway</a></li>
           <li><a href="#command-line">From the command line</a></li>
           <li><a href="#before-deleting">Before you delete anything</a></li>
@@ -72,42 +72,42 @@
 
       <h2 id="steps">Step by step</h2>
       <ol>
-        <li>Go to <strong>takeout.google.com</strong>, choose only <strong>Google Photos</strong> and the <strong>.zip</strong> format. Google prepares the export and tells you when it is ready.</li>
-        <li>Download <strong>every</strong> .zip file. A photo and the file with its date can end up in different ones, so don’t leave any out. You don’t need to unzip them.</li>
-        <li><a href="/en/#download">Install Bento</a> and open Settings › Backup › <strong>Import from Google Photos</strong>. On Android it is in the backup settings too.</li>
-        <li>Choose all the .zip files together. Bento first shows how many photos, videos, albums and favorites it found.</li>
-        <li>Press <strong>Import</strong>. You can close the window: it carries on in the background.</li>
+        <li>Go to <strong>takeout.google.com</strong>, select only <strong>Google Photos</strong>, and pick the <strong>.zip</strong> format. Google prepares the export and lets you know when it’s ready.</li>
+        <li>Download <strong>every</strong> .zip file. A photo and its date file can end up in different archives, so don’t skip any. No need to unzip them.</li>
+        <li><a href="/en/#download">Install Bento</a> and open Settings › Backup › <strong>Import from Google Photos</strong>. On Android, you’ll find it in backup settings too.</li>
+        <li>Select all the .zip files together. Before importing, Bento shows how many photos, videos, albums, and favorites it found.</li>
+        <li>Press <strong>Import</strong>. You can close the window; it keeps running in the background.</li>
       </ol>
-      <p>If you connected your Telegram, Bento encrypts what it imports and uploads it to your own account. That part can take days for a large library, because Telegram limits the speed. If you use Bento only on one computer, everything stays there.</p>
+      <p>If you connected your Telegram account, Bento encrypts what it imports and uploads it there. For a large library, that part can take days because Telegram limits the speed. If you’re using Bento on one computer without connecting Telegram, everything stays there.</p>
 
-      <h2 id="kept">What is kept</h2>
+      <h2 id="kept">What’s kept</h2>
       <ul>
-        <li><strong>The date of each photo.</strong> Bento uses the one inside the photo and, if there is none, the one in Google’s file.</li>
-        <li><strong>The location,</strong> with the same order: first the photo’s own, then Google’s.</li>
-        <li><strong>Favorites and albums.</strong> Two albums with the same name stay separate.</li>
+        <li><strong>Each photo’s date.</strong> Bento uses the date stored inside the photo, and falls back to Google’s file if it’s missing.</li>
+        <li><strong>Location,</strong> the same way: the photo’s own first, then Google’s.</li>
+        <li><strong>Favorites and albums.</strong> If two albums share a name, they stay separate.</li>
         <li><strong>Archived photos</strong> and edited copies.</li>
       </ul>
-      <p>Google repeats a photo in its year folder and in each album. Bento keeps it once and adds it to its albums. Anything you already had in Bento is not duplicated.</p>
+      <p>Google includes the same photo in its year folder and again in every album it belongs to. Bento stores it once and puts it in each album. Anything already in Bento won’t be duplicated either.</p>
 
-      <h2 id="not-kept">What does not come across</h2>
+      <h2 id="not-kept">What doesn’t come over</h2>
       <ul>
-        <li>Descriptions you wrote in Google Photos. Bento has no field for them yet.</li>
-        <li>Names of people and face groups. Bento does not do face recognition, and it is not planned.</li>
-        <li>Comments and likes in shared albums.</li>
-        <li>The link between a Live Photo and its video: both are imported, as two items.</li>
-        <li>What was in Google’s trash.</li>
+        <li>Descriptions you added in Google Photos. Bento doesn’t have a field for them yet.</li>
+        <li>People’s names and face groups. Bento doesn’t do face recognition, and there are no plans to add it.</li>
+        <li>Comments and likes from shared albums.</li>
+        <li>The pairing between a Live Photo and its video: both come over, just as two separate items.</li>
+        <li>Anything that was in Google’s trash.</li>
       </ul>
 
       <h2 id="interrupted">If it stops halfway</h2>
-      <p>The import continues where it was after a restart, and you can pause it. If the disk fills up, it pauses. If you unplug the drive with the .zip files, it waits for you to connect it again. Files that failed are listed, and you can retry only those.</p>
+      <p>You can pause the import anytime, and after a restart it picks up where it left off. It pauses on its own if your disk fills up, and if you unplug the drive holding the .zip files, it waits until you plug it back in. Any files that fail show up in a list so you can retry just those.</p>
 
       <h2 id="command-line">From the command line</h2>
-      <p><code>bento import takeout takeout-*.zip --preview</code> shows what would be imported. The same command without <code>--preview</code> imports it. The <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/cli.md">command-line guide</a> explains how to install and connect it.</p>
+      <p>If you’d rather use the command line, <code>bento import takeout takeout-*.zip --preview</code> shows what would be imported, and running the same command without <code>--preview</code> imports it. The <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/cli.md">command-line guide</a> walks through installing and connecting it.</p>
 
       <h2 id="before-deleting">Before you delete anything</h2>
-      <p>Don’t delete your Google Photos library right after importing. Check the summary for failed files, open some old photos and a few albums, and wait until Bento says everything is backed up. Save your <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/recovery-kit.md">recovery kit</a>: without it and without your devices, nobody can open your cloud.</p>
-      <p>Keep the .zip files, or another copy, somewhere that does not depend on Telegram or Bento. Telegram can change its terms or limit an account, and Bento has not had an external security audit yet.</p>
-      <p class="more-links"><a href="/en/google-photos/">Is Bento a good alternative to Google Photos for you?</a> <a href="/en/security/">What each party can see</a></p>
+      <p>Don’t delete anything from Google Photos right after the import finishes. Check the summary for failed files, open a few older photos and albums, and wait until Bento says everything is backed up. Save your <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/recovery-kit.md">recovery kit</a> too: without it and your devices, nobody can open your cloud.</p>
+      <p>Keep the .zip files, or another copy, somewhere that doesn’t rely on Telegram or Bento. Telegram can change its terms or restrict an account, and Bento hasn’t had an external security audit yet.</p>
+      <p class="more-links"><a href="/en/google-photos/">Can Bento replace Google Photos for you?</a> <a href="/en/security/">What each party can see</a></p>
     </div>
   </div>
 </main>
