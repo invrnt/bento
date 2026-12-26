@@ -59,6 +59,7 @@
     <string name="files_new_folder_created">Created “%1$s”</string>
     <string name="files_scan_prefix">Scan</string>
     <string name="files_scan_unavailable">The document scanner isn’t available on this phone.</string>
+    <string name="files_scan_needs_play_services">The document scanner needs Google Play services, which is missing or out of date on this phone.</string>
     <string name="files_folder_upload_started">Uploading the folder “%1$s”…</string>
     <string name="files_folder_upload_truncated">The folder is very large: its first %1$s files will be uploaded.</string>
     <string name="files_folder_upload_failed">That folder couldn’t be read.</string>

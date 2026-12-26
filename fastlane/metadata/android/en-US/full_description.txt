@@ -18,7 +18,7 @@
 <li>You need a Telegram account. Bento uses the Telegram API and is not affiliated with Telegram.</li>
 <li>"No storage limit" is not a contract: Telegram can change its terms. Keep another copy of anything irreplaceable.</li>
 <li>If you lose every device and your recovery kit, nobody can open your cloud.</li>
-<li>On the phone, text recognition in photos, the QR scanner and the document scanner use Google Play services when they are installed. Without them Bento still backs up, browses and searches by name, and you can type the pairing code instead of scanning it.</li>
+<li>On the phone, text recognition in photos and the document scanner use Google Play services when they are installed. Without them Bento still backs up, browses, scans QR codes and searches by name.</li>
 </ul>
 
 <p>Bento also runs on Linux, macOS and Windows. Website: https://bentocloud.app</p>

@@ -5,13 +5,18 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import dev.bento.engine.bridge.available
+import dev.bento.engine.di.PlatformEntryPoint
+import dev.bento.strings.R as StringsR
 
 /**
  * Launcher shortcuts `Subir fotos` and `Escanear documento` (product/android.md §7): opens the system photo picker or
@@ -42,6 +47,10 @@ class ShortcutActivity : ComponentActivity() {
     }
 
     private fun startScanner() {
+        if (!PlatformEntryPoint.get(this).playServices().available) {
+            explainAndOpenApp(StringsR.string.files_scan_needs_play_services)
+            return
+        }
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
@@ -49,8 +58,7 @@ class ShortcutActivity : ComponentActivity() {
             .build()
         GmsDocumentScanning.getClient(options).getStartScanIntent(this)
             .addOnSuccessListener { sender -> scan.launch(IntentSenderRequest.Builder(sender).build()) }
-            // No scanner module (no Play services): Archivos still offers every upload path.
-            .addOnFailureListener { openApp() }
+            .addOnFailureListener { explainAndOpenApp(StringsR.string.files_scan_unavailable) }
     }
 
     private fun forward(uris: List<Uri>) {
@@ -58,7 +66,9 @@ class ShortcutActivity : ComponentActivity() {
         finish()
     }
 
-    private fun openApp() {
+    /** Manifest shortcuts cannot be hidden: say why nothing was scanned. Archivos still offers every upload path. */
+    private fun explainAndOpenApp(@StringRes message: Int) {
+        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
         packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
         finish()
     }

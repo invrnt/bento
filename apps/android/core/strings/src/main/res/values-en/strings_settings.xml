@@ -67,6 +67,8 @@
     <string name="settings_ocr">Text in photos and documents</string>
     <string name="settings_ocr_summary">Read on the phone, only while charging and idle.</string>
     <string name="settings_ocr_explain">Bento reads the text in your photos and PDFs on this phone so you can search it. Nothing leaves the phone unencrypted. The change applies the next time Bento opens.</string>
+    <string name="settings_ocr_unavailable">Not available on this phone: it needs Google Play services.</string>
+    <string name="settings_ocr_unavailable_explain">Google Play services is missing or out of date on this phone, and Bento needs it to read the text in your photos and PDFs. Everything else works, and search finds the text your computer reads.</string>
     <!-- Telegram -->
     <string name="settings_inbox">Inbox</string>
     <string name="settings_inbox_title">“Bento · Inbox”</string>

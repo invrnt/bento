@@ -107,6 +107,15 @@ Bento busca versiones nuevas por su cuenta y te avisa con una tarjeta discreta y
 
 También puedes actualizar a mano: descarga el APK nuevo de la página de descarga e instálalo encima.
 
+## Teléfonos sin los servicios de Google Play
+
+Bento funciona en teléfonos sin los servicios de Google Play (GrapheneOS, LineageOS, /e/OS…): el respaldo, Fotos, Archivos, compartir, la sincronización, las actualizaciones y el lector de QR no los usan. Dos funciones sí:
+
+- **Texto en fotos y documentos:** el teléfono no puede leer el texto de tus fotos. Ajustes › Búsqueda te lo dice y el interruptor queda apagado. La búsqueda sigue funcionando por nombre, fecha y lugar, y también encuentra el texto que lee tu computador.
+- **Escanear documento:** no aparece en Archivos › Nuevo. El acceso directo del icono de la app te explica por qué y abre Bento.
+
+Si más adelante instalas, activas o actualizas los servicios de Google Play, cierra Bento y vuelve a abrirlo. Se leerán las fotos que añadas desde entonces; las que ya estaban en Bento no se vuelven a leer solas.
+
 ## Solución de problemas
 
 **El QR abre el navegador aunque Bento está instalado.** Pasa si escaneaste con una app que abre los enlaces en su propio navegador. En esa página toca **Abrir Bento**, o abre Bento › **Ya uso Bento en otro dispositivo** y escanea desde allí. Si te ocurre siempre, en Ajustes › Apps › Bento › Abrir de forma predeterminada comprueba que los enlaces de Bento estén activados.

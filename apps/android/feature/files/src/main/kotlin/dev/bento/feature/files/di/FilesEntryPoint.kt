@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.bento.data.upload.UploadCoordinator
+import dev.bento.engine.bridge.PlayServices
 import dev.bento.feature.files.ContentFiles
 import dev.bento.feature.files.FilesPreferences
 
@@ -21,6 +22,8 @@ interface FilesEntryPoint {
     fun preferences(): FilesPreferences
 
     fun uploads(): UploadCoordinator
+
+    fun playServices(): PlayServices
 
     companion object {
         fun get(

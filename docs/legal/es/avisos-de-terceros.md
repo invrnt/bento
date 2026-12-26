@@ -63,6 +63,14 @@ Bento se construye con componentes de código abierto. Esta lista resume los pri
 | `ort` (enlaces de ONNX Runtime para Rust) | MIT OR Apache-2.0 |
 | ONNX Runtime | MIT |
 
+### Aplicación Android
+
+| Componente | Licencia |
+|---|---|
+| AndroidX, Jetpack Compose | Apache-2.0 |
+| ZXing (lectura de códigos QR) | Apache-2.0 |
+| ML Kit (reconocimiento de texto y escáner de documentos, mediante los servicios de Google Play si están) | Términos del servicio de ML Kit |
+
 ### Interfaz
 
 | Componente | Licencia |

@@ -263,4 +263,17 @@ class SettingsUiTest {
         compose.onNodeWithText("Restablecer este teléfono").assertIsEnabled().performClick()
         assertEquals(1, reset)
     }
+
+    @Test
+    fun textInPhotosIsOffAndExplainedWithoutPlayServices() {
+        var state by mutableStateOf(SettingsUiState(phone = settings, ocrAvailable = false))
+        compose.setContent { BentoTheme { SearchPage(state, SettingsActions(), onBack = {}) } }
+        compose.onNodeWithText("Texto en fotos y documentos").assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithText("necesita los servicios de Google Play", substring = true).assertExists()
+        compose.onNodeWithText("Se lee en el teléfono", substring = true).assertDoesNotExist()
+
+        state = state.copy(ocrAvailable = true)
+        compose.onNodeWithText("Texto en fotos y documentos").assertIsOn().assertIsEnabled()
+        compose.onNodeWithText("servicios de Google Play", substring = true).assertDoesNotExist()
+    }
 }

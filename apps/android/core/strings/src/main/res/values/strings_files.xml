@@ -61,6 +61,7 @@
     <string name="files_new_folder_created">Se creó «%1$s»</string>
     <string name="files_scan_prefix">Escaneo</string>
     <string name="files_scan_unavailable">El escáner de documentos no está disponible en este teléfono.</string>
+    <string name="files_scan_needs_play_services">El escáner de documentos necesita los servicios de Google Play, que en este teléfono faltan o no están al día.</string>
     <string name="files_folder_upload_started">Subiendo la carpeta «%1$s»…</string>
     <string name="files_folder_upload_truncated">La carpeta es muy grande: se subirán sus primeros %1$s archivos.</string>
     <string name="files_folder_upload_failed">No se pudo leer esa carpeta.</string>

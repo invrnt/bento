@@ -63,6 +63,14 @@ Bento is built with open-source components. This list summarizes the main ones; 
 | `ort` (ONNX Runtime bindings for Rust) | MIT OR Apache-2.0 |
 | ONNX Runtime | MIT |
 
+### Android app
+
+| Component | License |
+|---|---|
+| AndroidX, Jetpack Compose | Apache-2.0 |
+| ZXing (QR code reading) | Apache-2.0 |
+| ML Kit (text recognition and document scanner, through Google Play services when present) | ML Kit Terms of Service |
+
 ### Interface
 
 | Component | License |

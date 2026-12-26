@@ -22,7 +22,10 @@ import dagger.assisted.AssistedInject
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineHolder
 import dev.bento.engine.WorkerRunResult
+import dev.bento.engine.bridge.Ocr
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 
 /** One background run: hold `work:<name>`, drain until the budget, decide what comes next. */
 internal suspend fun BentoEngine.heldRun(
@@ -105,9 +108,11 @@ class OcrWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val engine: BentoEngine,
-    private val scheduler: BackgroundScheduler
+    private val scheduler: BackgroundScheduler,
+    private val ocr: Ocr
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        runInterruptible(Dispatchers.IO) { ocr.prepare() }
         val next = engine.heldRun("ocr", BUDGET_MS, kinds = listOf("ocr"))
         return scheduler.apply(next, BackgroundScheduler.OCR) { delay -> scheduler.enqueueOcr(delay) }
     }

@@ -67,6 +67,8 @@
     <string name="settings_ocr">Texto en fotos y documentos</string>
     <string name="settings_ocr_summary">Se lee en el teléfono, solo mientras carga y no lo usas.</string>
     <string name="settings_ocr_explain">Bento lee el texto de tus fotos y PDF en este teléfono para que puedas buscarlo. Nada sale del teléfono sin cifrar. El cambio se aplica la próxima vez que se abra Bento.</string>
+    <string name="settings_ocr_unavailable">No disponible en este teléfono: necesita los servicios de Google Play.</string>
+    <string name="settings_ocr_unavailable_explain">Este teléfono no tiene los servicios de Google Play o no están al día, y Bento los necesita para leer el texto de tus fotos y PDF. Todo lo demás funciona, y la búsqueda encuentra el texto que lea tu computador.</string>
     <!-- Telegram -->
     <string name="settings_inbox">Bandeja</string>
     <string name="settings_inbox_title">«Bento · Bandeja»</string>

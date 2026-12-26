@@ -24,9 +24,8 @@ small team has. There are no dates on purpose.
 
 ## Next
 
-- More ways to install: Flatpak and AppImage for Linux ([#69](https://github.com/invrnt/bento/issues/69)), F-Droid
-  ([#68](https://github.com/invrnt/bento/issues/68)) and Google Play for Android, and Android phones without Google
-  Play Services ([#156](https://github.com/invrnt/bento/issues/156)).
+- More ways to install: Flatpak for Linux ([#69](https://github.com/invrnt/bento/issues/69); the x64 AppImage ships since
+  0.6.0), F-Droid ([#68](https://github.com/invrnt/bento/issues/68)) and Google Play for Android.
 - Search by meaning on Android, embedding only the query on the phone
   ([smart search, Android decision](docs/design/smart-search.md#android-decision)).
 - An external security audit of the encryption and pairing protocols before 1.0 ([threat model](docs/security/threat-model.md)).

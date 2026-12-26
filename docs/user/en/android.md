@@ -109,6 +109,15 @@ Bento checks for new versions on its own and tells you with a calm card and in S
 
 You can also update by hand: download the new APK from the download page and install it over the current one.
 
+## Phones without Google Play services
+
+Bento works on phones without Google Play services (GrapheneOS, LineageOS, /e/OS…): backup, Photos, Files, sharing, sync, updates and the QR scanner don’t use them. Two features do:
+
+- **Text in photos and documents:** the phone can’t read the text in your photos. Settings › Search says so and the switch stays off. Search still works by name, date and place, and also finds the text your computer reads.
+- **Scan document:** it doesn’t appear in Files › New. The app icon’s shortcut tells you why and opens Bento.
+
+If you install, turn on or update Google Play services later, close and reopen Bento. Photos added from then on are read; those that were already in Bento are not read again by themselves.
+
 ## Troubleshooting
 
 **The QR code opens the browser even though Bento is installed.** This happens when you scan with an app that opens links in its own browser. Tap **Open Bento** on that page, or open Bento › **I already use Bento on another device** and scan from there. If it always happens, check Settings › Apps › Bento › Open by default and make sure Bento’s links are turned on.

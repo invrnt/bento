@@ -9,8 +9,11 @@ import dev.bento.engine.bridge.DeviceKeyLostException
 import dev.bento.engine.bridge.KeyWrapping
 import dev.bento.engine.bridge.MediaStoreSource
 import dev.bento.engine.bridge.MediaTools
+import dev.bento.engine.bridge.ModuleState
 import dev.bento.engine.bridge.Notifier
 import dev.bento.engine.bridge.Ocr
+import dev.bento.engine.bridge.PlayServices
+import dev.bento.engine.bridge.PlayServicesStatus
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** JVM fakes for every host bridge (architecture/android-runtime.md §5.1: "every bridge has a fake"). */
@@ -73,6 +76,23 @@ class FakeOcr(var text: String = "Factura 123") : Ocr {
 
     override fun recognize(source: String, maxSide: Int): String =
         """{"text":"$text","language":"es","lines":[{"text":"$text","box":[0,0,10,10],"confidence":0.9}]}"""
+}
+
+class FakePlayServices(
+    var status: PlayServicesStatus = PlayServicesStatus.Available,
+    var module: ModuleState = ModuleState.Ready
+) : PlayServices {
+    /** The `waitMs` of every [requestTextRecognition] call. */
+    val waits = mutableListOf<Long>()
+
+    override fun status(): PlayServicesStatus = status
+
+    override fun textRecognition(): ModuleState = module
+
+    override fun requestTextRecognition(waitMs: Long): ModuleState {
+        waits += waitMs
+        return module
+    }
 }
 
 class FakeMediaStoreSource(

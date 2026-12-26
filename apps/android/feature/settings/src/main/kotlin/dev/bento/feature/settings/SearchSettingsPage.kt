@@ -22,14 +22,28 @@ fun SearchPage(state: SettingsUiState, actions: SettingsActions, onBack: (() -> 
         SettingsGroup {
             SwitchRow(
                 stringResource(StringsR.string.settings_ocr),
-                checked = state.phone?.ocrEnabled ?: true,
+                checked = state.ocrAvailable && (state.phone?.ocrEnabled ?: true),
                 onCheckedChange = actions.onOcr,
-                summary = stringResource(StringsR.string.settings_ocr_summary),
+                summary = stringResource(
+                    if (state.ocrAvailable) {
+                        StringsR.string.settings_ocr_summary
+                    } else {
+                        StringsR.string.settings_ocr_unavailable
+                    }
+                ),
                 icon = BentoIcons.TextSearch,
-                enabled = state.phone != null
+                enabled = state.phone != null && state.ocrAvailable
             )
         }
-        SettingsNote(stringResource(StringsR.string.settings_ocr_explain))
+        SettingsNote(
+            stringResource(
+                if (state.ocrAvailable) {
+                    StringsR.string.settings_ocr_explain
+                } else {
+                    StringsR.string.settings_ocr_unavailable_explain
+                }
+            )
+        )
         if (state.failed) {
             Callout(
                 Modifier.padding(horizontal = 16.dp),

@@ -1,4 +1,4 @@
-# Android emulator journeys: builds the x86_64 debug, androidTest and :smoke APKs once, then runs all 9 journey lanes
+# Android emulator journeys: builds the x86_64 debug, androidTest and :smoke APKs once, then runs all 10 journey lanes
 # in parallel on ubuntu-24.04 KVM runners (mirroring `scripts/local-ci.sh --journeys`). See docs/dev/ci.md.
 name: Android Journeys
 
@@ -104,6 +104,10 @@ jobs:
             needs_host: false
           - id: smoke
             needs_host: false
+          # AOSP image: no Google Play services, like de-Googled phones.
+          - id: no-play-services
+            needs_host: false
+            image: default
           - id: backup
             needs_host: true
           - id: photo-backup
@@ -120,6 +124,7 @@ jobs:
             needs_host: true
     env:
       AVD: bento_spike_api35
+      IMAGE: ${{ matrix.image || 'google_apis' }}
       ANDROID_AVD_HOME: /home/runner/.android/avd
       BENTO_EMULATOR_GPU: swiftshader_indirect
       EMU_MEMORY: "3072"
@@ -138,7 +143,7 @@ jobs:
         run: |
           test -n "${ANDROID_HOME:-}" || { echo "ANDROID_HOME is not set" >&2; exit 1; }
           echo "emu_dir=$ANDROID_HOME/emulator" >> "$GITHUB_OUTPUT"
-          echo "sysimg_dir=$ANDROID_HOME/system-images/android-35/google_apis/x86_64" >> "$GITHUB_OUTPUT"
+          echo "sysimg_dir=$ANDROID_HOME/system-images/android-35/$IMAGE/x86_64" >> "$GITHUB_OUTPUT"
 
       - name: Cache Android emulator and API 35 system image
         id: sysimg
@@ -147,14 +152,14 @@ jobs:
           path: |
             ${{ steps.sdk.outputs.emu_dir }}
             ${{ steps.sdk.outputs.sysimg_dir }}
-          key: android-emu-api35-google-apis-x86_64-v2
+          key: android-emu-api35-${{ matrix.image || 'google-apis' }}-x86_64-v2
 
       - name: Install Android emulator and API 35 system image (cache miss)
         if: steps.sysimg.outputs.cache-hit != 'true'
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           (yes || true) | "$sdkmanager" --licenses > /dev/null
-          (yes || true) | "$sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+          (yes || true) | "$sdkmanager" "emulator" "system-images;android-35;$IMAGE;x86_64" > /dev/null
 
       - name: Create AVD
         run: |
@@ -163,7 +168,7 @@ jobs:
             --force \
             --name "$AVD" \
             --path "$ANDROID_AVD_HOME/$AVD.avd" \
-            --package "system-images;android-35;google_apis;x86_64" \
+            --package "system-images;android-35;$IMAGE;x86_64" \
             --device pixel_7
           cfg="$ANDROID_AVD_HOME/$AVD.avd/config.ini"
           test -f "$cfg"
@@ -266,6 +271,11 @@ jobs:
               skip+=",dev.bento.app.PhotoBackupJourneysTest,dev.bento.app.TrustJourneysTest"
               skip+=",dev.bento.app.FilesJourneysTest,dev.bento.app.SpacesJourneysTest"
               run_direct_instrument "$test_apk" -e notClass "$skip" \
+                dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner
+              ;;
+            no-play-services)
+              run_direct_instrument "$test_apk" -e bento.noPlayServices true \
+                -e class dev.bento.app.NoPlayServicesTest,dev.bento.app.EngineSmokeTest \
                 dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner
               ;;
             smoke)

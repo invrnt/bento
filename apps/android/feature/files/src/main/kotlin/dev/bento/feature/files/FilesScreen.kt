@@ -34,8 +34,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
 import dev.bento.api.generated.DriveItemResponse
 import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.UploadsState
@@ -44,6 +42,7 @@ import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.trace.InteractionTrace
+import dev.bento.engine.bridge.available
 import dev.bento.feature.files.di.FilesEntryPoint
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.delay
@@ -119,9 +118,7 @@ fun FilesScreen(
             delay(AUDIO_TICK_MS)
         }
     }
-    val scanAvailable = remember(context) {
-        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
-    }
+    val scanAvailable = remember(entry) { entry?.playServices()?.available == true }
     CompositionLocalProvider(LocalBentoImageLoader provides entry?.imageLoader()) {
         FilesContent(
             state = state,

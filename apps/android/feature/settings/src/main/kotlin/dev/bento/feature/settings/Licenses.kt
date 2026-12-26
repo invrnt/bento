@@ -23,6 +23,7 @@ object OssLicenses {
         OssComponent("Coil", "Apache License 2.0"),
         OssComponent("AndroidX Media3", "Apache License 2.0"),
         OssComponent("ML Kit (text recognition, document scanner)", "ML Kit Terms of Service"),
+        OssComponent("ZXing", "Apache License 2.0"),
         OssComponent("JNA", "Apache License 2.0 / LGPL 2.1"),
         OssComponent("UniFFI", "MPL 2.0"),
         OssComponent("Tokio, Axum, Tower, Hyper", "MIT License"),
