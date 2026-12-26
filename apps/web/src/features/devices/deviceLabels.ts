@@ -1,17 +1,19 @@
 import type { LucideIcon } from "lucide-react";
-import { Computer, Laptop, Monitor, MonitorSmartphone } from "lucide-react";
+import { Computer, Laptop, Monitor, MonitorSmartphone, Smartphone } from "lucide-react";
 import type { Device } from "../../api/devices";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { formatLongDate, formatRelativeTime, tf } from "../onboarding/format";
 
 const platformKeys: Record<string, MessageKey> = {
+  android: "devices.platform.android",
   linux: "devices.platform.linux",
   macos: "devices.platform.macos",
   windows: "devices.platform.windows",
 };
 
 const platformIcons: Record<string, LucideIcon> = {
+  android: Smartphone,
   linux: Computer,
   macos: Laptop,
   windows: Monitor,
