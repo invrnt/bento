@@ -104,22 +104,22 @@ Todo color se define en OKLCH con `light-dark()` y se cambia con `color-scheme` 
 - `primary` reemplaza a `accent` como fondo del botón principal. `accent` sigue para selección, foco, enlaces, progreso y navegación activa dentro del compartimento.
 - Los neutros oscuros (§4.1) pasan de índigo a cálidos en v2, para que la caja sea una sola madera; se cambian en la fase 2, junto con el marco.
 
-### 4.1 Neutros: washi de día, índigo de noche
+### 4.1 Neutros: washi de día, madera de noche
 
-De día la bandeja es papel *washi* cálido; de noche, tela teñida de índigo.
+De día la bandeja es papel *washi* cálido; de noche, la madera oscura de la laca (v2; en v1 era tela teñida de índigo).
 
 | Token | Uso | Claro | Oscuro |
 | --- | --- | --- | --- |
-| `tray` | Bandeja: fondo de la app y de la barra lateral | `#f5f2ee` | `#0c0e15` |
-| `surface` | Compartimento principal (panel de contenido) | `#fdfdfb` | `#13161d` |
-| `raised` | Tarjetas, menús, diálogos, campos | `#ffffff` | `#1b1e26` |
-| `subtle` | Fondos suaves, pies de diálogo, cabeceras de tabla | `#f7f5f2` | `#191c23` |
-| `sunken` | Pozos: miniaturas vacías, pistas de controles | `#efece8` | `#0e1017` |
+| `tray` | Bandeja: fondo de la app y de la barra lateral | `#f5f2ee` | `#0e0c09` |
+| `surface` | Compartimento principal (panel de contenido) | `#fdfdfb` | `#141210` |
+| `raised` | Tarjetas, menús, diálogos, campos | `#ffffff` | `#1e1b18` |
+| `subtle` | Fondos suaves, pies de diálogo, cabeceras de tabla | `#f7f5f2` | `#191714` |
+| `sunken` | Pozos: miniaturas vacías, pistas de controles | `#efece8` | `#0f0d0b` |
 | `hover` / `pressed` | Capas translúcidas de interacción | tinta 5,5 % / 9 % | blanco 6 % / 10 % |
-| `line` / `line-strong` | Bordes finos / bordes con énfasis | `#e2dfdb` / `#d4d0ca` | `#272a32` / `#363a44` |
-| `ink` | Texto principal (*sumi*) | `#221d18` | `#eff0f4` |
-| `ink-muted` | Texto secundario (≥ 5,6:1) | `#655f59` | `#a5a9b2` |
-| `ink-subtle` | Placeholders, metadatos, íconos inactivos | `#7f7973` | `#7c808a` |
+| `line` / `line-strong` | Bordes finos / bordes con énfasis | `#e2dfdb` / `#d4d0ca` | `#2b2723` / `#3c3732` |
+| `ink` | Texto principal (*sumi*) | `#221d18` | `#f1ece5` |
+| `ink-muted` | Texto secundario (≥ 5,6:1) | `#655f59` | `#afa8a0` |
+| `ink-subtle` | Placeholders, metadatos, íconos inactivos | `#7f7973` | `#857f78` |
 
 ### 4.2 Ai (índigo): el color de la interacción
 
