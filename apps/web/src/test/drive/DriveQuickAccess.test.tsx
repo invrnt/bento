@@ -162,9 +162,9 @@ describe("DriveQuickAccess", () => {
     expect(onUnpin).toHaveBeenCalledWith("f1");
   });
 
-  it("hints how to pin when there are no pinned folders", () => {
+  it("keeps quiet when there are no pinned folders", () => {
     renderQuick({ pinned: [], recent, starred: [] });
-    expect(screen.getByText("Fija carpetas con clic derecho › Fijar o arrastrándolas a «Fijadas»")).toBeInTheDocument();
+    expect(screen.queryByText(/Fija carpetas/)).not.toBeInTheDocument();
     expect(screen.queryByText("Carpetas fijadas")).not.toBeInTheDocument();
   });
 });

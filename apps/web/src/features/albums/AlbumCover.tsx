@@ -10,7 +10,7 @@ export type AlbumCoverProps = {
   src?: string;
 };
 
-/** Album cover with a branded fallback tile; decorative because the album title is always next to it. */
+/** Album cover with a quiet fallback well (brand.md §12); decorative because the album title is always next to it. */
 export function AlbumCover({ className, compact = false, src }: AlbumCoverProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const showImage = Boolean(src) && src !== failedSrc;
@@ -27,7 +27,7 @@ export function AlbumCover({ className, compact = false, src }: AlbumCoverProps)
           src={src}
         />
       ) : (
-        <div className="grid size-full place-items-center bg-kind-image-soft text-kind-image">
+        <div className="grid size-full place-items-center text-ink-subtle">
           <div className="flex flex-col items-center gap-1.5">
             <SquareLibrary aria-hidden="true" className={compact ? "size-6" : "size-7"} strokeWidth={1.5} />
             {compact ? null : <span className="text-xs font-medium">{t("albums.emptyCover")}</span>}

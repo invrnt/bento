@@ -2,7 +2,9 @@
 
 > **Todo en su lugar.** Tu nube privada, ordenada como una caja bento.
 
-Este documento es la fuente de verdad de la identidad visual y verbal de Bento. Los tokens viven en `apps/web/src/styles/tokens.css`; los primitivos en `apps/web/src/components`. Si algo de la UI contradice este documento, el documento manda (o se actualiza primero).
+Este documento es la fuente de verdad de la identidad visual y verbal de Bento.
+
+> **Versión 2: Laca (diciembre de 2026).** La app pasa a ser la caja del logo: un marco de laca oscura que sostiene compartimentos de papel, con la tinta como color de acción. Las reglas marcadas *v2* son el destino; los componentes se migran por fases (§16) y, mientras tanto, conviven con las de la versión 1. Los tokens viven en `apps/web/src/styles/tokens.css`; los primitivos en `apps/web/src/components`. Si algo de la UI contradice este documento, el documento manda (o se actualiza primero).
 
 ---
 
@@ -18,6 +20,17 @@ Una caja bento es la idea de orden más bella que existe para lo cotidiano: un r
 | **Artesanal** | Detalles cuidados: radios anidados, sombras teñidas, tipografía precisa, textos bien escritos. |
 
 **Promesa:** abrir Bento debe sentirse como abrir una caja bien hecha: todo está donde esperas.
+
+### Laca (v2)
+
+La interfaz *es* la caja del logo y de la portada del sitio: un **marco de laca** (*urushi*) oscuro, donde viven la navegación y la marca, sostiene **compartimentos de papel** (*washi*) donde vive el contenido. Seis principios:
+
+1. **La caja sostiene, el compartimento muestra.** Navegación en la laca; contenido en el compartimento. Nunca tarjetas dentro de tarjetas.
+2. **Tinta para actuar, índigo para señalar.** La acción principal de cada zona es `primary` (tinta). El índigo (`accent`) dice "estás aquí", "esto está seleccionado", foco, enlaces y progreso.
+3. **El contenido primero.** Fotos sin marco, archivos en listas limpias, sin ayudas fijas que ocupen espacio permanente.
+4. **Silencio por defecto.** Los estados técnicos (indexado, miniaturas, texto en imágenes) viven en Actividad. En el resto de pantallas solo aparece lo que pide una acción.
+5. **Una sola ume.** El bermellón es el logo y el favorito. Nada más (§4.3).
+6. **Un sistema, tres superficies.** Escritorio, Android y sitio usan los mismos tokens, nombres y navegación.
 
 ---
 
@@ -76,26 +89,41 @@ La marca es una **caja lacada con tres compartimentos** y un único punto bermel
 
 Todo color se define en OKLCH con `light-dark()` y se cambia con `color-scheme` en `<html>`. **La paleta por defecto de Tailwind está desactivada**: en componentes solo existen los tokens de abajo (`bg-surface`, `text-ink-muted`, `border-line`…). Nunca se escribe un hex, `slate-*`, `teal-*`, etc.
 
-### 4.1 Neutros: washi de día, índigo de noche
-
-De día la bandeja es papel *washi* cálido; de noche, tela teñida de índigo.
+### 4.0 Laca: el marco y la acción (v2)
 
 | Token | Uso | Claro | Oscuro |
 | --- | --- | --- | --- |
-| `tray` | Bandeja: fondo de la app y de la barra lateral | `#f5f2ee` | `#0c0e15` |
-| `surface` | Compartimento principal (panel de contenido) | `#fdfdfb` | `#13161d` |
-| `raised` | Tarjetas, menús, diálogos, campos | `#ffffff` | `#1b1e26` |
-| `subtle` | Fondos suaves, pies de diálogo, cabeceras de tabla | `#f7f5f2` | `#191c23` |
-| `sunken` | Pozos: miniaturas vacías, pistas de controles | `#efece8` | `#0e1017` |
+| `lacquer` | Marco de la app: barra lateral, barra superior en móvil | `#221d18` | `#0b0906` |
+| `lacquer-raised` | Ítem activo y controles sobre la laca | `#302a24` | `#191511` |
+| `lacquer-line` | Divisores sobre la laca | blanco 10 % | blanco 9 % |
+| `on-lacquer` / `on-lacquer-muted` | Texto e íconos sobre la laca (≥ 5:1 sobre `lacquer-raised`) | `#f1ece5` / `#a49d95` | igual |
+| `primary` / `primary-hover` | Botón principal (una por zona), barra de selección flotante | `#221d18` / `#352f29` | `#f1ece5` / `#dcd7ce` |
+| `on-primary` | Texto sobre `primary` | `#fbfaf7` | `#1a1510` |
+
+- En claro, la laca es la misma de la caja de la portada del sitio; en oscuro baja a casi negro y el compartimento queda un paso más claro, como una caja vista de noche.
+- `primary` reemplaza a `accent` como fondo del botón principal. `accent` sigue para selección, foco, enlaces, progreso y navegación activa dentro del compartimento.
+- Los neutros oscuros (§4.1) pasan de índigo a cálidos en v2, para que la caja sea una sola madera; se cambian en la fase 2, junto con el marco.
+
+### 4.1 Neutros: washi de día, madera de noche
+
+De día la bandeja es papel *washi* cálido; de noche, la madera oscura de la laca (v2; en v1 era tela teñida de índigo).
+
+| Token | Uso | Claro | Oscuro |
+| --- | --- | --- | --- |
+| `tray` | Bandeja: fondo de la app y de la barra lateral | `#f5f2ee` | `#0e0c09` |
+| `surface` | Compartimento principal (panel de contenido) | `#fdfdfb` | `#141210` |
+| `raised` | Tarjetas, menús, diálogos, campos | `#ffffff` | `#1e1b18` |
+| `subtle` | Fondos suaves, pies de diálogo, cabeceras de tabla | `#f7f5f2` | `#191714` |
+| `sunken` | Pozos: miniaturas vacías, pistas de controles | `#efece8` | `#0f0d0b` |
 | `hover` / `pressed` | Capas translúcidas de interacción | tinta 5,5 % / 9 % | blanco 6 % / 10 % |
-| `line` / `line-strong` | Bordes finos / bordes con énfasis | `#e2dfdb` / `#d4d0ca` | `#272a32` / `#363a44` |
-| `ink` | Texto principal (*sumi*) | `#221d18` | `#eff0f4` |
-| `ink-muted` | Texto secundario (≥ 5,6:1) | `#655f59` | `#a5a9b2` |
-| `ink-subtle` | Placeholders, metadatos, íconos inactivos | `#7f7973` | `#7c808a` |
+| `line` / `line-strong` | Bordes finos / bordes con énfasis | `#e2dfdb` / `#d4d0ca` | `#2b2723` / `#3c3732` |
+| `ink` | Texto principal (*sumi*) | `#221d18` | `#f1ece5` |
+| `ink-muted` | Texto secundario (≥ 5,6:1) | `#655f59` | `#afa8a0` |
+| `ink-subtle` | Placeholders, metadatos, íconos inactivos | `#7f7973` | `#857f78` |
 
 ### 4.2 Ai (índigo): el color de la interacción
 
-`accent` significa "puedes actuar aquí" o "estás aquí": botón primario, foco, selección, navegación activa, progreso, enlaces.
+`accent` significa "estás aquí" o "esto está elegido": foco, selección, navegación activa, progreso, enlaces. En v1 también era el fondo del botón primario; en v2 ese papel pasa a `primary` (§4.0).
 
 | Token | Claro | Oscuro |
 | --- | --- | --- |
@@ -173,6 +201,11 @@ Los tipos de archivo usan un color "alimento" cada uno, siempre como ícono `kin
 | `text-3xl` | 32 / 38 | Cifras destacadas (Trabajos) |
 
 No se escala el texto con el ancho de la ventana.
+
+**v2:**
+- Título de página a 26 px / 600 / −0,025 em, el mismo trazo que los titulares del sitio. El sitio usa 40–72 px solo en portadas; la app nunca.
+- Etiquetas y encabezados de grupo siempre en *sentence case*: nada de MAYÚSCULAS con tracking (`tracking-caps` queda en desuso).
+- Tamaños de archivo en Geist Mono con `tabular-nums`; fechas y horas en Geist.
 
 ---
 
@@ -261,6 +294,8 @@ Tranquilo y preciso: las cosas "se asientan" en su compartimento.
 └─────────────────────────────────────────────────────────────┘
 ```
 
+**v2 (Laca):** la bandeja pasa a ser `lacquer`. La barra lateral queda sobre la laca con texto `on-lacquer`; el compartimento (`surface`) se separa del marco 8 px por arriba, abajo y a la derecha, con radio 16 px. Ítem activo = `lacquer-raised` + texto `on-lacquer`, sin sombra. Un solo lugar para el estado: la píldora de la barra superior (la cuenta del pie no repite "Necesita tu atención"). El selector de tema vive solo en Ajustes. En móvil, la barra superior (logo, búsqueda, cuenta) es laca y el compartimento sube sobre ella con las esquinas superiores redondeadas.
+
 - **Barra lateral** sobre la bandeja, sin superficie propia. Grupos: *Biblioteca*, *Archivos*, *Sistema*. Ítem activo = superficie `raised` + sombra `sm` + ícono en `accent-ink`. Al pie, el selector de tema (Automático / Claro / Oscuro).
 - **Barra superior** dentro del compartimento: búsqueda global (`Ctrl/⌘ K`) y la píldora de estado de trabajos, siempre visible y enlazada a Trabajos.
 - **Móvil (< 768 px):** el compartimento ocupa toda la pantalla; la barra lateral pasa a cajón (botón de menú, `Escape` y clic fuera lo cierran).
@@ -305,6 +340,9 @@ Utilidades CSS: `focus-ring` (anillo de foco de 2 px en `focus`), `focus-ring-wi
 - **Búsqueda y Documentos:** campo grande con filtros compactos en una fila; resultados agrupados por tipo con miniatura, título, motivo de coincidencia (con ícono `Sparkles` en `accent-ink`) y relevancia como barra.
 - **Trabajos:** cifras en una cuadrícula bento (activos destacados), tabla con insignias de estado con punto (`pulse` en ejecución) y reintento explícito.
 - **Ajustes:** navegación de categorías a la izquierda; "Resumen" como cuadrícula de tarjetas de salud; barra flotante de cambios sin guardar.
+- **v2, menos ruido en Drive:** una sola barra (ruta, buscar, ordenar, vista) bajo el título; sin ayudas fijas ("Fija carpetas…" pasa a un estado vacío o a un tooltip); Recientes y Acceso rápido no se repiten; vista de lista por defecto, con ícono de tipo de 30 px.
+- **v2, Álbumes:** la portada es la primera foto mientras nadie elija otra; el estado sin portada es un pozo `sunken` neutro, nunca un color pleno.
+- **v2, estados técnicos:** "Indexado", "Indexando" y similares no aparecen en tarjetas ni en el visor; solo en Actividad y en el panel de información.
 - **Primer inicio:** diálogo `rounded-2xl` con el logo, pasos numerados y opciones como tarjetas seleccionables (`accent-soft` + borde `accent` cuando están activas).
 
 ---
@@ -338,3 +376,18 @@ Utilidades CSS: `focus-ring` (anillo de foco de 2 px en `focus`), `focus-ring-wi
 - [ ] Textos en el diccionario, con tildes y en *sentence case*.
 - [ ] Estados vacío, carga y error cubiertos.
 - [ ] Funciona en claro, oscuro y a 360 px de ancho.
+- [ ] *v2:* la acción principal usa `primary`; `accent` solo señala.
+- [ ] *v2:* nada de mayúsculas con tracking; ninguna ayuda fija que ocupe espacio permanente.
+- [ ] *v2:* ningún estado técnico fuera de Actividad y del panel de información.
+
+---
+
+## 16. Migración a Laca
+
+Fases, cada una con capturas en claro, oscuro y móvil antes de fusionarse:
+
+1. **Fundamentos (hecho).** Esta versión del documento y los tokens `lacquer*`, `on-lacquer*` y `primary*` en `tokens.css`, generados también para Android. El sitio replica los tokens y `apps/site/test/tokens.test.mjs` falla si se separan.
+2. **Marco y primitivos web (hecho).** Marco de laca (`lacquer`, utilidad en `index.css`) con la barra lateral y la barra superior móvil; botón principal en `primary`; noche cálida en web, sitio y Android; selector de tema solo en Ajustes.
+3. **Pantallas web (en curso).** Hecho: portadas de álbum, Drive sin ayudas fijas ni duplicados, estados técnicos solo en Actividad, etiquetas en *sentence case*. Falta: barra única de Drive y vista de lista por defecto, Búsqueda y Documentos, Ajustes.
+4. **Android.** `primary`/`onPrimary` de Material pasan a `primary`/`on-primary`; misma navegación que la web; capturas Roborazzi nuevas.
+5. **Sitio.** La página de versiones como primer uso del sistema.

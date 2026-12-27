@@ -270,7 +270,7 @@ export function FailureList({ items, onRetry, pendingId }: FailureListProps) {
 
 export function SectionTitle({ children, id }: { children: string; id: string }) {
   return (
-    <h2 className="mb-1.5 text-xs font-medium tracking-wide text-ink-muted uppercase" id={id}>
+    <h2 className="mb-1.5 text-sm font-medium text-ink-muted" id={id}>
       {children}
     </h2>
   );

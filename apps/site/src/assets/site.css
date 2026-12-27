@@ -108,18 +108,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --tray: oklch(0.165 0.014 268);
-    --surface: oklch(0.2 0.015 268);
-    --raised: oklch(0.235 0.016 268);
-    --subtle: oklch(0.225 0.015 268);
-    --sunken: oklch(0.175 0.014 268);
+    --tray: oklch(0.155 0.006 70);
+    --surface: oklch(0.185 0.006 70);
+    --raised: oklch(0.225 0.008 70);
+    --subtle: oklch(0.205 0.007 70);
+    --sunken: oklch(0.16 0.006 70);
     --hover: oklch(1 0 0 / 0.06);
     --pressed: oklch(1 0 0 / 0.1);
-    --line: oklch(0.285 0.016 268);
-    --line-strong: oklch(0.35 0.018 268);
-    --ink: oklch(0.955 0.005 268);
-    --ink-muted: oklch(0.735 0.014 268);
-    --ink-subtle: oklch(0.6 0.015 268);
+    --line: oklch(0.275 0.009 70);
+    --line-strong: oklch(0.34 0.011 70);
+    --ink: oklch(0.945 0.011 80);
+    --ink-muted: oklch(0.735 0.014 75);
+    --ink-subtle: oklch(0.6 0.013 72);
     --accent: oklch(0.555 0.19 268);
     --accent-hover: oklch(0.6 0.19 268);
     --accent-soft: oklch(0.3 0.07 268);
@@ -148,11 +148,11 @@
     --kind-audio-soft: oklch(0.3 0.06 0);
     --kind-archive: oklch(0.74 0.06 65);
     --kind-archive-soft: oklch(0.29 0.025 65);
-    --kind-text: oklch(0.735 0.014 268);
-    --kind-text-soft: oklch(0.26 0.015 268);
+    --kind-text: oklch(0.735 0.014 75);
+    --kind-text-soft: oklch(0.26 0.009 70);
 
-    --lacquer: oklch(0.255 0.02 268);
-    --lacquer-raised: oklch(0.3 0.022 268);
+    --lacquer: oklch(0.255 0.012 70);
+    --lacquer-raised: oklch(0.3 0.014 70);
     --lacquer-line: oklch(1 0 0 / 0.09);
     --cloth: oklch(0.45 0.15 268);
     --cloth-deep: oklch(0.37 0.13 268);

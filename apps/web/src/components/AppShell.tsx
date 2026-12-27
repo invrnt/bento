@@ -10,7 +10,6 @@ import { IconButton } from "./IconButton";
 import type { SidebarItem } from "./Sidebar";
 import { Sidebar } from "./Sidebar";
 import { StatusIndicator } from "./StatusIndicator";
-import { ThemeSwitcher } from "./ThemeSwitcher";
 import { ToastViewport } from "./Toast";
 import type { TopSearchProps } from "./TopSearch";
 import { TopSearch } from "./TopSearch";
@@ -36,8 +35,8 @@ export type AppShellProps = {
 };
 
 /**
- * The tray (app background) holds two compartments: the sidebar and the raised
- * main panel. On small screens the sidebar becomes a drawer.
+ * Laca (brand.md §4.0): the lacquer frame holds the sidebar and one paper compartment. On small screens the sidebar
+ * becomes a drawer and the top bar joins the frame.
  */
 export function AppShell({
   activePath,
@@ -84,7 +83,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flex h-dvh min-h-0 bg-tray text-ink">
+    <div className="flex h-dvh min-h-0 bg-lacquer text-ink">
       <a
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-raised focus:px-3 focus:py-2 focus:text-ink focus:shadow-lg focus:outline-2 focus:outline-focus"
         href="#main-content"
@@ -101,21 +100,19 @@ export function AppShell({
       <Sidebar
         activePath={activePath}
         className={cx(
-          navOpen ? "fixed inset-y-0 left-0 z-50 flex animate-drawer-in bg-tray shadow-xl" : "hidden",
+          "lacquer",
+          navOpen ? "fixed inset-y-0 left-0 z-50 flex animate-drawer-in bg-lacquer shadow-xl" : "hidden",
           "md:static md:z-auto md:flex md:animate-none md:shadow-none",
         )}
         footer={
-          <>
-            {sidebarStatus ? (
-              // The status block navigates on its own; close the mobile drawer when it does.
-              // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
-              // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
-              <div className="contents" onClick={() => setNavOpen(false)}>
-                {sidebarStatus}
-              </div>
-            ) : null}
-            <ThemeSwitcher />
-          </>
+          sidebarStatus ? (
+            // The status block navigates on its own; close the mobile drawer when it does.
+            // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
+            // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
+            <div className="contents" onClick={() => setNavOpen(false)}>
+              {sidebarStatus}
+            </div>
+          ) : null
         }
         homeHref={homeHref}
         id="app-sidebar"
@@ -124,11 +121,11 @@ export function AppShell({
         switcher={spaceSwitcher}
       />
       <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl md:border md:border-line md:shadow-sm">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl">
           {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is intentional on this landmark/region element and covered by tests */}
           <header
             aria-label={t("shell.topbarLabel")}
-            className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 sm:gap-3 md:px-5"
+            className="flex h-14 shrink-0 items-center gap-2 px-3 max-md:lacquer max-md:bg-lacquer sm:gap-3 md:px-6"
           >
             <IconButton
               aria-controls="app-sidebar"

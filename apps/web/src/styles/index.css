@@ -5,6 +5,29 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Laca (brand.md §4.0): what sits on the lacquer frame (sidebar, mobile top bar) reads as night, whatever the app's
+   theme: surfaces become translucent so both lacquers show through. Portals (menus, dialogs) leave the frame and keep
+   the app's theme. */
+@utility lacquer {
+  color-scheme: dark;
+  color: var(--color-on-lacquer);
+  /* Tokens resolve light-dark() where they are declared (the root), so each one used on the frame is set here. */
+  --color-tray: var(--color-lacquer);
+  --color-ink: var(--color-on-lacquer);
+  --color-ink-muted: var(--color-on-lacquer-muted);
+  --color-ink-subtle: oklch(0.6 0.013 72);
+  --color-raised: oklch(1 0 0 / 0.09);
+  --color-surface: oklch(1 0 0 / 0.06);
+  --color-subtle: oklch(1 0 0 / 0.06);
+  --color-sunken: oklch(0 0 0 / 0.22);
+  --color-line: var(--color-lacquer-line);
+  --color-line-strong: oklch(1 0 0 / 0.16);
+  --color-hover: oklch(1 0 0 / 0.07);
+  --color-pressed: oklch(1 0 0 / 0.11);
+  --color-accent-ink: oklch(0.8 0.11 268);
+  --color-focus: oklch(0.72 0.15 268);
+}
+
 /* Visible focus for every interactive element: a 2px Ai outline that follows the radius. */
 @utility focus-ring {
   outline: 2px solid transparent;

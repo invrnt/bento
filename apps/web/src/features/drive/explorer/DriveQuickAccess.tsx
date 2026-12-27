@@ -105,9 +105,7 @@ export function DriveQuickAccess({
                 ))}
               </ul>
             </section>
-          ) : (
-            <p className="truncate text-sm text-ink-muted">{t("drive.quick.pinned.empty")}</p>
-          )}
+          ) : null}
         </div>
       )}
     </section>

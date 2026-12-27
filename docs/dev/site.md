@@ -9,7 +9,7 @@
 | `src/index.html`, `src/{android,cloud,google-photos,google-takeout,join,security,privacy,terms}/index.html` | Spanish pages (default). |
 | `src/en/**` | English pages; every Spanish page has one. |
 | `src/404.html` | Not-found page. Its presence also stops Pages from treating the site as a single-page app. |
-| `src/assets/site.css` | Styles. Tokens mirror `apps/web/src/styles/tokens.css`; light/dark follows `prefers-color-scheme`. |
+| `src/assets/site.css` | Styles. Tokens mirror `apps/web/src/styles/tokens.css` (`test/tokens.test.mjs` fails when they drift); light/dark follows `prefers-color-scheme`. |
 | `src/assets/join-code.js`, `src/assets/join.js`, `src/assets/platform.js` | Pairing-code parser, the `/join` page behaviour and the Android/desktop switch (progressive enhancement). |
 | `src/assets/motion.js` | Progressive enhancement for every page: header behaviour, scroll-linked effects, reveals and the home-page demos. Sets `html.motion` only without `prefers-reduced-motion`; without it (or without JavaScript) everything renders in its final, still state. |
 | `src/assets/android/` | Phone screenshots for `/android/` (WebP from the Roborazzi goldens, see below). |

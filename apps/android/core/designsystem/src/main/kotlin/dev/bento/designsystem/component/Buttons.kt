@@ -61,7 +61,8 @@ internal data class ButtonColors(val container: Color, val content: Color, val b
 
 /**
  * Pressed fills use the `-hover` tokens only in light mode, where they darken. In dark mode they lighten and white text
- * would drop below 4.5:1 (accent-hover 4.1:1, danger-hover 3.8:1), so the ripple alone marks the press.
+ * would drop below 4.5:1 (danger-hover 3.8:1), so the ripple alone marks the press. The main action is ink (Laca,
+ * brand.md §4.0): `primary` on `on-primary`.
  */
 internal fun buttonColors(
     variant: BentoButtonVariant,
@@ -69,7 +70,7 @@ internal fun buttonColors(
     pressed: Boolean,
     dark: Boolean
 ): ButtonColors = when (variant) {
-    BentoButtonVariant.Primary -> ButtonColors(if (pressed && !dark) c.accentHover else c.accent, c.onAccent, null)
+    BentoButtonVariant.Primary -> ButtonColors(if (pressed && !dark) c.primaryHover else c.primary, c.onPrimary, null)
 
     BentoButtonVariant.Secondary -> ButtonColors(
         if (pressed) c.subtle else c.raised,
@@ -292,9 +293,9 @@ public fun BentoFab(
         if (pressed &&
             !BentoTheme.isDark
         ) {
-            c.accentHover
+            c.primaryHover
         } else {
-            c.accent
+            c.primary
         },
         BentoTheme.motion.color(),
         label = "fab"
@@ -304,7 +305,7 @@ public fun BentoFab(
             .bentoShadow(BentoElevation.Lg, BentoShapes.lg)
             .clip(BentoShapes.lg)
             .background(container)
-            .clickable(interaction, ripple(color = c.onAccent), role = Role.Button, onClick = onClick)
+            .clickable(interaction, ripple(color = c.onPrimary), role = Role.Button, onClick = onClick)
             .semantics { if (!expanded) contentDescription = text }
             .bentoFocusRing(interaction, BentoShapes.lg)
             .heightIn(min = 56.dp)
@@ -312,7 +313,7 @@ public fun BentoFab(
             .padding(horizontal = if (expanded) 20.dp else 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        CompositionLocalProvider(LocalContentColor provides c.onAccent) {
+        CompositionLocalProvider(LocalContentColor provides c.onPrimary) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 BentoIcon(icon, contentDescription = null, size = BentoIconSize.Large)
                 if (expanded) Text(text, style = BentoTheme.typography.bodyStrong, maxLines = 1)

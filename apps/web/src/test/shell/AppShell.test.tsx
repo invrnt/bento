@@ -10,7 +10,7 @@ import { navItems } from "../../routes/routeConfig";
 describe("AppShell", () => {
   afterEach(() => act(() => clearToasts()));
 
-  it("puts the account status above the theme switcher and closes the drawer when it is used", () => {
+  it("ends the sidebar with the account status, leaves the theme to Settings and closes the drawer", () => {
     const onNavigate = vi.fn();
     render(
       <AppShell
@@ -29,10 +29,7 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
     const sidebar = document.getElementById("app-sidebar")!;
     const status = within(sidebar).getByRole("link", { name: /Este equipo/ });
-    expect(
-      status.compareDocumentPosition(within(sidebar).getByRole("radiogroup", { name: "Tema" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(within(sidebar).queryByRole("radiogroup", { name: "Tema" })).not.toBeInTheDocument();
 
     fireEvent.click(status);
     expect(onNavigate).toHaveBeenCalledWith("/activity");

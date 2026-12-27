@@ -10,24 +10,35 @@
   --color-white: oklch(1 0 0);
   --color-black: oklch(0 0 0);
 
-  /* Bandeja y compartimentos */
-  --color-tray: light-dark(oklch(0.962 0.006 80), oklch(0.165 0.014 268));
-  --color-surface: light-dark(oklch(0.993 0.002 80), oklch(0.2 0.015 268));
-  --color-raised: light-dark(oklch(1 0 0), oklch(0.235 0.016 268));
-  --color-subtle: light-dark(oklch(0.972 0.005 80), oklch(0.225 0.015 268));
-  --color-sunken: light-dark(oklch(0.945 0.007 80), oklch(0.175 0.014 268));
+  /* Bandeja y compartimentos. De noche, la misma madera cálida de la laca (brand.md §4.0). */
+  --color-tray: light-dark(oklch(0.962 0.006 80), oklch(0.155 0.006 70));
+  --color-surface: light-dark(oklch(0.993 0.002 80), oklch(0.185 0.006 70));
+  --color-raised: light-dark(oklch(1 0 0), oklch(0.225 0.008 70));
+  --color-subtle: light-dark(oklch(0.972 0.005 80), oklch(0.205 0.007 70));
+  --color-sunken: light-dark(oklch(0.945 0.007 80), oklch(0.16 0.006 70));
   --color-hover: light-dark(oklch(0.235 0.012 70 / 0.055), oklch(1 0 0 / 0.06));
   --color-pressed: light-dark(oklch(0.235 0.012 70 / 0.09), oklch(1 0 0 / 0.1));
-  --color-line: light-dark(oklch(0.905 0.007 80), oklch(0.285 0.016 268));
-  --color-line-strong: light-dark(oklch(0.86 0.009 80), oklch(0.35 0.018 268));
-  --color-scrim: light-dark(oklch(0.2 0.02 268 / 0.38), oklch(0.05 0.01 268 / 0.62));
+  --color-line: light-dark(oklch(0.905 0.007 80), oklch(0.275 0.009 70));
+  --color-line-strong: light-dark(oklch(0.86 0.009 80), oklch(0.34 0.011 70));
+  --color-scrim: light-dark(oklch(0.2 0.02 268 / 0.38), oklch(0.05 0.005 70 / 0.62));
 
   /* Sumi: tinta */
-  --color-ink: light-dark(oklch(0.235 0.012 70), oklch(0.955 0.005 268));
-  --color-ink-muted: light-dark(oklch(0.49 0.013 70), oklch(0.735 0.014 268));
-  --color-ink-subtle: light-dark(oklch(0.58 0.012 70), oklch(0.6 0.015 268));
-  --color-ink-inverse: light-dark(oklch(0.98 0.003 80), oklch(0.18 0.015 268));
-  --color-tooltip: light-dark(oklch(0.235 0.012 70), oklch(0.93 0.006 268));
+  --color-ink: light-dark(oklch(0.235 0.012 70), oklch(0.945 0.011 80));
+  --color-ink-muted: light-dark(oklch(0.49 0.013 70), oklch(0.735 0.014 75));
+  --color-ink-subtle: light-dark(oklch(0.58 0.012 70), oklch(0.6 0.013 72));
+  --color-ink-inverse: light-dark(oklch(0.98 0.003 80), oklch(0.19 0.008 70));
+  --color-tooltip: light-dark(oklch(0.235 0.012 70), oklch(0.93 0.011 80));
+
+  /* Laca (sistema v2, brand.md §4.0): el marco de la caja y la acción principal.
+     Aún sin uso en componentes; la fase 2 del rediseño los adopta. */
+  --color-lacquer: light-dark(oklch(0.235 0.012 70), oklch(0.14 0.008 70));
+  --color-lacquer-raised: light-dark(oklch(0.29 0.014 70), oklch(0.2 0.01 70));
+  --color-lacquer-line: light-dark(oklch(1 0 0 / 0.1), oklch(1 0 0 / 0.09));
+  --color-on-lacquer: oklch(0.945 0.011 80);
+  --color-on-lacquer-muted: oklch(0.7 0.014 70);
+  --color-primary: light-dark(oklch(0.235 0.012 70), oklch(0.945 0.011 80));
+  --color-primary-hover: light-dark(oklch(0.31 0.014 70), oklch(0.88 0.013 80));
+  --color-on-primary: light-dark(oklch(0.985 0.004 80), oklch(0.2 0.012 70));
 
   /* Ai: acento interactivo (índigo) */
   --color-accent: light-dark(oklch(0.515 0.2 268), oklch(0.555 0.19 268));
@@ -75,23 +86,23 @@
   --color-kind-audio-soft: light-dark(oklch(0.96 0.025 0), oklch(0.3 0.06 0));
   --color-kind-archive: light-dark(oklch(0.55 0.07 60), oklch(0.74 0.06 65));
   --color-kind-archive-soft: light-dark(oklch(0.95 0.02 70), oklch(0.29 0.025 65));
-  --color-kind-text: light-dark(oklch(0.49 0.013 70), oklch(0.735 0.014 268));
-  --color-kind-text-soft: light-dark(oklch(0.945 0.007 80), oklch(0.26 0.015 268));
+  --color-kind-text: light-dark(oklch(0.49 0.013 70), oklch(0.735 0.014 75));
+  --color-kind-text-soft: light-dark(oklch(0.945 0.007 80), oklch(0.26 0.009 70));
 
   /* Espacios compartidos: los mismos tonos que acento, shu, éxito y carpeta.
      Con valores literales: el generador de Android no lee `var()`. */
   --color-space-indigo: light-dark(oklch(0.515 0.2 268), oklch(0.555 0.19 268));
   --color-on-space-indigo: oklch(1 0 0);
   --color-space-shu: light-dark(oklch(0.54 0.18 36), oklch(0.78 0.13 42));
-  --color-on-space-shu: light-dark(oklch(1 0 0), oklch(0.18 0.015 268));
+  --color-on-space-shu: light-dark(oklch(1 0 0), oklch(0.19 0.008 70));
   --color-space-green: light-dark(oklch(0.48 0.115 152), oklch(0.8 0.13 152));
-  --color-on-space-green: light-dark(oklch(1 0 0), oklch(0.18 0.015 268));
+  --color-on-space-green: light-dark(oklch(1 0 0), oklch(0.19 0.008 70));
   --color-space-amber: light-dark(oklch(0.72 0.15 75), oklch(0.8 0.14 80));
   --color-on-space-amber: oklch(0.2 0.02 70);
 
   /* Medios: el visor siempre es oscuro */
-  --color-media: oklch(0.13 0.01 268);
-  --color-media-raised: oklch(0.2 0.012 268);
+  --color-media: oklch(0.13 0.004 70);
+  --color-media-raised: oklch(0.2 0.006 70);
 
   /* Tipografía */
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -110,12 +121,12 @@
   --text-lg--line-height: 1.5rem;
   --text-xl: 1.25rem;
   --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.5rem;
+  --text-2xl: 1.625rem;
   --text-2xl--line-height: 2rem;
   --text-3xl: 2rem;
   --text-3xl--line-height: 2.375rem;
   --tracking-tight: -0.012em;
-  --tracking-tighter: -0.022em;
+  --tracking-tighter: -0.025em;
   --tracking-caps: 0.06em;
 
   /* Forma: radios anidados (exterior = interior + separación) */

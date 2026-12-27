@@ -19,6 +19,14 @@
     <color name="bento_ink_subtle">#7F7973</color>
     <color name="bento_ink_inverse">#F9F8F6</color>
     <color name="bento_tooltip">#221D18</color>
+    <color name="bento_lacquer">#221D18</color>
+    <color name="bento_lacquer_raised">#302A24</color>
+    <color name="bento_lacquer_line">#1AFFFFFF</color>
+    <color name="bento_on_lacquer">#F1ECE5</color>
+    <color name="bento_on_lacquer_muted">#A49D95</color>
+    <color name="bento_primary">#221D18</color>
+    <color name="bento_primary_hover">#352F29</color>
+    <color name="bento_on_primary">#FBFAF7</color>
     <color name="bento_accent">#3857D8</color>
     <color name="bento_accent_hover">#2C47C7</color>
     <color name="bento_accent_soft">#E6EEFF</color>
@@ -68,8 +76,8 @@
     <color name="bento_on_space_green">#FFFFFF</color>
     <color name="bento_space_amber">#DA950B</color>
     <color name="bento_on_space_amber">#1C140C</color>
-    <color name="bento_media">#06070B</color>
-    <color name="bento_media_raised">#14161C</color>
+    <color name="bento_media">#080706</color>
+    <color name="bento_media_raised">#181613</color>
     <!-- Launcher layers never follow night mode: the icon is one object. -->
     <color name="bento_brand_tray">#F5F2EE</color>
     <color name="bento_brand_ink">#221D18</color>

@@ -15,7 +15,6 @@ export const esDriveQuick = {
   "drive.quick.pinned.title": "Carpetas fijadas",
   "drive.quick.pinned.count.one": "{count} elemento",
   "drive.quick.pinned.count.other": "{count} elementos",
-  "drive.quick.pinned.empty": "Fija carpetas con clic derecho › Fijar o arrastrándolas a «Fijadas»",
   "drive.quick.pinned.menu": "Acciones {name}",
   "drive.quick.pinned.open": "Abrir",
   "drive.quick.pinned.unpin": "Quitar de fijadas",

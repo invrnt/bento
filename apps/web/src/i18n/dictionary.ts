@@ -158,7 +158,6 @@ export const esBase = {
   "drive.selection.label": "Selección de Drive",
   "drive.selection.select": "Seleccionar",
   "drive.selection.unselect": "Deseleccionar",
-  "drive.state.indexing": "Indexando",
   "drive.state.partialFailure": "Indexación parcial fallida",
   "drive.title": "Drive",
   "drive.tree.collapse": "Contraer",

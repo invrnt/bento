@@ -5,11 +5,13 @@ import type { PhotoAsset } from "./photos";
 
 /**
  * `AlbumResponse` as `normalizeAlbum` returns it. `cover_asset` is client-only: the backend sends `cover_asset_id`
- * and never an embedded asset, so it is always null today.
+ * and never an embedded asset, so it is always null today. Show covers with `albumCoverId`.
  */
 export type Album = Flat<
   Pick<Api.AlbumResponse, "asset_ids" | "created_at" | "id" | "title" | "updated_at"> & {
     cover_asset?: PhotoAsset | null;
+    /** The chosen cover; null or absent when nobody chose one. */
+    cover_asset_id?: string | null;
     /** The space it is in; absent with an engine without spaces. */
     space_id?: string;
   }
@@ -118,6 +120,7 @@ function normalizeAlbum(raw: unknown): Album {
   return {
     asset_ids: rawAssetIds.filter((assetId): assetId is string => typeof assetId === "string"),
     cover_asset: isRecord(raw.cover_asset) ? (raw.cover_asset as PhotoAsset) : null,
+    cover_asset_id: typeof raw.cover_asset_id === "string" && raw.cover_asset_id ? raw.cover_asset_id : null,
     created_at: stringValue(raw.created_at, new Date(0).toISOString()),
     id,
     ...(typeof raw.space_id === "string" ? { space_id: raw.space_id } : {}),
@@ -132,4 +135,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function stringValue(value: unknown, fallback: string): string {
   return typeof value === "string" && value.trim() ? value : fallback;
+}
+
+/** The photo that stands for an album: the chosen cover, else its first photo (brand.md §12), else none. */
+export function albumCoverId(album: Pick<Album, "asset_ids" | "cover_asset" | "cover_asset_id">): string | null {
+  return album.cover_asset?.id ?? album.cover_asset_id ?? album.asset_ids[0] ?? null;
 }

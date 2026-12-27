@@ -1,6 +1,6 @@
 import { Plus, SquareLibrary } from "lucide-react";
 import { useState } from "react";
-import type { Album, AlbumsApi } from "../../api/albums";
+import { type Album, type AlbumsApi, albumCoverId } from "../../api/albums";
 import { assetThumbnailUrl } from "../../api/photos";
 import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
@@ -89,6 +89,12 @@ type AlbumCardProps = {
   onOpenAlbum?: (albumId: string) => void;
 };
 
+function coverSrc(album: Album): string | undefined {
+  if (album.cover_asset) return assetThumbnailUrl(album.cover_asset, 512);
+  const id = albumCoverId(album);
+  return id ? assetThumbnailUrl({ id }, 512) : undefined;
+}
+
 function AlbumCard({ album, items, onOpenAlbum }: AlbumCardProps) {
   const count = album.asset_ids.length;
 
@@ -97,7 +103,7 @@ function AlbumCard({ album, items, onOpenAlbum }: AlbumCardProps) {
       <article className="group/album relative overflow-hidden rounded-lg border border-line bg-raised shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-md">
         <AlbumCover
           className="aspect-[4/3] transition-transform duration-500 ease-out group-hover/album:scale-[1.03]"
-          src={album.cover_asset ? assetThumbnailUrl(album.cover_asset) : undefined}
+          src={coverSrc(album)}
         />
         <div className="flex items-center justify-between gap-3 border-t border-line px-3.5 py-3">
           <h2 className="min-w-0 truncate text-base font-semibold text-ink">{album.title}</h2>
