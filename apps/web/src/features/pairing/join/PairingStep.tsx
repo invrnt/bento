@@ -1,12 +1,14 @@
 import { ShieldAlert, Timer, TriangleAlert } from "lucide-react";
 import type { Pairing } from "../../../api/pairing";
-import { needsGuestConfirmation } from "../../../api/pairing";
+import { needsGuestConfirmation, showsGuestNumber } from "../../../api/pairing";
 import { Button } from "../../../components/Button";
 import { Callout } from "../../../components/Callout";
 import { QrCode } from "../../../components/QrCode";
 import { Spinner } from "../../../components/Spinner";
 import { t } from "../../../i18n/dictionary";
+import { tf } from "../../onboarding/format";
 import { HeroIcon, SetupFrame } from "../../onboarding/SetupFrame";
+import { PairingNumber } from "../PairingNumber";
 import { PairingVaultSummary } from "../PairingVaultSummary";
 import { pairingProblem, pairingProblemKeys } from "../pairingErrors";
 import { SasEmojis } from "../SasEmojis";
@@ -62,6 +64,83 @@ export function PairingStep({
     );
   }
 
+  if (showsGuestNumber(pairing) && pairing.host_approved) {
+    // The device behind this number approved: accept only if the person tapped it there themselves.
+    return (
+      <SetupFrame
+        description={tf("join.number.approvedBody", { number: String(pairing.number) })}
+        footer={
+          <>
+            <Button disabled={confirming} onClick={onNoMatch}>
+              {t("join.number.no")}
+            </Button>
+            <Button loading={confirming} onClick={onMatch} variant="primary">
+              {t("join.number.yes")}
+            </Button>
+          </>
+        }
+        stepKey="pairing-number-approved"
+        title={t("join.number.approvedTitle")}
+      >
+        <div className="grid gap-5 py-2">
+          <PairingNumber number={pairing.number} />
+          <PairingVaultSummary vault={pairing.vault} />
+          {confirmFailed ? (
+            <Callout role="alert" tone="danger">
+              {t("join.pairing.confirmFailed")}
+            </Callout>
+          ) : null}
+        </div>
+      </SetupFrame>
+    );
+  }
+
+  if (showsGuestNumber(pairing)) {
+    return (
+      <SetupFrame
+        description={t("join.number.body")}
+        footer={
+          <Button onClick={onCancel} variant="ghost">
+            {t("hostPair.cancel")}
+          </Button>
+        }
+        stepKey="pairing-number"
+        title={t("join.number.title")}
+      >
+        <div aria-live="polite" className="grid gap-5 py-2">
+          <PairingNumber number={pairing.number} />
+          <p className="flex items-center justify-center gap-2.5 text-sm text-ink-muted" role="status">
+            <Spinner className="size-3.5 text-accent-ink" />
+            {t("join.number.waiting")}
+          </p>
+          {pairing.sas ? (
+            // Devices with an older Bento still review with emojis: compare them and confirm here instead.
+            <details className="rounded-lg border border-line px-4 py-3 text-sm text-ink-muted">
+              <summary className="cursor-pointer font-medium text-ink">{t("join.number.emojis")}</summary>
+              <div className="mt-4 grid gap-4">
+                <p>{t("join.pairing.matchBody")}</p>
+                <SasEmojis emojis={pairing.sas} />
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button disabled={confirming} onClick={onNoMatch} size="sm">
+                    {t("join.pairing.noMatch")}
+                  </Button>
+                  <Button loading={confirming} onClick={onMatch} size="sm" variant="primary">
+                    {t("join.pairing.match")}
+                  </Button>
+                </div>
+              </div>
+            </details>
+          ) : null}
+          {confirmFailed ? (
+            <Callout role="alert" tone="danger">
+              {t("join.pairing.confirmFailed")}
+            </Callout>
+          ) : null}
+        </div>
+      </SetupFrame>
+    );
+  }
+
   if (needsGuestConfirmation(pairing) && pairing.sas) {
     return (
       <SetupFrame
@@ -109,7 +188,11 @@ export function PairingStep({
           title={t("join.pairing.confirmTitle")}
         >
           <div aria-live="polite" className="grid gap-5 py-2">
-            {pairing.sas ? <SasEmojis emojis={pairing.sas} /> : null}
+            {typeof pairing.number === "number" ? (
+              <PairingNumber number={pairing.number} />
+            ) : pairing.sas ? (
+              <SasEmojis emojis={pairing.sas} />
+            ) : null}
             {confirmedFallback ? <PairingVaultSummary vault={pairing.vault} /> : null}
             <p className="flex items-center justify-center gap-2.5 text-sm text-ink-muted" role="status">
               <Spinner className="size-3.5 text-accent-ink" />

@@ -487,6 +487,13 @@ impl PairingCore {
                 needs_telegram_qr: login_url.is_some(),
                 error_code: data.error_code.clone(),
                 vault: data.vault.clone(),
+                sas_number: if sas_state(data.state) { data.sas_number } else { None },
+                number_choices: if sas_state(data.state) && session.role == PairingRole::Host {
+                    data.number_choices.clone()
+                } else {
+                    None
+                },
+                host_approved: data.host_approved && !terminal,
             },
             telegram_login_url: login_url,
             error_message: data.error_message.clone(),

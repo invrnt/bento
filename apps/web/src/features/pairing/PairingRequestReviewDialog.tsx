@@ -1,17 +1,22 @@
-import { CircleCheck, MonitorSmartphone, TriangleAlert } from "lucide-react";
+import { CircleCheck, MonitorSmartphone, ShieldAlert, TriangleAlert } from "lucide-react";
 import type { ApiClient } from "../../api/client";
 import type { PairingRequest } from "../../api/pairing";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Dialog } from "../../components/Dialog";
+import { Spinner } from "../../components/Spinner";
 import { LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { deviceDisplayName } from "../devices/deviceLabels";
 import { tf } from "../onboarding/format";
+import { NumberChoices } from "./PairingNumber";
 import { SasEmojis, SasHint } from "./SasEmojis";
 import { reviewProblemKey, reviewStatus, usePairingRequestReview } from "./usePairingRequests";
 
-/** "¿Añadir «…»?" for a join request: the emojis to compare, then approve or reject. */
+/**
+ * A join request. A new device that shows a number: "¿Eres tú…?" with three numbers to tap, one of them the new
+ * device's (a wrong tap refuses the request). Older devices: the emojis to compare, then approve or reject.
+ */
 export function PairingRequestReviewDialog({
   client,
   onClose,
@@ -28,6 +33,53 @@ export function PairingRequestReviewDialog({
   const name = deviceDisplayName(request.device_name, request.platform);
   const state = pairing?.state;
   const { done, ended, working } = reviewStatus(state);
+  const choices = pairing?.number_choices ?? null;
+  const asking = !loading && !done && !ended && pairing?.sas;
+
+  if (choices && asking) {
+    return (
+      <Dialog
+        actions={
+          <Button
+            data-autofocus
+            disabled={acting !== null || working}
+            loading={acting === "reject"}
+            onClick={() => void decide(false)}
+          >
+            {t("hostPair.number.notMe")}
+          </Button>
+        }
+        icon={<MonitorSmartphone />}
+        onOpenChange={(open) => !open && onClose(false)}
+        open
+        size="md"
+        title={tf("hostPair.number.title", { name })}
+      >
+        <div aria-live="polite" className="grid gap-5">
+          <p className="text-center text-base text-ink-muted">{t("hostPair.number.body")}</p>
+          <NumberChoices
+            choices={choices}
+            disabled={acting !== null || working}
+            onPick={(number) => void decide(true, number)}
+          />
+          {working ? (
+            <p className="flex items-center justify-center gap-2.5 text-sm text-ink-muted" role="status">
+              <Spinner className="size-3.5 text-accent-ink" />
+              {tf("hostPair.approving", { name })}
+            </p>
+          ) : null}
+          <Callout icon={<ShieldAlert />} tone="warning">
+            {t("hostPair.number.warning")}
+          </Callout>
+          {failure ? (
+            <Callout role="alert" tone="danger">
+              {t(failure)}
+            </Callout>
+          ) : null}
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog

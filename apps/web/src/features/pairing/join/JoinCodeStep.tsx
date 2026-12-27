@@ -1,4 +1,4 @@
-import { ArrowLeft, MonitorSmartphone, ScanQrCode } from "lucide-react";
+import { ArrowLeft, MonitorSmartphone, ScanQrCode, Smartphone } from "lucide-react";
 import { Button } from "../../../components/Button";
 import { Input } from "../../../components/Input";
 import { t } from "../../../i18n/dictionary";
@@ -17,6 +17,7 @@ export function JoinCodeStep({
   onCodeChange,
   onJoin,
   onNoDevice,
+  onPhoneApproval,
   onShowCode,
   problem,
 }: {
@@ -26,6 +27,8 @@ export function JoinCodeStep({
   onCodeChange: (value: string) => void;
   onJoin: () => void;
   onNoDevice: () => void;
+  /** "Aprobar desde mi teléfono": connect Telegram here, then tap a number on the other device. */
+  onPhoneApproval?: () => void;
   onShowCode: () => void;
   problem: PairingProblem | null;
 }) {
@@ -63,6 +66,14 @@ export function JoinCodeStep({
           onClick={onShowCode}
           title={t("join.show.choice.title")}
         />
+        {onPhoneApproval ? (
+          <ChoiceCard
+            body={t("join.phone.choice.body")}
+            icon={<Smartphone />}
+            onClick={onPhoneApproval}
+            title={t("join.phone.choice")}
+          />
+        ) : null}
         <p
           className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-ink-subtle"
           aria-hidden="true"

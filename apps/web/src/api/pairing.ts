@@ -83,13 +83,27 @@ export function confirmPairing(id: string, client: ApiClient = apiClient): Promi
   return client.request<Pairing>(path(id, "/confirm"), { method: "POST" });
 }
 
-/** A guest of the Sync-channel fallback must confirm the emojis itself before it accepts any access. */
+/**
+ * A guest of the Sync-channel fallback must confirm itself before it accepts any access: with emojis, once they are
+ * shown; with a number, once the other device approved ("was it you?").
+ */
 export function needsGuestConfirmation(pairing: Pairing): boolean {
   return (
     pairing.role === "guest" &&
     pairing.transport === "telegram" &&
     pairing.state === "awaiting_approval" &&
-    pairing.sas !== null
+    pairing.sas !== null &&
+    (pairing.number === null || pairing.number === undefined || pairing.host_approved === true)
+  );
+}
+
+/** A Sync-channel guest that shows a number for the person to tap on the other device. */
+export function showsGuestNumber(pairing: Pairing): pairing is Pairing & { number: number } {
+  return (
+    pairing.role === "guest" &&
+    pairing.transport === "telegram" &&
+    pairing.state === "awaiting_approval" &&
+    typeof pairing.number === "number"
   );
 }
 
@@ -109,8 +123,10 @@ export function reviewPairingRequest(id: string, client: ApiClient = apiClient):
   return client.request<Pairing>(`/pairing/requests/${encodeURIComponent(id)}/review`, { method: "POST" });
 }
 
-export function approvePairingRequest(id: string, client: ApiClient = apiClient): Promise<Pairing> {
-  return client.request<Pairing>(`/pairing/requests/${encodeURIComponent(id)}/approve`, { method: "POST" });
+/** `number`: the one the person picked when the review shows `number_choices` (a wrong one refuses the request). */
+export function approvePairingRequest(id: string, client: ApiClient = apiClient, number?: number): Promise<Pairing> {
+  const body: Api.PairingApproveRequest | undefined = number === undefined ? undefined : { number };
+  return client.request<Pairing>(`/pairing/requests/${encodeURIComponent(id)}/approve`, { body, method: "POST" });
 }
 
 export function rejectPairingRequest(id: string, client: ApiClient = apiClient): Promise<Pairing> {

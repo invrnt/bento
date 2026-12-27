@@ -19,6 +19,7 @@ import { StepList } from "./StepList";
 export function ShowCodeStep({
   onCancel,
   onNoDevice,
+  onPhoneApproval,
   onRegenerate,
   onUseTelegram,
   pairing,
@@ -27,6 +28,7 @@ export function ShowCodeStep({
 }: {
   onCancel: () => void;
   onNoDevice: () => void;
+  onPhoneApproval?: () => void;
   onRegenerate: () => void;
   onUseTelegram: () => void;
   pairing: Pairing | null;
@@ -54,6 +56,11 @@ export function ShowCodeStep({
           <Button leadingIcon={<ArrowLeft />} onClick={onCancel} variant="ghost">
             {t("join.show.typeInstead")}
           </Button>
+          {onPhoneApproval ? (
+            <Button onClick={onPhoneApproval} variant="ghost">
+              {t("join.phone.choice")}
+            </Button>
+          ) : null}
           <Button onClick={onNoDevice} variant="ghost">
             {t("join.code.noDevice")}
           </Button>

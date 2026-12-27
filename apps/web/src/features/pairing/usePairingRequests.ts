@@ -29,7 +29,9 @@ export function usePairingRequests(client: ApiClient, pollIntervalMs: number) {
 /** Review outcomes worth explaining; anything else keeps the generic "try again". */
 export function reviewProblemKey(code: string | null | undefined): MessageKey {
   const problem = pairingProblem(code);
-  return problem === "requestTaken" || problem === "deviceRemoved" ? pairingProblemKeys[problem] : "pairReq.failed";
+  return problem === "requestTaken" || problem === "deviceRemoved" || problem === "numberMismatch"
+    ? pairingProblemKeys[problem]
+    : "pairReq.failed";
 }
 
 /** Where a reviewed request stands, from its pairing state. */
@@ -41,7 +43,7 @@ export function reviewStatus(state: Pairing["state"] | undefined) {
   };
 }
 
-/** Reviewing a request: offer this device's emojis once, then approve or reject it. */
+/** Reviewing a request: offer once, then approve (with the picked number, if asked) or reject it. */
 export function usePairingRequestReview(
   client: ApiClient,
   request: PairingRequest,
@@ -65,12 +67,13 @@ export function usePairingRequestReview(
       .finally(() => setLoading(false));
   }, [client, request.id]);
 
-  async function decide(approve: boolean) {
+  /** `number`: the one the person tapped, when the review asks to pick the new device's number. */
+  async function decide(approve: boolean, number?: number) {
     setActing(approve ? "approve" : "reject");
     setFailure(null);
     try {
       const result = approve
-        ? await approvePairingRequest(request.id, client)
+        ? await approvePairingRequest(request.id, client, number)
         : await rejectPairingRequest(request.id, client);
       session.setPairing(result);
       if (!approve) onRejected();

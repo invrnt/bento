@@ -2641,6 +2641,24 @@
         "title": "OfflinePinResponse",
         "type": "object"
       },
+      "PairingApproveRequest": {
+        "description": "The number the person picked. Required when the session shows number_choices; a wrong one refuses the request (pairing_number_mismatch).",
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          }
+        },
+        "title": "PairingApproveRequest",
+        "type": "object"
+      },
       "PairingErrorResponse": {
         "properties": {
           "code": {
@@ -2763,6 +2781,12 @@
             "title": "Expires At",
             "type": "string"
           },
+          "host_approved": {
+            "default": false,
+            "description": "Guest only: the device behind the number approved; the person confirms here that it was them.",
+            "title": "Host Approved",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2777,6 +2801,35 @@
               }
             ],
             "title": "Link"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "maximum": 99,
+                "minimum": 10,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sync-channel pairing with number confirmation: the number the new device shows (guest) or the one to find among number_choices (host).",
+            "title": "Number"
+          },
+          "number_choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Host only: the number and two decoys, in the order to show them. Approving needs the picked number.",
+            "title": "Number Choices"
           },
           "peer": {
             "anyOf": [
@@ -2870,7 +2923,9 @@
           "sas",
           "telegram_qr",
           "error",
-          "vault"
+          "vault",
+          "number",
+          "number_choices"
         ],
         "title": "PairingResponse",
         "type": "object"
@@ -10651,6 +10706,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PairingApproveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {
@@ -10881,6 +10953,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PairingApproveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {

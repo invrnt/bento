@@ -21,7 +21,7 @@ use bento_domain::pairing::{
 use bento_domain::vault::VaultLayout;
 use bento_ports::pairing::PairingChannelPort;
 
-use super::codec::{DEVICE_REMOVED_REASON, FALLBACK_REQUEST_TTL_SECONDS, PAIRING_TTL_SECONDS};
+use super::codec::{DEVICE_REMOVED_REASON, FALLBACK_REQUEST_TTL_SECONDS, NUMBER_MISMATCH_REASON, PAIRING_TTL_SECONDS};
 use super::fallback_messages::{FallbackMessage, FallbackRequest};
 use super::messages::PeerMessage;
 
@@ -121,6 +121,8 @@ pub(crate) enum CommandKind {
     Approve,
     Reject,
     Confirm,
+    /// The person picked a number the exchange did not derive: refuse, and tell the guest why.
+    Mismatch,
 }
 
 /// `_Event = _Command | _Peer | _Closed | _Fallback`.
@@ -178,6 +180,9 @@ pub(crate) fn rejection(reason: Option<&str>) -> Abort {
     if reason == Some(DEVICE_REMOVED_REASON) {
         return Abort::with(PairingState::Failed, "pairing_device_removed");
     }
+    if reason == Some(NUMBER_MISMATCH_REASON) {
+        return Abort::with(PairingState::Failed, "pairing_number_mismatch");
+    }
     Abort::new(PairingState::Rejected, None)
 }
 
@@ -190,6 +195,12 @@ pub(crate) struct SessionData {
     pub error_code: Option<String>,
     pub error_message: Option<String>,
     pub vault: Option<PairingVaultInfo>,
+    /// Number confirmation (Sync-channel pairing whose guest asked for it): the derived number and, on the host,
+    /// the choices shown and the number the person picked.
+    pub sas_number: Option<u8>,
+    pub number_choices: Option<Vec<u8>>,
+    pub picked_number: Option<u8>,
+    pub host_approved: bool,
     pub confirmed: bool,
     pub has_task: bool,
     pub pump: Option<JoinHandle<()>>,
@@ -269,6 +280,10 @@ impl Session {
                 error_code: None,
                 error_message: None,
                 vault: None,
+                sas_number: None,
+                number_choices: None,
+                picked_number: None,
+                host_approved: false,
                 confirmed: false,
                 has_task: false,
                 pump: None,
@@ -373,6 +388,10 @@ mod tests {
         assert_eq!(
             rejection(Some(DEVICE_REMOVED_REASON)),
             Abort::with(PairingState::Failed, "pairing_device_removed")
+        );
+        assert_eq!(
+            rejection(Some(NUMBER_MISMATCH_REASON)),
+            Abort::with(PairingState::Failed, "pairing_number_mismatch")
         );
         assert_eq!(rejection(Some("other")), Abort::new(PairingState::Rejected, None));
         assert_eq!(rejection(None), Abort::new(PairingState::Rejected, None));

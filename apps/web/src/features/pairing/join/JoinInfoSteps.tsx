@@ -38,6 +38,7 @@ export function SignInStep({
   loginPollIntervalMs,
   onAuthorized,
   onBack,
+  phoneApproval = false,
   qrRefreshMs,
 }: {
   checkingVault: boolean;
@@ -45,11 +46,13 @@ export function SignInStep({
   loginPollIntervalMs?: number;
   onAuthorized: () => void;
   onBack: () => void;
+  /** Signing in to approve from the phone: say what comes next. */
+  phoneApproval?: boolean;
   qrRefreshMs?: number;
 }) {
   return (
     <SetupFrame
-      description={t("join.signin.body")}
+      description={t(phoneApproval ? "join.signin.phoneBody" : "join.signin.body")}
       footer={
         <Button leadingIcon={<ArrowLeft />} onClick={onBack} variant="ghost">
           {t("setup.back")}

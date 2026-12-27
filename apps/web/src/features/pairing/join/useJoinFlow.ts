@@ -52,6 +52,8 @@ export function useJoinFlow({
   const [confirmFailed, setConfirmFailed] = useState(false);
   const [mismatch, setMismatch] = useState(false);
   const [recoveryReturn, setRecoveryReturn] = useState<JoinStep>("choose");
+  // "Aprobar desde mi teléfono": once Telegram is connected, ask the other devices right away (no extra choice).
+  const [phoneApproval, setPhoneApproval] = useState(false);
   // "show": this device shows a code that the phone scans; retrying regenerates it instead of asking for a code.
   const [mode, setMode] = useState<"join" | "show">("join");
   const [showing, setShowing] = useState(false);
@@ -144,7 +146,11 @@ export function useJoinFlow({
     try {
       const next = stepAfterSignIn((await getVault(client)).state);
       if (next === "done") onDone();
-      else setStep(next);
+      else {
+        setStep(next);
+        // Stays on "choose" (with the problem) if the request cannot be sent.
+        if (next === "choose" && phoneApproval) await requestAccess();
+      }
     } catch {
       setStep("choose");
     } finally {
@@ -163,6 +169,12 @@ export function useJoinFlow({
     } finally {
       setUnlocking(false);
     }
+  }
+
+  /** "Aprobar desde mi teléfono": connect Telegram here, then the other device approves with a number. */
+  function approveFromPhone() {
+    setPhoneApproval(true);
+    leavePairing("signin");
   }
 
   function openRecovery(from: JoinStep) {
@@ -224,6 +236,7 @@ export function useJoinFlow({
 
   return {
     afterSignIn,
+    approveFromPhone,
     checkingVault,
     clearUnlockError: () => setUnlockError(null),
     code,
@@ -237,6 +250,7 @@ export function useJoinFlow({
     mismatch,
     openRecovery,
     pairing,
+    phoneApproval,
     recoveryReturn,
     regenerate,
     rejectMatch,

@@ -258,6 +258,16 @@ pub struct PairingSession {
     pub error_code: Option<String>,
     #[serde(default)]
     pub vault: Option<PairingVaultInfo>,
+    /// Sync-channel pairing with number confirmation: the two-digit number both devices derive from the exchange.
+    /// The guest shows it; the host asks the person to pick it among `number_choices`.
+    #[serde(default)]
+    pub sas_number: Option<u8>,
+    /// Host only: `sas_number` and two decoys, in random order.
+    #[serde(default)]
+    pub number_choices: Option<Vec<u8>>,
+    /// Guest only: a grant from the device behind `sas_number` arrived; the person still confirms it was them.
+    #[serde(default)]
+    pub host_approved: bool,
 }
 
 impl PairingSession {
@@ -280,6 +290,9 @@ impl PairingSession {
             needs_telegram_qr: false,
             error_code: None,
             vault: None,
+            sas_number: None,
+            number_choices: None,
+            host_approved: false,
         }
     }
 }
