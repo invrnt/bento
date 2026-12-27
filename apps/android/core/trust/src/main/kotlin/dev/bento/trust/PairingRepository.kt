@@ -1,6 +1,7 @@
 package dev.bento.trust
 
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.api.generated.PairingApproveRequest
 import dev.bento.api.generated.PairingJoinRequest
 import dev.bento.api.generated.PairingRequestItem
 import dev.bento.api.generated.PairingResponse
@@ -17,7 +18,7 @@ class PairingRepository @Inject constructor(private val api: BentoEndpoints) {
     // Host (this phone shows the code).
     suspend fun host(): PairingResponse = api.hostPairing()
 
-    suspend fun approve(id: String): PairingResponse = api.approvePairing(id)
+    suspend fun approve(id: String): PairingResponse = api.approvePairing(id, PairingApproveRequest())
 
     suspend fun reject(id: String): PairingResponse = api.rejectPairing(id)
 
@@ -46,7 +47,9 @@ class PairingRepository @Inject constructor(private val api: BentoEndpoints) {
 
     suspend fun review(requestId: String): PairingResponse = api.reviewPairingRequest(requestId)
 
-    suspend fun approveRequest(requestId: String): PairingResponse = api.approvePairingRequest(requestId)
+    /** [number]: the one the person tapped when the review shows `numberChoices` (a wrong one refuses it). */
+    suspend fun approveRequest(requestId: String, number: Long? = null): PairingResponse =
+        api.approvePairingRequest(requestId, PairingApproveRequest(number = number))
 
     suspend fun rejectRequest(requestId: String): PairingResponse = api.rejectPairingRequest(requestId)
 
@@ -94,8 +97,16 @@ class PairingRepository @Inject constructor(private val api: BentoEndpoints) {
 
         fun isTerminal(pairing: PairingResponse): Boolean = pairing.state in TERMINAL
 
-        /** A Sync-channel guest must confirm the emojis itself before any access is accepted. */
+        /**
+         * A Sync-channel guest must confirm itself before any access is accepted: with emojis once they are shown,
+         * with a number once the other device approved ("¿Fuiste tú?").
+         */
         fun needsGuestConfirmation(p: PairingResponse): Boolean =
-            p.role == "guest" && p.transport == "telegram" && p.state == "awaiting_approval" && p.sas != null
+            p.role == "guest" && p.transport == "telegram" && p.state == "awaiting_approval" && p.sas != null &&
+                (p.number == null || p.hostApproved)
+
+        /** A Sync-channel guest that shows a number for the person to tap on the other device. */
+        fun showsGuestNumber(p: PairingResponse): Boolean =
+            p.role == "guest" && p.transport == "telegram" && p.state == "awaiting_approval" && p.number != null
     }
 }

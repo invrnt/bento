@@ -104,7 +104,7 @@ Guest (new device):
 | POST | `/pairing/join` | `{code}` (code or full `bento://`/`https` link) | `Pairing` |
 | POST | `/pairing/show-code` | – | `Pairing` (`role: guest`, `transport: relay`, `state: waiting`) with `code`, `link` = `bento://add?v=1&c=…`, `web_link` null, `qr` (of `link`), `expires_at`. The guest opens the room (`mode=open`) and waits up to the room TTL for a host that scans it; then the flow is the same as `/pairing/join` from `connected`. `409 pairing_already_paired`; a relay without `mode` support answers `room_not_found` to the open, reported as `503 pairing_relay_unavailable` with `details.reason = "relay_outdated"`. |
 | POST | `/pairing/request` | – | `Pairing` (Sync-channel fallback; requires Telegram sign-in; `409 pairing_vault_ambiguous` when the account has several vaults) |
-| POST | `/pairing/{id}/confirm` | – | `Pairing` (`approving`). Fallback guests only, in `awaiting_approval` with `sas`: the user saw the same emojis on the reviewing device. Until then the guest opens no grant; afterwards it accepts only the grant bound to the offer behind those emojis. Relay guests and hosts get `409 pairing_state_conflict`. "No coinciden" is `DELETE /pairing/{id}`. |
+| POST | `/pairing/{id}/confirm` | – | `Pairing` (`approving`). Fallback guests only, in `awaiting_approval` with `sas`: the user saw the same emojis on the reviewing device, or (`number` set) `host_approved` is true and the user said the approval was theirs. Until then the guest opens no grant; afterwards it accepts only the grant bound to the offer behind those emojis. Relay guests and hosts get `409 pairing_state_conflict`. "No coinciden" is `DELETE /pairing/{id}`. |
 
 Fallback requests seen by hosts:
 
@@ -112,7 +112,7 @@ Fallback requests seen by hosts:
 |---|---|---|
 | GET | `/pairing/requests` | `{items: [{id, device_name, platform, created_at}]}` |
 | POST | `/pairing/requests/{id}/review` | `Pairing` with `sas`, or `failed` with `pairing_request_taken` when the guest already answered another device's offer; `409 pairing_device_removed` for a removed device id |
-| POST | `/pairing/requests/{id}/approve` · `/reject` | `Pairing` |
+| POST | `/pairing/requests/{id}/approve` · `/reject` | `Pairing`. `approve` takes an optional body `{number}`; it is required when the session has `number_choices` (`422 validation_failed` without it). A wrong number rejects the request for good: the host posts `pair_reject {reason: "number_mismatch"}` and both sides end `failed` with `pairing_number_mismatch`. `/pairing/{id}/approve` accepts the same body. |
 
 A host session that sees another device's answer (a reveal for another offer, or a grant/reject it did not post) ends `failed` with `pairing_request_taken`; the UI says "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el equipo nuevo."
 
@@ -124,12 +124,15 @@ A host session that sees another device's answer (a reveal for another offer, or
  "code": "K7Q2-MXR9-T4WA" | null, "link": "bento://join?v=1&c=…" | "bento://add?v=1&c=…" | null, "web_link": "…" | null, "qr": QR | null,
  "expires_at": "ISO", "peer": {"device_name": "…", "platform": "linux|macos|windows"} | null,
  "sas": ["🐙", "🌵", "🎈", "🚀"] | null, "telegram_qr": QR | null, "error": Error | null,
- "vault": {"created_at": "ISO" | null, "devices_count": 3 | null} | null}
+ "vault": {"created_at": "ISO" | null, "devices_count": 3 | null} | null,
+ "number": 47 | null, "number_choices": [12, 47, 83] | null, "host_approved": false}
 ```
+
+`number` (10–99) is set on both sides of a fallback session whose guest asked for number confirmation (`pair_request` with `"confirm": "number"`), once the offer is answered. The guest shows it; the host gets it with two decoys in `number_choices`, shuffled, and must approve with the one the person taps. `host_approved` is true on the guest once a grant that opens under the answered offer's key has arrived; the guest then asks "¿Fuiste tú?" before `POST /pairing/{id}/confirm`.
 
 `code`/`link`/`qr` are set while a session that *shows* a code is live: a `/pairing/host` session (link `bento://join…` or `web_link`) or a `/pairing/show-code` guest (link `bento://add…`, never a web link, so a phone's system camera does not open it as a join). A `/pairing/add-device` host never echoes the code it scanned.
 
-`vault` is set only for fallback guests: `created_at` comes from the pinned header the guest discovered (checked again against the granted keyring before installing) and `devices_count` from the host's offer (an unverified hint). Pairing error codes: `pairing_request_taken`, `pairing_vault_ambiguous` (409), `pairing_device_removed` (409; the guest must join with a new identity), plus the relay codes in `pairing-relay-contract.md`.
+`vault` is set only for fallback guests: `created_at` comes from the pinned header the guest discovered (checked again against the granted keyring before installing) and `devices_count` from the host's offer (an unverified hint). Pairing error codes: `pairing_request_taken`, `pairing_number_mismatch`, `pairing_vault_ambiguous` (409), `pairing_device_removed` (409; the guest must join with a new identity), plus the relay codes in `pairing-relay-contract.md`.
 
 Pairing sessions live in API memory; restarting the API cancels them.
 

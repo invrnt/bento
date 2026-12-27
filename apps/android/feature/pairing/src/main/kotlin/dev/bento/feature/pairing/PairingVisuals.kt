@@ -2,22 +2,31 @@ package dev.bento.feature.pairing
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.bento.api.generated.PairingVaultResponse
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.ProgressRing
@@ -32,6 +41,70 @@ import dev.bento.trust.TrustDates
 @Composable
 fun PairingSas(emojis: List<String>, modifier: Modifier = Modifier) {
     SasEmojiRow(emojis, modifier.padding(vertical = 8.dp))
+}
+
+/** The two-digit number a new device shows, big, for the person to find on their other device. */
+@Composable
+fun PairingNumber(number: Long, modifier: Modifier = Modifier) {
+    val label = stringResource(StringsR.string.pairing_number_label, number.toString())
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        NumberTile(
+            number,
+            Modifier.semantics { contentDescription = label }.testTag("pairing-number"),
+            large = true
+        )
+    }
+}
+
+/** Three numbers to tap, one of them the new device's; order and decoys come from the engine. */
+@Composable
+fun PairingNumberChoices(
+    choices: List<Long>,
+    enabled: Boolean,
+    onPick: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+    ) {
+        choices.forEach { number ->
+            val label = stringResource(StringsR.string.pairing_host_number_choose, number.toString())
+            NumberTile(
+                number,
+                Modifier
+                    .clip(BentoShapes.xl)
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = label) { onPick(number) }
+                    .semantics { contentDescription = label }
+                    .testTag("pairing-choice-$number")
+            )
+        }
+    }
+}
+
+@Composable
+private fun NumberTile(number: Long, modifier: Modifier = Modifier, large: Boolean = false) {
+    val c = BentoTheme.colors
+    Box(
+        modifier
+            .clip(BentoShapes.xl)
+            .background(c.subtle)
+            .border(1.dp, c.line, BentoShapes.xl)
+            .sizeIn(minWidth = if (large) 128.dp else 88.dp, minHeight = if (large) 96.dp else 80.dp)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            number.toString(),
+            color = c.ink,
+            style = BentoTheme.typography.monoLarge.copy(
+                fontSize = if (large) 52.sp else 40.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            modifier = Modifier.clearAndSetSemantics {}
+        )
+    }
 }
 
 /** A polite live status line with a small ring ("Esperando la confirmación…"). */

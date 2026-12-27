@@ -103,6 +103,45 @@ class PairingScreenshotTest {
         guest(TrustFixtures.pairing("approving", transport = "telegram", sas = sas, vault = true, peer = null))
     }
 
+    @Test fun numberWaiting() = shot("join-number-waiting") {
+        guest(TrustFixtures.pairing("awaiting_approval", transport = "telegram", sas = sas, peer = null, number = 47))
+    }
+
+    @Test fun numberApproved() = shot("join-number-approved") {
+        guest(
+            TrustFixtures.pairing(
+                "awaiting_approval",
+                transport = "telegram",
+                sas = sas,
+                vault = true,
+                peer = null,
+                number = 47,
+                hostApproved = true
+            )
+        )
+    }
+
+    @Test fun hostNumber() = shot("host-request-number") {
+        PairingRequestContent(
+            RequestReviewState(
+                loading = false,
+                pairing = p(
+                    TrustFixtures.pairing(
+                        "awaiting_approval",
+                        role = "host",
+                        transport = "telegram",
+                        peer = "Portátil de Ana",
+                        number = 47,
+                        numberChoices = listOf(83, 47, 12)
+                    )
+                )
+            ),
+            {},
+            {},
+            {}
+        )
+    }
+
     @Test fun mismatch() = shot("join-mismatch") {
         guest(TrustFixtures.pairing("cancelled", transport = "telegram"), JoinState(mismatch = true))
     }

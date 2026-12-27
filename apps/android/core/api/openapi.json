@@ -2813,6 +2813,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "description": "Sync-channel pairing with number confirmation: the number the new device shows (guest) or the one to find among number_choices (host).",
             "title": "Number"
           },
@@ -2828,6 +2829,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "description": "Host only: the number and two decoys, in the order to show them. Approving needs the picked number.",
             "title": "Number Choices"
           },
@@ -2923,9 +2925,7 @@
           "sas",
           "telegram_qr",
           "error",
-          "vault",
-          "number",
-          "number_choices"
+          "vault"
         ],
         "title": "PairingResponse",
         "type": "object"
@@ -10710,14 +10710,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/PairingApproveRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "$ref": "#/components/schemas/PairingApproveRequest"
               }
             }
           },
@@ -10957,14 +10950,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/PairingApproveRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "$ref": "#/components/schemas/PairingApproveRequest"
               }
             }
           },

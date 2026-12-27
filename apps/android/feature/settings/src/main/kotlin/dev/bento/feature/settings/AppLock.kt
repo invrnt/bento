@@ -1,12 +1,7 @@
 package dev.bento.feature.settings
 
 import android.app.Activity
-import android.app.KeyguardManager
-import android.content.Context
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
-import android.os.CancellationSignal
 import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,35 +43,6 @@ class AppLockState(initiallyLocked: Boolean = false, private val clock: () -> Lo
     /** Turning the lock on from Ajustes does not lock the person out of the screen they are on. */
     fun enabledNow() {
         started = true
-    }
-}
-
-/**
- * Platform BiometricPrompt with the device credential (PIN/pattern/password) as fallback; minSdk 29 needs no
- * AndroidX.
- */
-object DeviceAuth {
-    fun available(context: Context): Boolean =
-        context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
-
-    @Suppress("DEPRECATION")
-    fun prompt(activity: Activity, title: String, subtitle: String, onResult: (Boolean) -> Unit) {
-        val builder = BiometricPrompt.Builder(activity).setTitle(title).setSubtitle(subtitle)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            builder.setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
-        } else {
-            builder.setDeviceCredentialAllowed(true)
-        }
-        val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onResult(true)
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = onResult(false)
-        }
-        runCatching {
-            builder.build().authenticate(CancellationSignal(), activity.mainExecutor, callback)
-        }.onFailure { onResult(false) }
     }
 }
 

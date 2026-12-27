@@ -27,7 +27,7 @@
     </plurals>
     <string name="bento_attention_title">Bento necesita tu atención</string>
     <string name="bento_attention_text">Abre Bento para revisarlo.</string>
-    <string name="bento_device_request_title">Un dispositivo nuevo quiere unirse</string>
+    <string name="bento_device_request_title">¿Estás entrando en Bento?</string>
     <string name="bento_device_added_title">Se añadió «%1$s»</string>
     <string name="bento_device_review_text">Toca para revisarlo.</string>
 </resources>

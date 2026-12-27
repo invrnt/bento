@@ -44,9 +44,12 @@ Esto también funciona si ya no tienes ningún otro equipo con Bento.
 
 Si el código no conecta (por ejemplo, porque una red bloquea la conexión), el equipo nuevo puede pedir acceso a través de tu Telegram:
 
-1. En el equipo nuevo, conecta tu Telegram y pulsa **Pedir acceso a mis otros dispositivos**.
-2. En un equipo que ya usa Bento aparece el aviso «Un dispositivo nuevo quiere unirse».
-3. Revisa que los cuatro emojis coinciden en los dos equipos y aprueba.
+1. En el equipo nuevo, conecta tu Telegram y pulsa **Pedir acceso a mis otros dispositivos** (o **Aprobar desde mi teléfono** en la primera pantalla).
+2. El equipo nuevo muestra un número de dos cifras.
+3. Tu teléfono u otro equipo que ya usa Bento pregunta «¿Estás entrando en Bento?» y muestra tres números. Toca el que ves en el equipo nuevo. En el teléfono, Bento pide antes tu huella o el bloqueo de pantalla.
+4. El equipo nuevo pregunta «¿Fuiste tú?». Responde que sí y termina.
+
+Si tocas otro número, no se comparte nada y la solicitud se cierra; pide acceso de nuevo desde el equipo nuevo. Bento nunca te pedirá este número por chat o por teléfono: si alguien lo hace, toca **No fui yo**. Un dispositivo con un Bento anterior muestra cuatro emojis en su lugar: comprueba que coinciden en las dos pantallas.
 
 Con este método, el nombre y el sistema del equipo nuevo se ven sin cifrar en tu canal «Bento · Sync» hasta que termina. Las llaves de tu nube siempre viajan cifradas.
 

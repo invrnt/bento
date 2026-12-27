@@ -11,6 +11,7 @@ enum class PairingProblem {
     RequestTaken,
     VaultAmbiguous,
     DeviceRemoved,
+    NumberMismatch,
     Generic
 }
 
@@ -25,6 +26,8 @@ fun pairingProblem(code: String?): PairingProblem {
         value == "pairing_vault_ambiguous" -> PairingProblem.VaultAmbiguous
 
         value == "pairing_device_removed" -> PairingProblem.DeviceRemoved
+
+        value == "pairing_number_mismatch" -> PairingProblem.NumberMismatch
 
         "relay" in value || value == "pairing_unavailable" || value == "storage_unavailable" ->
             PairingProblem.RelayUnavailable
@@ -54,5 +57,6 @@ fun pairingProblemText(problem: PairingProblem): Int = when (problem) {
     PairingProblem.RequestTaken -> dev.bento.strings.R.string.pairing_problem_request_taken
     PairingProblem.VaultAmbiguous -> dev.bento.strings.R.string.pairing_problem_vault_ambiguous
     PairingProblem.DeviceRemoved -> dev.bento.strings.R.string.pairing_problem_device_removed
+    PairingProblem.NumberMismatch -> dev.bento.strings.R.string.pairing_problem_number_mismatch
     PairingProblem.Generic -> dev.bento.strings.R.string.pairing_problem_generic
 }

@@ -2,6 +2,9 @@ package dev.bento.feature.pairing
 
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -218,5 +221,107 @@ class PairingUiTest {
         compose.onNodeWithText(
             "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el dispositivo nuevo."
         ).assertExists()
+    }
+
+    @Test
+    fun hostPicksTheNumberShownOnTheNewDevice() {
+        val picks = mutableListOf<Long>()
+        val pairing = p(
+            TrustFixtures.pairing(
+                "awaiting_approval",
+                role = "host",
+                transport = "telegram",
+                number = 47,
+                numberChoices = listOf(12, 47, 83)
+            )
+        )
+        compose.setContent {
+            BentoTheme {
+                PairingRequestContent(
+                    RequestReviewState(loading = false, pairing = pairing),
+                    {},
+                    {},
+                    {},
+                    onPickNumber = { picks += it }
+                )
+            }
+        }
+        compose.onNodeWithText("¿Eres tú entrando en «Portátil de Ana", substring = true).assertExists()
+        compose.onNodeWithText("No fui yo").assertExists()
+        compose.onNodeWithContentDescription("Elegir 47").performClick()
+        compose.onNodeWithContentDescription("Elegir 83").performClick()
+        assertEquals(listOf(47L, 83L), picks)
+    }
+
+    @Test
+    fun wrongNumberStopsTheRequest() {
+        compose.setContent {
+            BentoTheme {
+                PairingRequestContent(
+                    RequestReviewState(loading = false, problem = PairingProblem.NumberMismatch),
+                    {},
+                    {},
+                    {}
+                )
+            }
+        }
+        compose.onNodeWithText("Se eligió otro número", substring = true).assertExists()
+    }
+
+    @Test
+    fun guestShowsTheNumberThenAsksIfItWasThem() {
+        val taps = mutableListOf<String>()
+        var pairing by mutableStateOf(
+            p(TrustFixtures.pairing("awaiting_approval", transport = "telegram", peer = null, number = 47))
+        )
+        compose.setContent {
+            BentoTheme {
+                JoinContent(
+                    JoinState(step = JoinStep.Pairing, pairing = pairing),
+                    JoinActions(onMatch = { taps += "yes" }, onNoMatch = { taps += "no" })
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Número para confirmar: 47").assertExists()
+        compose.onNodeWithText("Esperando a que lo confirmes…").assertExists()
+        pairing = p(
+            TrustFixtures.pairing(
+                "awaiting_approval",
+                transport = "telegram",
+                peer = null,
+                number = 47,
+                hostApproved = true,
+                vault = true
+            )
+        )
+        compose.onNodeWithText("¿Fuiste tú?").assertExists()
+        compose.onNodeWithText("Sí, fui yo").performClick()
+        compose.onNodeWithText("No fui yo").performClick()
+        assertEquals(listOf("yes", "no"), taps)
+    }
+
+    @Test
+    fun guestCanFallBackToEmojisForOlderDevices() {
+        compose.setContent {
+            BentoTheme {
+                JoinContent(
+                    JoinState(
+                        step = JoinStep.Pairing,
+                        pairing = p(
+                            TrustFixtures.pairing(
+                                "awaiting_approval",
+                                transport = "telegram",
+                                peer = null,
+                                sas = TrustFixtures.SAS,
+                                number = 47
+                            )
+                        )
+                    ),
+                    JoinActions()
+                )
+            }
+        }
+        compose.onNodeWithText("¿Tu otro dispositivo muestra emojis?").performClick()
+        compose.onNodeWithContentDescription("Emojis de verificación: 🐙 🌵 🎈 🚀").assertExists()
     }
 }
