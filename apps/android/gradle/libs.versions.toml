@@ -53,6 +53,8 @@ camerax = "1.7.0"
 zxing = "3.5.4"
 # Archivos › Escanear documento: Play services document scanner, used only when available.
 mlkit-document-scanner = "16.0.0"
+firebase-messaging = "26.0.3"
+unifiedpush-connector = "3.3.6"
 # Viewer: zoom/subsampling, foldable posture, in-app frame metrics.
 telephoto = "0.19.0"
 # In-app updater: Ed25519 verification on API 29-32 (no platform Ed25519 before API 33).
@@ -141,6 +143,8 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 coil-test = { module = "io.coil-kt.coil3:coil-test", version.ref = "coil" }
 mlkit-text-recognition = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "mlkit-text-recognition" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebase-messaging" }
+unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush-connector" }
 mlkit-document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "mlkit-document-scanner" }
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
