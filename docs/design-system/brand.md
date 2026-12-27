@@ -386,8 +386,8 @@ Utilidades CSS: `focus-ring` (anillo de foco de 2 px en `focus`), `focus-ring-wi
 
 Fases, cada una con capturas en claro, oscuro y móvil antes de fusionarse:
 
-1. **Fundamentos.** Esta versión del documento y los tokens `lacquer*`, `on-lacquer*` y `primary*` en `tokens.css`, generados también para Android. El sitio replica los tokens y `apps/site/test/tokens.test.mjs` falla si se separan. Sin cambios visibles.
-2. **Marco y primitivos web.** `AppShell`, `Sidebar`, `TopSearch`, `Button` (`primary`), filtros, campos, menús, diálogos y la barra de selección flotante; neutros oscuros cálidos.
-3. **Pantallas web, una por cambio.** Fotos y visor, Drive, Álbumes, Búsqueda y Documentos, Actividad, Ajustes.
+1. **Fundamentos (hecho).** Esta versión del documento y los tokens `lacquer*`, `on-lacquer*` y `primary*` en `tokens.css`, generados también para Android. El sitio replica los tokens y `apps/site/test/tokens.test.mjs` falla si se separan.
+2. **Marco y primitivos web (hecho).** Marco de laca (`lacquer`, utilidad en `index.css`) con la barra lateral y la barra superior móvil; botón principal en `primary`; noche cálida en web, sitio y Android; selector de tema solo en Ajustes.
+3. **Pantallas web (en curso).** Hecho: portadas de álbum, Drive sin ayudas fijas ni duplicados, estados técnicos solo en Actividad, etiquetas en *sentence case*. Falta: barra única de Drive y vista de lista por defecto, Búsqueda y Documentos, Ajustes.
 4. **Android.** `primary`/`onPrimary` de Material pasan a `primary`/`on-primary`; misma navegación que la web; capturas Roborazzi nuevas.
-5. **Sitio.** Noche cálida en lugar de índigo y la página de versiones como primer uso del sistema.
+5. **Sitio.** La página de versiones como primer uso del sistema.

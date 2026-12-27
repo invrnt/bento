@@ -29,10 +29,14 @@ turns `[Unreleased]` into the dated release section.
 
 ### Changed
 
+- **Desktop**: a new look, Laca: the app sits in a dark lacquer frame like the Bento box, main buttons are ink instead
+  of blue, dark mode is a warm night, and screens are quieter (no standing hints or indexing badges outside Activity).
+  The theme switch moved to Settings.
 - **Android**: the QR scanner no longer needs Google Play services: Bento reads the codes itself, on any phone.
 
 ### Fixed
 
+- **Desktop**: albums show their cover, or their first photo, instead of an empty tile.
 - **Android**: on phones without Google Play services, or with an outdated one, photos no longer fail while Bento tries
   to read their text. Settings › Search says it is not available and why, and the Scan document shortcut explains it
   before opening Bento.
