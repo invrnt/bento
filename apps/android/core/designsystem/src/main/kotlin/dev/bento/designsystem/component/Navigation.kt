@@ -1,5 +1,6 @@
 package dev.bento.designsystem.component
 
+import android.app.Activity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
@@ -333,8 +337,9 @@ public fun BentoNavigationSuite(
 @Composable
 internal fun BentoNavigationBar(items: List<BentoNavItem>, selectedKey: String, onChoose: (String) -> Unit) {
     val c = BentoTheme.colors
-    Column(Modifier.fillMaxWidth().background(c.tray).testTag(BentoTestTags.NavigationBar)) {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    LightIconsOverLacquer()
+    // Laca: the bar is part of the lacquer frame (brand.md §4.0), down through the gesture area.
+    Column(Modifier.fillMaxWidth().background(c.lacquer).testTag(BentoTestTags.NavigationBar)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -357,12 +362,15 @@ internal fun BentoNavigationRail(
     onChoose: (String) -> Unit,
     header: (@Composable () -> Unit)?
 ) {
+    // Laca: the rail is the lacquer frame; the status bar strip above it stays on the tray, so its icons keep
+    // the theme's contrast.
     Column(
         Modifier
             .fillMaxHeight()
             .width(96.dp)
             .testTag(BentoTestTags.NavigationRail)
             .windowInsetsPadding(WindowInsets.statusBars)
+            .background(BentoTheme.colors.lacquer)
             .padding(vertical = 16.dp)
             .selectableGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -380,12 +388,17 @@ internal fun BentoNavigationRail(
 private fun NavDestination(item: BentoNavItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val c = BentoTheme.colors
     val motion = BentoTheme.motion
+    // On lacquer the current destination is a raised lacquer pill in ink-on-lacquer; indigo stays for focus.
     val indicator by animateColorAsState(
-        if (selected) c.accentSoft else c.accentSoft.copy(alpha = 0f),
+        if (selected) c.lacquerRaised else c.lacquerRaised.copy(alpha = 0f),
         motion.color(),
         label = "nav-indicator"
     )
-    val iconTint by animateColorAsState(if (selected) c.accentInk else c.inkSubtle, motion.color(), label = "nav-icon")
+    val iconTint by animateColorAsState(
+        if (selected) c.onLacquer else c.onLacquerMuted,
+        motion.color(),
+        label = "nav-icon"
+    )
     Column(
         modifier
             .heightIn(min = 64.dp)
@@ -416,7 +429,7 @@ private fun NavDestination(item: BentoNavItem, selected: Boolean, onClick: () ->
         }
         Text(
             item.label,
-            color = if (selected) c.ink else c.inkMuted,
+            color = if (selected) c.onLacquer else c.onLacquerMuted,
             style = if (selected) {
                 BentoTheme.typography.metadata.copy(
                     fontWeight = FontWeight.SemiBold
@@ -427,5 +440,19 @@ private fun NavDestination(item: BentoNavItem, selected: Boolean, onClick: () ->
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/** Light navigation-bar icons while the lacquer bar sits under them; restores the theme's choice on dispose. */
+@Composable
+private fun LightIconsOverLacquer() {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    val window = (view.context as? Activity)?.window ?: return
+    DisposableEffect(window, view) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        val light = controller.isAppearanceLightNavigationBars
+        controller.isAppearanceLightNavigationBars = false
+        onDispose { controller.isAppearanceLightNavigationBars = light }
     }
 }
