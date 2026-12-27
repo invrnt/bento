@@ -106,6 +106,19 @@ Guest (new device):
 | POST | `/pairing/request` | – | `Pairing` (Sync-channel fallback; requires Telegram sign-in; `409 pairing_vault_ambiguous` when the account has several vaults) |
 | POST | `/pairing/{id}/confirm` | – | `Pairing` (`approving`). Fallback guests only, in `awaiting_approval` with `sas`: the user saw the same emojis on the reviewing device, or (`number` set) `host_approved` is true and the user said the approval was theirs. Until then the guest opens no grant; afterwards it accepts only the grant bound to the offer behind those emojis. Relay guests and hosts get `409 pairing_state_conflict`. "No coinciden" is `DELETE /pairing/{id}`. |
 
+Phone sign-in (`architecture/telegram-first.md` § Phone sign-in):
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/pairing/phone` | `{phone}` (digits with country code; spaces and symbols ignored) | `Pairing` (`role: guest`, `transport: relay`, `via_phone: true`, `state: waiting`) with `code`/`link`/`qr` of the room it opened, so the in-app scanner works too. `400 validation_failed` for a number with fewer than 6 or more than 15 digits; `503 pairing_relay_unavailable` without a mailbox (the client falls back to the Sync-channel request); `429 rate_limited`. Once a device of that number reviews it, the session shows `number` and continues like `/pairing/show-code`; it fails `pairing_phone_mismatch` if Telegram signs in another account. |
+| GET | `/pairing/phone/registration` | – | `{registered, push}`: this device is in its account's mailbox, with a push address. |
+| PUT | `/pairing/phone/registration` | `{push?}` (`PushTarget`: `{type: "fcm", token}` or `{type: "webpush", endpoint, p256dh, auth}`; absent keeps the address, `null` clears it) | `{registered, push}`. Needs Telegram sign-in and an unlocked vault. |
+| DELETE | `/pairing/phone/registration` | – | `{registered: false, push: false}` |
+| POST | `/pairing/phone/wake` | – | `{items}` like `GET /pairing/requests`, after reading the mailbox now (what a push wake-up calls). |
+
+Phone requests appear in `GET /pairing/requests` with ids starting `phone_`; `review` joins the new device's room and
+returns a host `Pairing` with `number_choices`, `approve` needs `{number}`, `reject` drops the request on this device.
+
 Fallback requests seen by hosts:
 
 | Method | Path | Response |
@@ -125,14 +138,14 @@ A host session that sees another device's answer (a reveal for another offer, or
  "expires_at": "ISO", "peer": {"device_name": "…", "platform": "linux|macos|windows"} | null,
  "sas": ["🐙", "🌵", "🎈", "🚀"] | null, "telegram_qr": QR | null, "error": Error | null,
  "vault": {"created_at": "ISO" | null, "devices_count": 3 | null} | null,
- "number": 47 | null, "number_choices": [12, 47, 83] | null, "host_approved": false}
+ "number": 47 | null, "number_choices": [12, 47, 83] | null, "host_approved": false, "via_phone": false}
 ```
 
 `number` (10–99) is set on both sides of a fallback session whose guest asked for number confirmation (`pair_request` with `"confirm": "number"`), once the offer is answered. The guest shows it; the host gets it with two decoys in `number_choices`, shuffled, and must approve with the one the person taps. `host_approved` is true on the guest once a grant that opens under the answered offer's key has arrived; the guest then asks "¿Fuiste tú?" before `POST /pairing/{id}/confirm`.
 
 `code`/`link`/`qr` are set while a session that *shows* a code is live: a `/pairing/host` session (link `bento://join…` or `web_link`) or a `/pairing/show-code` guest (link `bento://add…`, never a web link, so a phone's system camera does not open it as a join). A `/pairing/add-device` host never echoes the code it scanned.
 
-`vault` is set only for fallback guests: `created_at` comes from the pinned header the guest discovered (checked again against the granted keyring before installing) and `devices_count` from the host's offer (an unverified hint). Pairing error codes: `pairing_request_taken`, `pairing_number_mismatch`, `pairing_vault_ambiguous` (409), `pairing_device_removed` (409; the guest must join with a new identity), plus the relay codes in `pairing-relay-contract.md`.
+`vault` is set only for fallback guests: `created_at` comes from the pinned header the guest discovered (checked again against the granted keyring before installing) and `devices_count` from the host's offer (an unverified hint). `via_phone` is true on both sides of a phone sign-in. Pairing error codes: `pairing_request_taken`, `pairing_number_mismatch`, `pairing_phone_mismatch`, `pairing_phone_unavailable`, `pairing_vault_ambiguous` (409), `pairing_device_removed` (409; the guest must join with a new identity), plus the relay codes in `pairing-relay-contract.md`.
 
 Pairing sessions live in API memory; restarting the API cancels them.
 
