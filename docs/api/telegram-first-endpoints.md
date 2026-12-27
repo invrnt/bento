@@ -112,7 +112,7 @@ Fallback requests seen by hosts:
 |---|---|---|
 | GET | `/pairing/requests` | `{items: [{id, device_name, platform, created_at}]}` |
 | POST | `/pairing/requests/{id}/review` | `Pairing` with `sas`, or `failed` with `pairing_request_taken` when the guest already answered another device's offer; `409 pairing_device_removed` for a removed device id |
-| POST | `/pairing/requests/{id}/approve` · `/reject` | `Pairing`. `approve` takes an optional body `{number}`; it is required when the session has `number_choices` (`422 validation_failed` without it). A wrong number rejects the request for good: the host posts `pair_reject {reason: "number_mismatch"}` and both sides end `failed` with `pairing_number_mismatch`. `/pairing/{id}/approve` accepts the same body. |
+| POST | `/pairing/requests/{id}/approve` · `/reject` | `Pairing`. `approve` takes an optional body `{number}`; it is required when the session has `number_choices` (`400 validation_failed` without it). A wrong number rejects the request for good: the host posts `pair_reject {reason: "number_mismatch"}` and both sides end `failed` with `pairing_number_mismatch`. `/pairing/{id}/approve` accepts the same body. |
 
 A host session that sees another device's answer (a reveal for another offer, or a grant/reject it did not post) ends `failed` with `pairing_request_taken`; the UI says "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el equipo nuevo."
 
