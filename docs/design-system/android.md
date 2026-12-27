@@ -16,7 +16,7 @@
 | `surface` / `surfaceContainerLowest` | `surface` / `raised` |
 | `surfaceContainer` / `surfaceContainerHigh` | `subtle` / `raised` |
 | `surfaceDim` | `sunken` |
-| `primary` / `onPrimary` | `accent` / white |
+| `primary` / `onPrimary` | `accent` / white (Laca, phase 4 in `brand.md` §16: `primary` / `on-primary`) |
 | `primaryContainer` / `onPrimaryContainer` | `accent-soft` / `accent-ink` |
 | `outline` / `outlineVariant` | `line-strong` / `line` |
 | `onSurface` / `onSurfaceVariant` | `ink` / `ink-muted` |

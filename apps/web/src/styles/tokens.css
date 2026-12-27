@@ -29,6 +29,17 @@
   --color-ink-inverse: light-dark(oklch(0.98 0.003 80), oklch(0.18 0.015 268));
   --color-tooltip: light-dark(oklch(0.235 0.012 70), oklch(0.93 0.006 268));
 
+  /* Laca (sistema v2, brand.md §4.0): el marco de la caja y la acción principal.
+     Aún sin uso en componentes; la fase 2 del rediseño los adopta. */
+  --color-lacquer: light-dark(oklch(0.235 0.012 70), oklch(0.14 0.008 70));
+  --color-lacquer-raised: light-dark(oklch(0.29 0.014 70), oklch(0.2 0.01 70));
+  --color-lacquer-line: light-dark(oklch(1 0 0 / 0.1), oklch(1 0 0 / 0.09));
+  --color-on-lacquer: oklch(0.945 0.011 80);
+  --color-on-lacquer-muted: oklch(0.7 0.014 70);
+  --color-primary: light-dark(oklch(0.235 0.012 70), oklch(0.945 0.011 80));
+  --color-primary-hover: light-dark(oklch(0.31 0.014 70), oklch(0.88 0.013 80));
+  --color-on-primary: light-dark(oklch(0.985 0.004 80), oklch(0.2 0.012 70));
+
   /* Ai: acento interactivo (índigo) */
   --color-accent: light-dark(oklch(0.515 0.2 268), oklch(0.555 0.19 268));
   --color-accent-hover: light-dark(oklch(0.465 0.2 268), oklch(0.6 0.19 268));

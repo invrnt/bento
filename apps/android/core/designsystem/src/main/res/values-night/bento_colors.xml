@@ -19,6 +19,14 @@
     <color name="bento_ink_subtle">#7C808A</color>
     <color name="bento_ink_inverse">#0F1118</color>
     <color name="bento_tooltip">#E6E8EC</color>
+    <color name="bento_lacquer">#0B0906</color>
+    <color name="bento_lacquer_raised">#191511</color>
+    <color name="bento_lacquer_line">#17FFFFFF</color>
+    <color name="bento_on_lacquer">#F1ECE5</color>
+    <color name="bento_on_lacquer_muted">#A49D95</color>
+    <color name="bento_primary">#F1ECE5</color>
+    <color name="bento_primary_hover">#DCD7CE</color>
+    <color name="bento_on_primary">#1A1510</color>
     <color name="bento_accent">#4466E0</color>
     <color name="bento_accent_hover">#5074F0</color>
     <color name="bento_accent_soft">#1F2B51</color>

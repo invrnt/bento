@@ -29,6 +29,14 @@ public data class BentoColorTokens(
     val inkSubtle: Color,
     val inkInverse: Color,
     val tooltip: Color,
+    val lacquer: Color,
+    val lacquerRaised: Color,
+    val lacquerLine: Color,
+    val onLacquer: Color,
+    val onLacquerMuted: Color,
+    val primary: Color,
+    val primaryHover: Color,
+    val onPrimary: Color,
     val accent: Color,
     val accentHover: Color,
     val accentSoft: Color,
@@ -114,6 +122,14 @@ public object BentoTokens {
         inkSubtle = Color(0xFF7F7973), // #7f7973
         inkInverse = Color(0xFFF9F8F6), // #f9f8f6
         tooltip = Color(0xFF221D18), // #221d18
+        lacquer = Color(0xFF221D18), // #221d18
+        lacquerRaised = Color(0xFF302A24), // #302a24
+        lacquerLine = Color(0x1AFFFFFF), // #ffffff @ 0.102
+        onLacquer = Color(0xFFF1ECE5), // #f1ece5
+        onLacquerMuted = Color(0xFFA49D95), // #a49d95
+        primary = Color(0xFF221D18), // #221d18
+        primaryHover = Color(0xFF352F29), // #352f29
+        onPrimary = Color(0xFFFBFAF7), // #fbfaf7
         accent = Color(0xFF3857D8), // #3857d8
         accentHover = Color(0xFF2C47C7), // #2c47c7
         accentSoft = Color(0xFFE6EEFF), // #e6eeff
@@ -183,6 +199,14 @@ public object BentoTokens {
         inkSubtle = Color(0xFF7C808A), // #7c808a
         inkInverse = Color(0xFF0F1118), // #0f1118
         tooltip = Color(0xFFE6E8EC), // #e6e8ec
+        lacquer = Color(0xFF0B0906), // #0b0906
+        lacquerRaised = Color(0xFF191511), // #191511
+        lacquerLine = Color(0x17FFFFFF), // #ffffff @ 0.090
+        onLacquer = Color(0xFFF1ECE5), // #f1ece5
+        onLacquerMuted = Color(0xFFA49D95), // #a49d95
+        primary = Color(0xFFF1ECE5), // #f1ece5
+        primaryHover = Color(0xFFDCD7CE), // #dcd7ce
+        onPrimary = Color(0xFF1A1510), // #1a1510
         accent = Color(0xFF4466E0), // #4466e0
         accentHover = Color(0xFF5074F0), // #5074f0
         accentSoft = Color(0xFF1F2B51), // #1f2b51
