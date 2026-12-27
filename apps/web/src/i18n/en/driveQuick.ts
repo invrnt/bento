@@ -16,7 +16,6 @@ export const enDriveQuick: Record<keyof typeof esDriveQuick, string> = {
   "drive.quick.pinned.title": "Pinned folders",
   "drive.quick.pinned.count.one": "{count} item",
   "drive.quick.pinned.count.other": "{count} items",
-  "drive.quick.pinned.empty": "Pin folders with right-click › Pin or by dragging them onto “Pinned”",
   "drive.quick.pinned.menu": "{name} actions",
   "drive.quick.pinned.open": "Open",
   "drive.quick.pinned.unpin": "Remove from pinned",

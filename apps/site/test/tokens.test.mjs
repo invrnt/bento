@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 /**
- * Known differences, each until the site adopts the Laca system (brand.md §4.0): the site's dark theme is still the
- * indigo night, so its lacquer stays indigo there.
+ * Deliberate differences. At night the app's lacquer frame is darker than its compartment, while the site's lacquered
+ * box sits on the night tray and has to stand out from it, so the site keeps a lighter lacquer there.
  */
-const PENDING = new Set(["dark lacquer", "dark lacquer-raised"]);
+const EXCEPTIONS = new Set(["dark lacquer", "dark lacquer-raised"]);
 
 /** Splits `light-dark(a, b)` at its top-level comma; a plain value is the same in both themes. */
 export function themed(value) {
@@ -69,8 +69,7 @@ describe("site tokens", () => {
         if (expected === undefined) continue;
         compared += 1;
         const key = `${theme} ${name}`;
-        if (value !== expected && !PENDING.has(key)) drift.push(`${key}: site ${value}, app ${expected}`);
-        if (value === expected && PENDING.has(key)) drift.push(`${key} now matches: remove it from PENDING`);
+        if (value !== expected && !EXCEPTIONS.has(key)) drift.push(`${key}: site ${value}, app ${expected}`);
       }
     }
     assert.ok(compared > 50, `only ${compared} shared tokens found; did the CSS layout change?`);

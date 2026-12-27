@@ -12,7 +12,7 @@ import { entryMeta } from "./driveBrowserModel";
 import type { EntryHandlers } from "./driveHandlers";
 import { driveEntryMenu, isMediaEntry } from "./driveMenus";
 import type { DriveEntry } from "./driveModel";
-import { isIndexingState, isPartialFailureState } from "./driveModel";
+import { isPartialFailureState } from "./driveModel";
 import { InlineRename } from "./explorer/InlineRename";
 import type { DriveDensity } from "./explorer/types";
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -201,14 +201,7 @@ export function EntryStateBadge({ className, entry }: { className?: string; entr
     );
   }
 
-  if (isIndexingState(entry.processingState)) {
-    return (
-      <Badge className={className} dot pulse tone="warning">
-        {t("drive.state.indexing")}
-      </Badge>
-    );
-  }
-
+  // Indexing stays quiet here; Activity tells it (brand.md §12).
   return null;
 }
 

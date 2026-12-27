@@ -184,21 +184,21 @@ public object BentoTokens {
     public val DarkColors: BentoColorTokens = BentoColorTokens(
         white = Color(0xFFFFFFFF),
         black = Color(0xFF000000),
-        tray = Color(0xFF0C0E15), // #0c0e15
-        surface = Color(0xFF13161D), // #13161d
-        raised = Color(0xFF1B1E26), // #1b1e26
-        subtle = Color(0xFF191C23), // #191c23
-        sunken = Color(0xFF0E1017), // #0e1017
+        tray = Color(0xFF0E0C09), // #0e0c09
+        surface = Color(0xFF141210), // #141210
+        raised = Color(0xFF1E1B18), // #1e1b18
+        subtle = Color(0xFF191714), // #191714
+        sunken = Color(0xFF0F0D0B), // #0f0d0b
         hover = Color(0x0FFFFFFF), // #ffffff @ 0.059
         pressed = Color(0x1AFFFFFF), // #ffffff @ 0.102
-        line = Color(0xFF272A32), // #272a32
-        lineStrong = Color(0xFF363A44), // #363a44
-        scrim = Color(0x9E000001), // #000001 @ 0.620
-        ink = Color(0xFFEFF0F4), // #eff0f4
-        inkMuted = Color(0xFFA5A9B2), // #a5a9b2
-        inkSubtle = Color(0xFF7C808A), // #7c808a
-        inkInverse = Color(0xFF0F1118), // #0f1118
-        tooltip = Color(0xFFE6E8EC), // #e6e8ec
+        line = Color(0xFF2B2723), // #2b2723
+        lineStrong = Color(0xFF3C3732), // #3c3732
+        scrim = Color(0x9E010000), // #010000 @ 0.620
+        ink = Color(0xFFF1ECE5), // #f1ece5
+        inkMuted = Color(0xFFAFA8A0), // #afa8a0
+        inkSubtle = Color(0xFF857F78), // #857f78
+        inkInverse = Color(0xFF161310), // #161310
+        tooltip = Color(0xFFECE7E0), // #ece7e0
         lacquer = Color(0xFF0B0906), // #0b0906
         lacquerRaised = Color(0xFF191511), // #191511
         lacquerLine = Color(0x17FFFFFF), // #ffffff @ 0.090
@@ -246,14 +246,14 @@ public object BentoTokens {
         kindAudioSoft = Color(0xFF46202D), // #46202d
         kindArchive = Color(0xFFC6A483), // #c6a483
         kindArchiveSoft = Color(0xFF34291E), // #34291e
-        kindText = Color(0xFFA5A9B2), // #a5a9b2
-        kindTextSoft = Color(0xFF21242B), // #21242b
+        kindText = Color(0xFFAFA8A0), // #afa8a0
+        kindTextSoft = Color(0xFF27231F), // #27231f
         spaceIndigo = Color(0xFF4466E0), // #4466e0
         onSpaceIndigo = Color(0xFFFFFFFF), // #ffffff
         spaceShu = Color(0xFFFD9A73), // #fd9a73
-        onSpaceShu = Color(0xFF0F1118), // #0f1118
+        onSpaceShu = Color(0xFF161310), // #161310
         spaceGreen = Color(0xFF78D694), // #78d694
-        onSpaceGreen = Color(0xFF0F1118), // #0f1118
+        onSpaceGreen = Color(0xFF161310), // #161310
         spaceAmber = Color(0xFFEDB345), // #edb345
         onSpaceAmber = Color(0xFF1C140C), // #1c140c
     )
@@ -279,8 +279,8 @@ public object BentoTokens {
     )
 
     /** The media viewer is always dark, regardless of theme (brand.md §14). */
-    public val media: Color = Color(0xFF06070B) // #06070b
-    public val mediaRaised: Color = Color(0xFF14161C) // #14161c
+    public val media: Color = Color(0xFF080706) // #080706
+    public val mediaRaised: Color = Color(0xFF181613) // #181613
 
     public object Radius {
         public val xs: Dp = 6.dp
@@ -331,10 +331,10 @@ public object BentoTokens {
         public val md: Pair<Float, Float> = 15f to 24f
         public val lg: Pair<Float, Float> = 17f to 24f
         public val xl: Pair<Float, Float> = 20f to 28f
-        public val xl2: Pair<Float, Float> = 24f to 32f
+        public val xl2: Pair<Float, Float> = 26f to 32f
         public val xl3: Pair<Float, Float> = 32f to 38f
         public val trackingTight: Float = -0.012f // em
-        public val trackingTighter: Float = -0.022f // em
+        public val trackingTighter: Float = -0.025f // em
         public val trackingCaps: Float = 0.06f // em
     }
 

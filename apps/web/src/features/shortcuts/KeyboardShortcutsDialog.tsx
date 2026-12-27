@@ -48,10 +48,7 @@ export function KeyboardShortcutsDialog({ onOpenChange, open }: KeyboardShortcut
       <div className="gap-8 md:columns-2">
         {shortcutGroups.map((group) => (
           <section aria-labelledby={`shortcuts-group-${group.id}`} className="mb-6 break-inside-avoid" key={group.id}>
-            <h3
-              className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-subtle"
-              id={`shortcuts-group-${group.id}`}
-            >
+            <h3 className="mb-2 text-sm font-medium text-ink-muted" id={`shortcuts-group-${group.id}`}>
               {t(group.title)}
             </h3>
             <dl className="divide-y divide-line">

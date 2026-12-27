@@ -550,15 +550,18 @@ export function DriveBrowser({
                   spaceLabel={allSpacesLabel}
                 />
               ) : folderId === null && !showingSearch ? (
-                <DriveQuickAccess
-                  collapsed={preferences.quickAccessCollapsed}
-                  onCollapsedChange={(collapsed) => updatePreference("quickAccessCollapsed", collapsed)}
-                  onNavigate={navigate}
-                  onOpenAsset={openAsset}
-                  onUnpin={(id) => menuActions.togglePin({ id, name: "" })}
-                  quickAccess={quickAccess}
-                  thumbnailUrl={(asset) => (asset.thumbnail_url ? absoluteApiPath(asset.thumbnail_url) : null)}
-                />
+                // From lg up the nav pane already shows recents and pinned folders (brand.md §12).
+                <div className="lg:hidden">
+                  <DriveQuickAccess
+                    collapsed={preferences.quickAccessCollapsed}
+                    onCollapsedChange={(collapsed) => updatePreference("quickAccessCollapsed", collapsed)}
+                    onNavigate={navigate}
+                    onOpenAsset={openAsset}
+                    onUnpin={(id) => menuActions.togglePin({ id, name: "" })}
+                    quickAccess={quickAccess}
+                    thumbnailUrl={(asset) => (asset.thumbnail_url ? absoluteApiPath(asset.thumbnail_url) : null)}
+                  />
+                </div>
               ) : null
             }
             isPinned={quickAccess.isPinned}

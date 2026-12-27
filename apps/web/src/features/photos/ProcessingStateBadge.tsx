@@ -39,9 +39,10 @@ export type ProcessingStateBadgeProps = {
   state: PhotoProcessingState | null;
 };
 
+/** Only a failure shows: progress and success stay quiet and are told in Activity (brand.md §12). */
 export function ProcessingStateBadge({ className, state }: ProcessingStateBadgeProps) {
   const label = state ? stateLabels[state] : undefined;
-  if (!state || !label) {
+  if (!state || !label || !isFailure(state)) {
     return null;
   }
 
@@ -52,4 +53,8 @@ export function ProcessingStateBadge({ className, state }: ProcessingStateBadgeP
       {t(label)}
     </Badge>
   );
+}
+
+function isFailure(state: PhotoProcessingState): boolean {
+  return state === "failed" || state === "failed_partial";
 }

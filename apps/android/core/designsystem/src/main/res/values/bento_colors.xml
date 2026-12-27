@@ -76,8 +76,8 @@
     <color name="bento_on_space_green">#FFFFFF</color>
     <color name="bento_space_amber">#DA950B</color>
     <color name="bento_on_space_amber">#1C140C</color>
-    <color name="bento_media">#06070B</color>
-    <color name="bento_media_raised">#14161C</color>
+    <color name="bento_media">#080706</color>
+    <color name="bento_media_raised">#181613</color>
     <!-- Launcher layers never follow night mode: the icon is one object. -->
     <color name="bento_brand_tray">#F5F2EE</color>
     <color name="bento_brand_ink">#221D18</color>

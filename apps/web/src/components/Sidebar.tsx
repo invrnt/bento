@@ -63,9 +63,7 @@ export function Sidebar({
                   aria-current={active ? "page" : undefined}
                   className={cx(
                     "focus-ring group/nav flex h-9 items-center gap-3 rounded-md px-2.5 text-base font-medium transition-[background-color,color,box-shadow] duration-150",
-                    active
-                      ? "bg-raised text-ink shadow-sm ring-1 ring-line"
-                      : "text-ink-muted hover:bg-hover hover:text-ink",
+                    active ? "bg-raised text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
                   )}
                   href={item.href}
                   key={item.href}
@@ -79,7 +77,7 @@ export function Sidebar({
                       aria-hidden
                       className={cx(
                         "size-[1.125rem] shrink-0 transition-colors",
-                        active ? "text-accent-ink" : "text-ink-subtle group-hover/nav:text-ink-muted",
+                        active ? "text-ink" : "text-ink-subtle group-hover/nav:text-ink-muted",
                       )}
                       strokeWidth={1.75}
                     />

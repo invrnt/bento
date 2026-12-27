@@ -103,7 +103,6 @@ export const enBase: Record<keyof typeof esBase, string> = {
   "drive.selection.label": "Drive selection",
   "drive.selection.select": "Select",
   "drive.selection.unselect": "Deselect",
-  "drive.state.indexing": "Indexing",
   "drive.state.partialFailure": "Indexing partly failed",
   "drive.title": "Drive",
   "drive.tree.collapse": "Collapse",
