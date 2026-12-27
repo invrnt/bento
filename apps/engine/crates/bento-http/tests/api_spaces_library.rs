@@ -156,7 +156,10 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/health", "the process"),
     ("/imports/takeout", "imports go to the personal space"),
     ("/jobs", "work of this device"),
-    ("/pairing/phone/registration", "this device's phone mailbox registration"),
+    (
+        "/pairing/phone/registration",
+        "this device's phone mailbox registration",
+    ),
     ("/pairing/requests", "the person's devices"),
     ("/settings", "this device"),
     ("/settings/export", "this device"),
