@@ -43,10 +43,12 @@ class ContrastTest {
         add(Pair3("ink", "warning-soft", c.ink, c.warningSoft))
         add(Pair3("ink-muted", "warning-soft", c.inkMuted, c.warningSoft))
         add(Pair3("on-accent", "accent", c.onAccent, c.accent))
+        add(Pair3("on-primary", "primary", c.onPrimary, c.primary))
         add(Pair3("on-danger", "danger", c.onDanger, c.danger))
         if (light) {
             // Pressed fills use the hover tokens only in light mode (see buttonColors).
             add(Pair3("on-accent", "accent-hover", c.onAccent, c.accentHover))
+            add(Pair3("on-primary", "primary-hover", c.onPrimary, c.primaryHover))
             add(Pair3("on-danger", "danger-hover", c.onDanger, c.dangerHover))
         }
         add(Pair3("ink-inverse", "tooltip", c.inkInverse, c.tooltip))

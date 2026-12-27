@@ -16,7 +16,7 @@
 | `surface` / `surfaceContainerLowest` | `surface` / `raised` |
 | `surfaceContainer` / `surfaceContainerHigh` | `subtle` / `raised` |
 | `surfaceDim` | `sunken` |
-| `primary` / `onPrimary` | `accent` / white (Laca, phase 4 in `brand.md` §16: `primary` / `on-primary`) |
+| `primary` / `onPrimary` | `accent` / white: selection controls, focus, progress. `BentoButton` (primary) and `BentoFab` use the Laca tokens `primary` / `on-primary` instead (`brand.md` §4.0) |
 | `primaryContainer` / `onPrimaryContainer` | `accent-soft` / `accent-ink` |
 | `outline` / `outlineVariant` | `line-strong` / `line` |
 | `onSurface` / `onSurfaceVariant` | `ink` / `ink-muted` |
