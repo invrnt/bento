@@ -160,6 +160,18 @@ Abre tu asistente (Claude Code, Codex u otro que pueda usar la terminal) en el e
 
 > Tengo fotos y PDF sueltos en `~/Descargas`. Usa la orden `bento` (primero lee `bento guide`) para subirlos a mi Bento y ponerlos en las carpetas que correspondan. Usa las carpetas que ya tengo antes de crear otras nuevas. No borres nada definitivamente y, al terminar, dime qué pusiste en cada sitio.
 
+### Enséñaselo una vez con el skill
+
+Un skill es un archivo de texto corto que tu asistente lee cuando lo necesita. Con el de Bento basta con decirle «pon esto en mi Bento» y ya sabe qué hacer. Si tienes [Node.js](https://nodejs.org), ejecuta:
+
+```sh
+npx skills add invrnt/bento
+```
+
+Te pregunta a qué asistentes añadirlo. Sin Node.js, copia la carpeta [`skills/bento`](../../../skills/bento/SKILL.md) en la carpeta de skills de tu asistente (en Claude Code, `~/.claude/skills/`). El skill no instala Bento ni conecta tu Telegram: eso lo sigues haciendo tú con `bento setup`.
+
+### Qué esperar
+
 Qué hará el asistente:
 
 1. Leer `bento guide`, una guía pensada para asistentes que explica cómo usar Bento con cuidado.

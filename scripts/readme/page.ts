@@ -420,6 +420,12 @@ bento join K7Q2-MXR9-T4WA       # or join this computer with the code from Setti
 Then ask your assistant: “use \`bento\` (read \`bento guide\` first) to put the files in \`~/Downloads\` where they
 belong in my Bento”. Guide: [Bento in the terminal](docs/user/en/cli.md).
 
+To let your assistant know Bento without explaining it each time, add the [skill](skills/bento/SKILL.md) (needs Node.js):
+
+\`\`\`sh
+npx skills add invrnt/bento
+\`\`\`
+
 ## Privacy in short
 
 - Everything that leaves your device is encrypted with AES-256-GCM: content, names, folders, dates, location,
@@ -522,6 +528,12 @@ bento join K7Q2-MXR9-T4WA       # o une este equipo con el código de Ajustes �
 
 Después, pídele a tu asistente: «usa \`bento\` (lee primero \`bento guide\`) para poner los archivos de \`~/Descargas\`
 en su sitio en mi Bento». Guía: [Bento en la terminal](docs/user/es/cli.md).
+
+Para que tu asistente conozca Bento sin explicárselo cada vez, añade el [skill](skills/bento/SKILL.md) (requiere Node.js):
+
+\`\`\`sh
+npx skills add invrnt/bento
+\`\`\`
 
 ## Privacidad en resumen
 
