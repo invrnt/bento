@@ -64,7 +64,10 @@ object TrustFixtures {
         vault: Boolean = false,
         id: String = "pair_1",
         expiresAt: String = "2099-01-01T00:00:00+00:00",
-        telegramQr: Boolean = false
+        telegramQr: Boolean = false,
+        number: Long? = null,
+        numberChoices: List<Long>? = null,
+        hostApproved: Boolean = false
     ): String {
         val sasJson = sas?.joinToString(",", "[", "]") { "\"$it\"" } ?: "null"
         val peerJson = peer?.let { """{"device_name":"$it","platform":"$platform"}""" } ?: "null"
@@ -74,7 +77,13 @@ object TrustFixtures {
         return """{"id":"$id","role":"$role","transport":"$transport","state":"$state","code":${str(code)},""" +
             """"link":$link,"web_link":null,"qr":${if (code != null) QR else "null"},""" +
             """"expires_at":"$expiresAt","peer":$peerJson,"sas":$sasJson,""" +
-            """"telegram_qr":${if (telegramQr) QR else "null"},"error":$err,"vault":$vaultJson}"""
+            """"telegram_qr":${if (telegramQr) QR else "null"},"error":$err,"vault":$vaultJson,""" +
+            """"number":${number ?: "null"},"number_choices":${numberChoices?.joinToString(
+                ",",
+                "[",
+                "]"
+            ) ?: "null"},""" +
+            """"host_approved":$hostApproved}"""
     }
 
     val SAS = listOf("🐙", "🌵", "🎈", "🚀")

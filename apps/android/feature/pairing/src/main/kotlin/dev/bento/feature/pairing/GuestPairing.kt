@@ -10,6 +10,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -75,6 +79,12 @@ internal fun GuestPairingStep(state: JoinState, pairing: PairingResponse, action
         return
     }
 
+    val number = pairing.number
+    if (number != null && PairingRepository.showsGuestNumber(pairing)) {
+        GuestNumber(state, pairing, number, actions, modifier)
+        return
+    }
+
     if (PairingRepository.needsGuestConfirmation(pairing) && pairing.sas != null) {
         SetupScaffold(
             title = stringResource(StringsR.string.pairing_match_title),
@@ -133,7 +143,7 @@ internal fun GuestPairingStep(state: JoinState, pairing: PairingResponse, action
             modifier = modifier,
             actions = cancel
         ) {
-            pairing.sas?.let { PairingSas(it) }
+            if (number != null) PairingNumber(number) else pairing.sas?.let { PairingSas(it) }
             if (confirmedFallback) {
                 Spacer(Modifier.height(12.dp))
                 VaultSummary(pairing.vault)
@@ -207,6 +217,113 @@ internal fun GuestPairingStep(state: JoinState, pairing: PairingResponse, action
             modifier = modifier,
             actions = cancel
         )
+    }
+}
+
+/**
+ * Number confirmation: the number to tap on the other device, then "¿Fuiste tú?" once that device approved. Devices
+ * with an older Bento still review with emojis, so those stay one tap away.
+ */
+@Suppress("LongMethod")
+@Composable
+private fun GuestNumber(
+    state: JoinState,
+    pairing: PairingResponse,
+    number: Long,
+    actions: JoinActions,
+    modifier: Modifier
+) {
+    val confirmFailed: @Composable () -> Unit = {
+        if (state.confirmFailed) {
+            Spacer(Modifier.height(12.dp))
+            Callout(
+                tone = CalloutTone.Danger,
+                body = stringResource(StringsR.string.pairing_confirm_failed),
+                announce = BentoAnnounce.Assertive
+            )
+        }
+    }
+    if (pairing.hostApproved) {
+        SetupScaffold(
+            title = stringResource(StringsR.string.pairing_number_approved_title),
+            body = stringResource(StringsR.string.pairing_number_approved_body, number.toString()),
+            modifier = modifier,
+            actions = {
+                BentoButton(
+                    stringResource(StringsR.string.pairing_number_yes),
+                    actions.onMatch,
+                    Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Primary,
+                    size = BentoButtonSize.Large,
+                    loading = state.confirming
+                )
+                BentoButton(
+                    stringResource(StringsR.string.pairing_number_no),
+                    actions.onNoMatch,
+                    Modifier.fillMaxWidth(),
+                    size = BentoButtonSize.Large,
+                    enabled = !state.confirming
+                )
+            }
+        ) {
+            PairingNumber(number)
+            Spacer(Modifier.height(16.dp))
+            VaultSummary(pairing.vault)
+            confirmFailed()
+        }
+        return
+    }
+    var showEmojis by rememberSaveable(pairing.id) { mutableStateOf(false) }
+    SetupScaffold(
+        title = stringResource(StringsR.string.pairing_number_title),
+        body = stringResource(StringsR.string.pairing_number_body),
+        modifier = modifier,
+        actions = {
+            BentoButton(
+                stringResource(StringsR.string.common_action_cancel),
+                actions.onCancel,
+                Modifier.fillMaxWidth(),
+                variant = BentoButtonVariant.Ghost
+            )
+        }
+    ) {
+        PairingNumber(number)
+        Spacer(Modifier.height(16.dp))
+        StatusLine(stringResource(StringsR.string.pairing_number_waiting))
+        val sas = pairing.sas
+        if (sas != null) {
+            Spacer(Modifier.height(16.dp))
+            if (!showEmojis) {
+                BentoButton(
+                    stringResource(StringsR.string.pairing_number_emojis),
+                    { showEmojis = true },
+                    Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Ghost
+                )
+            } else {
+                Text(
+                    stringResource(StringsR.string.pairing_match_body),
+                    color = BentoTheme.colors.inkMuted,
+                    style = BentoTheme.typography.body
+                )
+                PairingSas(sas)
+                BentoButton(
+                    stringResource(StringsR.string.pairing_match_yes),
+                    actions.onMatch,
+                    Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Primary,
+                    loading = state.confirming
+                )
+                Spacer(Modifier.height(8.dp))
+                BentoButton(
+                    stringResource(StringsR.string.pairing_match_no),
+                    actions.onNoMatch,
+                    Modifier.fillMaxWidth(),
+                    enabled = !state.confirming
+                )
+            }
+        }
+        confirmFailed()
     }
 }
 

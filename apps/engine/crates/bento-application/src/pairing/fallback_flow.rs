@@ -15,9 +15,12 @@ use bento_ports::device::pairing_request;
 use bento_ports::security::{FallbackPairingKeysPort, FallbackTranscript};
 use bento_ports::vault::VaultContext;
 
+use rand::RngExt as _;
+use rand::seq::SliceRandom as _;
+
 use super::codec::{
-    DEVICE_REMOVED_REASON, MAX_FALLBACK_MESSAGE_BYTES, MAX_FALLBACK_TEXT_CHARS, MAX_PENDING_GRANTS, domain_error,
-    pairing_error,
+    DEVICE_REMOVED_REASON, MAX_FALLBACK_MESSAGE_BYTES, MAX_FALLBACK_TEXT_CHARS, MAX_PENDING_GRANTS,
+    NUMBER_MISMATCH_REASON, domain_error, pairing_error,
 };
 use super::core::{PairingCore, seconds};
 use super::fallback_messages::{
@@ -49,6 +52,21 @@ fn single(name: &str, value: Value) -> Map<String, Value> {
 
 fn sas_vec((first, second, third, fourth): (String, String, String, String)) -> Vec<String> {
     vec![first, second, third, fourth]
+}
+
+/// `number` and two other two-digit numbers, shuffled. The decoys are local randomness: they say nothing about the
+/// exchange, so only someone who sees the new device's screen picks the right one (otherwise one time in three).
+pub(crate) fn number_choices(number: u8) -> Vec<u8> {
+    let mut rng = rand::rng();
+    let mut choices = vec![number];
+    while choices.len() < 3 {
+        let decoy: u8 = rng.random_range(10..=99);
+        if !choices.contains(&decoy) {
+            choices.push(decoy);
+        }
+    }
+    choices.shuffle(&mut rng);
+    choices
 }
 
 /// The guest's view of the exchange: its device key, its ephemeral key, and the offer it answered.
@@ -133,6 +151,7 @@ impl PairingCore {
                         };
                         let transcript = guest_transcript(&request_id, &identity, &keys, &offer_eph);
                         let sas = sas_vec(keys.sas_with(&offer_eph, &transcript)?);
+                        let number = keys.sas_number_with(&offer_eph, &transcript)?;
                         let mut fields = single("eph_pub", Value::from(b64url_encode(&keys.public_key())));
                         fields.insert("offer".to_owned(), Value::from(b64url_encode(&offer_eph)));
                         let reveal = self
@@ -148,16 +167,24 @@ impl PairingCore {
                             });
                             vault.devices_count = message.devices_count;
                             data.vault = Some(vault);
+                            data.sas_number = Some(number);
                         }
                         host_eph = Some(offer_eph);
                         self.set(&session, PairingState::Connected, None)?;
                         self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
                     }
                     FallbackKind::Grant if host_eph.is_some() => {
-                        // Kept unopened until the user confirms the emojis of the offer we answered.
-                        if let Some(grant) = message.grant.clone() {
+                        // Not installed until the user confirms here. A grant from the device behind the number
+                        // we show tells the UI to ask "was it you?"; anyone else's is only kept (and ignored later).
+                        if let (Some(grant), Some(host_eph)) = (message.grant.clone(), host_eph.as_ref()) {
+                            let transcript = guest_transcript(&request_id, &identity, &keys, host_eph);
+                            let from_offer = keys.open_grant(host_eph, &grant, &transcript).is_ok();
                             if pending.len() < MAX_PENDING_GRANTS {
                                 pending.push_back(grant);
+                            }
+                            if from_offer && !session.data.lock().host_approved {
+                                session.data.lock().host_approved = true;
+                                self.notify(&session);
                             }
                         }
                     }
@@ -299,6 +326,12 @@ impl PairingCore {
             guest_eph = eph_pub;
             let transcript = host_transcript(&request, &guest_eph, &host_eph);
             let sas = sas_vec(keys.sas_with(&guest_eph, &transcript)?);
+            if request.confirm_number {
+                let number = keys.sas_number_with(&guest_eph, &transcript)?;
+                let mut data = session.data.lock();
+                data.sas_number = Some(number);
+                data.number_choices = Some(number_choices(number));
+            }
             self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
         }
 
@@ -319,6 +352,12 @@ impl PairingCore {
             if kind == CommandKind::Reject {
                 self.post_reject(&context.layout, &request.request_id, None).await;
                 return Err(Abort::new(PairingState::Rejected, None).into());
+            }
+            if kind == CommandKind::Mismatch {
+                self.post_reject(&context.layout, &request.request_id, Some(NUMBER_MISMATCH_REASON))
+                    .await;
+                tracing::warn!(target: LOG_TARGET, "pairing {}: the picked number did not match", session.id);
+                return Err(Abort::with(PairingState::Failed, "pairing_number_mismatch").into());
             }
             let context = self.vault.require().await?;
             if let Err(error) = self

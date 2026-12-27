@@ -200,8 +200,8 @@ class NotificationsTest {
     @Test
     fun pairingRequestAndNewDeviceOpenTheirReview() {
         val request = BentoNotifications.pairingRequest(context, "req_1", "Pixel 9")
-        assertEquals("Un dispositivo nuevo quiere unirse", request.title())
-        assertEquals("«Pixel 9» pide unirse a tu nube. Toca para revisarlo.", request.text())
+        assertEquals("¿Estás entrando en Bento?", request.title())
+        assertEquals("«Pixel 9» quiere unirse a tu nube. Toca para confirmar que eres tú.", request.text())
         assertEquals(OpenTarget.PairingRequest("req_1"), request.target())
         assertEquals(BentoNotifications.CHANNEL_DEVICES, request.channelId)
         val added = BentoNotifications.deviceAdded(context, "d_9", "Portátil de Ana")

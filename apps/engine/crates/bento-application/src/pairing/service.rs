@@ -12,10 +12,12 @@ use bento_domain::pairing::{
 };
 use bento_domain::sync_codec::b64url_encode;
 
-use super::codec::{DEVICE_REMOVED_REASON, RELAY_OUTDATED_MESSAGE, domain_error, pairing_error, pairing_error_with};
+use super::codec::{
+    DEVICE_REMOVED_REASON, RELAY_OUTDATED_MESSAGE, domain_error, pairing_error, pairing_error_with, validation_failed,
+};
 use super::core::{PairingCore, PairingDeps, seconds};
 use super::fallback_flow::FallbackKeys;
-use super::fallback_messages::{FallbackKind, fallback_payload};
+use super::fallback_messages::{CONFIRM_NUMBER, FallbackKind, fallback_payload};
 use super::relay_flow::Channel;
 use super::session::{CommandKind, Event, PairingRequestView, PairingView};
 
@@ -116,10 +118,32 @@ impl PairingService {
     }
 
     pub async fn approve(&self, pairing_id: &str) -> Result<PairingView, DomainError> {
+        self.approve_with_number(pairing_id, None).await
+    }
+
+    /// Host approval. A session that shows number choices needs the number the person picked: the right one
+    /// approves; any other refuses the request and tells the new device (`pairing_number_mismatch`).
+    pub async fn approve_with_number(&self, pairing_id: &str, number: Option<u8>) -> Result<PairingView, DomainError> {
         let core = &self.core;
         let session = core.require_session(pairing_id)?;
         if session.role != PairingRole::Host || session.state() != PairingState::AwaitingApproval {
             return Err(state_conflict("This pairing cannot be approved now"));
+        }
+        let expected = {
+            let data = session.data.lock();
+            data.number_choices.as_ref().and(data.sas_number)
+        };
+        if let Some(expected) = expected {
+            let Some(number) = number else {
+                return Err(validation_failed("Pick the number shown on the new device"));
+            };
+            if number != expected {
+                session.data.lock().picked_number = Some(number);
+                let mut changed = session.changed.subscribe();
+                session.push(Event::Command(CommandKind::Mismatch));
+                let _ = tokio::time::timeout(seconds(core.timeouts.cleanup), changed.changed()).await;
+                return Ok(core.view(&session));
+            }
         }
         core.set(&session, PairingState::Approving, None)
             .map_err(|_| state_conflict("This pairing cannot be approved now"))?;
@@ -273,6 +297,7 @@ impl PairingService {
         let keys: FallbackKeys = Arc::from(core.crypto.fallback_keys());
         let request_id = hex::encode(rand::rng().random::<[u8; 16]>());
         let mut fields = Map::new();
+        fields.insert("confirm".to_owned(), Value::from(CONFIRM_NUMBER));
         fields.insert("device_id".to_owned(), Value::from(identity.device_id.clone()));
         fields.insert("device_name".to_owned(), Value::from(info.name.clone()));
         fields.insert("platform".to_owned(), Value::from(info.platform.as_str()));
@@ -447,9 +472,9 @@ impl PairingService {
         Ok(core.view(&session))
     }
 
-    pub async fn approve_request(&self, request_id: &str) -> Result<PairingView, DomainError> {
+    pub async fn approve_request(&self, request_id: &str, number: Option<u8>) -> Result<PairingView, DomainError> {
         let session = self.core.request_session(request_id)?;
-        self.approve(&session.id).await
+        self.approve_with_number(&session.id, number).await
     }
 
     /// Host: decline a fallback request (`pair_reject`), whether or not it was reviewed.
@@ -1091,8 +1116,13 @@ mod tests {
             host_view.session.sas, guest_view.session.sas,
             "both devices show the same emojis"
         );
+        assert_eq!(host_view.session.sas_number, guest_view.session.sas_number);
+        assert!(guest_view.session.sas_number.is_some());
 
-        host.service.approve_request(&requests[0].id).await.unwrap();
+        host.service
+            .approve_request(&requests[0].id, guest_view.session.sas_number)
+            .await
+            .unwrap();
         until(|| host.service.get(&host_view.session.id), &[PairingState::Completed]).await;
         assert!(
             guest.vault.installed.lock().is_empty(),

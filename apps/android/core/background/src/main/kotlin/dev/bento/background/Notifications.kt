@@ -140,7 +140,7 @@ object BentoNotifications {
             .build()
     }
 
-    /** "Un dispositivo nuevo quiere unirse" (Sync-channel fallback pairing): opens its review screen. */
+    /** "¿Estás entrando en Bento?" (Sync-channel fallback pairing): opens its review screen. */
     fun pairingRequest(context: Context, requestId: String, deviceName: String): Notification =
         device(context, NotificationContent.pairingRequest(context, deviceName), OpenTarget.PairingRequest(requestId))
 

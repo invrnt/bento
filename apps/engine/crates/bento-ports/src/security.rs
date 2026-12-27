@@ -210,6 +210,10 @@ pub trait FallbackPairingKeysPort: Send + Sync {
         transcript: &FallbackTranscript,
     ) -> Result<(String, String, String, String), DomainError>;
 
+    /// Two-digit confirmation number (10..=99) from the same exchange as `sas_with`
+    /// (`HKDF(X25519, salt = SAS transcript hash, info="bento/v1/pairing/fallback-number")`).
+    fn sas_number_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<u8, DomainError>;
+
     /// 32-byte `HKDF(X25519, salt = SAS transcript hash, info="bento/v1/pairing/fallback-grant")`.
     fn grant_key_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<Vec<u8>, DomainError>;
 

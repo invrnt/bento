@@ -44,9 +44,12 @@ This also works if you no longer have any other computer with Bento.
 
 If the code doesn’t connect (for example because a network blocks the connection), the new computer can ask for access through your Telegram:
 
-1. On the new computer, connect your Telegram and press **Ask my other devices for access**.
-2. A computer that already uses Bento shows “A new device wants to join”.
-3. Check that the four emojis match on both computers and approve.
+1. On the new computer, connect your Telegram and press **Ask my other devices for access** (or **Approve from my phone** on the first screen).
+2. The new computer shows a two-digit number.
+3. Your phone or another computer that already uses Bento asks “Are you signing in to Bento?” and shows three numbers. Tap the one on the new computer. On a phone, Bento asks for your fingerprint or screen lock first.
+4. The new computer asks “Was it you?”. Answer yes and it finishes.
+
+If you tap a different number, nothing is shared and the request ends; ask again from the new computer. Bento will never ask you for this number by chat or phone: if someone does, tap **It wasn't me**. A device with an older Bento shows four emojis instead: check that they match on both screens.
 
 With this method, the new computer’s name and system are visible unencrypted in your “Bento · Sync” channel until it finishes. Your cloud’s keys always travel encrypted.
 

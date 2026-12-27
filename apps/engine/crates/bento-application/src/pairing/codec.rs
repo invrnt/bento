@@ -35,6 +35,8 @@ pub(crate) static REQUEST_ID: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[0-9A-Za-
 pub(crate) static REASON: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-z0-9_]{1,64}$").expect("regex"));
 /// `reason` of a `rejected` frame or `pair_reject` sent to a guest whose device id was removed.
 pub const DEVICE_REMOVED_REASON: &str = "device_removed";
+/// `pair_reject.reason` when the person picked another number than the one this exchange derived.
+pub const NUMBER_MISMATCH_REASON: &str = "number_mismatch";
 static B64URL: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9_-]*={0,2}$").expect("regex"));
 pub(crate) const MAX_CHANNEL_ID: i64 = 1 << 62;
 
@@ -76,6 +78,10 @@ pub(crate) const ERROR_MESSAGES: &[(&str, &str)] = &[
     (
         "pairing_device_removed",
         "This device was removed from the vault; it must join again with a new identity",
+    ),
+    (
+        "pairing_number_mismatch",
+        "The number picked on the other device did not match; nothing was shared",
     ),
     ("pairing_request_expired", "The pairing request expired"),
     ("pairing_internal", "Pairing failed unexpectedly"),

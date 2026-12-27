@@ -489,6 +489,11 @@ export type OfflinePinResponse = {
   pinned: boolean;
 };
 
+/** The number the person picked. Required when the session shows number_choices; a wrong one refuses the request (pairing_number_mismatch). */
+export type PairingApproveRequest = {
+  number?: number | null;
+};
+
 export type PairingErrorResponse = {
   code: string;
   message: string;
@@ -518,8 +523,14 @@ export type PairingResponse = {
   code: string | null;
   error: PairingErrorResponse | null;
   expires_at: string;
+  /** Guest only: the device behind the number approved; the person confirms here that it was them. */
+  host_approved: boolean;
   id: string;
   link: string | null;
+  /** Sync-channel pairing with number confirmation: the number the new device shows (guest) or the one to find among number_choices (host). */
+  number: number | null;
+  /** Host only: the number and two decoys, in the order to show them. Approving needs the picked number. */
+  number_choices: number[] | null;
   peer: PairingPeerResponse | null;
   qr: QrMatrix | null;
   role: string;

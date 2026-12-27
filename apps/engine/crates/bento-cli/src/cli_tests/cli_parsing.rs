@@ -37,7 +37,7 @@ const SAMPLES: &[(&str, &[&str])] = &[
     ("pair show-code", &["pair", "show-code", "--no-wait"]),
     ("pair add", &["pair", "add", "K7Q2-MXR9-T4WA", "--approve"]),
     ("pair review", &["pair", "review", "req_1"]),
-    ("pair accept", &["pair", "accept", "req_1"]),
+    ("pair accept", &["pair", "accept", "req_1", "--number", "47"]),
     ("pair deny", &["pair", "deny", "req_1"]),
     ("join", &["join", "K7Q2-MXR9-T4WA"]),
     ("devices", &["devices", "--include-removed"]),

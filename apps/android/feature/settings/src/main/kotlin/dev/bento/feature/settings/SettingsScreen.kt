@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.feature.recovery.findActivity
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.DeviceAuth
 import java.time.LocalDate
 
 /** Where Ajustes leads outside its own pages (the shell decides the routes). */

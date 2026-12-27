@@ -14,8 +14,11 @@ const hosted = (overrides: Partial<Pairing> = {}): Pairing => ({
   code: "K7Q2-MXR9-T4WA",
   error: null,
   expires_at: new Date(Date.now() + 600_000).toISOString(),
+  host_approved: false,
   id: "pair_h",
   link: "bento://join?v=1&c=K7Q2-MXR9-T4WA",
+  number: null,
+  number_choices: null,
   peer: null,
   qr: qrMatrix,
   role: "host",
@@ -194,6 +197,72 @@ describe("fallback join requests", () => {
     expect(await screen.findByText("Dispositivo añadido")).toBeInTheDocument();
     expect(api.callsTo("POST /pairing/requests/req_1/review")).toHaveLength(1);
     expect(api.callsTo("POST /pairing/requests/req_1/approve")).toHaveLength(1);
+  });
+
+  it("asks to tap the new device's number, approves with it and warns about scams", async () => {
+    const api = fakeApi({
+      "GET /pairing/pair_n": hosted({ id: "pair_n", peer, state: "completed", transport: "telegram" }),
+      "GET /pairing/requests": {
+        items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Portátil de Ana", id: "req_n", platform: "linux" }],
+      },
+      "POST /pairing/requests/req_n/approve": hosted({ id: "pair_n", peer, state: "approving", transport: "telegram" }),
+      "POST /pairing/requests/req_n/review": hosted({
+        id: "pair_n",
+        number: 47,
+        number_choices: [12, 47, 83],
+        peer,
+        sas,
+        state: "awaiting_approval",
+        transport: "telegram",
+      }),
+    });
+    render(<PairingRequestsBanner client={api.client} pollIntervalMs={10} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "¿Eres tú entrando en «Portátil de Ana · Linux»?" });
+    expect(within(dialog).getByText("Toca el número que ves en la pantalla de ese equipo.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Bento nunca te pedirá este número/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("img", { name: /Emojis de verificación/ })).not.toBeInTheDocument();
+    const choices = within(dialog).getAllByRole("button", { name: /^Elegir / });
+    expect(choices.map((button) => button.textContent)).toEqual(["12", "47", "83"]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Elegir 47" }));
+    expect(await screen.findByText("Dispositivo añadido")).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/requests/req_n/approve")).toHaveLength(1);
+    expect(api.callsTo("POST /pairing/requests/req_n/approve")[0].body).toEqual({ number: 47 });
+  });
+
+  it("refuses the request with «No fui yo» and explains a wrong number", async () => {
+    const reviewed = hosted({
+      id: "pair_w",
+      number: 47,
+      number_choices: [12, 47, 83],
+      peer,
+      sas,
+      state: "awaiting_approval",
+      transport: "telegram",
+    });
+    const api = fakeApi({
+      "GET /pairing/pair_w": reviewed,
+      "GET /pairing/requests": {
+        items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Portátil de Ana", id: "req_w", platform: "linux" }],
+      },
+      "POST /pairing/requests/req_w/approve": hosted({
+        error: { code: "pairing_number_mismatch", message: "The number did not match" },
+        id: "pair_w",
+        peer,
+        state: "failed",
+        transport: "telegram",
+      }),
+      "POST /pairing/requests/req_w/review": reviewed,
+    });
+    render(<PairingRequestsBanner client={api.client} pollIntervalMs={60_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar" }));
+    const dialog = await screen.findByRole("dialog", { name: "¿Eres tú entrando en «Portátil de Ana · Linux»?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Elegir 83" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Se eligió otro número, así que no se compartió nada.");
+    expect(api.callsTo("POST /pairing/requests/req_w/approve")[0].body).toEqual({ number: 83 });
   });
 
   it("tells the person when another device already answered the request", async () => {

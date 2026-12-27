@@ -62,6 +62,7 @@ class PairingTest {
         assertEquals(PairingProblem.VaultAmbiguous, pairingProblem("pairing_vault_ambiguous"))
         assertEquals(PairingProblem.RelayUnavailable, pairingProblem("relay_unreachable"))
         assertEquals(PairingProblem.NotFound, pairingProblem("room_not_found"))
+        assertEquals(PairingProblem.NumberMismatch, pairingProblem("pairing_number_mismatch"))
         assertEquals(PairingProblem.NotFound, pairingProblem("pairing_expired"))
         assertEquals(PairingProblem.RateLimited, pairingProblem("rate_limited"))
         assertEquals(PairingProblem.WrongCode, pairingProblem("pairing_protocol"))

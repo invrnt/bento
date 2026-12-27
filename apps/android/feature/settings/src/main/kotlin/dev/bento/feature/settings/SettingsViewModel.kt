@@ -17,6 +17,7 @@ import dev.bento.data.attempt
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineBuildInfo
 import dev.bento.engine.bridge.Ocr
+import dev.bento.trust.DeviceAuth
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
