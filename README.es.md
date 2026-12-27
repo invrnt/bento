@@ -319,6 +319,12 @@ bento join K7Q2-MXR9-T4WA       # o une este equipo con el código de Ajustes �
 Después, pídele a tu asistente: «usa `bento` (lee primero `bento guide`) para poner los archivos de `~/Descargas`
 en su sitio en mi Bento». Guía: [Bento en la terminal](docs/user/es/cli.md).
 
+Para que tu asistente conozca Bento sin explicárselo cada vez, añade el [skill](skills/bento/SKILL.md) (requiere Node.js):
+
+```sh
+npx skills add invrnt/bento
+```
+
 ## Privacidad en resumen
 
 - Todo lo que sale de tu equipo va cifrado con AES-256-GCM: contenido, nombres, carpetas, fechas, ubicación, texto

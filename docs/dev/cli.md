@@ -8,6 +8,11 @@
 - The engine crates are linked only for the daemon and the hidden `_sidecar` subcommand (`src/desktop/launcher.rs`, which runs the API, worker and migrations inside the same executable); otherwise the CLI uses `bento_adapters::process_secrets` and IO-free `bento_domain` helpers (`file_io`, `APP_VERSION`).
 - Output contract: `--json` (or `BENTO_JSON=1`) prints exactly one JSON document on stdout; errors are one JSON document on stderr with a stable `error.code` and the exit codes listed in the product doc. `bento commands --json` prints the command catalog; `bento guide` prints the packaged guide for automation (`src/commands/guide.md`).
 
+## Agent guide and skill
+
+- `bento guide` (`apps/engine/crates/bento-cli/src/commands/guide.md`) is the full guide for AI agents. It ships in the binary, so it always matches the installed version.
+- `skills/bento/SKILL.md` is the [agent skill](https://agentskills.io/specification) people add with `npx skills add invrnt/bento`, which reads the default branch. Keep it short: when to use Bento, how to install and check it, and the safety rules. Details belong in `bento guide`; a change to a safety rule goes in both.
+
 ## Target resolution
 
 `--target auto` (default) tries, in order: `--api-url`/`BENTO_API_URL` with `BENTO_API_TOKEN`; the running desktop app; the profile daemon; and finally starts the profile daemon (unless `--no-start`). `bento status` always says which target is in use.

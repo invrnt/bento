@@ -161,6 +161,18 @@ Open your assistant (Claude Code, Codex or another one that can use the terminal
 
 > I have loose photos and PDFs in `~/Downloads`. Use the `bento` command (read `bento guide` first) to upload them to my Bento and put them in the right folders. Use the folders I already have before creating new ones. Don’t delete anything permanently and, when you’re done, tell me what you put where.
 
+### Teach it once with the skill
+
+A skill is a short text file your assistant reads when it needs it. With Bento’s, you can just say “put this in my Bento” and it knows what to do. If you have [Node.js](https://nodejs.org), run:
+
+```sh
+npx skills add invrnt/bento
+```
+
+It asks which assistants to add it to. Without Node.js, copy the [`skills/bento`](../../../skills/bento/SKILL.md) folder to your assistant’s skills folder (for Claude Code, `~/.claude/skills/`). The skill does not install Bento or connect your Telegram: you still do that with `bento setup`.
+
+### What to expect
+
 What the assistant will do:
 
 1. Read `bento guide`, a guide written for assistants that explains how to use Bento carefully.

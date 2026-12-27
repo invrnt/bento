@@ -17,6 +17,7 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **CLI**: a skill that teaches Claude Code, Codex and other AI assistants to use Bento: `npx skills add invrnt/bento`.
 - **Site**: a 22-second demo video on the home page, with Spanish subtitles, at `bentocloud.app/#demo`.
 - **Site**: two new pages, in Spanish and English: when Bento is a good alternative to Google Photos (and when it is
   not), and how to import a Google Takeout.
