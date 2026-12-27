@@ -173,6 +173,42 @@ export function PairingStep({
 
   const confirmedFallback = pairing.transport === "telegram" && pairing.state === "approving";
 
+  if (pairing.via_phone && (pairing.state === "waiting" || pairing.state === "connected")) {
+    // The request sits in the account's mailbox until one of its devices opens it.
+    return (
+      <SetupFrame
+        description={t("join.phone.waitingBody")}
+        footer={
+          <Button onClick={onCancel} variant="ghost">
+            {t("hostPair.cancel")}
+          </Button>
+        }
+        stepKey="pairing-phone"
+        title={t("join.phone.waitingTitle")}
+        width="md"
+      >
+        <div aria-live="polite" className="grid gap-5 py-2">
+          <p className="flex items-center justify-center gap-2.5 text-sm text-ink-muted" role="status">
+            <Spinner className="size-3.5 text-accent-ink" />
+            {pairing.state === "connected" ? t("join.pairing.connectingTitle") : t("join.phone.waiting")}
+          </p>
+          {pairing.qr && pairing.state === "waiting" ? (
+            // No notification? The same room also takes the phone's in-app scanner.
+            <details className="rounded-lg border border-line px-4 py-3 text-sm text-ink-muted">
+              <summary className="cursor-pointer font-medium text-ink">{t("join.phone.showCode")}</summary>
+              <div className="mt-4 grid justify-items-center gap-3">
+                <div className="w-full max-w-[14rem] rounded-xl border border-line bg-white p-2 shadow-xs">
+                  <QrCode label={t("join.show.qr.label")} matrix={pairing.qr} />
+                </div>
+                <p className="font-mono text-base tracking-[0.12em] text-ink">{pairing.code}</p>
+              </div>
+            </details>
+          ) : null}
+        </div>
+      </SetupFrame>
+    );
+  }
+
   switch (pairing.state) {
     case "awaiting_approval":
     case "approving":

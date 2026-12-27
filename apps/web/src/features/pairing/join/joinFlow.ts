@@ -5,6 +5,7 @@ import type { PairingProblem } from "../pairingErrors";
 export type JoinStep =
   | "code"
   | "show"
+  | "phone"
   | "pairing"
   | "signin"
   | "choose"
@@ -38,9 +39,13 @@ export function shownCodeScanned(step: JoinStep, pairing: Pairing | null, starte
   return step === "show" && pairing !== null && pairing.id === startedId && pairing.state !== "waiting";
 }
 
-/** Retrying a failed pairing goes back to how it started: Telegram request, shown code or typed code. */
-export function retryStep(transport: Pairing["transport"], mode: "join" | "show"): "choose" | "show" | "code" {
+/** How this device started pairing: typed code, shown code, or "sign in with my phone". */
+export type JoinMode = "join" | "show" | "phone";
+
+/** Retrying a failed pairing goes back to how it started: Telegram request, phone number, shown or typed code. */
+export function retryStep(transport: Pairing["transport"], mode: JoinMode): "choose" | "phone" | "show" | "code" {
   if (transport === "telegram") return "choose";
+  if (mode === "phone") return "phone";
   return mode === "show" ? "show" : "code";
 }
 

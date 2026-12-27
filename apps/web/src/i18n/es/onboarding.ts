@@ -124,8 +124,20 @@ export const esOnboarding = {
   "join.show.waiting": "Esperando a que tu móvil escanee el código…",
   "join.show.expiredBody": "Genera uno nuevo para seguir.",
   "join.show.typeInstead": "Escribir un código",
-  "join.phone.choice": "Aprobar desde mi teléfono",
-  "join.phone.choice.body": "Conecta tu Telegram aquí y confirma tocando un número en tu teléfono.",
+  "join.phone.choice": "Entrar con mi teléfono",
+  "join.phone.choice.body": "Escribe el número de tu Telegram y confirma tocando un número en tu teléfono.",
+  "join.phone.title": "Entra con tu teléfono",
+  "join.phone.body":
+    "Escribe el número de tu cuenta de Telegram. Tu teléfono, o cualquier dispositivo donde ya uses Bento, te preguntará si eres tú.",
+  "join.phone.label": "Número de teléfono",
+  "join.phone.hint": "Con el código del país, por ejemplo +57 300 123 4567.",
+  "join.phone.submit": "Continuar",
+  "join.phone.useTelegram": "Conectar Telegram en su lugar",
+  "join.phone.waitingTitle": "Abre Bento en tu teléfono",
+  "join.phone.waitingBody":
+    "Tus dispositivos reciben «¿Estás entrando en Bento?». Abre el aviso y toca el número que aparecerá aquí.",
+  "join.phone.waiting": "Esperando a tu teléfono…",
+  "join.phone.showCode": "Mostrar un código QR en su lugar",
   "join.number.title": "Toca este número en tu otro dispositivo",
   "join.number.body":
     "Abre Bento en tu teléfono o en otro equipo donde ya lo uses. Te preguntará si eres tú: toca el número que ves aquí.",
@@ -241,6 +253,8 @@ export const esOnboarding = {
     "Tu cuenta de Telegram tiene varias nubes de Bento y no sabemos a cuál unirte. Usa un código de emparejamiento o tu código de recuperación.",
   "pairing.problem.numberMismatch":
     "Se eligió otro número, así que no se compartió nada. Si fuiste tú, inténtalo otra vez y toca el número que se ve en el equipo nuevo.",
+  "pairing.problem.phoneMismatch":
+    "La cuenta de Telegram que respondió no es la del número que escribiste, así que no se instaló nada. Revisa el número e inténtalo otra vez.",
   "pairing.problem.deviceRemoved":
     "Ese equipo se quitó de tu nube, así que no puede volver con la misma identidad. Inténtalo otra vez desde el equipo nuevo para que se una como un dispositivo nuevo.",
 

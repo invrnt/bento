@@ -46,6 +46,7 @@ describe("joinFlow", () => {
     expect(retryStep("telegram", "show")).toBe("choose");
     expect(retryStep("relay", "show")).toBe("show");
     expect(retryStep("relay", "join")).toBe("code");
+    expect(retryStep("relay", "phone")).toBe("phone");
   });
 
   it("shows wrong and unknown codes under the field", () => {
