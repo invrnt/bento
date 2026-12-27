@@ -9,7 +9,7 @@ Bento está hecho para que tu nube sea ilegible para todos menos para tus equipo
 - Todo lo que Bento sube a Telegram se cifra antes en tu equipo, con llaves que solo tienen tus equipos y tu kit de recuperación.
 - Telegram guarda datos ilegibles. Sabe que usas Bento, cuánto ocupa tu nube y cuándo subes o descargas.
 - El relay solo pasa mensajes cifrados entre dos equipos mientras los emparejas y no guarda nada más de 10 minutos.
-- Bento no tiene cuentas propias ni servidores con tus archivos, y no envía analíticas.
+- Bento no tiene cuentas propias ni servidores con tus archivos. Envía estadísticas de uso seudónimas, sin contenido, que puedes apagar ([qué se envía](telemetria.md)).
 - Si pierdes todos tus equipos y también tu kit de recuperación, nadie puede recuperar tu nube. Tampoco nosotros.
 
 ## Qué se cifra

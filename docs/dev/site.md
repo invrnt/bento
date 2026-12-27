@@ -20,7 +20,8 @@
 | `scripts/` | `build.mjs` (copy, conservative minify, release links, sitemap, IndexNow key file, `assetlinks.json`), `indexnow.mjs` (post-deploy IndexNow ping), `serve.mjs` (local preview with the real headers), `check-placeholders.mjs` (publishing guard), `import-android-screenshots.mjs` (goldens → WebP). |
 | `test/` | `node:test` suites. |
 | `wrangler.jsonc` | Pages project name, output directory, compatibility date and the `WAITLIST_DB` D1 binding. |
-| `functions/api/waitlist.js`, `migrations/` | The Bento Cloud waitlist: the only server code of the site (see [Bento Cloud waitlist](#bento-cloud-waitlist)). |
+| `functions/api/waitlist.js`, `migrations/` | The Bento Cloud waitlist: server code of the site (see [Bento Cloud waitlist](#bento-cloud-waitlist)). |
+| `functions/api/telemetry/`, `server/telemetry.js`, `migrations-telemetry/` | The receiver of the engine's usage statistics (see [Usage statistics receiver](#usage-statistics-receiver)). |
 
 ### Home page design
 
@@ -60,6 +61,46 @@ npx --yes wrangler@4.151.3 d1 execute bento-waitlist --remote \
 ```
 
 To remove someone who asks: `... --command "DELETE FROM waitlist WHERE email = 'ana@example.com'"` (lower case).
+
+## Usage statistics receiver
+
+The engine sends pseudonymous usage statistics to `https://bentocloud.app/api/telemetry/v1` (the user guide
+[docs/user/en/telemetry.md](../user/en/telemetry.md) lists every field). Two Pages Functions receive them:
+
+- `POST /api/telemetry/v1/events` (`functions/api/telemetry/v1/events.js`): accepts one JSON batch of at most 8 KB
+  only if it has exactly the shape in `server/telemetry.js` (closed lists of events, fields and values; a test checks
+  the feature list against the engine), keys the pseudonym with HMAC-SHA-256 and the `TELEMETRY_KEY` secret, and
+  stores it in the D1 database bound as `TELEMETRY_DB`, with no IP address or header. It keeps at most 4 batches per
+  pseudonym and day and, now and then, deletes rows older than 25 months. Answers 202, 400, 413, 415, or 503.
+- `DELETE /api/telemetry/v1/installs/{hash}` (`functions/api/telemetry/v1/installs/[hash].js`): "Delete my sent
+  data" in the app; removes every row of that pseudonym. Answers 204.
+
+Until the database and the secret exist, both answer 503 and the engine retries for a week and then drops the batch.
+One-time setup (it uses its own migrations folder, so the waitlist and the statistics never share a database):
+
+```sh
+cd apps/site
+npx --yes wrangler@4.151.3 d1 create bento-telemetry
+# add to "d1_databases" in wrangler.jsonc:
+#   { "binding": "TELEMETRY_DB", "database_name": "bento-telemetry", "database_id": "<id>",
+#     "migrations_dir": "migrations-telemetry" }
+npx --yes wrangler@4.151.3 d1 migrations apply bento-telemetry --remote
+openssl rand -hex 32 | npx --yes wrangler@4.151.3 pages secret put TELEMETRY_KEY --project-name bento-site
+```
+
+Keep `TELEMETRY_KEY` secret and never rotate it casually: a new key splits every pseudonym in two. To try a
+release engine against a local receiver, run `npx --yes wrangler@4.151.3 pages dev dist` after `npm run build` and
+start the engine with `BENTO_TELEMETRY_ENDPOINT=http://127.0.0.1:8788/api/telemetry/v1`.
+
+Example query, active installations per platform in the last 7 days:
+
+```sh
+npx --yes wrangler@4.151.3 d1 execute bento-telemetry --remote --command \
+  "SELECT platform, COUNT(DISTINCT install) AS installs FROM batches WHERE day >= date('now', '-7 day') GROUP BY platform"
+```
+
+When you add or change a field, change the engine, `server/telemetry.js`, both user guides and the privacy policy in
+the same pull request, and bump `SCHEMA_VERSION` on both sides if old receivers would misread it.
 
 ## Develop and test
 

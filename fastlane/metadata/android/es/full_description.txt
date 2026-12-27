@@ -1,4 +1,4 @@
-<p>Bento guarda tus fotos y archivos en tu propia cuenta de Telegram, cifrados antes de salir del teléfono, y los mantiene en orden en todos tus dispositivos. Software libre y de código abierto. Sin cuentas, sin servidores de Bento, sin analíticas y sin anuncios.</p>
+<p>Bento guarda tus fotos y archivos en tu propia cuenta de Telegram, cifrados antes de salir del teléfono, y los mantiene en orden en todos tus dispositivos. Software libre y de código abierto. Sin cuentas, sin servidores de Bento que guarden tus archivos y sin anuncios. Estadísticas de uso seudónimas y sin contenido, que puedes apagar en Ajustes.</p>
 
 <p><b>Qué tienes</b></p>
 <ul>

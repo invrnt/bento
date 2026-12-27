@@ -21,6 +21,11 @@ turns `[Unreleased]` into the dated release section.
   and choose "Approve from my phone"; your phone or another device asks "Are you signing in to Bento?" and you
   tap the two-digit number the new device shows, out of three. Android asks for the fingerprint or screen lock
   first. Devices with an older Bento still confirm with emojis.
+- **Backend**: Bento now sends pseudonymous usage statistics: once a day, how many times each feature was used, and
+  once a week, rough ranges of library and shared space sizes. They never include files, names, searches, paths or
+  your Telegram account, and they start right after you update. Turn them off in Settings (desktop: General, Android:
+  About), with `bento telemetry off` or with `DO_NOT_TRACK=1`. Every field is listed in
+  [usage statistics](docs/user/en/telemetry.md), and the app shows exactly what it sent.
 - **CLI**: a skill that teaches Claude Code, Codex and other AI assistants to use Bento: `npx skills add invrnt/bento`.
 - **Site**: a 22-second demo video on the home page, with Spanish subtitles, at `bentocloud.app/#demo`.
 - **Site**: two new pages, in Spanish and English: when Bento is a good alternative to Google Photos (and when it is

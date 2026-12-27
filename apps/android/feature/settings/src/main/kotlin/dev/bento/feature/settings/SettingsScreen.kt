@@ -53,6 +53,7 @@ data class SettingsActions(
     val onLockTimeout: (LockTimeout) -> Unit = {},
     val onHideRecents: (Boolean) -> Unit = {},
     val onMemories: (Boolean) -> Unit = {},
+    val onTelemetry: (Boolean) -> Unit = {},
     val onLanguage: (String) -> Unit = {},
     val onSystemLanguage: () -> Unit = {},
     val onOcr: (Boolean) -> Unit = {},
@@ -103,6 +104,7 @@ fun SettingsScreen(
         onLockTimeout = viewModel::setLockTimeout,
         onHideRecents = viewModel::setHideInRecents,
         onMemories = viewModel::setMemoriesEnabled,
+        onTelemetry = viewModel::setTelemetry,
         onLanguage = { tag ->
             viewModel.setLanguage(tag)
             activity?.recreate()

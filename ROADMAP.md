@@ -49,7 +49,8 @@ design documents first.
 
 - Cloud AI services: text recognition and search run only on your devices
   ([threat model](docs/security/threat-model.md)).
-- Analytics or ads ([privacy and security](docs/user/en/privacy-and-security.md), [FAQ](docs/user/en/faq.md)).
+- Ads, third-party analytics SDKs, or statistics that carry content, names or contact details
+  ([usage statistics](docs/user/en/telemetry.md), [privacy and security](docs/user/en/privacy-and-security.md)).
 - Using what comes from Telegram (inbox, imported chats) for text recognition or search by meaning, as the Telegram
   API terms require ([Telegram-first design](docs/design/telegram-first.md)).
 - Face recognition, automatic captions, place names and a map view

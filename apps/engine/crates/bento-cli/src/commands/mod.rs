@@ -19,6 +19,7 @@ pub mod spaces;
 pub mod sync;
 pub mod takeout;
 pub mod telegram;
+pub mod telemetry;
 #[cfg(test)]
 pub mod test_support;
 pub mod transfer_cmds;
@@ -42,7 +43,7 @@ pub fn registry() -> &'static [Command] {
 }
 
 fn build_registry() -> Vec<Command> {
-    let groups: [fn() -> Vec<Command>; 21] = [
+    let groups: [fn() -> Vec<Command>; 22] = [
         setup::commands,
         account::commands,
         vault::commands,
@@ -60,6 +61,7 @@ fn build_registry() -> Vec<Command> {
         telegram::commands,
         takeout::commands,
         settings::commands,
+        telemetry::commands,
         addons::commands,
         runtime::commands,
         upgrade::commands,
@@ -142,6 +144,12 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["trash", "restore"] => trash::restore(ctx).await,
         ["trash", "purge"] => trash::purge(ctx).await,
         ["trash", "empty"] => trash::empty(ctx).await,
+        // usage statistics
+        ["telemetry", "status"] => telemetry::status(ctx).await,
+        ["telemetry", "on"] => telemetry::on(ctx).await,
+        ["telemetry", "off"] => telemetry::off(ctx).await,
+        ["telemetry", "reset"] => telemetry::reset(ctx).await,
+        ["telemetry", "delete"] => telemetry::delete(ctx).await,
         // backup
         ["backup", "ls"] => backup::ls(ctx).await,
         ["backup", "add"] => backup::add(ctx).await,

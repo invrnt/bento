@@ -30,6 +30,7 @@ pub mod storage_maintenance;
 pub mod sync;
 pub mod takeout;
 pub mod telegram;
+pub mod telemetry;
 pub mod thumbnail_packs;
 pub mod trash;
 pub mod vault;

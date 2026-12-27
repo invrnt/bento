@@ -13,3 +13,4 @@ pub mod settings;
 pub mod spaces;
 pub mod storage;
 pub mod storage_pipeline;
+pub mod telemetry;

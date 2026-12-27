@@ -32,6 +32,7 @@ pub mod storage_pipeline;
 pub mod sync;
 pub mod takeout_import;
 pub mod telegram_import;
+pub mod telemetry;
 pub mod thumbnail_packs;
 pub mod trash;
 pub mod upload;

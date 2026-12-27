@@ -217,7 +217,9 @@ pub fn create_app_with_state(
     }
     let gate = state.tokens.clone();
     let cors = Arc::new(CorsConfig::new(allowed_origins));
-    app.fallback(not_found)
+    let counting = middleware::from_fn_with_state(state.clone(), crate::routes_telemetry::telemetry_layer);
+    app.route_layer(counting)
+        .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .with_state(state)
         // Inside CORS, so the web client can still read these rejections.

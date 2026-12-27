@@ -1,4 +1,4 @@
-<p>Bento backs up your photos and files to your own Telegram account, encrypted before they leave your phone, and keeps them in order on all your devices. Free and open source. No accounts, no Bento servers, no analytics, no ads.</p>
+<p>Bento backs up your photos and files to your own Telegram account, encrypted before they leave your phone, and keeps them in order on all your devices. Free and open source. No accounts, no Bento servers holding your files, no ads. Pseudonymous usage statistics with no content, which you can turn off in Settings.</p>
 
 <p><b>What you get</b></p>
 <ul>

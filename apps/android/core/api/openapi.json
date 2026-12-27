@@ -6629,6 +6629,125 @@
         "title": "TelegramMediaResponse",
         "type": "object"
       },
+      "TelemetryBatch": {
+        "additionalProperties": true,
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "events"
+        ],
+        "title": "TelemetryBatch",
+        "type": "object"
+      },
+      "TelemetryLevelRequest": {
+        "properties": {
+          "level": {
+            "enum": [
+              "off",
+              "minimal"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "TelemetryLevelRequest",
+        "type": "object"
+      },
+      "TelemetryResponse": {
+        "properties": {
+          "install": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install"
+          },
+          "level": {
+            "enum": [
+              "off",
+              "minimal"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryBatch"
+            },
+            "title": "Pending",
+            "type": "array"
+          },
+          "sent": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetrySentBatch"
+            },
+            "title": "Sent",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "default",
+              "saved",
+              "do_not_track",
+              "environment",
+              "automation"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "source",
+          "locked",
+          "install",
+          "sent",
+          "pending"
+        ],
+        "title": "TelemetryResponse",
+        "type": "object"
+      },
+      "TelemetrySentBatch": {
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/TelemetryBatch"
+          },
+          "sent_at": {
+            "title": "Sent At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sent_at",
+          "batch"
+        ],
+        "title": "TelemetrySentBatch",
+        "type": "object"
+      },
       "TrashIdsRequest": {
         "properties": {
           "ids": {
@@ -14075,6 +14194,96 @@
           }
         },
         "summary": "List Import Media"
+      }
+    },
+    "/api/telemetry": {
+      "get": {
+        "operationId": "get_telemetry_api_telemetry_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Telemetry"
+      },
+      "put": {
+        "operationId": "set_telemetry_api_telemetry_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryLevelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Telemetry"
+      }
+    },
+    "/api/telemetry/forget": {
+      "post": {
+        "operationId": "forget_telemetry_api_telemetry_forget_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Forget Telemetry"
+      }
+    },
+    "/api/telemetry/reset": {
+      "post": {
+        "operationId": "reset_telemetry_api_telemetry_reset_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reset Telemetry"
       }
     },
     "/api/trash": {

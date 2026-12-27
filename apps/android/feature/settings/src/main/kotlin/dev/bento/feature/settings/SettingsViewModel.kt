@@ -55,7 +55,11 @@ data class SettingsUiState(
     val diagnostic: DiagnosticResult? = null,
     val failed: Boolean = false,
     /** General › Fotos › Mostrar recuerdos (D6), local to this phone. */
-    val memoriesEnabled: Boolean = true
+    val memoriesEnabled: Boolean = true,
+    /** Acerca de › Estadísticas de uso; null until the engine answers. */
+    val telemetryOn: Boolean? = null,
+    /** Fixed by the build or the environment: the switch shows the level but cannot change it. */
+    val telemetryLocked: Boolean = false
 )
 
 /** Ajustes home and the small sections (General, Cuenta y nube, Búsqueda, Telegram, Avanzado, Acerca de). */
@@ -101,8 +105,11 @@ class SettingsViewModel @Inject constructor(
             val vault = (attempt { session.vault() } as? Outcome.Ok)?.value
             val phone = (attempt { phoneSettings.load() } as? Outcome.Ok)?.value
             val public = (attempt { settings.public() } as? Outcome.Ok)?.value
+            val telemetry = (attempt { settings.telemetry() } as? Outcome.Ok)?.value
             _state.update {
                 it.copy(
+                    telemetryOn = telemetry?.let { t -> t.level == "minimal" } ?: it.telemetryOn,
+                    telemetryLocked = telemetry?.locked ?: it.telemetryLocked,
                     loading = false,
                     account = account?.account ?: it.account,
                     signedIn = account?.step == "authorized",
@@ -135,6 +142,18 @@ class SettingsViewModel @Inject constructor(
     fun setMemoriesEnabled(enabled: Boolean) {
         _state.update { it.copy(memoriesEnabled = enabled) }
         viewModelScope.launch { memories.setEnabled(enabled) }
+    }
+
+    /** Acerca de › Estadísticas de uso. Off forgets the pseudonym and sends nothing more. */
+    fun setTelemetry(on: Boolean) {
+        val before = _state.value.telemetryOn
+        _state.update { it.copy(telemetryOn = on, failed = false) }
+        viewModelScope.launch {
+            when (val result = attempt { settings.setTelemetry(on) }) {
+                is Outcome.Ok -> _state.update { it.copy(telemetryOn = result.value.level == "minimal") }
+                is Outcome.Err -> _state.update { it.copy(telemetryOn = before, failed = true) }
+            }
+        }
     }
 
     private fun updatePrefs(transform: (LocalPrefs) -> LocalPrefs) {

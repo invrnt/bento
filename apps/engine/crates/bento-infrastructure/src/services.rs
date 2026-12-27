@@ -438,6 +438,9 @@ pub struct Services {
     pub drive: Arc<DriveUseCases>,
     pub photos: Arc<PhotosUseCases>,
     pub jobs: Arc<JobsUseCases>,
+
+    /// Usage statistics, one per data directory (`crate::telemetry`).
+    pub telemetry: Arc<bento_application::telemetry::TelemetryService>,
 }
 
 impl Services {
@@ -494,6 +497,7 @@ impl Services {
         let photos = Arc::new(photos.with_spaces(space_access.clone()));
         let attribution = Arc::new(SQLiteSpaceAttribution::new(database.clone()));
         let jobs = Arc::new(JobsUseCases::new(jobs_queue.clone(), clock_port.clone()));
+        let telemetry = crate::telemetry::get_telemetry(&settings, &database)?;
 
         Ok(Self {
             storage_backend,
@@ -529,6 +533,7 @@ impl Services {
             drive,
             photos,
             jobs,
+            telemetry,
             database,
             settings,
         })

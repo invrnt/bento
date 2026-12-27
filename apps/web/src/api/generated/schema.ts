@@ -1324,6 +1324,30 @@ export type TelegramMediaResponse = {
   size_bytes: number | null;
 };
 
+export type TelemetryBatch = {
+  day: string;
+  events: Record<string, unknown>[];
+  [key: string]: unknown;
+};
+
+export type TelemetryLevelRequest = {
+  level: "off" | "minimal";
+};
+
+export type TelemetryResponse = {
+  install: string | null;
+  level: "off" | "minimal";
+  locked: boolean;
+  pending: TelemetryBatch[];
+  sent: TelemetrySentBatch[];
+  source: "default" | "saved" | "do_not_track" | "environment" | "automation";
+};
+
+export type TelemetrySentBatch = {
+  batch: TelemetryBatch;
+  sent_at: string;
+};
+
 export type TrashIdsRequest = {
   ids?: string[];
 };

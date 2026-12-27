@@ -32,5 +32,6 @@ pub mod routes_sync;
 pub mod routes_system;
 pub mod routes_takeout;
 pub mod routes_telegram;
+pub mod routes_telemetry;
 pub mod routes_trash;
 pub mod routes_vault;

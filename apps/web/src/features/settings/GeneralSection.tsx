@@ -17,6 +17,7 @@ import {
 } from "../onboarding/desktopHost";
 import { memoriesEnabled, setMemoriesEnabled } from "../photos/timeline/MemoriesCard";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
+import { TelemetryCard } from "./TelemetryCard";
 import { UpdatePanel } from "./UpdatePanel";
 
 const localeNames: Record<Locale, "prefs.language.es" | "prefs.language.en"> = {
@@ -30,7 +31,7 @@ export type GeneralSectionProps = {
   onLocaleChange?: (locale: Locale) => void;
 };
 
-/** Ajustes › General: language, theme, desktop behavior and updates. */
+/** Ajustes › General: language, theme, desktop behavior, usage statistics and updates. */
 export function GeneralSection({ desktop, onLocaleChange = (locale) => setLocale(locale) }: GeneralSectionProps) {
   return (
     <div className="grid gap-4">
@@ -57,6 +58,8 @@ export function GeneralSection({ desktop, onLocaleChange = (locale) => setLocale
       <MemoriesPreferenceCard />
 
       <DesktopPreferencesCard desktop={desktop} />
+
+      <TelemetryCard />
 
       {desktop ? (
         <section className="overflow-hidden rounded-lg border border-line bg-raised shadow-xs [&>section]:border-b-0">
