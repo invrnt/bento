@@ -14,7 +14,7 @@ Every screen, state, and string is reviewed against these. A feature that breaks
 4. **Honest.** The user can always tell what is only on this phone, what is in their cloud, and what is still uploading. Plaintext disclosures (Enviar por Telegram, Abrir con otra app, Guardar en el teléfono) are labelled every time.
 5. **Reversible.** Every action except "Eliminar para siempre" and "Quitar dispositivo" offers `Deshacer` for 6 s. Irreversible actions explain the consequence in one sentence before the confirm button.
 6. **Native.** Edge-to-edge, predictive back, system photo picker, share sheet, per-app language, themed icon, Material motion physics, haptics, TalkBack. It must feel built for Android, dressed in Bento.
-7. **Private by construction.** No analytics SDKs, no ads, no third-party crash reporters, no network call that is not Telegram, the pairing relay (only while pairing), or the signed update manifest/APK download.
+7. **Private by construction.** No analytics SDKs, no ads, no third-party crash reporters, no network call that is not Telegram, the pairing relay (only while pairing), the signed update manifest/APK download, or the engine's own pseudonymous usage statistics ([docs/user/en/telemetry.md](../user/en/telemetry.md)), which the user can turn off.
 
 ## 2. Platform scope
 

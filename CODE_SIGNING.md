@@ -47,7 +47,8 @@ Bento's [privacy policy](https://bentocloud.app/en/privacy/) lists every network
 what each one receives. In short: Bento stores your files in your own Telegram account, which you connect yourself,
 and encrypts everything on your device before uploading it. Pairing a new device goes through a relay that only passes
 encrypted messages. The desktop app checks GitHub for updates, and optional features such as search by meaning download
-their models only when you turn them on. There are no Bento servers, no analytics and no ads. More detail, including
+their models only when you turn them on. No Bento server holds your files and there are no ads; Bento sends pseudonymous usage statistics with no content,
+which you can turn off ([what is sent](docs/user/en/telemetry.md)). More detail, including
 what Telegram can see: [privacy and security](docs/user/en/privacy-and-security.md).
 
 ## Reporting

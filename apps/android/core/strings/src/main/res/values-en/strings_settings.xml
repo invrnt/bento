@@ -104,7 +104,12 @@
     <string name="settings_privacy_encrypted">Everything is encrypted on your phone before it leaves.</string>
     <string name="settings_privacy_telegram">Telegram only stores encrypted data: it can’t see your photos or files.</string>
     <string name="settings_privacy_relay">The pairing server is used only when adding a device and can’t see your data either.</string>
-    <string name="settings_privacy_nothing_else">No ads, no analytics, no other servers.</string>
+    <string name="settings_privacy_nothing_else">No ads. Usage statistics with no content, which you can turn off below.</string>
+    <string name="settings_telemetry">Usage statistics</string>
+    <string name="settings_telemetry_switch">Send usage statistics</string>
+    <string name="settings_telemetry_summary">Each day, how many times you use each feature; each week, size ranges. With a random pseudonym, never files, names, searches or your account.</string>
+    <string name="settings_telemetry_locked">This build sends no statistics.</string>
+    <string name="settings_telemetry_details">What is sent, field by field</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="settings_terms">Terms</string>
     <!-- Espacio en este teléfono -->

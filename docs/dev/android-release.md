@@ -142,7 +142,7 @@ signatures during a key rotation).
 
 - Feed: GitHub releases API (`api.github.com/repos/invrnt/bento/releases`), highest non-draft, non-prerelease
   `android-vX.Y.Z` release; downloads `bento-update-android-<arch>.json` + `.sig` (arm64 on arm64 phones, universal
-  otherwise). This is the only network call besides Telegram and the relay. Builds without
+  otherwise). This is the only network call besides Telegram, the relay and the engine's usage statistics. Builds without
   `-PbentoUpdatePublicKey` (debug by default) are `Unavailable` and never contact it.
 - Verification order: Ed25519 signature by an embedded key → manifest content (repository, target, package, tag ==
   version, versionCode derived from version, HTTPS URL ending in the file name, `minSdk`) → versionCode greater than

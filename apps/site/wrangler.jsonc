@@ -8,6 +8,8 @@
   // Bento Cloud waitlist (functions/api/waitlist.js, migrations/). The database was created with:
   //   npx --yes wrangler@4.151.3 d1 create bento-waitlist
   // A placeholder id here makes `npm run deploy` refuse to publish.
+  // Usage statistics (functions/api/telemetry/) need a second database, TELEMETRY_DB = bento-telemetry, with
+  // "migrations_dir": "migrations-telemetry", and the TELEMETRY_KEY secret: see docs/dev/site.md.
   "d1_databases": [
     {
       "binding": "WAITLIST_DB",

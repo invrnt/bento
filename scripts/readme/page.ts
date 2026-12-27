@@ -111,7 +111,7 @@ const EN = {
   panel_terminal: `Install the CLI with one line, run bento setup and let your assistant file things for you.`,
   download: `Download for {}`,
   how: `How it works. 1: Connect your Telegram by scanning a QR code; Bento creates three private channels. 2: Choose what to back up; folders upload in the background. 3: Keep your recovery kit; with your Telegram and that code you can recover everything.`,
-  privacy: `Privacy. What leaves your device is already encrypted with AES-256-GCM: content, names, folders, dates, location and recognized text. Telegram only sees sizes, times and your device sessions. No accounts, no Bento servers, no analytics, no ads, and nothing is used to train AI.`,
+  privacy: `Privacy. What leaves your device is already encrypted with AES-256-GCM: content, names, folders, dates, location and recognized text. Telegram only sees sizes, times and your device sessions. No accounts, no Bento servers storing your files, no ads, only usage statistics you can turn off, and nothing is used to train AI.`,
   features: `Every day: photos by date, search by the text inside photos and PDFs, send things from Telegram, add a device with one code and four emojis, a 30-day trash, and Bento for Android.`,
   agents: `For AI agents: a CLI your assistant can drive. Ask in your own words; it reads bento guide, looks at your folders and uploads each file to its place.`,
   limits: `Limits, no fine print. “No storage limit” is not a contract: Telegram can change its terms. If you lose every device and your recovery kit, nobody can open your cloud. No iPhone app or public links yet. Keep another copy of anything irreplaceable.`,
@@ -143,7 +143,7 @@ const ES = {
   panel_terminal: `Instala el CLI con una línea, ejecuta bento setup y deja que tu asistente ordene por ti.`,
   download: `Descargar para {}`,
   how: `Cómo funciona. 1: Conecta tu Telegram escaneando un QR; Bento crea tres canales privados. 2: Elige qué respaldar; las carpetas se suben en segundo plano. 3: Guarda tu kit de recuperación; con tu Telegram y ese código puedes recuperar todo.`,
-  privacy: `Privacidad. Lo que sale de tu equipo ya va cifrado con AES-256-GCM: contenido, nombres, carpetas, fechas, ubicación y texto reconocido. Telegram solo ve tamaños, horas y las sesiones de tus equipos. Sin cuentas, sin servidores de Bento, sin analíticas ni publicidad, y nada se usa para entrenar IA.`,
+  privacy: `Privacidad. Lo que sale de tu equipo ya va cifrado con AES-256-GCM: contenido, nombres, carpetas, fechas, ubicación y texto reconocido. Telegram solo ve tamaños, horas y las sesiones de tus equipos. Sin cuentas, sin servidores de Bento que guarden tus archivos, sin publicidad, solo estadísticas de uso que puedes apagar, y nada se usa para entrenar IA.`,
   features: `Cada día: fotos por fecha, búsqueda por el texto de tus fotos y PDF, mandar cosas desde Telegram, añadir un equipo con un código y cuatro emojis, papelera de 30 días y Bento para Android.`,
   agents: `Para agentes de IA: un CLI que tu asistente sabe usar. Pídelo con tus palabras; lee bento guide, mira tus carpetas y sube cada archivo a su sitio.`,
   limits: `Límites, sin letra pequeña. «Sin límite de espacio» no es un contrato: Telegram puede cambiar sus condiciones. Si pierdes todos tus equipos y el kit de recuperación, nadie puede abrir tu nube. Aún no hay app para iPhone ni enlaces públicos. Conserva otra copia de lo irreemplazable.`,
@@ -434,7 +434,8 @@ npx skills add invrnt/bento
   device sessions.
 - Bento has no accounts and no servers that store your files. The pairing relay only passes encrypted messages
   between two devices for a few minutes.
-- No analytics, no ads, and nothing is used to train artificial intelligence.
+- No ads, and nothing is used to train artificial intelligence. Bento sends pseudonymous usage statistics with
+  no content, which you can turn off ([what is sent](docs/user/en/telemetry.md)).
 - What you choose to share through Telegram leaves unencrypted, and Bento tells you first.
 
 More: [Privacy and security](docs/user/en/privacy-and-security.md) · [Privacy policy](docs/legal/en/privacy.md) ·
@@ -543,7 +544,8 @@ npx skills add invrnt/bento
   de tus equipos.
 - Bento no tiene cuentas ni servidores que guarden tus archivos. El relay de emparejamiento solo pasa mensajes
   cifrados entre dos equipos durante unos minutos.
-- Sin analíticas ni publicidad, y nada se usa para entrenar inteligencia artificial.
+- Sin publicidad, y nada se usa para entrenar inteligencia artificial. Bento envía estadísticas de uso seudónimas y
+  sin contenido, que puedes apagar ([qué se envía](docs/user/es/telemetria.md)).
 - Lo que decides compartir por Telegram sale sin cifrar, y Bento te lo avisa antes.
 
 Más: [Privacidad y seguridad](docs/user/es/privacidad-y-seguridad.md) ·

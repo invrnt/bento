@@ -367,6 +367,13 @@ impl WorkerRuntime {
             }));
         }
         {
+            let telemetry = self.services.telemetry.clone();
+            let telemetry_stop = stop.clone();
+            tasks.push(tokio::spawn(async move {
+                run_telemetry_loop(telemetry, telemetry_stop).await
+            }));
+        }
+        {
             let runtime = self.clone();
             let sweep_stop = stop.clone();
             tasks.push(tokio::spawn(
@@ -1161,3 +1168,19 @@ mod tests {
 #[cfg(test)]
 #[path = "runtime_power_tests.rs"]
 mod power_tests;
+
+/// First statistics delivery a minute after start (so an update reports at once), then every ten minutes.
+const TELEMETRY_FIRST_TICK: Duration = Duration::from_secs(60);
+const TELEMETRY_INTERVAL: Duration = Duration::from_secs(600);
+
+async fn run_telemetry_loop(telemetry: Arc<bento_application::telemetry::TelemetryService>, stop: CancellationToken) {
+    let mut wait = TELEMETRY_FIRST_TICK;
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            () = tokio::time::sleep(wait) => {}
+        }
+        telemetry.tick().await;
+        wait = TELEMETRY_INTERVAL;
+    }
+}

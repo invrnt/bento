@@ -6,7 +6,9 @@ Rules for AI coding agents working in this repository, and a quick reference for
 ## Architecture
 
 - Modular monolith: one engine process (HTTP API and worker as tokio tasks), the `web` UI, plus the Electron
-  `desktop` host. The only hosted component is the pairing relay (`apps/relay`): it keeps nothing but sealed phone sign-in requests (10 minutes) and push addresses.
+  `desktop` host. The only hosted components are the pairing relay (`apps/relay`), which keeps nothing but sealed
+  phone sign-in requests (10 minutes) and push addresses, and the site's Pages Functions (`apps/site/functions`:
+  Bento Cloud waitlist and usage statistics receiver).
 - One backend: the Rust engine, a Cargo workspace in `apps/engine` with hexagonal crates (`bento-domain`,
   `bento-ports`, `bento-adapters`, `bento-application`, `bento-infrastructure`, `bento-http`, `bento-worker`,
   `bento-cli`, `bento-ffi`, plus the `bento-ocr` addon). Desktop runs it as the `bento-sidecar` binary; Android
@@ -104,6 +106,9 @@ Actions runs are the evidence a signed release needs; a local `--full` PASS is o
 - Signing keys (release SSH key, update-manifest key, Android keystore, any Apple/Windows certificate) never go into
   GitHub Actions. Signing happens on a maintainer's machine; Actions builds are unsigned.
 - Everything that leaves the device (Telegram, relay) is end-to-end encrypted ([docs/architecture/telegram-first.md](docs/architecture/telegram-first.md)).
+  The one exception is usage statistics: a closed list of content-free counters, documented field by field in
+  [docs/user/en/telemetry.md](docs/user/en/telemetry.md). Adding a field means updating that page (both languages),
+  the privacy policy and `apps/site/server/telemetry.js` in the same change.
 - Validate upload paths, file names, MIME handling, and archive/path traversal cases.
 - Lists and search results use thumbnails or previews, never original blobs.
 - Worker defaults are CPU-safe: concurrency 1, small OCR/embedding batches, thumbnails before OCR/embeddings.

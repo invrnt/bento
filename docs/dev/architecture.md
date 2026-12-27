@@ -1,6 +1,6 @@
 # Architecture overview
 
-Bento is a modular monolith: one Rust engine process serves the HTTP API and runs the worker loops. The user’s own Telegram account (MTProto) is both the encrypted blob store and the replication log between devices; each device keeps a local SQLite replica as its source of truth for reads. The only hosted component is the pairing relay, which keeps nothing but sealed phone sign-in requests (10 minutes) and push addresses.
+Bento is a modular monolith: one Rust engine process serves the HTTP API and runs the worker loops. The user’s own Telegram account (MTProto) is both the encrypted blob store and the replication log between devices; each device keeps a local SQLite replica as its source of truth for reads. The only hosted components are the pairing relay (which keeps nothing but sealed phone sign-in requests for 10 minutes and push addresses) and the receiver of the engine's pseudonymous usage statistics (a Pages Function on the site, see [docs/user/en/telemetry.md](../user/en/telemetry.md)).
 
 ```txt
 Electron main ──► engine sidecar (bento-sidecar: axum API + worker tasks) ─┬─► MTProto client (grammers)

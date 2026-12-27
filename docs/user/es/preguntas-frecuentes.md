@@ -78,7 +78,7 @@ Sí, en parte: ves tu biblioteca, buscas y abres lo que ya está en el equipo. L
 
 ## ¿Bento usa mis archivos para entrenar inteligencia artificial?
 
-No. El reconocimiento de texto y la búsqueda funcionan en tu equipo, solo sobre tus archivos, y nada se usa para entrenar modelos. Bento tampoco envía analíticas ni muestra publicidad.
+No. El reconocimiento de texto y la búsqueda funcionan en tu equipo, solo sobre tus archivos, y nada se usa para entrenar modelos. Bento no muestra publicidad. Sí envía estadísticas de uso seudónimas (cuántas veces usas cada función, nunca qué archivos ni qué buscas), y puedes apagarlas: [qué se envía](telemetria.md).
 
 ## ¿La búsqueda por significado envía mis archivos a algún sitio?
 

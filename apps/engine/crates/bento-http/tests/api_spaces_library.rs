@@ -174,6 +174,7 @@ const NOT_OF_A_SPACE: &[(&str, &str)] = &[
     ("/sync/status", "one entry per space"),
     ("/telegram/chats", "Telegram"),
     ("/telegram/import/media", "Telegram"),
+    ("/telemetry", "usage statistics of this device"),
     ("/vault", "the personal vault"),
     ("/version", "the process"),
     ("/work/summary", "work of this device"),
