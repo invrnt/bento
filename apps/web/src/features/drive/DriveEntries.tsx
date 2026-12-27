@@ -170,7 +170,6 @@ export function DriveEntries({
           ) : (
             <SelectAllBar
               allVisibleSelected={selection.allVisibleSelected}
-              count={visibleEntries.length}
               onToggleAll={selection.toggleAllVisible}
               someVisibleSelected={selection.someVisibleSelected}
             />

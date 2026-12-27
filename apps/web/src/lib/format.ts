@@ -120,3 +120,22 @@ export function formatPercent(value: number, maximumFractionDigits = 1): string 
     Number.isFinite(value) ? value / 100 : 0,
   );
 }
+
+const englishMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * The engine writes a search result's date as an English `Dec 2026`; this shows it in the app's language
+ * (`dic 2026`). Any other subtitle is returned unchanged.
+ */
+export function localizeMonthSubtitle(subtitle: string | null | undefined): string | null | undefined {
+  const match = subtitle?.match(/^([A-Z][a-z]{2}) (\d{4})$/);
+  const month = match ? englishMonths.indexOf(match[1]) : -1;
+
+  if (!match || month < 0) {
+    return subtitle;
+  }
+
+  return new Intl.DateTimeFormat(appLocale(), { month: "short", year: "numeric" }).format(
+    new Date(Number(match[2]), month, 15),
+  );
+}

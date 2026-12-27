@@ -138,12 +138,12 @@ describe("DriveNavPane", () => {
     expect(screen.getByText("reciente-1.pdf")).toBeVisible();
   });
 
-  it("shows hints for empty sections", () => {
+  it("shows hints for empty sections and hides an empty starred list", () => {
     renderPane(quickAccessState({ data: { pinned: [], recent: [], starred: [] } }));
 
     expect(screen.getByText("Arrastra una carpeta aquí o usa clic derecho › Fijar")).toBeInTheDocument();
     expect(screen.getByText("Sin archivos recientes")).toBeInTheDocument();
-    expect(screen.getByText("Sin archivos destacados")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Destacados" })).not.toBeInTheDocument();
   });
 
   it("shows loading, then an error with a retry link", () => {
