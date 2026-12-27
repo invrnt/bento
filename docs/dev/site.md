@@ -75,16 +75,19 @@ The engine sends pseudonymous usage statistics to `https://bentocloud.app/api/te
 - `DELETE /api/telemetry/v1/installs/{hash}` (`functions/api/telemetry/v1/installs/[hash].js`): "Delete my sent
   data" in the app; removes every row of that pseudonym. Answers 204.
 
-Until the database and the secret exist, both answer 503 and the engine retries for a week and then drops the batch.
-One-time setup (it uses its own migrations folder, so the waitlist and the statistics never share a database):
+Without the database binding or the secret, both answer 503 and the engine retries for a week and then drops the
+batch. The database `bento-telemetry` exists and is bound as `TELEMETRY_DB` in `wrangler.jsonc`, with its own
+migrations folder (`migrations-telemetry`), so the waitlist and the statistics never share a database. New
+migrations go there and are applied with:
 
 ```sh
 cd apps/site
-npx --yes wrangler@4.151.3 d1 create bento-telemetry
-# add to "d1_databases" in wrangler.jsonc:
-#   { "binding": "TELEMETRY_DB", "database_name": "bento-telemetry", "database_id": "<id>",
-#     "migrations_dir": "migrations-telemetry" }
 npx --yes wrangler@4.151.3 d1 migrations apply bento-telemetry --remote
+```
+
+The secret is set once, by a maintainer, from a machine logged in to Cloudflare:
+
+```sh
 openssl rand -hex 32 | npx --yes wrangler@4.151.3 pages secret put TELEMETRY_KEY --project-name bento-site
 ```
 
