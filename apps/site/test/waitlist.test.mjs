@@ -146,3 +146,20 @@ describe("waitlist pages", () => {
     });
   }
 });
+
+describe("Bento Cloud link in the header", () => {
+  it("is on every page, in the page's language, as the logo pill and the first nav item", async () => {
+    const { readdir } = await import("node:fs/promises");
+    const pages = (await readdir(path.join(root, "src"), { recursive: true })).filter((file) => file.endsWith(".html"));
+    assert.ok(pages.length > 10);
+    for (const page of pages) {
+      const all = tags(await readFile(path.join(root, "src", page), "utf8"));
+      const english = all.find((tag) => tag.name === "html")?.attrs.lang === "en";
+      const href = english ? "/en/cloud/" : "/cloud/";
+      assert.equal(all.find((tag) => tag.attrs.class === "cloud-pill")?.attrs.href, href, page);
+      const navIndex = all.findIndex((tag) => tag.name === "nav" && tag.attrs.class === "site-nav");
+      assert.equal(all[navIndex + 1]?.attrs.class, "nav-cloud", page);
+      assert.equal(all[navIndex + 1]?.attrs.href, href, page);
+    }
+  });
+});

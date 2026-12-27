@@ -173,7 +173,7 @@
   }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
   :root {
     --header-h: 72px;
   }
@@ -445,7 +445,7 @@ strong {
   margin-inline-start: auto;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
   .site-header .wrap {
     flex-wrap: nowrap;
   }
@@ -460,6 +460,73 @@ strong {
 
   .header-actions {
     margin-inline-start: 8px;
+  }
+}
+
+/* Bento Cloud link: a pill beside the logo on wide screens, the first item of the scrolling nav on narrow ones.
+   Only one of the two is ever displayed. The one-row header starts at 1100px so the pill fits beside the nav. */
+.cloud-pill,
+.site-nav .nav-cloud {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--tray);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background-color 140ms var(--ease-out),
+    translate 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+.cloud-pill {
+  display: none;
+  padding: 4px 14px 4px 4px;
+  font-size: 0.8125rem;
+}
+
+.site-nav .nav-cloud {
+  margin-inline-end: 6px;
+  padding: 5px 5px 5px 12px;
+}
+
+.cloud-pill:hover,
+.site-nav .nav-cloud:hover {
+  background: color-mix(in oklch, var(--ink) 86%, var(--accent));
+  color: var(--tray);
+  box-shadow: var(--shadow-md);
+}
+
+.cloud-pill:hover {
+  translate: 0 -1px;
+}
+
+.cloud-pill[aria-current="page"],
+.site-nav .nav-cloud[aria-current="page"] {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 35%, transparent);
+}
+
+.cloud-pill-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+@media (min-width: 1100px) {
+  .cloud-pill {
+    display: inline-flex;
+  }
+
+  .site-nav .nav-cloud {
+    display: none;
   }
 }
 
