@@ -23,6 +23,7 @@ import { enSpacesNews } from "./en/spacesNews";
 import { enSpacesPeople } from "./en/spacesPeople";
 import { enSpacesTransfers } from "./en/spacesTransfers";
 import { enTakeout } from "./en/takeout";
+import { enTelemetry } from "./en/telemetry";
 import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
 import { esDownloads } from "./es/downloads";
@@ -49,6 +50,7 @@ import { esSpacesNews } from "./es/spacesNews";
 import { esSpacesPeople } from "./es/spacesPeople";
 import { esSpacesTransfers } from "./es/spacesTransfers";
 import { esTakeout } from "./es/takeout";
+import { esTelemetry } from "./es/telemetry";
 import { esUpdatePrompt } from "./es/updatePrompt";
 import { esWork } from "./es/work";
 import { detectLocale } from "./locale";
@@ -676,6 +678,7 @@ export const es = {
   ...esShortcuts,
   ...esWork,
   ...esUpdatePrompt,
+  ...esTelemetry,
   ...esDownloads,
   ...esTakeout,
   ...esSpacesCore,
@@ -710,6 +713,7 @@ export const en: Record<MessageKey, string> = {
   ...enShortcuts,
   ...enWork,
   ...enUpdatePrompt,
+  ...enTelemetry,
   ...enDownloads,
   ...enTakeout,
   ...enSpacesCore,
