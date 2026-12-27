@@ -125,6 +125,19 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.show.waiting": "Waiting for your phone to scan the code…",
   "join.show.expiredBody": "Generate a new one to continue.",
   "join.show.typeInstead": "Type a code",
+  "join.phone.choice": "Approve from my phone",
+  "join.phone.choice.body": "Connect your Telegram here and confirm by tapping a number on your phone.",
+  "join.number.title": "Tap this number on your other device",
+  "join.number.body":
+    "Open Bento on your phone or on another computer where you already use it. It will ask if it's you: tap the number you see here.",
+  "join.number.label": "Number to confirm: {number}",
+  "join.number.waiting": "Waiting for you to confirm…",
+  "join.number.emojis": "Does your other device show emojis?",
+  "join.number.approvedTitle": "Was it you?",
+  "join.number.approvedBody":
+    "Your other device approved the sign-in. Confirm only if you just tapped {number} there; if not, someone else answered.",
+  "join.number.yes": "Yes, it was me",
+  "join.number.no": "It wasn't me",
   "join.pairing.connectingTitle": "Connecting to your other device…",
   "join.pairing.connectingBody": "Keep Bento open on both computers.",
   "join.pairing.requestTitle": "Waiting for your other devices",
@@ -148,7 +161,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.pairing.waitingAccess": "Waiting for access…",
   "join.pairing.mismatchTitle": "This computer wasn't added",
   "join.pairing.mismatchBody":
-    "Because the emojis didn't match, this computer accepted no access. Ask again or use your recovery code.",
+    "Because you didn't confirm it, this computer accepted no access. Ask again or use your recovery code.",
   "join.pairing.telegramTitle": "Sign in to Telegram",
   "join.pairing.telegramBody":
     "Your other device couldn't sign in for you. Scan this code with Telegram on your phone to continue.",
@@ -163,11 +176,13 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.pairing.retry": "Try again",
   "join.signin.title": "Connect your Telegram",
   "join.signin.body": "Use the same Telegram account as on your other devices.",
+  "join.signin.phoneBody":
+    "Use the same Telegram account as on your other devices. Then your phone will ask you to confirm with a number.",
   "join.signin.checking": "Looking for your cloud…",
   "join.choose.title": "Your cloud already exists in this account",
   "join.choose.body": "Choose how to give this computer access. Your files stay encrypted until you approve it.",
   "join.choose.request.title": "Ask my other devices for access",
-  "join.choose.request.body": "You'll see the same emojis here and on the other computer to approve it.",
+  "join.choose.request.body": "You approve it by tapping, on your other device, the number you'll see here.",
   "join.choose.recovery.title": "Use my recovery kit",
   "join.choose.recovery.body": "Type the 36-character code from your kit.",
   "join.choose.haveCode": "I have a pairing code",
@@ -220,6 +235,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "pairing.problem.requestTaken": "Another device answered this request. If it wasn't you, cancel on the new computer.",
   "pairing.problem.vaultAmbiguous":
     "Your Telegram account has several Bento clouds and we can't tell which one to join. Use a pairing code or your recovery code.",
+  "pairing.problem.numberMismatch":
+    "A different number was picked, so nothing was shared. If it was you, try again and tap the number shown on the new device.",
   "pairing.problem.deviceRemoved":
     "That computer was removed from your cloud, so it can't come back with the same identity. Try again from the new computer so it joins as a new device.",
 
@@ -239,6 +256,13 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "hostPair.approve.body": "Check that the other device shows these same emojis.",
   "hostPair.approve.accept": "Add",
   "hostPair.approve.reject": "Not me",
+  "hostPair.number.title": 'Is it you signing in on "{name}"?',
+  "hostPair.number.body": "Tap the number you see on that computer's screen.",
+  "hostPair.number.choose": "Pick {number}",
+  "hostPair.number.choices": "Numbers to pick from",
+  "hostPair.number.notMe": "It wasn't me",
+  "hostPair.number.warning":
+    "Bento will never ask you for this number. If someone reads it to you by phone or chat, it's a scam: tap \"It wasn't me\".",
   "hostPair.approving": 'Adding "{name}"…',
   "hostPair.guestLogin": 'Waiting for "{name}" to sign in to Telegram…',
   "hostPair.completed.title": "Device added",

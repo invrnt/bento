@@ -38,7 +38,7 @@
     </plurals>
     <string name="activity_notif_failed_text">Revísalo en Bento para reintentar.</string>
     <string name="activity_notif_new_device_title">Se añadió un dispositivo a tu nube</string>
-    <string name="activity_notif_request_text">«%1$s» pide unirse a tu nube. Toca para revisarlo.</string>
+    <string name="activity_notif_request_text">«%1$s» quiere unirse a tu nube. Toca para confirmar que eres tú.</string>
     <string name="activity_action_save_kit">Guardar kit</string>
     <!-- Cuenta y actividad sheet and Actividad screen -->
     <string name="activity_sheet_title">Cuenta y actividad</string>

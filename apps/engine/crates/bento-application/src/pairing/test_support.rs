@@ -1122,6 +1122,10 @@ impl FallbackPairingKeysPort for FakeFallbackKeys {
         Ok((emoji(0), emoji(1), emoji(2), emoji(3)))
     }
 
+    fn sas_number_with(&self, _peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<u8, DomainError> {
+        Ok(10 + transcript_hash(transcript)[4] % 90)
+    }
+
     fn grant_key_with(&self, _peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<Vec<u8>, DomainError> {
         Ok(transcript_hash(transcript))
     }

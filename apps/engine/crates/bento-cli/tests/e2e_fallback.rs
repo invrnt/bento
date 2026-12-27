@@ -70,11 +70,17 @@ async fn journey_22_relay_unavailable_pairs_through_the_sync_channel(world: &Wor
     let asked_id = s(&asked["id"]);
     let guest_view = wait_for_pairing(&b, &asked_id, &["awaiting_approval"], 30.0).await;
     assert_eq!(guest_view["sas"], reviewed["sas"]);
+    assert_eq!(guest_view["number"], reviewed["number"]);
+    assert_eq!(reviewed["number_choices"].as_array().map(Vec::len), Some(3));
 
-    // Both sides confirm the emojis: the guest only opens a grant bound to the offer it confirmed.
+    // The person picks the guest's number on the host and confirms on the guest: the guest only opens a grant
+    // bound to the offer it confirmed.
     b.post(&format!("/pairing/{asked_id}/confirm"), Value::Null).await;
-    a.post(&format!("/pairing/requests/{request_id}/approve"), Value::Null)
-        .await;
+    a.post(
+        &format!("/pairing/requests/{request_id}/approve"),
+        serde_json::json!({ "number": guest_view["number"] }),
+    )
+    .await;
     wait_for_pairing(&a, &s(&reviewed["id"]), &["completed"], 40.0).await;
     wait_for_pairing(&b, &asked_id, &["completed"], 40.0).await;
     wait_for_vault_ready(&b, 40.0).await;

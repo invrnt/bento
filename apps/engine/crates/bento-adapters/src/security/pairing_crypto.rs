@@ -122,6 +122,7 @@ pub const SAS_EMOJIS: [&str; 64] = [
 const SAS_INFO: &[u8] = b"bento/v1/pairing/sas";
 const FALLBACK_SAS_INFO: &[u8] = b"bento/v1/pairing/fallback-sas";
 const FALLBACK_GRANT_INFO: &[u8] = b"bento/v1/pairing/fallback-grant";
+const FALLBACK_NUMBER_INFO: &[u8] = b"bento/v1/pairing/fallback-number";
 const COMMIT_PREFIX: &[u8] = b"bento/v1/pair-commit";
 const COUNTER_LIMIT: u128 = 1 << 64;
 
@@ -157,6 +158,15 @@ pub fn sas_from_bits(bits: &[u8]) -> Result<Sas, DomainError> {
     let value = u32::from(bits[0]) << 16 | u32::from(bits[1]) << 8 | u32::from(bits[2]);
     let emoji = |shift: u32| SAS_EMOJIS[((value >> shift) & 63) as usize].to_owned();
     Ok((emoji(18), emoji(12), emoji(6), emoji(0)))
+}
+
+/// `10 + (big-endian u64 mod 90)`: a two-digit number; the modulo bias over 2^64 is negligible.
+pub fn sas_number_from_bits(bits: &[u8]) -> u8 {
+    let mut word = [0u8; 8];
+    for (slot, byte) in word.iter_mut().zip(bits) {
+        *slot = *byte;
+    }
+    10 + (u64::from_be_bytes(word) % 90) as u8
 }
 
 /// `random_bytes` as the `rand_core` 0.6 RNG the `spake2` crate takes. The scalar is drawn with one 64-byte
@@ -523,6 +533,8 @@ pub fn verify_commitment(commitment: &str, eph_pub: &[u8], device_public_key: &[
 /// commitment = b64url(SHA-256("bento/v1/pair-commit" || eph_guest_pub || guest_device_public_key || request_id))
 /// salt       = SHA-256(request_id || guest_device_public_key || eph_guest_pub || eph_host_pub)
 /// SAS        = 4 x 6 bits of HKDF-SHA256(X25519(own, peer), salt, info="bento/v1/pairing/fallback-sas", length=3)
+/// number     = 10 + (big-endian u64 of HKDF-SHA256(X25519(own, peer), salt, info="bento/v1/pairing/fallback-number",
+///              length=8) mod 90)
 /// grant_key  = HKDF-SHA256(X25519(own, peer), salt, info="bento/v1/pairing/fallback-grant", length=32)
 /// grant      = nonce 12B || AES-256-GCM(grant_key, nonce, sealed_keyring, aad=request_id)
 /// ```
@@ -568,6 +580,17 @@ impl FallbackPairingKeys {
     pub fn sas_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<Sas, DomainError> {
         let (shared, salt) = self.transcript(peer_public_key, transcript)?;
         sas_from_bits(&hkdf_sha256(&shared, Some(&salt), FALLBACK_SAS_INFO, 3))
+    }
+
+    /// Two-digit confirmation number (10..=99); same transcript checks as `sas_with`.
+    pub fn sas_number_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<u8, DomainError> {
+        let (shared, salt) = self.transcript(peer_public_key, transcript)?;
+        Ok(sas_number_from_bits(&hkdf_sha256(
+            &shared,
+            Some(&salt),
+            FALLBACK_NUMBER_INFO,
+            8,
+        )))
     }
 
     /// 32-byte key authenticating the fallback grant; same transcript checks as `sas_with`.
@@ -667,6 +690,10 @@ impl FallbackPairingKeysPort for FallbackPairingKeys {
 
     fn sas_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<Sas, DomainError> {
         FallbackPairingKeys::sas_with(self, peer_public_key, transcript)
+    }
+
+    fn sas_number_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<u8, DomainError> {
+        FallbackPairingKeys::sas_number_with(self, peer_public_key, transcript)
     }
 
     fn grant_key_with(&self, peer_public_key: &[u8], transcript: &FallbackTranscript) -> Result<Vec<u8>, DomainError> {
@@ -1374,6 +1401,27 @@ mod tests {
         assert_ne!(host.sas_with(&intruder.public_key(), &swapped).unwrap(), reference);
         let roles_swapped = transcript(&host.public_key(), &guest.public_key(), REQUEST_ID, &GUEST_DEVICE_KEY);
         assert_ne!(host.sas_with(&guest.public_key(), &roles_swapped).unwrap(), reference);
+    }
+
+    #[test]
+    fn fallback_number_agrees_on_both_sides() {
+        let deterministic = PairingCryptoFactory::new(Some(deterministic_random(b"fallback-number")));
+        let (guest, host) = (deterministic.fallback_keys(), deterministic.fallback_keys());
+        let base = transcript(&guest.public_key(), &host.public_key(), REQUEST_ID, &GUEST_DEVICE_KEY);
+        let number = host.sas_number_with(&guest.public_key(), &base).unwrap();
+        assert_eq!(guest.sas_number_with(&host.public_key(), &base).unwrap(), number);
+        assert!((10..=99).contains(&number));
+    }
+
+    #[test]
+    fn sas_numbers_cover_ten_to_ninety_nine() {
+        assert_eq!(sas_number_from_bits(&[0; 8]), 10);
+        assert_eq!(sas_number_from_bits(&[0, 0, 0, 0, 0, 0, 0, 89]), 99);
+        assert_eq!(sas_number_from_bits(&[0, 0, 0, 0, 0, 0, 0, 90]), 10);
+        let seen: std::collections::HashSet<u8> = (0u16..2000)
+            .map(|value| sas_number_from_bits(&(u64::from(value) * 7919).to_be_bytes()))
+            .collect();
+        assert_eq!(seen.len(), 90);
     }
 
     #[test]

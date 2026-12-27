@@ -14,8 +14,11 @@ const pairing = (overrides: Partial<Pairing> = {}): Pairing => ({
   code: null,
   error: null,
   expires_at: new Date(Date.now() + 600_000).toISOString(),
+  host_approved: false,
   id: "pair_1",
   link: null,
+  number: null,
+  number_choices: null,
   peer: null,
   qr: null,
   role: "guest",
@@ -234,6 +237,92 @@ describe("joining from a new device", () => {
     expect(await screen.findByRole("heading", { name: "Tu biblioteca está lista" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Abrir mi biblioteca" }));
     expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("approves from the phone: connects Telegram, asks by itself and shows the number to tap", async () => {
+    const fallback = (overrides: Partial<Pairing> = {}) =>
+      pairing({ id: "pair_p", sas, transport: "telegram", vault: null, ...overrides });
+    const { api, onDone } = renderJoin(
+      {
+        "GET /account": authorized,
+        "GET /pairing/pair_p": fallback({ number: 47, state: "awaiting_approval" }),
+        "GET /sync/status": {
+          bootstrap: null,
+          error: null,
+          last_pull_at: null,
+          last_push_at: null,
+          pending_ops: 0,
+          state: "idle",
+          waiting_until: null,
+        },
+        "GET /vault": vault("locked"),
+        "POST /pairing/pair_p/confirm": fallback({ number: 47, state: "approving" }),
+        "POST /pairing/request": fallback({ sas: null }),
+      },
+      { initialStep: "code" },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Aprobar desde mi teléfono/ }));
+
+    // Telegram is already connected: the request goes out without another choice.
+    expect(await screen.findByRole("heading", { name: "Toca este número en tu otro dispositivo" })).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/request")).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "Número para confirmar: 47" })).toHaveTextContent("47");
+    expect(screen.queryByRole("button", { name: "Sí, fui yo" })).not.toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/pair_p/confirm")).toHaveLength(0);
+
+    // The other device approved: confirm here that it was this person.
+    api.on("GET /pairing/pair_p", fallback({ host_approved: true, number: 47, state: "awaiting_approval" }));
+    expect(await screen.findByRole("heading", { name: "¿Fuiste tú?" })).toBeInTheDocument();
+    expect(screen.getByText(/Confirma solo si acabas de tocar 47 allí/)).toBeInTheDocument();
+    api.on(
+      "GET /pairing/pair_p",
+      sequence(fallback({ number: 47, state: "approving" }), fallback({ state: "completed" })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sí, fui yo" }));
+    await waitFor(() => expect(api.callsTo("POST /pairing/pair_p/confirm")).toHaveLength(1));
+    expect(await screen.findByRole("heading", { name: "Tu biblioteca está lista" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir mi biblioteca" }));
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("refuses an approval that the person did not make", async () => {
+    const fallback = (overrides: Partial<Pairing> = {}) =>
+      pairing({ id: "pair_x", number: 47, sas, state: "awaiting_approval", transport: "telegram", ...overrides });
+    const { api } = renderJoin(
+      {
+        "DELETE /pairing/pair_x": fallback({ number: null, sas: null, state: "cancelled" }),
+        "GET /account": authorized,
+        "GET /pairing/pair_x": fallback({ host_approved: true }),
+        "GET /vault": vault("locked"),
+        "POST /pairing/request": fallback(),
+      },
+      { initialStep: "choose" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Pedir acceso a mis otros dispositivos/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "No fui yo" }));
+    expect(await screen.findByRole("heading", { name: "No se añadió este equipo" })).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo("DELETE /pairing/pair_x")).toHaveLength(1));
+    expect(api.callsTo("POST /pairing/pair_x/confirm")).toHaveLength(0);
+  });
+
+  it("still lets an older device confirm with emojis", async () => {
+    const fallback = (overrides: Partial<Pairing> = {}) =>
+      pairing({ id: "pair_o", number: 47, sas, state: "awaiting_approval", transport: "telegram", ...overrides });
+    const { api } = renderJoin(
+      {
+        "GET /account": authorized,
+        "GET /pairing/pair_o": fallback(),
+        "GET /vault": vault("locked"),
+        "POST /pairing/pair_o/confirm": fallback({ state: "approving" }),
+        "POST /pairing/request": fallback(),
+      },
+      { initialStep: "choose" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Pedir acceso a mis otros dispositivos/ }));
+    fireEvent.click(await screen.findByText("¿Tu otro dispositivo muestra emojis?"));
+    expect(screen.getByRole("img", { name: "Emojis de verificación: 🐙 🌵 🎈 🚀" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Coinciden" }));
+    await waitFor(() => expect(api.callsTo("POST /pairing/pair_o/confirm")).toHaveLength(1));
   });
 
   it("stops without accepting anything when the emojis do not match", async () => {

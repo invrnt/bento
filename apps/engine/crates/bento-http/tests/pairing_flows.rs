@@ -517,6 +517,15 @@ impl PairingDevice {
     }
 }
 
+/// The number the host's review derived for a Sync-channel request (what the person reads on the new device).
+async fn number_of(host: &PairingDevice, request_id: &str) -> Option<u8> {
+    host.pairing
+        .review_request(request_id)
+        .await
+        .ok()
+        .and_then(|view| view.session.sas_number)
+}
+
 fn make_pairing_device(root: &Path, name: &str, options: DeviceOptions) -> PairingDevice {
     let data_dir = root.join(name);
     std::fs::create_dir_all(&data_dir).unwrap();
@@ -756,7 +765,24 @@ async fn fallback_pairing_end_to_end() {
         );
         assert_eq!(reviewed.session.vault, None, "only the guest shows vault details");
 
-        let approving = host.pairing.approve_request(&requests[0].id).await.unwrap();
+        // Number confirmation: the guest shows the number, the host offers it among three choices.
+        let number = guest_view.session.sas_number.expect("the guest shows a number");
+        assert!((10..=99).contains(&number));
+        assert_eq!(reviewed.session.sas_number, Some(number));
+        let choices = reviewed.session.number_choices.clone().expect("the host shows choices");
+        assert_eq!(choices.len(), 3);
+        assert!(choices.contains(&number));
+        assert_eq!(choices.iter().collect::<std::collections::HashSet<_>>().len(), 3);
+        assert_eq!(guest_view.session.number_choices, None, "only the host shows choices");
+        let missing = host.pairing.approve_request(&requests[0].id, None).await.unwrap_err();
+        assert_eq!(missing.code, "validation_failed");
+        assert!(!guest_view.session.host_approved);
+
+        let approving = host
+            .pairing
+            .approve_request(&requests[0].id, Some(number))
+            .await
+            .unwrap();
         assert!(matches!(
             approving.session.state,
             PairingState::Approving | PairingState::Completed
@@ -765,8 +791,19 @@ async fn fallback_pairing_end_to_end() {
 
         // The grant is already in the channel, but the guest opens nothing until the user confirms here.
         sleep(0.3).await;
-        let unconfirmed = guest.get(&guest_id).await;
+        let mut unconfirmed = guest.get(&guest_id).await;
+        for _ in 0..50 {
+            if unconfirmed.session.host_approved {
+                break;
+            }
+            sleep(0.1).await;
+            unconfirmed = guest.get(&guest_id).await;
+        }
         assert_eq!(unconfirmed.session.state, PairingState::AwaitingApproval);
+        assert!(
+            unconfirmed.session.host_approved,
+            "the guest says the other device approved"
+        );
         assert_eq!(guest.vault.installs(), 0);
         let confirmed = guest.pairing.confirm(&guest_id).await.unwrap();
         assert!(matches!(
@@ -787,6 +824,48 @@ async fn fallback_pairing_end_to_end() {
             texts.is_empty(),
             "the guest deletes every pairing message of its request: {texts:?}"
         );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fallback_wrong_number_refuses_the_request() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (host, guest) = fallback_devices(root).await;
+    closing(&[&host, &guest], async {
+        let guest_id = guest.pairing.request_access().await.unwrap().session.id;
+        let requests = host.pairing.list_requests().await.unwrap();
+        let reviewed = host.pairing.review_request(&requests[0].id).await.unwrap();
+        assert_eq!(reviewed.session.state, PairingState::AwaitingApproval);
+        let number = reviewed.session.sas_number.unwrap();
+        let wrong = reviewed
+            .session
+            .number_choices
+            .clone()
+            .unwrap()
+            .into_iter()
+            .find(|choice| *choice != number)
+            .unwrap();
+
+        let refused = host
+            .pairing
+            .approve_request(&requests[0].id, Some(wrong))
+            .await
+            .unwrap();
+        let refused = if refused.session.state.terminal() {
+            refused
+        } else {
+            host.wait_for(&refused.session.id, PairingState::Failed).await
+        };
+        assert_eq!(refused.session.state, PairingState::Failed);
+        assert_eq!(refused.session.error_code.as_deref(), Some("pairing_number_mismatch"));
+
+        let failed = guest.wait_for(&guest_id, PairingState::Failed).await;
+        assert_eq!(failed.session.error_code.as_deref(), Some("pairing_number_mismatch"));
+        assert_eq!(guest.vault.installs(), 0);
+        assert!(host.pairing.list_requests().await.unwrap().is_empty());
+        assert!(host.devices.get(&guest.device_id()).await.unwrap().is_none());
     })
     .await;
 }
@@ -969,7 +1048,10 @@ async fn guest_ignores_a_grant_forged_by_a_channel_writer() {
             .publish_header_text(&layout, &genuine_header)
             .await
             .unwrap();
-        host.pairing.approve(&reviewed.session.id).await.unwrap();
+        host.pairing
+            .approve_with_number(&reviewed.session.id, reviewed.session.sas_number)
+            .await
+            .unwrap();
         guest.wait_for(&guest_id, PairingState::Completed).await;
         let installed = guest.vault.keyring().await.unwrap();
         assert!(Some(installed.clone()) == host.vault.keyring().await);
@@ -1138,7 +1220,10 @@ async fn guest_may_confirm_before_the_host_approves() {
         sleep(0.2).await;
         assert_eq!(guest.get(&guest_id).await.session.state, PairingState::Approving);
 
-        host.pairing.approve_request(&requests[0].id).await.unwrap();
+        host.pairing
+            .approve_request(&requests[0].id, number_of(&host, &requests[0].id).await)
+            .await
+            .unwrap();
         guest.wait_for(&guest_id, PairingState::Completed).await;
         assert!(guest.vault.keyring().await.is_some());
         assert!(guest.vault.keyring().await == host.vault.keyring().await);
@@ -1226,7 +1311,10 @@ async fn guest_refuses_a_grant_whose_keyring_is_newer_than_the_pinned_header() {
         let requests = host.pairing.list_requests().await.unwrap();
         host.pairing.review_request(&requests[0].id).await.unwrap();
         guest.wait_for(&guest_id, PairingState::AwaitingApproval).await;
-        host.pairing.approve_request(&requests[0].id).await.unwrap();
+        host.pairing
+            .approve_request(&requests[0].id, number_of(&host, &requests[0].id).await)
+            .await
+            .unwrap();
         guest.pairing.confirm(&guest_id).await.unwrap();
 
         let failed = guest.wait_for(&guest_id, PairingState::Failed).await;

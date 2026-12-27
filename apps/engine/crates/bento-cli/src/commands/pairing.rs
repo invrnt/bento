@@ -373,10 +373,24 @@ pub async fn follow_guest(
             shown_sas = true;
             ctx.out.event("pairing_sas", sas_event(&pairing_id, &pairing));
             if fallback {
-                ctx.out
-                    .note(&t.t_with("pair.sas_fallback", &[("sas", sas_text(&pairing))]));
+                let number = pairing.get("number").and_then(Value::as_i64);
+                let question = match number {
+                    Some(number) => {
+                        let number = number.to_string();
+                        ctx.out.note(&t.t_with(
+                            "pair.number_guest",
+                            &[("number", number.clone()), ("sas", sas_text(&pairing))],
+                        ));
+                        t.t_with("pair.number_confirm", &[("number", number)])
+                    }
+                    None => {
+                        ctx.out
+                            .note(&t.t_with("pair.sas_fallback", &[("sas", sas_text(&pairing))]));
+                        t.t("pair.sas_question")
+                    }
+                };
                 if ctx.out.interactive() && !ctx.out.json_mode {
-                    if ctx.out.confirm(&t.t("pair.sas_question"), false)? {
+                    if ctx.out.confirm(&question, false)? {
                         pairing = obj(ctx
                             .api()
                             .await?
@@ -389,10 +403,11 @@ pub async fn follow_guest(
                 }
                 return Err(CliError::new(
                     "confirmation_required",
-                    "Compare the emojis with the other device, then confirm",
+                    "Pick the number (or compare the emojis) on the other device, then confirm",
                     obj(json!({
                         "pairing_id": pairing_id,
                         "sas": pairing.get("sas").cloned().unwrap_or(Value::Null),
+                        "number": pairing.get("number").cloned().unwrap_or(Value::Null),
                         "next": format!("bento pair confirm {pairing_id}"),
                     })),
                     Some(EXIT_USAGE),
@@ -604,7 +619,22 @@ pub async fn pair_review(ctx: &mut Context) -> Result<i32, CliError> {
         .await?
         .post(&format!("/pairing/requests/{request_id}/review"), None)
         .await?);
-    if truthy(pairing.get("sas")) {
+    if let Some(choices) = choices_text(&pairing) {
+        // Number confirmation: the person types the number the new device shows; anything else refuses it.
+        ctx.out.note(&t.t_with("pair.number_host", &[("choices", choices)]));
+        if ctx.out.interactive() && !ctx.out.json_mode {
+            let answer = ctx.out.prompt(&t.t("pair.number_question"), false)?;
+            let (path, body) = match answer.trim().parse::<i64>() {
+                Ok(number) => ("approve", Some(json!({ "number": number }))),
+                Err(_) => ("reject", None),
+            };
+            pairing = obj(ctx
+                .api()
+                .await?
+                .post(&format!("/pairing/requests/{request_id}/{path}"), body)
+                .await?);
+        }
+    } else if truthy(pairing.get("sas")) {
         ctx.out.note(&t.t_with("pair.sas_host", &[("sas", sas_text(&pairing))]));
         if ctx.out.interactive() && !ctx.out.json_mode {
             let path = if ctx.out.confirm(&t.t("pair.sas_question"), false)? {
@@ -624,12 +654,25 @@ pub async fn pair_review(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn pair_accept(ctx: &mut Context) -> Result<i32, CliError> {
     let request_id = request_arg(ctx);
+    let body = ctx.flag_i64("number").map(|number| json!({ "number": number }));
     let data = ctx
         .api()
         .await?
-        .post(&format!("/pairing/requests/{request_id}/approve"), None)
+        .post(&format!("/pairing/requests/{request_id}/approve"), body)
         .await?;
     show(ctx, data)
+}
+
+/// `47 · 12 · 83`: the choices a review shows, in their order.
+fn choices_text(pairing: &Map<String, Value>) -> Option<String> {
+    let choices = pairing.get("number_choices")?.as_array()?;
+    Some(
+        choices
+            .iter()
+            .map(|choice| display_str(Some(choice)))
+            .collect::<Vec<_>>()
+            .join(" · "),
+    )
 }
 
 pub async fn pair_deny(ctx: &mut Context) -> Result<i32, CliError> {
@@ -663,6 +706,19 @@ fn req_param() -> crate::catalog::Arg {
         "Id de la solicitud",
         ArgOptions {
             metavar: Some("REQ"),
+            ..Default::default()
+        },
+    )
+}
+
+fn number_param() -> crate::catalog::Arg {
+    arg(
+        &["--number"],
+        "The number the new device shows (required when the review lists numbers)",
+        "El número que muestra el dispositivo nuevo (obligatorio si la revisión muestra números)",
+        ArgOptions {
+            metavar: Some("N"),
+            type_: Some("int"),
             ..Default::default()
         },
     )
@@ -811,7 +867,7 @@ pub fn commands() -> Vec<Command> {
             &["pair", "accept"],
             "Accept a reviewed request",
             "Acepta una solicitud revisada",
-            vec![req_param()],
+            vec![req_param(), number_param()],
         ),
         pairing_command(
             &["pair", "deny"],

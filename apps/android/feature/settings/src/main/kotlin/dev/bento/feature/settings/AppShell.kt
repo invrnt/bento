@@ -35,6 +35,7 @@ import dev.bento.designsystem.component.BrandMark
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.DeviceAuth
 import dev.bento.trust.findActivity
 import java.util.Locale
 

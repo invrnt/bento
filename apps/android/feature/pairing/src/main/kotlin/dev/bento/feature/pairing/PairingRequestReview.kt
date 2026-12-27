@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,11 +29,13 @@ import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.DeviceAuth
 import dev.bento.trust.Hero
 import dev.bento.trust.HeroTone
 import dev.bento.trust.PairingRepository
 import dev.bento.trust.SetupScaffold
 import dev.bento.trust.deviceDisplayName
+import dev.bento.trust.findActivity
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +43,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Review of a Sync-channel join request on this phone ("Un dispositivo nuevo quiere unirse"). */
+/**
+ * Review of a Sync-channel join request on this phone ("¿Estás entrando en Bento?"). A new device that shows a number
+ * is approved by tapping that number among three, after the phone's lock (fingerprint or PIN); older devices still
+ * compare emojis.
+ */
 data class RequestReviewState(
     val loading: Boolean = true,
     val pairing: PairingResponse? = null,
@@ -73,12 +80,15 @@ class PairingRequestViewModel @Inject constructor(private val repo: PairingRepos
         }
     }
 
-    fun decide(approve: Boolean) {
+    /** [number]: the one the person tapped, when the review asks to pick the new device's number. */
+    fun decide(approve: Boolean, number: Long? = null) {
         val id = requestId ?: return
         if (_state.value.acting) return
         _state.update { it.copy(acting = true, problem = null) }
         viewModelScope.launch {
-            when (val result = attempt { if (approve) repo.approveRequest(id) else repo.rejectRequest(id) }) {
+            when (
+                val result = attempt { if (approve) repo.approveRequest(id, number) else repo.rejectRequest(id) }
+            ) {
                 is Outcome.Ok -> _state.update { it.copy(acting = false, pairing = result.value, rejected = !approve) }
 
                 is Outcome.Err -> _state.update {
@@ -107,9 +117,29 @@ fun PairingRequestScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(requestId) { viewModel.review(requestId) }
-    PairingRequestContent(state, onApprove = {
-        viewModel.decide(true)
-    }, onReject = { viewModel.decide(false) }, onClose = onClose, modifier = modifier)
+    val context = LocalContext.current
+    val authTitle = stringResource(StringsR.string.pairing_host_number_auth_title)
+    val peer = state.pairing?.peer
+    val authSubtitle = stringResource(
+        StringsR.string.pairing_host_number_auth_subtitle,
+        peer?.let { deviceDisplayName(it.deviceName, it.platform) }.orEmpty()
+    )
+    PairingRequestContent(
+        state,
+        onApprove = { viewModel.decide(true) },
+        onReject = { viewModel.decide(false) },
+        onClose = onClose,
+        modifier = modifier,
+        onPickNumber = { number ->
+            // Handing over the keys asks for the phone's own lock first, when it has one.
+            val activity = context.findActivity()
+            if (activity != null && DeviceAuth.available(context)) {
+                DeviceAuth.prompt(activity, authTitle, authSubtitle) { ok -> if (ok) viewModel.decide(true, number) }
+            } else {
+                viewModel.decide(true, number)
+            }
+        }
+    )
 }
 
 @Suppress("CyclomaticComplexMethod", "LongMethod")
@@ -119,7 +149,8 @@ fun PairingRequestContent(
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPickNumber: (Long) -> Unit = {}
 ) {
     val pairing = state.pairing
     val name = pairing?.peer?.let { deviceDisplayName(it.deviceName, it.platform) }.orEmpty()
@@ -132,7 +163,8 @@ fun PairingRequestContent(
             size = BentoButtonSize.Large
         )
     }
-    val blocking = setOf(PairingProblem.RequestTaken, PairingProblem.DeviceRemoved)
+    val blocking = setOf(PairingProblem.RequestTaken, PairingProblem.DeviceRemoved, PairingProblem.NumberMismatch)
+    val choices = pairing?.numberChoices
     when {
         state.loading -> SetupScaffold(
             title = stringResource(StringsR.string.pairing_request_review_title),
@@ -185,6 +217,34 @@ fun PairingRequestContent(
             onBack = onClose,
             modifier = modifier
         ) { StatusLine(stringResource(StringsR.string.pairing_host_approving, name)) }
+
+        choices != null && pairing.state == "awaiting_approval" -> SetupScaffold(
+            title = stringResource(StringsR.string.pairing_host_number_title, name),
+            body = stringResource(StringsR.string.pairing_host_number_body),
+            onBack = onClose,
+            modifier = modifier,
+            actions = {
+                BentoButton(
+                    stringResource(StringsR.string.pairing_host_number_not_me),
+                    onReject,
+                    Modifier.fillMaxWidth(),
+                    size = BentoButtonSize.Large,
+                    enabled = !state.acting
+                )
+            }
+        ) {
+            PairingNumberChoices(choices, enabled = !state.acting, onPick = onPickNumber)
+            Spacer(Modifier.height(16.dp))
+            Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.pairing_host_number_warning))
+            if (state.problem != null) {
+                Spacer(Modifier.height(12.dp))
+                Callout(
+                    tone = CalloutTone.Danger,
+                    body = stringResource(pairingProblemText(state.problem)),
+                    announce = BentoAnnounce.Assertive
+                )
+            }
+        }
 
         else -> SetupScaffold(
             title = stringResource(StringsR.string.pairing_host_approve_title, name),

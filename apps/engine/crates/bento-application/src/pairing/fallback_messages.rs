@@ -17,6 +17,9 @@ use super::codec::{
 };
 use super::messages::json_int;
 
+/// `pair_request.confirm` of a guest that confirms with a two-digit number.
+pub const CONFIRM_NUMBER: &str = "number";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FallbackKind {
     #[serde(rename = "pair_request")]
@@ -72,6 +75,8 @@ pub struct FallbackRequest {
     pub platform: DevicePlatform,
     pub public_key: Vec<u8>,
     pub commitment: String,
+    /// The guest shows a two-digit number (`"confirm": "number"`) instead of emojis.
+    pub confirm_number: bool,
     pub message_id: i64,
     pub created_at: DateTime<Utc>,
 }
@@ -172,6 +177,7 @@ pub fn parse_fallback_message(text: &str, message_id: i64, created_at: DateTime<
                     platform: parse_platform_value(payload.get("platform")),
                     public_key: decode_public_key_value(payload.get("public_key"))?,
                     commitment,
+                    confirm_number: payload.get("confirm").and_then(Value::as_str) == Some(CONFIRM_NUMBER),
                     message_id,
                     created_at,
                 });

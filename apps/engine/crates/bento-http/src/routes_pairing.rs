@@ -226,11 +226,24 @@ pub struct PairingResponse {
     pub telegram_qr: Option<QrMatrix>,
     pub error: Option<PairingErrorResponse>,
     pub vault: Option<PairingVaultResponse>,
+    /// Sync-channel pairing with number confirmation: the number to show (guest) or to find (host).
+    pub number: Option<u8>,
+    /// Host only: the number and two decoys, in the order to show them.
+    pub number_choices: Option<Vec<u8>>,
+    /// Guest only: the other device approved; the person confirms here that it was them.
+    pub host_approved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PairingJoinRequest {
     pub code: String,
+}
+
+/// Optional body of the approve routes: the number the person picked, required when the session shows choices.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PairingApproveRequest {
+    #[serde(default)]
+    pub number: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -290,8 +303,13 @@ async fn approve_pairing_request(
     State(state): State<AppState>,
     Path(request_id): Path<String>,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
-    let result = async { get_pairing_service(&state)?.approve_request(&request_id).await }.await;
+    let number = match _approve_body(&body) {
+        Ok(number) => number,
+        Err(response) => return response,
+    };
+    let result = async { get_pairing_service(&state)?.approve_request(&request_id, number).await }.await;
     _respond(&state, &headers, result)
 }
 
@@ -348,8 +366,18 @@ async fn approve_pairing(
     State(state): State<AppState>,
     Path(pairing_id): Path<String>,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
-    let result = async { get_pairing_service(&state)?.approve(&pairing_id).await }.await;
+    let number = match _approve_body(&body) {
+        Ok(number) => number,
+        Err(response) => return response,
+    };
+    let result = async {
+        get_pairing_service(&state)?
+            .approve_with_number(&pairing_id, number)
+            .await
+    }
+    .await;
     _respond(&state, &headers, result)
 }
 
@@ -378,6 +406,15 @@ fn _join_body(body: &Bytes) -> Result<PairingJoinRequest, Response> {
     check_min_length(&["body", "code"], &body.code, 1)?;
     check_max_length(&["body", "code"], Some(&body.code), 512)?;
     Ok(body)
+}
+
+/// An empty (or `null`) body approves without a number (relay pairing, emoji confirmation).
+fn _approve_body(body: &Bytes) -> Result<Option<u8>, Response> {
+    if body.iter().all(u8::is_ascii_whitespace) || body.trim_ascii() == b"null" {
+        return Ok(None);
+    }
+    let body: PairingApproveRequest = parse_body(body)?;
+    Ok(body.number)
 }
 
 // Mapping --------------------------------------------------------------------------------------
@@ -445,6 +482,9 @@ pub fn pairing_response(view: &PairingView, site_url: &str) -> PairingResponse {
             created_at: vault.created_at.as_ref().map(isoformat),
             devices_count: vault.devices_count,
         }),
+        number: session.sas_number,
+        number_choices: session.number_choices.clone(),
+        host_approved: session.host_approved,
     }
 }
 

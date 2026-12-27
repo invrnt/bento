@@ -637,15 +637,36 @@ async fn fallback_pairing_over_http() {
     hosting
         .call_with("POST", &format!("/api/pairing/{reviewed_id}/confirm"), None, 409)
         .await;
+    // Number confirmation: the guest shows the number, the host picks it among three.
+    let number = guest_view["number"].as_u64().expect("the guest shows a number");
+    assert_eq!(reviewed["number"], number);
+    let choices = reviewed["number_choices"].as_array().unwrap();
+    assert_eq!(choices.len(), 3);
+    assert!(choices.contains(&json!(number)));
+    assert!(guest_view["number_choices"].is_null());
     hosting
-        .call("POST", &format!("/api/pairing/requests/{item_id}/approve"))
+        .call_with("POST", &format!("/api/pairing/requests/{item_id}/approve"), None, 400)
+        .await;
+    hosting
+        .call_with(
+            "POST",
+            &format!("/api/pairing/requests/{item_id}/approve"),
+            Some(json!({"number": number})),
+            200,
+        )
         .await;
     hosting.until(&reviewed_id, &["completed"]).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(
-        joining.call("GET", &format!("/api/pairing/{requested_id}")).await["state"],
-        "awaiting_approval"
-    );
+    // The guest learns of the approval when the grant arrives, and still waits for its own confirmation.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let view = joining.call("GET", &format!("/api/pairing/{requested_id}")).await;
+        assert_eq!(view["state"], "awaiting_approval");
+        if view["host_approved"] == true {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the guest never saw the approval");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     let confirmed = joining
         .call("POST", &format!("/api/pairing/{requested_id}/confirm"))
         .await;

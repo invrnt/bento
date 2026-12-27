@@ -62,6 +62,7 @@ export function JoinScreen({
           loginPollIntervalMs={loginPollIntervalMs}
           onAuthorized={() => void flow.afterSignIn()}
           onBack={() => setStep("code")}
+          phoneApproval={flow.phoneApproval}
           qrRefreshMs={qrRefreshMs}
         />
       );
@@ -103,6 +104,7 @@ export function JoinScreen({
         <ShowCodeStep
           onCancel={() => flow.leavePairing("code")}
           onNoDevice={() => flow.leavePairing("signin")}
+          onPhoneApproval={flow.approveFromPhone}
           onRegenerate={flow.regenerate}
           onUseTelegram={() => flow.leavePairing("signin")}
           pairing={flow.shownPairing}
@@ -137,6 +139,7 @@ export function JoinScreen({
       onCodeChange={flow.setCode}
       onJoin={() => void flow.join()}
       onNoDevice={() => setStep("signin")}
+      onPhoneApproval={flow.approveFromPhone}
       onShowCode={() => void flow.showCode()}
       problem={flow.joinProblem}
     />
