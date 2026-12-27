@@ -7,6 +7,7 @@ import { Card } from "../../components/Card";
 import { Thumbnail } from "../../components/Thumbnail";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
+import { localizeMonthSubtitle } from "../../lib/format";
 import { searchResultContext } from "../drive/driveModel";
 import { sortSearchHits } from "./searchFilters";
 
@@ -76,7 +77,7 @@ function SearchResultItem({
 }) {
   const TypeIcon = typeIcons[item.type] ?? File;
   // Where it is and, when the name is not what matched, why: the relevance score stays out of sight.
-  const details = [item.subtitle, searchResultContext(item)].filter(Boolean).join(" · ");
+  const details = [localizeMonthSubtitle(item.subtitle), searchResultContext(item)].filter(Boolean).join(" · ");
   const row = (
     <article
       aria-label={[item.title, details].filter(Boolean).join(". ")}

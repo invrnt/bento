@@ -8,14 +8,13 @@ import type { MenuItem } from "../../components/Menu";
 import { Menu } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 
+/** "Seleccionar todo" above the grid; the item count lives once, in the status bar under the listing. */
 export function SelectAllBar({
   allVisibleSelected,
-  count,
   onToggleAll,
   someVisibleSelected,
 }: {
   allVisibleSelected: boolean;
-  count: number;
   onToggleAll: () => void;
   someVisibleSelected: boolean;
 }) {
@@ -28,7 +27,7 @@ export function SelectAllBar({
   }, [someVisibleSelected]);
 
   return (
-    <div className="flex h-8 items-center justify-between gap-3 px-3">
+    <div className="flex h-8 items-center gap-3 px-3">
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input */}
       <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink">
         <CheckboxBox
@@ -39,9 +38,6 @@ export function SelectAllBar({
         />
         <span>{t("drive.selection.all")}</span>
       </label>
-      <span className="text-sm tabular-nums text-ink-subtle">
-        {count} {t(count === 1 ? "drive.count.one" : "drive.count.many")}
-      </span>
     </div>
   );
 }

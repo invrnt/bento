@@ -83,9 +83,7 @@ export function SettingsPage({
                     aria-current={current ? "page" : undefined}
                     className={cx(
                       "focus-ring group/category flex h-9 min-w-max items-center gap-3 rounded-md px-2.5 text-left text-base font-medium transition-[background-color,color,box-shadow] duration-150",
-                      current
-                        ? "bg-raised text-ink shadow-sm ring-1 ring-line"
-                        : "text-ink-muted hover:bg-hover hover:text-ink",
+                      current ? "bg-hover text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
                     )}
                     href={href}
                     onClick={(event) => go(event, href)}
@@ -94,7 +92,7 @@ export function SettingsPage({
                       aria-hidden="true"
                       className={cx(
                         "size-[1.125rem] shrink-0 transition-colors",
-                        current ? "text-accent-ink" : "text-ink-subtle group-hover/category:text-ink-muted",
+                        current ? "text-ink" : "text-ink-subtle group-hover/category:text-ink-muted",
                       )}
                       strokeWidth={1.75}
                     />

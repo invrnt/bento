@@ -26,7 +26,7 @@ export function SettingsCard({ action, children, description, footer, icon, id, 
         <div className={cx("flex min-w-0 flex-1 basis-64 gap-3.5", !description && "min-h-9 items-center")}>
           <span
             aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink [&_svg]:size-[1.125rem]"
+            className="grid size-9 shrink-0 place-items-center rounded-md bg-sunken text-ink-muted [&_svg]:size-[1.125rem]"
           >
             {icon}
           </span>

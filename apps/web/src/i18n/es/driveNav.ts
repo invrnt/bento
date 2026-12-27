@@ -14,7 +14,6 @@ export const esDriveNav = {
   "drive.nav.recentEmpty": "Sin archivos recientes",
   "drive.nav.retry": "Reintentar",
   "drive.nav.starred": "Destacados",
-  "drive.nav.starredEmpty": "Sin archivos destacados",
   "drive.nav.unpin": "Quitar de fijadas",
   "drive.nav.yesterday": "ayer",
 } as const;

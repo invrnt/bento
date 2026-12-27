@@ -275,7 +275,7 @@ export const enBase: Record<keyof typeof esBase, string> = {
   "search.type.photo": "Photo",
   "search.type.video": "Video",
   "documents.title": "Documents",
-  "documents.subtitle": "A filtered list of documents and PDF pages, powered by search.",
+  "documents.subtitle": "Your PDFs, bills and notes, searchable by the text inside.",
   "documents.filters.label": "Document filters",
   "documents.filter.type.documents": "Documents",
   "documents.filter.type.pdfPages": "PDF pages",

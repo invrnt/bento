@@ -331,7 +331,7 @@ export const esBase = {
   "search.type.photo": "Foto",
   "search.type.video": "Video",
   "documents.title": "Documentos",
-  "documents.subtitle": "Lista filtrada de documentos y páginas PDF respaldada por la búsqueda.",
+  "documents.subtitle": "Tus PDF, facturas y notas, con el texto que hay dentro.",
   "documents.filters.label": "Filtros de documentos",
   "documents.filter.type.documents": "Documentos",
   "documents.filter.type.pdfPages": "Páginas PDF",

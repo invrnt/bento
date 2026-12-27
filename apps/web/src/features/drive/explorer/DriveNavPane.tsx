@@ -56,7 +56,7 @@ export function DriveNavPane({
   return (
     <aside
       aria-label={t("drive.nav.label")}
-      className="hidden w-64 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-subtle lg:flex"
+      className="hidden w-64 shrink-0 flex-col overflow-hidden rounded-lg bg-subtle lg:flex"
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <div className="flex flex-col gap-2">
@@ -116,13 +116,16 @@ export function DriveNavPane({
             ) : null}
           </NavSection>
 
-          <NavSection icon={<Star aria-hidden="true" className="size-3.5 shrink-0" />} title={t("drive.nav.starred")}>
-            {data ? (
-              <AssetList assets={data.starred} empty={t("drive.nav.starredEmpty")} onOpenAsset={onOpenAsset} />
-            ) : waiting ? (
-              <SectionSkeleton />
-            ) : null}
-          </NavSection>
+          {/* Quiet by default: starring is optional, so an empty "Destacados" stays out of the way. */}
+          {data && data.starred.length === 0 ? null : (
+            <NavSection icon={<Star aria-hidden="true" className="size-3.5 shrink-0" />} title={t("drive.nav.starred")}>
+              {data ? (
+                <AssetList assets={data.starred} empty="" onOpenAsset={onOpenAsset} />
+              ) : waiting ? (
+                <SectionSkeleton />
+              ) : null}
+            </NavSection>
+          )}
 
           <NavSection icon={<Folder aria-hidden="true" className="size-3.5 shrink-0" />} title={t("drive.nav.folders")}>
             {tree}

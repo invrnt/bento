@@ -15,7 +15,6 @@ export const enDriveNav: Record<keyof typeof esDriveNav, string> = {
   "drive.nav.recentEmpty": "No recent files",
   "drive.nav.retry": "Retry",
   "drive.nav.starred": "Starred",
-  "drive.nav.starredEmpty": "No starred files",
   "drive.nav.unpin": "Remove from pinned",
   "drive.nav.yesterday": "yesterday",
 };
