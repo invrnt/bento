@@ -10,7 +10,10 @@ external security audit; one is planned before 1.0 ([ROADMAP](../../ROADMAP.md))
 Bento keeps your files in private channels of your own Telegram account. Before anything leaves a device, Bento
 encrypts it there. Each device (desktop, Android, CLI) is an independent Telegram session with a local SQLite
 library. Devices replicate through an encrypted log in a Telegram channel. Bento runs no servers that hold user
-data. The only hosted component is a stateless pairing relay, used for a few minutes while a device is added.
+data. The hosted components are a stateless pairing relay, used for a few minutes while a device is added, and a
+receiver of usage statistics: content-free counters and size ranges under a random pseudonym, unencrypted beyond
+HTTPS, which the user can turn off ([field list](../user/en/telemetry.md)). Whoever runs or breaks into that receiver
+learns how much a pseudonymous installation uses each feature, never files, names, keys or the Telegram account.
 
 ## Assets
 

@@ -104,7 +104,12 @@
     <string name="settings_privacy_encrypted">Todo se cifra en tu teléfono antes de salir.</string>
     <string name="settings_privacy_telegram">Telegram solo guarda datos cifrados: no puede ver tus fotos ni tus archivos.</string>
     <string name="settings_privacy_relay">El servidor de emparejamiento solo se usa al añadir un dispositivo y tampoco ve tus datos.</string>
-    <string name="settings_privacy_nothing_else">Sin anuncios, sin analíticas, sin otros servidores.</string>
+    <string name="settings_privacy_nothing_else">Sin anuncios. Estadísticas de uso sin contenido, que puedes apagar abajo.</string>
+    <string name="settings_telemetry">Estadísticas de uso</string>
+    <string name="settings_telemetry_switch">Enviar estadísticas de uso</string>
+    <string name="settings_telemetry_summary">Cada día, cuántas veces usas cada función; cada semana, rangos de tamaño. Con un seudónimo aleatorio, sin archivos, nombres, búsquedas ni tu cuenta.</string>
+    <string name="settings_telemetry_locked">Esta versión no envía estadísticas.</string>
+    <string name="settings_telemetry_details">Qué se envía, dato por dato</string>
     <string name="settings_licenses">Licencias de código abierto</string>
     <string name="settings_terms">Términos</string>
     <!-- Espacio en este teléfono -->

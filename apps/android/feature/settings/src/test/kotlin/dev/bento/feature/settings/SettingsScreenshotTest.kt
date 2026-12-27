@@ -271,7 +271,7 @@ class SettingsScreenshotTest {
     }
 
     @Test fun about() = shot("about") {
-        AboutPage(settings, SettingsActions(), "https://bento.example", onBack = {}) {}
+        AboutPage(settings.copy(telemetryOn = true), SettingsActions(), "https://bento.example", onBack = {}) {}
     }
 
     @Test fun licenses() = shot("licenses") { LicensesPage(onBack = {}) }

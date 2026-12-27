@@ -1099,11 +1099,17 @@ fn _respond<T: Serialize>(headers: &HeaderMap, result: Result<T, DomainError>) -
 
 /// Space codes by the shared mapping; what Telegram and the personal vault answer, as in the account routes.
 pub fn _error_response(headers: &HeaderMap, error: &DomainError) -> Response {
-    if routes_common::_status_code(error) == StatusCode::BAD_REQUEST {
+    let mut response = if routes_common::_status_code(error) == StatusCode::BAD_REQUEST {
         routes_account::domain_error_response(headers, error)
     } else {
         routes_common::_domain_error_response(headers, error)
+    };
+    if let Some(limit) = bento_domain::telemetry::SpaceLimit::from_error_code(&error.code) {
+        response
+            .extensions_mut()
+            .insert(crate::routes_telemetry::SpaceLimitSignal(limit));
     }
+    response
 }
 
 pub fn _space_response(space: &SpaceOverview) -> SpaceResponse {

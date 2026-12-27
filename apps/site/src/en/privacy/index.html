@@ -19,7 +19,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="/en/privacy/">
 <meta property="og:title" content="Privacy policy · Bento">
-<meta property="og:description" content="No accounts, no analytics, and zero servers holding your files. What each party sees and your rights.">
+<meta property="og:description" content="No accounts, no servers holding your files, and usage statistics you can turn off. What each party sees and your rights.">
 <meta property="og:image" content="/assets/social/og-en.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="/assets/social/og-en.jpg">
@@ -57,7 +57,7 @@
     <header class="page-header narrow">
       <span class="eyebrow">Privacy</span>
       <h1 class="page-title">Privacy policy</h1>
-      <p class="updated">Last updated: December 26, 2026</p>
+      <p class="updated">Last updated: December 27, 2026</p>
     </header>
 
     <div class="prose">
@@ -66,7 +66,7 @@
         <li>Bento runs on your devices (desktop, Android, and CLI). There are no Bento accounts and none of our servers receive your files, their names, or your Telegram credentials.</li>
         <li>What Bento stores in your Telegram is encrypted on your device first. Telegram sees content-free data: that you use Bento, sizes, timestamps, and your devices’ sessions.</li>
         <li>The pairing relay only forwards end-to-end encrypted frames between two devices for at most 10 minutes.</li>
-        <li>No analytics, telemetry, ads, or cookies. We don’t sell data or use it to train artificial intelligence models.</li>
+        <li>Bento sends pseudonymous, content-free usage statistics (how often you use each feature, size ranges), which you can turn off in Settings. There are no ads or cookies, we don’t sell data, and we don’t use it to train artificial intelligence models.</li>
         <li>Bento uses the Telegram API and is not affiliated with Telegram.</li>
       </ul>
 
@@ -74,7 +74,7 @@
       <p>Bento is offered by <strong>Humans Corporation S.A.S.</strong> (Humans Corporation), located in Colombia (“we”). For any privacy or data protection inquiry, write to <span class="mono">privacy@bentocloud.app</span>.</p>
 
       <h2 id="what-it-is">2. What Bento is</h2>
-      <p>Bento is free open-source software available for desktop, Android, and the command line (CLI) that keeps your photo and file library on your devices and, if you connect your own Telegram account, stores an encrypted copy in private channels of that account to sync your devices. Bento runs locally on your devices: we do not receive your files, their names or metadata, your phone number, your messages, or your Telegram credentials.</p>
+      <p>Bento is free open-source software available for desktop, Android, and the command line (CLI) that keeps your photo and file library on your devices and, if you connect your own Telegram account, stores an encrypted copy in private channels of that account to sync your devices. Bento runs locally on your devices: we do not receive your files, their names or metadata, your phone number, your messages, or your Telegram credentials. The only thing the app sends us is <a href="#telemetry">usage statistics</a>, unless you turn them off.</p>
 
       <h2 id="on-your-devices">3. Data that stays on your devices</h2>
       <ul>
@@ -98,12 +98,23 @@
           <tbody>
             <tr><td>Telegram</td><td>While you use your cloud</td><td>What section 4 describes.</td></tr>
             <tr><td>Pairing relay (operated on Cloudflare Workers)</td><td>Only while you pair a device</td><td>Both devices’ IP addresses (used to route the connection and rate-limit abuse via a hashed fingerprint, never stored in logs), the first 4 characters of the code, timestamps, and the count and size of encrypted frames. Each room lasts at most 10 minutes.</td></tr>
+            <tr><td>Usage statistics (bentocloud.app, on Cloudflare)</td><td>Once a day while they are on</td><td>What <a href="#telemetry">Usage statistics</a> describes. Like any connection, also your IP address, which we don’t store.</td></tr>
             <tr><td>GitHub</td><td>When checking for or downloading updates and installers</td><td>Your IP address and the version requested, under GitHub’s privacy statement.</td></tr>
             <tr><td>Smart search model (optional)</td><td>Only if you turn on search by meaning, once per model version</td><td>Bento downloads the model from Hugging Face (huggingface.co) or, if it is unavailable, from GitHub (github.com). That service receives your IP address and the version requested, under its own policy. The download carries no cookies or identifiers of yours, and no data about your files is sent: the model runs on your device.</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Cloudflare provides infrastructure for the pairing relay and this website. Both Cloudflare and GitHub operate global networks and may process technical data outside Colombia or your country of residence under their standard international transfer safeguards (such as EU Standard Contractual Clauses and applicable adequacy frameworks where relevant). Neither ever receives your files, folder names, or unencrypted keys.</p>
+      <p>Cloudflare provides infrastructure for the pairing relay, usage statistics, and this website. Both Cloudflare and GitHub operate global networks and may process technical data outside Colombia or your country of residence under their standard international transfer safeguards (such as EU Standard Contractual Clauses and applicable adequacy frameworks where relevant). Neither ever receives your files, folder names, or unencrypted keys.</p>
+
+      <h3 id="telemetry">Usage statistics</h3>
+      <p>To learn which features people use and where to improve Bento, the desktop app, the Android app, and the CLI send a small daily summary to <span class="mono">bentocloud.app</span>. It is on at the “Minimal” level, and you turn it off in Settings › General (desktop), Settings › About (Android), or with <span class="mono">bento telemetry off</span>. With the environment variable <span class="mono">DO_NOT_TRACK=1</span> or <span class="mono">BENTO_TELEMETRY=off</span>, and in continuous integration environments, nothing is sent.</p>
+      <ul>
+        <li><strong>What it includes:</strong> a random pseudonym for the installation (not derived from your account, device, or phone, and renewed every 13 months); app version, operating system, its major version, and architecture; whether Bento was used that day; how many times you used each feature (for example uploading, searching, or creating an album, capped at 999 a day); when a shared space reaches its people or invitation limit; once a week, rough ranges of your library size, how many devices you have, how many people are in each shared space, and which main settings are on; the first steps you complete and whether an update worked.</li>
+        <li><strong>What it never includes:</strong> files or their content, names of files, folders, albums, or spaces, search text, paths, your phone number, your Telegram account, other device identifiers, or anything about the people you share with.</li>
+        <li><strong>How we store it:</strong> the server keys the pseudonym again with a secret before storing it, stores no IP address or other connection data, and deletes each summary after 25 months. We will only publish aggregate figures.</li>
+        <li><strong>How to see and delete it:</strong> the app shows the latest summaries exactly as sent. “Delete my sent data” removes everything tied to your pseudonyms from the server, and “New pseudonym” starts over.</li>
+      </ul>
+      <p>The full list, field by field, is in the <a href="https://github.com/invrnt/bento/blob/main/docs/user/en/telemetry.md">usage statistics guide</a>, and the code that sends and receives them is public.</p>
 
       <h2 id="website">6. This website</h2>
       <p>This site is hosted on Cloudflare Pages. It uses no cookies, analytics, trackers, or third-party assets. Cloudflare processes the IP address and technical headers of each request to serve the pages and protect the site from abuse. The device pairing page reads the code exclusively inside your browser from the URL fragment after “#”, which is never sent to any server.</p>
@@ -114,16 +125,17 @@
       <h2 id="what-we-dont-do">7. What we don’t do</h2>
       <ul>
         <li>We don’t create user accounts, profiles, or directories.</li>
-        <li>We don’t include analytics, telemetry, or ads.</li>
+        <li>We don’t include ads or third-party analytics, and our own usage statistics carry no content or contact details.</li>
         <li>We don’t sell, rent, or share personal data.</li>
         <li>We don’t use your files or data obtained from Telegram to train artificial intelligence models. OCR and search, including search by meaning, run locally on your devices.</li>
       </ul>
 
       <h2 id="legal-bases">8. Legal bases and international reach</h2>
-      <p>Bento can be used from anywhere in the world. When the minimal technical data required to operate this website or the pairing relay reaches us (such as transient IP addresses needed to deliver the connection and prevent abuse), we process it on the basis of:</p>
+      <p>Bento can be used from anywhere in the world. When the minimal technical data required to operate this website, the pairing relay, or usage statistics reaches us (such as transient IP addresses needed to deliver the connection and prevent abuse), we process it on the basis of:</p>
       <ul>
         <li>your <strong>consent</strong>, for the Bento Cloud waitlist, which you can withdraw at any time;</li>
         <li><strong>performance of the service or feature you request</strong> when visiting the website or initiating device pairing;</li>
+        <li>our <strong>legitimate interest</strong> in understanding how Bento is used in order to improve it, through pseudonymous usage statistics, to which you can object at any time by turning them off;</li>
         <li>our <strong>legitimate interest</strong> in keeping the website and relay available, secure, and protected against automated abuse; and</li>
         <li><strong>compliance with applicable legal obligations</strong>, consistent with Colombian Law 1581 of 2012 and, where applicable based on your place of residence, the General Data Protection Regulation (GDPR) and equivalent data protection laws.</li>
       </ul>
@@ -131,13 +143,14 @@
       <h2 id="retention">9. Retention</h2>
       <ul>
         <li><strong>Pairing relay:</strong> each room’s state is automatically deleted after at most 10 minutes. Invocation logs and traces are disabled; the relay only emits structured technical events containing no IP addresses or content (event name, room age, frame counts, and error codes), retained for Cloudflare Workers’ standard observability retention window (currently up to 3 days on the Free plan or up to 7 days on Paid plans), with no separate copies stored outside Cloudflare.</li>
+        <li><strong>Usage statistics:</strong> 25 months from receipt, or until you use “Delete my sent data”.</li>
         <li><strong>Bento Cloud waitlist:</strong> until you ask to leave it or, at most, 24 months after you join. If we decide not to launch Bento Cloud, we delete it.</li>
         <li><strong>Website:</strong> network-level technical logs handled by Cloudflare are retained under Cloudflare’s retention policy.</li>
         <li><strong>On your devices and in your Telegram:</strong> kept until you delete them. The trash retains deleted items for 30 days, and the inbox removes imported messages after 24 hours (configurable).</li>
       </ul>
 
       <h2 id="rights">10. Your rights</h2>
-      <p>Because we do not store your library or maintain user accounts, you control your data directly: you can delete files, empty the trash, revoke devices, delete Bento’s channels in Telegram, or remove Bento’s local data folder. Rights over data processed by Telegram are exercised directly with Telegram.</p>
+      <p>Because we do not store your library or maintain user accounts, you control your data directly: you can delete files, empty the trash, revoke devices, delete Bento’s channels in Telegram, or remove Bento’s local data folder. You turn usage statistics off and delete them from the server from within the app. Rights over data processed by Telegram are exercised directly with Telegram.</p>
       <p>To exercise your rights of access, correction, erasure, objection, restriction, or to request additional information, write to <span class="mono">privacy@bentocloud.app</span>. You also have the right to lodge a complaint with Colombia’s <strong>Superintendencia de Industria y Comercio (SIC)</strong> or, if you reside outside Colombia and mandatory local law provides for it, with your local data protection authority.</p>
 
       <h2 id="children">11. Children</h2>

@@ -55,6 +55,7 @@ pub mod sync_state;
 pub mod takeout;
 pub mod takeout_import;
 pub mod telegram;
+pub mod telemetry;
 pub mod thumbnail_pack;
 pub mod trash;
 pub mod vault;

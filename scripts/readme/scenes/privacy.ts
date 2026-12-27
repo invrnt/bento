@@ -17,7 +17,7 @@ const T = {
     desc:
       "On your device you see file names, dates and places. After AES-256-GCM encryption, Telegram only " +
       "sees unreadable parts with a size and a time. No accounts, no Bento servers storing your files, no " +
-      "analytics, no ads, and nothing is used to train AI.",
+      "ads, only usage statistics you can turn off, and nothing is used to train AI.",
     eyebrow: "Privacy",
     heading: "What leaves your device is already encrypted",
     device: "On your device",
@@ -35,7 +35,7 @@ const T = {
     s2: "1.2 MB · 14:02",
     s3: "820 KB · 14:03",
     f1: "No accounts and no Bento servers that store your files.",
-    f2: "No analytics, no ads.",
+    f2: "No ads. Usage stats you can turn off.",
     f3: "Nothing is used to train AI.",
     f4: "What you choose to share in Telegram leaves unencrypted, and Bento tells you first.",
   },
@@ -44,7 +44,7 @@ const T = {
     desc:
       "En tu equipo ves nombres, fechas y lugares. Después del cifrado AES-256-GCM, Telegram solo ve " +
       "partes ilegibles con un tamaño y una hora. Sin cuentas, sin servidores de Bento que guarden tus archivos, " +
-      "sin analíticas ni publicidad, y nada se usa para entrenar inteligencia artificial.",
+      "sin publicidad, solo estadísticas de uso que puedes apagar, y nada se usa para entrenar inteligencia artificial.",
     eyebrow: "Privacidad",
     heading: "Lo que sale de tu equipo ya va cifrado",
     device: "En tu equipo",
@@ -62,7 +62,7 @@ const T = {
     s2: "1,2 MB · 14:02",
     s3: "820 KB · 14:03",
     f1: "Sin cuentas ni servidores de Bento que guarden tus archivos.",
-    f2: "Sin analíticas ni publicidad.",
+    f2: "Sin publicidad. Estadísticas que puedes apagar.",
     f3: "Nada se usa para entrenar inteligencia artificial.",
     f4: "Lo que decides compartir por Telegram sale sin cifrar, y Bento te lo avisa antes.",
   },

@@ -34,4 +34,5 @@ pub fn router() -> Router<AppState> {
         .merge(crate::routes_photos::router())
         .merge(crate::routes_jobs::router())
         .merge(crate::routes_assets::router())
+        .merge(crate::routes_telemetry::router())
 }

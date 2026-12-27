@@ -9,7 +9,7 @@ Bento is built so your cloud is unreadable to everyone but your devices. This gu
 - Everything Bento uploads to Telegram is encrypted first on your computer, with keys that only your devices and your recovery kit hold.
 - Telegram stores unreadable data. It knows you use Bento, how much space your cloud takes and when you upload or download.
 - The relay only passes encrypted messages between two devices while you pair them, and keeps nothing for more than 10 minutes.
-- Bento has no accounts of its own and no servers holding your files, and it sends no analytics.
+- Bento has no accounts of its own and no servers holding your files. It sends pseudonymous, content-free usage statistics you can turn off ([what is sent](telemetry.md)).
 - If you lose all your devices and your recovery kit too, nobody can recover your cloud. Not even us.
 
 ## What is encrypted
