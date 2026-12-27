@@ -425,6 +425,12 @@ class SettingsRepository(private val api: BentoEndpoints, private val invalidati
     /** `PATCH /api/settings/values` with the revision read from [values] (409 on a concurrent edit). */
     suspend fun patch(request: dev.bento.api.generated.SettingsPatchRequest): JsonElement =
         api.patchSettings(request).also { invalidations.invalidate(Topic.SETTINGS) }
+
+    /** Usage statistics: level and whether the environment fixes it (`/api/telemetry`). */
+    suspend fun telemetry(): dev.bento.api.generated.TelemetryResponse = api.getTelemetry()
+
+    suspend fun setTelemetry(on: Boolean): dev.bento.api.generated.TelemetryResponse =
+        api.setTelemetry(dev.bento.api.generated.TelemetryLevelRequest(level = if (on) "minimal" else "off"))
 }
 
 /** Account + vault state; binds the UI cache to the active vault. */

@@ -78,7 +78,7 @@ Partly: you can browse your library, search and open what is already on the comp
 
 ## Does Bento use my files to train artificial intelligence?
 
-No. Text recognition and search run on your computer, only over your files, and nothing is used to train models. Bento does not send analytics or show ads either.
+No. Text recognition and search run on your computer, only over your files, and nothing is used to train models. Bento shows no ads. It does send pseudonymous usage statistics (how often you use each feature, never which files or what you search), and you can turn them off: [what is sent](telemetry.md).
 
 ## Does search by meaning send my files anywhere?
 

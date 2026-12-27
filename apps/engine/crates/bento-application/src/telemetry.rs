@@ -94,7 +94,7 @@ impl TelemetryService {
     pub fn view(&self) -> TelemetryView {
         let inner = self.inner.lock();
         let mut sent = inner.state.history.clone();
-        sent.sort_by(|a, b| b.sent_at.cmp(&a.sent_at));
+        sent.sort_by_key(|batch| std::cmp::Reverse(batch.sent_at));
         TelemetryView {
             status: inner.status,
             install: inner
@@ -219,10 +219,13 @@ impl TelemetryService {
                 return;
             }
             roll_day(&mut inner.state, today, &self.deps.context, now);
-            inner
-                .state
-                .last_snapshot
-                .is_none_or(|last| (today - last).num_days() >= SNAPSHOT_INTERVAL_DAYS as i64)
+            // Weekly, and right after an update so `update.result` reports it the same day.
+            let updated = inner.state.last_version.as_deref() != Some(self.deps.context.app_version.as_str());
+            updated
+                || inner
+                    .state
+                    .last_snapshot
+                    .is_none_or(|last| (today - last).num_days() >= SNAPSHOT_INTERVAL_DAYS as i64)
         };
         if snapshot_due {
             match self.deps.snapshot.snapshot().await {
