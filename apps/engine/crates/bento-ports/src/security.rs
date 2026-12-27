@@ -183,6 +183,11 @@ pub trait PairingCryptoSessionPort: Send + Sync {
 
     fn sas(&self) -> Result<(String, String, String, String), DomainError>;
 
+    /// Two-digit confirmation number (10–99) derived from the session key, for "tap the number" approvals.
+    fn sas_number(&self) -> Result<u8, DomainError> {
+        Err(DomainError::validation_failed("Pairing keys are not ready", None))
+    }
+
     fn encrypt_message(&self, payload: &Map<String, Value>) -> Result<Vec<u8>, DomainError>;
 
     fn decrypt_message(&self, frame: &[u8]) -> Result<Map<String, Value>, DomainError>;
@@ -319,4 +324,18 @@ pub trait SpaceCryptoPort: Send + Sync {
     /// Ten emojis from the pairing SAS alphabet: 60 bits of
     /// `HKDF-SHA256(space_crypto::safety_ikm(space_id, a, b), info = "bento/v1/space-safety")`.
     fn safety_emojis(&self, space_id: &str, sign_pub_a: &[u8], sign_pub_b: &[u8]) -> Result<Vec<String>, DomainError>;
+}
+
+/// Phone mailboxes (`docs/architecture/telegram-first.md` § Phone sign-in): the relay bucket of a phone number and
+/// the key that seals requests to it. The key comes from the number alone, which has little entropy, so it is
+/// stretched; the relay sees only the bucket.
+pub trait PhoneMailboxCryptoPort: Send + Sync {
+    /// First 16 bits of the number's hash, as 4 lower-case hex digits.
+    fn bucket(&self, phone_digits: &str) -> String;
+
+    /// base64url(nonce || AES-256-GCM(key, nonce, plaintext, aad = bucket)).
+    fn seal(&self, phone_digits: &str, plaintext: &[u8]) -> Result<String, DomainError>;
+
+    /// `None` when the request is not for this number (or malformed).
+    fn open(&self, phone_digits: &str, sealed: &str) -> Option<Vec<u8>>;
 }

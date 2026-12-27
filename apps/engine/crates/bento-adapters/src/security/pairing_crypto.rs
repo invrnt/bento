@@ -123,6 +123,7 @@ const SAS_INFO: &[u8] = b"bento/v1/pairing/sas";
 const FALLBACK_SAS_INFO: &[u8] = b"bento/v1/pairing/fallback-sas";
 const FALLBACK_GRANT_INFO: &[u8] = b"bento/v1/pairing/fallback-grant";
 const FALLBACK_NUMBER_INFO: &[u8] = b"bento/v1/pairing/fallback-number";
+const NUMBER_INFO: &[u8] = b"bento/v1/pairing/number";
 const COMMIT_PREFIX: &[u8] = b"bento/v1/pair-commit";
 const COUNTER_LIMIT: u128 = 1 << 64;
 
@@ -255,6 +256,7 @@ struct SessionState {
     own_confirmation: Vec<u8>,
     peer_confirmation: Vec<u8>,
     sas_bits: Vec<u8>,
+    number_bits: Vec<u8>,
     send: Option<Zeroizing<Vec<u8>>>,
     receive: Option<Zeroizing<Vec<u8>>>,
     send_counter: u128,
@@ -285,6 +287,7 @@ impl SessionState {
         self.own_confirmation.clear();
         self.peer_confirmation.clear();
         self.sas_bits.clear();
+        self.number_bits.clear();
         integrity_error(what)
     }
 
@@ -402,6 +405,7 @@ impl PairingCryptoSession {
             KEY_BYTES,
         )));
         state.sas_bits = hkdf_sha256(&shared, None, SAS_INFO, 3);
+        state.number_bits = hkdf_sha256(&shared, None, NUMBER_INFO, 8);
         Ok(())
     }
 
@@ -429,6 +433,13 @@ impl PairingCryptoSession {
         let state = self.state.lock();
         state.ensure_keys()?;
         sas_from_bits(&state.sas_bits)
+    }
+
+    /// Two-digit confirmation number (10–99) from the same key as the SAS: `HKDF(K, info="bento/v1/pairing/number")`.
+    pub fn sas_number(&self) -> Result<u8, DomainError> {
+        let state = self.state.lock();
+        state.ensure_keys()?;
+        Ok(sas_number_from_bits(&state.number_bits))
     }
 
     pub fn encrypt_message(&self, payload: &Map<String, Value>) -> Result<Vec<u8>, DomainError> {
@@ -491,6 +502,9 @@ impl PairingCryptoSessionPort for PairingCryptoSession {
     }
     fn sas(&self) -> Result<Sas, DomainError> {
         PairingCryptoSession::sas(self)
+    }
+    fn sas_number(&self) -> Result<u8, DomainError> {
+        PairingCryptoSession::sas_number(self)
     }
     fn encrypt_message(&self, payload: &Map<String, Value>) -> Result<Vec<u8>, DomainError> {
         PairingCryptoSession::encrypt_message(self, payload)

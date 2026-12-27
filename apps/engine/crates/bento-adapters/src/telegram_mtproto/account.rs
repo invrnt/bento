@@ -785,6 +785,21 @@ impl TelegramAccountPort for MtprotoTelegramAccount {
         inner.session.forget().await
     }
 
+    async fn account_phone(&self) -> Result<Option<String>, DomainError> {
+        if self.0.session.account().await?.is_none() {
+            return Ok(None);
+        }
+        self.0
+            .session
+            .call(|client| async move {
+                let phone = client.get_me().await?.and_then(|me| me.phone);
+                Ok(phone
+                    .map(|phone| phone.chars().filter(char::is_ascii_digit).collect::<String>())
+                    .filter(|digits| digits.len() >= 6))
+            })
+            .await
+    }
+
     async fn avatar_jpeg(&self) -> Result<Option<Vec<u8>>, DomainError> {
         if self.0.session.account().await?.is_none() {
             return Ok(None);

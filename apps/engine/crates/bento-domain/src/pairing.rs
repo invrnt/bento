@@ -268,6 +268,10 @@ pub struct PairingSession {
     /// Guest only: a grant from the device behind `sas_number` arrived; the person still confirms it was them.
     #[serde(default)]
     pub host_approved: bool,
+    /// Guest only: started from "Sign in with my phone" (`POST /pairing/phone`): a device that knows this phone
+    /// number joins the room this guest opened, and the number confirms it.
+    #[serde(default)]
+    pub via_phone: bool,
 }
 
 impl PairingSession {
@@ -293,6 +297,7 @@ impl PairingSession {
             sas_number: None,
             number_choices: None,
             host_approved: false,
+            via_phone: false,
         }
     }
 }

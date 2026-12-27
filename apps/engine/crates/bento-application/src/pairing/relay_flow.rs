@@ -15,8 +15,9 @@ use bento_ports::pairing::PairingChannelPort;
 use bento_ports::security::PairingCryptoSessionPort;
 use bento_ports::vault::VaultContext;
 
-use super::codec::{DEVICE_REMOVED_REASON, generate_pairing_code, pairing_error};
+use super::codec::{DEVICE_REMOVED_REASON, NUMBER_MISMATCH_REASON, generate_pairing_code, pairing_error};
 use super::core::{PairingCore, seconds};
+use super::fallback_flow::number_choices;
 use super::messages::{
     JoinRequest, MessageType, PeerMessage, VaultGrant, join_request_message, parse_peer_message, reason_message,
     simple_message, vault_grant_message,
@@ -104,6 +105,12 @@ impl PairingCore {
             platform: join.platform.as_str().to_owned(),
         });
         let sas = sas_of(&crypto)?;
+        if session.data.lock().confirm_number {
+            let number = crypto.lock().sas_number()?;
+            let mut data = session.data.lock();
+            data.sas_number = Some(number);
+            data.number_choices = Some(number_choices(number));
+        }
         self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
 
         let (mut token, mut authorized) = (join.login_token.clone(), join.telegram_authorized);
@@ -112,6 +119,17 @@ impl PairingCore {
             if let Some(Event::Command(kind)) = &event {
                 if *kind == CommandKind::Approve {
                     break;
+                }
+                if *kind == CommandKind::Mismatch {
+                    tracing::info!(target: LOG_TARGET, "pairing {} refused: the wrong number was picked", session.id);
+                    let _ = self
+                        .send(
+                            &channel,
+                            &crypto,
+                            reason_message(MessageType::Rejected, NUMBER_MISMATCH_REASON),
+                        )
+                        .await;
+                    return Err(Abort::with(PairingState::Failed, "pairing_number_mismatch").into());
                 }
                 let _ = self
                     .send(&channel, &crypto, simple_message(MessageType::Rejected))
@@ -317,6 +335,10 @@ impl PairingCore {
         )
         .await?;
         let sas = sas_of(&crypto)?;
+        if session.data.lock().confirm_number {
+            let number = crypto.lock().sas_number()?;
+            session.data.lock().sas_number = Some(number);
+        }
         self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
 
         let mut grant: Option<VaultGrant> = None;
@@ -385,11 +407,30 @@ impl PairingCore {
             self.set(&session, PairingState::Approving, None)?;
         }
         session.data.lock().telegram_login_url = None;
+        self.check_signed_in_phone(&session).await?;
         self.set(&session, PairingState::Bootstrapping, None)?;
         self.vault.install(&grant.layout, &keyring).await?;
         self.send(&channel, &crypto, simple_message(MessageType::Done)).await?;
         self.finish(&session, PairingState::Completed, None, None);
         Ok(())
+    }
+
+    /// Phone sign-in: the account the host signed this device in to must be the number the person typed. A device
+    /// that read the request from the relay (it knows the number) but is not on that account cannot hand this one
+    /// its own vault; the session it gave is signed out again.
+    async fn check_signed_in_phone(&self, session: &Session) -> FlowResult {
+        let Some(expected) = session.data.lock().expected_phone.clone() else {
+            return Ok(());
+        };
+        let actual = self.account.account_phone().await?;
+        if actual.as_deref() == Some(expected.as_str()) {
+            return Ok(());
+        }
+        tracing::warn!(target: LOG_TARGET, "pairing {} refused: the Telegram account is not the typed number", session.id);
+        if let Err(error) = self.account.log_out().await {
+            tracing::warn!(target: LOG_TARGET, "pairing {} could not sign out: {}", session.id, error.code);
+        }
+        Err(Abort::with(PairingState::Failed, "pairing_phone_mismatch").into())
     }
 
     /// Advance this device's own Telegram login while it waits for the host.

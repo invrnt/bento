@@ -43,3 +43,44 @@ pub trait DeviceRepositoryPort: Send + Sync {
     /// Persists the synced device entity; change capture emits the `device` op.
     async fn save(&self, device: &Device) -> Result<(), DomainError>;
 }
+
+/// Where the relay sends wake-up pushes for a phone-mailbox registration.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PushTarget {
+    /// Firebase Cloud Messaging registration token.
+    Fcm { token: String },
+    /// Web Push subscription (UnifiedPush): endpoint plus the RFC 8291 user-agent key and auth secret, base64url.
+    Webpush {
+        endpoint: String,
+        p256dh: String,
+        auth: String,
+    },
+}
+
+/// A sealed request found in a phone mailbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailboxItem {
+    pub id: String,
+    pub sealed: String,
+}
+
+/// The relay's phone mailboxes (`docs/api/pairing-relay-contract.md` § Phone mailboxes).
+///
+/// Fails with `pairing_relay_unavailable` (relay disabled or unreachable) or `rate_limited`.
+#[async_trait]
+pub trait PhoneMailboxPort: Send + Sync {
+    async fn register(
+        &self,
+        bucket: &str,
+        device: &str,
+        secret: &str,
+        push: Option<&PushTarget>,
+    ) -> Result<(), DomainError>;
+
+    async fn unregister(&self, bucket: &str, device: &str, secret: &str) -> Result<(), DomainError>;
+
+    async fn post(&self, bucket: &str, sealed: &str) -> Result<(), DomainError>;
+
+    async fn list(&self, bucket: &str) -> Result<Vec<MailboxItem>, DomainError>;
+}
