@@ -66,6 +66,15 @@ export function addDeviceByCode(code: string, client: ApiClient = apiClient): Pr
   return client.request<Pairing>("/pairing/add-device", { body, method: "POST" });
 }
 
+/**
+ * New device, "Sign in with my phone": the devices of the account with this phone number get a request; this device
+ * shows the number to tap there once one of them answers.
+ */
+export function signInWithPhone(phone: string, client: ApiClient = apiClient): Promise<Pairing> {
+  const body: Api.PairingPhoneRequest = { phone };
+  return client.request<Pairing>("/pairing/phone", { body, method: "POST" });
+}
+
 export function requestPairingViaTelegram(client: ApiClient = apiClient): Promise<Pairing> {
   return client.request<Pairing>("/pairing/request", { method: "POST" });
 }
@@ -101,7 +110,7 @@ export function needsGuestConfirmation(pairing: Pairing): boolean {
 export function showsGuestNumber(pairing: Pairing): pairing is Pairing & { number: number } {
   return (
     pairing.role === "guest" &&
-    pairing.transport === "telegram" &&
+    (pairing.transport === "telegram" || pairing.via_phone === true) &&
     pairing.state === "awaiting_approval" &&
     typeof pairing.number === "number"
   );

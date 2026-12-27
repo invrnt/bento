@@ -1,6 +1,6 @@
 # Architecture overview
 
-Bento is a modular monolith: one Rust engine process serves the HTTP API and runs the worker loops. The user’s own Telegram account (MTProto) is both the encrypted blob store and the replication log between devices; each device keeps a local SQLite replica as its source of truth for reads. The only hosted components are a stateless pairing relay and the receiver of the engine's pseudonymous usage statistics (a Pages Function on the site, see [docs/user/en/telemetry.md](../user/en/telemetry.md)).
+Bento is a modular monolith: one Rust engine process serves the HTTP API and runs the worker loops. The user’s own Telegram account (MTProto) is both the encrypted blob store and the replication log between devices; each device keeps a local SQLite replica as its source of truth for reads. The only hosted components are the pairing relay (which keeps nothing but sealed phone sign-in requests for 10 minutes and push addresses) and the receiver of the engine's pseudonymous usage statistics (a Pages Function on the site, see [docs/user/en/telemetry.md](../user/en/telemetry.md)).
 
 ```txt
 Electron main ──► engine sidecar (bento-sidecar: axum API + worker tasks) ─┬─► MTProto client (grammers)
@@ -17,7 +17,7 @@ Browser ──► public site (static, /join hands codes to bento://)
 | `apps/android` | Kotlin + Compose app embedding the engine through `bento-ffi` ([Android](android.md)). |
 | `apps/web` | React + Vite renderer used by the browser mode and packaged into the desktop app. |
 | `apps/desktop` | Electron host: secure window, engine sidecar supervision, tray, deep links, updates, key provisioning. |
-| `apps/relay` | Cloudflare Worker + SQLite-backed Durable Object that relays opaque pairing frames. |
+| `apps/relay` | Cloudflare Worker + SQLite-backed Durable Objects: relays opaque pairing frames and holds phone sign-in mailboxes with push wake-ups. |
 | `apps/site` | Static public website on Cloudflare Pages, including the `/join` handoff page. |
 | `docs/` | Binding contracts (architecture, API, product, testing), design records, user guides, legal and desktop docs, and these developer docs. |
 

@@ -35,6 +35,12 @@ pub trait TelegramAccountPort: Send + Sync {
     async fn log_out(&self) -> Result<(), DomainError>;
 
     async fn avatar_jpeg(&self) -> Result<Option<Vec<u8>>, DomainError>;
+
+    /// Full phone number of the signed-in account, digits only (country code first). `None` when signed out or
+    /// when Telegram does not share it. Used only to derive phone-mailbox keys; never logged or sent anywhere.
+    async fn account_phone(&self) -> Result<Option<String>, DomainError> {
+        Ok(None)
+    }
 }
 
 /// Called once each vault channel exists (found or created), in `VaultChannelRole` order.

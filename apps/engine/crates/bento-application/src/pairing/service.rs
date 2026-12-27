@@ -18,6 +18,7 @@ use super::codec::{
 use super::core::{PairingCore, PairingDeps, seconds};
 use super::fallback_flow::FallbackKeys;
 use super::fallback_messages::{CONFIRM_NUMBER, FallbackKind, fallback_payload};
+use super::phone::is_phone_request;
 use super::relay_flow::Channel;
 use super::session::{CommandKind, Event, PairingRequestView, PairingView};
 
@@ -35,7 +36,7 @@ use bento_ports::vault::VaultSessionPort as _;
 /// Pairing sessions of this device. The state and flows live in `core::PairingCore`.
 #[derive(Clone)]
 pub struct PairingService {
-    core: Arc<PairingCore>,
+    pub(crate) core: Arc<PairingCore>,
 }
 
 impl std::fmt::Debug for PairingService {
@@ -90,9 +91,18 @@ impl PairingService {
     /// Only started from the in-app scanner or code field (never from a deep link). The code is kept for
     /// SPAKE2 but never shown; the explicit approval with matching emojis stays mandatory.
     pub async fn add_device(&self, code_text: &str) -> Result<PairingView, DomainError> {
+        let code = PairingCode::parse(code_text)?;
+        self.add_device_with(code, false).await.map(|(view, _)| view)
+    }
+
+    /// `add_device` for a code; `confirm_number` (phone requests) confirms with the number instead of emojis.
+    pub(crate) async fn add_device_with(
+        &self,
+        code: PairingCode,
+        confirm_number: bool,
+    ) -> Result<(PairingView, Arc<super::session::Session>), DomainError> {
         let core = &self.core;
         core.prune();
-        let code = PairingCode::parse(code_text)?;
         let context = core.vault.require().await?;
         core.cancel_active(PairingRole::Host, Some(PairingTransport::Relay));
         let channel: Channel = Arc::from(
@@ -108,13 +118,17 @@ impl PairingService {
             None,
             false,
         );
-        session.data.lock().channel = Some(Arc::clone(&channel));
+        {
+            let mut data = session.data.lock();
+            data.channel = Some(Arc::clone(&channel));
+            data.confirm_number = confirm_number;
+        }
         let (flow_core, flow_session) = (core.arc(), Arc::clone(&session));
         core.start(
             &session,
             Box::pin(async move { flow_core.host_relay(flow_session, channel, context, false).await }),
         );
-        Ok(core.view(&session))
+        Ok((core.view(&session), session))
     }
 
     pub async fn approve(&self, pairing_id: &str) -> Result<PairingView, DomainError> {
@@ -242,6 +256,15 @@ impl PairingService {
 
     /// Reverse flow, guest side: open a room and show its code for an existing device to scan.
     pub async fn show_code(&self) -> Result<PairingView, DomainError> {
+        self.show_code_with(None).await.map(|(view, _)| view)
+    }
+
+    /// `show_code`; with `phone` (digits), a phone sign-in: confirmed by number, and the account the host signs this
+    /// device in to must have that number.
+    pub(crate) async fn show_code_with(
+        &self,
+        phone: Option<String>,
+    ) -> Result<(PairingView, Arc<super::session::Session>), DomainError> {
         let core = &self.core;
         core.prune();
         core.require_not_paired().await?;
@@ -268,13 +291,18 @@ impl PairingService {
             None,
             true,
         );
-        session.data.lock().channel = Some(Arc::clone(&channel));
+        {
+            let mut data = session.data.lock();
+            data.channel = Some(Arc::clone(&channel));
+            data.confirm_number = phone.is_some();
+            data.expected_phone = phone;
+        }
         let (flow_core, flow_session) = (core.arc(), Arc::clone(&session));
         core.start(
             &session,
             Box::pin(async move { flow_core.guest_relay(flow_session, channel, code, true).await }),
         );
-        Ok(core.view(&session))
+        Ok((core.view(&session), session))
     }
 
     // Fallback through the Sync channel ---------------------------------------------------------
@@ -350,23 +378,30 @@ impl PairingService {
         core.scan(&context).await?;
         let now = core.clock_now();
         let ttl = request_ttl(core);
-        let index = core.index.lock();
-        let mut requests: Vec<_> = index.requests.values().collect();
-        requests.sort_by_key(|request| request.message_id);
-        Ok(requests
-            .into_iter()
-            .filter(|request| !index.answered.contains(&request.request_id) && request.created_at + ttl > now)
-            .map(|request| PairingRequestView {
-                id: request.request_id.clone(),
-                device_name: request.device_name.clone(),
-                platform: request.platform,
-                created_at: request.created_at,
-            })
-            .collect())
+        let mut items: Vec<PairingRequestView> = {
+            let index = core.index.lock();
+            let mut requests: Vec<_> = index.requests.values().collect();
+            requests.sort_by_key(|request| request.message_id);
+            requests
+                .into_iter()
+                .filter(|request| !index.answered.contains(&request.request_id) && request.created_at + ttl > now)
+                .map(|request| PairingRequestView {
+                    id: request.request_id.clone(),
+                    device_name: request.device_name.clone(),
+                    platform: request.platform,
+                    created_at: request.created_at,
+                })
+                .collect()
+        };
+        items.extend(self.phone_requests().await);
+        Ok(items)
     }
 
     /// Host: post a `pair_offer` and wait briefly for the guest's reveal so the SAS can be shown.
     pub async fn review_request(&self, request_id: &str) -> Result<PairingView, DomainError> {
+        if is_phone_request(request_id) {
+            return self.review_phone_request(request_id).await;
+        }
         let core = &self.core;
         core.prune();
         let context = core.vault.require().await?;
@@ -479,6 +514,9 @@ impl PairingService {
 
     /// Host: decline a fallback request (`pair_reject`), whether or not it was reviewed.
     pub async fn reject_request(&self, request_id: &str) -> Result<PairingView, DomainError> {
+        if is_phone_request(request_id) {
+            return self.reject_phone_request(request_id).await;
+        }
         let core = &self.core;
         core.prune();
         let session = core.index.lock().subscribers.get(request_id).cloned();

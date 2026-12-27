@@ -29,13 +29,14 @@ use bento_adapters::fake_telegram::cloud::{Clock, FakeTelegramCloud};
 use bento_adapters::fake_telegram::options::{FAKE_LOGIN_CODE, FakeTelegramOptions};
 use bento_adapters::pairing::{WebSocketPairingRelay, WebSocketPairingRelayOptions};
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
+use bento_adapters::security::phone_mailbox::PhoneMailboxCrypto;
 use bento_adapters::security::{
     FallbackPairingKeys, InMemoryKeyStore, PairingCryptoFactory, VaultCrypto, verify_commitment,
 };
 use bento_application::devices::telegram_device_model;
 use bento_application::pairing::core::PairingDeps;
 use bento_application::pairing::{
-    LocalDeviceInfo, PairingService, PairingTimeouts, PairingView, b64url_decode, b64url_encode,
+    LocalDeviceInfo, PairingService, PairingTimeouts, PairingView, PhoneDeps, b64url_decode, b64url_encode,
 };
 use bento_domain::account::{AcceptedLogin, AccountStatus, LoginStep, TelegramAuthorization};
 use bento_domain::devices::{Device, DevicePlatform};
@@ -48,12 +49,15 @@ use bento_domain::vault::{VaultHeader, VaultLayout, VaultState, VaultStatus};
 use bento_infrastructure::runtime::{FakeTelegramRuntimeOptions, TelegramRuntime, create_fake_telegram_runtime};
 use bento_ports::device::{NotifierEvent, NotifierPort};
 use bento_ports::key_store::{DEVICE_IDENTITY, KeyStorePort, VAULT_KEYRING};
-use bento_ports::pairing::DeviceRepositoryPort;
+use bento_ports::pairing::{DeviceRepositoryPort, MailboxItem, PhoneMailboxPort, PushTarget};
 use bento_ports::security::FallbackTranscript;
 use bento_ports::telegram::{OnChannel, TelegramAccountPort, VaultTransportPort};
 use bento_ports::vault::{HeaderMutation, VaultContext, VaultSessionPort};
 
 const VAULT_ID: &str = "vlt_pairingtest";
+/// The fake account's phone number, as typed and as digits.
+const ACCOUNT_PHONE: &str = "+57 300 000 0001";
+const ACCOUNT_DIGITS: &str = "573000000001";
 
 fn fast() -> PairingTimeouts {
     PairingTimeouts {
@@ -289,6 +293,8 @@ struct AccountSpy {
     inner: Arc<dyn TelegramAccountPort>,
     accept_error: Mutex<Option<DomainError>>,
     accepted_tokens: Mutex<Vec<Vec<u8>>>,
+    /// The account's phone number (digits) as Telegram would report it once signed in.
+    phone: Mutex<Option<String>>,
 }
 
 impl AccountSpy {
@@ -340,6 +346,57 @@ impl TelegramAccountPort for AccountSpy {
     }
     async fn avatar_jpeg(&self) -> Result<Option<Vec<u8>>, DomainError> {
         self.inner.avatar_jpeg().await
+    }
+    async fn account_phone(&self) -> Result<Option<String>, DomainError> {
+        if !self.inner.status().await?.authorized() {
+            return Ok(None);
+        }
+        Ok(self.phone.lock().unwrap().clone())
+    }
+}
+
+// Phone mailbox ----------------------------------------------------------------------------------------
+
+/// The relay's phone mailboxes, in memory and shared by every device of a test.
+#[derive(Default)]
+struct MemoryMailbox {
+    requests: Mutex<HashMap<String, Vec<MailboxItem>>>,
+    registrations: Mutex<HashMap<(String, String), Option<PushTarget>>>,
+}
+
+#[async_trait]
+impl PhoneMailboxPort for MemoryMailbox {
+    async fn register(
+        &self,
+        bucket: &str,
+        device: &str,
+        _secret: &str,
+        push: Option<&PushTarget>,
+    ) -> Result<(), DomainError> {
+        self.registrations
+            .lock()
+            .unwrap()
+            .insert((bucket.to_owned(), device.to_owned()), push.cloned());
+        Ok(())
+    }
+    async fn unregister(&self, bucket: &str, device: &str, _secret: &str) -> Result<(), DomainError> {
+        self.registrations
+            .lock()
+            .unwrap()
+            .remove(&(bucket.to_owned(), device.to_owned()));
+        Ok(())
+    }
+    async fn post(&self, bucket: &str, sealed: &str) -> Result<(), DomainError> {
+        let mut requests = self.requests.lock().unwrap();
+        let items = requests.entry(bucket.to_owned()).or_default();
+        items.push(MailboxItem {
+            id: format!("req_{}", items.len()),
+            sealed: sealed.to_owned(),
+        });
+        Ok(())
+    }
+    async fn list(&self, bucket: &str) -> Result<Vec<MailboxItem>, DomainError> {
+        Ok(self.requests.lock().unwrap().get(bucket).cloned().unwrap_or_default())
     }
 }
 
@@ -478,6 +535,7 @@ struct DeviceOptions {
     timeouts: Option<PairingTimeouts>,
     clock: Option<ManualClock>,
     notifier: Option<Arc<RecordingNotifier>>,
+    mailbox: Option<Arc<MemoryMailbox>>,
 }
 
 /// One Bento instance: its own key store and SQLite catalog, sharing the fake cloud directory.
@@ -499,11 +557,7 @@ impl PairingDevice {
     }
 
     async fn sign_in(&self) {
-        self.runtime
-            .account
-            .start_phone_login("+57 300 000 0001")
-            .await
-            .unwrap();
+        self.runtime.account.start_phone_login(ACCOUNT_PHONE).await.unwrap();
         let status = self.runtime.account.submit_code(FAKE_LOGIN_CODE).await.unwrap();
         assert!(status.authorized());
     }
@@ -554,6 +608,7 @@ fn make_pairing_device(root: &Path, name: &str, options: DeviceOptions) -> Pairi
         inner: runtime.account.clone(),
         accept_error: Mutex::new(None),
         accepted_tokens: Mutex::new(Vec::new()),
+        phone: Mutex::new(Some(ACCOUNT_DIGITS.to_owned())),
     });
     let database = Database::open(data_dir.join("bento.sqlite3")).unwrap();
     let devices = Arc::new(SQLiteDeviceRepository::new(database));
@@ -595,6 +650,11 @@ fn make_pairing_device(root: &Path, name: &str, options: DeviceOptions) -> Pairi
         timeouts: Some(options.timeouts.unwrap_or_else(fast)),
         clock: None,
         notifier: options.notifier.map(|notifier| notifier as Arc<dyn NotifierPort>),
+        phone: options.mailbox.map(|mailbox| PhoneDeps {
+            mailbox: mailbox as Arc<dyn PhoneMailboxPort>,
+            crypto: Arc::new(PhoneMailboxCrypto::with_iterations(10)),
+            key_store: key_store.clone() as Arc<dyn KeyStorePort>,
+        }),
     });
     PairingDevice {
         runtime,
@@ -1901,4 +1961,198 @@ async fn guest_can_sign_in_with_a_phone_code_while_pairing_waits_for_telegram() 
         assert!(guest.vault.keyring().await == host.vault.keyring().await);
     })
     .await;
+}
+
+// Phone sign-in ----------------------------------------------------------------------------------------
+
+async fn phone_devices(
+    root: &Path,
+    relay: &RelayDouble,
+    notifier: Option<Arc<RecordingNotifier>>,
+) -> (PairingDevice, PairingDevice) {
+    let mailbox = Arc::new(MemoryMailbox::default());
+    let host = make_pairing_device(
+        root,
+        "host",
+        DeviceOptions {
+            relay_url: relay.url.clone(),
+            notifier,
+            mailbox: Some(mailbox.clone()),
+            ..DeviceOptions::default()
+        },
+    );
+    let guest = make_pairing_device(
+        root,
+        "guest",
+        DeviceOptions {
+            relay_url: relay.url.clone(),
+            mailbox: Some(mailbox),
+            ..DeviceOptions::default()
+        },
+    );
+    host.sign_in().await;
+    host.vault.create_vault(VAULT_ID).await;
+    (host, guest)
+}
+
+/// Lists requests until the phone request shows up (the host reads the mailbox at most every few seconds).
+async fn phone_request_id(host: &PairingDevice) -> String {
+    let requests = host.pairing.wake_for_phone_requests().await.unwrap();
+    let request = requests
+        .iter()
+        .find(|request| request.id.starts_with("phone_"))
+        .expect("a phone request");
+    assert_eq!(request.device_name, "guest · Linux");
+    request.id.clone()
+}
+
+/// Host reviews the request; both sides reach the number. Returns (request id, number, host pairing id).
+async fn reviewed(host: &PairingDevice, guest: &PairingDevice, guest_id: &str) -> (String, u8, String) {
+    let request_id = phone_request_id(host).await;
+    let review = host.pairing.review_request(&request_id).await.unwrap();
+    let host_view = host.wait_for(&review.session.id, PairingState::AwaitingApproval).await;
+    let guest_view = guest.wait_for(guest_id, PairingState::AwaitingApproval).await;
+    let number = guest_view.session.sas_number.expect("the guest shows a number");
+    assert!((10..=99).contains(&number));
+    assert!(guest_view.session.via_phone);
+    assert_eq!(guest_view.session.number_choices, None);
+    assert_eq!(host_view.session.sas_number, Some(number));
+    let choices = host_view.session.number_choices.clone().expect("three choices");
+    assert_eq!(choices.len(), 3);
+    assert!(choices.contains(&number));
+    // The approve-by-request route reaches the reviewed session.
+    assert_eq!(
+        host.pairing.approve_request(&request_id, None).await.unwrap_err().code,
+        "validation_failed"
+    );
+    (request_id, number, review.session.id)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_sign_in_end_to_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RelayDouble::start().await;
+    let notifier = Arc::new(RecordingNotifier::default());
+    let (host, guest) = phone_devices(tmp.path(), &relay, Some(notifier.clone())).await;
+    closing(&[&host, &guest], async {
+        assert_eq!(guest.vault.status().await.unwrap().state, VaultState::SignedOut);
+        let started = guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        assert_eq!(started.session.state, PairingState::Waiting);
+        assert!(started.session.via_phone);
+        let (request_id, number, _) = reviewed(&host, &guest, &started.session.id).await;
+        assert!(
+            notifier
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|event| event.name == "pairing_request" && event.payload["request_id"] == request_id.as_str()),
+            "the new request is announced"
+        );
+        host.pairing.approve_request(&request_id, Some(number)).await.unwrap();
+        guest.wait_for(&started.session.id, PairingState::Completed).await;
+        assert!(guest.runtime.account.status().await.unwrap().authorized());
+        assert!(guest.vault.keyring().await == host.vault.keyring().await);
+        assert_eq!(guest.vault.status().await.unwrap().state, VaultState::Ready);
+        // Reviewed requests are no longer listed.
+        let left = host.pairing.wake_for_phone_requests().await.unwrap();
+        assert!(left.iter().all(|request| request.id != request_id));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_sign_in_wrong_number_refuses_both_sides() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RelayDouble::start().await;
+    let (host, guest) = phone_devices(tmp.path(), &relay, None).await;
+    closing(&[&host, &guest], async {
+        let started = guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        let (request_id, number, host_id) = reviewed(&host, &guest, &started.session.id).await;
+        let wrong = if number == 99 { 98 } else { number + 1 };
+        host.pairing.approve_request(&request_id, Some(wrong)).await.unwrap();
+        let host_view = wait_for_terminal(&host.pairing, &host_id).await;
+        assert_eq!(host_view.session.error_code.as_deref(), Some("pairing_number_mismatch"));
+        let guest_view = wait_for_terminal(&guest.pairing, &started.session.id).await;
+        assert_eq!(guest_view.session.state, PairingState::Failed);
+        assert_eq!(
+            guest_view.session.error_code.as_deref(),
+            Some("pairing_number_mismatch")
+        );
+        assert!(!guest.runtime.account.status().await.unwrap().authorized());
+        assert_eq!(guest.vault.status().await.unwrap().state, VaultState::SignedOut);
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_sign_in_installs_nothing_from_another_account() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RelayDouble::start().await;
+    let (host, guest) = phone_devices(tmp.path(), &relay, None).await;
+    // The account the host signs the guest in to reports another number than the one typed.
+    *guest.account.phone.lock().unwrap() = Some("573009999999".to_owned());
+    closing(&[&host, &guest], async {
+        let started = guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        let (request_id, number, _) = reviewed(&host, &guest, &started.session.id).await;
+        host.pairing.approve_request(&request_id, Some(number)).await.unwrap();
+        let guest_view = wait_for_terminal(&guest.pairing, &started.session.id).await;
+        assert_eq!(guest_view.session.state, PairingState::Failed);
+        assert_eq!(guest_view.session.error_code.as_deref(), Some("pairing_phone_mismatch"));
+        assert!(guest.vault.installs.lock().unwrap().is_empty());
+        assert!(
+            !guest.runtime.account.status().await.unwrap().authorized(),
+            "signed out again"
+        );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_requests_for_another_number_are_not_listed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RelayDouble::start().await;
+    let (host, guest) = phone_devices(tmp.path(), &relay, None).await;
+    closing(&[&host, &guest], async {
+        guest.pairing.sign_in_with_phone("+57 300 000 0002").await.unwrap();
+        let requests = host.pairing.wake_for_phone_requests().await.unwrap();
+        assert!(requests.iter().all(|request| !request.id.starts_with("phone_")));
+        assert_eq!(
+            guest.pairing.sign_in_with_phone("12 34").await.unwrap_err().code,
+            "validation_failed"
+        );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn phone_request_can_be_dismissed_before_review() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = RelayDouble::start().await;
+    let (host, guest) = phone_devices(tmp.path(), &relay, None).await;
+    closing(&[&host, &guest], async {
+        guest.pairing.sign_in_with_phone(ACCOUNT_PHONE).await.unwrap();
+        let request_id = phone_request_id(&host).await;
+        let dismissed = host.pairing.reject_request(&request_id).await.unwrap();
+        assert_eq!(dismissed.session.state, PairingState::Rejected);
+        let requests = host.pairing.wake_for_phone_requests().await.unwrap();
+        assert!(requests.iter().all(|request| request.id != request_id));
+        assert_eq!(
+            host.pairing.review_request(&request_id).await.unwrap_err().code,
+            "pairing_request_not_found"
+        );
+    })
+    .await;
+}
+
+async fn wait_for_terminal(pairing: &PairingService, pairing_id: &str) -> PairingView {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let view = pairing.get(pairing_id).await.unwrap();
+        if view.session.state.terminal() {
+            return view;
+        }
+        assert!(Instant::now() < deadline, "pairing stayed in {:?}", view.session.state);
+        sleep(0.02).await;
+    }
 }

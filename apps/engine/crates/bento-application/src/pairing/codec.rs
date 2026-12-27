@@ -83,6 +83,14 @@ pub(crate) const ERROR_MESSAGES: &[(&str, &str)] = &[
         "pairing_number_mismatch",
         "The number picked on the other device did not match; nothing was shared",
     ),
+    (
+        "pairing_phone_mismatch",
+        "The Telegram account that answered is not the phone number you typed; nothing was installed",
+    ),
+    (
+        "pairing_phone_unavailable",
+        "Telegram did not share this account's phone number, so phone sign-in is off on this device",
+    ),
     ("pairing_request_expired", "The pairing request expired"),
     ("pairing_internal", "Pairing failed unexpectedly"),
 ];

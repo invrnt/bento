@@ -15,6 +15,7 @@ const hosted = (overrides: Partial<Pairing> = {}): Pairing => ({
   error: null,
   expires_at: new Date(Date.now() + 600_000).toISOString(),
   host_approved: false,
+  via_phone: false,
   id: "pair_h",
   link: "bento://join?v=1&c=K7Q2-MXR9-T4WA",
   number: null,

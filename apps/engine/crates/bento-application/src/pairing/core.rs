@@ -29,6 +29,7 @@ use bento_ports::telegram::{TelegramAccountPort, VaultTransportPort};
 use bento_ports::vault::{VaultContext, VaultSessionPort};
 
 use super::codec::{error_message, pairing_error, pairing_error_with};
+use super::phone::{PhoneDeps, PhoneState};
 use super::session::{
     Abort, CommitmentVerifier, Event, FallbackIndex, FlowError, FlowResult, LocalDeviceInfo, LocalDeviceSource,
     NewSession, PairingTimeouts, PairingView, Session, sas_state, utcnow,
@@ -58,6 +59,8 @@ pub struct PairingDeps {
     pub timeouts: Option<PairingTimeouts>,
     pub clock: Option<Clock>,
     pub notifier: Option<Arc<dyn NotifierPort>>,
+    /// Phone sign-in through relay mailboxes; `None` turns it off.
+    pub phone: Option<PhoneDeps>,
 }
 
 /// Base of `PairingService`; the relay and fallback flows are further `impl` blocks over it.
@@ -80,6 +83,10 @@ pub struct PairingCore {
     /// `_FallbackIndex.lock`: serialises scans of the Sync channel.
     pub(crate) index_lock: tokio::sync::Mutex<()>,
     pub(crate) closed: AtomicBool,
+    pub(crate) phone: Option<PhoneDeps>,
+    pub(crate) phone_state: Mutex<PhoneState>,
+    /// Serialises mailbox fetches and registrations.
+    pub(crate) phone_lock: tokio::sync::Mutex<()>,
     weak_self: Weak<PairingCore>,
 }
 
@@ -118,6 +125,9 @@ impl PairingCore {
             index: Mutex::new(FallbackIndex::default()),
             index_lock: tokio::sync::Mutex::new(()),
             closed: AtomicBool::new(false),
+            phone: deps.phone,
+            phone_state: Mutex::new(PhoneState::default()),
+            phone_lock: tokio::sync::Mutex::new(()),
             weak_self: weak.clone(),
         })
     }
@@ -494,6 +504,7 @@ impl PairingCore {
                     None
                 },
                 host_approved: data.host_approved && !terminal,
+                via_phone: data.expected_phone.is_some(),
             },
             telegram_login_url: login_url,
             error_message: data.error_message.clone(),

@@ -17,13 +17,16 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use bento_adapters::db::Database;
-use bento_adapters::pairing::{WebSocketPairingRelay, WebSocketPairingRelayOptions};
+use bento_adapters::pairing::{HttpPhoneMailbox, WebSocketPairingRelay, WebSocketPairingRelayOptions};
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
+use bento_adapters::security::phone_mailbox::PhoneMailboxCrypto;
 use bento_adapters::security::verify_commitment;
 use bento_adapters::sync::SQLiteSyncStateStore;
 use bento_application::devices::DeviceService;
 use bento_application::pairing::core::PairingDeps;
-use bento_application::pairing::{LocalDeviceInfo, PairingRequestView, PairingService, PairingView};
+use bento_application::pairing::{
+    LocalDeviceInfo, PairingRequestView, PairingService, PairingView, PhoneDeps, PhoneMailboxStatus,
+};
 use bento_domain::devices::DevicePlatform;
 use bento_domain::errors::DomainError;
 use bento_domain::pairing::PairingRole;
@@ -31,6 +34,7 @@ use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::runtime::get_telegram_runtime;
 use bento_infrastructure::settings::Settings;
 use bento_infrastructure::spaces::SpacesDeviceRemoved;
+use bento_ports::pairing::PushTarget;
 use bento_ports::vault::VaultSessionPort;
 
 use crate::main_module::AppState;
@@ -74,7 +78,7 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
     }
     let services = &state.services;
     let key_store = services.key_store()?;
-    let Some(runtime) = get_telegram_runtime(&settings, key_store)? else {
+    let Some(runtime) = get_telegram_runtime(&settings, key_store.clone())? else {
         return Err(DomainError::telegram_not_configured());
     };
     let vault: Arc<dyn VaultSessionPort> = services.vault_session.clone();
@@ -98,6 +102,11 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
         timeouts: None,
         clock: None,
         notifier: Some(services.notifier.clone()),
+        phone: Some(PhoneDeps {
+            mailbox: Arc::new(HttpPhoneMailbox::new(&settings.relay_url)),
+            crypto: Arc::new(PhoneMailboxCrypto::new()),
+            key_store: key_store.clone(),
+        }),
     }));
     if let Ok(mut live) = live_services().lock() {
         live.retain(|service| service.strong_count() > 0);
@@ -232,11 +241,38 @@ pub struct PairingResponse {
     pub number_choices: Option<Vec<u8>>,
     /// Guest only: the other device approved; the person confirms here that it was them.
     pub host_approved: bool,
+    /// Guest only: started from "Sign in with my phone".
+    pub via_phone: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PairingJoinRequest {
     pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PairingPhoneRequest {
+    pub phone: String,
+}
+
+/// `PUT /pairing/phone/registration`: `push` absent keeps the push address, `null` clears it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PhoneRegistrationRequest {
+    #[serde(default, deserialize_with = "present")]
+    pub push: Option<Option<PushTarget>>,
+}
+
+fn present<'de, D>(deserializer: D) -> Result<Option<Option<PushTarget>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<PushTarget>::deserialize(deserializer).map(Some)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PhoneRegistrationResponse {
+    pub registered: bool,
+    pub push: bool,
 }
 
 /// Optional body of the approve routes: the number the person picked, required when the session shows choices.
@@ -273,6 +309,12 @@ pub fn router() -> Router<AppState> {
         .route("/pairing/show-code", post(show_pairing_code))
         .route("/pairing/add-device", post(add_device_by_code))
         .route("/pairing/request", post(request_pairing))
+        .route("/pairing/phone", post(sign_in_with_phone))
+        .route(
+            "/pairing/phone/registration",
+            get(phone_registration).put(register_phone).delete(unregister_phone),
+        )
+        .route("/pairing/phone/wake", post(wake_for_phone_requests))
         .route("/pairing/{pairing_id}", get(get_pairing).delete(cancel_pairing))
         .route("/pairing/{pairing_id}/approve", post(approve_pairing))
         .route("/pairing/{pairing_id}/confirm", post(confirm_pairing))
@@ -355,6 +397,68 @@ async fn add_device_by_code(State(state): State<AppState>, headers: HeaderMap, b
 async fn request_pairing(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async { get_pairing_service(&state)?.request_access().await }.await;
     _respond(&state, &headers, result)
+}
+
+/// New device: ask the devices of the account with this phone number (relay mailbox).
+async fn sign_in_with_phone(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: PairingPhoneRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    if let Err(response) = check_max_length(&["body", "phone"], Some(&body.phone), 32) {
+        return response;
+    }
+    let result = async { get_pairing_service(&state)?.sign_in_with_phone(&body.phone).await }.await;
+    _respond(&state, &headers, result)
+}
+
+fn _phone_status(result: Result<PhoneMailboxStatus, DomainError>, headers: &HeaderMap) -> Response {
+    match result {
+        Ok(status) => Json(PhoneRegistrationResponse {
+            registered: status.registered,
+            push: status.push,
+        })
+        .into_response(),
+        Err(error) => domain_error_response(headers, &error),
+    }
+}
+
+async fn phone_registration(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    _phone_status(
+        get_pairing_service(&state).map(|service| service.phone_status()),
+        &headers,
+    )
+}
+
+/// Existing device: register (or renew) in its account's phone mailbox, optionally with a push address.
+async fn register_phone(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: PhoneRegistrationRequest = if body.iter().all(u8::is_ascii_whitespace) {
+        PhoneRegistrationRequest::default()
+    } else {
+        match parse_body(&body) {
+            Ok(body) => body,
+            Err(response) => return response,
+        }
+    };
+    let result = async { get_pairing_service(&state)?.register_phone(body.push).await }.await;
+    _phone_status(result, &headers)
+}
+
+async fn unregister_phone(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async { get_pairing_service(&state)?.unregister_phone().await }.await;
+    _phone_status(result, &headers)
+}
+
+/// A push woke this device: read the phone mailbox now and list the pending requests.
+async fn wake_for_phone_requests(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let result = async { get_pairing_service(&state)?.wake_for_phone_requests().await }.await;
+    match result {
+        Ok(items) => Json(PairingRequestsResponse {
+            items: items.iter().map(_request_item).collect(),
+        })
+        .into_response(),
+        Err(error) => domain_error_response(&headers, &error),
+    }
 }
 
 async fn get_pairing(State(state): State<AppState>, Path(pairing_id): Path<String>, headers: HeaderMap) -> Response {
@@ -485,6 +589,7 @@ pub fn pairing_response(view: &PairingView, site_url: &str) -> PairingResponse {
         number: session.sas_number,
         number_choices: session.number_choices.clone(),
         host_approved: session.host_approved,
+        via_phone: session.via_phone,
     }
 }
 

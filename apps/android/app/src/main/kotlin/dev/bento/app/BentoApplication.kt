@@ -38,6 +38,9 @@ class BentoApplication : Application(), Configuration.Provider {
 
     @Inject lateinit var shareCacheJanitor: ShareCacheJanitor
 
+    /** Push wake-ups for "sign in with my phone" (UnifiedPush or FCM, when available). */
+    @Inject lateinit var phonePush: dev.bento.background.PhonePush
+
     /** Daily, check-only update poll; a no-op in builds without an update key. */
     @Inject lateinit var updates: dev.bento.update.UpdateScheduler
 
@@ -67,6 +70,7 @@ class BentoApplication : Application(), Configuration.Provider {
             scheduler.ensureScheduled()
             shareCacheJanitor.start()
             updates.ensureScheduled()
+            phonePush.start()
         }
     }
 

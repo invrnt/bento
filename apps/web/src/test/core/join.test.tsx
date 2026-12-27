@@ -15,6 +15,7 @@ const pairing = (overrides: Partial<Pairing> = {}): Pairing => ({
   error: null,
   expires_at: new Date(Date.now() + 600_000).toISOString(),
   host_approved: false,
+  via_phone: false,
   id: "pair_1",
   link: null,
   number: null,
@@ -239,6 +240,96 @@ describe("joining from a new device", () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
+  it("signs in with the phone number: its devices get the request and the number is tapped there", async () => {
+    const phoneSync = {
+      bootstrap: null,
+      error: null,
+      last_pull_at: null,
+      last_push_at: null,
+      pending_ops: 0,
+      state: "idle",
+      waiting_until: null,
+    };
+    const viaPhone = (overrides: Partial<Pairing> = {}) =>
+      pairing({ code: "K7Q2-MXR9-T4WA", id: "pair_m", qr: qrMatrix, via_phone: true, ...overrides });
+    const { api, onDone } = renderJoin(
+      {
+        "GET /pairing/pair_m": viaPhone(),
+        "GET /sync/status": phoneSync,
+        "POST /pairing/phone": viaPhone(),
+      },
+      { initialStep: "code" },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Entrar con mi teléfono/ }));
+    const field = await screen.findByLabelText("Número de teléfono");
+    const submit = screen.getByRole("button", { name: "Continuar" });
+    fireEvent.change(field, { target: { value: "+57 30" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(field, { target: { value: "+57 300 123 4567" } });
+    fireEvent.click(submit);
+
+    expect(await screen.findByRole("heading", { name: "Abre Bento en tu teléfono" })).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/phone")[0]?.body).toEqual({ phone: "+57 300 123 4567" });
+    // No notification? The same request also takes the phone's scanner.
+    expect(screen.getByText("Mostrar un código QR en su lugar")).toBeInTheDocument();
+    expect(screen.getByText("K7Q2-MXR9-T4WA")).toBeInTheDocument();
+
+    api.on("GET /pairing/pair_m", viaPhone({ number: 47, state: "awaiting_approval" }));
+    expect(await screen.findByRole("heading", { name: "Toca este número en tu otro dispositivo" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Número para confirmar: 47" })).toHaveTextContent("47");
+
+    api.on(
+      "GET /pairing/pair_m",
+      sequence(viaPhone({ number: 47, state: "approving" }), viaPhone({ state: "completed" })),
+    );
+    expect(await screen.findByRole("heading", { name: "Tu biblioteca está lista" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir mi biblioteca" }));
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to connecting Telegram when the phone mailbox cannot be reached", async () => {
+    const { api } = renderJoin(
+      {
+        "GET /account": authorized,
+        "GET /pairing/pair_p": pairing({ id: "pair_p", transport: "telegram" }),
+        "GET /vault": vault("locked"),
+        "POST /pairing/phone": () => {
+          throw new FakeHttpError(503, "pairing_relay_unavailable");
+        },
+        "POST /pairing/request": pairing({ id: "pair_p", transport: "telegram" }),
+      },
+      { initialStep: "code" },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Entrar con mi teléfono/ }));
+    fireEvent.change(await screen.findByLabelText("Número de teléfono"), { target: { value: "+57 300 123 4567" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    // Telegram is already connected here, so the request goes over the Sync channel right away.
+    await waitFor(() => expect(api.callsTo("POST /pairing/request")).toHaveLength(1));
+    expect(api.callsTo("POST /pairing/phone")).toHaveLength(1);
+  });
+
+  it("explains that a different Telegram account answered", async () => {
+    const { api } = renderJoin(
+      {
+        "GET /pairing/pair_m": pairing({
+          error: { code: "pairing_phone_mismatch", message: "x" },
+          id: "pair_m",
+          state: "failed",
+          via_phone: true,
+        }),
+        "POST /pairing/phone": pairing({ id: "pair_m", via_phone: true }),
+      },
+      { initialStep: "code" },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Entrar con mi teléfono/ }));
+    fireEvent.change(await screen.findByLabelText("Número de teléfono"), { target: { value: "+57 300 123 4567" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText(/no es la del número que escribiste/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Probar otra vez" }));
+    expect(await screen.findByLabelText("Número de teléfono")).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/phone")).toHaveLength(1);
+  });
+
   it("approves from the phone: connects Telegram, asks by itself and shows the number to tap", async () => {
     const fallback = (overrides: Partial<Pairing> = {}) =>
       pairing({ id: "pair_p", sas, transport: "telegram", vault: null, ...overrides });
@@ -261,7 +352,8 @@ describe("joining from a new device", () => {
       },
       { initialStep: "code" },
     );
-    fireEvent.click(screen.getByRole("button", { name: /Aprobar desde mi teléfono/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Entrar con mi teléfono/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Conectar Telegram en su lugar" }));
 
     // Telegram is already connected: the request goes out without another choice.
     expect(await screen.findByRole("heading", { name: "Toca este número en tu otro dispositivo" })).toBeInTheDocument();

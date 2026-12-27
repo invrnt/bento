@@ -12,6 +12,7 @@ import dev.bento.api.SpaceErrors
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.background.AndroidSpaceNewsPoster
 import dev.bento.background.BentoNotifications
+import dev.bento.background.PhoneMailbox
 import dev.bento.background.SpaceNewsCheck
 import dev.bento.data.ActivityRepository
 import dev.bento.data.AlbumsRepository
@@ -21,6 +22,7 @@ import dev.bento.data.DocumentsRepository
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.PhoneFoldersRepository
+import dev.bento.data.PhoneMailboxApi
 import dev.bento.data.SearchRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
@@ -98,6 +100,9 @@ object DataModule {
 
     @Provides
     fun spaceNewsCheck(notifier: SpaceNewsNotifier): SpaceNewsCheck = notifier
+
+    @Provides
+    fun phoneMailbox(api: BentoEndpoints): PhoneMailbox = PhoneMailboxApi(api)
 
     @Provides
     @Singleton

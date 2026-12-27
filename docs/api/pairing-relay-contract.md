@@ -1,11 +1,12 @@
 # Pairing Relay Contract
 
-`apps/relay` is a Cloudflare Worker with one Durable Object class (`PairingRoom`, SQLite-backed so it runs on the Workers Free plan). It relays opaque binary frames between exactly two Bento devices for a short time. It never stores, parses, or logs frame contents.
+`apps/relay` is a Cloudflare Worker with two Durable Object classes, both SQLite-backed so they run on the Workers Free plan. `PairingRoom` relays opaque binary frames between exactly two Bento devices for a short time; it never stores, parses, or logs frame contents. `PhoneMailbox` (§ Phone mailboxes) holds sealed "sign in with my phone" requests for 10 minutes and the push addresses of the devices that want to hear about them.
 
 ## Endpoints
 
 - `GET /v1/health` → `200 {"ok": true, "version": "<semver>"}`.
-- `GET /v1/rooms/{nameplate}?role=host|guest[&mode=open|join]` with `Upgrade: websocket` → WebSocket. Any other path → `404`. Non-upgrade request to a room → `426`.
+- `GET /v1/rooms/{nameplate}?role=host|guest[&mode=open|join]` with `Upgrade: websocket` → WebSocket.
+- `/v1/mailboxes/{bucket}/…` → § Phone mailboxes. Any other path → `404`. Non-upgrade request to a room → `426`.
 
 `nameplate` matches `^[0-9A-HJKMNP-TV-Z]{4}$` (Crockford Base32, upper case). The Worker routes to the Durable Object `idFromName("room:" + nameplate)`.
 
@@ -43,6 +44,40 @@ Client → server:
 - No authentication: security comes from SPAKE2 at the endpoints. The relay cannot decrypt or forge frames.
 - Logs contain only event names, room age, frame counts, and error codes.
 
+## Phone mailboxes
+
+Used by "sign in with my phone" (`architecture/telegram-first.md` § Phone sign-in). A mailbox is addressed by a
+**bucket**: the first 16 bits of `SHA-256("bento/v1/phone-mailbox/bucket\0" || phone digits)`, as 4 lower-case hex
+digits. Many phone numbers share a bucket, so the relay never learns which account a request or a device belongs to.
+The Worker routes to the Durable Object `idFromName("mailbox:" + bucket)` and forwards only the method, body and
+`Authorization` header.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| PUT | `/v1/mailboxes/{bucket}/devices/{device}` | `{push: null \| {type: "fcm", token} \| {type: "webpush", endpoint, p256dh, auth}}` | `200 {expires_at}`. Creates or renews the registration for 30 days. `Authorization: Bearer <secret>` is required; the first PUT binds the device id to the secret (only its SHA-256 is stored), later PUTs with another secret get `403 forbidden`. `400 invalid_body`, `507 mailbox_full` past 512 devices. |
+| DELETE | `/v1/mailboxes/{bucket}/devices/{device}` | – | `204`; same bearer rule. |
+| POST | `/v1/mailboxes/{bucket}/requests` | `{sealed}` (base64url, 16–2048 chars) | `201 {id, expires_at}`; then every registered push address of the bucket gets a wake-up. `429 rate_limited` (`Retry-After: 600`) past 6 requests per bucket per 10 minutes, or with 16 live requests. |
+| GET | `/v1/mailboxes/{bucket}/requests` | – | `200 {items: [{id, sealed, created_at, expires_at}]}`, oldest first, live requests only. |
+
+`device` matches `^[A-Za-z0-9_-]{22,64}$` (random, 128 bits or more) and `bucket` `^[0-9a-f]{4}$`; anything else is
+`404`. Requests expire after 10 minutes and registrations after 30 days (Durable Object alarm). Every mailbox call
+counts against a separate rate limit of 30 per minute per hashed client (`MAILBOX_LIMITER`).
+
+`sealed` is opaque to the relay: `base64url(nonce 12B || AES-256-GCM(key, nonce, json, aad = "bento/v1/phone-mailbox/"
+|| bucket))` with `key = PBKDF2-HMAC-SHA256(phone digits, salt = "bento/v1/phone-mailbox/key", 200 000 iterations,
+32 bytes)` and `json = {v: 1, code, device_name, platform}`, where `code` is the pairing code of a reverse-flow room
+the new device opened.
+
+**Wake-ups.** The payload is always `{"t":"bento_mailbox"}`: no request, bucket or device name. TTL 600 s, urgency
+high. FCM goes through the HTTP v1 API with the service account in the `FCM_SERVICE_ACCOUNT` secret (FCM is skipped
+without it); Web Push (UnifiedPush) is encrypted per RFC 8291 (`aes128gcm`) to the registered `p256dh`/`auth`, without
+VAPID. A registration whose address is gone (FCM `404`/`400`, Web Push `404`/`410`) is deleted.
+
+What the relay can learn: the bucket (one in 65 536), request times, and push addresses (FCM tokens or UnifiedPush
+endpoints). An operator who reads storage could try every phone number of a bucket against a sealed request; the
+PBKDF2 stretching and the 10-minute lifetime make that slow, and the request only holds a pairing code that still
+needs the person to tap the right number on their phone.
+
 ## Inner protocol (implemented by Bento, opaque to the relay)
 
 Binary frame = `type u8 || payload`:
@@ -55,6 +90,7 @@ Application message types are defined in `architecture/telegram-first.md` § Pai
 
 ## Deployment
 
-- `wrangler.jsonc` with `compatibility_date` pinned, `durable_objects.bindings` (`PAIRING_ROOM`), `migrations` with `new_sqlite_classes`, and the rate limit binding.
+- `wrangler.jsonc` with `compatibility_date` pinned, `durable_objects.bindings` (`PAIRING_ROOM`, `PHONE_MAILBOX`), `migrations` with `new_sqlite_classes` (`v2` adds `PhoneMailbox`), and the rate limit bindings (`ROOM_CONNECT_LIMITER`, `MAILBOX_LIMITER`).
+- FCM wake-ups need a Firebase service-account key: `npx wrangler secret put FCM_SERVICE_ACCOUNT` (the whole JSON). It is a secret: never commit it or put it in CI.
 - `npm run deploy` deploys; the resulting URL is configured in Bento builds as `BENTO_RELAY_URL` (e.g. `wss://bento-relay.<account>.workers.dev`).
 - Tests use `@cloudflare/vitest-pool-workers`.

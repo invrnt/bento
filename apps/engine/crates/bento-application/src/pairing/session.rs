@@ -201,6 +201,11 @@ pub(crate) struct SessionData {
     pub number_choices: Option<Vec<u8>>,
     pub picked_number: Option<u8>,
     pub host_approved: bool,
+    /// Relay sessions confirmed with the number instead of emojis (phone sign-in on both sides).
+    pub confirm_number: bool,
+    /// Phone sign-in guest: the number the person typed (digits). The Telegram account the host signs this device
+    /// in to must have it, or nothing is installed.
+    pub expected_phone: Option<String>,
     pub confirmed: bool,
     pub has_task: bool,
     pub pump: Option<JoinHandle<()>>,
@@ -284,6 +289,8 @@ impl Session {
                 number_choices: None,
                 picked_number: None,
                 host_approved: false,
+                confirm_number: false,
+                expected_phone: None,
                 confirmed: false,
                 has_task: false,
                 pump: None,

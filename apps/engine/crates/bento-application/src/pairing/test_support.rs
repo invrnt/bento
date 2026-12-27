@@ -1250,6 +1250,7 @@ pub fn make_unit_device(relay: Arc<MemoryRelay>, options: UnitDeviceOptions) -> 
         timeouts: Some(options.timeouts),
         clock: None,
         notifier: None,
+        phone: None,
     });
     UnitDevice {
         vault,

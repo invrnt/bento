@@ -30,6 +30,37 @@ val bentoVersionCode: Int = run {
 // or environment variables. Without them `assembleRelease` produces an unsigned APK (scripts/release.sh refuses it).
 fun releaseSetting(property: String, env: String): String? =
     providers.gradleProperty(property).orElse(providers.environmentVariable(env)).orNull?.takeIf { it.isNotBlank() }
+
+/**
+ * FIREBASE_* fields from `bentoFirebase*` Gradle properties, else from `google-services.json` next to this file
+ * (its first Android client for dev.bento.app). The Google Services plugin is not used: the app starts Firebase
+ * itself, only for messaging (PhonePush).
+ */
+fun firebaseSettings(): Map<String, String> {
+    val json = file("google-services.json").takeIf {
+        it.isFile
+    }?.let { groovy.json.JsonSlurper().parse(it) as Map<*, *> }
+    val project = json?.get("project_info") as? Map<*, *>
+    val client = (json?.get("client") as? List<*>)?.map { it as Map<*, *> }?.firstOrNull { client ->
+        ((client["client_info"] as? Map<*, *>)?.get("android_client_info") as? Map<*, *>)?.get("package_name") ==
+            "dev.bento.app"
+    }
+    val fromJson = mapOf(
+        "FIREBASE_PROJECT_ID" to project?.get("project_id"),
+        "FIREBASE_SENDER_ID" to project?.get("project_number"),
+        "FIREBASE_APP_ID" to (client?.get("client_info") as? Map<*, *>)?.get("mobilesdk_app_id"),
+        "FIREBASE_API_KEY" to ((client?.get("api_key") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("current_key")
+    )
+    val properties = mapOf(
+        "FIREBASE_PROJECT_ID" to "bentoFirebaseProjectId",
+        "FIREBASE_SENDER_ID" to "bentoFirebaseSenderId",
+        "FIREBASE_APP_ID" to "bentoFirebaseAppId",
+        "FIREBASE_API_KEY" to "bentoFirebaseApiKey"
+    )
+    return properties.mapValues { (field, property) ->
+        providers.gradleProperty(property).orNull ?: fromJson[field]?.toString().orEmpty()
+    }
+}
 val releaseStoreFile = releaseSetting("bentoReleaseStoreFile", "BENTO_ANDROID_KEYSTORE")
 
 android {
@@ -57,6 +88,8 @@ android {
         )
         buildConfigField("String", "RELAY_URL", "\"${providers.gradleProperty("bentoRelayUrl").getOrElse("")}\"")
         buildConfigField("String", "SITE_URL", "\"${providers.gradleProperty("bentoSiteUrl").getOrElse("")}\"")
+        // Firebase Cloud Messaging for "sign in with my phone" wake-ups; empty values leave FCM off.
+        for ((field, value) in firebaseSettings()) buildConfigField("String", field, "\"$value\"")
     }
 
     signingConfigs {

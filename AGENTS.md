@@ -6,8 +6,9 @@ Rules for AI coding agents working in this repository, and a quick reference for
 ## Architecture
 
 - Modular monolith: one engine process (HTTP API and worker as tokio tasks), the `web` UI, plus the Electron
-  `desktop` host. The only hosted components are the stateless pairing relay (`apps/relay`) and the site's Pages
-  Functions (`apps/site/functions`: Bento Cloud waitlist and usage statistics receiver).
+  `desktop` host. The only hosted components are the pairing relay (`apps/relay`), which keeps nothing but sealed
+  phone sign-in requests (10 minutes) and push addresses, and the site's Pages Functions (`apps/site/functions`:
+  Bento Cloud waitlist and usage statistics receiver).
 - One backend: the Rust engine, a Cargo workspace in `apps/engine` with hexagonal crates (`bento-domain`,
   `bento-ports`, `bento-adapters`, `bento-application`, `bento-infrastructure`, `bento-http`, `bento-worker`,
   `bento-cli`, `bento-ffi`, plus the `bento-ocr` addon). Desktop runs it as the `bento-sidecar` binary; Android

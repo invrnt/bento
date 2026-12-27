@@ -4,6 +4,7 @@ pub mod aes_gcm;
 pub mod key_store;
 pub mod noop;
 pub mod pairing_crypto;
+pub mod phone_mailbox;
 pub mod primitives;
 pub mod space_crypto;
 pub mod stream_aead;

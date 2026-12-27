@@ -7,6 +7,7 @@ import {
   joinPairing,
   requestPairingViaTelegram,
   showPairingCode,
+  signInWithPhone,
   terminalPairingStates,
 } from "../../../api/pairing";
 import { getVault, unlockVault } from "../../../api/vault";
@@ -17,7 +18,7 @@ import { formatPairingInput, isCompletePairingCode } from "../pairingCode";
 import type { PairingProblem } from "../pairingErrors";
 import { pairingProblem } from "../pairingErrors";
 import { usePairingSession } from "../usePairingSession";
-import type { JoinStep } from "./joinFlow";
+import type { JoinMode, JoinStep } from "./joinFlow";
 import { firstJoinStep, reachedBootstrap, retryStep, shownCodeScanned, stepAfterSignIn } from "./joinFlow";
 
 export type JoinFlowOptions = {
@@ -52,10 +53,12 @@ export function useJoinFlow({
   const [confirmFailed, setConfirmFailed] = useState(false);
   const [mismatch, setMismatch] = useState(false);
   const [recoveryReturn, setRecoveryReturn] = useState<JoinStep>("choose");
-  // "Aprobar desde mi teléfono": once Telegram is connected, ask the other devices right away (no extra choice).
+  // Without a relay mailbox: once Telegram is connected here, ask the other devices right away (no extra choice).
   const [phoneApproval, setPhoneApproval] = useState(false);
+  const [phoneSending, setPhoneSending] = useState(false);
+  const [phoneProblem, setPhoneProblem] = useState<PairingProblem | null>(null);
   // "show": this device shows a code that the phone scans; retrying regenerates it instead of asking for a code.
-  const [mode, setMode] = useState<"join" | "show">("join");
+  const [mode, setMode] = useState<JoinMode>("join");
   const [showing, setShowing] = useState(false);
   const [showProblem, setShowProblem] = useState<PairingProblem | null>(null);
   const showRequest = useRef(0);
@@ -171,10 +174,35 @@ export function useJoinFlow({
     }
   }
 
-  /** "Aprobar desde mi teléfono": connect Telegram here, then the other device approves with a number. */
+  /** "Entrar con mi teléfono": ask for the Telegram number; its devices approve with a number. */
   function approveFromPhone() {
+    setPhoneProblem(null);
+    leavePairing("phone");
+  }
+
+  /** Without the relay mailbox, connect Telegram here and ask the other devices over the Sync channel instead. */
+  function approveAfterTelegram() {
     setPhoneApproval(true);
     leavePairing("signin");
+  }
+
+  /** The devices of this number get a request; this device then shows the number to tap there. */
+  async function signInPhone(phone: string) {
+    if (phoneSending) return;
+    setPhoneSending(true);
+    setPhoneProblem(null);
+    try {
+      setStarted(await signInWithPhone(phone, client));
+      setMode("phone");
+      setStep("pairing");
+    } catch (caught) {
+      const problem = pairingProblem(errorCode(caught));
+      // No mailbox to reach (relay down or too old): the Telegram path still ends with the same number.
+      if (problem === "relayUnavailable") approveAfterTelegram();
+      else setPhoneProblem(problem);
+    } finally {
+      setPhoneSending(false);
+    }
   }
 
   function openRecovery(from: JoinStep) {
@@ -236,6 +264,7 @@ export function useJoinFlow({
 
   return {
     afterSignIn,
+    approveAfterTelegram,
     approveFromPhone,
     checkingVault,
     clearUnlockError: () => setUnlockError(null),
@@ -251,6 +280,8 @@ export function useJoinFlow({
     openRecovery,
     pairing,
     phoneApproval,
+    phoneProblem,
+    phoneSending,
     recoveryReturn,
     regenerate,
     rejectMatch,
@@ -263,6 +294,7 @@ export function useJoinFlow({
     showCode,
     showing,
     showProblem,
+    signInPhone,
     // Right after a regenerate the session still holds the previous pairing for one render.
     shownPairing: pairing && pairing.id === started?.id ? pairing : null,
     step,

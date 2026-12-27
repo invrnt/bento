@@ -2710,6 +2710,22 @@
         "title": "PairingPeerResponse",
         "type": "object"
       },
+      "PairingPhoneRequest": {
+        "properties": {
+          "phone": {
+            "description": "The phone number of the Telegram account, as typed (digits, spaces, +, -, parentheses; 6 to 15 digits).",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone"
+        ],
+        "title": "PairingPhoneRequest",
+        "type": "object"
+      },
       "PairingRequestItem": {
         "properties": {
           "created_at": {
@@ -2899,6 +2915,12 @@
               }
             ]
           },
+          "via_phone": {
+            "default": false,
+            "description": "Guest only: started from \"Sign in with my phone\" (`POST /api/pairing/phone`); shows `number` once a device of that account joins.",
+            "title": "Via Phone",
+            "type": "boolean"
+          },
           "web_link": {
             "anyOf": [
               {
@@ -2974,6 +2996,44 @@
           "password"
         ],
         "title": "PasswordRequest",
+        "type": "object"
+      },
+      "PhoneRegistrationRequest": {
+        "properties": {
+          "push": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PushTarget"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent keeps the push address; null clears it.",
+            "title": "Push"
+          }
+        },
+        "title": "PhoneRegistrationRequest",
+        "type": "object"
+      },
+      "PhoneRegistrationResponse": {
+        "properties": {
+          "push": {
+            "description": "The relay can wake this device with a push.",
+            "title": "Push",
+            "type": "boolean"
+          },
+          "registered": {
+            "description": "Registered in the relay mailbox of this account's phone number.",
+            "title": "Registered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "registered",
+          "push"
+        ],
+        "title": "PhoneRegistrationResponse",
         "type": "object"
       },
       "PhoneRequest": {
@@ -3350,6 +3410,44 @@
           "next_cursor"
         ],
         "title": "PhotoTimelineResponse",
+        "type": "object"
+      },
+      "PushTarget": {
+        "description": "Where the relay sends wake-up pushes: a Firebase Cloud Messaging token, or a Web Push (UnifiedPush) subscription with its RFC 8291 key and auth secret (base64url).",
+        "properties": {
+          "auth": {
+            "maxLength": 64,
+            "title": "Auth",
+            "type": "string"
+          },
+          "endpoint": {
+            "maxLength": 1024,
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "p256dh": {
+            "maxLength": 128,
+            "title": "P256Dh",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 4096,
+            "title": "Token",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "fcm",
+              "webpush"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "PushTarget",
         "type": "object"
       },
       "QrMatrix": {
@@ -10764,6 +10862,132 @@
           }
         },
         "summary": "Join Pairing",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/pairing/phone": {
+      "post": {
+        "description": "New device: open a room like show-code and drop its code, sealed with the typed phone number, in that number's relay mailbox. Devices of that account list it as a pairing request and confirm with the number this device then shows. `pairing_phone_mismatch` (409) when this device is signed in to another number; `rate_limited` (429) when the mailbox took too many requests.",
+        "operationId": "sign_in_with_phone_api_pairing_phone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingPhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sign In With Phone",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/pairing/phone/registration": {
+      "delete": {
+        "description": "Leave the phone mailbox: this device no longer receives phone sign-in requests until it registers again (listing requests registers it).",
+        "operationId": "unregister_phone_api_pairing_phone_registration_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneRegistrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Unregister Phone",
+        "tags": [
+          "pairing"
+        ]
+      },
+      "get": {
+        "description": "This device's registration in its account's phone mailbox.",
+        "operationId": "phone_registration_api_pairing_phone_registration_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneRegistrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Phone Registration",
+        "tags": [
+          "pairing"
+        ]
+      },
+      "put": {
+        "description": "Existing device: register (or renew) in the relay mailbox of its account's phone number, optionally with a push address. Requires an unlocked vault; `pairing_phone_unavailable` when Telegram does not share the number.",
+        "operationId": "register_phone_api_pairing_phone_registration_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRegistrationRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneRegistrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Register Phone",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/pairing/phone/wake": {
+      "post": {
+        "description": "A push woke this device: read the phone mailbox now and list the pending requests (same as GET /api/pairing/requests, which reads the mailbox at most every 15 seconds).",
+        "operationId": "wake_for_phone_requests_api_pairing_phone_wake_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingRequestsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Wake For Phone Requests",
         "tags": [
           "pairing"
         ]

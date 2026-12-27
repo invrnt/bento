@@ -125,8 +125,20 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.show.waiting": "Waiting for your phone to scan the code…",
   "join.show.expiredBody": "Generate a new one to continue.",
   "join.show.typeInstead": "Type a code",
-  "join.phone.choice": "Approve from my phone",
-  "join.phone.choice.body": "Connect your Telegram here and confirm by tapping a number on your phone.",
+  "join.phone.choice": "Sign in with my phone",
+  "join.phone.choice.body": "Type your Telegram number and confirm by tapping a number on your phone.",
+  "join.phone.title": "Sign in with your phone",
+  "join.phone.body":
+    "Type the phone number of your Telegram account. Your phone, or any device where you already use Bento, will ask if it's you.",
+  "join.phone.label": "Phone number",
+  "join.phone.hint": "With the country code, for example +1 555 010 0100.",
+  "join.phone.submit": "Continue",
+  "join.phone.useTelegram": "Connect Telegram instead",
+  "join.phone.waitingTitle": "Open Bento on your phone",
+  "join.phone.waitingBody":
+    "Your devices get “Are you signing in to Bento?”. Open it and tap the number that will appear here.",
+  "join.phone.waiting": "Waiting for your phone…",
+  "join.phone.showCode": "Show a QR code instead",
   "join.number.title": "Tap this number on your other device",
   "join.number.body":
     "Open Bento on your phone or on another computer where you already use it. It will ask if it's you: tap the number you see here.",
@@ -237,6 +249,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
     "Your Telegram account has several Bento clouds and we can't tell which one to join. Use a pairing code or your recovery code.",
   "pairing.problem.numberMismatch":
     "A different number was picked, so nothing was shared. If it was you, try again and tap the number shown on the new device.",
+  "pairing.problem.phoneMismatch":
+    "The Telegram account that answered is not the number you typed, so nothing was installed. Check the number and try again.",
   "pairing.problem.deviceRemoved":
     "That computer was removed from your cloud, so it can't come back with the same identity. Try again from the new computer so it joins as a new device.",
 

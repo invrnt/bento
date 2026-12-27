@@ -12,6 +12,7 @@ import {
 } from "./join/JoinInfoSteps";
 import type { JoinStep } from "./join/joinFlow";
 import { PairingStep } from "./join/PairingStep";
+import { PhoneStep } from "./join/PhoneStep";
 import { ShowCodeStep } from "./join/ShowCodeStep";
 import { useJoinFlow } from "./join/useJoinFlow";
 
@@ -93,6 +94,16 @@ export function JoinScreen({
           onLocalOnly={onLocalOnly}
           onRecovery={() => flow.openRecovery("removed")}
           onRejoin={() => setStep("code")}
+        />
+      );
+    case "phone":
+      return (
+        <PhoneStep
+          onBack={() => setStep("code")}
+          onSubmit={(phone) => void flow.signInPhone(phone)}
+          onUseTelegram={flow.approveAfterTelegram}
+          problem={flow.phoneProblem}
+          submitting={flow.phoneSending}
         />
       );
     case "no-vault":

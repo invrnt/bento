@@ -20,6 +20,7 @@ pub mod core;
 pub mod fallback_flow;
 pub mod fallback_messages;
 pub mod messages;
+pub mod phone;
 pub mod relay_flow;
 pub mod service;
 pub mod session;
@@ -40,6 +41,7 @@ pub use self::fallback_messages::{
 pub use self::messages::{
     JoinRequest, MessageType, PeerMessage, VaultGrant, join_request_message, parse_peer_message, vault_grant_message,
 };
+pub use self::phone::{PhoneDeps, PhoneMailboxStatus};
 pub use self::service::PairingService;
 pub use self::session::{
     CommitmentVerifier, LocalDeviceInfo, LocalDeviceProvider, LocalDeviceSource, PairingRequestView, PairingTimeouts,

@@ -270,6 +270,42 @@ Host-side signals:
 
 Why the relay flow stays host-confirmed only: SPAKE2 with the 40-bit code that the host displays and the user types authenticates both ends, and a wrong guess burns the code, so a guest that completes key confirmation already knows it reached the device that showed the code. Its SAS is a secondary check for the host.
 
+### Phone sign-in ("Entrar con mi teléfono")
+
+The new device asks only for the Telegram phone number; the account's other devices get a push "¿Estás entrando en
+Bento?" and the person taps the number shown on the new screen. It reuses the reverse relay flow, so nothing new is
+trusted: SPAKE2 still authenticates both ends, and the mailbox only carries the code.
+
+1. **Registration.** Each signed-in device with an unlocked vault registers in the relay mailbox of its own account's
+   number (`pairing-relay-contract.md` § Phone mailboxes): a random device id and bearer secret, kept with the bucket in
+   the key store (`pairing.phone_mailbox`), plus an optional push address (Android: a UnifiedPush endpoint, else an FCM
+   token). It registers when it first lists requests and renews daily; signing out drops it.
+2. **Request.** The new device (`POST /pairing/phone {phone}`) opens a reverse-flow room (`role=guest&mode=open`) and
+   posts `{v: 1, code, device_name, platform}` to the mailbox, sealed with a key stretched from the phone number. It
+   shows "Abre Bento en tu teléfono", with the room's QR one tap away for the in-app scanner.
+3. **Wake-up.** The relay pushes `{"t":"bento_mailbox"}` to every device of the bucket. A device reads the mailbox
+   (`POST /pairing/phone/wake`, also every 15 s while requests are listed) and keeps only requests that open with its
+   own account's number; each becomes a host request with id `phone_…` and the usual `pairing_request` notification.
+4. **Review.** "Revisar" joins the room as host (`/pairing/add-device` with number confirmation). Both sides derive a
+   two-digit number from the SPAKE2 key, `10 + (u64_be(HKDF(K, info = "bento/v1/pairing/number", length = 8)) mod
+   90)`. The new device shows it; the host shows it among two decoys and the person taps it (Android asks for the screen
+   lock first). A wrong number sends a rejection with `number_mismatch` and both sides end `failed` with
+   `pairing_number_mismatch`.
+5. **Telegram.** The host signs the new device in through its login token as in step 6 of the relay flow. Before it
+   installs anything the new device checks that the signed-in account's number is the one typed; otherwise it signs out
+   and fails `pairing_phone_mismatch`, so a request answered by another account never installs a foreign vault.
+
+Without a mailbox (relay down or too old: `503 pairing_relay_unavailable`) the new device falls back to connecting
+Telegram itself and the Sync-channel request with number confirmation.
+
+Threats: anyone who knows a number can send its devices a request, which is why the request starts only on the new
+device, the host screen warns that Bento never asks for the number, and each wrong tap ends the request (1 in 3 for a
+blind tap, a visible rejected request every time). The relay sees a 16-bit bucket shared by many accounts, request
+times and push addresses; an operator who reads its storage could try the bucket's numbers against a sealed request
+(slowed by PBKDF2, 200 000 iterations, and bounded by the 10-minute lifetime), and would gain only a pairing code that
+still needs the person's tap. This is the one place where the relay keeps data longer than a pairing: push addresses
+for up to 30 days.
+
 ### Recovery
 
 A signed-in device with the recovery code unwraps the keyring from the header. This also works when no other device exists.

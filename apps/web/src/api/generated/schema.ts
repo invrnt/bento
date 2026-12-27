@@ -508,6 +508,11 @@ export type PairingPeerResponse = {
   platform: string;
 };
 
+export type PairingPhoneRequest = {
+  /** The phone number of the Telegram account, as typed (digits, spaces, +, -, parentheses; 6 to 15 digits). */
+  phone: string;
+};
+
 export type PairingRequestItem = {
   created_at: string;
   device_name: string;
@@ -539,6 +544,8 @@ export type PairingResponse = {
   telegram_qr: QrMatrix | null;
   transport: string;
   vault: PairingVaultResponse | null;
+  /** Guest only: started from "Sign in with my phone" (`POST /api/pairing/phone`); shows `number` once a device of that account joins. */
+  via_phone: boolean;
   web_link: string | null;
 };
 
@@ -550,6 +557,18 @@ export type PairingVaultResponse = {
 
 export type PasswordRequest = {
   password: string;
+};
+
+export type PhoneRegistrationRequest = {
+  /** Absent keeps the push address; null clears it. */
+  push?: PushTarget | null;
+};
+
+export type PhoneRegistrationResponse = {
+  /** The relay can wake this device with a push. */
+  push: boolean;
+  /** Registered in the relay mailbox of this account's phone number. */
+  registered: boolean;
 };
 
 export type PhoneRequest = {
@@ -623,6 +642,15 @@ export type PhotoTimelineMonthResponse = {
 export type PhotoTimelineResponse = {
   groups: PhotoTimelineGroupResponse[];
   next_cursor: string | null;
+};
+
+/** Where the relay sends wake-up pushes: a Firebase Cloud Messaging token, or a Web Push (UnifiedPush) subscription with its RFC 8291 key and auth secret (base64url). */
+export type PushTarget = {
+  auth?: string;
+  endpoint?: string;
+  p256dh?: string;
+  token?: string;
+  type: "fcm" | "webpush";
 };
 
 /**

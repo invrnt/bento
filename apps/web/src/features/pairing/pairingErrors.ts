@@ -11,6 +11,7 @@ export type PairingProblem =
   | "vaultAmbiguous"
   | "deviceRemoved"
   | "numberMismatch"
+  | "phoneMismatch"
   | "generic";
 
 /** Groups backend/relay error codes into the few situations a person can act on. */
@@ -21,6 +22,7 @@ export function pairingProblem(code: string | null | undefined): PairingProblem 
   if (value === "pairing_vault_ambiguous") return "vaultAmbiguous";
   if (value === "pairing_device_removed") return "deviceRemoved";
   if (value === "pairing_number_mismatch") return "numberMismatch";
+  if (value === "pairing_phone_mismatch") return "phoneMismatch";
   if (value.includes("relay") || value === "pairing_unavailable" || value === "storage_unavailable")
     return "relayUnavailable";
   if (value.includes("rate_limit") || value.includes("flood")) return "rateLimited";
@@ -45,6 +47,7 @@ export const pairingProblemKeys: Record<PairingProblem, MessageKey> = {
   network: "pairing.problem.network",
   notFound: "pairing.problem.notFound",
   numberMismatch: "pairing.problem.numberMismatch",
+  phoneMismatch: "pairing.problem.phoneMismatch",
   rateLimited: "pairing.problem.rateLimited",
   relayUnavailable: "pairing.problem.relayUnavailable",
   requestTaken: "pairing.problem.requestTaken",

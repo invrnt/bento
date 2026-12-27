@@ -34,6 +34,10 @@
       {
         "name": "PAIRING_ROOM",
         "class_name": "PairingRoom"
+      },
+      {
+        "name": "PHONE_MAILBOX",
+        "class_name": "PhoneMailbox"
       }
     ]
   },
@@ -42,6 +46,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["PairingRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["PhoneMailbox"]
     }
   ],
 
@@ -56,6 +64,20 @@
         "limit": 20,
         "period": 60
       }
+    },
+    // 30 mailbox calls (register, request, poll) per minute per hashed client address. An open
+    // desktop polls its mailbox about 3 times a minute.
+    {
+      "name": "MAILBOX_LIMITER",
+      "namespace_id": "4272",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
     }
   ]
+
+  // Secret (optional): FCM_SERVICE_ACCOUNT, the Firebase service-account JSON used to send
+  // wake-up pushes. Set it with `wrangler secret put FCM_SERVICE_ACCOUNT`; without it only
+  // UnifiedPush (Web Push) wake-ups are sent.
 }
