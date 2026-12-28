@@ -15,8 +15,26 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Security
+
+- **Desktop**, **Android**, **CLI**: a new recovery kit now also changes your cloud's keys and your keys in your
+  shared spaces, as removing a device does, and hands them to your other devices. A copy of the old kit can no longer
+  open anything added after it was replaced ([#153](https://github.com/invrnt/bento/issues/153)).
+
+## [0.8.0] - 2026-12-28
+
+Includes everything from 0.7.0 and 0.7.1, which were tagged but never published.
+
 ### Added
 
+- **Desktop**, **Android**, **CLI**: approve a new device from your phone. On the new device choose "Sign in with my
+  phone"; your phone or another device asks "Are you signing in to Bento?" and you type the two-digit number the new
+  device shows (Android asks for the fingerprint or screen lock first). After a wrong number or "It wasn't me", that
+  device ignores phone sign-ins for 15 minutes; codes and QR keep working. Devices with an older Bento still confirm
+  with emojis.
+- **Desktop**, **Android**, **Relay**: the new computer asks only for your Telegram number, and your phone gets the
+  request as a push (UnifiedPush, or Firebase Cloud Messaging). The relay keeps each request encrypted for 10 minutes
+  in a mailbox shared by many numbers.
 - **Desktop**, **Android**, **Backend**: edit photos. Press Edit (or `E` on desktop) in the viewer to crop, rotate and
   flip, and to add arrows, lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide
   something with a solid block or pixelation. Everything stays movable with undo until you save. Bento saves a copy
@@ -27,34 +45,9 @@ turns `[Unreleased]` into the dated release section.
   re-sends) with the best one kept, screenshots older than a month and your largest videos. You review the thumbnails,
   see how much space you'd free and move your choice to the Bento trash, where it can still be restored. Favorites are
   never suggested.
-
-### Fixed
-
-- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
-  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
-  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
-
-### Security
-
-- **CLI**: on computers without a system keychain, protect this device's key with a passphrase (`bento key protect`
-  or `bento setup --passphrase`), so a copy of the data folder no longer opens your Bento and your Telegram. Bento
-  asks for it when it starts; `bento setup` and `bento doctor` now warn when the key sits unprotected next to the
-  data ([#155](https://github.com/invrnt/bento/issues/155)).
-- **Desktop**, **Android**, **CLI**: confirming a saved recovery kit now hides the code and asks for all of it back,
-  and Bento checks that it opens your cloud. Before, only the last group was asked, so a kit copied with a mistake
-  could pass and fail on the day it was needed ([#154](https://github.com/invrnt/bento/issues/154)).
-- **Desktop**, **Android**, **CLI**: a new recovery kit now also changes your cloud's keys and your keys in your
-  shared spaces, as removing a device does, and hands them to your other devices. A copy of the old kit can no longer
-  open anything added after it was replaced ([#153](https://github.com/invrnt/bento/issues/153)).
-
-## [0.7.1] - 2026-12-27
-
-### Added
-
-- **Desktop**, **Android**, **CLI**: approve a new device from your phone. On the new device, connect Telegram
-  and choose "Sign in with my phone"; your phone or another device asks "Are you signing in to Bento?" and you
-  tap the two-digit number the new device shows, out of three. Android asks for the fingerprint or screen lock
-  first. Devices with an older Bento still confirm with emojis.
+- **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
+  Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
+  listens only on this computer unless you add `--allow-remote`, which requires a generated password.
 - **Backend**: Bento now sends pseudonymous usage statistics: once a day, how many times each feature was used, and
   once a week, rough ranges of library and shared space sizes. They never include files, names, searches, paths or
   your Telegram account, and they start right after you update. Turn them off in Settings (desktop: General, Android:
@@ -84,6 +77,19 @@ turns `[Unreleased]` into the dated release section.
 - **Backend**: a favorite, a new name, a move to the trash or any other change made to a photo while Bento was reading
   its text, creating its thumbnail or preparing it for smart search is no longer undone when that work ends, and a photo
   deleted for good meanwhile no longer comes back.
+- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
+  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
+  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
+
+### Security
+
+- **CLI**: on computers without a system keychain, protect this device's key with a passphrase (`bento key protect`
+  or `bento setup --passphrase`), so a copy of the data folder no longer opens your Bento and your Telegram. Bento
+  asks for it when it starts; `bento setup` and `bento doctor` now warn when the key sits unprotected next to the
+  data ([#155](https://github.com/invrnt/bento/issues/155)).
+- **Desktop**, **Android**, **CLI**: confirming a saved recovery kit now hides the code and asks for all of it back,
+  and Bento checks that it opens your cloud. Before, only the last group was asked, so a kit copied with a mistake
+  could pass and fail on the day it was needed ([#154](https://github.com/invrnt/bento/issues/154)).
 
 ## [0.6.0] - 2026-12-26
 
@@ -506,8 +512,8 @@ Tagged but never published: its changes shipped in 0.4.9.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.7.1...HEAD
-[0.7.1]: https://github.com/invrnt/bento/compare/v0.6.0...v0.7.1
+[unreleased]: https://github.com/invrnt/bento/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/invrnt/bento/compare/v0.6.0...v0.8.0
 [0.6.0]: https://github.com/invrnt/bento/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/invrnt/bento/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/invrnt/bento/compare/v0.4.8...v0.4.9

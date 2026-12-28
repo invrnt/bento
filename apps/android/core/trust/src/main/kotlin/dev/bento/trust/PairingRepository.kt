@@ -47,7 +47,7 @@ class PairingRepository @Inject constructor(private val api: BentoEndpoints) {
 
     suspend fun review(requestId: String): PairingResponse = api.reviewPairingRequest(requestId)
 
-    /** [number]: the one the person tapped when the review shows `numberChoices` (a wrong one refuses it). */
+    /** [number]: the one the person typed when the review shows `numberEntry` (a wrong one refuses it). */
     suspend fun approveRequest(requestId: String, number: Long? = null): PairingResponse =
         api.approvePairingRequest(requestId, PairingApproveRequest(number = number))
 

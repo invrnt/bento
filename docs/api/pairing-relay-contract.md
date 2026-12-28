@@ -46,8 +46,6 @@ Client → server:
 
 ## Phone mailboxes
 
-> The apps do not use mailboxes for now (`architecture/telegram-first.md` § Phone sign-in).
-
 Used by "sign in with my phone" (`architecture/telegram-first.md` § Phone sign-in). A mailbox is addressed by a
 **bucket**: the first 16 bits of `SHA-256("bento/v1/phone-mailbox/bucket\0" || phone digits)`, as 4 lower-case hex
 digits. Many phone numbers share a bucket, so the relay never learns which account a request or a device belongs to.
@@ -78,7 +76,7 @@ VAPID. A registration whose address is gone (FCM `404`/`400`, Web Push `404`/`41
 What the relay can learn: the bucket (one in 65 536), request times, and push addresses (FCM tokens or UnifiedPush
 endpoints). An operator who reads storage could try every phone number of a bucket against a sealed request; the
 PBKDF2 stretching and the 10-minute lifetime make that slow, and the request only holds a pairing code that still
-needs the person to tap the right number on their phone.
+needs the person to type the right number on their phone.
 
 ## Inner protocol (implemented by Bento, opaque to the relay)
 

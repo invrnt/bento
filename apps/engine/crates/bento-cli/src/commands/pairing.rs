@@ -403,7 +403,7 @@ pub async fn follow_guest(
                 }
                 return Err(CliError::new(
                     "confirmation_required",
-                    "Pick the number (or compare the emojis) on the other device, then confirm",
+                    "Type the number (or compare the emojis) on the other device, then confirm",
                     obj(json!({
                         "pairing_id": pairing_id,
                         "sas": pairing.get("sas").cloned().unwrap_or(Value::Null),
@@ -619,9 +619,9 @@ pub async fn pair_review(ctx: &mut Context) -> Result<i32, CliError> {
         .await?
         .post(&format!("/pairing/requests/{request_id}/review"), None)
         .await?);
-    if let Some(choices) = choices_text(&pairing) {
+    if truthy(pairing.get("number_entry")) {
         // Number confirmation: the person types the number the new device shows; anything else refuses it.
-        ctx.out.note(&t.t_with("pair.number_host", &[("choices", choices)]));
+        ctx.out.note(&t.t("pair.number_host"));
         if ctx.out.interactive() && !ctx.out.json_mode {
             let answer = ctx.out.prompt(&t.t("pair.number_question"), false)?;
             let (path, body) = match answer.trim().parse::<i64>() {
@@ -663,18 +663,6 @@ pub async fn pair_accept(ctx: &mut Context) -> Result<i32, CliError> {
     show(ctx, data)
 }
 
-/// `47 · 12 · 83`: the choices a review shows, in their order.
-fn choices_text(pairing: &Map<String, Value>) -> Option<String> {
-    let choices = pairing.get("number_choices")?.as_array()?;
-    Some(
-        choices
-            .iter()
-            .map(|choice| display_str(Some(choice)))
-            .collect::<Vec<_>>()
-            .join(" · "),
-    )
-}
-
 pub async fn pair_deny(ctx: &mut Context) -> Result<i32, CliError> {
     let request_id = request_arg(ctx);
     let data = ctx
@@ -714,8 +702,8 @@ fn req_param() -> crate::catalog::Arg {
 fn number_param() -> crate::catalog::Arg {
     arg(
         &["--number"],
-        "The number the new device shows (required when the review lists numbers)",
-        "El número que muestra el dispositivo nuevo (obligatorio si la revisión muestra números)",
+        "The number the new device shows (required when the review asks for it)",
+        "El número que muestra el dispositivo nuevo (obligatorio si la revisión lo pide)",
         ArgOptions {
             metavar: Some("N"),
             type_: Some("int"),

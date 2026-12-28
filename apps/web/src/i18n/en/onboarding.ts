@@ -126,7 +126,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.show.expiredBody": "Generate a new one to continue.",
   "join.show.typeInstead": "Type a code",
   "join.phone.choice": "Sign in with my phone",
-  "join.phone.choice.body": "Connect Telegram here and confirm by tapping a number on your phone.",
+  "join.phone.choice.body": "Type your Telegram number and confirm on your phone with a two-digit number.",
   "join.phone.title": "Sign in with your phone",
   "join.phone.body":
     "Type the phone number of your Telegram account. Your phone, or any device where you already use Bento, will ask if it's you.",
@@ -136,18 +136,18 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.phone.useTelegram": "Connect Telegram instead",
   "join.phone.waitingTitle": "Open Bento on your phone",
   "join.phone.waitingBody":
-    "Your devices get “Are you signing in to Bento?”. Open it and tap the number that will appear here.",
+    "Your devices get “Are you signing in to Bento?”. Open it and type the number that will appear here.",
   "join.phone.waiting": "Waiting for your phone…",
   "join.phone.showCode": "Show a QR code instead",
-  "join.number.title": "Tap this number on your other device",
+  "join.number.title": "Type this number on your other device",
   "join.number.body":
-    "Open Bento on your phone or on another computer where you already use it. It will ask if it's you: tap the number you see here.",
+    "Open Bento on your phone or on another computer where you already use it. It will ask if it's you: type the number you see here.",
   "join.number.label": "Number to confirm: {number}",
   "join.number.waiting": "Waiting for you to confirm…",
   "join.number.emojis": "Does your other device show emojis?",
   "join.number.approvedTitle": "Was it you?",
   "join.number.approvedBody":
-    "Your other device approved the sign-in. Confirm only if you just tapped {number} there; if not, someone else answered.",
+    "Your other device approved the sign-in. Confirm only if you just typed {number} there; if not, someone else answered.",
   "join.number.yes": "Yes, it was me",
   "join.number.no": "It wasn't me",
   "join.pairing.connectingTitle": "Connecting to your other device…",
@@ -194,7 +194,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "join.choose.title": "Your cloud already exists in this account",
   "join.choose.body": "Choose how to give this computer access. Your files stay encrypted until you approve it.",
   "join.choose.request.title": "Ask my other devices for access",
-  "join.choose.request.body": "You approve it by tapping, on your other device, the number you'll see here.",
+  "join.choose.request.body": "You approve it by typing, on your other device, the number you'll see here.",
   "join.choose.recovery.title": "Use my recovery kit",
   "join.choose.recovery.body": "Type the 36-character code from your kit.",
   "join.choose.haveCode": "I have a pairing code",
@@ -248,7 +248,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "pairing.problem.vaultAmbiguous":
     "Your Telegram account has several Bento clouds and we can't tell which one to join. Use a pairing code or your recovery code.",
   "pairing.problem.numberMismatch":
-    "A different number was picked, so nothing was shared. If it was you, try again and tap the number shown on the new device.",
+    "That wasn't the number, so nothing was shared. If it was you, try again from the new device. To sign in with your phone again, wait 15 minutes or use the QR code.",
   "pairing.problem.phoneMismatch":
     "The Telegram account that answered is not the number you typed, so nothing was installed. Check the number and try again.",
   "pairing.problem.deviceRemoved":
@@ -271,9 +271,9 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "hostPair.approve.accept": "Add",
   "hostPair.approve.reject": "Not me",
   "hostPair.number.title": 'Is it you signing in on "{name}"?',
-  "hostPair.number.body": "Tap the number you see on that computer's screen.",
-  "hostPair.number.choose": "Pick {number}",
-  "hostPair.number.choices": "Numbers to pick from",
+  "hostPair.number.body": "Type the number you see on that computer's screen.",
+  "hostPair.number.field": "Two-digit number",
+  "hostPair.number.approve": "Approve",
   "hostPair.number.notMe": "It wasn't me",
   "hostPair.number.warning":
     "Bento will never ask you for this number. If someone reads it to you by phone or chat, it's a scam: tap \"It wasn't me\".",

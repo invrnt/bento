@@ -28,10 +28,12 @@ daemon.rs          start/stop/status/run of the in-process engine (API + worker 
 qr.rs              terminal QR rendering from the API's QR matrix
 local_files.rs     local tree walking, filters, junk list, symlink policy, hashing
 transfer.rs        upload/download engine (lookup, ensure folders, concurrent uploads, resume)
+webdav/            `bento serve webdav`: path.rs (request paths, unique names, hrefs) and xml.rs (PROPFIND,
+                   multistatus) are pure; library.rs reads the local API; server.rs is the axum front
 desktop/           sidecar launcher (api, worker, migrate, probe), desktop-mode routes and security middleware
 commands/          one module per group: account.rs, vault.rs, setup.rs, pairing.rs, devices.rs, drive.rs,
                    transfer_cmds.rs, search.rs, photos.rs, trash.rs, backup.rs, sync.rs, telegram.rs,
-                   settings.rs, addons.rs, runtime.rs, agent.rs (shared helpers in common.rs)
+                   settings.rs, addons.rs, runtime.rs, agent.rs, serve.rs (shared helpers in common.rs)
 commands/guide.md  packaged agent guide (`bento guide`)
 ```
 

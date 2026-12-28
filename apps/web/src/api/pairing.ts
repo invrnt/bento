@@ -68,7 +68,7 @@ export function addDeviceByCode(code: string, client: ApiClient = apiClient): Pr
 
 /**
  * New device, "Sign in with my phone": the devices of the account with this phone number get a request; this device
- * shows the number to tap there once one of them answers.
+ * shows the number to type there once one of them answers.
  */
 export function signInWithPhone(phone: string, client: ApiClient = apiClient): Promise<Pairing> {
   const body: Api.PairingPhoneRequest = { phone };
@@ -132,7 +132,7 @@ export function reviewPairingRequest(id: string, client: ApiClient = apiClient):
   return client.request<Pairing>(`/pairing/requests/${encodeURIComponent(id)}/review`, { method: "POST" });
 }
 
-/** `number`: the one the person picked when the review shows `number_choices` (a wrong one refuses the request). */
+/** `number`: the one the person typed when the review shows `number_entry` (a wrong one refuses the request). */
 export function approvePairingRequest(id: string, client: ApiClient = apiClient, number?: number): Promise<Pairing> {
   const body: Api.PairingApproveRequest | undefined = number === undefined ? undefined : { number };
   return client.request<Pairing>(`/pairing/requests/${encodeURIComponent(id)}/approve`, { body, method: "POST" });

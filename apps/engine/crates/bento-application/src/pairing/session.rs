@@ -195,11 +195,16 @@ pub(crate) struct SessionData {
     pub error_code: Option<String>,
     pub error_message: Option<String>,
     pub vault: Option<PairingVaultInfo>,
-    /// Number confirmation (Sync-channel pairing whose guest asked for it): the derived number and, on the host,
-    /// the choices shown and the number the person picked.
+    /// Number confirmation: the derived number and, on the host, whether approving needs it typed and the number
+    /// the person typed.
     pub sas_number: Option<u8>,
-    pub number_choices: Option<Vec<u8>>,
+    pub number_entry: bool,
     pub picked_number: Option<u8>,
+    /// Host: this session reviews a phone sign-in request (a wrong number pauses those requests).
+    pub from_phone_request: bool,
+    /// Host of a phone request: the name and platform sealed in the mailbox request, sent before any number existed.
+    /// The guest must join under them, so the name on the review screen cannot carry the number.
+    pub expected_peer: Option<PairingPeer>,
     pub host_approved: bool,
     /// Relay sessions confirmed with the number instead of emojis (phone sign-in on both sides).
     pub confirm_number: bool,
@@ -286,8 +291,10 @@ impl Session {
                 error_message: None,
                 vault: None,
                 sas_number: None,
-                number_choices: None,
+                number_entry: false,
                 picked_number: None,
+                from_phone_request: false,
+                expected_peer: None,
                 host_approved: false,
                 confirm_number: false,
                 expected_phone: None,

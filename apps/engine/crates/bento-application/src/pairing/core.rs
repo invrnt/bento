@@ -497,12 +497,13 @@ impl PairingCore {
                 needs_telegram_qr: login_url.is_some(),
                 error_code: data.error_code.clone(),
                 vault: data.vault.clone(),
-                sas_number: if sas_state(data.state) { data.sas_number } else { None },
-                number_choices: if sas_state(data.state) && session.role == PairingRole::Host {
-                    data.number_choices.clone()
+                // The host never shows the number: the person reads it on the new device and types it here.
+                sas_number: if sas_state(data.state) && session.role == PairingRole::Guest {
+                    data.sas_number
                 } else {
                     None
                 },
+                number_entry: sas_state(data.state) && session.role == PairingRole::Host && data.number_entry,
                 host_approved: data.host_approved && !terminal,
                 via_phone: data.expected_phone.is_some(),
             },

@@ -65,7 +65,7 @@ export function PairingStep({
   }
 
   if (showsGuestNumber(pairing) && pairing.host_approved) {
-    // The device behind this number approved: accept only if the person tapped it there themselves.
+    // The device behind this number approved: accept only if the person typed it there themselves.
     return (
       <SetupFrame
         description={tf("join.number.approvedBody", { number: String(pairing.number) })}

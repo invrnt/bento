@@ -155,20 +155,21 @@
     <string name="pairing_platform_android">Android</string>
     <string name="pairing_platform_other">Otro dispositivo</string>
     <string name="pairing_host_number_title">¿Eres tú entrando en «%1$s»?</string>
-    <string name="pairing_host_number_body">Toca el número que ves en la pantalla de ese equipo.</string>
-    <string name="pairing_host_number_choose">Elegir %1$s</string>
+    <string name="pairing_host_number_body">Escribe el número que ves en la pantalla de ese equipo.</string>
+    <string name="pairing_host_number_field">Número de dos cifras</string>
+    <string name="pairing_host_number_approve">Aprobar</string>
     <string name="pairing_host_number_not_me">No fui yo</string>
     <string name="pairing_host_number_warning">Bento nunca te pedirá este número. Si alguien te lo dicta por teléfono o por chat, es una estafa: toca «No fui yo».</string>
     <string name="pairing_host_number_auth_title">Confirma que eres tú</string>
     <string name="pairing_host_number_auth_subtitle">Vas a dar acceso a tu nube a «%1$s».</string>
-    <string name="pairing_number_title">Toca este número en tu otro dispositivo</string>
-    <string name="pairing_number_body">Abre Bento en tu computador o en otro dispositivo donde ya lo uses. Te preguntará si eres tú: toca el número que ves aquí.</string>
+    <string name="pairing_number_title">Escribe este número en tu otro dispositivo</string>
+    <string name="pairing_number_body">Abre Bento en tu computador o en otro dispositivo donde ya lo uses. Te preguntará si eres tú: escribe el número que ves aquí.</string>
     <string name="pairing_number_label">Número para confirmar: %1$s</string>
     <string name="pairing_number_waiting">Esperando a que lo confirmes…</string>
     <string name="pairing_number_emojis">¿Tu otro dispositivo muestra emojis?</string>
     <string name="pairing_number_approved_title">¿Fuiste tú?</string>
-    <string name="pairing_number_approved_body">Tu otro dispositivo aprobó la entrada. Confirma solo si acabas de tocar %1$s allí; si no, alguien más respondió.</string>
+    <string name="pairing_number_approved_body">Tu otro dispositivo aprobó la entrada. Confirma solo si acabas de escribir %1$s allí; si no, alguien más respondió.</string>
     <string name="pairing_number_yes">Sí, fui yo</string>
     <string name="pairing_number_no">No fui yo</string>
-    <string name="pairing_problem_number_mismatch">Se eligió otro número, así que no se compartió nada. Si fuiste tú, inténtalo otra vez y toca el número que se ve en el dispositivo nuevo.</string>
+    <string name="pairing_problem_number_mismatch">Ese no era el número, así que no se compartió nada. Si fuiste tú, vuelve a intentarlo desde el dispositivo nuevo. Para entrar otra vez con tu teléfono, espera 15 minutos o usa el código QR.</string>
 </resources>

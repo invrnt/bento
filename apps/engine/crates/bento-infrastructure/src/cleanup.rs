@@ -47,8 +47,12 @@ impl ThumbnailHashPort for ThumbnailDhashReader {
             Some(path) => tokio::fs::read(path).await.ok(),
             None => self.packs.read_thumbnail(asset_id).await?.map(|packed| packed.data),
         };
+        // No thumbnail yet (a photo still being processed): not unreadable, so it is hashed on a later review.
         let Some(bytes) = bytes else {
-            return Ok(None);
+            return Err(DomainError::simple(
+                "thumbnail_not_ready",
+                "The thumbnail is not available yet",
+            ));
         };
         tokio::task::spawn_blocking(move || dhash_of_bytes(&bytes))
             .await

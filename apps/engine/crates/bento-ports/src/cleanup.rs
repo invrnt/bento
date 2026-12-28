@@ -37,6 +37,7 @@ pub trait CleanupRepositoryPort: Send + Sync {
 
 #[async_trait]
 pub trait ThumbnailHashPort: Send + Sync {
-    /// The difference hash of the asset's thumbnail; `None` when no thumbnail can be read or decoded.
+    /// The difference hash of the asset's thumbnail; `None` when its thumbnail cannot be decoded. An error when there
+    /// is no thumbnail yet (still processing, or not reachable now): the asset is asked about again later.
     async fn thumbnail_dhash(&self, asset_id: &str) -> Result<Option<u64>, DomainError>;
 }

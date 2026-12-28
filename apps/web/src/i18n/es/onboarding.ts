@@ -125,7 +125,7 @@ export const esOnboarding = {
   "join.show.expiredBody": "Genera uno nuevo para seguir.",
   "join.show.typeInstead": "Escribir un código",
   "join.phone.choice": "Entrar con mi teléfono",
-  "join.phone.choice.body": "Conecta aquí tu Telegram y confirma tocando un número en tu teléfono.",
+  "join.phone.choice.body": "Escribe el número de tu Telegram y confirma en tu teléfono con un número de dos cifras.",
   "join.phone.title": "Entra con tu teléfono",
   "join.phone.body":
     "Escribe el número de tu cuenta de Telegram. Tu teléfono, o cualquier dispositivo donde ya uses Bento, te preguntará si eres tú.",
@@ -135,18 +135,18 @@ export const esOnboarding = {
   "join.phone.useTelegram": "Conectar Telegram en su lugar",
   "join.phone.waitingTitle": "Abre Bento en tu teléfono",
   "join.phone.waitingBody":
-    "Tus dispositivos reciben «¿Estás entrando en Bento?». Abre el aviso y toca el número que aparecerá aquí.",
+    "Tus dispositivos reciben «¿Estás entrando en Bento?». Abre el aviso y escribe el número que aparecerá aquí.",
   "join.phone.waiting": "Esperando a tu teléfono…",
   "join.phone.showCode": "Mostrar un código QR en su lugar",
-  "join.number.title": "Toca este número en tu otro dispositivo",
+  "join.number.title": "Escribe este número en tu otro dispositivo",
   "join.number.body":
-    "Abre Bento en tu teléfono o en otro equipo donde ya lo uses. Te preguntará si eres tú: toca el número que ves aquí.",
+    "Abre Bento en tu teléfono o en otro equipo donde ya lo uses. Te preguntará si eres tú: escribe el número que ves aquí.",
   "join.number.label": "Número para confirmar: {number}",
   "join.number.waiting": "Esperando a que lo confirmes…",
   "join.number.emojis": "¿Tu otro dispositivo muestra emojis?",
   "join.number.approvedTitle": "¿Fuiste tú?",
   "join.number.approvedBody":
-    "Tu otro dispositivo aprobó la entrada. Confirma solo si acabas de tocar {number} allí; si no, alguien más respondió.",
+    "Tu otro dispositivo aprobó la entrada. Confirma solo si acabas de escribir {number} allí; si no, alguien más respondió.",
   "join.number.yes": "Sí, fui yo",
   "join.number.no": "No fui yo",
   "join.pairing.connectingTitle": "Conectando con tu otro dispositivo…",
@@ -195,7 +195,7 @@ export const esOnboarding = {
   "join.choose.title": "Tu nube ya existe en esta cuenta",
   "join.choose.body": "Elige cómo dar acceso a este equipo. Tus archivos siguen cifrados hasta que lo apruebes.",
   "join.choose.request.title": "Pedir acceso a mis otros dispositivos",
-  "join.choose.request.body": "Lo apruebas tocando en tu otro dispositivo el número que verás aquí.",
+  "join.choose.request.body": "Lo apruebas escribiendo en tu otro dispositivo el número que verás aquí.",
   "join.choose.recovery.title": "Usar mi kit de recuperación",
   "join.choose.recovery.body": "Escribe el código de 36 caracteres de tu kit.",
   "join.choose.haveCode": "Tengo un código de emparejamiento",
@@ -252,7 +252,7 @@ export const esOnboarding = {
   "pairing.problem.vaultAmbiguous":
     "Tu cuenta de Telegram tiene varias nubes de Bento y no sabemos a cuál unirte. Usa un código de emparejamiento o tu código de recuperación.",
   "pairing.problem.numberMismatch":
-    "Se eligió otro número, así que no se compartió nada. Si fuiste tú, inténtalo otra vez y toca el número que se ve en el equipo nuevo.",
+    "Ese no era el número, así que no se compartió nada. Si fuiste tú, vuelve a intentarlo desde el equipo nuevo. Para entrar otra vez con tu teléfono, espera 15 minutos o usa el código QR.",
   "pairing.problem.phoneMismatch":
     "La cuenta de Telegram que respondió no es la del número que escribiste, así que no se instaló nada. Revisa el número e inténtalo otra vez.",
   "pairing.problem.deviceRemoved":
@@ -275,9 +275,9 @@ export const esOnboarding = {
   "hostPair.approve.accept": "Añadir",
   "hostPair.approve.reject": "No soy yo",
   "hostPair.number.title": "¿Eres tú entrando en «{name}»?",
-  "hostPair.number.body": "Toca el número que ves en la pantalla de ese equipo.",
-  "hostPair.number.choose": "Elegir {number}",
-  "hostPair.number.choices": "Números para elegir",
+  "hostPair.number.body": "Escribe el número que ves en la pantalla de ese equipo.",
+  "hostPair.number.field": "Número de dos cifras",
+  "hostPair.number.approve": "Aprobar",
   "hostPair.number.notMe": "No fui yo",
   "hostPair.number.warning":
     "Bento nunca te pedirá este número. Si alguien te lo dicta por teléfono o por chat, es una estafa: toca «No fui yo».",

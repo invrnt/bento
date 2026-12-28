@@ -131,8 +131,7 @@ class PairingScreenshotTest {
                         role = "host",
                         transport = "telegram",
                         peer = "Portátil de Ana",
-                        number = 47,
-                        numberChoices = listOf(83, 47, 12)
+                        numberEntry = true
                     )
                 )
             ),

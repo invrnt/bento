@@ -128,7 +128,8 @@ pub fn feature_for(method: &Method, route: &str) -> Option<Feature> {
         ("GET", "/api/search") => Feature::SearchQueries,
         ("POST", "/api/photos/albums") => Feature::AlbumsCreated,
         ("POST", "/api/photos/{asset_id}/favorite") => Feature::FavoritesChanged,
-        ("POST", "/api/photos/{asset_id}/rotate") | ("PATCH", "/api/photos/{asset_id}/date") => Feature::PhotoEdits,
+        ("POST", "/api/photos/{asset_id}/rotate" | "/api/photos/{asset_id}/edited-copy")
+        | ("PATCH", "/api/photos/{asset_id}/date") => Feature::PhotoEdits,
         ("DELETE", "/api/assets/{asset_id}") => Feature::ItemsTrashed,
         ("POST", "/api/trash/restore") => Feature::ItemsRestored,
         ("POST", "/api/assets/{asset_id}/share/telegram") => Feature::TelegramShares,

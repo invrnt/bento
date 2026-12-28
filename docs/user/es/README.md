@@ -20,6 +20,7 @@ English: [Bento guides](../en/README.md).
 - [Espacios compartidos](espacios-compartidos.md): una biblioteca en común con tu familia.
 - [Papelera y espacio en el equipo](papelera-y-espacio.md): recuperar lo borrado y controlar cuánto ocupa Bento.
 - [Bento desde la terminal](cli.md): el comando `bento` para servidores, scripts y agentes de IA.
+- [Abrir Bento como unidad de red](unidad-de-red.md): recorre tu biblioteca en el Explorador, el Finder o rclone.
 
 ## Confianza y ayuda
 
