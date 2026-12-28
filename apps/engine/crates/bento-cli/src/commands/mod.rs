@@ -7,6 +7,7 @@ pub mod backup;
 pub mod common;
 pub mod devices;
 pub mod drive;
+pub mod key;
 pub mod pairing;
 pub mod photos;
 pub mod runtime;
@@ -65,6 +66,7 @@ fn build_registry() -> Vec<Command> {
         settings::commands,
         telemetry::commands,
         addons::commands,
+        key::commands,
         runtime::commands,
         upgrade::commands,
         agent::commands,
@@ -98,6 +100,10 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["vault", "recovery", "rotate"] => vault::rotate(ctx).await,
         ["vault", "recovery", "verify"] => vault::verify(ctx).await,
         ["vault", "recovery", "confirm"] => vault::confirm(ctx).await,
+        // device key
+        ["key", "status"] => key::status(ctx).await,
+        ["key", "protect"] => key::protect(ctx).await,
+        ["key", "unprotect"] => key::unprotect(ctx).await,
         // pairing
         ["pair"] => pairing::pair_host(ctx).await,
         ["pair", "status"] => pairing::pair_status(ctx).await,

@@ -212,6 +212,18 @@ Para pararlo o arrancarlo a mano: `bento daemon stop` y `bento daemon start`. `b
 
 > En un equipo sin pantalla, la llave que protege tu sesión de Telegram en ese equipo se guarda en un archivo de tu carpeta de usuario que solo tú puedes leer. Protege ese equipo como protegerías tu móvil: quien entre con tu usuario puede usar tu Bento. Si lo pierdes o lo vendes, [quítalo desde otro dispositivo](anadir-dispositivo.md#quitar-un-dispositivo).
 
+### Proteger la llave con una contraseña
+
+Ese archivo está junto a tus datos, así que **una copia de la carpeta de datos (un respaldo, por ejemplo) abre tu Bento y tu Telegram**. No respaldes esa carpeta sin cifrar, o protege la llave con una contraseña:
+
+```sh
+bento key protect     # pone o cambia la contraseña
+bento key status      # dice si está protegida
+bento key unprotect   # vuelve al archivo
+```
+
+También puedes usar `bento setup --passphrase` la primera vez. La contraseña no se guarda: Bento la pide cada vez que arranca, así que tras un reinicio ejecuta `bento daemon start` en una terminal para escribirla. El servicio en segundo plano no puede arrancar solo; si lo necesitas, guarda la contraseña en un archivo fuera de la carpeta de datos (por ejemplo, en un disco cifrado) y pon su ruta en `BENTO_KEY_PASSPHRASE_FILE`. Si la olvidas, quita este equipo desde otro dispositivo y vuelve a unirlo, o usa tu [kit de recuperación](kit-de-recuperacion.md).
+
 ## Complementos opcionales: OCR y búsqueda inteligente
 
 Leer el texto de fotos y PDF (OCR) y la búsqueda inteligente necesitan complementos opcionales. La app de

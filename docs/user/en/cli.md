@@ -213,6 +213,18 @@ To stop or start it by hand: `bento daemon stop` and `bento daemon start`. `bent
 
 > On a computer without a screen, the key that protects your Telegram session on that computer is kept in a file in your user folder that only you can read. Protect that computer as you would your phone: anyone who logs in as you can use your Bento. If you lose it or sell it, [remove it from another device](add-a-device.md#remove-a-device).
 
+### Protect the key with a passphrase
+
+That key file sits next to your data, so **a copy of the data folder (a backup, for example) opens your Bento and your Telegram**. Don't back that folder up unencrypted, or protect the key with a passphrase:
+
+```sh
+bento key protect     # set or change the passphrase
+bento key status      # see whether it is protected
+bento key unprotect   # go back to the file
+```
+
+You can also run `bento setup --passphrase` the first time. The passphrase is never stored: Bento asks for it every time it starts, so after a restart run `bento daemon start` in a terminal to type it. The background service can't start by itself; if you need that, keep the passphrase in a file outside the data folder (for example on an encrypted drive) and set `BENTO_KEY_PASSPHRASE_FILE` to its path. If you forget the passphrase, remove this computer from another device and join it again, or use your [recovery kit](recovery-kit.md).
+
 ## Optional add-ons: OCR and smart search
 
 Reading the text in photos and PDFs (OCR) and smart search need optional add-ons. The desktop app may

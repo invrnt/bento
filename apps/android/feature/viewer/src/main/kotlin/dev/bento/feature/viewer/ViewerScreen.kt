@@ -2,6 +2,8 @@ package dev.bento.feature.viewer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,6 +31,8 @@ import dev.bento.feature.photos.MediaFormat
 import dev.bento.feature.photos.MediaSheetHost
 import dev.bento.feature.photos.TrackJank
 import dev.bento.feature.photos.date.EditDateResult
+import dev.bento.feature.viewer.editor.PhotoEditorHooks
+import dev.bento.feature.viewer.editor.PhotoEditorScreen
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.launch
 
@@ -90,7 +94,8 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
                 edits = ViewerEdits(
                     rotations = rotations,
                     onEditDate = { asset, result -> vm.editDate(asset, result, locale) },
-                    onRotate = vm::rotate
+                    onRotate = vm::rotate,
+                    editor = PhotoEditorHooks(load = vm::loadForEditing, save = vm::saveEditedCopy)
                 ),
                 motion = MotionHooks(player = { vm.motionPlayer }, play = vm::playMotion, stop = vm::stopMotion)
             )
@@ -126,7 +131,9 @@ class MotionHooks(val player: () -> Player?, val play: (AssetResponse) -> Unit, 
 class ViewerEdits(
     val rotations: Map<String, Int> = emptyMap(),
     val onEditDate: (AssetResponse, EditDateResult) -> Unit = { _, _ -> },
-    val onRotate: (AssetResponse) -> Unit = {}
+    val onRotate: (AssetResponse) -> Unit = {},
+    /** The photo editor's load and save; null hides `Editar`. */
+    val editor: PhotoEditorHooks? = null
 ) {
     fun rotationOf(asset: AssetResponse): Int = if (MediaFormat.isVideo(asset)) {
         0
@@ -212,28 +219,52 @@ fun ViewerContent(
         state.viewerSheet =
             ViewerSheet.EditDate
     })
-    ViewerFrame(
-        state = state,
-        pager = pager,
-        scope = scope,
-        pages = ViewerPages(
-            count = count,
-            assetAt = { assetAt(it) },
-            player = player,
-            animatedScope = animatedScope,
-            edits = edits,
-            motion = motion,
-            playingMotionId = motionAsset?.id?.takeIf { motionPlaying }
-        ),
-        info = info,
-        infoCallbacks = callbacks,
-        bars = ViewerBars(snackbar, actions, busy, navigation.back, motionAsset != null, onOffline, edits.onRotate),
-        modifier = modifier
-    )
+    Box(modifier.fillMaxSize()) {
+        ViewerFrame(
+            state = state,
+            pager = pager,
+            scope = scope,
+            pages = ViewerPages(
+                count = count,
+                assetAt = { assetAt(it) },
+                player = player,
+                animatedScope = animatedScope,
+                edits = edits,
+                motion = motion,
+                playingMotionId = motionAsset?.id?.takeIf { motionPlaying }
+            ),
+            info = info,
+            infoCallbacks = callbacks,
+            bars = ViewerBars(
+                snackbar,
+                actions,
+                busy,
+                navigation.back,
+                motionAsset != null,
+                onOffline,
+                edits.onRotate,
+                onEdit = edits.editor?.let { { asset: AssetResponse -> state.editing = asset } }
+            )
+        )
+        EditorOverlay(state, edits.editor)
+    }
 
     BackHandler(enabled = state.viewerSheet != null) { state.viewerSheet = null }
     ViewerSheetHost(state, current, info, actions, callbacks, player, edits.onEditDate)
     if (actions != null) MediaSheetHost(state.mediaSheet, actions, onClose = { state.mediaSheet = null })
+}
+
+/** The photo editor over the viewer while a photo is being edited. */
+@Composable
+private fun EditorOverlay(state: ViewerScreenState, editor: PhotoEditorHooks?) {
+    val editing = state.editing ?: return
+    if (editor == null) return
+    PhotoEditorScreen(
+        asset = editing,
+        hooks = editor,
+        onClose = { state.editing = null },
+        onSaved = { state.editing = null }
+    )
 }
 
 /** The shared-element transition into or out of the viewer is still running. */

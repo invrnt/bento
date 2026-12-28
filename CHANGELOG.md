@@ -20,10 +20,10 @@ turns `[Unreleased]` into the dated release section.
 - **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
   Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
   listens only on this computer unless you add `--allow-remote`, which requires a generated password.
-- **Desktop**, **Backend**: edit photos. Press Edit (or `E`) in the viewer to crop, rotate and flip, and to add arrows,
-  lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide something with a solid block or
-  pixelation. Everything stays movable with undo until you save. Bento saves a copy next to the original, encrypted
-  like any other photo; the original never changes.
+- **Desktop**, **Android**, **Backend**: edit photos. Press Edit (or `E` on desktop) in the viewer to crop, rotate and
+  flip, and to add arrows, lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide
+  something with a solid block or pixelation. Everything stays movable with undo until you save. Bento saves a copy
+  next to the original, encrypted like any other photo; the original never changes.
 - **Desktop**: play an album, Favoritos, a memory or the photos you are viewing as a full-screen slideshow, with
   a crossfade, 3, 5 or 10 seconds per photo, shuffle, and Space, arrow keys and Esc to control it.
 
@@ -32,6 +32,13 @@ turns `[Unreleased]` into the dated release section.
 - **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
   copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
   at the same moment, is kept, and a version deleted for good meanwhile does not come back.
+
+### Security
+
+- **CLI**: on computers without a system keychain, protect this device's key with a passphrase (`bento key protect`
+  or `bento setup --passphrase`), so a copy of the data folder no longer opens your Bento and your Telegram. Bento
+  asks for it when it starts; `bento setup` and `bento doctor` now warn when the key sits unprotected next to the
+  data ([#155](https://github.com/invrnt/bento/issues/155)).
 
 ## [0.7.1] - 2026-12-27
 

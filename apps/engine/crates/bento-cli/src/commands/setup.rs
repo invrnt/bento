@@ -79,6 +79,20 @@ pub async fn setup(ctx: &mut Context) -> Result<i32, CliError> {
             ],
         ));
     }
+    // Only this profile's own daemon keeps its device key in a file next to the data (no OS keychain here).
+    if target.kind == "daemon" {
+        let data_dir = ctx.profile.data_dir();
+        if ctx.flag_bool("passphrase") && crate::commands::key::key_state(&data_dir) != "protected" {
+            crate::commands::key::protect_key(ctx)?;
+            ctx.out.note(&t.t("key.protected"));
+        } else if interactive(ctx) && crate::commands::key::key_state(&data_dir) == "file" {
+            ctx.out.note(&t.t_with(
+                "setup.key_warning",
+                &[("path", data_dir.to_string_lossy().into_owned())],
+            ));
+        }
+        document.insert("device_key".into(), json!(crate::commands::key::key_state(&data_dir)));
+    }
     if health.get("storage_backend").and_then(Value::as_str) == Some("local") {
         let vault = ctx.api().await?.get("/vault", None).await?;
         document.insert("done".into(), json!(done));
@@ -245,6 +259,15 @@ pub fn commands() -> Vec<Command> {
                 "Desbloquea con el código de recuperación",
                 "CODE",
             ),
+            arg(
+                &["--passphrase"],
+                "Protect this device's key with a passphrase (computers without a system keychain)",
+                "Protege la clave de este equipo con una contraseña (equipos sin llavero del sistema)",
+                ArgOptions {
+                    action: Some("store_true"),
+                    ..Default::default()
+                },
+            ),
         ],
         output: "SetupState",
         hidden: false,
@@ -268,6 +291,9 @@ mod tests {
     fn setup_catalog_has_the_expected_flags() {
         let all = commands();
         let flags: Vec<&str> = all[0].args.iter().map(|item| item.flags[0]).collect();
-        assert_eq!(flags, vec!["--phone", "--code", "--join", "--recovery-code"]);
+        assert_eq!(
+            flags,
+            vec!["--phone", "--code", "--join", "--recovery-code", "--passphrase"]
+        );
     }
 }

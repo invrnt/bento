@@ -56,6 +56,7 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 | `bento logout [--yes]` | Telegram sign-out (keeps the local library). |
 | `bento whoami` | `AccountStatus.account`. |
 | `bento vault status` · `create` · `unlock --recovery-code CODE` | Vault lifecycle. `create` prints the recovery code once. |
+| `bento key status` · `protect` · `unprotect` | Optional passphrase for the device key of a profile without an OS keychain; `bento daemon start` asks for it on a terminal. |
 | `bento vault recovery rotate [--yes]` · `verify CODE` · `confirm LAST_GROUP` | Recovery kit management. |
 
 ### Devices and pairing (Stremio-like)
