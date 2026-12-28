@@ -495,9 +495,9 @@ pub async fn run(argv: Vec<String>, options: RunOptions) -> i32 {
         options.check,
     );
     let handler_refs: Vec<&str> = handler.iter().map(String::as_str).collect();
-    // `daemon run` handles SIGINT itself (orderly stop); everything else is interrupted by
+    // `daemon run` and `serve webdav` handle SIGINT themselves (orderly stop); everything else is interrupted by
     // Ctrl-C.
-    let owns_signals = handler_refs == ["daemon", "run"];
+    let owns_signals = handler_refs == ["daemon", "run"] || handler_refs == ["serve", "webdav"];
     let result = if owns_signals {
         Some(crate::commands::dispatch(&handler_refs, &mut ctx).await)
     } else {

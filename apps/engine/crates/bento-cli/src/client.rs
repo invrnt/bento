@@ -181,6 +181,17 @@ impl BentoClient {
 
     /// A streaming GET/POST whose body the caller reads with `Response::chunk()`; errors are mapped first.
     pub async fn stream(&self, method: &str, path: &str, params: Option<Value>) -> Result<Response, CliError> {
+        self.stream_with_headers(method, path, params, HeaderMap::new()).await
+    }
+
+    /// [`Self::stream`] with extra request headers (e.g. `Range`).
+    pub async fn stream_with_headers(
+        &self,
+        method: &str,
+        path: &str,
+        params: Option<Value>,
+        headers: HeaderMap,
+    ) -> Result<Response, CliError> {
         let method_upper = method.to_ascii_uppercase();
         let http_method = Method::from_bytes(method_upper.as_bytes())
             .map_err(|_| crate::errors::usage("Unknown HTTP method", Map::new()))?;
@@ -189,6 +200,7 @@ impl BentoClient {
         let response = self
             .http
             .request(http_method, url)
+            .headers(headers)
             .send()
             .await
             .map_err(|error| unreachable(&self.base_url, Some(transport_reason(&error))))?;

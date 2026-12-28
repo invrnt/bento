@@ -100,6 +100,7 @@ Bento folders are written with slashes, starting from the top: `/Documents/Invoi
 | Get it back from the trash | `bento trash`, then `bento trash restore …` |
 | Check that everything is uploaded | `bento status` or `bento activity` |
 | See your devices | `bento devices` |
+| Open your library in Explorer, Finder or rclone ([network drive](network-drive.md)) | `bento serve webdav` |
 | Help for any command | `bento --help`, `bento upload --help` |
 
 Good to know:

@@ -98,6 +98,7 @@ Las carpetas de Bento se escriben con barras, empezando por la raíz: `/Document
 | Recuperarlo de la papelera | `bento trash` y luego `bento trash restore …` |
 | Ver si está todo subido | `bento status` o `bento activity` |
 | Ver tus equipos | `bento devices` |
+| Abrir tu biblioteca en el Explorador, el Finder o rclone ([unidad de red](unidad-de-red.md)) | `bento serve webdav` |
 | Ayuda de cualquier orden | `bento --help`, `bento upload --help` |
 
 Bueno saber:

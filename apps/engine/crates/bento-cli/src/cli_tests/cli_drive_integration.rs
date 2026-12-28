@@ -14,14 +14,14 @@ use bento_infrastructure::settings::Settings;
 use crate::app::testing::{CliResult, invoke};
 use crate::desktop::launcher::{bind_loopback, build_headless_app, serve_on};
 
-struct LiveApi {
-    url: String,
-    root: tempfile::TempDir,
+pub(crate) struct LiveApi {
+    pub(crate) url: String,
+    pub(crate) root: tempfile::TempDir,
     stop: CancellationToken,
 }
 
 impl LiveApi {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let root = tempfile::tempdir().unwrap();
         let data_dir = root.path().join("data");
         let settings = Settings {
@@ -66,7 +66,7 @@ impl LiveApi {
     }
 
     /// `args` with `--json`; asserts exit 0 and returns the document.
-    async fn json(&self, args: &[&str]) -> Value {
+    pub(crate) async fn json(&self, args: &[&str]) -> Value {
         let mut argv = args.to_vec();
         argv.push("--json");
         let result = self.cli(&argv).await;

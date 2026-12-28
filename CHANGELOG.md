@@ -17,6 +17,9 @@ turns `[Unreleased]` into the dated release section.
 
 ### Added
 
+- **CLI**: `bento serve webdav` opens your library as a read-only network drive in Windows Explorer, macOS Finder,
+  Linux file managers and rclone: `Files` mirrors your drive and `Photos` lists your photos by year and month. It
+  listens only on this computer unless you add `--allow-remote`, which requires a generated password.
 - **Desktop**, **Android**, **Backend**: edit photos. Press Edit (or `E` on desktop) in the viewer to crop, rotate and
   flip, and to add arrows, lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide
   something with a solid block or pixelation. Everything stays movable with undo until you save. Bento saves a copy

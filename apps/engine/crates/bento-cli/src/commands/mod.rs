@@ -12,6 +12,7 @@ pub mod pairing;
 pub mod photos;
 pub mod runtime;
 pub mod search;
+pub mod serve;
 pub mod settings;
 pub mod setup;
 pub mod space_scope;
@@ -44,7 +45,7 @@ pub fn registry() -> &'static [Command] {
 }
 
 fn build_registry() -> Vec<Command> {
-    let groups: [fn() -> Vec<Command>; 23] = [
+    let groups: [fn() -> Vec<Command>; 24] = [
         setup::commands,
         account::commands,
         vault::commands,
@@ -52,6 +53,7 @@ fn build_registry() -> Vec<Command> {
         devices::commands,
         drive::commands,
         transfer_cmds::commands,
+        serve::commands,
         search::commands,
         photos::commands,
         trash::commands,
@@ -135,6 +137,8 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         ["upload"] => transfer_cmds::upload(ctx).await,
         ["download"] => transfer_cmds::download(ctx).await,
         ["cat"] => transfer_cmds::cat(ctx).await,
+        // serve
+        ["serve", "webdav"] => serve::webdav(ctx).await,
         // search
         ["find"] => search::find(ctx).await,
         // photos

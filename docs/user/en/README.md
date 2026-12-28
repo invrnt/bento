@@ -22,6 +22,7 @@ Español: [Guías de Bento](../es/README.md).
 - [Shared spaces](shared-spaces.md): a library in common with your family.
 - [Trash and space on this computer](trash-and-storage.md): get deleted items back and control how much space Bento uses.
 - [Bento from the terminal](cli.md): the `bento` command for servers, scripts and AI agents.
+- [Open Bento as a network drive](network-drive.md): browse your library in Explorer, Finder or rclone.
 
 ## Trust and help
 

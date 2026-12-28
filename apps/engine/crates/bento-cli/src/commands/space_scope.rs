@@ -31,6 +31,7 @@ pub const SPACE_COMMANDS: &[&str] = &[
     "upload",
     "download",
     "cat",
+    "serve webdav",
     "find",
     "photos timeline",
     "albums ls",
