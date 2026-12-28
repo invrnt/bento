@@ -2,7 +2,7 @@
 
 Design document for photo backup, organisation and the gallery.
 
-Goal: phone and computer photo backup that a non-technical person trusts on day one, and a gallery that holds its own next to the phone's stock gallery and Google Photos (editing tools aside). Concretely:
+Goal: phone and computer photo backup that a non-technical person trusts on day one, and a gallery that holds its own next to the phone's stock gallery and Google Photos (editing is the [photo editor](photo-editor.md)). Concretely:
 
 1. **Automatic backup** of the folders the person chooses. Camera folders are recommended and preselected. Everything else (WhatsApp, Telegram, memes, downloads, screenshots) is visible but opt-in, so junk is never uploaded by default.
 2. **Manual upload** from every surface (Fotos, Archivos, share sheet, web/desktop drag and drop), with the same background reliability as automatic backup.
@@ -129,7 +129,7 @@ Android first, then web/desktop.
 
 **Viewer**
 - Shared element, progressive quality (thumbnail → preview → original), zoom, swipe-down dismiss, swipe-up info, video with PiP; reverse shared-element into the tile on dismiss; Motion Photo plays on long-press and shows a `Movimiento` toggle; storage line shows `Subiendo… 64 %`; info sheet shows `Añadido desde Pixel de Ana`, the date with its zone and, when `taken_source` is estimated (filename, file mtime, upload), a muted "Fecha estimada por el nombre del archivo · Editar"; "Versión editada · la anterior está en la Papelera" (D4).
-- Rotate 90° as metadata-only orientation override (synced, no re-encode); the only image edit in scope.
+- Rotate 90° as metadata-only orientation override (synced, no re-encode). Crop, markup and redaction are the [photo editor](photo-editor.md), which saves a copy and never changes the original.
 
 **Recuerdos (D6)** — one compact, minimalist card at the top of Fotos on days with photos from the same date in earlier years: "Hace 3 años · 12 fotos". Built on the timeline index, no ML, dismissible, off switch in Ajustes.
 
@@ -138,6 +138,32 @@ Android first, then web/desktop.
 **Web/desktop Fotos** — cursor-paged virtualised grid (`features/photos/PhotoGrid.tsx`, no virtualization library), month index scrubber on the right, sticky headers, range selection with Shift-click, keyboard navigation (arrows, Enter, Space, Delete, Ctrl+A over the selection token), the same filters as Android, drag-and-drop upload, thumbhash placeholders, Recuerdos card, and the lightbox with arrow-key paging and the info panel with the photo metadata.
 
 **Web/desktop viewer** — the lightbox (`features/photos/PhotoLightbox.tsx`, `viewer/MediaStage.tsx`) gives every item a fixed box from its stored width and height (`viewer/fitBox.ts`: fit to the stage, never upscaled, rotation override swaps it) before any pixel arrives. Photos stack the ThumbHash, the 256 px grid thumbnail (already in the HTTP cache) and the 1600 px preview, which fades in only once loaded; a spinner appears if it takes over 400 ms. Videos use the custom player at the same fixed size with the 1024 px poster; it streams the original when it is on this device (`locally_available`), else the video's 720p playback copy (`playback_url`) when one exists, else the original, and if the copy fails to load it switches once to the original at the same position (`videoSourceFor` in `api/photos.ts`; no quality switch, "Download" always gives the original; see [video playback copies](../architecture/video-playback-copies.md)). Once the current preview loads, the previews of the next, previous, next + 1 and previous − 1 items are warmed two at a time (`viewer/usePreloadNeighbors.ts`; the poster for videos, never the whole stream), and the next and previous videos that stream from a playback copy get its first 1 MiB requested at low priority (`Range: bytes=0-1048575`, aborted when the neighbours change) so arrowing onto them starts at once.
+
+**Web/desktop slideshow (Presentación)** — `features/photos/slideshow/`. Started from an album or Favoritos (toolbar button: the whole view, paged from the timeline API 200 at a time, at most 2,000 photos), from the Recuerdos card (that memory's day, from its cursor) or from the viewer's toolbar (the same loaded list the viewer pages through, starting at the open photo; on exit the viewer comes back on the photo last shown). Full screen through the Fullscreen API (a full-window overlay when it is refused; leaving fullscreen from outside ends it), with a screen wake lock where available. It shows previews only, never originals, and leaves videos out (no muted playback: a slideshow is stills, the viewer plays videos). The next photo's preview is loaded and decoded before the move, so there is never a blank frame; a preview that fails is skipped in the direction of travel. Crossfade of 700 ms (a plain cut with `prefers-reduced-motion`); 3, 5 (default) or 10 s per photo, counted from when the photo is on screen; shuffle starts from the current photo; it loops at the end. Space plays/pauses (a focused control keeps Space), ← → move, Esc exits; the controls fade after 2 s without input while playing and return on mouse move or a key. The order, shuffle, timer and skipping live in `slideshowModel.ts` and `useSlideshow.ts`.
+
+**Limpieza (guided cleanup, web/desktop)** — Fotos › Limpieza (`/photos/cleanup`, a toolbar button on the main
+timeline) proposes what could go to the Papelera, in three reviews: **Fotos parecidas** (near-identical photos:
+bursts, re-sends, light edits), **Capturas de pantalla** older than 30 days grouped by local month, and **Videos
+grandes** biggest first. Each review is groups of thumbnails with a suggested selection: in a similar group the photo
+to keep (favourite first, then most pixels, biggest file, oldest capture) is marked "Mejor" and the others are
+preselected; old screenshots are preselected; videos are not. Favourites are never preselected. The footer shows how
+many items are chosen and the space they free; "Mover a la papelera" is the ordinary bulk trash (`POST /photos/bulk`,
+recoverable), never a permanent delete. Every tile is a real checkbox (keyboard and screen readers).
+- *Similarity.* A 64-bit difference hash (dHash: the 256 px thumbnail turned grey and area-averaged to 9×8, one bit per
+  "darker than its right neighbour") per photo, in the device-local table `asset_dhashes` (migration
+  `0021_asset_dhashes`, never synced; a `NULL` hash means the thumbnail could not be decoded). Photos at most 7 bits
+  apart (`SIMILAR_MAX_DISTANCE`, tuned by the tests in `bento-domain/src/cleanup.rs` and
+  `bento-adapters/src/media/perceptual_hash.rs`: re-encodes, a +25 brightness edit, a 2 % crop and a resize stay
+  within it, distinct scenes do not) join one group, transitively. Grouping compares only photos that share one of 8
+  bands of 8 bits (pigeonhole), so 50k photos stay well under a second; screenshots and videos are left out of it.
+- *Analysis.* Hashes are computed lazily: each `GET /photos/cleanup?kind=similar` hashes up to 300 unhashed photos
+  (at most 3 s, newest first, from the local or cached thumbnail, else its thumbnail pack) and returns how many are
+  `pending`; the page asks again while each call makes progress. A thumbnail that cannot be fetched now is skipped
+  until the engine restarts.
+- *Architecture.* Domain `cleanup.rs` (hash, distance, grouping, keep choice, screenshot months, limits), ports
+  `CleanupRepositoryPort` + `ThumbnailHashPort`, application `CleanupUseCases`, adapters `SQLiteCleanupRepository` +
+  `perceptual_hash.rs`, infrastructure `ThumbnailDhashReader`; web `features/cleanup` (model, `useCleanup`, page).
+- *Not yet.* Android, a background job that hashes the whole library ahead of time, hashing at thumbnail generation.
 
 **Performance proof** — the `product/android.md` §13 budgets are measured on a physical reference and floor device, plus a **side-by-side comparison** with the phone's stock gallery and Google Photos on the same device and the same 10k-item roll: cold start to grid, fling jank %, fast-scroll jump to 2019, time to first thumbnail after a fling, viewer open, 4K video start. The target is Bento within 1.2× of the best of the two on every row, or an accepted waiver.
 
@@ -178,6 +204,7 @@ Android first, then web/desktop.
 | `viewer.video.error` / `.retry` / `.download` | No se pudo reproducir el video / Reintentar / Descargar original |
 | `search.filter.device` | Dispositivo |
 | `memories.card` | Hace {years} años · {count} fotos |
+| `slideshow.start` / `.startFromHere` / `.playMemory` | Presentación / Presentación desde esta foto / Ver como presentación |
 
 Accessibility: every row/switch has a TalkBack label that includes count and size; classification hints are read after the label; the summary line is a polite live region; date/time pickers are the Material 3 accessible pickers; year view tiles read "Año 2019, 2.311 fotos".
 
@@ -218,7 +245,7 @@ Accessibility: every row/switch has a TalkBack label that includes count and siz
 
 ## Non-goals
 
-Photo editing beyond rotate and date/time (no filters, crop, retouch); face recognition and people (product non-goal); place names and reverse geocoding; maps view; video scrubbing thumbnails (deferred); migration, backfill or reorganisation of existing libraries; RAW formats other than DNG; iOS Live Photo pairing (no iOS app); shared albums and partner sharing (`product/telegram-first-experience.md` deferred); deleting phone originals automatically; two-way sync of deletions.
+Photo editing beyond rotate, date/time and the [photo editor](photo-editor.md)'s crop and markup (no filters, retouch); face recognition and people (product non-goal); place names and reverse geocoding; maps view; video scrubbing thumbnails (deferred); migration, backfill or reorganisation of existing libraries; RAW formats other than DNG; iOS Live Photo pairing (no iOS app); shared albums and partner sharing (`product/telegram-first-experience.md` deferred); deleting phone originals automatically; two-way sync of deletions.
 
 ## Risks
 

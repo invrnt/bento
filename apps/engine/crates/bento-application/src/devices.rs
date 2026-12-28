@@ -546,7 +546,7 @@ impl DeviceService {
             return Err(incomplete(&error.code));
         }
         if let Some(recorder) = self.vault.as_recovery_kit_recorder() {
-            recorder.remember_recovery_kit(&recovery_code, &wrap).await?;
+            recorder.remember_recovery_kit(&wrap).await?;
         }
         Ok(recovery_code)
     }

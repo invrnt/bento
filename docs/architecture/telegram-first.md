@@ -38,6 +38,7 @@ Secrets created at runtime (Telegram session, vault keyring, device private key)
 - `WrappedFileKeyStore` persists each named secret as `data/secure/<name>.bin` = AES-256-GCM(device_wrapping_key, value, aad=name), mode `0600`, atomic replace.
 - Desktop: Electron main generates a 32-byte `BENTO_DEVICE_WRAPPING_KEY` on first launch, stores it with `safeStorage`, and passes it to the engine sidecar in the spawn environment only.
 - Headless: `BENTO_DEVICE_WRAPPING_KEY` env var; if absent, generate `data/secure/wrapping.key` (`0600`) and report a `doctor` warning ("protege esta carpeta").
+- Headless with a passphrase (`bento key protect`, `bento setup --passphrase`): the key lives only as `data/secure/wrapping.key.sealed` = JSON `{version: 1, kdf: "argon2id", m_cost: 65536, t_cost: 3, p_cost: 1, salt, nonce, ciphertext}`, AES-256-GCM under Argon2id(passphrase), AAD `bento/v1/wrapping-key-sealed`. The sealed file is written and verified before the plain file is deleted. The engine takes the passphrase from `BENTO_KEY_PASSPHRASE` (moved out of the environment at start) or the file named by `BENTO_KEY_PASSPHRASE_FILE`; without one it fails closed with `key_locked`, and a wrong one is `key_passphrase_invalid`. `bento daemon start` asks for it on a terminal and hands it to the daemon.
 - Names: `telegram.session`, `vault.keyring`, `device.identity` (X25519 private key + device id), `pairing.pending` (transient).
 
 ## Vault Layout In Telegram
@@ -272,6 +273,10 @@ Why the relay flow stays host-confirmed only: SPAKE2 with the 40-bit code that t
 
 ### Phone sign-in ("Entrar con mi teléfono")
 
+> Turned off in the apps for now (`PHONE_MAILBOX_ENABLED` in `bento-http`, `PHONE_MAILBOX_SIGN_IN` in the web client,
+> `PhonePush.ENABLED` on Android): devices neither register in nor read mailboxes, and "Entrar con mi teléfono" goes
+> through the Sync-channel request after connecting Telegram. This section describes the protocol as built.
+
 The new device asks only for the Telegram phone number; the account's other devices get a push "¿Estás entrando en
 Bento?" and the person taps the number shown on the new screen. It reuses the reverse relay flow, so nothing new is
 trusted: SPAKE2 still authenticates both ends, and the mailbox only carries the code.
@@ -319,7 +324,7 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
   2. `account.ResetAuthorizationRequest(hash)`; if Telegram refuses because this session is too new, show "Podrás cerrarla desde Telegram › Dispositivos" and continue. This runs concurrently with step 3.
   3. Rotate: create `VMK_{e+1}`, post a `keys` message to Sync with `{epoch, grants: {device_id: seal_for_device(pub, keyring_json)}}` for every remaining active device, publish a new header wrapped with a **new recovery code**, and show the new recovery kit immediately (mandatory step).
   4. New data uses the new epoch. Copy explains that files the removed device already downloaded cannot be erased remotely.
-  5. The rotating device records the new code's kit check (`VaultService.remember_recovery_kit`), so the person can confirm that kit with its last group.
+  5. The rotating device records the new kit as not saved (`VaultService.remember_recovery_kit`); the person confirms it by typing the whole code back, which must open the new header's wrap.
   6. `GET /devices/removal` reports the running step (`keys`, `grants`, `recovery_kit`) so clients can show progress; each step's duration is logged (`bento.devices`).
 - Devices apply `keys` messages addressed to them and keep all epochs.
 - Removal is final for a device id: a host refuses to pair a guest whose `device_id` is removed in its registry or listed in `sync_state.removed_device_ids` (`pairing_device_removed`), checked before the emojis and again before the grant, and pairing never clears `removed_at`. The guest learns it through `rejected {reason: "device_removed"}` (relay) or `pair_reject {reason: "device_removed"}` (fallback) and must join again with a new identity.

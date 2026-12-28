@@ -84,8 +84,9 @@ class TrustJourneysTest {
         val spoken = journey.description("Código de recuperación: ")
         assertTrue("FLAG_SECURE on the kit", journey.secure())
         journey.capture("j01-4-kit-flag-secure")
-        val lastGroup = spoken.substringAfter(": ").split(", ").last().replace(" ", "")
-        journey.type("Último grupo del código", lastGroup)
+        val code = spoken.substringAfter(": ").split(", ").joinToString("") { it.replace(" ", "") }
+        journey.tap("Ya lo guardé")
+        journey.type("Código de recuperación", code)
         journey.waitText("Ir a mis fotos", 30_000)
         journey.capture("j01-5-done")
         journey.tap("Ir a mis fotos")

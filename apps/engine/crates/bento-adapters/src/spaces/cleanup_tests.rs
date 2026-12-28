@@ -64,6 +64,7 @@ INSERT INTO asset_ocr_checks (asset_id, checked_at) VALUES ('asset_{tag}', '{at}
 INSERT INTO asset_sources (asset_id, device_id, kind, label, added_at)
   VALUES ('asset_{tag}', 'dev_{n}', 'folder', 'Source {tag}', '{at}');
 INSERT INTO playback_copies (asset_id, state, attempts, updated_at) VALUES ('asset_{tag}', 'skipped', 0, '{at}');
+INSERT INTO asset_dhashes (asset_id, dhash, computed_at) VALUES ('asset_{tag}', {n}, '{at}');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('asset_{tag}', '{tag}', 'Text {tag}', '');
 INSERT INTO asset_fts (asset_id, title, text, metadata) VALUES ('purged_{tag}', '{tag}', 'Text {tag}', '');
 INSERT INTO asset_embeddings (id, asset_id, provider, vector_ref, dimensions, created_at, space_id)

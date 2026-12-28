@@ -1,6 +1,7 @@
 //! Infrastructure: settings, the composition root and process wiring.
 #![allow(dead_code, unused_imports, unused_variables)]
 
+pub mod cleanup;
 pub mod db;
 pub mod embedding_setup;
 pub mod loopback;

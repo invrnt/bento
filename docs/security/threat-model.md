@@ -24,7 +24,7 @@ learns how much a pseudonymous installation uses each feature, never files, name
 | Vault keyring (one random 256-bit master key per epoch) | Each device's key store; Telegram header, wrapped by the recovery code; per-device grants |
 | Device identity (X25519 private key) | Each device's key store |
 | Telegram session (MTProto authorization for the **whole** account) | Each device's key store |
-| Device wrapping key (unlocks the key store) | OS secret store (Keychain, DPAPI, Secret Service/KWallet, Android Keystore), or a 0600 file |
+| Device wrapping key (unlocks the key store) | OS secret store (Keychain, DPAPI, Secret Service/KWallet, Android Keystore), or a 0600 file, optionally sealed with a passphrase (Argon2id) |
 | Recovery code (160 bits) | Only with the person, on paper or in a password manager. Never stored on devices |
 | Pairing code (20-bit room name + 40-bit secret) | Shown on screen for at most 10 minutes |
 
@@ -313,8 +313,10 @@ you to compare again.
    rollback of recent changes, not disclosure).
 5. Approving a device grants it a full Telegram account session. Pairing is vulnerable to "scan my code" social
    engineering, and in the fallback flow to careless emoji confirmation.
-6. Headless and file-mode installs keep the wrapping key next to the data. Backups of the data folder are sensitive
-   ([#155](https://github.com/invrnt/bento/issues/155)).
+6. Headless and file-mode installs keep the wrapping key next to the data unless the person sets a passphrase
+   (`bento key protect`, [#155](https://github.com/invrnt/bento/issues/155)). Without one, backups of the data folder
+   are sensitive; with one, the daemon cannot start unattended after a reboot unless the passphrase is in a file
+   (`BENTO_KEY_PASSPHRASE_FILE`), which then needs the same care.
 7. Availability depends entirely on Telegram: no SLA, possible bans, possible revocation of the API id, and account
    deletion after inactivity.
 8. Desktop builds for Windows and macOS are not code-signed yet; verify them with the signed `SHA256SUMS`.
@@ -322,8 +324,6 @@ you to compare again.
 10. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
     (adversary 4).
 11. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
-12. Confirming a saved recovery kit only asks for its last group, so a kit copied with mistakes can pass the check
-    ([#154](https://github.com/invrnt/bento/issues/154)).
 
 ## Reporting
 

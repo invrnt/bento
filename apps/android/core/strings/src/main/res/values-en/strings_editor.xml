@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Photo editor; keep parity with values/strings_editor.xml. -->
+<resources>
+    <string name="editor_open">Edit</string>
+    <string name="editor_title">Edit photo</string>
+    <string name="editor_loading">Opening the photo…</string>
+    <string name="editor_load_error">This photo couldn’t be opened for editing.</string>
+    <string name="editor_cancel">Cancel</string>
+    <string name="editor_save">Save copy</string>
+    <string name="editor_saving">Saving…</string>
+    <string name="editor_saved">Copy saved next to the original</string>
+    <string name="editor_save_error">The copy couldn’t be saved. Try again.</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_delete">Remove</string>
+    <string name="editor_discard_title">Leave without saving?</string>
+    <string name="editor_discard_body">Your changes will be lost. The original photo doesn’t change.</string>
+    <string name="editor_discard">Leave without saving</string>
+    <string name="editor_keep_editing">Keep editing</string>
+    <string name="editor_filename_suffix">edited</string>
+    <string name="editor_tool_select">Select and move</string>
+    <string name="editor_tool_crop">Crop and rotate</string>
+    <string name="editor_tool_arrow">Arrow</string>
+    <string name="editor_tool_line">Line</string>
+    <string name="editor_tool_rect">Rectangle</string>
+    <string name="editor_tool_ellipse">Ellipse</string>
+    <string name="editor_tool_pen">Freehand</string>
+    <string name="editor_tool_highlighter">Highlighter</string>
+    <string name="editor_tool_text">Text</string>
+    <string name="editor_tool_marker">Number</string>
+    <string name="editor_tool_redact">Redact</string>
+    <string name="editor_color_0">Red</string>
+    <string name="editor_color_1">Orange</string>
+    <string name="editor_color_2">Yellow</string>
+    <string name="editor_color_3">Green</string>
+    <string name="editor_color_4">Blue</string>
+    <string name="editor_color_5">White</string>
+    <string name="editor_color_6">Black</string>
+    <string name="editor_size_0">Thin</string>
+    <string name="editor_size_1">Medium</string>
+    <string name="editor_size_2">Thick</string>
+    <string name="editor_fill">Fill</string>
+    <string name="editor_redact_solid">Block</string>
+    <string name="editor_redact_pixelate">Pixelate</string>
+    <string name="editor_crop_free">Free</string>
+    <string name="editor_crop_original">Original</string>
+    <string name="editor_crop_square">Square</string>
+    <string name="editor_crop_reset">Reset</string>
+    <string name="editor_rotate_left">Rotate left</string>
+    <string name="editor_rotate_right">Rotate right</string>
+    <string name="editor_flip">Flip</string>
+    <string name="editor_text_title">Add text</string>
+    <string name="editor_text_placeholder">Type…</string>
+    <string name="editor_text_done">Done</string>
+</resources>

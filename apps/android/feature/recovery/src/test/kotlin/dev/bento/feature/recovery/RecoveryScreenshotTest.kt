@@ -31,12 +31,22 @@ class RecoveryScreenshotTest {
         content
     )
 
-    private fun kit(ui: RecoveryKitUi, later: Boolean = true, typed: String = "") = shot(
+    private fun kit(ui: RecoveryKitUi, later: Boolean = true, typed: String = "", checking: Boolean = false) = shot(
         "kit-${ui.occasion.name.lowercase()}${ui.notice?.let {
             "-" + it.name.lowercase()
         }.orEmpty()}${ui.confirm.error?.let { "-" + it.name.lowercase() }.orEmpty()}"
     ) {
-        RecoveryKitContent(ui, {}, {}, {}, {}, {}, onLater = if (later) ({}) else null, typed = TextFieldState(typed))
+        RecoveryKitContent(
+            ui,
+            {},
+            {},
+            {},
+            {},
+            {},
+            onLater = if (later) ({}) else null,
+            typed = TextFieldState(typed),
+            initiallyChecking = checking
+        )
     }
 
     @Test fun kitFirstRun() = kit(RecoveryKitUi(code, KitOccasion.FirstRun))
@@ -51,8 +61,13 @@ class RecoveryScreenshotTest {
     @Test fun kitCopied() = kit(RecoveryKitUi(code, KitOccasion.FirstRun, notice = KitNotice.Copied))
 
     @Test fun kitMismatch() = kit(
-        RecoveryKitUi(code, KitOccasion.FirstRun, confirm = KitConfirmState(error = KitConfirmError.Mismatch)),
-        typed = "AAAA"
+        RecoveryKitUi(
+            code,
+            KitOccasion.FirstRun,
+            confirm = KitConfirmState(error = KitConfirmError.Mismatch, mismatchedGroup = 1)
+        ),
+        typed = "K7QN" + code.drop(4),
+        checking = true
     )
 
     @Test fun kitAfterRemoval() = kit(RecoveryKitUi(code, KitOccasion.NewAfterRemoval), later = false)

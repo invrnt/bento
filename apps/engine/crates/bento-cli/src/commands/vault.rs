@@ -89,28 +89,37 @@ pub fn show_recovery_code(ctx: &mut Context, code: &str, qr: Option<&Value>) {
     }
 }
 
-/// On a TTY, ask for the last group to prove the code was written down.
+/// A recovery code compared the way the engine reads it: no separators, upper case, Crockford aliases.
+fn normalized_code(code: &str) -> String {
+    code.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            other => other,
+        })
+        .collect()
+}
+
+/// On a TTY, ask for the whole code back, as written down, to prove the kit was saved without mistakes.
 pub async fn confirm_kit(ctx: &mut Context, code: &str) -> Result<Option<Map<String, Value>>, CliError> {
     if !ctx.out.interactive() || ctx.out.json_mode {
         return Ok(None);
     }
     let t = ctx.t;
-    let expected = code.rsplit('-').next().unwrap_or(code).to_uppercase();
+    let expected = normalized_code(code);
     for _ in 0..3 {
-        let answer = ctx
-            .out
-            .prompt(&t.t("recovery.confirm_prompt"), false)?
-            .trim()
-            .to_uppercase();
+        let answer = ctx.out.prompt(&t.t("recovery.confirm_prompt"), false)?;
+        let answer = answer.trim();
         if answer.is_empty() {
             ctx.out.note(&t.t("recovery.confirm_later"));
             return Ok(None);
         }
-        if answer == expected {
+        if normalized_code(answer) == expected {
             let confirmed = ctx
                 .api()
                 .await?
-                .post("/vault/recovery-code/confirm", Some(json!({"last_group": answer})))
+                .post("/vault/recovery-code/confirm", Some(json!({"recovery_code": answer})))
                 .await?;
             return Ok(Some(obj(confirmed)));
         }
@@ -203,13 +212,13 @@ pub async fn verify(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 pub async fn confirm(ctx: &mut Context) -> Result<i32, CliError> {
-    let last_group = ctx.flag_str("last_group").unwrap_or_default();
+    let code = ctx.flag_str("code").unwrap_or_default();
     let vault = ctx
         .api()
         .await?
         .post(
             "/vault/recovery-code/confirm",
-            Some(json!({"last_group": last_group.trim()})),
+            Some(json!({"recovery_code": code.trim()})),
         )
         .await?;
     ctx.out.result(&vault, |out: &mut Output, _doc: &Value| {
@@ -323,15 +332,15 @@ pub fn commands() -> Vec<Command> {
         ),
         command(
             &["vault", "recovery", "confirm"],
-            "Mark the kit as saved (last group of the code)",
-            "Marca el kit como guardado (último grupo del código)",
+            "Mark the kit as saved (type the whole code)",
+            "Marca el kit como guardado (escribe el código completo)",
             true,
             vec![arg(
-                &["last_group"],
-                "Last group of the code",
-                "Último grupo del código",
+                &["code"],
+                "Recovery code, as written in the kit",
+                "Código de recuperación, tal como está en el kit",
                 ArgOptions {
-                    metavar: Some("LAST_GROUP"),
+                    metavar: Some("CODE"),
                     ..Default::default()
                 },
             )],
@@ -363,8 +372,8 @@ mod tests {
     }
 
     #[test]
-    fn last_group_is_compared_case_insensitively() {
-        let code = "ab12-cd34-ef56";
-        assert_eq!(code.rsplit('-').next().unwrap_or(code).to_uppercase(), "EF56");
+    fn codes_are_compared_without_separators_case_or_crockford_aliases() {
+        assert_eq!(normalized_code("ab1o-cd34 ef5l"), "AB10CD34EF51");
+        assert_eq!(normalized_code(" ABIO CD34-EF5L "), normalized_code("ab10-cd34-ef51"));
     }
 }

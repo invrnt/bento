@@ -401,6 +401,20 @@ impl PhotosUseCases {
         Ok(updated)
     }
 
+    /// A copy saved from the photo editor (`docs/design/photo-editor.md`) takes the capture time of the photo it was
+    /// edited from, so it sits next to it in the timeline (and, when AUTO, in the same month folder). The original is
+    /// not touched. Both are read again here, after the copy's ingestion, so no field read earlier is written back.
+    pub async fn adopt_edited_copy(&self, original_id: &str, copy_id: &str) -> Result<Asset, DomainError> {
+        let original = self.require_asset(original_id).await?;
+        let copy = self.require_asset(copy_id).await?;
+        if copy.id == original.id {
+            return Ok(copy);
+        }
+        require_same_space(&original.space_id, &copy.space_id)?;
+        self.spaces.require_writable(&copy.space_id).await?;
+        self.apply_capture(copy, &current_capture(&original)).await
+    }
+
     /// Days of earlier years with the same local `MM-DD` as `today`: one per year, at least
     /// `MEMORY_MIN_COUNT` items, newest year first, at most `MEMORY_MAX_YEARS`.
     pub async fn memories(&self, today: NaiveDate, scope: &SpaceScope) -> Result<Vec<MemoryDay>, DomainError> {
@@ -824,6 +838,51 @@ mod tests {
             assets.calls.lock().clone(),
             vec![json!({"month_day": "11-29", "before_year": 2026, "limit_years": 10})]
         );
+    }
+
+    #[tokio::test]
+    async fn an_edited_copy_takes_the_capture_time_of_its_original_and_leaves_it_untouched() {
+        let original = photo(
+            "orig",
+            at(2026, 11, 29, 0, 0),
+            PhotoOptions {
+                taken_local: Some("2019-07-14T18:05:00.000000"),
+                ..Default::default()
+            },
+        );
+        let mut copy = photo(
+            "copy",
+            at(2026, 11, 29, 0, 0),
+            PhotoOptions {
+                filename: "IMG_1 (editada).jpg",
+                taken_local: Some("2026-11-29T00:00:00.000000"),
+                sha: 'b',
+                ..Default::default()
+            },
+        );
+        copy.metadata.taken_source = Some(CaptureSource::Upload);
+        let assets = Assets::with(vec![original.clone(), copy]);
+        let manifest = Manifest::new();
+        let photos = PhotosUseCases::new(
+            assets.clone(),
+            Albums::with(vec![]),
+            Clock::at(at(2026, 11, 29, 0, 0)),
+            PhotosUseCasesOptions {
+                manifest: Some(manifest.clone()),
+                ..Default::default()
+            },
+        );
+
+        let adopted = photos.adopt_edited_copy("orig", "copy").await.unwrap();
+
+        assert_eq!(adopted.id, "copy");
+        assert_eq!(adopted.metadata.taken_local, original.metadata.taken_local);
+        assert_eq!(adopted.metadata.taken_offset_min, original.metadata.taken_offset_min);
+        assert_eq!(adopted.metadata.taken_source, Some(CaptureSource::ExifOffset));
+        assert_eq!(assets.get_now("orig").unwrap(), original);
+        let events = manifest.events.lock().clone();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].2, "copy");
     }
 
     #[tokio::test]

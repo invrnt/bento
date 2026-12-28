@@ -80,7 +80,7 @@ class ProcessDeathUploadTest {
                 endpoint,
                 "POST",
                 "/api/vault/recovery-code/confirm",
-                "{\"last_group\":\"${code.substringAfterLast('-')}\"}"
+                "{\"recovery_code\":\"$code\"}"
             )
         }
     }

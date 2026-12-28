@@ -638,12 +638,15 @@ pub static ES: &[(&str, &str)] = &[
     ("recovery.qr_title", "También puedes guardar este QR:"),
     (
         "recovery.confirm_prompt",
-        "Escribe el último grupo del código para confirmar que lo guardaste (Enter para más tarde):",
+        "Escribe el código completo, tal como lo guardaste, para confirmar que está bien copiado (Enter para más tarde):",
     ),
-    ("recovery.confirm_mismatch", "No coincide. Revisa el último grupo."),
+    (
+        "recovery.confirm_mismatch",
+        "No coincide. Revisa cada grupo del código.",
+    ),
     (
         "recovery.confirm_later",
-        "Puedes confirmarlo después con `bento vault recovery confirm ÚLTIMO_GRUPO`.",
+        "Puedes confirmarlo después con `bento vault recovery confirm CÓDIGO`.",
     ),
     (
         "recovery.confirm_rotate",
@@ -653,6 +656,44 @@ pub static ES: &[(&str, &str)] = &[
     ("recovery.valid", "El código es válido."),
     ("recovery.invalid", "El código no es válido."),
     ("recovery.confirmed", "Kit de recuperación confirmado."),
+    ("key.passphrase_prompt", "Contraseña de la clave de este equipo:"),
+    (
+        "key.passphrase_current",
+        "Contraseña actual de la clave de este equipo:",
+    ),
+    ("key.passphrase_new", "Nueva contraseña (mínimo 8 caracteres):"),
+    ("key.passphrase_repeat", "Repítela:"),
+    (
+        "key.passphrase_wrong",
+        "Esa contraseña no abre la clave de este equipo.",
+    ),
+    ("key.passphrase_short", "Usa al menos 8 caracteres."),
+    ("key.passphrase_differ", "No coinciden. Inténtalo otra vez."),
+    (
+        "key.protected",
+        "La clave de este equipo quedó protegida. Bento pedirá la contraseña cada vez que arranque: tras un reinicio, ejecuta `bento daemon start`. Si la olvidas, entra de nuevo con tu kit de recuperación.",
+    ),
+    (
+        "key.unprotected",
+        "Se quitó la contraseña. La clave vuelve a estar en un archivo junto a los datos.",
+    ),
+    (
+        "key.state.protected",
+        "La clave de este equipo está protegida con una contraseña.",
+    ),
+    (
+        "key.state.file",
+        "La clave de este equipo está en un archivo junto a los datos. Protégela con `bento key protect`.",
+    ),
+    ("key.state.none", "Este perfil aún no tiene clave."),
+    (
+        "service.key_protected",
+        "La clave de este equipo tiene contraseña, así que el servicio no puede arrancar solo tras un reinicio. Ejecuta `bento daemon start` para escribirla, o guarda la contraseña en un archivo fuera de la carpeta de datos y apunta BENTO_KEY_PASSPHRASE_FILE a él.",
+    ),
+    (
+        "setup.key_warning",
+        "Este equipo no tiene llavero del sistema: tus claves y tu sesión de Telegram están en {path}. Quien copie esa carpeta (por ejemplo, en un respaldo) puede abrir tu nube. Protégela con `bento key protect` o no la respaldes sin cifrar.",
+    ),
     ("pair.code_title", "Código para añadir otro dispositivo:"),
     ("pair.code_how", "En el otro equipo ejecuta:  bento join {code}"),
     (
@@ -921,8 +962,9 @@ pub static ES: &[(&str, &str)] = &[
     ("doctor.profile", "Perfil"),
     (
         "doctor.detail.file_based_wrapping_key",
-        "guardada en un archivo (no hay llavero del sistema en este equipo)",
+        "guardada en un archivo (no hay llavero del sistema en este equipo); protégela con `bento key protect`",
     ),
+    ("doctor.detail.passphrase_protected_key", "protegida con contraseña"),
     ("doctor.detail.not_configured", "sin configurar"),
     ("doctor.detail.configured", "configurado"),
     ("col.space", "ESPACIO"),
@@ -1620,12 +1662,15 @@ pub static EN: &[(&str, &str)] = &[
     ("recovery.qr_title", "You can also save this QR:"),
     (
         "recovery.confirm_prompt",
-        "Type the last group of the code to confirm you saved it (Enter for later):",
+        "Type the whole code, as you saved it, to confirm it was copied right (Enter for later):",
     ),
-    ("recovery.confirm_mismatch", "It does not match. Check the last group."),
+    (
+        "recovery.confirm_mismatch",
+        "It does not match. Check every group of the code.",
+    ),
     (
         "recovery.confirm_later",
-        "You can confirm it later with `bento vault recovery confirm LAST_GROUP`.",
+        "You can confirm it later with `bento vault recovery confirm CODE`.",
     ),
     (
         "recovery.confirm_rotate",
@@ -1635,6 +1680,38 @@ pub static EN: &[(&str, &str)] = &[
     ("recovery.valid", "The code is valid."),
     ("recovery.invalid", "The code is not valid."),
     ("recovery.confirmed", "Recovery kit confirmed."),
+    ("key.passphrase_prompt", "Passphrase of this device's key:"),
+    ("key.passphrase_current", "Current passphrase of this device's key:"),
+    ("key.passphrase_new", "New passphrase (at least 8 characters):"),
+    ("key.passphrase_repeat", "Repeat it:"),
+    (
+        "key.passphrase_wrong",
+        "That passphrase does not open this device's key.",
+    ),
+    ("key.passphrase_short", "Use at least 8 characters."),
+    ("key.passphrase_differ", "They don't match. Try again."),
+    (
+        "key.protected",
+        "This device's key is protected. Bento asks for the passphrase every time it starts: after a restart, run `bento daemon start`. If you forget it, join again with your recovery kit.",
+    ),
+    (
+        "key.unprotected",
+        "The passphrase was removed. The key is back in a file next to the data.",
+    ),
+    ("key.state.protected", "This device's key is protected by a passphrase."),
+    (
+        "key.state.file",
+        "This device's key is in a file next to the data. Protect it with `bento key protect`.",
+    ),
+    ("key.state.none", "This profile has no key yet."),
+    (
+        "service.key_protected",
+        "This device's key has a passphrase, so the service cannot start by itself after a restart. Run `bento daemon start` to type it, or keep the passphrase in a file outside the data folder and point BENTO_KEY_PASSPHRASE_FILE at it.",
+    ),
+    (
+        "setup.key_warning",
+        "This computer has no system keychain: your keys and your Telegram session are in {path}. Anyone who copies that folder (a backup, for example) can open your cloud. Protect it with `bento key protect`, or don't back it up unencrypted.",
+    ),
     ("pair.code_title", "Code to add another device:"),
     ("pair.code_how", "On the other computer run:  bento join {code}"),
     ("pair.show_code_title", "Code to add this device to your Bento:"),
@@ -1897,8 +1974,9 @@ pub static EN: &[(&str, &str)] = &[
     ("doctor.profile", "Profile"),
     (
         "doctor.detail.file_based_wrapping_key",
-        "stored in a file (no OS keychain on this machine)",
+        "stored in a file (no OS keychain on this machine); protect it with `bento key protect`",
     ),
+    ("doctor.detail.passphrase_protected_key", "protected by a passphrase"),
     ("doctor.detail.not_configured", "not configured"),
     ("doctor.detail.configured", "configured"),
     ("col.space", "SPACE"),
@@ -2295,6 +2373,18 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
     ("vault_not_found", "Tu nube Bento todavía no existe"),
     ("locked", "Este dispositivo aún no tiene acceso a tu nube"),
     ("vault_locked", "Este dispositivo aún no tiene acceso a tu nube"),
+    (
+        "key_locked",
+        "La clave de este equipo está protegida con una contraseña. Ejecuta `bento daemon start` en una terminal para escribirla",
+    ),
+    (
+        "key_passphrase_invalid",
+        "Esa contraseña no abre la clave de este equipo",
+    ),
+    (
+        "key_passphrase_too_short",
+        "La contraseña necesita al menos 8 caracteres",
+    ),
     ("device_removed", "Otro dispositivo quitó este de tu nube"),
     ("telegram_not_available", "Esta instalación no puede usar Telegram"),
     ("telegram_not_configured", "Telegram no está configurado en este Bento"),
@@ -2521,6 +2611,15 @@ pub static ERRORS_EN: &[(&str, &str)] = &[
     ("vault_not_found", "Your Bento cloud does not exist yet"),
     ("locked", "This device has no access to your cloud yet"),
     ("vault_locked", "This device has no access to your cloud yet"),
+    (
+        "key_locked",
+        "This device's key is protected by a passphrase. Run `bento daemon start` in a terminal to type it",
+    ),
+    (
+        "key_passphrase_invalid",
+        "That passphrase does not open this device's key",
+    ),
+    ("key_passphrase_too_short", "The passphrase needs at least 8 characters"),
     ("device_removed", "Another device removed this one from your cloud"),
     ("telegram_not_available", "This installation cannot use Telegram"),
     ("telegram_not_configured", "Telegram is not configured in this Bento"),

@@ -25,27 +25,31 @@ class RecoveryViewModelsTest {
     @Test
     fun kitMismatchIsCaughtLocallyWithoutACall() = runTest(main.dispatcher) {
         val vm = RecoveryKitViewModel(vault)
-        vm.confirm(code, "AAAA")
+        vm.confirm(code, "AAAA" + code.drop(4))
         advanceUntilIdle()
         assertEquals(KitConfirmError.Mismatch, vm.state.value.error)
+        assertEquals(1, vm.state.value.mismatchedGroup)
         assertEquals(0, api.calls.size)
     }
 
     @Test
-    fun kitConfirmSendsOnlyTheLastGroup() = runTest(main.dispatcher) {
+    fun kitConfirmSendsTheWholeCodeAsTyped() = runTest(main.dispatcher) {
         api.on("POST /api/vault/recovery-code/confirm") { TrustFixtures.vault(saved = true) }
         val vm = RecoveryKitViewModel(vault)
-        vm.confirm(code, "yprt")
+        vm.confirm(code, code.lowercase())
         advanceUntilIdle()
         assertTrue(vm.state.value.confirmed)
-        assertEquals("""{"last_group":"YPRT"}""", api.calls.single().body)
+        assertEquals(
+            """{"recovery_code":"K7QM-3XRA-9TQW-PEBZ-0F4H-CNDV-8GMJ-2KS6-YPRT"}""",
+            api.calls.single().body
+        )
     }
 
     @Test
     fun kitConfirmFailureIsRetryable() = runTest(main.dispatcher) {
         api.fail("POST /api/vault/recovery-code/confirm", 503, "telegram_network")
         val vm = RecoveryKitViewModel(vault)
-        vm.confirm(code, "YPRT")
+        vm.confirm(code, code)
         advanceUntilIdle()
         assertEquals(KitConfirmError.Failed, vm.state.value.error)
         assertFalse(vm.state.value.confirming)

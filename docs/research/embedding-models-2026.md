@@ -203,3 +203,56 @@ The fixture is 200 synthetic documents shaped like Bento content: invoices for s
   - PRs #30054 and #29556, issues #30195, #30082, #15874 and #17635
   - releases `b11454` and `b12777`
 - Immich CLIP/SigLIP multilingual table: https://github.com/immich-app/immich/blob/main/docs/docs/features/searching.md
+
+## Re-check (2026-12-28): is there a better default than EmbeddingGemma 2?
+
+Question from the maintainer: is there a newer embedding model that beats EG2, for new users or for people who choose to upgrade? The bar for switching the default is "better on practically every axis" (Spanish and English quality, download size, RAM, CPU speed, license), not a leaderboard rank.
+
+**Answer: no.** Nothing released since the 2026-11-26 research beats EG2 on quality and cost together. The default and the manifest stay as they are.
+
+### New or re-examined candidates (Hugging Face API and model cards, checked 2026-12-28)
+
+| Model | Released | License | Verdict |
+|---|---|---|---|
+| `microsoft/harrier-oss-v1-0.6b` | 2026-03 | MIT | MMTEB 69.0 (self-reported), the top sub-1B multilingual score. Qwen3 backbone; community GGUF only. **Measured below.** |
+| `microsoft/harrier-oss-v1-270m` | 2026-03 | MIT tag on a Gemma 3 backbone (Gemma ToU flow-down unclear, §Licenses) | Same size class as EG2's text path. **Measured below.** |
+| `ibm-granite/granite-embedding-97m-multilingual-r2` | 2026-04 | Apache-2.0 (tokenizer derived from GPT-OSS, not Gemma, unlike the 311m) | 97M params, 384 dims, MTEB multilingual retrieval 59.6. **Measured below.** |
+| `mistralai/Mistral-Multimodal-Embed-1B` ("Clipstral") | 2026-11-18 | Apache-2.0 | CLIP-style image/video ↔ text dual encoder, 1.24B params (783M text tower), PyTorch custom code, no GGUF. Its card puts documents and OCR out of scope, so it cannot replace the text model. Its image retrieval (80.2 R@1 vs 75.8 for EG2 under Mistral's protocol) makes it a possible plan B for photo search only, next to SigLIP2. |
+| `tencent/WeMM-Embedding-Omni-0.9B` | 2026-12-07 | Apache-2.0 | Official GGUF, but the language file alone is 1.27 GB at Q8_0 (+205 MB vision), it needs a pinned llama.cpp revision and a Python front end for media, and text is its weakest area (MMEB-v3 text 45.6). Not measured: heavier than EG2 on every axis that matters here. |
+| `jinaai/jina-embeddings-v5.1-omni-nano` / `-small` | 2026-11 | CC BY-NC 4.0 | Excluded (non-commercial), like v5. |
+| `Linkup-Platform/linkup-racine-dense` | 2026-12-12 | Apache-2.0 | English only. Excluded. |
+| `nvidia/Nemotron-3-Embed-1B`, `LiquidAI/LFM2.5-Embedding-350M` | 2026-06/07 | NVIDIA / LFM custom licenses | Excluded (license). |
+| `google/embeddinggemma-2` | | | No new revision: `main` is still `f9972ac2` and `ggml-org/embeddinggemma-2-GGUF` is still `6ea3e3a3`, the manifest pins. |
+
+### Measured (2026-12-28, cloud container, CPU only)
+
+- Machine: Intel Xeon @ 2.10 GHz, 4 vCPU, 15 GiB RAM, no GPU. It is slower than the 5800H of §Measured, so compare models within this table, not across tables.
+- Runtime: official `llama-b12777-bin-ubuntu-x64`, the server flags of §Measured (`-c 2048 -ub 2048 -b 2048 -np 1 -t 4`), batches of 8, and each model's own prompts and pooling from its card (EG2: manifest templates, mean; Harrier: `web_search_query` instruction, last token; Granite: no prompt, CLS). `/tokenize` showed the expected BOS/EOS for every GGUF.
+- Files: EG2 is the pinned Q8_0 (sha256 matched the manifest). The others are community Q8_0 conversions (`mradermacher/harrier-oss-v1-0.6b-GGUF`, `mykor/harrier-oss-v1-270m-GGUF`, `mykor/granite-embedding-97m-multilingual-r2-GGUF`); none has an official GGUF.
+- Fixture: the spike's 200 documents and 42 queries (recovered from git history at `06963c12`), plus 36 harder queries written for this check: 18 Spanish paraphrases with no shared keywords («lo que debo al banco por la casa» → the mortgage deed), 12 en→es and 6 es→en. Raw output: `scripts/spikes/smart-search/results-2026-12-28.json`.
+
+| | **EG2 Q8_0 (768)** | Harrier 0.6B Q8_0 (1024) | Harrier 270M Q8_0 (640) | Granite 97M R2 Q8_0 (384) |
+|---|---|---|---|---|
+| Download | 310 MB | 639 MB | 292 MB | **115 MB** |
+| RSS idle / peak | 588 / 646 MiB | 1,578 / 1,613 MiB | 681 / 702 MiB | **256 / 273 MiB** |
+| Query p50 / p95 | 19.5 / 23.5 ms | 72.5 / 77.2 ms | 18.3 / 23.5 ms | **6.8 / 10.0 ms** |
+| Short docs/s | 17.9 | 8.1 | 33.0 | **77.4** |
+| ~440-token chunks/s | 2.24 | 0.93 | 3.58 | **11.4** |
+| Base set (42) recall@5 / MRR | **0.995 / 0.988** | 0.971 / 0.954 | 0.924 / 0.898 | 0.924 / 0.757 |
+| Hard set (36) recall@5 / MRR | **0.972 / 0.977** | 0.917 / 0.880 | 0.861 / 0.822 | 0.833 / 0.721 |
+| Hard set MRR: es / en→es / es→en | **0.954 / 1.000 / 1.000** | 0.896 / 0.917 / 0.757 | 0.843 / 0.776 / 0.852 | 0.709 / 0.674 / 0.848 |
+| License | Apache-2.0 (+ D2 card line) | MIT | MIT tag, Gemma 3 base | Apache-2.0 |
+| Photo search in the same space | **yes (mmproj)** | no | no | no |
+
+- **Harrier 0.6B**: its leaderboard lead does not carry over to Bento-like content, as with Qwen3-0.6B in §Measured. Lower quality, 2.6× the RAM, 3.7× slower queries, 2.4× slower indexing and twice the download.
+- **Harrier 270M**: indexes 1.6× faster than EG2 with the same query latency, but quality is clearly lower, RAM is higher and the Gemma-backbone license question remains. Not a replacement.
+- **Granite 97M R2**: 3-5× faster, 2.3× less RAM and a third of the download, but MRR drops from 0.988 to 0.757 on the base set (month-specific invoices and payslips rank 30th-40th). Too large a quality loss for the default. It is the smallest permissive option if a low-end tier is ever needed.
+- EG2 at 512 and 256 dims on the hard set: recall@5 0.972 / 0.917, MRR 0.938 / 0.927, which supports D9 (768).
+
+### If a better model appears later
+
+The upgrade path exists and needs no new design:
+
+- A new default is a manifest entry. New users get it. Existing installs keep their model; Settings offers the update, and the switch is a blue/green re-embed into a new space (`design/smart-search.md` §Re-indexing). Nobody is forced to re-index.
+- Devices of one library on different models: every vector carries `space_id`. Peer vectors from another space are stored but not indexed, so each device still searches what it embedded itself but cannot use the other devices' vectors until it moves to the same space. The query-only Android track (design doc §Android) needs the desktops of a library on one space, because the phone embeds the query with a single model.
+- Before switching a default, re-run this comparison on the same fixture. The cross-language queries are where models differ most.

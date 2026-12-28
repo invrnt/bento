@@ -1,4 +1,5 @@
 import { enBase } from "./en/base";
+import { enCleanup } from "./en/cleanup";
 import { enDownloads } from "./en/downloads";
 import { enDriveFilters } from "./en/driveFilters";
 import { enDriveNav } from "./en/driveNav";
@@ -14,8 +15,10 @@ import { enMenusDrive } from "./en/menusDrive";
 import { enMenusLists } from "./en/menusLists";
 import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
+import { enPhotoEditor } from "./en/photoEditor";
 import { enPhotos } from "./en/photos";
 import { enShortcuts } from "./en/shortcuts";
+import { enSlideshow } from "./en/slideshow";
 import { enSpacesBackup } from "./en/spacesBackup";
 import { enSpacesCore } from "./en/spacesCore";
 import { enSpacesJoin } from "./en/spacesJoin";
@@ -26,6 +29,7 @@ import { enTakeout } from "./en/takeout";
 import { enTelemetry } from "./en/telemetry";
 import { enUpdatePrompt } from "./en/updatePrompt";
 import { enWork } from "./en/work";
+import { esCleanup } from "./es/cleanup";
 import { esDownloads } from "./es/downloads";
 import { esDriveFilters } from "./es/driveFilters";
 import { esDriveNav } from "./es/driveNav";
@@ -41,8 +45,10 @@ import { esMenusDrive } from "./es/menusDrive";
 import { esMenusLists } from "./es/menusLists";
 import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
+import { esPhotoEditor } from "./es/photoEditor";
 import { esPhotos } from "./es/photos";
 import { esShortcuts } from "./es/shortcuts";
+import { esSlideshow } from "./es/slideshow";
 import { esSpacesBackup } from "./es/spacesBackup";
 import { esSpacesCore } from "./es/spacesCore";
 import { esSpacesJoin } from "./es/spacesJoin";
@@ -662,6 +668,7 @@ export const es = {
   ...esOnboarding,
   ...esEveryday,
   ...esPhotos,
+  ...esCleanup,
   ...esMenusDrive,
   ...esMenusPhotos,
   ...esMenusAlbums,
@@ -680,6 +687,8 @@ export const es = {
   ...esTelemetry,
   ...esDownloads,
   ...esTakeout,
+  ...esSlideshow,
+  ...esPhotoEditor,
   ...esSpacesCore,
   ...esSpacesPeople,
   ...esSpacesJoin,
@@ -697,6 +706,7 @@ export const en: Record<MessageKey, string> = {
   ...enOnboarding,
   ...enEveryday,
   ...enPhotos,
+  ...enCleanup,
   ...enMenusDrive,
   ...enMenusPhotos,
   ...enMenusAlbums,
@@ -715,6 +725,8 @@ export const en: Record<MessageKey, string> = {
   ...enTelemetry,
   ...enDownloads,
   ...enTakeout,
+  ...enSlideshow,
+  ...enPhotoEditor,
   ...enSpacesCore,
   ...enSpacesPeople,
   ...enSpacesJoin,

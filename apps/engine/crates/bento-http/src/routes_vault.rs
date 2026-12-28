@@ -85,13 +85,6 @@ impl std::fmt::Debug for RecoveryCodeRequest {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct LastGroupRequest {
-    pub last_group: String,
-}
-
-impl Validate for LastGroupRequest {}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct VerifyResponse {
     pub valid: bool,
@@ -156,11 +149,11 @@ pub async fn rotate_recovery_code(State(state): State<AppState>, headers: Header
 pub async fn confirm_recovery_kit(
     State(state): State<AppState>,
     headers: HeaderMap,
-    ValidJson(body): ValidJson<LastGroupRequest>,
+    ValidJson(body): ValidJson<RecoveryCodeRequest>,
 ) -> Response {
     let result = async {
         vault_service(&state)
-            .confirm_recovery_kit(_bounded(&body.last_group, 128)?)
+            .confirm_recovery_kit(_bounded(&body.recovery_code, 128)?)
             .await
     }
     .await;

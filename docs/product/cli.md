@@ -50,13 +50,14 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 | Command | Behavior |
 |---|---|
-| `bento setup [--phone NUMBER] [--join CODE] [--recovery-code CODE]` | Guided, resumable from any step: start/locate Bento → Telegram sign-in (QR rendered in the terminal with Unicode half blocks; `--phone` for code login) → if the account has no vault create it and print the recovery code once (asks to confirm the last group on a TTY) → if the account has a vault and this device is locked, offer pairing (`--join CODE`), fallback request, or `--recovery-code` → offer backup suggestions on a TTY. JSON mode runs non-interactively and returns the current `step` plus `next` actions instead of prompting. |
+| `bento setup [--phone NUMBER] [--join CODE] [--recovery-code CODE]` | Guided, resumable from any step: start/locate Bento → Telegram sign-in (QR rendered in the terminal with Unicode half blocks; `--phone` for code login) → if the account has no vault create it and print the recovery code once (asks for the whole code back on a TTY to confirm it) → if the account has a vault and this device is locked, offer pairing (`--join CODE`), fallback request, or `--recovery-code` → offer backup suggestions on a TTY. JSON mode runs non-interactively and returns the current `step` plus `next` actions instead of prompting. |
 | `bento status` | One-screen summary: target (desktop/daemon, version), account, vault state, sync state, activity summary, attention items. Exit `6` when setup is required. |
 | `bento login [--phone NUMBER] [--code CODE] [--password-stdin]` | Telegram sign-in. Without `--phone`: QR flow, refreshed automatically until authorized or `--timeout`. Prompts for code / 2FA password on a TTY. |
 | `bento logout [--yes]` | Telegram sign-out (keeps the local library). |
 | `bento whoami` | `AccountStatus.account`. |
 | `bento vault status` · `create` · `unlock --recovery-code CODE` | Vault lifecycle. `create` prints the recovery code once. |
-| `bento vault recovery rotate [--yes]` · `verify CODE` · `confirm LAST_GROUP` | Recovery kit management. |
+| `bento key status` · `protect` · `unprotect` | Optional passphrase for the device key of a profile without an OS keychain; `bento daemon start` asks for it on a terminal. |
+| `bento vault recovery rotate [--yes]` · `verify CODE` · `confirm CODE` | Recovery kit management. |
 
 ### Devices and pairing (Stremio-like)
 

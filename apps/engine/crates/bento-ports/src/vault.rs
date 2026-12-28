@@ -49,9 +49,9 @@ pub trait VaultSessionPort: Send + Sync {
     }
 }
 
-/// Optional capability of a vault session: remember a recovery code generated outside it (key rotation), so
-/// `confirm_recovery_kit(last_group)` accepts that kit.
+/// Optional capability of a vault session: remember a recovery kit generated outside it (key rotation), so its
+/// saved state starts over.
 #[async_trait]
 pub trait RecoveryKitRecorderPort: Send + Sync {
-    async fn remember_recovery_kit(&self, recovery_code: &str, wrap: &RecoveryWrap) -> Result<(), DomainError>;
+    async fn remember_recovery_kit(&self, wrap: &RecoveryWrap) -> Result<(), DomainError>;
 }

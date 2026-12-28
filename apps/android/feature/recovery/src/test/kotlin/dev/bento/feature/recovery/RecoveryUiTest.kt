@@ -104,7 +104,7 @@ class RecoveryUiTest {
     }
 
     @Test
-    fun kitReadsTheCodeForTalkBackAndConfirmNeedsFourCharacters() {
+    fun kitReadsTheCodeForTalkBackThenHidesItAndConfirmNeedsTheWholeCode() {
         val typed = TextFieldState()
         var confirmed: String? = null
         compose.setContent {
@@ -122,11 +122,17 @@ class RecoveryUiTest {
             }
         }
         compose.onNodeWithContentDescription("Código de recuperación: K 7 Q M", substring = true).assertExists()
+        compose.onNodeWithText("Ya lo guardé").performClick()
+        compose.onNodeWithContentDescription("Código de recuperación: K 7 Q M", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Confirmar").assertIsNotEnabled()
         compose.runOnIdle { typed.edit { replace(0, length, "YPRT") } }
+        compose.onNodeWithText("Confirmar").assertIsNotEnabled()
+        compose.runOnIdle { typed.edit { replace(0, length, code) } }
         compose.onNodeWithText("Confirmar").assertIsEnabled().performClick()
-        assertEquals("YPRT", confirmed)
+        assertEquals(code, confirmed)
         compose.onNodeWithText("Más tarde").assertExists()
+        compose.onNodeWithText("Ver el código otra vez").performClick()
+        compose.onNodeWithContentDescription("Código de recuperación: K 7 Q M", substring = true).assertExists()
     }
 
     @Test

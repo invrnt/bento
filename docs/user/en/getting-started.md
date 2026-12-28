@@ -40,7 +40,7 @@ The simplest way is one line, pasted into a terminal. It downloads Bento from th
 1. **Welcome.** Press **Get started**. If you already use Bento on another computer, choose **I already use Bento on another device** and follow [Add a device](add-a-device.md).
 2. **Connect your Telegram.** Open Telegram on your phone › Settings › Devices › Link Desktop Device and scan the QR code. You can also use your phone number. More in [Connect your Telegram](connect-telegram.md).
 3. **Creating your cloud.** In a few seconds Bento creates your private channels and your keys, and shows “Connected as” with your name.
-4. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing its last group. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
+4. **Save your recovery kit.** It is the spare key to your cloud. Save it as a PDF, print it or copy it, and confirm by typing the whole code back from where you saved it. You can press **Later**, but Bento will remind you until you save it. More in [Recovery kit](recovery-kit.md).
 5. **Done.** Everything you keep in Bento will also be in your Telegram, encrypted.
 
 ### Use Bento only on this computer
@@ -83,6 +83,13 @@ When you close the window, Bento keeps backing up and syncing in the background;
 - Text recognition turns on automatically on computers with at least 4 cores and 8 GB of RAM; on others you can turn it on in Settings › Smart search.
 - **Search by meaning** finds things even when you don’t remember the exact words, like “birthday at the beach”. It is optional: turn on the switch in Settings › Smart search, check the size (about 310 MB), the license and where it downloads from, and choose **Download and turn on**. Bento downloads the model in the background (you can pause it, and it resumes by itself if the connection drops), checks it, and then goes through your files little by little without slowing the computer down. Your files never leave the computer; see [Privacy and security](privacy-and-security.md#smart-search).
 - Press <kbd>Space</kbd> on a file to preview it right away: photos, videos (with seeking), PDFs and text.
+
+## Edit a photo
+
+In the photo viewer, choose **Edit** (or press <kbd>E</kbd>) to crop, rotate or flip a photo, point at things with
+arrows, boxes and numbered markers, write on it, or hide something with a block or pixelation. Each mark stays movable
+until you save, and <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes. **Save copy** adds the edited photo next to the original,
+encrypted like the rest; the original never changes. The copy carries no location data.
 
 ## Next steps
 

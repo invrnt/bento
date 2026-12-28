@@ -18,10 +18,13 @@
     <string name="recovery_pdf_failed">The PDF couldn’t be saved. Try again.</string>
     <string name="recovery_print_failed">Printing couldn’t open. Save the PDF instead.</string>
     <string name="recovery_keep_safe">Keep it away from this phone. Anyone with your Telegram and this code can open your cloud.</string>
-    <string name="recovery_confirm_label">Last group of the code</string>
-    <string name="recovery_confirm_hint">Type it to confirm you saved the kit.</string>
+    <string name="recovery_confirm_saved">I saved it</string>
+    <string name="recovery_confirm_intro">Type the code from where you saved it: the paper, the PDF or your password manager. That way we know it was copied right before you need it.</string>
+    <string name="recovery_confirm_hint">Type all 36 characters, as you saved them.</string>
+    <string name="recovery_confirm_back">Show the code again</string>
     <string name="recovery_confirm_submit">Confirm</string>
-    <string name="recovery_confirm_mismatch">That group doesn’t match. Check the last group of the code.</string>
+    <string name="recovery_confirm_mismatch_group">Group %1$d doesn’t match your kit. Check it.</string>
+    <string name="recovery_confirm_mismatch">That code doesn’t match your kit. Check every group.</string>
     <string name="recovery_confirm_failed">Couldn’t confirm. Try again.</string>
     <string name="recovery_later">Later</string>
 

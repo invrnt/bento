@@ -27,10 +27,12 @@ use bento_adapters::device_state::{SQLiteDevicePolicySource, SQLiteRunNowState};
 use bento_adapters::device_zone::SystemTimeZone;
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::manifest::SQLiteManifestJournal;
+use bento_adapters::repositories::SQLiteCleanupRepository;
 use bento_adapters::repositories::{SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository};
 use bento_adapters::spaces::SQLiteSpaceAttribution;
 use bento_adapters::sync::{SQLiteSyncOutbox, SQLiteSyncStateStore};
 use bento_application::account::AccountService;
+use bento_application::cleanup::CleanupUseCases;
 use bento_application::drive::DriveUseCases;
 use bento_application::indexing::ocr::PDFPageRendererPort;
 use bento_application::ingestion::assets::UploadMetadataExtractorPort;
@@ -38,6 +40,8 @@ use bento_application::jobs::{AlwaysEligible, JobEligibility, JobsUseCases};
 use bento_application::media::service::MediaGeneratorPort;
 use bento_application::photo_placement::PhotoPlacementService;
 use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
+
+use crate::cleanup::ThumbnailDhashReader;
 use bento_application::spaces::SpaceSessions;
 use bento_application::spaces::access::SpaceAccess;
 use bento_application::sync::SyncStatusService;
@@ -437,6 +441,8 @@ pub struct Services {
     pub jobs_queue: Arc<SQLiteJobQueue>,
     pub drive: Arc<DriveUseCases>,
     pub photos: Arc<PhotosUseCases>,
+    /// Guided cleanup reviews (`GET /photos/cleanup`).
+    pub cleanup: Arc<CleanupUseCases>,
     pub jobs: Arc<JobsUseCases>,
 
     /// Usage statistics, one per data directory (`crate::telemetry`).
@@ -495,6 +501,15 @@ impl Services {
             },
         );
         let photos = Arc::new(photos.with_spaces(space_access.clone()));
+        let cleanup = Arc::new(CleanupUseCases::new(
+            Arc::new(SQLiteCleanupRepository::new(database.clone())),
+            Arc::new(ThumbnailDhashReader::new(
+                storage_pipeline.blob_refs.clone(),
+                storage_pipeline.resolver.clone(),
+                storage_pipeline.pack_reader.clone(),
+            )),
+            clock_port.clone(),
+        ));
         let attribution = Arc::new(SQLiteSpaceAttribution::new(database.clone()));
         let jobs = Arc::new(JobsUseCases::new(jobs_queue.clone(), clock_port.clone()));
         let telemetry = crate::telemetry::get_telemetry(&settings, &database)?;
@@ -532,6 +547,7 @@ impl Services {
             jobs_queue,
             drive,
             photos,
+            cleanup,
             jobs,
             telemetry,
             database,
