@@ -282,12 +282,7 @@ function SlideshowPlayer({
     >
       <div className="absolute inset-0" ref={stageRef}>
         {show.outgoing && show.outgoing.id !== show.shown?.id ? (
-          <Slide
-            asset={show.outgoing}
-            className={crossfadeOut}
-            key={`out:${show.outgoing.id}`}
-            stage={stage}
-          />
+          <Slide asset={show.outgoing} className={crossfadeOut} key={`out:${show.outgoing.id}`} stage={stage} />
         ) : null}
         {show.shown ? (
           <Slide
