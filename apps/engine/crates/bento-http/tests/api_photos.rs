@@ -752,8 +752,8 @@ async fn cleanup_reviews_similar_photos_old_screenshots_and_large_videos() {
 
     let similar = cleanup(&app, "similar").await;
     assert_eq!(similar["kind"], "similar");
-    // `no_thumbnail` was analysed in this call: nothing to read, so it is not pending any more.
-    assert_eq!(similar["pending"], 0);
+    // `no_thumbnail` has no thumbnail yet: it stays pending (asked about again later), never marked unreadable.
+    assert_eq!(similar["pending"], 1);
     let groups = similar["groups"].as_array().unwrap();
     assert_eq!(groups.len(), 1);
     assert_eq!(group_ids(&groups[0]), vec!["burst_1", "burst_2", "burst_fav"]);
