@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backend**: when a photo you edited on your phone replaces the backed-up one, Bento no longer brings back an older
+  copy of either version: a thumbnail, text or smart search result that finished meanwhile, or a favorite or move made
+  at the same moment, is kept, and a version deleted for good meanwhile does not come back.
+
 ### Security
 
 - **CLI**: on computers without a system keychain, protect this device's key with a passphrase (`bento key protect`

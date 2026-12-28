@@ -13,7 +13,7 @@ use bento_domain::photo_layout::Placement;
 use bento_domain::photo_time::CaptureSource;
 use bento_domain::photos::{MemoryDay, TimelineFilter, TimelineFilterSpec, TimelineGroup, TimelineMonth};
 use bento_domain::spaces::SpaceScope;
-use bento_ports::repositories::AssetRepositoryPort;
+use bento_ports::repositories::{AssetRepositoryPort, EditReplacement};
 
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{
@@ -32,6 +32,18 @@ pub struct SQLiteAssetRepository {
 fn select_assets(tail: &str) -> String {
     format!("{} {tail}", AssetModel::select_sql())
 }
+
+/// The columns an edited photo takes from the version it replaces (D4), as stored: a placement or date source this
+/// version cannot read is copied as it is.
+const EDIT_INHERITED: [&str; 7] = [
+    "folder_id",
+    "favorite",
+    "placement",
+    "taken_at",
+    "taken_offset_min",
+    "taken_local",
+    "taken_source",
+];
 
 fn text(value: &str) -> Value {
     Value::Text(value.to_string())
@@ -213,6 +225,70 @@ impl SQLiteAssetRepository {
                 )?;
             }
             Ok(true)
+        })
+    }
+
+    pub fn replace_with_edit_sync(
+        &self,
+        old_id: &str,
+        new_id: &str,
+        filename: &str,
+        at: DateTime<Utc>,
+    ) -> Result<Option<EditReplacement>, DbError> {
+        self.db.transaction(|session| {
+            let new_exists = session
+                .query_row("SELECT 1 FROM assets WHERE id = ?", [new_id], |_| Ok(()))
+                .optional()?
+                .is_some();
+            let sql = format!(
+                "SELECT {}, deleted_at, replaced_by FROM assets WHERE id = ?",
+                EDIT_INHERITED.join(", ")
+            );
+            let old = session
+                .query_row(&sql, [old_id], |row| {
+                    let inherited = (0..EDIT_INHERITED.len())
+                        .map(|index| row.get::<_, Value>(index))
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    let deleted_at: Option<String> = row.get(EDIT_INHERITED.len())?;
+                    let replaced_by: Option<String> = row.get(EDIT_INHERITED.len() + 1)?;
+                    Ok((inherited, deleted_at.is_some(), replaced_by))
+                })
+                .optional()?;
+            let (Some((inherited, old_trashed, replaced_by)), true) = (old, new_exists) else {
+                return Ok(None);
+            };
+            let updated_at = text(&format_datetime(&at));
+            let mut set: Vec<(&str, Value)> = EDIT_INHERITED.iter().copied().zip(inherited).collect();
+            set.push(("filename", text(filename)));
+            set.push(("updated_at", updated_at.clone()));
+            session.update_where("assets", &set, "id = ?", &[text(new_id)])?;
+            if !old_trashed {
+                session.update_where(
+                    "assets",
+                    &[
+                        ("deleted_at", updated_at.clone()),
+                        ("replaced_by", text(new_id)),
+                        ("updated_at", updated_at),
+                    ],
+                    "id = ?",
+                    &[text(old_id)],
+                )?;
+            } else if replaced_by.as_deref() != Some(new_id) {
+                session.update_where(
+                    "assets",
+                    &[("replaced_by", text(new_id)), ("updated_at", updated_at)],
+                    "id = ?",
+                    &[text(old_id)],
+                )?;
+            }
+            let sql = select_assets("WHERE assets.id = ?");
+            let Some(model) = query_model::<AssetModel>(session, &sql, &[text(new_id)])? else {
+                return Ok(None);
+            };
+            Ok(Some(EditReplacement {
+                asset: asset_from_model(&model)?,
+                trashed_old: !old_trashed,
+            }))
         })
     }
 
@@ -680,6 +756,16 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
         Ok(self.set_thumbhash_sync(asset_id, thumbhash, at)?)
     }
 
+    async fn replace_with_edit(
+        &self,
+        old_id: &str,
+        new_id: &str,
+        filename: &str,
+        at: DateTime<Utc>,
+    ) -> Result<Option<EditReplacement>, DomainError> {
+        Ok(self.replace_with_edit_sync(old_id, new_id, filename, at)?)
+    }
+
     async fn get_by_sha256_any(&self, sha256: &str, space_id: &str) -> Result<Option<Asset>, DomainError> {
         Ok(self.get_by_sha256_any_sync(sha256, space_id)?)
     }
@@ -833,6 +919,98 @@ mod tests {
         );
         assert!(!assets.set_thumbhash("purged", "aGFzaA==", later).await.unwrap());
         assert_eq!(stored("purged"), None);
+    }
+
+    #[tokio::test]
+    async fn replace_with_edit_changes_only_the_inherited_fields() {
+        let (_dir, db) = migrated_database();
+        let assets = SQLiteAssetRepository::new(db.clone());
+        let stored = |id: &str| {
+            db.with_conn(|conn| {
+                let sql = select_assets("WHERE assets.id = ?");
+                query_model::<AssetModel>(conn, &sql, &[text(id)])?
+                    .as_ref()
+                    .map(asset_from_model)
+                    .transpose()
+            })
+            .unwrap()
+        };
+        let later = now() + chrono::Duration::minutes(5);
+        let mut old = photo("asset_old", Some("2025-07-01T09:00:00.000000"));
+        old.favorite = true;
+        old.placement = Placement::Manual;
+        old.filename = "IMG_1.jpg".to_string();
+        old.metadata.taken_at = Some(now() - chrono::Duration::days(200));
+        old.metadata.taken_offset_min = Some(-300);
+        assets.add(&old).await.unwrap();
+        let mut new = photo("asset_new", Some("2026-03-02T10:00:00.000000"));
+        new.filename = "IMG_1 (2).jpg".to_string();
+        new.processing_state = ProcessingState::Indexed; // its jobs finished after the caller read it
+        new.metadata.thumbhash = Some("aGFzaA==".into());
+        new.metadata.width = Some(4000);
+        assets.add(&new).await.unwrap();
+
+        let replaced = assets
+            .replace_with_edit("asset_old", "asset_new", "IMG_1.jpg", later)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let mut expected = new.clone();
+        expected.folder_id = old.folder_id.clone();
+        expected.favorite = true;
+        expected.placement = Placement::Manual;
+        expected.filename = "IMG_1.jpg".to_string();
+        expected.metadata.taken_at = old.metadata.taken_at;
+        expected.metadata.taken_offset_min = old.metadata.taken_offset_min;
+        expected.metadata.taken_local = old.metadata.taken_local.clone();
+        expected.metadata.taken_source = old.metadata.taken_source;
+        expected.updated_at = later;
+        assert_eq!(
+            replaced,
+            EditReplacement {
+                asset: expected.clone(),
+                trashed_old: true
+            }
+        );
+        assert_eq!(stored("asset_new"), Some(expected));
+        let mut trashed = old.clone();
+        trashed.deleted_at = Some(later);
+        trashed.replaced_by = Some("asset_new".to_string());
+        trashed.updated_at = later;
+        assert_eq!(stored("asset_old"), Some(trashed.clone()));
+
+        // Again, with the old one already in the trash: nothing moves.
+        let again = assets
+            .replace_with_edit(
+                "asset_old",
+                "asset_new",
+                "IMG_1.jpg",
+                later + chrono::Duration::minutes(1),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!again.trashed_old);
+        assert_eq!(stored("asset_old"), Some(trashed));
+
+        // A purged asset on either side changes nothing and creates nothing.
+        assert_eq!(
+            assets
+                .replace_with_edit("asset_old", "purged", "IMG_1.jpg", later)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            assets
+                .replace_with_edit("purged", "asset_new", "x.jpg", later)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(stored("purged"), None);
+        assert_eq!(stored("asset_new").unwrap().filename, "IMG_1.jpg");
     }
 
     #[test]
