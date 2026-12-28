@@ -44,13 +44,17 @@ impl PhotoVersionService {
         }
     }
 
-    /// Returns the new asset as saved. `old` and `new` must be different assets of the same space.
-    pub async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Asset, DomainError> {
+    /// Returns the new asset as saved, or `None` when the old or the new one was purged meanwhile. `old` and `new` must
+    /// be different assets of the same space.
+    ///
+    /// The assets themselves change in one atomic step of the repository, which reads the inherited fields from the
+    /// stored old asset and leaves the rest as stored: the new asset's thumbnail, OCR and embedding jobs are already
+    /// running, and a copy of either asset read earlier could be stale.
+    pub async fn replace_with_edit(&self, old: &Asset, new: &Asset) -> Result<Option<Asset>, DomainError> {
         if old.id == new.id {
-            return Ok(new.clone());
+            return Ok(Some(new.clone()));
         }
         require_same_space(&old.space_id, &new.space_id)?;
-        let now = self.clock.now();
         let mut taken = self
             .assets
             .names_in_folder(old.folder_id.as_deref(), &old.space_id)
@@ -59,21 +63,21 @@ impl PhotoVersionService {
         if new.folder_id == old.folder_id {
             taken.remove(&new.filename);
         }
-        let mut metadata = new.metadata.clone();
-        metadata.taken_at = old.metadata.taken_at;
-        metadata.taken_offset_min = old.metadata.taken_offset_min;
-        metadata.taken_local = old.metadata.taken_local.clone();
-        metadata.taken_source = old.metadata.taken_source;
-        let mut inherited = new.clone();
-        inherited.favorite = old.favorite;
-        inherited.folder_id = old.folder_id.clone();
-        inherited.placement = old.placement;
         // The edit is the same item: it keeps the old name (ingestion renamed it "… (2)" while the old one
         // still held it), including a rename made in Bento.
-        inherited.filename = unique_filename(&old.filename, &taken);
-        inherited.metadata = metadata;
-        inherited.updated_at = now;
-        self.assets.save(&inherited).await?;
+        let filename = unique_filename(&old.filename, &taken);
+        // Albums and sources first: copying them again is harmless, and the old asset goes to the trash last, so a
+        // retry after a failure here still finds it live and does it all again.
+        self.copy_albums(&old.id, new).await?;
+        self.sources.copy(&old.id, &new.id).await?;
+        let Some(replacement) = self
+            .assets
+            .replace_with_edit(&old.id, &new.id, &filename, self.clock.now())
+            .await?
+        else {
+            return Ok(None);
+        };
+        let inherited = replacement.asset;
         self.manifest
             .append(
                 ManifestEventType::AssetUpdated,
@@ -87,27 +91,17 @@ impl PhotoVersionService {
                 })),
             )
             .await?;
-        self.copy_albums(&old.id, &inherited).await?;
-        self.sources.copy(&old.id, &inherited.id).await?;
-        if !old.is_deleted() {
-            let mut trashed = old.mark_deleted(now);
-            trashed.replaced_by = Some(inherited.id.clone());
-            self.assets.save(&trashed).await?;
+        if replacement.trashed_old {
             self.manifest
                 .append(
                     ManifestEventType::AssetDeleted,
                     ManifestEntityType::Asset,
-                    &trashed.id,
+                    &old.id,
                     object(json!({ "replaced_by": inherited.id })),
                 )
                 .await?;
-        } else if old.replaced_by.as_deref() != Some(inherited.id.as_str()) {
-            let mut relinked = old.clone();
-            relinked.replaced_by = Some(inherited.id.clone());
-            relinked.updated_at = now;
-            self.assets.save(&relinked).await?;
         }
-        Ok(inherited)
+        Ok(Some(inherited))
     }
 
     async fn copy_albums(&self, old_id: &str, new: &Asset) -> Result<(), DomainError> {
@@ -139,6 +133,7 @@ impl PhotoVersionService {
 mod tests {
     use super::*;
     use crate::photo_placement::test_fakes::*;
+    use bento_domain::assets::ProcessingState;
     use bento_domain::photo_layout::Placement;
     use bento_domain::photos::Album;
     use bento_domain::spaces::PERSONAL_SPACE_ID;
@@ -177,7 +172,7 @@ mod tests {
             Clock::at(now()),
         );
 
-        let result = versions.replace_with_edit(&old, &new).await.unwrap();
+        let result = versions.replace_with_edit(&old, &new).await.unwrap().unwrap();
 
         assert_eq!(result.filename, "IMG_1.jpg");
     }
@@ -225,7 +220,7 @@ mod tests {
             Clock::at(now()),
         );
 
-        let result = versions.replace_with_edit(&old, &new).await.unwrap();
+        let result = versions.replace_with_edit(&old, &new).await.unwrap().unwrap();
 
         assert!(result.favorite);
         assert_eq!(result.folder_id.as_deref(), Some("folder_mine"));
@@ -250,5 +245,108 @@ mod tests {
             (last.0, last.1, last.2.as_str()),
             (ManifestEventType::AssetDeleted, ManifestEntityType::Asset, "old")
         );
+    }
+
+    #[tokio::test]
+    async fn replace_with_edit_keeps_what_changed_since_the_copies_were_read() {
+        let old = photo(
+            "old",
+            now(),
+            PhotoOptions {
+                folder_id: Some("folder_mine"),
+                ..Default::default()
+            },
+        );
+        let mut new = photo(
+            "new",
+            now(),
+            PhotoOptions {
+                folder_id: Some("folder_mine"),
+                sha: 'b',
+                ..Default::default()
+            },
+        );
+        new.processing_state = ProcessingState::ThumbnailPending;
+        let assets = Assets::with(vec![old.clone(), new.clone()]);
+        // After the caller read both copies: the new photo's jobs finished, and the old one was made a favorite.
+        {
+            let mut by_id = assets.by_id.lock();
+            let stored_new = by_id.get_mut("new").unwrap();
+            stored_new.processing_state = ProcessingState::Indexed;
+            stored_new.metadata.thumbhash = Some("aGFzaA==".to_string());
+            by_id.get_mut("old").unwrap().favorite = true;
+        }
+        let versions = PhotoVersionService::new(
+            assets.clone(),
+            Albums::with(vec![]),
+            Sources::new(),
+            Manifest::new(),
+            Clock::at(now()),
+        );
+
+        let result = versions.replace_with_edit(&old, &new).await.unwrap().unwrap();
+
+        assert_eq!(result, assets.get_now("new").unwrap());
+        assert_eq!(result.processing_state, ProcessingState::Indexed);
+        assert_eq!(result.metadata.thumbhash.as_deref(), Some("aGFzaA=="));
+        assert!(result.favorite);
+        assert_eq!(assets.get_now("old").unwrap().replaced_by.as_deref(), Some("new"));
+    }
+
+    #[tokio::test]
+    async fn replace_with_edit_only_relinks_an_old_version_trashed_meanwhile() {
+        let old = photo("old", now(), PhotoOptions::default());
+        let new = photo(
+            "new",
+            now(),
+            PhotoOptions {
+                sha: 'b',
+                ..Default::default()
+            },
+        );
+        let assets = Assets::with(vec![old.clone(), new.clone()]);
+        let earlier = now() - chrono::Duration::minutes(1);
+        assets.by_id.lock().get_mut("old").unwrap().deleted_at = Some(earlier);
+        let manifest = Manifest::new();
+        let versions = PhotoVersionService::new(
+            assets.clone(),
+            Albums::with(vec![]),
+            Sources::new(),
+            manifest.clone(),
+            Clock::at(now()),
+        );
+
+        versions.replace_with_edit(&old, &new).await.unwrap().unwrap();
+
+        let stored_old = assets.get_now("old").unwrap();
+        assert_eq!(stored_old.deleted_at, Some(earlier));
+        assert_eq!(stored_old.replaced_by.as_deref(), Some("new"));
+        let events = manifest.events.lock().clone();
+        assert!(events.iter().all(|event| event.0 != ManifestEventType::AssetDeleted));
+    }
+
+    #[tokio::test]
+    async fn replace_with_edit_does_not_bring_back_a_purged_version() {
+        let old = photo("old", now(), PhotoOptions::default());
+        let new = photo(
+            "new",
+            now(),
+            PhotoOptions {
+                sha: 'b',
+                ..Default::default()
+            },
+        );
+        let assets = Assets::with(vec![old.clone()]);
+        let versions = PhotoVersionService::new(
+            assets.clone(),
+            Albums::with(vec![]),
+            Sources::new(),
+            Manifest::new(),
+            Clock::at(now()),
+        );
+
+        assert_eq!(versions.replace_with_edit(&old, &new).await.unwrap(), None);
+        assert_eq!(assets.get_now("new"), None);
+        assert_eq!(assets.get_now("old"), Some(old));
     }
 }
