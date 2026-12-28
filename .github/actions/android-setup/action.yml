@@ -15,6 +15,11 @@ inputs:
   rust-toolchain:
     description: Rust toolchain for the engine (keep in sync with ci.yml's Engine job).
     default: "1.98.0"
+  cargo-cache-key:
+    description: >-
+      Shared rust-cache key. `android` (default) holds the host and android-dev builds that ci.yml's Android job
+      reuses; android.yml's release jobs keep their release-profile builds under their own keys.
+    default: "android"
 
 runs:
   using: composite
@@ -74,8 +79,8 @@ runs:
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         workspaces: apps/engine -> target
-        # shared-key drops the job id so ci.yml's `android` job reuses the cache saved by android.yml's `assemble`.
-        shared-key: android
+        # shared-key drops the job id so ci.yml's `android` job reuses the cache saved by android.yml's `debug` job.
+        shared-key: ${{ inputs.cargo-cache-key }}
         cache-bin: "false"
         # Only non-PR jobs that compile Android targets save the shared cache, so host-only `checks` never overwrites it.
         save-if: ${{ github.event_name != 'pull_request' && inputs.ndk == 'true' }}

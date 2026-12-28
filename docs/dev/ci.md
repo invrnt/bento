@@ -81,13 +81,15 @@ fuller superset):
 
 ### Android (`android.yml`)
 
-The fuller Android check, still without an emulator, split into two parallel jobs:
+The fuller Android check, still without an emulator, split into parallel jobs:
 
 - `checks` (with Git LFS goldens, `ndk: "false"`): generator tests, build-logic tests, `check` (Android lint included)
   and design-system lint tests.
-- `assemble` (without Git LFS): debug, unsigned release and instrumented-test APKs for both ABIs (`arm64-v8a`,
-  `x86_64`). Manual dispatches accept optional `abis`, `skip_release` and `skip_checks` inputs for faster debug/test
-  APK runs.
+- `debug` (without Git LFS): debug and instrumented-test APKs for both ABIs (`arm64-v8a`, `x86_64`), engine in the
+  `android-dev` profile. It saves the `android` Rust cache that ci.yml's Android job restores.
+- `release` (one job per ABI): the unsigned release APK (release engine, R8), each with its own Rust cache
+  (`android-release-<abi>`; release-build.yml restores the arm64-v8a one). Manual dispatches accept optional `abis`,
+  `skip_release` and `skip_checks` inputs for faster debug/test APK runs.
 
 Local equivalent: `scripts/local-ci.sh --android-full`. The emulator journeys run in `android-journeys.yml` (and
 locally via `--journeys`); benchmarks (`--benchmarks`) run only locally.
