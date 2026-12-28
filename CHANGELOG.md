@@ -21,6 +21,8 @@ turns `[Unreleased]` into the dated release section.
   lines, boxes, ellipses, freehand, highlighter, text and numbered markers, or to hide something with a solid block or
   pixelation. Everything stays movable with undo until you save. Bento saves a copy next to the original, encrypted
   like any other photo; the original never changes.
+- **Desktop**: play an album, Favoritos, a memory or the photos you are viewing as a full-screen slideshow, with
+  a crossfade, 3, 5 or 10 seconds per photo, shuffle, and Space, arrow keys and Esc to control it.
 
 ### Fixed
 
