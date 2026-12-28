@@ -493,6 +493,7 @@ dependencies = [
  "url",
  "uuid",
  "walkdir 3.0.0",
+ "webpki-root-certs",
  "x25519-dalek",
  "zeroize",
  "zip",

@@ -548,7 +548,7 @@ impl RuntimeAddonManager {
             None => None,
         };
         let user_agent = format!("bento/{}", self.app_version);
-        let client = reqwest::Client::builder()
+        let client = crate::http_client::client_builder()
             .connect_timeout(Duration::from_secs(30))
             .read_timeout(Duration::from_secs(120))
             .build()

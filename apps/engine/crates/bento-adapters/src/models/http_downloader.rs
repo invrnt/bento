@@ -153,7 +153,7 @@ impl HttpModelDownloader {
                 attempt.error("Redirect to a disallowed URL")
             }
         });
-        let client = reqwest::Client::builder()
+        let client = crate::http_client::client_builder()
             .redirect(policy)
             .connect_timeout(timeout)
             .read_timeout(timeout)
