@@ -1,4 +1,16 @@
-import { ChevronLeft, ChevronRight, CirclePlay, Download, Heart, Info, RotateCw, Send, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CirclePlay,
+  Download,
+  Heart,
+  Info,
+  MonitorPlay,
+  RotateCw,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Asset, PhotosApi } from "../../api/photos";
@@ -31,6 +43,8 @@ export type PhotoLightboxProps = {
   onNext?: () => void;
   onPrevious?: () => void;
   onShare?: (asset: Asset) => void;
+  /** Starts a slideshow at this asset over the list the viewer pages through. */
+  onSlideshow?: (asset: Asset) => void;
   onToggleFavorite: (asset: Asset) => void;
   position?: { index: number; total: number };
   /**
@@ -76,6 +90,7 @@ function PhotoViewer({
   onNext,
   onPrevious,
   onShare,
+  onSlideshow,
   onToggleFavorite,
   position,
   preload = noPreload,
@@ -222,6 +237,16 @@ function PhotoViewer({
                   icon={<RotateCw />}
                   label={t("viewer.rotate")}
                   onClick={() => void rotate()}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
+              ) : null}
+              {onSlideshow ? (
+                <IconButton
+                  icon={<MonitorPlay />}
+                  label={t("slideshow.startFromHere")}
+                  onClick={() => onSlideshow(asset)}
                   size="lg"
                   tooltipSide="bottom"
                   variant="overlay"

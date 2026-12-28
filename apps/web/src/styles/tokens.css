@@ -158,6 +158,8 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --animate-fade-in: fade-in 160ms var(--ease-out) both;
+  --animate-crossfade-in: fade-in 700ms var(--ease-in-out) both;
+  --animate-crossfade-out: fade-out 700ms var(--ease-in-out) both;
   --animate-pop-in: pop-in 200ms var(--ease-out) both;
   --animate-slide-up: slide-up 260ms var(--ease-out) both;
   --animate-drawer-in: drawer-in 240ms var(--ease-out) both;
@@ -165,6 +167,12 @@
 
   @keyframes fade-in {
     from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes fade-out {
+    to {
       opacity: 0;
     }
   }

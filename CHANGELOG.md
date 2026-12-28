@@ -15,6 +15,11 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: play an album, Favoritos, a memory or the photos you are viewing as a full-screen slideshow, with
+  a crossfade, 3, 5 or 10 seconds per photo, shuffle, and Space, arrow keys and Esc to control it.
+
 ## [0.7.1] - 2026-12-27
 
 ### Added
