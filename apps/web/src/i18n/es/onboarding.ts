@@ -195,7 +195,7 @@ export const esOnboarding = {
   "join.choose.title": "Tu nube ya existe en esta cuenta",
   "join.choose.body": "Elige cómo dar acceso a este equipo. Tus archivos siguen cifrados hasta que lo apruebes.",
   "join.choose.request.title": "Pedir acceso a mis otros dispositivos",
-  "join.choose.request.body": "Lo apruebas tocando en tu otro dispositivo el número que verás aquí.",
+  "join.choose.request.body": "Lo apruebas escribiendo en tu otro dispositivo el número que verás aquí.",
   "join.choose.recovery.title": "Usar mi kit de recuperación",
   "join.choose.recovery.body": "Escribe el código de 36 caracteres de tu kit.",
   "join.choose.haveCode": "Tengo un código de emparejamiento",
