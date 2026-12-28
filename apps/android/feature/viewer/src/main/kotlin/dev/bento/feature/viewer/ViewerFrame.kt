@@ -35,7 +35,9 @@ internal class ViewerBars(
     /** The current page is a playable Motion Photo: the top bar offers the `Movimiento` toggle. */
     val hasMotion: Boolean,
     val onOffline: (AssetResponse, Boolean) -> Unit,
-    val onRotate: (AssetResponse) -> Unit
+    val onRotate: (AssetResponse) -> Unit,
+    /** Opens the photo editor (docs/design/photo-editor.md); null hides `Editar`. */
+    val onEdit: ((AssetResponse) -> Unit)? = null
 )
 
 /** The viewer's layout: backdrop, the gesture-driven pager, the wide-screen info pane and the fading bars. */

@@ -550,6 +550,66 @@
       "name": "Film",
       "lucide": "film",
       "use": "Incluir videos"
+    },
+    {
+      "name": "MousePointer2",
+      "lucide": "mouse-pointer-2",
+      "use": "Editor de fotos: seleccionar y mover"
+    },
+    {
+      "name": "Crop",
+      "lucide": "crop",
+      "use": "Editor de fotos: recortar y girar"
+    },
+    {
+      "name": "ArrowUpRight",
+      "lucide": "arrow-up-right",
+      "use": "Editor de fotos: flecha"
+    },
+    {
+      "name": "Minus",
+      "lucide": "minus",
+      "use": "Editor de fotos: línea"
+    },
+    {
+      "name": "Square",
+      "lucide": "square",
+      "use": "Editor de fotos: rectángulo"
+    },
+    {
+      "name": "Circle",
+      "lucide": "circle",
+      "use": "Editor de fotos: elipse"
+    },
+    {
+      "name": "PenLine",
+      "lucide": "pen-line",
+      "use": "Editor de fotos: trazo libre; visor: Editar"
+    },
+    {
+      "name": "Highlighter",
+      "lucide": "highlighter",
+      "use": "Editor de fotos: resaltador"
+    },
+    {
+      "name": "Type",
+      "lucide": "type",
+      "use": "Editor de fotos: texto"
+    },
+    {
+      "name": "Hash",
+      "lucide": "hash",
+      "use": "Editor de fotos: número"
+    },
+    {
+      "name": "FlipHorizontal",
+      "lucide": "flip-horizontal",
+      "use": "Editor de fotos: voltear"
+    },
+    {
+      "name": "Redo2",
+      "lucide": "redo-2",
+      "use": "Editor de fotos: rehacer"
     }
   ]
 }

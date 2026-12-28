@@ -92,6 +92,10 @@ From any app (Gallery, Chrome, a PDF reader…) tap **Share** and choose **Bento
 
 Your most-used folders also appear as shortcuts in the share menu. Text or a link shared on its own is saved as a `.txt` note. If something couldn’t be read, you’ll see it in the activity list with the file name.
 
+## Edit a photo
+
+In the viewer, tap **Edit** (the sliders icon next to Share). You can crop, rotate and flip, and add arrows, lines, boxes, ellipses, freehand strokes, highlighter, text and numbers, or hide something with a block or pixelation. Everything can be moved or undone until you tap **Save copy**. Bento saves a copy next to the original, with the same date; the original never changes.
+
 ## App lock
 
 In Settings › General › **App lock** you can require your fingerprint, your face or the phone’s PIN to open Bento: immediately, or after 1, 5 or 15 minutes away. With the lock on, Bento also hides its content in the recent apps view.
