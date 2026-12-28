@@ -22,6 +22,7 @@ use bento_domain::errors::DomainError;
 use bento_ports::key_store::KeyStorePort;
 
 use crate::process_secrets;
+use crate::security::key_passphrase;
 use crate::security::primitives::{
     KEY_BYTES, NONCE_BYTES, RandomBytes, TAG_BYTES, aes_gcm_decrypt, aes_gcm_encrypt, b64url_decode, b64url_encode,
     create_temporary, fsync_directory, integrity_error, io_failure, os_random, run_blocking, validation_failed,
@@ -37,11 +38,13 @@ pub const KEY_FILE_VERSION: u8 = 1;
 
 const KEY_FILE_PREFIX_SIZE: usize = 4 + 1 + NONCE_BYTES;
 
-/// Device wrapping key plus where it came from; `file_based` should raise a doctor warning.
+/// Device wrapping key plus where it came from; a plain `file_based` key should raise a doctor warning.
 #[derive(Clone, PartialEq, Eq)]
 pub struct WrappingKey {
     pub key: Zeroizing<Vec<u8>>,
     pub file_based: bool,
+    /// Kept in the data folder only sealed with a passphrase ([`key_passphrase`](super::key_passphrase)).
+    pub sealed: bool,
     pub path: Option<PathBuf>,
 }
 
@@ -50,6 +53,7 @@ impl std::fmt::Debug for WrappingKey {
         formatter
             .debug_struct("WrappingKey")
             .field("file_based", &self.file_based)
+            .field("sealed", &self.sealed)
             .field("path", &self.path)
             .finish()
     }
@@ -253,8 +257,9 @@ pub fn validate_key_name(name: &str) -> Result<&str, DomainError> {
     }
 }
 
-/// Return `BENTO_DEVICE_WRAPPING_KEY` (base64url, 32 bytes), or read/create `<data_dir>/secure/wrapping.key`
-/// (`0600`, base64url text). A present but invalid key fails closed.
+/// Return `BENTO_DEVICE_WRAPPING_KEY` (base64url, 32 bytes); else, when the key is sealed with a passphrase, open
+/// `<data_dir>/secure/wrapping.key.sealed` with the configured passphrase (`key_locked` without one); else read/create
+/// `<data_dir>/secure/wrapping.key` (`0600`, base64url text). A present but invalid key fails closed.
 ///
 /// The key the desktop host provided (moved out of the environment by the sidecar launcher) wins over
 /// `settings_env`; once provided, the key file is never consulted or created.
@@ -264,6 +269,7 @@ pub fn load_wrapping_key(settings_env: &HashMap<String, String>, data_dir: &Path
         return Ok(WrappingKey {
             key,
             file_based: false,
+            sealed: false,
             path: None,
         });
     }
@@ -272,7 +278,18 @@ pub fn load_wrapping_key(settings_env: &HashMap<String, String>, data_dir: &Path
         return Ok(WrappingKey {
             key,
             file_based: false,
+            sealed: false,
             path: None,
+        });
+    }
+    if key_passphrase::is_sealed(data_dir) {
+        let passphrase = key_passphrase::configured_passphrase(settings_env)?.ok_or_else(key_passphrase::locked)?;
+        let key = key_passphrase::unseal_wrapping_key(data_dir, &passphrase)?;
+        return Ok(WrappingKey {
+            key,
+            file_based: true,
+            sealed: true,
+            path: Some(data_dir.join(key_passphrase::WRAPPING_KEY_SEALED_FILE)),
         });
     }
     let path = data_dir.join(WRAPPING_KEY_FILE);
@@ -280,6 +297,7 @@ pub fn load_wrapping_key(settings_env: &HashMap<String, String>, data_dir: &Path
     Ok(WrappingKey {
         key,
         file_based: true,
+        sealed: false,
         path: Some(path),
     })
 }
@@ -307,7 +325,7 @@ impl KeyFileError {
     }
 }
 
-fn read_or_create_wrapping_key(path: &Path) -> Result<Zeroizing<Vec<u8>>, DomainError> {
+pub(crate) fn read_or_create_wrapping_key(path: &Path) -> Result<Zeroizing<Vec<u8>>, DomainError> {
     match read_wrapping_key_file(path) {
         Err(KeyFileError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {}
         other => return other.map_err(KeyFileError::into_domain),
@@ -342,6 +360,10 @@ fn read_or_create_wrapping_key(path: &Path) -> Result<Zeroizing<Vec<u8>>, Domain
     result.map_err(KeyFileError::into_domain)
 }
 
+pub(crate) fn read_wrapping_key_file_domain(path: &Path) -> Result<Zeroizing<Vec<u8>>, DomainError> {
+    read_wrapping_key_file(path).map_err(KeyFileError::into_domain)
+}
+
 fn read_wrapping_key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, KeyFileError> {
     let content = Zeroizing::new(fs::read(path).map_err(KeyFileError::Io)?);
     #[cfg(unix)]
@@ -362,7 +384,7 @@ fn read_wrapping_key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, KeyFileErro
 }
 
 /// `O_CREAT | O_EXCL` write; `false` when the file already exists.
-fn create_exclusive(path: &Path, content: &[u8]) -> io::Result<bool> {
+pub(crate) fn create_exclusive(path: &Path, content: &[u8]) -> io::Result<bool> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -381,7 +403,7 @@ fn create_exclusive(path: &Path, content: &[u8]) -> io::Result<bool> {
     Ok(true)
 }
 
-fn ensure_private_directory(directory: &Path) -> io::Result<()> {
+pub(crate) fn ensure_private_directory(directory: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -402,7 +424,7 @@ fn ensure_private_directory(directory: &Path) -> io::Result<()> {
     }
 }
 
-fn atomic_write(path: &Path, payload: &[u8]) -> io::Result<()> {
+pub(crate) fn atomic_write(path: &Path, payload: &[u8]) -> io::Result<()> {
     let directory = path.parent().expect("key file path has a parent");
     let (mut handle, temporary) = create_temporary(directory, ".tmp-", ".partial")?;
     let result = (|| {
@@ -826,6 +848,33 @@ mod tests {
         store.put("device.identity", b"identity").await.unwrap();
         let reopened = WrappedFileKeyStore::new(root.path().join("secure"), &second.key).unwrap();
         assert_eq!(reopened.get("device.identity").await.unwrap().unwrap(), b"identity");
+    }
+
+    #[test]
+    fn a_sealed_key_needs_its_passphrase_and_never_recreates_the_plain_file() {
+        let _guard = PROCESS_SECRETS.lock();
+        process_secrets::clear();
+        let root = tempfile::tempdir().unwrap();
+        let original = load_wrapping_key(&HashMap::new(), root.path()).unwrap().key;
+        key_passphrase::seal_wrapping_key(root.path(), None, "long enough").unwrap();
+
+        assert_eq!(
+            load_wrapping_key(&HashMap::new(), root.path()).unwrap_err().code,
+            key_passphrase::KEY_LOCKED
+        );
+        assert!(!root.path().join(WRAPPING_KEY_FILE).exists());
+        let wrong = HashMap::from([(key_passphrase::KEY_PASSPHRASE_ENV.to_owned(), "not the one".to_owned())]);
+        assert_eq!(
+            load_wrapping_key(&wrong, root.path()).unwrap_err().code,
+            key_passphrase::KEY_PASSPHRASE_INVALID
+        );
+        process_secrets::put(key_passphrase::KEY_PASSPHRASE_ENV, "long enough");
+        let loaded = load_wrapping_key(&HashMap::new(), root.path());
+        process_secrets::clear();
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.key, original);
+        assert!(loaded.file_based && loaded.sealed);
+        assert!(!root.path().join(WRAPPING_KEY_FILE).exists());
     }
 
     #[test]

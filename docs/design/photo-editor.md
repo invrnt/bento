@@ -1,6 +1,6 @@
 # Photo editor
 
-Status: web and desktop shipped first; Android follows with the same model and the same endpoint.
+Status: shipped on web, desktop and Android, with the same model and the same endpoint.
 
 Goal: mark up and tidy a photo without leaving Bento, the way Omarchy's screenshot editor (Omasnap) does it, and keep
 the original safe. Typical jobs: point at something in a screenshot, number the steps of a how-to, hide a card number
@@ -69,9 +69,12 @@ contract](../api/photo-backup-contract.md).
 - Drawing and export: `editor/renderEdit.ts` (one renderer for the screen and the saved file).
 - UI: `editor/PhotoEditor.tsx`, `editor/EditorCanvas.tsx`, `editor/EditorToolbar.tsx`; opened from
   `PhotoLightbox.tsx`.
+- Android: the same model in Kotlin (`feature/viewer/.../editor/EditorModel.kt`, unit tested), drawing and export with
+  `android.graphics` (`EditorRender.kt`) and the Compose screen (`PhotoEditorScreen.kt`), opened from the viewer's
+  `Editar` button. It edits the original decoded at up to 3072 px on its longer side (the preview when the original
+  can't be read); text is typed in a sheet; after saving it returns to the viewer and the snackbar confirms.
 
 ## Later
 
-- Android: the same tools in Compose, saving through the same endpoint.
 - Straighten by small angles, light and colour adjustments (CPU only).
 - Copy the text of a region using the on-device text recognition Bento already has.

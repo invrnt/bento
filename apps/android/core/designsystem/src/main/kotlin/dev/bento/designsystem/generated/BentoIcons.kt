@@ -19,6 +19,8 @@ public object BentoIcons {
     public val ArrowLeft: ImageVector by lazy { arrowLeftIcon(2f, filled = false) }
     /** `arrow-up-down` — Ordenar (Archivos) */
     public val ArrowUpDown: ImageVector by lazy { arrowUpDownIcon(2f, filled = false) }
+    /** `arrow-up-right` — Editor de fotos: flecha */
+    public val ArrowUpRight: ImageVector by lazy { arrowUpRightIcon(2f, filled = false) }
     /** `battery-low` — Pausado por batería baja */
     public val BatteryLow: ImageVector by lazy { batteryLowIcon(2f, filled = false) }
     /** `bell` — Permiso de notificaciones */
@@ -37,6 +39,8 @@ public object BentoIcons {
     public val ChevronLeft: ImageVector by lazy { chevronLeftIcon(2f, filled = false) }
     /** `chevron-right` — Entrar */
     public val ChevronRight: ImageVector by lazy { chevronRightIcon(2f, filled = false) }
+    /** `circle` — Editor de fotos: elipse */
+    public val Circle: ImageVector by lazy { circleIcon(2f, filled = false) }
     /** `circle-alert` — Error */
     public val CircleAlert: ImageVector by lazy { circleAlertIcon(2f, filled = false) }
     /** `circle-check` — Éxito */
@@ -55,6 +59,8 @@ public object BentoIcons {
     public val Code: ImageVector by lazy { codeIcon(2f, filled = false) }
     /** `copy` — Copiar */
     public val Copy: ImageVector by lazy { copyIcon(2f, filled = false) }
+    /** `crop` — Editor de fotos: recortar y girar */
+    public val Crop: ImageVector by lazy { cropIcon(2f, filled = false) }
     /** `download` — Descargar */
     public val Download: ImageVector by lazy { downloadIcon(2f, filled = false) }
     /** `ellipsis-vertical` — Más opciones */
@@ -89,6 +95,8 @@ public object BentoIcons {
     public val Film: ImageVector by lazy { filmIcon(2f, filled = false) }
     /** `fingerprint` — Bloqueo de la app */
     public val Fingerprint: ImageVector by lazy { fingerprintIcon(2f, filled = false) }
+    /** `flip-horizontal` — Editor de fotos: voltear */
+    public val FlipHorizontal: ImageVector by lazy { flipHorizontalIcon(2f, filled = false) }
     /** `folder` — Carpeta */
     public val Folder: ImageVector by lazy { folderIcon(2f, filled = false) }
     /** `folder-closed` — Drive / Archivos */
@@ -103,9 +111,13 @@ public object BentoIcons {
     public val Gauge: ImageVector by lazy { gaugeIcon(2f, filled = false) }
     /** `hard-drive` — Espacio en este teléfono */
     public val HardDrive: ImageVector by lazy { hardDriveIcon(2f, filled = false) }
+    /** `hash` — Editor de fotos: número */
+    public val Hash: ImageVector by lazy { hashIcon(2f, filled = false) }
     /** `heart` — Favoritos */
     public val Heart: ImageVector by lazy { heartIcon(2f, filled = false) }
     public val HeartFilled: ImageVector by lazy { heartIcon(2f, filled = true) }
+    /** `highlighter` — Editor de fotos: resaltador */
+    public val Highlighter: ImageVector by lazy { highlighterIcon(2f, filled = false) }
     /** `history` — Búsquedas recientes */
     public val History: ImageVector by lazy { historyIcon(2f, filled = false) }
     /** `image-plus` — Añadir a álbum */
@@ -140,16 +152,22 @@ public object BentoIcons {
     public val LogOut: ImageVector by lazy { logOutIcon(2f, filled = false) }
     /** `map-pin` — Info: ubicación */
     public val MapPin: ImageVector by lazy { mapPinIcon(2f, filled = false) }
+    /** `minus` — Editor de fotos: línea */
+    public val Minus: ImageVector by lazy { minusIcon(2f, filled = false) }
     /** `monitor` — Computador */
     public val Monitor: ImageVector by lazy { monitorIcon(2f, filled = false) }
     /** `monitor-smartphone` — Otros dispositivos, unirse */
     public val MonitorSmartphone: ImageVector by lazy { monitorSmartphoneIcon(2f, filled = false) }
+    /** `mouse-pointer-2` — Editor de fotos: seleccionar y mover */
+    public val MousePointer2: ImageVector by lazy { mousePointer2Icon(2f, filled = false) }
     /** `music` — Reproductor de audio */
     public val Music: ImageVector by lazy { musicIcon(2f, filled = false) }
     /** `pause` — Pausado */
     public val Pause: ImageVector by lazy { pauseIcon(2f, filled = false) }
     /** `pencil-line` — Renombrar */
     public val PencilLine: ImageVector by lazy { pencilLineIcon(2f, filled = false) }
+    /** `pen-line` — Editor de fotos: trazo libre; visor: Editar */
+    public val PenLine: ImageVector by lazy { penLineIcon(2f, filled = false) }
     /** `picture-in-picture-2` — Visor: imagen en imagen */
     public val PictureInPicture2: ImageVector by lazy { pictureInPicture2Icon(2f, filled = false) }
     /** `pin` — Disponible sin conexión */
@@ -168,6 +186,8 @@ public object BentoIcons {
     public val Printer: ImageVector by lazy { printerIcon(2f, filled = false) }
     /** `qr-code` — Código QR */
     public val QrCode: ImageVector by lazy { qrCodeIcon(2f, filled = false) }
+    /** `redo-2` — Editor de fotos: rehacer */
+    public val Redo2: ImageVector by lazy { redo2Icon(2f, filled = false) }
     /** `rotate-ccw` — Papelera: restaurar */
     public val RotateCcw: ImageVector by lazy { rotateCcwIcon(2f, filled = false) }
     /** `rotate-cw` — Reintentar */
@@ -196,6 +216,8 @@ public object BentoIcons {
     public val Smartphone: ImageVector by lazy { smartphoneIcon(2f, filled = false) }
     /** `sparkles` — Motivo de coincidencia */
     public val Sparkles: ImageVector by lazy { sparklesIcon(2f, filled = false) }
+    /** `square` — Editor de fotos: rectángulo */
+    public val Square: ImageVector by lazy { squareIcon(2f, filled = false) }
     /** `square-library` — Álbumes / Colecciones */
     public val SquareLibrary: ImageVector by lazy { squareLibraryIcon(2f, filled = false) }
     /** `sun-moon` — Tema */
@@ -208,6 +230,8 @@ public object BentoIcons {
     public val Trash2: ImageVector by lazy { trash2Icon(2f, filled = false) }
     /** `triangle-alert` — Atención */
     public val TriangleAlert: ImageVector by lazy { triangleAlertIcon(2f, filled = false) }
+    /** `type` — Editor de fotos: texto */
+    public val Type: ImageVector by lazy { typeIcon(2f, filled = false) }
     /** `undo-2` — Deshacer */
     public val Undo2: ImageVector by lazy { undo2Icon(2f, filled = false) }
     /** `unplug` — Dispositivo quitado */
@@ -248,6 +272,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "Activity" to BentoIcons.Activity,
         "ArrowLeft" to BentoIcons.ArrowLeft,
         "ArrowUpDown" to BentoIcons.ArrowUpDown,
+        "ArrowUpRight" to BentoIcons.ArrowUpRight,
         "BatteryLow" to BentoIcons.BatteryLow,
         "Bell" to BentoIcons.Bell,
         "Calendar" to BentoIcons.Calendar,
@@ -257,6 +282,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "ChevronDown" to BentoIcons.ChevronDown,
         "ChevronLeft" to BentoIcons.ChevronLeft,
         "ChevronRight" to BentoIcons.ChevronRight,
+        "Circle" to BentoIcons.Circle,
         "CircleAlert" to BentoIcons.CircleAlert,
         "CircleCheck" to BentoIcons.CircleCheck,
         "CirclePause" to BentoIcons.CirclePause,
@@ -266,6 +292,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "CloudUpload" to BentoIcons.CloudUpload,
         "Code" to BentoIcons.Code,
         "Copy" to BentoIcons.Copy,
+        "Crop" to BentoIcons.Crop,
         "Download" to BentoIcons.Download,
         "EllipsisVertical" to BentoIcons.EllipsisVertical,
         "Eraser" to BentoIcons.Eraser,
@@ -283,6 +310,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "FileVideo" to BentoIcons.FileVideo,
         "Film" to BentoIcons.Film,
         "Fingerprint" to BentoIcons.Fingerprint,
+        "FlipHorizontal" to BentoIcons.FlipHorizontal,
         "Folder" to BentoIcons.Folder,
         "FolderClosed" to BentoIcons.FolderClosed,
         "FolderInput" to BentoIcons.FolderInput,
@@ -290,7 +318,9 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "FolderUp" to BentoIcons.FolderUp,
         "Gauge" to BentoIcons.Gauge,
         "HardDrive" to BentoIcons.HardDrive,
+        "Hash" to BentoIcons.Hash,
         "Heart" to BentoIcons.Heart,
+        "Highlighter" to BentoIcons.Highlighter,
         "History" to BentoIcons.History,
         "ImagePlus" to BentoIcons.ImagePlus,
         "Images" to BentoIcons.Images,
@@ -308,11 +338,14 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "Lock" to BentoIcons.Lock,
         "LogOut" to BentoIcons.LogOut,
         "MapPin" to BentoIcons.MapPin,
+        "Minus" to BentoIcons.Minus,
         "Monitor" to BentoIcons.Monitor,
         "MonitorSmartphone" to BentoIcons.MonitorSmartphone,
+        "MousePointer2" to BentoIcons.MousePointer2,
         "Music" to BentoIcons.Music,
         "Pause" to BentoIcons.Pause,
         "PencilLine" to BentoIcons.PencilLine,
+        "PenLine" to BentoIcons.PenLine,
         "PictureInPicture2" to BentoIcons.PictureInPicture2,
         "Pin" to BentoIcons.Pin,
         "PinOff" to BentoIcons.PinOff,
@@ -322,6 +355,7 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "Presentation" to BentoIcons.Presentation,
         "Printer" to BentoIcons.Printer,
         "QrCode" to BentoIcons.QrCode,
+        "Redo2" to BentoIcons.Redo2,
         "RotateCcw" to BentoIcons.RotateCcw,
         "RotateCw" to BentoIcons.RotateCw,
         "Scale" to BentoIcons.Scale,
@@ -336,12 +370,14 @@ public val BentoIconCatalog: List<Pair<String, ImageVector>> by lazy {
         "SlidersHorizontal" to BentoIcons.SlidersHorizontal,
         "Smartphone" to BentoIcons.Smartphone,
         "Sparkles" to BentoIcons.Sparkles,
+        "Square" to BentoIcons.Square,
         "SquareLibrary" to BentoIcons.SquareLibrary,
         "SunMoon" to BentoIcons.SunMoon,
         "TextSearch" to BentoIcons.TextSearch,
         "Timer" to BentoIcons.Timer,
         "Trash2" to BentoIcons.Trash2,
         "TriangleAlert" to BentoIcons.TriangleAlert,
+        "Type" to BentoIcons.Type,
         "Undo2" to BentoIcons.Undo2,
         "Unplug" to BentoIcons.Unplug,
         "Upload" to BentoIcons.Upload,
@@ -374,6 +410,12 @@ private fun arrowUpDownIcon(stroke: Float, filled: Boolean): ImageVector = lucid
     "M17 20V4",
     "m3 8 4-4 4 4",
     "M7 4v16",
+)
+
+private fun arrowUpRightIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "ArrowUpRight", stroke, filled,
+    "M7 7h10v10",
+    "M7 17 17 7",
 )
 
 private fun batteryLowIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -429,6 +471,11 @@ private fun chevronLeftIcon(stroke: Float, filled: Boolean): ImageVector = lucid
 private fun chevronRightIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "ChevronRight", stroke, filled,
     "m9 18 6-6-6-6",
+)
+
+private fun circleIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Circle", stroke, filled,
+    "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z",
 )
 
 private fun circleAlertIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -489,6 +536,12 @@ private fun copyIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Copy", stroke, filled,
     "M10 8H20A2 2 0 0 1 22 10V20A2 2 0 0 1 20 22H10A2 2 0 0 1 8 20V10A2 2 0 0 1 10 8Z",
     "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+)
+
+private fun cropIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Crop", stroke, filled,
+    "M6 2v14a2 2 0 0 0 2 2h14",
+    "M18 22V8a2 2 0 0 0-2-2H2",
 )
 
 private fun downloadIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -630,6 +683,16 @@ private fun fingerprintIcon(stroke: Float, filled: Boolean): ImageVector = lucid
     "M9 6.8a6 6 0 0 1 9 5.2v2",
 )
 
+private fun flipHorizontalIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "FlipHorizontal", stroke, filled,
+    "M12 14v2",
+    "M12 20v2",
+    "M12 2v2",
+    "M12 8v2",
+    "M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3",
+    "M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3",
+)
+
 private fun folderIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Folder", stroke, filled,
     "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
@@ -676,9 +739,23 @@ private fun hardDriveIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M6 16h.01",
 )
 
+private fun hashIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Hash", stroke, filled,
+    "M4 9L20 9",
+    "M4 15L20 15",
+    "M10 3L8 21",
+    "M16 3L14 21",
+)
+
 private fun heartIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Heart", stroke, filled,
     "M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5",
+)
+
+private fun highlighterIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Highlighter", stroke, filled,
+    "m9 11-6 6v3h9l3-3",
+    "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4",
 )
 
 private fun historyIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -815,6 +892,11 @@ private fun mapPinIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M9 10A3 3 0 1 0 15 10A3 3 0 1 0 9 10Z",
 )
 
+private fun minusIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Minus", stroke, filled,
+    "M5 12h14",
+)
+
 private fun monitorIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "Monitor", stroke, filled,
     "M4 3H20A2 2 0 0 1 22 5V15A2 2 0 0 1 20 17H4A2 2 0 0 1 2 15V5A2 2 0 0 1 4 3Z",
@@ -828,6 +910,11 @@ private fun monitorSmartphoneIcon(stroke: Float, filled: Boolean): ImageVector =
     "M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7",
     "M7 18h4",
     "M17 9H20A2 2 0 0 1 22 11V19A2 2 0 0 1 20 21H17A2 2 0 0 1 15 19V11A2 2 0 0 1 17 9Z",
+)
+
+private fun mousePointer2Icon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "MousePointer2", stroke, filled,
+    "M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z",
 )
 
 private fun musicIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -847,6 +934,12 @@ private fun pencilLineIcon(stroke: Float, filled: Boolean): ImageVector = lucide
     "PencilLine", stroke, filled,
     "M13 21h8",
     "m15 5 4 4",
+    "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+)
+
+private fun penLineIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "PenLine", stroke, filled,
+    "M13 21h8",
     "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
 )
 
@@ -917,6 +1010,12 @@ private fun qrCodeIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M16 12h1",
     "M21 12v.01",
     "M12 21v-1",
+)
+
+private fun redo2Icon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Redo2", stroke, filled,
+    "m15 14 5-5-5-5",
+    "M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13",
 )
 
 private fun rotateCcwIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
@@ -1026,6 +1125,11 @@ private fun sparklesIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "M2 20A2 2 0 1 0 6 20A2 2 0 1 0 2 20Z",
 )
 
+private fun squareIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Square", stroke, filled,
+    "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z",
+)
+
 private fun squareLibraryIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
     "SquareLibrary", stroke, filled,
     "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z",
@@ -1073,6 +1177,13 @@ private fun triangleAlertIcon(stroke: Float, filled: Boolean): ImageVector = luc
     "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
     "M12 9v4",
     "M12 17h.01",
+)
+
+private fun typeIcon(stroke: Float, filled: Boolean): ImageVector = lucide(
+    "Type", stroke, filled,
+    "M12 4v16",
+    "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2",
+    "M9 20h6",
 )
 
 private fun undo2Icon(stroke: Float, filled: Boolean): ImageVector = lucide(

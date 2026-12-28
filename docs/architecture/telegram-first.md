@@ -38,6 +38,7 @@ Secrets created at runtime (Telegram session, vault keyring, device private key)
 - `WrappedFileKeyStore` persists each named secret as `data/secure/<name>.bin` = AES-256-GCM(device_wrapping_key, value, aad=name), mode `0600`, atomic replace.
 - Desktop: Electron main generates a 32-byte `BENTO_DEVICE_WRAPPING_KEY` on first launch, stores it with `safeStorage`, and passes it to the engine sidecar in the spawn environment only.
 - Headless: `BENTO_DEVICE_WRAPPING_KEY` env var; if absent, generate `data/secure/wrapping.key` (`0600`) and report a `doctor` warning ("protege esta carpeta").
+- Headless with a passphrase (`bento key protect`, `bento setup --passphrase`): the key lives only as `data/secure/wrapping.key.sealed` = JSON `{version: 1, kdf: "argon2id", m_cost: 65536, t_cost: 3, p_cost: 1, salt, nonce, ciphertext}`, AES-256-GCM under Argon2id(passphrase), AAD `bento/v1/wrapping-key-sealed`. The sealed file is written and verified before the plain file is deleted. The engine takes the passphrase from `BENTO_KEY_PASSPHRASE` (moved out of the environment at start) or the file named by `BENTO_KEY_PASSPHRASE_FILE`; without one it fails closed with `key_locked`, and a wrong one is `key_passphrase_invalid`. `bento daemon start` asks for it on a terminal and hands it to the daemon.
 - Names: `telegram.session`, `vault.keyring`, `device.identity` (X25519 private key + device id), `pairing.pending` (transient).
 
 ## Vault Layout In Telegram
