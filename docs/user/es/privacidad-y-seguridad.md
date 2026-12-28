@@ -28,7 +28,7 @@ Antes de subir nada, Bento cifra en tu equipo:
 - **AES-256-GCM**, un cifrado autenticado estándar: además de ocultar el contenido, detecta cualquier modificación. Si alguien altera, reordena o recorta un archivo cifrado, Bento lo rechaza.
 - Cada nube tiene una **llave maestra aleatoria de 256 bits**. De ella salen llaves distintas para archivos, sincronización y cada uso, y cada archivo se cifra con su propia llave.
 - Los archivos se cifran en bloques de 1 MiB, así Bento puede reproducir un vídeo o reanudar una descarga sin bajarlo entero. Al terminar comprueba la huella SHA-256 del archivo completo.
-- En cada equipo, la sesión de Telegram y las llaves se guardan cifradas con una llave del dispositivo protegida por el almacén seguro del sistema (Llavero en macOS, protección de datos de Windows, Secret Service o KWallet en Linux). Si el sistema no ofrece almacén seguro, Bento usa un archivo protegido dentro de su carpeta de datos y te lo avisa.
+- En cada equipo, la sesión de Telegram y las llaves se guardan cifradas con una llave del dispositivo protegida por el almacén seguro del sistema (Llavero en macOS, protección de datos de Windows, Secret Service o KWallet en Linux). Si el sistema no ofrece almacén seguro, Bento usa un archivo protegido dentro de su carpeta de datos y te lo avisa; en la línea de comandos puedes [protegerlo con una contraseña](cli.md#proteger-la-llave-con-una-contraseña).
 
 ## Qué ve Telegram
 

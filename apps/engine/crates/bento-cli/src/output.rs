@@ -519,7 +519,7 @@ fn eof_error() -> CliError {
 }
 
 /// Reads a line from the terminal without echo where `stty` is available (POSIX); otherwise a plain read.
-fn read_secret_line() -> io::Result<String> {
+pub(crate) fn read_secret_line() -> io::Result<String> {
     #[cfg(unix)]
     {
         use std::process::{Command, Stdio};
