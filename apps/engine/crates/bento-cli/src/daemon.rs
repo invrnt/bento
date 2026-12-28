@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use bento_adapters::security::key_passphrase::KEY_PASSPHRASE_ENV;
 use bento_infrastructure::services::Services;
 use bento_infrastructure::settings::Settings;
 
@@ -667,7 +668,13 @@ pub async fn start_daemon_with(
         )
     };
     profile.ensure().map_err(|error| failed(error.kind().to_string()))?;
-    let mut child = spawn_detached(profile, environ).map_err(|error| failed(error.kind().to_string()))?;
+    // A passphrase-protected device key: asked here, handed to the daemon, which moves it out of its environment.
+    let t = crate::i18n::Translator::new(crate::i18n::detect_lang(None, environ, Some(&profile.config_file())));
+    let mut environ = environ.clone();
+    if let Some(passphrase) = crate::commands::key::passphrase_for_start(&profile.data_dir(), &environ, &t)? {
+        environ.insert(KEY_PASSPHRASE_ENV.to_owned(), passphrase.to_string());
+    }
+    let mut child = spawn_detached(profile, &environ).map_err(|error| failed(error.kind().to_string()))?;
     let deadline = Instant::now() + Duration::from_secs_f64(timeout.max(1.0));
     let mut exited: Option<i32> = None;
     while Instant::now() < deadline {

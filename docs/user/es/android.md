@@ -90,6 +90,10 @@ Desde cualquier app (Galería, Chrome, un lector de PDF…) toca **Compartir** y
 
 Las carpetas que más usas aparecen también como accesos directos en el menú de compartir. El texto o un enlace compartidos solos se guardan como una nota `.txt`. Si algo no se pudo leer, lo verás en la actividad con el nombre del archivo.
 
+## Editar una foto
+
+En el visor toca **Editar** (el icono de ajustes, junto a Compartir). Puedes recortar, girar y voltear, y añadir flechas, líneas, recuadros, círculos, trazos, resaltador, texto y números, o tapar algo con un bloque o pixelado. Todo se puede mover o deshacer hasta que tocas **Guardar copia**. Bento guarda una copia junto al original, con la misma fecha; el original no cambia.
+
 ## Bloqueo de la app
 
 En Ajustes › General › **Bloqueo de la app** puedes pedir tu huella, tu rostro o el PIN del teléfono al abrir Bento: de inmediato, o tras 1, 5 o 15 minutos fuera. Con el bloqueo activo, Bento también oculta su contenido en la vista de apps recientes.

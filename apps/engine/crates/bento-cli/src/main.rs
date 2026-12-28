@@ -8,6 +8,11 @@ pub fn main(argv: Vec<String>) -> i32 {
     if argv.first().map(String::as_str) == Some("_sidecar") {
         return crate::desktop::launcher::main(argv[1..].to_vec());
     }
+    // Before any thread exists: a device-key passphrase must not stay where child processes inherit it.
+    bento_adapters::process_secrets::adopt_environment_secrets(
+        [bento_adapters::security::key_passphrase::KEY_PASSPHRASE_ENV],
+        None,
+    );
     let runtime = match crate::desktop::launcher::build_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
